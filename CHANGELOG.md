@@ -14,6 +14,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - A "Source code" link under the sign-in card and at the bottom of the sidebar leads to the source code of the
   server, as the AGPL-3.0 asks. Whoever runs a modified version points it at theirs (docs/DEPLOYMENT.md).
+- PDFs in pages: a PDF attached to a page shows its pages where it is, one at a time, and opens on the whole screen
+  to scroll through, zoom and select its text. Selected words can be highlighted in yellow, green, blue or pink,
+  commented on (a thread in the page's comments, naming the file and its page) or quoted at the end of another page,
+  with a link that opens the file on that passage. The highlights are listed beside the file. Highlighting takes the
+  right to comment; a highlight is changed or deleted by its author or by an editor of the page. Editors can hide the
+  pages of a PDF, and each person can turn the preview off in My account › Appearance; public pages keep a link to
+  download the file. Highlights stay with the attached file: duplicates, templates, exports and the desktop app's
+  offline copy don't carry them, and API tokens don't reach them. See docs/EDITOR.md.
 - Public forms on databases: the "Form" button of a database makes a page anyone with its link can fill in, each
   answer becoming a new row. Questions are the database's columns (title, text, number, date, select, checkbox, link,
   e-mail, phone…) with their own wording, a line of help and "required"; a question can be asked only when an earlier

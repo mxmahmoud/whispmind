@@ -1,7 +1,7 @@
 # Writing, finding and printing
 
 This page explains, for everyday users, the editor and search features that are not obvious at first sight:
-selecting several blocks, text colours, code blocks, equations, the list of all your to-dos, locking a page or a database, the command palette,
+selecting several blocks, text colours, code blocks, equations, the list of all your to-dos, colour themes, reading and annotating PDFs, locking a page or a database, the command palette,
 search filters and saved searches, and printing a page or saving it as PDF. Importing Markdown, HTML, Word or CSV
 files is described in
 [DEPLOYMENT.md](DEPLOYMENT.md#importing-from-files).
@@ -207,6 +207,24 @@ default font.
 
 ![Choosing the font of a page](screenshots/page-fonts.png)
 
+## Colour themes
+
+Besides Light, Dark and System, everyone can make **colour themes** of their own in **My account › Themes**:
+
+- **New theme** starts from one of six ready-made themes (Sepia, Mint, Lavender, Midnight, Forest, Plum) or from the
+  default colours. A theme is three colours, a **background**, a **text** colour and an **accent**, on a **light or
+  dark base** (shadows and the browser's own controls, such as scrollbars and date pickers, follow the base). Borders,
+  hovers, grey text and the shades of the accent all come from these three colours.
+- The whole page shows the theme while it is being changed; *Cancel* puts the previous one back.
+- Themes are saved on the account, so they are there on every device; the theme **in use** is chosen on each device,
+  and applies at once on the next visit. Choosing Light, Dark or System again (in My account or in the command
+  palette) goes back to the default colours.
+- **Export to a file** saves a theme as a small `.whispmind-theme.json` file; **Import a theme** reads one (or
+  several), to share themes with other people or other servers.
+
+Printing stays on white paper, whatever the theme. *My account* has a menu on the left (a row of tabs on phones) to go
+straight to each of its sections, as in Administration.
+
 ## Restoring one block from the history
 
 The history (the clock at the top of a page) shows what changed in each version: added blocks in green, removed or
@@ -221,6 +239,38 @@ page, without going back on the rest of it:
 Nothing is lost: the page as it was before is kept as a version, and a block already back in the page isn't added
 twice. It needs edit rights, and an unlocked page. The button can be turned off in **My account › Appearance**
 ("Restore this block" in the history); restoring a whole version stays available either way.
+
+## Reading and annotating PDFs
+
+A PDF attached to a page shows its pages right there, one at a time, with arrows to turn them. Clicking it opens it on
+the whole screen, to scroll through all its pages and zoom in or out.
+
+In the full-screen view, select words to:
+
+- **highlight** them in yellow, green, blue or pink;
+- **comment** on them: the comment starts a thread in the page's comments, like a comment on a passage of text, with
+  the name of the file and its page; mentions and replies work the same way;
+- **quote** them in another page: the words are added at its end in a quote, with a link ("file.pdf, p. 3") that
+  opens the file on that passage. Quoting takes the right to edit that page, and it can't be locked.
+
+The highlights are listed beside the file, by page, with their comments. Clicking one goes to it; its menu changes its
+colour, copies it as a quote to paste anywhere, or deletes it.
+
+- **Who does what**: everyone who can read the page sees its highlights. Highlighting takes the right to comment. A
+  highlight is recoloured or deleted by its author while they may still comment, and by any editor of the page,
+  whoever made it.
+- **The words of a highlight** are the ones its author selected, sent by their browser: Whispmind doesn't check them
+  against the file. A quote or a comment repeats them as they were highlighted.
+- **Limits**: a file keeps at most 2,000 highlights, and a person at most 500 in one file.
+- **What stays with the file**: highlights belong to the file attached to that page. Duplicating the page, or making a
+  page from it as a template, copies the file without its highlights; exports (Markdown, template files) and the
+  desktop app's offline copy of a space don't carry them. Full server backups keep them, with the rest of the
+  database. Deleting the file deletes its highlights; comments on them stay, with their words.
+- The editors of a page can hide the pages of a PDF (the eye at its top right), leaving its name and size. Showing the
+  pages can be turned off for yourself in **My account › Appearance**. Public pages, mini-sites, rows shown inside a
+  database and the page history keep a link to download the file.
+- The highlights and the viewer are part of the web interface: API tokens don't reach them (see
+  [API.md](API.md#files)).
 
 ## Locking a page or a database
 
