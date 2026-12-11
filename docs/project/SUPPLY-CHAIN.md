@@ -102,4 +102,7 @@ release with `cargo update -p <crate> --precise <version>`, run in a container.
 To add or update an npm package yourself, change it inside Docker with `scripts/docker/lockfile.sh` (for
 example `scripts/docker/lockfile.sh add <name>@<version> --filter @whispmind/web`): it resolves versions on
 copies of the manifests without downloading or running any package, under the 7-day release-age rule. Then
-review the lockfile diff and run `scripts/docker/check.sh`.
+review the lockfile diff and run `scripts/docker/check.sh`. If the lockfile holds versions younger than 7 days
+(merged from Dependabot, for example), resolving moves them back to older ones: to leave them as they are, list
+their names under `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` for that one run, and remove the list again
+before committing.
