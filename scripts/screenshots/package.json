@@ -1,0 +1,9 @@
+{
+  "name": "whispmind-screenshots",
+  "private": true,
+  "description": "Takes the documentation screenshots (run.sh). Only playwright-core, at the version of the browser image.",
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "1.65.0"
+  }
+}

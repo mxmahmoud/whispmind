@@ -27,8 +27,10 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 - **Screens for existing features.** Property-type conversion keeps snapshots that can be restored, and
   databases can be exported and imported, but only through the API and MCP. Both need screens.
 - **Unique-constraint editor.** Uniqueness is set through the API; the database settings could offer it.
-- **Screenshots.** The images in `docs/screenshots` still show the previous name. They should be captured
-  again from a demo instance.
+- **Screenshots.** `scripts/screenshots/run.sh` takes the documentation's main screenshots again, in Docker, from
+  a fresh server with the demo content. Scenes that need more set-up (tabs, block selection, images, synced blocks,
+  equations, groups and guests, moving a page between spaces, the guided tour, status and column types, the AI chat)
+  have no picture yet: each can be added to `capture.mjs` and to the documentation.
 
 ## Privacy and network
 

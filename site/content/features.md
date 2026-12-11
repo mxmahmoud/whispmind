@@ -4,7 +4,7 @@ Everything Whispmind does today, by theme. Each guide of the documentation goes 
 
 ## Pages and editor
 
-![A callout and a list shown in two pages at once, with the synced block menu](../../docs/screenshots/synced-blocks.png)
+![A Whispmind page with its sidebar, a callout, a table of contents and formatted text](../../docs/screenshots/editor.png)
 
 - **Block editor** with "/" commands: to-do lists, tables, callouts, toggles, columns, images and files, videos,
   links between pages with "@", people mentions and a table of contents.
@@ -83,7 +83,7 @@ See [Single sign-on](../../docs/SSO.md) and [Securing your instance](../../docs/
 
 ## Extend it
 
-![The AI assistant's chat beside a page, answering a question about it](../../docs/screenshots/ai-chat-page.png)
+![The AI assistant's chat beside a page, answering a question about it](../../docs/screenshots/ai-assistant-chat.png)
 
 - **Plugins**: editor blocks, column types, API routes, scheduled tasks and formula functions. Whispmind ships with
   Embeds, Nextcloud, Google Calendar, CalDAV calendars, Ratings, Test management, Map and an AI assistant. Others

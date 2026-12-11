@@ -60,19 +60,18 @@ The interface is available in English, French, German, Spanish and Italian; each
 
 ### Write
 
-![Tabs of open pages over a page: two pinned tabs on the left, four open pages, and a tab's menu with "Pin tab", "Duplicate tab" and "Close other tabs"](docs/screenshots/page-tabs.png)
-
-**Tabs of open pages** (optional), as in a web browser: go back and forth between pages, Ctrl+click a link to open it
-in a new tab, pin tabs on the left and drag them to reorder.
-
 | | |
 | --- | --- |
-| ![Three blocks of meeting notes selected at once, highlighted in blue](docs/screenshots/block-selection.png) | ![An image beside a text column, with its bar (align, caption, comment, crop, full screen) and the alignment menu open](docs/screenshots/images.png) |
-| **Select several blocks** with a rectangle, Shift+click or Escape, then copy, move, colour or delete them together. | **Images**: resize from their sides, align, caption, comment and crop them, and go through a page's images full screen. |
-| ![A callout and a list shown in two pages at once, with "Synced in 2 pages", "Copy synced block" and "Unsync"](docs/screenshots/synced-blocks.png) | ![A page with an inline equation, a centred equation block and a Mermaid flowchart](docs/screenshots/equations-mermaid.png) |
-| **Synced blocks**: the same content in several pages, edited from any of them. | **Equations and diagrams**: LaTeX in a line or as a block, and Mermaid diagrams drawn as you type. |
-| ![The AI assistant's chat beside a page, answering "What is left to do?" with "Insert in the page" and "Copy"](docs/screenshots/ai-chat-page.png) | ![The command palette in German, listing the actions of the open page](docs/screenshots/languages.png) |
+| ![The summary of a paragraph, written under it, with "Insert below", "Replace", "Try again" and "Discard"](docs/screenshots/ai-assistant.png) | ![The command palette in German, listing the actions of the open page](docs/screenshots/languages.png) |
 | **AI assistant** (optional plugin): summarise, translate, rewrite or chat about a page, with your own key or a local model. | **Five languages** and a **command palette** (Ctrl+K) for pages and actions. Here in German. |
+
+- **Tabs of open pages** (optional), as in a web browser: go back and forth between pages, Ctrl+click a link to open
+  it in a new tab, pin tabs on the left and drag them to reorder.
+- **Select several blocks** with a rectangle, Shift+click or Escape, then copy, move, colour or delete them together.
+- **Images**: resize from their sides, align, caption, comment and crop them, and go through a page's images full
+  screen.
+- **Synced blocks**: the same content in several pages, edited from any of them.
+- **Equations and diagrams**: LaTeX in a line or as a block, and Mermaid diagrams drawn as you type.
 
 ### Organise
 
@@ -80,28 +79,33 @@ in a new tab, pin tabs on the left and drag them to reorder.
 | --- | --- |
 | ![The Projects database as a table, with status, priority, date range and owner columns](docs/screenshots/database-table.png) | ![The same database as a board grouped by status](docs/screenshots/database-board.png) |
 | **Databases**: one database, many views (table, board, calendar, timeline, gallery, list). | **Board** view, grouped by any select or status column. |
-| ![The database as a monthly calendar, with multi-day entries shown as bars](docs/screenshots/database-calendar.png) | ![The options of a status column, sorted into To do, In progress and Done](docs/screenshots/status-options.png) |
-| **Calendar** with date ranges and times. | **Status** columns: options sorted into To do, In progress and Done. |
-| ![A table view with an ID column (PRJ-1…), a status column, progress bars and phone numbers](docs/screenshots/database-columns.png) | ![Clock, weather, donut and bar charts and progress bars widgets](docs/screenshots/widgets.png) |
-| **Column types** for tracking: IDs, progress bars, phone numbers, last edited by and more. | **Widgets** for dashboards: charts, progress, weather, clock and more. |
+| ![The database as a monthly calendar, with multi-day entries shown as bars](docs/screenshots/database-calendar.png) | ![Two clocks, a donut chart of the projects by status and a bar chart of hours by priority](docs/screenshots/widgets.png) |
+| **Calendar** with date ranges and times. | **Widgets** for dashboards: charts, progress, weather, clock and more. |
+
+- **Status** columns: options sorted into To do, In progress and Done.
+- **Column types** for tracking: IDs, progress bars, phone numbers, last edited by and more.
 
 ### Share and administer
 
 | | |
 | --- | --- |
-| ![The share window of a page, with a guest from another company who can comment, "Invite a guest" and the public link](docs/screenshots/share-guests.png) | ![Administration: a group of two people, and the guests with the pages they see](docs/screenshots/groups-guests.png) |
-| **Guests**: invite someone from outside on one page, nothing else. | **Groups**: share a space or a page with a whole team at once. |
-| ![The activity log: account created, guest invited, page shared, member added to a group, with filters and a CSV export](docs/screenshots/activity-log.png) | ![Dragging a draft from the personal space to a shared space asks who will see it](docs/screenshots/move-between-spaces.png) |
-| **Activity log**: who signed in, shared, exported or changed what, with filters and a CSV export. | **Move pages between spaces**: write a draft privately, then share it by dragging it. |
+| ![The share window of a page: invite a person or a guest, and the public link](docs/screenshots/share-guests.png) | ![The activity log with its filters and the CSV export](docs/screenshots/activity-log.png) |
+| **Guests**: invite someone from outside on one page, nothing else. | **Activity log**: who signed in, shared, exported or changed what, with filters and a CSV export. |
+
+- **Groups**: share a space or a page with a whole team at once.
+- **Move pages between spaces**: write a draft privately, then share it by dragging it.
 
 ### Get started and make it yours
 
 | | |
 | --- | --- |
-| ![The setup assistant: eight steps from the server to the team, the first one open](docs/screenshots/setup-assistant.png) | ![A card of the guided tour, "Pages made of blocks", with the keys to press](docs/screenshots/guided-tour.png) |
-| **Setup assistant** for administrators: e-mail, sign-in, backups, AI, plugins and team, one step at a time. | **Guided tour** for each new account, shown once and available again at any time. |
-| ![The demo page in dark mode](docs/screenshots/dark.png) | ![The sidebar showing "Acme Studio" with its own logo and "Powered by Whispmind", and the Name and logo settings with a preview](docs/screenshots/branding.png) |
-| **Dark mode**, following the system or picked by hand. | **Your own name and logo**, in the sidebar, the sign-in page, the browser tab, the installed app and e-mails. |
+| ![The setup assistant: eight steps from the server to the team, the first one open](docs/screenshots/setup-assistant.png) | ![The sidebar showing "Acme Studio" and "Powered by Whispmind", and the Name and logo settings with a preview](docs/screenshots/branding.png) |
+| **Setup assistant** for administrators: e-mail, sign-in, backups, AI, plugins and team, one step at a time. | **Your own name and logo**, in the sidebar, the sign-in page, the browser tab, the installed app and e-mails. |
+
+![The demo page in dark mode](docs/screenshots/dark.png)
+
+**Dark mode**, following the system or picked by hand. A **guided tour** for each new account, shown once and
+available again at any time.
 
 ## Getting started
 
