@@ -79,10 +79,13 @@ describe("google calendar plugin", () => {
     expect((await alice.get(`/api/plugins/google_calendar/oauth/callback?code=good-code&state=${start.searchParams.get("state")}`)).statusCode).toBe(400);
     expect((await alice.get("/api/plugins/google_calendar/status")).json().connected).toBe(false);
     // Going back to the app after signing in only goes to a page of Whispmind.
-    const evil = new URL((await alice.get("/api/plugins/google_calendar/oauth/start?return=//evil.example")).headers.location as string);
-    expect((await alice.get(`/api/plugins/google_calendar/oauth/callback?code=good-code&state=${evil.searchParams.get("state")}`)).headers.location).toBe(
-      "/?google=connected",
-    );
+    // Browsers read a backslash as "/" and drop tabs: those leave the site too.
+    for (const away of ["//evil.example", "/%5Cevil.example", "/%09/evil.example"]) {
+      const evil = new URL((await alice.get(`/api/plugins/google_calendar/oauth/start?return=${away}`)).headers.location as string);
+      expect((await alice.get(`/api/plugins/google_calendar/oauth/callback?code=good-code&state=${evil.searchParams.get("state")}`)).headers.location).toBe(
+        "/?google=connected",
+      );
+    }
 
     expect((await boris.get("/api/plugins/accounts")).json().accounts).toEqual([{ pluginId: "google_calendar", name: "Google Agenda", account: "boris@gmail.com" }]);
     expect((await boris.request("DELETE", "/api/plugins/accounts/google_calendar")).statusCode).toBe(200);

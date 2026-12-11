@@ -195,7 +195,9 @@ export function activate(whispmind) {
     const client = clientFor(user.id);
     if (!client) throw fail(400, "google_not_configured", "notConfigured");
     const state = randomBytes(24).toString("base64url");
-    const back = typeof query.return === "string" && /^\/(?!\/)/.test(query.return) ? query.return : "/";
+    // Only a path of this site: browsers read a backslash as "/" and drop tabs and line breaks, so "/\evil.example"
+    // would leave the site like "//evil.example".
+    const back = typeof query.return === "string" && /^\/(?![/\\])[^\\\s\x00-\x1f]*$/.test(query.return) ? query.return : "/";
     pending.set(state, { userId: user.id, back, at: Date.now() });
     const params = new URLSearchParams({
       client_id: client.clientId,
