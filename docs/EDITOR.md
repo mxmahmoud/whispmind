@@ -268,7 +268,7 @@ colour, copies it as a quote to paste anywhere, or deletes it.
   database. Deleting the file deletes its highlights; comments on them stay, with their words.
 - The editors of a page can hide the pages of a PDF (the eye at its top right), leaving its name and size. Showing the
   pages can be turned off for yourself in **My account › Appearance**. Public pages, mini-sites, rows shown inside a
-  database and the page history keep a link to download the file.
+  database and the page history keep a link to download the file, also inside the synced blocks they show.
 - The highlights and the viewer are part of the web interface: API tokens don't reach them (see
   [API.md](API.md#files)).
 
