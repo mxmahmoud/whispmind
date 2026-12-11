@@ -1,4 +1,4 @@
-import { cpSync, readFileSync, statSync } from "node:fs";
+import { cpSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
@@ -28,10 +28,15 @@ function pdfjsData(): Plugin {
       server.middlewares.use("/pdfjs", (req, res, next) => {
         const [, folder = "", name = "", ...more] = (req.url ?? "").split("?")[0]!.split("/");
         if (more.length || !Object.hasOwn(PDFJS_FILES, folder) || !/^[\w-][\w.-]*$/.test(name) || !PDFJS_FILES[folder]!(name)) return next();
-        const file = path.join(root, folder, name);
-        if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return next();
+        // Read at once rather than checked first: a missing file or a folder is simply not served from here.
+        let data: Buffer;
+        try {
+          data = readFileSync(path.join(root, folder, name));
+        } catch {
+          return next();
+        }
         res.setHeader("Content-Type", TYPES[path.extname(name)] ?? "application/octet-stream");
-        res.end(readFileSync(file));
+        res.end(data);
       });
     },
     // In the build, copied next to the app's files.
