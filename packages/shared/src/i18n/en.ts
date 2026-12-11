@@ -379,6 +379,8 @@ export const en = {
   "branding.name": "Name",
   "branding.nameHelp": "Empty: Whispmind.",
   "branding.poweredBy": "Powered by Whispmind",
+  "branding.sourceCode": "Source code",
+  "branding.sourceCodeTitle": "Whispmind is free software (GNU AGPL v3): get the source code",
   "branding.preview": "Preview",
   "branding.removeLogo": "Back to Whispmind's logo",
   "branding.save": "Save",

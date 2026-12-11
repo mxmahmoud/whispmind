@@ -382,6 +382,8 @@ export const es: Catalogue = {
   "branding.name": "Nombre",
   "branding.nameHelp": "Vacío: Whispmind.",
   "branding.poweredBy": "Funciona con Whispmind",
+  "branding.sourceCode": "Código fuente",
+  "branding.sourceCodeTitle": "Whispmind es software libre (GNU AGPL v3): obtener el código fuente",
   "branding.preview": "Vista previa",
   "branding.removeLogo": "Volver al logotipo de Whispmind",
   "branding.save": "Guardar",

@@ -382,6 +382,8 @@ export const fr: Messages = {
   "branding.name": "Nom",
   "branding.nameHelp": "Vide : Whispmind.",
   "branding.poweredBy": "Propulsé par Whispmind",
+  "branding.sourceCode": "Code source",
+  "branding.sourceCodeTitle": "Whispmind est un logiciel libre (GNU AGPL v3) : obtenir le code source",
   "branding.preview": "Aperçu",
   "branding.removeLogo": "Revenir au logo de Whispmind",
   "branding.save": "Enregistrer",

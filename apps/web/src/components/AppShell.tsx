@@ -53,7 +53,7 @@ import { DRAG_TYPE, FAVORITE_TYPE, PageTree } from "./PageTree";
 import { TabBar, useTabsSync } from "./TabBar";
 import { PendingSpaceMoveDialog, readDraggedSpace, type PendingSpaceMove } from "./SpaceMove";
 import { Avatar } from "./Avatar";
-import { Button, CancelButton, ErrorText, Field, Modal } from "./ui";
+import { Button, CancelButton, ErrorText, Field, Modal, SourceCodeLink } from "./ui";
 import { usePlugins } from "../plugins/registry";
 import { SearchDialog, useSearchShortcut } from "./SearchDialog";
 import { useAppActions } from "./appActions";
@@ -268,6 +268,7 @@ export function AppShell() {
             </span>
           )}
         </button>
+        <SourceCodeLink className="block px-2 pt-1 text-[11px]" />
       </div>
     </>
   );

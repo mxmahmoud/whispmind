@@ -12,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- A "Source code" link under the sign-in card and at the bottom of the sidebar leads to the source code of the
+  server, as the AGPL-3.0 asks. Whoever runs a modified version points it at theirs (docs/DEPLOYMENT.md).
 - Public forms on databases: the "Form" button of a database makes a page anyone with its link can fill in, each
   answer becoming a new row. Questions are the database's columns (title, text, number, date, select, checkbox, link,
   e-mail, phone…) with their own wording, a line of help and "required"; a question can be asked only when an earlier

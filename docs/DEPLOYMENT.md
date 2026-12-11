@@ -137,6 +137,12 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 To update: `git pull`, then the same command.
 
+### Running a modified version
+
+Whispmind is licensed under the GNU AGPL v3: people who use your server may ask for the source code of the version
+it runs. The app links to it under the sign-in card and at the bottom of the sidebar ("Source code"). If you change
+the code, publish your version and set `SOURCE_CODE_URL` in `packages/shared/src/branding.ts` to it before building.
+
 ## Upgrading from Nootion
 
 Whispmind continues Nootion (see [PROVENANCE.md](project/PROVENANCE.md)) and starts on a data folder used by

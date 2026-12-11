@@ -1,7 +1,7 @@
 import type React from "react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
-import { currentLocale, localeLabel, LOCALES, t, type Locale } from "@whispmind/shared";
+import { currentLocale, localeLabel, LOCALES, SOURCE_CODE_URL, t, type Locale } from "@whispmind/shared";
 import { BrandLogo, useBranding } from "../lib/branding";
 
 export function Button({ variant = "primary", className = "", ...props }: React.ComponentProps<"button"> & { variant?: "primary" | "ghost" | "danger" }) {
@@ -59,7 +59,24 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
           {t("branding.poweredBy")}
         </p>
       )}
+      <SourceCodeLink className="mt-2 text-xs" />
     </div>
+  );
+}
+
+/** Where to get the source code of this server (GNU AGPL v3, section 13). */
+export function SourceCodeLink({ className = "" }: { className?: string }) {
+  return (
+    <a
+      href={SOURCE_CODE_URL}
+      target="_blank"
+      rel="noreferrer"
+      title={t("branding.sourceCodeTitle")}
+      className={`text-neutral-400 hover:underline ${className}`}
+      data-source-code
+    >
+      {t("branding.sourceCode")}
+    </a>
   );
 }
 
