@@ -54,6 +54,8 @@ Coming from Nootion? Whispmind starts on its data folder as it is: see [Upgradin
 | `CONTENT_SECURITY_POLICY` | no | `off` to stop sending the Content-Security-Policy with the interface (only needed for a hand-installed plugin that loads scripts from another site). |
 | `PLUGIN_INSTALL` | no | `off` to stop administrators from installing, updating and uninstalling plugins (.zip) from Administration › Plugins. Plugins then go in `/data/plugins` by hand. |
 | `API_RATE_LIMIT` | no | Requests a personal API token can make per minute (default `300`). See [API.md](API.md). |
+| `UPLOAD_URLS_MAX` | no | Unused single-use upload addresses one person may hold at once (default `20`, 1–1000). Raise it for clients that send many files in parallel. A wrong value stops the server at start. |
+| `UPLOAD_RATE_LIMIT` | no | Uploads per minute accepted on single-use addresses, per client address (default `30`, 1–10000). A wrong value stops the server at start. |
 | `FILES_S3_BUCKET` … | no | Keeps attached files in an S3-compatible bucket instead of `/data/uploads`. See [Attached files in S3-compatible storage](#attached-files-in-s3-compatible-storage). |
 
 If Whispmind sits behind an HTTPS reverse proxy, put the `https://…` URL in `APP_URL`: the session cookie then becomes `Secure`

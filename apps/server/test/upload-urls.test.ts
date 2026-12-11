@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { attachments, uploadTickets } from "../src/db/schema.js";
+import { loadConfig } from "../src/config.js";
 import { redactRequestUrl } from "../src/upload-urls.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -123,6 +124,21 @@ describe("single-use upload URLs", () => {
     expect((await issue(boris)).statusCode).toBe(429);
     app.db.update(uploadTickets).set({ expiresAt: new Date(Date.now() - 1000) }).run();
     expect((await issue(boris)).statusCode).toBe(200);
+  });
+
+  it("takes the outstanding and per-minute limits from the environment, validated at start", async () => {
+    await app.close();
+    app = await makeApp(undefined, { MAX_UPLOAD_MB: "1", UPLOAD_URLS_MAX: "100", UPLOAD_RATE_LIMIT: "120" });
+    boris = await setupAdmin(app);
+    pageId = await boris.createPage(await boris.personalWorkspace(), "Cards");
+    const secrets: string[] = [];
+    for (let i = 0; i < 100; i++) secrets.push(secretOf((await ticket()).url));
+    expect((await issue(boris)).statusCode).toBe(429);
+    for (const secret of secrets) expect((await send(secret, png)).statusCode).toBe(200);
+    expect(rows()).toHaveLength(100);
+    expect(() => loadConfig({ APP_SECRET: "test-secret-0123456789", UPLOAD_URLS_MAX: "0" })).toThrow(/UPLOAD_URLS_MAX/);
+    expect(() => loadConfig({ APP_SECRET: "test-secret-0123456789", UPLOAD_RATE_LIMIT: "many" })).toThrow(/UPLOAD_RATE_LIMIT/);
+    expect(loadConfig({ APP_SECRET: "test-secret-0123456789" })).toMatchObject({ uploadUrlLimit: 20, uploadRatePerMinute: 30 });
   });
 
   it("rate limits attempts on the upload route", async () => {

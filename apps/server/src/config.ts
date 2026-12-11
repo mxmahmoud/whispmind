@@ -45,6 +45,10 @@ export interface Config {
   desktop?: { token: string; userName: string } | null;
   /** Attached files in an S3-compatible bucket (FILES_S3_*) rather than in the data folder. */
   files?: S3Settings | null;
+  /** Unused single-use upload addresses one person may hold at once (UPLOAD_URLS_MAX, default 20). */
+  uploadUrlLimit?: number;
+  /** Uploads per minute accepted on single-use addresses, per client address (UPLOAD_RATE_LIMIT, default 30). */
+  uploadRatePerMinute?: number;
   bulkRetentionDays?: number;
   bulkMaintenance?: boolean;
 }
@@ -99,9 +103,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     notionApiUrl: (env.NOTION_API_URL ?? "https://api.notion.com").replace(/\/+$/, ""),
     desktop: desktopConfig(env),
     files: s3SettingsFromEnv(env),
+    uploadUrlLimit: limit(env, "UPLOAD_URLS_MAX", 20, 1000),
+    uploadRatePerMinute: limit(env, "UPLOAD_RATE_LIMIT", 30, 10_000),
     bulkRetentionDays: Number(env.BULK_RECEIPT_RETENTION_DAYS ?? 90),
     bulkMaintenance: env.BULK_RECEIPT_MAINTENANCE === "true",
   };
+}
+
+/** A whole number from 1 to `max`; the default when unset. A wrong value stops the start rather than being ignored. */
+function limit(env: NodeJS.ProcessEnv, name: string, fallback: number, max: number): number {
+  const raw = env[name]?.trim();
+  if (!raw) return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > max) throw new Error(`${name} must be a whole number from 1 to ${max}.`);
+  return n;
 }
 
 function desktopConfig(env: NodeJS.ProcessEnv): Config["desktop"] {
