@@ -139,6 +139,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   database, as exports do.
 - Template files whose relations point outside the file are refused: imported, such a relation could reach a
   database of the server or write into one of its columns through the relation's twin.
+- The activity log keeps the order events happened in when the system clock is adjusted.
 - Databases inside a page: the "Open" button of a table row (and the database's own links) showed blue and
   underlined, like a link in the text; they are grey, as in the database's page.
 - Databases inside a page: dragging a board card to another column shows only that card under the pointer, no longer

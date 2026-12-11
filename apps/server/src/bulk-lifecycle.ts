@@ -3,7 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Db, DbLike } from "./db/index.js";
 import { auditEvents, bulkReceiptState, bulkRowReceipts } from "./db/schema.js";
 import { HttpError } from "./http.js";
-import { timeOrderedId } from "./audit.js";
+import { auditStamp } from "./audit.js";
 import { MAX_BULK_ROWS } from "./bulk-row-contract.js";
 
 export const RECEIPT_LIMIT = 100_000;
@@ -208,7 +208,7 @@ export class BulkLifecycle {
 
   private audit(tx: DbLike, actorId: string, details: Record<string, unknown>) {
     // The usual best-effort audit helper cannot be used at a destructive boundary.
-    tx.insert(auditEvents).values({ id: timeOrderedId(), actorId, action: "settings.changed", targetType: "settings",
+    tx.insert(auditEvents).values({ ...auditStamp(), actorId, action: "settings.changed", targetType: "settings",
       targetId: "bulk-receipts", details }).run();
   }
 

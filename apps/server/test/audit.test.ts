@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { AuditEvent } from "@whispmind/shared";
 import { auditEvents } from "../src/db/schema.js";
-import { purgeOldAuditEvents, timeOrderedId } from "../src/audit.js";
+import { auditStamp, purgeOldAuditEvents, timeOrderedId } from "../src/audit.js";
 import { ADMIN, Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -175,5 +175,14 @@ describe("order of the log", () => {
     expect([...ids].sort()).toEqual(ids);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  it("dates each line with the time its id carries, which never goes back", () => {
+    const before = Date.now();
+    const stamps = Array.from({ length: 3000 }, () => auditStamp());
+    const times = stamps.map((s) => s.createdAt.getTime());
+    expect(times[0]).toBeGreaterThanOrEqual(before);
+    expect([...times].sort((a, b) => a - b)).toEqual(times);
+    expect(stamps.map((s) => s.id)).toEqual(stamps.map((s) => s.id).sort());
   });
 });

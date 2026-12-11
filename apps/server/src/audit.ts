@@ -46,6 +46,15 @@ export function timeOrderedId(): string {
 }
 
 /**
+ * The id and time of a new line, from the same clock reading: the time never goes back from one line to the next,
+ * even when the system clock does (it is adjusted), so the log keeps the order lines were written in.
+ */
+export function auditStamp(): { id: string; createdAt: Date } {
+  const id = timeOrderedId();
+  return { id, createdAt: new Date(parseInt(id.slice(0, 8) + id.slice(9, 13), 16)) };
+}
+
+/**
  * Adds a line to the activity log. Called by the routes concerned after the change is made; it never makes a
  * request fail (the log is a record, not a gate).
  */
@@ -57,7 +66,7 @@ export function audit(db: Db, req: FastifyRequest | null, entry: AuditEntry): vo
   try {
     db.insert(auditEvents)
       .values({
-        id: timeOrderedId(),
+        ...auditStamp(),
         actorId: actor?.id ?? null,
         actorName: actor?.name ?? null,
         actorEmail: actor?.email ?? null,
