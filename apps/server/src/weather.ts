@@ -8,7 +8,7 @@ import { outboundRequest } from "./net.js";
  * coordinates rounded to about a kilometre, and keeps answers a while, so a page seen by many people asks once.
  */
 
-/** Open-Meteo's addresses: replaced by local stand-ins in tests (which may then be on the local network). */
+/** Open-Meteo's addresses: replaced by local stand-ins in tests (reached only through `allowPrivate`). */
 export interface WeatherEndpoints {
   forecast: string;
   geocoding: string;
@@ -29,9 +29,12 @@ const text = (v: unknown, max = 100): string => (typeof v === "string" ? v.trim(
 const rounded = (n: number) => Math.round(n * 100) / 100;
 const unavailable = () => new HttpError(502, "weather_unavailable", t("widget.weatherError"));
 
-export function createWeather(opts: { endpoints?: Partial<WeatherEndpoints>; log?: { warn: (obj: object, msg: string) => void } } = {}): Weather {
+export function createWeather(
+  opts: { endpoints?: Partial<WeatherEndpoints>; allowPrivate?: (url: URL) => boolean; log?: { warn: (obj: object, msg: string) => void } } = {},
+): Weather {
   const endpoints = { ...DEFAULT_ENDPOINTS, ...opts.endpoints };
-  const allowPrivate = !!opts.endpoints;
+  // Tests' stand-ins only (buildApp's testPrivateOrigins): setting other endpoints doesn't let the local network through.
+  const allowPrivate = opts.allowPrivate ?? false;
   const cache = new Map<string, { at: number; value: unknown }>();
 
   async function get(url: string): Promise<Record<string, unknown>> {

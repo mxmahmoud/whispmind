@@ -226,6 +226,26 @@ describe("outside of tests", () => {
       await real.close();
     }
   });
+
+  it("doesn't reach the libraries' stand-ins on the local network unless the tests' exception names them", async () => {
+    const real = await makeApp(undefined, {}, { coverEndpoints: libs.endpoints });
+    try {
+      const admin = await setupAdmin(real);
+      expect((await admin.put("/api/admin/cover-search", { openverse: true })).statusCode).toBe(200);
+      const ws = await admin.personalWorkspace();
+      const id = await admin.createPage(ws, "Page");
+      const pasted = await admin.post(`/api/pages/${id}/cover/import`, { url: `${libs.url}/img/plage.png` });
+      expect(pasted.statusCode).toBe(400);
+      expect(pasted.json().error).toBe("cover_private");
+      const picked = await admin.post(`/api/pages/${id}/cover/photo`, { source: "openverse", id: "ov1" });
+      expect(picked.statusCode).toBe(502);
+      expect(picked.json().error).toBe("cover_search_failed");
+      expect(libs.calls).toEqual([]);
+      expect(real.db.select().from(attachments).all()).toEqual([]);
+    } finally {
+      await real.close();
+    }
+  });
 });
 
 describe("desktop sync", () => {

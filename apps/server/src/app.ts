@@ -183,8 +183,9 @@ export async function buildApp(opts: {
   /** Stand-ins of the photo libraries, in tests. */
   coverEndpoints?: Partial<CoverEndpoints>;
   /**
-   * Tests only: origins ("http://127.0.0.1:1234") of stand-in servers on this computer that cover searches and image
-   * downloads may reach, on any port. index.ts never sets it, so a running server never downloads from its own network.
+   * Tests only: origins ("http://127.0.0.1:1234") of stand-in servers on this computer that cover searches, image
+   * downloads and weather requests may reach, on any port. index.ts never sets it, so a running server never downloads
+   * from its own network.
    */
   testPrivateOrigins?: readonly string[];
   /** Stand-ins of Open-Meteo, in tests. */
@@ -252,7 +253,7 @@ export async function buildApp(opts: {
   app.decorate("allowTestOrigin", allowTestOrigin);
   app.decorate("coverSearch", createCoverSearch({ db: opts.db, appSecret: opts.config.appSecret, endpoints: opts.coverEndpoints, allowPrivate: allowTestOrigin, log: app.log }));
   // The weather widget's forecasts, once administrators turn it on.
-  app.decorate("weather", createWeather({ endpoints: opts.weatherEndpoints, log: app.log }));
+  app.decorate("weather", createWeather({ endpoints: opts.weatherEndpoints, allowPrivate: allowTestOrigin, log: app.log }));
   // Single sign-on, once administrators set a provider.
   app.decorate("sso", createSso({ db: opts.db, appSecret: opts.config.appSecret, appUrl: opts.config.appUrl }));
   // Tells administrators when a newer Whispmind is out (only when UPDATE_CHECK_URL is set).
