@@ -107,6 +107,13 @@ export function parseCalcVariable(name: string): { viewId: string; propertyId: s
   return m ? { viewId: m[1]!, propertyId: m[2] ?? null, fn: m[3]!.toLowerCase() } : null;
 }
 
+/** Names of the {{calc.…}} variables in a text, in order, without the spaces around them. */
+export function calcVariables(text: string): string[] {
+  // Read like fillTemplate's variables, the name trimmed afterwards: spaces matched by the pattern on both sides of a
+  // part that also takes spaces made a long run of spaces after "{{calc." very slow to reject.
+  return [...text.matchAll(/\{\{([^{}]+)\}\}/g)].map((m) => m[1]!.trim()).filter((name) => /^calc\./i.test(name));
+}
+
 /** {{= formula}} in a step's text: computed on the row the step runs for (its columns read with prop("…")). */
 export const FORMULA_TEMPLATE = /\{\{\s*=([^{}]*?)\}\}/g;
 

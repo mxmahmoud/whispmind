@@ -2,6 +2,7 @@ import { eq, inArray, or } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
   buttonConfigSchema,
+  calcVariables,
   cellFromText,
   fillTemplate,
   FormulaError,
@@ -265,8 +266,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
    */
   const calculations = async (step: ButtonStep) => {
     if (anonymous) return;
-    for (const match of JSON.stringify(step).matchAll(/\{\{\s*(calc\.[^{}]+?)\s*\}\}/gi)) {
-      const name = match[1]!;
+    for (const name of calcVariables(JSON.stringify(step))) {
       if (name in vars) continue;
       const parsed = parseCalcVariable(name);
       if (!parsed) throw new HttpError(400, "bad_calculation", t("button.calcBad", { name }));
