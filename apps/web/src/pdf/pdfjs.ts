@@ -33,13 +33,17 @@ interface OpenDocument {
   users: number;
   /** Lets the document go once nobody has used it for a while. */
   timer: ReturnType<typeof setTimeout> | null;
+  /** Let go already (a file that failed, then released by its users). */
+  gone: boolean;
 }
 
 // The files open in the page and in the viewer: one copy of each, read once.
 const documents = new Map<string, OpenDocument>();
 
-/** Stops reading a document and lets its worker go, loaded or not. */
+/** Stops reading a document and lets its worker go, loaded or not; once. */
 function destroy(entry: OpenDocument) {
+  if (entry.gone) return;
+  entry.gone = true;
   void entry.task.then((task) => task.destroy()).catch(() => {});
 }
 
@@ -51,7 +55,8 @@ export function openPdf(url: string): { doc: Promise<PDFDocumentProxy>; release:
       lib.getDocument({
         url,
         // No XFA forms, and no WebAssembly (the page's content security policy doesn't allow it): the plain
-        // JavaScript decoders. This version of pdf.js no longer turns anything of the file into code.
+        // JavaScript decoders. Nothing of the file becomes code: this version of pdf.js has no eval-based font
+        // rendering left, nor the isEvalSupported option that used to turn it off.
         enableXfa: false,
         useWasm: false,
         wasmUrl: DECODERS,
@@ -62,7 +67,7 @@ export function openPdf(url: string): { doc: Promise<PDFDocumentProxy>; release:
         standardFontDataUrl: STANDARD_FONTS,
       }),
     );
-    const created: OpenDocument = { task, doc: task.then((t) => t.promise), users: 0, timer: null };
+    const created: OpenDocument = { task, doc: task.then((t) => t.promise), users: 0, timer: null, gone: false };
     entry = created;
     documents.set(url, created);
     // A file that can't be read lets its worker go at once, and is tried again next time.
