@@ -62,8 +62,11 @@ The original and the fork number their migrations independently. When a change b
 
 The same rules apply to pull requests from contributors:
 
-- CI on pull requests runs in containers, with `contents: read` and no secrets; first-time contributors'
+- CI on pull requests runs in containers, with `contents: read` and no secrets; outside contributors'
   workflows only run after a maintainer approves them.
+- To try a pull request on your machine, build it with `scripts/docker/check.sh`, which copies the sources into
+  the image. Do not start `docker/compose.dev.yml` on code you have not read: it mounts your checkout with write
+  access, so the code could change files there, `.git/hooks` included, which your next git command would run.
 - A PR that touches workflow files, Docker files, scripts, package manifests or the lockfile needs a
   review of those files before you approve the workflow run.
 - Nobody and nothing merges automatically: no auto-merge, no bot with write access.

@@ -483,12 +483,10 @@ example `@nootion/shared`). Paths are relative to the repository root.
 
 ## Follow-ups
 
-These were left for later on purpose. The five unused `account.tab.*` keys of the fork's account tabs were
-removed right after the merge.
+These were left for later on purpose. Right after the merge, the five unused `account.tab.*` keys of the fork's
+account tabs were removed and the comment at the top of `apps/server/test/migration-journal.test.ts` now
+describes the hash-based migrator.
 
-- Update the comment at the top of `apps/server/test/migration-journal.test.ts`, which still describes the
-  timestamp-based migrator. Timestamps must still increase, because tests build databases with native
-  `migrate()`, and an equivalence is needed only when a file's bytes differ.
 - Tests that pin migration hashes assume an LF checkout (the default on Linux and macOS, and in the CI
   containers). The migrator itself accepts either line ending, so no `.gitattributes` rule was added: line
   endings are handled as in the original project.

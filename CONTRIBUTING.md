@@ -32,6 +32,9 @@ docker build -f docker/Dockerfile.ci --target test .    # tests (run with no net
 docker compose -f docker/compose.dev.yml up
 ```
 
+The development server mounts your checkout so that changes show at once. Use it for your own code; to try
+someone else's branch, use `scripts/docker/check.sh`, which copies the sources into the image instead.
+
 You can also work without Docker (Node.js 26 and the pnpm version in `package.json`), but please run
 `scripts/docker/check.sh` before opening a pull request.
 
