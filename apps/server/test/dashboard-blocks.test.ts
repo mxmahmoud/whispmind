@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { contentRevision, placementTarget, checkNestedRetry } from "../src/dashboard-blocks.js";
+import { widgetKinds, widgetUpdate } from "../src/dashboard-widget-contract.js";
+import { fields } from "../src/routes/dashboard-widgets.js";
+
+describe("dashboard widget contract", () => {
+  it("lets a patch name exactly the fields the route writes and lists back", () => {
+    const options = widgetUpdate.shape.config.options;
+    expect(options.map((o) => o.shape.kind.value).sort()).toEqual([...widgetKinds].sort());
+    for (const option of options) {
+      expect(Object.keys(option.shape).filter((k) => k !== "kind").sort(), option.shape.kind.value).toEqual([...fields[option.shape.kind.value]].sort());
+    }
+  });
+});
 
 describe("dashboard content revision", () => {
   it("ignores only object key insertion order, including nested native attributes", () => {

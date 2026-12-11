@@ -212,18 +212,16 @@ function findProperty(properties: DatabaseProperty[], key: string): DatabaseProp
 
 /** Cell values keyed by column names and with option names, as scripts write them, turned into ids. */
 function valuesByIds(properties: DatabaseProperty[], values: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(values)) {
-    const prop = findProperty(properties, key);
-    if (!prop) {
-      out[key] = value;
-      continue;
-    }
-    const option = (v: unknown) =>
-      typeof v === "string" ? (prop.config.options?.find((o) => o.id === v) ?? prop.config.options?.find((o) => o.name.toLowerCase() === v.toLowerCase()))?.id ?? v : v;
-    out[prop.id] = isSingleOption(prop.type) ? option(value) : prop.type === "multi_select" && Array.isArray(value) ? value.map(option) : value;
-  }
-  return out;
+  return Object.fromEntries(
+    Object.entries(values).map(([key, value]) => {
+      const prop = findProperty(properties, key);
+      // Unknown keys pass through: validateValues refuses them (400 unknown_property).
+      if (!prop) return [key, value];
+      const option = (v: unknown) =>
+        typeof v === "string" ? (prop.config.options?.find((o) => o.id === v) ?? prop.config.options?.find((o) => o.name.toLowerCase() === v.toLowerCase()))?.id ?? v : v;
+      return [prop.id, isSingleOption(prop.type) ? option(value) : prop.type === "multi_select" && Array.isArray(value) ? value.map(option) : value];
+    }),
+  );
 }
 
 const queryInput = z.object({

@@ -371,4 +371,26 @@ describe("database queries", () => {
     const patched = await client.patch(`/api/databases/${database.id}/rows/${row}`, { values: { Statut: "Fait" } });
     expect(patched.json().row.values[status.id]).toBe("b");
   });
+
+  it("refuse values for unknown columns and prototype keys", async () => {
+    const database = (await boris.post("/api/databases", { workspaceId: personal, parentId: null, title: "Tâches" })).json().database;
+    const total = async () => (await boris.post(`/api/databases/${database.id}/query`, {})).json().total;
+    const created = await boris.post(`/api/databases/${database.id}/rows`, { values: { Nope: "x" } });
+    expect(created.statusCode).toBe(400);
+    expect(created.json().error).toBe("unknown_property");
+    expect(await total()).toBe(0);
+
+    const row = (await boris.post(`/api/databases/${database.id}/rows`, { title: "Pain" })).json().row;
+    const patched = await boris.patch(`/api/databases/${database.id}/rows/${row.id}`, { values: { Nope: "x" } });
+    expect(patched.statusCode).toBe(400);
+    expect(patched.json().error).toBe("unknown_property");
+
+    const json = { "content-type": "application/json" };
+    for (const body of ['{"values":{"__proto__":{"x":1}}}', '{"values":{"constructor":{"prototype":{"x":1}}}}']) {
+      expect((await boris.post(`/api/databases/${database.id}/rows`, body, json)).statusCode, body).toBe(400);
+      expect((await boris.request("PATCH", `/api/databases/${database.id}/rows/${row.id}`, body, json)).statusCode, body).toBe(400);
+    }
+    expect(await total()).toBe(1);
+    expect((await boris.get(`/api/databases/${database.id}/rows/${row.id}`)).json().row.values).toEqual(row.values);
+  });
 });
