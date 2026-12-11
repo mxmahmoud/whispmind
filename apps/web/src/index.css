@@ -1414,12 +1414,12 @@ body.nt-resizing-columns * {
 }
 
 /* PDF pages (pdf/PdfPage.tsx): the text pdf.js lays over each page, invisible but selectable, and the highlights. */
-.pdf-page {
+.whispmind-pdf-page {
   --scale-round-x: 1px;
   --scale-round-y: 1px;
   color-scheme: only light;
 }
-.pdf-page .pdf-text {
+.whispmind-pdf-page .whispmind-pdf-text {
   position: absolute;
   inset: 0;
   overflow: clip;
@@ -1435,7 +1435,7 @@ body.nt-resizing-columns * {
   --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
   --min-font-size-inv: calc(1 / var(--min-font-size));
 }
-.pdf-page .pdf-text :is(span, br) {
+.whispmind-pdf-page .whispmind-pdf-text :is(span, br) {
   color: transparent;
   position: absolute;
   white-space: pre;
@@ -1443,8 +1443,8 @@ body.nt-resizing-columns * {
   transform-origin: 0% 0%;
   user-select: text;
 }
-.pdf-page .pdf-text > :not(.markedContent),
-.pdf-page .pdf-text .markedContent span:not(.markedContent) {
+.whispmind-pdf-page .whispmind-pdf-text > :not(.markedContent),
+.whispmind-pdf-page .whispmind-pdf-text .markedContent span:not(.markedContent) {
   z-index: 1;
   --font-height: 0;
   font-size: calc(var(--text-scale-factor) * var(--font-height));
@@ -1452,14 +1452,14 @@ body.nt-resizing-columns * {
   --rotate: 0deg;
   transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
 }
-.pdf-page .pdf-text .markedContent {
+.whispmind-pdf-page .whispmind-pdf-text .markedContent {
   display: contents;
 }
-.pdf-page .pdf-text ::selection {
+.whispmind-pdf-page .whispmind-pdf-text ::selection {
   background: rgb(59 130 246 / 0.3);
   color: transparent;
 }
-.pdf-page .pdf-text .endOfContent {
+.whispmind-pdf-page .whispmind-pdf-text .endOfContent {
   display: block;
   position: absolute;
   inset: 100% 0 0;
@@ -1467,13 +1467,13 @@ body.nt-resizing-columns * {
   cursor: default;
   user-select: none;
 }
-.pdf-page .pdf-text.selecting .endOfContent {
+.whispmind-pdf-page .whispmind-pdf-text.selecting .endOfContent {
   top: 0;
 }
-.pdf-mark {
+.whispmind-pdf-mark {
   mix-blend-mode: multiply;
   transition: box-shadow 150ms ease;
 }
-.pdf-mark-active {
+.whispmind-pdf-mark-active {
   box-shadow: 0 0 0 2px rgb(245 158 11 / 0.85);
 }

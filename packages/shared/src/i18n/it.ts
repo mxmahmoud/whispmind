@@ -1927,6 +1927,7 @@ export const it: Catalogue = {
   "pdf.quote": "Cita in una pagina",
   "pdf.quoteIn": "Cita in una pagina…",
   "pdf.quoteNoTarget": "Nessuna pagina scelta",
+  "pdf.quotePlain": "«{text}»\n— {source} ({href})",
   "pdf.quoteSource": "{name}, p. {page}",
   "pdf.quoteSubmit": "Aggiungi la citazione",
   "pdf.quoteTarget": "Aggiungila alla fine di",

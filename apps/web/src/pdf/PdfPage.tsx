@@ -126,12 +126,12 @@ export function PdfPage({
   return (
     <div
       ref={box}
-      className="pdf-page relative mx-auto bg-white shadow-sm ring-1 ring-black/10"
+      className="whispmind-pdf-page relative mx-auto bg-white shadow-sm ring-1 ring-black/10"
       style={{ width, height, ["--total-scale-factor" as string]: scale }}
       data-pdf-page={number}
     >
       {broken ? null : <canvas ref={canvas} className="absolute inset-0 h-full w-full" aria-hidden />}
-      {text && <div ref={textBox} className="textLayer pdf-text" />}
+      {text && <div ref={textBox} className="textLayer whispmind-pdf-text" />}
       <div className="pointer-events-none absolute inset-0 z-[3] overflow-hidden" aria-hidden={!onHighlight}>
         {highlights.map((h) =>
           h.rects.map((r, i) => (
@@ -140,7 +140,7 @@ export function PdfPage({
               type="button"
               tabIndex={i === 0 && onHighlight ? 0 : -1}
               aria-label={i === 0 ? h.text : undefined}
-              className={`pdf-mark absolute rounded-[2px] ${onHighlight ? "pointer-events-auto cursor-pointer" : ""} ${activeHighlight === h.id ? "pdf-mark-active" : ""}`}
+              className={`whispmind-pdf-mark absolute rounded-[2px] ${onHighlight ? "pointer-events-auto cursor-pointer" : ""} ${activeHighlight === h.id ? "whispmind-pdf-mark-active" : ""}`}
               style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%`, background: HIGHLIGHT_FILL[h.color] }}
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => onHighlight?.(h, e.currentTarget)}
