@@ -82,12 +82,12 @@ const SLUG_BY_FILE = new Map(PAGES.map((p) => [path.resolve(ROOT, p.file), p.slu
 
 const escapeHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-// Same anchors as GitHub, so that links such as DEPLOYMENT.md#securing-your-instance keep working.
+// Same anchors as GitHub, so that links such as DEPLOYMENT.md#securing-your-instance keep working. `text` is the
+// heading's plain text: the caller has already removed its tags.
 function githubSlug(text) {
   return text
     .toLowerCase()
     .trim()
-    .replace(/<[^>]+>/g, "")
     .replace(/[^\p{L}\p{N}\s_-]/gu, "")
     .replace(/\s/g, "-");
 }
@@ -141,11 +141,12 @@ function renderMarkdown(source, sourceFile) {
     renderer: {
       heading({ tokens, depth }) {
         const html = this.parser.parseInline(tokens);
+        // &amp; last, so that "&quot;" written as text in a heading stays as written.
         const text = html
           .replace(/<[^>]+>/g, "")
-          .replace(/&amp;/g, "&")
           .replace(/&#39;/g, "'")
-          .replace(/&quot;/g, '"');
+          .replace(/&quot;/g, '"')
+          .replace(/&amp;/g, "&");
         let id = githubSlug(text);
         const n = used.get(id) ?? 0;
         used.set(id, n + 1);
