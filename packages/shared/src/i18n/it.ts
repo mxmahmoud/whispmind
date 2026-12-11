@@ -1938,6 +1938,8 @@ export const it: Catalogue = {
   "pdf.showInFile": "Mostra nel file",
   "pdf.showPreview": "Mostra le pagine",
   "pdf.title": "PDF",
+  "pdf.tooManyAreas": "Questo file ha già {max} aree evidenziate, il massimo per un file. Elimina alcune evidenziazioni per aggiungerne altre.",
+  "pdf.tooManyAreasOnPage": "La pagina {page} di questo file ha già {max} aree evidenziate, il massimo per una pagina. Elimina alcune delle sue evidenziazioni per aggiungerne altre.",
   "pdf.tooManyHighlights": "Questo file ha già {max} evidenziazioni, il massimo per un file. Eliminane alcune per aggiungerne altre.",
   "pdf.tooManyOwnHighlights": "Hai già fatto {max} evidenziazioni in questo file, il massimo per una persona. Eliminane alcune delle tue per aggiungerne altre.",
   "pdf.zoomIn": "Ingrandisci",

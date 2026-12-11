@@ -3,10 +3,19 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { PDF_HIGHLIGHTS_PER_FILE, PDF_HIGHLIGHTS_PER_PERSON, type PdfDocumentInfo, type PdfHighlight } from "@whispmind/shared";
+import {
+  PDF_AREAS_PER_FILE,
+  PDF_AREAS_PER_PAGE,
+  PDF_HIGHLIGHT_RECTS,
+  PDF_HIGHLIGHT_TEXT,
+  PDF_HIGHLIGHTS_PER_FILE,
+  PDF_HIGHLIGHTS_PER_PERSON,
+  type PdfDocumentInfo,
+  type PdfHighlight,
+} from "@whispmind/shared";
 import { eq } from "drizzle-orm";
 import { readContent } from "../src/collab.js";
-import { attachments, pages, pdfHighlights } from "../src/db/schema.js";
+import { attachments, comments, commentThreads, pages, pdfHighlights } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -53,11 +62,17 @@ const highlight = async (c: Client, body: Record<string, unknown> = {}) =>
   c.post(`/api/attachments/${file}/highlights`, { page: 1, rects: RECTS, text: "Loyer de mars", ...body });
 
 /** Highlights written straight into the database, past the rate limit of the route (null: by a deleted account). */
-function addRows(n: number, createdBy: string | null) {
+function addRows(n: number, createdBy: string | null, { page = 1, rects = RECTS }: { page?: number; rects?: typeof RECTS } = {}) {
   for (let i = 0; i < n; i++) {
-    app.db.insert(pdfHighlights).values({ id: randomUUID(), attachmentId: file, page: 1, rects: RECTS, text: `Ligne ${i}`, createdBy }).run();
+    app.db
+      .insert(pdfHighlights)
+      .values({ id: randomUUID(), attachmentId: file, page, rects, text: `Ligne ${i}`, createdBy })
+      .run();
   }
 }
+
+/** As many rectangles as a highlight may have, one per line. */
+const LINES = Array.from({ length: PDF_HIGHLIGHT_RECTS }, (_, i) => ({ x: 0.1, y: i / 100, w: 0.5, h: 0.009 }));
 
 describe("PDF highlights", () => {
   it("are added by commenters and read by everyone who can read the page", async () => {
@@ -105,6 +120,32 @@ describe("PDF highlights", () => {
     expect((await highlight(boris, { rects: [{ x: 0.9167, y: 0.0625, w: 0.0833, h: 0.9375 }] })).statusCode).toBe(200);
   });
 
+  it("stay small: a few rectangles kept to four decimals, and words on one line", async () => {
+    expect((await highlight(boris, { rects: LINES })).statusCode).toBe(200);
+    expect((await highlight(boris, { rects: [...LINES, RECTS[0]] })).statusCode).toBe(400);
+    expect((await highlight(boris, { text: "a".repeat(PDF_HIGHLIGHT_TEXT) })).statusCode).toBe(200);
+    expect((await highlight(boris, { text: "a".repeat(PDF_HIGHLIGHT_TEXT + 1) })).statusCode).toBe(400);
+    for (const text of ["Loyer\u0000de mars", "Loyer\nde mars", "Loyer\u001bde mars"]) expect((await highlight(boris, { text })).statusCode).toBe(400);
+
+    // Whatever the precision sent, the server keeps a ten-thousandth of the page, still inside it.
+    const sent = Array.from({ length: PDF_HIGHLIGHT_RECTS }, (_, i) => {
+      const x = 0.123456789 + i * 0.0137;
+      const y = 0.00005 + i * 0.0191;
+      return { x, y, w: 1 - x, h: Math.min(0.0123456, 1 - y) };
+    });
+    const res = await highlight(boris, { rects: sent });
+    expect(res.statusCode, res.body).toBe(200);
+    const rects = (res.json().highlight as PdfHighlight).rects;
+    expect(rects[0]!.x).toBe(0.1235);
+    for (const r of rects) {
+      for (const v of [r.x, r.y, r.w, r.h]) expect(Math.round(v * 10_000) / 10_000).toBe(v);
+      expect(r.x + r.w).toBeLessThanOrEqual(1 + 1e-9);
+      expect(r.y + r.h).toBeLessThanOrEqual(1 + 1e-9);
+    }
+    const stored = app.db.select().from(pdfHighlights).where(eq(pdfHighlights.id, res.json().highlight.id)).get()!;
+    expect(stored.rects).toEqual(rects);
+  });
+
   it("are changed and removed by their author or an editor", async () => {
     const mine = (await highlight(alice)).json().highlight as PdfHighlight;
     const boris1 = (await highlight(boris)).json().highlight as PdfHighlight;
@@ -135,7 +176,7 @@ describe("PDF highlights", () => {
     expect(own.json().error).toBe("too_many_highlights");
     // Others still can, up to the limit of the file.
     expect((await highlight(boris)).statusCode).toBe(200);
-    addRows(PDF_HIGHLIGHTS_PER_FILE - PDF_HIGHLIGHTS_PER_PERSON - 1, null);
+    addRows(PDF_HIGHLIGHTS_PER_FILE - PDF_HIGHLIGHTS_PER_PERSON - 1, null, { page: 2 });
     const full = await highlight(boris);
     expect(full.statusCode).toBe(409);
     expect(full.json().error).toBe("too_many_highlights");
@@ -144,6 +185,22 @@ describe("PDF highlights", () => {
     const one = (await pdfOf(boris)).highlights.find((h) => h.authorName === "Boris")!;
     expect((await boris.delete(`/api/pdf-highlights/${one.id}`)).statusCode).toBe(200);
     expect((await highlight(boris)).statusCode).toBe(200);
+  });
+
+  it("are limited in areas drawn, per page of the file and per file", async () => {
+    // A page full of areas takes no more, the next page still does.
+    const perPage = PDF_AREAS_PER_PAGE / PDF_HIGHLIGHT_RECTS;
+    addRows(perPage, null, { page: 1, rects: LINES });
+    const page1 = await highlight(boris, { page: 1, rects: [RECTS[0]] });
+    expect(page1.statusCode).toBe(409);
+    expect(page1.json().error).toBe("too_many_highlights");
+    expect((await highlight(boris, { page: 2, rects: [RECTS[0]] })).statusCode).toBe(200);
+    // The file full of areas, on other pages: none anywhere, well under the number of highlights it may have.
+    for (let n = 0; n < (PDF_AREAS_PER_FILE - PDF_AREAS_PER_PAGE) / PDF_AREAS_PER_PAGE; n++) addRows(perPage, null, { page: 3 + n, rects: LINES });
+    const full = await highlight(boris, { page: 500, rects: [RECTS[0]] });
+    expect(full.statusCode).toBe(409);
+    expect(full.json().error).toBe("too_many_highlights");
+    expect((await pdfOf(eve)).highlights.length).toBeLessThan(PDF_HIGHLIGHTS_PER_FILE);
   });
 
   it("start a comment thread on the page, shown with the file and the page of the PDF", async () => {
@@ -173,7 +230,7 @@ describe("PDF highlights", () => {
     expect(after[0]).toMatchObject({ id: thread.id, quote: "Charges : 45 €", pdf: null });
   });
 
-  it("start a new thread once the old one is gone, and never half a thread", async () => {
+  it("start a new thread once the old one is gone, and refuse a thread about a passage and a highlight", async () => {
     const h = (await highlight(alice)).json().highlight as PdfHighlight;
     const first = (await alice.post(`/api/pages/${page}/comments`, { body: "Premier", pdfHighlight: h.id })).json().thread;
     // Its only comment deleted, the thread goes and the highlight is free again.
@@ -190,6 +247,25 @@ describe("PDF highlights", () => {
     const threads = (await alice.get(`/api/pages/${page}/comments`)).json().threads as { id: string }[];
     expect(threads.map((th) => th.id)).toEqual([second.json().thread.id]);
     expect((await pdfOf(alice)).highlights.find((x) => x.id === h2.id)!.threadId).toBeNull();
+  });
+
+  it("never leave half a thread: the thread, its link from the highlight and its first comment go together", async () => {
+    const h = (await highlight(alice)).json().highlight as PdfHighlight;
+    // The first comment can't be written, after the thread and the link were.
+    app.db.$client.exec("CREATE TEMP TRIGGER no_comment BEFORE INSERT ON comments BEGIN SELECT RAISE(ABORT, 'no comment'); END");
+    try {
+      const res = await alice.post(`/api/pages/${page}/comments`, { body: "Perdu", pdfHighlight: h.id });
+      expect(res.statusCode).toBeGreaterThanOrEqual(500);
+    } finally {
+      app.db.$client.exec("DROP TRIGGER no_comment");
+    }
+    expect(app.db.select().from(commentThreads).all()).toHaveLength(0);
+    expect(app.db.select().from(comments).all()).toHaveLength(0);
+    expect((await pdfOf(alice)).highlights[0]!.threadId).toBeNull();
+    // Nothing is in the way of the next try.
+    const again = await alice.post(`/api/pages/${page}/comments`, { body: "Trouvé", pdfHighlight: h.id });
+    expect(again.statusCode, again.body).toBe(200);
+    expect((await pdfOf(alice)).highlights[0]!.threadId).toBe(again.json().thread.id);
   });
 
   it("are quoted at the end of another page, linked back to the passage", async () => {
@@ -258,9 +334,50 @@ describe("PDF highlights", () => {
     expect(created.statusCode, created.body).toBe(200);
     const auth = { authorization: `Bearer ${created.json().token}` };
     const call = (method: string, url: string, body?: unknown) => app.inject({ method: method as "GET", url, headers: auth, payload: body as object });
-    expect((await call("GET", `/api/attachments/${file}/pdf`)).statusCode).toBe(403);
-    expect((await call("POST", `/api/attachments/${file}/highlights`, { page: 1, rects: RECTS, text: "x" })).statusCode).toBe(403);
+    const refused = async (method: string, url: string, body?: unknown) => {
+      const res = await call(method, url, body);
+      expect(res.statusCode, `${method} ${url}`).toBe(403);
+      expect(res.json().error).toBe("token_not_allowed");
+    };
+    await refused("GET", `/api/attachments/${file}/pdf`);
+    await refused("POST", `/api/attachments/${file}/highlights`, { page: 1, rects: RECTS, text: "x" });
     expect(app.db.select().from(pdfHighlights).all()).toHaveLength(0);
+
+    // One made in the app stays as it is.
+    const h = (await highlight(boris)).json().highlight as PdfHighlight;
+    const notes = await boris.createPage(ws, "Notes");
+    await refused("PATCH", `/api/pdf-highlights/${h.id}`, { color: "pink" });
+    await refused("DELETE", `/api/pdf-highlights/${h.id}`);
+    await refused("POST", `/api/pdf-highlights/${h.id}/quote`, { pageId: notes });
+    // Nor does a token start a thread on it, though it may comment on the page.
+    await refused("POST", `/api/pages/${page}/comments`, { body: "Par script", pdfHighlight: h.id });
+    expect((await call("POST", `/api/pages/${page}/comments`, { body: "Par script" })).statusCode).toBe(200);
+    expect(app.db.select().from(pdfHighlights).all()).toEqual([expect.objectContaining({ id: h.id, color: "yellow", threadId: null })]);
+    expect(readContent(app.collab, app.db, notes).content?.some((n) => n.type === "blockquote") ?? false).toBe(false);
+  });
+
+  it("are written at a limited pace", async () => {
+    // Made without the route, whose allowance is counted below.
+    addRows(1, await boris.id());
+    const h = app.db.select().from(pdfHighlights).get()!;
+    // Refused or not, every request counts; each way of writing has its own allowance.
+    const writes: [string, string, unknown][] = [
+      ["POST", `/api/attachments/${file}/highlights`, { page: 1, rects: [], text: "x" }],
+      ["PATCH", `/api/pdf-highlights/${h.id}`, { color: "orange" }],
+      ["POST", `/api/pdf-highlights/${h.id}/quote`, { pageId: "missing" }],
+      ["DELETE", `/api/pdf-highlights/${randomUUID()}`, undefined],
+    ];
+    for (const [method, url, body] of writes) {
+      const codes: number[] = [];
+      for (let i = 0; i < 121; i++) codes.push((await boris.request(method, url, body)).statusCode);
+      expect(
+        codes.slice(0, 120).filter((c) => c === 429),
+        `${method} ${url}`,
+      ).toHaveLength(0);
+      expect(codes[120], `${method} ${url}`).toBe(429);
+    }
+    // Reading isn't limited this way, and the highlight is untouched.
+    expect((await pdfOf(boris)).highlights).toEqual([expect.objectContaining({ id: h.id, color: "yellow" })]);
   });
 });
 

@@ -178,7 +178,7 @@ export function PdfViewer({
       const bounds = range.getBoundingClientRect();
       // The menu sits under the words picked (a spot on the screen, not an element).
       const anchor = { getBoundingClientRect: () => bounds, contains: () => false } as unknown as HTMLElement;
-      setDraft({ page: Number(pageEl.dataset.pdfPage), rects, text: text.slice(0, 5000), anchor });
+      setDraft({ page: Number(pageEl.dataset.pdfPage), rects, text, anchor });
     }, 0);
   };
 

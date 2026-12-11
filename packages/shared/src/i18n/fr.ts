@@ -1941,6 +1941,8 @@ export const fr: Messages = {
   "pdf.showInFile": "Voir dans le fichier",
   "pdf.showPreview": "Afficher les pages",
   "pdf.title": "PDF",
+  "pdf.tooManyAreas": "Ce fichier a déjà {max} zones surlignées, le maximum pour un fichier. Supprimez des surlignages pour en ajouter d'autres.",
+  "pdf.tooManyAreasOnPage": "La page {page} de ce fichier a déjà {max} zones surlignées, le maximum pour une page. Supprimez-y des surlignages pour en ajouter d'autres.",
   "pdf.tooManyHighlights": "Ce fichier a déjà {max} surlignages, le maximum pour un fichier. Supprimez-en pour en ajouter d'autres.",
   "pdf.tooManyOwnHighlights": "Vous avez déjà fait {max} surlignages dans ce fichier, le maximum pour une personne. Supprimez-en pour en ajouter d'autres.",
   "pdf.zoomIn": "Agrandir",

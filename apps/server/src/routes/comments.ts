@@ -56,6 +56,8 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
     const input = parseBody(createThreadInput, req.body);
     // A thread is about a passage of the page or about a highlight in one of its PDFs, not both.
     if (input.anchor && input.pdfHighlight) throw new HttpError(400, "invalid_input", t("error.invalidInput"));
+    // Highlights belong to the web interface (routes/pdf.ts): a personal token doesn't start a thread on one.
+    if (input.pdfHighlight && req.tokenScope) throw new HttpError(403, "token_not_allowed", t("error.tokenNotAllowed"));
     const id = randomUUID();
     // The thread, its link from the highlight and its first comment are written together; notifications follow.
     const commentId = db.transaction((tx) => {

@@ -1925,6 +1925,8 @@ export const en = {
   "pdf.showInFile": "Show in the file",
   "pdf.showPreview": "Show the pages",
   "pdf.title": "PDF",
+  "pdf.tooManyAreas": "This file already has {max} highlighted areas, as many as a file can have. Delete some highlights to add others.",
+  "pdf.tooManyAreasOnPage": "Page {page} of this file already has {max} highlighted areas, as many as a page can have. Delete some of its highlights to add others.",
   "pdf.tooManyHighlights": "This file already has {max} highlights, as many as a file can have. Delete some to add others.",
   "pdf.tooManyOwnHighlights": "You already made {max} highlights in this file, as many as one person can. Delete some of yours to add others.",
   "pdf.zoomIn": "Zoom in",

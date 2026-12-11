@@ -1945,6 +1945,8 @@ export const de: Catalogue = {
   "pdf.showInFile": "In der Datei zeigen",
   "pdf.showPreview": "Seiten anzeigen",
   "pdf.title": "PDF",
+  "pdf.tooManyAreas": "Diese Datei hat bereits {max} markierte Bereiche, mehr geht pro Datei nicht. Lösche einige Markierungen, um andere hinzuzufügen.",
+  "pdf.tooManyAreasOnPage": "Seite {page} dieser Datei hat bereits {max} markierte Bereiche, mehr geht pro Seite nicht. Lösche dort einige Markierungen, um andere hinzuzufügen.",
   "pdf.tooManyHighlights": "Diese Datei hat bereits {max} Markierungen, mehr geht nicht. Lösche einige, um andere hinzuzufügen.",
   "pdf.tooManyOwnHighlights": "Du hast in dieser Datei bereits {max} Markierungen gesetzt, mehr geht pro Person nicht. Lösche einige deiner Markierungen, um andere hinzuzufügen.",
   "pdf.zoomIn": "Vergrößern",

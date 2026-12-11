@@ -21,7 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   right to comment; a highlight is changed or deleted by its author or by an editor of the page. Editors can hide the
   pages of a PDF, and each person can turn the preview off in My account › Appearance; public pages keep a link to
   download the file. Highlights stay with the attached file: duplicates, templates, exports and the desktop app's
-  offline copy don't carry them, and API tokens don't reach them. See docs/EDITOR.md.
+  offline copy don't carry them. API tokens can't read, make or change them, nor start a comment thread on one. See
+  docs/EDITOR.md.
 - Public forms on databases: the "Form" button of a database makes a page anyone with its link can fill in, each
   answer becoming a new row. Questions are the database's columns (title, text, number, date, select, checkbox, link,
   e-mail, phone…) with their own wording, a line of help and "required"; a question can be asked only when an earlier

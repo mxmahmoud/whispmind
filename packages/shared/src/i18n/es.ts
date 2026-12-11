@@ -1938,6 +1938,8 @@ export const es: Catalogue = {
   "pdf.showInFile": "Ver en el archivo",
   "pdf.showPreview": "Mostrar las páginas",
   "pdf.title": "PDF",
+  "pdf.tooManyAreas": "Este archivo ya tiene {max} zonas resaltadas, el máximo para un archivo. Elimina algunos resaltados para añadir otros.",
+  "pdf.tooManyAreasOnPage": "La página {page} de este archivo ya tiene {max} zonas resaltadas, el máximo para una página. Elimina algunos de sus resaltados para añadir otros.",
   "pdf.tooManyHighlights": "Este archivo ya tiene {max} resaltados, el máximo para un archivo. Elimina algunos para añadir otros.",
   "pdf.tooManyOwnHighlights": "Ya hiciste {max} resaltados en este archivo, el máximo para una persona. Elimina algunos de los tuyos para añadir otros.",
   "pdf.zoomIn": "Ampliar",
