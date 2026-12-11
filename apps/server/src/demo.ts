@@ -10,7 +10,7 @@ import { fileStore, holdFiles } from "./files.js";
 import { nextPosition } from "./pages.js";
 
 /**
- * A page that shows what Nootion can do, filled with made-up data: every kind of block, a database with its views,
+ * A page that shows what Whispmind can do, filled with made-up data: every kind of block, a database with its views,
  * and the widgets. Created once for each new user (and on request); it is an ordinary page they can delete.
  */
 
@@ -152,7 +152,7 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
         ...base,
         id: demoId,
         parentId: null,
-        title: L("Découvrir Nootion", "Discover Nootion"),
+        title: L("Découvrir Whispmind", "Discover Whispmind"),
         icon: "✨",
         position: nextPosition(tx as unknown as Db, ws.id, null),
       });
@@ -293,8 +293,8 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
             p(
               text(L("Bienvenue ! ", "Welcome! "), "bold"),
               L(
-                "Cette page montre ce que Nootion sait faire, avec des données inventées. Modifiez-la, cassez-la, puis supprimez-la quand vous voulez : clic droit dessus dans la barre latérale, puis « Mettre à la corbeille ».",
-                "This page shows what Nootion can do, with made-up data. Change it, break it, then delete it whenever you like: right-click it in the sidebar, then “Move to trash”.",
+                "Cette page montre ce que Whispmind sait faire, avec des données inventées. Modifiez-la, cassez-la, puis supprimez-la quand vous voulez : clic droit dessus dans la barre latérale, puis « Mettre à la corbeille ».",
+                "This page shows what Whispmind can do, with made-up data. Change it, break it, then delete it whenever you like: right-click it in the sidebar, then “Move to trash”.",
               ),
             ),
           ),
@@ -363,7 +363,7 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
           {
             type: "codeBlock",
             attrs: { language: "javascript" },
-            content: [text('function greet(name) {\n  return `Hello, ${name}!`;\n}\n\nconsole.log(greet("Nootion"));')],
+            content: [text('function greet(name) {\n  return `Hello, ${name}!`;\n}\n\nconsole.log(greet("Whispmind"));')],
           },
           columns(
             [
@@ -398,9 +398,10 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
           widget("calendarBlock", { id: randomUUID(), sources: [{ databaseId: dbId, propertyId: when.id, color: "blue" }] }),
           h(2, "Widgets"),
           p(L("Des blocs vivants, pour un tableau de bord ou une page d'accueil.", "Live blocks, for a dashboard or a home page.")),
+          // Only widgets that need no outside service: opening this page must not make the browser call anyone else.
           columns(
             [widget("clock", { timeZone: "", label: "", seconds: false })],
-            [widget("weather", { city: "Paris", latitude: 48.85341, longitude: 2.3488 })],
+            [widget("clock", { timeZone: "Asia/Tokyo", label: "", seconds: false })],
           ),
           widget("chart", { databaseId: dbId, viewId: null, kind: "donut", groupBy: status.id, measure: "count" }),
           widget("chart", { databaseId: dbId, viewId: null, kind: "column", groupBy: priority.id, measure: hours.id }),

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { instanceSettings, users } from "../src/db/schema.js";
+import { eq } from "drizzle-orm";
+import { instanceSettings, pages, users } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 describe("guided tour", () => {
@@ -41,6 +42,12 @@ describe("guided tour", () => {
     expect((await boris.get("/api/onboarding")).json().demoPageId).toBe(pageId);
     await boris.delete(`/api/pages/${pageId}`);
     expect((await boris.get("/api/onboarding")).json().demoPageId).toBeNull();
+  });
+
+  it("still finds a page with examples made before the rename to Whispmind, by its old title", async () => {
+    const { pageId } = (await boris.post("/api/demo")).json();
+    app.db.update(pages).set({ title: "Découvrir Nootion" }).where(eq(pages.id, pageId)).run();
+    expect((await boris.get("/api/onboarding")).json().demoPageId).toBe(pageId);
   });
 });
 

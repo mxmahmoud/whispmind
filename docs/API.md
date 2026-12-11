@@ -1,6 +1,6 @@
-# Nootion API
+# Whispmind API
 
-Nootion's REST API lets scripts and other apps (Home Assistant, n8n, a backup script…) read and write pages, query
+Whispmind's REST API lets scripts and other apps (Home Assistant, n8n, a backup script…) read and write pages, query
 and fill databases, and search, as you, with a **personal token**. AI assistants connect more simply through the
 [MCP server](MCP.md).
 
@@ -27,7 +27,8 @@ Create a token in **My account › API tokens**:
   what you can do in those spaces.
 - **Expiry**: 30, 90 or 365 days, or never.
 
-The token (`nt_…`) is shown **once**: copy it then. The list shows when each token was last used, apps connected
+The token (`nt_…`; the prefix comes from Nootion, the project Whispmind started from, and stays so that existing
+tokens keep working) is shown **once**: copy it then. The list shows when each token was last used, apps connected
 with OAuth (such as Claude), and what was changed with your tokens; revoke one there and apps using it stop at once.
 Page versions written with a token are marked with its name in the page's history. A token stops working too when it expires or when your account is disabled.
 
@@ -39,7 +40,7 @@ delete pages for good (the trash keeps what it deletes), or use the administrati
 Send the token in the `Authorization` header, and JSON bodies with `Content-Type: application/json`:
 
 ```sh
-curl https://nootion.example.com/api/auth/me -H "Authorization: Bearer nt_…"
+curl https://whispmind.example.com/api/auth/me -H "Authorization: Bearer nt_…"
 ```
 
 Answers are JSON. Errors have an HTTP status and a body like `{ "error": "token_read_only", "message": "This API
@@ -85,7 +86,7 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 | `GET /api/pages/templates` | Page templates; `POST /api/pages/:id/apply-template` with `{ "templateId" }` fills an empty page from one. |
 | `GET /api/gallery` (native session) | The template gallery (`templates`: `id`, `source` — `builtin`, `server` or `space` —, `name`, `description`, `icon`, `contents`) and whether it is on (`enabled`). |
 | `POST /api/gallery/use` (native session) | `{ "id", "pageId" }` fills an empty page from a template of the gallery, `{ "id", "workspaceId" }` makes a new page at the top of a space; answers `{ "pageId" }`. |
-| `GET /api/gallery/:id/file` (native session) | A template as a `.nootion-template.json` file: a gallery template, or a page by its id. `POST /api/gallery/import` (native session; a form with `file` and `workspaceId`) makes a template page from such a file. |
+| `GET /api/gallery/:id/file` (native session) | A template as a `.whispmind-template.json` file: a gallery template, or a page by its id. `POST /api/gallery/import` (native session; a form with `file` and `workspaceId`) makes a template page from such a file, older `.nootion-template.json` files included. |
 
 An `icon` is an emoji, or `icon:<id>` for an image uploaded in the icon picker: `GET /api/icons` lists them, and the image is at `/api/icons/<id>/image`.
 
@@ -172,14 +173,14 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `GET /api/databases/:id/views/:viewId/rows/:rowId/preview?revision=…` | Streams the current selected original raster using fresh private session-scoped database evidence. Not available to API tokens or public pages. |
 | `GET /api/databases/:id/views/:viewId/bodies?rows=a,b` | Bodies of 1 to 10 rows for a list or gallery view whose `bodyPreview` is set: `{ "rows": { "<id>": { "content", "truncated" } \| null } }`, editor JSON read live, cut to `bodyPreviewBlocks` for excerpts, synced blocks inlined only when readable. Missing, trashed, unreadable and other databases' rows answer `null`. |
 | `DELETE /api/databases/:id/views/:viewId` | Removes a native view (REST only). |
-| `GET /api/databases/:id/export` | Exports authorized database/view rows (CSV, or JSON with `format=json`). With `format=nootion`, a lossless zip that can be imported again (below). |
+| `GET /api/databases/:id/export` | Exports authorized database/view rows (CSV, or JSON with `format=json`). With `format=whispmind`, a lossless zip that can be imported again (below). |
 | `POST /api/databases/:id/export-urls` | A short-lived, single-use download address for the lossless zip (below). |
 | `POST /api/databases/import` | Imports a lossless zip as a new database (below); `?dryRun=true` only reports. |
 | `POST /api/databases/:id/import` | Imports CSV under native editor/structure validation. |
 
 ### Lossless export and import
 
-`GET /api/databases/:id/export?format=nootion` (viewer role) returns a zip in the format `nootion-database/v1`, for keeping a database before a risky change. It holds two entries:
+`GET /api/databases/:id/export?format=whispmind` (viewer role) returns a zip in the format `whispmind-database/v1`, for keeping a database before a risky change. Zips made before the rename (format `nootion-database/v1`) still import, and `format=nootion` is still accepted for scripts written then. It holds two entries:
 
 - `database.json`: `format`, `exportedAt`, the database (`id`, `title`, `icon`, `description`), `properties` (id, name, type and settings, in order; formulas and rollups as definitions only), `views` (the database's own, with their settings; a view that names a particular row through a relation identity filter is left out), `uniqueConstraints`, `files` (references to files in file cells: row, property, attachment id, name, size and SHA-256, never the bytes) and `counts.rows`.
 - `rows.jsonl`: one row per line, `{ "id", "title", "icon", "position", "values" }`, with the stored cell values by property id. Relations name rows by id. Computed cells (formulas, rollups, creation and edit times and authors) are not stored: they are computed again. The text of a row's page and its cover are not part of this version.
@@ -418,7 +419,7 @@ Saved searches (native session), the user's own: `GET /api/search/saved`, `POST 
 Add a row to a to-do database, with a note in its page:
 
 ```sh
-curl -X POST https://nootion.example.com/api/databases/$DB/rows \
+curl -X POST https://whispmind.example.com/api/databases/$DB/rows \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{ "values": { "Name": "Change the boiler filter", "Status": "To do", "Due": { "start": "2026-11-15" } },
         "markdown": "Model **X200**, filter ref. F-12." }'
@@ -427,7 +428,7 @@ curl -X POST https://nootion.example.com/api/databases/$DB/rows \
 Append a line to a journal page:
 
 ```sh
-curl -X POST https://nootion.example.com/api/pages/$PAGE/content \
+curl -X POST https://whispmind.example.com/api/pages/$PAGE/content \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{ "markdown": "- 21:30 Front door opened" }'
 ```
@@ -437,7 +438,7 @@ The open tasks due this week, in Python:
 ```python
 import requests
 
-API = "https://nootion.example.com/api"
+API = "https://whispmind.example.com/api"
 headers = {"Authorization": "Bearer nt_…"}
 res = requests.post(f"{API}/databases/{db}/query", headers=headers, json={
     "filters": [

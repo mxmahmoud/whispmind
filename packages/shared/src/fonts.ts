@@ -68,7 +68,7 @@ const STACKS: Record<BuiltinFont, string> = {
 const isBuiltin = (id: string): id is BuiltinFont => (BUILTIN_FONTS as readonly string[]).includes(id);
 
 /** The CSS family of an uploaded font: its own name, so that it doesn't clash with a font of the computer. */
-export const uploadedFontFamily = (id: string) => `nootion-${id}`;
+export const uploadedFontFamily = (id: string) => `whispmind-${id}`;
 
 /**
  * The font a page shows: its own if it still exists, else the server's default (Sans if that one was removed).

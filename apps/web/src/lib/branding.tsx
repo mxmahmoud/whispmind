@@ -9,7 +9,11 @@ const DEFAULT: Branding = { name: DEFAULT_APP_NAME, customName: false, logoUrl: 
 const DEFAULT_ICON = "/favicon.svg";
 
 function fromPage(): Branding | null {
-  const content = document.querySelector<HTMLMetaElement>('meta[name="nootion-branding"]')?.content;
+  // The tag's name before the rename is read too, for a page saved by an older version (service worker).
+  const content = (
+    document.querySelector<HTMLMetaElement>('meta[name="whispmind-branding"]') ??
+    document.querySelector<HTMLMetaElement>('meta[name="nootion-branding"]')
+  )?.content;
   if (!content) return null;
   try {
     const b = JSON.parse(content) as Branding;
@@ -81,7 +85,7 @@ export function useSetBranding() {
   };
 }
 
-/** The instance's logo (Nootion's without one). */
+/** The instance's logo (Whispmind's without one). */
 export function BrandLogo({ className = "", size }: { className?: string; size?: number }) {
   const { logoUrl } = useBranding();
   return (

@@ -118,6 +118,7 @@ function fold(line: string): string {
 }
 
 function eventLines(e: CalendarEvent, untitled: string): string[] | null {
+  // The "@nootion" suffix is kept from Nootion: calendars already subscribed match events by their UID.
   const lines = ["BEGIN:VEVENT", `UID:${e.uid}@nootion`, `DTSTAMP:${utcStamp(e.updatedAt)}`];
   const day = DAY.exec(e.start);
   if (day) {
@@ -146,7 +147,7 @@ export function toICal(title: string, events: CalendarEvent[], untitled: string)
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Nootion//Calendar//EN",
+    "PRODID:-//Whispmind//Calendar//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeText(title || untitled)}`,

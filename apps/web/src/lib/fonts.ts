@@ -8,7 +8,7 @@ import { api } from "./api";
 
 export const fontsKey = ["fonts"];
 
-const STYLE_ID = "nootion-page-fonts";
+const STYLE_ID = "whispmind-page-fonts";
 
 function declare(fonts: PageFonts) {
   let style = document.getElementById(STYLE_ID) as HTMLStyleElement | null;

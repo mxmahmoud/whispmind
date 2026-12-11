@@ -15,7 +15,7 @@ const hasBaseline = spawnSync("git", ["cat-file", "-e", baseline + "^{commit}"],
 // comparison is skipped; it runs where that history is available.
 it.skipIf(!hasBaseline)("compares the original importer and candidate on the same synthetic source", () => {
   expect(hasBaseline, "Full Git history is required for the fidelity comparison in CI").toBe(true);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nootion-baseline-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-baseline-"));
   try {
     // The freeze covers the import code, not its libraries: the baseline runs on its own frozen
     // lockfile, so reviewed dependency updates (downstream or upstream) never alter the reference.

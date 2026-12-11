@@ -213,7 +213,7 @@ const card =
   "overflow-hidden rounded-lg bg-white shadow-[0_0_0_1px_rgba(15,15,15,0.08),0_2px_4px_rgba(15,15,15,0.06)] transition-colors dark:bg-neutral-800/80 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_2px_4px_rgba(0,0,0,0.3)]";
 
 type ImageSize = { width: number; height: number };
-const FRAME_KEY = "nootion-gallery-frame-";
+const FRAME_KEY = "whispmind-gallery-frame-";
 const FRAME_SAMPLE = 3;
 const FRAME_WAIT_MS = 1000;
 
@@ -255,7 +255,7 @@ function useAutoFrame(viewId: string, enabled: boolean, expected: number) {
   return [frame, report] as const;
 }
 
-/** Cards in a grid, topped by the row's cover or first image, as in Notion. */
+/** Cards in a grid, topped by the row's cover or first image. */
 export function GalleryView(props: MoreViewProps) {
   const { rows, editable, rowHref, view, fileUrl } = props;
   const openRow = useOpenRow();
@@ -272,7 +272,7 @@ export function GalleryView(props: MoreViewProps) {
   const size = view.config.cardSize ?? "medium";
   const { limit, more, paging } = useShownRows(`${props.data.id}|${view.id}`, 60, rowLimitOf(view));
   const excerpt = bodyPreviewOf(view) === "excerpt";
-  // Like Notion's "page content" preview: rows without an image show the start of their body.
+  // "Page content" preview: rows without an image show the start of their body.
   const body = useRowBodies(props.data.id, view, rows.slice(0, limit).filter((r) => !r.cover), preview && excerpt && !explicitFile && !fileUrl);
   // Files of a public page go through its link.
   const coverUrl = (cover: string) => {

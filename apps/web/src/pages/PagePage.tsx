@@ -301,7 +301,7 @@ function PageView({ page }: { page: PageDetail }) {
               if (e.key === "Enter") {
                 e.preventDefault();
                 // A database has no text: Enter goes to its description.
-                document.querySelector<HTMLElement>(page.kind === "database" ? "[data-database-description]" : ".nootion-content")?.focus();
+                document.querySelector<HTMLElement>(page.kind === "database" ? "[data-database-description]" : ".whispmind-content")?.focus();
               }
             }}
             placeholder={page.template ? t("template.untitled") : t("common.untitled")}

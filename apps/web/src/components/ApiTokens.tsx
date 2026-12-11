@@ -9,8 +9,8 @@ import { workspaceName } from "../lib/labels";
 import { Button, ErrorText, Field, Select } from "./ui";
 import { copyText } from "../lib/browser";
 
-const DOCS_URL = "https://github.com/btronquo/Nootion/blob/main/docs/API.md";
-const MCP_DOCS_URL = "https://github.com/btronquo/Nootion/blob/main/docs/MCP.md";
+const DOCS_URL = "https://github.com/mxmahmoud/whispmind/blob/main/docs/API.md";
+const MCP_DOCS_URL = "https://github.com/mxmahmoud/whispmind/blob/main/docs/MCP.md";
 const EXPIRY_DAYS = [30, 90, 365] as const;
 const day = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(), { dateStyle: "medium" });
 
@@ -199,11 +199,11 @@ function NewToken({ token, onDone }: { token: string; onDone: () => void }) {
   );
 }
 
-/** How to connect an AI agent to Nootion's MCP server. */
+/** How to connect an AI agent to Whispmind's MCP server. */
 export function McpConnect() {
   const url = `${window.location.origin}/mcp`;
   const [copied, setCopied] = useState(false);
-  const command = `claude mcp add --transport http nootion ${url} --header "Authorization: Bearer nt_…"`;
+  const command = `claude mcp add --transport http whispmind ${url} --header "Authorization: Bearer nt_…"`;
   return (
     <div className="space-y-3 text-sm" data-mcp>
       <p className="text-neutral-600 dark:text-neutral-400">

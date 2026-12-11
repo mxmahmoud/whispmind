@@ -14,6 +14,12 @@ export class ApiError extends Error {
 /** The server couldn't be reached (no network, or the server is down behind its proxy). */
 export const isOfflineError = (e: unknown): e is ApiError => e instanceof ApiError && e.status === 0;
 
+/**
+ * Whether an answer comes from the service worker's offline copy (public/sw.js marks it). The header's name before
+ * the rename is accepted too, because an older service worker can still answer for a while after an update.
+ */
+export const fromOfflineCopy = (headers: Headers) => headers.has("x-whispmind-offline") || headers.has("x-nootion-offline");
+
 // Whether the last request reached the server. Answers served from the offline copy don't count.
 let reachable = true;
 let connectivityGeneration = 0;
@@ -86,7 +92,7 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
     throw new ApiError(0, "offline", t("offline.unavailable"));
   }
   // The service worker marks the answers it takes from its offline copy.
-  const fromOffline = res.headers.has("x-nootion-offline");
+  const fromOffline = fromOfflineCopy(res.headers);
   setReachable(!fromOffline);
   // A response crossing an observed disconnect cannot certify the new generation.
   const nativeGeneration = () => !fromOffline && startedGeneration === getConnectivityGeneration() ? startedGeneration : null;

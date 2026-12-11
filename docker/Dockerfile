@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Single Nootion image: Fastify API + built web interface. Data in /data.
+# Single Whispmind image: Fastify API + built web interface. Data in /data.
 
 FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS build
 WORKDIR /src
@@ -20,12 +20,13 @@ RUN pnpm build \
 
 FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS runtime
 ARG VERSION=dev
-LABEL org.opencontainers.image.title="Nootion" \
-      org.opencontainers.image.description="Open-source, self-hosted Notion-like notes app with databases" \
+LABEL org.opencontainers.image.title="Whispmind" \
+      org.opencontainers.image.description="Open-source, self-hosted notes app with databases" \
+      org.opencontainers.image.source="https://github.com/mxmahmoud/whispmind" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.version="${VERSION}"
 ENV NODE_ENV=production \
-    NOOTION_VERSION=${VERSION} \
+    WHISPMIND_VERSION=${VERSION} \
     PORT=3000 \
     DATA_DIR=/data \
     WEB_DIR=/app/web

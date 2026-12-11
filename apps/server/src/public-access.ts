@@ -16,7 +16,9 @@ import { secretKey } from "./secrets.js";
 
 /** How long a typed password is remembered, unless the link ends sooner. */
 export const UNLOCK_TTL_MS = 12 * 60 * 60 * 1000;
-export const UNLOCK_COOKIE = "nootion_unlock";
+export const UNLOCK_COOKIE = "whispmind_unlock";
+/** The cookie's name before the rename to Whispmind: still read, so that a typed password keeps working. */
+export const LEGACY_UNLOCK_COOKIE = "nootion_unlock";
 
 /** Password attempts allowed per link and per minute, whoever makes them. */
 export const UNLOCK_ATTEMPTS_PER_MINUTE = 10;
@@ -45,7 +47,7 @@ export const isExpired = (link: { expiresAt: Date | null }, now = Date.now()) =>
 export function lockOf(app: FastifyInstance, req: FastifyRequest, kind: PublicKind, link: Protected): PublicLinkLock | null {
   if (isExpired(link)) return "link_expired";
   if (!link.passwordHash) return null;
-  const raw = req.cookies[UNLOCK_COOKIE];
+  const raw = req.cookies[UNLOCK_COOKIE] ?? req.cookies[LEGACY_UNLOCK_COOKIE];
   const [until, signature] = raw?.split(".") ?? [];
   if (!until || !signature || !/^\d+$/.test(until) || Number(until) <= Date.now()) return "password_required";
   const expected = Buffer.from(sign(app, kind, link, Number(until)));

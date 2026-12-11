@@ -245,7 +245,7 @@ function InnerEditor({
         BlockShortcuts,
       ],
       editorProps: {
-        attributes: { class: "nootion-content synced-block-content", "aria-label": t("synced.name") },
+        attributes: { class: "whispmind-content nootion-content synced-block-content", "aria-label": t("synced.name") },
         handlePaste: (_view, event) => {
           const files = Array.from(event.clipboardData?.files ?? []);
           if (!files.length || !editorRef.current?.isEditable) return false;

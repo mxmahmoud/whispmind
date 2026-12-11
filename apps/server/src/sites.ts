@@ -118,6 +118,6 @@ export function sitePageHtml(html: string, preview: { title: string; tags: strin
     out = out.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(preview.title)}</title>`);
     out = out.replace("</head>", `  ${preview.tags}\n  </head>`);
   }
-  if (domainSite) out = out.replace("</head>", `  <meta name="nootion-site" content="${escapeHtml(JSON.stringify(domainSite))}" />\n  </head>`);
+  if (domainSite) out = out.replace("</head>", `  <meta name="whispmind-site" content="${escapeHtml(JSON.stringify(domainSite))}" />\n  </head>`);
   return out;
 }

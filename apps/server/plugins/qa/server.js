@@ -2,7 +2,7 @@
 //   Test cases ─┐
 //   Products ───┼── Results (one row per case × product of a run, with its status)
 //   Runs ───────┘
-// Everything is read and written through Nootion's API as the user, so a person only sees and changes what they could
+// Everything is read and written through Whispmind's API as the user, so a person only sees and changes what they could
 // see and change in the databases themselves. The plugin only remembers which databases (and columns) make up each set.
 import fs from "node:fs";
 import path from "node:path";
@@ -105,14 +105,14 @@ const TEXTS = {
   },
 };
 
-export function activate(nootion) {
-  const lang = () => TEXTS[nootion.locale()] ?? TEXTS.en;
+export function activate(whispmind) {
+  const lang = () => TEXTS[whispmind.locale()] ?? TEXTS.en;
   const text = (key, vars = {}) => lang()[key].replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
-  const fail = (status, code, key, vars) => new nootion.HttpError(status, code, text(key, vars));
+  const fail = (status, code, key, vars) => new whispmind.HttpError(status, code, text(key, vars));
 
   // --- QA sets, kept in a file of the plugin's folder ---------------------------------------------
 
-  const file = path.join(nootion.dataDir, "sets.json");
+  const file = path.join(whispmind.dataDir, "sets.json");
   /** @type {Record<string, QaSet>} */
   let sets = {};
   try {
@@ -129,11 +129,11 @@ export function activate(nootion) {
   function setFor(user, setId) {
     const set = sets[setId];
     const dbs = set && [set.cases.id, set.products.id, set.runs.id, set.results.id];
-    if (!set || dbs.some((id) => !nootion.pages.role(user.id, id))) throw fail(404, "qa_no_set", "noSet");
+    if (!set || dbs.some((id) => !whispmind.pages.role(user.id, id))) throw fail(404, "qa_no_set", "noSet");
     return set;
   }
 
-  const api = (user, method, apiPath, body) => nootion.request(user.id, method, apiPath, body);
+  const api = (user, method, apiPath, body) => whispmind.request(user.id, method, apiPath, body);
 
   /** Every row of a database (the API gives them a thousand at a time). */
   async function allRows(user, databaseId) {
@@ -154,7 +154,7 @@ export function activate(nootion) {
   // --- Creating a set ---------------------------------------------------------------------------
 
   async function createSet(user, pageId) {
-    const role = pageId ? nootion.pages.role(user.id, pageId) : null;
+    const role = pageId ? whispmind.pages.role(user.id, pageId) : null;
     if (!role || role === "viewer" || role === "commenter") throw fail(403, "qa_need_page", "needPage");
     const { page } = await api(user, "GET", `/pages/${pageId}`);
     const newDb = async (key, icon) => {
@@ -223,9 +223,9 @@ export function activate(nootion) {
   // --- Azure DevOps -------------------------------------------------------------------------------
 
   const ado = {
-    url: String(nootion.settings.adoUrl ?? "").trim().replace(/\/+$/, ""),
-    project: String(nootion.settings.adoProject ?? "").trim(),
-    token: String(nootion.settings.adoToken ?? "").trim(),
+    url: String(whispmind.settings.adoUrl ?? "").trim().replace(/\/+$/, ""),
+    project: String(whispmind.settings.adoProject ?? "").trim(),
+    token: String(whispmind.settings.adoToken ?? "").trim(),
   };
   const adoBase = () => (ado.project ? `${ado.url}/${encodeURIComponent(ado.project)}` : ado.url);
   const ticketUrl = (id) => (ado.url && id ? `${adoBase()}/_workitems/edit/${id}` : null);
@@ -288,7 +288,7 @@ export function activate(nootion) {
 
   async function summary(user, set) {
     const [cases, products, runs] = await Promise.all([allRows(user, set.cases.id), allRows(user, set.products.id), allRows(user, set.runs.id)]);
-    const role = nootion.pages.role(user.id, set.results.id);
+    const role = whispmind.pages.role(user.id, set.results.id);
     return {
       id: set.id,
       databases: { cases: set.cases.id, products: set.products.id, runs: set.runs.id, results: set.results.id },
@@ -328,7 +328,7 @@ export function activate(nootion) {
       })
       .sort((a, b) => (suiteOrder.get(a.suite) ?? 1e9) - (suiteOrder.get(b.suite) ?? 1e9) || a.order - b.order)
       .map(({ order: _o, ...c }) => c);
-    const role = nootion.pages.role(user.id, set.results.id);
+    const role = whispmind.pages.role(user.id, set.results.id);
     return {
       set: set.id,
       ado: { enabled: !!ado.url, details: !!(ado.url && ado.token) },
@@ -419,7 +419,7 @@ export function activate(nootion) {
   // --- Routes -----------------------------------------------------------------------------------
 
   // The sets the user can open, with what a new run can be made of.
-  nootion.route("GET", "/sets", async ({ user }) => {
+  whispmind.route("GET", "/sets", async ({ user }) => {
     const out = [];
     for (const set of Object.values(sets)) {
       try {
@@ -427,7 +427,7 @@ export function activate(nootion) {
       } catch {
         continue;
       }
-      const role = nootion.pages.role(user.id, set.cases.id);
+      const role = whispmind.pages.role(user.id, set.cases.id);
       if (!role) continue;
       const { database } = await api(user, "GET", `/databases/${set.cases.id}`).catch(() => ({ database: null }));
       if (database) out.push({ id: set.id, title: database.title, pageId: set.pageId });
@@ -435,23 +435,23 @@ export function activate(nootion) {
     return { sets: out };
   });
 
-  nootion.route("POST", "/sets", async ({ user, body }) => {
+  whispmind.route("POST", "/sets", async ({ user, body }) => {
     const set = await createSet(user, typeof body?.pageId === "string" ? body.pageId : null);
     return { set: await summary(user, set) };
   });
 
-  nootion.route("GET", "/sets/:setId", async ({ user, params }) => ({ set: await summary(user, setFor(user, params.setId)) }));
+  whispmind.route("GET", "/sets/:setId", async ({ user, params }) => ({ set: await summary(user, setFor(user, params.setId)) }));
 
-  nootion.route("POST", "/sets/:setId/runs", async ({ user, params, body }) => {
+  whispmind.route("POST", "/sets/:setId/runs", async ({ user, params, body }) => {
     const set = setFor(user, params.setId);
     const runId = await createRun(user, set, body ?? {});
     return { run: await loadRun(user, set, runId) };
   });
 
-  nootion.route("GET", "/sets/:setId/runs/:runId", async ({ user, params }) => ({ run: await loadRun(user, setFor(user, params.setId), params.runId) }));
+  whispmind.route("GET", "/sets/:setId/runs/:runId", async ({ user, params }) => ({ run: await loadRun(user, setFor(user, params.setId), params.runId) }));
 
   // Adds the cases created since the run started (in its scope), for the products it already covers.
-  nootion.route("POST", "/sets/:setId/runs/:runId/sync", async ({ user, params, body }) => {
+  whispmind.route("POST", "/sets/:setId/runs/:runId/sync", async ({ user, params, body }) => {
     const set = setFor(user, params.setId);
     const current = await loadRun(user, set, params.runId);
     const cases = await allRows(user, set.cases.id);
@@ -462,7 +462,7 @@ export function activate(nootion) {
   });
 
   // Finishes a run, or opens it again.
-  nootion.route("PATCH", "/sets/:setId/runs/:runId", async ({ user, params, body }) => {
+  whispmind.route("PATCH", "/sets/:setId/runs/:runId", async ({ user, params, body }) => {
     const set = setFor(user, params.setId);
     const values = {};
     if (body?.status === "done" || body?.status === "open") {
@@ -477,13 +477,13 @@ export function activate(nootion) {
   });
 
   // Title, state and type of Azure DevOps work items: /tickets?ids=12,345
-  nootion.route("GET", "/tickets", async ({ query }) => {
+  whispmind.route("GET", "/tickets", async ({ query }) => {
     const ids = [...new Set(String(query.ids ?? "").split(",").map((x) => Number(x)).filter((n) => Number.isSafeInteger(n) && n > 0))].slice(0, 500);
     return { tickets: ids.length ? await readTickets(ids) : {} };
   });
 
   // Records a result: its status (with who and when), a comment, a link to a bug.
-  nootion.route("PATCH", "/sets/:setId/results/:resultId", async ({ user, params, body }) => {
+  whispmind.route("PATCH", "/sets/:setId/results/:resultId", async ({ user, params, body }) => {
     const set = setFor(user, params.setId);
     const values = {};
     if (body?.status !== undefined) {

@@ -55,8 +55,13 @@ describe("colour themes of an account", () => {
 describe("theme files", () => {
   it("export and import back the same theme, without its id", () => {
     const file = themeToFile(night);
-    expect(file).toEqual({ format: "nootion-theme", version: 1, name: "Nuit", base: "dark", colors: night.colors });
+    expect(file).toEqual({ format: "whispmind-theme", version: 1, name: "Nuit", base: "dark", colors: night.colors });
     expect(parseThemeFile(JSON.stringify(file, null, 2))).toEqual(file);
+  });
+
+  it("still read theme files saved before the rename to Whispmind (format nootion-theme)", () => {
+    const legacy = { ...themeToFile(night), format: "nootion-theme" };
+    expect(parseThemeFile(JSON.stringify(legacy))).toMatchObject({ version: 1, name: "Nuit", base: "dark", colors: night.colors });
   });
 
   it("turn away anything that isn't a theme file", () => {

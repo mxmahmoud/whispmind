@@ -5,7 +5,7 @@ import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { AVATAR_MAX_BYTES, deleteMeInput, loginInput, t, updateMeInput } from "@whispmind/shared";
 import { and, count, countDistinct, eq, inArray, ne } from "drizzle-orm";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "../auth/password.js";
-import { deleteSession, deleteUserSessions, SESSION_COOKIE } from "../auth/sessions.js";
+import { deleteSession, deleteUserSessions, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "../auth/sessions.js";
 import { effectiveWorkspaceMembers, users, workspaceMembers, workspaces } from "../db/schema.js";
 import { HttpError, parseBody, requireUser } from "../http.js";
 import { avatarsDir, toPublicUser, type UserRow } from "../users.js";
@@ -67,8 +67,11 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
 
   app.post("/logout", async (req, reply) => {
     if (req.user) audit(app.db, req, { action: "auth.logout" });
-    const token = req.cookies[SESSION_COOKIE];
-    if (token) deleteSession(app.db, token);
+    // Both names: a browser may still hold the cookie from before the rename to Whispmind next to the new one.
+    for (const name of [SESSION_COOKIE, LEGACY_SESSION_COOKIE]) {
+      const token = req.cookies[name];
+      if (token) deleteSession(app.db, token);
+    }
     clearSessionCookie(reply);
     return { ok: true };
   });

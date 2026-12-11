@@ -11,7 +11,7 @@ import { openDb } from "../src/db/index.js";
 import { setupAdmin } from "./helpers.js";
 import { fakeNotion } from "./notion-fake.js";
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nootion-fidelity-probe-"));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-fidelity-probe-"));
 const notion = fakeNotion();
 notion.enableViews();
 const base = await notion.start();

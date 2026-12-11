@@ -415,7 +415,7 @@ describe("merging select options", () => {
 
 describe("conversion at scale", () => {
   it("converts 10,000 rows in one transaction in under 5 seconds", async () => {
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "nootion-test-"));
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-test-"));
     const db = openDb(":memory:");
     const app = await buildApp({ db, config: loadConfig({ APP_SECRET: "test-secret-0123456789", APP_URL: "http://localhost:3000", DATA_DIR: dataDir, DEMO_PAGE: "false", UPDATE_CHECK: "false" }) });
     const c = await setupAdmin(app);

@@ -16,7 +16,7 @@ const TTF = Buffer.concat([Buffer.from([0, 1, 0, 0]), Buffer.alloc(60, 2)]);
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 
 const upload = (c: Client, data: Buffer, filename = "Inter-Regular.woff2", name?: string) => {
-  const boundary = "----nootion";
+  const boundary = "----whispmind";
   const parts = [
     ...(name !== undefined ? [Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="name"\r\n\r\n${name}\r\n`)] : []),
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/octet-stream\r\n\r\n`),
@@ -135,7 +135,7 @@ describe("the font of a page", () => {
     expect(effectiveFont("serif", fonts)).toBe("serif");
     expect(effectiveFont("font-ffffffffffffffff", fonts)).toBe("font-0123456789abcdef");
     expect(effectiveFont("font-ffffffffffffffff", { default: "font-ffffffffffffffff", fonts: [] })).toBe("sans");
-    expect(fontStack("font-0123456789abcdef", fonts)).toMatch(/^"nootion-font-0123456789abcdef", /);
+    expect(fontStack("font-0123456789abcdef", fonts)).toMatch(/^"whispmind-font-0123456789abcdef", /);
     expect(fontStack("font-0123456789abcdef", { default: "sans", fonts: [{ id: "font-0123456789abcdef", name: "Calibri", url: null }] })).toMatch(
       /^"Calibri", /,
     );

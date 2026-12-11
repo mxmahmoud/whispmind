@@ -98,7 +98,7 @@ export interface PluginPagePanel {
   render: (ctx: PagePanelContext) => React.ReactNode;
 }
 
-/** The object given to a plugin's browser code: `export function activate(nootion) { … }`. */
+/** The object given to a plugin's browser code: `export function activate(whispmind) { … }`. */
 export interface ClientPluginApi {
   id: string;
   /** The app's React: plugins must use this one, not bundle their own. */
@@ -107,7 +107,7 @@ export interface ClientPluginApi {
   api: <T = unknown>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>;
   /**
    * Calls one of the plugin's server routes and hands over the answer as it arrives (for a route that returns
-   * `nootion.stream(…)`): read `response.body`. Throws, like `api`, when the route answers with an error.
+   * `whispmind.stream(…)`): read `response.body`. Throws, like `api`, when the route answers with an error.
    */
   fetch: (path: string, init?: { method?: string; body?: unknown; signal?: AbortSignal }) => Promise<Response>;
   /** Adds entries to the menu shown on a selection (one menu per plugin: a second call replaces the first). */
@@ -122,7 +122,7 @@ export interface ClientPluginApi {
   locale: Locale;
   /** Adds a place to pick files from. */
   registerFileSource: (source: PluginFileSource) => void;
-  /** Pieces of the app's interface, so that plugins look like the rest of Nootion. */
+  /** Pieces of the app's interface, so that plugins look like the rest of Whispmind. */
   ui: {
     /** A dialog box: { title, onClose, wide, children }. */
     Modal: typeof Modal;

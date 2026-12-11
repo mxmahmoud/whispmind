@@ -22,7 +22,7 @@ import { cleanOrphanFiles } from "./attachments.js";
 import { configureFileStore, fileStore } from "./files.js";
 import { DEFAULT_TRUST_PROXY, type Config } from "./config.js";
 import type { Db } from "./db/index.js";
-import { findSessionUser, SESSION_COOKIE } from "./auth/sessions.js";
+import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
 import { HttpError, notFound, routedPath } from "./http.js";
 import { guestForbidden, guestRefused, guestsAllowed, isGuest } from "./guests.js";
 import { withRequestLocale } from "./i18n.js";
@@ -237,7 +237,7 @@ export async function buildApp(opts: {
   app.decorate("coverSearch", createCoverSearch({ db: opts.db, appSecret: opts.config.appSecret, endpoints: opts.coverEndpoints, log: app.log }));
   // Single sign-on, once administrators set a provider.
   app.decorate("sso", createSso({ db: opts.db, appSecret: opts.config.appSecret, appUrl: opts.config.appUrl }));
-  // Tells administrators when a newer Nootion is out.
+  // Tells administrators when a newer Whispmind is out (only when UPDATE_CHECK_URL is set).
   const updates = createUpdates({ enabled: opts.config.updateCheck ?? false, url: opts.config.updateCheckUrl ?? "", log: app.log });
   app.decorate("updates", updates);
   app.addHook("onReady", async () => updates.start());
@@ -276,12 +276,12 @@ export async function buildApp(opts: {
     // Decisions by path look at the path the router matches, not at how the client spelled it.
     const routed = routedPath(req.url);
     if (req.routeOptions.url === "/api/databases/:id/views/:viewId/rows/:rowId/preview") reply.header("cache-control", "private, no-store");
-    // Browsers: don't guess types, don't show Nootion inside another site (clickjacking), don't tell other sites
+    // Browsers: don't guess types, don't show Whispmind inside another site (clickjacking), don't tell other sites
     // which page a link was followed from (public links hold their secret in the address), stay on HTTPS.
     reply.header("x-content-type-options", "nosniff").header("referrer-policy", "same-origin");
     if (https) reply.header("strict-transport-security", "max-age=15552000");
-    // Public pages and forms may be shown inside another site; the rest of Nootion may not, and the page where
-    // users allow apps not even inside Nootion.
+    // Public pages and forms may be shown inside another site; the rest of Whispmind may not, and the page where
+    // users allow apps not even inside Whispmind.
     const frames = /^\/(p|f|form)\//.test(routed) ? null : routed.startsWith("/oauth/") ? "'none'" : "'self'";
     if (frames) reply.header("x-frame-options", frames === "'none'" ? "DENY" : "SAMEORIGIN");
     // The interface only runs its own code and the plugins' (served by this server). Files and API answers set their own.
@@ -326,7 +326,7 @@ export async function buildApp(opts: {
       if (req.user?.disabled) req.user = null;
       return;
     }
-    const token = req.cookies[SESSION_COOKIE];
+    const token = req.cookies[SESSION_COOKIE] ?? req.cookies[LEGACY_SESSION_COOKIE];
     if (token) req.user = findSessionUser(opts.db, token);
   });
   // Guests: signed out while administrators have turned guests off, and refused what only members may do.
@@ -423,7 +423,7 @@ export async function buildApp(opts: {
     return payload;
   });
 
-  // `desktop`: the desktop app's own Nootion, which can keep spaces in sync with a server (routes/desktop.ts).
+  // `desktop`: the desktop app's own Whispmind, which can keep spaces in sync with a server (routes/desktop.ts).
   app.get("/api/health", async () => ({ ok: true, version: currentVersion(), ...(app.config.desktop ? { desktop: true } : {}) }));
   await app.register(setupRoutes, { prefix: "/api" });
   await app.register(desktopRoutes, { prefix: "/api/desktop" });

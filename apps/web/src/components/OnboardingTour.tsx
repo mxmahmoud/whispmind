@@ -511,7 +511,7 @@ function steps(assistant: boolean, wide: boolean): Step[] {
 }
 
 /**
- * The guided tour: a few cards on what Nootion can do, shown once to each new account (and the first administrator
+ * The guided tour: a few cards on what Whispmind can do, shown once to each new account (and the first administrator
  * once the setup assistant is done). Skipped or finished, it doesn't come back by itself; My account and the palette
  * open it again.
  */

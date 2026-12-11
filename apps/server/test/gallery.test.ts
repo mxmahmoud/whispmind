@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { BUILTIN_TEMPLATES, LOCALES, parseTemplateFile, templateFileName, templateFileSchema, type GalleryTemplate, type TemplateFile } from "@whispmind/shared";
-import { databaseProperties, databaseViews, pages } from "../src/db/schema.js";
+import { databaseProperties, databaseViews, pages, serverTemplates } from "../src/db/schema.js";
 import { builtinTemplate } from "../src/gallery-builtins.js";
 import { BUILTIN_TEXT } from "../src/gallery-builtins-text.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -27,11 +27,11 @@ const children = (id: string) => app.db.select().from(pages).where(eq(pages.pare
 
 /** Sends a template file as a form, like the browser does. */
 async function upload(c: Client, url: string, file: unknown, fields: Record<string, string> = {}) {
-  const boundary = "----nootion";
+  const boundary = "----whispmind";
   const parts = Object.entries(fields).map(([k, v]) => `--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`);
   const body = Buffer.concat([
     Buffer.from(parts.join("")),
-    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="t.nootion-template.json"\r\nContent-Type: application/json\r\n\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="t.whispmind-template.json"\r\nContent-Type: application/json\r\n\r\n`),
     Buffer.from(typeof file === "string" ? file : JSON.stringify(file)),
     Buffer.from(`\r\n--${boundary}--\r\n`),
   ]);
@@ -160,7 +160,7 @@ describe("template files", () => {
     expect(res.statusCode, res.body).toBe(200);
     const file = parseTemplateFile(res.body)!;
     expect(file).not.toBeNull();
-    expect(file).toMatchObject({ format: "nootion-template", version: 1, name: "Projet type", icon: "🚀", root: t.root });
+    expect(file).toMatchObject({ format: "whispmind-template", version: 1, name: "Projet type", icon: "🚀", root: t.root });
     expect(file.pages.map((p) => p.title).sort()).toEqual(["Notes", "Projet type", "Tâches", "Écrire le plan"]);
     const row = file.pages.find((p) => p.id === t.row)!;
     expect(row.props).not.toHaveProperty(t.owner);
@@ -274,9 +274,12 @@ describe("template files", () => {
     const ws = await alice.personalWorkspace();
     const bad = async (file: unknown) => (await upload(alice, "/api/gallery/import", file, { workspaceId: ws })).statusCode;
     expect(await bad("not json")).toBe(400);
-    expect(await bad({ format: "nootion-theme", version: 1 })).toBe(400);
+    expect(await bad({ format: "whispmind-theme", version: 1 })).toBe(400);
     const good = builtinTemplate("project", "fr");
     expect(await bad({ ...good, version: 2 })).toBe(400);
+    // A file saved before the rename to Whispmind names the format "nootion-template": still a template file.
+    expect(parseTemplateFile(JSON.stringify({ ...good, format: "nootion-template" }))).not.toBeNull();
+    expect(await bad({ ...good, format: "nootion-template" })).toBe(200);
     // A page whose parent isn't in the file.
     expect(await bad({ ...good, pages: [...good.pages, { ...good.pages[1]!, id: crypto.randomUUID(), parentId: crypto.randomUUID() }] })).toBe(400);
     // A row outside a database.
@@ -289,8 +292,8 @@ describe("template files", () => {
   });
 
   it("have a plain file name", () => {
-    expect(templateFileName("Suivi de projet : équipe/2026")).toBe("Suivi de projet equipe 2026.nootion-template.json");
-    expect(templateFileName("…")).toBe("template.nootion-template.json");
+    expect(templateFileName("Suivi de projet : équipe/2026")).toBe("Suivi de projet equipe 2026.whispmind-template.json");
+    expect(templateFileName("…")).toBe("template.whispmind-template.json");
   });
 });
 
@@ -315,6 +318,15 @@ describe("templates of the whole server", () => {
         .map((c) => c.title)
         .sort(),
     ).toEqual(["Notes", "Tâches"]);
+
+    // A copy stored before the rename to Whispmind names the format "nootion-template": it is still used.
+    const stored = app.db.select().from(serverTemplates).where(eq(serverTemplates.id, shared.id)).get()!;
+    app.db
+      .update(serverTemplates)
+      .set({ data: { ...(stored.data as object), format: "nootion-template" } })
+      .where(eq(serverTemplates.id, shared.id))
+      .run();
+    expect((await alice.post("/api/gallery/use", { id: shared.id, workspaceId: ws })).statusCode).toBe(200);
 
     // Shared again: the same copy, updated.
     await boris.patch(`/api/pages/${t.root}`, { title: "Projet modèle" });

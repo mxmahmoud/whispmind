@@ -11,7 +11,7 @@ import { Button, CancelButton, Modal, Rich } from "./ui";
 export const canOrganise = (ws: WorkspaceSummary | undefined) => ws?.role === "owner" || ws?.role === "editor";
 
 /** Drag data of a page of the sidebar: the space it comes from. */
-export const DRAG_SPACE_TYPE = "application/x-nootion-page-space";
+export const DRAG_SPACE_TYPE = "application/x-whispmind-page-space";
 
 /** Moves a page, with its subpages, to another space (under `parentId`, or at its top). */
 export function moveToSpace(pageId: string, workspaceId: string, parentId: string | null, index?: number) {

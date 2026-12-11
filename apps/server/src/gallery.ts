@@ -31,9 +31,10 @@ import { canReadAs, listProperties, validateIdentityConfig } from "./databases.j
 import { HttpError } from "./http.js";
 
 /*
- * Template files (.nootion-template.json): a page with its subpages, databases (columns, views, rows) and files,
- * in a form that doesn't depend on the server it comes from. Every id in it is a UUID, replaced by a new one when the
- * template is used, wherever it appears (links between its pages, cells, views, file links), as copyTree does.
+ * Template files (.whispmind-template.json, or .nootion-template.json from before the rename): a page with its subpages,
+ * databases (columns, views, rows) and files, in a form that doesn't depend on the server it comes from. Every id in it
+ * is a UUID, replaced by a new one when the template is used, wherever it appears (links between its pages, cells,
+ * views, file links), as copyTree does.
  * The ready-made templates (gallery-builtins.ts) and the server's templates (server_templates) are kept in this form.
  */
 

@@ -8,7 +8,7 @@ import { pageIcon } from "../lib/icons";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
 
-const FOLD_KEY = "nootion-folded-";
+const FOLD_KEY = "whispmind-folded-";
 
 /** Rows whose sub-items are folded away in tables, remembered per browser and database. */
 export function useFoldedRows(databaseId: string): [ReadonlySet<string>, (rowId: string) => void] {

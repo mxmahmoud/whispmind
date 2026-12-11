@@ -1,7 +1,7 @@
 {
   "name": "@whispmind/site",
   "private": true,
-  "description": "Nootion's website and documentation, published on GitHub Pages",
+  "description": "Whispmind's website and documentation, published on GitHub Pages",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {

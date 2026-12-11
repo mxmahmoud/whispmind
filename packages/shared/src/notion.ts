@@ -32,7 +32,7 @@ export interface NotionImportReport {
   notes: Record<string, number>;
   /** Bounded details (at most NOTION_DETAILS_MAX per kind); some entries have no source URL. */
   details: Record<string, NotionImportDetail[]>;
-  /** Formulas Nootion can't compute: their values were kept in a plain column. */
+  /** Formulas Whispmind can't compute: their values were kept in a plain column. */
   formulas: { database: string; name: string; reason: string; url?: string }[];
 }
 

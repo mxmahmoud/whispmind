@@ -19,7 +19,7 @@ const ROWS = Number(args[0] ?? 5000);
 const RUNS = Number(args[1] ?? 7);
 const PROJECTS = 50;
 
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "nootion-bench-"));
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-bench-"));
 const db = openDb(path.join(dataDir, "nootion.db"));
 const config = loadConfig({ APP_SECRET: "bench-secret-0123456789", APP_URL: "http://localhost:3000", DATA_DIR: dataDir, DEMO_PAGE: "false", UPDATE_CHECK: "false" });
 const app = await buildApp({ db, config });
@@ -27,8 +27,8 @@ const app = await buildApp({ db, config });
 let cookie = "";
 const call = async (method: string, url: string, body?: unknown) => {
   const res = await app.inject({ method: method as "GET", url, payload: body as object, headers: cookie ? { cookie } : {} });
-  const set = res.cookies.find((c) => c.name === "nootion_session");
-  if (set?.value) cookie = `nootion_session=${set.value}`;
+  const set = res.cookies.find((c) => c.name === "whispmind_session");
+  if (set?.value) cookie = `whispmind_session=${set.value}`;
   if (res.statusCode >= 400) throw new Error(`${method} ${url}: ${res.statusCode} ${res.body.slice(0, 300)}`);
   return res;
 };

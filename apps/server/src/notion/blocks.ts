@@ -7,7 +7,7 @@ import { OPTION_COLORS, videoSource } from "@whispmind/shared";
 export type BlockTree = NotionBlock & { children?: BlockTree[] };
 
 export interface ConvertContext {
-  /** The Nootion page an imported Notion page or database became, or null when it isn't part of the import. */
+  /** The Whispmind page an imported Notion page or database became, or null when it isn't part of the import. */
   pageFor: (notionId: string) => { id: string; title: string; inline?: boolean } | null;
   /** Verified linked mapping, explicit unsupported omission, or null for an ordinary child.
    * The importer throws on retryable unresolved placement, before initializing the document. */
@@ -40,7 +40,7 @@ export function richText(items: RichText[] | undefined, ctx: Pick<ConvertContext
     if (a.strikethrough) marks.push({ type: "strike" });
     if (a.underline) marks.push({ type: "underline" });
     if (a.code) marks.push({ type: "code" });
-    // Notion's text colors ("red") and highlights ("red_background") are the nine colors Nootion has.
+    // Notion's text colors ("red") and highlights ("red_background") are the nine colors Whispmind has.
     const color = /^([a-z]+?)(_background)?$/.exec(a.color ?? "");
     if (color && (OPTION_COLORS as readonly string[]).includes(color[1]!))
       marks.push({ type: color[2] ? "highlight" : "textColor", attrs: { color: color[1] } });
@@ -135,7 +135,7 @@ function toggle(summary: ProseMirrorNode[], content: ProseMirrorNode[], level?: 
   };
 }
 
-/** A block's color ("blue", "blue_background") as Nootion's ("blue", "blue-bg"), as attributes; none for the default. */
+/** A block's color ("blue", "blue_background") as Whispmind's ("blue", "blue-bg"), as attributes; none for the default. */
 function blockColor(color: string | undefined): { color: string } | Record<string, never> {
   const m = /^([a-z]+?)(_background)?$/.exec(color ?? "");
   return m && (OPTION_COLORS as readonly string[]).includes(m[1]!) ? { color: m[2] ? `${m[1]}-bg` : m[1]! } : {};
@@ -151,7 +151,7 @@ async function convertBlock(block: BlockTree, ctx: ConvertContext): Promise<Pros
   switch (block.type) {
     case "paragraph": {
       const nested = await children();
-      // Indented paragraphs: Nootion has no indentation, the children follow the paragraph.
+      // Indented paragraphs: Whispmind has no indentation, the children follow the paragraph.
       return [{ ...paragraph(inline()), ...(color.color ? { attrs: color } : {}) }, ...nested];
     }
     case "heading_1":

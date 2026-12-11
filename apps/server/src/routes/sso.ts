@@ -12,7 +12,7 @@ import { createUser, type UserRow } from "../users.js";
 import { startSession } from "./session-cookie.js";
 import { audit, changedKeys, settingsTarget } from "../audit.js";
 
-const STATE_COOKIE = "nootion_sso";
+const STATE_COOKIE = "whispmind_sso";
 const STATE_PATH = "/api/auth/sso";
 
 /** SSO settings, for administrators. */
@@ -248,12 +248,15 @@ export function passwordAllowed(
 
 export const ssoOnlyMessage = () => t("sso.passwordOff");
 
+/** A placeholder origin (the reserved .invalid name) that `next` is resolved against: a path of this site keeps it. */
+const NEXT_BASE = "http://whispmind.invalid";
+
 /** Where to go after signing in: a path of this site, never another one ("//host" and "/\\host" lead elsewhere). */
 export function safeNext(next: unknown): string {
   if (typeof next !== "string" || !/^\/(?![/\\])/.test(next) || /[\\\r\n\t]/.test(next)) return "/";
   try {
-    const url = new URL(next, "http://nootion.invalid");
-    return url.origin === "http://nootion.invalid" ? url.pathname + url.search + url.hash : "/";
+    const url = new URL(next, NEXT_BASE);
+    return url.origin === NEXT_BASE ? url.pathname + url.search + url.hash : "/";
   } catch {
     return "/";
   }

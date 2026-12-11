@@ -20,7 +20,7 @@ import { toMarkdown } from "./markdown.js";
 
 const VERSION = "1.3.0";
 
-const INSTRUCTIONS = `Nootion is a self-hosted notes and databases app, like Notion. Content is organised in spaces; a space holds a tree of pages.
+const INSTRUCTIONS = `Whispmind is a self-hosted notes and databases app. Content is organised in spaces; a space holds a tree of pages.
 A page can be a plain page, a database (a table whose rows are pages with cell values) or a database row.
 Find things with search or list_pages, read pages as Markdown with read_page, and query databases with query_database.
 Columns and select options are named by their names. Changes show at once to people who have the page open, and each version you write is kept in the page's history, marked with your name.
@@ -258,7 +258,7 @@ function attachmentTransfer(app: FastifyInstance, req: FastifyRequest) {
     if (/[\x00-\x1f\x7f"\\/]/.test(filename) || filename === "." || filename === "..") throw new ApiError("Invalid attachment filename.");
     const bytes = decodeAttachment(data, mimeType);
     if (bytes.length > app.config.maxUploadMb * 1024 * 1024) throw new ApiError("Attachment exceeds the server upload limit.");
-    const boundary = "nootion-" + randomUUID();
+    const boundary = "whispmind-" + randomUUID();
     const payload = Buffer.concat([
       Buffer.from("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + filename + "\"\r\nContent-Type: " + mimeType + "\r\n\r\n"),
       bytes, Buffer.from("\r\n--" + boundary + "--\r\n"),
@@ -302,7 +302,7 @@ const chartSettings = z.object({
 
 /** The tools a token gets: reading always, writing unless it is read-only. */
 function buildServer(call: Call, scope: TokenScope, transfer: ReturnType<typeof attachmentTransfer>, shouldStop: () => boolean): McpServer {
-  const server = new McpServer({ name: "nootion", version: VERSION }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "whispmind", version: VERSION }, { instructions: INSTRUCTIONS });
   const read: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
   const write: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
   const tool = <A extends z.ZodRawShape>(
@@ -669,7 +669,7 @@ function buildServer(call: Call, scope: TokenScope, transfer: ReturnType<typeof 
     "create_database_export",
     {
       title: "Create a database export URL",
-      description: "Returns a short-lived, single-use URL to download one database as a zip (format nootion-database/v1): its properties with ids, types and settings, views, unique constraints and rows with their stored values, relations by row id, and files by reference (id, name, size, SHA-256; no bytes). Computed columns (formulas, rollups, times) are definitions only. Rows and relation targets you cannot read are left out. Download it from where the file is needed: curl -o export.zip URL. Needs read access to the database.",
+      description: "Returns a short-lived, single-use URL to download one database as a zip (format whispmind-database/v1): its properties with ids, types and settings, views, unique constraints and rows with their stored values, relations by row id, and files by reference (id, name, size, SHA-256; no bytes). Computed columns (formulas, rollups, times) are definitions only. Rows and relation targets you cannot read are left out. Download it from where the file is needed: curl -o export.zip URL. Needs read access to the database.",
       inputSchema: { databaseId: id("database"), expiresInSeconds: z.number().int().min(30).max(900).optional().describe("Default 300.") },
       annotations: read,
     },

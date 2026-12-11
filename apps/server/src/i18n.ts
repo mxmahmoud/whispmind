@@ -15,7 +15,7 @@ setLocaleResolver((key) => {
 // The MCP server calls the API in-process: its agents get errors in English, like its tool descriptions, while
 // what they create keeps the user's language. A per-process secret keeps other clients from asking the same.
 const ENGLISH_ERRORS = randomUUID();
-export const englishErrorsHeader = { "x-nootion-english-errors": ENGLISH_ERRORS };
+export const englishErrorsHeader = { "x-whispmind-english-errors": ENGLISH_ERRORS };
 
 export function requestLocale(req: FastifyRequest): Locale {
   if (req.user && isLocale(req.user.locale)) return req.user.locale;
@@ -29,5 +29,5 @@ export function withLocale<T>(locale: Locale, fn: () => T): T {
 
 /** Runs `fn` with t() translating into the request's language. */
 export function withRequestLocale<T>(req: FastifyRequest, fn: () => T): T {
-  return storage.run({ locale: requestLocale(req), englishErrors: req.headers["x-nootion-english-errors"] === ENGLISH_ERRORS }, fn);
+  return storage.run({ locale: requestLocale(req), englishErrors: req.headers["x-whispmind-english-errors"] === ENGLISH_ERRORS }, fn);
 }

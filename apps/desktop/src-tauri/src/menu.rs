@@ -61,12 +61,18 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 
     let app_menu = Submenu::with_items(
         app,
-        "Nootion",
+        "Whispmind",
         true,
         &[
             &PredefinedMenuItem::about(
                 app,
-                Some(tr(["About Nootion", "À propos de Nootion", "Über Nootion", "Acerca de Nootion", "Informazioni su Nootion"])),
+                Some(tr([
+                    "About Whispmind",
+                    "À propos de Whispmind",
+                    "Über Whispmind",
+                    "Acerca de Whispmind",
+                    "Informazioni su Whispmind",
+                ])),
                 None,
             )?,
             &PredefinedMenuItem::separator(app)?,
@@ -76,7 +82,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             #[cfg(target_os = "macos")]
             &PredefinedMenuItem::hide(
                 app,
-                Some(tr(["Hide Nootion", "Masquer Nootion", "Nootion ausblenden", "Ocultar Nootion", "Nascondi Nootion"])),
+                Some(tr(["Hide Whispmind", "Masquer Whispmind", "Whispmind ausblenden", "Ocultar Whispmind", "Nascondi Whispmind"])),
             )?,
             #[cfg(target_os = "macos")]
             &PredefinedMenuItem::hide_others(

@@ -11,10 +11,10 @@ let app: FastifyInstance;
 let boris: Client;
 let anon: Client;
 
-const INDEX = `<!doctype html><html><head><title>Nootion</title><link rel="icon" href="/favicon.svg" /></head><body><div id="root"></div></body></html>`;
+const INDEX = `<!doctype html><html><head><title>Whispmind</title><link rel="icon" href="/favicon.svg" /></head><body><div id="root"></div></body></html>`;
 
 beforeEach(async () => {
-  const webDir = fs.mkdtempSync(path.join(os.tmpdir(), "nootion-web-"));
+  const webDir = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-web-"));
   fs.writeFileSync(path.join(webDir, "index.html"), INDEX);
   app = await makeApp(undefined, { WEB_DIR: webDir });
   boris = await setupAdmin(app);
@@ -28,7 +28,7 @@ function setText(pageId: string, text: string) {
 }
 
 const upload = async (pageId: string, type = "image/png") => {
-  const boundary = "----nootion";
+  const boundary = "----whispmind";
   const body = Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="share.png"\r\nContent-Type: ${type}\r\n\r\n`),
     Buffer.from("89504e470d0a1a0a", "hex"),
@@ -65,17 +65,17 @@ describe("mini-sites", () => {
     const { home, install, link } = await publishedDocs();
     const res = await boris.put(`/api/pages/${home}/public-link/site`, {
       enabled: true,
-      title: "  Guide de Nootion ",
+      title: "  Guide de Whispmind ",
       description: "Tout pour installer et sauvegarder.",
       accent: "#E11D48",
     });
     expect(res.statusCode).toBe(200);
     // A site is the page with its subpages.
-    expect(res.json().link).toMatchObject({ includeSubpages: true, site: { enabled: true, title: "Guide de Nootion", accent: "#e11d48" } });
+    expect(res.json().link).toMatchObject({ includeSubpages: true, site: { enabled: true, title: "Guide de Whispmind", accent: "#e11d48" } });
 
     const site = (await anon.get(`/api/public/${link.token}`)).json();
-    expect(site.site).toMatchObject({ title: "Guide de Nootion", description: "Tout pour installer et sauvegarder.", accent: "#e11d48", domain: null });
-    expect(site.site.brand.name).toBe("Nootion");
+    expect(site.site).toMatchObject({ title: "Guide de Whispmind", description: "Tout pour installer et sauvegarder.", accent: "#e11d48", domain: null });
+    expect(site.site.brand.name).toBe("Whispmind");
     expect(site.pages.map((p: { title: string }) => p.title).sort()).toEqual(["Installation", "Sauvegardes"]);
 
     // The search finds the words in the site's pages, never in other pages.
@@ -150,18 +150,18 @@ describe("mini-sites", () => {
     expect(taken.statusCode).toBe(409);
 
     const home$ = await app.inject({ method: "GET", url: "/", headers: { host: "docs.example.org" } });
-    expect(home$.body).toContain(`<meta name="nootion-site" content="{&quot;token&quot;:&quot;${link.token}&quot;}" />`);
+    expect(home$.body).toContain(`<meta name="whispmind-site" content="{&quot;token&quot;:&quot;${link.token}&quot;}" />`);
     expect(home$.body).toContain("<title>Documentation</title>");
     expect(home$.body).toContain('<meta property="og:description" content="Le guide &lt;officiel&gt;" />');
     const sub = await app.inject({ method: "GET", url: `/${install}`, headers: { host: "docs.example.org" } });
     expect(sub.body).toContain("<title>Installation · Documentation</title>");
     // The server's own address shows the app, without the site.
     const own = await app.inject({ method: "GET", url: "/", headers: { host: "localhost:3000" } });
-    expect(own.body).not.toContain("nootion-site");
+    expect(own.body).not.toContain("whispmind-site");
     // The public link gets the same preview.
     const viaLink = await app.inject({ method: "GET", url: `/p/${link.token}/${install}` });
     expect(viaLink.body).toContain("<title>Installation · Documentation</title>");
-    expect(viaLink.body).not.toContain("nootion-site");
+    expect(viaLink.body).not.toContain("whispmind-site");
 
     // Behind a password, previews say nothing but the site's name.
     await boris.put(`/api/pages/${home}/public-link`, { password: "sésame-1234" });
@@ -171,7 +171,7 @@ describe("mini-sites", () => {
 
     // Without domains, the domain is kept but serves nothing.
     await boris.put("/api/admin/settings", { siteDomains: false });
-    expect((await app.inject({ method: "GET", url: "/", headers: { host: "docs.example.org" } })).body).not.toContain("nootion-site");
+    expect((await app.inject({ method: "GET", url: "/", headers: { host: "docs.example.org" } })).body).not.toContain("whispmind-site");
     expect((await boris.put(`/api/pages/${home}/public-link/site`, { domain: "wiki.example.org" })).statusCode).toBe(403);
     expect((await boris.put(`/api/pages/${home}/public-link/site`, { domain: null })).json().link.site.domain).toBeNull();
   });

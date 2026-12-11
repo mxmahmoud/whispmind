@@ -25,7 +25,9 @@ import { safeName } from "./export.js";
  * Computed columns (formulas, rollups, creation and edit times) are definitions only: they are computed again. Relations
  * name rows by id. Files are listed by reference (id, name, size, SHA-256), never their bytes. See docs/API.md.
  */
-export const EXPORT_FORMAT = "nootion-database/v1";
+export const EXPORT_FORMAT = "whispmind-database/v1";
+/** The format's name in exports made before the rename to Whispmind: still imported. */
+export const LEGACY_EXPORT_FORMAT = "nootion-database/v1";
 const MAX_ROWS = 200_000;
 const MAX_PROPERTIES = 500;
 const MAX_VIEWS = 200;
@@ -61,7 +63,7 @@ const fileRefSchema = z.object({
   sha256: z.string().nullable(),
 });
 const bundleSchema = z.object({
-  format: z.literal(EXPORT_FORMAT),
+  format: z.enum([EXPORT_FORMAT, LEGACY_EXPORT_FORMAT]),
   exportedAt: z.string().optional(),
   database: z.object({
     id: z.string().min(1).max(64),

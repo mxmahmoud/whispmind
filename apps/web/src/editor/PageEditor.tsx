@@ -232,7 +232,7 @@ function CollabEditor({
         EditTracking.configure({ user: user ? { id: user.id, name: user.name } : null }),
       ],
       editorProps: {
-        attributes: { class: "nootion-content", "aria-label": t("editor.content") },
+        attributes: { class: "whispmind-content nootion-content", "aria-label": t("editor.content") },
         handlePaste: (view, event) => {
           const files = Array.from(event.clipboardData?.files ?? []);
           if (!files.length || !canEdit) return false;
@@ -275,7 +275,7 @@ function CollabEditor({
     if (editor && synced) setCommentHighlights(editor, { threads: threads ?? [], active });
   }, [editor, synced, threads, active]);
   useEffect(() => {
-    if (active) document.querySelector(`.nootion-content [data-comment-thread="${active}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (active) document.querySelector(`.whispmind-content [data-comment-thread="${active}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [active]);
 
   // A link to a block ("#block-…", or "#task-3" for the fourth to-do, from "Tasks"): the page scrolls to it once the

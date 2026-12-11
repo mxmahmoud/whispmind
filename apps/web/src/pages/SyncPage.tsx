@@ -8,7 +8,7 @@ import { useRefreshPages } from "../lib/queries";
 import { Button, ErrorText, Field } from "../components/ui";
 import { useIsDesktopLocal } from "../components/UpdateNotice";
 
-/** A space of the desktop app kept in sync with a Nootion server (server: desktop-sync.ts). */
+/** A space of the desktop app kept in sync with a Whispmind server (server: desktop-sync.ts). */
 export interface SyncLink {
   workspaceId: string;
   name: string;
@@ -34,10 +34,12 @@ export function useDesktopSync(poll = false) {
   });
 }
 
-const ERROR_CODES = ["invalid_url", "unreachable", "not_nootion", "link_expired", "server_refused", "no_space", "access_denied", "cancelled"] as const;
+const ERROR_CODES = ["invalid_url", "unreachable", "not_whispmind", "link_expired", "server_refused", "no_space", "access_denied", "cancelled"] as const;
 
 /** A sync error code from the server, in words. Unexpected errors keep their message. */
-export function syncErrorText(code: string): string {
+export function syncErrorText(raw: string): string {
+  // A link's last error saved before the rename keeps the code's former name until the next sync.
+  const code = raw === "not_nootion" ? "not_whispmind" : raw;
   return (ERROR_CODES as readonly string[]).includes(code)
     ? t(`sync.error.${code as (typeof ERROR_CODES)[number]}`)
     : t("sync.error.failed", { message: code });
@@ -157,7 +159,7 @@ export function SyncPage() {
           label={t("sync.serverUrl")}
           autoComplete="url"
           inputMode="url"
-          placeholder="https://nootion.example.com"
+          placeholder="https://whispmind.example.com"
           required
           value={serverUrl}
           onChange={(e) => setServerUrl(e.target.value)}

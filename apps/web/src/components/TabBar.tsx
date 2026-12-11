@@ -27,7 +27,7 @@ import { Popover } from "../database/Popover";
 import { toElement, type MenuAnchor } from "./PageMenu";
 import { DRAG_TYPE, FAVORITE_TYPE } from "./PageTree";
 
-const TAB_TYPE = "application/x-nootion-tab";
+const TAB_TYPE = "application/x-whispmind-tab";
 
 /** The places of the app a tab can show (not the setup assistant, public links or the API). */
 const TAB_PATH = /^\/(page\/[^/]+|workspace\/[^/]+|trash|pages|graph|reminders|tasks|capture|account|sync|admin)?\/?$/;

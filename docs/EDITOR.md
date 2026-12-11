@@ -149,14 +149,15 @@ file. Using a template again makes a new copy: pages already made from it don't 
 
 ### Template files
 
-A template travels as a small `.nootion-template.json` file, like colour themes:
+A template travels as a small `.whispmind-template.json` file, like colour themes:
 
 - **Export**: *Export to a file* in the banner of a template page, or *Download the file* in the gallery for any
   template. The file holds the page, its subpages, its databases (columns, views, rows, row templates) and its
   attached files (20 MB at most). People in cells, relations to databases outside the template and the fonts added
   on the server are left out, since they mean nothing elsewhere.
 - **Import**: *Import a file* in the gallery makes a template page at the top of the chosen space, offered from then on
-  like any template page of that space.
+  like any template page of that space. Files exported by Nootion, the project Whispmind started from
+  (`.nootion-template.json`), import the same way.
 
 ### Sharing a template with the whole server
 
@@ -174,8 +175,9 @@ off, empty pages offer only the template pages of the spaces, as before.
 server offers. Type a few words, press Enter, and click a photo: it becomes the cover, with its photographer credited
 at the bottom ("Photo: Jane Doe · CC BY 2.0 · Openverse"), as each library requires.
 
-- **Openverse** (photos under free licences) works without any setting. Photos whose licence forbids commercial use
-  are left out, unless an administrator allows them.
+- **Openverse** (photos under free licences) needs no key, but is off until an administrator turns it on in
+  *Administration › Cover images*: by default the server contacts no photo library. Photos whose licence forbids
+  commercial use are left out, unless an administrator allows them.
 - **Unsplash** and **Pexels** appear once an administrator saves a key of their own in *Administration › Cover
   images* (free keys, created on unsplash.com/developers and pexels.com/api). Searches go through the server: the
   keys never reach browsers.
@@ -449,7 +451,7 @@ documentation, a public wiki or a portfolio:
   browser tab and for the cards that chats and social networks show when the address is shared;
 - a **preview image** for those cards: an image chosen for the site, or else the page's cover;
 - a **domain of its own** (`docs.example.org`), when administrators allow them: point that name at the server
-  (a CNAME record) and have the reverse proxy forward it to Nootion, with its HTTPS certificate. That domain then only
+  (a CNAME record) and have the reverse proxy forward it to Whispmind, with its HTTPS certificate. That domain then only
   shows the site, its pages at `/<page id>`; the public link keeps working too.
 
 The site keeps the public link's password and end date: behind a password, shared-address cards only say the site's

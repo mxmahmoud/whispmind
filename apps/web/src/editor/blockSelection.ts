@@ -7,7 +7,7 @@ import { dropPoint, insertPoint } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
 /**
- * Several blocks selected at once, as in Notion: a rectangle drawn from the margin, Shift+click, Escape, Shift+↑/↓
+ * Several blocks selected at once: a rectangle drawn from the margin, Shift+click, Escape, Shift+↑/↓
  * or Ctrl+A twice. They are copied, cut, pasted over, deleted, duplicated and moved (Ctrl+Shift+↑/↓, or dragged by the
  * handle of any of them) together.
  *
@@ -343,7 +343,7 @@ export const BlockSelection = Extension.create({
             return DecorationSet.create(state.doc, decos);
           },
           attributes: (state): Record<string, string> => (blockRange(state.selection) ? { class: "nt-blocks-selected" } : {}),
-          // Typing doesn't replace the selected blocks (as in Notion): only Delete, Backspace, cut or paste do.
+          // Typing doesn't replace the selected blocks: only Delete, Backspace, cut or paste do.
           handleKeyDown(view, event) {
             return !!blockRange(view.state.selection) && typesText(event);
           },
@@ -495,7 +495,7 @@ export function dropGroup(tr: Transaction, drag: DragGroup, target: number): Tra
 /** What follows the pointer while the selected blocks are dragged: all of them, faded. */
 function setDragImage(view: EditorView, data: DataTransfer, blocks: { pos: number }[]) {
   const wrapper = document.createElement("div");
-  wrapper.className = "nootion-content nt-drag-image";
+  wrapper.className = "whispmind-content nootion-content nt-drag-image";
   const first = view.nodeDOM(blocks[0]?.pos ?? 0);
   const width = first instanceof HTMLElement ? first.getBoundingClientRect().width : 600;
   wrapper.style.cssText = `position:absolute;top:-10000px;left:0;width:${width}px;pointer-events:none;`;

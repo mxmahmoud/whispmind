@@ -37,7 +37,7 @@ const ROW_COLOR = { light: "#d08a2e", dark: "#e3a857" };
 
 const DEPTHS = [1, 2, 3] as const;
 
-/** Every page as a dot, and the links between them, as in Obsidian. A click opens the page. */
+/** Every page as a dot, and the links between them. A click opens the page. */
 export function GraphPage() {
   const [params, setParams] = useSearchParams();
   const space = params.get("space");

@@ -1,4 +1,4 @@
-// Builds Nootion's website into site/dist, ready for GitHub Pages:
+// Builds Whispmind's website into site/dist, ready for GitHub Pages:
 //   - the home page (src/index.html) and its assets (src/assets);
 //   - the documentation: the guides of docs/ (the same files as in the repository, so there is only one copy of them)
 //     and the pages of site/content/, turned into HTML pages with a sidebar, a table of contents and a search;
@@ -14,8 +14,10 @@ import { Marked, Renderer } from "marked";
 const SITE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(SITE, "..");
 const DIST = path.join(SITE, "dist");
-const REPO = "https://github.com/btronquo/Nootion";
-const SITE_URL = "https://btronquo.github.io/Nootion/";
+const REPO = "https://github.com/mxmahmoud/whispmind";
+const SITE_URL = "https://mxmahmoud.github.io/whispmind/";
+// The path the site is served under (GitHub Pages: /<repo>/), for the 404 page whose links are absolute.
+const BASE = new URL(SITE_URL).pathname;
 const ICONS = path.join(SITE, "node_modules/@phosphor-icons/core/assets/regular");
 
 const version = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
@@ -200,9 +202,9 @@ function header(prefix, current) {
     `<a href="${prefix}${href}"${cls ? ` class="${cls}"` : ""}${current === key ? ' aria-current="page"' : ""}>${label}</a>`;
   return `<header class="site-header">
   <div class="container header-inner">
-    <a class="brand" href="${prefix}" aria-label="Nootion, home">
+    <a class="brand" href="${prefix}" aria-label="Whispmind, home">
       <img src="${prefix}assets/logo.svg" alt="" width="28" height="28">
-      <span>Nootion</span>
+      <span>Whispmind</span>
     </a>
     <nav class="main-nav" aria-label="Main">
       ${link("#features", "Features", "features", "nav-wide")}
@@ -214,7 +216,7 @@ function header(prefix, current) {
       <button class="icon-button theme-toggle" type="button" aria-label="Switch between light and dark">
         <span class="when-light">${icon("moon")}</span><span class="when-dark">${icon("sun")}</span>
       </button>
-      <a class="icon-button" href="${REPO}" rel="noopener" aria-label="Nootion on GitHub">${icon("github-logo")}</a>
+      <a class="icon-button" href="${REPO}" rel="noopener" aria-label="Whispmind on GitHub">${icon("github-logo")}</a>
     </div>
   </div>
 </header>`;
@@ -225,7 +227,7 @@ function footer(prefix) {
   <div class="container footer-inner">
     <div class="footer-brand">
       <img src="${prefix}assets/logo.svg" alt="" width="24" height="24">
-      <span>Nootion ${escapeHtml(version)}</span>
+      <span>Whispmind ${escapeHtml(version)}</span>
     </div>
     <nav class="footer-links" aria-label="Footer">
       <a href="${prefix}docs/introduction/">Documentation</a>
@@ -256,7 +258,7 @@ function head({ title, description, prefix, canonical }) {
 <script>
   // Before the first paint, so that the page doesn't flash in the wrong theme.
   (function () {
-    var t = localStorage.getItem("nootion-site-theme");
+    var t = localStorage.getItem("whispmind-site-theme");
     if (t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
   })();
 </script>
@@ -291,11 +293,11 @@ function docPage(page, rendered, index) {
         ${prev ? `<a class="pager-prev" href="../${prev.slug}/"><span>Previous</span>${escapeHtml(navTitle(prev))}</a>` : "<span></span>"}
         ${next ? `<a class="pager-next" href="../${next.slug}/"><span>Next</span>${escapeHtml(navTitle(next))}</a>` : "<span></span>"}
       </nav>`;
-  const editUrl = `${REPO}/blob/develop/${page.file}`;
+  const editUrl = `${REPO}/blob/main/${page.file}`;
   return `<!doctype html>
 <html lang="en">
 <head>
-${head({ title: `${rendered.title} · Nootion docs`, description: page.description, prefix, canonical: `${SITE_URL}docs/${page.slug}/` })}
+${head({ title: `${rendered.title} · Whispmind docs`, description: page.description, prefix, canonical: `${SITE_URL}docs/${page.slug}/` })}
 </head>
 <body class="docs" data-root="${prefix}">
 <a class="skip-link" href="#content">Skip to the content</a>
@@ -345,7 +347,7 @@ PAGES.forEach((page) => {
   const rendered = renderMarkdown(source, file);
   page.title = rendered.title || page.slug;
   const firstParagraph = rendered.html.match(/<p>([\s\S]*?)<\/p>/);
-  page.description = firstParagraph ? plainText(firstParagraph[1]).slice(0, 180) : `Nootion documentation: ${page.title}`;
+  page.description = firstParagraph ? plainText(firstParagraph[1]).slice(0, 180) : `Whispmind documentation: ${page.title}`;
   page.rendered = rendered;
 });
 PAGES.forEach((page, i) => {
@@ -368,7 +370,7 @@ fs.writeFileSync(path.join(DIST, "docs/search-index.json"), JSON.stringify(searc
 // docs/ alone opens the first page.
 fs.writeFileSync(
   path.join(DIST, "docs/index.html"),
-  `<!doctype html><meta charset="utf-8"><title>Nootion docs</title><meta http-equiv="refresh" content="0; url=introduction/"><link rel="canonical" href="introduction/"><a href="introduction/">Nootion documentation</a>\n`,
+  `<!doctype html><meta charset="utf-8"><title>Whispmind docs</title><meta http-equiv="refresh" content="0; url=introduction/"><link rel="canonical" href="introduction/"><a href="introduction/">Whispmind documentation</a>\n`,
 );
 
 // Home page.
@@ -377,7 +379,7 @@ const indexHtml = fs
   .replace(
     "{{head}}",
     head({
-      title: "Nootion: your open-source workspace, self-hosted or on your desktop",
+      title: "Whispmind: your open-source workspace, self-hosted or on your desktop",
       description:
         "Pages, wikis and real databases. A desktop app for Windows, macOS and Linux that needs no server, or one Docker container for your team. AGPL-3.0.",
       prefix: "",
@@ -393,9 +395,10 @@ fs.writeFileSync(path.join(DIST, "index.html"), withIcons(indexHtml));
 // 404 page, served by GitHub Pages for unknown addresses (links are absolute here, the page can be at any depth).
 const notFound = fs
   .readFileSync(path.join(SITE, "src/404.html"), "utf8")
-  .replace("{{head}}", head({ title: "Page not found · Nootion", description: "This page doesn't exist.", prefix: "/Nootion/", canonical: SITE_URL }))
-  .replace("{{header}}", header("/Nootion/", ""))
-  .replace("{{footer}}", footer("/Nootion/"));
+  .replace("{{head}}", head({ title: "Page not found · Whispmind", description: "This page doesn't exist.", prefix: BASE, canonical: SITE_URL }))
+  .replace("{{header}}", header(BASE, ""))
+  .replace("{{footer}}", footer(BASE))
+  .replace(/\{\{base\}\}/g, BASE);
 fs.writeFileSync(path.join(DIST, "404.html"), withIcons(notFound));
 
 // The public texts name no other product: warn if one slipped into the docs.

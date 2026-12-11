@@ -4,10 +4,12 @@ import { coverSchema, iconSchema, titleSchema, DESCRIPTION_MAX } from "./pages.j
 import { PROPERTY_TYPES, propertyConfigSchema, viewConfigSchema } from "./databases.js";
 import { VIEW_TYPES } from "./views.js";
 
-// The template gallery: ready-made templates that come with Nootion, templates administrators share with the whole
-// server, and template files (.nootion-template.json) to carry a template from one server to another.
+// The template gallery: ready-made templates that come with Whispmind, templates administrators share with the whole
+// server, and template files (.whispmind-template.json) to carry a template from one server to another.
 
-export const TEMPLATE_FILE_FORMAT = "nootion-template";
+export const TEMPLATE_FILE_FORMAT = "whispmind-template";
+/** The format written before the rename to Whispmind: older files and shared templates stored on the server still say it. */
+export const LEGACY_TEMPLATE_FILE_FORMAT = "nootion-template";
 export const TEMPLATE_FILE_VERSION = 1;
 /** The largest template file accepted, in bytes (files inside it included). */
 export const TEMPLATE_FILE_MAX_BYTES = 20 * 1024 * 1024;
@@ -80,7 +82,7 @@ export const templateFileAttachmentSchema = z.object({
 
 export const templateFileSchema = z
   .object({
-    format: z.literal(TEMPLATE_FILE_FORMAT),
+    format: z.enum([TEMPLATE_FILE_FORMAT, LEGACY_TEMPLATE_FILE_FORMAT]),
     version: z.literal(TEMPLATE_FILE_VERSION),
     name: z.string().trim().min(1).max(TEMPLATE_NAME_MAX),
     description: z.string().trim().max(TEMPLATE_DESCRIPTION_MAX).default(""),
@@ -147,10 +149,10 @@ export function templateFileName(name: string) {
       .replace(/\s+/g, " ")
       .trim()
       .replace(/^\.+/, "") || "template";
-  return `${base}.nootion-template.json`;
+  return `${base}.whispmind-template.json`;
 }
 
-/** The ready-made templates that come with Nootion. */
+/** The ready-made templates that come with Whispmind. */
 export const BUILTIN_TEMPLATES = ["project", "crm", "meeting", "wiki", "journal", "reading", "budget"] as const;
 export type BuiltinTemplate = (typeof BUILTIN_TEMPLATES)[number];
 

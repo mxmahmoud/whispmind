@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  What SignPath signs in the Windows installers (artifact configuration "windows-installers" of the "nootion"
+  What SignPath signs in the Windows installers (artifact configuration "windows-installers" of the "whispmind"
   project). Paste it on SignPath when creating that configuration: SignPath keeps its own copy.
-  The artifact is the zip made by the Desktop workflow: nsis/Nootion_x.y.z_x64-setup.exe and msi/Nootion_x.y.z_x64_en-US.msi.
+  The artifact is the zip made by the Desktop workflow: nsis/Whispmind_x.y.z_x64-setup.exe and msi/Whispmind_x.y.z_x64_en-US.msi.
 -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>

@@ -5,7 +5,6 @@
 **/*.log
 data
 .git
-.gitlab-ci.yml
 .env
 .env.*
 apps/desktop

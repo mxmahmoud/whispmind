@@ -65,7 +65,7 @@ export const icalRoutes: FastifyPluginAsync = async (app) => {
     const body = withLocale(user.locale as Locale, () => toICal(calendar.title, calendar.events, t("common.untitled")));
     return reply
       .header("content-type", "text/calendar; charset=utf-8")
-      .header("content-disposition", 'inline; filename="nootion.ics"')
+      .header("content-disposition", 'inline; filename="whispmind.ics"')
       .header("cache-control", "private, max-age=300")
       .send(body);
   });

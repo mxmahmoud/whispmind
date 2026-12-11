@@ -45,7 +45,7 @@ export const mailRoutes: FastifyPluginAsync = async (app) => {
       to: to ?? admin.email,
       subject: tIn(locale, "mail.testSubject"),
       text: tIn(locale, "mail.testBody"),
-      action: { label: tIn(locale, "mail.openNootion"), url: app.config.appUrl },
+      action: { label: tIn(locale, "mail.openWhispmind"), url: app.config.appUrl },
     });
     return { ok: true, to: to ?? admin.email };
   });

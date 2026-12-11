@@ -1,6 +1,6 @@
 import { collator, dateTimeFormat, numberFormat, t, type MessageKey } from "./i18n/index.js";
 /**
- * Formula language of database columns, close to Notion's:
+ * Formula language of database columns:
  *   prop("Price") * 1.2
  *   if(prop("Paid"), "Paid", "To pay")
  *   dateBetween(now(), prop("Due"), "days")

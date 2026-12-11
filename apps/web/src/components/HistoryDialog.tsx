@@ -322,7 +322,7 @@ function ReadOnly({ content }: { content: JSONContent }) {
 
 function ReadOnlyEditor({ content, plugins }: { content: JSONContent; plugins: ClientPluginInfo[] }) {
   const editor = useEditor(
-    { editable: false, content, extensions: baseExtensions({ collaborative: false, plugins }), editorProps: { attributes: { class: "nootion-content" } } },
+    { editable: false, content, extensions: baseExtensions({ collaborative: false, plugins }), editorProps: { attributes: { class: "whispmind-content nootion-content" } } },
     [content, plugins],
   );
   return <EditorContent editor={editor} />;

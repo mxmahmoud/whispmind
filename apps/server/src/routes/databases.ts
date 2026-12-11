@@ -63,7 +63,7 @@ import { copyTree } from "../templates.js";
 import { readContent, writeContent } from "../collab.js";
 import { pageBlocks } from "../dashboard-blocks.js";
 import { validateBodyPreview, validateRowLimit, validatePreviewSelection, withOptionIds } from "../view-settings.js";
-import { findSessionUser, SESSION_COOKIE } from "../auth/sessions.js";
+import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "../auth/sessions.js";
 import { guestsAllowed, isGuest } from "../guests.js";
 import { fileGallery, galleryPreviewManifest, selectGalleryPreview } from "../gallery-previews.js";
 import { sendGalleryPreview } from "../attachments.js";
@@ -256,7 +256,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
 
   // A proof is tied to the current native session, not a reusable credential or a storage URL.
   const previewSession = (req: FastifyRequest) => {
-    const token = req.cookies[SESSION_COOKIE];
+    const token = req.cookies[SESSION_COOKIE] ?? req.cookies[LEGACY_SESSION_COOKIE];
     if (!req.user || req.headers.authorization !== undefined || req.tokenScope || !token) return null;
     const user = findSessionUser(db, token);
     if (!user || user.id !== req.user.id || (isGuest(user) && !guestsAllowed(db))) return null;
@@ -1131,7 +1131,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     }
   });
 
-  // Copies a row (cells, content, subpages, files) right after it, as Notion does.
+  // Copies a row (cells, content, subpages, files) right after it.
   app.post<{ Params: { id: string; rowId: string } }>("/:id/rows/:rowId/duplicate", async (req) => {
     const user = requireUser(req);
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor");
@@ -1276,8 +1276,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { id: string }; Querystring: { viewId?: string; format?: string; sep?: string } }>("/:id/export", async (req, reply) => {
     const user = requireUser(req);
     const { page, role } = requireDatabase(db, user.id, req.params.id, "viewer");
-    // `format=nootion`: the whole database as a zip that can be imported again (database-transfer.ts).
-    if (req.query.format === "nootion") {
+    // `format=whispmind` (or `format=nootion`, its name before the rename): the whole database as a zip that can be
+    // imported again (database-transfer.ts).
+    if (req.query.format === "whispmind" || req.query.format === "nootion") {
       audit(db, req, { action: "export.database", target: { type: "page", id: page.id, label: page.title } });
       return sendDatabaseExport(app, reply, user.id, page.id);
     }

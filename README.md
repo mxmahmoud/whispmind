@@ -1,41 +1,40 @@
 <div align="center">
 
-# Nootion
-
-> Independent AGPL-3.0 downstream fork of [Nootion](https://github.com/btronquo/Nootion), extending the native MCP server. See [MCP tools](docs/MCP.md), [governance](docs/downstream/GOVERNANCE.md), and the [delivery and consumer policy](docs/downstream/RELEASE.md). The upstream badges and feature overview below describe the original project. Downstream images are linux/amd64 restricted test candidates only; no stable downstream release or production clearance exists. See [downstream container package](https://github.com/borotj/Nootion/pkgs/container/nootion) and [security review](docs/downstream/SECURITY-REVIEW.md).
+# Whispmind
 
 **Your pages, wikis and real databases, on your own server.**<br>
 An open-source, self-hosted workspace that fits in a single Docker container.
 
 [![Version 4.4.0](https://img.shields.io/badge/version-4.4.0-7c3aed)](CHANGELOG.md)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-[![CI](https://github.com/btronquo/Nootion/actions/workflows/ci.yml/badge.svg)](https://github.com/btronquo/Nootion/actions/workflows/ci.yml)
-[![Docker image](https://img.shields.io/badge/docker-ghcr.io%2Fbtronquo%2Fnootion-2496ED?logo=docker&logoColor=white)](https://github.com/btronquo/Nootion/pkgs/container/nootion)
+[![CI](https://github.com/mxmahmoud/whispmind/actions/workflows/ci.yml/badge.svg)](https://github.com/mxmahmoud/whispmind/actions/workflows/ci.yml)
+[![Docker image](https://img.shields.io/badge/docker-ghcr.io%2Fmxmahmoud%2Fwhispmind-2496ED?logo=docker&logoColor=white)](https://github.com/mxmahmoud/whispmind/pkgs/container/whispmind)
 [![amd64 | arm64](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-555)](docs/DEPLOYMENT.md)
 <br>
 [![Languages](https://img.shields.io/badge/languages-EN%20%C2%B7%20FR%20%C2%B7%20DE%20%C2%B7%20ES%20%C2%B7%20IT-0f766e)](docs/TRANSLATING.md)
 [![Desktop app](https://img.shields.io/badge/desktop-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-444)](docs/DESKTOP.md)
 [![PWA](https://img.shields.io/badge/phone-installable%20app%20%C2%B7%20offline-5a0fc8)](docs/DEPLOYMENT.md#installing-the-app-on-a-phone-or-computer)
-[![Self-hosted](https://img.shields.io/badge/self--hosted-no%20telemetry-success)](#why-nootion)
-[![Node.js 22](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)](#development)
+[![Self-hosted](https://img.shields.io/badge/self--hosted-no%20telemetry-success)](#why-whispmind)
+[![Node.js 26](https://img.shields.io/badge/node-26-339933?logo=node.js&logoColor=white)](#development)
 
-[Website and docs](https://btronquo.github.io/Nootion/) · [Getting started](#getting-started-upstream) · [Screenshots](#screenshots) · [All features](#all-features) ·
-[Documentation](#documentation) · [What's new](CHANGELOG.md)
+[Website and docs](https://mxmahmoud.github.io/whispmind/) · [Getting started](#getting-started) · [Screenshots](#screenshots) · [All features](#all-features) ·
+[Documentation](#documentation) · [What's new](CHANGELOG.md) · [Credits](#credits)
 
 </div>
 
 > Version 4.4.0. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
-![A Nootion page with its sidebar, a callout, a table of contents and formatted text](docs/screenshots/editor.png)
+![A Whispmind page with its sidebar, a callout, a table of contents and formatted text](docs/screenshots/editor.png)
 
-## Why Nootion
+## Why Whispmind
 
 Most workspace apps are closed cloud services: your notes live on their servers, under their terms and prices. The
-open-source ones you can host yourself are often built for wikis only. Nootion brings the two together: the freedom of
+open-source ones you can host yourself are often built for wikis only. Whispmind brings the two together: the freedom of
 an open-source app you host yourself, and the databases that make a workspace really useful.
 
 - **Your data stays at home.** One container and one data folder (a SQLite file and your attached files):
-  backing up Nootion is copying a folder. No telemetry, no external service needed.
+  backing up Whispmind is copying a folder. No telemetry, no external service needed, and no update check or photo
+  library search until an administrator turns them on.
 - **Real databases.** Typed columns, relations in both directions, rollups, formulas, filters, sorts, groups and
   calculations, table, board, list, gallery, calendar and timeline views, embedded in any page. Enough to run
   invoices, projects, a reading list or a CRM.
@@ -101,25 +100,24 @@ in a new tab, pin tabs on the left and drag them to reorder.
 | --- | --- |
 | ![The setup assistant: eight steps from the server to the team, the first one open](docs/screenshots/setup-assistant.png) | ![A card of the guided tour, "Pages made of blocks", with the keys to press](docs/screenshots/guided-tour.png) |
 | **Setup assistant** for administrators: e-mail, sign-in, backups, AI, plugins and team, one step at a time. | **Guided tour** for each new account, shown once and available again at any time. |
-| ![The demo page in dark mode](docs/screenshots/dark.png) | ![The sidebar showing "Acme Studio" with its own logo and "Powered by Nootion", and the Name and logo settings with a preview](docs/screenshots/branding.png) |
+| ![The demo page in dark mode](docs/screenshots/dark.png) | ![The sidebar showing "Acme Studio" with its own logo and "Powered by Whispmind", and the Name and logo settings with a preview](docs/screenshots/branding.png) |
 | **Dark mode**, following the system or picked by hand. | **Your own name and logo**, in the sidebar, the sign-in page, the browser tab, the installed app and e-mails. |
 
-## Getting started (upstream)
-
-These instructions use the original upstream image, not the downstream fork. Integrators of this fork must follow the [digest and provenance contract](docs/downstream/RELEASE.md#consumer-verification).
+## Getting started
 
 ```bash
-mkdir nootion && cd nootion
-curl -O https://raw.githubusercontent.com/btronquo/Nootion/main/docker-compose.yml
-curl -o .env https://raw.githubusercontent.com/btronquo/Nootion/main/.env.example
+mkdir whispmind && cd whispmind
+curl -O https://raw.githubusercontent.com/mxmahmoud/whispmind/main/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/mxmahmoud/whispmind/main/.env.example
 # Set APP_SECRET (openssl rand -hex 32) and APP_URL in .env, then:
 docker compose up -d
 ```
 
 Then open `APP_URL` and create the administrator account: the setup assistant takes you through the main settings.
-The image, `ghcr.io/btronquo/nootion`, runs on amd64 and arm64.
+The image, `ghcr.io/mxmahmoud/whispmind`, runs on amd64 and arm64.
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) covers `docker run`, updates, backups, HTTPS, S3 storage, installing the app
-on a phone, offline use and imports.
+on a phone, offline use and imports. Coming from Nootion? Whispmind starts on its data folder as it is: see
+[Upgrading from Nootion](docs/DEPLOYMENT.md#upgrading-from-nootion).
 
 ## All features
 
@@ -145,8 +143,8 @@ on a phone, offline use and imports.
   your personal space, then share it by moving it into a shared space.
 - Single sign-on with Microsoft Entra ID, Google, Okta, Keycloak or any OpenID Connect provider, and SCIM so that
   people who leave the company are disabled automatically. See [docs/SSO.md](docs/SSO.md).
-- Branding: your own name and logo instead of Nootion's (sidebar, sign-in page, browser tab, installed app and
-  e-mails), set in Administration, with a discreet "Powered by Nootion" under it.
+- Branding: your own name and logo instead of Whispmind's (sidebar, sign-in page, browser tab, installed app and
+  e-mails), set in Administration, with a discreet "Powered by Whispmind" under it.
 - "My account" page: name, email, password, profile picture, language, light / dark / system theme, imports, emptying a space and deleting the account with its data.
 - Interface in English, French, German, Spanish and Italian, chosen per user; dates, numbers and plurals follow the language, and a partly translated language falls back to English text by text.
 
@@ -189,7 +187,7 @@ on a phone, offline use and imports.
   personal space, made from the template you choose, with the previous and next notes and a calendar to go to any day.
 - Template gallery: ready-made templates in your language (project tracking, CRM, meeting notes, wiki, journal,
   reading list, budget), templates shared with the whole server by administrators, and template files
-  (`.nootion-template.json`) to carry a template from one server to another.
+  (`.whispmind-template.json`) to carry a template from one server to another.
 - Page history: versions kept automatically with their authors, changes highlighted, any version restored.
 - Backlinks: each page lists the pages that mention it.
 - Page graph: the pages of your spaces and the links between them, as a map to explore, with the rows of your
@@ -274,7 +272,7 @@ on a phone, offline use and imports.
 - Plugins: editor blocks, database column types, API routes, scheduled tasks and formula functions, turned on and
   set up in the administration. Install one by sending its .zip in Administration › Plugins, with no restart, or copy
   its folder into the plugins folder and click "Look for new plugins" (the desktop app opens that folder from its
-  Nootion menu). See [docs/PLUGINS.md](docs/PLUGINS.md) to write your own. Nootion ships with:
+  Whispmind menu). See [docs/PLUGINS.md](docs/PLUGINS.md) to write your own. Whispmind ships with:
   - "Embeds" (`/embed`: YouTube, Vimeo, Spotify, Google Maps, Figma, link previews);
   - "Nextcloud": each person connects their account, then copies files into pages and "File" columns, or links to
     them ([docs/NEXTCLOUD.md](docs/NEXTCLOUD.md));
@@ -283,7 +281,7 @@ on a phone, offline use and imports.
   - "CalDAV calendar": the same, both ways, with a calendar of any CalDAV server (Radicale, Nextcloud, Baïkal,
     iCloud, Fastmail…), on your network or not ([docs/CALDAV.md](docs/CALDAV.md));
   - "Ratings": a column of one to five stars;
-  - "Test management (QA)": test cases, runs and results as in TestRail, over several products at once
+  - "Test management (QA)": test cases, runs and results kept in ordinary databases, over several products at once
     ([docs/QA.md](docs/QA.md));
   - "Map": the rows of a database as pins on a map, places added by address or with a click, the nearest ones to
     you ([docs/MAP.md](docs/MAP.md));
@@ -317,10 +315,11 @@ on a phone, offline use and imports.
 
 ### Desktop app
 
-- For Windows, macOS and Linux: connect to one or more Nootion servers, or keep a space on the computer with no
+- For Windows, macOS and Linux: connect to one or more Whispmind servers, or keep a space on the computer with no
   server at all. Spaces of a server can be synced to the computer, to work on them without a connection; changes
   from both sides are merged. Plugins of the space on the computer are installed from a .zip or from the folder that
-  Nootion › Open plugins folder opens. See [docs/DESKTOP.md](docs/DESKTOP.md).
+  Whispmind › Open plugins folder opens. The app sends nothing to anyone but the servers its user connects it to. See
+  [docs/DESKTOP.md](docs/DESKTOP.md).
 
 ### Hosting
 
@@ -334,7 +333,7 @@ on a phone, offline use and imports.
 
 ## Documentation
 
-The guides below are also published, with a search, on [btronquo.github.io/Nootion](https://btronquo.github.io/Nootion/docs/introduction/).
+The guides below are also published, with a search, on [mxmahmoud.github.io/whispmind](https://mxmahmoud.github.io/whispmind/docs/introduction/).
 
 | Guide | |
 | --- | --- |
@@ -352,25 +351,16 @@ The guides below are also published, with a search, on [btronquo.github.io/Nooti
 
 ## Development
 
-Upstream development instructions follow. Downstream CI uses Node.js 26 and the pnpm version pinned in package.json; follow the [downstream governance](docs/downstream/GOVERNANCE.md) for changes.
+Everything builds and runs in Docker, so you only need Docker and git:
 
 ```bash
-pnpm install
-pnpm dev          # server on :3000, interface on http://localhost:5173
-pnpm test         # automated tests
-pnpm typecheck
-pnpm lint         # mistakes the compiler doesn't see (ESLint)
-pnpm format       # formatting (Prettier, 160 columns)
-pnpm build
+scripts/docker/check.sh                        # every check the CI runs: typecheck, lint, translations, build, tests
+docker compose -f docker/compose.dev.yml up    # a development server with live reload, on http://localhost:5173
 ```
 
-After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @whispmind/server db:generate` to create the migration.
-Migrations are applied automatically at startup.
-
-Interface texts live in `packages/shared/src/i18n/` (`en.ts` is the reference, one file per language);
-see [docs/TRANSLATING.md](docs/TRANSLATING.md) to add or finish a language, and `pnpm i18n:check` to check them.
-
-To find your way in the code: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) explains the setup, database migrations and how pull requests are reviewed.
+Interface texts live in `packages/shared/src/i18n/` (see [docs/TRANSLATING.md](docs/TRANSLATING.md)), and
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) helps finding your way in the code.
 
 ## Project layout
 
@@ -379,31 +369,22 @@ apps/server      Fastify API + Drizzle + SQLite
 apps/web         React + Vite + Tailwind interface
 apps/desktop     Desktop app for Windows, macOS and Linux (Tauri), see docs/DESKTOP.md
 packages/shared  Types, validation, formulas, views and translations shared by both
-docker/          Dockerfile
+docker/          Production image (Dockerfile), CI and development images
 docs/            Documentation (deployment, editor and search, architecture, API, SSO, plugins…)
+docs/project/    Provenance, roadmap, supply chain and platforms
 site/            Website and documentation site (GitHub Pages), built from docs/ by site/build.mjs
 ```
 
 ## Contributing
 
-For this fork, follow [downstream governance](docs/downstream/GOVERNANCE.md) and open an issue before a change. The [fork contribution guide](CONTRIBUTING.md) applies here. The following contribution and signing policies describe upstream only.
+Bug reports, ideas, translations, documentation and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[code of conduct](CODE_OF_CONDUCT.md). For a security issue: [SECURITY.md](SECURITY.md).
 
-Bug reports and ideas are welcome in the issues. Nootion doesn't accept code contributions (pull requests):
-see [upstream CONTRIBUTING.md](https://github.com/btronquo/Nootion/blob/7776d1127c10c9c2c2d2de1b9f5a5eddba251fa2/CONTRIBUTING.md).
-For a security issue: [SECURITY.md](SECURITY.md).
+## Credits
 
-## Upstream code signing policy
-
-Free code signing on Windows provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org). The macOS app is signed with the maintainer's Apple Developer ID and
-notarized by Apple.
-
-- Committers and approvers: [Boris](https://github.com/btronquo), the only person who writes code in this
-  repository (see [upstream CONTRIBUTING.md](https://github.com/btronquo/Nootion/blob/7776d1127c10c9c2c2d2de1b9f5a5eddba251fa2/CONTRIBUTING.md)) and approves each signing of a release.
-- Only installers built by the [Desktop workflow](.github/workflows/desktop.yml) on GitHub Actions, from this
-  repository, are signed.
-- Privacy: the desktop app sends nothing to anyone but the Nootion servers its user connects it to. See
-  [docs/DESKTOP.md](docs/DESKTOP.md).
+Whispmind builds on [Nootion](https://github.com/btronquo/Nootion), by btronquo and its contributors, and on
+[a fork of it](https://github.com/borotj/Nootion) by borotj, both under the AGPL-3.0.
+[docs/project/PROVENANCE.md](docs/project/PROVENANCE.md) records the imported code and how the two were combined.
 
 ## License
 

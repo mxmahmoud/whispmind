@@ -16,7 +16,7 @@ export function useOnboarding(enabled = true) {
   });
 }
 
-const EVENT = "nootion:tour";
+const EVENT = "whispmind:tour";
 
 /** Opens the guided tour again (from My account, the palette, the end of the setup assistant). */
 export function startTour() {

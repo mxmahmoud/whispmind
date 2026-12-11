@@ -213,7 +213,7 @@ function PeekContent({ page }: { page: PageDetail }) {
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
-            bodyRef.current?.querySelector<HTMLElement>(".nootion-content")?.focus();
+            bodyRef.current?.querySelector<HTMLElement>(".whispmind-content")?.focus();
           }
         }}
         placeholder={t("common.untitled")}

@@ -1,6 +1,6 @@
 # CalDAV calendar
 
-The **CalDAV calendar** plugin ships with Nootion. It syncs a database with a calendar of any server that speaks
+The **CalDAV calendar** plugin ships with Whispmind. It syncs a database with a calendar of any server that speaks
 CalDAV, the open standard for calendars (RFC 4791): Radicale, Nextcloud, Baïkal, SOGo, iCloud, Fastmail, Infomaniak,
 mailbox.org, Synology Calendar… It works **both ways**:
 
@@ -21,17 +21,17 @@ Turn the plugin on in **Administration › Plugins › CalDAV calendar**. Then c
   `https://cloud.example.org/remote.php/dav`. People then only type their user name and password. This address may be
   on the local network (it's yours).
 - **Each person their own server** (leave **Server address** empty): people type the address of their server
-  when they connect. To protect your network, Nootion then refuses local addresses (`192.168.…`, `10.…`, a Docker
+  when they connect. To protect your network, Whispmind then refuses local addresses (`192.168.…`, `10.…`, a Docker
   name, `localhost`…), unless you turn on **Allow servers on the local network**. Only turn it on if you trust
-  everyone who uses Nootion: they could make the server read other machines of the network.
+  everyone who uses Whispmind: they could make the server read other machines of the network.
 
 ### Radicale on the same server
 
-With Docker Compose, add Radicale next to Nootion and give Nootion its service name:
+With Docker Compose, add Radicale next to Whispmind and give Whispmind its service name:
 
 ```yaml
 services:
-  nootion:
+  whispmind:
     # … as in docker-compose.yml
   radicale:
     image: tomsquest/docker-radicale
@@ -43,7 +43,7 @@ services:
 ```
 
 Then **Server address**: `http://radicale:5232`. If Radicale runs outside Docker on the same machine, use the
-machine's address on the network (`http://192.168.1.20:5232`), not `localhost`, which is the Nootion container itself.
+machine's address on the network (`http://192.168.1.20:5232`), not `localhost`, which is the Whispmind container itself.
 
 Radicale must check passwords (`[auth] type = htpasswd`); each person signs in with their Radicale user name.
 
@@ -52,7 +52,7 @@ Radicale must check passwords (`[auth] type = htpasswd`); each person signs in w
 1. In any page, type `/caldav`.
 2. Connect your account: the server's address (unless the administrator set one), your user name and your password.
    For services with two-factor sign-in, use an **app password** (see below). The password is stored encrypted (with
-   `APP_SECRET`), and is only used by Nootion's server.
+   `APP_SECRET`), and is only used by Whispmind's server.
 3. Choose the **database**, its **date column**, the **calendar** and the **time zone** of the times (your browser's
    by default, or the calendar's when the server gives it), then **Sync**.
 
@@ -64,7 +64,7 @@ The sync works with the rights of the person who set it up: they must be able to
 
 ### Server addresses
 
-The address of the server is enough: Nootion finds your calendars from there (it asks the server, then tries
+The address of the server is enough: Whispmind finds your calendars from there (it asks the server, then tries
 `/.well-known/caldav`). If it doesn't, give the address of your calendars as your server documents it.
 
 | Server | Address | Password |
@@ -82,14 +82,14 @@ Google Calendar has its own plugin, see [GOOGLE_CALENDAR.md](GOOGLE_CALENDAR.md)
 
 ### Good to know
 
-- **Use a calendar made for it** ("Nootion tasks"…): the first sync imports every event of the calendar into the
+- **Use a calendar made for it** ("Whispmind tasks"…): the first sync imports every event of the calendar into the
   database.
 - Dates: a date without time is an all-day event; a date with a time is an event 1 hour long when the row has no end
   date. Times are written in UTC, so every app shows them at the right time whatever its time zone; they are read in
   the sync's time zone.
-- Changing an event in Nootion only changes its title and dates: its place, alarms, guests and notes made in another
+- Changing an event in Whispmind only changes its title and dates: its place, alarms, guests and notes made in another
   app stay.
 - A repeating event is one row, at its first date. Occurrences changed on their own in the calendar are not synced.
-- Only the title and the dates are synced; other columns stay in Nootion.
+- Only the title and the dates are synced; other columns stay in Whispmind.
 - Calendars that only hold tasks (VTODO) aren't offered.
 - The server must accept a user name and password ("Basic" authentication), which all the servers above do.

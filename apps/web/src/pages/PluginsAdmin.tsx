@@ -13,7 +13,7 @@ interface AdminPluginList {
   canInstall: boolean;
   /** Where plugins added by the administrator live, on the server. */
   folder: string | null;
-  /** Nootion runs in the desktop app, on this computer. */
+  /** Whispmind runs in the desktop app, on this computer. */
   desktop: boolean;
 }
 

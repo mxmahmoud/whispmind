@@ -12,8 +12,11 @@ import { getInstanceSettings, saveInstanceSettings } from "../settings.js";
 import { fileStore } from "../files.js";
 import type { Db } from "../db/index.js";
 
-/** Titles of the "Discover" page that demo.ts makes, in the languages it writes. */
-const DEMO_TITLES = ["Découvrir Nootion", "Discover Nootion"];
+/**
+ * Titles of the "Discover" page that demo.ts makes, in the languages it writes. The titles from before the rename to
+ * Whispmind are kept, so that demo pages made by Nootion are still recognised.
+ */
+const DEMO_TITLES = ["Découvrir Whispmind", "Discover Whispmind", "Découvrir Nootion", "Discover Nootion"];
 
 /** The user's "Discover" page with examples, if it is still at the top of their tree and not in the trash. */
 function demoPageOf(db: Db, userId: string): string | null {

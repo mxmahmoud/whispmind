@@ -11,7 +11,7 @@ const settingsKey = ["admin", "settings"];
 const input =
   "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
 
-/** The instance's own name and logo, in place of Nootion's. */
+/** The instance's own name and logo, in place of Whispmind's. */
 export function BrandingAdmin() {
   const qc = useQueryClient();
   const branding = useBranding();

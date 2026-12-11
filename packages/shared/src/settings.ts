@@ -12,9 +12,9 @@ export const instanceSettingsInput = z.object({
   auditRetentionDays: z.number().int().min(0).max(3650).default(365),
   /** The first administrator hasn't finished (or skipped) the setup assistant yet: Administration offers to resume it. */
   setupPending: z.boolean().default(false),
-  /** The name shown instead of "Nootion" (sidebar, sign-in page, browser tab, e-mails); empty keeps "Nootion". */
+  /** The name shown instead of "Whispmind" (sidebar, sign-in page, browser tab, e-mails); empty keeps "Whispmind". */
   appName: z.string().trim().max(APP_NAME_MAX).default(""),
-  /** The custom logo's file, in the data folder's "branding" directory; null keeps Nootion's. Set by its own routes. */
+  /** The custom logo's file, in the data folder's "branding" directory; null keeps Whispmind's. Set by its own routes. */
   logo: z
     .string()
     .regex(/^logo-[a-f0-9]+\.(png|jpg|webp|gif|svg)$/)
@@ -26,7 +26,7 @@ export const instanceSettingsInput = z.object({
   customFonts: z.array(customFontSchema).max(CUSTOM_FONTS_MAX).default([]),
   /** The template gallery ("Administration › Templates"): off, empty pages only offer the templates of the spaces. */
   templateGallery: z.boolean().default(true),
-  /** The gallery offers the ready-made templates that come with Nootion (project tracking, CRM…). */
+  /** The gallery offers the ready-made templates that come with Whispmind (project tracking, CRM…). */
   builtinTemplates: z.boolean().default(true),
   /** Pages may be published as mini-sites ("Administration › Mini-sites"). Off: their links show plain public pages. */
   publicSites: z.boolean().default(true),

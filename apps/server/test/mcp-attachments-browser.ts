@@ -27,8 +27,8 @@ async function eventually<T>(fn: () => Promise<T | undefined>, message: string):
 }
 
 // A long build version (release tag plus a full commit hash) must never widen the sidebar on a phone.
-process.env.NOOTION_VERSION = "1.2.3-example.0123456789abcdef0123456789abcdef01234567";
-const root = await fs.mkdtemp(path.join(os.tmpdir(), "nootion-mcp-browser-"));
+process.env.WHISPMIND_VERSION = "1.2.3-example.0123456789abcdef0123456789abcdef01234567";
+const root = await fs.mkdtemp(path.join(os.tmpdir(), "whispmind-mcp-browser-"));
 const dataDir = path.join(root, "data");
 const notion = fakeNotion();
 notion.enableViews(true);
@@ -362,9 +362,9 @@ try {
   }
   async function editorReady(pageId: string, text: string) {
     try {
-      await visible("location.pathname === " + JSON.stringify("/page/" + pageId) + " && !!document.querySelector('.nootion-content') && document.querySelector('.nootion-content').textContent.includes(" + JSON.stringify(text) + ")");
+      await visible("location.pathname === " + JSON.stringify("/page/" + pageId) + " && !!document.querySelector('.whispmind-content') && document.querySelector('.whispmind-content').textContent.includes(" + JSON.stringify(text) + ")");
     } catch (error) {
-      const state = await cdp("Runtime.evaluate", { expression: "({path:location.pathname, ready:document.readyState, online:navigator.onLine, editorCount:document.querySelectorAll('.nootion-content').length, body:document.body?.innerText.slice(0,700)})", returnByValue: true });
+      const state = await cdp("Runtime.evaluate", { expression: "({path:location.pathname, ready:document.readyState, online:navigator.onLine, editorCount:document.querySelectorAll('.whispmind-content').length, body:document.body?.innerText.slice(0,700)})", returnByValue: true });
       console.log("Synthetic editor state:", JSON.stringify(state.result.value));
       console.log("Synthetic browser errors:", JSON.stringify(layoutExceptions.slice(-10)));
       console.log("Synthetic browser network:", JSON.stringify(browserNetwork.slice(-40)));
@@ -507,7 +507,7 @@ try {
   try {
     await visible("(() => { const w = document.querySelector('[data-widget=rows]'); return !!w && w.textContent.includes('Recent article') && !w.textContent.includes('Omitted article') && !w.textContent.includes('Earlier article'); })()");
   } catch (error) {
-    const state = await cdp("Runtime.evaluate", { expression: "({path:location.pathname, ready:document.readyState, editorCount:document.querySelectorAll('.nootion-content').length, widget:document.querySelector('[data-widget=rows]')?.textContent, body:document.body?.innerText.slice(0,500)})", returnByValue: true });
+    const state = await cdp("Runtime.evaluate", { expression: "({path:location.pathname, ready:document.readyState, editorCount:document.querySelectorAll('.whispmind-content').length, widget:document.querySelector('[data-widget=rows]')?.textContent, body:document.body?.innerText.slice(0,500)})", returnByValue: true });
     console.log("Synthetic rows widget state:", JSON.stringify(state.result.value));
     console.log("Synthetic rows widget errors:", JSON.stringify(layoutExceptions.slice(-10)));
     console.log("Synthetic rows widget network:", JSON.stringify(browserNetwork.slice(-40)));
@@ -541,25 +541,25 @@ try {
   // A plain page is the negative control: no MCP layout is involved in mounting its editor.
   await navigate(base + "/page/" + nativeControl.id);
   await editorReady(nativeControl.id, "Native editorial control.");
-  await visible("(() => { const editor = document.querySelector('.nootion-content')?.editor; if (!editor) return false; editor.commands.focus('end'); return editor.commands.insertColumns(2); })()");
+  await visible("(() => { const editor = document.querySelector('.whispmind-content')?.editor; if (!editor) return false; editor.commands.focus('end'); return editor.commands.insertColumns(2); })()");
   await eventually(async () => (await call("list_dashboard_layout", { pageId: nativeControl.id })).blocks.filter((b: { kind: string }) => b.kind === "column").length === 2 ? true : undefined, "Native editor column command did not synchronize");
   await reload();
   await editorReady(nativeControl.id, "Native editorial control.");
-  await visible("document.querySelectorAll('.nootion-content [data-columns] > [data-column]').length === 2");
+  await visible("document.querySelectorAll('.whispmind-content [data-columns] > [data-column]').length === 2");
   console.log("Plain control and native editor columns rendered after navigation and reload.");
   // Isolate empty MCP columns from the fully populated dashboard.
   await navigate(base + "/page/" + minimalPage.id);
   await editorReady(minimalPage.id, "Minimal editorial control.");
-  await visible("document.querySelectorAll('.nootion-content [data-columns] > [data-column]').length === 2");
+  await visible("document.querySelectorAll('.whispmind-content [data-columns] > [data-column]').length === 2");
   assert.deepEqual((await minimalList()).blocks.filter((b: { kind: string }) => b.kind === "column"), expectedMinimal.blocks.filter((b: { kind: string }) => b.kind === "column"));
   console.log("Minimal MCP columns rendered with preserved identities.");
   const layoutNavigation = await navigate(base + "/page/" + layoutPage.id);
   assert(!layoutNavigation.errorText, "Native layout page navigation failed: " + layoutNavigation.errorText);
   await editorReady(layoutPage.id, "Keep layout introduction.");
-  const layoutSelector = ".nootion-content [data-columns]";
+  const layoutSelector = ".whispmind-content [data-columns]";
   const layoutMetrics = `(() => {
     const group = document.querySelector(${JSON.stringify(layoutSelector)});
-    if (!group) return { viewport: innerWidth, groups: document.querySelectorAll('[data-columns]').length, editors: document.querySelectorAll('.nootion-content').length, readyState: document.readyState, title: document.title, syntheticPageText: document.body?.innerText.slice(0, 500) };
+    if (!group) return { viewport: innerWidth, groups: document.querySelectorAll('[data-columns]').length, editors: document.querySelectorAll('.whispmind-content').length, readyState: document.readyState, title: document.title, syntheticPageText: document.body?.innerText.slice(0, 500) };
     const children = [...group.querySelectorAll(':scope > [data-column]')];
     const style = getComputedStyle(group);
     return { viewport: innerWidth, display: style.display, tracks: style.gridTemplateColumns, flow: style.gridAutoFlow,

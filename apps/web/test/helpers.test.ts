@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { apiIfChanged, getConnectivityGeneration } from "../src/lib/api";
+import { apiIfChanged, fromOfflineCopy, getConnectivityGeneration } from "../src/lib/api";
 import type { PageSummary } from "@whispmind/shared";
 import { parseNumberInput } from "../src/database/format";
 import { buildTree, pageTitle } from "../src/lib/tree";
@@ -41,15 +41,24 @@ describe("numbers typed in a cell", () => {
 describe("native conditional response provenance", () => {
   it("distinguishes a cached offline response from a real response or conditional confirmation", async () => {
     const fetch = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ value: 7 }), { headers: { "content-type": "application/json", "etag": "cached", "x-nootion-offline": "1" } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ value: 7 }), { headers: { "content-type": "application/json", "etag": "cached", "x-whispmind-offline": "1" } }))
+      // An older service worker still marks its copy with the header's name from before the rename.
+      .mockResolvedValueOnce(new Response(JSON.stringify({ value: 6 }), { headers: { "content-type": "application/json", "etag": "old", "x-nootion-offline": "1" } }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ value: 8 }), { headers: { "content-type": "application/json", "etag": "live" } }))
       .mockResolvedValueOnce(new Response(null, { status: 304 }));
     vi.stubGlobal("fetch", fetch);
     try {
       expect(await apiIfChanged("/databases/example", null)).toEqual({ data: { value: 7 }, etag: "cached", fromOffline: true, nativeGeneration: null });
+      expect(await apiIfChanged("/databases/example", null)).toEqual({ data: { value: 6 }, etag: "old", fromOffline: true, nativeGeneration: null });
       expect(await apiIfChanged("/databases/example", null)).toEqual({ data: { value: 8 }, etag: "live", fromOffline: false, nativeGeneration: getConnectivityGeneration() });
       expect(await apiIfChanged("/databases/example", "live")).toEqual({ data: null, etag: "live", fromOffline: false, nativeGeneration: getConnectivityGeneration() });
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("recognises the offline copy's mark under its current name and its name before the rename", () => {
+    expect(fromOfflineCopy(new Headers({ "x-whispmind-offline": "1" }))).toBe(true);
+    expect(fromOfflineCopy(new Headers({ "x-nootion-offline": "1" }))).toBe(true);
+    expect(fromOfflineCopy(new Headers({ etag: "live" }))).toBe(false);
   });
 });
 
@@ -95,7 +104,7 @@ describe("calculated snapshot reconnect lifecycle", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     const response = (id: string, etag: string, offline = false) => new Response(JSON.stringify({ database: { id } }), {
-      headers: { "content-type": "application/json", etag, ...(offline ? { "x-nootion-offline": "1" } : {}) },
+      headers: { "content-type": "application/json", etag, ...(offline ? { "x-whispmind-offline": "1" } : {}) },
     });
     try {
       const { api, isOnline, getConnectivityGeneration } = await import("../src/lib/api");

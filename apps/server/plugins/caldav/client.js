@@ -97,12 +97,12 @@ const CSS = `
 .cd-error { color: #dc2626; font-size: 13px; margin-top: 8px; }
 `;
 
-export function activate(nootion) {
-  const { React } = nootion;
+export function activate(whispmind) {
+  const { React } = whispmind;
   const { useEffect, useMemo, useState } = React;
   const h = React.createElement;
-  const { Button } = nootion.ui;
-  const T = TEXTS[nootion.locale] ?? TEXTS.en;
+  const { Button } = whispmind.ui;
+  const T = TEXTS[whispmind.locale] ?? TEXTS.en;
   const fmt = (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
   const message = (e) => (e instanceof Error ? e.message : String(e));
   const getJson = async (url) => {
@@ -119,9 +119,9 @@ export function activate(nootion) {
     }
   };
 
-  if (!document.getElementById("nootion-caldav-css")) {
+  if (!document.getElementById("whispmind-caldav-css")) {
     const style = document.createElement("style");
-    style.id = "nootion-caldav-css";
+    style.id = "whispmind-caldav-css";
     style.textContent = CSS;
     document.head.appendChild(style);
   }
@@ -131,7 +131,7 @@ export function activate(nootion) {
     if (minutes < 1) return T.justNow;
     if (minutes < 60) return fmt(T.minutesAgo, { n: minutes });
     if (minutes < 48 * 60) return fmt(T.hoursAgo, { n: Math.round(minutes / 60) });
-    return new Date(iso).toLocaleDateString(nootion.locale);
+    return new Date(iso).toLocaleDateString(whispmind.locale);
   }
 
   const Head = ({ children }) => h("div", { className: "cd-head" }, h("span", null, "🗓️"), children);
@@ -148,7 +148,7 @@ export function activate(nootion) {
       setBusy(true);
       setError(null);
       try {
-        await nootion.api("/account", { method: "POST", body: { url, username, password } });
+        await whispmind.api("/account", { method: "POST", body: { url, username, password } });
         onConnected();
       } catch (err) {
         setError(message(err));
@@ -220,7 +220,7 @@ export function activate(nootion) {
     }, []);
 
     const loadStatus = () =>
-      nootion
+      whispmind
         .api("/status")
         .then(setStatus)
         .catch((e) => setError(message(e)));
@@ -231,7 +231,7 @@ export function activate(nootion) {
       getJson("/api/databases")
         .then((d) => setDatabases(d.databases))
         .catch((e) => setError(message(e)));
-      nootion
+      whispmind
         .api("/calendars")
         .then((d) => {
           setCalendars(d.calendars);
@@ -263,7 +263,7 @@ export function activate(nootion) {
       setBusy(true);
       setError(null);
       try {
-        const { sync } = await nootion.api("/syncs", { method: "POST", body: { databaseId, propertyId, calendarId, timeZone } });
+        const { sync } = await whispmind.api("/syncs", { method: "POST", body: { databaseId, propertyId, calendarId, timeZone } });
         onCreated(sync.id);
       } catch (e) {
         setError(message(e));
@@ -273,7 +273,7 @@ export function activate(nootion) {
 
     async function disconnect() {
       if (!confirm(T.confirmDisconnect)) return;
-      await nootion.api("/account", { method: "DELETE" }).catch(() => null);
+      await whispmind.api("/account", { method: "DELETE" }).catch(() => null);
       setCalendars(null);
       loadStatus();
     }
@@ -344,7 +344,7 @@ export function activate(nootion) {
     const [error, setError] = useState(null);
 
     const load = () =>
-      nootion
+      whispmind
         .api(`/syncs/${encodeURIComponent(syncId)}`)
         .then((d) => setSync(d.sync))
         .catch((e) => (e?.status === 404 ? setGone(true) : setError(message(e))));
@@ -397,7 +397,7 @@ export function activate(nootion) {
               type: "button",
               variant: "ghost",
               disabled: busy,
-              onClick: () => act(async () => setSync((await nootion.api(`/syncs/${syncId}/run`, { method: "POST" })).sync)),
+              onClick: () => act(async () => setSync((await whispmind.api(`/syncs/${syncId}/run`, { method: "POST" })).sync)),
             },
             T.syncNow,
           ),
@@ -411,7 +411,7 @@ export function activate(nootion) {
                 onClick: () =>
                   confirm(T.confirmStop) &&
                   act(async () => {
-                    await nootion.api(`/syncs/${syncId}`, { method: "DELETE" });
+                    await whispmind.api(`/syncs/${syncId}`, { method: "DELETE" });
                     onGone();
                   }),
               },
@@ -426,5 +426,5 @@ export function activate(nootion) {
     return editable ? h(Setup, { onCreated: (syncId) => setData({ syncId }) }) : null;
   }
 
-  nootion.registerBlock("sync", SyncBlock);
+  whispmind.registerBlock("sync", SyncBlock);
 }

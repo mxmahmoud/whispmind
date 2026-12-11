@@ -58,6 +58,21 @@ describe("sign in", () => {
     expect(res.statusCode).toBe(401);
   });
 
+  it("still accepts the session cookie from before the rename to Whispmind, and signing out clears both names", async () => {
+    const c = new Client(app);
+    await c.post("/api/auth/login", { email: ADMIN.email, password: ADMIN.password });
+    expect(c.cookie).toMatch(/^whispmind_session=./);
+    // A browser signed in before the update holds the same kind of session under the old name.
+    const old = new Client(app);
+    old.cookie = c.cookie.replace(/^whispmind_session=/, "nootion_session=");
+    expect((await old.get("/api/auth/me")).json().user.email).toBe(ADMIN.email);
+    const legacy = old.cookie;
+    const out = await old.post("/api/auth/logout");
+    expect(out.statusCode).toBe(200);
+    expect(out.cookies.map((k) => k.name).sort()).toEqual(["nootion_session", "whispmind_session"]);
+    expect((await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: legacy } })).statusCode).toBe(401);
+  });
+
   it("refuses a mutation coming from another origin", async () => {
     const res = await new Client(app).post(
       "/api/auth/login",
@@ -134,7 +149,7 @@ describe("workspaces", () => {
 
 describe("my account", () => {
   const avatarUpload = (c: Client, data: Buffer, type = "image/png") => {
-    const boundary = "----nootion";
+    const boundary = "----whispmind";
     const body = Buffer.concat([
       Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="moi.png"\r\nContent-Type: ${type}\r\n\r\n`),
       data,

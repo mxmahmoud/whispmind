@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireAdmin, HttpError, notFound, parseBody } from "../http.js";
+import { LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "../auth/sessions.js";
 import { requirePageRole } from "../permissions.js";
 import { eq } from "drizzle-orm";
 import { pages } from "../db/schema.js";
@@ -17,7 +18,8 @@ const closure = z.object({
 export const bulkReceiptAdminRoutes: FastifyPluginAsync = async app => {
   app.addHook("preHandler", async req => {
     requireAdmin(req);
-    if (req.tokenScope || !req.cookies.nootion_session) throw new HttpError(403, "admin_session_required", "Administrative session required.");
+    if (req.tokenScope || !(req.cookies[SESSION_COOKIE] ?? req.cookies[LEGACY_SESSION_COOKIE]))
+      throw new HttpError(403, "admin_session_required", "Administrative session required.");
   });
   const lifecycle = () => {
     if (!app.bulkLifecycle) throw new HttpError(409, "bulk_admission_closed", "Bulk admission is closed.");

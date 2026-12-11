@@ -22,16 +22,20 @@ afterEach(async () => {
 });
 
 const page = async (id: string) => (await boris.get(`/api/pages/${id}`)).json().page;
+/** Openverse is off until an administrator turns it on. */
+const openverseOn = async () => expect((await boris.put("/api/admin/cover-search", { openverse: true })).statusCode).toBe(200);
 
 describe("cover search settings", () => {
-  it("offers Openverse by default, Unsplash and Pexels once a key is saved, and never sends keys back", async () => {
-    expect((await boris.get("/api/covers/sources")).json().sources).toEqual(["openverse"]);
+  it("offers no library by default, Openverse once turned on, Unsplash and Pexels once a key is saved, and never sends keys back", async () => {
+    expect((await boris.get("/api/covers/sources")).json().sources).toEqual([]);
     expect((await boris.get("/api/admin/cover-search")).json().settings).toEqual({
-      openverse: true,
+      openverse: false,
       allowNonCommercial: false,
       unsplash: false,
       pexels: false,
     });
+    expect((await boris.get("/api/covers/search?source=openverse&q=mer")).statusCode).toBe(404);
+    expect(libs.calls).toEqual([]);
 
     const res = await boris.put("/api/admin/cover-search", {
       openverse: true,
@@ -62,6 +66,8 @@ describe("cover search settings", () => {
 });
 
 describe("searching photo libraries", () => {
+  beforeEach(openverseOn);
+
   it("leaves out non-commercial licences on Openverse unless allowed, and keeps answers a while", async () => {
     const res = await boris.get("/api/covers/search?source=openverse&q=mer");
     expect(res.statusCode).toBe(200);
@@ -91,7 +97,7 @@ describe("searching photo libraries", () => {
     await boris.get("/api/covers/search?source=openverse&q=MER");
     expect(libs.calls.length).toBe(before);
 
-    await boris.put("/api/admin/cover-search", { allowNonCommercial: true });
+    await boris.put("/api/admin/cover-search", { openverse: true, allowNonCommercial: true });
     const all = (await boris.get("/api/covers/search?source=openverse&q=mer")).json().photos;
     expect(all.map((p: { id: string }) => p.id)).toEqual(["ov1", "ov2", "ov3"]);
   });
@@ -104,8 +110,8 @@ describe("searching photo libraries", () => {
     expect(us.photos[0].credit).toEqual({
       source: "unsplash",
       author: "Ansel Unsplash",
-      authorUrl: "https://unsplash.example/@ansel?utm_source=nootion&utm_medium=referral",
-      url: "https://unsplash.example/photos/us1?utm_source=nootion&utm_medium=referral",
+      authorUrl: "https://unsplash.example/@ansel?utm_source=whispmind&utm_medium=referral",
+      url: "https://unsplash.example/photos/us1?utm_source=whispmind&utm_medium=referral",
     });
     expect(libs.calls.some((c) => c.startsWith("/unsplash/search/photos?query=sea") && c.endsWith(" Client-ID good-unsplash"))).toBe(true);
 
@@ -125,6 +131,8 @@ describe("searching photo libraries", () => {
 });
 
 describe("choosing a photo", () => {
+  beforeEach(openverseOn);
+
   it("copies an Openverse photo into the page's files, with its credit", async () => {
     const ws = await boris.personalWorkspace();
     const id = await boris.createPage(ws, "Vacances");

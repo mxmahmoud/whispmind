@@ -19,9 +19,15 @@ export interface Config {
   notionRequestInterval: number;
   /** Gives each new user a demo page (on their first visit). Off with DEMO_PAGE=false. */
   demoPage?: boolean;
-  /** Looks for new Nootion releases (on GitHub) to tell administrators. Off with UPDATE_CHECK=false. */
+  /**
+   * Looks for new Whispmind releases to tell administrators. Off unless UPDATE_CHECK_URL is set: no address is built in.
+   * UPDATE_CHECK=false turns it off even then.
+   */
   updateCheck?: boolean;
-  /** Where the latest release is read from. Changed in tests only. */
+  /**
+   * Where the latest release is read from (UPDATE_CHECK_URL, a GitHub "latest release" API address such as
+   * https://api.github.com/repos/mxmahmoud/whispmind/releases/latest); empty when unset.
+   */
   updateCheckUrl?: string;
   /**
    * Which reverse proxies are believed about the visitor's address (X-Forwarded-For…): true (any), false (none), or
@@ -33,7 +39,7 @@ export interface Config {
   /** Lets administrators install and remove plugins (.zip) from the interface. Off with PLUGIN_INSTALL=off. */
   pluginInstall?: boolean;
   /**
-   * Set by the desktop app when it runs Nootion on the computer (NOOTION_DESKTOP_TOKEN, at least 32 characters): the
+   * Set by the desktop app when it runs Whispmind on the computer (WHISPMIND_DESKTOP_TOKEN, at least 32 characters): the
    * app signs its user in without a password (`routes/desktop.ts`). Never set on a server.
    */
   desktop?: { token: string; userName: string } | null;
@@ -72,6 +78,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error("APP_SECRET still holds the example value. Replace it with a random string (openssl rand -hex 32).");
   }
   const port = Number(env.PORT ?? 3000);
+  const updateCheckUrl = env.UPDATE_CHECK_URL?.trim() ?? "";
   return {
     port,
     host: env.HOST ?? "0.0.0.0",
@@ -84,8 +91,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     importMaxMb: Number(env.IMPORT_MAX_MB ?? 500),
     notionRequestInterval: Number(env.NOTION_REQUEST_INTERVAL ?? 340),
     demoPage: env.DEMO_PAGE !== "false",
-    updateCheck: env.UPDATE_CHECK !== "false",
-    updateCheckUrl: env.UPDATE_CHECK_URL ?? "https://api.github.com/repos/btronquo/Nootion/releases/latest",
+    updateCheck: !!updateCheckUrl && env.UPDATE_CHECK !== "false",
+    updateCheckUrl,
     trustProxy: trustProxy(env.TRUST_PROXY),
     contentSecurityPolicy: !/^(off|false|no|0)$/i.test(env.CONTENT_SECURITY_POLICY?.trim() ?? ""),
     pluginInstall: !/^(off|false|no|0)$/i.test(env.PLUGIN_INSTALL?.trim() ?? ""),
@@ -98,8 +105,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 }
 
 function desktopConfig(env: NodeJS.ProcessEnv): Config["desktop"] {
-  const token = env.NOOTION_DESKTOP_TOKEN?.trim();
+  const token = env.WHISPMIND_DESKTOP_TOKEN?.trim();
   if (!token) return null;
-  if (token.length < 32) throw new Error("NOOTION_DESKTOP_TOKEN must be at least 32 characters long.");
-  return { token, userName: env.NOOTION_DESKTOP_USER?.trim() || "Nootion" };
+  if (token.length < 32) throw new Error("WHISPMIND_DESKTOP_TOKEN must be at least 32 characters long.");
+  return { token, userName: env.WHISPMIND_DESKTOP_USER?.trim() || "Whispmind" };
 }

@@ -3,20 +3,20 @@ const MAX_BYTES = 512 * 1024;
 const TIMEOUT_MS = 6000;
 const cache = new Map();
 
-export function activate(nootion) {
-  const allowPrivate = nootion.settings.allowPrivateNetworks === true;
+export function activate(whispmind) {
+  const allowPrivate = whispmind.settings.allowPrivateNetworks === true;
 
-  nootion.route("GET", "/preview", async ({ query }) => {
+  whispmind.route("GET", "/preview", async ({ query }) => {
     const url = parseUrl(query.url);
     if (!url)
-      throw new nootion.HttpError(
+      throw new whispmind.HttpError(
         400,
         "bad_url",
-        nootion.locale() === "fr" ? "Adresse invalide (http ou https uniquement)." : "Invalid address (http or https only).",
+        whispmind.locale() === "fr" ? "Adresse invalide (http ou https uniquement)." : "Invalid address (http or https only).",
       );
     const hit = cache.get(url.href);
     if (hit && Date.now() - hit.at < 60 * 60 * 1000) return hit.data;
-    const data = await preview(nootion, url, allowPrivate);
+    const data = await preview(whispmind, url, allowPrivate);
     if (cache.size > 500) cache.clear();
     cache.set(url.href, { at: Date.now(), data });
     return data;
@@ -34,16 +34,16 @@ function parseUrl(raw) {
   }
 }
 
-async function preview(nootion, start, allowPrivate) {
+async function preview(whispmind, start, allowPrivate) {
   const fallback = { url: start.href, title: start.hostname, description: "", image: null, site: start.hostname };
   try {
-    // Each address on the way (redirections included) is checked as the connection is made: see nootion.net.
-    const res = await nootion.net.request(start, {
+    // Each address on the way (redirections included) is checked as the connection is made: see whispmind.net.
+    const res = await whispmind.net.request(start, {
       allowPrivate,
       maxRedirects: 3,
       maxBytes: MAX_BYTES,
       timeoutMs: TIMEOUT_MS,
-      headers: { "user-agent": "Mozilla/5.0 (compatible; Nootion link preview)", accept: "text/html,application/xhtml+xml" },
+      headers: { "user-agent": "Mozilla/5.0 (compatible; Whispmind link preview)", accept: "text/html,application/xhtml+xml" },
     });
     if (!res.ok || !String(res.headers["content-type"] ?? "").includes("html")) return fallback;
     return { ...fallback, ...extractMeta(new TextDecoder().decode(res.body), res.url) };

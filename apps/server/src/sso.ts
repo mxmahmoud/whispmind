@@ -40,6 +40,7 @@ const b64url = (b: Buffer) => b.toString("base64url");
 /** Single sign-on with an OpenID Connect provider, and the SCIM token, as administrators set them. */
 export function createSso(opts: { db: Db; appSecret: string; appUrl: string }) {
   const { db } = opts;
+  // Kept from Nootion: part of the key for stored secrets; never rename.
   const key = secretKey(opts.appSecret, "nootion-sso");
   const row = () =>
     db.select().from(ssoSettings).where(eq(ssoSettings.id, ROW)).get();

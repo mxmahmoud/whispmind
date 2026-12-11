@@ -47,9 +47,9 @@ describe("theme colours", () => {
   });
 
   it("names the exported file after the theme", () => {
-    expect(themeFileName("Sépia")).toBe("Sepia.nootion-theme.json");
-    expect(themeFileName("Forêt d'automne 🍂")).toBe("Foret d automne.nootion-theme.json");
-    expect(themeFileName('a/b:c*"')).toBe("a b c.nootion-theme.json");
-    expect(themeFileName("  ")).toBe("theme.nootion-theme.json");
+    expect(themeFileName("Sépia")).toBe("Sepia.whispmind-theme.json");
+    expect(themeFileName("Forêt d'automne 🍂")).toBe("Foret d automne.whispmind-theme.json");
+    expect(themeFileName('a/b:c*"')).toBe("a b c.whispmind-theme.json");
+    expect(themeFileName("  ")).toBe("theme.whispmind-theme.json");
   });
 });

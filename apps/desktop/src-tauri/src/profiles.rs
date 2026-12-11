@@ -1,5 +1,5 @@
 //! The servers this app knows, kept in `profiles.json` in the app's config folder
-//! (`%APPDATA%\app.nootion.desktop`, `~/Library/Application Support/app.nootion.desktop`, `~/.config/app.nootion.desktop`).
+//! (`%APPDATA%\app.whispmind.desktop`, `~/Library/Application Support/app.whispmind.desktop`, `~/.config/app.whispmind.desktop`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn store_round_trip_and_bad_file() {
-        let dir = std::env::temp_dir().join(format!("nootion-desktop-test-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("whispmind-desktop-test-{}", uuid::Uuid::new_v4()));
         let store = Store::new(&dir);
         assert_eq!(store.load(), Profiles::default());
         let mut p = Profiles::default();

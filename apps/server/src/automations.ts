@@ -20,7 +20,7 @@ import { actingAs, cellText, runButton } from "./buttons.js";
 import { INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 
 /** Marks the API calls automations make: what they change doesn't set off automations again. */
-export const AUTOMATION_HEADER = "x-nootion-automation";
+export const AUTOMATION_HEADER = "x-whispmind-automation";
 
 /** Whether a request comes from an automation's steps. */
 export function fromAutomation(req: FastifyRequest): boolean {

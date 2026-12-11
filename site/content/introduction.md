@@ -1,12 +1,12 @@
 # Getting started
 
-Nootion is an open-source workspace: pages and wikis, real databases, comments and real-time collaboration. You
+Whispmind is an open-source workspace: pages and wikis, real databases, comments and real-time collaboration. You
 don't need a server to use it: the desktop app keeps everything on your computer. To work with others, host it in a
 single Docker container; your data stays on your server, in one folder.
 
-![A Nootion page with its sidebar, a callout, a table of contents and formatted text](../../docs/screenshots/editor.png)
+![A Whispmind page with its sidebar, a callout, a table of contents and formatted text](../../docs/screenshots/editor.png)
 
-## Three ways to use Nootion
+## Three ways to use Whispmind
 
 | | For | How |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ single Docker container; your data stays on your server, in one folder.
 
 ## Quick start with the desktop app
 
-Download the installer for your system from the [latest release](https://github.com/btronquo/Nootion/releases/latest),
+Download the installer for your system from the [releases](https://github.com/mxmahmoud/whispmind/releases),
 install it, then choose **On this computer** in the first window. That's all: no server, no account.
 
 ## Quick start with Docker
@@ -24,9 +24,9 @@ install it, then choose **On this computer** in the first window. That's all: no
 You need a machine with Docker and Docker Compose (amd64 or arm64).
 
 ```bash
-mkdir nootion && cd nootion
-curl -O https://raw.githubusercontent.com/btronquo/Nootion/main/docker-compose.yml
-curl -o .env https://raw.githubusercontent.com/btronquo/Nootion/main/.env.example
+mkdir whispmind && cd whispmind
+curl -O https://raw.githubusercontent.com/mxmahmoud/whispmind/main/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/mxmahmoud/whispmind/main/.env.example
 # Set APP_SECRET (openssl rand -hex 32) and APP_URL in .env, then:
 docker compose up -d
 ```
@@ -43,15 +43,18 @@ Open the address you put in `APP_URL` (for example `http://localhost:3000`).
    import from other tools through their API. See [Importing from files](../../docs/DEPLOYMENT.md#importing-from-files).
 5. **Take the tour.** Each new account gets a short guided tour of the features. My account opens it again.
 
-Each new user also finds a demo page, "Discover Nootion", with made-up data to try everything. Delete it whenever
+Each new user also finds a demo page, "Discover Whispmind", with made-up data to try everything. Delete it whenever
 you like.
 
 ## Where to go next
 
-- [Features](features.md): everything Nootion does, with screenshots.
+- [Features](features.md): everything Whispmind does, with screenshots.
 - [Deployment reference](../../docs/DEPLOYMENT.md): variables, updates, HTTPS, security, S3 storage, e-mail and backups.
 - [Writing and finding](../../docs/EDITOR.md): the editor, search, the command palette and sharing.
 - [Databases](../../docs/DATABASES.md) and [Buttons and automations](../../docs/BUTTONS.md).
 - [REST API](../../docs/API.md), [MCP server](../../docs/MCP.md) and [Plugins](../../docs/PLUGINS.md) to go further.
 
-Found a bug or have an idea? Open an [issue on GitHub](https://github.com/btronquo/Nootion/issues).
+Found a bug or have an idea? Open an [issue on GitHub](https://github.com/mxmahmoud/whispmind/issues).
+
+Coming from Nootion, the project Whispmind started from? Whispmind starts on its data folder as it is: see
+[Upgrading from Nootion](../../docs/DEPLOYMENT.md#upgrading-from-nootion).

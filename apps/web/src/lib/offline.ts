@@ -14,8 +14,9 @@ export interface QueuedChange {
   body: Record<string, unknown>;
 }
 
-const QUEUE_KEY = "nootion-offline-queue";
-const USER_KEY = "nootion-offline-user";
+// Moved from their former nootion-* names by storage-migration.ts before this module loads.
+const QUEUE_KEY = "whispmind-offline-queue";
+const USER_KEY = "whispmind-offline-user";
 
 function load(): QueuedChange[] {
   try {
@@ -196,11 +197,16 @@ export async function clearOfflineData() {
     // Nothing saved.
   }
   await Promise.all([
-    "caches" in window ? caches.delete("nootion-api") : null,
+    // The service worker's saved answers, under its current name and the one it had before the rename.
+    ...("caches" in window ? API_CACHES.map((name) => caches.delete(name)) : []),
     indexedDB.databases?.().then((dbs) => Promise.all(dbs.filter((d) => d.name?.startsWith(PAGE_DB_PREFIX)).map((d) => deleteDb(d.name!)))),
   ]).catch(() => {});
 }
 
+/** The service worker's cache of API answers (public/sw.js API_CACHE), and its name before the rename. */
+const API_CACHES = ["whispmind-api", "nootion-api"];
+
+/** Kept from Nootion: the offline copies of pages already stored in browsers use this name; never rename. */
 export const PAGE_DB_PREFIX = "nootion-page-";
 
 const deleteDb = (name: string) =>

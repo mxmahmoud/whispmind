@@ -11,7 +11,7 @@ import { taskRepeatLabel } from "../editor/taskRepeat";
 import { taskHref, useCheckTask, useTasks } from "./queries";
 
 type GroupBy = "page" | "date";
-const GROUP_KEY = "nootion.tasks.groupBy";
+const GROUP_KEY = "whispmind.tasks.groupBy";
 
 function savedGroupBy(): GroupBy {
   try {

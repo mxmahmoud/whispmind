@@ -1,5 +1,10 @@
 # Changelog
 
+Whispmind continues the history of [Nootion](https://github.com/btronquo/Nootion): the entries up to 4.4.0 are
+Nootion's releases, kept as they were written, which is why they name Nootion. Issue numbers such as (#81) refer to
+Nootion's issue tracker. [docs/project/PROVENANCE.md](docs/project/PROVENANCE.md) records where Whispmind's code
+comes from.
+
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and version numbers follow
 [Semantic Versioning](https://semver.org/).
 
@@ -40,7 +45,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   reading list and budget, each with its databases, views, row templates and a few example rows. The template pages
   of one's spaces are there too, and those administrators share with the whole server: "Share with the whole server"
   in the banner of a template page offers a copy of it to everyone, even without access to the page, and sharing it
-  again updates the copy. A template is exported as a `.nootion-template.json` file (page, subpages, databases, rows
+  again updates the copy. A template is exported as a `.whispmind-template.json` file (page, subpages, databases, rows
   and attached files, without the people in cells) and imported from one as a template page of a space, to carry it
   to another server. Administration › Templates lists the templates of the server (renamed, described, downloaded or
   removed there), imports files for everyone, and turns off the ready-made templates or the whole gallery.
@@ -55,7 +60,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   on a light or dark base; borders, hovers, grey text and the shades of the accent all come from them. Six ready-made
   themes to start from (Sepia, Mint, Lavender, Midnight, Forest, Plum), and the whole page shows the theme while it is
   being changed. Themes are saved on the account; the one in use is chosen on each device and applies at once on the
-  next visit. A theme is exported as a small `.nootion-theme.json` file and imported from one, to share it with
+  next visit. A theme is exported as a small `.whispmind-theme.json` file and imported from one, to share it with
   other people. Printing stays on white paper.
 - Databases: a row opens in a side panel, beside the page, instead of leaving it: from "Open" in a table, a card of a
   board, gallery or list, the calendar, the timeline or the row menu, in a database's page as in a view inside a
@@ -75,7 +80,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - "CalDAV calendar" plugin (`/caldav`): syncs a database with a calendar of any CalDAV server (Radicale, Nextcloud,
   Baïkal, iCloud, Fastmail, Infomaniak, Synology…), both ways, like the Google Calendar plugin. Each person connects
   their own account (an app password where the service asks for one); the administrator can set one server for
-  everyone, which may be on the local network (Radicale next to Nootion…). Changing an event from Nootion keeps its
+  everyone, which may be on the local network (Radicale next to Whispmind…). Changing an event from Whispmind keeps its
   place, alarms and guests. See docs/CALDAV.md.
 - Plugins: `net.request` accepts any HTTP method, WebDAV ones (`PROPFIND`, `REPORT`…) included.
 - Installing a plugin from Administration › Plugins: "Install a plugin (.zip)" unpacks the archive aside, checks it
@@ -84,13 +89,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   uninstalled from their row. `PLUGIN_INSTALL=off` turns this off.
 - "Look for new plugins" in Administration › Plugins reads the plugins folder again, for plugins copied or removed by
   hand, without restarting. The page shows where that folder is.
-- Desktop app: the menu Nootion › Open plugins folder opens the folder of the "On this computer" plugins.
+- Desktop app: the menu Whispmind › Open plugins folder opens the folder of the "On this computer" plugins.
 - Graph: a "Database rows" box, off by default, adds the rows of the databases as orange dots, each tied to its
   database by a dotted line. Subpages of a row hang from it, mentions of a row link to it, and a relation cell links
   the two rows it joins. The API gives them with `GET /api/pages/graph?rows=1`.
 
 ### Changed
 
+- Nootion is now Whispmind, with a new logo: in the interface, e-mails, the installed app, the desktop app and the
+  documentation. Upgrading keeps everything: a Nootion data folder (up to 4.4.0) or one of the borotj fork opens as it
+  is, and its database file keeps its name, `nootion.db`. Keep `APP_SECRET`, the `FILES_S3_*` settings and the backup
+  destination as they are; see "Upgrading from Nootion" in docs/DEPLOYMENT.md.
+- Names kept in browsers move over by themselves: people stay signed in, and what the browser remembers (theme, tabs,
+  changes waiting to be sent offline, view choices…) carries over on the first visit.
+- Files are written under the new name: templates as `.whispmind-template.json`, themes as `.whispmind-theme.json`,
+  lossless database exports in the format `whispmind-database/v1` (`format=whispmind` in the API), automatic backups
+  as `whispmind-backup-….zip`. Files made by Nootion still import, `format=nootion` still works, and older
+  `nootion-backup-….zip` copies count among the backups kept.
+- The desktop app is a new app, "Whispmind", with its own data folder: it installs next to Nootion's app and doesn't
+  read its data. docs/DESKTOP.md explains how to bring servers and a space kept on the computer along.
+- Docker: the image is `ghcr.io/mxmahmoud/whispmind`, and `docker-compose.yml` names the service `whispmind` and the
+  volume `whispmind-data`. Coming from Nootion's compose file, point it at the existing volume (or copy it), as
+  docs/DEPLOYMENT.md shows, or the server starts empty.
+- Plugins: the object `activate` receives is called `whispmind` in the documentation and the bundled plugins; a
+  plugin may name it as it likes, so plugins written for Nootion keep working, and the `nootion-hover-only` class
+  still works next to `whispmind-hover-only`. The MCP server is named `whispmind`.
+- The server contacts no one by default: the update check is off unless `UPDATE_CHECK_URL` is set (for example to
+  Whispmind's latest-release address on GitHub), the Openverse cover search is off until an administrator turns it on
+  in Administration › Cover images, and the demo page no longer has a weather widget.
 - My account: a menu reaches each of its sections, as in Administration: a list that stays on the left on wide
   screens, a row of tabs that stays at the top on phones, so a section near the end is one tap away. Sections are shown
   as cards. A link to a section (`#email`, `#import`, `#api`…) still opens on it, and here as in Administration the
@@ -468,7 +494,7 @@ services compatible with OpenAI's API work with their address and key. Nothing l
   content, history, attached files, comments, direct shares and public link are kept. Only owners and editors of
   both spaces can do it. A later Notion import keeps updating moved pages where they are, and leaves alone those its
   author can no longer edit. The desktop app follows moves made on the server (it refuses them in synced spaces).
-- Status columns, as in Notion: one choice among options sorted into three categories (To do, In progress, Done),
+- Status columns: one choice among options sorted into three categories (To do, In progress, Done),
   starting with Not started / In progress / Done. Options can be renamed, recolored, added to any category or moved
   to another; filters, sorts, groups, boards and charts follow the categories' order. A board picks a status column
   first. The Notion import keeps status columns and their categories (they used to become select columns), and
@@ -500,7 +526,7 @@ services compatible with OpenAI's API work with their address and key. Nothing l
   from a day and until an optional last one. Their steps add rows, create pages or call webhooks. A time missed
   while the server was off still runs once, within a day.
 - Formulas in automation and button steps: `{{= dateAdd(prop("Due"), 1, "weeks")}}` is computed as a formula column
-  of the row would be. A task can repeat as in Notion: when its status becomes Done, move its due date on and set
+  of the row would be. A task can repeat: when its status becomes Done, move its due date on and set
   the status back. A formula that fails stops the steps, with its message in the automation's runs.
 - Videos in pages (`/video`): a YouTube, Vimeo, Dailymotion, Loom, PeerTube, Twitch or Google Drive link plays in
   the site's own player (YouTube's without cookies until played), and a video file (MP4, WebM) uploaded or dropped
@@ -558,7 +584,7 @@ services compatible with OpenAI's API work with their address and key. Nothing l
 - "What's new" window: after an update, each person sees the release notes of the versions they haven't seen yet,
   once, taken from this changelog (shipped in the image, so it works without internet access). New accounts don't
   get it, nor development builds.
-- Database rows work as in Notion: a right click on a row (or a click on its ⋮⋮ handle) opens a menu to add it to
+- Database rows have a menu: a right click on a row (or a click on its ⋮⋮ handle) opens a menu to add it to
   the favorites, change its icon, open it (here or in a new tab), copy its link, duplicate it (Ctrl+D) and move it
   to the trash (Del), with a search field and when it was last edited. With several rows selected, the menu
   duplicates or trashes all of them. On hover, a "+" on the left of a row adds a new row right below it, and the ⋮⋮
@@ -641,12 +667,12 @@ services compatible with OpenAI's API work with their address and key. Nothing l
 
 ### Added
 
-- The sidebar can be resized by dragging its right edge, as in Notion (from 200 to 480 pixels, remembered per
+- The sidebar can be resized by dragging its right edge (from 200 to 480 pixels, remembered per
   browser); clicking the edge puts it away. With the keyboard: focus the edge, then the arrows.
-- A click on the dots left of a block opens its menu, as in Notion: turn it into another kind (text, headings,
+- A click on the dots left of a block opens its menu: turn it into another kind (text, headings,
   lists, to-do, quote, callout, code), duplicate, move up or down, comment or delete it, with a search box.
   Ctrl+D duplicates the block the cursor is in, and Ctrl+Shift+Up/Down moves it.
-- Blocks can be colored from their menu: the text, or the background, in Notion's colors (dark mode included).
+- Blocks can be colored from their menu: the text, or the background, in nine colors (dark mode included).
 - "Copy link to block" in the block menu: the link opens the page scrolled to the block, which is shown for a moment.
 - The block menu says who last edited the block, and when.
 
@@ -692,20 +718,20 @@ services compatible with OpenAI's API work with their address and key. Nothing l
   - Image carousel, with uploaded images or addresses, changing on its own or by hand.
 - The page's top bar tells when it was last edited ("Edited at 14:32", "Edited yesterday at…", the full date on
   hover), and shows "Saved" for a moment once your changes are on the server.
-- Date ranges and times in databases, as in Notion: the date editor has an end date and an "Include time" switch, for
+- Date ranges and times in databases: the date editor has an end date and an "Include time" switch, for
   things that last several days or have a start and end time. The calendar shows them as one bar across the days,
   with the start time on the first day and the end time on the last ("14:00–15:00" when on one day).
 - "All pages" in the sidebar: every page and database you can open, with where it is, who made it and when it
   changed, to search by title, filter by kind or space, and sort.
 - "Graph" in the sidebar, as in Obsidian: every page as a dot, with lines for the links and mentions between pages
   (dotted for subpages). Hover a page to light up its links, click to open it, zoom and drag to look around.
-- The sidebar can be put away, as in Notion: « at its top, or Ctrl+\ (⌘\ on a Mac). It then shows over the page while
+- The sidebar can be put away: « at its top, or Ctrl+\ (⌘\ on a Mac). It then shows over the page while
   the menu button or the left edge of the window is hovered; a click on the menu button keeps it open again.
 - A new icon picker: every emoji, by category, with a search in your language, recent ones and "Random"; and your
   own images ("Custom" tab), uploaded once and shared by everyone on the server.
-- Nicer to-do boxes, as in Notion: a bit bigger, blue with a check that pops in when checked, and the line through
+- Nicer to-do boxes: a bit bigger, blue with a check that pops in when checked, and the line through
   the text fades in.
-- Block handles in the editor, as in Notion: hovering a block shows "+", which adds a block below it and opens the
+- Block handles in the editor: hovering a block shows "+", which adds a block below it and opens the
   "/" menu, and the dots, which move the block (or a list item) by dragging, or select it with a click.
 - A menu on each page of the sidebar, opened by right-clicking it or with its "…" button: add to favorites, copy
   link, duplicate (with its subpages), rename, move to another page, move to the trash, open in a new tab.
@@ -727,7 +753,7 @@ Tagged on the code of 3.0.0 by mistake; its changes are in 3.2.0.
 
 ### Changed
 
-- Moving a page moves its link with it: out of the old parent page, to the end of the new one, as in Notion.
+- Moving a page moves its link with it: out of the old parent page, to the end of the new one.
 - Calmer interface: dialogs fade and rise in, and fade out when closed; menus and popovers pop in; pages fade in
   when you move between them; buttons respond to a press. Everything is off when the system asks for reduced motion.
 - Dialogs put the cursor in their first field, and Escape closes them even when the focus is elsewhere.
@@ -759,7 +785,7 @@ Tagged on the code of 3.0.0 by mistake; its changes are in 3.2.0.
   replies, can be resolved and reopened, and follow their passage as the page is edited. People with the
   "commenter" role can take part. Type "@" to mention someone: they get a notification, as do the others in the
   thread when it gets a reply. "Reminders" in the sidebar becomes "Notifications" and lists them too.
-- A new subpage gets a link at the end of its parent page, as in Notion (from the sidebar, the API, the MCP server
+- A new subpage gets a link at the end of its parent page (from the sidebar, the API, the MCP server
   or a button). It is an ordinary link: remove it if you don't want it.
 
 ## [2.0.1] - 2026-10-30
@@ -924,7 +950,7 @@ First public version.
 
 ### Pages
 
-- Notion-like editor with "/" commands, real-time collaborative editing, attached files, links between pages.
+- Block editor with "/" commands, real-time collaborative editing, attached files, links between pages.
 - Page tree with drag and drop, icons, trash with restore.
 - Full-text search in titles and content (Ctrl+K or ⌘K), accent-insensitive.
 
@@ -933,7 +959,7 @@ First public version.
 - Typed columns (text, number, amount, percent, date, selects, checkbox, link, email, person,
   files, automatic dates and author).
 - Calculations under columns, one-way or two-way relations, rollups.
-- Notion-like formulas with live checking.
+- Formulas with live checking.
 - Table and board views, each with its own filters, sorts, groups and columns.
 
 ### Plugins

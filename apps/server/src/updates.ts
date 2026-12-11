@@ -19,11 +19,12 @@ export function isNewer(candidate: string, than: string): boolean {
 }
 
 /**
- * The running version: the image's (NOOTION_VERSION, set from the release tag), or else the one in package.json
- * followed by "-dev" (development, or an image built from a branch).
+ * The running version: the image's (WHISPMIND_VERSION, set from the release tag; NOOTION_VERSION, its name before the
+ * rename, is still read), or else the one in package.json followed by "-dev" (development, or an image built from a
+ * branch).
  */
 export function currentVersion(): string {
-  const env = process.env.NOOTION_VERSION;
+  const env = process.env.WHISPMIND_VERSION ?? process.env.NOOTION_VERSION;
   if (parseVersion(env)) return env!.replace(/^v/, "");
   try {
     const pkg = path.join(
@@ -49,7 +50,7 @@ export interface LatestRelease {
 
 const EVERY_MS = 12 * 3600_000;
 
-/** Asks GitHub for the latest release, at start and twice a day, for administrators. */
+/** Asks the configured address (UPDATE_CHECK_URL) for the latest release, at start and twice a day, for administrators. */
 export function createUpdates(opts: {
   enabled: boolean;
   url: string;
@@ -67,7 +68,7 @@ export function createUpdates(opts: {
         const res = await fetch(opts.url, {
           headers: {
             accept: "application/vnd.github+json",
-            "user-agent": "Nootion update check",
+            "user-agent": "Whispmind update check",
           },
           signal: AbortSignal.timeout(15_000),
         });
@@ -93,7 +94,7 @@ export function createUpdates(opts: {
         }
         checkedAt = new Date();
       } catch (err) {
-        opts.log.warn({ err }, "Couldn't check for a new Nootion release");
+        opts.log.warn({ err }, "Couldn't check for a new Whispmind release");
       } finally {
         running = null;
       }

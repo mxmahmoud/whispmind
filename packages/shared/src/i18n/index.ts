@@ -101,19 +101,23 @@ export const collator = (options?: Intl.CollatorOptions, locale: string = intlLo
 const plurals = new Map<Locale, Intl.PluralRules>();
 
 /** The software's own name, which the catalogues use. */
-export const DEFAULT_APP_NAME = "Nootion";
+export const DEFAULT_APP_NAME = "Whispmind";
+
+const escapedAppName = DEFAULT_APP_NAME.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The software's own name as a whole word in the catalogues' texts (built from DEFAULT_APP_NAME): what a custom name replaces. */
+const DEFAULT_APP_NAME_WORD = new RegExp(`\\b${escapedAppName}\\b`, "g");
 
 let brand = DEFAULT_APP_NAME;
 
 /**
- * The name administrators gave the app ("Administration › Branding"): texts then say it instead of "Nootion".
- * An empty name goes back to "Nootion".
+ * The name administrators gave the app ("Administration › Branding"): texts then say it instead of "Whispmind".
+ * An empty name goes back to "Whispmind".
  */
 export function setAppName(name: string | null | undefined): void {
   brand = name?.trim() || DEFAULT_APP_NAME;
 }
 
-/** The app's name as people see it: the custom one, or "Nootion". */
+/** The app's name as people see it: the custom one, or "Whispmind". */
 export function appName(): string {
   return brand;
 }
@@ -132,8 +136,8 @@ function format(message: Message, locale: Locale, textLocale: Locale, params?: R
     // the count, or "other" when the catalogue doesn't give it.
     text = message[rules.select(Number(params?.count ?? 0))] ?? message.other;
   }
-  // In the text itself, before the values are put in: a page called "Nootion" keeps its title.
-  if (brand !== DEFAULT_APP_NAME && !(key && SOFTWARE_TEXT.test(key))) text = text.replace(/\bNootion\b/g, () => brand);
+  // In the text itself, before the values are put in: a page called "Whispmind" keeps its title.
+  if (brand !== DEFAULT_APP_NAME && !(key && SOFTWARE_TEXT.test(key))) text = text.replace(DEFAULT_APP_NAME_WORD, () => brand);
   if (!params) return text;
   return text.replace(/\{(\w+)\}/g, (all, name: string) => {
     const value = params[name];

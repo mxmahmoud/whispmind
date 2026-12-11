@@ -2,7 +2,7 @@ import { isLocale, matchLocale, setLocaleResolver, type Locale } from "@whispmin
 
 // The interface language: the signed-in user's choice, otherwise the browser's.
 // The last one used is remembered so the loading screen already speaks it.
-const STORAGE_KEY = "nootion-locale";
+const STORAGE_KEY = "whispmind-locale";
 
 function initialLocale(): Locale {
   try {

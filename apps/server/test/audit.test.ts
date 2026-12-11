@@ -92,8 +92,8 @@ describe("the activity log", () => {
     await boris.put(`/api/workspaces/${ws}/members`, { userId: aliceId, role: "editor" });
     await boris.put(`/api/workspaces/${ws}/members`, { userId: aliceId, role: "viewer" });
     await boris.put("/api/admin/settings", { allowGuests: false });
-    const smtp = { host: "smtp.example.com", port: 587, security: "starttls", user: "nootion", password: "s3cret-smtp" };
-    await boris.put("/api/admin/mail", { provider: "smtp", from: "Nootion <nootion@example.com>", smtp });
+    const smtp = { host: "smtp.example.com", port: 587, security: "starttls", user: "whispmind", password: "s3cret-smtp" };
+    await boris.put("/api/admin/mail", { provider: "smtp", from: "Whispmind <whispmind@example.com>", smtp });
 
     const events = (await log()).events;
     const find = (a: string) => events.find((e) => e.action === a)!;

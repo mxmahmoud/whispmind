@@ -29,9 +29,9 @@ import { HandleTargets } from "./handleTargets";
 import { ColumnResize } from "./columnResize";
 import { LinkClicks } from "./linkClicks";
 import { ImageViewer } from "./imageViewer";
-import { NootionImage } from "./imageBlock";
+import { WhispmindImage } from "./imageBlock";
 import { Highlight, TextColor } from "./textColors";
-import { NootionCodeBlock } from "./codeBlock";
+import { WhispmindCodeBlock } from "./codeBlock";
 import { MathBlock, MathInline } from "./mathNodes";
 import { RepeatingTaskItem, TaskRepeatExtension } from "./taskRepeat";
 import { SyncedBlock } from "./syncedBlock";
@@ -65,14 +65,14 @@ export function baseExtensions(opts: {
     }),
     TextColor,
     Highlight,
-    NootionCodeBlock,
+    WhispmindCodeBlock,
     MathInline,
     MathBlock,
     TaskList,
     RepeatingTaskItem.configure({ nested: true }),
     TaskRepeatExtension,
     TableKit.configure({ table: { resizable: true } }),
-    NootionImage,
+    WhispmindImage,
     ImageViewer,
     Callout,
     Toggle,

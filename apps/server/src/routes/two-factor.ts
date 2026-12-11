@@ -12,10 +12,11 @@ import { decryptSecret, encryptSecret, secretKey } from "../secrets.js";
 import { toPublicUser, type UserRow } from "../users.js";
 import { startSession } from "./session-cookie.js";
 
-export const CHALLENGE_COOKIE = "nootion_2fa";
+export const CHALLENGE_COOKIE = "whispmind_2fa";
 const CHALLENGE_MS = 10 * 60_000;
 const CHALLENGE_ATTEMPTS = 5;
 
+// Kept from Nootion: part of the key for stored secrets; never rename.
 const totpKey = (app: FastifyInstance) => secretKey(app.config.appSecret, "nootion-totp");
 
 /** The password was right: the sign-in waits for the code, behind a short-lived cookie. */

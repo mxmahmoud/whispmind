@@ -59,6 +59,7 @@ describe("calendar feeds", () => {
     expect(ics[0]).toBe("BEGIN:VCALENDAR");
     expect(ics).toContain("X-WR-CALNAME:Agenda");
     expect(ics.filter((l) => l === "BEGIN:VEVENT")).toHaveLength(2);
+    // The UID suffix keeps its name from Nootion: subscribed calendars match events by it.
     expect(ics).toContain(`UID:${db.rows.trip}-${db.due}@nootion`);
     expect(ics).toContain("SUMMARY:Voyage\\, Lyon\\; été");
     // All-day range: the end day is exclusive.

@@ -6,7 +6,7 @@ import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import { OPTION_COLORS, type OptionColor } from "@whispmind/shared";
 import { randomId } from "../lib/browser";
 
-/** A block's color, as in Notion: its text ("red") or its background ("red-bg"). */
+/** A block's color: its text ("red") or its background ("red-bg"). */
 export type BlockColor = OptionColor | `${OptionColor}-bg`;
 export const BLOCK_COLORS: readonly BlockColor[] = [...OPTION_COLORS, ...OPTION_COLORS.map((c) => `${c}-bg` as const)];
 
@@ -16,7 +16,7 @@ const COLORED = ["paragraph", "heading", "listItem", "taskItem", "blockquote", "
 const TRACKED = ["paragraph", "heading", "codeBlock"];
 
 /** Transactions that change a block's attributes without being an edit of it (a link made to it). */
-const NOT_AN_EDIT = "nootionNotAnEdit";
+const NOT_AN_EDIT = "whispmindNotAnEdit";
 
 /**
  * Attributes kept on blocks: their color, the id a link to the block points at (made on demand, by "Copy link"), and

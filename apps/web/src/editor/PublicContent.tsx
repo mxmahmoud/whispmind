@@ -19,7 +19,7 @@ function PublicEditor({ content, token, plugins }: { content: JSONContent; token
       editable: false,
       content,
       extensions: baseExtensions({ collaborative: false, plugins, pageLink: { live: false, hrefFor: (id) => publicPath(token, id) }, publicToken: token }),
-      editorProps: { attributes: { class: "nootion-content" } },
+      editorProps: { attributes: { class: "whispmind-content nootion-content" } },
     },
     [content, token, plugins],
   );

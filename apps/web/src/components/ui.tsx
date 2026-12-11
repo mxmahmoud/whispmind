@@ -53,7 +53,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
         </div>
         {children}
       </div>
-      {/* Nootion stays credited under the instance's own name. */}
+      {/* Whispmind stays credited under the instance's own name. */}
       {(branding.customName || branding.logoUrl) && (
         <p className="mt-4 text-center text-xs text-neutral-400" data-powered-by>
           {t("branding.poweredBy")}

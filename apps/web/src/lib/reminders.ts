@@ -45,7 +45,7 @@ export function useReminders() {
   });
 }
 
-const SHOWN = "nootion-reminders-shown";
+const SHOWN = "whispmind-reminders-shown";
 
 /**
  * Shows reminders as notifications when they fall due while the app is open. Devices that receive Web Push get the

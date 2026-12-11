@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { buffer } from "node:stream/consumers";
 import yauzl from "yauzl";
+import yazl from "yazl";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
@@ -66,18 +68,43 @@ afterAll(async () => {
 
 /** The export as the owner downloads it, then attached to a page so that it can be imported. */
 async function exportAndAttach(databaseId: string, owner: Client = boris): Promise<{ attachmentId: string; bytes: Buffer }> {
-  const res = await owner.get(`/api/databases/${databaseId}/export?format=nootion`);
+  const res = await owner.get(`/api/databases/${databaseId}/export?format=whispmind`);
   expect(res.statusCode).toBe(200);
   expect(res.headers["content-type"]).toBe("application/zip");
   const bytes = res.rawPayload;
+  return { attachmentId: await attachZip(bytes, owner), bytes };
+}
+/** A zip attached to a new page, so that it can be imported. */
+async function attachZip(bytes: Buffer, owner: Client = boris): Promise<string> {
   const page = await owner.createPage(ws, "Exports");
   const ticket = (await owner.post(`/api/pages/${page}/upload-urls`, {})).json() as { url: string };
-  const boundary = "----nootion";
+  const boundary = "----whispmind";
   const body = Buffer.concat([Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="export.zip"\r\nContent-Type: application/zip\r\n\r\n`), bytes, Buffer.from(`\r\n--${boundary}--\r\n`)]);
   const up = await app.inject({ method: "POST", url: `/api/uploads/${ticket.url.split("/api/uploads/")[1]}`, payload: body, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } });
   expect(up.statusCode, up.body).toBe(200);
-  return { attachmentId: up.json().attachment.id, bytes };
+  return up.json().attachment.id as string;
 }
+/** The files of a zip, as text, by name. */
+const unzipText = (bytes: Buffer) =>
+  new Promise<Record<string, string>>((resolve, reject) =>
+    yauzl.fromBuffer(bytes, { lazyEntries: true }, (err, zip) => {
+      if (err || !zip) return reject(err);
+      const out: Record<string, string> = {};
+      zip.on("end", () => resolve(out));
+      zip.on("entry", (entry: yauzl.Entry) =>
+        zip.openReadStream(entry, (e, stream) => {
+          if (e || !stream) return reject(e);
+          const chunks: Buffer[] = [];
+          stream.on("data", (c: Buffer) => chunks.push(c));
+          stream.on("end", () => {
+            out[entry.fileName] = Buffer.concat(chunks).toString("utf8");
+            zip.readEntry();
+          });
+        }),
+      );
+      zip.readEntry();
+    }),
+  );
 const importBody = (attachmentId: string, extra: Record<string, unknown> = {}) => ({ attachmentId, workspaceId: ws, parentId: null, ...extra });
 const local = (url: string) => url.replace("http://localhost:3000", base);
 const countPages = () => (app.db.$client.prepare("select count(*) as n from pages").get() as { n: number }).n;
@@ -155,7 +182,7 @@ describe("lossless database export and import", () => {
   it("refuses a file that is not an export, and import needs a database you can read and a place you can write", async () => {
     const page = await boris.createPage(ws, "Not an export");
     const ticket = (await boris.post(`/api/pages/${page}/upload-urls`, {})).json() as { url: string };
-    const boundary = "----nootion";
+    const boundary = "----whispmind";
     const body = Buffer.concat([Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="x.zip"\r\nContent-Type: application/zip\r\n\r\n`), Buffer.from("not a zip"), Buffer.from(`\r\n--${boundary}--\r\n`)]);
     const up = await app.inject({ method: "POST", url: `/api/uploads/${ticket.url.split("/api/uploads/")[1]}`, payload: body, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } });
     const bad = await boris.post("/api/databases/import?dryRun=true", importBody(up.json().attachment.id));
@@ -166,7 +193,7 @@ describe("lossless database export and import", () => {
     const { attachmentId } = await exportAndAttach(tasks);
     // Alice cannot see the file, nor the database.
     expect((await alice.post("/api/databases/import?dryRun=true", importBody(attachmentId, { workspaceId: await alice.personalWorkspace() }))).statusCode).toBe(404);
-    expect((await alice.get(`/api/databases/${tasks}/export?format=nootion`)).statusCode).toBe(404);
+    expect((await alice.get(`/api/databases/${tasks}/export?format=whispmind`)).statusCode).toBe(404);
   }, 60_000);
 
   it("lists files by reference with their SHA-256, never their bytes, and does not restore them", async () => {
@@ -175,36 +202,18 @@ describe("lossless database export and import", () => {
     const row = (await boris.post(`/api/databases/${db}/rows`, { title: "Row with a file", values: {} })).json().row.id as string;
     const ticket = (await boris.post(`/api/pages/${row}/upload-urls`, {})).json() as { url: string };
     const content = Buffer.from("synthetic file content");
-    const boundary = "----nootion";
+    const boundary = "----whispmind";
     const body = Buffer.concat([Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="scan.txt"\r\nContent-Type: text/plain\r\n\r\n`), content, Buffer.from(`\r\n--${boundary}--\r\n`)]);
     const up = await app.inject({ method: "POST", url: `/api/uploads/${ticket.url.split("/api/uploads/")[1]}`, payload: body, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } });
     const attachment = up.json().attachment as { id: string };
     const set = await boris.patch(`/api/databases/${db}/rows/${row}`, { values: { [files.id]: [{ id: attachment.id, name: "scan.txt" }] } });
     expect(set.statusCode, set.body).toBe(200);
 
-    const exported = await boris.get(`/api/databases/${db}/export?format=nootion`);
-    const entries = await new Promise<Record<string, string>>((resolve, reject) =>
-      yauzl.fromBuffer(exported.rawPayload, { lazyEntries: true }, (err, zip) => {
-        if (err || !zip) return reject(err);
-        const out: Record<string, string> = {};
-        zip.on("end", () => resolve(out));
-        zip.on("entry", (entry: yauzl.Entry) =>
-          zip.openReadStream(entry, (e, stream) => {
-            if (e || !stream) return reject(e);
-            const chunks: Buffer[] = [];
-            stream.on("data", (c: Buffer) => chunks.push(c));
-            stream.on("end", () => {
-              out[entry.fileName] = Buffer.concat(chunks).toString("utf8");
-              zip.readEntry();
-            });
-          }),
-        );
-        zip.readEntry();
-      }),
-    );
+    const exported = await boris.get(`/api/databases/${db}/export?format=whispmind`);
+    const entries = await unzipText(exported.rawPayload);
     expect(Object.keys(entries).sort()).toEqual(["database.json", "rows.jsonl"]);
     const meta = JSON.parse(entries["database.json"]!);
-    expect(meta.format).toBe("nootion-database/v1");
+    expect(meta.format).toBe("whispmind-database/v1");
     expect(meta.files).toEqual([{ rowId: row, propertyId: files.id, attachmentId: attachment.id, name: "scan.txt", size: content.length, sha256: createHash("sha256").update(content).digest("hex") }]);
     expect(entries["rows.jsonl"]).not.toContain("synthetic file content");
 
@@ -226,6 +235,31 @@ describe("lossless database export and import", () => {
     const res = await boris.post("/api/databases/import?dryRun=true", importBody(attachmentId));
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({ error: "import_blocked", details: { report: { blocking: [expect.stringContaining("Link")] } } });
+  });
+
+  it("still answers format=nootion and imports exports named nootion-database/v1, from before the rename", async () => {
+    const db = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "Carnet" })).json().database.id as string;
+    const note = await property(db, { name: "Note", type: "text", config: {} });
+    for (const title of ["Un", "Deux"]) await boris.post(`/api/databases/${db}/rows`, { title, values: { [note.id]: title.toLowerCase() } });
+    const legacy = await boris.get(`/api/databases/${db}/export?format=nootion`);
+    expect(legacy.statusCode).toBe(200);
+    expect(legacy.headers["content-type"]).toBe("application/zip");
+    const entries = await unzipText(legacy.rawPayload);
+    const meta = JSON.parse(entries["database.json"]!);
+    expect(meta.format).toBe("whispmind-database/v1");
+
+    // The same export as Nootion wrote it: only the format's name differs.
+    const zip = new yazl.ZipFile();
+    zip.addBuffer(Buffer.from(JSON.stringify({ ...meta, format: "nootion-database/v1" })), "database.json");
+    zip.addBuffer(Buffer.from(entries["rows.jsonl"]!), "rows.jsonl");
+    zip.end();
+    const res = await boris.post("/api/databases/import", importBody(await attachZip(await buffer(zip.outputStream))));
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().report).toMatchObject({ format: "nootion-database/v1", blocking: [] });
+    const original = await read(db);
+    const copy = await read(res.json().report.databaseId);
+    const notes = (d: { properties: Prop[]; rows: Row[] }) => d.rows.map((r) => [r.title, r.values[byName(d, "Note").id]]).sort();
+    expect(notes(copy)).toEqual(notes(original));
   });
 });
 

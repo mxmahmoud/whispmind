@@ -3,7 +3,7 @@
   <head>
     {{head}}
   </head>
-  <body class="home" data-root="" data-repo="{{repo}}">
+  <body class="home" data-root="">
     <a class="skip-link" href="#content">Skip to the content</a>
     {{header}}
 
@@ -39,7 +39,7 @@
                   src="screenshots/editor.png"
                   data-light="screenshots/editor.png"
                   data-dark="screenshots/dark.png"
-                  alt="A Nootion page with its sidebar, a callout, a table of contents and formatted text"
+                  alt="A Whispmind page with its sidebar, a callout, a table of contents and formatted text"
                   width="1440"
                   height="900"
                   fetchpriority="high"
@@ -219,7 +219,7 @@
                 <figcaption><strong>Five languages</strong> and a command palette (Ctrl+K). Here in German.</figcaption>
               </figure>
               <figure class="slide">
-                <img src="screenshots/branding.png" alt="Nootion under a custom name and logo" width="1600" height="1000" loading="lazy" />
+                <img src="screenshots/branding.png" alt="Whispmind under a custom name and logo" width="1600" height="1000" loading="lazy" />
                 <figcaption><strong>Your own name and logo.</strong> Administrators can brand their instance.</figcaption>
               </figure>
             </div>
@@ -273,16 +273,16 @@
         </div>
       </section>
 
-      <!-- Desktop apps: the visitor's system first, links taken from the latest GitHub release. -->
+      <!-- Desktop apps: the visitor's system first, links to the releases page on GitHub. -->
       <section class="section download" id="download" aria-labelledby="download-title">
         <div class="container download-inner">
           <div class="download-copy reveal">
             <h2 id="download-title" class="section-title">No server needed</h2>
             <p>
-              Install the desktop app and start writing: everything stays on your computer, with no account to create. Later, connect it to a Nootion server to
+              Install the desktop app and start writing: everything stays on your computer, with no account to create. Later, connect it to a Whispmind server to
               work with others, and keep its spaces offline.
             </p>
-            <p class="download-version" data-release-name>Latest version: {{version}}</p>
+            <p class="download-version">Latest version: {{version}}</p>
             <p class="download-docs"><a href="docs/install-desktop/">Installing the desktop app {{icon:arrow-right}}</a></p>
           </div>
           <div class="platforms reveal" style="--delay: 80ms">
@@ -293,10 +293,8 @@
               </header>
               <p>Windows 10 and 11, 64-bit.</p>
               <div class="platform-links">
-                <a class="button button-primary" href="{{repo}}/releases/latest" data-asset="windows-exe"
-                  >{{icon:download-simple}}<span>Installer (.exe)</span></a
-                >
-                <a class="link-small" href="{{repo}}/releases/latest" data-asset="windows-msi">.msi package</a>
+                <a class="button button-primary" href="{{repo}}/releases">{{icon:download-simple}}<span>Installer (.exe)</span></a>
+                <a class="link-small" href="{{repo}}/releases">.msi package</a>
               </div>
             </article>
             <article class="platform" data-os="mac">
@@ -306,8 +304,8 @@
               </header>
               <p>macOS 11 or later.</p>
               <div class="platform-links">
-                <a class="button button-primary" href="{{repo}}/releases/latest" data-asset="mac-arm">{{icon:download-simple}}<span>Apple chip (.dmg)</span></a>
-                <a class="link-small" href="{{repo}}/releases/latest" data-asset="mac-intel">Intel (.dmg)</a>
+                <a class="button button-primary" href="{{repo}}/releases">{{icon:download-simple}}<span>Apple chip (.dmg)</span></a>
+                <a class="link-small" href="{{repo}}/releases">Intel (.dmg)</a>
               </div>
             </article>
             <article class="platform" data-os="linux">
@@ -317,10 +315,10 @@
               </header>
               <p>64-bit, most distributions.</p>
               <div class="platform-links">
-                <a class="button button-primary" href="{{repo}}/releases/latest" data-asset="linux-appimage">{{icon:download-simple}}<span>AppImage</span></a>
+                <a class="button button-primary" href="{{repo}}/releases">{{icon:download-simple}}<span>AppImage</span></a>
                 <span class="link-row">
-                  <a class="link-small" href="{{repo}}/releases/latest" data-asset="linux-deb">.deb</a>
-                  <a class="link-small" href="{{repo}}/releases/latest" data-asset="linux-rpm">.rpm</a>
+                  <a class="link-small" href="{{repo}}/releases">.deb</a>
+                  <a class="link-small" href="{{repo}}/releases">.rpm</a>
                 </span>
               </div>
             </article>
@@ -339,12 +337,12 @@
             </p>
             <div class="image-address">
               <span class="image-label">Image</span>
-              <code>ghcr.io/btronquo/nootion</code>
-              <button class="copy" type="button" data-copy="ghcr.io/btronquo/nootion:latest" aria-label="Copy the image address">{{icon:copy}}</button>
+              <code>ghcr.io/mxmahmoud/whispmind</code>
+              <button class="copy" type="button" data-copy="ghcr.io/mxmahmoud/whispmind:latest" aria-label="Copy the image address">{{icon:copy}}</button>
             </div>
             <div class="docker-links">
               <a class="button button-primary" href="docs/docker/">{{icon:book-open-text}}<span>Docker guide</span></a>
-              <a class="button button-secondary" href="{{repo}}/pkgs/container/nootion" rel="noopener">{{icon:package}}<span>Image on GitHub</span></a>
+              <a class="button button-secondary" href="{{repo}}/pkgs/container/whispmind" rel="noopener">{{icon:package}}<span>Image on GitHub</span></a>
             </div>
           </div>
           <div class="terminal reveal" style="--delay: 80ms">
@@ -353,8 +351,8 @@
               <button class="copy" type="button" data-copy-target="docker-commands" aria-label="Copy the commands">{{icon:copy}}</button>
             </div>
             <pre id="docker-commands"><code><span class="c"># In an empty folder</span>
-curl -O https://raw.githubusercontent.com/btronquo/Nootion/main/docker-compose.yml
-curl -o .env https://raw.githubusercontent.com/btronquo/Nootion/main/.env.example
+curl -O https://raw.githubusercontent.com/mxmahmoud/whispmind/main/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/mxmahmoud/whispmind/main/.env.example
 
 <span class="c"># Set APP_SECRET (openssl rand -hex 32) and APP_URL in .env</span>
 docker compose up -d</code></pre>

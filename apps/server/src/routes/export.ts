@@ -54,7 +54,7 @@ export const exportRoutes: FastifyPluginAsync = async (app) => {
     reply.raw.on("close", cleanup);
     return reply
       .header("content-type", "application/zip")
-      .header("content-disposition", attachmentHeader(`nootion-backup-${today()}.zip`))
+      .header("content-disposition", attachmentHeader(`whispmind-backup-${today()}.zip`))
       .send(stream);
   });
 };

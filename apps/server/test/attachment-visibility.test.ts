@@ -26,7 +26,7 @@ afterEach(async () => {
 
 const png = Buffer.from("89504e470d0a1a0a", "hex");
 const form = (bytes: Buffer, name: string, type: string) => {
-  const boundary = "----nootion";
+  const boundary = "----whispmind";
   const payload = Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`),
     bytes,

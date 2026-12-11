@@ -126,5 +126,5 @@ For an outside assistant that reads and writes pages by itself, see the MCP serv
 
 The plugin is built on hooks that any plugin can use: entries in the menu of a selection, with a panel under the
 passage (`registerSelectionMenu`), a round button at the bottom right of pages opening a panel beside them
-(`registerPagePanel`), and routes that send their answer as it is written (`nootion.stream`, read with
-`nootion.fetch`). See [PLUGINS.md](PLUGINS.md#entries-in-the-menu-of-a-selection).
+(`registerPagePanel`), and routes that send their answer as it is written (`whispmind.stream`, read with
+`whispmind.fetch`). See [PLUGINS.md](PLUGINS.md#entries-in-the-menu-of-a-selection).

@@ -21,9 +21,12 @@ beforeEach(async () => {
 });
 
 const fixture = (name: string) => fs.readFileSync(path.join(import.meta.dirname, "fixtures", name));
+// WHISPMIND_SKIP_OCR=1 skips the tests that need pdftotext and tesseract; NOOTION_SKIP_OCR, its name before the rename,
+// still works.
+const skipOcr = !!process.env.WHISPMIND_SKIP_OCR || !!process.env.NOOTION_SKIP_OCR;
 
 async function upload(c: Client, pageId: string, name: string, type: string, data: Buffer) {
-  const boundary = "----nootion";
+  const boundary = "----whispmind";
   const body = Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`),
     data,
@@ -71,7 +74,7 @@ describe("search in attached files", { timeout: 60_000 }, () => {
     expect(await search(boris, "imposition")).toEqual([]);
   });
 
-  it.skipIf(!!process.env.NOOTION_SKIP_OCR || (!process.env.CI && !fs.existsSync("/usr/bin/pdftotext")))("reads the text of PDFs", async () => {
+  it.skipIf(skipOcr || (!process.env.CI && !fs.existsSync("/usr/bin/pdftotext")))("reads the text of PDFs", async () => {
     const page = await boris.createPage(await boris.personalWorkspace(), "Logement");
     const id = await upload(boris, page, "quittance.pdf", "application/pdf", fixture("rent.pdf"));
     await app.extractor.drain();
@@ -79,7 +82,7 @@ describe("search in attached files", { timeout: 60_000 }, () => {
     expect((await search(boris, "quittance loyer"))[0]?.file?.id).toBe(id);
   });
 
-  it.skipIf(!!process.env.NOOTION_SKIP_OCR || (!process.env.CI && !fs.existsSync("/usr/bin/tesseract")))("reads images and scanned PDFs by OCR", async () => {
+  it.skipIf(skipOcr || (!process.env.CI && !fs.existsSync("/usr/bin/tesseract")))("reads images and scanned PDFs by OCR", async () => {
     expect(tools.ocr).toContain("fra");
     const page = await boris.createPage(await boris.personalWorkspace(), "Papiers");
     const img = await upload(boris, page, "facture.png", "image/png", fixture("invoice.png"));

@@ -445,7 +445,7 @@ describe("bounded bulk row safety", () => {
 
 describe("additive bulk receipt migration", () => {
   it("upgrades the prior migration set, persists across restart and consistent backup/restore, and retains legacy rows", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nootion-bulk-migration-"));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-bulk-migration-"));
     dirs.push(dir);
     const legacy = path.join(dir, "legacy-migrations");
     const migrations = fileURLToPath(new URL("../migrations", import.meta.url));

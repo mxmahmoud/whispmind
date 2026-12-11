@@ -10,9 +10,9 @@ import { PageMenu, type MenuAnchor } from "./PageMenu";
 import { PageGlyph } from "../lib/icons";
 import { DRAG_SPACE_TYPE, PendingSpaceMoveDialog, readDraggedSpace, type PendingSpaceMove } from "./SpaceMove";
 
-export const DRAG_TYPE = "application/x-nootion-page";
+export const DRAG_TYPE = "application/x-whispmind-page";
 /** A starred page dragged from the favorites. */
-export const FAVORITE_TYPE = "application/x-nootion-favorite";
+export const FAVORITE_TYPE = "application/x-whispmind-favorite";
 
 type DropZone = "before" | "inside" | "after";
 

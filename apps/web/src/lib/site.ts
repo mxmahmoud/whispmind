@@ -2,7 +2,11 @@
 // pages are then at "/<page id>" instead of "/p/<token>/<page id>".
 
 function fromPage(): string | null {
-  const content = document.querySelector<HTMLMetaElement>('meta[name="nootion-site"]')?.content;
+  // The tag's name before the rename is read too, for a page saved by an older version (service worker).
+  const content = (
+    document.querySelector<HTMLMetaElement>('meta[name="whispmind-site"]') ??
+    document.querySelector<HTMLMetaElement>('meta[name="nootion-site"]')
+  )?.content;
   if (!content) return null;
   try {
     const site = JSON.parse(content) as { token?: unknown };

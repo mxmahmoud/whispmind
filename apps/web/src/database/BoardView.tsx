@@ -221,7 +221,7 @@ export function BoardView({
                   const card = e.currentTarget;
                   e.dataTransfer.effectAllowed = "move";
                   // A type of its own: the page's text, around the board, takes nothing from it.
-                  e.dataTransfer.setData("application/x-nootion-card", item.row.id);
+                  e.dataTransfer.setData("application/x-whispmind-card", item.row.id);
                   liftedImage(e, card);
                   setDragging({ rowId: item.row.id, from: g.key, height: card.offsetHeight });
                   setOver({ group: g.key, index: sorted ? null : placeAt(card.parentElement!, card.getBoundingClientRect().top + 1, item.row.id) });

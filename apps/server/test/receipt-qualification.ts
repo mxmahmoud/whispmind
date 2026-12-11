@@ -14,7 +14,7 @@ import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { setupAdmin } from "./helpers.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "nootion-receipt-qualification-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-receipt-qualification-"));
 const target = { kind: "create" } as const;
 const env = { ...process.env, APP_SECRET: "synthetic-qualification-secret", APP_URL: "http://127.0.0.1:3000", HOST: "127.0.0.1", PORT: "0", UPDATE_CHECK: "false", DEMO_PAGE: "false", BULK_RECEIPT_MAINTENANCE: "false", BULK_RECEIPT_RETENTION_DAYS: "90" };
 const median = (a: number[]) => [...a].sort((a,b) => a-b)[Math.floor(a.length / 2)]!;
@@ -98,8 +98,8 @@ const nativeStartup = async () => {
   const boot = async (desktop: boolean, crash: boolean, verify: (url: string) => Promise<void>) => {
     const child = spawn(process.execPath, [binary], {
       env: { ...env, DATA_DIR: data, ...(desktop ? {
-        NOOTION_DESKTOP_TOKEN: desktopToken, NOOTION_DESKTOP_USER: "Synthetic local user",
-        NOOTION_DESKTOP_PARENT_PID: String(process.pid),
+        WHISPMIND_DESKTOP_TOKEN: desktopToken, WHISPMIND_DESKTOP_USER: "Synthetic local user",
+        WHISPMIND_DESKTOP_PARENT_PID: String(process.pid),
       } : {}) },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -130,11 +130,11 @@ const nativeStartup = async () => {
   await boot(false, false, async () => {});
   let firstUser: string | undefined;
   const signIn = async (url: string) => {
-    const ticket = await fetch(url + "/api/desktop/ticket", { method: "POST", headers: { "x-nootion-desktop-token": desktopToken } });
+    const ticket = await fetch(url + "/api/desktop/ticket", { method: "POST", headers: { "x-whispmind-desktop-token": desktopToken } });
     assert.equal(ticket.status, 200);
     const session = await fetch(url + "/api/desktop/session?ticket=" + (await ticket.json()).ticket, { redirect: "manual" });
     assert.equal(session.status, 302);
-    const cookie = session.headers.getSetCookie().find(value => value.startsWith("nootion_session="))?.split(";")[0];
+    const cookie = session.headers.getSetCookie().find(value => value.startsWith("whispmind_session="))?.split(";")[0];
     assert.ok(cookie);
     const me = await fetch(url + "/api/auth/me", { headers: { cookie } });
     assert.equal(me.status, 200);

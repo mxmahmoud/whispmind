@@ -1,4 +1,4 @@
-// Serves site/dist at http://localhost:4173/Nootion/, the same address layout as GitHub Pages.
+// Serves site/dist at http://localhost:4173/whispmind/, the same address layout as GitHub Pages.
 // Usage: npm run dev (builds, then serves). PORT changes the port.
 
 import http from "node:http";
@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), "dist");
-const BASE = "/Nootion/";
+const BASE = "/whispmind/"; // as SITE_URL in build.mjs
 const PORT = Number(process.env.PORT) || 4173;
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -36,4 +36,4 @@ http
     res.writeHead(found ? 200 : 404, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream" });
     fs.createReadStream(file).pipe(res);
   })
-  .listen(PORT, () => console.log(`Nootion's site: http://localhost:${PORT}${BASE}`));
+  .listen(PORT, () => console.log(`Whispmind's site: http://localhost:${PORT}${BASE}`));

@@ -1,11 +1,12 @@
 # The desktop app
 
-Nootion for Windows, macOS and Linux, in `apps/desktop`. It is a [Tauri 2](https://tauri.app) app: a small native
+Whispmind for Windows, macOS and Linux, in `apps/desktop`. It is a [Tauri 2](https://tauri.app) app: a small native
 program in Rust that shows the system's own web view (WebView2 on Windows, WebKit on macOS and Linux), so an
 installer weighs a few megabytes.
 
 - [What it does today](#what-it-does-today)
 - [How it works](#how-it-works)
+- [Coming from Nootion's desktop app](#coming-from-nootions-desktop-app)
 - [Running it from the code](#running-it-from-the-code)
 - [Building the installers](#building-the-installers)
 - [Signing](#signing)
@@ -13,18 +14,18 @@ installer weighs a few megabytes.
 
 ## What it does today
 
-- **Connect to a server.** The first window asks for the address of a Nootion server (`notes.example.org`,
-  `http://192.168.1.20:3000`). The app checks that a Nootion server answers there (`/api/health`) before saving it.
+- **Connect to a server.** The first window asks for the address of a Whispmind server (`notes.example.org`,
+  `http://192.168.1.20:3000`). The app checks that a Whispmind server answers there (`/api/health`) before saving it.
   Without `https://` or `http://`, it tries HTTPS first, then HTTP; a server without HTTPS outside this computer gets
   a warning before connecting.
-- **On this computer.** *Open* under "On this computer" starts Nootion on the computer itself, with no server and no
-  connection needed, and signs in at once (no account to create, no password). It is the same Nootion as on a server,
+- **On this computer.** *Open* under "On this computer" starts Whispmind on the computer itself, with no server and no
+  connection needed, and signs in at once (no account to create, no password). It is the same Whispmind as on a server,
   run in the background by the app; quitting the app stops it.
-- **Sync with a server.** On this computer, *Sync* (bottom of the sidebar) links spaces of a Nootion server: type its
+- **Sync with a server.** On this computer, *Sync* (bottom of the sidebar) links spaces of a Whispmind server: type its
   address, sign in there and pick the spaces. They come to the computer, work without a connection, and changes made
   on either side are merged every few seconds when the server can be reached, attached files and comments included.
   Who has access to a space is still managed on the server.
-- **Several servers.** Each one is kept with a name; *Nootion > Switch server…* (Ctrl/Cmd+Shift+O) goes back to the
+- **Several servers.** Each one is kept with a name; *Whispmind > Switch server…* (Ctrl/Cmd+Shift+O) goes back to the
   list. The last server opens by itself at start.
 - **Like the browser, in its own window.** The interface is the server's own web app: sign-in (password, SSO, 2FA,
   passkeys where the system's web view offers them, as on Windows), updates of the server and the offline mode work as in a browser. Sessions are kept between launches.
@@ -49,29 +50,29 @@ apps/desktop/
 
 The window first shows `launcher/`, then loads the chosen server's address.
 
-**On this computer**, the app runs Nootion's own server (`apps/server`) with a Node binary it ships, in the
+**On this computer**, the app runs Whispmind's own server (`apps/server`) with a Node binary it ships, in the
 background (`src/local.rs`):
 
 - It listens on `127.0.0.1` only, on a port chosen at the first launch and kept: the web app's session and offline
   data belong to that address.
-- Its data (database and files) lives in `local/data` in the app's data folder (`%APPDATA%\app.nootion.desktop`,
-  `~/Library/Application Support/app.nootion.desktop`, `~/.local/share/app.nootion.desktop`), next to its log
+- Its data (database and files) lives in `local/data` in the app's data folder (`%APPDATA%\app.whispmind.desktop`,
+  `~/Library/Application Support/app.whispmind.desktop`, `~/.local/share/app.whispmind.desktop`), next to its log
   (`local/server.log`) and its settings (`local/settings.json`: the port, and the `APP_SECRET` drawn at the first
   launch).
-- Signing in needs no password: at each launch the app gives the server a random token (`NOOTION_DESKTOP_TOKEN`),
+- Signing in needs no password: at each launch the app gives the server a random token (`WHISPMIND_DESKTOP_TOKEN`),
   asks it for a one-time ticket with that token, then opens `/api/desktop/session?ticket=…`, which signs in to the
   computer's account (created at the first launch). See `apps/server/src/routes/desktop.ts`. The token never reaches
   the web view; a server started without it has none of these routes.
 - Plugins are read from `local/data/plugins`, as from `/data/plugins` on a server: install them from
   Administration › Plugins (a .zip), or copy their folder there and click "Look for new plugins". The menu
-  **Nootion › Open plugins folder** (`src/menu.rs`) creates the folder if needed and opens it in the system's file
+  **Whispmind › Open plugins folder** (`src/menu.rs`) creates the folder if needed and opens it in the system's file
   manager; it is greyed out in builds without the local server. See [PLUGINS.md](PLUGINS.md#installing-a-plugin).
 - Quitting asks the server to close its database (`/api/desktop/quit`); if the app crashes, the server notices that
   its parent is gone and stops within 5 seconds.
 
 ### Sync
 
-Any Nootion records, in `sync_changes`, every change made to the pages, database columns, views, attached files,
+Any Whispmind records, in `sync_changes`, every change made to the pages, database columns, views, attached files,
 comment threads and comments of a space (SQLite triggers, `migrations/0034_sync.sql` and `0035_sync_comments.sql`),
 with the time of each field and each cell; what existed before is recorded once by the migration. Two routes give and take
 them, for the members of the space: `GET /api/sync/:space/changes?since=…` and `POST /api/sync/:space/push`
@@ -84,7 +85,7 @@ or delete the pusher's own comments.
 The people named by the changes come with them: the computer gets a disabled account, which can't sign in, for each
 author it doesn't know, and the account the space was linked with on the server is taken as the computer's own.
 
-The computer's Nootion links a space through the server's OAuth, as Claude's connectors do
+The computer's Whispmind links a space through the server's OAuth, as Claude's connectors do
 (`apps/server/src/desktop-sync.ts`): it registers as an app, opens the server's consent page, and gets back a token
 limited to the spaces picked there (stored encrypted with `APP_SECRET`). The space is created on the computer with the
 same id, then synced every 20 seconds, and 4 seconds after a change made on the computer. *Stop syncing* forgets the
@@ -94,12 +95,26 @@ token on both sides and keeps the space, as it is, on the computer.
 dependencies and the web app in `local-server/`, and Node (checked against its published checksum) in
 `src-tauri/binaries/`. It runs by itself before `tauri build` and `tauri dev`. **Pages from a server get no access to the
 app**: Tauri only lets the built-in picker call the app's commands (`capabilities/default.json` lists local pages
-only), and a page from a server that tries is refused. A Nootion server, or a page pretending to be one, can't read
+only), and a page from a server that tries is refused. A Whispmind server, or a page pretending to be one, can't read
 the list of servers or open anything on the computer.
 
-Saved servers live in `profiles.json`, in `%APPDATA%\app.nootion.desktop` (Windows),
-`~/Library/Application Support/app.nootion.desktop` (macOS) or `~/.config/app.nootion.desktop` (Linux). No password
+Saved servers live in `profiles.json`, in `%APPDATA%\app.whispmind.desktop` (Windows),
+`~/Library/Application Support/app.whispmind.desktop` (macOS) or `~/.config/app.whispmind.desktop` (Linux). No password
 is stored there: the session is the web view's cookie, as in a browser.
+
+## Coming from Nootion's desktop app
+
+Whispmind's desktop app is a separate app from Nootion's, the project Whispmind started from: it installs next to
+it, with its own data folder (`app.whispmind.desktop`), and reads nothing from Nootion's (`app.nootion.desktop`).
+Nootion's app and its data stay as they are until you uninstall it.
+
+- **Servers**: add them again in Whispmind's first window (or copy `profiles.json` from Nootion's config folder into
+  Whispmind's while both apps are closed). Sign in again: sessions belong to each app's web view.
+- **A space kept "On this computer"**: close both apps, then copy the whole `local` folder from Nootion's data folder
+  into Whispmind's (`%APPDATA%\app.nootion.desktop\local` to `%APPDATA%\app.whispmind.desktop\local` on Windows, the
+  same under `~/Library/Application Support/` on macOS and `~/.local/share/` on Linux). Copy it whole: next to the
+  database (`local/data/nootion.db`, a name kept for compatibility) and the files, `local/settings.json` holds the key
+  that encrypts the space's stored secrets. Spaces synced with a server can simply be linked again from *Sync*.
 
 ## Running it from the code
 
@@ -114,22 +129,27 @@ Windows needs WebView2 (already there on Windows 10 and 11) and the Visual Studi
 Xcode command line tools. See [Tauri's prerequisites](https://tauri.app/start/prerequisites/).
 
 ```sh
+git clone https://github.com/mxmahmoud/whispmind.git && cd whispmind
 pnpm install
-pnpm --filter @whispmind/desktop desktop:dev     # the app, with a server to connect to (pnpm dev runs one on :5173)
+pnpm --filter @whispmind/desktop desktop:dev     # the app, with a server to connect to (see below)
 cd apps/desktop/src-tauri && cargo test        # tests of the Rust side
 ```
+
+A development server to connect to runs in Docker, on :5173: `docker compose -f docker/compose.dev.yml up` (see
+[CONTRIBUTING.md](../CONTRIBUTING.md)). The desktop app itself needs the host's web view, so it runs outside Docker.
 
 ## Building the installers
 
 `pnpm --filter @whispmind/desktop desktop:build` builds the installers of the current system in
 `apps/desktop/src-tauri/target/release/bundle/`.
 
-For the three systems at once, push a tag: the [Desktop workflow](../.github/workflows/desktop.yml) builds them on
-GitHub Actions. The tag of a Nootion release (`v3.5.0`) attaches them to that release on GitHub, created as a draft
-if it doesn't exist yet. A `desktop-v…` tag builds them for a test, in a separate draft pre-release.
+For the three systems at once, the [Desktop workflow](../.github/workflows/desktop.yml) builds them on GitHub
+Actions, in the protected `release` environment: a maintainer approves each run before it starts. A version tag
+(`v1.2.3`) attaches them to that release on GitHub, created as a draft if it doesn't exist yet. A `desktop-v…` tag
+builds them for a test, in a separate draft pre-release:
 
 ```sh
-git tag desktop-v3.5.0-test && git push github desktop-v3.5.0-test
+git tag desktop-v1.2.3-test && git push origin desktop-v1.2.3-test
 ```
 
 | System  | Files                                    |
@@ -143,9 +163,11 @@ public repository, GitHub Actions runners (macOS included) cost nothing.
 
 ## Signing
 
-Unsigned, Windows shows a SmartScreen warning ("More info > Run anyway") and macOS refuses to open the app at
-first (right-click > Open, or System Settings > Privacy & Security > Open Anyway). The Desktop workflow signs both
-once their settings exist in the repository (Settings > Secrets and variables > Actions).
+Whispmind's installers are **unsigned** until signing is set up for the project. Unsigned, Windows shows a
+SmartScreen warning ("More info > Run anyway") and macOS refuses to open the app at first (right-click > Open, or
+System Settings > Privacy & Security > Open Anyway). The Desktop workflow already knows how to sign both: it signs
+once the settings below exist in the repository (Settings > Secrets and variables > Actions), and only in its
+protected `release` environment.
 
 ### macOS
 
@@ -159,11 +181,11 @@ Apple notarize it: a green build means Apple accepted it. The certificate can be
 
 ### Windows
 
-[SignPath Foundation](https://signpath.org) signs open source projects for free, with its own certificate. The
-installers are built on GitHub Actions, sent to SignPath, and the signed ones replace them in the release (or in the
-run's artifacts). Setting it up, once SignPath has accepted the project:
+The workflow can send the installers to [SignPath](https://about.signpath.io) (free code signing for open-source
+projects that are accepted, or a paid plan) and put the signed ones in the release (or in the run's artifacts).
+Setting it up, once a SignPath project exists:
 
-1. On SignPath, the project `nootion` with:
+1. On SignPath, the project (slug `whispmind`, or the one in the `SIGNPATH_PROJECT_SLUG` variable) with:
    - its repository linked through the SignPath GitHub app (trusted build system: GitHub.com);
    - an artifact configuration `windows-installers`, whose content is
      [.signpath/artifact-configuration.xml](../.signpath/artifact-configuration.xml);
@@ -172,10 +194,10 @@ run's artifacts). Setting it up, once SignPath has accepted the project:
 2. In the repository: the secret `SIGNPATH_API_TOKEN` (a SignPath CI user's token, submitter on both policies) and
    the variable `SIGNPATH_ORGANIZATION_ID`. Without that variable, Windows installers stay unsigned.
 
-A release waits on GitHub until its signing request is approved on SignPath (two hours at most). The setup program
-and the .msi are signed; the app it installs isn't yet, which SmartScreen doesn't check.
+A release then waits on GitHub until its signing request is approved on SignPath (two hours at most). The setup
+program and the .msi are signed; the app it installs isn't yet, which SmartScreen doesn't check.
 
 ## What comes next
 
-See the plan: system notifications for reminders, a global shortcut for quick capture and automatic
-updates.
+System notifications for reminders, a global shortcut for quick capture, signed installers and an updater that stays
+off until it is turned on. See the [roadmap](project/PLAN.md) and [platforms](project/PLATFORMS.md).

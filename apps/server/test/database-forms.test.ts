@@ -189,9 +189,9 @@ describe("database forms", () => {
     expect((await anon.get(`/api/database-forms/${form.token}`)).statusCode).toBe(401);
     expect((await anon.post(`/api/database-forms/${form.token}/unlock`, { password: "faux-mot" })).statusCode).toBe(403);
     const unlocked = await anon.post(`/api/database-forms/${form.token}/unlock`, { password: "club-1234" });
-    const cookie = unlocked.cookies.find((c) => c.name === "nootion_unlock")!;
+    const cookie = unlocked.cookies.find((c) => c.name === "whispmind_unlock")!;
     expect(cookie.path).toBe(`/api/database-forms/${form.token}`);
-    const headers = { cookie: `nootion_unlock=${cookie.value}` };
+    const headers = { cookie: `whispmind_unlock=${cookie.value}` };
     expect((await anon.request("POST", `/api/database-forms/${form.token}`, answer, headers)).statusCode).toBe(200);
 
     await boris.delete(`/api/databases/${d.id}/form`);

@@ -159,8 +159,8 @@ export function instructions(action, { language, question } = {}) {
   }
 }
 
-export function activate(nootion) {
-  const s = nootion.settings;
+export function activate(whispmind) {
+  const s = whispmind.settings;
   const providerId = PROVIDERS[s.provider] ? s.provider : "anthropic";
   const provider = PROVIDERS[providerId];
   const apiKey = typeof s.apiKey === "string" ? s.apiKey.trim() : "";
@@ -198,21 +198,21 @@ export function activate(nootion) {
     };
     if (service.key && !meaning.apiKey && !ownAddress && !sharedAddress) meaning = null;
   }
-  const knowledge = askWorkspace ? createKnowledge(nootion, meaning) : null;
+  const knowledge = askWorkspace ? createKnowledge(whispmind, meaning) : null;
   if (knowledge) {
-    nootion.every(15_000, () => knowledge.step());
+    whispmind.every(15_000, () => knowledge.step());
     // The first round soon after starting, without holding the start.
-    setTimeout(() => void knowledge.step().catch((e) => nootion.log.warn(`index: ${e instanceof Error ? e.message : e}`)), 2000).unref?.();
+    setTimeout(() => void knowledge.step().catch((e) => whispmind.log.warn(`index: ${e instanceof Error ? e.message : e}`)), 2000).unref?.();
   }
 
   const text = (key, vars = {}) => {
-    const all = TEXTS[nootion.locale()] ?? TEXTS.en;
+    const all = TEXTS[whispmind.locale()] ?? TEXTS.en;
     return (all[key] ?? TEXTS.en[key]).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
   };
-  const fail = (status, code, key, vars) => new nootion.HttpError(status, code, text(key, vars));
+  const fail = (status, code, key, vars) => new whispmind.HttpError(status, code, text(key, vars));
 
   // Requests of the day, per person: kept in a file so that a restart doesn't give everyone a fresh count.
-  const usageFile = path.join(nootion.dataDir, "usage.json");
+  const usageFile = path.join(whispmind.dataDir, "usage.json");
   let usage = { day: "", counts: {} };
   try {
     usage = JSON.parse(fs.readFileSync(usageFile, "utf8"));
@@ -230,14 +230,14 @@ export function activate(nootion) {
     try {
       fs.writeFileSync(usageFile, JSON.stringify(usage));
     } catch (e) {
-      nootion.log.warn(`usage not saved: ${e instanceof Error ? e.message : e}`);
+      whispmind.log.warn(`usage not saved: ${e instanceof Error ? e.message : e}`);
     }
   };
 
   const allowed = (user) => user && (user.role !== "guest" || allowGuests);
 
   // What the menu shows before anything is sent: where the text goes.
-  nootion.route("GET", "/info", ({ user }) => ({
+  whispmind.route("GET", "/info", ({ user }) => ({
     available: allowed(user),
     configured,
     provider: provider.name,
@@ -261,17 +261,17 @@ export function activate(nootion) {
       : null,
   }));
 
-  nootion.route("POST", "/run", async ({ user, body }) => {
+  whispmind.route("POST", "/run", async ({ user, body }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     const b = body && typeof body === "object" ? body : {};
     const action = ACTIONS.includes(b.action) ? b.action : null;
-    if (!action) throw new nootion.HttpError(400, "bad_action", "Unknown action.");
+    if (!action) throw new whispmind.HttpError(400, "bad_action", "Unknown action.");
     const pageId = typeof b.pageId === "string" ? b.pageId : "";
-    const role = pageId ? nootion.pages.role(user.id, pageId) : null;
+    const role = pageId ? whispmind.pages.role(user.id, pageId) : null;
     if (role !== "editor" && role !== "full") throw fail(403, "forbidden", "noAccess");
     const passage = typeof b.text === "string" ? b.text.trim() : "";
     if (!passage) throw fail(400, "empty", "empty");
-    if (passage.length > MAX_TEXT) throw fail(400, "too_long", "tooLong", { max: MAX_TEXT.toLocaleString(nootion.locale()) });
+    if (passage.length > MAX_TEXT) throw fail(400, "too_long", "tooLong", { max: MAX_TEXT.toLocaleString(whispmind.locale()) });
     const language = typeof b.language === "string" ? b.language.trim().slice(0, 60) : "";
     const question = typeof b.question === "string" ? b.question.trim().slice(0, 2000) : "";
     if (action === "translate" && !language) throw fail(400, "no_language", "noLanguage");
@@ -285,16 +285,16 @@ export function activate(nootion) {
     const late = { declined: text("declined"), cut: text("cut"), broken: (detail) => broken.replace("\u0001", detail) };
     const upstream = await send(SYSTEM, [{ role: "user", content: prompt }], late);
     count(user.id);
-    return nootion.stream(upstream);
+    return whispmind.stream(upstream);
   });
 
   // The chat of the floating button: questions about the page being read, the page sent with the first one.
-  nootion.route("POST", "/chat", async ({ user, body }) => {
+  whispmind.route("POST", "/chat", async ({ user, body }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     const b = body && typeof body === "object" ? body : {};
     const pageId = typeof b.pageId === "string" ? b.pageId : "";
     // Reading the page is enough to ask about it; putting an answer in it is the editor's business.
-    if (!pageId || !nootion.pages.role(user.id, pageId)) throw fail(403, "forbidden", "noPage");
+    if (!pageId || !whispmind.pages.role(user.id, pageId)) throw fail(403, "forbidden", "noPage");
     const messages = (Array.isArray(b.messages) ? b.messages : [])
       .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
       .slice(-MAX_TURNS)
@@ -304,7 +304,7 @@ export function activate(nootion) {
     if (!messages.length || messages[messages.length - 1].role !== "user") throw fail(400, "no_question", "noQuestion");
     const title = typeof b.title === "string" ? b.title.trim().slice(0, 300) : "";
     const page = typeof b.text === "string" ? b.text.trim() : "";
-    if (page.length > MAX_TEXT) throw fail(400, "too_long", "pageTooLong", { max: MAX_TEXT.toLocaleString(nootion.locale()) });
+    if (page.length > MAX_TEXT) throw fail(400, "too_long", "pageTooLong", { max: MAX_TEXT.toLocaleString(whispmind.locale()) });
     if (!configured) throw fail(409, "not_configured", "notConfigured");
     if (limit && used(user.id) >= limit) throw fail(429, "daily_limit", "limit", { n: limit });
 
@@ -313,12 +313,12 @@ export function activate(nootion) {
     const late = { declined: text("declined"), cut: text("cut"), broken: (detail) => broken.replace("\u0001", detail) };
     const upstream = await send(CHAT_SYSTEM, messages, late);
     count(user.id);
-    return nootion.stream(upstream);
+    return whispmind.stream(upstream);
   });
 
   // Questions on everything the person may read: the passages that answer it are found on the server, and only they
   // are sent with the question. The answer starts with the pages cited (SOURCES_MARK, JSON, a new line).
-  nootion.route("POST", "/ask", async ({ user, body }) => {
+  whispmind.route("POST", "/ask", async ({ user, body }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     if (!knowledge) throw fail(404, "not_enabled", "noAsk");
     const b = body && typeof body === "object" ? body : {};
@@ -338,11 +338,11 @@ export function activate(nootion) {
     const question = asked[asked.length - 1];
     const lookup = asked.length > 1 && question.length < 120 ? `${asked[asked.length - 2]}\n${question}` : question;
     const found = await knowledge.search(user.id, lookup);
-    if (found.meaningError) nootion.log.warn(`search by meaning: ${found.meaningError}`);
+    if (found.meaningError) whispmind.log.warn(`search by meaning: ${found.meaningError}`);
     const head = SOURCES_MARK + JSON.stringify({ sources: found.sources }) + "\n";
     if (!found.sources.length) {
       const none = text("noResults");
-      return nootion.stream(
+      return whispmind.stream(
         (async function* () {
           yield head;
           yield none;
@@ -356,7 +356,7 @@ export function activate(nootion) {
     const late = { declined: text("declined"), cut: text("cut"), broken: (detail) => broken.replace("\u0001", detail) };
     const upstream = await send(ASK_SYSTEM, messages, late);
     count(user.id);
-    return nootion.stream(
+    return whispmind.stream(
       (async function* () {
         yield head;
         yield* upstream;
@@ -365,10 +365,10 @@ export function activate(nootion) {
   });
 
   // The answer as page blocks, when it is accepted.
-  nootion.route("POST", "/content", ({ user, body }) => {
+  whispmind.route("POST", "/content", ({ user, body }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     const markdown = body && typeof body.text === "string" ? body.text.slice(0, 200_000) : "";
-    return { content: nootion.markdown(markdown) };
+    return { content: whispmind.markdown(markdown) };
   });
 
   // The index is saved when the plugin stops (its settings changed, the server stops).
@@ -410,7 +410,7 @@ export function activate(nootion) {
     let res;
     try {
       // Only the address the administrator configured may be on the local network (a model on a NAS…).
-      res = await nootion.net.request(url, {
+      res = await whispmind.net.request(url, {
         method: "POST",
         headers,
         body: JSON.stringify(payload),

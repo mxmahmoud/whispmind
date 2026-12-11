@@ -36,10 +36,10 @@ const info = async (c: Client, id: string) => {
 describe("synced blocks", () => {
   it("keep their content in a hidden page under the page where they were made", async () => {
     const office = await boris.createPage(ws, "Bureau");
-    const id = await makeSynced(boris, office, para("Wi-Fi : nootion-invites"));
+    const id = await makeSynced(boris, office, para("Wi-Fi : whispmind-invites"));
     const row = app.db.select().from(pages).where(eq(pages.id, id)).get()!;
     expect(row).toMatchObject({ kind: "block", parentId: office, workspaceId: ws });
-    expect(row.contentText).toBe("Wi-Fi : nootion-invites");
+    expect(row.contentText).toBe("Wi-Fi : whispmind-invites");
     // Not a page of the tree, nor of the library.
     const tree = (await boris.get(`/api/workspaces/${ws}/pages`)).json().pages as { id: string }[];
     expect(tree.map((p) => p.id)).toEqual([office]);
@@ -50,7 +50,7 @@ describe("synced blocks", () => {
     const block = (await info(boris, id))!;
     expect(block.host).toMatchObject({ id: office, title: "Bureau" });
     expect(block.role).toBe("full");
-    expect(JSON.stringify(block.content)).toContain("nootion-invites");
+    expect(JSON.stringify(block.content)).toContain("whispmind-invites");
     expect(block.pages.map((p) => p.title).sort()).toEqual(["Bureau", "Cuisine"]);
 
     // Removed from one page: the other still shows it.

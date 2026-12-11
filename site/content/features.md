@@ -1,6 +1,6 @@
 # Features
 
-Everything Nootion does today, by theme. Each guide of the documentation goes into the details.
+Everything Whispmind does today, by theme. Each guide of the documentation goes into the details.
 
 ## Pages and editor
 
@@ -85,7 +85,7 @@ See [Single sign-on](../../docs/SSO.md) and [Securing your instance](../../docs/
 
 ![The AI assistant's chat beside a page, answering a question about it](../../docs/screenshots/ai-chat-page.png)
 
-- **Plugins**: editor blocks, column types, API routes, scheduled tasks and formula functions. Nootion ships with
+- **Plugins**: editor blocks, column types, API routes, scheduled tasks and formula functions. Whispmind ships with
   Embeds, Nextcloud, Google Calendar, CalDAV calendars, Ratings, Test management, Map and an AI assistant. Others
   install from a .zip in Administration › Plugins, with no restart.
 - **AI assistant** (off by default): summarise, translate, improve or ask about a selection, with your own key or a

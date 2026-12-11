@@ -1,7 +1,7 @@
 // "caldav" plugin, server side: each person connects an account of a CalDAV server (RFC 4791: Radicale, Nextcloud,
 // Baïkal, iCloud, Fastmail…), then syncs a database's date column with one of its calendars, both ways. Every minute:
 // events changed in the calendar are read (the calendar's ctag or sync-token says whether anything changed, each
-// event's ETag says which), then rows that changed in Nootion are written as iCalendar events. When both sides
+// event's ETag says which), then rows that changed in Whispmind are written as iCalendar events. When both sides
 // changed, the latest change wins.
 import fs from "node:fs";
 import path from "node:path";
@@ -30,7 +30,7 @@ const TEXTS = {
     badTimeZone: "Choose a time zone.",
     needEditor: "You need to be able to edit the database.",
     revoked: "The CalDAV server refuses {name}'s login: they have to connect their account again.",
-    link: "Open in Nootion",
+    link: "Open in Whispmind",
   },
   fr: {
     notConnected: "Connectez d'abord votre compte CalDAV.",
@@ -47,21 +47,21 @@ const TEXTS = {
     badTimeZone: "Choisissez un fuseau horaire.",
     needEditor: "Il faut pouvoir modifier la base de données.",
     revoked: "Le serveur CalDAV refuse la connexion de {name} : il faut reconnecter le compte.",
-    link: "Ouvrir dans Nootion",
+    link: "Ouvrir dans Whispmind",
   },
 };
 
-export function activate(nootion) {
+export function activate(whispmind) {
   // The administrator's server, used by everyone; without one, each person types theirs.
-  const fixedUrl = cleanUrl(nootion.settings.url);
-  const allowPrivate = !!fixedUrl || !!nootion.settings.allowPrivate;
-  const lang = () => TEXTS[nootion.locale()] ?? TEXTS.en;
+  const fixedUrl = cleanUrl(whispmind.settings.url);
+  const allowPrivate = !!fixedUrl || !!whispmind.settings.allowPrivate;
+  const lang = () => TEXTS[whispmind.locale()] ?? TEXTS.en;
   const text = (key, vars = {}) => lang()[key].replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
-  const fail = (status, code, key, vars) => new nootion.HttpError(status, code, text(key, vars));
+  const fail = (status, code, key, vars) => new whispmind.HttpError(status, code, text(key, vars));
 
   /** The user's account, when connected to the server they may use now. */
   const accountOf = (userId) => {
-    const acc = nootion.userSecrets.get(userId);
+    const acc = whispmind.userSecrets.get(userId);
     if (!acc?.homeUrl) return null;
     if (fixedUrl && acc.serverUrl !== fixedUrl) return null;
     return acc;
@@ -70,7 +70,7 @@ export function activate(nootion) {
 
   // --- Syncs, kept in a file of the plugin's folder ------------------------------------------------
 
-  const file = path.join(nootion.dataDir, "syncs.json");
+  const file = path.join(whispmind.dataDir, "syncs.json");
   /** @type {Record<string, any>} */
   let syncs = {};
   try {
@@ -92,11 +92,11 @@ export function activate(nootion) {
   async function dav(acc, method, url, { headers = {}, body, depth } = {}) {
     let res;
     try {
-      res = await nootion.net.request(url, {
+      res = await whispmind.net.request(url, {
         method,
         headers: {
           authorization: `Basic ${Buffer.from(`${acc.username}:${acc.password}`).toString("base64")}`,
-          "user-agent": "Nootion",
+          "user-agent": "Whispmind",
           ...(depth !== undefined ? { depth: String(depth) } : {}),
           ...(body !== undefined && !headers["content-type"] ? { "content-type": "application/xml; charset=utf-8" } : {}),
           ...headers,
@@ -179,12 +179,12 @@ export function activate(nootion) {
 
   // --- Account ---------------------------------------------------------------------------------
 
-  nootion.route("GET", "/status", ({ user }) => {
+  whispmind.route("GET", "/status", ({ user }) => {
     const acc = accountOf(user.id);
     return { connected: !!acc, account: acc ? describeAccount(acc) : null, fixedUrl, allowPrivate };
   });
 
-  nootion.route("POST", "/account", async ({ user, body }) => {
+  whispmind.route("POST", "/account", async ({ user, body }) => {
     const serverUrl = fixedUrl ?? cleanUrl(body?.url);
     if (!serverUrl) throw fail(400, "caldav_bad_url", "badUrl");
     const username = String(body?.username ?? "").trim();
@@ -198,9 +198,9 @@ export function activate(nootion) {
       throw e.login ? fail(400, "caldav_bad_login", "badLogin") : e;
     }
     // Another account than before: the syncs made with the old one stop.
-    const before = nootion.userSecrets.get(user.id);
+    const before = whispmind.userSecrets.get(user.id);
     if (before && (before.serverUrl !== serverUrl || before.username !== username)) dropSyncsOf(user.id);
-    nootion.userSecrets.set(user.id, acc);
+    whispmind.userSecrets.set(user.id, acc);
     return { connected: true, account: describeAccount(acc) };
   });
 
@@ -210,17 +210,17 @@ export function activate(nootion) {
   }
 
   function disconnect(userId) {
-    nootion.userSecrets.delete(userId);
+    whispmind.userSecrets.delete(userId);
     dropSyncsOf(userId);
   }
 
-  nootion.route("DELETE", "/account", ({ user }) => {
+  whispmind.route("DELETE", "/account", ({ user }) => {
     disconnect(user.id);
     return { connected: false };
   });
 
   // Listed in "My account › Connected services".
-  nootion.connectedAccount({
+  whispmind.connectedAccount({
     describe: (userId) => {
       const acc = accountOf(userId);
       return acc ? describeAccount(acc) : null;
@@ -234,11 +234,11 @@ export function activate(nootion) {
     return acc;
   };
 
-  nootion.route("GET", "/calendars", async ({ user }) => ({ calendars: await calendarsOf(needAccount(user.id)) }));
+  whispmind.route("GET", "/calendars", async ({ user }) => ({ calendars: await calendarsOf(needAccount(user.id)) }));
 
   // --- Syncs -----------------------------------------------------------------------------------
 
-  const canView = (userId, s) => !!nootion.pages.role(userId, s.databaseId);
+  const canView = (userId, s) => !!whispmind.pages.role(userId, s.databaseId);
   const findSync = (id) => {
     const s = syncs[id];
     if (!s) throw fail(404, "not_found", "noSync");
@@ -258,14 +258,14 @@ export function activate(nootion) {
     events: Object.keys(s.links).length,
   });
 
-  nootion.route("POST", "/syncs", async ({ user, body }) => {
+  whispmind.route("POST", "/syncs", async ({ user, body }) => {
     const acc = needAccount(user.id);
     const databaseId = String(body?.databaseId ?? "");
     const propertyId = String(body?.propertyId ?? "");
     const calendarId = String(body?.calendarId ?? "");
     const timeZone = String(body?.timeZone ?? "");
     if (!validTimeZone(timeZone)) throw fail(400, "bad_time_zone", "badTimeZone");
-    const { database } = await nootion.request(user.id, "GET", `/databases/${encodeURIComponent(databaseId)}`);
+    const { database } = await whispmind.request(user.id, "GET", `/databases/${encodeURIComponent(databaseId)}`);
     if (database.role !== "editor" && database.role !== "full") throw fail(403, "forbidden", "needEditor");
     const prop = database.properties.find((p) => p.id === propertyId);
     if (prop?.type !== "date") throw fail(400, "bad_property", "notDate");
@@ -296,20 +296,20 @@ export function activate(nootion) {
     return { sync: describe(s, user.id) };
   });
 
-  nootion.route("GET", "/syncs/:id", ({ user, params }) => {
+  whispmind.route("GET", "/syncs/:id", ({ user, params }) => {
     const s = findSync(params.id);
     if (!canView(user.id, s)) throw fail(404, "not_found", "noSync");
     return { sync: describe(s, user.id) };
   });
 
-  nootion.route("POST", "/syncs/:id/run", async ({ user, params }) => {
+  whispmind.route("POST", "/syncs/:id/run", async ({ user, params }) => {
     const s = findSync(params.id);
     if (!canView(user.id, s)) throw fail(404, "not_found", "noSync");
     await run(s);
     return { sync: describe(s, user.id) };
   });
 
-  nootion.route("DELETE", "/syncs/:id", ({ user, params }) => {
+  whispmind.route("DELETE", "/syncs/:id", ({ user, params }) => {
     const s = findSync(params.id);
     if (s.userId !== user.id && user.role !== "admin") throw fail(403, "forbidden", "notOwner", { name: s.ownerName });
     delete syncs[s.id];
@@ -329,7 +329,7 @@ export function activate(nootion) {
           .then(() => (s.error = null))
           .catch((e) => {
             s.error = e?.code === "caldav_not_connected" ? text("revoked", { name: s.ownerName }) : (e?.message ?? String(e));
-            nootion.log.warn(`sync ${s.id}: ${s.error}`);
+            whispmind.log.warn(`sync ${s.id}: ${s.error}`);
           })
           .finally(() => {
             running.delete(s.id);
@@ -344,7 +344,7 @@ export function activate(nootion) {
     const acc = accountOf(s.userId);
     if (!acc || `${acc.serverUrl} ${acc.username}` !== s.account) throw fail(409, "caldav_not_connected", "notConnected");
     const tz = s.timeZone;
-    const { database } = await nootion.request(s.userId, "GET", `/databases/${encodeURIComponent(s.databaseId)}`);
+    const { database } = await whispmind.request(s.userId, "GET", `/databases/${encodeURIComponent(s.databaseId)}`);
     const prop = database.properties.find((p) => p.id === s.propertyId);
     if (prop?.type !== "date") throw fail(400, "bad_property", "notDate");
     s.databaseTitle = database.title;
@@ -383,6 +383,8 @@ export function activate(nootion) {
         const e = masterEvent(got.ics);
         if (!e) continue; // a task, a note…
         let rowId = byHref.get(href) ?? null;
+        // `nootionRow` (from X-NOOTION-ROW) is kept from Nootion for compatibility: events already in people's
+        // calendars carry it. Never rename it.
         if (!rowId && e.nootionRow && rows.has(e.nootionRow) && !s.links[e.nootionRow]) {
           // Made by this sync, but its link was lost.
           rowId = e.nootionRow;
@@ -397,16 +399,16 @@ export function activate(nootion) {
           link.etag = s.etags[href];
           const local = rowState(row);
           if (same(remote, link.pushed)) continue; // our own change, coming back
-          // Changed on both sides: the latest one wins (Nootion's is sent below).
+          // Changed on both sides: the latest one wins (Whispmind's is sent below).
           if (!same(local, link.pushed) && new Date(row.updatedAt) > (e.modified ?? new Date(0))) continue;
-          const res = await nootion.request(s.userId, "PATCH", `/databases/${s.databaseId}/rows/${rowId}`, {
+          const res = await whispmind.request(s.userId, "PATCH", `/databases/${s.databaseId}/rows/${rowId}`, {
             title: remote.title,
             values: { [s.propertyId]: { start: remote.start, end: remote.end } },
           });
           rows.set(rowId, res.row);
           link.pushed = remote;
         } else if (!rowId) {
-          const res = await nootion.request(s.userId, "POST", `/databases/${s.databaseId}/rows`, {
+          const res = await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows`, {
             title: remote.title,
             values: { [s.propertyId]: { start: remote.start, end: remote.end } },
             templateId: null,
@@ -423,14 +425,14 @@ export function activate(nootion) {
         delete s.etags[href];
         const rowId = byHref.get(href);
         if (!rowId) continue;
-        if (rows.has(rowId)) await nootion.request(s.userId, "POST", `/databases/${s.databaseId}/rows/delete`, { ids: [rowId] });
+        if (rows.has(rowId)) await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows/delete`, { ids: [rowId] });
         rows.delete(rowId);
         delete s.links[rowId];
         byHref.delete(href);
       }
     }
 
-    // 2. Rows that changed in Nootion.
+    // 2. Rows that changed in Whispmind.
     const remove = async (rowId, link) => {
       const res = await dav(acc, "DELETE", link.href);
       if (!res.ok && res.status !== 404) throw fail(502, "caldav_refused", "refused", { status: res.status });
@@ -471,7 +473,7 @@ export function activate(nootion) {
       const href = new URL(`${uid}.ics`, s.calendarUrl.replace(/\/?$/, "/")).href;
       const res = await dav(acc, "PUT", href, {
         headers: { "content-type": "text/calendar; charset=utf-8", "if-none-match": "*" },
-        body: newEvent(uid, rowId, local, tz, `${lang().link} : ${nootion.appUrl}/page/${rowId}`, `${nootion.appUrl}/page/${rowId}`),
+        body: newEvent(uid, rowId, local, tz, `${lang().link} : ${whispmind.appUrl}/page/${rowId}`, `${whispmind.appUrl}/page/${rowId}`),
       });
       wrote = true;
       if (!res.ok) throw fail(502, "caldav_refused", "refused", { status: res.status });
@@ -499,7 +501,7 @@ export function activate(nootion) {
       .map((r) => ({ href: r.url, etag: xmlText(r.props.getetag) || null, ics: xmlText(r.props["calendar-data"]) }));
   }
 
-  nootion.every(EVERY_MS, async () => {
+  whispmind.every(EVERY_MS, async () => {
     for (const s of Object.values(syncs)) await run(s);
   });
 
@@ -653,6 +655,8 @@ export function masterEvent(ics) {
     start: p.DTSTART ?? null,
     end: p.DTEND ?? null,
     duration: p.DURATION?.value ?? null,
+    // Kept from Nootion for compatibility: the property that links an event to its row, already written into
+    // people's calendars. Never rename it.
     nootionRow: p["X-NOOTION-ROW"]?.value ?? null,
     modified: modified ? parseInstant(modified.value) : null,
   };
@@ -665,7 +669,7 @@ function parseInstant(v) {
 }
 
 /**
- * A DTSTART or DTEND as Nootion stores it: "2026-11-05" for a date, "2026-11-05T09:30" (wall-clock time in `timeZone`)
+ * A DTSTART or DTEND as Whispmind stores it: "2026-11-05" for a date, "2026-11-05T09:30" (wall-clock time in `timeZone`)
  * for a date and time, whether it is in UTC, in another time zone (TZID) or floating.
  */
 export function icalDate(line, timeZone) {
@@ -682,7 +686,7 @@ export function icalDate(line, timeZone) {
   return wall;
 }
 
-/** An event's title and dates as Nootion stores them (the end of an all-day event is the last day). */
+/** An event's title and dates as Whispmind stores them (the end of an all-day event is the last day). */
 export function eventState(e, timeZone) {
   const start = icalDate(e.start, timeZone);
   if (!start) return null;
@@ -727,7 +731,7 @@ export function newEvent(uid, rowId, local, timeZone, description, url) {
   return foldAll([
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Nootion//CalDAV plugin//EN",
+    "PRODID:-//Whispmind//CalDAV plugin//EN",
     "BEGIN:VEVENT",
     `UID:${uid}`,
     `DTSTAMP:${now}`,
@@ -737,6 +741,7 @@ export function newEvent(uid, rowId, local, timeZone, description, url) {
     ...icalDates(local, timeZone),
     `DESCRIPTION:${escapeText(description)}`,
     `URL:${url}`,
+    // Kept from Nootion for compatibility (see masterEvent): never rename.
     `X-NOOTION-ROW:${rowId}`,
     "END:VEVENT",
     "END:VCALENDAR",

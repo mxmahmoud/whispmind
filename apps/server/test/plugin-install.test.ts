@@ -6,8 +6,8 @@ import type { FastifyInstance } from "fastify";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 const SERVER = (version: string) => `
-export function activate(nootion) {
-  nootion.route("GET", "/version", () => ({ version: "${version}", greeting: nootion.settings.greeting }));
+export function activate(whispmind) {
+  whispmind.route("GET", "/version", () => ({ version: "${version}", greeting: whispmind.settings.greeting }));
 }
 `;
 
@@ -49,7 +49,7 @@ const plugin = (version: string, files: Record<string, Entry> = {}) =>
   });
 
 function upload(who: Client, data: Buffer, filename = "plugin.zip") {
-  const boundary = "----nootion-plugin";
+  const boundary = "----whispmind-plugin";
   const body = Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/zip\r\n\r\n`),
     data,

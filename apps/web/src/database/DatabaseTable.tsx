@@ -437,7 +437,7 @@ export function TableView({
                 <div key={c.prop.id} style={{ width: widthOf(c) }} className="relative shrink-0 border-r border-neutral-200 dark:border-neutral-800" {...formatAttrs(fmt?.cells[c.prop.id])}>
                   <WithBadges badges={c.prop.type === "title" ? titleBadges(fmt, c.prop.id) : [fmt?.cells[c.prop.id]?.badge]}>
                   {c.prop.type === "title" && (row.icon || node) ? (
-                    // The row's page icon, before its title, as in Notion (after the indent of a sub-item).
+                    // The row's page icon, before its title (after the indent of a sub-item).
                     <div className="flex items-start">
                       {node && treeLead(node)}
                       {row.icon && (
@@ -570,7 +570,7 @@ export function TableView({
           </button>
         </div>
       )}
-      {/* The rows' + and ⋮⋮ buttons sit in the margin on the left, as in Notion. */}
+      {/* The rows' + and ⋮⋮ buttons sit in the margin on the left. */}
       <div className={`thin-scroll overflow-x-auto ${actions ? "-ml-12 pl-12" : ""} ${compact ? "" : "pb-2"}`}>
         <div role="grid" aria-label={data.title || t("common.database")} className="inline-block min-w-full align-top">
           {/* Header */}

@@ -4,9 +4,9 @@ import { themeVariables } from "./themeColors";
 
 export type ThemeChoice = "system" | "light" | "dark";
 
-const KEY = "nootion-theme";
+const KEY = "whispmind-theme";
 /** The colour theme in use on this device: a copy of it, so that it applies at once on the next visit, before anything loads. */
-const COLOR_KEY = "nootion-color-theme";
+const COLOR_KEY = "whispmind-color-theme";
 const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
 
 /** Saved per browser, so each device can have its own choice. */

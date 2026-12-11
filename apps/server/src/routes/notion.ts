@@ -18,6 +18,7 @@ const NOTION_FILE_HOSTS = /(^|\.)(amazonaws\.com|notion\.so|notion-static\.com|n
 /** Import of a Notion workspace into a space, run in the background; the browser follows its progress. */
 export const notionRoutes: FastifyPluginAsync = async (app) => {
   const db = app.db;
+  // Kept from Nootion: part of the key for stored secrets; never rename.
   const key = secretKey(app.config.appSecret, "nootion-notion-token");
   // Latest job of each space. Kept in memory: a restart forgets the progress, not what was imported.
   const jobs = new Map<string, ImportJob>();

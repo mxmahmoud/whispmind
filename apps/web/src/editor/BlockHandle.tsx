@@ -47,7 +47,7 @@ import { canTurnIntoSynced, copySyncedBlock, turnIntoSynced, unsyncBlock } from 
 import { blockRange, blocksIn, deleteRange, duplicateRange, extendTo, moveRange, selectBlocks, type BlockRange } from "./blockSelection";
 
 /**
- * The handles shown left of the block under the mouse, as in Notion: "+" adds a block below it (the "/" menu opens),
+ * The handles shown left of the block under the mouse: "+" adds a block below it (the "/" menu opens),
  * and the dots move it by dragging, or open the block's menu with a click.
  */
 export function BlockHandle({

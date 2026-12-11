@@ -237,7 +237,7 @@ describe("unique constraints and the trash", () => {
 describe("unique constraints at scale", () => {
   it("keeps a write on 10,000 rows quick", async () => {
     const db = openDb(":memory:");
-    const dataDir = fs.mkdtempSync("/tmp/nootion-test-");
+    const dataDir = fs.mkdtempSync("/tmp/whispmind-test-");
     const app = await buildApp({ db, config: loadConfig({ APP_SECRET: "test-secret-0123456789", APP_URL: "http://localhost:3000", DATA_DIR: dataDir, DEMO_PAGE: "false", UPDATE_CHECK: "false" }) });
     apps.push(app);
     const c = await setupAdmin(app);

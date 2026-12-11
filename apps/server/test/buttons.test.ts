@@ -250,7 +250,7 @@ describe("buttons", () => {
     expect((await boris.get(`/api/workspaces/${team}/pages`)).json().pages.map((p: { title: string }) => p.title)).not.toContain("Ne doit pas être créée");
 
     // The internal headers can't be used from outside.
-    const spoof = await anon.request("GET", "/api/auth/me", undefined, { "x-nootion-act-as": await boris.id(), "x-nootion-internal": "guess" });
+    const spoof = await anon.request("GET", "/api/auth/me", undefined, { "x-whispmind-act-as": await boris.id(), "x-whispmind-internal": "guess" });
     expect(spoof.statusCode).toBe(401);
 
     // Someone without an account can't choose the server a webhook calls, even with the local network allowed.
@@ -312,9 +312,9 @@ describe("buttons", () => {
     expect((await anon.post(`/api/forms/${link.token}`, { now: NOW, form: { f1: "Sans mot de passe" } })).statusCode).toBe(401);
     expect((await anon.post(`/api/forms/${link.token}/unlock`, { password: "faux-mot" })).statusCode).toBe(403);
     const unlocked = await anon.post(`/api/forms/${link.token}/unlock`, { password: "club-1234" });
-    const cookie = unlocked.cookies.find((c) => c.name === "nootion_unlock")!;
+    const cookie = unlocked.cookies.find((c) => c.name === "whispmind_unlock")!;
     expect(cookie.path).toBe(`/api/forms/${link.token}`);
-    const headers = { cookie: `nootion_unlock=${cookie.value}` };
+    const headers = { cookie: `whispmind_unlock=${cookie.value}` };
     expect((await anon.request("GET", `/api/forms/${link.token}`, undefined, headers)).statusCode).toBe(200);
     expect((await anon.request("POST", `/api/forms/${link.token}`, { now: NOW, form: { f1: "Pique-nique" } }, headers)).statusCode).toBe(200);
     expect((await boris.post(`/api/databases/${db}/query`, {})).json().rows.map((r: { title: string }) => r.title)).toEqual(["Pique-nique"]);

@@ -228,7 +228,7 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
       icon: p.icon,
       created: p.createdAt.toISOString(),
       updated: p.updatedAt.toISOString(),
-      nootion_id: p.id,
+      whispmind_id: p.id,
     };
     if (p.kind === "row" && p.parentId && readable.has(p.parentId)) {
       const data = databaseOf(p.parentId);

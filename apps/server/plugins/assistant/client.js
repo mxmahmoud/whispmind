@@ -314,8 +314,27 @@ const chats = new Map();
 let everything = [];
 /** Starts an answer about everything: the pages cited, as JSON on one line. */
 const SOURCES_MARK = "\u0002";
-const SCOPE = "nootion-assistant-scope";
-const LAST_LANGUAGE = "nootion-assistant-language";
+const SCOPE = "whispmind-assistant-scope";
+const LAST_LANGUAGE = "whispmind-assistant-language";
+/** The same keys as saved under the product's former name (Nootion): moved once to the keys above. */
+const LEGACY_KEYS = [
+  ["nootion-assistant-scope", SCOPE],
+  ["nootion-assistant-language", LAST_LANGUAGE],
+];
+
+/** Moves each key saved under the former name to its new key (unless the new one is already set), then removes it. */
+function migrateStorage() {
+  for (const [legacy, key] of LEGACY_KEYS) {
+    try {
+      const value = localStorage.getItem(legacy);
+      if (value === null) continue;
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
+      localStorage.removeItem(legacy);
+    } catch {
+      // No storage: nothing to move.
+    }
+  }
+}
 
 const CSS = `
 .ai-panel { outline: none; }
@@ -435,21 +454,22 @@ function preview(h, text, cite) {
 
 const fill = (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
 
-export async function activate(nootion) {
-  const { React } = nootion;
+export async function activate(whispmind) {
+  migrateStorage();
+  const { React } = whispmind;
   const h = React.createElement;
-  const T = TEXTS[nootion.locale] ?? TEXTS.en;
+  const T = TEXTS[whispmind.locale] ?? TEXTS.en;
   let info = null;
   const refresh = () =>
-    nootion
+    whispmind
       .api("/info")
       .then((i) => (info = i))
       .catch(() => {});
   await refresh();
 
-  if (!document.getElementById("nootion-assistant-css")) {
+  if (!document.getElementById("whispmind-assistant-css")) {
     const style = document.createElement("style");
-    style.id = "nootion-assistant-css";
+    style.id = "whispmind-assistant-css";
     style.textContent = CSS;
     document.head.appendChild(style);
   }
@@ -464,7 +484,7 @@ export async function activate(nootion) {
 
   const shown = (n) => {
     try {
-      return new Intl.DisplayNames([nootion.locale], { type: "language" }).of(n) ?? n;
+      return new Intl.DisplayNames([whispmind.locale], { type: "language" }).of(n) ?? n;
     } catch {
       return n;
     }
@@ -476,12 +496,12 @@ export async function activate(nootion) {
     } catch {
       // No storage: the default below.
     }
-    return shown(nootion.locale === "en" ? "fr" : "en");
+    return shown(whispmind.locale === "en" ? "fr" : "en");
   };
 
   /** Reads the streamed answer; calls onText with all the text so far, and returns { text, error }. */
   async function stream(body, signal, onText) {
-    const res = await nootion.fetch("/run", { method: "POST", body, signal });
+    const res = await whispmind.fetch("/run", { method: "POST", body, signal });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let all = "";
@@ -567,7 +587,7 @@ export async function activate(nootion) {
       setBusy(true);
       let content = answer.trim();
       try {
-        const res = await nootion.api("/content", { method: "POST", body: { text: content } });
+        const res = await whispmind.api("/content", { method: "POST", body: { text: content } });
         if (Array.isArray(res.content) && res.content.length) content = res.content;
       } catch {
         // Plain text then.
@@ -744,8 +764,8 @@ export async function activate(nootion) {
         });
       try {
         const res = all
-          ? await nootion.fetch("/ask", { method: "POST", signal: c.signal, body: { messages: history.map(({ role, content }) => ({ role, content })) } })
-          : await nootion.fetch("/chat", {
+          ? await whispmind.fetch("/ask", { method: "POST", signal: c.signal, body: { messages: history.map(({ role, content }) => ({ role, content })) } })
+          : await whispmind.fetch("/chat", {
               method: "POST",
               signal: c.signal,
               body: {
@@ -799,7 +819,7 @@ export async function activate(nootion) {
     const insert = async (text, sources) => {
       let content = withLinks(text, sources).trim();
       try {
-        const res = await nootion.api("/content", { method: "POST", body: { text: content } });
+        const res = await whispmind.api("/content", { method: "POST", body: { text: content } });
         if (Array.isArray(res.content) && res.content.length) content = res.content;
       } catch {
         // Plain text then.
@@ -821,12 +841,12 @@ export async function activate(nootion) {
       ? T.notConfigured
       : all
         ? fill(info.local ? T.askSentLocal : T.askSent, { name: info.provider, host: info.host, model: info.model }) +
-          (ws ? ` ${fill(!ws.meaning ? T.indexWords : ws.ready ? T.indexMeaning : T.indexing, { n: ws.pages.toLocaleString(nootion.locale) })}` : "") +
+          (ws ? ` ${fill(!ws.meaning ? T.indexWords : ws.ready ? T.indexMeaning : T.indexing, { n: ws.pages.toLocaleString(whispmind.locale) })}` : "") +
           (ws?.error ? ` ${fill(T.indexError, { error: ws.error })}` : "") +
           (info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "")
         : fill(info.local ? T.chatSentLocal : T.chatSent, { name: info.provider, host: info.host, model: info.model }) +
           (info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "") +
-          (pageText().length > MAX_PAGE ? ` ${fill(T.chatCut, { max: MAX_PAGE.toLocaleString(nootion.locale) })}` : "");
+          (pageText().length > MAX_PAGE ? ` ${fill(T.chatCut, { max: MAX_PAGE.toLocaleString(whispmind.locale) })}` : "");
 
     return h(
       "div",
@@ -978,7 +998,7 @@ export async function activate(nootion) {
     );
   }
 
-  nootion.registerPagePanel({
+  whispmind.registerPagePanel({
     label: T.chat,
     icon: "✨",
     visible: () => !!info?.available,
@@ -996,7 +1016,7 @@ export async function activate(nootion) {
     },
   });
 
-  nootion.registerSelectionMenu({
+  whispmind.registerSelectionMenu({
     label: T.menu,
     icon: "✨",
     visible: () => !!info?.available,

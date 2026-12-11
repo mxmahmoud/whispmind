@@ -155,7 +155,7 @@ export function createNotifier(
     if (send) return send;
     const keys = vapidKeys(opts.dataDir);
     // Push services want a way to reach the server's owner: its https address, or a placeholder address.
-    const subject = opts.appUrl.startsWith("https://") ? opts.appUrl : `mailto:nootion@${new URL(opts.appUrl).hostname || "localhost"}`;
+    const subject = opts.appUrl.startsWith("https://") ? opts.appUrl : `mailto:whispmind@${new URL(opts.appUrl).hostname || "localhost"}`;
     return (send = (sub, payload) => sendNotification(sub, payload, { vapidDetails: { subject, ...keys }, TTL: 3600 }));
   };
 

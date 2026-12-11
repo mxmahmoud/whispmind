@@ -6,7 +6,7 @@ import * as Y from "yjs";
 import { atLeast, drawingText } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages } from "./db/schema.js";
-import { findSessionUser, SESSION_COOKIE } from "./auth/sessions.js";
+import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
 import { guestsAllowed, isGuest } from "./guests.js";
 import { getPageRole } from "./permissions.js";
 import { recordSnapshot } from "./history.js";
@@ -226,7 +226,7 @@ export async function registerCollabRoute(app: FastifyInstance, collab: Collab) 
     // Browsers send cookies on cross-site WebSocket handshakes: only accept our own origin.
     const origin = req.headers.origin;
     const allowed = [app.config.appUrl, `${req.protocol}://${req.host}`];
-    const token = req.cookies[SESSION_COOKIE];
+    const token = req.cookies[SESSION_COOKIE] ?? req.cookies[LEGACY_SESSION_COOKIE];
     let user = token ? findSessionUser(app.db, token) : null;
     if (isGuest(user) && !guestsAllowed(app.db)) user = null;
     if ((origin && !allowed.includes(origin)) || !user) {

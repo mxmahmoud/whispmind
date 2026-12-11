@@ -84,7 +84,7 @@ function BodyEditor({ rowId, content, excerpt, className, plugins }: { rowId: st
       content,
       // Blocks in the body (linked views, buttons…) belong to the row page, as when it is open.
       extensions: baseExtensions({ collaborative: false, plugins, navigate, pageId: rowId }),
-      editorProps: { attributes: { class: `nootion-content row-body${excerpt ? " row-body-excerpt" : ""}` } },
+      editorProps: { attributes: { class: `whispmind-content nootion-content row-body${excerpt ? " row-body-excerpt" : ""}` } },
     },
     [rowId, content, plugins, excerpt],
   );

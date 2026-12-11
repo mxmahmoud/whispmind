@@ -23,7 +23,7 @@ const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const error = (res: http.ServerResponse, status: number, code: string) =>
   res.writeHead(status, { "content-type": "application/xml" }).end(`<?xml version="1.0"?><Error><Code>${code}</Code><Message>${code}</Message></Error>`);
 
-export async function startFakeS3(bucket = "nootion-files"): Promise<FakeS3> {
+export async function startFakeS3(bucket = "whispmind-files"): Promise<FakeS3> {
   const objects: FakeS3["objects"] = new Map();
   const requests: FakeS3["requests"] = [];
   let fake: FakeS3;
@@ -133,10 +133,10 @@ export async function startFakeS3(bucket = "nootion-files"): Promise<FakeS3> {
   };
 }
 
-/** The environment that points Nootion at the fake bucket. */
+/** The environment that points Whispmind at the fake bucket. */
 export function fakeS3Env(s3: FakeS3, extra: Record<string, string> = {}): Record<string, string> {
   return {
-    FILES_S3_BUCKET: "nootion-files",
+    FILES_S3_BUCKET: "whispmind-files",
     FILES_S3_ENDPOINT: s3.url,
     FILES_S3_REGION: KEY.region,
     FILES_S3_ACCESS_KEY_ID: KEY.accessKeyId,

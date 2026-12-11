@@ -208,6 +208,7 @@ describe("export", () => {
     const res = await boris.get("/api/admin/backup");
     expect(res.statusCode).toBe(200);
     const files = await unzip(res.rawPayload);
+    // The database file keeps its name from Nootion, so that restores work with old and new backups alike.
     expect(Object.keys(files)).toContain("nootion.db");
     expect(files["nootion.db"]!.startsWith("SQLite format 3")).toBe(true);
     // The temporary copy is gone.
@@ -251,7 +252,7 @@ describe("CSV import", () => {
     const a = d2data.rows.find((r: { title: string }) => r.title === "A");
     expect(Object.values(a.values)).toEqual(expect.arrayContaining([12.5, true, { start: "2026-02-01", end: null }, "x"]));
 
-    // A file exported by Nootion goes back in.
+    // A file exported by Whispmind goes back in.
     const exported = (await boris.get(`/api/databases/${d.id}/export`)).body;
     const again = await boris.post(`/api/databases/${d.id}/import`, { csv: exported });
     expect(again.json().imported).toBe(4);

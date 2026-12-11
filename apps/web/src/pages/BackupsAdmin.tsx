@@ -159,7 +159,7 @@ export function BackupsAdmin() {
                 required
                 type="url"
                 value={form.url}
-                placeholder="https://cloud.example.com/remote.php/dav/files/…/Nootion"
+                placeholder="https://cloud.example.com/remote.php/dav/files/…/Whispmind"
                 onChange={(e) => set({ url: e.target.value })}
               />,
               t("backup.urlHelp"),

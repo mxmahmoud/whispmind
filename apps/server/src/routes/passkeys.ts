@@ -21,7 +21,7 @@ import { passwordAllowed, ssoOnlyMessage } from "./sso.js";
 import { startSession } from "./session-cookie.js";
 
 /** The cookie that ties a passkey sign-in to the browser that asked for the challenge. */
-export const PASSKEY_COOKIE = "nootion_passkey";
+export const PASSKEY_COOKIE = "whispmind_passkey";
 const CHALLENGE_MS = 5 * 60_000;
 /** Enough for a person's devices and security keys; stops a stolen session from filling the table. */
 const PASSKEYS_MAX = 25;

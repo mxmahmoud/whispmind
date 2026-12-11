@@ -4,8 +4,8 @@ import { useIsMobile } from "./mobile";
 /** How the sidebar's shortcuts (Home, Notifications, Tasks…) are shown: a list of labelled rows, or one row of icons. */
 export type ShortcutsStyle = "list" | "icons";
 
-export const SHORTCUTS_STYLE_KEY = "nootion-sidebar-shortcuts";
-export const SHORTCUTS_FOLDED_KEY = "nootion-sidebar-shortcuts-folded";
+export const SHORTCUTS_STYLE_KEY = "whispmind-sidebar-shortcuts";
+export const SHORTCUTS_FOLDED_KEY = "whispmind-sidebar-shortcuts-folded";
 
 type Store = Pick<Storage, "getItem">;
 

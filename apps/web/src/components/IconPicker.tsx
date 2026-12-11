@@ -15,7 +15,7 @@ interface Emoji {
 
 // Unicode's groups, in their order; 2 (skin tones and hair) is not offered on its own.
 const GROUPS = [0, 1, 3, 4, 5, 6, 7, 8, 9] as const;
-const RECENT_KEY = "nootion-recent-icons";
+const RECENT_KEY = "whispmind-recent-icons";
 
 /** Names and keywords of emojis in each language (loaded on demand, one file per language). */
 const EMOJI_DATA: Record<Locale, () => Promise<{ default: Emoji[] }>> = {

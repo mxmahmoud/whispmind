@@ -58,7 +58,7 @@ const rows = async () =>
       return [r.title, v ? { start: v.start, end: v.end ?? null } : null];
     }),
   );
-/** The calendar's events, by title: their dates as Nootion would store them. */
+/** The calendar's events, by title: their dates as Whispmind would store them. */
 const events = async () =>
   Object.fromEntries(
     (await cal.events()).map(({ ics }) => {
@@ -161,8 +161,9 @@ describe("caldav plugin", () => {
     const raw = await rawEvent("Dentiste");
     expect(raw).toContain("DTSTART:20261105T083000Z");
     expect(raw).toContain("DTEND:20261105T093000Z");
+    // The row tag keeps its name from Nootion: events already in calendars carry it.
     expect(raw).toContain(`X-NOOTION-ROW:${dentist}`);
-    expect(raw.replace(/\r\n /g, "")).toContain(`DESCRIPTION:Ouvrir dans Nootion : http://localhost:3000/page/${dentist}`);
+    expect(raw.replace(/\r\n /g, "")).toContain(`DESCRIPTION:Ouvrir dans Whispmind : http://localhost:3000/page/${dentist}`);
     expect(await rawEvent("Vacances")).toContain("DTEND;VALUE=DATE:20261225");
     // …and events became rows.
     expect(await rows()).toEqual({
@@ -213,7 +214,7 @@ describe("caldav plugin", () => {
     // The deleted event's row went to the trash.
     expect(JSON.stringify((await boris.get(`/api/workspaces/${team}/trash`)).json())).toContain("Anniversaire Léa");
 
-    // Changes in Nootion: a row renamed and moved, a date removed, a row trashed, a new dated row.
+    // Changes in Whispmind: a row renamed and moved, a date removed, a row trashed, a new dated row.
     const all = (await boris.get(`/api/databases/${db}`)).json().database.rows as { id: string; title: string }[];
     const id = (title: string) => all.find((r) => r.title === title)!.id;
     await boris.patch(`/api/databases/${db}/rows/${id("Dentiste (Dr Martin)")}`, {
@@ -252,15 +253,15 @@ describe("caldav plugin", () => {
     const sync = (await boris.post("/api/plugins/caldav/syncs", { databaseId: db, propertyId: due, calendarId: cal.calendarUrl, timeZone: TZ })).json().sync;
     const file = (await cal.events())[0]!;
     const uid = masterEvent(file.ics).uid;
-    // Changed in the calendar long ago (by its LAST-MODIFIED), then in Nootion: Nootion's change wins.
+    // Changed in the calendar long ago (by its LAST-MODIFIED), then in Whispmind: Whispmind's change wins.
     await cal.put(file.name, ics(uid, ["SUMMARY:Ancien", "LAST-MODIFIED:20200101T000000Z", "DTSTART:20261105T083000Z"]));
     const rowId = (await boris.get(`/api/databases/${db}`)).json().database.rows[0].id;
     await boris.patch(`/api/databases/${db}/rows/${rowId}`, { title: "Récent" });
     await boris.post(`/api/plugins/caldav/syncs/${sync.id}/run`);
     expect(Object.keys(await events())).toEqual(["Récent"]);
     expect(Object.keys(await rows())).toEqual(["Récent"]);
-    // Changed in Nootion, then in the calendar later on: the calendar's change wins.
-    await boris.patch(`/api/databases/${db}/rows/${rowId}`, { title: "Nootion" });
+    // Changed in Whispmind, then in the calendar later on: the calendar's change wins.
+    await boris.patch(`/api/databases/${db}/rows/${rowId}`, { title: "Whispmind" });
     await cal.put(file.name, ics(uid, ["SUMMARY:Agenda", "LAST-MODIFIED:20991231T000000Z", "DTSTART:20261105T083000Z"]));
     await boris.post(`/api/plugins/caldav/syncs/${sync.id}/run`);
     expect(Object.keys(await rows())).toEqual(["Agenda"]);

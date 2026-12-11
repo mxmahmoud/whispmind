@@ -30,7 +30,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
         throw new HttpError(400, "bad_time_zone", t("recurrence.badTimeZone"));
       }
       if (trigger.endDate && trigger.endDate < trigger.startDate) throw new HttpError(400, "bad_trigger", t("automation.badEndDate"));
-      // No row to change: as in Notion, a schedule adds rows, creates pages or calls webhooks.
+      // No row to change: a schedule adds rows, creates pages or calls webhooks.
       if (input.steps.some((s) => s.type === "update_row")) throw new HttpError(400, "bad_step", t("automation.scheduleNoRow"));
       return;
     }

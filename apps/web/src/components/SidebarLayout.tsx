@@ -22,12 +22,12 @@ interface SidebarState {
   peek: (on: boolean) => void;
 }
 const SidebarContext = createContext<SidebarState | null>(null);
-const COLLAPSED_KEY = "nootion-sidebar-collapsed";
+const COLLAPSED_KEY = "whispmind-sidebar-collapsed";
 /** How long the page takes to fade in (--nt-dur-slow in index.css). */
 const SLIDE_MS = 240;
 const reducedMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-const WIDTH_KEY = "nootion-sidebar-width";
+const WIDTH_KEY = "whispmind-sidebar-width";
 const DEFAULT_WIDTH = 256;
 const MIN_WIDTH = 200;
 const MAX_WIDTH = 480;
@@ -53,7 +53,7 @@ function readCollapsed() {
 
 /**
  * Sidebar next to the content on wide screens, which can be put away (« or Ctrl+\) and then shows over the content
- * when the menu button or the left edge is hovered, as in Notion. On phones it slides in over the content from the
+ * when the menu button or the left edge is hovered. On phones it slides in over the content from the
  * menu button, and closes when a link is followed.
  */
 export function SidebarLayout({
@@ -113,7 +113,7 @@ export function SidebarLayout({
       return !c;
     });
   }, []);
-  // Ctrl+\ (⌘\ on a Mac), as in Notion.
+  // Ctrl+\ (⌘\ on a Mac) puts the sidebar away or brings it back.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
@@ -139,7 +139,7 @@ export function SidebarLayout({
       // Private browsing: not remembered.
     }
   }, []);
-  // The edge: dragged, it resizes the sidebar; clicked, it puts it away (or docks it back), as in Notion.
+  // The edge: dragged, it resizes the sidebar; clicked, it puts it away (or docks it back).
   const onHandleDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();

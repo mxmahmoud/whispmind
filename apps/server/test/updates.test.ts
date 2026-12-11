@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { currentVersion, isNewer, parseVersion } from "../src/updates.js";
+import { loadConfig } from "../src/config.js";
 
 let release: Record<string, unknown>;
 let server: http.Server;
@@ -12,10 +13,10 @@ let app: FastifyInstance;
 let boris: Client;
 
 beforeEach(async () => {
-  process.env.NOOTION_VERSION = "3.1.0";
+  process.env.WHISPMIND_VERSION = "3.1.0";
   release = {
     tag_name: "v3.2.0",
-    html_url: "https://github.com/btronquo/Nootion/releases/tag/v3.2.0",
+    html_url: "https://github.com/mxmahmoud/whispmind/releases/tag/v3.2.0",
     published_at: "2026-11-20T10:00:00Z",
   };
   server = http.createServer(
@@ -33,7 +34,7 @@ beforeEach(async () => {
   boris = await setupAdmin(app);
 });
 afterEach(async () => {
-  delete process.env.NOOTION_VERSION;
+  delete process.env.WHISPMIND_VERSION;
   await app.close();
   await new Promise((r) => server.close(r));
 });
@@ -46,8 +47,20 @@ describe("versions", () => {
     expect(isNewer("3.1.0", "3.1.0-dev")).toBe(false);
     expect(isNewer("v3.1.1", "3.1.0")).toBe(true);
     expect(currentVersion()).toBe("3.1.0");
-    process.env.NOOTION_VERSION = "develop";
+    process.env.WHISPMIND_VERSION = "develop";
     expect(currentVersion()).toMatch(/^\d+\.\d+\.\d+-dev$/);
+  });
+
+  it("still reads NOOTION_VERSION, the variable's name before the rename; WHISPMIND_VERSION wins", () => {
+    delete process.env.WHISPMIND_VERSION;
+    process.env.NOOTION_VERSION = "3.0.5";
+    try {
+      expect(currentVersion()).toBe("3.0.5");
+      process.env.WHISPMIND_VERSION = "3.1.0";
+      expect(currentVersion()).toBe("3.1.0");
+    } finally {
+      delete process.env.NOOTION_VERSION;
+    }
   });
 });
 
@@ -93,7 +106,7 @@ describe("update check", () => {
     expect(
       (await boris.post("/api/admin/update/check")).json().latest.version,
     ).toBe("3.3.0");
-    process.env.NOOTION_VERSION = "3.3.0";
+    process.env.WHISPMIND_VERSION = "3.3.0";
     expect((await boris.get("/api/admin/update")).json()).toMatchObject({
       available: false,
       dismissed: false,
@@ -109,5 +122,18 @@ describe("update check", () => {
       available: false,
     });
     await off.close();
+  });
+
+  it("is off unless an address is set: none is built in", async () => {
+    const secret = { APP_SECRET: "test-secret-0123456789" };
+    expect(loadConfig(secret)).toMatchObject({ updateCheck: false, updateCheckUrl: "" });
+    expect(loadConfig({ ...secret, UPDATE_CHECK: "true", UPDATE_CHECK_URL: "  " })).toMatchObject({ updateCheck: false, updateCheckUrl: "" });
+    expect(loadConfig({ ...secret, UPDATE_CHECK_URL: ` ${url} ` })).toMatchObject({ updateCheck: true, updateCheckUrl: url });
+    expect(loadConfig({ ...secret, UPDATE_CHECK_URL: url, UPDATE_CHECK: "false" }).updateCheck).toBe(false);
+
+    const unset = await makeApp(undefined, { UPDATE_CHECK: "true" });
+    const admin = await setupAdmin(unset);
+    expect((await admin.post("/api/admin/update/check")).json()).toMatchObject({ checking: false, latest: null });
+    await unset.close();
   });
 });

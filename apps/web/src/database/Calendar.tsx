@@ -66,7 +66,7 @@ export function placeRow(map: Map<string, CalendarEntry[]>, entry: CalendarEntry
   for (const day of days) map.set(day, [...(map.get(day) ?? []), placed]);
 }
 
-const DRAG = "application/x-nootion-row";
+const DRAG = "application/x-whispmind-row";
 
 /** Days of the month or week around a day, from the first day of its first week. */
 function useDays(anchor: string, mode: CalendarMode) {

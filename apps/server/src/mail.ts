@@ -61,6 +61,7 @@ export type MailSender = (message: { from: string; to: string; subject: string; 
 
 export function createMailer(opts: { db: Db; appSecret: string; appUrl: string; log: { warn: (o: unknown, msg: string) => void }; sender?: MailSender }) {
   const { db } = opts;
+  // Kept from Nootion: part of the key for stored secrets; never rename.
   const key = secretKey(opts.appSecret, "nootion-mail");
   const row = () => db.select().from(mailSettings).where(eq(mailSettings.id, ROW)).get();
 

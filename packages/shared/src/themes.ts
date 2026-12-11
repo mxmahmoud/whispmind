@@ -4,7 +4,9 @@ import { z } from "zod";
 // from which the whole interface is coloured. Saved on the account, and shared as small JSON files.
 
 /** What a theme file says it is, so that any other JSON file is turned away on import. */
-export const THEME_FILE_FORMAT = "nootion-theme";
+export const THEME_FILE_FORMAT = "whispmind-theme";
+/** The format written before the rename to Whispmind: theme files exported earlier still say it. */
+export const LEGACY_THEME_FILE_FORMAT = "nootion-theme";
 export const THEME_FILE_VERSION = 1;
 /** How many themes one account keeps. */
 export const THEMES_MAX = 30;
@@ -51,7 +53,7 @@ export const saveThemesInput = z
 
 /** A theme file, as exported and imported: no id, which the importing account gives. Unknown keys are left out. */
 export const themeFileSchema = z.object({
-  format: z.literal(THEME_FILE_FORMAT),
+  format: z.enum([THEME_FILE_FORMAT, LEGACY_THEME_FILE_FORMAT]),
   version: z.literal(THEME_FILE_VERSION),
   name: themeNameSchema,
   base: z.enum(THEME_BASES),
@@ -76,7 +78,7 @@ export function themeFileName(name: string) {
       .replace(/\s+/g, " ")
       .trim()
       .replace(/^\.+/, "") || "theme";
-  return `${base}.nootion-theme.json`;
+  return `${base}.whispmind-theme.json`;
 }
 
 /** Reads a theme file's text; null when it isn't one. */

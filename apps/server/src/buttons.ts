@@ -343,7 +343,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         try {
           res = await outboundRequest(url, {
             method: "POST",
-            headers: { "content-type": "application/json", "user-agent": "Nootion" },
+            headers: { "content-type": "application/json", "user-agent": "Whispmind" },
             body,
             timeoutMs: WEBHOOK_TIMEOUT_MS,
             maxRedirects: 3,

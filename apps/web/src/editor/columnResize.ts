@@ -40,7 +40,7 @@ export function columnShares(widths: number[]): number[] {
 }
 
 /**
- * Two columns side by side are resized, as in Notion, with the bar that shows in the gap between them: dragging it
+ * Two columns side by side are resized with the bar that shows in the gap between them: dragging it
  * moves the width from one to the other, a double click gives every column of the row the same width again. The
  * widths are kept on the columns (`width`, a share of the row) and shared with everyone editing the page.
  */

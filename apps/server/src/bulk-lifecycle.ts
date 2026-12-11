@@ -148,6 +148,7 @@ export class BulkLifecycle {
   }
 
   private mac(generation: string, nonce: string, scope: Scope, target: Target) {
+    // "nootion-bulk-v2": kept from Nootion, part of the MAC of receipts already issued; never rename.
     return createHmac("sha256", this.secret).update(JSON.stringify(["nootion-bulk-v2", generation, nonce,
       scope.userId, scope.databaseId, target.kind, target.kind === "update" ? target.rowId : null])).digest("hex");
   }

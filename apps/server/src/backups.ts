@@ -13,8 +13,13 @@ import { decryptSecret, encryptSecret, secretKey } from "./secrets.js";
 import { fileStore } from "./files.js";
 
 const ROW = "default";
-/** The copies this feature makes, and deletes when there are too many: nothing else in the folder is touched. */
-const COPY = /^nootion-backup-\d{4}-\d{2}-\d{2}-\d{4}\.zip$/;
+/**
+ * The copies this feature makes, and deletes when there are too many: nothing else in the folder is touched. Copies made
+ * before the rename to Whispmind are named nootion-backup-…: they count too, so that they are deleted in their turn.
+ */
+const COPY = /^(?:nootion|whispmind)-backup-(\d{4}-\d{2}-\d{2}-\d{4})\.zip$/;
+/** Orders copies oldest first: by the date in their name, whatever their prefix. */
+const byDate = (a: string, b: string) => a.replace(COPY, "$1").localeCompare(b.replace(COPY, "$1")) || a.localeCompare(b);
 
 /**
  * A full backup as a zip stream: a consistent copy of the database and every file of the data folder. Restoring =
@@ -26,6 +31,7 @@ export async function fullBackupZip(app: FastifyInstance) {
   const snapshot = path.join(dataDir, `.backup-${randomBytes(6).toString("hex")}.db`);
   await app.db.$client.backup(snapshot);
   const zip = new yazl.ZipFile();
+  // The database file keeps its name from Nootion (compatibility with existing data folders and backups).
   zip.addFile(snapshot, "nootion.db");
   const addDir = (dir: string, prefix: string) => {
     if (!fs.existsSync(dir)) return;
@@ -46,8 +52,8 @@ export async function fullBackupZip(app: FastifyInstance) {
   if (files.kind === "s3")
     zip.addBuffer(
       Buffer.from(
-        `The attached files of this Nootion are not in this backup: they are kept in ${files.describe()}.\n` +
-          "To restore, unzip this backup into the data folder and start Nootion with the same FILES_S3_* settings.\n",
+        `The attached files of this Whispmind server are not in this backup: they are kept in ${files.describe()}.\n` +
+          "To restore, unzip this backup into the data folder and start Whispmind with the same FILES_S3_* settings.\n",
       ),
       "ATTACHED-FILES.txt",
     );
@@ -60,14 +66,14 @@ export async function fullBackupZip(app: FastifyInstance) {
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
-/** "nootion-backup-2026-11-02-0300.zip", in the schedule's time zone: copies sort by name. */
+/** "whispmind-backup-2026-11-02-0300.zip", in the schedule's time zone: copies sort by name. */
 function copyName(at: Date, timeZone: string) {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
       .formatToParts(at)
       .map((x) => [x.type, x.value]),
   );
-  return `nootion-backup-${p.year}-${p.month}-${p.day}-${pad(Number(p.hour) % 24)}${p.minute}.zip`;
+  return `whispmind-backup-${p.year}-${p.month}-${p.day}-${pad(Number(p.hour) % 24)}${p.minute}.zip`;
 }
 
 /** When a schedule runs next, from now on; null when paused. */
@@ -140,7 +146,7 @@ async function toWebdav(dav: Webdav, file: string, name: string, keep: number) {
   const names = [...(await list.text()).matchAll(/<(?:\w+:)?href>([^<]+)<\/(?:\w+:)?href>/g)]
     .map((m) => decodeURIComponent(m[1]!.replace(/\/$/, "").split("/").pop() ?? ""))
     .filter((n) => COPY.test(n))
-    .sort();
+    .sort(byDate);
   for (const old of names.slice(0, Math.max(0, names.length - keep))) await davFetch(dav, base + encodeURIComponent(old), { method: "DELETE" });
 }
 
@@ -151,13 +157,14 @@ async function toFolder(dir: string, file: string, name: string, keep: number) {
   const part = path.join(dir, `${name}.part`);
   await fs.promises.copyFile(file, part);
   await fs.promises.rename(part, path.join(dir, name));
-  const names = (await fs.promises.readdir(dir)).filter((n) => COPY.test(n)).sort();
+  const names = (await fs.promises.readdir(dir)).filter((n) => COPY.test(n)).sort(byDate);
   for (const old of names.slice(0, Math.max(0, names.length - keep))) await fs.promises.rm(path.join(dir, old), { force: true });
 }
 
 /** The automatic backups: their schedule, kept in the database, and the runs it sets off. */
 export function createBackups(app: FastifyInstance) {
   const { db } = app;
+  // Kept from Nootion: part of the key for stored secrets; never rename.
   const key = secretKey(app.config.appSecret, "nootion-backups");
   let running: Promise<void> | null = null;
 

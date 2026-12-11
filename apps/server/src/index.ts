@@ -14,6 +14,7 @@ import { openDb } from "./db/index.js";
 if (process.argv.length > 2) throw new Error("Unsupported server command");
 
 const config = loadConfig();
+// The database file keeps its name from Nootion, for compatibility with existing data folders and backups.
 const db = openDb(path.join(config.dataDir, "nootion.db"));
 const app = await buildApp({ db, config, logger: true });
 
@@ -57,7 +58,7 @@ process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
 
 // Started by the desktop app: stop with it, even if it crashed and couldn't say so.
-const parent = Number(process.env.NOOTION_DESKTOP_PARENT_PID);
+const parent = Number(process.env.WHISPMIND_DESKTOP_PARENT_PID);
 if (config.desktop && parent > 0) {
   setInterval(() => {
     try {

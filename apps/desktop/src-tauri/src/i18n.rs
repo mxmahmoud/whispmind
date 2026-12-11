@@ -1,4 +1,4 @@
-//! The language of the app's own texts (menus, window titles, launcher): the system's, when Nootion speaks it.
+//! The language of the app's own texts (menus, window titles, launcher): the system's, when Whispmind speaks it.
 //! The same languages as the web app (`packages/shared/src/i18n`), English otherwise.
 
 #[derive(Clone, Copy, PartialEq, Eq)]

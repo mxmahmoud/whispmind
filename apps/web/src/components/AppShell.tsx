@@ -146,7 +146,7 @@ export function AppShell() {
           <BrandLogo className="h-7 w-7 shrink-0 rounded" />
           <span className="min-w-0 leading-tight">
             <span className="block truncate text-[15px] font-bold tracking-tight">{branding.name}</span>
-            {/* Nootion stays credited under the instance's own name. */}
+            {/* Whispmind stays credited under the instance's own name. */}
             <span className="block truncate text-[11px] text-neutral-400" data-powered-by>
               {t("branding.poweredBy")}
             </span>

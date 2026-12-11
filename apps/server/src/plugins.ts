@@ -126,7 +126,7 @@ export interface PluginAttachment {
   url: string;
 }
 
-/** The object given to a plugin's server code: `export function activate(nootion) { … }`. */
+/** The object given to a plugin's server code: `export function activate(whispmind) { … }`. */
 export interface ServerPluginApi {
   id: string;
   /** Setting values (passwords decrypted). The plugin is restarted when they change. */
@@ -190,7 +190,7 @@ export interface ServerPluginApi {
   stream: (data: Readable | AsyncIterable<string | Buffer>, contentType?: string) => PluginStream;
   /** Page blocks (as in the editor) from Markdown: headings, lists, to-dos, quotes, code, tables, links… */
   markdown: (text: string) => ProseMirrorNode[];
-  /** Address of Nootion as people open it (APP_URL), without a trailing slash. */
+  /** Address of Whispmind as people open it (APP_URL), without a trailing slash. */
   appUrl: string;
   /**
    * For addresses people type: `request(url, { maxRedirects, maxBytes, allowPrivate… })` is an http(s) request that
@@ -198,7 +198,7 @@ export interface ServerPluginApi {
    */
   net: { request: typeof outboundRequest; isPrivateAddress: typeof isPrivateAddress };
   /**
-   * Calls Nootion's API as a user, with their rights (as if they had made the request): request(userId, "POST",
+   * Calls Whispmind's API as a user, with their rights (as if they had made the request): request(userId, "POST",
    * "/databases/<id>/query", { limit: 100 }). Resolves with the JSON answer; throws an HttpError on an error.
    */
   request: <T = any>(userId: string, method: Method, path: string, body?: unknown) => Promise<T>;
@@ -273,6 +273,7 @@ export class PluginManager {
       allowInstall?: boolean;
     },
   ) {
+    // Kept from Nootion: part of the key for stored secrets; never rename.
     this.key = secretKey(opts.appSecret, "nootion-plugin-settings");
     this.userKey = secretKey(opts.appSecret, "nootion-plugin-user-data");
   }
@@ -469,7 +470,7 @@ export class PluginManager {
       // The query string makes Node load the code again after an update or a restart of the plugin.
       const mod = await import(`${pathToFileURL(this.resolveFile(p.dir, p.manifest.server)).href}?v=${Date.now()}`);
       const activate = mod.activate ?? mod.default;
-      if (typeof activate !== "function") throw new Error("the server code must export an activate(nootion) function");
+      if (typeof activate !== "function") throw new Error("the server code must export an activate(whispmind) function");
       const result = await activate(api);
       runtime.deactivate = typeof mod.deactivate === "function" ? mod.deactivate : typeof result === "function" ? result : undefined;
     } catch (e) {
@@ -582,7 +583,7 @@ export class PluginManager {
   /**
    * Installs or updates a plugin from a .zip archive, without restarting: it is unpacked and checked aside, then takes
    * the place of the plugin's folder in one move. A new plugin stays off until the administrator turns it on; an
-   * updated one keeps its settings and is restarted if it was on. Plugins that ship with Nootion can't be replaced.
+   * updated one keeps its settings and is restarted if it was on. Plugins that ship with Whispmind can't be replaced.
    */
   async install(archive: string): Promise<{ plugin: AdminPluginInfo; updated: boolean }> {
     const root = this.requireInstall();

@@ -3,7 +3,9 @@ import type { Db } from "../db/index.js";
 import { sessions, users } from "../db/schema.js";
 import { hashToken, newToken } from "./tokens.js";
 
-export const SESSION_COOKIE = "nootion_session";
+export const SESSION_COOKIE = "whispmind_session";
+/** The session cookie's name before the rename to Whispmind: still read, so that people stay signed in. */
+export const LEGACY_SESSION_COOKIE = "nootion_session";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function createSession(db: Db, userId: string, ttlMs = SESSION_TTL_MS): { token: string; expiresAt: Date } {

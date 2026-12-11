@@ -6,7 +6,7 @@ import { syncChanges, workspaceMembers, workspaces } from "../src/db/schema.js";
 import { applyChanges, changesSince, type SyncChange } from "../src/sync.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
-// "server" is a Nootion server; "local" the desktop app's own Nootion, with the same space.
+// "server" is a Whispmind server; "local" the desktop app's own Whispmind, with the same space.
 let server: FastifyInstance;
 let local: FastifyInstance;
 let onServer: Client;

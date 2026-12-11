@@ -26,7 +26,7 @@ const ticket = async (c: Client = boris, id = pageId) => {
 const secretOf = (url: string) => url.split("/api/uploads/")[1]!;
 // No cookie, no bearer token: the secret in the address is the only credential.
 const send = (secret: string, bytes: Buffer, name = "synthetic.png", type = "image/png") => {
-  const boundary = "----nootion";
+  const boundary = "----whispmind";
   const body = Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`),
     bytes,

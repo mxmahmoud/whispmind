@@ -103,7 +103,7 @@ function dot(a, b) {
  * Asks the chosen service for the embeddings of some texts ("document" when indexing, "query" for a question).
  * Returns one vector per text.
  */
-export async function embed(nootion, cfg, texts, kind) {
+export async function embed(whispmind, cfg, texts, kind) {
   const service = EMBEDDERS[cfg.service];
   let url;
   let payload;
@@ -117,7 +117,7 @@ export async function embed(nootion, cfg, texts, kind) {
     if (cfg.service === "voyage") payload.input_type = kind;
     if (cfg.apiKey) headers.authorization = `Bearer ${cfg.apiKey}`;
   }
-  const res = await nootion.net.request(url, {
+  const res = await whispmind.net.request(url, {
     method: "POST",
     headers,
     body: JSON.stringify(payload),
@@ -153,8 +153,8 @@ export async function embed(nootion, cfg, texts, kind) {
  * The index: passages of every page, and their vectors when a service computes them. Kept in memory and in a file
  * of the plugin's folder; brought up to date by `step()`, called every few seconds.
  */
-export function createKnowledge(nootion, cfg) {
-  const file = path.join(nootion.dataDir, "knowledge.json");
+export function createKnowledge(whispmind, cfg) {
+  const file = path.join(whispmind.dataDir, "knowledge.json");
   // What the vectors were computed with: another service or model starts them again.
   const signature = cfg ? `${cfg.service}:${cfg.model}:${cfg.base}` : "";
   /** pageId → { title, icon, kind, workspaceId, updatedAt, hash, chunks: [{ text, words: Map, length, vector? }] } */
@@ -204,13 +204,13 @@ export function createKnowledge(nootion, cfg) {
       };
     }
     try {
-      fs.mkdirSync(nootion.dataDir, { recursive: true });
+      fs.mkdirSync(whispmind.dataDir, { recursive: true });
       const tmp = `${file}.tmp`;
       fs.writeFileSync(tmp, JSON.stringify({ format: FORMAT, signature, cursor, lastFull, pages: out }));
       fs.renameSync(tmp, file);
       dirty = false;
     } catch (e) {
-      nootion.log.warn(`index not saved: ${e instanceof Error ? e.message : e}`);
+      whispmind.log.warn(`index not saved: ${e instanceof Error ? e.message : e}`);
     }
   }
 
@@ -254,7 +254,7 @@ export function createKnowledge(nootion, cfg) {
   /** New and changed pages, and now and then the trash: quick, nothing leaves the server. */
   function sync() {
     for (let round = 0; round < 20; round++) {
-      const changed = nootion.content.changed(cursor, 500);
+      const changed = whispmind.content.changed(cursor, 500);
       for (const p of changed) put(p);
       if (changed.length) {
         const last = changed[changed.length - 1];
@@ -265,7 +265,7 @@ export function createKnowledge(nootion, cfg) {
     }
     // Pages put in the trash, or changed without their date moving: checked again every hour.
     if (Date.now() - lastFull > 3_600_000) {
-      const live = new Set(nootion.content.ids());
+      const live = new Set(whispmind.content.ids());
       for (const id of [...pages.keys()]) {
         if (!live.has(id)) {
           pages.delete(id);
@@ -274,7 +274,7 @@ export function createKnowledge(nootion, cfg) {
       }
       let after = null;
       for (;;) {
-        const batch = nootion.content.changed(after, 1000);
+        const batch = whispmind.content.changed(after, 1000);
         for (const p of batch) put(p);
         if (batch.length < 1000) break;
         after = { updatedAt: batch[batch.length - 1].updatedAt, id: batch[batch.length - 1].id };
@@ -295,7 +295,7 @@ export function createKnowledge(nootion, cfg) {
         if (!todo.length) break;
         try {
           const vectors = await embed(
-            nootion,
+            whispmind,
             cfg,
             todo.map((t) => `${t.title}\n${t.chunk.text}`.slice(0, 4000)),
             "document",
@@ -360,7 +360,7 @@ export function createKnowledge(nootion, cfg) {
   /** Passages by meaning, closest first. */
   async function byMeaning(question, max) {
     if (!cfg) return [];
-    const [q] = await embed(nootion, cfg, [question.slice(0, 4000)], "query");
+    const [q] = await embed(whispmind, cfg, [question.slice(0, 4000)], "query");
     const found = [];
     for (const [id, p] of pages) for (const c of p.chunks) if (c.vector) found.push({ id, chunk: c, score: dot(q, c.vector) });
     found.sort((a, b) => b.score - a.score);
@@ -392,7 +392,7 @@ export function createKnowledge(nootion, cfg) {
     }
     const ranked = [...scores.values()].sort((a, b) => b.score - a.score);
     // Only what the person may read, checked now (rights change without the page being written).
-    const allowed = new Set(nootion.pages.readable(userId, [...new Set(ranked.map((r) => r.id))]));
+    const allowed = new Set(whispmind.pages.readable(userId, [...new Set(ranked.map((r) => r.id))]));
     const perPage = new Map();
     const chosen = [];
     let length = 0;

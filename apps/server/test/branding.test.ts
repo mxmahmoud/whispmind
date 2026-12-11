@@ -24,7 +24,7 @@ const SMTP = {
 };
 
 const upload = (c: Client, data: Buffer, filename = "logo.png") => {
-  const boundary = "----nootion";
+  const boundary = "----whispmind";
   const body = Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: image/png\r\n\r\n`),
     data,
@@ -35,16 +35,16 @@ const upload = (c: Client, data: Buffer, filename = "logo.png") => {
 
 beforeEach(async () => {
   mails = [];
-  webDir = fs.mkdtempSync(path.join(os.tmpdir(), "nootion-web-"));
+  webDir = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-web-"));
   fs.writeFileSync(
     path.join(webDir, "index.html"),
-    `<!doctype html><html><head><link rel="icon" type="image/svg+xml" href="/favicon.svg" /><link rel="apple-touch-icon" href="/apple-touch-icon.png" /><meta name="apple-mobile-web-app-title" content="Nootion" /><title>Nootion</title></head><body></body></html>`,
+    `<!doctype html><html><head><link rel="icon" type="image/svg+xml" href="/favicon.svg" /><link rel="apple-touch-icon" href="/apple-touch-icon.png" /><meta name="apple-mobile-web-app-title" content="Whispmind" /><title>Whispmind</title></head><body></body></html>`,
   );
   fs.writeFileSync(
     path.join(webDir, "manifest.webmanifest"),
     JSON.stringify({
-      name: "Nootion",
-      short_name: "Nootion",
+      name: "Whispmind",
+      short_name: "Whispmind",
       icons: [{ src: "/icon-192.png" }],
       shortcuts: [{ name: "Capture", icons: [{ src: "/icon-192.png" }] }],
     }),
@@ -58,10 +58,10 @@ beforeEach(async () => {
 afterEach(() => setAppName(null));
 
 describe("branding", () => {
-  it("is Nootion until administrators change it", async () => {
-    expect((await new Client(app).get("/api/branding")).json().branding).toEqual({ name: "Nootion", customName: false, logoUrl: null });
+  it("is Whispmind until administrators change it", async () => {
+    expect((await new Client(app).get("/api/branding")).json().branding).toEqual({ name: "Whispmind", customName: false, logoUrl: null });
     const page = await new Client(app).get("/login");
-    expect(page.body).toContain("<title>Nootion</title>");
+    expect(page.body).toContain("<title>Whispmind</title>");
     expect(page.body).toContain('href="/favicon.svg"');
     expect((await new Client(app).get("/favicon.svg")).statusCode).toBe(200);
     expect((await new Client(app).get("/api/branding/logo")).statusCode).toBe(404);
@@ -80,20 +80,20 @@ describe("branding", () => {
       expect(page.headers["content-type"]).toContain("text/html");
       expect(page.body).toContain("<title>Acme &lt;Wiki&gt;</title>");
       expect(page.body).toContain('content="Acme &lt;Wiki&gt;"');
-      expect(page.body).toContain('<meta name="nootion-branding"');
+      expect(page.body).toContain('<meta name="whispmind-branding"');
     }
     const manifest = (await new Client(app).get("/manifest.webmanifest")).json();
     expect(manifest).toMatchObject({ name: "Acme <Wiki>", short_name: "Acme <Wiki>", icons: [{ src: "/icon-192.png" }] });
 
     // Texts say the new name, except those about the software itself; values put in them are left alone.
     expect(tIn("fr", "setup.title")).toBe("Bienvenue sur Acme <Wiki>");
-    expect(tIn("fr", "update.available", { version: "9.0.0" })).toBe("Nootion 9.0.0 est disponible");
-    expect(tIn("fr", "mail.inviteSubject", { name: "Nootion" })).toBe("Nootion vous invite sur Acme <Wiki>");
+    expect(tIn("fr", "update.available", { version: "9.0.0" })).toBe("Whispmind 9.0.0 est disponible");
+    expect(tIn("fr", "mail.inviteSubject", { name: "Whispmind" })).toBe("Whispmind vous invite sur Acme <Wiki>");
 
-    // Back to empty: Nootion again.
+    // Back to empty: Whispmind again.
     await boris.put("/api/admin/settings", { appName: "" });
-    expect(tIn("fr", "setup.title")).toBe("Bienvenue sur Nootion");
-    expect((await new Client(app).get("/")).body).toContain("<title>Nootion</title>");
+    expect(tIn("fr", "setup.title")).toBe("Bienvenue sur Whispmind");
+    expect((await new Client(app).get("/")).body).toContain("<title>Whispmind</title>");
   });
 
   it("takes a logo, shown to everyone, signed in or not, and in the page's icons", async () => {

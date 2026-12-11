@@ -274,7 +274,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   return { setStructure, updateCell, addRow, insertRow, duplicateRow, moveRow, setRowIcon, deleteRows, addProperty, updateProperty, deleteProperty, updateView, createView, deleteView, refresh };
 }
 
-const VIEW_KEY = "nootion-view-";
+const VIEW_KEY = "whispmind-view-";
 const pickedView = (databaseId: string, linkId?: string) => {
   try {
     return localStorage.getItem(VIEW_KEY + databaseId + (linkId ? `-${linkId}` : ""));

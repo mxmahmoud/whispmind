@@ -1,4 +1,4 @@
-// Nootion's website: theme, sliders, downloads, copy buttons and the documentation's search.
+// Whispmind's website: theme, sliders, downloads, copy buttons and the documentation's search.
 // No framework and no build step: this file is served as it is.
 (function () {
   "use strict";
@@ -9,7 +9,7 @@
 
   // ---------- Theme ----------
   // The system's theme by default; the toggle saves a choice, which wins from then on.
-  var THEME_KEY = "nootion-site-theme";
+  var THEME_KEY = "whispmind-site-theme"; // the same key in build.mjs
   function applyTheme(dark) {
     root.classList.toggle("dark", dark);
     // The hero shows the app in the same theme as the page.
@@ -201,9 +201,8 @@
   });
 
   // ---------- Desktop downloads ----------
-  // The visitor's system comes first; the links point to the files of the latest GitHub release when it can be read,
-  // and to the release page otherwise (no network, API limit, or a file missing from the release).
-  var repo = document.body.dataset.repo;
+  // The visitor's system comes first, and the hero button names it. The links go to the releases page on GitHub: the
+  // page asks no outside service (no GitHub API call from the visitor's browser) to find the files.
   var platforms = document.querySelectorAll(".platform");
   if (platforms.length) {
     var ua = navigator.userAgent;
@@ -222,51 +221,6 @@
       var primary = document.querySelector("[data-download-primary] span");
       if (primary) primary.textContent = labels[os];
     }
-
-    // File names made by the desktop workflow (Tauri): Nootion_4.3.0_x64-setup.exe, Nootion_4.3.0_aarch64.dmg…
-    var PATTERNS = {
-      "windows-exe": /setup\.exe$/i,
-      "windows-msi": /\.msi$/i,
-      "mac-arm": /(aarch64|arm64|universal).*\.dmg$/i,
-      "mac-intel": /(x64|x86_64|intel|universal).*\.dmg$/i,
-      "linux-appimage": /\.AppImage$/i,
-      "linux-deb": /\.deb$/i,
-      "linux-rpm": /\.rpm$/i,
-    };
-    var api = repo.replace("https://github.com/", "https://api.github.com/repos/") + "/releases/latest";
-    fetch(api, { headers: { Accept: "application/vnd.github+json" } })
-      .then(function (r) {
-        return r.ok ? r.json() : Promise.reject(r.status);
-      })
-      .then(function (release) {
-        var assets = (release.assets || []).filter(function (a) {
-          return !/\.(sig|json|tar\.gz|zip)$/i.test(a.name);
-        });
-        document.querySelectorAll("[data-asset]").forEach(function (link) {
-          var pattern = PATTERNS[link.dataset.asset];
-          var asset = assets.find(function (a) {
-            return pattern.test(a.name);
-          });
-          if (asset) {
-            link.href = asset.browser_download_url;
-            link.title = asset.name;
-          }
-        });
-        var name = document.querySelector("[data-release-name]");
-        if (name && release.tag_name) name.textContent = "Latest version: " + release.tag_name.replace(/^v/, "");
-        // The hero button downloads the visitor's installer straight away.
-        var hero = document.querySelector("[data-download-primary]");
-        var mainAsset = { windows: "windows-exe", mac: "mac-arm", linux: "linux-appimage" }[os];
-        var link = mainAsset && document.querySelector('[data-asset="' + mainAsset + '"]');
-        if (hero && link && link.href.indexOf("/releases/download/") !== -1) {
-          hero.href = link.href;
-          // Apple chip or Intel can't be told reliably from the browser: on a Mac, the button goes to the choice.
-          if (os === "mac") hero.href = "#download";
-        }
-      })
-      .catch(function () {
-        /* The links keep pointing to the release page. */
-      });
   }
 
   // ---------- Documentation ----------

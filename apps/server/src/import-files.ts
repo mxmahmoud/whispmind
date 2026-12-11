@@ -297,7 +297,7 @@ export function buildTree(files: SourceFile[]): ImportNode[] {
         csvs.set(short, f);
       }
     }
-    // The JSON a CSV comes with (Nootion's exports): the CSV is enough.
+    // The JSON a CSV comes with (Whispmind's exports): the CSV is enough.
     const assets = others.filter((f) => !(path.extname(f.path).toLowerCase() === ".json" && csvs.has(stem(f.path).toLowerCase())));
     const nodes: ImportNode[] = [];
     const usedPages = new Set<string>();

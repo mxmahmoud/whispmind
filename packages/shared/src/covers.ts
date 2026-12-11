@@ -1,8 +1,9 @@
 import { z } from "zod";
 
 /**
- * Photo libraries searched for page covers. Openverse needs no key and is on unless administrators turn it off;
- * Unsplash and Pexels appear once an administrator gives the server a key of their own.
+ * Photo libraries searched for page covers. None is offered until an administrator turns one on: Openverse needs no
+ * key and is off unless administrators enable it; Unsplash and Pexels appear once an administrator gives the server a
+ * key of their own.
  */
 export const COVER_SOURCES = ["openverse", "unsplash", "pexels"] as const;
 export type CoverSource = (typeof COVER_SOURCES)[number];
@@ -10,7 +11,7 @@ export type CoverSource = (typeof COVER_SOURCES)[number];
 export const COVER_SOURCE_NAMES: Record<CoverSource, string> = { openverse: "Openverse", unsplash: "Unsplash", pexels: "Pexels" };
 
 /**
- * Libraries whose photos are copied into Nootion's own storage when chosen, so that the cover still shows without a
+ * Libraries whose photos are copied into Whispmind's own storage when chosen, so that the cover still shows without a
  * connection (desktop app, offline mode) and doesn't break if the photo disappears. Unsplash asks API users to show
  * its photos from its own addresses (hotlinking): its covers stay links.
  */
@@ -95,8 +96,8 @@ export interface CoverPick {
 }
 
 export const coverSearchSettingsInput = z.object({
-  /** Openverse (no key needed). */
-  openverse: z.boolean().default(true),
+  /** Openverse (no key needed). Off by default: the server contacts no photo library until an administrator turns one on. */
+  openverse: z.boolean().default(false),
   /** Openverse: also shows photos whose licence forbids commercial use (CC …-NC). */
   allowNonCommercial: z.boolean().default(false),
   /** A new key; null removes the saved one; left out keeps it. */

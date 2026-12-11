@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
 import { galleryObjectFit, type ViewConfig } from "@whispmind/shared";
-import { getConnectivityGeneration, isOnline } from "../lib/api";
+import { fromOfflineCopy, getConnectivityGeneration, isOnline } from "../lib/api";
 
 type Work = { signal: AbortSignal; run: () => Promise<void> };
 type PreviewQueue = (signal: AbortSignal, run: () => Promise<void>) => void;
@@ -60,7 +60,7 @@ export function FileGalleryPreview({ path, queue, fit, onSize }: {
       if (!current()) return;
       try {
         const response = await fetch(path, { signal: controller.signal, credentials: "same-origin", cache: "no-store", redirect: "error" });
-        if (!response.ok || response.headers.has("x-nootion-offline") || !rasterTypes.has(response.headers.get("content-type") ?? "")) {
+        if (!response.ok || fromOfflineCopy(response.headers) || !rasterTypes.has(response.headers.get("content-type") ?? "")) {
           await response.body?.cancel();
           return;
         }
