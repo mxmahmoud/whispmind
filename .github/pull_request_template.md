@@ -1,13 +1,19 @@
-## Summary
-Refs #
+## What and why
 
-## Changes
--
+<!-- What does this change, and why? Link the issue: "Closes #123". -->
 
-## Validation
-- [ ] Exact revision CI
-- [ ] Relevant behavioral tests
-- [ ] Affected docs updated (MCP, API, architecture, security review), or none affected
+## How it was tested
 
-## Impact / limits
-<!-- Security, compatibility, migration, delivery or remaining qualification when relevant. -->
+<!-- Tests added or updated; manual checks. `scripts/docker/check.sh` passes. -->
+
+## Checklist
+
+- [ ] Commits are signed off (`git commit -s`).
+- [ ] User-facing texts are in `packages/shared/src/i18n/en.ts`.
+- [ ] Database changes come with a new migration (no released migration edited).
+- [ ] No new dependency, or the reason is explained below.
+- [ ] Changes to `.github/`, `docker/`, `scripts/`, package manifests or the lockfile are explained below.
+
+## Notes for the reviewer
+
+<!-- Anything that needs particular attention. -->

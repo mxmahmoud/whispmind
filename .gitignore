@@ -5,4 +5,6 @@ data/
 *.db-*
 .env
 *.bundle
-PLAN.md
+/PLAN.md
+# Local notes for coding assistants (not shared)
+CLAUDE.local.md

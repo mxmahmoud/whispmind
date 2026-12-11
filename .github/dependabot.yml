@@ -1,22 +1,55 @@
-# Weekly pull requests for dependency updates, grouped so that they stay few. They target develop, like any change.
+# Dependency update pull requests. They are never merged automatically: a maintainer reviews each one, and
+# CI checks it like any other pull request. The cooldown waits until a release has been public for a while,
+# which keeps freshly published (possibly compromised) versions out.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
-    target-branch: develop
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
     open-pull-requests-limit: 5
+    labels: [dependencies]
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [dependencies]
+    groups:
+      site:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /apps/desktop/src-tauri
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    labels: [dependencies]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
-    target-branch: develop
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [dependencies]
+    groups:
+      actions:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: /docker
-    target-branch: develop
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [dependencies]

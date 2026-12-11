@@ -1,0 +1,11 @@
+# Maintainers review every change; these paths need particular care (they can run code in CI or on
+# developer machines, or change what gets installed).
+*                         @mxmahmoud
+/.github/                 @mxmahmoud
+/docker/                  @mxmahmoud
+/scripts/                 @mxmahmoud
+package.json              @mxmahmoud
+pnpm-lock.yaml            @mxmahmoud
+pnpm-workspace.yaml       @mxmahmoud
+/apps/desktop/src-tauri/  @mxmahmoud
+/apps/server/migrations/  @mxmahmoud

@@ -31,9 +31,9 @@ They go to:
 "Back up now" tries the destination at once; the page shows the next run and how the last one went.
 
 
-Downstream bulk receipts use the normal database migrations and server startup. Existing Docker installations update by replacing the verified image and restarting with their current configuration; no receipt-specific file, mount or environment variable is required. See [receipt lifecycle](downstream/RECEIPT-LIFECYCLE.md) for bulk-client compatibility and recovery limits.
+Bulk row receipts use the normal database migrations and server startup: no receipt-specific file, mount or environment variable is required. See [bulk receipts](BULK_RECEIPTS.md) for client compatibility and recovery limits.
 
-A downstream image also starts on a data folder used by an upstream release up to the [synchronized upstream version](downstream/baseline.json): migrations that both ship under different numbers are recorded, not run twice. Moving from a newer upstream release, or back from the downstream image to upstream, is not supported; restore a backup instead.
+Whispmind also starts on a data folder used by Nootion (up to the version recorded in [provenance](project/PROVENANCE.md)) or by the borotj fork of it: migrations that both ship under different numbers are recorded, not run twice. Moving from a newer Nootion release, or back to Nootion afterwards, is not supported; restore a backup instead.
 
 ## Environment variables
 

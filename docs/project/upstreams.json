@@ -1,0 +1,18 @@
+{
+  "upstreams": [
+    {
+      "name": "nootion",
+      "url": "https://github.com/btronquo/Nootion",
+      "branch": "develop",
+      "reviewed": "3e3b6bbf5ba43069a1e0f9271005caf6fab064d2",
+      "note": "The original project. Imported at this commit."
+    },
+    {
+      "name": "nootion-borotj",
+      "url": "https://github.com/borotj/Nootion",
+      "branch": "develop",
+      "reviewed": "6453a192d1dc9c97758f9a4b910fe0eaa4c325e5",
+      "note": "Fork with MCP, database and import work. Imported at this commit."
+    }
+  ]
+}

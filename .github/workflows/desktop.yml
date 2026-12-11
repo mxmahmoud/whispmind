@@ -1,18 +1,16 @@
-# The desktop app (apps/desktop): checks on every change to it, installers for Windows, macOS and Linux on a tag.
-#   - pull request or push touching apps/desktop -> Rust format, lints and tests
-#   - git tag "v1.2.3" (a Nootion release)          -> builds the three platforms and attaches them to that version's
-#                                                     GitHub release (created as a draft if it doesn't exist yet)
-#   - git tag "desktop-v1.2.3", or "Run workflow"  -> same, as a separate draft pre-release (tests of the app)
+# The desktop app (apps/desktop, Tauri):
+#   - pull request or push touching apps/desktop -> Rust format, lints and tests, in a Rust container
+#   - git tag "v1.2.3" or "desktop-v1.2.3", or "Run workflow" -> installers for Windows, macOS and Linux,
+#     attached to a draft GitHub release (tag) or kept as run artifacts ("Run workflow")
 #
-# macOS installers are signed with a Developer ID certificate and notarized by Apple (the APPLE_* secrets below).
-# Windows installers are signed by SignPath (free code signing for open source projects): built here, sent to
-# SignPath, then put in place of the unsigned ones. Off until the SIGNPATH_ORGANIZATION_ID variable exists.
-# See docs/DESKTOP.md#signing.
+# Windows and macOS installers can only be built on Windows and macOS runners, so the build job runs there
+# directly (Linux too, to share one path). Signing secrets, when configured, are only available to the
+# build job, which runs in the protected "release" environment and needs a maintainer's approval.
 name: Desktop
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
     tags: ["v*", "desktop-v*"]
     paths: ["apps/desktop/**", ".github/workflows/desktop.yml"]
   pull_request:
@@ -24,31 +22,31 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
     defaults:
       run:
         working-directory: apps/desktop/src-tauri
     steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/apt-install
-        timeout-minutes: 20
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          packages: libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: apps/desktop/src-tauri
+          persist-credentials: false
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
+          rustup component add rustfmt clippy
       # The local server and Node are only needed to build installers: empty stand-ins are enough to compile.
-      - run: mkdir -p ../local-server binaries && touch binaries/nootion-node-x86_64-unknown-linux-gnu
+      - run: mkdir -p ../local-server binaries && touch binaries/whispmind-node-x86_64-unknown-linux-gnu
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
 
   build:
     needs: check
-    if: github.repository == 'btronquo/Nootion' && (startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch')
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    environment: release
     permissions:
       contents: write
     strategy:
@@ -61,34 +59,35 @@ jobs:
           - platform: ubuntu-22.04
           - platform: windows-latest
     runs-on: ${{ matrix.platform }}
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - if: matrix.platform == 'ubuntu-22.04'
         uses: ./.github/actions/apt-install
         timeout-minutes: 20
         with:
           packages: libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+          node-version: 26
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          workspaces: apps/desktop/src-tauri
+          toolchain: stable
       # The whole workspace: the installers ship the server and the web app (scripts/prepare-local-server.mjs).
       - run: pnpm install --frozen-lockfile
-      # macOS: the Developer ID certificate goes into a keychain of its own, so that the local server's native modules
-      # can be signed before bundling (scripts/prepare-local-server.mjs), then the app by Tauri, which also has Apple
-      # notarize it. The identity and team come from the certificate itself. Without the secrets, the app stays unsigned.
+      # macOS: the Developer ID certificate goes into a keychain of its own, so that the local server's native
+      # modules can be signed before bundling, then the app by Tauri, which also has Apple notarise it.
+      # Without the secrets, the app stays unsigned.
       - if: startsWith(matrix.platform, 'macos')
         shell: bash
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }} # Developer ID Application .p12, base64
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }} # notarization: the Apple account's e-mail
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }} # and an app-specific password
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
         run: |
           if [ -z "$APPLE_CERTIFICATE" ]; then echo "::warning::No APPLE_CERTIFICATE secret: the macOS app is not signed."; exit 0; fi
           keychain="$RUNNER_TEMP/signing.keychain-db"
@@ -103,67 +102,56 @@ jobs:
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           identity=$(security find-identity -v -p codesigning "$keychain" | grep -o '"Developer ID Application: .*"' | head -1 | tr -d '"')
           if [ -z "$identity" ]; then echo "::error::No Developer ID Application certificate in APPLE_CERTIFICATE."; exit 1; fi
-          echo "Signing as $identity"
           team=$(echo "$identity" | sed -E 's/.*\(([A-Z0-9]+)\)$/\1/')
           {
             echo "APPLE_SIGNING_IDENTITY=$identity"
             echo "APPLE_TEAM_ID=$team"
             if [ -n "$APPLE_ID" ]; then echo "APPLE_ID=$APPLE_ID"; echo "APPLE_PASSWORD=$APPLE_PASSWORD"; fi
           } >> "$GITHUB_ENV"
-      - uses: tauri-apps/tauri-action@v0
-        id: tauri
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
-          # The tools' own output when bundling fails (linuxdeploy, codesign, notarization), not just "failed to run".
           args: --verbose
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-          # A Nootion release (v1.2.3) gets the installers in its own release; its notes are written by hand.
-          releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && format('Nootion {0}', github.ref_name) || format('Nootion Desktop {0}', github.ref_name) }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && format('Whispmind {0}', github.ref_name) || format('Whispmind Desktop {0}', github.ref_name) }}
           releaseBody: "Installers for Windows (.exe, .msi), macOS (.dmg, Apple chips and Intel) and Linux (.AppImage, .deb, .rpm)."
           releaseDraft: true
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-      # Windows: the installers go to SignPath to be signed. A release (v1.2.3) waits for a person to approve the
-      # request on SignPath; other builds use the test policy. Signed, they replace the unsigned files.
+      # Windows signing through SignPath (free code signing for open-source projects), once the project is
+      # registered there and the SIGNPATH_ORGANIZATION_ID variable exists.
       - if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
         id: unsigned
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nootion-windows-unsigned
+          name: whispmind-windows-unsigned
           path: |
             apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
             apps/desktop/src-tauri/target/release/bundle/msi/*.msi
           if-no-files-found: error
       - if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
-        uses: signpath/github-action-submit-signing-request@v1
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'nootion' }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'whispmind' }}
           signing-policy-slug: ${{ startsWith(github.ref, 'refs/tags/v') && 'release-signing' || 'test-signing' }}
           artifact-configuration-slug: windows-installers
           github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
           wait-for-completion: true
-          # Time for the approval of a release.
           wait-for-completion-timeout-in-seconds: 7200
           output-artifact-directory: signed
       - if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != '' && startsWith(github.ref, 'refs/tags/')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ github.ref_name }}" signed/nsis/*.exe signed/msi/*.msi --clobber --repo "${{ github.repository }}"
-      - if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != '' && !startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-artifact@v4
-        with:
-          name: nootion-desktop-windows-signed
-          path: signed/
-          if-no-files-found: error
-      # Without a tag ("Run workflow"), the installers are kept as the run's artifacts instead of a release.
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" signed/nsis/*.exe signed/msi/*.msi --clobber --repo "$GITHUB_REPOSITORY"
       - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nootion-desktop-${{ matrix.platform }}
+          name: whispmind-desktop-${{ matrix.platform }}
           path: apps/desktop/src-tauri/target/**/release/bundle/
           if-no-files-found: error

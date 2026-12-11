@@ -1,0 +1,33 @@
+# Development server with live reload, entirely in Docker:
+#   docker compose -f docker/compose.dev.yml up
+# Web app: http://localhost:5173 (the API runs on 3000 inside the container and is proxied by Vite).
+# Only this repository is mounted; dependencies stay in Docker volumes, never on the host.
+name: whispmind-dev
+services:
+  dev:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.ci
+      target: base
+    working_dir: /src
+    command: sh -c "pnpm install --frozen-lockfile && pnpm dev"
+    environment:
+      DATA_DIR: /data
+      HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ..:/src
+      - node_modules:/src/node_modules
+      - server_modules:/src/apps/server/node_modules
+      - web_modules:/src/apps/web/node_modules
+      - desktop_modules:/src/apps/desktop/node_modules
+      - shared_modules:/src/packages/shared/node_modules
+      - data:/data
+volumes:
+  node_modules:
+  server_modules:
+  web_modules:
+  desktop_modules:
+  shared_modules:
+  data:

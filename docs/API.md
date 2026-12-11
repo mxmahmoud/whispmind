@@ -298,7 +298,7 @@ The capacity endpoint exposes only caller/database counts and advisory available
 - `POST /api/admin/bulk-receipts/compact`: confirm:true, at most one audited 250-row batch when explicitly enabled.
 - `POST /api/admin/bulk-receipts/close-unknown`: exact user/database/operation reference, reason (outcome_unverifiable or partial_effects_reconciled), acknowledgeUnknownEffects:true, priorExecutorStopped:true; requires current native editor access and a prior stopped boot. No automatic closure, row mutation or external effect.
 
-Additive migrations 0051/0052 preserve legacy receipts. New absent UUIDs are irreversibly refused after transition. See [receipt lifecycle](downstream/RECEIPT-LIFECYCLE.md) for capacity, retention, unknown closure, native deployment and recovery limits. No operation authority follows from documentation.
+Additive migrations 0051/0052 preserve legacy receipts. New absent UUIDs are irreversibly refused after transition. See [receipt lifecycle](BULK_RECEIPTS.md) for capacity, retention, unknown closure, native deployment and recovery limits. No operation authority follows from documentation.
 
 ## Files
 

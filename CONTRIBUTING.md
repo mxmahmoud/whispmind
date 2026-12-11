@@ -1,57 +1,74 @@
-# Contributing to this fork
+# Contributing to Whispmind
 
-This is an independent AGPL-3.0 fork. For downstream work, follow [AGENTS.md](AGENTS.md), [governance](docs/downstream/GOVERNANCE.md) and the [release policy](docs/downstream/RELEASE.md). The [upstream contribution policy](https://github.com/btronquo/Nootion/blob/7776d1127c10c9c2c2d2de1b9f5a5eddba251fa2/CONTRIBUTING.md) applies to the original project, which does not accept code PRs.
+Thank you for wanting to help! Bug reports, translations, documentation, design feedback and code are all
+welcome. This page explains how to get started and how changes get in.
 
-## Reporting a bug or suggesting an idea
+## Ways to help
 
-Use the matching native issue template; for bugs include the version, synthetic reproduction and relevant setup. For engineering changes link the owning issue and use the PR template. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+- **Report a bug** or **suggest a feature**: open an issue with the matching template.
+- **Translate**: the interface exists in English, French, German, Spanish and Italian
+  (`packages/shared/src/i18n/`). Missing texts fall back to English; new languages are welcome.
+- **Improve the docs** in `docs/`.
+- **Write code**: pick an issue labelled `good first issue` or `help wanted`, or open an issue first for
+  anything larger, so we can agree on the approach before you spend time on it.
+- **Security problems**: please do **not** open a public issue — see [SECURITY.md](SECURITY.md).
 
-## Building it yourself
+## Development setup
 
-Requirements: Node.js 26 and the pnpm version pinned in package.json. Install pnpm with npm if needed.
+Everything builds and runs in Docker, so you only need Docker and git.
 
 ```bash
-pnpm install
-pnpm dev          # server on :3000, interface on http://localhost:5173
-pnpm test         # automated tests
-pnpm typecheck
-pnpm lint         # mistakes the compiler doesn't see (ESLint)
-pnpm format       # formatting (Prettier, 160 columns)
+git clone https://github.com/mxmahmoud/whispmind.git
+cd whispmind
+
+# Run every check the CI runs (install, typecheck, lint, translations, build, tests):
+scripts/docker/check.sh
+
+# Or one stage at a time:
+docker build -f docker/Dockerfile.ci --target check .   # typecheck, lint, translations
+docker build -f docker/Dockerfile.ci --target test .    # tests (run with no network)
+
+# Start a development server with live reload (http://localhost:5173):
+docker compose -f docker/compose.dev.yml up
 ```
 
-Code layout:
+You can also work without Docker (Node.js 26 and the pnpm version in `package.json`), but please run
+`scripts/docker/check.sh` before opening a pull request.
 
-```
-apps/server          Fastify API + Drizzle + SQLite (tests in apps/server/test)
-apps/web             React + Vite + Tailwind + TipTap interface
-packages/shared      Types, validation, formula and view engines, translations, shared by both
-apps/server/plugins  Plugins that ship with the app (see docs/PLUGINS.md)
-```
+## Pull requests
 
-After changing `apps/server/src/db/schema.ts`, create the migration with
-`pnpm --filter @nootion/server db:generate`. Migrations are applied at startup.
+1. Fork the repository and create a branch from `main` (`fix/…`, `feat/…`, `docs/…`).
+2. Keep a pull request focused on one change. Add or update tests for behaviour changes.
+3. Write user-facing texts in `packages/shared/src/i18n/en.ts` (other languages optional).
+4. Database changes: add a migration with `pnpm --filter @whispmind/server db:generate` (in the dev
+   container); never edit a migration that has been released.
+5. Sign off your commits (`git commit -s`): it certifies you wrote the change or have the right to submit
+   it under the project's licence ([Developer Certificate of Origin](https://developercertificate.org/)).
+6. Fill in the pull request template.
 
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts fit together.
+### How pull requests are reviewed
 
-## Branches and delivery
+- A maintainer reviews every pull request by hand. Nothing is merged automatically — no auto-merge,
+  no merge bots.
+- CI runs inside containers with a read-only token and no secrets. For first-time contributors a
+  maintainer approves the CI run after reading the change.
+- Changes to `.github/`, `docker/`, `scripts/`, package manifests, the lockfile or the desktop build
+  configuration get an extra careful review. New dependencies need a short justification in the PR.
+- We may ask for changes, split a large PR, or decline a change that does not fit the project. That is
+  never personal.
 
-Target develop with a focused feature or fix PR. Native CI validates the exact revision; independent review and explicit owner merge authorization are required. Follow the fork's release policy for candidate tags, transition and stable publication. The upstream tag/release commands do not apply here.
+## Code style
 
-## Translations
+- TypeScript, formatted with Prettier (`pnpm format`), linted with ESLint.
+- Comments explain *why*, in plain English.
+- Keep server access checks on every route; when in doubt, ask in the PR.
 
-The interface is translated into English, French, German, Spanish and Italian. To add a language or finish one, see
-[docs/TRANSLATING.md](docs/TRANSLATING.md); a partial translation is welcome, missing texts are shown in English.
-For reference, here is how the interface texts work:
+## Licence
 
-Every text shown to users goes through `t("key")` (from `@nootion/shared`), never a literal string.
-The catalogues live in `packages/shared/src/i18n/`:
+Whispmind is licensed under the [GNU AGPL-3.0](LICENSE). By contributing you agree that your contribution
+is licensed under the same terms. Whispmind builds on earlier open-source work; see
+[docs/project/PROVENANCE.md](docs/project/PROVENANCE.md).
 
-- `en.ts` is the reference: add new keys there first.
-- `fr.ts` must have exactly the same keys (TypeScript and a test check it). The other languages may lack keys:
-  `pnpm i18n:check` lists, per language, what is missing and what must be fixed.
-- `{name}` placeholders are filled from the second argument of `t()`; a message with plural forms (`{ one, other }`,
-  plus `few`, `many`… where a language has them) is chosen by the `count` parameter.
+## Code of conduct
 
-## License
-
-Nootion is published under the [AGPL-3.0](LICENSE) license.
+Please be kind and constructive. See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

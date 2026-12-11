@@ -1,0 +1,14 @@
+# Context for docker/Dockerfile.ci (BuildKit uses this file instead of the root .dockerignore).
+# Unlike the production image, CI also checks the desktop app's launcher and package manifest.
+**/node_modules
+**/dist
+**/coverage
+**/.vite
+**/*.log
+data
+.git
+.env
+.env.*
+apps/desktop/src-tauri/target
+apps/desktop/src-tauri/binaries
+apps/desktop/local-server
