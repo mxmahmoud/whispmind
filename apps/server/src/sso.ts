@@ -264,7 +264,8 @@ function identity(p: JWTPayload): SsoIdentity {
   const email =
     [p.email, p.preferred_username, p.upn]
       .map(str)
-      .find((v) => v && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) ?? null;
+      // At most 254 characters, as e-mail addresses everywhere else; checked first, the pattern being slow on long text.
+      .find((v) => v && v.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) ?? null;
   // Only an explicit "not verified" counts: Entra ID and others don't send the claim at all.
   const verified = p.email_verified ?? p.xms_edov;
   return {

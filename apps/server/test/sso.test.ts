@@ -248,6 +248,16 @@ describe("single sign-on", () => {
     expect((await ssoLogin({ sub: "s-ines", email: "ines@example.com" })).location).toBe("/login?sso_error=no_account");
   });
 
+  it("ignores an address claim that is too long, at once", async () => {
+    await boris.put("/api/admin/sso", settings({ signup: "anyone" }));
+    const long = "a@" + "b.".repeat(50_000) + "@";
+    const t0 = performance.now();
+    expect((await ssoLogin({ sub: "sub-long", email: long, preferred_username: long })).location).toBe("/login?sso_error=no_email");
+    expect(performance.now() - t0).toBeLessThan(2000);
+    const over = "a".repeat(243) + "@example.com";
+    expect((await ssoLogin({ sub: "sub-over", email: over })).location).toBe("/login?sso_error=no_email");
+  });
+
   it("refuses disabled accounts, a wrong state and a cancelled sign-in", async () => {
     await boris.put("/api/admin/sso", settings());
     await boris.patch(`/api/admin/users/${await alice.id()}`, {
@@ -376,6 +386,29 @@ describe("SCIM", () => {
     const over = await scim("POST", "/Users", { userName: "a".repeat(243) + "@example.com" });
     expect(over.statusCode).toBe(400);
     expect(over.json().scimType).toBe("invalidValue");
+  });
+
+  it("checks a new address on PUT and PATCH as on POST", async () => {
+    const aliceId = await alice.id();
+    const long = "a".repeat(243) + "@example.com";
+    for (const userName of [long, "not-an-address"]) {
+      const put = await scim("PUT", `/Users/${aliceId}`, { userName, displayName: "Alice B." });
+      expect(put.statusCode, userName).toBe(400);
+      expect(put.json().scimType).toBe("invalidValue");
+      const patch = await scim("PATCH", `/Users/${aliceId}`, {
+        schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        Operations: [
+          { op: "Replace", path: "displayName", value: "Alice B." },
+          { op: "Replace", path: "userName", value: userName },
+        ],
+      });
+      expect(patch.statusCode, userName).toBe(400);
+      expect(patch.json().scimType).toBe("invalidValue");
+    }
+    // Nothing of a refused change is kept.
+    expect((await scim("GET", `/Users/${aliceId}`)).json()).toMatchObject({ userName: "alice@example.com", displayName: "Alice" });
+    const put = await scim("PUT", `/Users/${aliceId}`, { userName: "Alice.B@example.com", displayName: "Alice B." });
+    expect(put.json()).toMatchObject({ userName: "alice.b@example.com", displayName: "Alice B." });
   });
 
   it("finds, creates and updates accounts as Entra ID does", async () => {
