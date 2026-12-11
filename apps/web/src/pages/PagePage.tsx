@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronRight,
@@ -33,7 +33,7 @@ import { useRegisterActions } from "../lib/actions";
 import { usePageActions } from "../lib/pageActions";
 import { MoveDialog } from "../components/PageMenu";
 import { pageRoleLabel } from "../lib/labels";
-import { pageTitle } from "../lib/tree";
+import { blockHostLocation, pageTitle } from "../lib/tree";
 import { Button } from "../components/ui";
 import { ShareDialog } from "../components/ShareDialog";
 import { EditedAt } from "../components/EditedAt";
@@ -68,6 +68,7 @@ export function PagePage({ id: given }: { id?: string }) {
   const { id: param = "" } = useParams();
   const id = given ?? param;
   const page = usePage(id);
+  const location = useLocation();
   if (page.isLoading) return <PageSkeleton />;
   if (page.isError || !page.data) {
     return (
@@ -77,8 +78,9 @@ export function PagePage({ id: given }: { id?: string }) {
       </div>
     );
   }
-  // The content of a synced block (a link to it, a reminder in it): shown in the page where it lives.
-  if (page.data.kind === "block" && page.data.parentId) return <Navigate to={`/page/${page.data.parentId}`} replace />;
+  // The content of a synced block (a link to it, a reminder in it): shown in the page where it lives, with the thread,
+  // the PDF or the block the address asks for.
+  if (page.data.kind === "block" && page.data.parentId) return <Navigate to={blockHostLocation(page.data.parentId, location)} replace />;
   return <PageView key={page.data.id} page={page.data} />;
 }
 

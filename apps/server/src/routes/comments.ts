@@ -17,7 +17,7 @@ import {
   type Locale,
 } from "@whispmind/shared";
 import { attachments, commentNotifications, comments, commentThreads, pageMentions, pages, pdfHighlights, users } from "../db/schema.js";
-import { pdfRefsForThreads } from "./pdf.js";
+import { pdfHomePage, pdfRefsForThreads } from "./pdf.js";
 import { listPageMentions } from "../mentions.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
@@ -61,16 +61,18 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
     const id = randomUUID();
     // The thread, its link from the highlight and its first comment are written together; notifications follow.
     const commentId = db.transaction((tx) => {
-      // About a highlight in a PDF of this page that has no thread yet: its words are the quote.
+      // About a highlight in a PDF of this page (or of a synced block that lives in it) that has no thread yet, in a
+      // file the person can read: its words are the quote.
       const highlight = input.pdfHighlight
         ? tx
-            .select({ id: pdfHighlights.id, text: pdfHighlights.text, threadId: pdfHighlights.threadId })
+            .select({ id: pdfHighlights.id, text: pdfHighlights.text, threadId: pdfHighlights.threadId, filePage: attachments.pageId })
             .from(pdfHighlights)
             .innerJoin(attachments, eq(attachments.id, pdfHighlights.attachmentId))
-            .where(and(eq(pdfHighlights.id, input.pdfHighlight), eq(attachments.pageId, page.id)))
+            .where(eq(pdfHighlights.id, input.pdfHighlight))
             .get()
         : undefined;
-      if (input.pdfHighlight && !highlight) throw notFound();
+      if (input.pdfHighlight && (!highlight || pdfHomePage(db, highlight.filePage) !== page.id)) throw notFound();
+      if (highlight && highlight.filePage !== page.id) requirePageRole(db, user.id, highlight.filePage, "viewer");
       if (highlight?.threadId) throw new HttpError(409, "already_commented", t("pdf.alreadyCommented"));
       const quote = highlight ? highlight.text.slice(0, 1000) : input.anchor ? input.quote : "";
       tx.insert(commentThreads)
@@ -226,12 +228,23 @@ function userNames(db: Db) {
   );
 }
 
-/** A page's threads (or one of them), the open ones first, each with its comments in order. */
+/**
+ * A page's threads (or one of them), the open ones first, each with its comments in order. Those kept on the hidden page
+ * of a synced block made in it are listed too: that page never shows by itself (earlier versions put the threads on
+ * the PDFs of a synced block there).
+ */
 export function listThreads(db: Db, pageId: string, onlyThread?: string): CommentThread[] {
+  const blocks = db
+    .select({ id: pages.id })
+    .from(pages)
+    .where(and(eq(pages.parentId, pageId), eq(pages.kind, "block"), isNull(pages.deletedAt)))
+    .all()
+    .map((p) => p.id);
+  const onPage = blocks.length ? inArray(commentThreads.pageId, [pageId, ...blocks]) : eq(commentThreads.pageId, pageId);
   const threads = db
     .select()
     .from(commentThreads)
-    .where(onlyThread ? and(eq(commentThreads.pageId, pageId), eq(commentThreads.id, onlyThread)) : eq(commentThreads.pageId, pageId))
+    .where(onlyThread ? and(onPage, eq(commentThreads.id, onlyThread)) : onPage)
     .orderBy(asc(commentThreads.createdAt))
     .all();
   if (!threads.length) return [];

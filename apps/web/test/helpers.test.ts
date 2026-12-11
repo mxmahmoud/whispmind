@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { apiIfChanged, fromOfflineCopy, getConnectivityGeneration } from "../src/lib/api";
 import type { PageSummary } from "@whispmind/shared";
 import { parseNumberInput } from "../src/database/format";
-import { buildTree, pageTitle } from "../src/lib/tree";
+import { blockHostLocation, buildTree, pageTitle } from "../src/lib/tree";
 
 const page = (id: string, parentId: string | null, position: number) => ({ id, parentId, position, title: id }) as PageSummary;
 
@@ -21,6 +21,12 @@ describe("the page tree", () => {
   it("names a page without a title", () => {
     expect(pageTitle("  Factures ")).toBe("Factures");
     expect(pageTitle("   ")).not.toBe("");
+  });
+
+  it("opens a link to a synced block's hidden page in the page it lives in, on what the link asks for", () => {
+    // A comment thread, a highlight in a PDF, a block: what older links and notifications point at.
+    expect(blockHostLocation("host", { search: "?comment=t1", hash: "" })).toEqual({ pathname: "/page/host", search: "?comment=t1", hash: "" });
+    expect(blockHostLocation("host", { search: "?pdf=f1&hl=h1", hash: "#b2" })).toEqual({ pathname: "/page/host", search: "?pdf=f1&hl=h1", hash: "#b2" });
   });
 });
 
