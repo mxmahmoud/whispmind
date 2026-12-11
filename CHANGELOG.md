@@ -135,6 +135,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- A page title or instance name containing `$'` or `$&` no longer copies parts of the page into the title of public
+  pages and of the browser tab.
 - Desktop app: the first account is made only by the app. Setup was open on the local server until then, so another
   program on the computer could have created the administrator the app then signs in to.
 - Google Calendar plugin: after connecting, the way back to the app only accepts a path of the site; a backslash or a

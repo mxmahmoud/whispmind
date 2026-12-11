@@ -43,16 +43,17 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", 
  */
 export function brandIndexHtml(html: string, branding: Branding, logoType: string | null): string {
   const name = escapeHtml(branding.name);
+  // Functions, not strings: in a replacement string "$'" or "$&" in the name would bring parts of the page into it.
   let out = html
-    .replace(/<title>[^<]*<\/title>/, `<title>${name}</title>`)
-    .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*(")/, `$1${name}$2`);
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${name}</title>`)
+    .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*(")/, (_m, before: string, after: string) => `${before}${name}${after}`);
   if (branding.logoUrl) {
     const url = escapeHtml(branding.logoUrl);
-    out = out.replace(/<link rel="icon"[^>]*>/, `<link rel="icon" type="${logoType}" href="${url}" />`);
-    out = out.replace(/(<link rel="apple-touch-icon" href=")[^"]*(")/, `$1${url}$2`);
+    out = out.replace(/<link rel="icon"[^>]*>/, () => `<link rel="icon" type="${logoType}" href="${url}" />`);
+    out = out.replace(/(<link rel="apple-touch-icon" href=")[^"]*(")/, (_m, before: string, after: string) => `${before}${url}${after}`);
   }
   const meta = `<meta name="whispmind-branding" content="${escapeHtml(JSON.stringify(branding))}" />`;
-  return out.replace("</head>", `  ${meta}\n  </head>`);
+  return out.replace("</head>", () => `  ${meta}\n  </head>`);
 }
 
 /** The installable app's manifest with the instance's name and logo. */

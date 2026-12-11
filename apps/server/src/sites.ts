@@ -114,10 +114,11 @@ export function previewTags(db: Db, link: Link, origin: string, pageId: string |
 /** The page of the web app, ready for a public link or a site: its title and preview tags, and the site of a domain. */
 export function sitePageHtml(html: string, preview: { title: string; tags: string } | null, domainSite: { token: string } | null): string {
   let out = html;
+  // Functions, not strings: in a replacement string "$'" or "$&" would bring parts of the page into a title.
   if (preview) {
-    out = out.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(preview.title)}</title>`);
-    out = out.replace("</head>", `  ${preview.tags}\n  </head>`);
+    out = out.replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(preview.title)}</title>`);
+    out = out.replace("</head>", () => `  ${preview.tags}\n  </head>`);
   }
-  if (domainSite) out = out.replace("</head>", `  <meta name="whispmind-site" content="${escapeHtml(JSON.stringify(domainSite))}" />\n  </head>`);
+  if (domainSite) out = out.replace("</head>", () => `  <meta name="whispmind-site" content="${escapeHtml(JSON.stringify(domainSite))}" />\n  </head>`);
   return out;
 }
