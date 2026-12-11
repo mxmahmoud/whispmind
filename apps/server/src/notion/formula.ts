@@ -6,6 +6,8 @@
  * Throws when the formula uses something Whispmind doesn't have (email(), link()…): the importer then keeps its values.
  */
 
+import { decodePropertyId } from "./property-id.js";
+
 type Node =
   | { k: "num"; v: string }
   | { k: "str"; v: string }
@@ -262,7 +264,7 @@ const wrap = (n: Node) => (n.k === "binary" || n.k === "cond" ? `(${print(n)})` 
  */
 export function translateFormula(expression: string, propertyName: (notionPropertyId: string, related: boolean) => string | undefined): string {
   const resolved = expression.replace(/(\.\s*)?\{\{notion:block_property:([^:}]+)(:[^}]*)?\}\}/g, (_, dot: string | undefined, id: string) => {
-    const name = propertyName(decodeURIComponent(id), !!dot);
+    const name = propertyName(decodePropertyId(id), !!dot);
     if (name === undefined) throw new FormulaTranslationError("unknown column");
     return `${dot ?? ""}prop(${quote(name)})`;
   });

@@ -205,6 +205,12 @@ describe("choosing a photo", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ copied: true, credit: null });
     expect((await boris.get(res.json().cover)).statusCode).toBe(200);
+
+    // A link whose file name has a malformed escape keeps the name as written.
+    const odd = await boris.post(`/api/pages/${id}/cover/import`, { url: `${libs.url}/img/caf%E9%ZZ.png` });
+    expect(odd.statusCode).toBe(200);
+    const names = app.db.select({ filename: attachments.filename }).from(attachments).where(eq(attachments.pageId, id)).all().map((a) => a.filename);
+    expect(names).toContain("caf%E9%ZZ.png");
   });
 });
 

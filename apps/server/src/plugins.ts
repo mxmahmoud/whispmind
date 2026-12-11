@@ -790,7 +790,12 @@ export class PluginManager {
   async handle(id: string, rest: string, req: FastifyRequest, reply: FastifyReply) {
     const p = this.installed.get(id);
     if (!p?.runtime) throw notFound();
-    const parts = rest.split("?")[0]!.split("/").filter(Boolean).map(decodeURIComponent);
+    let parts: string[];
+    try {
+      parts = rest.split("?")[0]!.split("/").filter(Boolean).map(decodeURIComponent);
+    } catch {
+      throw notFound(); // an address with a malformed escape ("%ZZ") matches no route
+    }
     for (const route of p.runtime.routes) {
       if (route.method !== req.method || route.parts.length !== parts.length) continue;
       const params: Record<string, string> = {};

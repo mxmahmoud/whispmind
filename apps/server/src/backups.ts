@@ -7,7 +7,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import yazl from "yazl";
 import { backupScheduleInput, nextOccurrence, t, type BackupSchedule, type BackupScheduleInput } from "@whispmind/shared";
-import { HttpError } from "./http.js";
+import { decodeComponent, HttpError } from "./http.js";
 import { backupSchedules } from "./db/schema.js";
 import { decryptSecret, encryptSecret, secretKey } from "./secrets.js";
 import { fileStore } from "./files.js";
@@ -144,7 +144,7 @@ async function toWebdav(dav: Webdav, file: string, name: string, keep: number) {
     "Listing the folder",
   );
   const names = [...(await list.text()).matchAll(/<(?:\w+:)?href>([^<]+)<\/(?:\w+:)?href>/g)]
-    .map((m) => decodeURIComponent(m[1]!.replace(/\/$/, "").split("/").pop() ?? ""))
+    .map((m) => decodeComponent(m[1]!.replace(/\/$/, "").split("/").pop() ?? ""))
     .filter((n) => COPY.test(n))
     .sort(byDate);
   for (const old of names.slice(0, Math.max(0, names.length - keep))) await davFetch(dav, base + encodeURIComponent(old), { method: "DELETE" });

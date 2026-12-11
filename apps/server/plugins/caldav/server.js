@@ -14,6 +14,15 @@ const MAX_BYTES = 50 * 1024 * 1024;
 /** Events fetched per calendar-multiget request. */
 const BATCH = 50;
 
+/** A path segment from the server decoded, or as written when its escapes are malformed. */
+function decodeSegment(s) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
 const TEXTS = {
   en: {
     notConnected: "Connect your CalDAV account first.",
@@ -170,7 +179,7 @@ export function activate(whispmind) {
       .filter((r) => !r.props["current-user-privilege-set"] || /<[\w-]*:?(write|write-content|all)(?=[\s/>])/.test(r.props["current-user-privilege-set"]))
       .map((r) => ({
         id: r.url,
-        name: xmlText(r.props.displayname) || decodeURIComponent(new URL(r.url).pathname.split("/").filter(Boolean).pop() ?? r.url),
+        name: xmlText(r.props.displayname) || decodeSegment(new URL(r.url).pathname.split("/").filter(Boolean).pop() ?? r.url),
         color: (xmlText(r.props["calendar-color"]) || "").slice(0, 7) || null,
         timeZone: tzidOf(xmlText(r.props["calendar-timezone"])),
       }))
