@@ -47,7 +47,7 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: docker
-    directory: /docker
+    directories: [/docker, /scripts/brand]
     schedule:
       interval: monthly
     cooldown:

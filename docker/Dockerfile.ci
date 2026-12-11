@@ -10,9 +10,9 @@
 #   audit  known vulnerabilities in production dependencies (needs network)
 #
 # Sources are copied into the image; nothing from the host is mounted.
-ARG NODE_IMAGE=node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+# The base image is pinned by digest (written out, so that Dependabot can propose updates).
 
-FROM ${NODE_IMAGE} AS base
+FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS base
 ENV CI=1 PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 # PDF text (poppler) and OCR (tesseract) for the extraction tests; git for tests that read history.
 RUN apt-get update \

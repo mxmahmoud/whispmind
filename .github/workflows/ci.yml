@@ -71,12 +71,13 @@ jobs:
           no-cache: true
       # OSV covers vulnerabilities and known malicious package versions (OpenSSF malicious-packages feed),
       # for the JavaScript lockfiles and the desktop app's Rust lockfile. Runs from a digest-pinned image.
+      # Exceptions, each with a reason and an end date, are in osv-scanner.toml.
       - name: OSV-Scanner
         run: |
           docker run --rm --network bridge -v "$PWD:/src:ro" -w /src \
             ghcr.io/google/osv-scanner@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde \
-            scan source --lockfile=pnpm-lock.yaml --lockfile=site/package-lock.json \
-            --lockfile=apps/desktop/src-tauri/Cargo.lock
+            scan source --config=osv-scanner.toml --lockfile=pnpm-lock.yaml \
+            --lockfile=site/package-lock.json --lockfile=apps/desktop/src-tauri/Cargo.lock
 
   container:
     name: Production image, vulnerability scan, SBOM

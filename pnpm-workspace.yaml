@@ -1,3 +1,7 @@
 packages:
   - apps/*
   - packages/*
+
+# A new package version is only used once it has been public for 7 days (in minutes): a compromised release
+# is usually noticed and pulled within that time. Applies when dependencies are added or updated.
+minimumReleaseAge: 10080

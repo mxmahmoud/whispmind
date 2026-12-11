@@ -25,10 +25,11 @@ crates, container base images and GitHub Actions. Report a weakness privately (s
 | New releases are not installed until they have been public for a while (release-age delay), which leaves time for a compromised version to be noticed and pulled | `pnpm-workspace.yaml` |
 | Known vulnerabilities: `pnpm audit` on production dependencies | CI `supply-chain` job |
 | Known vulnerabilities and known malicious packages: OSV-Scanner, which includes the OpenSSF malicious-packages feed | CI `supply-chain` job |
+| Advisories that do not apply, or have no fix yet, are listed with a reason and an end date; after that date CI fails on them again | `osv-scanner.toml` |
 | Pull requests that add or change dependencies are checked against the GitHub Advisory Database and licence policy | CI `dependency-review` job |
 | Update pull requests from Dependabot wait 7 days after a release (14 for major versions) | `.github/dependabot.yml` |
 
-The website under `site/` has its own `package-lock.json` and is covered by the same scans.
+The website under `site/` has its own `package-lock.json`, covered by OSV-Scanner and dependency review.
 
 ## Rust crates (desktop shell)
 
@@ -39,8 +40,10 @@ with a cooldown, and the desktop build uses `--locked`.
 
 - Base images are referenced by digest; Dependabot proposes digest updates.
 - The production image is scanned with OSV-Scanner, and a CycloneDX SBOM is attached to every CI run.
-- Release images are pushed to `ghcr.io/mxmahmoud/whispmind` only by the release workflow, with signed
-  build provenance (`actions/attest-build-provenance`). Verify an image with
+- Release images are pushed to `ghcr.io/mxmahmoud/whispmind` only by the release workflow, in the
+  `release` environment, which must require a maintainer's approval
+  ([REPOSITORY-SETTINGS.md](REPOSITORY-SETTINGS.md)). They carry signed build provenance
+  (`actions/attest-build-provenance`). Verify an image with
   `gh attestation verify oci://ghcr.io/mxmahmoud/whispmind:<tag> --repo mxmahmoud/whispmind`.
 
 ## GitHub Actions
