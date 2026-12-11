@@ -46,10 +46,14 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
   node-html-parser moves to css-what 8.1 or later.
 - **GTK 3 bindings in the desktop app.** Tauri 2 on Linux uses the GTK 3 bindings (glib 0.18), which carry an
   unsoundness advisory and some unmaintained crates. Follow Tauri's move to newer bindings.
-- **dompurify override.** The root `package.json` pins dompurify exactly to clear old advisories. Mermaid
-  now brings a fixed version itself; replace the exact pin by a minimum version, or drop it.
-- **pnpm and TypeScript.** Move to the current pnpm major (lockfile verification, `allowBuilds`) and evaluate
-  the current TypeScript major, each as its own verified change.
+- **dompurify override.** The root `package.json` asks for dompurify 3.5.1 or a later 3.x, to keep old
+  advisories out. Mermaid now brings a fixed version itself; the override can go once no dependency asks for
+  an older one.
+- **pnpm.** Move to the current pnpm major (lockfile verification, `allowBuilds`), as its own verified change.
+- **TypeScript 7.** typescript-eslint supports TypeScript up to 6.0 only (peer range `<6.1.0`): TypeScript
+  stays on 6.0 until it supports 7.
+- **Major updates waiting.** `@vitejs/plugin-react` 6 and `@types/node` 26 (the server runs on Node 26).
+  Resolving them now would also re-resolve packages that are still inside the 7-day release-age delay.
 - **Notion importer comparison test.** `notion-fidelity-comparison.test.ts` compares with a commit of the
   original project's history, which this repository cannot contain, so it is skipped. Recorded fixtures of
   the expected result would make it run again.
