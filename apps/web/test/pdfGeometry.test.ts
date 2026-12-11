@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attachmentIdFromUrl, isPdfFile, isPlainId, pdfHighlightPath, plainFileName } from "@whispmind/shared";
+import { attachmentIdFromUrl, isPdfFile, isPlainId, PDF_HIGHLIGHT_RECTS, PDF_HIGHLIGHT_TEXT, pdfHighlightPath, plainFileName } from "@whispmind/shared";
 import { cleanSelectedText, selectionToPageRects } from "../src/pdf/geometry";
 import { onOpenPdf, openPdfViewer, type PdfOpenRequest } from "../src/pdf/open";
 
@@ -50,6 +50,34 @@ describe("PDF selections", () => {
 
   it("keep the words, not the breaks and soft hyphens of the file", () => {
     expect(cleanSelectedText("  Le montant du\nloyer est révi\u00ad\nsable  ")).toBe("Le montant du loyer est révisable");
+  });
+
+  it("keep no control characters, and as many words as a highlight may have", () => {
+    expect(cleanSelectedText("Loyer\u0000 de\u001b mars\u0007")).toBe("Loyer de mars");
+    expect(cleanSelectedText("a".repeat(PDF_HIGHLIGHT_TEXT))).toHaveLength(PDF_HIGHLIGHT_TEXT);
+    const cut = cleanSelectedText("mot ".repeat(PDF_HIGHLIGHT_TEXT));
+    expect(cut.length).toBeLessThanOrEqual(PDF_HIGHLIGHT_TEXT);
+    expect(cut.endsWith("…")).toBe(true);
+    // Never half of a character written with two code units.
+    const emoji = cleanSelectedText("😀".repeat(PDF_HIGHLIGHT_TEXT));
+    expect(emoji.length).toBeLessThanOrEqual(PDF_HIGHLIGHT_TEXT);
+    expect(emoji.endsWith("😀…")).toBe(true);
+  });
+
+  it("draw a long selection with as many rectangles as a highlight may have, around the same lines", () => {
+    const lines = Array.from({ length: 3 * PDF_HIGHLIGHT_RECTS + 1 }, (_, i) => ({ left: 160, top: 60 + i * 5, width: 300 + (i % 7) * 10, height: 4 }));
+    const rects = selectionToPageRects(lines, PAGE);
+    expect(rects.length).toBeLessThanOrEqual(PDF_HIGHLIGHT_RECTS);
+    expect(rects.length).toBeGreaterThan(PDF_HIGHLIGHT_RECTS / 2);
+    expect(rects[0]).toMatchObject({ x: 0.1, y: 0.0125 });
+    const last = rects[rects.length - 1]!;
+    expect(last.y + last.h).toBeCloseTo((60 + 3 * PDF_HIGHLIGHT_RECTS * 5 + 4 - PAGE.top) / PAGE.height, 3);
+    for (const r of rects) {
+      expect(r.x + r.w).toBeLessThanOrEqual(1);
+      expect(r.y + r.h).toBeLessThanOrEqual(1);
+    }
+    // Fewer lines keep one rectangle each.
+    expect(selectionToPageRects(lines.slice(0, 10), PAGE)).toHaveLength(10);
   });
 });
 

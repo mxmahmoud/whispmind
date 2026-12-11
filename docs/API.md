@@ -314,7 +314,8 @@ Additive migrations 0051/0052 preserve legacy receipts. New absent UUIDs are irr
 
 Highlights in attached PDFs (`/api/attachments/:id/pdf`, `/api/attachments/:id/highlights` and
 `/api/pdf-highlights/…`, see [reading and annotating PDFs](EDITOR.md#reading-and-annotating-pdfs)) belong to the web
-interface: a token doesn't reach them (`403 token_not_allowed`).
+interface: a token doesn't reach them (`403 token_not_allowed`), nor starts a comment thread on one (see
+[Comments](#comments)).
 
 ## Automations
 
@@ -387,7 +388,7 @@ at least the "commenter" role.
 | Request | What it does |
 | --- | --- |
 | `GET /api/pages/:id/comments` | The page's threads, open ones first, each with its `comments`. A thread started on a highlight of a PDF attached to the page also has `pdf: { "highlightId", "attachmentId", "filename", "page" }` (null once the highlight is deleted; its `quote` keeps the words). |
-| `POST /api/pages/:id/comments` | Starts a thread: `{ "body" }` on the whole page. (The editor also sends an `anchor`, positions in the live document, and the PDF viewer a `pdfHighlight`, the id of a highlight without a thread, whose words become the thread's `quote`; not both.) |
+| `POST /api/pages/:id/comments` | Starts a thread: `{ "body" }` on the whole page. (The editor also sends an `anchor`, positions in the live document, and the PDF viewer a `pdfHighlight`, the id of a highlight without a thread, whose words become the thread's `quote`; not both. A token can't send `pdfHighlight`: `403 token_not_allowed`.) |
 | `POST /api/comments/threads/:id/replies` | Answers a thread: `{ "body" }`. Answering a resolved thread opens it again. |
 | `POST /api/comments/threads/:id/resolve` | `{ "resolved": true }` or `false`. |
 | `PATCH /api/comments/:id` | Changes your comment: `{ "body" }`. |

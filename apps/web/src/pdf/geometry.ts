@@ -1,4 +1,4 @@
-import type { PdfRect } from "@whispmind/shared";
+import { PDF_HIGHLIGHT_RECTS, PDF_HIGHLIGHT_TEXT, type PdfRect } from "@whispmind/shared";
 
 type Box = { left: number; top: number; width: number; height: number };
 
@@ -7,9 +7,10 @@ const round = (n: number) => Math.round(n * 10_000) / 10_000;
 /**
  * The rectangles of a text selection on one page of a PDF, as fractions of the page's box: clipped to the page, the
  * pieces of a same line joined, the empty ones dropped. The browser gives a rectangle per text run and sometimes one
- * for a whole line on top, so a rectangle inside another one is dropped too.
+ * for a whole line on top, so a rectangle inside another one is dropped too. A selection of more lines than a
+ * highlight may have rectangles (`max`) is drawn with fewer, larger ones: consecutive lines together.
  */
-export function selectionToPageRects(rects: Box[], page: Box): PdfRect[] {
+export function selectionToPageRects(rects: Box[], page: Box, max = PDF_HIGHLIGHT_RECTS): PdfRect[] {
   if (!page.width || !page.height) return [];
   const clipped: PdfRect[] = [];
   for (const r of rects) {
@@ -41,18 +42,39 @@ export function selectionToPageRects(rects: Box[], page: Box): PdfRect[] {
       last.y = y;
     } else lines.push({ ...r });
   }
+  const per = Math.ceil(lines.length / Math.max(1, max));
+  const boxes = per > 1 ? Array.from({ length: Math.ceil(lines.length / per) }, (_, i) => around(lines.slice(i * per, (i + 1) * per))) : lines;
   // Rounded, and still inside the page once rounded (the server refuses a rectangle that goes past it).
-  return lines.map((r) => {
+  return boxes.map((r) => {
     const x = round(r.x);
     const y = round(r.y);
     return { x, y, w: Math.min(round(r.w), round(1 - x)), h: Math.min(round(r.h), round(1 - y)) };
   });
 }
 
-/** The words of a selection on one line each, without the spaces and breaks PDFs scatter in their text. */
-export function cleanSelectedText(text: string): string {
-  return text
+/** The smallest rectangle around these. */
+function around(rects: PdfRect[]): PdfRect {
+  const x = Math.min(...rects.map((r) => r.x));
+  const y = Math.min(...rects.map((r) => r.y));
+  return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
+}
+
+/**
+ * The words of a selection on one line, without the spaces, breaks and control characters PDFs scatter in their
+ * text; past `max` characters (as many as a highlight keeps), cut with an ellipsis.
+ */
+export function cleanSelectedText(text: string, max = PDF_HIGHLIGHT_TEXT): string {
+  const clean = text
     .replace(/\u00ad\n?/g, "")
     .replace(/\s+/g, " ")
+    .replace(/\p{Cc}/gu, "")
     .trim();
+  if (clean.length <= max) return clean;
+  // Not in the middle of a character written with two code units.
+  return (
+    clean
+      .slice(0, max - 1)
+      .replace(/[\ud800-\udbff]$/, "")
+      .trimEnd() + "…"
+  );
 }

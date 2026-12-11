@@ -261,7 +261,10 @@ colour, copies it as a quote to paste anywhere, or deletes it.
   whoever made it.
 - **The words of a highlight** are the ones its author selected, sent by their browser: Whispmind doesn't check them
   against the file. A quote or a comment repeats them as they were highlighted.
-- **Limits**: a file keeps at most 2,000 highlights, and a person at most 500 in one file.
+- **Limits**: a file keeps at most 2,000 highlights, and a person at most 500 in one file. A highlight keeps up to
+  1,000 characters of words and covers at most 50 areas, about one per line (a longer selection is covered by fewer,
+  larger areas). A file holds at most 20,000 highlighted areas, and one of its pages 2,000. Adding, recolouring,
+  deleting and quoting highlights are each limited to 120 requests a minute from one address.
 - **What stays with the file**: highlights belong to the file attached to that page. Duplicating the page, or making a
   page from it as a template, copies the file without its highlights; exports (Markdown, template files) and the
   desktop app's offline copy of a space don't carry them. Full server backups keep them, with the rest of the
@@ -269,7 +272,8 @@ colour, copies it as a quote to paste anywhere, or deletes it.
 - The editors of a page can hide the pages of a PDF (the eye at its top right), leaving its name and size. Showing the
   pages can be turned off for yourself in **My account › Appearance**. Public pages, mini-sites, rows shown inside a
   database and the page history keep a link to download the file, also inside the synced blocks they show.
-- The highlights and the viewer are part of the web interface: API tokens don't reach them (see
+- The highlights and the viewer are part of the web interface: API tokens can't read, make or change highlights, nor
+  start a comment thread on one. The page's comments still tell them which file and page a thread is about (see
   [API.md](API.md#files)).
 
 ## Locking a page or a database

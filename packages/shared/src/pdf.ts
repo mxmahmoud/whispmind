@@ -14,6 +14,16 @@ export type PdfHighlightColor = (typeof PDF_HIGHLIGHT_COLORS)[number];
 /** Highlights a file can have, and highlights one person can make in a file. */
 export const PDF_HIGHLIGHTS_PER_FILE = 2000;
 export const PDF_HIGHLIGHTS_PER_PERSON = 500;
+/**
+ * Highlighted areas (rectangles) a file, and one page of it, can have in all: what every reader of the file loads and
+ * draws stays bounded, however the highlights are made.
+ */
+export const PDF_AREAS_PER_FILE = 20_000;
+export const PDF_AREAS_PER_PAGE = 2000;
+/** Rectangles of one highlight (about one per line: longer selections are drawn with fewer, larger ones). */
+export const PDF_HIGHLIGHT_RECTS = 50;
+/** Characters of the words of a highlight, as many as a comment thread quotes. */
+export const PDF_HIGHLIGHT_TEXT = 1000;
 
 export interface PdfRect {
   x: number;
@@ -64,14 +74,29 @@ export interface PdfHighlightRef {
 // Rounding on the way (four decimals) may take a rectangle that ends on the page's edge a hair past it.
 const EDGE = 1e-6;
 const fraction = z.number().min(0).max(1);
+const round = (n: number) => Math.round(n * 10_000) / 10_000;
+/** A rectangle inside the page, kept to four decimals (a ten-thousandth of the page), and still inside once rounded. */
 const rect = z
   .object({ x: fraction, y: fraction, w: fraction, h: fraction })
-  .refine((r) => r.x + r.w <= 1 + EDGE && r.y + r.h <= 1 + EDGE, { error: () => t("pdf.rectOffPage") });
+  .refine((r) => r.x + r.w <= 1 + EDGE && r.y + r.h <= 1 + EDGE, { error: () => t("pdf.rectOffPage") })
+  .transform((r): PdfRect => {
+    const x = round(r.x);
+    const y = round(r.y);
+    return { x, y, w: Math.min(round(r.w), round(1 - x)), h: Math.min(round(r.h), round(1 - y)) };
+  });
+
+// Control characters have no place in words read from a page (the viewer sends them on one line).
+const CONTROL = /\p{Cc}/u;
 
 export const createPdfHighlightInput = z.object({
   page: z.number().int().min(1).max(100_000),
-  rects: z.array(rect).min(1).max(200),
-  text: z.string().trim().min(1).max(5000),
+  rects: z.array(rect).min(1).max(PDF_HIGHLIGHT_RECTS),
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(PDF_HIGHLIGHT_TEXT)
+    .refine((s) => !CONTROL.test(s), { error: () => t("error.invalidInput") }),
   color: z.enum(PDF_HIGHLIGHT_COLORS).default("yellow"),
 });
 export type CreatePdfHighlightInput = z.input<typeof createPdfHighlightInput>;

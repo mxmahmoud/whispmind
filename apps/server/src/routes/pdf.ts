@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
-import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import {
   atLeast,
   createPdfHighlightInput,
   isPdfFile,
+  PDF_AREAS_PER_FILE,
+  PDF_AREAS_PER_PAGE,
   PDF_HIGHLIGHTS_PER_FILE,
   PDF_HIGHLIGHTS_PER_PERSON,
   pdfHighlightPath,
@@ -57,7 +59,7 @@ export const pdfRoutes: FastifyPluginAsync = async (app) => {
     return (row.createdBy === userId && atLeast(role, "commenter")) || atLeast(role, "editor");
   }
 
-  // The whole list, which the caps below keep bounded.
+  // The whole list, which the limits below keep bounded (in number, in areas, and in words per highlight).
   app.get<{ Params: { id: string } }>("/attachments/:id/pdf", async (req): Promise<{ pdf: PdfDocumentInfo }> => {
     const user = requireUser(req);
     const { file, role } = pdfOf(user.id, req.params.id);
@@ -93,10 +95,21 @@ export const pdfRoutes: FastifyPluginAsync = async (app) => {
           .from(pdfHighlights)
           .where(and(eq(pdfHighlights.attachmentId, file.id), mine ? eq(pdfHighlights.createdBy, user.id) : undefined))
           .get()!.n;
+      // The rectangles drawn over the file, and over this page of it.
+      const areas = (onPage: boolean) =>
+        tx
+          .select({ n: sql<number>`coalesce(sum(json_array_length(${pdfHighlights.rects})), 0)` })
+          .from(pdfHighlights)
+          .where(and(eq(pdfHighlights.attachmentId, file.id), onPage ? eq(pdfHighlights.page, input.page) : undefined))
+          .get()!.n;
       if (counted(false) >= PDF_HIGHLIGHTS_PER_FILE)
         throw new HttpError(409, "too_many_highlights", t("pdf.tooManyHighlights", { max: PDF_HIGHLIGHTS_PER_FILE }));
       if (counted(true) >= PDF_HIGHLIGHTS_PER_PERSON)
         throw new HttpError(409, "too_many_highlights", t("pdf.tooManyOwnHighlights", { max: PDF_HIGHLIGHTS_PER_PERSON }));
+      if (areas(false) + input.rects.length > PDF_AREAS_PER_FILE)
+        throw new HttpError(409, "too_many_highlights", t("pdf.tooManyAreas", { max: PDF_AREAS_PER_FILE }));
+      if (areas(true) + input.rects.length > PDF_AREAS_PER_PAGE)
+        throw new HttpError(409, "too_many_highlights", t("pdf.tooManyAreasOnPage", { max: PDF_AREAS_PER_PAGE, page: input.page }));
       return tx
         .insert(pdfHighlights)
         .values({ id: randomUUID(), attachmentId: file.id, page: input.page, rects: input.rects, text: input.text, color: input.color, createdBy: user.id })
@@ -116,7 +129,7 @@ export const pdfRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // Its comment thread stays on the page, with the highlighted words as its quote.
-  app.delete<{ Params: { id: string } }>("/pdf-highlights/:id", async (req) => {
+  app.delete<{ Params: { id: string } }>("/pdf-highlights/:id", WRITES, async (req) => {
     const user = requireUser(req);
     const { row, role } = highlightOf(user.id, req.params.id);
     if (!editable(user.id, row, role)) throw new HttpError(403, "forbidden", t("pdf.notYours"));
