@@ -176,6 +176,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Embed blocks: a link to another site whose address merely contains a player's address (such as `vimeo.com/123`
   in its path or query) shows as a link preview, no longer as that player. Google Maps embeds are recognised only on
   Google's own domains.
+- Formulas: renaming a column to a name with a backslash or a dollar sign (such as `C:\new` or `Prix $1`) no longer
+  breaks the formulas that read it; they keep reading the column under its new name.
 
 ## [4.4.0] - 2026-12-06
 

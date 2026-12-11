@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FormulaError, evaluateFormula, makeDate, parseFormula, renameFormulaReference, toFormulaResult, type FValue } from "@whispmind/shared";
+import { FormulaError, evaluateFormula, formulaReferences, makeDate, parseFormula, renameFormulaReference, toFormulaResult, type FValue } from "@whispmind/shared";
 import { setLocaleResolver } from "@whispmind/shared";
 
 // These tests check French messages and formats.
@@ -57,5 +57,12 @@ describe("formulas", () => {
 
   it("follows a column rename", () => {
     expect(renameFormulaReference('prop("HT") * prop( "HT" ) + prop("HTX")', "HT", "Montant HT")).toBe('prop("Montant HT") * prop("Montant HT") + prop("HTX")');
+  });
+
+  it("follows a rename to a name with backslashes, quotes or dollar signs", () => {
+    expect(renameFormulaReference('prop("HT") + 1', "HT", "C:\\new")).toBe('prop("C:\\\\new") + 1');
+    for (const name of ["C:\\new", "a\\", 'say "hi"', 'a\\"b', "Prix $1", "Cost $& $$ $'"]) {
+      expect(formulaReferences(parseFormula(renameFormulaReference('prop("HT") + 1', "HT", name))), name).toEqual([name]);
+    }
   });
 });

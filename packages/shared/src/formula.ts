@@ -311,7 +311,10 @@ export function formulaReferences(node: FormulaNode): string[] {
 /** Rewrites prop("old") into prop("new") after a column is renamed. */
 export function renameFormulaReference(src: string, oldName: string, newName: string): string {
   const escaped = oldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return src.replace(new RegExp(`(?<!\\.\\s*)prop\\(\\s*(["'])${escaped}\\1\\s*\\)`, "g"), `prop("${newName.replace(/"/g, '\\"')}")`);
+  // The new name as a formula text: backslashes and quotes escaped, as the formula reader expects them. Given as a
+  // function, so that "$" in the name is not read as a replacement pattern.
+  const quoted = `prop("${newName.replace(/[\\"]/g, "\\$&")}")`;
+  return src.replace(new RegExp(`(?<!\\.\\s*)prop\\(\\s*(["'])${escaped}\\1\\s*\\)`, "g"), () => quoted);
 }
 
 // --- Values ---------------------------------------------------------------------------------
