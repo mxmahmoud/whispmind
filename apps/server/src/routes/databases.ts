@@ -295,7 +295,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const body = req.body as { bulkOperation?: unknown; values?: unknown; markdown?: unknown } | null;
     if (body?.bulkOperation === undefined) return undefined;
     if (!req.tokenScope) throw new HttpError(403, "bulk_token_required", "Bulk operations require a write token.");
-    const allowed = kind === "create" ? ["values", "markdown", "bulkOperation"] : ["values", "bulkOperation"];
+    const allowed = kind === "create" ? ["values", "icon", "markdown", "bulkOperation"] : ["values", "icon", "bulkOperation"];
     if (Object.keys(body).some(k => !allowed.includes(k))) throw new HttpError(400, "invalid_bulk_input", "Unexpected bulk item field.");
     if (typeof body.bulkOperation === "object" && body.bulkOperation !== null && "operationId" in body.bulkOperation
         && !operationIdentity.safeParse(body.bulkOperation.operationId).success) {
@@ -942,7 +942,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           // The copy was made before this check: a writer that got in meanwhile is refused here.
           assertUnique(db, database.id, id, props, null, visibleRow(user.id, database.id));
           tx.update(pages)
-            .set({ props, title: title ?? input.title ?? copy.title })
+            .set({ props, title: title ?? input.title ?? copy.title, ...(input.icon !== undefined ? { icon: input.icon } : {}) })
             .where(eq(pages.id, id))
             .run();
           for (const p of properties) if (p.type === "relation" && props[p.id]) syncTwin(tx, p, id, [], props[p.id] as string[]);
@@ -957,6 +957,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
             workspaceId: database.workspaceId,
             parentId: database.id,
             title: title ?? input.title ?? "",
+            icon: input.icon ?? null,
             props: values,
             position,
             createdBy: user.id,
@@ -1096,6 +1097,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
             updatedAt: new Date(),
             updatedBy: user.id,
             ...(newTitle !== undefined ? { title: newTitle } : {}),
+            ...(input.icon !== undefined ? { icon: input.icon } : {}),
           })
           .where(eq(pages.id, req.params.rowId))
           .run();

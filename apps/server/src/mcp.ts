@@ -118,7 +118,7 @@ interface DatabaseAnswer {
 }
 interface QueryAnswer {
   properties: DatabaseProperty[];
-  rows: { id: string; title: string; values: Record<string, CellValue>; createdAt: string; updatedAt: string; revision?: string; fileProperties?: FilePropertyReadback }[];
+  rows: { id: string; title: string; icon?: string | null; values: Record<string, CellValue>; createdAt: string; updatedAt: string; revision?: string; fileProperties?: FilePropertyReadback }[];
   total: number;
   nextCursor: string | null;
   people: Record<string, string>;
@@ -388,7 +388,7 @@ function buildServer(call: Call, scope: TokenScope, transfer: ReturnType<typeof 
     async ({ pageId, includeFileProperties: files, includeRowRevision: revision }) => {
       const pid = encodeURIComponent(pageId);
       const { page } = await call<{
-        page: { id: string; kind: string; title: string; parentId: string | null; breadcrumb: { title: string }[]; updatedAt: string; template: boolean; cover?: string | null; coverPosition?: number };
+        page: { id: string; kind: string; title: string; parentId: string | null; breadcrumb: { title: string }[]; updatedAt: string; template: boolean; icon?: string | null; cover?: string | null; coverPosition?: number };
       }>("GET", `/pages/${pid}`);
       if (page.kind === "database") return text(`"${page.title}" is a database: use get_database and query_database with id ${page.id}.`);
       const content = await call<{ markdown: string; content: ProseMirrorNode }>("GET", `/pages/${pid}/content`);
@@ -400,6 +400,7 @@ function buildServer(call: Call, scope: TokenScope, transfer: ReturnType<typeof 
         path: page.breadcrumb.map((b) => b.title).join(" / "),
         updatedAt: page.updatedAt,
         contentRevision: contentRevision(content.content),
+        ...(page.kind === "row" && page.icon ? { icon: page.icon } : {}),
         ...(page.cover ? { cover: page.cover, coverPosition: page.coverPosition } : {}),
         ...(pageFiles.length ? { attachments: pageFiles } : {}),
       };
@@ -462,7 +463,7 @@ function buildServer(call: Call, scope: TokenScope, transfer: ReturnType<typeof 
     "query_database",
     {
       title: "Query a database",
-      description: "Rows of a database, filtered and sorted, with their cell values by column name. Returns nextCursor while more rows remain.",
+      description: "Rows of a database, filtered and sorted, with their cell values by column name (and the row icon when it has one). Returns nextCursor while more rows remain.",
       inputSchema: {
         databaseId: id("database"),
         filters: z.array(filterSchema).max(20).optional(),
@@ -495,7 +496,7 @@ function buildServer(call: Call, scope: TokenScope, transfer: ReturnType<typeof 
       return json({
         total: res.total,
         nextCursor: res.nextCursor,
-        rows: res.rows.map((r) => ({ id: r.id, title: r.title, values: readable(res.properties, r.values, res.people, res.related, includeFileProperties ? r.fileProperties ?? {} : undefined, res.rollupTargets), updatedAt: r.updatedAt, ...(includeRowRevision && r.revision ? { revision: r.revision } : {}), ...(includeFileProperties ? { fileProperties: r.fileProperties ?? {} } : {}) })),
+        rows: res.rows.map((r) => ({ id: r.id, title: r.title, ...(r.icon ? { icon: r.icon } : {}), values: readable(res.properties, r.values, res.people, res.related, includeFileProperties ? r.fileProperties ?? {} : undefined, res.rollupTargets), updatedAt: r.updatedAt, ...(includeRowRevision && r.revision ? { revision: r.revision } : {}), ...(includeFileProperties ? { fileProperties: r.fileProperties ?? {} } : {}) })),
       });
     },
   );
@@ -1355,7 +1356,7 @@ function buildServer(call: Call, scope: TokenScope, transfer: ReturnType<typeof 
           const answer = await call<{ bulkReceipt?: BulkResult }>(
             kind === "create" ? "POST" : "PATCH",
             "rowId" in item ? path + "/" + encodeURIComponent(item.rowId) : path,
-            { values: item.values, bulkOperation: operation, ...("markdown" in item && item.markdown !== undefined ? { markdown: item.markdown } : {}) },
+            { values: item.values, bulkOperation: operation, ...(item.icon !== undefined ? { icon: item.icon } : {}), ...("markdown" in item && item.markdown !== undefined ? { markdown: item.markdown } : {}) },
           );
           result = answer.bulkReceipt ?? { status: "indeterminate", code: "missing_receipt" };
           if (result.status === "indeterminate") stop = "previous_indeterminate";
@@ -1393,14 +1394,14 @@ function buildServer(call: Call, scope: TokenScope, transfer: ReturnType<typeof 
 
   tool("add_database_rows", {
     title: "Add database rows (bounded bulk)",
-    description: "Create 1–100 rows in one database. Obtain V2 operationIds from issue_bulk_operation_ids and retain them across retries; legacy UUIDs are replay-only. Sequential partial success; never blindly repeat indeterminate items. Values use native property IDs or names. Optional Markdown; bounded payload.",
+    description: "Create 1–100 rows in one database. Obtain V2 operationIds from issue_bulk_operation_ids and retain them across retries; legacy UUIDs are replay-only. Sequential partial success; never blindly repeat indeterminate items. Values use native property IDs or names. Optional icon (emoji; null for none) and Markdown; bounded payload.",
     inputSchema: { databaseId: bulkId, items: z.array(bulkCreateItem).min(1).max(MAX_BULK_ROWS) },
     annotations: write,
   }, async (args, signal) => bulkRows(args, "create", signal), true);
 
   tool("update_database_rows", {
     title: "Update database rows (bounded bulk)",
-    description: "Patch 1–100 existing rows in one database. Default requires each expectedRevision from query_database(includeRowRevision=true); use unconditional_patch explicitly only when intended. Use server-issued V2 identities for new intents and reuse exact identities for retries; legacy UUIDs are replay-only.",
+    description: "Patch 1–100 existing rows in one database. Default requires each expectedRevision from query_database(includeRowRevision=true); use unconditional_patch explicitly only when intended. Optional icon (emoji; omitted keeps it, null clears it). Use server-issued V2 identities for new intents and reuse exact identities for retries; legacy UUIDs are replay-only.",
     inputSchema: { databaseId: bulkId, items: z.array(bulkUpdateItem).min(1).max(MAX_BULK_ROWS), conflictPolicy: conflictPolicy.optional() },
     annotations: write,
   }, async (args, signal) => bulkRows(args, "update", signal), true);

@@ -28,15 +28,19 @@ export const nonRetryableTail = (code: string) => ["previous_identity_refused", 
 export const revision = z.string().regex(/^[a-f0-9]{64}$/);
 export const conflictPolicy = z.enum(["require_revision", "unconditional_patch"]);
 export const bulkValues = z.record(z.string().min(1).max(200), z.unknown());
+// As update_page: an emoji of at most 16 characters; null clears it (on creation: no icon, even from a template).
+export const bulkIcon = z.string().max(16).nullable().optional();
 export const bulkCreateItem = z.object({
   operationId,
   values: bulkValues,
+  icon: bulkIcon,
   markdown: z.string().max(MAX_MARKDOWN_BYTES).optional(),
 }).strict();
 export const bulkUpdateItem = z.object({
   operationId,
   rowId: bulkId,
   values: bulkValues,
+  icon: bulkIcon,
   expectedRevision: revision.optional(),
 }).strict();
 export const bulkOperation = z.object({
@@ -59,7 +63,7 @@ export function bytes(value: unknown): number {
   return Buffer.byteLength(JSON.stringify(value), "utf8");
 }
 
-export function itemLimitError(item: { values: Record<string, unknown>; markdown?: string }): string | null {
+export function itemLimitError(item: { values: Record<string, unknown>; icon?: string | null; markdown?: string }): string | null {
   // Native cell schemas accept shallow scalars, arrays and structured dates/files. Bound traversal
   // before digest canonicalization; deeply nested arbitrary JSON is not a supported cell value.
   const pending: { value: unknown; depth: number }[] = [{ value: item.values, depth: 0 }];

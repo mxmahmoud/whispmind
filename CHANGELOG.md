@@ -106,6 +106,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Graph: a "Database rows" box, off by default, adds the rows of the databases as orange dots, each tied to its
   database by a dotted line. Subpages of a row hang from it, mentions of a row link to it, and a relation cell links
   the two rows it joins. The API gives them with `GET /api/pages/graph?rows=1`.
+- Row icons through the API and MCP: the bulk row tools (`add_database_rows`, `update_database_rows`) take an
+  optional `icon` per item (an emoji; `null` for none or to clear it), and so does the row create and update API, so
+  a catalogue needs no `update_page` call per row. `query_database` rows and `read_page` of a database row return the
+  row's `icon` when it has one.
+- `UPLOAD_URLS_MAX` and `UPLOAD_RATE_LIMIT` set how many single-use upload addresses a person can hold (default 20)
+  and how many uploads a minute they accept (default 30). A wrong value stops the server at start.
 
 ### Changed
 

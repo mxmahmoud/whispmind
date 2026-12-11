@@ -517,6 +517,8 @@ export const updatePropertyInput = z.object({
 export const rowInput = z.object({
   title: z.string().max(500).optional(),
   values: z.record(z.string(), z.unknown()).default({}),
+  /** The row's icon (an emoji or a stored icon). Absent: unchanged (new rows: the template's, if any); null: none. */
+  icon: z.string().max(64).nullable().optional(),
   /** New rows: the template to start from. Absent: the database's default template; null: a blank row. */
   templateId: z.string().min(1).max(64).nullable().optional(),
   /** New rows: placed right after this row (null: first). Absent: last. */

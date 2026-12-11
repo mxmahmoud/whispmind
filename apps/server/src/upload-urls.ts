@@ -16,7 +16,6 @@ import { storeAttachment } from "./attachments.js";
  */
 const DEFAULT_TTL_SECONDS = 5 * 60;
 const MAX_TTL_SECONDS = 15 * 60;
-const MAX_OUTSTANDING = 20;
 
 const issueInput = z.object({ expiresInSeconds: z.number().int().min(30).max(MAX_TTL_SECONDS).optional(), insertIntoPage: z.boolean().optional() });
 
@@ -36,6 +35,8 @@ export function purgeUploadTickets(db: Db) {
 export const uploadRoutes: FastifyPluginAsync = async (app) => {
   const db = app.db;
   const maxBytes = app.config.maxUploadMb * 1024 * 1024;
+  const maxOutstanding = app.config.uploadUrlLimit ?? 20;
+  const uploadsPerMinute = app.config.uploadRatePerMinute ?? 30;
 
   app.post<{ Params: { id: string } }>("/pages/:id/upload-urls", async (req) => {
     const user = requireUser(req);
@@ -48,7 +49,7 @@ export const uploadRoutes: FastifyPluginAsync = async (app) => {
       .from(uploadTickets)
       .where(and(eq(uploadTickets.userId, user.id), isNull(uploadTickets.consumedAt)))
       .get()!.n;
-    if (open >= MAX_OUTSTANDING) throw new HttpError(429, "too_many_requests", t("error.tooManyRequests"));
+    if (open >= maxOutstanding) throw new HttpError(429, "too_many_requests", t("error.tooManyRequests"));
     const secret = randomBytes(24).toString("base64url");
     const expiresAt = new Date(now.getTime() + expiresInSeconds * 1000);
     db.insert(uploadTickets)
@@ -57,7 +58,7 @@ export const uploadRoutes: FastifyPluginAsync = async (app) => {
     return { url: `${app.config.appUrl}/api/uploads/${secret}`, method: "POST", field: "file", maxBytes, expiresAt: expiresAt.toISOString() };
   });
 
-  app.post<{ Params: { secret: string } }>("/uploads/:secret", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) => {
+  app.post<{ Params: { secret: string } }>("/uploads/:secret", { config: { rateLimit: { max: uploadsPerMinute, timeWindow: "1 minute" } } }, async (req) => {
     // Consumed first, atomically: a second request with the same secret, or a failed upload, never reuses it.
     const ticket = db
       .update(uploadTickets)
