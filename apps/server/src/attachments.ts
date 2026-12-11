@@ -37,13 +37,22 @@ const INLINE_TYPES = new Set([
 /**
  * Sends an attached file. A `range` header ("bytes=0-1023") gets that part only, so that videos can be played from
  * any point without being downloaded whole first. With a bucket that allows it (FILES_S3_REDIRECT), the browser is
- * sent to a link signed for a few minutes instead: access has been checked by then.
+ * sent to a link signed for a few minutes instead: access has been checked by then. `redirect: false` sends the file
+ * from here all the same, for a script of the page that reads it (the PDF reader): it can't follow a link to another
+ * site that doesn't allow it.
  */
-export async function sendAttachment(reply: FastifyReply, dataDir: string, a: AttachmentRow, forceDownload = false, range?: string) {
+export async function sendAttachment(
+  reply: FastifyReply,
+  dataDir: string,
+  a: AttachmentRow,
+  forceDownload = false,
+  range?: string,
+  { redirect = true }: { redirect?: boolean } = {},
+) {
   const store = fileStore(dataDir);
   const inline = !forceDownload && INLINE_TYPES.has(a.mimeType);
   const contentType = inline ? a.mimeType : "application/octet-stream";
-  const signed = store.signedUrl(a.id, { filename: a.filename, contentType, inline });
+  const signed = redirect ? store.signedUrl(a.id, { filename: a.filename, contentType, inline }) : null;
   if (signed) return reply.header("cache-control", "private, no-store").redirect(signed, 302);
   let part: ReturnType<typeof byteRange> = null;
   let size: number | null = null;

@@ -20,6 +20,7 @@ import {
   attachmentIdFromUrl,
   numberFormat,
   PDF_HIGHLIGHT_COLORS,
+  pdfFileUrl,
   pdfHighlightPath,
   plainFileName,
   t,
@@ -85,7 +86,7 @@ export function PdfViewer({
       setFailed(true);
       return;
     }
-    const opened = openPdf(url);
+    const opened = openPdf(pdfFileUrl(attachmentId));
     let live = true;
     opened.doc
       .then(async (d) => {

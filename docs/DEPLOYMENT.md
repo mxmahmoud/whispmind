@@ -338,7 +338,7 @@ may see them. The settings are given in the environment only, never stored in th
 | `FILES_S3_REGION` | The region (default `us-east-1`; `auto` for Cloudflare R2). |
 | `FILES_S3_PREFIX` | Put before every file's name, for instance `whispmind/`, so that several instances (or other things) can share a bucket. Files outside the prefix are never touched. |
 | `FILES_S3_PATH_STYLE` | `true` for addresses like `http://host/bucket/file`, `false` for `http://bucket.host/file`. Default: `true` with `FILES_S3_ENDPOINT` (MinIO, Garage and most self-hosted servers want it), `false` for AWS. |
-| `FILES_S3_REDIRECT` | `true` to send browsers straight to the bucket for downloads, with a link signed for 5 minutes, once Whispmind has checked access. It saves the server's bandwidth; the bucket must then be reachable by the browsers. Default: files go through Whispmind. |
+| `FILES_S3_REDIRECT` | `true` to send browsers straight to the bucket for downloads, with a link signed for 5 minutes, once Whispmind has checked access. It saves the server's bandwidth; the bucket must then be reachable by the browsers. PDFs shown in pages and in the PDF viewer still go through Whispmind: the browser reads them from a script, which can't read a file from another site that doesn't allow it (no CORS rule is needed on the bucket). Default: files go through Whispmind. |
 
 For example, next to a MinIO container in `docker-compose.yml`:
 

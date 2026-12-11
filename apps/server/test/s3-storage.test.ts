@@ -456,6 +456,31 @@ describe("downloads straight from the bucket", () => {
     expect(await file.text()).toBe("<script>alert(1)</script>");
     expect(file.headers.get("content-disposition")).toMatch(/^attachment; filename\*=UTF-8''page%20%3C1%3E.html$/);
   });
+
+  it("leaves the PDFs read in pages to the server: the page's script can't follow the link to the bucket", async () => {
+    const app = await makeApp(undefined, fakeS3Env(s3, { FILES_S3_REDIRECT: "true" }));
+    const boris = await setupAdmin(app);
+    const page = await boris.createPage(await boris.personalWorkspace(), "Bail");
+    const pdf = fs.readFileSync(path.join(import.meta.dirname, "fixtures", "rent.pdf"));
+    const id = await upload(boris, page, "bail.pdf", "application/pdf", pdf);
+    const url = (await boris.get(`/api/attachments/${id}/pdf`)).json().pdf.url as string;
+    expect(url).toBe(`/api/attachments/${id}?noredirect`);
+
+    // Downloads still go to the bucket; the PDF reader's address is answered here, whole or by parts.
+    expect((await boris.get(`/api/attachments/${id}`)).statusCode).toBe(302);
+    const whole = await boris.get(url);
+    expect(whole.statusCode).toBe(200);
+    expect(whole.headers.location).toBeUndefined();
+    expect(whole.rawPayload).toEqual(pdf);
+    expect(whole.headers["content-type"]).toBe("application/pdf");
+    expect(whole.headers["accept-ranges"]).toBe("bytes");
+    const part = await boris.request("GET", url, undefined, { range: "bytes=0-7" });
+    expect(part.statusCode).toBe(206);
+    expect(part.rawPayload).toEqual(pdf.subarray(0, 8));
+    expect(part.headers["content-range"]).toBe(`bytes 0-7/${pdf.length}`);
+    // Access is checked all the same.
+    expect((await new Client(app).get(url)).statusCode).toBe(401);
+  });
 });
 
 describe("files in the data folder", () => {

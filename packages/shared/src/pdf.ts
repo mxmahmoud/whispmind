@@ -108,6 +108,14 @@ export const updatePdfHighlightInput = z.object({ color: z.enum(PDF_HIGHLIGHT_CO
 
 export const quotePdfHighlightInput = z.object({ pageId: z.string().min(1).max(64) });
 
+/**
+ * Where the PDF reader (pdf.js) reads an attached PDF: from this server even when downloads go straight to a bucket
+ * (FILES_S3_REDIRECT), as a script of the page can't read a file from another site that doesn't allow it.
+ */
+export function pdfFileUrl(attachmentId: string): string {
+  return `/api/attachments/${encodeURIComponent(attachmentId)}?noredirect`;
+}
+
 /** Where a highlight opens: the page the file is in, with the viewer on that highlight. */
 export function pdfHighlightPath(pageId: string, attachmentId: string, highlightId: string): string {
   return `/page/${encodeURIComponent(pageId)}?pdf=${encodeURIComponent(attachmentId)}&hl=${encodeURIComponent(highlightId)}`;
