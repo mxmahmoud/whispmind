@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { attachmentIdFromUrl, isPdfFile, isPlainId, PDF_HIGHLIGHT_RECTS, PDF_HIGHLIGHT_TEXT, pdfHighlightPath, plainFileName } from "@whispmind/shared";
-import { cleanSelectedText, selectionToPageRects } from "../src/pdf/geometry";
+import { canvasDensity, cleanSelectedText, MAX_CANVAS_PIXELS, MAX_CANVAS_SIDE, selectionToPageRects } from "../src/pdf/geometry";
 import { onOpenPdf, openPdfViewer, type PdfOpenRequest } from "../src/pdf/open";
 
 const PAGE = { left: 100, top: 50, width: 600, height: 800 };
@@ -78,6 +78,36 @@ describe("PDF selections", () => {
     }
     // Fewer lines keep one rectangle each.
     expect(selectionToPageRects(lines.slice(0, 10), PAGE)).toHaveLength(10);
+  });
+});
+
+describe("PDF pages drawn on a canvas", () => {
+  const drawn = (width: number, height: number, ratio: number) => {
+    const d = canvasDensity(width, height, ratio);
+    return { d, w: Math.floor(width * d), h: Math.floor(height * d) };
+  };
+
+  it("are as sharp as the screen for ordinary pages", () => {
+    expect(drawn(860, 1113, 2).d).toBe(2);
+    expect(drawn(860, 1113, 0).d).toBe(1);
+    expect(drawn(400, 500, 5).d).toBe(3);
+  });
+
+  it("stay within the pixels and the side a canvas may have, whatever the page's shape", () => {
+    // A4 at 300 %, then pages a hundred times taller or wider than they are broad, at the viewer's widest.
+    for (const [width, height] of [
+      [2580, 3650],
+      [2580, 258_000],
+      [258_000, 2580],
+      [100_000, 100_000],
+      [1, 10_000_000],
+    ] as const) {
+      for (const ratio of [1, 2, 3]) {
+        const { w, h } = drawn(width, height, ratio);
+        expect(w * h).toBeLessThanOrEqual(MAX_CANVAS_PIXELS);
+        expect(Math.max(w, h)).toBeLessThanOrEqual(MAX_CANVAS_SIDE);
+      }
+    }
   });
 });
 

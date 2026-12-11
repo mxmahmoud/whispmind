@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { PdfHighlight } from "@whispmind/shared";
+import { canvasDensity } from "./geometry";
 import { HIGHLIGHT_FILL } from "./open";
 import { loadPdfJs, type PDFDocumentProxy } from "./pdfjs";
 
 type PageProxy = Awaited<ReturnType<PDFDocumentProxy["getPage"]>>;
-
-// The most pixels a page's canvas gets (16 million, the most some phones draw on one canvas): past it, a zoomed page
-// is drawn less sharp rather than not at all.
-const MAX_CANVAS_PIXELS = 16_000_000;
 
 /**
  * One page of a PDF at a given width: read and drawn on a canvas once it comes near the screen, with its text laid
@@ -77,15 +74,14 @@ export function PdfPage({
   const scale = base ? width / base.width : 1;
   const height = base ? base.height * scale : width * ratio;
 
-  // The page itself, sharp on high-density screens, within the pixel budget.
+  // The page itself, sharp on high-density screens, within the canvas limits (see canvasDensity).
   useEffect(() => {
     const c = canvas.current;
     if (!proxy || !visible || !c) return;
     const viewport = proxy.getViewport({ scale });
-    const budget = Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, viewport.width * viewport.height));
-    const density = Math.max(0.25, Math.min(window.devicePixelRatio || 1, 3, budget));
-    c.width = Math.floor(viewport.width * density);
-    c.height = Math.floor(viewport.height * density);
+    const density = canvasDensity(viewport.width, viewport.height, window.devicePixelRatio);
+    c.width = Math.max(1, Math.floor(viewport.width * density));
+    c.height = Math.max(1, Math.floor(viewport.height * density));
     let task: ReturnType<PageProxy["render"]>;
     try {
       task = proxy.render({ canvas: c, viewport, transform: density !== 1 ? [density, 0, 0, density, 0, 0] : undefined });
