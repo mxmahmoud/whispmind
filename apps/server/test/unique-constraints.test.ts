@@ -213,6 +213,27 @@ describe("unique constraints in bulk", () => {
   });
 });
 
+describe("unique constraints and the trash", () => {
+  it("bring a row back from the trash only while its value is still free", async () => {
+    const { c, database, property, add, constrain } = await setup();
+    const db = await database("Synthetic badges");
+    const code = await property(db.id, "Code", "text");
+    expect((await constrain(db.id, [{ propertyIds: [code.id] }])).statusCode).toBe(200);
+    const first = (await add(db.id, "First", { [code.id]: "B-7" })).json().row.id as string;
+    expect((await c.delete(`/api/pages/${first}`)).statusCode).toBe(200);
+    // A row in the trash doesn't hold its value: another row can take it.
+    const second = (await add(db.id, "Second", { [code.id]: "b-7 " })).json().row.id as string;
+    const refused = await c.post(`/api/pages/${first}/restore`, {});
+    expect(refused.statusCode, refused.body).toBe(409);
+    expect(refused.json().error).toBe("unique_violation");
+    expect(refused.json().message).toContain("Second");
+    expect((await c.get(`/api/databases/${db.id}`)).json().database.rows.map((r: { id: string }) => r.id)).toEqual([second]);
+    // Once the value is free again, the row comes back.
+    expect((await c.delete(`/api/pages/${second}`)).statusCode).toBe(200);
+    expect((await c.post(`/api/pages/${first}/restore`, {})).statusCode).toBe(200);
+  });
+});
+
 describe("unique constraints at scale", () => {
   it("keeps a write on 10,000 rows quick", async () => {
     const db = openDb(":memory:");

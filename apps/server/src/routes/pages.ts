@@ -54,6 +54,7 @@ import { listBacklinks } from "../backlinks.js";
 import { getSnapshot, listVersions, recordAgentVersion, recordSnapshot } from "../history.js";
 import { applyBlockPlan, planBlockRestore, type BlockPlan } from "../block-restore.js";
 import { currentTokenScope } from "../api-tokens.js";
+import { assertUnique } from "../unique-constraints.js";
 import { editContent, hasLinkLine, yDocToProsemirrorJSON, linkChildPage, unlinkChildPage, readContent, writeContent, type ProseMirrorNode } from "../collab.js";
 import { toMarkdown } from "../markdown.js";
 import { fromAutomation, rowSnapshot } from "../automations.js";
@@ -472,6 +473,12 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     // If an ancestor is itself in the trash, the page comes back at the root of its workspace.
     const parentTrashed = isTrashed(chain.slice(1));
     db.transaction((tx) => {
+      // A row comes back into its database only if its values still respect the database's unique constraints:
+      // while it was in the trash, another row may have taken one of them.
+      if (page.kind === "row" && page.parentId && !page.template && !parentTrashed) {
+        const stored = tx.select({ props: pages.props }).from(pages).where(eq(pages.id, page.id)).get();
+        assertUnique(db, page.parentId, page.id, (stored?.props ?? {}) as Record<string, unknown>, null, (rowId) => getPageRole(db, user.id, rowId) !== null);
+      }
       tx.update(pages)
         .set({ deletedAt: null, deletedBy: null, ...(parentTrashed ? { parentId: null } : {}) })
         .where(eq(pages.id, page.id))

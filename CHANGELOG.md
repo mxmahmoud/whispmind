@@ -112,6 +112,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   with an ellipsis inside its cell, stays clickable, and shows in full on hover (#90).
 - View filters and conditional formatting rules that name a select, status or multi-select option by its label (e.g. "Done") now match like the option's id: the label is stored as the id on write, and saved labels are read the same way.
 - Conditional formatting: the "Format" panel no longer blanks the page when it re-renders on a view without rules (an unstable empty array made it update itself endlessly).
+- Unique constraints: a row restored from the trash could repeat a value another row took while it was there; the
+  restore is now refused, naming that row, until the value is free again.
+- Public button forms: a visitor whose answer repeated a unique value saw which row already held it; they now get a
+  short message, as in a database's public form.
+- Personal API tokens: a request whose path was spelled with escaped characters could reach a route tokens and
+  guests are refused; every such check now looks at the path as the server routes it. Tokens can no longer make,
+  read or remove a database's public form, as for other public links.
 
 ## [4.4.0] - 2026-12-06
 
