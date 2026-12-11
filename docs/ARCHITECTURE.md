@@ -97,7 +97,7 @@ computed by `packages/shared` (`formula.ts`, `views.ts`, `calculations.ts`), the
 queries, exports, automations) and in the browser (instant display, offline).
 
 The schema changes through Drizzle migrations (`apps/server/migrations/`), generated with
-`pnpm --filter @nootion/server db:generate` and applied at startup.
+`pnpm --filter @whispmind/server db:generate` and applied at startup.
 
 ## Work that runs by itself
 

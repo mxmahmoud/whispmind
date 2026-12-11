@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { t, type DatabaseData, type DatabaseRow } from "@nootion/shared";
+import { t, type DatabaseData, type DatabaseRow } from "@whispmind/shared";
 import { usePrinting } from "../lib/print";
 
 /**

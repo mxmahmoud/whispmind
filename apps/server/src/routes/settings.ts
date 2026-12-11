@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { and, asc, eq, isNull } from "drizzle-orm";
-import { instanceSettingsInput, type AdminSite } from "@nootion/shared";
+import { instanceSettingsInput, type AdminSite } from "@whispmind/shared";
 import { pages, publicLinks } from "../db/schema.js";
 import { siteInfo } from "../sites.js";
 import { isExpired } from "../public-access.js";

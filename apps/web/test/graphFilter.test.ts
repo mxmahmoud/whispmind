@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PageGraph } from "@nootion/shared";
+import type { PageGraph } from "@whispmind/shared";
 import { filterGraph } from "../src/lib/graphFilter";
 
 const node = (id: string, workspaceId = "perso", kind: "page" | "row" | "database" = "page", tags?: string[]) => ({

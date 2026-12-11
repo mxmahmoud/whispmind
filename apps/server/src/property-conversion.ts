@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
-import { FILTER_OPERATORS_BY_KIND, normalizeOptions, t, type CellValue, type DatabaseFormConfig, type DatabaseProperty, type FilterKind, type FormCondition, type FormQuestion, type PropertyConfig, type PropertyType, type SelectOption } from "@nootion/shared";
+import { FILTER_OPERATORS_BY_KIND, normalizeOptions, t, type CellValue, type DatabaseFormConfig, type DatabaseProperty, type FilterKind, type FormCondition, type FormQuestion, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
 import { databaseForms, databaseProperties, databaseViews, pages, propertySnapshots } from "./db/schema.js";
 import type { Db } from "./db/index.js";
 import { HttpError } from "./http.js";

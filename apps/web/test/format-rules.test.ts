@@ -11,7 +11,7 @@ import {
   type DatabaseRow,
   type FormatRule,
   type ViewContext,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 
 // Synthetic "Tasks": a due date, a status, a 0-100 score and a computed column that is sometimes empty.
 const props: DatabaseProperty[] = [

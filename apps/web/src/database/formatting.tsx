@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { CircleCheck, Clock, Flag, Info, Star, TriangleAlert } from "lucide-react";
-import { evaluateFormatRules, t, type DatabaseRow, type DatabaseViewInfo, type FormatBadgeIcon, type FormatStyle, type MessageKey, type RowFormat, type ViewContext } from "@nootion/shared";
+import { evaluateFormatRules, t, type DatabaseRow, type DatabaseViewInfo, type FormatBadgeIcon, type FormatStyle, type MessageKey, type RowFormat, type ViewContext } from "@whispmind/shared";
 
 const NONE = new Map<string, RowFormat>();
 const RowFormatContext = createContext<{ formats: Map<string, RowFormat>; titleId?: string }>({ formats: NONE });

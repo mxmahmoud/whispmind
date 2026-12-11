@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { rowLimitOf, type DatabaseData } from "@nootion/shared";
+import { rowLimitOf, type DatabaseData } from "@whispmind/shared";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;

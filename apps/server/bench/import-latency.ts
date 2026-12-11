@@ -1,6 +1,6 @@
 /**
  * Measures event-loop availability during a synthetic Notion import
- * (pnpm --filter @nootion/server exec tsx bench/import-latency.ts [--existing=5000] [--interval=0]).
+ * (pnpm --filter @whispmind/server exec tsx bench/import-latency.ts [--existing=5000] [--interval=0]).
  * Serves a deterministic synthetic workspace through the pinned API version, runs a standard import into a
  * file-backed database (WAL, real migrations) and reports, per import phase, the wall time and how long the
  * event loop was unable to run timers. Opt-in only: it is not part of the required checks.

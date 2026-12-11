@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { AuthCard, Button, ErrorText, Field } from "../components/ui";
 

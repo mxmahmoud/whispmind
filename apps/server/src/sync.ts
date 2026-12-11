@@ -1,4 +1,4 @@
-import type { CoverCredit } from "@nootion/shared";
+import type { CoverCredit } from "@whispmind/shared";
 /**
  * Sync of a space between two Nootions: the desktop app's local server and a Nootion server.
  *
@@ -22,7 +22,7 @@ import type { CoverCredit } from "@nootion/shared";
  * Changes applied from a peer are recorded with its id as `origin`, so they aren't sent back to it.
  */
 import { randomBytes } from "node:crypto";
-import { hasRelationIdentityFilters } from "@nootion/shared";
+import { hasRelationIdentityFilters } from "@whispmind/shared";
 import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
 import * as Y from "yjs";
 import { and, eq, gt, inArray, sql } from "drizzle-orm";

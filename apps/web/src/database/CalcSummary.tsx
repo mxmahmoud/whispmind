@@ -1,4 +1,4 @@
-import { columnCalc, t, type DatabaseData, type DatabaseProperty, type DatabaseRow, type DatabaseViewInfo } from "@nootion/shared";
+import { columnCalc, t, type DatabaseData, type DatabaseProperty, type DatabaseRow, type DatabaseViewInfo } from "@whispmind/shared";
 import { calcFormatProp, calcShort, formatCalc } from "./format";
 
 /**

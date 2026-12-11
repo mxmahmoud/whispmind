@@ -4,13 +4,13 @@ import { Link } from "react-router-dom";
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Link2 } from "lucide-react";
-import { atLeast, type DatabaseData, type ViewOwner } from "@nootion/shared";
+import { atLeast, type DatabaseData, type ViewOwner } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
 import { DatabaseTable, DatabaseViews } from "./DatabaseTable";
 import { dbKey, useDatabase, useDatabaseList } from "./hooks";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 
 /** Database embedded in a page's content. */
 export function DatabaseBlockView({ node, extension, editor, updateAttributes }: NodeViewProps) {

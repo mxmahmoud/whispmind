@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Database, Download, FileText, FileUp, Trash2 } from "lucide-react";
-import { t, TEMPLATE_DESCRIPTION_MAX, TEMPLATE_NAME_MAX, templateFileName, type GalleryTemplate, type InstanceSettings } from "@nootion/shared";
+import { t, TEMPLATE_DESCRIPTION_MAX, TEMPLATE_NAME_MAX, templateFileName, type GalleryTemplate, type InstanceSettings } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";

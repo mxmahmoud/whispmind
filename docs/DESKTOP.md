@@ -115,13 +115,13 @@ Xcode command line tools. See [Tauri's prerequisites](https://tauri.app/start/pr
 
 ```sh
 pnpm install
-pnpm --filter @nootion/desktop desktop:dev     # the app, with a server to connect to (pnpm dev runs one on :5173)
+pnpm --filter @whispmind/desktop desktop:dev     # the app, with a server to connect to (pnpm dev runs one on :5173)
 cd apps/desktop/src-tauri && cargo test        # tests of the Rust side
 ```
 
 ## Building the installers
 
-`pnpm --filter @nootion/desktop desktop:build` builds the installers of the current system in
+`pnpm --filter @whispmind/desktop desktop:build` builds the installers of the current system in
 `apps/desktop/src-tauri/target/release/bundle/`.
 
 For the three systems at once, push a tag: the [Desktop workflow](../.github/workflows/desktop.yml) builds them on

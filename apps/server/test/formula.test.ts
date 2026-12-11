@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FormulaError, evaluateFormula, makeDate, parseFormula, renameFormulaReference, toFormulaResult, type FValue } from "@nootion/shared";
-import { setLocaleResolver } from "@nootion/shared";
+import { FormulaError, evaluateFormula, makeDate, parseFormula, renameFormulaReference, toFormulaResult, type FValue } from "@whispmind/shared";
+import { setLocaleResolver } from "@whispmind/shared";
 
 // These tests check French messages and formats.
 setLocaleResolver(() => "fr");

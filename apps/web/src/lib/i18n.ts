@@ -1,4 +1,4 @@
-import { isLocale, matchLocale, setLocaleResolver, type Locale } from "@nootion/shared";
+import { isLocale, matchLocale, setLocaleResolver, type Locale } from "@whispmind/shared";
 
 // The interface language: the signed-in user's choice, otherwise the browser's.
 // The last one used is remembered so the loading screen already speaks it.

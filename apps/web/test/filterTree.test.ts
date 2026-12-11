@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FILTER_GROUP_MAX_DEPTH, FILTER_GROUP_MAX_LEAVES, type FilterGroup, type ViewFilter } from "@nootion/shared";
+import { FILTER_GROUP_MAX_DEPTH, FILTER_GROUP_MAX_LEAVES, type FilterGroup, type ViewFilter } from "@whispmind/shared";
 import { appendNode, canAddRule, canNestAt, editableTree, removeNode, replaceNode, requireRule, setGroupMode, treePatch } from "../src/database/filterTree";
 
 const rule = (propertyId: string, value = "x"): ViewFilter => ({ propertyId, operator: "contains", value });

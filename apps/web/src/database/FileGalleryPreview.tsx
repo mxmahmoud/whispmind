@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
-import { galleryObjectFit, type ViewConfig } from "@nootion/shared";
+import { galleryObjectFit, type ViewConfig } from "@whispmind/shared";
 import { getConnectivityGeneration, isOnline } from "../lib/api";
 
 type Work = { signal: AbortSignal; run: () => Promise<void> };

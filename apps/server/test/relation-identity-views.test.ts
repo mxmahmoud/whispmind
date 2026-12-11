@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyView, applyViewOrUnavailable, isActiveFilter, type DatabaseProperty, type DatabaseRow, type ViewContext, type ViewFilter } from "@nootion/shared";
+import { applyView, applyViewOrUnavailable, isActiveFilter, type DatabaseProperty, type DatabaseRow, type ViewContext, type ViewFilter } from "@whispmind/shared";
 
 const a = "10000000-0000-4000-8000-000000000001";
 const b = "10000000-0000-4000-8000-000000000002";

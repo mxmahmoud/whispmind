@@ -49,7 +49,7 @@ import {
   type ViewType,
   atLeast,
   filterGroupLeaves,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { Popover } from "./Popover";
 import { TemplatesMenu } from "./TemplatesMenu";
 import { AutomationsDialog } from "./Automations";

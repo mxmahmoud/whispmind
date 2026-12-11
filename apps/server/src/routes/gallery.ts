@@ -15,7 +15,7 @@ import {
   type GalleryTemplate,
   type Locale,
   type TemplateFile,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { pages, serverTemplates } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireAdmin, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, requirePageRole, requireWorkspaceRole } from "../permissions.js";

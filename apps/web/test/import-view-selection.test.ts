@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { initialDatabaseView, type DatabaseViewInfo } from "@nootion/shared";
+import { initialDatabaseView, type DatabaseViewInfo } from "@whispmind/shared";
 
 const view = (id: string, importState?: DatabaseViewInfo["importState"]): DatabaseViewInfo =>
   ({ id, name: id, type: "table", config: {}, position: 0, importState });

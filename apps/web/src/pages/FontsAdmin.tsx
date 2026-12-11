@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, FileUp, Monitor, Trash2 } from "lucide-react";
-import { FONT_FILE_TYPES, FONT_MAX_BYTES, FONT_NAME_MAX, fontStack, t, type PageFonts } from "@nootion/shared";
+import { FONT_FILE_TYPES, FONT_MAX_BYTES, FONT_NAME_MAX, fontStack, t, type PageFonts } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { fontsKey, usePageFonts } from "../lib/fonts";
 import { pickFiles } from "../editor/upload";

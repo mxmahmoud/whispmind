@@ -6,7 +6,7 @@ import { attachments, databaseProperties, databaseViews, pages } from "./db/sche
 import { fileStore, holdFiles } from "./files.js";
 import { encodeContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { listDescendants } from "./pages.js";
-import { hasRelationIdentityFilters, viewConfigSchema } from "@nootion/shared";
+import { hasRelationIdentityFilters, viewConfigSchema } from "@whispmind/shared";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { HttpError } from "./http.js";
 

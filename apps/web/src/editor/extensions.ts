@@ -3,7 +3,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
-import type { ClientPluginInfo } from "@nootion/shared";
+import type { ClientPluginInfo } from "@whispmind/shared";
 import { DetailsContent, DetailsSummary } from "@tiptap/extension-details";
 import {
   ButtonBlock,
@@ -35,7 +35,7 @@ import { NootionCodeBlock } from "./codeBlock";
 import { MathBlock, MathInline } from "./mathNodes";
 import { RepeatingTaskItem, TaskRepeatExtension } from "./taskRepeat";
 import { SyncedBlock } from "./syncedBlock";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 
 /** Extensions shared by the collaborative editor and the read-only public view. Keep both schemas identical. */
 export function baseExtensions(opts: {

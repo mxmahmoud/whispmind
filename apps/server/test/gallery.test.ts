@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { BUILTIN_TEMPLATES, LOCALES, parseTemplateFile, templateFileName, templateFileSchema, type GalleryTemplate, type TemplateFile } from "@nootion/shared";
+import { BUILTIN_TEMPLATES, LOCALES, parseTemplateFile, templateFileName, templateFileSchema, type GalleryTemplate, type TemplateFile } from "@whispmind/shared";
 import { databaseProperties, databaseViews, pages } from "../src/db/schema.js";
 import { builtinTemplate } from "../src/gallery-builtins.js";
 import { BUILTIN_TEXT } from "../src/gallery-builtins-text.js";

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
-import type { DatabaseData, DatabaseViewInfo } from "@nootion/shared";
+import type { DatabaseData, DatabaseViewInfo } from "@whispmind/shared";
 import os from "node:os";
 import path from "node:path";
 import { buildApp } from "../src/app.js";

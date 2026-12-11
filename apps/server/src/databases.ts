@@ -56,14 +56,14 @@ import {
   isActiveFilter,
   allViewFilters,
   mapFilterGroup,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import type { Db, DbLike } from "./db/index.js";
 import { attachments, databaseProperties, databaseUniqueConstraints, databaseViews, notionViewLinks, pages, users } from "./db/schema.js";
 import { importedViewState } from "./notion/view-diagnostics.js";
 import { HttpError } from "./http.js";
 import { getPageRole, readableChildren } from "./permissions.js";
 import type { PageMeta } from "./pages.js";
-import { currentLocale, t } from "@nootion/shared";
+import { currentLocale, t } from "@whispmind/shared";
 
 export type PropertyRow = typeof databaseProperties.$inferSelect;
 

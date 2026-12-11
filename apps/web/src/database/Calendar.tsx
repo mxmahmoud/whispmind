@@ -12,7 +12,7 @@ import {
   type DatabaseRow,
   type DateValue,
   type OptionColor,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { RowTitle, useAddRow, type MoreViewProps } from "./MoreViews";
 import { formatAttrs, useRowFormats } from "./formatting";
 import { OPTION_CLASSES } from "./format";

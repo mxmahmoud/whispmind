@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ImageUp } from "lucide-react";
-import { APP_NAME_MAX, DEFAULT_APP_NAME, LOGO_MAX_BYTES, t, type Branding, type InstanceSettings } from "@nootion/shared";
+import { APP_NAME_MAX, DEFAULT_APP_NAME, LOGO_MAX_BYTES, t, type Branding, type InstanceSettings } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { BrandLogo, useBranding, useSetBranding } from "../lib/branding";
 import { pickFiles } from "../editor/upload";

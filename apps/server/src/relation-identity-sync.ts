@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { atLeast, hasRelationIdentityFilters, viewConfigSchema } from "@nootion/shared";
+import { atLeast, hasRelationIdentityFilters, viewConfigSchema } from "@whispmind/shared";
 import type { Db, DbLike } from "./db/index.js";
 import { pages } from "./db/schema.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hexToOklab, themeVariables } from "../src/lib/themeColors";
-import { themeFileName } from "@nootion/shared";
+import { themeFileName } from "@whispmind/shared";
 
 const parse = (v: string) =>
   v

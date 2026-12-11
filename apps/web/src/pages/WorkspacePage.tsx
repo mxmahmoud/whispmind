@@ -2,14 +2,14 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Users, X } from "lucide-react";
-import { GROUP_WORKSPACE_ROLES, WORKSPACE_ROLES, type GroupWorkspaceRole, type WorkspaceGroupMember, type WorkspaceMember, type WorkspaceRole } from "@nootion/shared";
+import { GROUP_WORKSPACE_ROLES, WORKSPACE_ROLES, type GroupWorkspaceRole, type WorkspaceGroupMember, type WorkspaceMember, type WorkspaceRole } from "@whispmind/shared";
 import { PersonChooser, pickedGroup } from "../components/PersonChooser";
 import { api } from "../lib/api";
 import { hideWorkspace, keys, useGroups, useUserDirectory, useWorkspaces } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { workspaceRoleLabel } from "../lib/labels";
 import { Button, ErrorText, Field, Select } from "../components/ui";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 
 export function WorkspacePage() {
   const { id = "" } = useParams();

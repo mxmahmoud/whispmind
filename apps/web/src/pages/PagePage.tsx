@@ -25,7 +25,7 @@ import {
   Waypoints,
 } from "lucide-react";
 import { localGraphPath, useLocalGraph } from "../lib/localGraph";
-import { atLeast, intlLocale, t, templateFileName, type CoverCredit, type GalleryTemplate, type PageDetail, type PageSummary } from "@nootion/shared";
+import { atLeast, intlLocale, t, templateFileName, type CoverCredit, type GalleryTemplate, type PageDetail, type PageSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { sendOrQueue } from "../lib/offline";
 import { keys, usePage, useRefreshPages, useWorkspacePages } from "../lib/queries";

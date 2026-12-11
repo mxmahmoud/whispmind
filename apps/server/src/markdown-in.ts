@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ProseMirrorNode } from "./collab.js";
-import { OPTION_COLORS } from "@nootion/shared";
+import { OPTION_COLORS } from "@whispmind/shared";
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
 

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Database, Download, FileText, LayoutTemplate, Search, Upload, X } from "lucide-react";
-import { t, templateFileName, type GalleryTemplate, type PageSummary, type WorkspaceSummary } from "@nootion/shared";
+import { t, templateFileName, type GalleryTemplate, type PageSummary, type WorkspaceSummary } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { keys, useRefreshPages, useWorkspaces } from "../lib/queries";
 import { pageIcon } from "../lib/icons";

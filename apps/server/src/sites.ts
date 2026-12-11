@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { PublicSiteInfo, PublicSiteView } from "@nootion/shared";
+import type { PublicSiteInfo, PublicSiteView } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, publicLinks } from "./db/schema.js";
 import { getBranding } from "./branding.js";

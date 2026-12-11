@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { Bell, CalendarDays, ChevronDown, ChevronRight, Home, Inbox, Library, LayoutGrid, List, ListChecks, Share2, Waypoints } from "lucide-react";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 import { useShortcutsFolded, useShortcutsStyle } from "../lib/shortcuts";
 
 interface Shortcut {

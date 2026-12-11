@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 
 export class ApiError extends Error {
   constructor(

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronsRight, ExternalLink, Maximize2 } from "lucide-react";
-import { atLeast, t, type PageDetail } from "@nootion/shared";
+import { atLeast, t, type PageDetail } from "@whispmind/shared";
 import { sendOrQueue } from "../lib/offline";
 import { keys, usePage } from "../lib/queries";
 import { pageTitle } from "../lib/tree";

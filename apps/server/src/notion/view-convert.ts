@@ -1,7 +1,7 @@
 import {
   FILTER_GROUP_MAX_DEPTH, FILTER_GROUP_MAX_LEAVES, VIEW_TYPES, canGroupBy, isActiveFilter, isRelationIdentityValue, viewConfigSchema,
   type DatabaseProperty, type FilterGroup, type FilterNode, type FilterOperator, type ViewConfig, type ViewFilter, type ViewSort, type ViewType,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { samePropertyId } from "./property-id.js";
 
 /** A verified source property and its already resolved native counterpart. */

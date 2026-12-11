@@ -19,7 +19,7 @@ import {
   type StatFormat,
   type StatMeasure,
   type StatTileValue,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { formatCalc, numberFormatOf } from "../../database/format";
 import { Widget, empty, isPublic } from "../HomeWidgets";
 import { DatabaseFields, Field, field, useSettings, useViewRows } from "./shared";

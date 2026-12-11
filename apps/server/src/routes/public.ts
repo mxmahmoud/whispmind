@@ -18,7 +18,7 @@ import {
   SITE_SEARCH_LIMIT,
   t,
   type PublicSiteSearchResult,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { isSite, siteView } from "../sites.js";
 import { ftsQuery } from "./search.js";
 

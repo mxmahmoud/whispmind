@@ -7,7 +7,7 @@ import { HttpError, notFound, requireUser } from "../http.js";
 import { assertUnlocked } from "../locks.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { audit } from "../audit.js";
-import { atLeast, t } from "@nootion/shared";
+import { atLeast, t } from "@whispmind/shared";
 
 export const attachmentRoutes: FastifyPluginAsync = async (app) => {
   const db = app.db;

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import type { SyncedBlockInfo, SyncedBlockSummary } from "@nootion/shared";
+import type { SyncedBlockInfo, SyncedBlockSummary } from "@whispmind/shared";
 import { eq } from "drizzle-orm";
 import { pages } from "../src/db/schema.js";
 import { writeContent, type ProseMirrorNode } from "../src/collab.js";

@@ -7,7 +7,7 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { writeContent } from "../src/collab.js";
 import { englishErrorsHeader } from "../src/i18n.js";
 import * as Y from "yjs";
-import { aggregateVisualGroups, visualProgress, type DatabaseData } from "@nootion/shared";
+import { aggregateVisualGroups, visualProgress, type DatabaseData } from "@whispmind/shared";
 
 let app: FastifyInstance;
 let boris: Client;

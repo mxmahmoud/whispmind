@@ -1,4 +1,4 @@
-import type { CellValue } from "@nootion/shared";
+import type { CellValue } from "@whispmind/shared";
 
 export const isEmpty = (v: CellValue | undefined) => v === null || v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length);
 

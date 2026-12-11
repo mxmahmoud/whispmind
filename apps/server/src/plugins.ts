@@ -24,7 +24,7 @@ import {
   currentLocale,
   type Locale,
   atLeast,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { attachments, pluginUserData, plugins } from "./db/schema.js";
 import { fileStore, streamToTemp } from "./files.js";
@@ -32,7 +32,7 @@ import { HttpError, notFound, unauthorized } from "./http.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
 import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 import { unpackPluginArchive } from "./plugin-install.js";
 
 /** Pages changed after a point, with their text, for a plugin's own index (see ServerPluginApi.content). */

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { X } from "lucide-react";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 import { pagePanels, type PagePanelContext } from "./registry";
 import { insertIntoPage } from "../editor/selectionPanel";
 

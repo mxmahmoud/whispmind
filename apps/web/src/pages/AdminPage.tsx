@@ -19,7 +19,7 @@ import {
   Users,
   UsersRound,
 } from "lucide-react";
-import { t, type PublicUser, type MemberRole } from "@nootion/shared";
+import { t, type PublicUser, type MemberRole } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Button, ErrorText, Rich } from "../components/ui";

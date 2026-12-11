@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { FastifyPluginAsync } from "fastify";
 import { and, eq } from "drizzle-orm";
-import { atLeast, canGroupBy, calcFunctionsFor, mergeViewConfig, t, viewConfigSchema, type DatabaseData, type DatabaseViewInfo, type ViewConfig, type ViewOwner } from "@nootion/shared";
+import { atLeast, canGroupBy, calcFunctionsFor, mergeViewConfig, t, viewConfigSchema, type DatabaseData, type DatabaseViewInfo, type ViewConfig, type ViewOwner } from "@whispmind/shared";
 import { databaseViews, pages } from "../db/schema.js";
 import { listViews, loadDatabase, canReadAs, listProperties, validateIdentityConfig, projectIdentityViews } from "../databases.js";
 import { readContent, insertPageBlock, type ProseMirrorNode } from "../collab.js";

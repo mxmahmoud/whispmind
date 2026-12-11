@@ -1,4 +1,4 @@
-import { canSliceView, initialDatabaseView, RelationIdentityFilterError, sliceDatabase, type DatabaseData } from "@nootion/shared";
+import { canSliceView, initialDatabaseView, RelationIdentityFilterError, sliceDatabase, type DatabaseData } from "@whispmind/shared";
 
 /** Most rows a slice may hold; past that the app asks for every row. */
 const MAX_SHOWN = 500;

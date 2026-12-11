@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { applyViewOrUnavailable, type DatabaseData, type DatabaseProperty, type DatabaseRow } from "@nootion/shared";
+import { applyViewOrUnavailable, type DatabaseData, type DatabaseProperty, type DatabaseRow } from "@whispmind/shared";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";

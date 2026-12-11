@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { calendarDateProp, dependencyProps, daysBetween, intlLocale, localDay, rowDays, rowLimitOf, shiftDate, t, type DatabaseRow, type DateValue } from "@nootion/shared";
+import { calendarDateProp, dependencyProps, daysBetween, intlLocale, localDay, rowDays, rowLimitOf, shiftDate, t, type DatabaseRow, type DateValue } from "@whispmind/shared";
 import { RowTitle, type MoreViewProps } from "./MoreViews";
 import { ROWS_BATCH, ShowMoreRows, useShownRows } from "./progressive";
 import { useOpenRow } from "../components/RowPeek";

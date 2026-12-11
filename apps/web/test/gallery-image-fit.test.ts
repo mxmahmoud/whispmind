@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { dominantPreviewAspect, galleryObjectFit } from "@nootion/shared";
+import { dominantPreviewAspect, galleryObjectFit } from "@whispmind/shared";
 
 const portrait = { width: 600, height: 840 };
 const landscape = { width: 1600, height: 900 };

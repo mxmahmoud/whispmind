@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CHART_TITLE_MAX, OPTION_COLORS, chartDisplayDefaults, CHART_TEXT_MAX, CHART_TEXT_MIN, CHART_OTHERS_LABEL_MAX, CHART_OTHERS_MAX, CHART_OTHERS_MIN, chartColors, chartEmptyValues, chartHeights, chartSorts, chartValueLabels, statFormats, STAT_CALCS, STAT_LABEL_MAX } from "@nootion/shared";
+import { CHART_TITLE_MAX, OPTION_COLORS, chartDisplayDefaults, CHART_TEXT_MAX, CHART_TEXT_MIN, CHART_OTHERS_LABEL_MAX, CHART_OTHERS_MAX, CHART_OTHERS_MIN, chartColors, chartEmptyValues, chartHeights, chartSorts, chartValueLabels, statFormats, STAT_CALCS, STAT_LABEL_MAX } from "@whispmind/shared";
 import { placement } from "./linked-view-contract.js";
 
 const key = z.string().min(1).max(64);

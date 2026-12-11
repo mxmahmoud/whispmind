@@ -32,7 +32,7 @@ import {
   type PublicUser,
   type TwoFactorSetup,
   type TwoFactorStatus,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { useSession } from "../lib/session";
 import { getTheme, setTheme, useColorTheme, type ThemeChoice } from "../lib/theme";

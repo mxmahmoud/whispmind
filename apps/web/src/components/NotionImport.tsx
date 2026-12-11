@@ -8,7 +8,7 @@ import {
   type NotionImportJob,
   type NotionImportReport,
   type NotionImportStatus,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useRefreshPages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";

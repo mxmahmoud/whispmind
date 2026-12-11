@@ -13,7 +13,7 @@ import {
   renameFontInput,
   t,
   type CustomFont,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { HttpError, notFound, parseBody, requireAdmin } from "../http.js";
 import { getInstanceSettings, saveInstanceSettings } from "../settings.js";
 import { FONT_MIME, fontsDir, getPageFonts, removeUnusedFontFiles } from "../fonts.js";

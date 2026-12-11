@@ -1,4 +1,4 @@
-import type { ThemeBase, ThemeColors } from "@nootion/shared";
+import type { ThemeBase, ThemeColors } from "@whispmind/shared";
 
 // Turns a theme's few colours into the shades the interface is drawn with.
 // The interface uses Tailwind's grey ("neutral") and blue scales; a theme gives each shade a new value,

@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import { blockAt, blockKey, HISTORY_LISTS, historyBlocks, type HistoryBlock, type HistoryNode } from "@nootion/shared";
+import { blockAt, blockKey, HISTORY_LISTS, historyBlocks, type HistoryBlock, type HistoryNode } from "@whispmind/shared";
 import { CONTENT_FIELD, fillY, type ProseMirrorNode } from "./collab.js";
 
 /** What putting one block of an older version back does to the page as it is now. */

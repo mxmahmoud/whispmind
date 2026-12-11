@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
-import { appName, t, type PublicDatabaseForm, type SubmitDatabaseFormResult } from "@nootion/shared";
+import { appName, t, type PublicDatabaseForm, type SubmitDatabaseFormResult } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { BrandLogo, useBranding } from "../lib/branding";
 import { pageIcon } from "../lib/icons";

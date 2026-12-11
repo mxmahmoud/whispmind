@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { HttpError } from "./http.js";
 import { findOption } from "./property-conversion.js";
-import { viewConfigSchema, allViewFilters, mapFilterGroup, isFilterGroup, VALUELESS_OPERATORS, t, type ViewFilter, type FilterGroup, type FormatRule, filterGroupLeaves, formatRuleGroup, formatRuleProperties, BODY_PREVIEW_VIEWS, ROW_LIMIT_VIEWS, type ViewConfig, type ViewType, isActiveFilter, isRelationIdentityOperator, type DatabaseProperty, type DatabaseRow } from "@nootion/shared";
+import { viewConfigSchema, allViewFilters, mapFilterGroup, isFilterGroup, VALUELESS_OPERATORS, t, type ViewFilter, type FilterGroup, type FormatRule, filterGroupLeaves, formatRuleGroup, formatRuleProperties, BODY_PREVIEW_VIEWS, ROW_LIMIT_VIEWS, type ViewConfig, type ViewType, isActiveFilter, isRelationIdentityOperator, type DatabaseProperty, type DatabaseRow } from "@whispmind/shared";
 
 export const viewSettings = viewConfigSchema.pick({
   columns: true, calculations: true, groupHeaderCalcs: true, filters: true, filterMode: true, filterGroup: true, simpleFilters: true, sorts: true,

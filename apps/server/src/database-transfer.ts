@@ -6,7 +6,7 @@ import { and, count, eq, gt, inArray, isNotNull, isNull, lte, or } from "drizzle
 import yauzl from "yauzl";
 import yazl from "yazl";
 import { z } from "zod";
-import { hasRelationIdentityFilters, PROPERTY_TYPES, t, uniqueConstraintsInputSchema, type CellValue } from "@nootion/shared";
+import { hasRelationIdentityFilters, PROPERTY_TYPES, t, uniqueConstraintsInputSchema, type CellValue } from "@whispmind/shared";
 import { attachments, databaseProperties, databaseUniqueConstraints, databaseViews, downloadTickets, pages, users } from "./db/schema.js";
 import type { Db } from "./db/index.js";
 import { audit } from "./audit.js";

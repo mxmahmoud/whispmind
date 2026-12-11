@@ -15,7 +15,7 @@ import {
   type PublicLinkProtectionInput,
   type PublicSiteInput,
   type PublicSitePolicy,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { SiteSettings } from "./SiteSettings";
 import { LinkProtection } from "./LinkProtection";
 import { PersonChooser, pickedGroup } from "./PersonChooser";
@@ -24,7 +24,7 @@ import { useGroups, useUserDirectory } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { pageRoleLabel } from "../lib/labels";
 import { Button, CancelButton, ErrorText, Field, Modal, Select } from "./ui";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 import { copyText } from "../lib/browser";
 
 const ROLES_DESC = [...PAGE_ROLES].reverse();

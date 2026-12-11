@@ -16,7 +16,7 @@ import {
   type MessageKey,
   type PublicFormQuestion,
   type PublicLinkProtectionInput,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { api } from "../lib/api";
 import { copyText } from "../lib/browser";
 import { Button, ErrorText, Modal, Select } from "../components/ui";

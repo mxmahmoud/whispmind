@@ -13,7 +13,7 @@ import {
   type CustomTheme,
   type ThemeBase,
   type ThemeColors,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { api } from "../lib/api";
 import { previewColorTheme, setColorTheme, syncColorTheme, useColorTheme } from "../lib/theme";
 import { pickFiles } from "../editor/upload";

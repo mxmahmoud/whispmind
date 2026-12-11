@@ -19,7 +19,7 @@ import { ChartView } from "./widgets/Chart";
 import { StatView } from "./widgets/Stat";
 import { ClockView, CountdownView, PomodoroView, ProgressView } from "./widgets/Time";
 import { CarouselView, HabitView, QuoteView, WeatherView } from "./widgets/Extra";
-import { chartDisplayDefaults, DRAWING_DEFAULT_HEIGHT, drawingHeight, intlLocale, reminderTime, t, videoSource } from "@nootion/shared";
+import { chartDisplayDefaults, DRAWING_DEFAULT_HEIGHT, drawingHeight, intlLocale, reminderTime, t, videoSource } from "@whispmind/shared";
 import { formatMentionDate } from "../lib/reminders";
 import { randomId } from "../lib/browser";
 

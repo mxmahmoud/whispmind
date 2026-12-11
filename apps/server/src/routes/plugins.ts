@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import type { FastifyPluginAsync } from "fastify";
-import { t, updatePluginInput } from "@nootion/shared";
+import { t, updatePluginInput } from "@whispmind/shared";
 import { fileStore, streamToTemp } from "../files.js";
 import { HttpError, notFound, parseBody, requireAdmin, requireUser } from "../http.js";
 import { audit, settingsTarget } from "../audit.js";

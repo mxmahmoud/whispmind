@@ -2,7 +2,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import type { DatabaseData, DatabaseProperty } from "@nootion/shared";
+import type { DatabaseData, DatabaseProperty } from "@whispmind/shared";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 
 // A synthetic workspace whose data source schemas write property IDs URL-encoded ("EP%7Bw"), while the rollup

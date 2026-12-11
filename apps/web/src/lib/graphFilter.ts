@@ -1,4 +1,4 @@
-import type { PageGraph } from "@nootion/shared";
+import type { PageGraph } from "@whispmind/shared";
 
 type GraphLink = PageGraph["links"][number];
 

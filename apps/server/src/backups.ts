@@ -6,7 +6,7 @@ import { pipeline } from "node:stream/promises";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import yazl from "yazl";
-import { backupScheduleInput, nextOccurrence, t, type BackupSchedule, type BackupScheduleInput } from "@nootion/shared";
+import { backupScheduleInput, nextOccurrence, t, type BackupSchedule, type BackupScheduleInput } from "@whispmind/shared";
 import { HttpError } from "./http.js";
 import { backupSchedules } from "./db/schema.js";
 import { decryptSecret, encryptSecret, secretKey } from "./secrets.js";

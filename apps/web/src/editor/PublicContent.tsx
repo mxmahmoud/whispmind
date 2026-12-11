@@ -1,6 +1,6 @@
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { JSONContent } from "@tiptap/core";
-import type { ClientPluginInfo } from "@nootion/shared";
+import type { ClientPluginInfo } from "@whispmind/shared";
 import { baseExtensions } from "./extensions";
 import { usePlugins } from "../plugins/registry";
 import { publicPath } from "../lib/site";

@@ -21,7 +21,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { journalTitle, t, type MessageKey } from "@nootion/shared";
+import { journalTitle, t, type MessageKey } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { onboardingKey, useOnboarding, useTourRequests } from "../lib/onboarding";
 import { useSession } from "../lib/session";

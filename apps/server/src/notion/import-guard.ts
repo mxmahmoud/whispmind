@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { atLeast } from "@nootion/shared";
+import { atLeast } from "@whispmind/shared";
 import { encodeContent, editContent, setProsemirrorJSON, type Collab, type ProseMirrorNode } from "../collab.js";
 import type { Db } from "../db/index.js";
 import { notionLinks, pages, users } from "../db/schema.js";

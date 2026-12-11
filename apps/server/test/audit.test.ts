@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import type { AuditEvent } from "@nootion/shared";
+import type { AuditEvent } from "@whispmind/shared";
 import { auditEvents } from "../src/db/schema.js";
 import { purgeOldAuditEvents, timeOrderedId } from "../src/audit.js";
 import { ADMIN, Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";

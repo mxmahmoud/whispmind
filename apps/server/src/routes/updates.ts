@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import type { UpdateStatus } from "@nootion/shared";
+import type { UpdateStatus } from "@whispmind/shared";
 import { users } from "../db/schema.js";
 import { parseBody, requireAdmin } from "../http.js";
 import { currentVersion, isNewer } from "../updates.js";

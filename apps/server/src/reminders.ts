@@ -3,7 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNull, lte } from "drizzle-orm";
 import { generateVAPIDKeys, sendNotification } from "web-push";
-import { appName, atLeast, type EmailKind, type Reminder } from "@nootion/shared";
+import { appName, atLeast, type EmailKind, type Reminder } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, pushSubscriptions, reminders } from "./db/schema.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";

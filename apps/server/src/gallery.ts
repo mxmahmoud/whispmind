@@ -19,7 +19,7 @@ import {
   type PropertyType,
   type TemplateFile,
   type ViewFilter,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { attachments, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore, holdFiles } from "./files.js";

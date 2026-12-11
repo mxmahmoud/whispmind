@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, isNull, lt, lte } from "drizzle-orm";
-import { journalTitle, t, type Journal, type JournalDay } from "@nootion/shared";
+import { journalTitle, t, type Journal, type JournalDay } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, users, workspaceMembers, workspaces } from "./db/schema.js";
 import { linkChildPage, type Collab } from "./collab.js";

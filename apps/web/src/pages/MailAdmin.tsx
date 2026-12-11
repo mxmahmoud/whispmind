@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { t, type MailSettings } from "@nootion/shared";
+import { t, type MailSettings } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { Button, Select } from "../components/ui";
 

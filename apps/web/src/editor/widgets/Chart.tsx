@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper } from "@tiptap/react";
 import { BarChart3 } from "lucide-react";
-import { chartGroups, chartDisplayDefaults, chartEmptyValues, CHART_OTHERS_DEFAULT, CHART_OTHERS_LABEL_MAX, CHART_OTHERS_MAX, CHART_OTHERS_MIN, chartScale, chartColors, chartHeights, chartSorts, chartValueLabels, CHART_TEXT_AUTO, CHART_TEXT_MAX, CHART_TEXT_MIN, CHART_TITLE_MAX, hostRelationProperty, intlLocale, isComputedVisualProperty, nativeChartGroupTypes, orderedOptions, rowsLinkedToHost, t, visualGroupProperty, visualGroupIdentity, visualGroupValue, visualNumericProperty, visualRollupKind, type DatabaseProperty, type DatabaseRow, type DateValue, type ChartColor, type ChartEmptyValues, type ChartHeight, type ChartSort, type ChartValueLabels, type RelatedRow, type VisualRowKeys } from "@nootion/shared";
+import { chartGroups, chartDisplayDefaults, chartEmptyValues, CHART_OTHERS_DEFAULT, CHART_OTHERS_LABEL_MAX, CHART_OTHERS_MAX, CHART_OTHERS_MIN, chartScale, chartColors, chartHeights, chartSorts, chartValueLabels, CHART_TEXT_AUTO, CHART_TEXT_MAX, CHART_TEXT_MIN, CHART_TITLE_MAX, hostRelationProperty, intlLocale, isComputedVisualProperty, nativeChartGroupTypes, orderedOptions, rowsLinkedToHost, t, visualGroupProperty, visualGroupIdentity, visualGroupValue, visualNumericProperty, visualRollupKind, type DatabaseProperty, type DatabaseRow, type DateValue, type ChartColor, type ChartEmptyValues, type ChartHeight, type ChartSort, type ChartValueLabels, type RelatedRow, type VisualRowKeys } from "@whispmind/shared";
 import { useUserDirectory } from "../../lib/queries";
 import { pageTitle } from "../../lib/tree";
 import { pageIcon } from "../../lib/icons";

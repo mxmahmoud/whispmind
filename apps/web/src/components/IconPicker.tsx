@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImagePlus, Shuffle, SmilePlus, X } from "lucide-react";
-import { CUSTOM_ICON_PREFIX, currentLocale, ICON_MAX_BYTES, t, type CustomIcon, type Locale } from "@nootion/shared";
+import { CUSTOM_ICON_PREFIX, currentLocale, ICON_MAX_BYTES, t, type CustomIcon, type Locale } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { pageIcon } from "../lib/icons";
 import { Popover } from "../database/Popover";

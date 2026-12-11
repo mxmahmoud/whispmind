@@ -19,7 +19,7 @@ import { AccountPage } from "./pages/AccountPage";
 import { OauthAuthorizePage } from "./pages/OauthAuthorizePage";
 import { PublicFormPage } from "./pages/PublicFormPage";
 import { DatabaseFormPage } from "./pages/DatabaseFormPage";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 import { LibraryPage } from "./pages/LibraryPage";
 import { SyncPage } from "./pages/SyncPage";
 import { TasksPage } from "./tasks/TasksPage";

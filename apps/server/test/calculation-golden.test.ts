@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CALC_FUNCTIONS } from "@nootion/shared";
+import { CALC_FUNCTIONS } from "@whispmind/shared";
 import { makeApp, setupAdmin, type Client } from "./helpers.js";
 
 /**

@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { eq } from "drizzle-orm";
-import { atLeast } from "@nootion/shared";
+import { atLeast } from "@whispmind/shared";
 import { currentTokenScope } from "../api-tokens.js";
 import { pages } from "../db/schema.js";
 import { readContent, insertPageBlock, resizePageColumns, type ProseMirrorNode } from "../collab.js";

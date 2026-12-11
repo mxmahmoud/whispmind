@@ -20,7 +20,7 @@ import {
   type PublicDatabaseForm,
   type PublicFormQuestion,
   type SubmitDatabaseFormResult,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { databaseForms, pages, users } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireAdmin, requireUser } from "../http.js";
 import { getChain, isTrashed, requirePageRole } from "../permissions.js";

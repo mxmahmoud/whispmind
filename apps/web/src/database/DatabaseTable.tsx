@@ -39,7 +39,7 @@ import {
   allViewFilters,
   pruneFilterGroup,
   rowLimitOf,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { Cell } from "./Cell";
 import { PropertyMenu } from "./PropertyMenu";
 import { PropertyIcon } from "./icons";
@@ -59,7 +59,7 @@ import { OptionChip } from "./OptionPicker";
 import { useSession } from "../lib/session";
 import { useOnline } from "../lib/api";
 import { pageTitle } from "../lib/tree";
-import { CREATABLE_TYPES } from "@nootion/shared";
+import { CREATABLE_TYPES } from "@whispmind/shared";
 import { usePluginPropertyTypes } from "../plugins/registry";
 import { pageIcon } from "../lib/icons";
 import { RowMenu } from "./RowMenu";

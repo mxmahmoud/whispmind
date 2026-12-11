@@ -1,4 +1,4 @@
-import { isMessageKey, numberFormat, t, type MessageKey, type NotionImportReport } from "@nootion/shared";
+import { isMessageKey, numberFormat, t, type MessageKey, type NotionImportReport } from "@whispmind/shared";
 
 export const IMPORT_COUNTS = ["pages", "databases", "rows", "files", "updated", "unchanged"] as const;
 

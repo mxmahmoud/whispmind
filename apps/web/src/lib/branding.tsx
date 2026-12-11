@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { DEFAULT_APP_NAME, setAppName, type Branding } from "@nootion/shared";
+import { DEFAULT_APP_NAME, setAppName, type Branding } from "@whispmind/shared";
 import { api } from "./api";
 
 // The instance's own name and logo ("Administration › Branding"). The server writes them in the page (a meta tag),

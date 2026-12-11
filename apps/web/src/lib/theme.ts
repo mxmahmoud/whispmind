@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { customThemeSchema, type CustomTheme } from "@nootion/shared";
+import { customThemeSchema, type CustomTheme } from "@whispmind/shared";
 import { themeVariables } from "./themeColors";
 
 export type ThemeChoice = "system" | "light" | "dark";

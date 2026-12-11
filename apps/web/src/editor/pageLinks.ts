@@ -1,4 +1,4 @@
-import type { SearchResult } from "@nootion/shared";
+import type { SearchResult } from "@whispmind/shared";
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 

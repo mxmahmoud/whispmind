@@ -18,7 +18,7 @@ import {
   type DatabaseRow,
   type DateValue,
   type OptionColor,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { api } from "../lib/api";
 import { sendOrQueue } from "../lib/offline";
 import { pageTitle } from "../lib/tree";

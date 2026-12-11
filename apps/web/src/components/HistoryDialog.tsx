@@ -13,7 +13,7 @@ import {
   type PageDetail,
   type PageVersion,
   type RestoreBlockResult,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { api } from "../lib/api";
 import { keys, useRefreshPages } from "../lib/queries";
 import { pageTitle } from "../lib/tree";

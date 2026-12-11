@@ -17,8 +17,8 @@ import {
   type DatabaseProperty,
   type DatabaseRow,
   type ViewContext,
-} from "@nootion/shared";
-import { setLocaleResolver } from "@nootion/shared";
+} from "@whispmind/shared";
+import { setLocaleResolver } from "@whispmind/shared";
 import { viewSettings, viewSettingsError } from "../src/view-settings.js";
 
 // These tests check French messages and formats.

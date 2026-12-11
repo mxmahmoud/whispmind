@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { atLeast } from "@nootion/shared";
+import { atLeast } from "@whispmind/shared";
 import { operationId as operationIdSchema, normalizeOperationId, MAX_BULK_ROWS } from "../bulk-row-contract.js";
 import { findReceipt } from "../bulk-row-receipts.js";
 import { parseBody, requireUser, notFound } from "../http.js";

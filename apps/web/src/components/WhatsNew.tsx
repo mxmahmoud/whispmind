@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
-import { intlLocale, t, type WhatsNew } from "@nootion/shared";
+import { intlLocale, t, type WhatsNew } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { Button, Modal, useModalClose } from "./ui";
 

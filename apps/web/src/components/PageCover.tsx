@@ -14,7 +14,7 @@ import {
   type CoverSource,
   type MessageKey,
   type ViewConfig,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { Popover } from "../database/Popover";
 import { pickFiles, uploadFile } from "../editor/upload";
 import { api, useOnline } from "../lib/api";

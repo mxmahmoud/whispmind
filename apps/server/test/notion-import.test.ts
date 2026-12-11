@@ -1,7 +1,7 @@
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { applyView, initialDatabaseView, NOTION_DETAILS_MAX, type DatabaseData, type DatabaseProperty, type NotionImportReport } from "@nootion/shared";
+import { applyView, initialDatabaseView, NOTION_DETAILS_MAX, type DatabaseData, type DatabaseProperty, type NotionImportReport } from "@whispmind/shared";
 import { createImportNoteRecorder } from "../src/notion/importer.js";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";

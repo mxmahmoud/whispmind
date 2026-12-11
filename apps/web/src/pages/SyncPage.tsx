@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { intlLocale, t } from "@nootion/shared";
+import { intlLocale, t } from "@whispmind/shared";
 import { CheckCircle2, CloudOff, Link2, RefreshCw, Unlink } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useRefreshPages } from "../lib/queries";

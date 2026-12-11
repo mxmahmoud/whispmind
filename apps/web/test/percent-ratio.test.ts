@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DatabaseProperty } from "@nootion/shared";
+import type { DatabaseProperty } from "@whispmind/shared";
 import { formatCalc, formatNumber, numberFormatOf } from "../src/database/format";
 
 const formula = (formulaFormat?: string) => ({ id: "f", name: "Share", type: "formula", config: formulaFormat ? { formulaFormat } : {} }) as unknown as DatabaseProperty;

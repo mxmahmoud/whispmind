@@ -1,4 +1,4 @@
-import type { Locale } from "@nootion/shared";
+import type { Locale } from "@whispmind/shared";
 
 // The words of the ready-made templates (gallery-builtins.ts), in each language of the interface. Kept apart from
 // the interface's catalogue: they become the content of people's pages, not labels.

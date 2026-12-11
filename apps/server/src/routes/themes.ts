@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { eq } from "drizzle-orm";
-import { saveThemesInput } from "@nootion/shared";
+import { saveThemesInput } from "@whispmind/shared";
 import { users } from "../db/schema.js";
 import { parseBody, requireUser } from "../http.js";
 

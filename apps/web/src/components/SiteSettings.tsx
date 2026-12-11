@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Copy, ImagePlus, LayoutPanelLeft, Trash2 } from "lucide-react";
-import { SITE_DESCRIPTION_MAX, SITE_TITLE_MAX, t, type PublicSiteInfo, type PublicSiteInput, type PublicSitePolicy } from "@nootion/shared";
+import { SITE_DESCRIPTION_MAX, SITE_TITLE_MAX, t, type PublicSiteInfo, type PublicSiteInput, type PublicSitePolicy } from "@whispmind/shared";
 import { pickFiles, uploadFile } from "../editor/upload";
 import { copyText } from "../lib/browser";
 import { Button, ErrorText } from "./ui";

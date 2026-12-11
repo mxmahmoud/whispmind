@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import type { WorkspaceSummary } from "@nootion/shared";
+import type { WorkspaceSummary } from "@whispmind/shared";
 import { hideWorkspace, keys, visibleWorkspaces } from "../src/lib/queries";
 
 const space = (id: string): WorkspaceSummary => ({ id, name: `Synthetic ${id}`, kind: "shared", role: "owner" });

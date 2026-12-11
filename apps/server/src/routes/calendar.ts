@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { and, eq } from "drizzle-orm";
-import { t, type CalendarFeed, type Locale } from "@nootion/shared";
+import { t, type CalendarFeed, type Locale } from "@whispmind/shared";
 import { newToken } from "../auth/tokens.js";
 import { calendarFeeds, users } from "../db/schema.js";
 import { notFound, requireUser } from "../http.js";

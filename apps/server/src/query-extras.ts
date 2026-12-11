@@ -1,5 +1,5 @@
-import type { CellValue, DatabaseProperty, RelatedRow } from "@nootion/shared";
-import { isSingleOption } from "@nootion/shared";
+import type { CellValue, DatabaseProperty, RelatedRow } from "@whispmind/shared";
+import { isSingleOption } from "@whispmind/shared";
 import { HttpError } from "./http.js";
 
 type QueryRow = { id: string; values: Record<string, CellValue> };

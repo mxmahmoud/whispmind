@@ -8,7 +8,7 @@ import {
   type Locale,
   type PropertyType,
   type TemplateFile,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import type { ProseMirrorNode } from "./collab.js";
 import { BUILTIN_TEXT, type BuiltinText } from "./gallery-builtins-text.js";
 

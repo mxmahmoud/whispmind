@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 import { Popover } from "../database/Popover";
 import { renderMath, renderedNow, type Rendered } from "./math";
 

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { effectiveFont, fontStack, uploadedFontFamily, type PageFonts } from "@nootion/shared";
+import { effectiveFont, fontStack, uploadedFontFamily, type PageFonts } from "@whispmind/shared";
 import { api } from "./api";
 
 // The fonts of pages: the server's default and the fonts administrators added ("Administration › Fonts").

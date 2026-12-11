@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
-import { setupInput, t, type OnboardingState, type SetupStatus } from "@nootion/shared";
+import { setupInput, t, type OnboardingState, type SetupStatus } from "@whispmind/shared";
 import { and, count, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { invitations, pages, users } from "../db/schema.js";
 import { HttpError, parseBody, requireAdmin, requireUser } from "../http.js";

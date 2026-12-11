@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
-import { ssoSettingsInput, t } from "@nootion/shared";
+import { ssoSettingsInput, t } from "@whispmind/shared";
 import { hashToken } from "../auth/tokens.js";
 import { invitations, users } from "../db/schema.js";
 import { parseBody, requireAdmin } from "../http.js";

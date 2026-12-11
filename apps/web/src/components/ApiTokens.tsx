@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { intlLocale, t, type AgentActivity, type ApiToken } from "@nootion/shared";
+import { intlLocale, t, type AgentActivity, type ApiToken } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";

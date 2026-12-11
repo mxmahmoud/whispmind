@@ -1,6 +1,6 @@
 /**
  * Measures reading a database whose rollups combine many related rows
- * (pnpm --filter @nootion/server bench:rollups [rows] [runs]).
+ * (pnpm --filter @whispmind/server bench:rollups [rows] [runs]).
  * Builds 50 projects and `rows` tasks (each task linked to one project), then times reading the projects:
  * first with plain rollups (sum, count, average), then with a filtered rollup, a latest value by date,
  * distinct values and a rollup of a rollup added. All data is synthetic.

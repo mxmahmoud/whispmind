@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AtSign, CalendarDays, ChevronRight, FileText, Repeat } from "lucide-react";
-import { dayString, parseTaskRepeat, t, taskDateGroup, TASK_DATE_GROUPS, type TaskEntry, type TaskDateGroup } from "@nootion/shared";
+import { dayString, parseTaskRepeat, t, taskDateGroup, TASK_DATE_GROUPS, type TaskEntry, type TaskDateGroup } from "@whispmind/shared";
 import { formatMentionDate } from "../lib/reminders";
 import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";

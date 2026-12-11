@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy, CornerDownRight, ExternalLink, Link2, Maximize2, SmilePlus, Star, Trash2 } from "lucide-react";
-import { intlLocale, subItemProps, t, type DatabaseData, type DatabaseRow } from "@nootion/shared";
+import { intlLocale, subItemProps, t, type DatabaseData, type DatabaseRow } from "@whispmind/shared";
 import { addSubItem } from "./subItems";
 import { api } from "../lib/api";
 import { copyText } from "../lib/browser";

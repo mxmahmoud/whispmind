@@ -11,7 +11,7 @@ import {
   type Locale,
   type MailSettings,
   type MailSettingsInput,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { mailSettings, users } from "./db/schema.js";
 import { HttpError } from "./http.js";

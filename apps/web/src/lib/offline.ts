@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { CellValue, DatabaseData, DatabaseRow, PageDetail } from "@nootion/shared";
+import type { CellValue, DatabaseData, DatabaseRow, PageDetail } from "@whispmind/shared";
 import { api, ApiError, isOfflineError, isOnline } from "./api";
 
 /**

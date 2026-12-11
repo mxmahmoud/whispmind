@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { calendarDateProp, calendarSources, type CalendarSource, type DateValue } from "@nootion/shared";
+import { calendarDateProp, calendarSources, type CalendarSource, type DateValue } from "@whispmind/shared";
 import { pages } from "./db/schema.js";
 import type { Db } from "./db/index.js";
 import type { ProseMirrorNode } from "./collab.js";

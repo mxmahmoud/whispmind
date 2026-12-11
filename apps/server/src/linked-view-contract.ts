@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { VIEW_TYPES } from "@nootion/shared";
+import { VIEW_TYPES } from "@whispmind/shared";
 import { viewSettings } from "./view-settings.js";
 
 const key = z.string().min(1).max(100);

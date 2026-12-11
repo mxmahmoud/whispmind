@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { hostRelationProperty, rowsLinkedToHost, type DatabaseRow } from "@nootion/shared";
+import { hostRelationProperty, rowsLinkedToHost, type DatabaseRow } from "@whispmind/shared";
 
 const row = (id: string, links: unknown): DatabaseRow => ({ id, title: id, values: { rel: links } } as unknown as DatabaseRow);
 

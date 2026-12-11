@@ -32,7 +32,7 @@ import {
   useReminders,
 } from "../lib/reminders";
 import { useCommentNotifications } from "../comments/queries";
-import { t, type PageSummary, type WorkspaceSummary } from "@nootion/shared";
+import { t, type PageSummary, type WorkspaceSummary } from "@whispmind/shared";
 import { workspaceName } from "../lib/labels";
 import { api, isOfflineError } from "../lib/api";
 import {

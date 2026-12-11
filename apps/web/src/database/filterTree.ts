@@ -8,7 +8,7 @@ import {
   type FilterNode,
   type ViewConfig,
   type ViewFilter,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 
 /** Position of a node: child indexes from the root group. */
 export type FilterPath = number[];

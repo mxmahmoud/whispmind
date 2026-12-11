@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
-import { t, visibleQuestions, type PublicFormQuestion } from "@nootion/shared";
+import { t, visibleQuestions, type PublicFormQuestion } from "@whispmind/shared";
 import { Button, ErrorText, Select } from "../components/ui";
 
 const inputClass =

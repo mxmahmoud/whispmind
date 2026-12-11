@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import type { DatabaseProperty, DatabaseViewInfo } from "@nootion/shared";
+import type { DatabaseProperty, DatabaseViewInfo } from "@whispmind/shared";
 import type { DbLike } from "../db/index.js";
 import { databaseViews, notionViewLinks } from "../db/schema.js";
 import { viewFingerprint } from "./provenance.js";

@@ -12,7 +12,7 @@ COPY packages/shared/package.json packages/shared/
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build \
- && pnpm --filter @nootion/server deploy --prod --legacy /out \
+ && pnpm --filter @whispmind/server deploy --prod --legacy /out \
  && rm -rf /out/src /out/test /out/build.mjs /out/drizzle.config.ts /out/tsconfig.json /out/dist \
  && cp -r apps/server/dist apps/server/migrations CHANGELOG.md /out/ \
  && cp -r apps/web/dist /out/web \

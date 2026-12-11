@@ -25,5 +25,5 @@ Back up and restore consistently under normal [deployment guidance](DEPLOYMENT.m
 ## Qualification
 
 Compact behavioral tests cover admission, replay, authorization, bounds, retention and audited maintenance. The opt-in
-`pnpm build` then `pnpm --filter @nootion/server qualify:receipts`, run inside the CI container, exercises disposable
+`pnpm build` then `pnpm --filter @whispmind/server qualify:receipts`, run inside the CI container, exercises disposable
 10k/100k capacity fixtures and local startup. Never target shared data for destructive tests.

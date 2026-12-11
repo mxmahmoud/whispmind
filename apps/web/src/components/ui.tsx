@@ -1,7 +1,7 @@
 import type React from "react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
-import { currentLocale, localeLabel, LOCALES, t, type Locale } from "@nootion/shared";
+import { currentLocale, localeLabel, LOCALES, t, type Locale } from "@whispmind/shared";
 import { BrandLogo, useBranding } from "../lib/branding";
 
 export function Button({ variant = "primary", className = "", ...props }: React.ComponentProps<"button"> & { variant?: "primary" | "ghost" | "danger" }) {

@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyPluginAsync, FastifyReply } from "fastify";
 import { audit } from "../audit.js";
 import QRCode from "qrcode";
-import { appName, t, twoFactorCodeInput, twoFactorPasswordInput, type TwoFactorSetup, type TwoFactorStatus } from "@nootion/shared";
+import { appName, t, twoFactorCodeInput, twoFactorPasswordInput, type TwoFactorSetup, type TwoFactorStatus } from "@whispmind/shared";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { verifyPassword } from "../auth/password.js";
 import { hashToken, newToken } from "../auth/tokens.js";

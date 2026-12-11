@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FormulaError, evaluateFormula, parseFormula, toFormulaResult, type FValue } from "@nootion/shared";
+import { FormulaError, evaluateFormula, parseFormula, toFormulaResult, type FValue } from "@whispmind/shared";
 import { makeApp, setupAdmin } from "./helpers.js";
 
 async function setup() {

@@ -11,7 +11,7 @@ import {
 import { useLocation } from "react-router-dom";
 import { ChevronsLeft, ChevronsRight, Menu } from "lucide-react";
 import { isMac } from "./QuickCapture";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 
 interface SidebarState {
   /** Opens the drawer on phones. */

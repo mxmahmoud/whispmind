@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { t, type PublicLinkLock, type PublicLinkProtectionInput } from "@nootion/shared";
+import { t, type PublicLinkLock, type PublicLinkProtectionInput } from "@whispmind/shared";
 import { hashPassword } from "./auth/password.js";
 import { HttpError } from "./http.js";
 import { secretKey } from "./secrets.js";

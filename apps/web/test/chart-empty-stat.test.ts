@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartGroups, statTileValue, type DatabaseData, type DatabaseProperty, type DatabaseRow, type VisualRowKeys } from "@nootion/shared";
+import { chartGroups, statTileValue, type DatabaseData, type DatabaseProperty, type DatabaseRow, type VisualRowKeys } from "@whispmind/shared";
 
 const number: DatabaseProperty = { id: "n", name: "Amount", type: "number", config: {}, position: 0 };
 const formula: DatabaseProperty = { id: "f", name: "Computed", type: "formula", config: { expression: "x" }, position: 1 };

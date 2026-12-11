@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Check, Plus } from "lucide-react";
-import { atLeast, dependencyProps, rowDone, subItemProps, subItemsOf, t, type DatabaseData, type DatabaseRow } from "@nootion/shared";
+import { atLeast, dependencyProps, rowDone, subItemProps, subItemsOf, t, type DatabaseData, type DatabaseRow } from "@whispmind/shared";
 import { useDatabase, useDatabaseActions } from "./hooks";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";

@@ -18,7 +18,7 @@ import {
   type MessageKey,
   type OptionColor,
   type ViewConfig,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, type SaveTree } from "./Filters";
 import { dbKey, viewMutationKey } from "./hooks";
 import { FormatBadge, badgeIconName, formatAttrs } from "./formatting";

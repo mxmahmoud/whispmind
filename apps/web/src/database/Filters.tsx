@@ -31,7 +31,7 @@ import {
   filterGroupLeaves,
   isFilterGroup,
   pruneFilterGroup,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { useIsFetching, useIsMutating } from "@tanstack/react-query";
 import { Popover } from "./Popover";
 import { appendNode, canAddRule, canNestAt, editableTree, removeNode, replaceNode, requireRule, setGroupMode, treePatch, type FilterPath } from "./filterTree";

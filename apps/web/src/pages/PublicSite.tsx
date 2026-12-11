@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
-import { t, type PageSummary, type PublicSiteSearchResult, type PublicSiteView } from "@nootion/shared";
+import { t, type PageSummary, type PublicSiteSearchResult, type PublicSiteView } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { pageTitle, type TreeNode } from "../lib/tree";
 import { PageGlyph, pageIcon } from "../lib/icons";

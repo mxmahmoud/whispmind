@@ -13,7 +13,7 @@ import {
   type SimulationLinkDatum,
   type SimulationNodeDatum,
 } from "d3-force";
-import { customIconId, t, type PageGraph } from "@nootion/shared";
+import { customIconId, t, type PageGraph } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 import { filterGraph } from "../lib/graphFilter";

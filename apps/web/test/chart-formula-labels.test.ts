@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregateVisualGroups, visualGroupIdentity, visualGroupValue, type DatabaseProperty, type DatabaseRow, type VisualGroupKey } from "@nootion/shared";
+import { aggregateVisualGroups, visualGroupIdentity, visualGroupValue, type DatabaseProperty, type DatabaseRow, type VisualGroupKey } from "@whispmind/shared";
 
 // Groups as the chart builds them for a formula: typed identity, plain label, type name kept aside.
 const formula = { id: "f", name: "Formula", type: "formula", config: {} } as unknown as DatabaseProperty;

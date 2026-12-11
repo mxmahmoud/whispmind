@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import type { DatabaseData, DatabaseProperty } from "@nootion/shared";
+import type { DatabaseData, DatabaseProperty } from "@whispmind/shared";
 import { eq } from "drizzle-orm";
 import { enrichRows } from "../src/databases.js";
 import { pages } from "../src/db/schema.js";

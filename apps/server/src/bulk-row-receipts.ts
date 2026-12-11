@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import type { DatabaseProperty } from "@nootion/shared";
+import type { DatabaseProperty } from "@whispmind/shared";
 import type { Db, DbLike } from "./db/index.js";
 import { bulkRowReceipts, pages } from "./db/schema.js";
 import { HttpError, notFound } from "./http.js";

@@ -1,6 +1,6 @@
 /**
  * Measures exporting one database losslessly and importing it as a new database
- * (pnpm --filter @nootion/server bench:transfer [rows]). Default 100000 rows with text, number, select, date and
+ * (pnpm --filter @whispmind/server bench:transfer [rows]). Default 100000 rows with text, number, select, date and
  * checkbox cells, a formula and a self-relation on every tenth row. All data is synthetic.
  */
 import { randomUUID } from "node:crypto";

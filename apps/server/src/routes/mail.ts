@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { and, eq, gt, isNull } from "drizzle-orm";
-import { emailPrefsInput, forgotPasswordInput, mailSettingsInput, resetPasswordInput, t, tIn, type Locale } from "@nootion/shared";
+import { emailPrefsInput, forgotPasswordInput, mailSettingsInput, resetPasswordInput, t, tIn, type Locale } from "@whispmind/shared";
 import { z } from "zod";
 import { hashPassword } from "../auth/password.js";
 import { deleteUserSessions } from "../auth/sessions.js";

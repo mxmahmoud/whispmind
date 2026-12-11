@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
 import { and, eq, gt, isNotNull, isNull, lte, or, count } from "drizzle-orm";
 import { z } from "zod";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { uploadTickets, users } from "./db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "./http.js";

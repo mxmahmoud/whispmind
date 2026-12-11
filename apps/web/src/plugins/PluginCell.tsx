@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from "react";
-import { t, type DatabaseProperty } from "@nootion/shared";
+import { t, type DatabaseProperty } from "@whispmind/shared";
 import { propertyCell } from "./registry";
 
 class Boundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {

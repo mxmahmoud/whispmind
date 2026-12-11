@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { applyView, columnCalc, groupRows, type DatabaseData, type DatabaseViewInfo } from "@nootion/shared";
+import { applyView, columnCalc, groupRows, type DatabaseData, type DatabaseViewInfo } from "@whispmind/shared";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 
 // A limited linked view gets only its first rows from the server: the same rows, in the same order, with the same

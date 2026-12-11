@@ -12,7 +12,7 @@ import {
   type CoverSearchSettings,
   type CoverSearchSettingsInput,
   type CoverSource,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { attachments, coverSearchSettings } from "./db/schema.js";
 import { fileStore } from "./files.js";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DatabaseProperty } from "@nootion/shared";
+import type { DatabaseProperty } from "@whispmind/shared";
 import { convertNotionView, type ViewConversionContext } from "../src/notion/view-convert.js";
 import { findByPropertyId, samePropertyId } from "../src/notion/property-id.js";
 

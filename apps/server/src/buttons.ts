@@ -19,7 +19,7 @@ import {
   type FormulaResult,
   type RunButtonInput,
   type RunButtonResult,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { databaseViews, pages, users } from "./db/schema.js";
 import { readContent, type Collab, type ProseMirrorNode } from "./collab.js";

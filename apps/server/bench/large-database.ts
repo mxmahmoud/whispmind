@@ -1,5 +1,5 @@
 /**
- * Measures how a database of many rows loads (pnpm --filter @nootion/server bench:db [rows] [runs] [--serve]).
+ * Measures how a database of many rows loads (pnpm --filter @whispmind/server bench:db [rows] [runs] [--serve]).
  * Builds a habit tracker like the one Notion exports: a date, a few habit checkboxes, a mood select,
  * a formula and a created time, then times the API calls the web app makes.
  */

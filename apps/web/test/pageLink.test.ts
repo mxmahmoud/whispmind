@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SearchResult } from "@nootion/shared";
+import type { SearchResult } from "@whispmind/shared";
 import { mentionRows, pageIdFromElement, titleFromElement, titleMatches } from "../src/editor/pageLinks";
 
 /** Just enough of an element for the parsing of a pasted link. */

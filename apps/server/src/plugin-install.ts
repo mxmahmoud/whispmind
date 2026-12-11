@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import yauzl from "yauzl";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 import { HttpError } from "./http.js";
 import { safeEntryPath } from "./import-files.js";
 

@@ -20,7 +20,7 @@ import {
   type PropertyConfig,
   type PropertyType,
   type SelectOption,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import type { Db } from "../db/index.js";
 import { attachments, customIcons, databaseProperties, databaseViews, notionLinks, notionPropertyLinks, pages, users } from "../db/schema.js";
 import { imageExtension } from "../images.js";

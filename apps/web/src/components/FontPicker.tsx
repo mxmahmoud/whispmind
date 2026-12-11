@@ -1,4 +1,4 @@
-import { BUILTIN_FONTS, effectiveFont, fontStack, t, type PageFonts } from "@nootion/shared";
+import { BUILTIN_FONTS, effectiveFont, fontStack, t, type PageFonts } from "@whispmind/shared";
 
 /** The label of a font: "Sans", "Serif", "Mono" or the name administrators gave it. */
 export function fontLabel(id: string, fonts: PageFonts | undefined): string {

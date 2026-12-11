@@ -1,6 +1,6 @@
 /**
  * Measures a page that shows the same large database in several linked views
- * (pnpm --filter @nootion/server bench:linked [rows] [runs] [--serve]).
+ * (pnpm --filter @whispmind/server bench:linked [rows] [runs] [--serve]).
  * Builds a ledger like a bank export: texts, numbers, selects, four relations, a rollup and formulas
  * (two read the clock), then pages with 1, 2 and 4 linked views of it, and times what the web app asks for.
  * All data is synthetic.

@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useOpenRow } from "../components/RowPeek";
 import { useQueryClient } from "@tanstack/react-query";
 import { FilePlus2, Pencil, Plus, Star, Trash2 } from "lucide-react";
-import { t, type DatabaseData, type DatabaseRow, type RowTemplate } from "@nootion/shared";
+import { t, type DatabaseData, type DatabaseRow, type RowTemplate } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { dbKey } from "./hooks";
 import { Popover } from "./Popover";

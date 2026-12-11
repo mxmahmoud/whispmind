@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { inArray } from "drizzle-orm";
-import { valueSchema, type DatabaseData, type ViewOwner } from "@nootion/shared";
+import { valueSchema, type DatabaseData, type ViewOwner } from "@whispmind/shared";
 import type { DbLike } from "./db/index.js";
 import { attachments } from "./db/schema.js";
 import { GALLERY_RASTER_TYPES, type GalleryAttachment } from "./attachments.js";

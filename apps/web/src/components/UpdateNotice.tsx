@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ExternalLink, RefreshCw } from "lucide-react";
-import { intlLocale, t, type UpdateStatus } from "@nootion/shared";
+import { intlLocale, t, type UpdateStatus } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { Button } from "./ui";
 

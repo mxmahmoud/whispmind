@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { OnboardingState } from "@nootion/shared";
+import type { OnboardingState } from "@whispmind/shared";
 import { api } from "./api";
 
 export const onboardingKey = ["onboarding"];

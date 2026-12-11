@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { PageFonts } from "@nootion/shared";
+import type { PageFonts } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { getInstanceSettings } from "./settings.js";
 

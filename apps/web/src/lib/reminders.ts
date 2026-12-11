@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { appName, dateFromString, intlLocale, t, type Reminder } from "@nootion/shared";
+import { appName, dateFromString, intlLocale, t, type Reminder } from "@whispmind/shared";
 import { api } from "./api";
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();

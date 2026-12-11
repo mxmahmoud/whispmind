@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { GroupSummary, PageDetail, PageSummary, SearchResult, UserDirectoryEntry, WorkspaceSummary } from "@nootion/shared";
+import type { GroupSummary, PageDetail, PageSummary, SearchResult, UserDirectoryEntry, WorkspaceSummary } from "@whispmind/shared";
 import { api } from "./api";
 import { useOfflineQueue, withQueuedPage, withQueuedPages } from "./offline";
 

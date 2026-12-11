@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import yauzl from "yauzl";
 import mammoth from "mammoth";
 import { parse as parseHtmlDom } from "node-html-parser";
-import { FILE_IMPORT_DETAILS_MAX, t, type CellValue, type FileImportJob, type NotionImportDetail } from "@nootion/shared";
+import { FILE_IMPORT_DETAILS_MAX, t, type CellValue, type FileImportJob, type NotionImportDetail } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { attachments, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore } from "./files.js";

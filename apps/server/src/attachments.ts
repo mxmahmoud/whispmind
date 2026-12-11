@@ -11,7 +11,7 @@ import { appendContent, readContent, type ProseMirrorNode } from "./collab.js";
 import { recordAgentVersion } from "./history.js";
 import { parseMarkdown } from "./markdown-in.js";
 import { assertUnlocked, assertUnlockedId } from "./locks.js";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 import { fileStore, isFileBusy, streamToTemp } from "./files.js";
 
 export type AttachmentRow = typeof attachments.$inferSelect;

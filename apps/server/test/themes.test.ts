@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { parseThemeFile, THEME_PRESETS, THEMES_MAX, themeToFile, type CustomTheme } from "@nootion/shared";
+import { parseThemeFile, THEME_PRESETS, THEMES_MAX, themeToFile, type CustomTheme } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;

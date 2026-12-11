@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { dayString, intlLocale, journalTitle, shiftJournalDate, t, type Journal, type PageDetail, type PageSummary } from "@nootion/shared";
+import { dayString, intlLocale, journalTitle, shiftJournalDate, t, type Journal, type PageDetail, type PageSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useRefreshPages } from "../lib/queries";
 import { pageTitle } from "../lib/tree";

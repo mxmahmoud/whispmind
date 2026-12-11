@@ -1,11 +1,11 @@
 import { useState, type DragEvent } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { ChevronRight, MoreHorizontal, Plus } from "lucide-react";
-import type { PageSummary } from "@nootion/shared";
+import type { PageSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useRefreshPages } from "../lib/queries";
 import { pageTitle, type TreeNode } from "../lib/tree";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 import { PageMenu, type MenuAnchor } from "./PageMenu";
 import { PageGlyph } from "../lib/icons";
 import { DRAG_SPACE_TYPE, PendingSpaceMoveDialog, readDraggedSpace, type PendingSpaceMove } from "./SpaceMove";

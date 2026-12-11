@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Check } from "lucide-react";
-import { intlLocale, t, type BackupSchedule, type BackupScheduleInput } from "@nootion/shared";
+import { intlLocale, t, type BackupSchedule, type BackupScheduleInput } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { Button, Select } from "../components/ui";
 import { formatSize } from "../editor/nodes";

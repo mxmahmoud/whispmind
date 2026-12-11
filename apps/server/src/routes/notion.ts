@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
 import { eq } from "drizzle-orm";
-import { notionImportInput, notionReleaseInput, t, type NotionImportStatus } from "@nootion/shared";
+import { notionImportInput, notionReleaseInput, t, type NotionImportStatus } from "@whispmind/shared";
 import { notionConnections, users, workspaces } from "../db/schema.js";
 import { audit } from "../audit.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";

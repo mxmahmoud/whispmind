@@ -30,7 +30,7 @@ import {
   type FilterGroup,
   type MessageKey,
   type RollupFunction,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, type SaveTree } from "./Filters";
 import { colorLabel, CURRENCIES, OPTION_CLASSES, typeLabel } from "./format";
 import { useDatabase } from "./hooks";

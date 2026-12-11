@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ProseMirrorNode } from "../collab.js";
 import type { NotionBlock, NotionFile, RichText } from "./api.js";
-import { OPTION_COLORS, videoSource } from "@nootion/shared";
+import { OPTION_COLORS, videoSource } from "@whispmind/shared";
 
 /** A Notion block with its children already loaded. */
 export type BlockTree = NotionBlock & { children?: BlockTree[] };

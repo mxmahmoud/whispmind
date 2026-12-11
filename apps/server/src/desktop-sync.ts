@@ -11,7 +11,7 @@ import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Collab } from "./collab.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db/index.js";
-import { hasRelationIdentityFilters, isLocale, t as translate } from "@nootion/shared";
+import { hasRelationIdentityFilters, isLocale, t as translate } from "@whispmind/shared";
 import { databaseViews, syncChanges, syncLinks, users, workspaceMembers, workspaces } from "./db/schema.js";
 import { validateIdentitySyncView } from "./relation-identity-sync.js";
 import { HttpError } from "./http.js";

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, KeyRound } from "lucide-react";
-import { t, type AdminDatabaseForm, type InstanceSettings } from "@nootion/shared";
+import { t, type AdminDatabaseForm, type InstanceSettings } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";

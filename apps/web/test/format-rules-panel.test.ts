@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ViewConfig } from "@nootion/shared";
+import type { ViewConfig } from "@whispmind/shared";
 import { storedFormatRules } from "../src/database/FormatRules";
 
 describe("conditional formatting panel", () => {

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { FastifyRequest } from "fastify";
-import { DEFAULT_LOCALE, isLocale, matchLocale, setLocaleResolver, type Locale } from "@nootion/shared";
+import { DEFAULT_LOCALE, isLocale, matchLocale, setLocaleResolver, type Locale } from "@whispmind/shared";
 
 // Messages built while handling a request (errors, exports, default names) use the language of the
 // signed-in user, or the browser's language for visitors.

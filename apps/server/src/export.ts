@@ -15,7 +15,7 @@ import {
   type FileValue,
   type FormulaResult,
   type RollupValue,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { fileStore } from "./files.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { canReadAs, loadDatabase } from "./databases.js";

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { apiIfChanged, getConnectivityGeneration } from "../src/lib/api";
-import type { PageSummary } from "@nootion/shared";
+import type { PageSummary } from "@whispmind/shared";
 import { parseNumberInput } from "../src/database/format";
 import { buildTree, pageTitle } from "../src/lib/tree";
 

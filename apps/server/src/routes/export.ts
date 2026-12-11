@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
-import { t, WORKSPACE_ROLES } from "@nootion/shared";
+import { t, WORKSPACE_ROLES } from "@whispmind/shared";
 import { workspaces } from "../db/schema.js";
 import { eq } from "drizzle-orm";
 import { exportPagesZip, safeName } from "../export.js";

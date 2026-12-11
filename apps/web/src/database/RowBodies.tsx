@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { JSONContent } from "@tiptap/core";
-import { BODY_PREVIEW_BATCH, t, type ClientPluginInfo, type DatabaseRow, type DatabaseViewInfo, type RowBodyPreview } from "@nootion/shared";
+import { BODY_PREVIEW_BATCH, t, type ClientPluginInfo, type DatabaseRow, type DatabaseViewInfo, type RowBodyPreview } from "@whispmind/shared";
 import { api, useOnline } from "../lib/api";
 import { baseExtensions } from "../editor/extensions";
 import { usePlugins } from "../plugins/registry";

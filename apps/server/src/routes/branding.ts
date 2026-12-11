@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
-import { LOGO_MAX_BYTES, t } from "@nootion/shared";
+import { LOGO_MAX_BYTES, t } from "@whispmind/shared";
 import { HttpError, notFound, requireAdmin } from "../http.js";
 import { getInstanceSettings, saveInstanceSettings } from "../settings.js";
 import { brandingDir, getBranding, LOGO_MIME, logoExtension, removeOldLogos } from "../branding.js";

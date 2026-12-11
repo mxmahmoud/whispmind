@@ -364,7 +364,7 @@ pnpm format       # formatting (Prettier, 160 columns)
 pnpm build
 ```
 
-After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @nootion/server db:generate` to create the migration.
+After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @whispmind/server db:generate` to create the migration.
 Migrations are applied automatically at startup.
 
 Interface texts live in `packages/shared/src/i18n/` (`en.ts` is the reference, one file per language);

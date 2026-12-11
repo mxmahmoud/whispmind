@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { ZodType } from "zod";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 
 export class HttpError extends Error {
   constructor(

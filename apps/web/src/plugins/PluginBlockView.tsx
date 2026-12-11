@@ -1,8 +1,8 @@
 import { Component, type ReactNode } from "react";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
-import type { PluginBlock } from "@nootion/shared";
+import type { PluginBlock } from "@whispmind/shared";
 import { blockRenderer } from "./registry";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 
 export interface PluginNodeOptions {
   pluginId: string;

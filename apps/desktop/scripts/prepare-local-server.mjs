@@ -22,13 +22,13 @@ const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: "in
 // --- The server and the web app -----------------------------------------------------------------------------------
 if (process.env.NOOTION_SKIP_SERVER_BUILD !== "1") {
   console.log("Building the web app and the server…");
-  run("pnpm", ["--filter", "@nootion/web", "build"]);
-  run("pnpm", ["--filter", "@nootion/server", "build"]);
+  run("pnpm", ["--filter", "@whispmind/web", "build"]);
+  run("pnpm", ["--filter", "@whispmind/server", "build"]);
 }
 fs.rmSync(out, { recursive: true, force: true });
 console.log("Copying the server with its production dependencies…");
 // Hoisted: a plain node_modules folder, without the links pnpm usually makes (installers copy files, not links).
-run("pnpm", ["--filter", "@nootion/server", "--config.node-linker=hoisted", "deploy", "--prod", "--legacy", out]);
+run("pnpm", ["--filter", "@whispmind/server", "--config.node-linker=hoisted", "deploy", "--prod", "--legacy", out]);
 for (const extra of ["src", "test", "plugins/README.md", "build.mjs", "drizzle.config.ts", "tsconfig.json", "dist"]) {
   fs.rmSync(path.join(out, extra), { recursive: true, force: true });
 }

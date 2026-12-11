@@ -10,7 +10,7 @@ import {
   type Automation,
   type AutomationTrigger,
   type ButtonStep,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { z } from "zod";
 import type { Db } from "./db/index.js";
 import { automationRuns, automations, pages, users } from "./db/schema.js";

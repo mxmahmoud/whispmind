@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DEFAULT_APP_NAME, type Branding } from "@nootion/shared";
+import { DEFAULT_APP_NAME, type Branding } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { imageExtension } from "./images.js";
 import { getInstanceSettings } from "./settings.js";

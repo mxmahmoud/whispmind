@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { CATALOGUES, LOCALES, NOTION_DETAILS_MAX, setLocaleResolver, tIn, type MessageKey, type NotionImportReport } from "@nootion/shared";
+import { CATALOGUES, LOCALES, NOTION_DETAILS_MAX, setLocaleResolver, tIn, type MessageKey, type NotionImportReport } from "@whispmind/shared";
 import { importCompletion, importDetail, importOutcome, importPhase, importDetails, importReportCsv } from "../src/lib/notion-report";
 
 const report = (patch: Partial<NotionImportReport> = {}): NotionImportReport => ({

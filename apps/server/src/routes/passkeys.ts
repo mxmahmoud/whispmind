@@ -8,7 +8,7 @@ import {
   type AuthenticationResponseJSON,
   type RegistrationResponseJSON,
 } from "@simplewebauthn/server";
-import { appName, passkeyAddInput, passkeyLoginInput, passkeyOptionsInput, passkeyRenameInput, t, type PasskeyInfo, type PasskeysStatus } from "@nootion/shared";
+import { appName, passkeyAddInput, passkeyLoginInput, passkeyOptionsInput, passkeyRenameInput, t, type PasskeyInfo, type PasskeysStatus } from "@whispmind/shared";
 import { and, asc, count, eq, lt } from "drizzle-orm";
 import { audit } from "../audit.js";
 import { verifyPassword } from "../auth/password.js";

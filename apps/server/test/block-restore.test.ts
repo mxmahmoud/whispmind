@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import WebSocket from "ws";
 import * as Y from "yjs";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
-import { diffBlocks } from "@nootion/shared";
+import { diffBlocks } from "@whispmind/shared";
 import { recordSnapshot } from "../src/history.js";
 import { planBlockRestore } from "../src/block-restore.js";
 import { readContent, type ProseMirrorNode } from "../src/collab.js";

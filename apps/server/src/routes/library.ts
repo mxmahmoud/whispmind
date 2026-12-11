@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { inArray } from "drizzle-orm";
-import { graphTagKey, type GraphTagProperty, type LibraryPage, type PageGraph } from "@nootion/shared";
+import { graphTagKey, type GraphTagProperty, type LibraryPage, type PageGraph } from "@whispmind/shared";
 import type { Db } from "../db/index.js";
 import { databaseProperties, pages, users, workspaces } from "../db/schema.js";
 import { requireUser } from "../http.js";

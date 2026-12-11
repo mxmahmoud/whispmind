@@ -22,7 +22,7 @@ import {
   type PageSummary,
   type PublicLinkInfo,
   tIn,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { hashToken, newToken } from "../auth/tokens.js";
@@ -45,7 +45,7 @@ import {
   requireWorkspaceRole,
 } from "../permissions.js";
 import { breadcrumbFor, getPageMeta, inTree, pageMeta, listDescendants, nextPosition, placeAmongSiblings, sortPages, toDetail, toSummary } from "../pages.js";
-import { COVER_IMAGE_TYPES, t } from "@nootion/shared";
+import { COVER_IMAGE_TYPES, t } from "@whispmind/shared";
 import { homePageOf, recordVisit } from "../home.js";
 import { copyTree } from "../templates.js";
 import { isSyncedSpace, moveSubtreeToSpace, subtreeIds } from "../spaces-move.js";

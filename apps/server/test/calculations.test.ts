@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregateVisualGroups, calcFunctionsFor, computeCalc, rollupCalcInput, visualGroupIdentity, visualGroupValue, visualNumber, visualNumericProperty, visualProgress, type DatabaseProperty, type DatabaseRow, type CellValue } from "@nootion/shared";
+import { aggregateVisualGroups, calcFunctionsFor, computeCalc, rollupCalcInput, visualGroupIdentity, visualGroupValue, visualNumber, visualNumericProperty, visualProgress, type DatabaseProperty, type DatabaseRow, type CellValue } from "@whispmind/shared";
 
 describe("column calculations", () => {
   it("numbers", () => {

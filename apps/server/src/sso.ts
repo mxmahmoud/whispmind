@@ -7,7 +7,7 @@ import {
   type SsoInfo,
   type SsoSettings,
   type SsoSettingsInput,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { ssoSettings } from "./db/schema.js";
 import { HttpError } from "./http.js";

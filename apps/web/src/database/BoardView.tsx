@@ -12,12 +12,12 @@ import {
   type DatabaseViewInfo,
   type ViewContext,
   rowLimitOf,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { Cell } from "./Cell";
 import { OptionChip } from "./OptionPicker";
 import { orderedColumns } from "./DatabaseTable";
 import type { useDatabaseActions } from "./hooks";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 import { RowTitle } from "./MoreViews";
 import { FormatBadge, formatAttrs, useRowFormats } from "./formatting";
 import { ShowMoreRows, type RowPaging } from "./progressive";

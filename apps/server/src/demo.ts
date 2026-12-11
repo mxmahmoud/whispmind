@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import zlib from "node:zlib";
 import { and, eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { localDay, type Locale } from "@nootion/shared";
+import { localDay, type Locale } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { attachments, databaseProperties, databaseViews, pages, users, workspaceMembers, workspaces } from "./db/schema.js";
 import { encodeContent, setProsemirrorJSON, type ProseMirrorNode } from "./collab.js";

@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { coverCreditSchema, DESCRIPTION_MAX, pageFontSchema, t } from "@nootion/shared";
+import { coverCreditSchema, DESCRIPTION_MAX, pageFontSchema, t } from "@whispmind/shared";
 import { validateIdentitySyncView } from "../relation-identity-sync.js";
 import { fileStore } from "../files.js";
 import { attachments } from "../db/schema.js";

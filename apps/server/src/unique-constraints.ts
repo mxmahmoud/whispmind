@@ -7,7 +7,7 @@ import {
   type DatabaseProperty,
   type PropertyType,
   type UniqueConstraint,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { databaseUniqueConstraints } from "./db/schema.js";
 import type { Db, DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";

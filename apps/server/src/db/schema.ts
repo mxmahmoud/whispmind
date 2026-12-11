@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { blob, index, type AnySQLiteColumn, integer, primaryKey, sqliteTable, sqliteView, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { CoverCredit, CustomTheme, DatabaseFormConfig } from "@nootion/shared";
+import type { CoverCredit, CustomTheme, DatabaseFormConfig } from "@whispmind/shared";
 
 import type { ImportPageProvenance, ImportUnitState } from "../notion/provenance.js";
 import type { ViewConversionIssue } from "../notion/view-convert.js";

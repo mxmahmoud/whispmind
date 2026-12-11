@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { effectiveFont, fontFileExtension, fontStack, type PageFonts } from "@nootion/shared";
+import { effectiveFont, fontFileExtension, fontStack, type PageFonts } from "@whispmind/shared";
 import { workspaceMembers, workspaces } from "../src/db/schema.js";
 import { applyChanges, changesSince, type SyncChange } from "../src/sync.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";

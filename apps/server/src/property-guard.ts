@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { atLeast, filterGroupLeaves, isFilterGroup, formulaReferences, parseFormula, type DatabaseProperty, type FilterNode, type FormulaNode } from "@nootion/shared";
+import { atLeast, filterGroupLeaves, isFilterGroup, formulaReferences, parseFormula, type DatabaseProperty, type FilterNode, type FormulaNode } from "@whispmind/shared";
 import { databaseProperties, pages } from "./db/schema.js";
 import type { Db } from "./db/index.js";
 import { HttpError } from "./http.js";

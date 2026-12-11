@@ -3,7 +3,7 @@ import type { Node } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
-import { OPTION_COLORS, type OptionColor } from "@nootion/shared";
+import { OPTION_COLORS, type OptionColor } from "@whispmind/shared";
 import { randomId } from "../lib/browser";
 
 /** A block's color, as in Notion: its text ("red") or its background ("red-bg"). */

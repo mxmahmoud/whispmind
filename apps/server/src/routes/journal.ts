@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
-import { journalDayInput, journalRangeQuery, journalSettingsInput, t } from "@nootion/shared";
+import { journalDayInput, journalRangeQuery, journalSettingsInput, t } from "@whispmind/shared";
 import { forbidden, HttpError, parseBody, requireUser } from "../http.js";
 import { ensureJournal, journalDays, openDailyNote, setJournalTemplate } from "../journal.js";
 import { getPageRole, requirePageRole } from "../permissions.js";

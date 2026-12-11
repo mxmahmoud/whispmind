@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyView, type DatabaseProperty, type ViewContext } from "@nootion/shared";
+import { applyView, type DatabaseProperty, type ViewContext } from "@whispmind/shared";
 import { convertNotionView, type ViewConversionContext } from "../src/notion/view-convert.js";
 import { viewFixture } from "./notion-view-fixture.js";
 

@@ -11,7 +11,7 @@ import {
   type DatabaseRow,
   type DatabaseViewInfo,
   type ViewContext,
-} from "@nootion/shared";
+} from "@whispmind/shared";
 import { Cell } from "./Cell";
 import { orderedColumns } from "./DatabaseTable";
 import { cardLabelClass, labelledOnCard, shownOnCard } from "./cardValues";

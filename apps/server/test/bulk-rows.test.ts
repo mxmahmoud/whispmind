@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { rowInput } from "@nootion/shared";
+import { rowInput } from "@whispmind/shared";
 import { digest } from "../src/bulk-row-receipts.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";

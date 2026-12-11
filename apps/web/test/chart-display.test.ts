@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregateVisualGroups, chartScale, type DatabaseRow, type VisualGroupKey } from "@nootion/shared";
+import { aggregateVisualGroups, chartScale, type DatabaseRow, type VisualGroupKey } from "@whispmind/shared";
 
 // Rows as a view returns them (already sorted by the view), keyed by a synthetic label.
 const rows = (labels: string[]) => labels.map((label, i) => ({ id: String(i), title: label, values: {} }) as unknown as DatabaseRow);

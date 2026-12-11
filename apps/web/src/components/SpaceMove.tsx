@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { t, type PageSummary, type WorkspaceSummary } from "@nootion/shared";
+import { t, type PageSummary, type WorkspaceSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { workspaceName } from "../lib/labels";
 import { pageTitle } from "../lib/tree";

@@ -26,7 +26,7 @@ import { findSessionUser, SESSION_COOKIE } from "./auth/sessions.js";
 import { HttpError, notFound, routedPath } from "./http.js";
 import { guestForbidden, guestRefused, guestsAllowed, isGuest } from "./guests.js";
 import { withRequestLocale } from "./i18n.js";
-import { t } from "@nootion/shared";
+import { t } from "@whispmind/shared";
 import type { UserRow } from "./users.js";
 import { setupRoutes } from "./routes/setup.js";
 import { desktopRoutes } from "./routes/desktop.js";
