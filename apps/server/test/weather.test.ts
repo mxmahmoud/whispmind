@@ -48,7 +48,7 @@ let boris: Client;
 
 beforeEach(async () => {
   meteo = await startFakeOpenMeteo();
-  app = await makeApp(undefined, {}, { weatherEndpoints: meteo.endpoints });
+  app = await makeApp(undefined, {}, { weatherEndpoints: meteo.endpoints, testPrivateOrigins: [meteo.endpoints.forecast] });
   boris = await setupAdmin(app);
 });
 
@@ -105,5 +105,19 @@ describe("weather widget", () => {
     expect(places.statusCode, places.body).toBe(200);
     expect(places.json().places).toEqual([{ name: "Lyon", latitude: 45.75, longitude: 4.85, region: "Auvergne-Rhône-Alpes, France" }]);
     expect((await boris.get("/api/weather/places?q=L")).statusCode).toBe(400);
+  });
+
+  it("reaches a stand-in on the local network only when the tests' exception names it", async () => {
+    const real = await makeApp(undefined, {}, { weatherEndpoints: meteo.endpoints });
+    try {
+      const admin = await setupAdmin(real);
+      expect((await admin.put("/api/admin/settings", { weather: true })).statusCode).toBe(200);
+      const res = await admin.get(forecastPath);
+      expect(res.statusCode).toBe(502);
+      expect(res.json().error).toBe("weather_unavailable");
+      expect(meteo.calls).toEqual([]);
+    } finally {
+      await real.close();
+    }
   });
 });

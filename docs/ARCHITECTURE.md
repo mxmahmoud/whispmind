@@ -123,12 +123,12 @@ through `net.ts` (`outboundRequest`), which refuses the server itself, its local
 addresses, checks the address at the moment the connection is made (so a name can't change its answer in between)
 and every redirection; a caller can add its own rule for each address (`acceptUrl`). The administrator can turn
 webhooks off, or allow them to the local network (Administration › Security); the switch is read in the webhook
-step itself (`buttons.ts`), the one path buttons, automations and public forms share. Image imports (`image-import.ts`) are off until an
-administrator turns them on there, optionally for a list of hosts; they also keep to ports 80 and 443, and share
-4 download slots across the server. Only tests may let a stand-in server on the local network through
-(`testPrivateOrigins` in `buildApp`, which `index.ts` never sets). Plugins get the same function as
-`whispmind.net.request`. Requests to services the administrator set up (SMTP, WebDAV backups, the single sign-on
-provider) aren't restricted.
+step itself (`buttons.ts`), the one path buttons, automations and public forms share. Image imports
+(`image-import.ts`) are off until an administrator turns them on there, optionally for a list of hosts; they also
+keep to ports 80 and 443, and share 4 download slots across the server. Only tests may let a stand-in server on the
+local network through, for covers, image imports and the weather (`testPrivateOrigins` in `buildApp`, which
+`index.ts` never sets). Plugins get the same function as `whispmind.net.request`. Requests to services the
+administrator set up (SMTP, WebDAV backups, the single sign-on provider) aren't restricted.
 
 ## Plugins
 
