@@ -16,12 +16,13 @@ import {
   type CommentThread,
   type Locale,
 } from "@whispmind/shared";
-import { commentNotifications, comments, commentThreads, pageMentions, pages, users } from "../db/schema.js";
+import { attachments, commentNotifications, comments, commentThreads, pageMentions, pages, pdfHighlights, users } from "../db/schema.js";
+import { pdfRefsForThreads } from "./pdf.js";
 import { listPageMentions } from "../mentions.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { avatarUrl } from "../users.js";
-import type { Db } from "../db/index.js";
+import type { Db, DbLike } from "../db/index.js";
 
 const EXCERPT = 200;
 
@@ -53,11 +54,30 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const { page } = pageAccess(user.id, req.params.pageId, true);
     const input = parseBody(createThreadInput, req.body);
+    // A thread is about a passage of the page or about a highlight in one of its PDFs, not both.
+    if (input.anchor && input.pdfHighlight) throw new HttpError(400, "invalid_input", t("error.invalidInput"));
     const id = randomUUID();
-    db.insert(commentThreads)
-      .values({ id, pageId: page.id, anchorStart: input.anchor?.start ?? null, anchorEnd: input.anchor?.end ?? null, quote: input.anchor ? input.quote : "" })
-      .run();
-    await addComment(id, user.id, input.body);
+    // The thread, its link from the highlight and its first comment are written together; notifications follow.
+    const commentId = db.transaction((tx) => {
+      // About a highlight in a PDF of this page that has no thread yet: its words are the quote.
+      const highlight = input.pdfHighlight
+        ? tx
+            .select({ id: pdfHighlights.id, text: pdfHighlights.text, threadId: pdfHighlights.threadId })
+            .from(pdfHighlights)
+            .innerJoin(attachments, eq(attachments.id, pdfHighlights.attachmentId))
+            .where(and(eq(pdfHighlights.id, input.pdfHighlight), eq(attachments.pageId, page.id)))
+            .get()
+        : undefined;
+      if (input.pdfHighlight && !highlight) throw notFound();
+      if (highlight?.threadId) throw new HttpError(409, "already_commented", t("pdf.alreadyCommented"));
+      const quote = highlight ? highlight.text.slice(0, 1000) : input.anchor ? input.quote : "";
+      tx.insert(commentThreads)
+        .values({ id, pageId: page.id, anchorStart: input.anchor?.start ?? null, anchorEnd: input.anchor?.end ?? null, quote })
+        .run();
+      if (highlight) tx.update(pdfHighlights).set({ threadId: id }).where(eq(pdfHighlights.id, highlight.id)).run();
+      return insertComment(tx, id, user.id, input.body);
+    });
+    await notify(commentId, user.id, input.body, id, { reply: false, skip: [] });
     return { thread: listThreads(db, page.id, id)[0] };
   });
 
@@ -137,8 +157,7 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
 
   async function addComment(threadId: string, authorId: string, body: string) {
     const reply = !!db.select({ id: comments.id }).from(comments).where(eq(comments.threadId, threadId)).get();
-    const id = randomUUID();
-    db.insert(comments).values({ id, threadId, authorId, body }).run();
+    const id = insertComment(db, threadId, authorId, body);
     await notify(id, authorId, body, threadId, { reply, skip: [] });
   }
 
@@ -189,6 +208,12 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
   }
 };
 
+function insertComment(db: DbLike, threadId: string, authorId: string, body: string): string {
+  const id = randomUUID();
+  db.insert(comments).values({ id, threadId, authorId, body }).run();
+  return id;
+}
+
 function userNames(db: Db) {
   return new Map(
     db
@@ -220,12 +245,17 @@ export function listThreads(db: Db, pageId: string, onlyThread?: string): Commen
     .orderBy(asc(comments.createdAt))
     .all();
   const names = userNames(db);
+  const pdf = pdfRefsForThreads(
+    db,
+    threads.map((th) => th.id),
+  );
   return threads
     .map((th) => ({
       id: th.id,
       pageId: th.pageId,
       anchor: th.anchorStart && th.anchorEnd ? { start: th.anchorStart, end: th.anchorEnd } : null,
       quote: th.quote,
+      pdf: pdf.get(th.id) ?? null,
       resolvedAt: th.resolvedAt?.toISOString() ?? null,
       resolvedByName: th.resolvedBy ? (names.get(th.resolvedBy)?.name ?? null) : null,
       comments: list

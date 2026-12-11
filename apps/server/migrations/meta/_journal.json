@@ -484,6 +484,13 @@
       "when": 1797074506749,
       "tag": "0070_database_forms",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1797160906749,
+      "tag": "0071_pdf_annotations",
+      "breakpoints": true
     }
   ]
 }
