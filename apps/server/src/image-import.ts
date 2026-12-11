@@ -29,7 +29,7 @@ const START_BUDGET_MS = 12_000;
 const ITEM_TIMEOUT_MS = 8_000;
 /** Downloads running at once on the whole server, whoever asked. */
 export const DOWNLOAD_SLOTS = 4;
-/** Bytes one call may download in all; the items after that fail with `byte_budget_exhausted`. */
+/** Bytes one call may receive in all, failed downloads included; the items after that fail with `byte_budget_exhausted`. */
 export const CALL_BYTE_BUDGET = 500 * 1024 * 1024;
 /** Same cap as any cell of files. */
 const MAX_FILES_IN_CELL = 50;
@@ -158,12 +158,26 @@ class Slots {
   }
 }
 
-/** Per server: the download slots, and who has a call running (one each). */
-const state = new WeakMap<FastifyInstance, { slots: Slots; running: Set<string> }>();
+/** What one call may use: the time during which items start, and the bytes it may receive. */
+export interface ImportBudgets {
+  startMs: number;
+  callBytes: number;
+}
+
+/**
+ * Per server: the download slots, who has a call running (one each), and the budgets of a call. Kept by the server's
+ * database, which all its route plugins share (each plugin sees a Fastify instance of its own).
+ */
+const state = new WeakMap<object, { slots: Slots; running: Set<string>; budgets: ImportBudgets }>();
 function stateOf(app: FastifyInstance) {
-  let s = state.get(app);
-  if (!s) state.set(app, (s = { slots: new Slots(DOWNLOAD_SLOTS), running: new Set() }));
+  let s = state.get(app.db);
+  if (!s) state.set(app.db, (s = { slots: new Slots(DOWNLOAD_SLOTS), running: new Set(), budgets: { startMs: START_BUDGET_MS, callBytes: CALL_BYTE_BUDGET } }));
   return s;
+}
+
+/** Tests only: smaller budgets for one server, so that running out of them can be tried. The server never calls it. */
+export function setImportBudgetsForTests(app: FastifyInstance, budgets: Partial<ImportBudgets>): void {
+  Object.assign(stateOf(app).budgets, budgets);
 }
 
 /** Who a call counts against, for its rate limit and for "one call at a time": the token, or else the person. */
@@ -197,14 +211,14 @@ export async function importImages(
 ): Promise<{ databaseId: string; results: ImageImportResult[]; summary: Record<string, number> }> {
   const { db } = app;
   const { userId, databaseId, items, stopped } = opts;
-  const { slots } = stateOf(app);
+  const { slots, budgets } = stateOf(app);
   const store = fileStore(app.config.dataDir);
   const hosts = getInstanceSettings(db).imageImportHosts;
   const maxBytes = Math.min(app.config.maxUploadMb, 25) * 1024 * 1024;
   const started = Date.now();
-  const deadline = started + START_BUDGET_MS;
+  const deadline = started + budgets.startMs;
   const results: ImageImportResult[] = new Array(items.length);
-  /** Bytes this call has downloaded, or may still download for the items running. */
+  /** Bytes this call has received, or may still receive for the items running. */
   let reserved = 0;
   const changedRows = new Set<string>();
   const automations: Promise<unknown>[] = [];
@@ -248,7 +262,7 @@ export async function importImages(
     if (!addToCell(rowId, propertyId, file)) return;
     changedRows.add(rowId);
     const after = before && rowSnapshot(db, databaseId, rowId);
-    // Not awaited here: automations run after the call's downloads, and never use up its time.
+    // Not awaited per item: they start now, and the call waits for them once, after its downloads.
     if (before && after) automations.push(app.automations.rowChanged({ databaseId, rowId, before, after }).catch((err) => req.log.warn({ err }, "Automations after an image import failed")));
   }
 
@@ -330,14 +344,15 @@ export async function importImages(
     if (claimed !== "claimed") return claimed;
 
     const unclaim = () => db.delete(imageImports).where(and(eq(imageImports.id, id), isNull(imageImports.completedAt))).run();
-    const remaining = CALL_BYTE_BUDGET - reserved;
+    const remaining = budgets.callBytes - reserved;
     if (remaining <= 0) {
       unclaim();
       return { status: "failed", code: "byte_budget_exhausted", retryable: true };
     }
     const cap = Math.min(maxBytes, remaining);
     reserved += cap;
-    let used = 0;
+    // What arrives for this item counts against the call's budget, whether it turns out an image or not.
+    let received = 0;
     // The orphan cleaner leaves the file alone until its attachment row is written (or the file removed).
     const release = keepFiles([id]);
     let stored = false;
@@ -359,6 +374,9 @@ export async function importImages(
             why = refusal(u);
             return why === null;
           },
+          onReceived: (bytes) => {
+            received += bytes;
+          },
         }).catch((err: unknown) => {
           if (err instanceof HttpError && err.code === "host_not_allowed" && why) throw new HttpError(400, why, err.message);
           if (err instanceof HttpError && err.code === "too_large" && cap < maxBytes) throw new HttpError(413, "byte_budget_exhausted", err.message);
@@ -367,7 +385,6 @@ export async function importImages(
       } finally {
         slots.give();
       }
-      used = image.data.length;
       const filename = `${name}${image.ext}`.slice(0, 255);
       await store.putBuffer(id, image.data, image.mime);
       stored = true;
@@ -393,7 +410,7 @@ export async function importImages(
       if (!(err instanceof HttpError)) req.log.warn({ err }, "Image import failed");
       return failureOf(err);
     } finally {
-      reserved -= cap - used;
+      reserved += received - cap;
       // Refused after the download: nothing of it stays.
       if (stored) await store.remove(id).catch((err) => req.log.warn({ err }, "Couldn't remove a refused image"));
       release();

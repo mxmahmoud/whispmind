@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { hostAllowed, importedAttachmentId } from "../src/image-import.js";
-import { attachments, instanceSettings } from "../src/db/schema.js";
+import { CALL_BYTE_BUDGET, hostAllowed, importedAttachmentId, setImportBudgetsForTests } from "../src/image-import.js";
+import { attachments, imageImports, instanceSettings } from "../src/db/schema.js";
 import { fileStore } from "../src/files.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -25,8 +25,8 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
 }
 
 /**
- * A stand-in image host: counts requests, serves PNGs, a text file, an oversized file and redirections. `/slow/…`
- * waits until `open()` (and again after `hold()`).
+ * A stand-in image host: counts requests, serves PNGs, a text file, a PNG of 129 bytes, an oversized file and
+ * redirections. `/slow/…` waits until `open()` (and again after `hold()`).
  */
 async function imageHost() {
   const hits: string[] = [];
@@ -45,6 +45,10 @@ async function imageHost() {
     if (p === "/text.png") {
       res.writeHead(200, { "content-type": "image/png" });
       return res.end("<html>no</html>");
+    }
+    if (p === "/medium.png") {
+      res.writeHead(200, { "content-type": "image/png" });
+      return res.end(Buffer.concat([PNG, Buffer.alloc(100)]));
     }
     if (p === "/big.png") {
       res.writeHead(200, { "content-type": "image/png" });
@@ -115,7 +119,8 @@ async function fixture(opts: { on?: boolean; local?: boolean } = {}) {
   const values = async (rowId: string) => (await admin.get(`/api/databases/${databaseId}/rows/${rowId}`)).json().row.values as Record<string, unknown>;
   const idOf = (rowId: string, key: string) => importedAttachmentId(app.config.appSecret, adminId, rowId, key);
   const stored = (id: string) => fileStore(app.config.dataDir).size(id);
-  return { app, admin, adminId, space, host, databaseId, file, note, row, send, token, sendAs, cell, values, idOf, stored };
+  const claimOf = (id: string) => app.db.select().from(imageImports).where(eq(imageImports.id, id)).get();
+  return { app, admin, adminId, space, host, databaseId, file, note, row, send, token, sendAs, cell, values, idOf, stored, claimOf };
 }
 
 type Result = { status: string; code?: string; retryable?: boolean; attachmentId?: string };
@@ -323,6 +328,83 @@ describe("importing images from addresses", () => {
     await f.admin.patch(`/api/pages/${row}`, { locked: false });
     expect((await f.send([item])).json().results[0]).toMatchObject({ status: "attached", attachmentId: f.idOf(row, "k") });
     expect(await f.cell(row)).toHaveLength(1);
+  });
+
+  it("stops at the call's byte budget, counting what failed downloads received, and frees the keys it didn't use", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    const item = (path: string, key: string) => ({ rowId: row, url: `${f.host.origin}${path}`, operationKey: key });
+    const three = [item("/img/a.png", "a"), item("/img/b.png", "b"), item("/img/c.png", "c")];
+    // 40 bytes: the first image (29 bytes) takes the whole budget before it arrives.
+    setImportBudgetsForTests(f.app, { callBytes: 40 });
+    const res = await f.send(three);
+    expect(codes(res)).toEqual(["attached", "byte_budget_exhausted", "byte_budget_exhausted"]);
+    expect(res.json().results[1]).toMatchObject({ status: "failed", retryable: true });
+    expect(f.host.hits).toEqual(["/img/a.png"]);
+    expect(f.claimOf(f.idOf(row, "b"))).toBeUndefined();
+    // The keys left are taken by the next calls.
+    expect(codes(await f.send(three))).toEqual(["replayed", "attached", "byte_budget_exhausted"]);
+    expect(codes(await f.send(three))).toEqual(["replayed", "replayed", "attached"]);
+
+    // An image larger than what is left of the budget, though under the upload limit.
+    setImportBudgetsForTests(f.app, { callBytes: 100 });
+    expect((await f.send([item("/medium.png", "m")])).json().results[0]).toMatchObject({ status: "failed", code: "byte_budget_exhausted", retryable: true });
+    setImportBudgetsForTests(f.app, { callBytes: CALL_BYTE_BUDGET });
+    expect((await f.send([item("/medium.png", "m")])).json().results[0]).toMatchObject({ status: "attached", attachmentId: f.idOf(row, "m") });
+
+    // 4 MiB: an oversized file (refused once more than 1 MiB has arrived) and three slow images take it all. What the
+    // refused file received stays counted, so the fifth item finds nothing left.
+    setImportBudgetsForTests(f.app, { callBytes: 4 * 1024 * 1024 });
+    f.host.hold();
+    const before = f.host.hits.length;
+    const call = f.send([item("/big.png", "big"), item("/slow/1.png", "s1"), item("/slow/2.png", "s2"), item("/slow/3.png", "s3"), item("/img/after.png", "after")]);
+    await until(() => f.host.hits.includes("/big.png") && f.host.hits.length >= before + 4, "the first downloads");
+    // The oversized file's claim goes as it is refused; by then the fifth item has had its turn.
+    await until(() => !f.claimOf(f.idOf(row, "big")), "the oversized file's refusal");
+    f.host.open();
+    expect(codes(await call)).toEqual(["too_large", "attached", "attached", "attached", "byte_budget_exhausted"]);
+    expect(f.host.hits).not.toContain("/img/after.png");
+  });
+
+  it("starts nothing after its time budget, waiting for a download slot included", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    const [one, two] = [await f.token(), await f.token()];
+    setImportBudgetsForTests(f.app, { startMs: 300 });
+    const slow = (key: string) => ({ rowId: row, url: `${f.host.origin}/slow/${key}.png`, operationKey: key });
+    const six = ["a", "b", "c", "d", "e", "f"].map(slow);
+    const first = f.sendAs(one, six);
+    await f.host.waitFor(4);
+    // The server's four slots are taken: another caller's item waits for one, until its own time is up.
+    const second = await f.sendAs(two, [slow("g")]);
+    expect(second.json().results[0]).toMatchObject({ status: "not_attempted", code: "time_budget_exhausted", retryable: true });
+    expect(f.claimOf(f.idOf(row, "g"))).toBeUndefined();
+    f.host.open();
+    const res = (await first).json();
+    expect(res.summary).toEqual({ attached: 4, not_attempted: 2 });
+    expect(res.results.slice(4)).toMatchObject([
+      { status: "not_attempted", code: "time_budget_exhausted", retryable: true },
+      { status: "not_attempted", code: "time_budget_exhausted", retryable: true },
+    ]);
+    expect(f.host.hits).toHaveLength(4);
+    // Retried, they go through.
+    expect((await f.sendAs(one, [six[4], six[5], slow("g")])).json().summary).toEqual({ attached: 3 });
+  });
+
+  it("shares four download slots between all callers", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    const [one, two] = [await f.token(), await f.token()];
+    const four = (prefix: string) => Array.from({ length: 4 }, (_, i) => ({ rowId: row, url: `${f.host.origin}/slow/${prefix}${i}.png`, operationKey: `${prefix}${i}` }));
+    const first = f.sendAs(one, four("a"));
+    const second = f.sendAs(two, four("b"));
+    await f.host.waitFor(4);
+    await pause(300);
+    expect(f.host.hits).toHaveLength(4);
+    f.host.open();
+    expect((await first).json().summary).toEqual({ attached: 4 });
+    expect((await second).json().summary).toEqual({ attached: 4 });
+    expect(f.host.hits).toHaveLength(8);
   });
 
   it("downloads a key once while it is running, and refuses it with another address", async () => {
