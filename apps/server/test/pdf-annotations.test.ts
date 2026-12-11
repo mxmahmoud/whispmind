@@ -80,7 +80,7 @@ describe("PDF highlights", () => {
       attachmentId: file,
       pageId: page,
       filename: "quittance.pdf",
-      url: `/api/attachments/${file}`,
+      url: `/api/attachments/${file}?noredirect`,
       canAnnotate: true,
       highlights: [],
     });

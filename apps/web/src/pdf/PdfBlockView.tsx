@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { ChevronLeft, ChevronRight, Download, EyeOff, Eye, FileText, Highlighter, Maximize2 } from "lucide-react";
-import { attachmentIdFromUrl, isPdfFile, t } from "@whispmind/shared";
+import { attachmentIdFromUrl, isPdfFile, pdfFileUrl, t } from "@whispmind/shared";
 import { useSession } from "../lib/session";
 import { fileHref, formatSize } from "../editor/nodes";
 import { openPdf, type PDFDocumentProxy } from "./pdfjs";
@@ -72,7 +72,7 @@ function PdfPreview({
     // Shown again after a while, the file is opened anew: nothing of the copy let go meanwhile is kept.
     setDoc(null);
     setFailed(false);
-    const opened = openPdf(url);
+    const opened = openPdf(pdfFileUrl(attachmentId));
     let live = true;
     opened.doc.then(
       (d) => live && setDoc(d),
@@ -82,7 +82,7 @@ function PdfPreview({
       live = false;
       opened.release();
     };
-  }, [url, open]);
+  }, [attachmentId, open]);
 
   useLayoutEffect(() => {
     const el = box.current;

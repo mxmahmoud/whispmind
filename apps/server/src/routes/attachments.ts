@@ -49,11 +49,12 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true, deleted: { id: a.id, filename: a.filename } };
   });
 
-  app.get<{ Params: { id: string }; Querystring: { download?: string } }>("/attachments/:id", async (req, reply) => {
+  // "?noredirect": sent from here even when downloads go straight to the bucket (see sendAttachment).
+  app.get<{ Params: { id: string }; Querystring: { download?: string; noredirect?: string } }>("/attachments/:id", async (req, reply) => {
     const user = requireUser(req);
     const a = db.select().from(attachments).where(eq(attachments.id, req.params.id)).get();
     if (!a) throw notFound();
     requirePageRole(db, user.id, a.pageId, "viewer");
-    return sendAttachment(reply, dataDir, a, req.query.download !== undefined, req.headers.range);
+    return sendAttachment(reply, dataDir, a, req.query.download !== undefined, req.headers.range, { redirect: req.query.noredirect === undefined });
   });
 };

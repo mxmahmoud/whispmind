@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attachmentIdFromUrl, isPdfFile, isPlainId, PDF_HIGHLIGHT_RECTS, PDF_HIGHLIGHT_TEXT, pdfHighlightPath, plainFileName } from "@whispmind/shared";
+import { attachmentIdFromUrl, isPdfFile, isPlainId, PDF_HIGHLIGHT_RECTS, PDF_HIGHLIGHT_TEXT, pdfFileUrl, pdfHighlightPath, plainFileName } from "@whispmind/shared";
 import { canvasDensity, cleanSelectedText, MAX_CANVAS_PIXELS, MAX_CANVAS_SIDE, selectionToPageRects } from "../src/pdf/geometry";
 import { onOpenPdf, openPdfViewer, type PdfOpenRequest } from "../src/pdf/open";
 
@@ -121,6 +121,9 @@ describe("PDF files", () => {
     expect(attachmentIdFromUrl("https://example.com/api/attachments/3f2a")).toBeNull();
     expect(attachmentIdFromUrl("/api/attachments/../auth/me")).toBeNull();
     expect(pdfHighlightPath("p1", "f1", "h1")).toBe("/page/p1?pdf=f1&hl=h1");
+    // Read from this server, even when downloads go straight to a bucket; still the same file to the viewer.
+    expect(pdfFileUrl("3f2a-9c1e")).toBe("/api/attachments/3f2a-9c1e?noredirect");
+    expect(attachmentIdFromUrl(pdfFileUrl("3f2a-9c1e"))).toBe("3f2a-9c1e");
   });
 
   it("are named in plain text, in the order the name is written", () => {
