@@ -29,6 +29,6 @@ png2icns "$icons/icon.icns" tmp/16.png tmp/32.png tmp/128.png tmp/256.png tmp/51
 # Social preview for the website (2560 x 1280)
 rsvg-convert -w 2560 -h 1280 social-preview.svg -o "$out/site/src/assets/social-preview.png"
 
-# Strip metadata so the files are reproducible
-find "$out" -name '*.png' -exec mogrify -strip {} +
+# Strip metadata so the files are reproducible, and keep 8-bit RGBA: Tauri refuses icons in other colour types.
+find "$out" -name '*.png' -exec mogrify -strip -define png:format=png32 {} +
 rm -rf tmp
