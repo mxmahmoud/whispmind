@@ -6,6 +6,15 @@ const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
 /** Connections waiting for the user to log in to Nextcloud, by user id. */
 const pending = new Map();
 
+/** A path segment from the server decoded, or as written when its escapes are malformed. */
+function decodeSegment(s) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
 const TEXTS = {
   en: {
     notConfigured: "The administrator hasn't set the Nextcloud address yet (Administration › Plugins).",
@@ -284,7 +293,7 @@ export function parseMultistatus(xml, userId) {
       href
         .slice(at + prefix.length)
         .split("/")
-        .map((s) => decodeURIComponent(s))
+        .map((s) => decodeSegment(s))
         .join("/"),
     );
     const folder = /<(?:[\w-]+:)?collection\b/.test(prop(ok, "resourcetype") ?? "");

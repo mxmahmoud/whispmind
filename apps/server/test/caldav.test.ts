@@ -74,6 +74,10 @@ describe("caldav plugin", () => {
   it("connects each person's account and lists the calendars where events can be written", async () => {
     await boris.patch("/api/admin/plugins/caldav", { enabled: true, values: { url: cal.url } });
     expect((await boris.get("/api/plugins/caldav/status")).json()).toMatchObject({ connected: false, fixedUrl: `${cal.url}/` });
+    // Malformed escapes never become server errors: the router refuses "%ZZ" itself, and "%25ZZ", which reaches the
+    // plugin as "%ZZ", matches no route of the plugin.
+    expect((await boris.get("/api/plugins/caldav/%ZZ")).statusCode).toBe(400);
+    expect((await boris.get("/api/plugins/caldav/%25ZZ")).statusCode).toBe(404);
     // A wrong password is refused.
     const bad = await boris.post("/api/plugins/caldav/account", { username: cal.username, password: "nope" });
     expect(bad.statusCode).toBe(400);

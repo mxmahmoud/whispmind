@@ -93,3 +93,8 @@ with a cooldown, and the desktop build uses `--locked`.
 3. Prefer updates that have been public for at least a week. Treat a new release of a rarely updated
    package, or a sudden maintainer change, with extra care.
 4. Never approve an update you cannot explain. Closing it is always safe.
+
+To add or update an npm package yourself, change it inside Docker with `scripts/docker/lockfile.sh` (for
+example `scripts/docker/lockfile.sh add <name>@<version> --filter @whispmind/web`): it resolves versions on
+copies of the manifests without downloading or running any package, under the 7-day release-age rule. Then
+review the lockfile diff and run `scripts/docker/check.sh`.

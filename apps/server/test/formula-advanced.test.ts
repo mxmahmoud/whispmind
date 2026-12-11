@@ -135,6 +135,8 @@ describe("Notion formula translation", () => {
     expect(tr('let(x, prop("Price") * 2, x + 1)')).toBe('let(x, prop("Price") * 2, x + 1)');
     expect(tr("[1, 2, 3].filter(current > 1)")).toBe("filter([1, 2, 3], current > 1)");
     expect(tr("{{notion:block_property:tk:x:y}}.map(current.{{notion:block_property:tt:x:y}})")).toBe('map(prop("Tasks"), current.prop("Total"))');
+    // An id with a malformed escape is looked up as written, never a crash of the import.
+    expect(translateFormula("{{notion:block_property:%ZZ:x:y}} + 1", (id) => (id === "%ZZ" ? "Odd" : undefined))).toBe('prop("Odd") + 1');
     expect(tr('replaceAll(prop("Price"), "\\\\d", "#")')).toBe('replaceAllRegex(prop("Price"), "\\\\d", "#")');
     expect(tr('replace(prop("Price"), "a", "b")')).toBe('replace(prop("Price"), "a", "b")');
     expect(tr("pi * 2")).toBe("pi * 2");

@@ -218,8 +218,8 @@ turn them on:
 | Weather widget | Open-Meteo, asked by the server for the places pages show (answers kept 15 minutes per place), and for place names when someone looks for one | Administration › Security |
 
 Plugins that work with outside services (maps, calendars, the AI assistant, link previews) contact them only when
-someone uses them; administrators turn plugins on and off in Administration › Plugins. Webhooks and automations call
-the addresses people give them.
+someone uses them; administrators turn plugins on and off in Administration › Plugins. Webhooks, automations and
+covers copied from a link reach the addresses people give them (never the local network, unless allowed for webhooks).
 
 **Use HTTPS.** Put Whispmind behind a reverse proxy that holds the certificate, and set `APP_URL` to the `https://…`
 address: the session cookie then becomes `Secure` and browsers are told to stay on HTTPS (HSTS). With Caddy, the

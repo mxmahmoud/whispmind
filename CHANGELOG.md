@@ -137,6 +137,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- Addresses with a malformed escape (such as `%E9` alone or `100%`) no longer cause server errors: a cover
+  imported from such a link keeps the file name as written, a backup folder listing a file named that way is
+  still cleaned up, a Notion formula naming such a property is still translated, and a plugin address that
+  can't be decoded answers "not found". The CalDAV and Nextcloud plugins read such names as written.
 - A page title or instance name containing `$'` or `$&` no longer copies parts of the page into the title of public
   pages and of the browser tab.
 - Desktop app: the first account is made only by the app. Setup was open on the local server until then, so another

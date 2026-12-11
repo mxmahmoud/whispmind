@@ -31,7 +31,8 @@ async function fakeDav() {
       if (req.method === "PUT") return (files.set(name, Buffer.concat(chunks)), res.writeHead(201).end());
       if (req.method === "DELETE") return (files.delete(name), res.writeHead(204).end());
       if (req.method === "PROPFIND") {
-        const hrefs = ["/dav/Whispmind/", ...[...files.keys(), "notes.txt"].map((n) => `/dav/Whispmind/${encodeURIComponent(n)}`)];
+        // Also a name the server didn't encode ("100%"): listing the folder must not fail on it.
+        const hrefs = ["/dav/Whispmind/", ...[...files.keys(), "notes.txt"].map((n) => `/dav/Whispmind/${encodeURIComponent(n)}`), "/dav/Whispmind/100%.txt"];
         return res
           .writeHead(207)
           .end(`<d:multistatus xmlns:d="DAV:">${hrefs.map((h) => `<d:response><d:href>${h}</d:href></d:response>`).join("")}</d:multistatus>`);

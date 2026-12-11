@@ -118,7 +118,7 @@ recurring template's as the person who last saved it. Always with their rights a
 
 ## Requests the server makes
 
-Webhooks and link previews fetch addresses that people type. They all go through `net.ts` (`outboundRequest`),
+Webhooks, link previews and covers copied from a link fetch addresses that people type. They all go through `net.ts` (`outboundRequest`),
 which refuses the server itself, its local network and cloud metadata addresses, checks the address at the moment
 the connection is made (so a name can't change its answer in between) and every redirection. The administrator
 can allow webhooks to the local network (Administration › Security). Plugins get the same function as

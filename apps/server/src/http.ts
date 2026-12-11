@@ -46,6 +46,15 @@ export function attachmentHeader(filename: string) {
   return `attachment; filename="${filename.replace(/[^\x20-\x7e]|"/g, "_")}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
 
+/** A URL component decoded, or as written when its escapes are malformed ("100%", "%E9" alone): never throws. */
+export function decodeComponent(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 /**
  * A request's path as the router matches it: cut at "?" or "#", with escapes of unreserved characters decoded
  * ("/api/pages/%73hared" is routed to "/api/pages/shared"). Reserved escapes such as %2F stay encoded, as they do
