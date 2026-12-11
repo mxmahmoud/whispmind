@@ -173,6 +173,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Personal API tokens: a request whose path was spelled with escaped characters could reach a route tokens and
   guests are refused; every such check now looks at the path as the server routes it. Tokens can no longer make,
   read or remove a database's public form, as for other public links.
+- Embed blocks: a link to another site whose address merely contains a player's address (such as `vimeo.com/123`
+  in its path or query) shows as a link preview, no longer as that player. Google Maps embeds are recognised only on
+  Google's own domains.
 
 ## [4.4.0] - 2026-12-06
 
