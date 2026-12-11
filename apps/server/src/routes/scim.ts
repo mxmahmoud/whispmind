@@ -48,6 +48,9 @@ const email = (u: ScimUser) =>
   )
     .trim()
     .toLowerCase();
+/** At most 254 characters, as e-mail addresses everywhere else; checked first, the pattern being slow on long text. */
+const isAddress = (v: string) => v.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+const notAddress = () => new ScimError(400, "userName or emails must hold an e-mail address.", "invalidValue");
 const nameOf = (u: ScimUser) =>
   u.displayName?.trim() ||
   u.name?.formatted?.trim() ||
@@ -132,6 +135,8 @@ export const scimRoutes: FastifyPluginAsync = async (app) => {
     if (change.externalId !== undefined)
       set.scimExternalId = change.externalId || null;
     if (change.email && change.email !== u.email.toLowerCase()) {
+      // A new address set by PUT or PATCH is checked as on POST.
+      if (!isAddress(change.email)) throw notAddress();
       if (
         db
           .select({ id: users.id })
@@ -256,13 +261,7 @@ export const scimRoutes: FastifyPluginAsync = async (app) => {
   app.post("/Users", async (req: FastifyRequest<{ Body: ScimUser }>, reply) => {
     const body = req.body ?? {};
     const address = email(body);
-    // At most 254 characters, as e-mail addresses everywhere else; checked first, the pattern being slow on long text.
-    if (address.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address))
-      throw new ScimError(
-        400,
-        "userName or emails must hold an e-mail address.",
-        "invalidValue",
-      );
+    if (!isAddress(address)) throw notAddress();
     if (
       db
         .select({ id: users.id })
