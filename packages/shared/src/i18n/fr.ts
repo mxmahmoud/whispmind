@@ -1930,6 +1930,7 @@ export const fr: Messages = {
   "pdf.quote": "Citer dans une page",
   "pdf.quoteIn": "Citer dans une page…",
   "pdf.quoteNoTarget": "Aucune page choisie",
+  "pdf.quotePlain": "« {text} »\n— {source} ({href})",
   "pdf.quoteSource": "{name}, p. {page}",
   "pdf.quoteSubmit": "Ajouter la citation",
   "pdf.quoteTarget": "L'ajouter à la fin de",

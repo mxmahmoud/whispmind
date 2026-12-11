@@ -1914,6 +1914,7 @@ export const en = {
   "pdf.quote": "Quote in a page",
   "pdf.quoteIn": "Quote in a page…",
   "pdf.quoteNoTarget": "No page picked",
+  "pdf.quotePlain": "“{text}”\n— {source} ({href})",
   "pdf.quoteSource": "{name}, p. {page}",
   "pdf.quoteSubmit": "Add the quote",
   "pdf.quoteTarget": "Add it at the end of",

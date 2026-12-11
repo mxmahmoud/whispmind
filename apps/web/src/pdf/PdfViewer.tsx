@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import {
   attachmentIdFromUrl,
+  numberFormat,
   PDF_HIGHLIGHT_COLORS,
   pdfHighlightPath,
   plainFileName,
@@ -202,7 +203,7 @@ export function PdfViewer({
     const href = new URL(pdfHighlightPath(pdf.pageId, pdf.attachmentId, h.id), location.origin).href;
     const source = t("pdf.quoteSource", { name: plainFileName(pdf.filename), page: h.page });
     const html = `<blockquote><p>${escapeHtml(h.text)}</p></blockquote><p>— <a href="${escapeHtml(href)}">${escapeHtml(source)}</a></p>`;
-    const plain = `« ${h.text} »\n— ${source} (${href})`;
+    const plain = t("pdf.quotePlain", { text: h.text, source, href });
     try {
       await navigator.clipboard.write([
         new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([plain], { type: "text/plain" }) }),
@@ -286,7 +287,7 @@ export function PdfViewer({
             onClick={() => setZoom(1)}
             title={t("pdf.fitWidth")}
           >
-            {Math.round(zoom * 100)} %
+            {numberFormat({ style: "percent" }).format(zoom)}
           </button>
           <button
             className={iconButton}
@@ -299,7 +300,12 @@ export function PdfViewer({
           </button>
         </div>
         {pdf && (
-          <a className={iconButton} href={`/api/attachments/${encodeURIComponent(attachmentId)}?download`} aria-label={t("pdf.download")} title={t("pdf.download")}>
+          <a
+            className={iconButton}
+            href={`/api/attachments/${encodeURIComponent(attachmentId)}?download`}
+            aria-label={t("pdf.download")}
+            title={t("pdf.download")}
+          >
             <Download size={16} />
           </a>
         )}
@@ -507,7 +513,9 @@ export function PdfViewer({
         </Popover>
       )}
 
-      {quoting && pdf && <QuoteDialog highlight={quoting} filename={pdf.filename} onQuote={(pageId) => edit.quote(quoting.id, pageId)} onClose={() => setQuoting(null)} />}
+      {quoting && pdf && (
+        <QuoteDialog highlight={quoting} filename={pdf.filename} onQuote={(pageId) => edit.quote(quoting.id, pageId)} onClose={() => setQuoting(null)} />
+      )}
     </div>
   );
 }
@@ -654,7 +662,11 @@ function QuoteDialog({
           <p>{t("pdf.quoted")}</p>
           <div className="flex justify-end gap-2">
             <CancelButton onClose={onClose} label={t("common.close")} />
-            <Link to={`/page/${encodeURIComponent(done)}`} onClick={onClose} className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
+            <Link
+              to={`/page/${encodeURIComponent(done)}`}
+              onClick={onClose}
+              className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+            >
               {t("pdf.openQuotePage")}
             </Link>
           </div>
