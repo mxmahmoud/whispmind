@@ -29,8 +29,10 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 - **Unique-constraint editor.** Uniqueness is set through the API; the database settings could offer it.
 - **Screenshots.** `scripts/screenshots/run.sh` takes the documentation's main screenshots again, in Docker, from
   a fresh server with the demo content. Scenes that need more set-up (tabs, block selection, images, synced blocks,
-  equations, groups and guests, moving a page between spaces, the guided tour, status and column types, the AI chat)
-  have no picture yet: each can be added to `capture.mjs` and to the documentation.
+  equations, groups and guests, moving a page between spaces, the guided tour, status and column types, the AI chat,
+  the PDF viewer with highlights, restoring one block from the history, dragging a card on a board, colour themes,
+  daily notes, a database's public form and its settings, the local graph, a mini-site, a row in the side panel, the
+  template gallery) have no picture yet: each can be added to `capture.mjs` and to the documentation.
 
 ## Privacy and network
 
