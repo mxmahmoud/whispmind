@@ -142,6 +142,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Conditional formatting: the "Format" panel no longer blanks the page when it re-renders on a view without rules (an unstable empty array made it update itself endlessly).
 - Unique constraints: a row restored from the trash could repeat a value another row took while it was there; the
   restore is now refused, naming that row, until the value is free again.
+- Unique constraints: importing a CSV file into a database didn't check them. A file that repeats a value, against the
+  rows already there or within itself, is now refused as a whole (`409 unique_violation`, listing the values).
 - Public button forms: a visitor whose answer repeated a unique value saw which row already held it; they now get a
   short message, as in a database's public form.
 - Personal API tokens: a request whose path was spelled with escaped characters could reach a route tokens and

@@ -176,7 +176,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `GET /api/databases/:id/export` | Exports authorized database/view rows (CSV, or JSON with `format=json`). With `format=whispmind`, a lossless zip that can be imported again (below). |
 | `POST /api/databases/:id/export-urls` | A short-lived, single-use download address for the lossless zip (below). |
 | `POST /api/databases/import` | Imports a lossless zip as a new database (below); `?dryRun=true` only reports. |
-| `POST /api/databases/:id/import` | Imports CSV under native editor/structure validation. |
+| `POST /api/databases/:id/import` | Imports CSV under native editor/structure validation. A file that repeats a value a unique constraint forbids (against existing rows or within itself) is refused as a whole: `409 unique_violation` with `details: { groups, total }`. |
 
 ### Lossless export and import
 

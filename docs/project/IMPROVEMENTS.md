@@ -10,9 +10,9 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 ## Data integrity
 
 - **Unique constraints on every write path.** A database can require unique values, and the server checks them
-  when rows are created or edited (one by one or in bulk) and when a row is restored from the trash. Desktop
-  offline sync and re-importing from Notion still write rows without that check. Both should refuse, or
-  report, a duplicate in the same way.
+  when rows are created, edited (one by one or in bulk) or imported from CSV, and when a row is restored from the
+  trash. Desktop offline sync and re-importing from Notion still write rows without that check. Both should
+  refuse, or report, a duplicate in the same way.
 - **Cost of the uniqueness check on very large databases.** The check reads the database's rows, which adds a
   few milliseconds per write at 10,000 rows. If databases of 100,000 rows and more become common, a key table
   maintained by triggers would make it constant-time.

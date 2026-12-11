@@ -103,6 +103,45 @@ export function assertUnique(
   }
 }
 
+/**
+ * Rows written in bulk (a CSV import, inside its transaction) follow the same rule as rows added one by one: refused
+ * when they repeat a value a unique constraint forbids, among themselves or with the rows already there. One pass per
+ * constraint, however many rows were added. Rows the person may not read are named "another row".
+ */
+export function assertUniqueAfterImport(db: Reader, databaseId: string, added: ReadonlySet<string>, visible: (rowId: string) => boolean): void {
+  if (!added.size) return;
+  const constraints = listUniqueConstraints(db, databaseId);
+  if (!constraints.length) return;
+  const properties = listProperties(db, databaseId);
+  const types = typesOf(properties);
+  for (const c of constraints) {
+    const byKey = new Map<string, StoredRow[]>();
+    for (const r of loadRows(db, databaseId, c.propertyIds, null)) {
+      const key = constraintKey(c, types, (id) => r.cells[id]);
+      if (key === null) continue;
+      byKey.set(key, [...(byKey.get(key) ?? []), r]);
+    }
+    const groups: DuplicateGroup[] = [...byKey.entries()]
+      .filter(([, rows]) => rows.length > 1 && rows.some((r) => added.has(r.id)))
+      .map(([key, rows]) => ({
+        value: JSON.parse(key) as (string | number)[],
+        rows: rows
+          .slice(0, ROWS_PER_GROUP)
+          .map((r) => (added.has(r.id) || visible(r.id) ? { id: r.id, title: r.title } : { id: "", title: "another row" })),
+        count: rows.length,
+      }));
+    if (groups.length) {
+      const shown = groups.slice(0, GROUPS_MAX);
+      throw new HttpError(
+        409,
+        "unique_violation",
+        `Unique constraint on ${namesOf(c, properties)} (${c.id}) refused the import: ${groups.length} value(s) would be repeated. ${describeGroups(shown, groups.length)}`,
+        { groups: shown, total: groups.length },
+      );
+    }
+  }
+}
+
 export interface DuplicateGroup {
   value: (string | number)[];
   rows: { id: string; title: string }[];

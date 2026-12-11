@@ -107,7 +107,7 @@ import { recordActivity } from "../api-tokens.js";
 import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
 import { assertRemovable, removalGuard } from "../property-guard.js";
 import { applyConversion, dryRunConversion, findOption, mergeOptions, restoreSnapshot } from "../property-conversion.js";
-import { assertNotConstrained, assertUnique, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
+import { assertNotConstrained, assertUnique, assertUniqueAfterImport, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
 import { receiptContract } from "../bulk-lifecycle.js";
 import { bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
 import { sendDatabaseExport } from "../database-transfer.js";
@@ -1340,14 +1340,19 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         tx.update(databaseProperties).set({ config: { ...prop.config, options } }).where(eq(databaseProperties.id, propId)).run();
       }
       let rowPosition = nextPosition(db, database.workspaceId, database.id);
+      const added = new Set<string>();
       for (const row of plan.rows) {
         const values = Object.fromEntries(Object.entries(row.values).map(([k, v]) => [newIds.get(k) ?? k, v]));
         const id = randomUUID();
+        added.add(id);
         tx.insert(pages)
           .values({ id, kind: "row", workspaceId: database.workspaceId, parentId: database.id, title: row.title, props: values, position: rowPosition++, createdBy: user.id })
           .run();
         for (const p of properties) if (p.type === "relation" && values[p.id]) syncTwin(tx, p, id, [], values[p.id] as string[]);
       }
+      // Unique constraints, as for rows added one by one: a repeated value refuses the whole import.
+      // Read through `db`: the same connection, so it sees the rows just written in this transaction.
+      assertUniqueAfterImport(db, database.id, added, visibleRow(user.id, database.id));
     });
     assignUniqueIds(db, database.id);
     return { imported: plan.rows.length, createdColumns: plan.newColumns.map((c) => c.name), ignoredColumns: plan.ignored };

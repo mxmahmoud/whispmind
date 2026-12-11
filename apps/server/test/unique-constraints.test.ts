@@ -234,6 +234,34 @@ describe("unique constraints and the trash", () => {
   });
 });
 
+describe("unique constraints and CSV imports", () => {
+  it("refuse an import that repeats a value, against existing rows or within the file, and keep nothing of it", async () => {
+    const { c, database, property, add, rowsOf, constrain } = await setup();
+    const db = await database("Synthetic parts");
+    const code = await property(db.id, "Code", "text");
+    expect((await constrain(db.id, [{ propertyIds: [code.id] }])).statusCode).toBe(200);
+    await add(db.id, "Existing", { [code.id]: "P-1" });
+
+    // Against a row already there (case and spaces folded as for single writes).
+    const clash = await c.post(`/api/databases/${db.id}/import`, { csv: "Name,Code\nNew one,p-1 \nOther,P-2\n" });
+    expect(clash.statusCode, clash.body).toBe(409);
+    expect(clash.json().error).toBe("unique_violation");
+    expect(clash.json().message).toContain("Existing");
+    // Within the file itself.
+    const twice = await c.post(`/api/databases/${db.id}/import`, { csv: "Name,Code\nA,P-3\nB,P-3\n" });
+    expect(twice.statusCode, twice.body).toBe(409);
+    expect(twice.json().error).toBe("unique_violation");
+    // Nothing of the refused imports was kept.
+    expect((await rowsOf(db.id)).map((r) => r.title)).toEqual(["Existing"]);
+
+    // Empty values are never compared; distinct values go in.
+    const ok = await c.post(`/api/databases/${db.id}/import`, { csv: "Name,Code\nC,P-4\nD,\nE,\n" });
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json().imported).toBe(3);
+    expect((await rowsOf(db.id)).map((r) => r.title).sort()).toEqual(["C", "D", "E", "Existing"]);
+  });
+});
+
 describe("unique constraints at scale", () => {
   it("keeps a write on 10,000 rows quick", async () => {
     const db = openDb(":memory:");
