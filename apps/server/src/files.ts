@@ -98,7 +98,11 @@ export class FolderStore implements FileStore {
   constructor(readonly dir: string) {}
 
   path(id: string) {
-    return path.join(this.dir, safeId(id));
+    // The id check already keeps the file in the folder; checked again on the resolved path, for every operation.
+    const root = path.resolve(this.dir);
+    const file = path.resolve(root, safeId(id));
+    if (!file.startsWith(root + path.sep)) throw new Error(`Not a file id: ${id}`);
+    return file;
   }
   tempPath() {
     fs.mkdirSync(this.dir, { recursive: true });
@@ -210,7 +214,7 @@ export class S3Store implements FileStore {
   async putFile(id: string, file: string, contentType?: string) {
     try {
       const size = (await fs.promises.stat(file)).size;
-      await this.client.put(safeId(id), { file, size }, contentType);
+      await this.client.putFile(safeId(id), { path: file, size }, contentType);
       return size;
     } finally {
       await fs.promises.rm(file, { force: true });

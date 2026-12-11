@@ -55,12 +55,13 @@ export const fontRoutes: FastifyPluginAsync = async (app) => {
 
   // Public, like the pages that show them. Each upload has its own name: browsers may keep it for good.
   app.get<{ Params: { file: string } }>("/fonts/:file", async (req, reply) => {
-    const { file } = req.params;
-    if (!getInstanceSettings(db).customFonts.some((f) => f.file === file)) throw notFound();
-    const full = path.join(fontsDir(dataDir), file);
+    // The path is made from the stored font's file name (checked when the settings are read), never from the request.
+    const font = getInstanceSettings(db).customFonts.find((f) => f.file === req.params.file);
+    if (!font?.file) throw notFound();
+    const full = path.join(fontsDir(dataDir), font.file);
     if (!fs.existsSync(full)) throw notFound();
     return reply
-      .header("Content-Type", FONT_MIME[path.extname(file)] ?? "application/octet-stream")
+      .header("Content-Type", FONT_MIME[path.extname(font.file)] ?? "application/octet-stream")
       .header("X-Content-Type-Options", "nosniff")
       .header("Cache-Control", "public, max-age=31536000, immutable")
       .header("Access-Control-Allow-Origin", "*")
