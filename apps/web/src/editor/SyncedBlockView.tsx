@@ -56,6 +56,7 @@ export function SyncedBlockView({ node, extension, editor, updateAttributes, get
       <SyncedContent
         id={sourceId}
         ancestors={options.ancestors}
+        pdfPreview={options.pdfPreview}
         outerEditable={editable}
         onCopy={() => {
           const pos = getPos();
@@ -70,12 +71,15 @@ export function SyncedBlockView({ node, extension, editor, updateAttributes, get
 function SyncedContent({
   id,
   ancestors,
+  pdfPreview,
   outerEditable,
   onCopy,
   onUnsync,
 }: {
   id: string;
   ancestors: string[];
+  /** Its PDFs show their pages (only where the editor it is in shows them). */
+  pdfPreview: boolean;
   outerEditable: boolean;
   onCopy: () => void;
   onUnsync: () => void;
@@ -163,7 +167,7 @@ function SyncedContent({
           </div>
         </Popover>
       )}
-      <SyncedEditor id={id} editable={canEdit} ancestors={[...ancestors, id]} plugins={plugins.data} />
+      <SyncedEditor id={id} editable={canEdit} ancestors={[...ancestors, id]} pdfPreview={pdfPreview} plugins={plugins.data} />
     </div>
   );
 }
@@ -173,7 +177,19 @@ function collabUrl(): string {
 }
 
 /** The synced block's own editor, on the hidden page holding its content: live, kept offline, as any page. */
-function SyncedEditor({ id, editable, ancestors, plugins }: { id: string; editable: boolean; ancestors: string[]; plugins: ClientPluginInfo[] }) {
+function SyncedEditor({
+  id,
+  editable,
+  ancestors,
+  pdfPreview,
+  plugins,
+}: {
+  id: string;
+  editable: boolean;
+  ancestors: string[];
+  pdfPreview: boolean;
+  plugins: ClientPluginInfo[];
+}) {
   const [collab, setCollab] = useState<{ doc: Y.Doc; provider: HocuspocusProvider } | null>(null);
   useEffect(() => {
     const doc = new Y.Doc();
@@ -187,7 +203,18 @@ function SyncedEditor({ id, editable, ancestors, plugins }: { id: string; editab
     };
   }, [id]);
   if (!collab) return null;
-  return <InnerEditor key={id} id={id} editable={editable} ancestors={ancestors} plugins={plugins} doc={collab.doc} provider={collab.provider} />;
+  return (
+    <InnerEditor
+      key={id}
+      id={id}
+      editable={editable}
+      ancestors={ancestors}
+      pdfPreview={pdfPreview}
+      plugins={plugins}
+      doc={collab.doc}
+      provider={collab.provider}
+    />
+  );
 }
 
 /** Blocks of the "/" menu left out inside a synced block: they would make pages under its hidden page. */
@@ -197,6 +224,7 @@ function InnerEditor({
   id,
   editable,
   ancestors,
+  pdfPreview,
   plugins,
   doc,
   provider,
@@ -204,6 +232,7 @@ function InnerEditor({
   id: string;
   editable: boolean;
   ancestors: string[];
+  pdfPreview: boolean;
   plugins: ClientPluginInfo[];
   doc: Y.Doc;
   provider: HocuspocusProvider;
@@ -237,7 +266,7 @@ function InnerEditor({
     {
       editable,
       extensions: [
-        ...baseExtensions({ collaborative: true, plugins, pageId: id, navigate: (path) => navigateRef.current(path), syncedAncestors: ancestors, pdfPreview: true }),
+        ...baseExtensions({ collaborative: true, plugins, pageId: id, navigate: (path) => navigateRef.current(path), syncedAncestors: ancestors, pdfPreview }),
         Collaboration.configure({ document: doc }),
         CollaborationCaret.configure({ provider, user: { name: user?.name ?? "?", color: colorFor(user?.id ?? "") } }),
         createSuggestionExtension("slashCommands", "/", slashItems(ctx, NOT_INSIDE), t("editor.noCommand")),

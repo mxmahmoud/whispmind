@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isPlainId, type CreatePdfHighlightInput, type PdfDocumentInfo, type PdfHighlight, type PdfHighlightColor } from "@whispmind/shared";
 import { api } from "../lib/api";
 
@@ -9,16 +9,20 @@ const highlightPath = (id: string) => `/pdf-highlights/${encodeURIComponent(id)}
 
 /**
  * An attached PDF and its highlights, for a preview or the viewer that is open (`enabled`): refreshed now and then
- * to see the others', until a request fails.
+ * to see the others', until a request fails. Only for ids as the server makes them.
  */
-export function usePdf(attachmentId: string | null, enabled = true) {
-  return useQuery({
+export function pdfQuery(attachmentId: string | null, enabled = true) {
+  return queryOptions({
     queryKey: pdfKey(attachmentId ?? ""),
     queryFn: async () => (await api<{ pdf: PdfDocumentInfo }>(`${filePath(attachmentId!)}/pdf`)).pdf,
     enabled: enabled && isPlainId(attachmentId),
     refetchInterval: (query) => (query.state.status === "error" ? false : 30_000),
     retry: false,
   });
+}
+
+export function usePdf(attachmentId: string | null, enabled = true) {
+  return useQuery(pdfQuery(attachmentId, enabled));
 }
 
 /** Adds, changes and removes highlights, keeping the file's list up to date. */

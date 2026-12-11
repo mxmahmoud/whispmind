@@ -18,6 +18,8 @@ export interface SyncedBlockOptions {
   pageId: string | null;
   /** Synced blocks this editor is inside of, outermost first: one of them can't be shown again inside. */
   ancestors: string[];
+  /** Its PDFs show their pages, as in the editor it is in (see baseExtensions). */
+  pdfPreview: boolean;
 }
 
 /**
@@ -33,7 +35,7 @@ export const SyncedBlock = Node.create<SyncedBlockOptions>({
   draggable: true,
   selectable: true,
   addOptions() {
-    return { pageId: null, ancestors: [] };
+    return { pageId: null, ancestors: [], pdfPreview: false };
   },
   addAttributes() {
     return { sourceId: { default: null, parseHTML: (el) => (el as HTMLElement).dataset.syncedBlock || null, renderHTML: () => ({}) } };

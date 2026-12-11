@@ -37,6 +37,11 @@ import { RepeatingTaskItem, TaskRepeatExtension } from "./taskRepeat";
 import { SyncedBlock } from "./syncedBlock";
 import { t } from "@whispmind/shared";
 
+/** Whether PDFs show their pages in an editor: where its caller asks for it, never in public views. */
+export function pdfPreview(opts: { pdfPreview?: boolean; publicToken?: string }): boolean {
+  return !!opts.pdfPreview && !opts.publicToken;
+}
+
 /** Extensions shared by the collaborative editor and the read-only public view. Keep both schemas identical. */
 export function baseExtensions(opts: {
   collaborative: boolean;
@@ -86,7 +91,7 @@ export function baseExtensions(opts: {
     DetailsContent,
     Columns,
     Column,
-    FileAttachment.configure({ preview: !!opts.pdfPreview && !opts.publicToken }),
+    FileAttachment.configure({ preview: pdfPreview(opts) }),
     PageLink.configure(opts.pageLink ?? {}),
     DateMention,
     UserMention,
@@ -96,7 +101,12 @@ export function baseExtensions(opts: {
     Drawing,
     ButtonBlock.configure({ pageId: opts.publicToken ? null : (opts.pageId ?? null) }),
     Video.configure({ pageId: opts.publicToken ? null : (opts.pageId ?? null) }),
-    SyncedBlock.configure({ pageId: opts.publicToken ? null : (opts.pageId ?? null), ancestors: opts.syncedAncestors ?? [] }),
+    SyncedBlock.configure({
+      pageId: opts.publicToken ? null : (opts.pageId ?? null),
+      ancestors: opts.syncedAncestors ?? [],
+      // Its own editor shows PDFs as this one does.
+      pdfPreview: pdfPreview(opts),
+    }),
     ...WIDGETS.map((w) => w.configure({ publicToken: opts.publicToken ?? null, pageId: opts.publicToken ? null : (opts.pageId ?? null) })),
     WidgetCommands,
     ...pluginNodes(opts.plugins, opts.publicToken ? null : (opts.pageId ?? null)),
