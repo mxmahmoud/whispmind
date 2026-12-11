@@ -1907,6 +1907,7 @@ export const it: Catalogue = {
   "pdf.download": "Scarica",
   "pdf.fitWidth": "Adatta alla larghezza",
   "pdf.hidePreview": "Nascondi le pagine",
+  "pdf.highlightGone": "Questa evidenziazione è stata eliminata nel frattempo.",
   "pdf.highlightIn": "Evidenzia in {color}",
   "pdf.highlights": "Evidenziazioni",
   "pdf.loading": "Apertura del PDF…",

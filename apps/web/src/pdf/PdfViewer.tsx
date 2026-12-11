@@ -125,6 +125,8 @@ export function PdfViewer({
   const [commenting, setCommenting] = useState<string | null>(null);
   const [quoting, setQuoting] = useState<PdfHighlight | null>(null);
   const [error, setError] = useState<unknown>(null);
+  // A change made from a highlight's menu that failed: shown above the pages, the menu being closed.
+  const [failure, setFailure] = useState<unknown>(null);
   const highlights = useMemo(() => pdf?.highlights ?? [], [pdf?.highlights]);
   const byThread = useMemo(() => new Map((threads.data ?? []).map((th) => [th.id, th])), [threads.data]);
 
@@ -196,6 +198,12 @@ export function PdfViewer({
       setError(err);
       return null;
     }
+  };
+
+  const change = (run: () => Promise<unknown>) => {
+    setMenu(null);
+    setFailure(null);
+    run().catch((err: unknown) => setFailure(err));
   };
 
   const copyQuote = async (h: PdfHighlight) => {
@@ -323,6 +331,20 @@ export function PdfViewer({
           <X size={18} />
         </button>
       </header>
+      {!!failure && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-1.5 dark:border-red-900 dark:bg-red-950/40"
+          data-pdf-error
+        >
+          <div className="min-w-0 flex-1">
+            <ErrorText error={failure} />
+          </div>
+          <button className={iconButton} onClick={() => setFailure(null)} aria-label={t("common.close")} title={t("common.close")}>
+            <X size={16} />
+          </button>
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1">
         <div
@@ -461,10 +483,7 @@ export function PdfViewer({
                     key={c}
                     className={`h-5 w-5 rounded-full ring-1 ring-black/10 ${menu.highlight.color === c ? "ring-2 ring-neutral-500" : ""}`}
                     style={{ background: HIGHLIGHT_FILL[c] }}
-                    onClick={() => {
-                      void edit.recolor(menu.highlight.id, c);
-                      setMenu(null);
-                    }}
+                    onClick={() => change(() => edit.recolor(menu.highlight.id, c))}
                     aria-label={t(`pdf.color.${c}`)}
                     title={t(`pdf.color.${c}`)}
                   />
@@ -503,10 +522,7 @@ export function PdfViewer({
                 icon={<Trash2 size={15} />}
                 label={t("pdf.deleteHighlight")}
                 danger
-                onClick={() => {
-                  void edit.remove(menu.highlight.id);
-                  setMenu(null);
-                }}
+                onClick={() => change(() => edit.remove(menu.highlight.id))}
               />
             )}
           </div>
