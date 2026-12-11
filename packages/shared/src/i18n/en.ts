@@ -133,6 +133,9 @@ export const en = {
   "admin.title": "Administration",
   "admin.users": "Users",
   "admin.version": "Whispmind version {version}",
+  "admin.webhooks": "Let buttons and automations call webhooks",
+  "admin.webhooksHelp":
+    "On, a webhook step of a button or an automation makes the server call the address written in it. Off, the server calls none: a button or automation that reaches a webhook step stops there with an error, after the steps before it.",
   "admin.webhookPrivate": "Let button webhooks call the local network",
   "admin.webhookPrivateHelp":
     "Off, a webhook only reaches the internet. Turn it on to call Home Assistant, n8n or another service of your home or company network. Anyone who can edit a page can then make the server call these addresses: leave it off if people you don't fully trust have an account.",
@@ -479,8 +482,11 @@ export const en = {
   "button.webhookPolicyAllowed": "Addresses of the server's local network are allowed (Administration › Security).",
   "button.webhookPolicyBlocked":
     "Addresses of the server's local network (192.168.x.x, localhost…) are refused. An administrator can allow them in Administration › Security.",
+  "button.webhookPolicyOff":
+    "Webhooks are turned off on this server: this step stops the button or automation with an error. An administrator can turn them on in Administration › Security.",
   "button.webhookPrivate": "Webhooks can't call an address of the local network. An administrator can allow it in Administration › Security.",
   "button.webhookUrl": "Address",
+  "button.webhooksOff": "Webhooks are turned off on this server. An administrator can turn them on in Administration › Security.",
   "calc.average": "Average",
   "calc.checked": "Checked",
   "calc.count_all": "Count all",

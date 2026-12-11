@@ -46,7 +46,20 @@ export function SecurityAdmin() {
     <section data-security-admin>
       <h2 className="mb-3 text-lg font-semibold">{t("admin.security")}</h2>
       <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-0.5" checked={s.webhookPrivateNetworks} onChange={(e) => void save({ webhookPrivateNetworks: e.target.checked })} />
+        <input type="checkbox" className="mt-0.5" checked={s.webhooks} onChange={(e) => void save({ webhooks: e.target.checked })} data-webhooks-setting />
+        <span>
+          <span className="block font-medium">{t("admin.webhooks")}</span>
+          <span className="block text-neutral-500">{t("admin.webhooksHelp")}</span>
+        </span>
+      </label>
+      <label className={`mt-4 flex items-start gap-2 text-sm ${s.webhooks ? "" : "opacity-60"}`}>
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={s.webhookPrivateNetworks}
+          disabled={!s.webhooks}
+          onChange={(e) => void save({ webhookPrivateNetworks: e.target.checked })}
+        />
         <span>
           <span className="block font-medium">{t("admin.webhookPrivate")}</span>
           <span className="block text-neutral-500">{t("admin.webhookPrivateHelp")}</span>

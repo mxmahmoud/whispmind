@@ -727,9 +727,15 @@ function PublicLink({ source, saved }: { source: { pageId: string; blockId: stri
 function WebhookPolicy() {
   const policy = useQuery({
     queryKey: ["webhook-policy"],
-    queryFn: () => api<{ privateNetworks: boolean }>("/buttons/webhook-policy"),
+    queryFn: () => api<{ enabled: boolean; privateNetworks: boolean }>("/buttons/webhook-policy"),
     staleTime: 60_000,
   });
   if (!policy.data) return null;
+  if (!policy.data.enabled)
+    return (
+      <p className="text-xs text-amber-700 dark:text-amber-400" data-webhooks-off>
+        {t("button.webhookPolicyOff")}
+      </p>
+    );
   return <p className="text-xs text-neutral-500">{t(policy.data.privateNetworks ? "button.webhookPolicyAllowed" : "button.webhookPolicyBlocked")}</p>;
 }

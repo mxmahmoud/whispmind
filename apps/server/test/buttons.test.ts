@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { calcVariables, fillTemplate, type ButtonConfigInput } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
+import { instanceSettings } from "../src/db/schema.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -117,14 +118,14 @@ describe("buttons", () => {
     const hook = `http://127.0.0.1:${(server.address() as AddressInfo).port}/hook`;
     try {
       // The test server is on this machine: an administrator has to allow the local network first.
-      expect((await boris.get("/api/buttons/webhook-policy")).json()).toEqual({ privateNetworks: false });
+      expect((await boris.get("/api/buttons/webhook-policy")).json()).toEqual({ enabled: true, privateNetworks: false });
       const blocked = await pageWithButton({ steps: [{ type: "webhook", url: hook }] }, "Bloqué");
       const refused = await run(boris, { source: { kind: "block", pageId: blocked, blockId: "btn-1" } });
       expect(refused.statusCode).toBe(400);
       expect(refused.json().message).toContain("réseau local");
       expect(received).toHaveLength(0);
       expect((await boris.put("/api/admin/settings", { webhookPrivateNetworks: true })).json().settings).toMatchObject({ webhookPrivateNetworks: true, allowGuests: true });
-      expect((await boris.get("/api/buttons/webhook-policy")).json()).toEqual({ privateNetworks: true });
+      expect((await boris.get("/api/buttons/webhook-policy")).json()).toEqual({ enabled: true, privateNetworks: true });
 
       const notes = await boris.createPage(team, "Notes");
       const button = (
@@ -191,6 +192,75 @@ describe("buttons", () => {
     const carol = await inviteUser(app, boris, { name: "Carol", email: "carol@example.com", password: "carol-password" });
     expect((await run(carol, { source: { kind: "block", pageId: adder, blockId: "btn-1" } })).statusCode).toBe(404);
     expect((await run(boris, { source: { kind: "block", pageId: adder, blockId: "nope" } })).statusCode).toBe(404);
+  });
+
+  it("call no webhook once an administrator turns webhooks off: buttons, automations and public forms", async () => {
+    let received = 0;
+    const server = http.createServer((req, res) => {
+      received++;
+      req.resume();
+      res.end("ok");
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const hook = `http://127.0.0.1:${(server.address() as AddressInfo).port}/hook`;
+    const settings = (body: Record<string, unknown>) => boris.put("/api/admin/settings", { webhookPrivateNetworks: true, ...body });
+    try {
+      expect((await settings({})).json().settings).toMatchObject({ webhooks: true });
+      const page = await pageWithButton({ steps: [{ type: "webhook", url: hook }] });
+      const click = () => run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" } });
+      const automation = await boris.post(`/api/databases/${db}/automations`, { name: "Prévenir", trigger: { type: "row_added" }, steps: [{ type: "webhook", url: hook }] });
+      expect(automation.statusCode, automation.body).toBe(200);
+      const form = await pageWithButton(
+        {
+          form: { title: "Idée", fields: [{ id: "f1", label: "Idée", type: "text", required: true }] },
+          steps: [
+            { type: "add_row", databaseId: db, values: { [col.Nom!]: "{{form.Idée}}" } },
+            { type: "webhook", url: hook },
+          ],
+        },
+        "Formulaire",
+      );
+      const { link } = (await boris.put("/api/buttons/public-link", { pageId: form, blockId: "btn-1" })).json();
+      const answer = (idea: string) => new Client(app).post(`/api/forms/${link.token}`, { now: NOW, form: { f1: idea } });
+
+      // On (the default): each calls the address.
+      expect((await click()).statusCode).toBe(200);
+      expect((await answer("Pique-nique")).statusCode).toBe(200);
+      await app.automations.idle();
+      // The click, the form's step, and the automation set off by the row the form added.
+      expect(received).toBe(3);
+
+      // Off: the editors are told, and nothing calls the address.
+      expect((await settings({ webhooks: false })).json().settings).toMatchObject({ webhooks: false, webhookPrivateNetworks: true });
+      expect((await boris.get("/api/buttons/webhook-policy")).json()).toEqual({ enabled: false, privateNetworks: true });
+      const clicked = await click();
+      expect(clicked.statusCode).toBe(403);
+      expect(clicked.json().error).toBe("webhooks_off");
+      expect(clicked.json().message).toContain("Administration › Sécurité");
+      const answered = await answer("Cinéma");
+      expect(answered.statusCode).toBe(403);
+      expect(answered.json().error).toBe("webhooks_off");
+      await boris.post(`/api/databases/${db}/rows`, { values: { [col.Nom!]: "Ajoutée à la main" } });
+      await app.automations.idle();
+      expect(received).toBe(3);
+      const runs = (await boris.get(`/api/databases/${db}/automations`)).json().automations[0].runs as { rowTitle: string; error: string | null }[];
+      expect(runs.find((r) => r.rowTitle === "Ajoutée à la main")?.error).toMatch(/webhooks/i);
+      expect(runs.find((r) => r.rowTitle === "Pique-nique")?.error).toBeNull();
+
+      // An unreadable settings row keeps webhooks off when they were off, and on when it doesn't say.
+      app.db.update(instanceSettings).set({ config: { webhooks: false, auditRetentionDays: "never" } }).run();
+      expect((await boris.get("/api/buttons/webhook-policy")).json().enabled).toBe(false);
+      expect((await click()).statusCode).toBe(403);
+      app.db.update(instanceSettings).set({ config: { auditRetentionDays: "never" } }).run();
+      expect((await boris.get("/api/buttons/webhook-policy")).json().enabled).toBe(true);
+
+      // On again: calls go out once more.
+      expect((await settings({ webhooks: true })).statusCode).toBe(200);
+      expect((await click()).statusCode).toBe(200);
+      expect(received).toBe(4);
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
   });
 
   it("are published without what they do", async () => {

@@ -59,6 +59,7 @@ export const settingsRoutes: FastifyPluginAsync = async (app) => {
   // What the button editor tells people about webhooks.
   app.get("/buttons/webhook-policy", async (req) => {
     requireUser(req);
-    return { privateNetworks: getInstanceSettings(db).webhookPrivateNetworks };
+    const settings = getInstanceSettings(db);
+    return { enabled: settings.webhooks, privateNetworks: settings.webhookPrivateNetworks };
   });
 };

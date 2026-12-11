@@ -223,6 +223,8 @@ turn them on:
 Plugins that work with outside services (maps, calendars, the AI assistant, link previews) contact them only when
 someone uses them; administrators turn plugins on and off in Administration › Plugins. Webhooks, automations and
 covers copied from a link reach the addresses people give them (never the local network, unless allowed for webhooks).
+Webhooks of buttons and automations are on by default; turn them off in Administration › Security to have the server
+call none.
 
 **Use HTTPS.** Put Whispmind behind a reverse proxy that holds the certificate, and set `APP_URL` to the `https://…`
 address: the session cookie then becomes `Secure` and browsers are told to stay on HTTPS (HSTS). With Caddy, the
@@ -270,8 +272,9 @@ Have the proxy *replace* `X-Forwarded-For` (as above) rather than add to what th
 | Previews of local network links | Administration › Plugins › Embeds | People paste links to local services and want their preview. |
 | Image imports from addresses | Administration › Security | Agents or scripts attach many images that already have a public address to database rows. Anyone who can edit a database can then make the server download public addresses; list the hosts images may come from to limit them. |
 
-And what is on by default and may be turned off: **Link existing accounts by their e-mail address** in the SSO
-settings (see [SSO.md](SSO.md#linking-existing-accounts)).
+And what is on by default and may be turned off: **Let buttons and automations call webhooks** in Administration ›
+Security (off, a webhook step fails with an error and the server calls no address), and **Link existing accounts by
+their e-mail address** in the SSO settings (see [SSO.md](SSO.md#linking-existing-accounts)).
 
 **Who can do what.** Keep these in mind when you invite people:
 

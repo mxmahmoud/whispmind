@@ -35,6 +35,11 @@ a team you trust; leave it off if people you don't fully trust have an account.
 Redirections are followed (three at most) and checked the same way. The call must be answered within 10 seconds
 with a 2xx status, or the step fails.
 
+An administrator can also turn webhooks off altogether: **Administration › Security › Let buttons and automations
+call webhooks** (on by default). Off, the server calls no address: a button, automation or public form that reaches
+a webhook step stops there with an error saying webhooks are off (the steps before it have run), an automation's
+run records that error, and the button editor says so under the address.
+
 ### Values
 
 Each column takes a text, converted to its type: a number (`12,5`), `true`/`false` for a checkbox, a date

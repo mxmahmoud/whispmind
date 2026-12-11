@@ -119,6 +119,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   without downloading it again. Administrators can limit the hosts images may come from. Each image is checked against
   the person's rights on its row before the download and again before it is saved; guests can't use it, and the server
   runs at most 4 such downloads at a time.
+- Administrators can turn webhooks off in Administration › Security ("Let buttons and automations call webhooks", on by
+  default). Off, the server calls no address: a button, automation or public form that reaches a webhook step stops
+  there with an error saying webhooks are off, which an automation's runs record, and the button editor says so.
 
 ### Changed
 
