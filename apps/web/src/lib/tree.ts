@@ -26,3 +26,11 @@ export function buildTree<T extends PageSummary>(pages: T[]): TreeNode<T>[] {
 export function pageTitle(title: string): string {
   return title.trim() || t("common.untitled");
 }
+
+/**
+ * Where the hidden page of a synced block opens: the page the block lives in, with what the address asks for (a
+ * comment thread, a PDF and its highlight, a block), which older links to the hidden page carry.
+ */
+export function blockHostLocation(hostId: string, from: { search: string; hash: string }) {
+  return { pathname: `/page/${hostId}`, search: from.search, hash: from.hash };
+}

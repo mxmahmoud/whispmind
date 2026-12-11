@@ -880,7 +880,8 @@ export const comments = sqliteTable(
 
 /**
  * Words highlighted in an attached PDF (routes/pdf.ts). Who may see or add them follows the page the file is attached
- * to; a highlight may start a comment thread on that page. Not copied with the page, exported or synced.
+ * to; a highlight may start a comment thread on the page where the file shows (that page, or the one a synced block
+ * lives in). Not copied with the page, exported or synced.
  */
 export const pdfHighlights = sqliteTable(
   "pdf_highlights",

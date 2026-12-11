@@ -22,7 +22,7 @@ import {
 import { appendDocToPage } from "../attachments.js";
 import { attachments, pdfHighlights, users } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
-import { requirePageRole } from "../permissions.js";
+import { getChain, requirePageRole } from "../permissions.js";
 import { assertUnlocked } from "../locks.js";
 import type { Db } from "../db/index.js";
 
@@ -34,7 +34,8 @@ const WRITES = { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } };
 /**
  * Highlights in attached PDFs, for the web interface (personal tokens can't reach these routes). Reading them
  * follows the page the file is attached to; highlighting takes the "commenter" role there, like a comment. A
- * highlight is changed or removed by its author, or by an editor of the page.
+ * highlight is changed or removed by its author, or by an editor of the page. Its comment thread, and the links to it,
+ * go to the page where the file shows (pdfHomePage).
  *
  * The words of a highlight are taken as the person sends them: they are not checked against the file's text.
  */
@@ -73,7 +74,7 @@ export const pdfRoutes: FastifyPluginAsync = async (app) => {
     return {
       pdf: {
         attachmentId: file.id,
-        pageId: file.pageId,
+        pageId: pdfHomePage(db, file.pageId),
         filename: file.filename,
         size: file.size,
         url: `/api/attachments/${file.id}`,
@@ -149,14 +150,22 @@ export const pdfRoutes: FastifyPluginAsync = async (app) => {
     const { page: target } = requirePageRole(db, user.id, pageId, "editor");
     if (target.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
     assertUnlocked(target);
-    await appendDocToPage(app, target.id, user.id, quoteBlocks(row, file));
+    await appendDocToPage(app, target.id, user.id, quoteBlocks(row, { home: pdfHomePage(db, file.pageId), filename: file.filename }));
     return { ok: true, pageId: target.id };
   });
 };
 
-/** A highlight quoted in a page: the words, then where they come from, linked to the highlight. */
-export function quoteBlocks(row: Pick<HighlightRow, "id" | "attachmentId" | "page" | "text">, file: { pageId: string; filename: string }) {
-  const href = pdfHighlightPath(file.pageId, row.attachmentId, row.id);
+/**
+ * The page where a file's highlights are discussed and linked to: the page the file is attached to or, for a file in a
+ * synced block (attached to the block's hidden page, which never shows on its own), the page the block lives in.
+ */
+export function pdfHomePage(db: Db, pageId: string): string {
+  return getChain(db, pageId).find((p) => p.kind !== "block")?.id ?? pageId;
+}
+
+/** A highlight quoted in a page: the words, then where they come from, linked to the highlight in its file's page. */
+export function quoteBlocks(row: Pick<HighlightRow, "id" | "attachmentId" | "page" | "text">, file: { home: string; filename: string }) {
+  const href = pdfHighlightPath(file.home, row.attachmentId, row.id);
   return [
     { type: "blockquote", content: [{ type: "paragraph", content: [{ type: "text", text: row.text }] }] },
     {

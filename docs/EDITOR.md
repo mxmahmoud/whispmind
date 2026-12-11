@@ -249,7 +249,8 @@ In the full-screen view, select words to:
 
 - **highlight** them in yellow, green, blue or pink;
 - **comment** on them: the comment starts a thread in the page's comments, like a comment on a passage of text, with
-  the name of the file and its page; mentions and replies work the same way;
+  the name of the file and its page; mentions and replies work the same way. For a PDF in a synced block, the thread
+  goes to the comments of the page the block was made in, wherever the block is shown;
 - **quote** them in another page: the words are added at its end in a quote, with a link ("file.pdf, p. 3") that
   opens the file on that passage. Quoting takes the right to edit that page, and it can't be locked.
 

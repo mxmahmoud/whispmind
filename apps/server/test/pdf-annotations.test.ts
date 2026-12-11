@@ -230,6 +230,57 @@ describe("PDF highlights", () => {
     expect(after[0]).toMatchObject({ id: thread.id, quote: "Charges : 45 €", pdf: null });
   });
 
+  it("in a synced block are discussed and linked to in the page the block lives in", async () => {
+    // A synced block made in the page, with a PDF its editor attached to the block's hidden page.
+    const block = (await boris.post(`/api/pages/${page}/synced-blocks`, {})).json().id as string;
+    const inBlock = await upload(boris, block, "bail.pdf", "application/pdf", fixture("rent.pdf"));
+    expect(app.db.select().from(attachments).where(eq(attachments.id, inBlock)).get()!.pageId).toBe(block);
+    const info = (await alice.get(`/api/attachments/${inBlock}/pdf`)).json().pdf as PdfDocumentInfo;
+    expect(info.pageId).toBe(page);
+    const h = (await alice.post(`/api/attachments/${inBlock}/highlights`, { page: 2, rects: RECTS, text: "Clause 4" })).json().highlight as PdfHighlight;
+
+    // Not a thread of the hidden page, which never shows.
+    expect((await alice.post(`/api/pages/${block}/comments`, { body: "?", pdfHighlight: h.id })).statusCode).toBe(404);
+    // A thread of the page: listed with its comments, answered there, and what mentions lead to.
+    const borisId = await boris.id();
+    const res = await alice.post(`/api/pages/${page}/comments`, { body: `<@${borisId}> à vérifier`, pdfHighlight: h.id });
+    expect(res.statusCode, res.body).toBe(200);
+    const thread = res.json().thread;
+    expect(thread).toMatchObject({ pageId: page, quote: "Clause 4", pdf: { highlightId: h.id, attachmentId: inBlock, filename: "bail.pdf", page: 2 } });
+    expect(app.db.select().from(commentThreads).where(eq(commentThreads.id, thread.id)).get()!.pageId).toBe(page);
+    expect((await boris.get(`/api/pages/${page}/comments`)).json().threads.map((th: { id: string }) => th.id)).toEqual([thread.id]);
+    expect((await boris.post(`/api/comments/threads/${thread.id}/replies`, { body: "Vu" })).statusCode).toBe(200);
+    const mention = (await boris.get("/api/comments/notifications")).json().notifications.find((n: { threadId: string }) => n.threadId === thread.id);
+    expect(mention).toMatchObject({ kind: "mention", pageId: page });
+
+    // A quote links back to the passage through the page too.
+    const notes = await boris.createPage(ws, "Notes");
+    expect((await boris.post(`/api/pdf-highlights/${h.id}/quote`, { pageId: notes })).statusCode).toBe(200);
+    const content = readContent(app.collab, app.db, notes).content ?? [];
+    const link = content.flatMap((n) => n.content ?? []).find((n) => n.marks?.some((m) => m.type === "link"));
+    expect(link?.marks?.[0]?.attrs?.href).toBe(`/page/${page}?pdf=${inBlock}&hl=${h.id}`);
+  });
+
+  it("in a synced block keep the threads kept on the block's hidden page, shown with the page's", async () => {
+    // As an earlier version left them: a thread on the hidden page of a synced block made in the page.
+    const block = (await boris.post(`/api/pages/${page}/synced-blocks`, {})).json().id as string;
+    const inBlock = await upload(boris, block, "bail.pdf", "application/pdf", fixture("rent.pdf"));
+    const h = (await alice.post(`/api/attachments/${inBlock}/highlights`, { page: 1, rects: RECTS, text: "Clause 9" })).json().highlight as PdfHighlight;
+    const older = randomUUID();
+    app.db.insert(commentThreads).values({ id: older, pageId: block, quote: "Clause 9" }).run();
+    app.db.insert(comments).values({ id: randomUUID(), threadId: older, authorId: await alice.id(), body: "Avant" }).run();
+    app.db.update(pdfHighlights).set({ threadId: older }).where(eq(pdfHighlights.id, h.id)).run();
+    const own = (await boris.post(`/api/pages/${page}/comments`, { body: "Sur la page" })).json().thread.id as string;
+
+    const threads = (await eve.get(`/api/pages/${page}/comments`)).json().threads as { id: string; pdf: { highlightId: string } | null }[];
+    expect(threads.map((th) => th.id).sort()).toEqual([older, own].sort());
+    expect(threads.find((th) => th.id === older)!.pdf?.highlightId).toBe(h.id);
+    // Answered as before; in the trash, the block's threads go with it.
+    expect((await alice.post(`/api/comments/threads/${older}/replies`, { body: "Toujours là" })).statusCode).toBe(200);
+    app.db.update(pages).set({ deletedAt: new Date() }).where(eq(pages.id, block)).run();
+    expect((await eve.get(`/api/pages/${page}/comments`)).json().threads.map((th: { id: string }) => th.id)).toEqual([own]);
+  });
+
   it("start a new thread once the old one is gone, and refuse a thread about a passage and a highlight", async () => {
     const h = (await highlight(alice)).json().highlight as PdfHighlight;
     const first = (await alice.post(`/api/pages/${page}/comments`, { body: "Premier", pdfHighlight: h.id })).json().thread;

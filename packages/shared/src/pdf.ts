@@ -4,7 +4,7 @@ import { t } from "./i18n/index.js";
 /**
  * Highlights on an attached PDF. A highlight covers words of one page of the file; its rectangles are fractions of
  * the page's width and height (0 to 1), so that they land on the same words at any zoom. A highlight may start a
- * comment thread on the page the file is attached to, and be quoted in another page.
+ * comment thread on the page where the file shows, and be quoted in another page.
  *
  * The words of a highlight are those the person who made it sent: the server does not read them from the file.
  */
@@ -41,7 +41,7 @@ export interface PdfHighlight {
   /** The words highlighted. */
   text: string;
   color: PdfHighlightColor;
-  /** The comment thread it started, on the page the file is attached to. */
+  /** The comment thread it started, on the page where the file shows (PdfDocumentInfo.pageId). */
   threadId: string | null;
   authorId: string | null;
   authorName: string;
@@ -53,7 +53,10 @@ export interface PdfHighlight {
 /** An attached PDF, as the viewer needs it. */
 export interface PdfDocumentInfo {
   attachmentId: string;
-  /** The page the file is attached to: comments on its highlights go there. */
+  /**
+   * The page where the file shows: comments on its highlights go there, and links to them open it. The page it is
+   * attached to or, for a file in a synced block, the page the block lives in.
+   */
   pageId: string;
   filename: string;
   size: number;
