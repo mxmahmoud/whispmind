@@ -83,15 +83,22 @@ export function createMailer(opts: { db: Db; appSecret: string; appUrl: string; 
     };
   }
 
-  /** Saves the settings; a password or key left out keeps the saved one (unless the provider changed). */
+  /**
+   * Saves the settings; a password or key left out keeps the saved one, for the same provider and, with SMTP, the same
+   * server and account only: a password is never sent to a server it wasn't typed for.
+   */
   function save(input: MailSettingsInput): MailSettings {
     if (input.provider === "smtp" && !input.smtp) throw new HttpError(400, "invalid_input", t("mail.smtpRequired"));
     const old = row();
-    const oldProvider = old ? mailSettingsInput.parse(old.config).provider : null;
+    const before = old ? mailSettingsInput.parse(old.config) : null;
+    const same =
+      before?.provider === input.provider &&
+      (input.provider !== "smtp" || (before.smtp?.host === input.smtp?.host && before.smtp?.user === input.smtp?.user));
     const given = input.provider === "smtp" ? input.smtp?.password : input.resendKey;
-    let secret = given ? encryptSecret(key, given) : oldProvider === input.provider ? (old?.secret ?? null) : null;
+    let secret = given ? encryptSecret(key, given) : same ? (old?.secret ?? null) : null;
     if (input.provider === "resend" && !secret) throw new HttpError(400, "invalid_input", t("mail.keyRequired"));
     if (input.provider === "smtp" && !input.smtp?.user) secret = null;
+    if (input.provider === "smtp" && input.smtp?.user && !secret) throw new HttpError(400, "invalid_input", t("mail.passwordRequired"));
     const config = { provider: input.provider, from: input.from, ...(input.provider === "smtp" ? { smtp: { ...input.smtp!, password: undefined } } : {}) };
     const values = { config, secret, updatedAt: new Date() };
     db.insert(mailSettings)

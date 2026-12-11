@@ -186,12 +186,18 @@ export function createBackups(app: FastifyInstance) {
     };
   }
 
-  /** Saves the schedule; a WebDAV password left out keeps the saved one. */
+  /**
+   * Saves the schedule; a WebDAV password left out keeps the saved one, for the same address and account only: the
+   * password is never sent to an address it wasn't typed for.
+   */
   function save(input: BackupScheduleInput) {
     const old = row();
     let secret: string | null = null;
     if (input.destination.type === "webdav") {
-      secret = input.destination.password ? encryptSecret(key, input.destination.password) : (old?.secret ?? null);
+      const was = old ? backupScheduleInput.safeParse(old.config) : null;
+      const before = was?.success ? was.data.destination : null;
+      const same = before?.type === "webdav" && before.url === input.destination.url && before.username === input.destination.username;
+      secret = input.destination.password ? encryptSecret(key, input.destination.password) : same ? (old?.secret ?? null) : null;
       if (!secret) throw new HttpError(400, "password_required", t("backup.passwordRequired"));
     }
     const config = input.destination.type === "webdav" ? { ...input, destination: { ...input.destination, password: undefined } } : input;

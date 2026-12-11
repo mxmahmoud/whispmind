@@ -1635,6 +1635,7 @@ export const fr: Messages = {
   "mail.inviteFooter": "L'invitation est valable 7 jours.",
   "mail.inviteSubject": "{name} vous invite sur Whispmind",
   "mail.keyRequired": "Renseignez la clé d'API Resend.",
+  "mail.passwordRequired": "Renseignez le mot de passe SMTP : un mot de passe enregistré ne sert que pour le serveur et le compte pour lesquels il a été saisi.",
   "mail.notConfigured": "L'envoi d'e-mails n'est pas configuré sur ce serveur.",
   "mail.off": "Non configuré : rien n'est envoyé par e-mail",
   "mail.on": "Envoi par {provider}",

@@ -98,6 +98,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- A saved SMTP or WebDAV password is kept only while the server address and account stay the same: changing either
+  asks for the password again, so that it is never sent to a server it wasn't typed for.
 - Nootion is now Whispmind, with a new logo: in the interface, e-mails, the installed app, the desktop app and the
   documentation. Upgrading keeps everything: a Nootion data folder (up to 4.4.0) or one of the borotj fork opens as it
   is, and its database file keeps its name, `nootion.db`. Keep `APP_SECRET`, the `FILES_S3_*` settings and the backup

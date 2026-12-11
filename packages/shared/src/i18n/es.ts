@@ -1634,6 +1634,7 @@ export const es: Catalogue = {
   "mail.inviteFooter": "La invitación es válida durante 7 días.",
   "mail.inviteSubject": "{name} te invita a Whispmind",
   "mail.keyRequired": "Introduce la clave de API de Resend.",
+  "mail.passwordRequired": "Introduce la contraseña SMTP: una contraseña guardada solo se usa con el servidor y la cuenta para los que se escribió.",
   "mail.notConfigured": "El correo no está configurado en este servidor.",
   "mail.off": "No configurado: no se envía nada por correo",
   "mail.on": "Envío mediante {provider}",

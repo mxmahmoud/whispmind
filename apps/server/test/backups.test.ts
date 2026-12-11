@@ -89,7 +89,9 @@ describe("automatic backups", () => {
       expect([...dav.files.keys()].sort()).toEqual(["nootion-backup-2020-01-02-0300.zip", run.lastName]);
       expect(dav.files.get(run.lastName)!.subarray(0, 2).toString()).toBe("PK");
 
-      // Saving without the password keeps it; a wrong one is reported.
+      // Saving without the password keeps it, for the same address and account only; a wrong one is reported.
+      expect((await schedule({ type: "webdav", url: "https://dav.elsewhere.example/", username: "boris" })).statusCode).toBe(400);
+      expect((await schedule({ type: "webdav", url: dav.url, username: "someone-else" })).statusCode).toBe(400);
       expect((await schedule({ type: "webdav", url: dav.url, username: "boris" }, { keep: 5 })).statusCode).toBe(200);
       expect((await boris.post("/api/admin/backups/run")).json().schedule.lastError).toBeNull();
       await schedule({ type: "webdav", url: dav.url, username: "boris", password: "wrong" });

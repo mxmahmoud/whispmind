@@ -1625,6 +1625,7 @@ export const en = {
   "mail.inviteFooter": "The invitation is valid for 7 days.",
   "mail.inviteSubject": "{name} invites you to Whispmind",
   "mail.keyRequired": "Fill in the Resend API key.",
+  "mail.passwordRequired": "Fill in the SMTP password: a saved one is only used for the server and account it was typed for.",
   "mail.notConfigured": "E-mail is not set up on this server.",
   "mail.off": "Not set up: nothing is sent by e-mail",
   "mail.on": "Sending by {provider}",

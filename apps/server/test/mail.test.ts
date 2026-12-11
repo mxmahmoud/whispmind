@@ -25,8 +25,14 @@ describe("e-mail", () => {
     const saved = (await boris.put("/api/admin/mail", SMTP)).json().settings;
     expect(saved).toEqual({ provider: "smtp", from: SMTP.from, smtp: { host: "smtp.example.com", port: 587, security: "starttls", user: "whispmind" }, hasSecret: true });
     expect(JSON.stringify(app.db.$client.prepare("SELECT * FROM mail_settings").all())).not.toContain("s3cret");
-    // Saved again without the password: it is kept.
+    // Saved again without the password: it is kept, for the same server and account only.
     expect((await boris.put("/api/admin/mail", { ...SMTP, smtp: { ...SMTP.smtp, password: undefined } })).json().settings.hasSecret).toBe(true);
+    for (const elsewhere of [{ host: "smtp.elsewhere.example" }, { user: "someone-else" }]) {
+      const res = await boris.put("/api/admin/mail", { ...SMTP, smtp: { ...SMTP.smtp, ...elsewhere, password: undefined } });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error).toBe("invalid_input");
+    }
+    expect((await boris.get("/api/admin/mail")).json().settings.smtp.host).toBe("smtp.example.com");
     // Resend needs its key.
     expect((await boris.put("/api/admin/mail", { provider: "resend", from: SMTP.from })).statusCode).toBe(400);
 
