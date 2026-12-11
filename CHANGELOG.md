@@ -134,6 +134,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   choices are remembered on the device.
 - A cover's file now stays among the page's files when the cover is removed or replaced: the clean-up added in 4.4.0
   could delete a file the page still owned, such as one uploaded to the page or brought by an import.
+- Desktop app: Tauri 2.13. On Linux it uses glib 0.22, which fixes an unsoundness advisory of glib 0.18
+  (GHSA-wrw7-89jp-8q8g); the system libraries it needs stay the same (WebKitGTK 4.1, libsoup 3).
 
 ### Fixed
 
