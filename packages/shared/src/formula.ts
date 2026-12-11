@@ -310,11 +310,31 @@ export function formulaReferences(node: FormulaNode): string[] {
 
 /** Rewrites prop("old") into prop("new") after a column is renamed. */
 export function renameFormulaReference(src: string, oldName: string, newName: string): string {
-  const escaped = oldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  // The new name as a formula text: backslashes and quotes escaped, as the formula reader expects them. Given as a
-  // function, so that "$" in the name is not read as a replacement pattern.
+  // The old name is found as the formula reader reads it, whatever its quotes and escapes: prop("C:\\new"),
+  // prop('say "hi"'). A text the reader cannot split into words names no column, and is left as it is.
+  let tokens: Token[];
+  try {
+    tokens = tokenize(src);
+  } catch (err) {
+    if (err instanceof FormulaError) return src;
+    throw err;
+  }
+  // The new name as a formula text: backslashes and quotes escaped, as the formula reader expects them.
   const quoted = `prop("${newName.replace(/[\\"]/g, "\\$&")}")`;
-  return src.replace(new RegExp(`(?<!\\.\\s*)prop\\(\\s*(["'])${escaped}\\1\\s*\\)`, "g"), () => quoted);
+  const isOp = (tok: Token | undefined, v: string) => tok?.t === "op" && tok.v === v;
+  let out = "";
+  let from = 0;
+  for (let k = 0; k + 3 < tokens.length; k++) {
+    const name = tokens[k]!;
+    const text = tokens[k + 2]!;
+    // current.prop("Price") reads a column of the related database, not of this one.
+    if (name.t !== "id" || name.v.toLowerCase() !== "prop" || isOp(tokens[k - 1], ".")) continue;
+    if (!isOp(tokens[k + 1], "(") || text.t !== "str" || text.v !== oldName || !isOp(tokens[k + 3], ")")) continue;
+    out += src.slice(from, name.p) + quoted;
+    from = tokens[k + 3]!.p + 1;
+    k += 3;
+  }
+  return out + src.slice(from);
 }
 
 // --- Values ---------------------------------------------------------------------------------

@@ -65,4 +65,19 @@ describe("formulas", () => {
       expect(formulaReferences(parseFormula(renameFormulaReference('prop("HT") + 1', "HT", name))), name).toEqual([name]);
     }
   });
+
+  it("follows a second rename, and a name written with other quotes or escapes", () => {
+    for (const name of ["C:\\new", "a\\", 'say "hi"', 'a\\"b', "Prix $1", "it's"]) {
+      const once = renameFormulaReference('prop("HT") + 1', "HT", name);
+      expect(renameFormulaReference(once, name, "Y"), name).toBe('prop("Y") + 1');
+    }
+    // Single quotes, Prop, « », an escape that needs none; not current.prop() nor a text that merely looks like prop().
+    const related = 'prop("F").map(current.prop("say \\"hi\\"")).sum()';
+    const src = `prop('say "hi"') + Prop("say \\"hi\\"") + prop(« say "hi" ») + prop("s\\ay \\"hi\\"") + ${related} + 'prop("say \\"hi\\"")'`;
+    const renamed = renameFormulaReference(src, 'say "hi"', "Y");
+    expect(renamed).toBe(`prop("Y") + prop("Y") + prop("Y") + prop("Y") + ${related} + 'prop("say \\"hi\\"")'`);
+    expect(formulaReferences(parseFormula(renamed))).toEqual(["Y", "F"]);
+    // Text the formula reader cannot read is left as it is.
+    expect(renameFormulaReference('prop("HT") + "open', "HT", "Y")).toBe('prop("HT") + "open');
+  });
 });
