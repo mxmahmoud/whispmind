@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { attachmentIdFromUrl, isPdfFile, isPlainId, PDF_HIGHLIGHT_RECTS, PDF_HIGHLIGHT_TEXT, pdfFileUrl, pdfHighlightPath, plainFileName } from "@whispmind/shared";
 import { canvasDensity, cleanSelectedText, MAX_CANVAS_PIXELS, MAX_CANVAS_SIDE, selectionToPageRects } from "../src/pdf/geometry";
+import { scrollParent } from "../src/pdf/near";
 import { onOpenPdf, openPdfViewer, type PdfOpenRequest } from "../src/pdf/open";
 
 const PAGE = { left: 100, top: 50, width: 600, height: 800 };
@@ -153,5 +154,28 @@ describe("Opening a PDF in the viewer", () => {
       { attachmentId: "f1", highlightId: "h1" },
       { attachmentId: "f2", highlightId: null },
     ]);
+  });
+});
+
+describe("The area that scrolls a PDF", () => {
+  it("is the nearest one that scrolls up and down, whose edges a margin widens", () => {
+    const overflow = new Map<object, string>();
+    vi.stubGlobal("getComputedStyle", (el: object) => ({ overflowY: overflow.get(el) ?? "visible" }));
+    const node = (parentElement: object | null, overflowY: string, scrollHeight = 100, clientHeight = 100) => {
+      const el = { parentElement, scrollHeight, clientHeight };
+      overflow.set(el, overflowY);
+      return el;
+    };
+    try {
+      const main = node(null, "auto", 5000, 800);
+      // A wide table scrolls sideways: its height is all shown, though its overflow reads "auto" both ways.
+      const table = node(main, "auto", 300, 300);
+      const preview = node(node(table, "visible"), "hidden", 400, 200);
+      expect(scrollParent(preview as unknown as Element)).toBe(main);
+      // Nothing scrolls it but the window: the whole screen.
+      expect(scrollParent(node(node(null, "hidden", 900, 100), "visible") as unknown as Element)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
