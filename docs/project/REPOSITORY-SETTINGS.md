@@ -21,9 +21,14 @@ administration, and before the first release.
 ## Rules for `main` (Settings › Rules › Rulesets, target: default branch)
 
 - Restrict deletions; block force pushes; require linear history.
-- Require a pull request before merging: 1 approval; dismiss stale approvals when new commits are pushed;
-  require approval of the most recent push; require conversation resolution; require review from code
-  owners ([CODEOWNERS](../../.github/CODEOWNERS)).
+- Require a pull request before merging, and require conversation resolution.
+  - **Two or more maintainers:** 1 approval; dismiss stale approvals when new commits are pushed; require
+    approval of the most recent push; require review from code owners ([CODEOWNERS](../../.github/CODEOWNERS)).
+  - **A single maintainer:** 0 approvals, and leave the three other review options off. GitHub never counts
+    the author's own approval, so they would block every pull request of the maintainer's. Outside pull
+    requests are still merged only by the maintainer, after the review in
+    [UPSTREAM-WATCH.md](UPSTREAM-WATCH.md); check that the commit you reviewed is still the pull request's
+    last one when you merge. Switch to the settings above when a second maintainer joins.
 - Require status checks to pass, with the branch up to date:
   - `Lockfile, typecheck, lint, translations`
   - `Build and tests (no network)`
