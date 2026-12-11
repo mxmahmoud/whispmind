@@ -14,6 +14,7 @@
   "dependencies": {
     "@floating-ui/dom": "1.8.0",
     "@hocuspocus/provider": "4.9.0",
+    "@whispmind/shared": "workspace:*",
     "@simplewebauthn/browser": "14.0.0",
     "@tanstack/react-query": "^5.108.4",
     "@tiptap/core": "3.35.1",
@@ -34,7 +35,6 @@
     "@tiptap/starter-kit": "3.35.1",
     "@tiptap/suggestion": "3.35.1",
     "@tiptap/y-tiptap": "3.3.1",
-    "@whispmind/shared": "workspace:*",
     "d3-force": "3.0.1",
     "emojibase-data": "18.0.0",
     "highlight.js": "11.12.0",
