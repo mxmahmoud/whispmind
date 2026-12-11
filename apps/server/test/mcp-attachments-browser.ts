@@ -556,9 +556,8 @@ try {
   const layoutNavigation = await navigate(base + "/page/" + layoutPage.id);
   assert(!layoutNavigation.errorText, "Native layout page navigation failed: " + layoutNavigation.errorText);
   await editorReady(layoutPage.id, "Keep layout introduction.");
-  const layoutSelector = ".whispmind-content [data-columns]";
   const layoutMetrics = `(() => {
-    const group = document.querySelector(${JSON.stringify(layoutSelector)});
+    const group = document.querySelector('.whispmind-content [data-columns]');
     if (!group) return { viewport: innerWidth, groups: document.querySelectorAll('[data-columns]').length, editors: document.querySelectorAll('.whispmind-content').length, readyState: document.readyState, title: document.title, syntheticPageText: document.body?.innerText.slice(0, 500) };
     const children = [...group.querySelectorAll(':scope > [data-column]')];
     const style = getComputedStyle(group);
