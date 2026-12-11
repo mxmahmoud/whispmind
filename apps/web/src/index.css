@@ -301,7 +301,7 @@ body {
 }
 /* Links of database blocks keep their own grey look, as in the database's page; the text of a row body shown there
    is text again, with its links blue (but not those of a database block inside it). */
-.whispmind-content a:not(.page-link):not(.row-body-title):not(.file-attachment):not(.home-widget a):not(.calendar-block a):not(.database-block a:not(.row-body a)):not(.row-body .database-block a) {
+.whispmind-content a:not(.page-link):not(.row-body-title):not(.file-attachment):not([data-pdf-block] a):not(.home-widget a):not(.calendar-block a):not(.database-block a:not(.row-body a)):not(.row-body .database-block a) {
   @apply cursor-pointer text-blue-600 underline decoration-blue-300 underline-offset-2 dark:text-blue-400;
 }
 .whispmind-content ul {
@@ -1411,4 +1411,69 @@ body.nt-resizing-columns * {
 }
 [data-fmt-text="red"] {
   color: var(--fmt-red);
+}
+
+/* PDF pages (pdf/PdfPage.tsx): the text pdf.js lays over each page, invisible but selectable, and the highlights. */
+.pdf-page {
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  color-scheme: only light;
+}
+.pdf-page .pdf-text {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.pdf-page .pdf-text :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+.pdf-page .pdf-text > :not(.markedContent),
+.pdf-page .pdf-text .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-page .pdf-text .markedContent {
+  display: contents;
+}
+.pdf-page .pdf-text ::selection {
+  background: rgb(59 130 246 / 0.3);
+  color: transparent;
+}
+.pdf-page .pdf-text .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+.pdf-page .pdf-text.selecting .endOfContent {
+  top: 0;
+}
+.pdf-mark {
+  mix-blend-mode: multiply;
+  transition: box-shadow 150ms ease;
+}
+.pdf-mark-active {
+  box-shadow: 0 0 0 2px rgb(245 158 11 / 0.85);
 }

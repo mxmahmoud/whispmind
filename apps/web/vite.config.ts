@@ -1,9 +1,51 @@
-import { defineConfig } from "vite";
+import { cpSync, readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
+// What pdf.js reads besides a PDF (src/pdf/pdfjs.ts): character maps of fonts that don't carry theirs, the standard
+// fonts, and the JavaScript decoders of JPEG 2000 and JBIG2 images. They are served by this site under /pdfjs/, so
+// that showing a PDF never fetches anything from elsewhere; each folder keeps only these files (and their licences).
+const PDFJS_FILES: Record<string, (name: string) => boolean> = {
+  cmaps: (name) => name.endsWith(".bcmap") || name === "LICENSE",
+  standard_fonts: () => true,
+  wasm: (name) => name.endsWith("_nowasm_fallback.js") || name.startsWith("LICENSE"),
+};
+const TYPES: Record<string, string> = { ".js": "text/javascript", ".ttf": "font/ttf" };
+
+function pdfjsData(): Plugin {
+  const root = path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
+  let outDir = "";
+  return {
+    name: "whispmind-pdfjs-data",
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    // In development, from the package itself.
+    configureServer(server) {
+      server.middlewares.use("/pdfjs", (req, res, next) => {
+        const [, folder = "", name = "", ...more] = (req.url ?? "").split("?")[0]!.split("/");
+        if (more.length || !Object.hasOwn(PDFJS_FILES, folder) || !/^[\w-][\w.-]*$/.test(name) || !PDFJS_FILES[folder]!(name)) return next();
+        const file = path.join(root, folder, name);
+        if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return next();
+        res.setHeader("Content-Type", TYPES[path.extname(name)] ?? "application/octet-stream");
+        res.end(readFileSync(file));
+      });
+    },
+    // In the build, copied next to the app's files.
+    writeBundle() {
+      for (const [folder, keep] of Object.entries(PDFJS_FILES)) {
+        const from = path.join(root, folder);
+        cpSync(from, path.join(outDir, "pdfjs", folder), { recursive: true, filter: (src) => src === from || keep(path.basename(src)) });
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), pdfjsData()],
   server: {
     port: 5173,
     proxy: { "/api": "http://localhost:3000", "/collab": { target: "ws://localhost:3000", ws: true } },
