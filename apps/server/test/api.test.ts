@@ -179,6 +179,35 @@ describe("personal API tokens", () => {
     }
   });
 
+  it("can't get around a refusal by spelling the path differently", async () => {
+    const { client } = await makeToken([personal, team], false);
+    for (const url of ["/api/pages/%73hared", "/api/pages/shar%65d?x=1", "/api/comments/%6Eotifications", "/api/comments/notification%73"]) {
+      const res = await client.get(url);
+      expect(res.statusCode, url).toBe(403);
+      expect(res.json().error).toBe("token_not_allowed");
+    }
+  });
+
+  it("can't make, read or remove a database's public form", async () => {
+    const database = (await boris.post("/api/databases", { workspaceId: personal, parentId: null, title: "Inscriptions" })).json().database;
+    for (const readOnly of [false, true]) {
+      const { client } = await makeToken([personal], readOnly);
+      for (const [method, url] of [
+        ["GET", `/api/databases/${database.id}/form`],
+        ["PUT", `/api/databases/${database.id}/form`],
+        ["DELETE", `/api/databases/${database.id}/form`],
+        ["GET", `/api/databases/${database.id}/%66orm`],
+        ["GET", "/api/admin/database-forms"],
+      ]) {
+        const res = await client.request(method!, url!, method === "PUT" ? {} : undefined);
+        expect(res.statusCode, `${method} ${url}`).toBe(403);
+        expect(res.json().error).toBe("token_not_allowed");
+      }
+    }
+    // The signed-in editor still manages the form.
+    expect((await boris.get(`/api/databases/${database.id}/form`)).statusCode).toBe(200);
+  });
+
   it("stay within their spaces", async () => {
     const mine = await boris.createPage(personal, "Recettes de cuisine");
     const other = await boris.createPage(team, "Recettes de l'équipe");

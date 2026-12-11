@@ -31,8 +31,8 @@ The token (`nt_…`) is shown **once**: copy it then. The list shows when each t
 with OAuth (such as Claude), and what was changed with your tokens; revoke one there and apps using it stop at once.
 Page versions written with a token are marked with its name in the page's history. A token stops working too when it expires or when your account is disabled.
 
-A token can't change your account, other tokens, sharing or public links, delete pages for good (the trash keeps
-what it deletes), or use the administration. It can delete an attachment no page uses any more; that one is gone for good.
+A token can't change your account, other tokens, sharing or public links (a database's public form is one),
+delete pages for good (the trash keeps what it deletes), or use the administration. It can delete an attachment no page uses any more; that one is gone for good.
 
 ## Requests and errors
 
@@ -341,9 +341,9 @@ setting (`PUT /api/admin/settings`).
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/databases/:id/form` | `{ "form": { "token", "url", "config", "accepting", "responses", "hasPassword", "expiresAt", "expired" } or null, "available" }`. |
-| `PUT /api/databases/:id/form` | Makes the form (its first questions: the columns that can be asked) or changes it: `{ "config"?, "accepting"?, "password"?, "expiresAt"? }`; fields left out keep their value. |
-| `DELETE /api/databases/:id/form` | Removes it; the rows it made stay. |
+| `GET /api/databases/:id/form` (native session) | `{ "form": { "token", "url", "config", "accepting", "responses", "hasPassword", "expiresAt", "expired" } or null, "available" }`. |
+| `PUT /api/databases/:id/form` (native session) | Makes the form (its first questions: the columns that can be asked) or changes it: `{ "config"?, "accepting"?, "password"?, "expiresAt"? }`; fields left out keep their value. |
+| `DELETE /api/databases/:id/form` (native session) | Removes it; the rows it made stay. |
 | `GET /api/database-forms/:token` | The form as visitors get it (no account needed). |
 | `POST /api/database-forms/:token` | Sends an answer: `{ "answers": { "<column id>": value }, "now": "2026-12-11T14:30" }`. Options by id, dates as `2026-12-19` or `2026-12-19T19:00`, checkboxes as `true`/`false`. |
 | `POST /api/database-forms/:token/unlock` | Takes the form's password: `{ "password" }`. |

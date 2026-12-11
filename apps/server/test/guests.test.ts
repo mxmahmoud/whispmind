@@ -158,6 +158,12 @@ describe("what a guest sees", () => {
       gina.post(`/api/pages/${page}/guests`, { email: "ami@dehors.fr" }),
       gina.post("/api/oauth/authorize", {}),
       gina.post("/api/import/files", {}),
+      // The same routes, spelled with escapes the router decodes.
+      gina.get("/api/%74okens"),
+      gina.post("/api/workspace%73", { name: "À moi" }),
+      gina.get("/api/users/%6Cookup?email=alice@example.com"),
+      gina.put(`/api/pages/${page}/%73hares`, { userId: await alice.id(), role: "viewer" }),
+      gina.put(`/api/pages/${page}/public-lin%6B`, { includeSubpages: true }),
     ];
     for (const res of await Promise.all(refused)) {
       expect(res.statusCode, `${res.raw.req.method} ${res.raw.req.url}`).toBe(403);

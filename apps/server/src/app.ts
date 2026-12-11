@@ -23,7 +23,7 @@ import { configureFileStore, fileStore } from "./files.js";
 import { DEFAULT_TRUST_PROXY, type Config } from "./config.js";
 import type { Db } from "./db/index.js";
 import { findSessionUser, SESSION_COOKIE } from "./auth/sessions.js";
-import { HttpError, notFound } from "./http.js";
+import { HttpError, notFound, routedPath } from "./http.js";
 import { guestForbidden, guestRefused, guestsAllowed, isGuest } from "./guests.js";
 import { withRequestLocale } from "./i18n.js";
 import { t } from "@nootion/shared";
@@ -273,6 +273,8 @@ export async function buildApp(opts: {
 
   const https = opts.config.appUrl.startsWith("https://");
   app.addHook("onRequest", async (req, reply) => {
+    // Decisions by path look at the path the router matches, not at how the client spelled it.
+    const routed = routedPath(req.url);
     if (req.routeOptions.url === "/api/databases/:id/views/:viewId/rows/:rowId/preview") reply.header("cache-control", "private, no-store");
     // Browsers: don't guess types, don't show Nootion inside another site (clickjacking), don't tell other sites
     // which page a link was followed from (public links hold their secret in the address), stay on HTTPS.
@@ -280,15 +282,15 @@ export async function buildApp(opts: {
     if (https) reply.header("strict-transport-security", "max-age=15552000");
     // Public pages and forms may be shown inside another site; the rest of Nootion may not, and the page where
     // users allow apps not even inside Nootion.
-    const frames = /^\/(p|f|form)\//.test(req.url) ? null : req.url.startsWith("/oauth/") ? "'none'" : "'self'";
+    const frames = /^\/(p|f|form)\//.test(routed) ? null : routed.startsWith("/oauth/") ? "'none'" : "'self'";
     if (frames) reply.header("x-frame-options", frames === "'none'" ? "DENY" : "SAMEORIGIN");
     // The interface only runs its own code and the plugins' (served by this server). Files and API answers set their own.
-    if (!req.url.startsWith("/api/")) {
+    if (!routed.startsWith("/api/")) {
       const policy = opts.config.contentSecurityPolicy === false ? [] : CONTENT_SECURITY_POLICY;
       reply.header("content-security-policy", [...policy, ...(frames ? [`frame-ancestors ${frames}`] : [])].join("; "));
     }
     // CSRF: browsers always send Origin on cross-site mutations; reject those not coming from the app itself.
-    if (!SAFE_METHODS.has(req.method) && req.url.startsWith("/api/") && !APP_ENDPOINTS.test(req.url.split("?")[0]!)) {
+    if (!SAFE_METHODS.has(req.method) && routed.startsWith("/api/") && !APP_ENDPOINTS.test(routed)) {
       const origin = req.headers.origin;
       if (origin && origin !== opts.config.appUrl && origin !== `${req.protocol}://${req.host}`) {
         throw new HttpError(
@@ -300,7 +302,7 @@ export async function buildApp(opts: {
     }
     // Personal API tokens ("Authorization: Bearer nt_…"), for scripts and other apps.
     // (SCIM has its own token, checked by its routes.)
-    const bearer = req.url.startsWith("/api/") && !req.url.startsWith(SCIM_PATH) ? /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? "")?.[1] : undefined;
+    const bearer = routed.startsWith("/api/") && !routed.startsWith(SCIM_PATH) ? /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? "")?.[1] : undefined;
     if (bearer) {
       const say = (key: "error.badToken" | "error.tokenNotAllowed" | "error.tokenReadOnly" | "error.tooManyRequests") =>
         withRequestLocale(req, () => t(key));
@@ -404,7 +406,7 @@ export async function buildApp(opts: {
   ];
   app.addHook("onResponse", async (req, reply) => {
     if (SAFE_METHODS.has(req.method) || reply.statusCode >= 400) return;
-    const url = req.url.split("?")[0];
+    const url = routedPath(req.url);
     const accountDeleted = req.method === "DELETE" && url === "/api/auth/me";
     if (!accountDeleted && !ACCESS_CHANGES.some((r) => r.test(url))) return;
     if (req.method === "PATCH" && url.startsWith("/api/pages/")) return; // title/icon edits
@@ -414,7 +416,7 @@ export async function buildApp(opts: {
   // the background (it has to be listed).
   app.addHook("onSend", async (req, reply, payload) => {
     if (req.method !== "DELETE" || reply.statusCode >= 400) return payload;
-    const url = req.url.split("?")[0];
+    const url = routedPath(req.url);
     if (url !== "/api/auth/me" && !ACCESS_CHANGES.some((r) => r.test(url))) return payload;
     const cleaning = cleanOrphanFiles(opts.db, opts.config.dataDir).catch((err) => req.log.warn({ err }, "Couldn't remove the files of deleted pages"));
     if (fileStore(opts.config.dataDir).kind === "folder") await cleaning;

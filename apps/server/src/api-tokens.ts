@@ -6,6 +6,7 @@ import type { Db, DbLike } from "./db/index.js";
 import { agentActivity, apiTokens, pages, users } from "./db/schema.js";
 import { getPageRole } from "./permissions.js";
 import { hashToken, newToken } from "./auth/tokens.js";
+import { routedPath } from "./http.js";
 
 /** What a request made with a personal token may reach. */
 export interface TokenScope {
@@ -140,8 +141,10 @@ const READS = [/^\/api\/databases\/[^/]+\/query$/, /^\/api\/databases\/[^/]+\/bu
 
 /** Why a token can't make this request, or null when it can. */
 export function tokenRefusal(scope: TokenScope, method: string, url: string): "not_allowed" | "read_only" | null {
-  const path = url.split("?")[0]!;
+  const path = routedPath(url);
   const m = method === "HEAD" ? "GET" : method;
+  // A database's public form is a public link, like a page's: tokens can't make, read or remove it.
+  if (/^\/api\/databases\/[^/]+\/form\/?$/.test(path)) return "not_allowed";
   if (/^\/api\/databases\/[^/]+\/views\/[^/]+\/rows\/[^/]+\/preview\/?$/.test(path)) return "not_allowed";
   if (path === "/api/admin/bulk-receipts" || path.startsWith("/api/admin/bulk-receipts/")) return "not_allowed";
   if (/^\/api\/databases\/[^/]+\/bulk-operation-ids\/?$/.test(path) && m !== "POST") return "not_allowed";

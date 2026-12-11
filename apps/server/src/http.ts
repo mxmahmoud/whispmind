@@ -45,3 +45,18 @@ export type Reply = FastifyReply;
 export function attachmentHeader(filename: string) {
   return `attachment; filename="${filename.replace(/[^\x20-\x7e]|"/g, "_")}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
+
+/**
+ * A request's path as the router matches it: cut at "?" or "#", with escapes of unreserved characters decoded
+ * ("/api/pages/%73hared" is routed to "/api/pages/shared"). Reserved escapes such as %2F stay encoded, as they do
+ * for the router, so path segments are the same. A malformed escape is left as it is: the router refuses such a URL.
+ * Every check that decides by path must look at this, not at the raw URL, or a spelling could get around it.
+ */
+export function routedPath(url: string): string {
+  const raw = url.split(/[?#]/)[0]!;
+  try {
+    return decodeURI(raw);
+  } catch {
+    return raw;
+  }
+}
