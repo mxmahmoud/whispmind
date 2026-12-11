@@ -9,7 +9,7 @@ import { openDb } from "../src/db/index.js";
 export async function makeApp(
   prepare?: (dataDir: string) => void,
   env: Record<string, string> = {},
-  extra: Pick<Parameters<typeof buildApp>[0], "pushSender" | "mailSender" | "coverEndpoints" | "weatherEndpoints"> = {},
+  extra: Pick<Parameters<typeof buildApp>[0], "pushSender" | "mailSender" | "coverEndpoints" | "weatherEndpoints" | "testPrivateOrigins"> = {},
 ): Promise<FastifyInstance> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-test-"));
   prepare?.(dataDir);

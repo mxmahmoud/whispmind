@@ -18,7 +18,7 @@ import { pdfRoutes } from "./routes/pdf.js";
 import { coverRoutes } from "./routes/covers.js";
 import { weatherRoutes } from "./routes/weather.js";
 import { createWeather, type Weather, type WeatherEndpoints } from "./weather.js";
-import { createCoverSearch, type CoverEndpoints, type CoverSearch } from "./covers.js";
+import { createCoverSearch, NO_PRIVATE, type AllowPrivate, type CoverEndpoints, type CoverSearch } from "./covers.js";
 import { databaseRoutes } from "./routes/databases.js";
 import { bulkReceiptStatusRoutes } from "./routes/bulk-receipt-status.js";
 import { cleanOrphanFiles } from "./attachments.js";
@@ -120,6 +120,8 @@ declare module "fastify" {
     liveEvents: LiveEvents;
     coverSearch: CoverSearch;
     weather: Weather;
+    /** Whether a cover or image download may reach this address of the server's own network: never, outside tests. */
+    allowTestOrigin: AllowPrivate;
   }
   interface FastifyRequest {
     user: UserRow | null;
@@ -180,6 +182,11 @@ export async function buildApp(opts: {
   bulkLifecycle?: BulkLifecycle | null;
   /** Stand-ins of the photo libraries, in tests. */
   coverEndpoints?: Partial<CoverEndpoints>;
+  /**
+   * Tests only: origins ("http://127.0.0.1:1234") of stand-in servers on this computer that cover searches and image
+   * downloads may reach, on any port. index.ts never sets it, so a running server never downloads from its own network.
+   */
+  testPrivateOrigins?: readonly string[];
   /** Stand-ins of Open-Meteo, in tests. */
   weatherEndpoints?: Partial<WeatherEndpoints>;
 }): Promise<FastifyInstance> {
@@ -240,7 +247,10 @@ export async function buildApp(opts: {
   // E-mail, once administrators set a provider.
   const mailer = createMailer({ db: opts.db, appSecret: opts.config.appSecret, appUrl: opts.config.appUrl, log: app.log, sender: opts.mailSender });
   app.decorate("mailer", mailer);
-  app.decorate("coverSearch", createCoverSearch({ db: opts.db, appSecret: opts.config.appSecret, endpoints: opts.coverEndpoints, log: app.log }));
+  const testOrigins = new Set((opts.testPrivateOrigins ?? []).map((o) => new URL(o).origin));
+  const allowTestOrigin: AllowPrivate = testOrigins.size ? (url) => testOrigins.has(url.origin) : NO_PRIVATE;
+  app.decorate("allowTestOrigin", allowTestOrigin);
+  app.decorate("coverSearch", createCoverSearch({ db: opts.db, appSecret: opts.config.appSecret, endpoints: opts.coverEndpoints, allowPrivate: allowTestOrigin, log: app.log }));
   // The weather widget's forecasts, once administrators turn it on.
   app.decorate("weather", createWeather({ endpoints: opts.weatherEndpoints, log: app.log }));
   // Single sign-on, once administrators set a provider.
