@@ -11,6 +11,11 @@
     "db:generate": "drizzle-kit generate",
     "test": "vitest run",
     "bench:db": "tsx bench/large-database.ts",
+    "bench:linked": "tsx bench/linked-views.ts",
+    "bench:rollups": "tsx bench/rollups.ts",
+    "bench:transfer": "tsx bench/database-transfer.ts",
+    "bench:bulk": "vitest run --config vitest.bulk.config.ts",
+    "qualify:receipts": "tsx test/receipt-qualification.ts",
     "typecheck": "tsc -p ."
   },
   "dependencies": {

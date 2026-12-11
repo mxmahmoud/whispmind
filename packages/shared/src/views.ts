@@ -3,6 +3,7 @@ import type {
   CellValue,
   DatabaseProperty,
   DatabaseRow,
+  DatabaseViewInfo,
   DateValue,
   FileValue,
   PropertyType,
@@ -29,9 +30,17 @@ export function orderedOptions(prop: Pick<DatabaseProperty, "type" | "config">):
 export const VIEW_TYPES = ["table", "board", "list", "gallery", "calendar", "timeline"] as const;
 export type ViewType = (typeof VIEW_TYPES)[number];
 
+/** A remembered local choice wins; otherwise prefer an imported view without degradation. */
+export function initialDatabaseView(views: DatabaseViewInfo[], picked: string | null): DatabaseViewInfo | undefined {
+  return views.find(v => v.id === picked) ?? views.find(v => v.importState === "converted")
+    ?? views.find(v => v.importState !== "degraded" && v.importState !== "locally_modified") ?? views[0];
+}
+
 export const FILTER_OPERATORS = [
   "contains",
   "not_contains",
+  "contains_id",
+  "not_contains_id",
   "is",
   "is_not",
   "starts_with",
@@ -106,7 +115,7 @@ export function formatDateRange(start: string, end: string): string {
 export interface ViewFilter {
   propertyId: string;
   operator: FilterOperator;
-  /** Text, number, option id, user id ("me" for the reader), date or period. */
+  /** Text, number, option id, user id ("me" for the reader), exact relation row id, date or period. */
   value?: string | number | null;
 }
 
@@ -123,6 +132,75 @@ export const viewFilterSchema = z.object({
     .nullable()
     .optional(),
 });
+/** Nested AND/OR conditions. A view's tree replaces its flat advanced filters; chips stay ANDed on top. */
+export interface FilterGroup {
+  mode: "and" | "or";
+  children: FilterNode[];
+}
+export type FilterNode = ViewFilter | FilterGroup;
+
+export const FILTER_GROUP_MAX_DEPTH = 8;
+export const FILTER_GROUP_MAX_LEAVES = 50;
+
+export const isFilterGroup = (node: FilterNode): node is FilterGroup => "children" in node;
+
+/** Every condition of a tree, in order. */
+export function filterGroupLeaves(group: FilterGroup): ViewFilter[] {
+  const out: ViewFilter[] = [];
+  const stack: FilterNode[] = [group];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (isFilterGroup(node)) for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]!);
+    else out.push(node);
+  }
+  return out;
+}
+
+/** The same tree with each condition replaced. */
+export function mapFilterGroup(group: FilterGroup, fn: (filter: ViewFilter) => ViewFilter): FilterGroup {
+  return { mode: group.mode, children: group.children.map(c => (isFilterGroup(c) ? mapFilterGroup(c, fn) : fn(c))) };
+}
+
+/** The same tree without the conditions `keep` rejects; a group left empty is dropped. */
+export function pruneFilterGroup(group: FilterGroup, keep: (filter: ViewFilter) => boolean): FilterGroup | null {
+  const children = group.children.flatMap((c): FilterNode[] => {
+    if (!isFilterGroup(c)) return keep(c) ? [c] : [];
+    const pruned = pruneFilterGroup(c, keep);
+    return pruned ? [pruned] : [];
+  });
+  return children.length ? { mode: group.mode, children } : null;
+}
+
+// Strict on both sides, so a node is either a condition or a group, never both.
+const treeLeafSchema = viewFilterSchema.strict();
+const filterGroupLevel = (depth: number): z.ZodType<FilterGroup> =>
+  z.object({
+    mode: z.enum(["and", "or"]),
+    children: z.array(depth > 1 ? z.union([treeLeafSchema, filterGroupLevel(depth - 1)]) : treeLeafSchema).min(1).max(FILTER_GROUP_MAX_LEAVES),
+  }).strict() as unknown as z.ZodType<FilterGroup>;
+export const filterGroupSchema: z.ZodType<FilterGroup> = filterGroupLevel(FILTER_GROUP_MAX_DEPTH)
+  .refine(g => filterGroupLeaves(g).length <= FILTER_GROUP_MAX_LEAVES, { message: "Too many filter conditions." });
+
+/**
+ * Settings after a partial update. The advanced filter set last wins, so no dormant one comes back later:
+ * a tree drops the flat rules, and flat rules alone drop the tree.
+ */
+export function mergeViewConfig<T extends { filters?: ViewFilter[]; filterMode?: "and" | "or"; filterGroup?: FilterGroup | null }>(
+  current: T, patch: Partial<T>,
+): T {
+  const merged = { ...current, ...patch };
+  if (patch.filterGroup) {
+    delete merged.filters;
+    delete merged.filterMode;
+  } else if (patch.filters !== undefined && patch.filterGroup === undefined) delete merged.filterGroup;
+  return merged;
+}
+
+/** Every condition a view carries: chips, flat advanced filters and the tree (even where the tree replaces the flat ones). */
+export function allViewFilters(config: { filters?: ViewFilter[]; simpleFilters?: ViewFilter[]; filterGroup?: FilterGroup | null }): ViewFilter[] {
+  return [...(config.simpleFilters ?? []), ...(config.filters ?? []), ...(config.filterGroup ? filterGroupLeaves(config.filterGroup) : [])];
+}
+
 export const viewSortSchema = z.object({ propertyId: z.string().min(1).max(64), direction: z.enum(["asc", "desc"]) });
 
 /** How a column behaves in filters and sorts. */
@@ -149,6 +227,8 @@ export interface ViewContext {
   people: Record<string, string>;
   related: Record<string, RelatedRow>;
   rollupTargets: Record<string, DatabaseProperty | null>;
+  /** Authorized, live target IDs validated for the specific relation property and evaluation snapshot. */
+  relationIdentityTargets?: Record<string, readonly string[]>;
   /** The reader, for "me" in person filters. */
   me?: string | null;
 }
@@ -346,16 +426,105 @@ function comparable(prop: DatabaseProperty, kind: FilterKind, row: DatabaseRow, 
   }
 }
 
-/** Whether a filter can be applied (the column exists, the operator fits it, a value is set when needed). */
+export function isRelationIdentityOperator(operator: unknown): operator is "contains_id" | "not_contains_id" {
+  return operator === "contains_id" || operator === "not_contains_id";
+}
+
+/** Recognizes identity predicates even at raw synchronization boundaries. */
+export function hasRelationIdentityFilters(config: unknown): boolean {
+  if (!config || typeof config !== "object") return false;
+  const c = config as { filters?: unknown; simpleFilters?: unknown; filterGroup?: unknown };
+  const identity = (f: unknown) => !!f && typeof f === "object" && isRelationIdentityOperator((f as { operator?: unknown }).operator);
+  if ([c.filters, c.simpleFilters].some(list => Array.isArray(list) && list.some(identity))) return true;
+  // Raw trees are untrusted: check every node, whatever its shape, walk iteratively and fail closed on anything
+  // oversized or malformed.
+  const stack: unknown[] = [c.filterGroup];
+  for (let visited = 0; stack.length; ) {
+    const node = stack.pop();
+    if (!node || typeof node !== "object") continue;
+    if (++visited > 1000 || Array.isArray(node) || identity(node)) return true;
+    if (!Object.hasOwn(node, "children")) continue;
+    const children = (node as { children: unknown }).children;
+    if (!Array.isArray(children) || stack.length + children.length > 1000) return true;
+    for (const child of children) stack.push(child);
+  }
+  return false;
+}
+
+const nativeRowIdentity = z.string().uuid().refine(id => id === id.toLowerCase());
+
+export function isRelationIdentityValue(value: unknown): value is string {
+  return nativeRowIdentity.safeParse(value).success;
+}
+
+export type RelationIdentityFilterErrorCode = "invalid_relation_filter" | "unavailable_relation_reference";
+
+export class RelationIdentityFilterError extends Error {
+  constructor(public readonly code: RelationIdentityFilterErrorCode) {
+    super(code === "invalid_relation_filter" ? "Invalid relation identity filter." : "Relation filter reference unavailable.");
+    this.name = "RelationIdentityFilterError";
+  }
+}
+
+function assertRelationIdentityTarget(ctx: ViewContext, f: ViewFilter): void {
+  if (!isActiveFilter(f, ctx)) throw new RelationIdentityFilterError("invalid_relation_filter");
+  if (!ctx.relationIdentityTargets?.[f.propertyId]?.includes(f.value as string)) {
+    throw new RelationIdentityFilterError("unavailable_relation_reference");
+  }
+}
+
+function relationMembers(row: DatabaseRow, propertyId: string): string[] {
+  const value = row.values[propertyId];
+  if (value == null) return [];
+  if (!Array.isArray(value) || !value.every(id => typeof id === "string")) {
+    throw new RelationIdentityFilterError("unavailable_relation_reference");
+  }
+  return value as string[];
+}
+
+/** Validate all identity predicates and their cell shapes before any Boolean branch, row count or aggregation. */
+export function assertRelationIdentityFilters(ctx: ViewContext, filters: readonly ViewFilter[]): void {
+  const properties = new Set<string>();
+  for (const f of filters) {
+    if (!isRelationIdentityOperator(f.operator)) continue;
+    assertRelationIdentityTarget(ctx, f);
+    properties.add(f.propertyId);
+  }
+  for (const propertyId of properties) for (const row of ctx.rows) relationMembers(row, propertyId);
+}
+
+/** Whether a filter can be applied (the column exists, the operator fits it, a value is set when needed).
+ * Identity predicates are syntactically active only; authorization must be validated separately.
+ */
 export function isActiveFilter(f: ViewFilter, ctx: Pick<ViewContext, "properties" | "rows">): boolean {
   const prop = ctx.properties.find((p) => p.id === f.propertyId);
+  if (isRelationIdentityOperator(f.operator)) {
+    return prop?.type === "relation" && !!prop.config.databaseId && isRelationIdentityValue(f.value);
+  }
   if (!prop || !FILTER_OPERATORS_BY_KIND[filterKind(prop, ctx)].includes(f.operator)) return false;
   if (f.operator === "between") return !!parseDateRange(f.value);
   if (f.operator === "within") return !!parseRelativePeriod(f.value);
   return VALUELESS_OPERATORS.includes(f.operator) || (f.value !== null && f.value !== undefined && f.value !== "");
 }
 
+/**
+ * The option a filter or format rule names: by id, or failing that by its name (ignoring case and accents) when exactly one option has it.
+ * Anything else is returned as written, so stale ids stay as they are and never match.
+ */
+export function resolveOptionKey(prop: Pick<DatabaseProperty, "config">, key: string): string {
+  const options = prop.config.options ?? [];
+  if (options.some((o) => o.id === key)) return key;
+  const named = options.filter((o) => o.name === key);
+  const matches = named.length ? named : options.filter((o) => norm(o.name) === norm(key));
+  return matches.length === 1 ? matches[0]!.id : key;
+}
+
 export function matchesFilter(row: DatabaseRow, f: ViewFilter, ctx: ViewContext, now = new Date()): boolean {
+  if (isRelationIdentityOperator(f.operator)) {
+    assertRelationIdentityTarget(ctx, f);
+    const has = relationMembers(row, f.propertyId).includes(f.value as string);
+    return f.operator === "contains_id" ? has : !has;
+  }
   const prop = ctx.properties.find((p) => p.id === f.propertyId)!;
   const kind = filterKind(prop, ctx);
   const v = comparable(prop, kind, row, ctx);
@@ -364,7 +533,7 @@ export function matchesFilter(row: DatabaseRow, f: ViewFilter, ctx: ViewContext,
   if (f.operator === "is_not_empty") return kind === "checkbox" ? v === true : !empty;
   if (f.operator === "checked") return v === true;
   if (f.operator === "unchecked") return v !== true;
-  const target = f.value!;
+  const target = kind === "select" || kind === "multi_select" ? resolveOptionKey(prop, String(f.value)) : f.value!;
 
   switch (kind) {
     case "text": {
@@ -484,17 +653,39 @@ function sortKey(prop: DatabaseProperty, kind: FilterKind, row: DatabaseRow, ctx
   }
 }
 
-/** Rows of a view: filtered (simple filters, all of them, then the advanced filter), then sorted (empty values last). */
+/** UI consumers must distinguish unavailable evaluation from a successful empty result. */
+export function applyViewOrUnavailable(ctx: ViewContext, config: Parameters<typeof applyView>[1]): DatabaseRow[] | null {
+  try { return applyView(ctx, config); }
+  catch (error) {
+    if (error instanceof RelationIdentityFilterError) return null;
+    throw error;
+  }
+}
+
+/** The active part of a tree: inactive conditions are ignored, and a group left without any is ignored too. */
+export function activeGroup(group: FilterGroup, ctx: Pick<ViewContext, "properties" | "rows">): FilterGroup | null {
+  return pruneFilterGroup(group, f => isActiveFilter(f, ctx));
+}
+
+export function matchesNode(row: DatabaseRow, node: FilterNode, ctx: ViewContext, now: Date): boolean {
+  if (!isFilterGroup(node)) return matchesFilter(row, node, ctx, now);
+  return node.mode === "or" ? node.children.some(c => matchesNode(row, c, ctx, now)) : node.children.every(c => matchesNode(row, c, ctx, now));
+}
+
+/** Rows of a view: filtered (simple filters, all of them, then the filter tree or else the flat advanced filter), then sorted (empty values last). */
 export function applyView(
   ctx: ViewContext,
-  config: { filters?: ViewFilter[]; filterMode?: "and" | "or"; simpleFilters?: ViewFilter[]; sorts?: ViewSort[] },
+  config: { filters?: ViewFilter[]; filterMode?: "and" | "or"; filterGroup?: FilterGroup | null; simpleFilters?: ViewFilter[]; sorts?: ViewSort[] },
   now = new Date(),
 ): DatabaseRow[] {
+  assertRelationIdentityFilters(ctx, allViewFilters(config));
   const simple = (config.simpleFilters ?? []).filter((f) => isActiveFilter(f, ctx));
-  const filters = (config.filters ?? []).filter((f) => isActiveFilter(f, ctx));
+  const tree = config.filterGroup ? activeGroup(config.filterGroup, ctx) : null;
+  const filters = config.filterGroup ? [] : (config.filters ?? []).filter((f) => isActiveFilter(f, ctx));
   let rows = ctx.rows;
   if (simple.length) rows = rows.filter((r) => simple.every((f) => matchesFilter(r, f, ctx, now)));
-  if (filters.length) {
+  if (tree) rows = rows.filter((r) => matchesNode(r, tree, ctx, now));
+  else if (filters.length) {
     const any = config.filterMode === "or";
     rows = rows.filter((r) => (any ? filters.some((f) => matchesFilter(r, f, ctx, now)) : filters.every((f) => matchesFilter(r, f, ctx, now))));
   }
@@ -630,14 +821,25 @@ export function moveToGroup(prop: DatabaseProperty, value: CellValue, from: stri
 /** Values a new row gets so it shows up in the view: simple "is" filters, and the group it was added to. */
 export function initialValues(
   ctx: Pick<ViewContext, "properties" | "rows" | "me">,
-  config: { filters?: ViewFilter[]; filterMode?: "and" | "or"; simpleFilters?: ViewFilter[] },
+  config: { filters?: ViewFilter[]; filterMode?: "and" | "or"; filterGroup?: FilterGroup | null; simpleFilters?: ViewFilter[] },
   group?: { prop: DatabaseProperty; key: string },
 ): Record<string, CellValue> {
   const values: Record<string, CellValue> = {};
-  const advanced = (config.filters ?? []).filter((f) => isActiveFilter(f, ctx));
   const simple = (config.simpleFilters ?? []).filter((f) => isActiveFilter(f, ctx));
-  // With "or", a single matching filter is enough: don't guess which one. Simple filters always all apply.
-  const filters = config.filterMode !== "or" || advanced.length === 1 ? [...simple, ...advanced] : simple;
+  // Conditions every matching row must meet. With "or", a single branch is enough: don't guess which one.
+  const required = (node: FilterNode): ViewFilter[] => {
+    if (!isFilterGroup(node)) return [node];
+    return node.mode === "and" || node.children.length === 1 ? node.children.flatMap(required) : [];
+  };
+  let advanced: ViewFilter[];
+  if (config.filterGroup) {
+    const tree = activeGroup(config.filterGroup, ctx);
+    advanced = tree ? required(tree) : [];
+  } else {
+    const active = (config.filters ?? []).filter((f) => isActiveFilter(f, ctx));
+    advanced = config.filterMode !== "or" || active.length === 1 ? active : [];
+  }
+  const filters = [...simple, ...advanced];
   {
     for (const f of filters) {
       const prop = ctx.properties.find((p) => p.id === f.propertyId)!;

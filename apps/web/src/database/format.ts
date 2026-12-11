@@ -3,8 +3,10 @@ import {
   numberFormat,
   uniqueIdText,
   t,
+  type CalcFunction,
   type CalcResult,
   type CellValue,
+  type DatabaseData,
   type DatabaseProperty,
   type DateValue,
   type FileValue,
@@ -31,13 +33,14 @@ export const colorLabel = (color: OptionColor) => t(`color.${color}` as MessageK
 
 export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "CAD", "JPY"];
 
-export function formatNumber(value: number, prop: DatabaseProperty): string {
+export function formatNumber(value: number, prop: DatabaseProperty, defaultMaxDecimals = 10): string {
   const decimals = prop.config.decimals;
   const opts: Intl.NumberFormatOptions =
-    decimals !== undefined ? { minimumFractionDigits: decimals, maximumFractionDigits: decimals } : { maximumFractionDigits: 10 };
+    decimals !== undefined ? { minimumFractionDigits: decimals, maximumFractionDigits: decimals } : { maximumFractionDigits: defaultMaxDecimals };
   if (prop.type === "currency")
     return numberFormat({ style: "currency", currency: prop.config.currency ?? "EUR", ...opts }).format(value);
-  if (prop.type === "percent") return numberFormat({ style: "percent", ...opts }).format(value / 100);
+  // A formula shown as a ratio percentage holds 0.25 for 25 %; a percent column holds 25.
+  if (prop.type === "percent") return numberFormat({ style: "percent", ...opts }).format(prop.config.formulaFormat === "percent_ratio" ? value : value / 100);
   return numberFormat(opts).format(value);
 }
 
@@ -104,14 +107,19 @@ const NUMERIC: PropertyType[] = ["number", "currency", "percent"];
 /** Text of a calculation result; numbers take the format of `prop` (currency…) when it is numeric. */
 /** The property whose number format applies: a formula is shown with its chosen format. */
 export function numberFormatOf(prop: DatabaseProperty): DatabaseProperty {
-  return prop.type === "formula" ? { ...prop, type: prop.config.formulaFormat ?? "number" } : prop;
+  if (prop.type !== "formula") return prop;
+  const format = prop.config.formulaFormat ?? "number";
+  return { ...prop, type: format === "percent_ratio" ? "percent" : format };
 }
+
+/** Column calculations (averages…) show at most this many decimals unless the column sets its own. */
+const CALC_MAX_DECIMALS = 2;
 
 export function formatCalc(r: CalcResult, prop: DatabaseProperty | null | undefined): string {
   const fmt = prop ? numberFormatOf(prop) : null;
   switch (r.kind) {
     case "number":
-      return fmt && NUMERIC.includes(fmt.type) ? formatNumber(r.value, fmt) : numberFormat({ maximumFractionDigits: 2 }).format(r.value);
+      return fmt && NUMERIC.includes(fmt.type) ? formatNumber(r.value, fmt, CALC_MAX_DECIMALS) : numberFormat({ maximumFractionDigits: CALC_MAX_DECIMALS }).format(r.value);
     case "count":
       return numberFormat().format(r.value);
     case "percent":
@@ -129,4 +137,13 @@ export function parseNumberInput(s: string): number | null {
   if (cleaned === "") return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : NaN;
+}
+
+/** Short name of a column calculation ("Sum", "Avg"…). */
+export const calcShort = (fn: CalcFunction) => t(`calc.short.${fn}` as MessageKey);
+
+/** Property whose number format applies to a column's result (a rollup's target for rollups). */
+export function calcFormatProp(data: Pick<DatabaseData, "rollupTargets">, prop: DatabaseProperty) {
+  const p = prop.type === "rollup" ? (data.rollupTargets[prop.id] ?? null) : prop;
+  return p && numberFormatOf(p);
 }

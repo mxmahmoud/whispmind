@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { calendarDateProp, dependencyProps, daysBetween, intlLocale, localDay, rowDays, shiftDate, t, type DatabaseRow, type DateValue } from "@nootion/shared";
+import { calendarDateProp, dependencyProps, daysBetween, intlLocale, localDay, rowDays, rowLimitOf, shiftDate, t, type DatabaseRow, type DateValue } from "@nootion/shared";
 import { RowTitle, type MoreViewProps } from "./MoreViews";
-import { ShowMoreRows, useShownRows } from "./progressive";
+import { ROWS_BATCH, ShowMoreRows, useShownRows } from "./progressive";
 import { useOpenRow } from "../components/RowPeek";
 
 type Scale = "day" | "week" | "month";
@@ -28,13 +28,13 @@ export function TimelineView(props: MoreViewProps) {
   const { data, actions, view, rows: allRows, editable, rowHref } = props;
   const openRow = useOpenRow();
   // A line per row: thousands of rows are shown a batch at a time.
-  const { limit, more } = useShownRows(`${data.id}|${view.id}`);
+  const { limit, more, paging } = useShownRows(`${data.id}|${view.id}`, ROWS_BATCH, rowLimitOf(view));
   const rows = allRows.length > limit ? allRows.slice(0, limit) : allRows;
   const prop = calendarDateProp(data.properties, view.config.dateProperty);
   const [localScale, setLocalScale] = useState<Scale>("week");
   const scale = actions ? (view.config.timelineScale ?? "week") : localScale;
   const setScale = (s: Scale) =>
-    actions && editable && !data.locked ? actions.updateView.mutate({ viewId: view.id, config: { ...view.config, timelineScale: s } }) : setLocalScale(s);
+    actions && editable && !data.locked ? actions.updateView.mutate({ viewId: view.id, config: { timelineScale: s } }) : setLocalScale(s);
   const { px, span } = SCALES[scale];
   const today = localDay(new Date());
   // First day shown: a little before today, then moved by the arrows.
@@ -282,7 +282,7 @@ export function TimelineView(props: MoreViewProps) {
               </div>
             );
           })}
-          <ShowMoreRows shown={rows.length} total={allRows.length} onMore={more} className="sticky left-0" />
+          <ShowMoreRows shown={rows.length} total={allRows.length} onMore={more} paging={paging} className="sticky left-0" />
           {!rows.length && <p className="px-2 py-3 text-neutral-400">{t("view.noRows")}</p>}
         </div>
       </div>

@@ -4,7 +4,11 @@ import { ChevronDown, ChevronRight, GripVertical, Maximize2, Plus, Trash2 } from
 import { SkeletonLines } from "../components/Skeleton";
 import { plainClick, useOpenRow } from "../components/RowPeek";
 import {
-  applyView,
+  applyViewOrUnavailable,
+  hasRelationIdentityFilters,
+  isRelationIdentityOperator,
+  isRelationIdentityValue,
+  type ViewFilter,
   nestRows,
   subItemProps,
   subItemsOf,
@@ -15,10 +19,10 @@ import {
   initialValues,
   moveToGroup,
   type DatabaseViewInfo,
+  type RowGroup,
   type ViewContext,
   calcLabel,
   t,
-  type MessageKey,
   calcFunctionsFor,
   computeCalc,
   formulaCalcInput,
@@ -32,31 +36,37 @@ import {
   type SelectOption,
   type ViewColumn,
   type ViewOwner,
+  allViewFilters,
+  pruneFilterGroup,
+  rowLimitOf,
 } from "@nootion/shared";
 import { Cell } from "./Cell";
 import { PropertyMenu } from "./PropertyMenu";
 import { PropertyIcon } from "./icons";
 import { Popover } from "./Popover";
 import { newOption } from "./OptionPicker";
-import { formatCalc, numberFormatOf, typeLabel } from "./format";
-import { useActiveView, useDatabase, useDatabaseActions, useDatabaseList } from "./hooks";
+import { calcFormatProp, calcShort, formatCalc, typeLabel } from "./format";
+import { useActiveView, useDatabase, useDatabaseActions, useDatabaseList, useViewSlice } from "./hooks";
 import { ViewBar } from "./ViewBar";
 import { BoardView } from "./BoardView";
 import { RowCards } from "./RowCards";
+import { CalcSummary } from "./CalcSummary";
 import { GalleryView, ListView } from "./MoreViews";
 import { CalendarView } from "./Calendar";
 import { TimelineView } from "./TimelineView";
 import { useIsMobile } from "../lib/mobile";
 import { OptionChip } from "./OptionPicker";
 import { useSession } from "../lib/session";
+import { useOnline } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 import { CREATABLE_TYPES } from "@nootion/shared";
 import { usePluginPropertyTypes } from "../plugins/registry";
 import { pageIcon } from "../lib/icons";
 import { RowMenu } from "./RowMenu";
 import type { MenuAnchor } from "../components/PageMenu";
-import { countGroupRows, limitGroups, ShowMoreRows, useShownRows } from "./progressive";
+import { countLine, limitGroups, RowSliceContext, ROWS_BATCH, ShowMoreRows, useShownRows } from "./progressive";
 import { useFoldedRows } from "./subItems";
+import { formatAttrs, RowFormatProvider, titleBadges, useRowFormats, WithBadges } from "./formatting";
 
 const DEFAULT_WIDTH = 180;
 const TITLE_WIDTH = 260;
@@ -92,11 +102,40 @@ export function DatabaseViews(props: ViewProps) {
   const viewsEditable = data.linked ? !!actions && data.linked.canEditViews : structure;
   const me = useSession().user?.id ?? null;
   const ctx: ViewContext = useMemo(() => ({ ...data, me }), [data, me]);
-  const rows = useMemo(() => applyView(ctx, view?.config ?? {}), [ctx, view?.config]);
-  return (
+  const online = useOnline();
+  // A linked view may get only its first rows from the server, already filtered and sorted (see useViewSlice).
+  const { slice, waiting, whole, request } = useViewSlice(data, view);
+  const rows = useMemo(() => slice ? data.rows : !online && hasRelationIdentityFilters(view?.config)
+    ? null : applyViewOrUnavailable(ctx, view?.config ?? {}), [slice, data.rows, ctx, view?.config, online]);
+  const requestRef = useRef(request);
+  requestRef.current = request;
+  const total = slice?.total ?? (whole ? rows?.length : undefined);
+  const grouped = !!slice?.groups;
+  const remote = useMemo(() => (total !== undefined ? { total, grouped, request: (n: number) => requestRef.current(n) } : null), [total, grouped]);
+  const valid = (f: ViewFilter) => !isRelationIdentityOperator(f.operator) ||
+    (isRelationIdentityValue(f.value) && data.relationIdentityTargets?.[f.propertyId]?.includes(f.value));
+  const removable = allViewFilters(view?.config ?? {}).some(f => !valid(f));
+  const content = (
     <div>
       {view && <ViewBar data={data} view={view} onSelect={select} actions={actions} editable={viewsEditable} rowsEditable={editable} />}
-      {view?.type === "board" ? (
+      {(view?.importState === "degraded" || view?.importState === "locally_modified") && (
+        <div role="alert" data-import-view-warning className="py-2 text-sm text-amber-700 dark:text-amber-300">
+          {t(view.importState === "degraded" ? "view.importDegraded" : "view.importLocallyModified")}
+        </div>
+      )}
+      {waiting ? (
+        <SkeletonLines count={5} className="py-4" />
+      ) : rows === null ? (
+        <div role="alert" data-relation-filter-unavailable className="py-4 text-sm text-neutral-500">
+          {t("filter.identityUnavailable")}
+          {view && viewsEditable && online && removable && (
+            <button className="ml-2 underline" onClick={() => actions?.updateView.mutate({ viewId: view.id, config: {
+              filters: (view.config.filters ?? []).filter(valid), simpleFilters: (view.config.simpleFilters ?? []).filter(valid),
+              ...(view.config.filterGroup ? { filters: [], filterGroup: pruneFilterGroup(view.config.filterGroup, (f) => !!valid(f)) } : {}),
+            } })}>{t("filter.removeUnavailableIdentity")}</button>
+          )}
+        </div>
+      ) : view?.type === "board" ? (
         <div className="pt-2">
           <BoardView {...props} view={view} ctx={ctx} rows={rows} editable={editable} />
         </div>
@@ -121,6 +160,8 @@ export function DatabaseViews(props: ViewProps) {
       )}
     </div>
   );
+  // Always the same tree, so that the rows shown are kept when the answer stops being a slice ("Show all").
+  return <RowSliceContext.Provider value={remote}><RowFormatProvider rows={rows} view={view} ctx={ctx}>{content}</RowFormatProvider></RowSliceContext.Provider>;
 }
 
 /** Orders the properties by the view settings; properties missing from the view come last. */
@@ -156,12 +197,16 @@ export function TableView({
   // Empty groups are left out of tables (boards show them, to drop cards in).
   const groups = useMemo(() => (groupProp ? groupRows(groupProp, rows, ctx).filter((g) => g.rows.length) : null), [groupProp, rows, ctx]);
   const collapsed = new Set(view?.config.collapsedGroups ?? []);
+  const formats = useRowFormats();
+  // Rows in a group: all of them, or as counted by the server when it sent only the first ones.
+  const sizeOf = (g: RowGroup) => data.slice?.groups?.[g.key]?.count ?? g.rows.length;
+  const openRows = (all: RowGroup[]) => all.reduce((n, g) => n + (collapsed.has(g.key) ? 0 : sizeOf(g)), 0);
   // Thousands of rows: only the first ones are put on the page, the next ones come while scrolling.
-  const { limit, more } = useShownRows(`${data.id}|${view?.id}|${groupProp?.id}`);
+  const { limit, more, paging } = useShownRows(`${data.id}|${view?.id}|${groupProp?.id}`, ROWS_BATCH, rowLimitOf(view));
   const toggleGroup = (key: string) => {
     if (!view || !actions || !structure) return;
     const next = collapsed.has(key) ? [...collapsed].filter((k) => k !== key) : [...collapsed, key];
-    actions.updateView.mutate({ viewId: view.id, config: { ...view.config, collapsedGroups: next } });
+    actions.updateView.mutate({ viewId: view.id, config: { collapsedGroups: next } });
   };
   const addRow = (group?: { prop: DatabaseProperty; key: string }) => actions!.addRow.mutate(initialValues(ctx, view?.config ?? {}, group));
   const columns = useMemo(() => orderedColumns(data.properties, view?.config.columns), [data.properties, view?.config.columns]);
@@ -232,7 +277,7 @@ export function TableView({
   const widthOf = (c: { prop: DatabaseProperty; col: ViewColumn }) => widths[c.prop.id] ?? c.col.width ?? (c.prop.type === "title" ? TITLE_WIDTH : DEFAULT_WIDTH);
 
   function saveColumns(next: ViewColumn[]) {
-    if (view && actions && structure) actions.updateView.mutate({ viewId: view.id, config: { ...view.config, columns: next } });
+    if (view && actions && structure) actions.updateView.mutate({ viewId: view.id, config: { columns: next } });
   }
   const currentColumns = () => columns.map((c) => ({ ...c.col, width: widths[c.prop.id] ?? c.col.width }));
   const setColumn = (propId: string, patch: Partial<ViewColumn>) => saveColumns(currentColumns().map((c) => (c.propertyId === propId ? { ...c, ...patch } : c)));
@@ -307,11 +352,12 @@ export function TableView({
     );
   };
 
-  const renderRow = (row: DatabaseRow, node?: TreeRow) => (
+  const renderRow = (row: DatabaseRow, node?: TreeRow, fmt = formats.get(row.id)) => (
             <div
               key={row.id}
               role="row"
               data-row-id={row.id}
+              {...formatAttrs(fmt?.row)}
               onContextMenu={(e) => openRowMenu(e, row.id)}
               onDragOver={(e) => {
                 if (!rowDrag.current) return;
@@ -350,6 +396,8 @@ export function TableView({
                     aria-haspopup="menu"
                     draggable={editable && !sorted}
                     onDragStart={(e) => {
+                      // In a page, the block around the view must not take over the drag (its preview and selection).
+                      e.stopPropagation();
                       rowDrag.current = row.id;
                       e.dataTransfer.effectAllowed = "move";
                       e.dataTransfer.setData("text/plain", row.title);
@@ -386,7 +434,8 @@ export function TableView({
                 )}
               </div>
               {visible.map((c) => (
-                <div key={c.prop.id} style={{ width: widthOf(c) }} className="relative shrink-0 border-r border-neutral-200 dark:border-neutral-800">
+                <div key={c.prop.id} style={{ width: widthOf(c) }} className="relative shrink-0 border-r border-neutral-200 dark:border-neutral-800" {...formatAttrs(fmt?.cells[c.prop.id])}>
+                  <WithBadges badges={c.prop.type === "title" ? titleBadges(fmt, c.prop.id) : [fmt?.cells[c.prop.id]?.badge]}>
                   {c.prop.type === "title" && (row.icon || node) ? (
                     // The row's page icon, before its title, as in Notion (after the indent of a sub-item).
                     <div className="flex items-start">
@@ -429,6 +478,7 @@ export function TableView({
                       onCreateOption={structure ? createOption(c.prop) : undefined}
                     />
                   )}
+                  </WithBadges>
                   {c.prop.type === "title" && (
                     <Link
                       to={rowHref(row)}
@@ -451,13 +501,17 @@ export function TableView({
             </div>
   );
 
-  const renderCalcs = (calcRows: DatabaseRow[]) =>
+  // Over all the view's rows, or a group's (`groupKey`): as the server computed them when it sent only the first ones.
+  const sliceCalcs = (groupKey?: string) => (groupKey === undefined ? data.slice?.calcs : data.slice?.groups?.[groupKey]?.calcs);
+  const renderCalcs = (calcRows: DatabaseRow[], groupKey?: string) =>
     (structure || Object.keys(view?.config.calculations ?? {}).length > 0) && (
             <div role="row" aria-label={t("table.calculations")} className="group/calc flex">
               <div className={gutter} />
               {visible.map((c) => {
                 const fn = view?.config.calculations?.[c.prop.id];
-                const result = fn ? calcColumn(data, c.prop, fn, calcRows) : null;
+                // The view's totals over all its rows, when the server sent only the first ones.
+                const computed = sliceCalcs(groupKey);
+                const result = !fn ? null : computed ? (computed[c.prop.id] ?? null) : calcColumn(data, c.prop, fn, calcRows);
                 return (
                   <button
                     key={c.prop.id}
@@ -539,7 +593,11 @@ export function TableView({
                 role="columnheader"
                 style={{ width: widthOf(c) }}
                 draggable={structure && c.prop.type !== "title"}
-                onDragStart={() => (drag.current = c.prop.id)}
+                onDragStart={(e) => {
+                  // In a page, the block around the view must not take over the drag (its preview and selection).
+                  e.stopPropagation();
+                  drag.current = c.prop.id;
+                }}
                 onDragOver={(e) => structure && drag.current && c.prop.type !== "title" && e.preventDefault()}
                 onDrop={() => drag.current && move(drag.current, c.prop.id)}
                 onDragEnd={() => (drag.current = null)}
@@ -576,9 +634,10 @@ export function TableView({
           </div>
 
           {groups ? (
-            limitGroups(groups, limit, (g) => !collapsed.has(g.key)).map(({ group: g, rows: shownRows }) => {
+            <>
+            {limitGroups(groups, limit, (g) => !collapsed.has(g.key), sizeOf).map(({ group: g, rows: shownRows }) => {
               const open = !collapsed.has(g.key);
-              const cut = shownRows.length < g.rows.length;
+              const cut = shownRows.length < sizeOf(g);
               return (
                 <Fragment key={g.key}>
                   <div role="row" aria-label={t("table.group", { name: g.label })} className="flex items-center gap-1.5 border-b border-neutral-200 py-1.5 pl-1 dark:border-neutral-800">
@@ -591,11 +650,12 @@ export function TableView({
                     >
                       {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                       {g.option ? <OptionChip option={g.option} status={groupProp?.type === "status"} /> : <span className="font-medium">{g.label}</span>}
-                      <span className="text-xs text-neutral-400">{g.rows.length}</span>
+                      <span className="text-xs text-neutral-400">{sizeOf(g)}</span>
                     </button>
+                    {view?.config.groupHeaderCalcs && <CalcSummary data={data} view={view} rows={g.rows} groupKey={g.key} columns={visible} className="ml-2" />}
                   </div>
                   {open && shownRows.map((r) => renderRow(r))}
-                  {open && cut && <ShowMoreRows shown={limit} total={countGroupRows(groups, (x) => !collapsed.has(x.key))} onMore={more} className="sticky left-0" />}
+                  {open && cut && !paging && <ShowMoreRows shown={limit} total={openRows(groups)} onMore={more} className="sticky left-0" />}
                   {open && !cut && editable && canMoveBetweenGroups(groupProp!.type) && (
                     <button
                       data-print-hide
@@ -605,16 +665,19 @@ export function TableView({
                       <Plus size={14} /> {t("table.newRow")}
                     </button>
                   )}
-                  {open && !cut && renderCalcs(g.rows)}
+                  {/* A group cut by the view's row limit still totals all its rows. */}
+                  {open && (!cut || paging) && renderCalcs(g.rows, g.key)}
                 </Fragment>
               );
-            })
+            })}
+            {paging && <ShowMoreRows shown={limit} total={openRows(groups)} onMore={more} paging={paging} className="sticky left-0" />}
+            </>
           ) : (
             <>
               {tree
                 ? (tree.length > limit ? tree.slice(0, limit) : tree).map((n) => renderRow(n.row, n))
                 : (rows.length > limit ? rows.slice(0, limit) : rows).map((r) => renderRow(r))}
-              <ShowMoreRows shown={Math.min(limit, (tree ?? rows).length)} total={(tree ?? rows).length} onMore={more} className="sticky left-0" />
+              <ShowMoreRows shown={Math.min(limit, (tree ?? rows).length)} total={(tree ?? rows).length} onMore={more} paging={paging} className="sticky left-0" />
               {renderCalcs(rows)}
             </>
           )}
@@ -632,7 +695,7 @@ export function TableView({
         </button>
       )}
       <div className="px-2 pt-1 text-xs text-neutral-400">
-        {rows.length !== data.rows.length ? t("table.countOf", { count: rows.length, total: data.rows.length }) : t("table.count", { count: rows.length })}
+        {countLine(data, rows)}
       </div>
 
       {rowMenu && actions && menuRows(rowMenu.rowId).length > 0 && (
@@ -666,6 +729,19 @@ export function TableView({
                     setMenu(null);
                   }
             }
+            onHideEverywhere={
+              menuProp.type === "title" || !actions || !structure || data.views.length < 2
+                ? undefined
+                : () => {
+                    for (const v of data.views) {
+                      const cols = orderedColumns(data.properties, v.config.columns);
+                      if (cols.some((c) => c.prop.id === menuProp.id && !c.col.hidden)) {
+                        actions.updateView.mutate({ viewId: v.id, config: { columns: cols.map((c) => (c.prop.id === menuProp.id ? { ...c.col, hidden: true } : c.col)) } });
+                      }
+                    }
+                    setMenu(null);
+                  }
+            }
             onDelete={() => {
               actions.deleteProperty.mutate(menuProp.id);
               setMenu(null);
@@ -684,7 +760,7 @@ export function TableView({
                   const calculations = { ...(view.config.calculations ?? {}) };
                   if (fn) calculations[calcMenu.propId] = fn;
                   else delete calculations[calcMenu.propId];
-                  actions.updateView.mutate({ viewId: view.id, config: { ...view.config, calculations } });
+                  actions.updateView.mutate({ viewId: view.id, config: { calculations } });
                   setCalcMenu(null);
                 }}
                 className="flex w-full items-center rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
@@ -787,7 +863,6 @@ function uniqueName(data: DatabaseData, base: string) {
 }
 
 /** Short labels shown before the result under a column. */
-const calcShort = (fn: CalcFunction) => t(`calc.short.${fn}` as MessageKey);
 
 function columnValues(data: DatabaseData, prop: DatabaseProperty, rows = data.rows): { values: CellValue[]; type: PropertyType } {
   const values = rows.map((r) => (prop.type === "title" ? r.title : (r.values[prop.id] ?? null)));
@@ -815,12 +890,6 @@ function calcColumn(data: DatabaseData, prop: DatabaseProperty, fn: CalcFunction
   const result = calcFunctionsFor(type).includes(fn) ? computeCalc(fn, values, type) : null;
   byFn.set(fn, result);
   return result;
-}
-
-/** Property whose number format applies to a column's result (a rollup's target for rollups). */
-function calcFormatProp(data: DatabaseData, prop: DatabaseProperty) {
-  const p = prop.type === "rollup" ? (data.rollupTargets[prop.id] ?? null) : prop;
-  return p && numberFormatOf(p);
 }
 
 function RelationSetup({ data, onCreate }: { data: DatabaseData; onCreate: (databaseId: string, name: string, twoWay: boolean) => void }) {

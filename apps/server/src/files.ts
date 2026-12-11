@@ -18,7 +18,7 @@ export interface FileStore {
   putFile(id: string, file: string, contentType?: string): Promise<number>;
   putBuffer(id: string, data: Buffer, contentType?: string): Promise<void>;
   /** The file, or part of it (`range` inclusive), with its whole size; null when it's missing. */
-  open(id: string, range?: { start: number; end: number }): Promise<{ stream: Readable; size: number } | null>;
+  open(id: string, range?: { start: number; end: number }, signal?: AbortSignal): Promise<{ stream: Readable; size: number } | null>;
   /** The file's size; null when it's missing. */
   size(id: string): Promise<number | null>;
   read(id: string): Promise<Buffer | null>;
@@ -125,8 +125,10 @@ export class FolderStore implements FileStore {
       await fs.promises.rm(tmp, { force: true });
     }
   }
-  async open(id: string, range?: { start: number; end: number }) {
+  async open(id: string, range?: { start: number; end: number }, signal?: AbortSignal) {
+    signal?.throwIfAborted();
     const size = await this.size(id);
+    signal?.throwIfAborted();
     if (size === null) return null;
     return { stream: fs.createReadStream(this.path(id), range), size };
   }
@@ -217,9 +219,14 @@ export class S3Store implements FileStore {
   async putBuffer(id: string, data: Buffer, contentType?: string) {
     await this.client.put(safeId(id), data, contentType);
   }
-  async open(id: string, range?: { start: number; end: number }) {
-    const res = await this.client.get(safeId(id), range);
+  async open(id: string, range?: { start: number; end: number }, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const res = await this.client.get(safeId(id), range, signal);
     if (!res || !res.body) return null;
+    if (signal?.aborted) {
+      await res.body.cancel().catch(() => {});
+      signal.throwIfAborted();
+    }
     // "bytes 0-99/1234" for a part, Content-Length for the whole file.
     const total = /\/(\d+)$/.exec(res.headers.get("content-range") ?? "")?.[1] ?? res.headers.get("content-length");
     return { stream: Readable.fromWeb(res.body as never), size: Number(total ?? 0) };
@@ -289,8 +296,8 @@ export function fileStore(dataDir: string): FileStore {
   return store;
 }
 
-/** Writes a stream to a temporary file, refusing more than `maxBytes`; returns the path and the size. */
-export async function streamToTemp(store: FileStore, source: Readable, maxBytes: number, tooLarge: () => Error): Promise<{ file: string; size: number }> {
+/** Writes a stream to a temporary file, refusing more than `maxBytes`; returns the path and the size. A `hash` is fed the bytes on the way. */
+export async function streamToTemp(store: FileStore, source: Readable, maxBytes: number, tooLarge: () => Error, hash?: { update(chunk: Buffer): unknown }): Promise<{ file: string; size: number }> {
   const file = store.tempPath();
   let size = 0;
   try {
@@ -300,6 +307,7 @@ export async function streamToTemp(store: FileStore, source: Readable, maxBytes:
         for await (const chunk of chunks) {
           size += chunk.length;
           if (size > maxBytes) throw tooLarge();
+          hash?.update(chunk);
           yield chunk;
         }
       },

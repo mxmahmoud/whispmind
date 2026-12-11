@@ -1,6 +1,7 @@
-/** Minimal client of Notion's public API (version 2022-06-28), used by the importer. */
+/** Minimal read client of Notion's public API, used by the importer. */
+import { FidelityReader, FIDELITY_NOTION_VERSION, notionObjectId, ownedSourcePair } from "./fidelity-api.js";
 
-export const NOTION_VERSION = "2022-06-28";
+export const NOTION_VERSION = FIDELITY_NOTION_VERSION;
 
 export interface RichText {
   type: "text" | "mention" | "equation";
@@ -23,6 +24,7 @@ export type Parent =
   | { type: "workspace"; workspace: true }
   | { type: "page_id"; page_id: string }
   | { type: "database_id"; database_id: string }
+  | { type: "data_source_id"; data_source_id: string; database_id?: string }
   | { type: "block_id"; block_id: string };
 
 export type NotionIcon =
@@ -51,6 +53,8 @@ export interface NotionPage {
 export interface NotionDatabase {
   object: "database";
   id: string;
+  /** Verified current source, distinct from the historical container identity. */
+  dataSourceId?: string;
   parent: Parent;
   created_time: string;
   last_edited_time: string;
@@ -83,7 +87,7 @@ export interface NotionPropertySchema {
   status?: { options: NotionOption[]; groups?: { id: string; name: string; color?: string; option_ids: string[] }[] };
   formula?: { expression: string };
   unique_id?: { prefix: string | null };
-  relation?: { database_id: string; type?: "single_property" | "dual_property"; dual_property?: { synced_property_id: string; synced_property_name: string } };
+  relation?: { database_id: string; data_source_id?: string; type?: "single_property" | "dual_property"; dual_property?: { synced_property_id: string; synced_property_name: string } };
   rollup?: {
     relation_property_id: string;
     relation_property_name: string;
@@ -152,6 +156,7 @@ export interface NotionBlock {
 }
 
 interface ListResponse<T> {
+  request_status?: { type?: string; incomplete_reason?: unknown };
   results: T[];
   has_more: boolean;
   next_cursor: string | null;
@@ -172,6 +177,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export class NotionClient {
   /** Requests sent, for the progress shown to the user. */
   requests = 0;
+  private readonly sources = new Map<string, string>();
+  private readonly containers = new Map<string, string>();
+  readonly discoveryIssues: { reason: string }[] = [];
+  readonly fidelity = new FidelityReader((method, path, body) => this.request(method, path, body));
 
   constructor(
     private token: string,
@@ -218,13 +227,20 @@ export class NotionClient {
   private async all<T>(method: "GET" | "POST", path: string, body: Record<string, unknown> = {}): Promise<T[]> {
     const out: T[] = [];
     let cursor: string | null = null;
+    const seen = new Set<string>();
     do {
       const page: ListResponse<T> =
         method === "GET"
           ? await this.request("GET", `${path}${path.includes("?") ? "&" : "?"}page_size=100${cursor ? `&start_cursor=${encodeURIComponent(cursor)}` : ""}`)
           : await this.request("POST", path, { ...body, page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) });
+      if ((page.request_status !== undefined && (page.request_status?.type !== "complete" || page.request_status?.incomplete_reason != null)) ||
+          !Array.isArray(page.results) || typeof page.has_more !== "boolean" ||
+          (page.has_more ? typeof page.next_cursor !== "string" || !page.next_cursor || seen.has(page.next_cursor) : page.next_cursor !== null)) {
+        throw new NotionError(502, "incomplete_list", "Incomplete or cyclic Notion list");
+      }
       out.push(...page.results);
       cursor = page.has_more ? page.next_cursor : null;
+      if (cursor) seen.add(cursor);
     } while (cursor);
     return out;
   }
@@ -233,25 +249,102 @@ export class NotionClient {
     return this.request<NotionUser & { bot?: { workspace_name?: string } }>("GET", "/users/me");
   }
 
-  /** Every page and database shared with the integration. */
-  search() {
-    return this.all<NotionPage | NotionDatabase>("POST", "/search");
+  /** Preserve the existing importer's container keys, but only after proving single-source ownership.
+   * No fallback to a legacy API or inference from names. A missing/inaccessible container is not deletion. */
+  async search(): Promise<(NotionPage | NotionDatabase)[]> {
+    this.sources.clear();
+    this.containers.clear();
+    this.discoveryIssues.length = 0;
+    const found = await this.fidelity.search();
+    const databases: NotionDatabase[] = [];
+    const pages: NotionPage[] = [];
+    for (const raw of found) {
+      if (raw.in_trash === true) continue;
+      if (raw.in_trash !== false) {
+        this.discoveryIssues.push({ reason: "missing_trash_state" });
+        continue;
+      }
+      if (raw.object === "page") {
+        pages.push(raw as unknown as NotionPage);
+        continue;
+      }
+      const parent = raw.parent as { type?: unknown; database_id?: unknown } | undefined;
+      const containerId = parent?.type === "database_id" ? notionObjectId(parent.database_id) : null;
+      const sourceId = notionObjectId(raw.id);
+      if (!containerId || !sourceId) {
+        this.discoveryIssues.push({ reason: "unresolved_data_source" });
+        continue;
+      }
+      try {
+        const container = await this.fidelity.database(containerId);
+        const source = await this.fidelity.dataSource(sourceId);
+        const pair = ownedSourcePair(container, source);
+        if (!pair || this.sources.has(pair.dataSourceId) || this.containers.has(pair.databaseId)) {
+          this.discoveryIssues.push({ reason: "unrepresentable_or_ambiguous_container" });
+          continue;
+        }
+        this.sources.set(pair.dataSourceId, pair.databaseId);
+        this.containers.set(pair.databaseId, pair.dataSourceId);
+        // Schema and its revision come from the source, presentation and historical identity from the container.
+        const combined = { ...container, properties: source.properties, dataSourceId: pair.dataSourceId,
+          last_edited_time: container.last_edited_time } as unknown as NotionDatabase;
+        databases.push(combined);
+      } catch (error) {
+        if (!(error instanceof NotionError) || ![403, 404].includes(error.status)) throw error;
+        this.discoveryIssues.push({ reason: "unavailable_container_or_source" });
+      }
+    }
+    for (const database of databases) database.parent = this.containerParent(database.parent);
+    // A search hit with a data-source parent is a row, including when the source is unavailable.
+    // Its authoritative coverage is the source query, never a search hit.
+    return [...pages.filter(p => p.parent?.type !== "data_source_id"), ...databases];
+  }
+
+  private containerParent(parent: Parent): Parent {
+    if (parent?.type !== "data_source_id") return parent;
+    const source = notionObjectId(parent.data_source_id);
+    const container = source && this.sources.get(source);
+    if (!container || (parent.database_id != null && notionObjectId(parent.database_id) !== container)) {
+      // Keep unresolved parents explicit for the importer to reject.
+      return parent;
+    }
+    return { type: "database_id", database_id: container };
   }
 
   database(id: string) {
-    return this.request<NotionDatabase>("GET", `/databases/${id}`);
+    return this.fidelity.database(id);
   }
 
-  queryDatabase(id: string) {
-    return this.all<NotionPage>("POST", `/databases/${id}/query`);
+  /** A relation must identify the same verified source as its claimed container. */
+  relationDatabase(relation: NotionPropertySchema["relation"]): string | null {
+    const sourceId = notionObjectId(relation?.data_source_id);
+    const container = notionObjectId(relation?.database_id);
+    return sourceId && container && this.sources.get(sourceId) === container ? container : null;
+  }
+
+  async queryDatabase(id: string): Promise<NotionPage[]> {
+    const container = notionObjectId(id);
+    const source = container && this.containers.get(container);
+    if (!container || !source) throw new Error("Unverified Notion source query");
+    const rows = await this.fidelity.queryDataSource(source);
+    return rows.filter(raw => raw.object === "page").map(raw => {
+      const row = raw as unknown as NotionPage;
+      if (row.in_trash === true) return row;
+      if (row.in_trash !== false || row.parent?.type !== "data_source_id" || notionObjectId(row.parent.data_source_id) !== source ||
+          (row.parent.database_id != null && notionObjectId(row.parent.database_id) !== container)) {
+        throw new Error("Ambiguous Notion row ownership");
+      }
+      return { ...row, parent: { type: "database_id", database_id: container } };
+    });
   }
 
   blockChildren(id: string) {
     return this.all<NotionBlock>("GET", `/blocks/${id}/children`);
   }
 
-  block(id: string) {
-    return this.request<NotionBlock & { parent: Parent }>("GET", `/blocks/${id}`);
+  async block(id: string) {
+    const block = await this.request<NotionBlock & { parent: Parent }>("GET", `/blocks/${id}`);
+    return { ...block, parent: this.containerParent(block.parent) };
   }
 
   /** Every item of a page property; needed when a relation has more than 25 entries. */
@@ -264,15 +357,28 @@ export class NotionClient {
   }
 
   /** Downloads a file (Notion's own file addresses expire after an hour). */
-  async download(url: string, maxBytes: number): Promise<{ data: Buffer; type: string } | null> {
+  async download(url: string, maxBytes: number, allowed: (url: URL) => boolean): Promise<{ data: Buffer; type: string } | null> {
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(120_000) });
-      if (!res.ok || !res.body) return null;
-      const length = Number(res.headers.get("content-length"));
-      if (length > maxBytes) return null;
-      const data = Buffer.from(await res.arrayBuffer());
-      if (data.length > maxBytes) return null;
-      return { data, type: (res.headers.get("content-type") ?? "application/octet-stream").split(";")[0]!.trim() };
+      let target = new URL(url);
+      const signal = AbortSignal.timeout(120_000);
+      for (let redirects = 0; redirects <= 5; redirects++) {
+        if (!allowed(target)) return null;
+        const res = await fetch(target, { signal, redirect: "manual" });
+        if ([301, 302, 303, 307, 308].includes(res.status)) {
+          const location = res.headers.get("location");
+          await res.body?.cancel();
+          if (!location) return null;
+          target = new URL(location, target);
+          continue;
+        }
+        if (!res.ok || !res.body) return null;
+        const length = Number(res.headers.get("content-length"));
+        if (length > maxBytes) return null;
+        const data = Buffer.from(await res.arrayBuffer());
+        if (data.length > maxBytes) return null;
+        return { data, type: (res.headers.get("content-type") ?? "application/octet-stream").split(";")[0]!.trim() };
+      }
+      return null;
     } catch {
       return null;
     }

@@ -9,15 +9,19 @@ export type BlockTree = NotionBlock & { children?: BlockTree[] };
 export interface ConvertContext {
   /** The Nootion page an imported Notion page or database became, or null when it isn't part of the import. */
   pageFor: (notionId: string) => { id: string; title: string; inline?: boolean } | null;
+  /** Verified linked mapping, explicit unsupported omission, or null for an ordinary child.
+   * The importer throws on retryable unresolved placement, before initializing the document. */
+  linkedDatabase?: (blockId: string) => { databaseId: string; linkId: string } | "omitted" | null;
   /** Stores a file hosted by Notion as an attachment of the page being converted; null when it couldn't be downloaded. */
-  saveFile: (url: string, name: string) => Promise<{ url: string; name: string; size: number; mimeType: string } | null>;
+  saveFile: (url: string, name: string, sourceSlot: string) => Promise<{ url: string; name: string; size: number; mimeType: string } | null>;
   /** Notes what couldn't be imported as it was, for the import report: in which block, and what (a file's name, a block's kind…). */
   note: (what: string, detail?: { blockId?: string; info?: string }) => void;
   /**
    * A synced block: `originalId` is the Notion id of its original (the block itself for an original), `content` what it
-   * shows. Gives the id of the Nootion synced block to show, or null to keep its content as ordinary blocks.
+   * shows, loaded lazily to avoid downloading files for an already imported original.
+   * Return the native id, null to inline ordinary blocks, or false to omit an unresolved/blocked reference.
    */
-  synced?: (originalId: string, original: boolean, content: ProseMirrorNode[]) => Promise<string | null>;
+  synced?: (originalId: string, original: boolean, load: () => Promise<ProseMirrorNode[]>) => Promise<string | null | false>;
 }
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
@@ -117,13 +121,13 @@ async function convertBlocks(blocks: BlockTree[], ctx: ConvertContext): Promise<
 const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
 
 /** Toggle block: its summary holds plain text only (links to pages keep their title). */
-function toggle(summary: ProseMirrorNode[], content: ProseMirrorNode[], level?: number): ProseMirrorNode {
+function toggle(summary: ProseMirrorNode[], content: ProseMirrorNode[], level?: number, color: { color?: string } = {}): ProseMirrorNode {
   const texts = summary.flatMap((n): ProseMirrorNode[] =>
     n.type === "text" ? [n] : n.attrs?.title ? [{ type: "text", text: String(n.attrs.title), ...(n.marks ? { marks: n.marks } : {}) }] : [],
   );
   return {
     type: "details",
-    ...(level ? { attrs: { level } } : {}),
+    ...(level || color.color ? { attrs: { ...(level ? { level } : {}), ...color } } : {}),
     content: [
       { type: "detailsSummary", ...(texts.length ? { content: texts } : {}) },
       { type: "detailsContent", content: content.length ? content : [paragraph()] },
@@ -131,8 +135,15 @@ function toggle(summary: ProseMirrorNode[], content: ProseMirrorNode[], level?: 
   };
 }
 
+/** A block's color ("blue", "blue_background") as Nootion's ("blue", "blue-bg"), as attributes; none for the default. */
+function blockColor(color: string | undefined): { color: string } | Record<string, never> {
+  const m = /^([a-z]+?)(_background)?$/.exec(color ?? "");
+  return m && (OPTION_COLORS as readonly string[]).includes(m[1]!) ? { color: m[2] ? `${m[1]}-bg` : m[1]! } : {};
+}
+
 async function convertBlock(block: BlockTree, ctx: ConvertContext): Promise<ProseMirrorNode[]> {
   const data = (block[block.type] ?? {}) as { rich_text?: RichText[]; color?: string; [key: string]: unknown };
+  const color = blockColor(data.color);
   const inline = () => richText(data.rich_text, ctx);
   const note = (what: string, info?: string) => ctx.note(what, { blockId: block.id, ...(info ? { info } : {}) });
   const children = () => convertBlocks(block.children ?? [], ctx);
@@ -141,29 +152,29 @@ async function convertBlock(block: BlockTree, ctx: ConvertContext): Promise<Pros
     case "paragraph": {
       const nested = await children();
       // Indented paragraphs: Nootion has no indentation, the children follow the paragraph.
-      return [paragraph(inline()), ...nested];
+      return [{ ...paragraph(inline()), ...(color.color ? { attrs: color } : {}) }, ...nested];
     }
     case "heading_1":
     case "heading_2":
     case "heading_3": {
       const level = Number(block.type.slice(-1));
-      const heading: ProseMirrorNode = { type: "heading", attrs: { level }, ...(inline().length ? { content: inline() } : {}) };
-      if (data.is_toggleable) return [toggle(inline(), await children(), level)];
+      const heading: ProseMirrorNode = { type: "heading", attrs: { level, ...color }, ...(inline().length ? { content: inline() } : {}) };
+      if (data.is_toggleable) return [toggle(inline(), await children(), level, color)];
       return [heading, ...(await children())];
     }
     case "bulleted_list_item":
     case "numbered_list_item": {
-      const item: ProseMirrorNode = { type: "listItem", content: [paragraph(inline()), ...(await children())] };
+      const item: ProseMirrorNode = { type: "listItem", ...(color.color ? { attrs: color } : {}), content: [paragraph(inline()), ...(await children())] };
       return [{ type: block.type === "bulleted_list_item" ? "bulletList" : "orderedList", content: [item] }];
     }
     case "to_do": {
-      const item: ProseMirrorNode = { type: "taskItem", attrs: { checked: !!data.checked }, content: [paragraph(inline()), ...(await children())] };
+      const item: ProseMirrorNode = { type: "taskItem", attrs: { checked: !!data.checked, ...color }, content: [paragraph(inline()), ...(await children())] };
       return [{ type: "taskList", content: [item] }];
     }
     case "toggle":
-      return [toggle(inline(), await children())];
+      return [toggle(inline(), await children(), undefined, color)];
     case "quote": {
-      return [{ type: "blockquote", content: [paragraph(inline()), ...(await children())] }];
+      return [{ type: "blockquote", ...(color.color ? { attrs: color } : {}), content: [paragraph(inline()), ...(await children())] }];
     }
     case "callout": {
       const icon = data.icon as { type: string; emoji?: string } | null | undefined;
@@ -173,7 +184,7 @@ async function convertBlock(block: BlockTree, ctx: ConvertContext): Promise<Pros
       const own = inline();
       const nested = await children();
       const content = own.length || !nested.length ? [paragraph(own), ...nested] : nested;
-      return [{ type: "callout", attrs: { emoji }, content }];
+      return [{ type: "callout", attrs: { emoji, ...color }, content }];
     }
     case "code": {
       const code = plainText(data.rich_text);
@@ -192,7 +203,7 @@ async function convertBlock(block: BlockTree, ctx: ConvertContext): Promise<Pros
       const url = fileUrl(file);
       const caption = plainText(file.caption);
       if (file.type === "file") {
-        const saved = await ctx.saveFile(url, fileName(url, "image"));
+        const saved = await ctx.saveFile(url, fileName(url, "image"), block.id);
         if (!saved) {
           note("fileMissing", fileName(url, "image"));
           return [];
@@ -206,7 +217,7 @@ async function convertBlock(block: BlockTree, ctx: ConvertContext): Promise<Pros
       const file = data as unknown as NotionFile & { name?: string; caption?: RichText[] };
       const url = fileUrl(file);
       if (file.type === "file") {
-        const saved = await ctx.saveFile(url, file.name || fileName(url, "video"));
+        const saved = await ctx.saveFile(url, file.name || fileName(url, "video"), block.id);
         if (!saved) {
           note("fileMissing", file.name || fileName(url, "video"));
           return [];
@@ -230,7 +241,7 @@ async function convertBlock(block: BlockTree, ctx: ConvertContext): Promise<Pros
       const file = data as unknown as NotionFile & { name?: string; caption?: RichText[] };
       const url = fileUrl(file);
       if (file.type === "file") {
-        const saved = await ctx.saveFile(url, file.name || fileName(url));
+        const saved = await ctx.saveFile(url, file.name || fileName(url), block.id);
         if (!saved) {
           note("fileMissing", file.name || fileName(url));
           return [];
@@ -285,6 +296,9 @@ async function convertBlock(block: BlockTree, ctx: ConvertContext): Promise<Pros
       return [paragraph([{ type: "pageLink", attrs: { pageId: target.id, title: target.title } }])];
     }
     case "child_database": {
+      const linked = ctx.linkedDatabase?.(block.id);
+      if (linked === "omitted") return [];
+      if (linked) return [{ type: "databaseBlock", attrs: { pageId: linked.databaseId, linked: true, linkId: linked.linkId, blockId: randomUUID() } }];
       const target = ctx.pageFor(block.id);
       if (!target) {
         note("pageNotShared", String(data.title ?? ""));
@@ -307,10 +321,9 @@ async function convertBlock(block: BlockTree, ctx: ConvertContext): Promise<Pros
     }
     case "synced_block": {
       // The original and its copies show the same synced block; without it, the content stays as ordinary blocks.
-      const nested = await children();
       const from = (data.synced_from as { block_id?: string } | null | undefined)?.block_id;
-      const sourceId = ctx.synced ? await ctx.synced(from ?? block.id, !from, nested) : null;
-      return sourceId ? [{ type: "syncedBlock", attrs: { sourceId } }] : nested;
+      const sourceId = ctx.synced ? await ctx.synced(from ?? block.id, !from, children) : null;
+      return sourceId === false ? [] : sourceId ? [{ type: "syncedBlock", attrs: { sourceId } }] : children();
     }
     case "template":
       return children();

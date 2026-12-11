@@ -5,7 +5,7 @@ import { Users, X } from "lucide-react";
 import { GROUP_WORKSPACE_ROLES, WORKSPACE_ROLES, type GroupWorkspaceRole, type WorkspaceGroupMember, type WorkspaceMember, type WorkspaceRole } from "@nootion/shared";
 import { PersonChooser, pickedGroup } from "../components/PersonChooser";
 import { api } from "../lib/api";
-import { keys, useGroups, useUserDirectory, useWorkspaces } from "../lib/queries";
+import { hideWorkspace, keys, useGroups, useUserDirectory, useWorkspaces } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { workspaceRoleLabel } from "../lib/labels";
 import { Button, ErrorText, Field, Select } from "../components/ui";
@@ -66,10 +66,18 @@ export function WorkspacePage() {
   });
   const remove = useMutation({
     mutationFn: () => api(`/workspaces/${id}`, { method: "DELETE" }),
-    onSuccess: async () => {
-      await refreshAll();
+    // The space leaves the lists and the screen without waiting for the deletion; it comes back if that fails.
+    onMutate: () => {
+      const done = hideWorkspace(qc, id);
       navigate("/");
+      return done;
     },
+    onSuccess: (_result, _input, done) => done(false),
+    onError: (error, _input, done) => {
+      done?.(true);
+      alert(error.message);
+    },
+    onSettled: () => refreshAll(),
   });
 
   if (workspaces.isLoading) return null;
@@ -231,7 +239,6 @@ export function WorkspacePage() {
             {t("workspace.delete")}
           </Button>
         )}
-        <ErrorText error={remove.error} />
       </section>
     </div>
   );

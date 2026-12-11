@@ -91,6 +91,10 @@ describe("Notion 2 formulas", () => {
     expect(run('contains(prop("Factures"), "F-2")', { Factures: invoices })).toEqual({ kind: "boolean", value: true });
     expect(run('prop("Factures").prop("Total")', { Factures: invoices })).toEqual({ kind: "list", value: ["100", "250", "50"] });
     expect(run('id(first(prop("Factures")))', { Factures: invoices })).toEqual({ kind: "text", value: "i1" });
+    const repeated = [page("a", "Same", {}), page("b", "Same", {}), page("a", "Renamed", {})];
+    expect(run('prop("Pages").unique().map(id(current))', { Pages: repeated })).toEqual({ kind: "list", value: ["a", "b"] });
+    // Preserve native mixed page/string equality and first-occurrence order.
+    expect(run('prop("Pages").unique()', { Pages: [repeated[0]!, "Same", repeated[1]!] })).toEqual({ kind: "list", value: ["Same"] });
     expect(run("id()")).toEqual({ kind: "text", value: "row-1" });
     expect(() => run('map([1], current.prop("Total"))')).toThrow(/page/);
   });

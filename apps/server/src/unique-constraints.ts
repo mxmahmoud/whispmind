@@ -1,0 +1,212 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import {
+  UNIQUE_CONSTRAINTS_MAX,
+  UNIQUE_CONSTRAINT_TYPES,
+  type CellValue,
+  type DatabaseProperty,
+  type PropertyType,
+  type UniqueConstraint,
+} from "@nootion/shared";
+import { databaseUniqueConstraints } from "./db/schema.js";
+import type { Db, DbLike } from "./db/index.js";
+import { HttpError } from "./http.js";
+import { listProperties, listUniqueConstraints } from "./databases.js";
+
+export { listUniqueConstraints };
+
+type Reader = DbLike;
+
+const TEXT_TYPES: readonly PropertyType[] = ["text", "url", "email", "phone"];
+const GROUPS_MAX = 100;
+const ROWS_PER_GROUP = 10;
+
+/** One cell as a constraint compares it: trimmed and folded when it is text, null when empty. */
+function part(constraint: UniqueConstraint, type: PropertyType | undefined, value: unknown): string | number | null {
+  if (typeof value === "number") return value;
+  if (typeof value !== "string") return null;
+  const text = TEXT_TYPES.includes(type as PropertyType);
+  let s = text && constraint.trim ? value.trim() : value;
+  if (!s) return null;
+  if (text && constraint.caseInsensitive) s = s.toLowerCase();
+  return s;
+}
+
+/** The key of a row under a constraint, or null when a column is empty (empty values are never compared). */
+export function constraintKey(constraint: UniqueConstraint, types: ReadonlyMap<string, PropertyType>, cells: (propertyId: string) => unknown): string | null {
+  const parts: (string | number)[] = [];
+  for (const id of constraint.propertyIds) {
+    const p = part(constraint, types.get(id), cells(id));
+    if (p === null) return null;
+    parts.push(p);
+  }
+  return JSON.stringify(parts);
+}
+
+interface StoredRow {
+  id: string;
+  title: string;
+  cells: Record<string, unknown>;
+}
+
+/** The rows of a database with only the columns the constraints read (no full page is loaded). */
+function loadRows(db: Reader, databaseId: string, propertyIds: string[], except: string | null): StoredRow[] {
+  return scan(db, databaseId, propertyIds)
+    .filter((r) => r[0] !== except)
+    .map((r) => ({ id: r[0] as string, title: r[1] as string, cells: Object.fromEntries(propertyIds.map((id, i) => [id, r[2 + i]])) }));
+}
+
+/** Raw rows `[id, title, ...cells]`, read straight from SQLite: this runs on every write to a constrained database. */
+function scan(db: Reader, databaseId: string, propertyIds: string[]): unknown[][] {
+  const client = (db as unknown as { $client: { prepare(sql: string): { raw(): { all(...params: unknown[]): unknown[][] } } } }).$client;
+  const cells = propertyIds.map(() => "json_extract(props, ?)").join(", ");
+  const statement = client.prepare(`select id, title${cells ? ", " + cells : ""} from pages where parent_id = ? and kind = 'row' and template = 0 and deleted_at is null`);
+  return statement.raw().all(...propertyIds.map((id) => `$."${id.replace(/"/g, "")}"`), databaseId);
+}
+
+const typesOf = (properties: DatabaseProperty[]) => new Map(properties.map((p) => [p.id, p.type]));
+const namesOf = (c: UniqueConstraint, properties: DatabaseProperty[]) =>
+  c.propertyIds.map((id) => `"${properties.find((p) => p.id === id)?.name ?? id}"`).join(" + ");
+
+/**
+ * Refuses a row write that would repeat a value declared unique. `props` is the row as it will be stored; with
+ * `touched`, only the constraints that read one of those columns are checked. Synchronous, so that run inside
+ * the write's transaction nothing can slip in between the check and the write.
+ */
+export function assertUnique(
+  db: Db,
+  databaseId: string,
+  rowId: string | null,
+  props: Record<string, unknown>,
+  touched: Iterable<string> | null,
+  visible?: (rowId: string) => boolean,
+): void {
+  const all = listUniqueConstraints(db, databaseId);
+  if (!all.length) return;
+  const changed = touched ? new Set(touched) : null;
+  const relevant = all.filter((c) => !changed || c.propertyIds.some((id) => changed.has(id)));
+  if (!relevant.length) return;
+  const properties = listProperties(db, databaseId);
+  const types = typesOf(properties);
+  // What this row will hold under each constraint; a constraint with an empty column has nothing to compare.
+  const candidates = relevant.map((c) => ({ c, parts: c.propertyIds.map((id) => part(c, types.get(id), props[id])) })).filter((x) => x.parts.every((p) => p !== null));
+  if (!candidates.length) return;
+  const ids = [...new Set(candidates.flatMap((x) => x.c.propertyIds))];
+  const at = new Map(ids.map((id, i) => [id, 2 + i]));
+  for (const r of scan(db, databaseId, ids)) {
+    if (r[0] === rowId) continue;
+    for (const { c, parts } of candidates) {
+      if (!c.propertyIds.every((id, i) => part(c, types.get(id), r[at.get(id)!]) === parts[i])) continue;
+      const who = !visible || visible(r[0] as string) ? `row "${(r[1] as string) || "Untitled"}" (${r[0] as string})` : "another row";
+      throw new HttpError(409, "unique_violation", `Unique constraint on ${namesOf(c, properties)} (${c.id}) refused this value: ${who} already uses it.`);
+    }
+  }
+}
+
+export interface DuplicateGroup {
+  value: (string | number)[];
+  rows: { id: string; title: string }[];
+  count: number;
+}
+
+/** The sets of rows that already share a key under `constraint`, at most 100 sets (`override` tests values not stored yet). */
+export function findDuplicateGroups(
+  db: Reader,
+  databaseId: string,
+  constraint: UniqueConstraint,
+  properties: DatabaseProperty[],
+  override?: { propertyId: string; type: PropertyType; values: ReadonlyMap<string, CellValue>; replaceAll: boolean },
+): { groups: DuplicateGroup[]; total: number } {
+  const types = typesOf(properties);
+  if (override) types.set(override.propertyId, override.type);
+  const groups = new Map<string, { value: (string | number)[]; rows: { id: string; title: string }[]; count: number }>();
+  for (const r of loadRows(db, databaseId, constraint.propertyIds, null)) {
+    const key = constraintKey(constraint, types, (id) => (override && id === override.propertyId && (override.replaceAll || override.values.has(r.id)) ? (override.values.get(r.id) ?? null) : r.cells[id]));
+    if (key === null) continue;
+    const group = groups.get(key) ?? { value: JSON.parse(key) as (string | number)[], rows: [], count: 0 };
+    group.count++;
+    if (group.rows.length < ROWS_PER_GROUP) group.rows.push({ id: r.id, title: r.title });
+    groups.set(key, group);
+  }
+  const duplicated = [...groups.values()].filter((g) => g.count > 1);
+  return { groups: duplicated.slice(0, GROUPS_MAX), total: duplicated.length };
+}
+
+const sameConstraint = (a: Pick<UniqueConstraint, "propertyIds" | "caseInsensitive" | "trim">, b: Pick<UniqueConstraint, "propertyIds" | "caseInsensitive" | "trim">) =>
+  a.caseInsensitive === b.caseInsensitive && a.trim === b.trim && [...a.propertyIds].sort().join() === [...b.propertyIds].sort().join();
+
+const describeGroups = (groups: DuplicateGroup[], total: number) =>
+  groups.slice(0, 20).map((g) => `${g.value.map((v) => JSON.stringify(v)).join(" + ")}: ${g.rows.map((r) => `"${r.title || "Untitled"}" (${r.id})`).join(", ")}${g.count > g.rows.length ? ` and ${g.count - g.rows.length} more` : ""}`).join("; ")
+  + (total > 20 ? `; and ${total - 20} more group(s)` : "");
+
+export interface ConstraintInput {
+  propertyIds: string[];
+  caseInsensitive?: boolean | undefined;
+  trim?: boolean | undefined;
+}
+
+/** Replaces the constraints of a database. Refused while rows already share a value that a new constraint forbids. */
+export function setUniqueConstraints(db: Db, databaseId: string, inputs: ConstraintInput[]): UniqueConstraint[] {
+  if (inputs.length > UNIQUE_CONSTRAINTS_MAX) throw new HttpError(400, "too_many_constraints", `At most ${UNIQUE_CONSTRAINTS_MAX} unique constraints.`);
+  const properties = listProperties(db, databaseId);
+  const existing = listUniqueConstraints(db, databaseId);
+  const next: UniqueConstraint[] = inputs.map((input) => {
+    const ids = input.propertyIds;
+    if (new Set(ids).size !== ids.length) throw new HttpError(400, "invalid_constraint", "A constraint cannot name a property twice.");
+    for (const id of ids) {
+      const prop = properties.find((p) => p.id === id);
+      if (!prop) throw new HttpError(400, "unknown_property", `Unknown property ${id}.`);
+      if (!UNIQUE_CONSTRAINT_TYPES.includes(prop.type)) {
+        throw new HttpError(400, "invalid_constraint", `"${prop.name}" is a ${prop.type} property: only ${UNIQUE_CONSTRAINT_TYPES.join(", ")} can be unique.`);
+      }
+    }
+    const candidate = { propertyIds: ids, caseInsensitive: input.caseInsensitive ?? true, trim: input.trim ?? true };
+    return { id: existing.find((e) => sameConstraint(e, candidate))?.id ?? randomUUID(), ...candidate };
+  });
+  for (let i = 0; i < next.length; i++) {
+    if (next.some((o, j) => j > i && sameConstraint(o, next[i]!))) throw new HttpError(400, "invalid_constraint", "Two constraints are the same.");
+  }
+  for (const c of next) {
+    if (existing.some((e) => e.id === c.id)) continue;
+    const { groups, total } = findDuplicateGroups(db, databaseId, c, properties);
+    if (total) {
+      throw new HttpError(
+        409,
+        "unique_duplicates",
+        `${total} group(s) of rows already share a value on ${namesOf(c, properties)}; fix them first. ${describeGroups(groups, total)}`,
+        { groups, total },
+      );
+    }
+  }
+  db.transaction((tx) => {
+    tx.delete(databaseUniqueConstraints).where(eq(databaseUniqueConstraints.databaseId, databaseId)).run();
+    next.forEach((c, position) => tx.insert(databaseUniqueConstraints).values({ id: c.id, databaseId, position, propertyIds: c.propertyIds, caseInsensitive: c.caseInsensitive, trim: c.trim }).run());
+  });
+  return next;
+}
+
+/** Constraints that read a column. */
+export const constraintsUsing = (db: Reader, databaseId: string, propertyId: string) => listUniqueConstraints(db, databaseId).filter((c) => c.propertyIds.includes(propertyId));
+
+/** Refuses an operation on a column that a unique constraint reads, naming the constraint. */
+export function assertNotConstrained(db: Reader, databaseId: string, prop: DatabaseProperty, what: string): void {
+  const used = constraintsUsing(db, databaseId, prop.id);
+  if (used.length) {
+    throw new HttpError(409, "property_in_use", `Property "${prop.name}" is used by a unique constraint (${used.map((c) => c.id).join(", ")}). Remove the constraint before ${what}.`);
+  }
+}
+
+/** For a column about to take new values or a new type: refuses what would leave a unique constraint with duplicates. */
+/** `values` holds the new value of every row (`replaceAll`, a type change) or only of the rows that change. */
+export function assertStillUnique(db: Reader, databaseId: string, prop: DatabaseProperty, type: PropertyType, values: ReadonlyMap<string, CellValue>, replaceAll: boolean): void {
+  const used = constraintsUsing(db, databaseId, prop.id);
+  if (!used.length) return;
+  const properties = listProperties(db, databaseId);
+  if (!UNIQUE_CONSTRAINT_TYPES.includes(type)) {
+    throw new HttpError(409, "property_in_use", `Property "${prop.name}" is used by a unique constraint, which cannot hold ${type} values. Remove the constraint first.`);
+  }
+  for (const c of used) {
+    const { groups, total } = findDuplicateGroups(db, databaseId, c, properties, { propertyId: prop.id, type, values, replaceAll });
+    if (total) throw new HttpError(409, "unique_violation", `This change would leave ${total} group(s) of rows sharing a value on ${namesOf(c, properties)}: ${describeGroups(groups, total)}`);
+  }
+}

@@ -2,6 +2,9 @@ import { sql } from "drizzle-orm";
 import { blob, index, type AnySQLiteColumn, integer, primaryKey, sqliteTable, sqliteView, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { CoverCredit, CustomTheme, DatabaseFormConfig } from "@nootion/shared";
 
+import type { ImportPageProvenance, ImportUnitState } from "../notion/provenance.js";
+import type { ViewConversionIssue } from "../notion/view-convert.js";
+
 const createdAt = () =>
   integer("created_at", { mode: "timestamp_ms" })
     .notNull()
@@ -124,24 +127,28 @@ export const sessions = sqliteTable(
   (t) => [index("sessions_user_idx").on(t.userId)],
 );
 
-export const invitations = sqliteTable("invitations", {
-  id: text("id").primaryKey(),
-  tokenHash: text("token_hash").notNull().unique(),
-  email: text("email"),
-  role: text("role", { enum: ["admin", "member", "guest"] })
-    .notNull()
-    .default("member"),
-  createdBy: text("created_by")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  // A guest's invitation: the page shared with them, and how, once their account exists.
-  pageId: text("page_id").references((): AnySQLiteColumn => pages.id, { onDelete: "cascade" }),
-  pageRole: text("page_role", { enum: ["viewer", "commenter", "editor"] }),
-  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
-  usedAt: integer("used_at", { mode: "timestamp_ms" }),
-  usedBy: text("used_by").references(() => users.id, { onDelete: "set null" }),
-  createdAt: createdAt(),
-});
+export const invitations = sqliteTable(
+  "invitations",
+  {
+    id: text("id").primaryKey(),
+    tokenHash: text("token_hash").notNull().unique(),
+    email: text("email"),
+    role: text("role", { enum: ["admin", "member", "guest"] })
+      .notNull()
+      .default("member"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // A guest's invitation: the page shared with them, and how, once their account exists.
+    pageId: text("page_id").references((): AnySQLiteColumn => pages.id, { onDelete: "cascade" }),
+    pageRole: text("page_role", { enum: ["viewer", "commenter", "editor"] }),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+    usedBy: text("used_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("invitations_page_idx").on(t.pageId)],
+);
 
 export const workspaces = sqliteTable("workspaces", {
   id: text("id").primaryKey(),
@@ -247,7 +254,7 @@ export const favorites = sqliteTable(
     position: integer("position").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.pageId] })],
+  (t) => [primaryKey({ columns: [t.userId, t.pageId] }), index("favorites_page_idx").on(t.pageId)],
 );
 
 export const pagePermissions = sqliteTable(
@@ -391,6 +398,46 @@ export const attachments = sqliteTable(
   (t) => [index("attachments_page_idx").on(t.pageId)],
 );
 
+/** Single-use addresses for uploading one file to a page without a session (see upload-urls.ts). Only a hash of the secret is kept. */
+export const uploadTickets = sqliteTable(
+  "upload_tickets",
+  {
+    id: text("id").primaryKey(),
+    secretHash: text("secret_hash").notNull().unique(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    maxBytes: integer("max_bytes").notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    consumedAt: integer("consumed_at", { mode: "timestamp_ms" }),
+    insertIntoPage: integer("insert_into_page", { mode: "boolean" }).notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("upload_tickets_user_idx").on(t.userId), index("upload_tickets_page_idx").on(t.pageId)],
+);
+
+/** Single-use addresses for downloading one database export without a session (see database-transfer.ts). Only a hash of the secret is kept. */
+export const downloadTickets = sqliteTable(
+  "download_tickets",
+  {
+    id: text("id").primaryKey(),
+    secretHash: text("secret_hash").notNull().unique(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    databaseId: text("database_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    consumedAt: integer("consumed_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("download_tickets_user_idx").on(t.userId), index("download_tickets_db_idx").on(t.databaseId)],
+);
+
 export const databaseProperties = sqliteTable(
   "database_properties",
   {
@@ -435,6 +482,51 @@ export const databaseViews = sqliteTable(
   (t) => [index("database_views_db_idx").on(t.databaseId), index("database_views_owner_idx").on(t.ownerPageId, t.ownerBlockId)],
 );
 
+/** Values that must not repeat across the rows of a database (see unique-constraints.ts). */
+export const databaseUniqueConstraints = sqliteTable(
+  "database_unique_constraints",
+  {
+    id: text("id").primaryKey(),
+    databaseId: text("database_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    propertyIds: text("property_ids", { mode: "json" }).$type<string[]>().notNull(),
+    caseInsensitive: integer("case_insensitive", { mode: "boolean" }).notNull().default(true),
+    trim: integer("trim", { mode: "boolean" }).notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("database_unique_constraints_db_idx").on(t.databaseId)],
+);
+
+/**
+ * What a column held before a type conversion (convert_database_property), so that it can be restored:
+ * the previous cell values, config and the view settings the conversion rewrote. The last five are kept per column.
+ */
+export const propertySnapshots = sqliteTable(
+  "property_snapshots",
+  {
+    id: text("id").primaryKey(),
+    databaseId: text("database_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    propertyId: text("property_id")
+      .notNull()
+      .references(() => databaseProperties.id, { onDelete: "cascade" }),
+    fromType: text("from_type").notNull(),
+    fromConfig: text("from_config", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    toType: text("to_type").notNull(),
+    toConfig: text("to_config", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    /** Previous value by row id (rows that held none are left out). */
+    cells: text("cells", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    /** The views the conversion rewrote, by id: their settings before and after. */
+    views: text("views", { mode: "json" }).$type<Record<string, { before: Record<string, unknown>; after: Record<string, unknown> }>>().notNull(),
+    createdBy: text("created_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("property_snapshots_property_idx").on(t.propertyId, t.createdAt), index("property_snapshots_db_idx").on(t.databaseId)],
+);
+
 export const plugins = sqliteTable("plugins", {
   id: text("id").primaryKey(),
   enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
@@ -472,7 +564,7 @@ export const notionConnections = sqliteTable("notion_connections", {
   lastImportAt: integer("last_import_at", { mode: "timestamp_ms" }),
 });
 
-/** Which Nootion page each imported Notion page, database or row became: a new import updates them. */
+/** Imported identities outlive deletion of their local target. Null provenance is an unknown legacy baseline. */
 export const notionLinks = sqliteTable(
   "notion_links",
   {
@@ -480,11 +572,11 @@ export const notionLinks = sqliteTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     notionId: text("notion_id").notNull(),
-    pageId: text("page_id")
-      .notNull()
-      .references(() => pages.id, { onDelete: "cascade" }),
-    // Notion's last_edited_time when it was imported: unchanged pages are skipped next time.
+    // Deliberately no target foreign key: a deleted page must not be imported again.
+    pageId: text("page_id").notNull(),
+    // Historical source revision only. New imports commit provenance per unit.
     notionEditedAt: text("notion_edited_at"),
+    provenance: text("provenance", { mode: "json" }).$type<ImportPageProvenance>(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.notionId] }), index("notion_links_page_idx").on(t.pageId)],
 );
@@ -493,15 +585,37 @@ export const notionLinks = sqliteTable(
 export const notionPropertyLinks = sqliteTable(
   "notion_property_links",
   {
-    propertyId: text("property_id")
-      .primaryKey()
-      .references(() => databaseProperties.id, { onDelete: "cascade" }),
+    // Retain a deleted property's identity while its owning database still exists.
+    propertyId: text("property_id").primaryKey(),
     databaseId: text("database_id")
       .notNull()
       .references(() => pages.id, { onDelete: "cascade" }),
     notionPropertyId: text("notion_property_id").notNull(),
+    provenance: text("provenance", { mode: "json" }).$type<ImportUnitState>(),
   },
   (t) => [uniqueIndex("notion_property_links_unique").on(t.databaseId, t.notionPropertyId)],
+);
+
+/** Imported view identities are tombstones, including after the native view or its host is deleted.
+ * Internal evidence never belongs in the native view config, synchronization or public exports. */
+export const notionViewLinks = sqliteTable(
+  "notion_view_links",
+  {
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    sourceId: text("source_id").notNull(),
+    scopeId: text("scope_id").notNull(),
+    kind: text("kind").$type<"view" | "linked_view">().notNull(),
+    viewId: text("view_id").notNull(),
+    databaseId: text("database_id").notNull(),
+    ownerPageId: text("owner_page_id"),
+    ownerBlockId: text("owner_block_id"),
+    provenance: text("provenance", { mode: "json" }).$type<ImportUnitState>().notNull(),
+    diagnostics: text("diagnostics", { mode: "json" }).$type<ViewConversionIssue[]>().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.kind, t.scopeId, t.sourceId] }),
+    uniqueIndex("notion_view_links_view_idx").on(t.viewId),
+  ],
 );
 
 /** Private iCal links: a user's read-only feed of the dates shown by one calendar block. */
@@ -520,7 +634,7 @@ export const calendarFeeds = sqliteTable(
     blockId: text("block_id").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("calendar_feeds_block_unique").on(t.userId, t.pageId, t.blockId)],
+  (t) => [uniqueIndex("calendar_feeds_block_unique").on(t.userId, t.pageId, t.blockId), index("calendar_feeds_page_idx").on(t.pageId)],
 );
 
 /** Last time each user opened each page, for "Recently visited". */
@@ -535,7 +649,7 @@ export const pageVisits = sqliteTable(
       .references(() => pages.id, { onDelete: "cascade" }),
     visitedAt: integer("visited_at", { mode: "timestamp_ms" }).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.pageId] }), index("page_visits_recent_idx").on(t.userId, t.visitedAt)],
+  (t) => [primaryKey({ columns: [t.userId, t.pageId] }), index("page_visits_recent_idx").on(t.userId, t.visitedAt), index("page_visits_page_idx").on(t.pageId)],
 );
 
 /** Versions of a page's content kept over time, for its history. */
@@ -777,7 +891,11 @@ export const commentNotifications = sqliteTable(
     readAt: integer("read_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
   },
-  (t) => [index("comment_notifications_user_idx").on(t.userId, t.createdAt), uniqueIndex("comment_notifications_unique").on(t.userId, t.commentId)],
+  (t) => [
+    index("comment_notifications_user_idx").on(t.userId, t.createdAt),
+    uniqueIndex("comment_notifications_unique").on(t.userId, t.commentId),
+    index("comment_notifications_comment_idx").on(t.commentId),
+  ],
 );
 
 /** "When this happens to a row of the database, run these steps" (see automations.ts). */
@@ -812,6 +930,9 @@ export const automationRuns = sqliteTable(
     // For dates reached: "<row>:<date>", so that each date sets it off once.
     key: text("key"),
     error: text("error"),
+    // How long the steps took, and ok / error / skipped; null for runs from before they were recorded.
+    durationMs: integer("duration_ms"),
+    status: text("status"),
     createdAt: createdAt(),
   },
   (t) => [index("automation_runs_idx").on(t.automationId, t.createdAt), uniqueIndex("automation_runs_key_unique").on(t.automationId, t.key)],
@@ -1094,4 +1215,37 @@ export const serverTemplates = sqliteTable("server_templates", {
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
+});
+
+/** Durable, bounded bulk row receipts. Keep tombstones even if a target is trashed or deleted. */
+export const bulkRowReceipts = sqliteTable(
+  "bulk_row_receipts",
+  {
+    userId: text("user_id").notNull(),
+    databaseId: text("database_id").notNull(),
+    operationId: text("operation_id").notNull(),
+    kind: text("kind", { enum: ["create", "update"] }).notNull(),
+    rowId: text("row_id").notNull(),
+    digest: text("digest").notNull(),
+    phase: text("phase", { enum: ["reserved", "core", "committed", "conflict", "closed_unknown"] }).notNull(),
+    identityVersion: integer("identity_version").notNull().default(1),
+    generation: text("generation"),
+    bootId: text("boot_id"),
+    resolvedAt: integer("resolved_at"),
+    deadline: integer("deadline"),
+    policyVersion: integer("policy_version"),
+    historicalRevision: text("historical_revision"),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.databaseId, t.operationId] }), index("bulk_receipts_deadline_idx").on(t.deadline)],
+);
+
+/** A single durable clock/authority record; signing secrets never persist. */
+export const bulkReceiptState = sqliteTable("bulk_receipt_state", {
+  id: integer("id").primaryKey(),
+  watermark: integer("watermark").notNull(),
+  bootId: text("boot_id"),
+  generation: text("generation"),
+  retentionDays: integer("retention_days"),
+  policyVersion: integer("policy_version").notNull(),
 });

@@ -1,3 +1,7 @@
+import { redactRequestUrl, uploadRoutes } from "./upload-urls.js";
+import { databaseTransferRoutes, redactDownloadUrl } from "./database-transfer.js";
+import { BulkLifecycle } from "./bulk-lifecycle.js";
+import { bulkReceiptAdminRoutes } from "./routes/bulk-receipts.js";
 import { createSearchIndexer } from "./search-index.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -13,6 +17,7 @@ import { attachmentRoutes } from "./routes/attachments.js";
 import { coverRoutes } from "./routes/covers.js";
 import { createCoverSearch, type CoverEndpoints, type CoverSearch } from "./covers.js";
 import { databaseRoutes } from "./routes/databases.js";
+import { bulkReceiptStatusRoutes } from "./routes/bulk-receipt-status.js";
 import { cleanOrphanFiles } from "./attachments.js";
 import { configureFileStore, fileStore } from "./files.js";
 import { DEFAULT_TRUST_PROXY, type Config } from "./config.js";
@@ -20,7 +25,7 @@ import type { Db } from "./db/index.js";
 import { findSessionUser, SESSION_COOKIE } from "./auth/sessions.js";
 import { HttpError, notFound } from "./http.js";
 import { guestForbidden, guestRefused, guestsAllowed, isGuest } from "./guests.js";
-import { requestLocale, withLocale } from "./i18n.js";
+import { withRequestLocale } from "./i18n.js";
 import { t } from "@nootion/shared";
 import type { UserRow } from "./users.js";
 import { setupRoutes } from "./routes/setup.js";
@@ -39,6 +44,9 @@ import { adminRoutes } from "./routes/admin.js";
 import { invitationRoutes } from "./routes/invitations.js";
 import { workspaceRoutes } from "./routes/workspaces.js";
 import { pageRoutes } from "./routes/pages.js";
+import { linkedDatabaseViewRoutes } from "./routes/linked-database-views.js";
+import { dashboardWidgetRoutes } from "./routes/dashboard-widgets.js";
+import { dashboardLayoutRoutes } from "./routes/dashboard-layout.js";
 import { commentRoutes } from "./routes/comments.js";
 import { syncedBlockRoutes } from "./routes/synced-blocks.js";
 import { automationRoutes } from "./routes/automations.js";
@@ -75,6 +83,7 @@ import { apiTokenRoutes } from "./routes/api-tokens.js";
 import { auditRoutes } from "./routes/audit.js";
 import { oauthDiscoveryRoutes, oauthRoutes } from "./routes/oauth.js";
 import { mcpRoutes } from "./mcp.js";
+import { pageSectionRoutes } from "./routes/page-sections.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { publicLinks, users } from "./db/schema.js";
 import { eq } from "drizzle-orm";
@@ -93,6 +102,7 @@ import { agentAction, findTokenUser, recordActivity, tokenRefusal, withTokenScop
 declare module "fastify" {
   interface FastifyInstance {
     db: Db;
+    bulkLifecycle: BulkLifecycle | null;
     config: Config;
     collab: Collab;
     plugins: PluginManager;
@@ -139,14 +149,15 @@ export const CONTENT_SECURITY_POLICY = [
 /** Requests a personal token can make per minute. */
 const TOKEN_REQUESTS_PER_MINUTE = Number(process.env.API_RATE_LIMIT ?? 300);
 
-/** Counts requests per key over a sliding minute; false once the limit is reached. */
+/** Counts requests per key over a sliding minute; once the limit is reached, the seconds until a request is counted again. */
 function rateLimiter(perMinute: number) {
   const hits = new Map<string, number[]>();
-  return (key: string, now = Date.now()) => {
+  return (key: string, now = Date.now()): true | number => {
     const recent = (hits.get(key) ?? []).filter((t) => now - t < 60_000);
     if (recent.length >= perMinute) {
       hits.set(key, recent);
-      return false;
+      if (perMinute <= 0) return 60;
+      return Math.max(1, Math.ceil((recent[recent.length - perMinute]! + 60_000 - now) / 1000));
     }
     recent.push(now);
     hits.set(key, recent);
@@ -162,15 +173,35 @@ export async function buildApp(opts: {
   logger?: boolean;
   pushSender?: PushSender;
   mailSender?: MailSender;
+  bulkLifecycle?: BulkLifecycle | null;
   /** Stand-ins of the photo libraries, in tests. */
   coverEndpoints?: Partial<CoverEndpoints>;
 }): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: opts.logger ?? false,
+    logger: opts.logger
+      ? { serializers: { req: (req) => ({ method: req.method, url: redactDownloadUrl(redactRequestUrl(req.url)), host: req.host, remoteAddress: req.ip, remotePort: req.socket?.remotePort }) } }
+      : false,
     trustProxy: opts.config.trustProxy ?? DEFAULT_TRUST_PROXY,
     bodyLimit: 5 * 1024 * 1024,
   });
   app.decorate("db", opts.db);
+  // Receipt failures affect bulk admission/maintenance, not native application startup.
+  const lifecycle = (() => {
+    if (opts.bulkLifecycle !== undefined) return opts.bulkLifecycle;
+    try {
+      return new BulkLifecycle(opts.db, opts.config.bulkRetentionDays, opts.config.bulkMaintenance);
+    } catch (err) {
+      app.log.error({ err }, "Bulk receipt initialization failed; new bulk admission disabled");
+      return null;
+    }
+  })();
+  app.decorate("bulkLifecycle", lifecycle);
+  if (lifecycle) {
+    const timer = setInterval(() => {
+      try { lifecycle.checkpoint(); } catch { app.log.warn("Bulk receipt checkpoint failed"); }
+    }, 60_000).unref();
+    app.addHook("onClose", async () => { clearInterval(timer); lifecycle.close(); });
+  }
   // Texts say the name administrators gave the app ("Administration › Branding").
   loadAppName(opts.db);
   app.decorate("config", opts.config);
@@ -242,6 +273,7 @@ export async function buildApp(opts: {
 
   const https = opts.config.appUrl.startsWith("https://");
   app.addHook("onRequest", async (req, reply) => {
+    if (req.routeOptions.url === "/api/databases/:id/views/:viewId/rows/:rowId/preview") reply.header("cache-control", "private, no-store");
     // Browsers: don't guess types, don't show Nootion inside another site (clickjacking), don't tell other sites
     // which page a link was followed from (public links hold their secret in the address), stay on HTTPS.
     reply.header("x-content-type-options", "nosniff").header("referrer-policy", "same-origin");
@@ -262,7 +294,7 @@ export async function buildApp(opts: {
         throw new HttpError(
           403,
           "bad_origin",
-          withLocale(requestLocale(req), () => t("error.badOrigin")),
+          withRequestLocale(req, () => t("error.badOrigin")),
         );
       }
     }
@@ -271,13 +303,17 @@ export async function buildApp(opts: {
     const bearer = req.url.startsWith("/api/") && !req.url.startsWith(SCIM_PATH) ? /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? "")?.[1] : undefined;
     if (bearer) {
       const say = (key: "error.badToken" | "error.tokenNotAllowed" | "error.tokenReadOnly" | "error.tooManyRequests") =>
-        withLocale(requestLocale(req), () => t(key));
+        withRequestLocale(req, () => t(key));
       const found = findTokenUser(opts.db, bearer);
       if (!found) throw new HttpError(401, "bad_token", say("error.badToken"));
       req.user = found.user;
       const refusal = tokenRefusal(found.scope, req.method, req.url);
       if (refusal) throw new HttpError(403, `token_${refusal}`, say(refusal === "read_only" ? "error.tokenReadOnly" : "error.tokenNotAllowed"));
-      if (!tokenLimiter(found.scope.tokenId)) throw new HttpError(429, "too_many_requests", say("error.tooManyRequests"));
+      const allowed = tokenLimiter(found.scope.tokenId);
+      if (allowed !== true) {
+        reply.header("retry-after", String(allowed));
+        throw new HttpError(429, "too_many_requests", say("error.tooManyRequests"));
+      }
       req.tokenScope = found.scope;
       return;
     }
@@ -299,21 +335,28 @@ export async function buildApp(opts: {
         throw new HttpError(
           401,
           "guests_off",
-          withLocale(requestLocale(req), () => t("error.guestsOff")),
+          withRequestLocale(req, () => t("error.guestsOff")),
         );
       req.user = null;
       return;
     }
-    if (req.tokenScope || guestRefused(req.method, req.url)) throw withLocale(requestLocale(req), () => guestForbidden());
+    if (req.tokenScope || guestRefused(req.method, req.url)) throw withRequestLocale(req, () => guestForbidden());
   });
   // From here on (the body is parsed), t() speaks the user's language until the response is sent,
   // and permission checks stay within the token's scope for requests made with one.
-  app.addHook("preValidation", (req, _reply, done) => withLocale(requestLocale(req), () => withTokenScope(req.tokenScope, done)));
+  app.addHook("preValidation", (req, _reply, done) => withRequestLocale(req, () => withTokenScope(req.tokenScope, done)));
 
   // What apps and agents change with a token is logged, for "My account".
   app.addHook("onSend", async (req, reply, payload) => {
     const scope = req.tokenScope;
     if (!scope || !req.user || reply.statusCode >= 400) return payload;
+    // Opted-in row mutations record activity with the durable completion marker, not on response delivery.
+    if (typeof payload === "string" && (req.routeOptions.url === "/api/databases/:id/rows" || req.routeOptions.url === "/api/databases/:id/rows/:rowId")) {
+      try {
+        const receipt = (JSON.parse(payload) as { bulkReceipt?: { status?: string } }).bulkReceipt;
+        if (receipt) return payload;
+      } catch { /* ordinary native response */ }
+    }
     const action = agentAction(req.method, req.routeOptions.url);
     if (!action) return payload;
     const params = req.params as { id?: string; rowId?: string; pageId?: string };
@@ -341,14 +384,14 @@ export async function buildApp(opts: {
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof HttpError) {
-      return reply.status(err.statusCode).send({ error: err.code, message: err.message });
+      return reply.status(err.statusCode).send({ error: err.code, message: err.message, ...(err.details !== undefined ? { details: err.details } : {}) });
     }
     const { statusCode, message } = err as { statusCode?: number; message?: string };
     if (statusCode && statusCode < 500) {
       return reply.status(statusCode).send({ error: "request_error", message });
     }
     req.log.error(err);
-    return reply.status(500).send({ error: "internal", message: withLocale(requestLocale(req), () => t("error.internal")) });
+    return reply.status(500).send({ error: "internal", message: withRequestLocale(req, () => t("error.internal")) });
   });
 
   // When access may have been taken away, drop live editing sessions: clients reconnect at once
@@ -393,6 +436,10 @@ export async function buildApp(opts: {
   await app.register(invitationRoutes, { prefix: "/api/invitations" });
   await app.register(workspaceRoutes, { prefix: "/api/workspaces" });
   await app.register(pageRoutes, { prefix: "/api/pages" });
+  await app.register(linkedDatabaseViewRoutes, { prefix: "/api/pages" });
+  await app.register(dashboardWidgetRoutes, { prefix: "/api/pages" });
+  await app.register(dashboardLayoutRoutes, { prefix: "/api/pages" });
+  await app.register(pageSectionRoutes, { prefix: "/api/pages" });
   await app.register(libraryRoutes, { prefix: "/api/pages" });
   await app.register(commentRoutes, { prefix: "/api" });
   await app.register(syncedBlockRoutes, { prefix: "/api" });
@@ -432,8 +479,12 @@ export async function buildApp(opts: {
   await app.register(userRoutes, { prefix: "/api/users" });
   await app.register(publicRoutes, { prefix: "/api/public" });
   await app.register(attachmentRoutes, { prefix: "/api" });
+  await app.register(uploadRoutes, { prefix: "/api" });
+  await app.register(databaseTransferRoutes, { prefix: "/api" });
   await app.register(coverRoutes, { prefix: "/api" });
   await app.register(databaseRoutes, { prefix: "/api/databases" });
+  await app.register(bulkReceiptStatusRoutes, { prefix: "/api/databases" });
+  await app.register(bulkReceiptAdminRoutes, { prefix: "/api/admin/bulk-receipts" });
   await app.register(exportRoutes, { prefix: "/api" });
   await app.register(searchRoutes, { prefix: "/api/search" });
   await app.register(notionRoutes, { prefix: "/api/import/notion" });
@@ -507,10 +558,10 @@ export async function buildApp(opts: {
         }
         return reply.header("content-type", "text/html; charset=utf-8").header("cache-control", "no-cache").send(html);
       }
-      return reply.status(404).send({ error: "not_found", message: withLocale(requestLocale(req), () => t("error.notFound")) });
+      return reply.status(404).send({ error: "not_found", message: withRequestLocale(req, () => t("error.notFound")) });
     });
   } else {
-    app.setNotFoundHandler((req, reply) => reply.status(404).send({ error: "not_found", message: withLocale(requestLocale(req), () => t("error.notFound")) }));
+    app.setNotFoundHandler((req, reply) => reply.status(404).send({ error: "not_found", message: withRequestLocale(req, () => t("error.notFound")) }));
   }
 
   return app;

@@ -22,6 +22,8 @@ import type { CoverCredit } from "@nootion/shared";
  * Changes applied from a peer are recorded with its id as `origin`, so they aren't sent back to it.
  */
 import { randomBytes } from "node:crypto";
+import { hasRelationIdentityFilters } from "@nootion/shared";
+import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
 import * as Y from "yjs";
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { fileStore, keepFiles } from "./files.js";
@@ -482,6 +484,8 @@ export interface ApplyOptions {
   users?: SyncUser[];
   /** Who pushed the changes, on a server: comments other than theirs are left alone. */
   pusher?: string;
+  /** Explicit peer capability, required only for identity-filter view mutations on the server. */
+  relationIdentityFilters?: boolean;
   /** The desktop app, applying the server's changes: pages the server moved between two synced spaces follow. */
   followMoves?: boolean;
 }
@@ -550,6 +554,18 @@ export async function applyChanges(
 
     asPeer(db, peer, () =>
       db.transaction((tx) => {
+        // Check existing canonical identity views before any incoming changes alter their dependencies.
+        // Old peers, stale/redacted copies and unavailable configurations cannot overwrite them.
+        if (opts.pusher) for (const c of changes) {
+          if (c.entity !== "view") continue;
+          const previous = tx.select().from(databaseViews).where(eq(databaseViews.id, c.id)).get();
+          if (!previous || !hasRelationIdentityFilters(previous.config)) continue;
+          validateIdentitySyncView(db, tx, workspaceId, opts.pusher, previous, opts.relationIdentityFilters === true, true);
+          if (!c.deleted && (c.data.databaseId !== previous.databaseId ||
+            (c.data.ownerPageId ?? null) !== previous.ownerPageId ||
+            (c.data.ownerBlockId ?? null) !== previous.ownerBlockId)) throw identitySyncUnavailable();
+        }
+        const identityWrites = new Set<string>();
         for (const c of upserts) {
           if (c.deleted) continue;
           if (c.entity === "attachment") {
@@ -696,10 +712,20 @@ export async function applyChanges(
             const db_ = tx.select({ ws: pages.workspaceId }).from(pages).where(eq(pages.id, col.databaseId)).get();
             if (!db_ || db_.ws !== workspaceId || col.id !== c.id) continue;
             const row = tx.select().from(table).where(eq(table.id, col.id)).get();
+            const identity = c.entity === "view" && hasRelationIdentityFilters(col.config);
+            if (opts.pusher && identity) {
+              validateIdentitySyncView(db, tx, workspaceId, opts.pusher, col, opts.relationIdentityFilters === true, true);
+              const previous = tx.select().from(databaseViews).where(eq(databaseViews.id, col.id)).get();
+              if (previous && (previous.databaseId !== col.databaseId ||
+                previous.ownerPageId !== (col.ownerPageId ?? null) || previous.ownerBlockId !== (col.ownerBlockId ?? null))) throw identitySyncUnavailable();
+              identityWrites.add(col.id);
+            }
+            // Historically the HTTP push stripped linked owner fields. Preserve that path for legacy
+            // views; identity views retain their exact verified owner tuple.
             const values = { databaseId: col.databaseId, name: col.name, type: col.type, config: col.config, position: col.position, syncClock: col.syncClock };
             // A linked view's views need its page, in this space (pages come first in a batch).
             const owner =
-              c.entity === "view" && col.ownerPageId && col.ownerBlockId
+              c.entity === "view" && (!opts.pusher || identity) && col.ownerPageId && col.ownerBlockId
                 ? tx.select({ ws: pages.workspaceId }).from(pages).where(eq(pages.id, col.ownerPageId)).get()?.ws === workspaceId
                   ? { ownerPageId: col.ownerPageId, ownerBlockId: col.ownerBlockId }
                   : null
@@ -764,6 +790,12 @@ export async function applyChanges(
             tx.delete(table).where(eq(table.id, c.id)).run();
             applied++;
           }
+        }
+        // Also validate the committed snapshot after same-batch deletions. A failure rolls back
+        // the transaction, rather than writing a projection or skipping a protected view.
+        if (opts.pusher) for (const id of identityWrites) {
+          const view = tx.select().from(databaseViews).where(eq(databaseViews.id, id)).get();
+          if (view) validateIdentitySyncView(db, tx, workspaceId, opts.pusher, view, opts.relationIdentityFilters === true, true);
         }
       }),
     );

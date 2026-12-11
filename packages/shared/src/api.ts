@@ -52,6 +52,7 @@ export const AGENT_ACTIONS = [
   "content.replace",
   "content.append",
   "file.upload",
+  "file.delete",
   "database.create",
   "database.update",
   "row.create",

@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Settings2 } from "lucide-react";
-import { applyView, t, type ViewContext } from "@nootion/shared";
+import { allViewFilters, applyViewOrUnavailable, hasRelationIdentityFilters, isComputedVisualProperty, t, type ViewContext } from "@nootion/shared";
+import { useConnectivityGeneration, useOnline } from "../../lib/api";
+import { useOfflineQueue } from "../../lib/offline";
+import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "../../lib/session";
 import { pageTitle } from "../../lib/tree";
 import { pageIcon } from "../../lib/icons";
-import { useDatabase, useDatabaseList } from "../../database/hooks";
+import { dbKey, isNativeDatabaseSnapshot, useDatabase, useDatabaseList } from "../../database/hooks";
 import { Popover } from "../../database/Popover";
 import { tool } from "../HomeWidgets";
+import { isCalculationReady } from "./calculation";
 
 export const field =
   "w-full rounded border border-neutral-300 bg-transparent px-2 py-1 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900 dark:[color-scheme:dark]";
@@ -65,9 +69,10 @@ export function DatabaseFields({
           ))}
         </select>
       </Field>
-      {databaseId && db.data && db.data.views.length > 1 && (
+      {databaseId && db.data && (db.data.views.length > 1 || (viewId != null && !db.data.views.some(v => v.id === viewId))) && (
         <Field label={t("widget.view")}>
           <select className={field} value={viewId ?? db.data.views[0]!.id} onChange={(e) => onChange({ viewId: e.target.value })}>
+            {viewId != null && !db.data.views.some(v => v.id === viewId) && <option value={viewId} disabled>{t("widget.view")}: {t("error.notFound")}</option>}
             {db.data.views.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name}
@@ -85,10 +90,39 @@ export function useViewRows(databaseId: string | null, viewId: string | null) {
   const db = useDatabase(databaseId ?? "");
   const me = useSession().user?.id ?? null;
   const data = databaseId ? db.data : undefined;
-  const view = data?.views.find((v) => v.id === viewId) ?? data?.views[0];
+  const view = viewId == null ? data?.views[0] : data?.views.find(v => v.id === viewId);
+  const missingView = !!data && viewId != null && !view;
+  const online = useOnline();
+  const connectivityGeneration = useConnectivityGeneration();
+  const { pending } = useOfflineQueue();
+  const mutating = useIsMutating();
   const ctx: ViewContext | null = useMemo(() => (data ? { ...data, me } : null), [data, me]);
-  const rows = useMemo(() => (ctx ? applyView(ctx, view?.config ?? {}) : []), [ctx, view?.config]);
-  return { db, data, view, rows };
+  const evaluated = useMemo(() => {
+    if (hasRelationIdentityFilters(view?.config) && (!online || db.isError)) return null;
+    return ctx && !missingView ? applyViewOrUnavailable(ctx, view?.config ?? {}) : [];
+  }, [ctx, missingView, view?.config, online, db.isError]);
+  const identityUnavailable = evaluated === null;
+  const qc = useQueryClient();
+  // Invalidation is query state, not part of the tracked query result: subscribe to it.
+  const invalidated = useSyncExternalStore(
+    useCallback((notify: () => void) => qc.getQueryCache().subscribe(notify), [qc]),
+    () => !!databaseId && qc.getQueryState(dbKey(databaseId))?.isInvalidated === true,
+  );
+  const calculationReady = isCalculationReady({ online, success: db.isSuccess, fetchedAfterMount: db.isFetchedAfterMount,
+    native: isNativeDatabaseSnapshot(data, connectivityGeneration), invalidated, pending, mutating });
+  const { hasComputedFilters, computedFilterUnavailable } = useMemo(() => {
+    const computedFilters = allViewFilters(view?.config ?? {})
+      .map(f => data?.properties.find(p => p.id === f.propertyId))
+      .filter(p => p !== undefined && isComputedVisualProperty(p));
+    // An unavailable dependency can otherwise silently exclude a row from a computed filter.
+    const unavailable = computedFilters.some(p => data?.rows.some(row => {
+      const v = row.values[p!.id];
+      return v == null || (typeof v === "object" && "kind" in v && v.kind === "error");
+    }));
+    return { hasComputedFilters: computedFilters.length > 0, computedFilterUnavailable: unavailable };
+  }, [data, view?.config]);
+  return { db, data, view, rows: evaluated ?? [], invalidView: missingView || identityUnavailable, identityUnavailable,
+    calculationReady, hasComputedFilters, computedFilterUnavailable };
 }
 
 /** Re-renders every `ms` milliseconds; returns the current time. */

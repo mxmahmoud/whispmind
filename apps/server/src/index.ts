@@ -4,9 +4,14 @@ import { purgeExpiredSessions } from "./auth/sessions.js";
 import { purgeOldAuditEvents } from "./audit.js";
 import { cleanOrphanFiles } from "./attachments.js";
 import { fileStore } from "./files.js";
+import { purgeUploadTickets } from "./upload-urls.js";
+import { purgeDownloadTickets } from "./database-transfer.js";
 import { purgeOrphanViews } from "./databases.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db/index.js";
+
+// Retired or unsupported commands must not start a writable server.
+if (process.argv.length > 2) throw new Error("Unsupported server command");
 
 const config = loadConfig();
 const db = openDb(path.join(config.dataDir, "nootion.db"));
@@ -26,13 +31,24 @@ purgeExpiredSessions(db);
 void cleanOrphanFiles(db, config.dataDir).catch((err) => app.log.warn({ err }, "Couldn't remove orphan files"));
 purgeOrphanViews(db);
 purgeOldAuditEvents(db);
-setInterval(() => {
-  purgeExpiredSessions(db);
-  purgeOrphanViews(db);
-  purgeOldAuditEvents(db);
-}, 60 * 60 * 1000).unref();
+purgeUploadTickets(db);
+purgeDownloadTickets(db);
+setInterval(
+  () => {
+    purgeExpiredSessions(db);
+    purgeOrphanViews(db);
+    purgeOldAuditEvents(db);
+    purgeUploadTickets(db);
+    purgeDownloadTickets(db);
+  },
+  60 * 60 * 1000,
+).unref();
 
+let stopping = false;
 const shutdown = async () => {
+  if (stopping) return;
+  stopping = true;
+  app.bulkLifecycle?.stopAdmission();
   await app.close();
   db.$client.close();
   process.exit(0);

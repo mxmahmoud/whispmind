@@ -13,6 +13,11 @@ export const keys = {
   favorites: ["favorites"] as const,
 };
 
+// Spaces being deleted: a large one takes seconds, and the list may be fetched again meanwhile.
+// The list leaves them out until the deletion is over.
+const deletingWorkspaces = new Set<string>();
+export const visibleWorkspaces = (list: WorkspaceSummary[]) => (deletingWorkspaces.size ? list.filter((w) => !deletingWorkspaces.has(w.id)) : list);
+
 /** Database rows found by their title, for "@" (kept a little while, as the same words come back while typing). */
 export const searchRowsToMention = (qc: QueryClient, query: string) =>
   qc.fetchQuery({
@@ -22,7 +27,26 @@ export const searchRowsToMention = (qc: QueryClient, query: string) =>
   });
 
 export function useWorkspaces() {
-  return useQuery({ queryKey: keys.workspaces, queryFn: async () => (await api<{ workspaces: WorkspaceSummary[] }>("/workspaces")).workspaces });
+  return useQuery({
+    queryKey: keys.workspaces,
+    queryFn: async () => (await api<{ workspaces: WorkspaceSummary[] }>("/workspaces")).workspaces,
+    select: visibleWorkspaces,
+  });
+}
+
+/**
+ * Takes a space out of the lists at once, while its deletion runs, even if the list is fetched again meanwhile.
+ * Returns what to call when the deletion is over: a failed one puts the space back.
+ */
+export function hideWorkspace(qc: QueryClient, workspaceId: string) {
+  deletingWorkspaces.add(workspaceId);
+  void qc.cancelQueries({ queryKey: keys.workspaces });
+  qc.setQueryData<WorkspaceSummary[]>(keys.workspaces, (list) => list?.filter((w) => w.id !== workspaceId));
+  qc.removeQueries({ queryKey: keys.pages(workspaceId) });
+  return (failed: boolean) => {
+    deletingWorkspaces.delete(workspaceId);
+    if (failed) void qc.invalidateQueries({ queryKey: keys.workspaces });
+  };
 }
 
 export const fetchWorkspacePages = async (workspaceId: string) =>

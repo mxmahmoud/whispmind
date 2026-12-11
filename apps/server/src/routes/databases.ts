@@ -1,8 +1,11 @@
-import { createHash, randomUUID } from "node:crypto";
-import type { FastifyPluginAsync } from "fastify";
+import { describeImportedViews } from "../notion/view-diagnostics.js";
+import { parseSliceRequest, sliceLinkedView } from "../view-slice.js";
+import { createHash, createHmac, randomUUID } from "node:crypto";
+import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
   createDatabaseInput,
+  initialDatabaseView,
   createPropertyInput,
   rowInput,
   moveRowInput,
@@ -18,14 +21,38 @@ import {
   type PropertyConfig,
   type PropertyType,
   applyView,
+  allViewFilters,
+  mergeViewConfig,
+  isRelationIdentityOperator,
+  filterGroupLeaves,
+  isFilterGroup,
+  mapFilterGroup,
+  VALUELESS_OPERATORS,
+  type FilterGroup,
+  type ViewFilter,
+  LIST_ROLLUP_FUNCTIONS,
+  type RollupFunction,
+  hasRelationIdentityFilters,
+  assertRelationIdentityFilters,
+  RelationIdentityFilterError,
   viewFilterSchema,
+  uniqueConstraintsInputSchema,
   viewSortSchema,
   hasOptions,
   isSingleOption,
   normalizeOptions,
   viewOwnerSchema,
+  bodyPreviewOf,
+  BODY_PREVIEW_BATCH,
+  BODY_PREVIEW_DEFAULT_BLOCKS,
+  BODY_PREVIEW_MAX_BLOCKS,
   type DatabaseData,
+  type RowBodyPreview,
   type ViewOwner,
+  CALC_FUNCTIONS,
+  calcFunctionsFor,
+  columnCalc,
+  columnCalcInput,
 } from "@nootion/shared";
 import { and, eq, inArray, isNull, max } from "drizzle-orm";
 import { databaseProperties, databaseViews, pages } from "../db/schema.js";
@@ -34,10 +61,18 @@ import { CAN_CREATE_ROOT_PAGES, getPageRole, requirePageRole, requireWorkspaceRo
 import { nextPosition } from "../pages.js";
 import { copyTree } from "../templates.js";
 import { readContent, writeContent } from "../collab.js";
+import { pageBlocks } from "../dashboard-blocks.js";
+import { validateBodyPreview, validateRowLimit, validatePreviewSelection, withOptionIds } from "../view-settings.js";
+import { findSessionUser, SESSION_COOKIE } from "../auth/sessions.js";
+import { guestsAllowed, isGuest } from "../guests.js";
+import { fileGallery, galleryPreviewManifest, selectGalleryPreview } from "../gallery-previews.js";
+import { sendGalleryPreview } from "../attachments.js";
 import { recordAgentVersion } from "../history.js";
+import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
 import { parseMarkdown } from "../markdown-in.js";
 import {
   collectPeople,
+  readFileProperties,
   convertColumn,
   assignUniqueIds,
   createDatabase,
@@ -46,6 +81,7 @@ import {
   enrichRows,
   listProperties,
   listRowPages,
+  getRowPage,
   findView,
   viewScope,
   listRowTemplates,
@@ -55,6 +91,9 @@ import {
   validateValues,
   canReadAs,
   databaseVersion,
+  requireRelationIdentityTargets,
+  validateIdentityConfig,
+  listViews,
 } from "../databases.js";
 import type { PageRole } from "@nootion/shared";
 import type { Db, DbLike } from "../db/index.js";
@@ -64,11 +103,19 @@ import { t } from "@nootion/shared";
 import { fromAutomation, rowSnapshot } from "../automations.js";
 import { assertUnlocked } from "../locks.js";
 import { checkRoleLinks, keepOneParent, roleTwin, setStructure, shiftDependents } from "../subitems.js";
+import { recordActivity } from "../api-tokens.js";
+import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
+import { assertRemovable, removalGuard } from "../property-guard.js";
+import { applyConversion, dryRunConversion, findOption, mergeOptions, restoreSnapshot } from "../property-conversion.js";
+import { assertNotConstrained, assertUnique, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
+import { receiptContract } from "../bulk-lifecycle.js";
+import { bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
+import { sendDatabaseExport } from "../database-transfer.js";
+import { audit } from "../audit.js";
+import { completeReceipt, digest, findReceipt, markConflict, markCore, priorResult, reserveReceipt, rowRevision, type ReceiptKey } from "../bulk-row-receipts.js";
 
-/** Content-Disposition header of a download, with a non-ASCII-safe file name. */
-export function attachmentHeader(filename: string) {
-  return `attachment; filename="${filename.replace(/[^\x20-\x7e]|"/g, "_")}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
-}
+export { attachmentHeader } from "../http.js";
+import { attachmentHeader } from "../http.js";
 
 function requireDatabase(db: Db, userId: string, id: string, min: PageRole, opts: { structure?: boolean } = {}) {
   const access = requirePageRole(db, userId, id, min);
@@ -103,15 +150,58 @@ function requireRow(db: Db, userId: string, databaseId: string, rowId: string, m
 
 
 /** Checks the settings of a rollup against the columns of its database. */
-function checkRollupConfig(db: Db, properties: DatabaseProperty[], config: PropertyConfig) {
+/**
+ * A rollup's settings: its relation, a target that is not a relation, a function that suits the target, a filter and a
+ * date property of the related database, and no loop of rollups reading each other (`self` is the rollup being saved).
+ */
+function checkRollupConfig(db: Db, properties: DatabaseProperty[], config: PropertyConfig, self?: { id: string; name: string }) {
+  const bad = (message: string) => new HttpError(400, "bad_rollup", message);
   if (!config.relationPropertyId) return;
   const relation = properties.find((p) => p.id === config.relationPropertyId);
-  if (relation?.type !== "relation") throw new HttpError(400, "bad_rollup", t("error.rollupRelation"));
+  if (relation?.type !== "relation") throw bad(t("error.rollupRelation"));
+  const related = listProperties(db, relation.config.databaseId!);
+  const fn = config.rollupFunction as RollupFunction | undefined;
   if (config.targetPropertyId) {
-    const target = listProperties(db, relation.config.databaseId!).find((p) => p.id === config.targetPropertyId);
-    if (!target || target.type === "rollup" || target.type === "relation") {
-      throw new HttpError(400, "bad_rollup", t("error.rollupProperty"));
+    const target = related.find((p) => p.id === config.targetPropertyId);
+    if (!target || target.type === "relation") throw bad(t("error.rollupProperty"));
+    if (target.type === "rollup") {
+      if (fn && (LIST_ROLLUP_FUNCTIONS as readonly string[]).includes(fn)) throw bad(t("error.rollupOfRollupList"));
+      // Follow the rollups this one reads; coming back to it is a loop.
+      const names = [self?.name ?? "", target.name];
+      let current = target;
+      let props = related;
+      for (let hops = 0; current.type === "rollup"; hops++) {
+        if (self && current.id === self.id) throw bad(t("error.rollupCycle", { names: names.slice(0, -1).map((n) => `“${n}”`).join(", ") }));
+        if (hops > 8) throw bad(t("error.rollupTooDeep"));
+        const rel = props.find((p) => p.id === current.config.relationPropertyId && p.type === "relation");
+        if (!rel?.config.databaseId) break;
+        props = listProperties(db, rel.config.databaseId);
+        const next = props.find((p) => p.id === current.config.targetPropertyId);
+        if (!next) break;
+        names.push(next.name);
+        current = next;
+      }
     }
+  }
+  if (fn === "latest_value" || fn === "earliest_value") {
+    const date = related.find((p) => p.id === config.rollupDateProperty);
+    if (!date || !["date", "created_time", "last_edited_time", "formula", "rollup"].includes(date.type)) throw bad(t("error.rollupDateProperty"));
+  }
+  if (config.rollupFilter) {
+    const group: FilterGroup = isFilterGroup(config.rollupFilter) ? config.rollupFilter : { mode: "and", children: [config.rollupFilter] };
+    for (const leaf of filterGroupLeaves(group)) {
+      if (isRelationIdentityOperator(leaf.operator) || !related.some((p) => p.id === leaf.propertyId)) throw bad(t("error.rollupFilter"));
+    }
+    // Options may be named like in the query API: the filter keeps their ids, and a name that matches nothing is refused.
+    const named = (leaf: ViewFilter): ViewFilter => {
+      const prop = related.find((p) => p.id === leaf.propertyId);
+      if (!prop || typeof leaf.value !== "string" || leaf.value === "" || !["select", "status", "multi_select"].includes(prop.type) || VALUELESS_OPERATORS.includes(leaf.operator)) return leaf;
+      const { option, ambiguous } = findOption(prop.config.options ?? [], leaf.value);
+      if (ambiguous) throw bad(t("error.rollupFilterOptionAmbiguous", { property: prop.name, value: leaf.value }));
+      if (!option) throw bad(t("error.rollupFilterOption", { property: prop.name, value: leaf.value }));
+      return { ...leaf, value: option.id };
+    };
+    config.rollupFilter = isFilterGroup(config.rollupFilter) ? mapFilterGroup(config.rollupFilter, named) : named(config.rollupFilter);
   }
 }
 
@@ -142,7 +232,13 @@ const queryInput = z.object({
   filterMode: z.enum(["and", "or"]).optional(),
   sorts: z.array(viewSortSchema.extend({ propertyId: z.string().min(1).max(200) })).max(20).optional(),
   limit: z.number().int().min(1).max(1000).default(100),
-  cursor: z.string().regex(/^\d+$/).optional(),
+  cursor: z.string().regex(/^(\d+|k1\.[A-Za-z0-9_-]{1,200})$/).optional(),
+  includeRowRevision: z.boolean().optional(),
+  includeFileProperties: z.boolean().optional(),
+  columns: z.array(z.string().min(1).max(200)).min(1).max(100).optional(),
+  groupBy: z.string().min(1).max(200).optional(),
+  /** One calculation over all the filtered rows, as a table's column calculation: answers `{ total, calc }`, no rows. */
+  calc: z.object({ propertyId: z.string().min(1).max(200).nullable().default(null), fn: z.enum(CALC_FUNCTIONS) }).optional(),
 });
 
 /** After a row's links were written: a row given as a sub-item leaves its previous parent. */
@@ -155,6 +251,28 @@ function afterRoleLinks(tx: DbLike, properties: DatabaseProperty[], rowId: strin
 
 export const databaseRoutes: FastifyPluginAsync = async (app) => {
   const db = app.db;
+  /** Whether a user can see a row (to name it when a write is refused for repeating its value). */
+  const visibleRow = (userId: string, databaseId: string) => (rowId: string) => canReadAs(db, userId).children?.(databaseId, [rowId])?.has(rowId) ?? false;
+
+  // A proof is tied to the current native session, not a reusable credential or a storage URL.
+  const previewSession = (req: FastifyRequest) => {
+    const token = req.cookies[SESSION_COOKIE];
+    if (!req.user || req.headers.authorization !== undefined || req.tokenScope || !token) return null;
+    const user = findSessionUser(db, token);
+    if (!user || user.id !== req.user.id || (isGuest(user) && !guestsAllowed(db))) return null;
+    return { accountId: user.id, sessionEpoch: createHmac("sha256", app.config.appSecret).update("gallery-preview:" + token).digest("base64url") };
+  };
+  const liveOwner = (userId: string, databaseId: string, owner: ViewOwner) => {
+    const host = requirePageRole(db, userId, owner.pageId, "viewer");
+    if (host.page.kind === "database" || host.page.kind === "block") throw notFound();
+    const matches = pageBlocks(readContent(app.collab, db, owner.pageId)).filter(({ node }) =>
+      node.type === "databaseBlock" && node.attrs?.linked === true && node.attrs?.linkId === owner.blockId);
+    if (matches.length !== 1 || matches[0]!.node.attrs?.pageId !== databaseId) throw notFound();
+  };
+  const lifecycle = () => {
+    if (!app.bulkLifecycle) throw new HttpError(409, "bulk_admission_closed", "Bulk admission is closed.");
+    return app.bulkLifecycle;
+  };
 
   /** Relation cells being written need access to the related database (edit access when it is two-way). */
   const checkRelationAccess = (userId: string, properties: DatabaseProperty[], values: Record<string, unknown>) => {
@@ -174,8 +292,57 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return { row, related, people: collectPeople(db, properties, [row], rollupTargets) };
   };
 
+  // Opt-in bulk receipts use exactly the native route's authentication, rate limit and validation.
+  function bulkRequest(req: FastifyRequest, kind: "create" | "update"): BulkOperation | undefined {
+    const body = req.body as { bulkOperation?: unknown; values?: unknown; markdown?: unknown } | null;
+    if (body?.bulkOperation === undefined) return undefined;
+    if (!req.tokenScope) throw new HttpError(403, "bulk_token_required", "Bulk operations require a write token.");
+    const allowed = kind === "create" ? ["values", "markdown", "bulkOperation"] : ["values", "bulkOperation"];
+    if (Object.keys(body).some(k => !allowed.includes(k))) throw new HttpError(400, "invalid_bulk_input", "Unexpected bulk item field.");
+    if (typeof body.bulkOperation === "object" && body.bulkOperation !== null && "operationId" in body.bulkOperation
+        && !operationIdentity.safeParse(body.bulkOperation.operationId).success) {
+      throw new HttpError(400, "invalid_operation_identity", "Invalid operation identity encoding.");
+    }
+    const operation = parseBody(bulkOperation, body.bulkOperation);
+    const values = parseBody(bulkValues, body.values);
+    if (kind === "create" && (operation.expectedRevision !== undefined || operation.conflictPolicy !== undefined)) {
+      throw new HttpError(400, "invalid_bulk_guard", "Creation does not accept a revision guard.");
+    }
+    if (kind === "update" && ((operation.conflictPolicy === "unconditional_patch") !== (operation.expectedRevision === undefined))) {
+      throw new HttpError(400, "invalid_bulk_guard", "Use a revision or explicitly request unconditional_patch.");
+    }
+    if (body.markdown !== undefined && typeof body.markdown !== "string") throw new HttpError(400, "invalid_input", "Invalid Markdown.");
+    const bounded = { values, ...operation, ...(typeof body.markdown === "string" ? { markdown: body.markdown } : {}) };
+    const err = itemLimitError(bounded);
+    if (err) throw new HttpError(400, err, "Bulk item limit exceeded.");
+    return { ...operation, operationId: normalizeOperationId(operation.operationId) };
+  }
+
+  function assertUnambiguousValues(properties: DatabaseProperty[], values: Record<string, unknown>) {
+    const seen = new Set<string>();
+    for (const key of Object.keys(values)) {
+      const byId = properties.find(p => p.id === key);
+      const matches = byId ? [byId] : properties.filter(p => p.name.toLowerCase() === key.toLowerCase());
+      if (matches.length > 1 || (matches[0] && seen.has(matches[0].id))) {
+        throw new HttpError(400, "ambiguous_property", "Use one stable property ID per cell.");
+      }
+      if (matches[0]) seen.add(matches[0].id);
+    }
+  }
+
+  // Never disclose a stored row identity that is no longer visible in this database.
+  function receiptVisibility(userId: string, databaseId: string, rowId: string): boolean {
+    const row = db.select({ id: pages.id }).from(pages).where(eq(pages.id, rowId)).get();
+    if (!row) return false;
+    const access = requireRow(db, userId, databaseId, rowId, "viewer");
+    if (access.page.template) throw notFound();
+    return true;
+  }
+
+  const bulkResponse = (result: BulkResult) => ({ ...(result.rowId ? { row: { id: result.rowId } } : {}), bulkReceipt: result });
+
   // Databases the user can link to from a relation.
-  app.get("/", async (req) => {
+  app.get<{ Querystring: { includeBulkContract?: string } }>("/", async (req, reply) => {
     const user = requireUser(req);
     const canRead = canReadAs(db, user.id);
     const list: DatabaseSummary[] = db
@@ -189,7 +356,32 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       .where(and(eq(pages.kind, "database"), isNull(pages.deletedAt)))
       .all()
       .filter((d) => canRead(d.id));
+    if (req.query.includeBulkContract === "true") {
+      reply.header("Cache-Control", "no-store");
+      return { databases: list, bulkContract: app.bulkLifecycle?.contract() ?? receiptContract("closed") };
+    }
     return { databases: list };
+  });
+
+  app.post<{ Params: { id: string } }>("/:id/bulk-operation-ids", async (req) => {
+    const user = requireUser(req);
+    if (!req.tokenScope || req.tokenScope.readOnly) throw new HttpError(403, "bulk_token_required", "Issuance requires a scoped write token.");
+    const { targets } = parseBody(issuanceRequest, req.body);
+    for (const target of targets) {
+      if (target.kind === "create") requireDatabase(db, user.id, req.params.id, "editor");
+      else {
+        const { page } = requireRow(db, user.id, req.params.id, target.rowId, "editor");
+        if (page.template) throw notFound();
+      }
+    }
+    return lifecycle().issue({ userId: user.id, databaseId: req.params.id }, targets);
+  });
+
+  app.get<{ Params: { id: string } }>("/:id/bulk-receipt-capacity", async (req, reply) => {
+    const user = requireUser(req);
+    requireDatabase(db, user.id, req.params.id, "viewer");
+    reply.header("Cache-Control", "no-store");
+    return lifecycle().preview({ userId: user.id, databaseId: req.params.id });
   });
 
   app.post("/", async (req) => {
@@ -214,7 +406,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // `page` and `block`: shown in a linked view, with that block's own views.
-  app.get<{ Params: { id: string }; Querystring: { page?: string; block?: string } }>("/:id", async (req, reply) => {
+  // With `view` and `shown` too (and the reader's `tz`): only the first rows of that linked view, if it can be sliced.
+  app.get<{ Params: { id: string }; Querystring: { page?: string; block?: string; importDiagnostics?: string; view?: string; shown?: string; tz?: string } }>("/:id", async (req, reply) => {
     const user = requireUser(req);
     const { page, role } = requireDatabase(db, user.id, req.params.id, "viewer");
     const canRead = canReadAs(db, user.id);
@@ -226,10 +419,98 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     }
     // The app asks again every few seconds: answered "not modified" in a few queries while nothing changed.
     let version = databaseVersion(db, page, role, canRead);
-    if (linked) version = `${version.slice(0, -1)}:${createHash("sha1").update(JSON.stringify(linked)).digest("base64url").slice(0, 10)}"`;
+    const currentViews = listViews(db, page.id, linked);
+    const slice = linked ? parseSliceRequest(req.query) : null;
+    // The same answer whether the app names the view it opens first or leaves it to the server.
+    if (slice) slice.view = initialDatabaseView(currentViews, slice.view)?.id ?? slice.view;
+    if (linked) version = `${version.slice(0, -1)}:${createHash("sha1").update(JSON.stringify([linked, slice])).digest("base64url").slice(0, 10)}"`;
     reply.header("etag", version).header("cache-control", "private, no-cache");
-    if (req.headers["if-none-match"] === version) return reply.code(304).send();
-    return { database: loadDatabase(db, page, role, canRead, linked) };
+    // Identity evidence is permission-sensitive. Do not serve a cached 304 on this path,
+    // including the initial linked clone of an ordinary view.
+    const identity = currentViews.some(v => hasRelationIdentityFilters(v.config)) ||
+      (!!linked && !currentViews.length && listViews(db, page.id).some(v => hasRelationIdentityFilters(v.config)));
+    const session = previewSession(req);
+    const fileMode = !!session && (currentViews.some(fileGallery) ||
+      (!!linked && !currentViews.length && listViews(db, page.id).slice(0, 1).some(fileGallery)));
+    const imported = currentViews.some(v => v.importState !== undefined) || (!!linked && !currentViews.length && listViews(db, page.id).some(v => v.importState !== undefined));
+    if (!identity && !fileMode && !imported && req.query.importDiagnostics !== "1" && req.headers["if-none-match"] === version) return reply.code(304).send();
+    if (identity || fileMode || imported || req.query.importDiagnostics === "1") reply.header("cache-control", "private, no-store");
+    let database = loadDatabase(db, page, role, canRead, linked);
+    if (slice && !fileMode) database = sliceLinkedView(database, slice, user.id);
+    if (!linked && req.query.importDiagnostics === "1" && atLeast(role, "editor")) {
+      database.views = describeImportedViews(db, page.id, database.views, database.properties);
+    }
+    if (fileMode && session) {
+      // A stale linked block can still have a saved native view, but it cannot certify file previews.
+      let live = true;
+      if (linked) {
+        try { liveOwner(user.id, page.id, linked); } catch { live = false; }
+      }
+      if (live) database.galleryPreviews = galleryPreviewManifest(db, database, session, canRead);
+    }
+    return { database };
+  });
+
+  // Only the selected original, as witnessed by a current private native database snapshot.
+  app.get<{ Params: { id: string; viewId: string; rowId: string }; Querystring: { revision?: string } }>(
+    "/:id/views/:viewId/rows/:rowId/preview", { exposeHeadRoute: false }, async (req, reply) => {
+      reply.header("cache-control", "private, no-store");
+      const { id, viewId, rowId } = req.params;
+      const revision = req.query.revision;
+      if (typeof revision !== "string" || !/^[a-f0-9]{64}$/.test(revision)) throw notFound();
+      const resolve = () => {
+        const session = previewSession(req);
+        if (!session) throw notFound();
+        requireDatabase(db, session.accountId, id, "viewer");
+        requireRow(db, session.accountId, id, rowId, "viewer");
+        const row = getRowPage(db, id, rowId);
+        const view = db.select().from(databaseViews).where(and(eq(databaseViews.databaseId, id), eq(databaseViews.id, viewId))).get();
+        if (!row || !view || !fileGallery(view) || !!view.ownerPageId !== !!view.ownerBlockId) throw notFound();
+        const owner = ownerOf(view);
+        if (owner) liveOwner(session.accountId, id, owner);
+        const propertyId = view.config.previewPropertyId as string;
+        if (!listProperties(db, id).some(p => p.id === propertyId && p.type === "file")) throw notFound();
+        const candidate = selectGalleryPreview(db, row.props?.[propertyId], { ...session, databaseId: id, owner, viewId, rowId, propertyId });
+        if (!candidate || candidate.revision !== revision) throw notFound();
+        return candidate.attachment;
+      };
+      const attachment = resolve();
+      return sendGalleryPreview(reply, app.config.dataDir, attachment, () => resolve().id === attachment.id);
+    }
+  );
+
+  // The bodies of some rows, as a list or gallery view shows them: read live from each row page, never copied.
+  app.get<{ Params: { id: string; viewId: string }; Querystring: { rows?: string } }>("/:id/views/:viewId/bodies", async (req, reply) => {
+    reply.header("cache-control", "private, no-store");
+    const user = requireUser(req);
+    const { id, viewId } = req.params;
+    requireDatabase(db, user.id, id, "viewer");
+    const view = db.select().from(databaseViews).where(and(eq(databaseViews.databaseId, id), eq(databaseViews.id, viewId))).get();
+    const info = view && findView(db, id, viewId);
+    const mode = info ? bodyPreviewOf(info) : null;
+    if (!view || !info || !mode) throw notFound();
+    const owner = ownerOf(view);
+    if (owner) requirePageRole(db, user.id, owner.pageId, "viewer");
+    const ids = typeof req.query.rows === "string" ? [...new Set(req.query.rows.split(",").filter(Boolean))] : [];
+    if (!ids.length || ids.length > BODY_PREVIEW_BATCH || ids.some(r => r.length > 64)) {
+      throw new HttpError(400, "invalid_input", `Ask for 1 to ${BODY_PREVIEW_BATCH} rows.`);
+    }
+    // Stored settings may come from older or synced writes: clamp them rather than trust them.
+    const blocks = Number(info.config.bodyPreviewBlocks ?? BODY_PREVIEW_DEFAULT_BLOCKS);
+    const limit = mode === "excerpt" ? Math.min(BODY_PREVIEW_MAX_BLOCKS, Math.max(1, Number.isInteger(blocks) ? blocks : BODY_PREVIEW_DEFAULT_BLOCKS)) : Infinity;
+    const canSynced = canReadSynced(db, user.id);
+    const rows: Record<string, RowBodyPreview> = {};
+    for (const rowId of ids) {
+      // Missing, trashed, foreign and unreadable rows answer alike.
+      if (!getRowPage(db, id, rowId) || !atLeast(getPageRole(db, user.id, rowId), "viewer")) {
+        rows[rowId] = null;
+        continue;
+      }
+      const doc = inlineSyncedBlocks(db, readContent(app.collab, db, rowId), canSynced);
+      const blocks = doc.content ?? [];
+      rows[rowId] = { content: { type: "doc", content: blocks.slice(0, limit) }, truncated: blocks.length > limit };
+    }
+    return { rows };
   });
 
   // Rows filtered and sorted (by a view's settings, or by the ones given), a page at a time. For the API.
@@ -250,26 +531,86 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const filters =
       input.filters?.map((f) => {
         const propertyId = idOf(f.propertyId);
+        if (isRelationIdentityOperator(f.operator)) return { ...f, propertyId };
         const multi = properties.find((p) => p.id === propertyId)?.type === "multi_select";
         const named = typeof f.value === "string" ? valuesByIds(properties, { [propertyId]: multi ? [f.value] : f.value })[propertyId] : f.value;
         const value = multi && Array.isArray(named) ? named[0] : named;
         return { ...f, propertyId, value: value as typeof f.value };
       }) ?? view?.config.filters;
     const sorts = input.sorts?.map((s) => ({ ...s, propertyId: idOf(s.propertyId) })) ?? view?.config.sorts;
+    const simpleFilters = input.filters ? undefined : view?.config.simpleFilters;
+    const filterGroup = input.filters ? undefined : view?.config.filterGroup;
+    const effective = allViewFilters({ filters, simpleFilters, filterGroup });
+    const saved = view ? allViewFilters(view.config) : [];
+    if (view && [...effective, ...saved].some(f => isRelationIdentityOperator(f.operator))) {
+      const owner = ownerOf(db.select().from(databaseViews).where(and(eq(databaseViews.id, view.id), eq(databaseViews.databaseId, page.id))).get());
+      if (owner) requirePageRole(db, user.id, owner.pageId, "viewer");
+    }
+    const relationIdentityTargets = requireRelationIdentityTargets(db, properties, effective, canRead);
     const all = listRowPages(db, page.id).map((r) => toRow(r, properties));
-    const { related, rollupTargets } = enrichRows(db, properties, all, canRead);
+    const unavailable = () => new HttpError(400, "unavailable_relation_reference", "Relation filter reference unavailable.");
+    if (relationIdentityTargets) {
+      if (all.some(row => !canRead(row.id))) throw unavailable();
+      try {
+        assertRelationIdentityFilters({ properties, rows: all, people: {}, related: {}, rollupTargets: {}, relationIdentityTargets }, effective);
+      } catch (error) {
+        if (error instanceof RelationIdentityFilterError) throw new HttpError(400, error.code, error.message);
+        throw error;
+      }
+    }
+    if (relationIdentityTargets) {
+      for (const prop of properties.filter(p => p.type === "relation" && p.config.databaseId)) {
+        const members = new Set(all.flatMap(row => {
+          const value = row.values[prop.id];
+          return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
+        }));
+        for (const member of members) {
+          if (getRowPage(db, prop.config.databaseId!, member) && !canRead(member)) throw unavailable();
+        }
+      }
+    }
+    const { related, rollupTargets } = enrichRows(db, properties, all, canRead, !!relationIdentityTargets);
     const people = collectPeople(db, properties, all, rollupTargets);
-    const rows = applyView({ properties, rows: all, people, related, rollupTargets, me: user.id }, {
+    const rows = applyView({ properties, rows: all, people, related, rollupTargets, me: user.id, relationIdentityTargets }, {
       filters,
       filterMode: input.filterMode ?? view?.config.filterMode,
-      // Filters sent with the query replace the view's, chips included.
-      simpleFilters: input.filters ? undefined : view?.config.simpleFilters,
+      filterGroup,
+      // Filters sent with the query replace the view's, chips and tree included.
+      simpleFilters,
       sorts,
     });
-    const start = Number(input.cursor ?? 0);
+    if (input.calc) {
+      // Null when there is no row, or when the column cannot compute it (a refusal, below).
+      if (input.calc.propertyId === null) {
+        if (input.calc.fn !== "count_all") throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
+        return { total: rows.length, calc: rows.length ? { kind: "count", value: rows.length } : null };
+      }
+      const prop = properties.find((p) => p.id === idOf(input.calc!.propertyId!))!;
+      if (!calcFunctionsFor(columnCalcInput({ rollupTargets }, prop, rows).type).includes(input.calc.fn)) throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
+      return { total: rows.length, calc: rows.length ? columnCalc({ rollupTargets }, prop, input.calc.fn, rows) : null };
+    }
+    if (input.groupBy) {
+      const prop = properties.find((p) => p.id === idOf(input.groupBy!))!;
+      // A rollup's values are labelled like the property it reads.
+      const relation = prop.type === "rollup" ? properties.find((p) => p.id === prop.config.relationPropertyId) : undefined;
+      const target = relation?.config.databaseId ? listProperties(db, relation.config.databaseId).find((p) => p.id === prop.config.targetPropertyId) : undefined;
+      return { total: rows.length, groupBy: prop.id, ...aggregateRows(prop, rows, people, related, target) };
+    }
+    const start = cursorStart(input.cursor, rows);
     const slice = rows.slice(start, start + input.limit);
-    const next = start + input.limit < rows.length ? String(start + input.limit) : null;
-    return { properties, rows: slice, total: rows.length, nextCursor: next, people, related };
+    const next = start + input.limit < rows.length ? encodeCursor(slice[slice.length - 1]!.id, start + input.limit) : null;
+    const responseRows = input.includeRowRevision || input.includeFileProperties ? slice.map(row => {
+      const visible = atLeast(getPageRole(db, user.id, row.id), "viewer");
+      return {
+        ...row,
+        ...(input.includeRowRevision && visible ? { revision: rowRevision(db, page.id, row.id, properties) } : {}),
+        ...(input.includeFileProperties ? { fileProperties: visible ? readFileProperties(db, properties, row) : {} } : {}),
+      };
+    }) : slice;
+    // What a rollup reads (to name the options of a select it lists) comes along when there is a rollup.
+    const targets = properties.some((p) => p.type === "rollup") ? { rollupTargets } : {};
+    if (input.columns) return { ...projectColumns(properties, responseRows, input.columns.map(idOf)), total: rows.length, nextCursor: next, people, related, ...targets };
+    return { properties, rows: responseRows, total: rows.length, nextCursor: next, people, related, ...targets };
   });
 
   // --- Columns ---
@@ -353,6 +694,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (input.type && input.type !== prop.type && (STRUCTURAL_TYPES.includes(prop.type) || STRUCTURAL_TYPES.includes(input.type))) {
       throw new HttpError(400, "structural_type", t("error.structuralType"));
     }
+    if (input.type && input.type !== prop.type) assertNotConstrained(db, req.params.id, prop, "changing its type");
     if (input.config && prop.type === "relation") {
       // The related database and the twin column are fixed once created.
       input.config = {
@@ -368,11 +710,17 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     }
     // So is a plugin column's type.
     if (input.config && prop.type === "plugin") input.config = { ...input.config, plugin: prop.config.plugin };
-    if (input.config && prop.type === "rollup") checkRollupConfig(db, properties, input.config);
+    if (input.config && prop.type === "rollup") checkRollupConfig(db, properties, input.config, prop);
     if (input.config?.expression?.trim() && prop.type === "formula" && input.config.expression !== prop.config.expression) {
       checkFormula(properties, prop.id, input.config.expression);
     }
 
+    const guard = removalGuard(req.query);
+    if (guard && hasOptions(prop.type) && input.config?.options && (!input.type || input.type === prop.type)) {
+      const kept = new Set(input.config.options.map((o) => o.id));
+      const removed = new Set((prop.config.options ?? []).map((o) => o.id).filter((id) => !kept.has(id)));
+      if (removed.size) assertRemovable(db, user.id, req.params.id, prop, guard, removed);
+    }
     db.transaction((tx) => {
       const rows = listRowPages(tx, req.params.id);
       const set: Partial<typeof databaseProperties.$inferInsert> = {};
@@ -435,8 +783,14 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const prop = properties.find((p) => p.id === req.params.propId);
     if (!prop) throw notFound();
     if (prop.type === "title") throw new HttpError(400, "title_delete", t("error.titleDelete"));
+    assertNotConstrained(db, req.params.id, prop, "deleting it");
     // The columns of sub-items and dependencies go in pairs: deleting one turns the option off.
     const pair = roleTwin(properties, prop);
+    const guard = removalGuard(req.query);
+    if (guard) {
+      if (pair || prop.config.role) throw new HttpError(400, "structure_property", "Turn sub-items or dependencies off in the database structure instead.");
+      assertRemovable(db, user.id, req.params.id, prop, guard);
+    }
     db.transaction((tx) => {
       for (const r of listRowPages(tx, req.params.id)) {
         if (!r.props || !(prop.id in r.props || (pair && pair.id in r.props))) continue;
@@ -457,6 +811,49 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       }
     });
     return { ok: true };
+  });
+
+  // Values that must stay unique: replaces the database's constraints (refused while rows already share a value).
+  app.put<{ Params: { id: string } }>("/:id/unique-constraints", async (req) => {
+    const user = requireUser(req);
+    const input = parseBody(uniqueConstraintsInputSchema, req.body);
+    requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    return { uniqueConstraints: setUniqueConstraints(db, req.params.id, input.constraints) };
+  });
+
+  // --- Type conversion with a mapping, restore and option merge ---
+
+  const convertInput = z.object({
+    type: z.enum(["text", "number", "select", "multi_select"]),
+    mapping: z.record(z.string().max(500), z.union([z.string().max(100), z.number().finite()])).refine((m) => Object.keys(m).length <= 500, "At most 500 mapping entries.").optional(),
+    unmatched: z.enum(["keep_as_option", "clear", "refuse"]).optional(),
+    confirm: z.boolean().optional(),
+  });
+  const convertColumnRoute = (preview: boolean) => async (req: { params: { id: string; propId: string }; query: unknown; body: unknown; user?: unknown }) => {
+    const user = requireUser(req as never);
+    const input = parseBody(convertInput, req.body);
+    requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    const options = { ...(input.mapping ? { mapping: input.mapping } : {}), ...(input.unmatched ? { unmatched: input.unmatched } : {}) };
+    const dry = preview || (req.query as { dryRun?: string } | undefined)?.dryRun === "true";
+    return dry
+      ? dryRunConversion(db, req.params.id, req.params.propId, input.type, options, input.confirm === true)
+      : applyConversion(db, req.params.id, req.params.propId, input.type, options, input.confirm === true, user.id);
+  };
+  app.post<{ Params: { id: string; propId: string } }>("/:id/properties/:propId/convert/preview", convertColumnRoute(true));
+  app.post<{ Params: { id: string; propId: string } }>("/:id/properties/:propId/convert", convertColumnRoute(false));
+
+  app.post<{ Params: { id: string; propId: string } }>("/:id/properties/:propId/restore", async (req) => {
+    const user = requireUser(req);
+    const input = parseBody(z.object({ confirm: z.boolean().optional() }), req.body ?? {});
+    requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    return restoreSnapshot(db, req.params.id, req.params.propId, input.confirm === true);
+  });
+
+  app.post<{ Params: { id: string; propId: string } }>("/:id/properties/:propId/merge-options", async (req) => {
+    const user = requireUser(req);
+    const input = parseBody(z.object({ from: z.array(z.string().min(1).max(64)).min(1).max(100), into: z.string().min(1).max(64) }), req.body);
+    requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    return mergeOptions(db, req.params.id, req.params.propId, input.from, input.into);
   });
 
   // Turns sub-items (a parent and its sub-items) or dependencies (blocked by / blocking) on or off.
@@ -495,10 +892,22 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Params: { id: string } }>("/:id/rows", async (req) => {
     const user = requireUser(req);
     const input = parseBody(rowInput, req.body);
+    const bulk = bulkRequest(req, "create");
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor");
     const properties = listProperties(db, database.id);
+    const md = (req.body as { markdown?: unknown } | null)?.markdown;
+    const key: ReceiptKey | undefined = bulk && { userId: user.id, databaseId: database.id, operationId: bulk.operationId };
+    const fingerprint = bulk && digest({ kind: "create", input, markdown: md ?? null });
+    if (bulk) {
+      if (input.title !== undefined || input.templateId !== undefined || input.after !== undefined) throw new HttpError(400, "invalid_bulk_input", "Use values and optional Markdown.");
+      assertUnambiguousValues(properties, input.values);
+    }
     input.values = valuesByIds(properties, input.values);
     checkRelationAccess(user.id, properties, input.values);
+    if (key) {
+      const prior = findReceipt(db, key);
+      if (prior) return bulkResponse(priorResult(prior, fingerprint!, receiptVisibility(user.id, database.id, prior.rowId)));
+    }
     const { values, title } = validateValues(db, properties, null, input.values);
     checkRoleLinks(db, database.id, properties, null, values);
     const position = nextPosition(db, database.workspaceId, database.id);
@@ -506,54 +915,88 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const templateId = input.templateId === undefined ? database.defaultTemplateId : input.templateId;
     const template = templateId ? listRowTemplates(db, database.id).find((tpl) => tpl.id === templateId) : undefined;
     if (input.templateId && !template) throw notFound();
-    let id: string = randomUUID();
-    if (template) {
-      id = await copyTree(db, app.collab, app.config.dataDir, template.id, { workspaceId: database.workspaceId, parentId: database.id, position, userId: user.id });
-    }
-    db.transaction((tx) => {
-      if (template) {
-        const copy = tx.select({ props: pages.props, title: pages.title }).from(pages).where(eq(pages.id, id)).get()!;
-        const props = { ...(copy.props ?? {}) } as Record<string, CellValue>;
-        for (const [k, v] of Object.entries(values)) {
-          if (v === null) delete props[k];
-          else props[k] = v;
-        }
-        tx.update(pages)
-          .set({ props, title: title ?? input.title ?? copy.title })
-          .where(eq(pages.id, id))
-          .run();
-        for (const p of properties) if (p.type === "relation" && props[p.id]) syncTwin(tx, p, id, [], props[p.id] as string[]);
-        afterRoleLinks(tx, properties, id, props);
-        return;
+    {
+      // Values declared unique: refused before anything is reserved or written (the template's own cells count).
+      const base = template ? { ...(db.select({ props: pages.props }).from(pages).where(eq(pages.id, template.id)).get()?.props ?? {}) } as Record<string, unknown> : {};
+      for (const [k, v] of Object.entries(values)) {
+        if (v === null) delete base[k];
+        else base[k] = v;
       }
-      tx.insert(pages)
-        .values({
-          id,
-          kind: "row",
-          workspaceId: database.workspaceId,
-          parentId: database.id,
-          title: title ?? input.title ?? "",
-          props: values,
-          position,
-          createdBy: user.id,
-        })
-        .run();
-      for (const p of properties) if (p.type === "relation" && values[p.id]) syncTwin(tx, p, id, [], values[p.id] as string[]);
-      afterRoleLinks(tx, properties, id, values);
-    });
-    if (input.after !== undefined) db.transaction((tx) => placeRow(tx, database.id, id, input.after ?? null));
-    assignUniqueIds(db, database.id);
-    // The row's page content, given at once through the API.
-    const markdown = (req.body as { markdown?: unknown } | null)?.markdown;
-    if (typeof markdown === "string" && markdown.trim()) {
-      await writeContent(app.collab, db, id, parseMarkdown(markdown.slice(0, 2_000_000)));
-      recordAgentVersion(db, id, readContent(app.collab, db, id), user.id);
+      assertUnique(db, database.id, null, base, null, visibleRow(user.id, database.id));
     }
-    if (!fromAutomation(req)) {
-      const after = rowSnapshot(db, database.id, id);
-      if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after });
+    let id: string = randomUUID();
+    if (key) {
+      const reservation = reserveReceipt(db, { ...key, kind: "create", rowId: id, digest: fingerprint! }, lifecycle());
+      if (!reservation.fresh) return bulkResponse(priorResult(reservation.receipt, fingerprint!, receiptVisibility(user.id, database.id, reservation.receipt.rowId)));
     }
-    return rowResponse(user.id, database.id, id);
+    try {
+      if (template) {
+        id = await copyTree(db, app.collab, app.config.dataDir, template.id, { workspaceId: database.workspaceId, parentId: database.id, position, userId: user.id, ...(key ? { rootId: id } : {}) });
+      }
+      db.transaction((tx) => {
+        if (template) {
+          const copy = tx.select({ props: pages.props, title: pages.title }).from(pages).where(eq(pages.id, id)).get()!;
+          const props = { ...(copy.props ?? {}) } as Record<string, CellValue>;
+          for (const [k, v] of Object.entries(values)) {
+            if (v === null) delete props[k];
+            else props[k] = v;
+          }
+          // The copy was made before this check: a writer that got in meanwhile is refused here.
+          assertUnique(db, database.id, id, props, null, visibleRow(user.id, database.id));
+          tx.update(pages)
+            .set({ props, title: title ?? input.title ?? copy.title })
+            .where(eq(pages.id, id))
+            .run();
+          for (const p of properties) if (p.type === "relation" && props[p.id]) syncTwin(tx, p, id, [], props[p.id] as string[]);
+          afterRoleLinks(tx, properties, id, props);
+          if (key) markCore(tx, key);
+          return;
+        }
+        tx.insert(pages)
+          .values({
+            id,
+            kind: "row",
+            workspaceId: database.workspaceId,
+            parentId: database.id,
+            title: title ?? input.title ?? "",
+            props: values,
+            position,
+            createdBy: user.id,
+          })
+          .run();
+        for (const p of properties) if (p.type === "relation" && values[p.id]) syncTwin(tx, p, id, [], values[p.id] as string[]);
+        afterRoleLinks(tx, properties, id, values);
+        if (key) markCore(tx, key);
+      });
+      if (input.after !== undefined) db.transaction((tx) => placeRow(tx, database.id, id, input.after ?? null));
+      assignUniqueIds(db, database.id);
+      // The row's page content, given at once through the API.
+      const markdown = (req.body as { markdown?: unknown } | null)?.markdown;
+      if (typeof markdown === "string" && markdown.trim()) {
+        await writeContent(app.collab, db, id, parseMarkdown(markdown.slice(0, 2_000_000)));
+        recordAgentVersion(db, id, readContent(app.collab, db, id), user.id);
+      }
+      if (!fromAutomation(req)) {
+        const after = rowSnapshot(db, database.id, id);
+        if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after });
+      }
+      if (key) {
+        if (!receiptVisibility(user.id, database.id, id)) throw notFound();
+        const historicalRevision = rowRevision(db, database.id, id, listProperties(db, database.id));
+        db.transaction(tx => {
+          recordActivity(tx, { userId: user.id, agent: req.tokenScope!.name, action: "row.create", pageId: id });
+          completeReceipt(tx, key, historicalRevision, lifecycle());
+        });
+        return bulkResponse({ status: "committed", rowId: id, historicalRevision });
+      }
+      return rowResponse(user.id, database.id, id);
+    } catch (error) {
+      // A refused copy of a template leaves nothing behind.
+      if (template && error instanceof HttpError && error.code === "unique_violation") db.delete(pages).where(eq(pages.id, id)).run();
+      if (!key) throw error;
+      req.log.error({ err: error }, "Bulk creation did not reach its completion boundary");
+      return bulkResponse({ status: "indeterminate", code: "operation_incomplete" });
+    }
   });
 
   // --- Row templates ---
@@ -578,7 +1021,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  app.get<{ Params: { id: string; rowId: string } }>("/:id/rows/:rowId", async (req) => {
+  app.get<{ Params: { id: string; rowId: string }; Querystring: { includeFileProperties?: string; includeRowRevision?: string } }>("/:id/rows/:rowId", async (req) => {
     const user = requireUser(req);
     // Reading a row only needs access to the row (it may have been shared on its own).
     const { role } = requireRow(db, user.id, req.params.id, req.params.rowId, "viewer");
@@ -590,6 +1033,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       properties,
       row: data,
       role,
+      ...(req.query.includeFileProperties === "true" ? { fileProperties: readFileProperties(db, properties, data) } : {}),
+      ...(req.query.includeRowRevision === "true" && !row.template ? { revision: rowRevision(db, req.params.id, data.id, properties) } : {}),
       people: collectPeople(db, properties, [data], rollupTargets),
       related,
       rollupTargets,
@@ -599,44 +1044,91 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   app.patch<{ Params: { id: string; rowId: string } }>("/:id/rows/:rowId", async (req) => {
     const user = requireUser(req);
     const input = parseBody(rowInput, req.body);
+    const bulk = bulkRequest(req, "update");
     const { page: row } = requireRow(db, user.id, req.params.id, req.params.rowId, "editor");
-    // A row locked on its own keeps its cells too.
-    assertUnlocked(row);
     const properties = listProperties(db, req.params.id);
+    const key: ReceiptKey | undefined = bulk && { userId: user.id, databaseId: req.params.id, operationId: bulk.operationId };
+    const fingerprint = bulk && digest({ kind: "update", rowId: req.params.rowId, input, expectedRevision: bulk.expectedRevision ?? null, conflictPolicy: bulk.conflictPolicy ?? "require_revision" });
+    if (bulk) {
+      if (row.template) throw notFound();
+      if (input.title !== undefined || input.templateId !== undefined || input.after !== undefined || (req.body as { markdown?: unknown }).markdown !== undefined) throw new HttpError(400, "invalid_bulk_input", "Use values and revision guard.");
+      assertUnambiguousValues(properties, input.values);
+    }
     input.values = valuesByIds(properties, input.values);
     checkRelationAccess(user.id, properties, input.values);
+    if (key) {
+      const prior = findReceipt(db, key);
+      if (prior) return bulkResponse(priorResult(prior, fingerprint!, receiptVisibility(user.id, req.params.id, prior.rowId)));
+    }
+    assertUnlocked(row);
     const { values, title } = validateValues(db, properties, req.params.rowId, input.values);
     checkRoleLinks(db, req.params.id, properties, req.params.rowId, values);
-    const snapshot = rowSnapshot(db, req.params.id, req.params.rowId);
-    db.transaction((tx) => {
-      const current = tx.select({ props: pages.props }).from(pages).where(eq(pages.id, req.params.rowId)).get()!;
-      const before = { ...(current.props ?? {}) } as Record<string, CellValue>;
-      const props = { ...before };
+    {
+      // Values declared unique: checked with the row as it will be, before a receipt is reserved. Nothing awaits between
+      // this check and the write, so no other writer can get in between.
+      const next = { ...(db.select({ props: pages.props }).from(pages).where(eq(pages.id, req.params.rowId)).get()?.props ?? {}) } as Record<string, unknown>;
       for (const [k, v] of Object.entries(values)) {
-        if (v === null) delete props[k];
-        else props[k] = v;
+        if (v === null) delete next[k];
+        else next[k] = v;
       }
-      const newTitle = title ?? input.title;
-      tx.update(pages)
-        .set({
-          props,
-          updatedAt: new Date(),
-          updatedBy: user.id,
-          ...(newTitle !== undefined ? { title: newTitle } : {}),
-        })
-        .where(eq(pages.id, req.params.rowId))
-        .run();
-      for (const p of properties) {
-        if (p.type === "relation" && p.id in values)
-          syncTwin(tx, p, req.params.rowId, (before[p.id] as string[] | null) ?? [], (props[p.id] as string[] | null) ?? []);
+      assertUnique(db, req.params.id, req.params.rowId, next, Object.keys(values), visibleRow(user.id, req.params.id));
+    }
+    const snapshot = rowSnapshot(db, req.params.id, req.params.rowId);
+    if (key) {
+      const reservation = reserveReceipt(db, { ...key, kind: "update", rowId: req.params.rowId, digest: fingerprint! }, lifecycle());
+      if (!reservation.fresh) return bulkResponse(priorResult(reservation.receipt, fingerprint!, receiptVisibility(user.id, req.params.id, reservation.receipt.rowId)));
+    }
+    try {
+      const applied = db.transaction((tx) => {
+        if (key && bulk?.expectedRevision && rowRevision(tx, req.params.id, req.params.rowId, listProperties(tx, req.params.id)) !== bulk.expectedRevision) {
+          markConflict(tx, key, lifecycle());
+          return false;
+        }
+        const current = tx.select({ props: pages.props }).from(pages).where(eq(pages.id, req.params.rowId)).get()!;
+        const before = { ...(current.props ?? {}) } as Record<string, CellValue>;
+        const props = { ...before };
+        for (const [k, v] of Object.entries(values)) {
+          if (v === null) delete props[k];
+          else props[k] = v;
+        }
+        const newTitle = title ?? input.title;
+        tx.update(pages)
+          .set({
+            props,
+            updatedAt: new Date(),
+            updatedBy: user.id,
+            ...(newTitle !== undefined ? { title: newTitle } : {}),
+          })
+          .where(eq(pages.id, req.params.rowId))
+          .run();
+        for (const p of properties) {
+          if (p.type === "relation" && p.id in values)
+            syncTwin(tx, p, req.params.rowId, (before[p.id] as string[] | null) ?? [], (props[p.id] as string[] | null) ?? []);
+        }
+        afterRoleLinks(tx, properties, req.params.rowId, values, before);
+        // Rows waiting on this one follow its dates, when the database asks for it.
+        shiftDependents(tx, req.params.id, properties, req.params.rowId, before, props);
+        if (key) markCore(tx, key);
+        return true;
+      });
+      if (!applied) return bulkResponse({ status: "conflict", code: "stale_revision" });
+      const after = rowSnapshot(db, req.params.id, req.params.rowId);
+      if (snapshot && after && !fromAutomation(req)) await app.automations.rowChanged({ databaseId: req.params.id, rowId: req.params.rowId, before: snapshot, after });
+      if (key) {
+        if (!receiptVisibility(user.id, req.params.id, req.params.rowId)) throw notFound();
+        const historicalRevision = rowRevision(db, req.params.id, req.params.rowId, listProperties(db, req.params.id));
+        db.transaction(tx => {
+          recordActivity(tx, { userId: user.id, agent: req.tokenScope!.name, action: "row.update", pageId: req.params.rowId });
+          completeReceipt(tx, key, historicalRevision, lifecycle());
+        });
+        return bulkResponse({ status: "committed", rowId: req.params.rowId, historicalRevision });
       }
-      afterRoleLinks(tx, properties, req.params.rowId, values, before);
-      // Rows waiting on this one follow its dates, when the database asks for it.
-      shiftDependents(tx, req.params.id, properties, req.params.rowId, before, props);
-    });
-    const after = rowSnapshot(db, req.params.id, req.params.rowId);
-    if (snapshot && after && !fromAutomation(req)) await app.automations.rowChanged({ databaseId: req.params.id, rowId: req.params.rowId, before: snapshot, after });
-    return rowResponse(user.id, req.params.id, req.params.rowId);
+      return rowResponse(user.id, req.params.id, req.params.rowId);
+    } catch (error) {
+      if (!key) throw error;
+      req.log.error({ err: error }, "Bulk update did not reach its completion boundary");
+      return bulkResponse({ status: "indeterminate", code: "operation_incomplete" });
+    }
   });
 
   // Copies a row (cells, content, subpages, files) right after it, as Notion does.
@@ -657,7 +1149,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const props = (tx.select({ props: pages.props }).from(pages).where(eq(pages.id, id)).get()?.props ?? {}) as Record<string, CellValue>;
       // The copy gets a number of its own.
       // Sub-items stay with their parent: the copy has none.
-      const ids = properties.filter((p) => (p.type === "unique_id" || p.config.role === "children") && p.id in props);
+      // Values declared unique are left empty in the copy.
+      const constrained = new Set(listUniqueConstraints(tx, database.id).flatMap((c) => c.propertyIds));
+      const ids = properties.filter((p) => (p.type === "unique_id" || p.config.role === "children" || constrained.has(p.id)) && p.id in props);
       if (ids.length) {
         for (const p of ids) delete props[p.id];
         tx.update(pages).set({ props }).where(eq(pages.id, id)).run();
@@ -708,11 +1202,27 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       .get();
     requireViewEditor(db, user.id, req.params.id, ownerOf(view));
     if (!view) throw notFound();
+    const owner = ownerOf(view);
+    if (owner && (input.configPatch !== undefined || input.config?.previewPropertyId !== undefined)) {
+      const matches = pageBlocks(readContent(app.collab, db, owner.pageId)).filter(({ node }) =>
+        node.type === "databaseBlock" && node.attrs?.linked === true && node.attrs?.linkId === owner.blockId);
+      if (matches.length !== 1 || matches[0]!.node.attrs?.pageId !== req.params.id) throw notFound();
+    }
+    const properties = listProperties(db, req.params.id);
+    const named = (c: typeof input.config) => (c ? withOptionIds(properties, c) : c);
+    const config = input.configPatch === undefined ? named(input.config) : mergeViewConfig(view.config, named(input.configPatch)!);
+    if (input.configPatch !== undefined) validatePreviewSelection(properties, input.type ?? view.type, input.configPatch.previewPropertyId);
+    else if (input.config?.previewPropertyId !== view.config.previewPropertyId) validatePreviewSelection(properties, input.type ?? view.type, input.config?.previewPropertyId);
+    if (input.configPatch !== undefined) validateBodyPreview(input.type ?? view.type, input.configPatch.bodyPreview);
+    else if (input.config !== undefined && input.config.bodyPreview !== view.config.bodyPreview) validateBodyPreview(input.type ?? view.type, input.config.bodyPreview);
+    if (input.configPatch !== undefined) validateRowLimit(input.type ?? view.type, input.configPatch.rowLimit);
+    else if (input.config !== undefined && input.config.rowLimit !== view.config.rowLimit) validateRowLimit(input.type ?? view.type, input.config.rowLimit);
+    if (config !== undefined) validateIdentityConfig(db, properties, config, canReadAs(db, user.id));
     db.update(databaseViews)
       .set({
         ...(input.name ? { name: input.name } : {}),
         ...(input.type ? { type: input.type } : {}),
-        ...(input.config ? { config: input.config } : {}),
+        ...(config !== undefined ? { config } : {}),
         ...(input.position !== undefined ? { position: input.position } : {}),
       })
       .where(eq(databaseViews.id, view.id))
@@ -730,6 +1240,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // Any view of the database: a linked view may start from one of the original's.
       const source = findView(db, req.params.id, input.duplicateOf);
       if (!source) throw notFound();
+      if (hasRelationIdentityFilters(source.config)) {
+        const sourceOwner = ownerOf(db.select().from(databaseViews).where(eq(databaseViews.id, source.id)).get());
+        if (sourceOwner) requirePageRole(db, user.id, sourceOwner.pageId, "viewer");
+        validateIdentityConfig(db, listProperties(db, req.params.id), source.config, canReadAs(db, user.id));
+      }
       config = source.config as Record<string, unknown>;
     }
     const last = db.select({ p: max(databaseViews.position) }).from(databaseViews).where(viewScope(req.params.id, owner)).get();
@@ -761,10 +1276,30 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { id: string }; Querystring: { viewId?: string; format?: string; sep?: string } }>("/:id/export", async (req, reply) => {
     const user = requireUser(req);
     const { page, role } = requireDatabase(db, user.id, req.params.id, "viewer");
-    const data = loadDatabase(db, page, role, canReadAs(db, user.id));
-    // A linked view's view is exported as well.
-    const extra = req.query.viewId && !data.views.some((v) => v.id === req.query.viewId) ? findView(db, page.id, req.query.viewId) : undefined;
-    if (extra) data.views.push(extra);
+    // `format=nootion`: the whole database as a zip that can be imported again (database-transfer.ts).
+    if (req.query.format === "nootion") {
+      audit(db, req, { action: "export.database", target: { type: "page", id: page.id, label: page.title } });
+      return sendDatabaseExport(app, reply, user.id, page.id);
+    }
+    const canRead = canReadAs(db, user.id);
+    // A linked view's view is exported as well, with the same identity authorization.
+    const selected = req.query.viewId ? findView(db, page.id, req.query.viewId) : undefined;
+    if (selected && hasRelationIdentityFilters(selected.config)) {
+      const owner = ownerOf(db.select().from(databaseViews).where(eq(databaseViews.id, selected.id)).get());
+      if (owner) requirePageRole(db, user.id, owner.pageId, "viewer");
+      validateIdentityConfig(db, listProperties(db, page.id), selected.config, canRead);
+    }
+    const views = listViews(db, page.id);
+    if (selected && !views.some(v => v.id === selected.id)) views.push(selected);
+    const data = loadDatabase(db, page, role, canRead, undefined, views);
+    const effective = data.views.find(v => v.id === req.query.viewId);
+    if (effective && hasRelationIdentityFilters(effective.config)) {
+      try { assertRelationIdentityFilters(data, allViewFilters(effective.config)); }
+      catch (error) {
+        if (error instanceof RelationIdentityFilterError) throw new HttpError(400, "unavailable_relation_reference", "Relation filter reference unavailable.");
+        throw error;
+      }
+    }
     const name = safeName(page.title);
     if (req.query.format === "json") {
       return reply

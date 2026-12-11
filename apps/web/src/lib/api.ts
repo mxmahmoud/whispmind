@@ -16,25 +16,38 @@ export const isOfflineError = (e: unknown): e is ApiError => e instanceof ApiErr
 
 // Whether the last request reached the server. Answers served from the offline copy don't count.
 let reachable = true;
+let connectivityGeneration = 0;
 const listeners = new Set<() => void>();
+function notifyConnectivity() {
+  listeners.forEach((l) => l());
+}
+function invalidateConnectivity() {
+  connectivityGeneration++;
+  notifyConnectivity();
+}
 function setReachable(value: boolean) {
   if (value === reachable) return;
   reachable = value;
-  listeners.forEach((l) => l());
+  if (!value) invalidateConnectivity();
+  else notifyConnectivity();
 }
+// Observe browser disconnects for the lifetime of the cache, even when no widget
+// is mounted or an offline/online pair is batched into one React render.
+if (typeof window !== "undefined") window.addEventListener("offline", invalidateConnectivity);
 const subscribe = (l: () => void) => {
   listeners.add(l);
   window.addEventListener("online", l);
-  window.addEventListener("offline", l);
   return () => {
     listeners.delete(l);
     window.removeEventListener("online", l);
-    window.removeEventListener("offline", l);
   };
 };
 export const isOnline = () => navigator.onLine && reachable;
 /** False while the device is offline or the server can't be reached. */
 export const useOnline = () => useSyncExternalStore(subscribe, isOnline);
+/** A native snapshot belongs to the connectivity generation in which it was confirmed. */
+export const getConnectivityGeneration = () => connectivityGeneration;
+export const useConnectivityGeneration = () => useSyncExternalStore(subscribe, getConnectivityGeneration);
 
 /** Status codes of a reverse proxy whose server is down: same as being offline. */
 const GATEWAY_ERRORS = new Set([502, 503, 504]);
@@ -51,7 +64,8 @@ export function apiIfChanged<T>(path: string, etag: string | null | undefined) {
   return request<T>(path, { etag });
 }
 
-async function request<T>(path: string, init: { method?: string; body?: unknown; etag?: string | null }): Promise<{ data: T | null; etag: string | null }> {
+async function request<T>(path: string, init: { method?: string; body?: unknown; etag?: string | null }): Promise<{ data: T | null; etag: string | null; fromOffline: boolean; nativeGeneration: number | null }> {
+  const startedGeneration = getConnectivityGeneration();
   let res: Response;
   const headers: Record<string, string> = {};
   if (init.body !== undefined) headers["content-type"] = "application/json";
@@ -72,11 +86,14 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
     throw new ApiError(0, "offline", t("offline.unavailable"));
   }
   // The service worker marks the answers it takes from its offline copy.
-  setReachable(!res.headers.has("x-nootion-offline"));
-  if (res.status === 304 && init.etag) return { data: null, etag: init.etag };
+  const fromOffline = res.headers.has("x-nootion-offline");
+  setReachable(!fromOffline);
+  // A response crossing an observed disconnect cannot certify the new generation.
+  const nativeGeneration = () => !fromOffline && startedGeneration === getConnectivityGeneration() ? startedGeneration : null;
+  if (res.status === 304 && init.etag) return { data: null, etag: init.etag, fromOffline, nativeGeneration: nativeGeneration() };
   const data = res.headers.get("content-type")?.includes("application/json") ? await res.json() : null;
   if (!res.ok) {
     throw new ApiError(res.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: res.status }));
   }
-  return { data: data as T, etag: res.headers.get("etag") };
+  return { data: data as T, etag: res.headers.get("etag"), fromOffline, nativeGeneration: res.status === 200 ? nativeGeneration() : null };
 }

@@ -45,7 +45,7 @@ import {
   requireWorkspaceRole,
 } from "../permissions.js";
 import { breadcrumbFor, getPageMeta, inTree, pageMeta, listDescendants, nextPosition, placeAmongSiblings, sortPages, toDetail, toSummary } from "../pages.js";
-import { t } from "@nootion/shared";
+import { COVER_IMAGE_TYPES, t } from "@nootion/shared";
 import { homePageOf, recordVisit } from "../home.js";
 import { copyTree } from "../templates.js";
 import { isSyncedSpace, moveSubtreeToSpace, subtreeIds } from "../spaces-move.js";
@@ -53,22 +53,13 @@ import { syncReminders } from "../reminders.js";
 import { listBacklinks } from "../backlinks.js";
 import { getSnapshot, listVersions, recordAgentVersion, recordSnapshot } from "../history.js";
 import { applyBlockPlan, planBlockRestore, type BlockPlan } from "../block-restore.js";
-import {
-  appendContent,
-  editContent,
-  hasLinkLine,
-  yDocToProsemirrorJSON,
-  linkChildPage,
-  unlinkChildPage,
-  readContent,
-  writeContent,
-  type ProseMirrorNode,
-} from "../collab.js";
+import { currentTokenScope } from "../api-tokens.js";
+import { editContent, hasLinkLine, yDocToProsemirrorJSON, linkChildPage, unlinkChildPage, readContent, writeContent, type ProseMirrorNode } from "../collab.js";
 import { toMarkdown } from "../markdown.js";
 import { fromAutomation, rowSnapshot } from "../automations.js";
 import { checkContent, parseMarkdown } from "../markdown-in.js";
 import { assertUnlocked, lockedError } from "../locks.js";
-import { releaseCoverFile } from "../covers.js";
+import { appendDocToPage } from "../attachments.js";
 import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
 import { audit, personTarget } from "../audit.js";
 
@@ -164,9 +155,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (page.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
     assertUnlocked(page);
     const doc = contentInput(req.body, user.id)!;
-    await appendContent(app.collab, db, page.id, doc.content ?? []);
-    recordAgentVersion(db, page.id, readContent(app.collab, db, page.id), user.id);
-    db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
+    await appendDocToPage(app, page.id, user.id, doc.content ?? []);
     return { ok: true };
   });
 
@@ -300,11 +289,11 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     assertUnlocked(page);
     const snapshot = getSnapshot(db, req.params.id, req.params.versionId);
     if (!snapshot) throw notFound();
-    const current = db.select({ content: pages.contentJson }).from(pages).where(eq(pages.id, page.id)).get();
-    if (current?.content) recordSnapshot(db, page.id, { content: current.content as ProseMirrorNode, force: true });
+    // Live content, including edits not yet stored by the collaborative session.
+    recordSnapshot(db, page.id, { content: readContent(app.collab, db, page.id), force: true });
     await writeContent(app.collab, db, page.id, snapshot.content as ProseMirrorNode);
     db.update(pages).set({ title: snapshot.title, updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
-    recordSnapshot(db, page.id, { content: snapshot.content as ProseMirrorNode, authors: [user.id], force: true, restoredFrom: snapshot.createdAt });
+    recordSnapshot(db, page.id, { content: snapshot.content as ProseMirrorNode, authors: [user.id], force: true, restoredFrom: snapshot.createdAt, agent: currentTokenScope()?.name });
     return { ok: true };
   });
 
@@ -390,8 +379,10 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (current.locked && input.locked !== false && touchesContent) throw lockedError(current.kind);
     // An uploaded cover must be a file of this page: its access follows the page's.
     const coverFile = input.cover?.match(/^\/api\/attachments\/(.+)$/)?.[1];
-    if (coverFile && db.select({ pageId: attachments.pageId }).from(attachments).where(eq(attachments.id, coverFile)).get()?.pageId !== req.params.id) {
-      throw new HttpError(400, "bad_cover", t("error.badCover"));
+    if (coverFile) {
+      const file = db.select({ pageId: attachments.pageId, mimeType: attachments.mimeType }).from(attachments).where(eq(attachments.id, coverFile)).get();
+      if (file?.pageId !== req.params.id) throw new HttpError(400, "bad_cover", t("error.badCover"));
+      if (!(COVER_IMAGE_TYPES as readonly string[]).includes(file.mimeType)) throw new HttpError(400, "bad_cover", t("error.coverNotImage"));
     }
     // A row's title is one of its database's columns: automations may watch it.
     const rowBefore = current.kind === "row" && current.parentId && input.title !== undefined ? rowSnapshot(db, current.parentId, current.id) : null;
@@ -403,8 +394,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .where(eq(pages.id, req.params.id))
       .returning(pageMeta)
       .get();
-    // The file of a cover tried and dropped doesn't stay in the storage.
-    if (input.cover !== undefined && current.cover !== page.cover) await releaseCoverFile(db, app.config.dataDir, page.id, current.cover, page.cover);
+    // A removed or replaced cover's file stays among the page's files (DELETE /pages/:id/attachments/:attachmentId deletes it).
     // Open editors of the page reconnect, and open it read-only (or editable again).
     if (input.locked !== undefined && input.locked !== current.locked) app.collab.closeConnections(page.id);
     // A template's dates remind nobody; they come back when it is a page again.
@@ -769,7 +759,10 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (input.imageId !== undefined) {
       if (input.imageId) {
         const a = db.select().from(attachments).where(eq(attachments.id, input.imageId)).get();
-        if (!a || a.pageId !== req.params.id || !a.mimeType.startsWith("image/")) throw new HttpError(400, "bad_image", t("site.badImage"));
+        // An image a browser shows, as for covers (SVG or HEIC files are only ever downloaded, see sendAttachment).
+        if (!a || a.pageId !== req.params.id || !(COVER_IMAGE_TYPES as readonly string[]).includes(a.mimeType)) {
+          throw new HttpError(400, "bad_image", t("site.badImage"));
+        }
       }
       changes.siteImage = input.imageId;
     }

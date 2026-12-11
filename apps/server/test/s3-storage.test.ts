@@ -1,12 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import http from "node:http";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import yauzl from "yauzl";
 import { authorization, presign, s3SettingsFromEnv } from "../src/s3.js";
 import { FolderStore, S3Store, fileStore, moveFiles, uploadsDir } from "../src/files.js";
 import { cleanOrphanFiles } from "../src/attachments.js";
-import { Client, makeApp, setupAdmin } from "./helpers.js";
+import { ADMIN, Client, makeApp, setupAdmin } from "./helpers.js";
+import { writeContent } from "../src/collab.js";
 import { fakeS3Env, startFakeS3, type FakeS3 } from "./s3-fake.js";
 
 describe("AWS Signature Version 4", () => {
@@ -81,6 +83,257 @@ async function upload(c: Client, pageId: string, name: string, type: string, dat
   expect(res.statusCode, res.body).toBe(200);
   return res.json().attachment.id as string;
 }
+
+describe("private gallery previews", () => {
+  it.each(["folder", "s3"] as const)("serves only current owned raster originals via %s", async (kind) => {
+    const app = await makeApp(undefined, kind === "s3" ? fakeS3Env(s3, { FILES_S3_REDIRECT: "true" }) : {});
+    try {
+      const admin = await setupAdmin(app);
+      const workspaceId = await admin.personalWorkspace();
+      const db = (await admin.post("/api/databases", { workspaceId, title: "Gallery" })).json().database;
+      const prop = (await admin.post(`/api/databases/${db.id}/properties`, { name: "Image", type: "file", config: {} })).json().property;
+      const row = (await admin.post(`/api/databases/${db.id}/rows`, { values: {} })).json().row;
+      const view = (await admin.post(`/api/databases/${db.id}/views`, { name: "Files", type: "gallery" })).json().view;
+      const base = `/api/databases/${db.id}`;
+      const cell = `${base}/rows/${row.id}`;
+      const viewPath = `${base}/views/${view.id}`;
+      const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jS1sAAAAASUVORK5CYII=", "base64");
+      const note = await upload(admin, row.id, "note.txt", "text/plain", Buffer.from("not a picture"));
+      const image = await upload(admin, row.id, "image.png", "image/png", png);
+      const bad = await upload(admin, row.id, "bad.png", "image/png", Buffer.alloc(png.length, 65));
+      const set = async (ids: string[]) => {
+        const result = await admin.patch(cell, { values: { [prop.id]: ids.map(id => ({ id, name: id + ".file" })) } });
+        expect(result.statusCode, result.body).toBe(200);
+      };
+      expect((await admin.patch(viewPath, { configPatch: { previewPropertyId: prop.id } })).statusCode).toBe(200);
+      await set([note, image, bad]);
+      const snapshot = async () => {
+        const result = await admin.get(base);
+        expect(result.statusCode, result.body).toBe(200);
+        expect(result.headers["cache-control"]).toContain("no-store");
+        return result;
+      };
+      const revision = (result: Awaited<ReturnType<typeof snapshot>>) => result.json().database.galleryPreviews.views[view.id][row.id];
+      const url = (rev: string) => `${viewPath}/rows/${row.id}/preview?revision=${rev}`;
+      const first = await snapshot();
+      const rev = revision(first);
+      expect(rev).toMatch(/^[a-f0-9]{64}$/);
+      const fresh = await admin.request("GET", base, undefined, { "if-none-match": String(first.headers.etag) });
+      expect(fresh.statusCode).toBe(200);
+      expect(revision(fresh)).toBe(rev);
+      const result = await admin.request("GET", url(rev), undefined, { range: "bytes=0-3" });
+      expect(result.statusCode, result.body).toBe(200);
+      expect(result.rawPayload).toEqual(png);
+      expect(result.headers["content-type"]).toBe("image/png");
+      expect(result.headers["cache-control"]).toBe("private, no-store");
+      expect(result.headers.location).toBeUndefined();
+      expect(result.headers["x-content-type-options"]).toBe("nosniff");
+      expect((await new Client(app).get(url(rev))).statusCode).toBe(404);
+      const bearer = (await admin.post("/api/tokens", { name: "Gallery denied", workspaceIds: [workspaceId], readOnly: true, expiresInDays: null })).json().token;
+      const denied = await admin.request("GET", url(rev), undefined, { authorization: "Bearer " + bearer });
+      expect(denied.statusCode).toBe(403);
+      expect(denied.headers["cache-control"]).toContain("no-store");
+      expect((await new Client(app).request("GET", base, undefined, { authorization: "Bearer " + bearer })).json().database.galleryPreviews).toBeUndefined();
+      await set([bad, image]);
+      expect((await admin.get(url(rev))).statusCode).toBe(404);
+      expect((await admin.get(url(revision(await snapshot())))).statusCode).toBe(404);
+      // Exact bytes, not ASCII decoding: high-bit aliases must not match either GIF version or either WebP marker.
+      const gif89 = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+      const gif87 = Buffer.concat([Buffer.from("GIF87a"), gif89.subarray(6)]);
+      const webp = Buffer.from("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA", "base64");
+      for (const [mime, bytes, offsets] of [
+        ["image/gif", gif87, [0]],
+        ["image/gif", gif89, [5]],
+        ["image/webp", webp, [0, 8]],
+      ] as const) {
+        const goodId = await upload(admin, row.id, "valid-raster", mime, bytes);
+        await set([goodId]);
+        const good = await admin.get(url(revision(await snapshot())));
+        expect(good.statusCode).toBe(200);
+        expect(good.rawPayload).toEqual(bytes);
+        for (const offset of offsets) {
+          const invalidBytes = Buffer.from(bytes);
+          invalidBytes[offset] = invalidBytes[offset]! | 0x80;
+          const badId = await upload(admin, row.id, "invalid-raster", mime, invalidBytes);
+          await set([badId, goodId]);
+          const rejected = await admin.get(url(revision(await snapshot())));
+          expect(rejected.statusCode).toBe(404);
+        }
+      }
+      await set([image]);
+      const current = revision(await snapshot());
+      await app.extractor.drain();
+      const store = fileStore(app.config.dataDir);
+      const open = store.open.bind(store);
+      let entered!: () => void;
+      let release!: () => void;
+      const waiting = new Promise<void>(r => { entered = r; });
+      const gate = new Promise<void>(r => { release = r; });
+      let stream: Awaited<ReturnType<typeof store.open>>;
+      const spy = vi.spyOn(store, "open").mockImplementationOnce(async (...args) => {
+        stream = await open(...args);
+        entered();
+        await gate;
+        return stream;
+      });
+      const pending = admin.get(url(current));
+      try {
+        await waiting;
+        await set([]);
+      } finally {
+        release();
+        spy.mockRestore();
+      }
+      expect((await pending).statusCode).toBe(404);
+      expect(stream!.stream.destroyed).toBe(true);
+      expect(revision(await snapshot())).toBeUndefined();
+      await set([image]);
+      const foreign = (await admin.post(base + "/rows", { values: {} })).json().row;
+      const foreignImage = await upload(admin, foreign.id, "foreign.png", "image/png", png);
+      const invalid = await admin.patch(cell, { values: { [prop.id]: [{ id: foreignImage, name: "foreign.png" }] } });
+      expect(invalid.statusCode).toBe(400);
+      const publicLink = (await admin.put(`/api/pages/${db.id}/public-link`, { includeSubpages: true })).json().link;
+      const publicDb = await admin.get(`/api/public/${publicLink.token}/databases/${db.id}`);
+      expect(publicDb.statusCode).toBe(200);
+      expect(publicDb.json().database.galleryPreviews).toBeUndefined();
+
+      const host = await admin.createPage(workspaceId, "Linked gallery host");
+      await writeContent(app.collab, app.db, host, { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: db.id, linked: true, linkId: "gallery-block" } }] });
+      const linkedPath = base + `?page=${host}&block=gallery-block`;
+      const linkedView = (await admin.get(linkedPath)).json().database.views[0];
+      expect((await admin.patch(base + "/views/" + linkedView.id, { type: "gallery", configPatch: { previewPropertyId: prop.id } })).statusCode).toBe(200);
+      const linked = (await admin.get(linkedPath)).json().database.galleryPreviews.views[linkedView.id][row.id];
+      const linkedUrl = base + `/views/${linkedView.id}/rows/${row.id}/preview?revision=${linked}`;
+      expect((await admin.get(linkedUrl)).rawPayload).toEqual(png);
+      await writeContent(app.collab, app.db, host, { type: "doc", content: [{ type: "paragraph" }] });
+      expect((await admin.get(linkedUrl)).statusCode).toBe(404);
+      expect((await admin.get(linkedPath)).json().database.galleryPreviews).toBeUndefined();
+      expect((await admin.patch(base + "/views/" + linkedView.id, { configPatch: { cardSize: "small" } })).statusCode).toBe(404);
+
+      const last = revision(await snapshot());
+      await store.remove(image);
+      expect((await admin.get(url(last))).statusCode).toBe(404);
+      await store.putBuffer(image, png, "image/png");
+      if (kind === "s3") {
+        await app.extractor.drain();
+        const address = await app.listen({ port: 0, host: "127.0.0.1" });
+        // Hold the real signed GET before any S3 headers. No mock implements cancellation.
+        let storageResponse: http.ServerResponse | undefined;
+        let reached!: () => void;
+        const requested = new Promise<void>(resolve => { reached = resolve; });
+        let closed!: () => void;
+        const storageClosed = new Promise<void>(resolve => { closed = resolve; });
+        s3.getOverride = (key, res) => {
+          if (key !== image) return false;
+          storageResponse = res;
+          res.once("close", closed);
+          reached();
+          return true;
+        };
+        let openSettled!: () => void;
+        const settled = new Promise<void>(resolve => { openSettled = resolve; });
+        const observedOpen = vi.spyOn(store, "open").mockImplementationOnce(async (...args) => {
+          try { return await open(...args); } finally { openSettled(); }
+        });
+        const transport = http.get(address + url(last), { headers: { cookie: admin.cookie }, agent: false });
+        transport.on("error", () => {});
+        const transportClosed = new Promise<void>(resolve => transport.once("close", resolve));
+        // Do not wait on the native 30-minute timeout; require the actual upstream socket to close.
+        const deadline = <T>(p: Promise<T>) => new Promise<T>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error("Delayed gallery operation did not settle")), 3000);
+          p.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
+        });
+        try {
+          await deadline(requested);
+          expect(storageResponse!.headersSent).toBe(false);
+          transport.destroy();
+          await Promise.all([deadline(storageClosed), deadline(settled), deadline(transportClosed)]);
+          expect(storageResponse!.destroyed).toBe(true);
+          expect(storageResponse!.writableEnded).toBe(false);
+        } finally {
+          transport.destroy();
+          storageResponse?.destroy();
+          s3.getOverride = undefined;
+          observedOpen.mockRestore();
+          await deadline(settled);
+        }
+        // The same server/store remains usable after cancellation.
+        expect((await admin.get(url(last))).rawPayload).toEqual(png);
+
+        // Send only four prefix bytes; revoke membership or the session while read(12) is waiting.
+        for (const revoke of ["membership", "session"] as const) {
+          const reader = revoke === "membership" ? admin : new Client(app);
+          if (reader !== admin) expect((await reader.post("/api/auth/login", { email: ADMIN.email, password: ADMIN.password })).statusCode).toBe(200);
+          const proof = revision(await reader.get(base));
+          let partial: http.ServerResponse | undefined;
+          let reading!: () => void;
+          const prefixReading = new Promise<void>(resolve => { reading = resolve; });
+          s3.getOverride = (key, res, data, headers) => {
+            if (key !== image) return false;
+            partial = res;
+            res.writeHead(200, headers);
+            res.write(data.subarray(0, 4));
+            return true;
+          };
+          let prefixStream: Awaited<ReturnType<typeof store.open>>;
+          const observedPrefix = vi.spyOn(store, "open").mockImplementationOnce(async (...args) => {
+            prefixStream = await open(...args);
+            const input = prefixStream!.stream;
+            const read = input.read.bind(input);
+            // Observe the actual bounded read without changing its behavior or supplying bytes.
+            vi.spyOn(input, "read").mockImplementation((size?: number) => {
+              const value = read(size);
+              if (size === 12 && value === null && input.readableLength === 4) reading();
+              return value;
+            });
+            return prefixStream;
+          });
+          const prefixRequest = reader.get(url(proof));
+          try {
+            await deadline(prefixReading);
+            expect(partial!.writableEnded).toBe(false);
+            if (revoke === "membership") await set([]);
+            else expect((await reader.post("/api/auth/logout")).statusCode).toBe(200);
+            partial!.end(png.subarray(4));
+            const response = await deadline(prefixRequest);
+            expect(response.statusCode).toBe(404);
+            expect(response.headers["content-type"]).not.toBe("image/png");
+            expect(prefixStream!.stream.destroyed).toBe(true);
+          } finally {
+            partial?.destroy();
+            s3.getOverride = undefined;
+            observedPrefix.mockRestore();
+            await deadline(prefixRequest);
+          }
+          if (revoke === "membership") await set([image]);
+        }
+      }
+      // A session revoked during asynchronous storage open must never receive original bytes.
+      let revokeEntered!: () => void;
+      let revokeRelease!: () => void;
+      const revoking = new Promise<void>(r => { revokeEntered = r; });
+      const revokeGate = new Promise<void>(r => { revokeRelease = r; });
+      const revokeSpy = vi.spyOn(store, "open").mockImplementationOnce(async (...args) => {
+        stream = await open(...args);
+        revokeEntered();
+        await revokeGate;
+        return stream;
+      });
+      const revoked = admin.get(url(last));
+      try {
+        await revoking;
+        expect((await admin.post("/api/auth/logout")).statusCode).toBe(200);
+      } finally {
+        revokeRelease();
+        revokeSpy.mockRestore();
+      }
+      expect((await revoked).statusCode).toBe(404);
+      expect(stream!.stream.destroyed).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+});
 
 function unzipNames(buf: Buffer): Promise<string[]> {
   return new Promise((resolve, reject) => {

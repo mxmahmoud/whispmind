@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { DatabaseData, DatabaseProperty } from "@nootion/shared";
 import { eq } from "drizzle-orm";
+import { enrichRows } from "../src/databases.js";
 import { pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -517,6 +518,187 @@ describe("formula columns", () => {
     expect(data.rows[0].values[count.id]).toEqual({ kind: "text", value: "2 factures, 36 €" });
   });
 
+  it("evaluates nested rollups and native reference identities, and refreshes after source edits", async () => {
+    const entries = await createDb(boris, "Entries");
+    const groups = await createDb(boris, "Groups");
+    const summary = await createDb(boris, "Summary");
+    const score = await addProp(boris, entries.id, "Score", "number");
+    const items = await addProp(boris, groups.id, "Entries", "relation", { databaseId: entries.id });
+    const subtotal = await addProp(boris, groups.id, "Subtotal", "rollup", {
+      relationPropertyId: items.id, targetPropertyId: score.id, rollupFunction: "sum",
+    });
+    const weighted = await addProp(boris, groups.id, "Weighted", "formula", { expression: 'prop("Subtotal") * 2' });
+    const direct = await addProp(boris, groups.id, "Direct total", "formula", { expression: 'sum(prop("Entries").map(current.prop("Score")))' });
+    const links = await addProp(boris, summary.id, "Groups", "relation", { databaseId: groups.id });
+    const aggregate = await addProp(boris, summary.id, "Aggregate", "rollup", {
+      relationPropertyId: links.id, targetPropertyId: weighted.id, rollupFunction: "sum",
+    });
+    const directAggregate = await addProp(boris, summary.id, "Direct aggregate", "rollup", {
+      relationPropertyId: links.id, targetPropertyId: direct.id, rollupFunction: "sum",
+    });
+    const distinct = await addProp(boris, summary.id, "Distinct", "formula", {
+      expression: 'prop("Groups").map(current.prop("Entries")).flat().unique().length()',
+    });
+    const identities = await addProp(boris, summary.id, "Identities", "formula", {
+      expression: 'prop("Groups").map(current.prop("Entries")).flat().unique().map(id(current))',
+    });
+    const titles = await addProp(boris, summary.id, "Titles", "formula", {
+      expression: 'prop("Groups").map(current.prop("Entries")).flat().unique()',
+    });
+    const derived = await addProp(boris, summary.id, "Derived", "formula", { expression: 'prop("Aggregate") + 1' });
+    const addRow = async (database: DatabaseData, values: Record<string, unknown>) => {
+      const res = await boris.post(`/api/databases/${database.id}/rows`, { values });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().row as DatabaseData["rows"][number];
+    };
+    const a = await addRow(entries, { [entries.properties[0].id]: "Same title", [score.id]: 2 });
+    const b = await addRow(entries, { [entries.properties[0].id]: "Same title", [score.id]: 3 });
+    const g1 = await addRow(groups, { [items.id]: [a.id, b.id] });
+    const g2 = await addRow(groups, { [items.id]: [b.id] });
+    const root = await addRow(summary, { [links.id]: [g1.id, g2.id] });
+    const empty = await addRow(summary, {});
+    const rowValues = async (c = boris) => (await getDb(c, summary.id)).rows.find(r => r.id === root.id)!.values;
+    const initial = await boris.get(`/api/databases/${summary.id}`);
+    expect(initial.statusCode).toBe(200);
+    const before = initial.json().database as DatabaseData;
+    const values = before.rows.find(r => r.id === root.id)!.values;
+    expect((await getDb(boris, groups.id)).rows.find(r => r.id === g1.id)!.values[weighted.id]).toEqual({ kind: "number", value: 10 });
+    expect(values[aggregate.id]).toEqual({ kind: "number", value: 16 });
+    expect(values[directAggregate.id]).toEqual({ kind: "number", value: 8 });
+    expect(values[derived.id]).toEqual({ kind: "number", value: 17 });
+    expect(values[distinct.id]).toEqual({ kind: "number", value: 2 });
+    expect(values[identities.id]).toEqual({ kind: "list", value: [a.id, b.id] });
+    expect(values[titles.id]).toEqual({ kind: "list", value: ["Same title", "Same title"] });
+    expect(Object.keys(before.related).sort()).toEqual([g1.id, g2.id].sort());
+    expect(before.rows.find(r => r.id === empty.id)!.values[aggregate.id]).toEqual({ kind: "number", value: 0 });
+    expect(before.rows.find(r => r.id === empty.id)!.values[distinct.id]).toEqual({ kind: "number", value: 0 });
+
+    // A rollup may read another rollup; a relation target is still refused.
+    const nested = await boris.post(`/api/databases/${summary.id}/properties`, {
+      name: "Nested", type: "rollup",
+      config: { relationPropertyId: links.id, targetPropertyId: subtotal.id, rollupFunction: "sum" },
+    });
+    expect(nested.statusCode, nested.body).toBe(200);
+    const rejected = await boris.post(`/api/databases/${summary.id}/properties`, {
+      name: "Unsupported", type: "rollup",
+      config: { relationPropertyId: links.id, targetPropertyId: links.id, rollupFunction: "count_all" },
+    });
+    expect(rejected.statusCode).toBe(400);
+
+    expect((await boris.patch(`/api/databases/${entries.id}/rows/${b.id}`, { values: { [score.id]: 5 } })).statusCode).toBe(200);
+    const refreshed = await boris.request("GET", `/api/databases/${summary.id}`, undefined, { "if-none-match": initial.headers.etag as string });
+    expect(refreshed.statusCode).toBe(200);
+    expect((refreshed.json().database as DatabaseData).rows.find(r => r.id === root.id)!.values[aggregate.id]).toEqual({ kind: "number", value: 24 });
+    const unchanged = await boris.request("GET", `/api/databases/${summary.id}`, undefined, { "if-none-match": refreshed.headers.etag as string });
+    expect(unchanged.statusCode).toBe(304);
+    const exact = await boris.get(`/api/databases/${summary.id}/rows/${root.id}`);
+    expect(exact.json().row.values[aggregate.id]).toEqual({ kind: "number", value: 24 });
+
+    // A genuinely empty, authorized intermediate relation is a valid zero.
+    const emptyGroup = await addRow(groups, {});
+    expect((await boris.patch(`/api/databases/${summary.id}/rows/${empty.id}`, { values: { [links.id]: [emptyGroup.id] } })).statusCode).toBe(200);
+    const authorizedEmpty = (await getDb(boris, summary.id)).rows.find(r => r.id === empty.id)!.values;
+    expect(authorizedEmpty[aggregate.id]).toEqual({ kind: "number", value: 0 });
+    expect(authorizedEmpty[directAggregate.id]).toEqual({ kind: "number", value: 0 });
+    expect(authorizedEmpty[distinct.id]).toEqual({ kind: "number", value: 0 });
+    expect((await getDb(boris, groups.id)).rows.find(r => r.id === emptyGroup.id)!.values[items.id]).toBeNull();
+
+    // A denied second hop must not expose titles, IDs, numeric values or a successful rollup.
+    for (const d of [summary, groups]) {
+      expect((await boris.put(`/api/pages/${d.id}/shares`, { userId: await alice.id(), role: "viewer" })).statusCode).toBe(200);
+    }
+    const hiddenDb = await getDb(alice, summary.id);
+    const hidden = hiddenDb.rows.find(r => r.id === root.id)!.values;
+    const hiddenEmpty = hiddenDb.rows.find(r => r.id === empty.id)!.values;
+    for (const v of [hidden, hiddenEmpty]) {
+      expect(v[identities.id]).toMatchObject({ kind: "error" });
+      expect(v[titles.id]).toMatchObject({ kind: "error" });
+      expect(v[distinct.id]).toMatchObject({ kind: "error" });
+      expect(v[aggregate.id]).toBeNull();
+      expect(v[directAggregate.id]).toBeNull();
+      expect(v[derived.id]).toMatchObject({ kind: "error" });
+    }
+    // A denied target yields the same error regardless of its stored membership.
+    expect(hiddenEmpty[distinct.id]).toEqual(hidden[distinct.id]);
+    expect(hiddenEmpty[identities.id]).toEqual(hidden[identities.id]);
+    expect(hidden[links.id]).toEqual([g1.id, g2.id]);
+    expect(Object.keys(hiddenDb.related).sort()).toEqual([g1.id, g2.id, emptyGroup.id].sort());
+    const hiddenGroups = await getDb(alice, groups.id);
+    expect(hiddenGroups.related).toEqual({});
+    for (const r of hiddenGroups.rows) {
+      expect(r.values[items.id]).toBeNull();
+      expect(r.values[direct.id]).toEqual(hiddenGroups.rows[0]!.values[direct.id]);
+      expect(r.values[direct.id]).toMatchObject({ kind: "error" });
+    }
+    expect(JSON.stringify(hiddenDb.rows)).not.toContain(a.id);
+    expect(JSON.stringify(hiddenDb.rows)).not.toContain(b.id);
+    expect(JSON.stringify(hiddenDb.rows)).not.toContain("Same title");
+
+    // A failing input must not be discarded into a partial sum or represented as a valid zero.
+    expect((await boris.patch(`/api/databases/${groups.id}/properties/${weighted.id}`, {
+      config: { expression: 'if(prop("Subtotal") > 5, 1 / 0, prop("Subtotal") * 2)' },
+    })).statusCode).toBe(200);
+    const failed = await rowValues();
+    expect(failed[aggregate.id]).toBeNull();
+    expect(failed[derived.id]).toMatchObject({ kind: "error" });
+    expect((await boris.patch(`/api/databases/${groups.id}/properties/${weighted.id}`, {
+      config: { expression: '"not numeric"' },
+    })).statusCode).toBe(200);
+    expect((await rowValues())[aggregate.id]).toBeNull();
+
+    // A cross-database computed cycle is not a forbidden reciprocal relation.
+    const back = await addProp(boris, groups.id, "Summary", "relation", { databaseId: summary.id });
+    expect((await boris.patch(`/api/databases/${groups.id}/rows/${g1.id}`, { values: { [back.id]: [root.id] } })).statusCode).toBe(200);
+    expect((await boris.patch(`/api/databases/${groups.id}/properties/${weighted.id}`, {
+      config: { expression: 'sum(prop("Summary").map(current.prop("Aggregate")))' },
+    })).statusCode).toBe(200);
+    expect((await rowValues())[aggregate.id]).toBeNull();
+    expect((await getDb(boris, groups.id)).rows.find(r => r.id === g1.id)!.values[weighted.id]).toMatchObject({ kind: "error" });
+    expect((await boris.patch(`/api/databases/${groups.id}/properties/${weighted.id}`, {
+      config: { expression: 'prop("Subtotal") * 2' },
+    })).statusCode).toBe(200);
+    expect((await rowValues())[aggregate.id]).toEqual({ kind: "number", value: 24 });
+
+    // Repeated visits to live relations are allowed, but the ninth hop is bounded.
+    const hop = 'prop("Groups")' + '.map(current.prop("Summary")).flat().map(current.prop("Groups")).flat()'.repeat(3)
+      + '.map(current.prop("Summary")).flat()';
+    const bounded = await addProp(boris, summary.id, "Bounded", "formula", { expression: hop + '.unique().map(id(current))' });
+    expect((await rowValues())[bounded.id]).toEqual({ kind: "list", value: [root.id] });
+    expect((await boris.patch(`/api/databases/${summary.id}/properties/${bounded.id}`, {
+      config: { expression: hop + '.map(current.prop("Groups")).flat()' },
+    })).statusCode).toBe(200);
+    expect((await rowValues())[bounded.id]).toMatchObject({ kind: "error" });
+
+    // Computed values remain projections, not persisted cells. The shared browser
+    // smoke test covers the actual server restart and visible recalculation.
+    const raw = app.db.select({ props: pages.props }).from(pages).where(eq(pages.id, root.id)).get()!;
+    expect(raw.props).not.toHaveProperty(aggregate.id);
+    expect(raw.props).not.toHaveProperty(identities.id);
+
+    // Check recursion and work limits on one in-memory row, without creating
+    // a large database, adding sleeps or timing-dependent assertions.
+    const chain: DatabaseProperty[] = Array.from({ length: 33 }, (_, i) => ({
+      id: `chain-${i}`, name: `Chain ${i}`, type: "formula", position: i,
+      config: { expression: i === 32 ? "1" : `prop("Chain ${i + 1}")` },
+    }));
+    const nestedReads = (depth: number) => {
+      let expression = 'prop("Score")';
+      for (let i = 0; i < depth; i++) expression = `sum(map([0,1,2,3,4,5,6,7,8,9], ${expression}))`;
+      return expression;
+    };
+    const limits: DatabaseProperty[] = [
+      { id: "score", name: "Score", type: "number", position: 33, config: {} },
+      { id: "within", name: "Within", type: "formula", position: 34, config: { expression: nestedReads(4) } },
+      { id: "over", name: "Over", type: "formula", position: 35, config: { expression: nestedReads(5) } },
+    ];
+    const boundedRow: DatabaseData["rows"][number] = { ...root, values: { score: 1 } };
+    enrichRows(app.db, [...chain, ...limits], [boundedRow], () => true);
+    expect(boundedRow.values["chain-0"]).toMatchObject({ kind: "error" });
+    expect(boundedRow.values["chain-1"]).toEqual({ kind: "number", value: 1 });
+    expect(boundedRow.values.within).toEqual({ kind: "number", value: 10_000 });
+    expect(boundedRow.values.over).toMatchObject({ kind: "error" });
+  });
+
   it("views: create, duplicate, configure, delete", async () => {
     const d = await createDb(boris);
     const first = d.views[0];
@@ -547,6 +729,44 @@ describe("formula columns", () => {
     expect((await boris.delete(`/api/databases/${d.id}/views/${board.json().view.id}`)).statusCode).toBe(400);
     data = await getDb(boris, d.id);
     expect(data.views.map((v) => v.name)).toEqual(["Kanban"]);
+  });
+
+  it("merges gallery settings atomically while preserving the historical replacement contract", async () => {
+    const d = await createDb(boris);
+    const file = await addProp(boris, d.id, "Image", "file");
+    const path = `/api/databases/${d.id}/views/${d.views[0]!.id}`;
+    const read = async () => (await getDb(boris, d.id)).views[0]!;
+    expect((await boris.patch(path, { type: "gallery", config: { showPreview: true, custom: "preserve" } })).statusCode).toBe(200);
+    const results = await Promise.all([
+      boris.patch(path, { configPatch: { previewPropertyId: file.id } }),
+      boris.patch(path, { configPatch: { cardSize: "large" } }),
+    ]);
+    expect(results.map(r => r.statusCode)).toEqual([200, 200]);
+    const merged = { showPreview: true, custom: "preserve", previewPropertyId: file.id, cardSize: "large" };
+    expect((await read()).config).toEqual(merged);
+    expect((await boris.patch(path, { configPatch: { cardSize: "small", collapsedGroups: ["a"] } })).statusCode).toBe(200);
+    expect((await boris.patch(path, { configPatch: { cardSize: "large", collapsedGroups: ["b"] } })).statusCode).toBe(200);
+    expect((await read()).config).toEqual({ ...merged, collapsedGroups: ["b"] });
+    expect((await boris.patch(path, { config: merged })).statusCode).toBe(200);
+    for (const body of [
+      { config: {}, configPatch: {} },
+      { configPatch: { custom: "reject" } },
+      { configPatch: { previewPropertyId: d.properties[0]!.id } },
+      { type: "table", configPatch: { previewPropertyId: file.id } },
+    ]) {
+      expect((await boris.patch(path, body)).statusCode).toBe(400);
+      expect((await read()).config).toEqual(merged);
+    }
+    expect((await boris.patch(path, { type: "table" })).statusCode).toBe(200);
+    expect((await read()).config).toEqual(merged);
+    expect((await boris.patch(path, { type: "gallery" })).statusCode).toBe(200);
+    expect((await boris.delete(`/api/databases/${d.id}/properties/${file.id}`)).statusCode).toBe(200);
+    expect((await boris.patch(path, { configPatch: { cardSize: "small" } })).statusCode).toBe(200);
+    expect((await read()).config).toMatchObject({ previewPropertyId: file.id });
+    expect((await boris.patch(path, { configPatch: { previewPropertyId: null } })).statusCode).toBe(200);
+    expect((await read()).config).toMatchObject({ previewPropertyId: null });
+    expect((await boris.patch(path, { config: { showPreview: false } })).statusCode).toBe(200);
+    expect((await read()).config).toEqual({ showPreview: false });
   });
 
   it("gallery cards show the row's cover, or else the first image of its content", async () => {

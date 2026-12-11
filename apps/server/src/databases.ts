@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   atLeast,
   VIEW_TYPES,
@@ -9,6 +9,13 @@ import {
   computeCalc,
   evaluateFormula,
   formulaCalcInput,
+  rollupCalcInput,
+  activeGroup,
+  filterGroupLeaves,
+  isFilterGroup,
+  matchesNode,
+  type FilterGroup,
+  type RollupFunction,
   formulaReferences as formulaReferencesOf,
   makeDate,
   parseFormula,
@@ -30,6 +37,7 @@ import {
   type CellValue,
   type DatabaseData,
   type DatabaseProperty,
+  type UniqueConstraint,
   type DatabaseRow,
   type RowTemplate,
   type DatabaseViewInfo,
@@ -38,15 +46,37 @@ import {
   type PropertyType,
   type SelectOption,
   type ViewOwner,
+  type ViewFilter,
+  type ViewContext,
+  type ViewConfig,
+  assertRelationIdentityFilters,
+  RelationIdentityFilterError,
+  hasRelationIdentityFilters,
+  isRelationIdentityOperator,
+  isActiveFilter,
+  allViewFilters,
+  mapFilterGroup,
 } from "@nootion/shared";
 import type { Db, DbLike } from "./db/index.js";
-import { attachments, databaseProperties, databaseViews, pages, users } from "./db/schema.js";
+import { attachments, databaseProperties, databaseUniqueConstraints, databaseViews, notionViewLinks, pages, users } from "./db/schema.js";
+import { importedViewState } from "./notion/view-diagnostics.js";
 import { HttpError } from "./http.js";
-import { getPageRole } from "./permissions.js";
+import { getPageRole, readableChildren } from "./permissions.js";
 import type { PageMeta } from "./pages.js";
 import { currentLocale, t } from "@nootion/shared";
 
 export type PropertyRow = typeof databaseProperties.$inferSelect;
+
+/** The values a database declares unique, in the order they were set. */
+export function listUniqueConstraints(db: DbLike, databaseId: string): UniqueConstraint[] {
+  return db
+    .select()
+    .from(databaseUniqueConstraints)
+    .where(eq(databaseUniqueConstraints.databaseId, databaseId))
+    .orderBy(asc(databaseUniqueConstraints.position), asc(databaseUniqueConstraints.createdAt))
+    .all()
+    .map((c) => ({ id: c.id, propertyIds: c.propertyIds, caseInsensitive: c.caseInsensitive, trim: c.trim }));
+}
 
 export function toProperty(p: PropertyRow): DatabaseProperty {
   return { id: p.id, name: p.name, type: p.type as PropertyType, config: p.config as PropertyConfig, position: p.position };
@@ -80,11 +110,15 @@ export const viewScope = (databaseId: string, owner?: ViewOwner | null) =>
 /** The views of a database, or with `owner` those of one of its linked views, in their order. */
 export function listViews(db: DbLike, databaseId: string, owner?: ViewOwner | null): DatabaseViewInfo[] {
   return db
-    .select()
+    .select({ view: databaseViews, link: notionViewLinks })
     .from(databaseViews)
+    .leftJoin(notionViewLinks, eq(notionViewLinks.viewId, databaseViews.id))
     .where(viewScope(databaseId, owner))
     .all()
-    .map(toViewInfo)
+    .map(({ view, link }) => {
+      const state = importedViewState(view, link);
+      return { ...toViewInfo(view), ...(state ? { importState: state } : {}) };
+    })
     .sort((a, b) => a.position - b.position);
 }
 
@@ -102,10 +136,14 @@ export function findView(db: DbLike, databaseId: string, viewId: string): Databa
  * The views of a linked view, made on first sight from the database's first view (its filters and sorts included):
  * a linked view starts out showing what the database shows.
  */
-export function ensureLinkedViews(db: Db, databaseId: string, owner: ViewOwner): DatabaseViewInfo[] {
+export function ensureLinkedViews(db: Db, databaseId: string, owner: ViewOwner, canRead?: CanRead): DatabaseViewInfo[] {
   const own = listViews(db, databaseId, owner);
   if (own.length) return own;
   const first = listViews(db, databaseId)[0];
+  if (first && hasRelationIdentityFilters(first.config)) {
+    if (!canRead) throw new HttpError(400, "unavailable_relation_reference", "Relation filter reference unavailable.");
+    validateIdentityConfig(db, listProperties(db, databaseId), first.config, canRead);
+  }
   db.insert(databaseViews)
     .values({
       id: randomUUID(),
@@ -192,6 +230,31 @@ export function toRow(r: RowPage, properties: DatabaseProperty[]): DatabaseRow {
   return { id: r.id, title: r.title, icon: r.icon, values, cover: r.cover, coverPosition: r.coverPosition, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(), createdBy: r.createdBy };
 }
 
+/** Exact stored file membership, keyed by native property ID. Null marks a cell that cannot be safely reconciled. */
+export type FilePropertyReadback = Record<string, { name: string; files: { id: string; name: string }[] | null }>;
+
+/** Called only after native viewer authorization for the row. Never resolve a reference by filename. */
+export function readFileProperties(db: DbLike, properties: DatabaseProperty[], row: DatabaseRow): FilePropertyReadback {
+  const cells = properties.filter(p => p.type === "file").map(p => {
+    const parsed = valueSchema("file").safeParse(row.values[p.id] ?? null);
+    const files = parsed.success
+      ? ((parsed.data as { id: string; name: string }[] | null) ?? []).map(f => ({ id: f.id, name: f.name }))
+      : null;
+    return { property: p, files };
+  });
+  const ids = [...new Set(cells.flatMap(c => c.files?.map(f => f.id) ?? []))];
+  const owned = new Set<string>();
+  // Bound SQL parameters independently of the number of references in a stored row.
+  for (let offset = 0; offset < ids.length; offset += 500) {
+    for (const a of db.select({ id: attachments.id }).from(attachments)
+      .where(and(eq(attachments.pageId, row.id), inArray(attachments.id, ids.slice(offset, offset + 500)))).all()) owned.add(a.id);
+  }
+  return Object.fromEntries(cells.map(({ property, files }) => [property.id, {
+    name: property.name,
+    files: files?.every(f => owned.has(f.id)) ? files : null,
+  }]));
+}
+
 /** Names of the users referenced in person and "created by" cells. */
 export function collectPeople(
   db: DbLike,
@@ -219,22 +282,138 @@ export function collectPeople(
 }
 
 /** Whether the reader may see the rows of a database (used for relations and rollups). */
-export type CanRead = (databaseId: string) => boolean;
+export type CanRead = ((databaseId: string) => boolean) & {
+  /** The ones of these children of `parentId` the reader can see, checked together (see readableChildren). */
+  children?: (parentId: string, ids: readonly string[]) => Set<string>;
+};
 
-export function loadDatabase(db: Db, page: PageMeta, role: PageRole, canRead: CanRead, linked?: DatabaseData["linked"]): DatabaseData {
+/** `canRead`, with the rows of a database checked all at once rather than one page at a time. */
+export function withReadableRows(canRead: CanRead, databaseId: string, rowIds: readonly string[]): CanRead {
+  if (!canRead.children || !rowIds.length) return canRead;
+  const readable = canRead.children(databaseId, rowIds);
+  return Object.assign((id: string) => readable.has(id) || canRead(id), { children: canRead.children });
+}
+
+/** Bounded, request-scoped validation, independent of observed memberships.
+ * No global target catalogue is constructed or returned to the caller.
+ */
+export function requireRelationIdentityTargets(
+  db: DbLike,
+  properties: DatabaseProperty[],
+  filters: readonly ViewFilter[],
+  canRead: CanRead,
+): ViewContext["relationIdentityTargets"] {
+  const identity = filters.filter(f => isRelationIdentityOperator(f.operator));
+  if (!identity.length) return undefined;
+  const targets: Record<string, string[]> = Object.create(null);
+  for (const f of identity) {
+    if (!isActiveFilter(f, { properties, rows: [] })) {
+      throw new HttpError(400, "invalid_relation_filter", "Invalid relation identity filter.");
+    }
+  }
+  for (const f of identity) {
+    const property = properties.find(p => p.id === f.propertyId)!;
+    const targetId = property.config.databaseId!;
+    const rowId = f.value as string;
+    if (targets[property.id]?.includes(rowId)) continue;
+    const database = db.select({ id: pages.id }).from(pages)
+      .where(and(eq(pages.id, targetId), eq(pages.kind, "database"), isNull(pages.deletedAt))).get();
+    if (!database || !canRead(targetId) || !canRead(rowId) || !getRowPage(db, targetId, rowId)) {
+      throw new HttpError(400, "unavailable_relation_reference", "Relation filter reference unavailable.");
+    }
+    (targets[property.id] ??= []).push(rowId);
+  }
+  return targets;
+}
+
+export const identityFilters = (config: ViewConfig) => allViewFilters(config).filter(f => isRelationIdentityOperator(f.operator));
+
+/** Validate the identity part of a view write without changing legacy draft semantics. */
+export function validateIdentityConfig(db: DbLike, properties: DatabaseProperty[], config: ViewConfig, canRead: CanRead) {
+  if (hasRelationIdentityFilters(config)) requireRelationIdentityTargets(db, properties, identityFilters(config), canRead);
+}
+
+/** A read projection only: unavailable IDs are replaced with null, never removed from the filter.
+ * A null identity rule is deliberately not evaluable or writable. Callers must explicitly replace/remove it.
+ */
+export function projectIdentityViews(db: DbLike, properties: DatabaseProperty[], views: DatabaseViewInfo[], canRead: CanRead,
+  evaluation?: { rows: DatabaseRow[]; related: Record<string, RelatedRow> }) {
+  const targets: Record<string, string[]> = Object.create(null);
+  const related: Record<string, RelatedRow> = Object.create(null);
+  const projected = views.map(view => {
+    if (!hasRelationIdentityFilters(view.config)) return view;
+    const projectFilter = (f: ViewFilter): ViewFilter => {
+      if (!isRelationIdentityOperator(f.operator)) return f;
+      try {
+        const evidence = requireRelationIdentityTargets(db, properties, [f], canRead)!;
+        if (evaluation) {
+          if (evaluation.rows.some(row => !canRead(row.id)) || Object.keys(evaluation.related).some(id => !canRead(id))) {
+            throw new HttpError(400, "unavailable_relation_reference", "Relation filter reference unavailable.");
+          }
+          assertRelationIdentityFilters({ properties, rows: evaluation.rows, people: {}, related: evaluation.related, rollupTargets: {}, relationIdentityTargets: evidence }, [f]);
+          const databaseId = properties.find(p => p.id === f.propertyId)!.config.databaseId!;
+          const members = new Set(evaluation.rows.flatMap(row => (row.values[f.propertyId] as string[] | null) ?? []));
+          for (const member of members) {
+            if (getRowPage(db, databaseId, member) && !canRead(member)) {
+              throw new HttpError(400, "unavailable_relation_reference", "Relation filter reference unavailable.");
+            }
+          }
+        }
+        const id = f.value as string;
+        const databaseId = properties.find(p => p.id === f.propertyId)!.config.databaseId!;
+        const row = getRowPage(db, databaseId, id)!;
+        related[id] = { title: row.title, icon: row.icon, databaseId };
+        const ids = targets[f.propertyId] ??= [];
+        if (!ids.includes(id)) ids.push(id);
+        return f;
+      } catch (error) {
+        if (!(error instanceof HttpError) && !(error instanceof RelationIdentityFilterError)) throw error;
+        return { propertyId: f.propertyId, operator: f.operator, value: null };
+      }
+    };
+    const project = (filters?: ViewFilter[]) => filters?.map(projectFilter);
+    return { ...view, config: { ...view.config,
+      ...(view.config.filters ? { filters: project(view.config.filters) } : {}),
+      ...(view.config.filterGroup ? { filterGroup: mapFilterGroup(view.config.filterGroup, projectFilter) } : {}),
+      ...(view.config.simpleFilters ? { simpleFilters: project(view.config.simpleFilters) } : {}),
+    } };
+  });
+  return { views: projected, relationIdentityTargets: targets, identityRelated: related };
+}
+
+export function loadDatabase(db: Db, page: PageMeta, role: PageRole, canRead: CanRead, linked?: DatabaseData["linked"], readOnlyViews?: DatabaseViewInfo[]): DatabaseData {
   const properties = listProperties(db, page.id);
-  const rows = listRowPages(db, page.id).map((r) => toRow(r, properties));
-  const views = linked ? ensureLinkedViews(db, page.id, linked) : listViews(db, page.id);
+  const rawRows = listRowPages(db, page.id).map((r) => toRow(r, properties));
+  const views = readOnlyViews ?? (linked ? ensureLinkedViews(db, page.id, linked, canRead) : listViews(db, page.id));
+  const protectedViews = views.some(v => hasRelationIdentityFilters(v.config));
+  // Degraded source expressions may broaden only the set of authorized rows, never native access.
+  const restrictedRows = protectedViews || views.some(v => v.importState !== undefined);
+  // Every row is checked on these paths: together, not one page at a time.
+  const read = restrictedRows ? withReadableRows(canRead, page.id, rawRows.map(r => r.id)) : canRead;
+  const identity = protectedViews
+    ? projectIdentityViews(db, properties, views, read, { rows: rawRows, related: {} }) : undefined;
+  const rows = restrictedRows ? rawRows.filter(row => read(row.id)) : rawRows;
   if (views.some((v) => v.type === "gallery")) addImagePreviews(db, rows);
-  const { related, rollupTargets } = enrichRows(db, properties, rows, canRead);
+  const { related, rollupTargets } = enrichRows(db, properties, rows, read, restrictedRows);
   const people = collectPeople(db, properties, rows, rollupTargets);
   const templates = listRowTemplates(db, page.id);
   const defaultTemplateId = templates.some((t) => t.id === page.defaultTemplateId) ? page.defaultTemplateId : null;
-  return { id: page.id, title: page.title, icon: page.icon, role, locked: page.locked, properties, views, rows, people, related, rollupTargets, templates, defaultTemplateId, ...(linked ? { linked } : {}) };
+  const uniqueConstraints = listUniqueConstraints(db, page.id);
+  return { id: page.id, title: page.title, icon: page.icon, role, locked: page.locked, properties,
+    views: identity?.views ?? views, rows, people, related: identity ? { ...related, ...identity.identityRelated } : related,
+    ...(identity ? { relationIdentityTargets: identity.relationIdentityTargets } : {}),
+    rollupTargets, templates, defaultTemplateId, ...(uniqueConstraints.length ? { uniqueConstraints } : {}), ...(linked ? { linked } : {}) };
 }
 
 /** Formulas that read the clock give another result as time passes. */
 const READS_CLOCK = /\b(now|today)\s*\(/i;
+
+// Bound the new multi-hop calculation work independently of the expression language.
+// These limits apply to one computed cell, not to the number of rows in a database.
+const MAX_RELATION_HOPS = 8;
+const MAX_CALC_DEPTH = 32;
+const MAX_CALC_WORK = 100_000;
+const MAX_VERSION_DATABASES = 128;
 
 /**
  * A short tag that changes whenever what loadDatabase answers may change: the database, its columns, views, rows and
@@ -244,31 +423,43 @@ const READS_CLOCK = /\b(now|today)\s*\(/i;
  */
 export function databaseVersion(db: DbLike, page: Pick<PageMeta, "id">, role: PageRole, canRead: CanRead): string {
   const parts: unknown[] = [role, currentLocale()];
-  const seen = new Set<string>();
+  const seen = new Set<string>([page.id]);
+  const pending = [{ id: page.id, depth: 0 }];
   let clock = false;
-  const visit = (databaseId: string, depth: number) => {
-    if (seen.has(databaseId)) return;
-    seen.add(databaseId);
+  let nested = false;
+  let overflow = false;
+  // Breadth first, so a database reached through a shorter path is not hidden by a longer one.
+  for (const { id: databaseId, depth } of pending) {
     parts.push(
       databaseId,
       db.get(sql`select sync_clock, updated_at, default_template_id, deleted_at, locked from pages where id = ${databaseId}`),
       // Rows (with row templates and rows in the trash): any change of a row moves its sync clock (SQLite trigger).
       db.get(sql`select count(*), total(sync_clock), max(sync_clock), max(updated_at) from pages where parent_id = ${databaseId}`),
       db.get(sql`select count(*), total(sync_clock), max(sync_clock) from database_views where database_id = ${databaseId}`),
+      db.all(sql`select id, property_ids, case_insensitive, trim from database_unique_constraints where database_id = ${databaseId} order by position`),
     );
     const props = listProperties(db, databaseId);
     parts.push(props);
+    if (depth === 0) nested = props.some(p => p.type === "formula" || p.type === "rollup");
     for (const p of props) {
       if (p.type === "formula" && READS_CLOCK.test(p.config.expression ?? "")) clock = true;
-      // Relations read the rows (and formulas) of another database, one level deep.
-      if (p.type === "relation" && p.config.databaseId && depth === 0) {
-        const readable = canRead(p.config.databaseId);
-        parts.push(p.config.databaseId, readable);
-        if (readable) visit(p.config.databaseId, depth + 1);
+      // A rollup filter may compare with today: refresh like a formula reading the clock.
+      if (p.type === "rollup" && p.config.rollupFilter) clock = true;
+      if (p.type !== "relation" || !p.config.databaseId || depth >= (nested ? MAX_RELATION_HOPS : 1)) continue;
+      const id = p.config.databaseId;
+      if (seen.has(id)) continue;
+      if (seen.size >= MAX_VERSION_DATABASES) {
+        overflow = true;
+        continue;
       }
+      seen.add(id);
+      const readable = canRead(id);
+      parts.push(id, readable);
+      if (readable) pending.push({ id, depth: depth + 1 });
     }
-  };
-  visit(page.id, 0);
+  }
+  // An incomplete dependency fingerprint must never authorize a stale 304.
+  if (overflow) parts.push(randomUUID());
   parts.push(db.get(sql`select count(*), group_concat(id || ':' || name) from users`));
   // Formulas reading now() or today(): a new answer every minute.
   if (clock) parts.push(Math.floor(Date.now() / 60_000));
@@ -301,103 +492,305 @@ function addImagePreviews(db: DbLike, rows: DatabaseRow[]) {
   for (const r of missing) r.cover = byId.get(r.id) ?? null;
 }
 
-/**
- * Fills relation and rollup cells. Relations keep only live rows of databases the reader can see;
- * rollups follow a relation and compute a property of the related rows.
- */
-export function enrichRows(db: DbLike, properties: DatabaseProperty[], rows: DatabaseRow[], canRead: CanRead) {
-  const related: Record<string, RelatedRow> = {};
-  // Related rows with their columns, so that formulas can read them: current.prop("Price").
-  const relatedRows = new Map<string, RelatedRowData>();
-  const rollupTargets: Record<string, DatabaseProperty | null> = {};
-  const targetCache = new Map<string, { properties: DatabaseProperty[]; rows: Map<string, DatabaseRow> } | null>();
-  const target = (databaseId: string) => {
-    if (!targetCache.has(databaseId)) {
-      const isDatabase = db.select({ id: pages.id }).from(pages).where(and(eq(pages.id, databaseId), eq(pages.kind, "database"), isNull(pages.deletedAt))).get();
-      if (!isDatabase || !canRead(databaseId)) targetCache.set(databaseId, null);
-      else {
-        const props = listProperties(db, databaseId);
-        const targetRows = listRowPages(db, databaseId).map((r) => toRow(r, props));
-        // Formulas of the related rows, so rollups can use them (without their own relations).
-        computeFormulas(db, props, targetRows, {}, {});
-        targetCache.set(databaseId, { properties: props, rows: new Map(targetRows.map((r) => [r.id, r])) });
-      }
-    }
-    return targetCache.get(databaseId)!;
-  };
-
-  for (const prop of properties) {
-    if (prop.type !== "relation") continue;
-    const t = prop.config.databaseId ? target(prop.config.databaseId) : null;
-    for (const row of rows) {
-      const ids = (row.values[prop.id] as string[] | null) ?? [];
-      const live = t ? ids.filter((id) => t.rows.has(id)) : [];
-      row.values[prop.id] = live.length ? live : null;
-      for (const id of live) {
-        const r = t!.rows.get(id)!;
-        related[id] = { title: r.title, icon: r.icon, databaseId: prop.config.databaseId! };
-        relatedRows.set(id, { row: r, properties: t!.properties });
-      }
-    }
-  }
-
-  for (const prop of properties) {
-    if (prop.type !== "rollup") continue;
-    const relation = properties.find((p) => p.id === prop.config.relationPropertyId && p.type === "relation");
-    const t = relation?.config.databaseId ? target(relation.config.databaseId) : null;
-    const targetProp = t?.properties.find((p) => p.id === prop.config.targetPropertyId && p.type !== "rollup" && p.type !== "relation") ?? null;
-    const fn = prop.config.rollupFunction as CalcFunction | "show_original" | undefined;
-    rollupTargets[prop.id] = targetProp;
-    for (const row of rows) {
-      if (!relation || !t || !targetProp || !fn) {
-        row.values[prop.id] = null;
-        continue;
-      }
-      const values = ((row.values[relation.id] as string[] | null) ?? []).map((id) => t.rows.get(id)!.values[targetProp.id] ?? null);
-      let value: RollupValue | null;
-      if (fn === "show_original") {
-        const shown = values.filter((v) => v !== null && !(Array.isArray(v) && v.length === 0));
-        value = shown.length ? { kind: "list", values: shown } : null;
-      } else if (targetProp.type === "formula") {
-        const input = formulaCalcInput(values);
-        value = computeCalc(fn, input.values, input.type);
-      } else value = computeCalc(fn, values, targetProp.type);
-      row.values[prop.id] = value;
-    }
-  }
-  computeFormulas(db, properties, rows, related, rollupTargets, relatedRows);
-  return { related, rollupTargets };
-}
-
 interface RelatedRowData {
   row: DatabaseRow;
   properties: DatabaseProperty[];
 }
 
 interface FormulaContext {
-  related: Record<string, RelatedRow>;
-  rollupTargets: Record<string, DatabaseProperty | null>;
-  relatedRows: Map<string, RelatedRowData>;
+  relatedPage: (property: DatabaseProperty, id: string) => FPage;
+  rollupTarget: (property: DatabaseProperty) => DatabaseProperty | null;
   userName: (id: string) => string;
 }
 
-/** A related row as formulas see it: its title, and its columns through prop(). */
-function relatedPage(id: string, ctx: FormulaContext): FPage {
-  const data = ctx.relatedRows.get(id);
-  const title = data?.row.title ?? ctx.related[id]?.title ?? "";
-  // The related row's own relations and rollups are not followed (one level only).
-  const inner: FormulaContext = { ...ctx, rollupTargets: {}, relatedRows: new Map() };
-  return {
-    page: id,
-    title,
-    prop: (name) => {
-      if (!data) return null;
-      const p = data.properties.find((x) => x.name === name);
-      if (!p) throw new FormulaError(t("formula.error.unknownColumn", { name }));
-      if (p.type === "title") return data.row.title || null;
-      return toFormulaValue(p, data.row.values[p.id] ?? null, inner);
-    },
+interface CalculationState {
+  remaining: number;
+  visiting: Set<string>;
+  done: Map<string, CellValue>;
+}
+
+/** The date (or date and time) of a date cell, a creation time or a computed date, as an ISO string that sorts. */
+function dayValue(v: CellValue): string | null {
+  if (typeof v === "string") return v;
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  if ("start" in v) return (v as { start: string }).start;
+  if ("kind" in v && v.kind === "date" && typeof v.value === "string") return v.value;
+  return null;
+}
+
+const numericRollups = new Set<CalcFunction>(["sum", "average", "median", "min", "max", "range"]);
+const calculationLimit = () => new FormulaError(t("formula.error.tooLong", { fn: "calculation" }));
+
+/**
+ * Fill native computed cells on demand. Only the direct relation projection is returned; deeper
+ * rows stay in this request-local resolver and are reached through the same native read predicate.
+ */
+export function enrichRows(db: DbLike, properties: DatabaseProperty[], rows: DatabaseRow[], canRead: CanRead, strictRead = false) {
+  const related: Record<string, RelatedRow> = {};
+  const rollupTargets: Record<string, DatabaseProperty | null> = {};
+  interface Target {
+    id: string;
+    properties: DatabaseProperty[];
+    rows: Map<string, DatabaseRow | null>;
+    complete: boolean;
+  }
+  const targetCache = new Map<string, Target | null>();
+  const target = (databaseId: string, eager = false) => {
+    if (!targetCache.has(databaseId)) {
+      const isDatabase = db.select({ id: pages.id }).from(pages).where(and(eq(pages.id, databaseId), eq(pages.kind, "database"), isNull(pages.deletedAt))).get();
+      targetCache.set(databaseId, isDatabase && canRead(databaseId)
+        ? { id: databaseId, properties: listProperties(db, databaseId), rows: new Map(), complete: false }
+        : null);
+    }
+    const t = targetCache.get(databaseId)!;
+    // Keep the existing batched direct-relation read. For deeper dependencies only
+    // fetch referenced live rows; never load the contents of an unrelated database.
+    if (t && eager && !t.complete) {
+      const live = listRowPages(db, databaseId);
+      const read = strictRead ? withReadableRows(canRead, databaseId, live.map(r => r.id)) : canRead;
+      for (const r of live) {
+        if (!strictRead || read(r.id)) t.rows.set(r.id, toRow(r, t.properties));
+      }
+      t.complete = true;
+    }
+    return t;
   };
+  const targetRow = (t: Target, id: string): DatabaseRow | null => {
+    if (!t.complete && !t.rows.has(id)) {
+      const r = getRowPage(db, t.id, id);
+      t.rows.set(id, r && (!strictRead || canRead(id)) ? toRow(r, t.properties) : null);
+    }
+    return t.rows.get(id) ?? null;
+  };
+  const relationTarget = (p: DatabaseProperty, eager = false) => p.config.databaseId ? target(p.config.databaseId, eager) : null;
+  const liveIds = (data: RelatedRowData, p: DatabaseProperty, state?: CalculationState) => {
+    const value = data.row.values[p.id];
+    const ids = Array.isArray(value) ? value as string[] : [];
+    if (state) spend(state, ids.length);
+    const t = relationTarget(p);
+    // Projection retains historical redaction. Evaluation must not treat a configured
+    // but unavailable target as empty, even when the visible membership is empty.
+    // The failure is independent of stored membership and exposes no target details.
+    if (state && p.config.databaseId && !t) throw columnError(p);
+    return t ? ids.filter(id => targetRow(t, id) !== null) : [];
+  };
+  const rollupRelation = (data: RelatedRowData, p: DatabaseProperty) =>
+    data.properties.find(x => x.id === p.config.relationPropertyId && x.type === "relation");
+  const targetIn = (properties: DatabaseProperty[], p: DatabaseProperty) => {
+    const relation = properties.find(x => x.id === p.config.relationPropertyId && x.type === "relation");
+    const t = relation ? relationTarget(relation) : null;
+    return t?.properties.find(x => x.id === p.config.targetPropertyId && x.type !== "relation") ?? null;
+  };
+  const rollupTarget = (data: RelatedRowData, p: DatabaseProperty) => targetIn(data.properties, p);
+  /** The property a rollup's values come from in the end: through rollups of rollups, the first one that is not a rollup. */
+  const leafTarget = (properties: DatabaseProperty[], p: DatabaseProperty): DatabaseProperty | null => {
+    let props = properties;
+    let current: DatabaseProperty | null = p;
+    for (let hops = 0; current?.type === "rollup" && hops <= MAX_RELATION_HOPS; hops++) {
+      const target: DatabaseProperty | null = targetIn(props, current);
+      if (!target) return null;
+      if (target.type !== "rollup") return target;
+      const relation = props.find(x => x.id === current!.config.relationPropertyId && x.type === "relation");
+      props = (relation ? relationTarget(relation)?.properties : null) ?? [];
+      current = target;
+    }
+    return null;
+  };
+  /** The related rows a filtered rollup keeps: its condition read like a view filter on the related database. */
+  const filterRows = (p: DatabaseProperty, t: Target, ids: string[], hops: number, state: CalculationState): string[] => {
+    const condition = p.config.rollupFilter;
+    if (!condition || !ids.length) return ids;
+    const group: FilterGroup = isFilterGroup(condition) ? condition : { mode: "and", children: [condition] };
+    const byId = new Map(t.properties.map(x => [x.id, x]));
+    const read = [...new Set(filterGroupLeaves(group).map(f => f.propertyId))].map(id => byId.get(id)).filter((x): x is DatabaseProperty => !!x);
+    const computed = read.filter(x => x.type === "formula" || x.type === "rollup" || x.type === "relation");
+    const related: Record<string, RelatedRow> = {};
+    const rollupTargets: Record<string, DatabaseProperty | null> = {};
+    const rows = ids.map(id => {
+      const row = targetRow(t, id)!;
+      if (!computed.length) return row;
+      const values = { ...row.values };
+      for (const x of computed) values[x.id] = readCell({ row, properties: t.properties }, x, hops, state);
+      return { ...row, values };
+    });
+    for (const x of read) {
+      if (x.type === "rollup") rollupTargets[x.id] = leafTarget(t.properties, x);
+      if (x.type !== "relation") continue;
+      const next = relationTarget(x);
+      for (const row of rows) for (const id of (row.values[x.id] as string[] | null) ?? []) {
+        const r = next ? targetRow(next, id) : null;
+        if (r) related[id] = { title: r.title, icon: r.icon, databaseId: x.config.databaseId! };
+      }
+    }
+    const ctx = { properties: t.properties, rows, people: {}, related, rollupTargets };
+    const tree = activeGroup(group, ctx);
+    if (!tree) return ids;
+    const now = new Date();
+    return rows.filter(r => matchesNode(r, tree, ctx, now)).map(r => r.id);
+  };
+  let names: Map<string, string> | null = null;
+  const userName = (id: string) => {
+    names ??= new Map(db.select({ id: users.id, name: users.name }).from(users).all().map(u => [u.id, u.name]));
+    return names.get(id) ?? "";
+  };
+  const spend = (state: CalculationState, amount = 1) => {
+    state.remaining -= amount;
+    if (state.remaining < 0) throw calculationLimit();
+  };
+  const columnError = (p: DatabaseProperty) => new FormulaError(t("formula.error.columnInError", { name: p.name }));
+  const follow = (hops: number) => {
+    if (hops >= MAX_RELATION_HOPS) throw calculationLimit();
+    return hops + 1;
+  };
+
+  const context = (data: RelatedRowData, hops: number, state: CalculationState): FormulaContext => ({
+    userName,
+    rollupTarget: p => rollupTarget(data, p),
+    relatedPage: (p, id) => {
+      const next = follow(hops);
+      spend(state);
+      const t = relationTarget(p);
+      const row = t ? targetRow(t, id) : null;
+      if (!t || !row) throw columnError(p);
+      const child: RelatedRowData = { row, properties: t.properties };
+      return {
+        page: id,
+        title: row.title,
+        prop: (name) => readProperty(child, name, next, state),
+      };
+    },
+  });
+  const propertyNames = new Map<DatabaseProperty[], Map<string, DatabaseProperty>>();
+  const readProperty = (data: RelatedRowData, name: string, hops: number, state: CalculationState): FValue => {
+    let byName = propertyNames.get(data.properties);
+    if (!byName) {
+      byName = new Map(data.properties.map(p => [p.name, p]));
+      propertyNames.set(data.properties, byName);
+    }
+    const p = byName.get(name);
+    if (!p) throw new FormulaError(t("formula.error.unknownColumn", { name }));
+    const value = readCell(data, p, hops, state);
+    return p.type === "title" ? data.row.title || null : toFormulaValue(p, value, context(data, hops, state));
+  };
+  const readCell = (data: RelatedRowData, p: DatabaseProperty, hops: number, state: CalculationState): CellValue => {
+    spend(state);
+    if (p.type === "title") return data.row.title;
+    if (p.type === "relation") {
+      follow(hops);
+      const ids = liveIds(data, p, state);
+      return ids.length ? ids : null;
+    }
+    if (p.type !== "formula" && p.type !== "rollup") return data.row.values[p.id] ?? null;
+
+    // Identity is independent of the path used to reach a cell. Memoization is local to
+    // this evaluation and includes the hop count, so a cached value cannot evade the bound.
+    const key = `${data.row.id}:${p.id}`;
+    const cacheKey = `${key}:${hops}`;
+    if (state.visiting.has(key)) throw new FormulaError(t("formula.error.circular"));
+    if (state.done.has(cacheKey)) return state.done.get(cacheKey)!;
+    if (state.visiting.size >= MAX_CALC_DEPTH) throw calculationLimit();
+    state.visiting.add(key);
+    try {
+      let result: CellValue = null;
+      if (p.type === "formula") {
+        if (p.config.expression?.trim()) {
+          const formula = toFormulaResult(evaluateFormula(parseCached(p.config.expression), name => readProperty(data, name, hops, state), { rowId: data.row.id }));
+          if (formula?.kind === "error") throw new FormulaError(formula.value);
+          result = formula;
+        }
+      } else {
+        const fn = p.config.rollupFunction as RollupFunction | undefined;
+        // An unconfigured rollup remains empty; an unavailable configured dependency is a failure.
+        if (p.config.relationPropertyId && p.config.targetPropertyId && fn) {
+          const next = follow(hops);
+          const relation = rollupRelation(data, p);
+          const t = relation ? relationTarget(relation) : null;
+          const targetProp = rollupTarget(data, p);
+          if (!relation || !t || !targetProp) throw columnError(p);
+          // Rollups of rollups compute; their original values are not listed.
+          if (targetProp.type === "rollup" && (fn === "show_original" || fn === "unique_values" || fn === "latest_value" || fn === "earliest_value")) throw columnError(p);
+          let ids = liveIds(data, relation, state);
+          if (p.config.rollupFilter) ids = filterRows(p, t, ids, next, state);
+          if (fn === "latest_value" || fn === "earliest_value") {
+            // The related row with the latest (earliest) date, the first one in relation order on a tie.
+            const dateProp = t.properties.find(x => x.id === p.config.rollupDateProperty && ["date", "created_time", "last_edited_time", "formula", "rollup"].includes(x.type));
+            if (!dateProp) throw columnError(p);
+            let best: { id: string; at: string } | null = null;
+            for (const id of ids) {
+              const at = dayValue(readCell({ row: targetRow(t, id)!, properties: t.properties }, dateProp, next, state));
+              if (at !== null && (!best || (fn === "latest_value" ? at > best.at : at < best.at))) best = { id, at };
+            }
+            const value = best ? readCell({ row: targetRow(t, best.id)!, properties: t.properties }, targetProp, next, state) : null;
+            result = value === null || (Array.isArray(value) && !value.length) ? null : { kind: "list", values: [value] };
+            state.done.set(cacheKey, result);
+            return result;
+          }
+          const values = ids.map(id => readCell({ row: targetRow(t, id)!, properties: t.properties }, targetProp, next, state));
+          if (fn === "show_original" || fn === "unique_values") {
+            let shown = values.filter(v => v !== null && !(Array.isArray(v) && v.length === 0));
+            if (fn === "unique_values") {
+              const seen = new Set<string>();
+              shown = shown.filter(v => {
+                const key = JSON.stringify(v);
+                return seen.has(key) ? false : (seen.add(key), true);
+              });
+            }
+            result = shown.length ? { kind: "list", values: shown } : null;
+          } else if (targetProp.type === "rollup") {
+            const input = rollupCalcInput(values, leafTarget(t.properties, targetProp));
+            if (numericRollups.has(fn) && input.values.some(v => v !== null && (typeof v !== "number" || !Number.isFinite(v)))) throw columnError(p);
+            result = computeCalc(fn, input.values, input.type);
+          } else if (targetProp.type === "formula") {
+            const input = formulaCalcInput(values);
+            if (numericRollups.has(fn) && input.values.some(v => v !== null && (typeof v !== "number" || !Number.isFinite(v)))) throw columnError(p);
+            result = computeCalc(fn, input.values, input.type);
+          } else result = computeCalc(fn, values, targetProp.type);
+          const rollup = result as RollupValue | null;
+          if (rollup && rollup.kind !== "list" && rollup.kind !== "date" && !Number.isFinite(rollup.value)) throw columnError(p);
+        }
+      }
+      state.done.set(cacheKey, result);
+      return result;
+    } finally {
+      state.visiting.delete(key);
+    }
+  };
+
+  // Keep the public relation and rollup-target projections exactly one level deep.
+  for (const prop of properties) {
+    if (prop.type === "relation") {
+      const t = relationTarget(prop, true);
+      for (const row of rows) {
+        const ids = liveIds({ row, properties }, prop);
+        row.values[prop.id] = ids.length ? ids : null;
+        for (const id of ids) {
+          const r = targetRow(t!, id)!;
+          related[id] = { title: r.title, icon: r.icon, databaseId: prop.config.databaseId! };
+        }
+      }
+    } else if (prop.type === "rollup") {
+      // Only properties and configuration are needed for the target metadata.
+      const relation = properties.find(p => p.id === prop.config.relationPropertyId && p.type === "relation");
+      const t = relation ? relationTarget(relation) : null;
+      const direct = t?.properties.find(p => p.id === prop.config.targetPropertyId && p.type !== "relation") ?? null;
+      rollupTargets[prop.id] = direct?.type === "rollup" ? leafTarget(t!.properties, direct) : direct;
+    }
+  }
+  for (const row of rows) {
+    const data = { row, properties };
+    for (const p of properties) {
+      if (p.type !== "rollup" && p.type !== "formula") continue;
+      try {
+        row.values[p.id] = readCell(data, p, 0, { remaining: MAX_CALC_WORK, visiting: new Set(), done: new Map() });
+      } catch (e) {
+        if (!(e instanceof FormulaError)) throw e;
+        // The native rollup shape is nullable, not an error union. Dependent formulas
+        // still see the failure (readCell throws) rather than interpreting null as zero.
+        row.values[p.id] = p.type === "formula" ? { kind: "error", value: e.message } : null;
+      }
+    }
+  }
+  return { related, rollupTargets };
 }
 
 /** Value of a cell as formulas see it: numbers, texts, booleans, dates, lists. */
@@ -431,11 +824,11 @@ function toFormulaValue(prop: DatabaseProperty, value: CellValue, ctx: FormulaCo
     case "file":
       return (value as { name: string }[]).map((f) => f.name);
     case "relation":
-      return (value as string[]).map((id) => relatedPage(id, ctx));
+      return (value as string[]).map((id) => ctx.relatedPage(prop, id));
     case "rollup": {
       const r = value as RollupValue;
       if (r.kind === "list") {
-        const target = ctx.rollupTargets[prop.id];
+        const target = ctx.rollupTarget(prop);
         return target ? r.values.map((v) => toFormulaValue(target, v, ctx)) : [];
       }
       return r.kind === "date" ? makeDate(r.value) : r.value;
@@ -451,9 +844,6 @@ function toFormulaValue(prop: DatabaseProperty, value: CellValue, ctx: FormulaCo
   }
 }
 
-/** A formula column that has no expression yet: its cells stay empty. */
-class EmptyFormula extends Error {}
-
 const parsedFormulas = new Map<string, FormulaNode | FormulaError>();
 function parseCached(expression: string): FormulaNode {
   let parsed = parsedFormulas.get(expression);
@@ -468,60 +858,6 @@ function parseCached(expression: string): FormulaNode {
   }
   if (parsed instanceof FormulaError) throw parsed;
   return parsed;
-}
-
-/** Fills formula cells. Formulas may read other formulas; loops are reported as errors. */
-export function computeFormulas(
-  db: DbLike,
-  properties: DatabaseProperty[],
-  rows: DatabaseRow[],
-  related: Record<string, RelatedRow>,
-  rollupTargets: Record<string, DatabaseProperty | null>,
-  relatedRows: Map<string, RelatedRowData> = new Map(),
-) {
-  const formulas = properties.filter((p) => p.type === "formula");
-  if (!formulas.length) return;
-  const byName = new Map(properties.map((p) => [p.name, p]));
-  let names: Map<string, string> | null = null;
-  const userName = (id: string) => {
-    names ??= new Map(db.select({ id: users.id, name: users.name }).from(users).all().map((u) => [u.id, u.name]));
-    return names.get(id) ?? "";
-  };
-  const ctx: FormulaContext = { related, rollupTargets, relatedRows, userName };
-
-  for (const row of rows) {
-    const done = new Map<string, FormulaResult | null>();
-    const visiting = new Set<string>();
-    const compute = (prop: DatabaseProperty): FormulaResult | null => {
-      if (done.has(prop.id)) return done.get(prop.id)!;
-      if (visiting.has(prop.id)) throw new FormulaError(t("formula.error.circular"));
-      visiting.add(prop.id);
-      let result: FormulaResult | null = null;
-      try {
-        if (!prop.config.expression?.trim()) throw new EmptyFormula();
-        const node = parseCached(prop.config.expression ?? "");
-        result = toFormulaResult(
-          evaluateFormula(node, (name) => {
-            const p = byName.get(name);
-            if (!p) throw new FormulaError(t("formula.error.unknownColumn", { name }));
-            if (p.type === "title") return row.title || null;
-            if (p.type === "formula") {
-              const r = compute(p);
-              return r ? toFormulaValue(p, r, ctx) : null;
-            }
-            return toFormulaValue(p, row.values[p.id] ?? null, ctx);
-          }, { rowId: row.id }),
-        );
-      } catch (e) {
-        if (e instanceof FormulaError) result = { kind: "error", value: e.message };
-        else if (!(e instanceof EmptyFormula)) throw e;
-      }
-      visiting.delete(prop.id);
-      done.set(prop.id, result);
-      return result;
-    };
-    for (const f of formulas) row.values[f.id] = compute(f);
-  }
 }
 
 /** Checks a formula when it is saved: syntax, known columns, no loop through other formulas. */
@@ -556,6 +892,23 @@ export function checkFormula(properties: DatabaseProperty[], propId: string | nu
 }
 
 /**
+ * A file cell may also be given as plain attachment IDs (or a mix): each ID takes the name the attachment was uploaded with.
+ * IDs not attached to the row are left as they are, so that validation refuses them.
+ */
+function fileEntries(db: DbLike, rowId: string | null, raw: unknown): unknown {
+  // Oversized lists are left to the schema, which refuses them before any lookup.
+  if (!Array.isArray(raw) || raw.length > 50 || !raw.some(item => typeof item === "string")) return raw;
+  const ids = raw.filter((item): item is string => typeof item === "string");
+  const names = new Map(
+    rowId
+      ? db.select({ id: attachments.id, filename: attachments.filename }).from(attachments)
+        .where(and(eq(attachments.pageId, rowId), inArray(attachments.id, ids))).all().map(a => [a.id, a.filename])
+      : [],
+  );
+  return raw.map(item => (typeof item === "string" ? { id: item, name: (names.get(item) ?? "").slice(0, 255) } : item));
+}
+
+/**
  * Checks values sent for a row and returns those to store. Throws 400 on anything invalid:
  * unknown or computed column, wrong type, unknown option, unknown person, file of another page.
  */
@@ -567,7 +920,7 @@ export function validateValues(db: DbLike, properties: DatabaseProperty[], rowId
     const prop = byId.get(propId);
     if (!prop) throw new HttpError(400, "unknown_property", t("error.unknownProperty"));
     if (COMPUTED_TYPES.includes(prop.type)) throw new HttpError(400, "computed_property", t("error.computedProperty", { name: prop.name }));
-    const parsed = valueSchema(prop.type).safeParse(raw);
+    const parsed = valueSchema(prop.type).safeParse(prop.type === "file" ? fileEntries(db, rowId, raw) : raw);
     if (!parsed.success) throw new HttpError(400, "invalid_value", t("error.invalidValue", { name: prop.name }));
     let value = parsed.data;
     if (typeof value === "string" && value === "" && prop.type !== "title") value = null;
@@ -790,10 +1143,10 @@ export function syncTwin(db: DbLike, prop: DatabaseProperty, rowId: string, befo
 }
 
 /** Relations and rollups only read databases the user can see. */
-export const canReadAs =
-  (db: Db, userId: string): CanRead =>
-  (databaseId) =>
-    atLeast(getPageRole(db, userId, databaseId), "viewer");
+export const canReadAs = (db: Db, userId: string): CanRead =>
+  Object.assign((databaseId: string) => atLeast(getPageRole(db, userId, databaseId), "viewer"), {
+    children: (parentId: string, ids: readonly string[]) => readableChildren(db, userId, parentId, ids),
+  });
 
 /**
  * Computes an expression as a formula column of a row would (its columns, relations and rollups included), or with no

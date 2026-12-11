@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { API_TOKEN_PREFIX, atLeast, type AgentAction, type AgentActivity, type ApiToken, type CreateApiTokenInput } from "@nootion/shared";
-import type { Db } from "./db/index.js";
+import type { Db, DbLike } from "./db/index.js";
 import { agentActivity, apiTokens, pages, users } from "./db/schema.js";
 import { getPageRole } from "./permissions.js";
 import { hashToken, newToken } from "./auth/tokens.js";
@@ -96,7 +96,7 @@ export function findTokenUser(db: Db, token: string, now = new Date()) {
 }
 
 // What a token can do: work with pages, databases, files, comments, recurring templates and search. Not: the account, sharing, public links,
-// deleting for good, administration, other tokens.
+// deleting pages for good, administration, other tokens. A file no page uses any more can be deleted (routes/attachments.ts).
 const ALLOWED: [methods: string, path: RegExp][] = [
   ["GET", /^\/api\/auth\/me$/],
   // Sync with the desktop app (routes/sync.ts).
@@ -108,10 +108,17 @@ const ALLOWED: [methods: string, path: RegExp][] = [
   ["GET", /^\/api\/workspaces\/[^/]+\/pages$/],
   ["GET", /^\/api\/search$/],
   ["GET", /^\/api\/attachments\/[^/]+$/],
-  ["POST", /^\/api\/pages\/[^/]+\/attachments$/],
+  ["GET POST", /^\/api\/pages\/[^/]+\/attachments$/],
+  ["DELETE", /^\/api\/pages\/[^/]+\/attachments\/[^/]+$/],
+  ["POST", /^\/api\/pages\/[^/]+\/upload-urls$/],
   ["GET POST", /^\/api\/pages$/],
   ["GET PATCH DELETE", /^\/api\/pages\/(?!shared$)[^/]+$/],
   ["GET PUT POST", /^\/api\/pages\/[^/]+\/content$/],
+  ["PUT", /^\/api\/pages\/[^/]+\/section$/],
+  ["GET POST", /^\/api\/pages\/[^/]+\/linked-database-views$/],
+  ["GET POST PATCH", /^\/api\/pages\/[^/]+\/dashboard-widgets$/],
+  ["GET POST PATCH", /^\/api\/pages\/[^/]+\/dashboard-layout$/],
+  ["POST PATCH", /^\/api\/pages\/[^/]+\/linked-database-views\/tabs$/],
   ["POST", /^\/api\/pages\/[^/]+\/(move|restore|apply-template)$/],
   ["GET", /^\/api\/pages\/[^/]+\/(backlinks|history(\/[^/]+)?)$/],
   ["GET POST", /^\/api\/pages\/[^/]+\/comments$/],
@@ -129,12 +136,16 @@ const ALLOWED: [methods: string, path: RegExp][] = [
   ["GET POST PUT PATCH DELETE", /^\/api\/databases\/[^/]+(\/.*)?$/],
 ];
 // Reading with a request body: allowed to read-only tokens.
-const READS = [/^\/api\/databases\/[^/]+\/query$/];
+const READS = [/^\/api\/databases\/[^/]+\/query$/, /^\/api\/databases\/[^/]+\/bulk-receipts\/status$/, /^\/api\/databases\/[^/]+\/properties\/[^/]+\/convert\/preview$/, /^\/api\/databases\/[^/]+\/export-urls$/];
 
 /** Why a token can't make this request, or null when it can. */
 export function tokenRefusal(scope: TokenScope, method: string, url: string): "not_allowed" | "read_only" | null {
   const path = url.split("?")[0]!;
   const m = method === "HEAD" ? "GET" : method;
+  if (/^\/api\/databases\/[^/]+\/views\/[^/]+\/rows\/[^/]+\/preview\/?$/.test(path)) return "not_allowed";
+  if (path === "/api/admin/bulk-receipts" || path.startsWith("/api/admin/bulk-receipts/")) return "not_allowed";
+  if (/^\/api\/databases\/[^/]+\/bulk-operation-ids\/?$/.test(path) && m !== "POST") return "not_allowed";
+  if (/^\/api\/databases\/[^/]+\/bulk-receipt-capacity\/?$/.test(path) && m !== "GET") return "not_allowed";
   if (!ALLOWED.some(([methods, re]) => methods.split(" ").includes(m) && re.test(path))) return "not_allowed";
   if (scope.readOnly && m !== "GET" && !READS.some((re) => re.test(path))) return "read_only";
   return null;
@@ -150,14 +161,24 @@ const ACTIONS: Record<string, AgentAction> = {
   "POST /api/pages/:id/apply-template": "page.template",
   "POST /api/pages/:id/history/:versionId/restore": "page.restoreVersion",
   "PUT /api/pages/:id/content": "content.replace",
+  "PUT /api/pages/:id/section": "content.replace",
   "POST /api/pages/:id/content": "content.append",
+  "POST /api/pages/:id/linked-database-views": "content.append",
+  "POST /api/pages/:id/dashboard-widgets": "content.append",
+  "POST /api/pages/:id/dashboard-layout": "content.append",
+  "PATCH /api/pages/:id/dashboard-layout": "page.update",
+  "PATCH /api/pages/:id/dashboard-widgets": "page.update",
+  "POST /api/pages/:id/linked-database-views/tabs": "database.update",
+  "PATCH /api/pages/:id/linked-database-views/tabs": "database.update",
   "POST /api/pages/:id/attachments": "file.upload",
+  "DELETE /api/pages/:id/attachments/:attachmentId": "file.delete",
   "POST /api/pages/:pageId/comments": "comment.add",
   "POST /api/comments/threads/:threadId/replies": "comment.add",
   "POST /api/comments/threads/:threadId/resolve": "comment.resolve",
   "PUT /api/pages/:id/recurrence": "recurrence.set",
   "DELETE /api/pages/:id/recurrence": "recurrence.remove",
   "POST /api/databases": "database.create",
+  "POST /api/databases/import": "database.create",
   "POST /api/databases/:id/rows": "row.create",
   "PATCH /api/databases/:id/rows/:rowId": "row.update",
   "POST /api/databases/:id/rows/delete": "row.trash",
@@ -165,12 +186,12 @@ const ACTIONS: Record<string, AgentAction> = {
 
 /** What a successful request made with a token changed, or null when it only read. */
 export function agentAction(method: string, route: string | undefined): AgentAction | null {
-  if (!route || method === "GET" || method === "HEAD" || route === "/api/databases/:id/query") return null;
+  if (!route || method === "GET" || method === "HEAD" || route === "/api/databases/:id/query" || route === "/api/databases/:id/properties/:propId/convert/preview" || route === "/api/databases/:id/bulk-receipts/status" || route === "/api/databases/:id/export-urls") return null;
   return ACTIONS[`${method} ${route}`] ?? (route.startsWith("/api/databases/") ? "database.update" : null);
 }
 
 /** Keeps the last 1000 changes made with a user's tokens. */
-export function recordActivity(db: Db, entry: { userId: string; agent: string; action: AgentAction; pageId: string | null }) {
+export function recordActivity(db: DbLike, entry: { userId: string; agent: string; action: AgentAction; pageId: string | null }) {
   db.insert(agentActivity).values({ id: randomUUID(), ...entry }).run();
   const old = db
     .select({ id: agentActivity.id })

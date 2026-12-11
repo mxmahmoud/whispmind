@@ -1,0 +1,254 @@
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import type { FastifyPluginAsync } from "fastify";
+import { eq } from "drizzle-orm";
+import { atLeast, calcFunctionsFor, calendarDateProp, hostRelationProperty, isComputedVisualProperty, visualNumericProperty, visualGroupProperty, type DatabaseProperty } from "@nootion/shared";
+import { pages } from "../db/schema.js";
+import { canReadAs, listProperties, listViews, validateIdentityConfig } from "../databases.js";
+import { readContent, insertPageBlock, updatePageBlockAttributes, type ProseMirrorNode } from "../collab.js";
+import { requirePageRole } from "../permissions.js";
+import { assertUnlocked } from "../locks.js";
+import { HttpError, notFound, parseBody, requireUser } from "../http.js";
+import { recordAgentVersion } from "../history.js";
+import { widgetConfig, widgetCreate, widgetUpdate, type WidgetConfig, type WidgetKind } from "../dashboard-widget-contract.js";
+import { pageBlocks, placementTarget, checkNestedRetry, contentRevision, conflict, invalid, type BlockAddress } from "../dashboard-blocks.js";
+
+import { multi, sourceRecords, widgetKind, sourceIds, checkIdentity, nativeId } from "../dashboard-widget-address.js";
+import { visibleLayoutBlock } from "../dashboard-layout-access.js";
+
+const authorTypes = ["text", "select", "status"];
+const fields: Record<WidgetKind, string[]> = {
+  databaseRows: ["databaseId", "viewId", "limit"],
+  progressBar: ["databaseId", "viewId", "checkbox", "calculation", "label"],
+  chart: ["databaseId", "viewId", "chartType", "groupBy", "measure", "hostRelation", "chartTitle", "sort", "valueLabels", "valueAxis", "fromZero", "textSize", "chartHeight", "color", "grid", "emptyValues", "others", "othersMaxGroups", "othersLabel"],
+  stat: ["databaseId", "viewId", "calc", "propertyId", "ratio", "label", "format"],
+  calendarBlock: ["sources", "mode"],
+  upcomingEvents: ["sources", "days"],
+  quoteOfDay: ["databaseId", "viewId", "authorProp"],
+};
+const nativeKey = (key: string) => key === "chartType" ? "kind" : key;
+
+/** A stat tile's calculation must suit its property (computed ones are typed per row: every calculation is offered). */
+function statMeasureError(props: DatabaseProperty[], measure: { calc: string; propertyId: string | null }, name: string): string | null {
+  if (measure.propertyId === null) return measure.calc === "count_all" ? null : `${name}: only count_all works without a property.`;
+  const prop = props.find(p => p.id === measure.propertyId);
+  if (!prop) return `${name}: unknown property.`;
+  const offered = calcFunctionsFor(isComputedVisualProperty(prop) ? "formula" : prop.type);
+  return (offered as string[]).includes(measure.calc) ? null : `${name}: ${measure.calc} does not apply to this property.`;
+}
+/** Project only supported fields. Stored native attributes outside the contract are not exposed or overwritten. */
+function storedConfig(node: ProseMirrorNode): WidgetConfig {
+  const kind = widgetKind(node);
+  if (!kind) throw notFound();
+  const attrs = node.attrs ?? {};
+  const data = Object.fromEntries(fields[kind].map(k => [k, attrs[nativeKey(k)]]));
+  if (multi(kind)) {
+    data.sources = sourceRecords(node).map(s => ({ databaseId: s.databaseId, propertyId: s.propertyId === undefined ? null : s.propertyId, color: s.color === undefined ? "blue" : s.color }));
+  }
+  if (kind === "progressBar" && data.calculation == null) delete data.calculation;
+  return parseBody(widgetConfig, { kind, ...data });
+}
+
+function nativeAttrs(config: WidgetConfig): Record<string, unknown> {
+  const attrs = Object.fromEntries(Object.entries(config).filter(([k]) => k !== "kind").map(([k, v]) => [nativeKey(k), v]));
+  if (config.kind === "progressBar") attrs.mode = "database";
+  return attrs;
+}
+
+export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
+  const db = app.db;
+  const host = (userId: string, pageId: string, edit: boolean) => {
+    const access = requirePageRole(db, userId, pageId, edit ? "editor" : "viewer");
+    if (access.page.kind === "database" || access.page.kind === "block") throw notFound();
+    if (edit) assertUnlocked(access.page);
+    return access;
+  };
+  const source = (userId: string, databaseId: string) => {
+    const access = requirePageRole(db, userId, databaseId, "viewer");
+    if (access.page.kind !== "database") throw notFound();
+  };
+  const authorizeExisting = (userId: string, node: ProseMirrorNode) => {
+    if (!widgetKind(node)) throw notFound();
+    for (const id of sourceIds(node)) source(userId, id);
+  };
+
+  function validate(userId: string, config: WidgetConfig) {
+    if ("sources" in config) {
+      // Check all permissions before examining any of the sources' configuration.
+      for (const s of config.sources) source(userId, s.databaseId);
+      if (new Set(config.sources.map(s => s.databaseId)).size !== config.sources.length) throw invalid("Duplicate calendar sources.");
+      for (const s of config.sources) {
+        const prop = calendarDateProp(listProperties(db, s.databaseId), s.propertyId);
+        if (!prop || (s.propertyId !== null && prop.id !== s.propertyId)) throw invalid("Invalid calendar date property.");
+      }
+      return;
+    }
+    source(userId, config.databaseId);
+    // listViews without an owner selects ordinary saved views, never local linked views.
+    const views = listViews(db, config.databaseId);
+    const view = config.viewId === null ? views[0] : views.find(v => v.id === config.viewId);
+    if (config.viewId !== null && !view) throw invalid("Source database view not found.");
+    const props = listProperties(db, config.databaseId);
+    if (view) validateIdentityConfig(db, props, view.config, canReadAs(db, userId));
+    const matches = (id: string, types: string[]) => props.some(p => p.id === id && types.includes(p.type));
+    if (config.kind === "progressBar") {
+      if (config.calculation) {
+        if (config.checkbox !== null || !props.some(p => p.id === config.calculation!.propertyId && visualNumericProperty(p))) throw invalid("A calculated progress property and explicit unit are required, without a checkbox.");
+      } else if (config.checkbox !== null ? !matches(config.checkbox, ["checkbox"]) : !props.some(p => p.type === "checkbox")) throw invalid("A checkbox property is required.");
+    } else if (config.kind === "chart") {
+      if (config.groupBy !== null && !props.some(p => p.id === config.groupBy && visualGroupProperty(p))) throw invalid("Unsupported chart grouping property.");
+      if (config.measure !== "count" && !props.some(p => p.id === config.measure && visualNumericProperty(p))) throw invalid("Chart measure must be count or a numeric property.");
+      if (config.hostRelation !== null && !props.some(p => p.id === config.hostRelation && hostRelationProperty(p))) throw invalid("hostRelation must be a relation property of the charted database.");
+    } else if (config.kind === "stat") {
+      const error = statMeasureError(props, config, "Stat calculation") ?? (config.ratio && statMeasureError(props, config.ratio, "Stat ratio"));
+      if (error) throw invalid(error);
+    } else if (config.kind === "quoteOfDay") {
+      if (config.authorProp !== null && !matches(config.authorProp, authorTypes)) throw invalid("Unsupported quote author property.");
+    }
+  }
+
+  const describe = (userId: string, blocks: BlockAddress[], block: BlockAddress) => {
+    authorizeExisting(userId, block.node);
+    const blockId = checkIdentity(blocks, block.node);
+    const config = storedConfig(block.node);
+    validate(userId, config);
+    return { blockId, path: block.path, kind: config.kind, config };
+  };
+  const result = (userId: string, pageId: string, blockId: string) => {
+    host(userId, pageId, true);
+    const blocks = pageBlocks(readContent(app.collab, db, pageId));
+    const matches = blocks.filter(b => b.node.attrs?.blockId === blockId);
+    if (matches.length !== 1) throw conflict("Widget identity missing or ambiguous; list again.");
+    return describe(userId, blocks, matches[0]!);
+  };
+  const record = (userId: string, pageId: string) => {
+    recordAgentVersion(db, pageId, readContent(app.collab, db, pageId), userId);
+    db.update(pages).set({ updatedAt: new Date(), updatedBy: userId }).where(eq(pages.id, pageId)).run();
+  };
+
+  app.get<{ Params: { id: string } }>("/:id/dashboard-widgets", async req => {
+    const user = requireUser(req);
+    const pageId = req.params.id;
+    const target = host(user.id, pageId, false);
+    const doc = readContent(app.collab, db, pageId);
+    const blocks = pageBlocks(doc);
+    return {
+      revision: contentRevision(doc),
+      topLevelBlockCount: doc.content?.length ?? 0,
+      canEdit: !target.page.locked && atLeast(target.role, "editor"),
+      blocks: blocks.flatMap<{ blockId: string | null; path: number[]; kind: WidgetKind; config: WidgetConfig | null; valid: boolean }>(block => {
+        const kind = widgetKind(block.node);
+        if (!kind) return [];
+        let blockId: string | null;
+        try {
+          authorizeExisting(user.id, block.node);
+          blockId = checkIdentity(blocks, block.node);
+        } catch (err) {
+          if (err instanceof HttpError) return [];
+          throw err;
+        }
+        try {
+          const config = storedConfig(block.node);
+          validate(user.id, config);
+          return [{ blockId, path: block.path, kind, config, valid: true as const }];
+        } catch (err) {
+          if (!(err instanceof HttpError)) throw err;
+          if (err.statusCode === 404) return [];
+          // Invalid saved references are explicit, not resolved to a different source/view.
+          return [{ blockId, path: block.path, kind, config: null, valid: false as const }];
+        }
+      }),
+    };
+  });
+
+  app.post<{ Params: { id: string } }>("/:id/dashboard-widgets", async req => {
+    const user = requireUser(req);
+    const pageId = req.params.id;
+    const input = parseBody(widgetCreate, req.body);
+    host(user.id, pageId, true);
+    // Null is an explicit reset on patch, but legacy/create readback omits the optional mode.
+    if (input.config.kind === "progressBar" && input.config.calculation === null) delete input.config.calculation;
+    validate(user.id, input.config);
+    const node: ProseMirrorNode = {
+      type: input.config.kind,
+      attrs: { ...nativeAttrs(input.config), blockId: input.blockId, ...(input.config.kind === "calendarBlock" ? { id: randomUUID() } : {}) },
+    };
+    let inserted = false;
+    await insertPageBlock(app.collab, db, pageId, node, (doc, verify) => {
+      host(user.id, pageId, true);
+      validate(user.id, input.config);
+      const blocks = pageBlocks(doc);
+      const canAnchor = (block: BlockAddress) => visibleLayoutBlock(db, user.id, blocks, block);
+      if (input.placement?.parentColumnId !== undefined && input.placement.expectedRevision !== undefined && input.placement.expectedRevision !== input.expectedRevision) throw invalid("Placement and page revisions differ.");
+      const matches = blocks.filter(b => b.node.attrs?.blockId === input.blockId);
+      if (matches.length) {
+        if (matches.length !== 1 || !widgetKind(matches[0]!.node)) throw conflict("Native block identity already in use.");
+        authorizeExisting(user.id, matches[0]!.node);
+        checkIdentity(blocks, matches[0]!.node);
+        if (!isDeepStrictEqual(storedConfig(matches[0]!.node), input.config)) throw conflict("Widget identity already used with different configuration; list and reconcile.");
+        checkNestedRetry(doc, matches[0]!.path, input.placement ? { ...input.placement, expectedRevision: input.expectedRevision } : undefined, canAnchor);
+        return null;
+      }
+      if (input.expectedRevision !== contentRevision(doc)) throw conflict("Page content changed; list again before creating.");
+      if (input.placement?.expectedRevision !== undefined && input.placement.expectedRevision !== input.expectedRevision) throw invalid("Placement and page revisions differ.");
+      const target = placementTarget(doc, input.placement ? { ...input.placement, expectedRevision: input.expectedRevision } : undefined, canAnchor);
+      verify(target);
+      inserted = true;
+      return target;
+    });
+    if (inserted) record(user.id, pageId);
+    return result(user.id, pageId, input.blockId);
+  });
+
+  app.patch<{ Params: { id: string } }>("/:id/dashboard-widgets", async req => {
+    const user = requireUser(req);
+    const pageId = req.params.id;
+    const input = parseBody(widgetUpdate, req.body);
+    host(user.id, pageId, true);
+    if (Object.keys(input.config).length === 1 && !input.legacyPath) throw invalid("Supply a configuration change or explicitly adopt a legacy block.");
+    let changed = false;
+    await updatePageBlockAttributes(app.collab, db, pageId, doc => {
+      host(user.id, pageId, true);
+      if (input.expectedRevision !== contentRevision(doc)) throw conflict("Page content changed; list again before updating.");
+      const blocks = pageBlocks(doc);
+      const matches = blocks.filter(b => b.node.attrs?.blockId === input.blockId);
+      let block: BlockAddress;
+      if (input.legacyPath) {
+        if (!widgetCreate.shape.blockId.safeParse(input.blockId).success) throw invalid("Adoption requires a new native UUID.");
+        if (matches.length) throw conflict("Native block identity already in use.");
+        const located = blocks.find(b => isDeepStrictEqual(b.path, input.legacyPath));
+        if (!located || nativeId(located.node) !== null) throw conflict("Legacy widget locator is stale or already addressed.");
+        block = located;
+      } else {
+        if (matches.length !== 1) throw conflict("Widget identity missing or ambiguous; list again.");
+        block = matches[0]!;
+      }
+      authorizeExisting(user.id, block.node);
+      checkIdentity(blocks, block.node);
+      const current = storedConfig(block.node);
+      if (current.kind !== input.config.kind) throw invalid("Widget kind cannot change.");
+      // A chart restricted to rows linked to its page names a relation of the previous database: drop it with the database.
+      const dropHost = current.kind === "chart" && input.config.kind === "chart" && input.config.databaseId !== undefined &&
+        input.config.databaseId !== current.databaseId && input.config.hostRelation === undefined;
+      const next = parseBody(widgetConfig, { ...current, ...input.config, ...(dropHost ? { hostRelation: null } : {}) });
+      validate(user.id, next);
+      if (next.kind === "progressBar" && next.calculation === null) delete next.calculation;
+      const previousFields: Record<string, unknown> = { ...current };
+      const nextFields: Record<string, unknown> = { ...next };
+      const attrs: Record<string, unknown> = {};
+      for (const key of Object.keys(input.config)) {
+        if (key === "kind" || isDeepStrictEqual(previousFields[key], nextFields[key])) continue;
+        if (key === "sources" && "sources" in next) {
+          const old = sourceRecords(block.node);
+          attrs.sources = next.sources.map(s => ({ ...old.find(o => o.databaseId === s.databaseId), ...s }));
+        } else attrs[nativeKey(key)] = nextFields[key];
+      }
+      if (dropHost && current.kind === "chart" && current.hostRelation !== null) attrs.hostRelation = null;
+      if (input.legacyPath) attrs.blockId = input.blockId;
+      changed = Object.keys(attrs).length > 0;
+      return changed ? { path: block.path, attrs } : null;
+    });
+    if (changed) record(user.id, pageId);
+    return result(user.id, pageId, input.blockId);
+  });
+};

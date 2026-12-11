@@ -212,7 +212,14 @@ describe("automations", () => {
 
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     await boris.put(`/api/pages/${db}/shares`, { userId: await alice.id(), role: "viewer" });
-    expect((await alice.get(`/api/databases/${db}/automations`)).statusCode).toBe(404);
+    // A reader may list them (the runs, for an agent with a read-only token), but never changes one, and never sees a webhook's address.
+    const hook = (await automation({ trigger: { type: "row_added" }, steps: [{ type: "webhook", url: "https://example.org/secret-path", body: "{}" }] })).json().automation;
+    const seen = await alice.get(`/api/databases/${db}/automations`);
+    expect(seen.statusCode).toBe(200);
+    expect(JSON.stringify(seen.json())).not.toContain("secret-path");
+    expect((await alice.post(`/api/databases/${db}/automations`, { trigger: { type: "row_added" }, steps: [{ type: "open", url: "/page/x" }] })).statusCode).toBe(404);
+    expect((await alice.put(`/api/automations/${hook.id}`, { trigger: { type: "row_added" }, steps: [{ type: "open", url: "/page/x" }] })).statusCode).toBe(404);
+    expect((await boris.delete(`/api/automations/${hook.id}`)).statusCode).toBe(200);
     expect((await alice.delete(`/api/automations/${failing.id}`)).statusCode).toBe(404);
     // Rows Alice can't edit stay out of her reach through an automation she can't set up.
     expect((await boris.delete(`/api/automations/${failing.id}`)).statusCode).toBe(200);

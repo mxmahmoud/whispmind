@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper } from "@tiptap/react";
 import { Clock3, Gauge, Hourglass, Minus, Pause, Play, Plus, RotateCcw, SkipForward, Timer } from "lucide-react";
-import { intlLocale, t } from "@nootion/shared";
+import { intlLocale, isProgressCalculation, t, visualNumericProperty, visualProgress, visualRollupKind, type ProgressCalculation } from "@nootion/shared";
 import { Widget, empty, isPublic } from "../HomeWidgets";
 import { DatabaseFields, Field, field, useNow, useSettings, useViewRows } from "./shared";
 
@@ -43,17 +43,32 @@ export function ProgressView({ node, updateAttributes, editor, extension }: Node
     databaseId: string | null;
     viewId: string | null;
     checkbox: string | null;
+    calculation: unknown;
   };
   const editable = editor.isEditable && !isPublic(extension);
   const settings = useSettings();
   const now = useNow(60_000);
   const fromDb = a.mode === "database" && !isPublic(extension);
-  const { data, rows } = useViewRows(fromDb ? a.databaseId : null, a.viewId);
+  const { db, data, rows, invalidView, identityUnavailable, calculationReady, computedFilterUnavailable } = useViewRows(fromDb ? a.databaseId : null, a.viewId);
   const check = data?.properties.find((p) => p.id === a.checkbox) ?? data?.properties.find((p) => p.type === "checkbox");
+  const calculated = a.mode === "database" && a.calculation != null;
+  const calculation = isProgressCalculation(a.calculation) ? a.calculation : null;
+  const candidates = data?.properties.filter(visualNumericProperty) ?? [];
+  const selected = calculation ? candidates.find(p => p.id === calculation.propertyId) : undefined;
+  const chooseCalculation = (id: string) => {
+    const prop = candidates.find(p => p.id === id);
+    if (!prop) return;
+    const unit: ProgressCalculation["unit"] = calculation?.unit ?? (prop.type === "percent" || prop.config.formulaFormat === "percent" || visualRollupKind(prop) === "percent" ? "percent" : "ratio");
+    updateAttributes({ checkbox: null, calculation: { propertyId: id, unit } });
+  };
+  const computedShare = calculated && calculation && a.checkbox == null && calculationReady && !computedFilterUnavailable
+    ? visualProgress(rows, selected, calculation.unit) : null;
 
   let share = 0;
   let detail = "";
-  if (a.mode === "database") {
+  if (calculated) {
+    share = computedShare ?? 0; // not displayed when unavailable
+  } else if (a.mode === "database") {
     const done = check ? rows.filter((r) => r.values[check.id] === true).length : 0;
     share = rows.length ? done / rows.length : 0;
     detail = t("widget.progressDone", { done, total: rows.length });
@@ -70,8 +85,14 @@ export function ProgressView({ node, updateAttributes, editor, extension }: Node
 
   return (
     <Widget name="progress" icon={<Gauge size={14} />} title={label} tools={editable && settings.button}>
-      {a.mode === "database" && !a.databaseId ? (
+      {invalidView ? (
+        <p role="alert" data-widget-invalid-view className={empty}>{identityUnavailable ? t("filter.identityUnavailable") : `${t("widget.view")}: ${t("error.notFound")}`}</p>
+      ) : a.mode === "database" && !a.databaseId ? (
         <p className={empty}>{t("widget.progressChoose")}</p>
+      ) : calculated && (!data || (!calculationReady && db.isFetching)) && !db.isError ? (
+        <p className={empty}>{t("common.loading")}</p>
+      ) : calculated && computedShare === null ? (
+        <p role="alert" data-widget-value-unavailable className={empty}>{t("widget.valueUnavailable")}</p>
       ) : (
         <div className={box} data-progress={pct}>
           <div className="mb-2 flex items-baseline justify-between gap-2 text-sm">
@@ -126,6 +147,33 @@ export function ProgressView({ node, updateAttributes, editor, extension }: Node
             <>
               <DatabaseFields databaseId={a.databaseId} viewId={a.viewId} onChange={(x) => updateAttributes(x.databaseId ? { ...x, checkbox: null } : x)} />
               {data && (
+                <Field label={t("widget.progressMode")}>
+                  <select className={field} value={calculated ? "calculated" : "checkbox"} onChange={e => {
+                    if (e.target.value === "checkbox") updateAttributes({ calculation: null, checkbox: null });
+                    else if (candidates[0]) chooseCalculation(candidates[0].id);
+                  }}>
+                    <option value="checkbox">{t("widget.progress_database")}</option>
+                    <option value="calculated" disabled={!candidates.length && !calculated}>{t("widget.progressCalculated")}</option>
+                  </select>
+                </Field>
+              )}
+              {data && calculated && (
+                <>
+                  <Field label={t("widget.progressValue")}>
+                    <select className={field} value={selected?.id ?? ""} onChange={e => chooseCalculation(e.target.value)}>
+                      {!selected && <option value="" disabled>{t("widget.valueUnavailable")}</option>}
+                      {candidates.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  </Field>
+                  {calculation && <Field label={t("widget.progressUnit")}>
+                    <select className={field} value={calculation.unit} onChange={e => updateAttributes({ checkbox: null, calculation: { ...calculation, unit: e.target.value } })}>
+                      <option value="ratio">0–1</option>
+                      <option value="percent">0–100 %</option>
+                    </select>
+                  </Field>}
+                </>
+              )}
+              {data && !calculated && (
                 <Field label={t("widget.progressCheckbox")}>
                   <select className={field} value={check?.id ?? ""} onChange={(e) => updateAttributes({ checkbox: e.target.value })}>
                     {!check && <option value="">{t("widget.progressNoCheckbox")}</option>}

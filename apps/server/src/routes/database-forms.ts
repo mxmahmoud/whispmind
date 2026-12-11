@@ -316,7 +316,10 @@ export const publicDatabaseFormRoutes: FastifyPluginAsync = async (app) => {
       const json = res.body ? (JSON.parse(res.body) as { error?: string; message?: string }) : {};
       // The author no longer edits the database: the form can't take answers any more.
       if (res.statusCode === 403 || res.statusCode === 404) throw new HttpError(410, "form_closed", t("dbForm.closed"));
-      throw new HttpError(res.statusCode, json.error ?? "answer_failed", json.message ?? t("dbForm.failed"));
+      // A value declared unique is already used: said without naming the row that holds it, which visitors may not see.
+      if (res.statusCode === 409 && json.error === "unique_violation") throw new HttpError(409, "answer_duplicate", t("dbForm.duplicate"));
+      // Only refusals of the answer's values are passed on: other messages are written for the database's editors.
+      throw new HttpError(res.statusCode, json.error ?? "answer_failed", (res.statusCode === 400 && json.message) || t("dbForm.failed"));
     }
     db.update(databaseForms)
       .set({ responses: sql`${databaseForms.responses} + 1` })

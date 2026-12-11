@@ -2,6 +2,8 @@
 
 # Nootion
 
+> Independent AGPL-3.0 downstream fork of [Nootion](https://github.com/btronquo/Nootion), extending the native MCP server. See [MCP tools](docs/MCP.md), [governance](docs/downstream/GOVERNANCE.md), and the [delivery and consumer policy](docs/downstream/RELEASE.md). The upstream badges and feature overview below describe the original project. Downstream images are linux/amd64 restricted test candidates only; no stable downstream release or production clearance exists. See [downstream container package](https://github.com/borotj/Nootion/pkgs/container/nootion) and [security review](docs/downstream/SECURITY-REVIEW.md).
+
 **Your pages, wikis and real databases, on your own server.**<br>
 An open-source, self-hosted workspace that fits in a single Docker container.
 
@@ -17,7 +19,7 @@ An open-source, self-hosted workspace that fits in a single Docker container.
 [![Self-hosted](https://img.shields.io/badge/self--hosted-no%20telemetry-success)](#why-nootion)
 [![Node.js 22](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)](#development)
 
-[Website and docs](https://btronquo.github.io/Nootion/) · [Getting started](#getting-started) · [Screenshots](#screenshots) · [All features](#all-features) ·
+[Website and docs](https://btronquo.github.io/Nootion/) · [Getting started](#getting-started-upstream) · [Screenshots](#screenshots) · [All features](#all-features) ·
 [Documentation](#documentation) · [What's new](CHANGELOG.md)
 
 </div>
@@ -102,7 +104,9 @@ in a new tab, pin tabs on the left and drag them to reorder.
 | ![The demo page in dark mode](docs/screenshots/dark.png) | ![The sidebar showing "Acme Studio" with its own logo and "Powered by Nootion", and the Name and logo settings with a preview](docs/screenshots/branding.png) |
 | **Dark mode**, following the system or picked by hand. | **Your own name and logo**, in the sidebar, the sign-in page, the browser tab, the installed app and e-mails. |
 
-## Getting started
+## Getting started (upstream)
+
+These instructions use the original upstream image, not the downstream fork. Integrators of this fork must follow the [digest and provenance contract](docs/downstream/RELEASE.md#consumer-verification).
 
 ```bash
 mkdir nootion && cd nootion
@@ -209,9 +213,10 @@ on a phone, offline use and imports.
   short description under the title.
 - Linked views (`/linked view`): an existing database shown in any page, with its own filters, sorts and views. See
   [docs/EDITOR.md](docs/EDITOR.md#linked-views-a-database-shown-in-another-page).
-- Calculations under columns (sum, average, median, min, max, count, percent checked, dates…).
+- Calculations under columns (sum, average, median, min, max, count, percent checked, dates…); results show at most 2 decimals unless the column sets its own precision.
 - Relations between databases (one way or both ways, kept up to date automatically) and rollups
-  (e.g. the total of a supplier's invoices).
+  (e.g. the total of a supplier's invoices), which can keep only the related rows matching a filter, take the latest
+  or earliest value by date, list distinct values, or roll up another rollup (clients → projects → tasks).
 - Sub-items and dependencies: rows shown under their parent in tables, folded or not, with the share of sub-items
   done; "Blocked by" / "Blocking" drawn as arrows on the timeline, with the rows that wait moving along with the
   dates if wanted. See [docs/DATABASES.md](docs/DATABASES.md).
@@ -219,7 +224,9 @@ on a phone, offline use and imports.
   Editor with live checking and function help; formulas work with relations, rollups and calculations. The newer
   formula syntax works too: lists `[1, 2]`, methods `prop("Name").upper()`, `let`/`lets`, and `map`, `filter`, `find`,
   `some`, `every`, `sort` with `current`, including the columns of related pages:
-  `prop("Invoices").filter(current.prop("Paid")).map(current.prop("Total")).sum()`.
+  `prop("Invoices").filter(current.prop("Paid")).map(current.prop("Total")).sum()`. `coalesce`, `ifEmpty` and
+  `divide` (empty rather than an error on division by zero) help with missing values, and a formula can show a ratio
+  as a percentage (0.25 as 25 %).
 - Several views per database (table, board, list, gallery, calendar or timeline), each with its own filters
   (and / or, relative dates such as "the next week"), sorts, groups and visible columns. Drag and drop between board
   columns, between calendar days to change a date, and along the timeline to move or stretch a date range.
@@ -240,8 +247,8 @@ on a phone, offline use and imports.
 ### Automation
 
 - Database automations: when a row is added, a column changes or a date arrives, run steps on the row (e.g. "Status
-  set to Paid → fill in the payment date"), or on a schedule (every day, week or month), with the last runs and
-  their errors listed. Steps can hold formulas (`{{= dateAdd(prop("Due"), 1, "weeks")}}`).
+  set to Paid → fill in the payment date"), or on a schedule (every day, week or month), with the last runs, their duration
+  and their errors listed, also manageable by AI agents through MCP (no webhook steps), e.g. a monthly row of a view's totals into a history database with `{{calc.<view>.<column>.sum}}`. Steps can hold formulas (`{{= dateAdd(prop("Due"), 1, "weeks")}}`).
 - Buttons with automations and forms: add a row, change the current row, create a page from a template, open a
   link, call a webhook, after an optional form that can also be opened by a public link. See [docs/BUTTONS.md](docs/BUTTONS.md).
 - Dates written in plain words (`@tomorrow 9am`, `@vendredi`, `@in 3 days`) with reminders, sent as notifications
@@ -296,7 +303,8 @@ on a phone, offline use and imports.
   See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - Export a page or a space as Markdown (.zip: subpages, attached files, databases as CSV and JSON),
   export a database as CSV (or CSV for Excel) and JSON with computed formulas, import a CSV into a database
-  (columns and options created as needed), full backup downloadable by the admin, and automatic backups every
+  (columns and options created as needed), a lossless export of one database (schema, views, rows and relations by
+  id) that imports again as a new database, with a dry run and a report, full backup downloadable by the admin, and automatic backups every
   day or week to a folder of the server or a WebDAV folder (Nextcloud), keeping the last copies.
   See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
@@ -344,7 +352,7 @@ The guides below are also published, with a search, on [btronquo.github.io/Nooti
 
 ## Development
 
-Requirements: Node.js 22 and pnpm 10 (`corepack enable`).
+Upstream development instructions follow. Downstream CI uses Node.js 26 and the pnpm version pinned in package.json; follow the [downstream governance](docs/downstream/GOVERNANCE.md) for changes.
 
 ```bash
 pnpm install
@@ -378,18 +386,20 @@ site/            Website and documentation site (GitHub Pages), built from docs/
 
 ## Contributing
 
+For this fork, follow [downstream governance](docs/downstream/GOVERNANCE.md) and open an issue before a change. The [fork contribution guide](CONTRIBUTING.md) applies here. The following contribution and signing policies describe upstream only.
+
 Bug reports and ideas are welcome in the issues. Nootion doesn't accept code contributions (pull requests):
-see [CONTRIBUTING.md](CONTRIBUTING.md).
+see [upstream CONTRIBUTING.md](https://github.com/btronquo/Nootion/blob/7776d1127c10c9c2c2d2de1b9f5a5eddba251fa2/CONTRIBUTING.md).
 For a security issue: [SECURITY.md](SECURITY.md).
 
-## Code signing policy
+## Upstream code signing policy
 
 Free code signing on Windows provided by [SignPath.io](https://about.signpath.io), certificate by
 [SignPath Foundation](https://signpath.org). The macOS app is signed with the maintainer's Apple Developer ID and
 notarized by Apple.
 
 - Committers and approvers: [Boris](https://github.com/btronquo), the only person who writes code in this
-  repository (see [CONTRIBUTING.md](CONTRIBUTING.md)) and approves each signing of a release.
+  repository (see [upstream CONTRIBUTING.md](https://github.com/btronquo/Nootion/blob/7776d1127c10c9c2c2d2de1b9f5a5eddba251fa2/CONTRIBUTING.md)) and approves each signing of a release.
 - Only installers built by the [Desktop workflow](.github/workflows/desktop.yml) on GitHub Actions, from this
   repository, are signed.
 - Privacy: the desktop app sends nothing to anyone but the Nootion servers its user connects it to. See

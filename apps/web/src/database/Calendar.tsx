@@ -14,6 +14,7 @@ import {
   type OptionColor,
 } from "@nootion/shared";
 import { RowTitle, useAddRow, type MoreViewProps } from "./MoreViews";
+import { formatAttrs, useRowFormats } from "./formatting";
 import { OPTION_CLASSES } from "./format";
 import { useOpenRow } from "../components/RowPeek";
 
@@ -107,6 +108,7 @@ export function CalendarGrid({
   tools?: ReactNode;
 }) {
   const openRow = useOpenRow();
+  const formats = useRowFormats();
   const today = localDay(new Date());
   const [anchor, setAnchor] = useState(today);
   const [over, setOver] = useState<string | null>(null);
@@ -215,24 +217,32 @@ export function CalendarGrid({
                     key={entry.key}
                     draggable={entry.movable}
                     onDragStart={(e) => {
+                      // In a page, the block around the view must not take over the drag (its preview and selection).
+                      e.stopPropagation();
                       e.dataTransfer.setData(DRAG, `${entry.key}|${day}`);
                       e.dataTransfer.effectAllowed = "move";
                     }}
                     onClick={() => openRow(entry.href)}
                     title={[entry.row.title || t("common.untitled"), entry.hint].filter(Boolean).join(" · ")}
+                    {...formatAttrs(formats.get(entry.row.id)?.row)}
                     data-row={entry.row.id}
-                    className={`cursor-pointer truncate rounded px-1 py-0.5 text-[11px] leading-tight shadow-sm hover:brightness-95 sm:text-xs ${isFirst ? "" : "-ml-1 rounded-l-none border-l-0 sm:-ml-1.5"} ${isLast ? "" : "-mr-1 rounded-r-none border-r-0 sm:-mr-1.5"} ${
+                    className={`cursor-pointer ${goesOn ? "truncate" : "sm:truncate"} rounded px-1 py-0.5 text-[11px] leading-tight shadow-sm hover:brightness-95 sm:text-xs ${isFirst ? "" : "-ml-1 rounded-l-none border-l-0 sm:-ml-1.5"} ${isLast ? "" : "-mr-1 rounded-r-none border-r-0 sm:-mr-1.5"} ${
                       entry.color
                         ? OPTION_CLASSES[entry.color]
                         : "border border-neutral-200 bg-white hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700"
                     }`}
                   >
-                    {isFirst && entry.startTime && (
-                      <span className="mr-1 tabular-nums opacity-70">{!goesOn && entry.endTime ? `${entry.startTime}–${entry.endTime}` : entry.startTime}</span>
-                    )}
-                    {!isFirst && <span className="mr-0.5 opacity-50">↳</span>}
-                    <RowTitle row={entry.row} />
-                    {goesOn && isLast && entry.endTime && <span className="ml-1 tabular-nums opacity-70">→ {entry.endTime}</span>}
+                    {/* On phones a one-day entry wraps to three lines; the clamp stays off the flex item itself. */}
+                    <span className={goesOn ? undefined : "max-sm:line-clamp-3 max-sm:break-words"}>
+                      {isFirst && entry.startTime && (
+                        <span className="mr-1 tabular-nums opacity-70">
+                          {!goesOn && entry.endTime ? `${entry.startTime}–${entry.endTime}` : entry.startTime}
+                        </span>
+                      )}
+                      {!isFirst && <span className="mr-0.5 opacity-50">↳</span>}
+                      <RowTitle row={entry.row} badgesFirst />
+                      {goesOn && isLast && entry.endTime && <span className="ml-1 tabular-nums opacity-70">→ {entry.endTime}</span>}
+                    </span>
                   </div>
                 );
               })}
@@ -252,7 +262,7 @@ export function CalendarView(props: MoreViewProps) {
   const [localMode, setLocalMode] = useState<CalendarMode>("month");
   const mode = actions ? (view.config.calendarMode ?? "month") : localMode;
   const setMode = (m: CalendarMode) =>
-    actions && editable && !data.locked ? actions.updateView.mutate({ viewId: view.id, config: { ...view.config, calendarMode: m } }) : setLocalMode(m);
+    actions && editable && !data.locked ? actions.updateView.mutate({ viewId: view.id, config: { calendarMode: m } }) : setLocalMode(m);
   const movable = editable && prop?.type === "date";
 
   const entries = useMemo(() => {

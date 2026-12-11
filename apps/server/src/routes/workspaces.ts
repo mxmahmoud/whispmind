@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import {
   atLeast,
   createWorkspaceInput,
@@ -11,7 +11,7 @@ import {
   type WorkspaceMember,
   type WorkspaceSummary,
 } from "@nootion/shared";
-import { and, count, desc, eq, isNotNull, ne } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { effectiveWorkspaceMembers, groups, pages, users, workspaceGroupMembers, workspaceMembers, workspaces } from "../db/schema.js";
 import { scopeAllows } from "../api-tokens.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
@@ -26,10 +26,38 @@ const spaceTarget = (w: { id: string; name: string }) => ({ type: "workspace" as
 
 const ANY_ROLE = ["owner", "editor", "commenter", "viewer"] as const;
 
+// The database driver is synchronous: one big delete would stop the whole server until every cascade is done.
+// Pages go in small batches instead, and other requests are served between two batches.
+const DELETE_BATCH = 10;
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 export const workspaceRoutes: FastifyPluginAsync = async (app) => {
   const db = app.db;
 
   const getWorkspace = (id: string) => db.select().from(workspaces).where(eq(workspaces.id, id)).get();
+
+  /**
+   * Deletes every page of the workspace, trash included, a few at a time. Returns how many went.
+   * The user must still be an owner before each batch: losing the role meanwhile, or the space being deleted by
+   * someone else, stops the deletion where it is, and the pages already gone are recorded as the space emptied.
+   */
+  const deletePagesInBatches = async (req: FastifyRequest, userId: string, workspaceId: string) => {
+    let deleted = 0;
+    for (;;) {
+      try {
+        requireWorkspaceRole(db, userId, workspaceId, ["owner"]);
+      } catch (error) {
+        const ws = deleted ? getWorkspace(workspaceId) : undefined;
+        if (ws) audit(db, req, { action: "workspace.emptied", target: spaceTarget(ws), details: { pages: deleted } });
+        throw error;
+      }
+      const batch = db.select({ id: pages.id }).from(pages).where(eq(pages.workspaceId, workspaceId)).limit(DELETE_BATCH);
+      const removed = db.delete(pages).where(inArray(pages.id, batch)).run().changes;
+      deleted += removed;
+      if (removed < DELETE_BATCH) return deleted;
+      await nextTurn();
+    }
+  };
 
   const requireSharedOwner = (userId: string, workspaceId: string) => {
     requireWorkspaceRole(db, userId, workspaceId, ["owner"]);
@@ -92,16 +120,16 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     requireSharedOwner(user.id, req.params.id);
     const ws = getWorkspace(req.params.id)!;
-    db.delete(workspaces).where(eq(workspaces.id, req.params.id)).run();
-    audit(db, req, { action: "workspace.deleted", target: spaceTarget(ws) });
+    await deletePagesInBatches(req, user.id, req.params.id);
+    // Only the request that removed the space records it, should two requests ever both get this far.
+    if (db.delete(workspaces).where(eq(workspaces.id, req.params.id)).run().changes) audit(db, req, { action: "workspace.deleted", target: spaceTarget(ws) });
     return { ok: true };
   });
 
   // Deletes every page of the workspace, trash included, for good. The workspace and its members stay.
   app.delete<{ Params: { id: string } }>("/:id/content", async (req) => {
     const user = requireUser(req);
-    requireWorkspaceRole(db, user.id, req.params.id, ["owner"]);
-    const deleted = db.delete(pages).where(eq(pages.workspaceId, req.params.id)).run().changes;
+    const deleted = await deletePagesInBatches(req, user.id, req.params.id);
     const ws = getWorkspace(req.params.id);
     if (ws) audit(db, req, { action: "workspace.emptied", target: spaceTarget(ws), details: { pages: deleted } });
     return { ok: true, deleted };

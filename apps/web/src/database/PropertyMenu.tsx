@@ -23,7 +23,15 @@ import {
   type OptionColor,
   type PropertyConfig,
   type PropertyType,
+  ROLLUP_VALUE_FUNCTIONS,
+  isFilterGroup,
+  pruneFilterGroup,
+  type DatabaseData,
+  type FilterGroup,
+  type MessageKey,
+  type RollupFunction,
 } from "@nootion/shared";
+import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, type SaveTree } from "./Filters";
 import { colorLabel, CURRENCIES, OPTION_CLASSES, typeLabel } from "./format";
 import { useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
@@ -39,6 +47,7 @@ export function PropertyMenu({
   onChangeType,
   onChangeConfig,
   onHide,
+  onHideEverywhere,
   onDelete,
 }: {
   prop: DatabaseProperty;
@@ -49,6 +58,8 @@ export function PropertyMenu({
   onChangeType: (type: PropertyType) => void;
   onChangeConfig: (config: PropertyConfig) => void;
   onHide?: () => void;
+  /** Hides the property in every view of the database. */
+  onHideEverywhere?: () => void;
   onDelete: () => void;
 }) {
   const [name, setName] = useState(prop.name);
@@ -181,6 +192,11 @@ export function PropertyMenu({
             <EyeOff size={14} /> {t("property.hideInView")}
           </button>
         )}
+        {onHideEverywhere && (
+          <button onClick={onHideEverywhere} className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800">
+            <EyeOff size={14} /> {t("property.hideInAllViews")}
+          </button>
+        )}
         {prop.type !== "title" && (
           <button
             onClick={() => confirm(t("property.confirmDelete", { name: prop.name })) && onDelete()}
@@ -289,6 +305,14 @@ function RelationInfo({ prop }: { prop: DatabaseProperty }) {
   );
 }
 
+const ROLLUP_DATE_TYPES: PropertyType[] = ["date", "created_time", "last_edited_time", "formula", "rollup"];
+
+function rollupFunctionLabel(f: string) {
+  if (f === "show_original") return t("rollup.showOriginal");
+  if ((ROLLUP_VALUE_FUNCTIONS as readonly string[]).includes(f)) return t(`rollup.fn.${f}` as MessageKey);
+  return calcLabel(f as CalcFunction);
+}
+
 function RollupSettings({
   prop,
   properties,
@@ -303,9 +327,17 @@ function RollupSettings({
   const relations = properties.filter((p) => p.type === "relation");
   const relation = relations.find((p) => p.id === prop.config.relationPropertyId);
   const target = useDatabase(relation?.config.databaseId ?? "");
-  const targets = (target.data?.properties ?? []).filter((p) => p.type !== "relation" && p.type !== "rollup");
+  // A rollup can read another rollup (its values are combined again), but not a relation.
+  const targets = (target.data?.properties ?? []).filter((p) => p.type !== "relation" && p.id !== prop.id);
   const targetProp = targets.find((p) => p.id === prop.config.targetPropertyId);
-  const functions = targetProp ? ["show_original", ...calcFunctionsFor(targetProp.type)] : [];
+  const functions = !targetProp
+    ? []
+    : targetProp.type === "rollup"
+      ? calcFunctionsFor("number")
+      : ["show_original", ...calcFunctionsFor(targetProp.type), ...ROLLUP_VALUE_FUNCTIONS];
+  const fn = prop.config.rollupFunction ?? "show_original";
+  const ordered = fn === "latest_value" || fn === "earliest_value";
+  const dates = (target.data?.properties ?? []).filter((p) => ROLLUP_DATE_TYPES.includes(p.type) && p.id !== prop.id);
   if (!relations.length) return <p className="px-1 text-xs text-neutral-500">{t("rollup.needsRelation")}</p>;
   return (
     <div className="space-y-2">
@@ -315,7 +347,7 @@ function RollupSettings({
           aria-label={t("rollup.relationLabel")}
           className={field}
           value={prop.config.relationPropertyId ?? ""}
-          onChange={(e) => onChange({ ...prop.config, relationPropertyId: e.target.value, targetPropertyId: undefined, rollupFunction: undefined })}
+          onChange={(e) => onChange({ ...prop.config, relationPropertyId: e.target.value, targetPropertyId: undefined, rollupFunction: undefined, rollupFilter: null, rollupDateProperty: null })}
         >
           <option value="">{t("common.choose")}</option>
           {relations.map((r) => (
@@ -332,7 +364,12 @@ function RollupSettings({
             aria-label={t("rollup.propertyLabel")}
             className={field}
             value={prop.config.targetPropertyId ?? ""}
-            onChange={(e) => onChange({ ...prop.config, targetPropertyId: e.target.value, rollupFunction: prop.config.rollupFunction ?? "show_original" })}
+            onChange={(e) => {
+              const next = targets.find((p) => p.id === e.target.value);
+              // Another rollup's values are combined again: start from a count rather than a list.
+              const rollupFunction = next?.type === "rollup" ? "count_all" : prop.config.rollupFunction ?? "show_original";
+              onChange({ ...prop.config, targetPropertyId: e.target.value, rollupFunction });
+            }}
           >
             <option value="">{t("common.choose")}</option>
             {targets.map((p) => (
@@ -349,22 +386,65 @@ function RollupSettings({
           <select
             aria-label={t("rollup.calcLabel")}
             className={field}
-            value={prop.config.rollupFunction ?? "show_original"}
-            onChange={(e) => onChange({ ...prop.config, rollupFunction: e.target.value })}
+            value={fn}
+            onChange={(e) => onChange({ ...prop.config, rollupFunction: e.target.value as RollupFunction })}
           >
             {functions.map((f) => (
               <option key={f} value={f}>
-                {f === "show_original" ? t("rollup.showOriginal") : calcLabel(f as CalcFunction)}
+                {rollupFunctionLabel(f)}
               </option>
             ))}
           </select>
         </label>
       )}
+      {targetProp && ordered && (
+        <label className="block">
+          <span className="mb-0.5 block text-xs text-neutral-500">{t("rollup.dateProperty")}</span>
+          <select
+            aria-label={t("rollup.dateProperty")}
+            className={field}
+            value={prop.config.rollupDateProperty ?? ""}
+            onChange={(e) => onChange({ ...prop.config, rollupDateProperty: e.target.value || null })}
+          >
+            <option value="">{t("common.choose")}</option>
+            {dates.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {targetProp && target.data && <RollupFilter data={target.data} config={prop.config} onChange={onChange} />}
     </div>
   );
 }
 
-const FORMATS = ["number", "currency", "percent"] as const;
+/** Only the related rows that match these conditions are combined. */
+function RollupFilter({ data, config, onChange }: { data: DatabaseData; config: PropertyConfig; onChange: (config: PropertyConfig) => void }) {
+  const stored = config.rollupFilter ?? null;
+  const tree: FilterGroup = !stored ? { mode: "and", children: [] } : isFilterGroup(stored) ? stored : { mode: "and", children: [stored] };
+  const properties = data.properties.filter((p) => p.type !== "button");
+  const fresh = () => (properties[0] ? newFilter(properties[0], data) : null);
+  const save: SaveTree = (edit) => onChange({ ...config, rollupFilter: pruneFilterGroup(edit(tree), () => true) });
+  return (
+    <IdentityOperatorsContext.Provider value={false}>
+      <div className="space-y-1.5 text-sm" data-rollup-filter>
+        <span className="block text-xs text-neutral-500">{t("rollup.filter")}</span>
+        {tree.children.length > 0 && (
+          <div className="space-y-1.5 overflow-x-auto">
+            <FilterGroupRows data={data} tree={tree} group={tree} path={[]} save={save} fresh={fresh} />
+          </div>
+        )}
+        <div className="flex items-center text-xs">
+          <AddRuleButtons tree={tree} path={[]} save={save} fresh={fresh} ruleLabel={t("rollup.addFilter")} />
+        </div>
+      </div>
+    </IdentityOperatorsContext.Provider>
+  );
+}
+
+const FORMATS = ["number", "currency", "percent", "percent_ratio"] as const;
 
 /** Problem in a formula as typed, checked in the browser before saving. */
 function formulaProblem(expression: string, properties: DatabaseProperty[]): string | null {
@@ -474,13 +554,13 @@ function FormulaEditor({
           className={field}
           value={prop.config.formulaFormat ?? "number"}
           onChange={(e) => {
-            const formulaFormat = e.target.value as "number" | "currency" | "percent";
+            const formulaFormat = e.target.value as (typeof FORMATS)[number];
             onChange({ ...prop.config, formulaFormat, ...(formulaFormat === "currency" && !prop.config.currency ? { currency: "EUR", decimals: 2 } : {}) });
           }}
         >
           {FORMATS.map((f) => (
             <option key={f} value={f}>
-              {typeLabel(f)}
+              {f === "percent_ratio" ? t("formula.percentRatio") : typeLabel(f)}
             </option>
           ))}
         </select>

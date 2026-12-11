@@ -39,6 +39,8 @@ export interface Config {
   desktop?: { token: string; userName: string } | null;
   /** Attached files in an S3-compatible bucket (FILES_S3_*) rather than in the data folder. */
   files?: S3Settings | null;
+  bulkRetentionDays?: number;
+  bulkMaintenance?: boolean;
 }
 
 /** Proxies trusted by default: on the server itself or its private network (a public visitor can't pose as one). */
@@ -90,6 +92,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     notionApiUrl: (env.NOTION_API_URL ?? "https://api.notion.com").replace(/\/+$/, ""),
     desktop: desktopConfig(env),
     files: s3SettingsFromEnv(env),
+    bulkRetentionDays: Number(env.BULK_RECEIPT_RETENTION_DAYS ?? 90),
+    bulkMaintenance: env.BULK_RECEIPT_MAINTENANCE === "true",
   };
 }
 

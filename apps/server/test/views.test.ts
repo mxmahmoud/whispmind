@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   applyView,
   calendarDateProp,
+  hasRelationIdentityFilters,
+  viewConfigSchema,
+  type FilterGroup,
   daysBetween,
   formatRelativePeriod,
   parseRelativePeriod,
@@ -16,6 +19,7 @@ import {
   type ViewContext,
 } from "@nootion/shared";
 import { setLocaleResolver } from "@nootion/shared";
+import { viewSettings, viewSettingsError } from "../src/view-settings.js";
 
 // These tests check French messages and formats.
 setLocaleResolver(() => "fr");
@@ -232,5 +236,88 @@ describe("calendar", () => {
     expect(shiftDate("2026-03-28T09:30", 2)).toBe("2026-03-30T09:30");
     expect(daysBetween("2026-10-30", "2026-11-02")).toBe(3);
     expect(daysBetween("2026-03-30", "2026-03-28")).toBe(-2);
+  });
+});
+
+describe("nested filter groups", () => {
+  const leaf = {
+    unpaid: { propertyId: "paid", operator: "unchecked" as const },
+    todo: { propertyId: "status", operator: "is" as const, value: "s1" },
+    big: { propertyId: "amount", operator: "gt" as const, value: 50 },
+    eco: { propertyId: "title", operator: "contains" as const, value: "eco" },
+    gone: { propertyId: "gone", operator: "is_empty" as const },
+  };
+
+  it("evaluates mixed AND/OR trees", () => {
+    const mixed: FilterGroup = { mode: "and", children: [leaf.unpaid, { mode: "or", children: [leaf.todo, leaf.big] }] };
+    expect(titles(applyView(ctx, { filterGroup: mixed }))).toEqual(["Free", "Assurance"]);
+    const deep: FilterGroup = { mode: "or", children: [{ mode: "and", children: [leaf.todo, leaf.big] }, leaf.eco] };
+    expect(titles(applyView(ctx, { filterGroup: deep }))).toEqual(["Éco", "Assurance"]);
+  });
+
+  it("keeps the legacy fields exactly as they were when no tree is set", () => {
+    const filters = [leaf.todo, leaf.big];
+    for (const mode of ["and", "or"] as const) {
+      expect(titles(applyView(ctx, { filterGroup: { mode, children: filters } }))).toEqual(titles(applyView(ctx, { filters, filterMode: mode })));
+    }
+  });
+
+  it("replaces the legacy advanced filter and stays under the chips", () => {
+    expect(titles(applyView(ctx, { filters: [{ propertyId: "amount", operator: "is_empty" }], filterGroup: { mode: "and", children: [leaf.unpaid] } })))
+      .toEqual(["Free", "Éco", "Assurance"]);
+    expect(titles(applyView(ctx, { simpleFilters: [leaf.todo], filterGroup: { mode: "or", children: [leaf.big, leaf.eco] } }))).toEqual(["Assurance"]);
+  });
+
+  it("ignores inactive conditions and groups left without one", () => {
+    expect(titles(applyView(ctx, { filterGroup: { mode: "and", children: [leaf.unpaid, { mode: "or", children: [leaf.gone] }] } })))
+      .toEqual(["Free", "Éco", "Assurance"]);
+    expect(applyView(ctx, { filterGroup: { mode: "or", children: [{ mode: "and", children: [leaf.gone] }] } })).toHaveLength(4);
+  });
+
+  it("gives new rows the values every matching row must have, never a guess between OR branches", () => {
+    expect(initialValues(ctx, { filterGroup: { mode: "and", children: [leaf.todo, { mode: "or", children: [leaf.unpaid, leaf.big] }] } })).toEqual({ status: "s1" });
+    expect(initialValues(ctx, { filterGroup: { mode: "or", children: [leaf.todo, leaf.big] } })).toEqual({});
+    expect(initialValues(ctx, { filterGroup: { mode: "and", children: [{ mode: "or", children: [leaf.todo, leaf.gone] }] } })).toEqual({ status: "s1" });
+  });
+
+  it("bounds the stored tree", () => {
+    const parse = (filterGroup: unknown) => viewConfigSchema.safeParse({ filterGroup }).success;
+    expect(parse({ mode: "and", children: [leaf.todo, { mode: "or", children: [leaf.big] }] })).toBe(true);
+    expect(parse({ mode: "and", children: [] })).toBe(false);
+    expect(parse({ mode: "xor", children: [leaf.todo] })).toBe(false);
+    expect(parse({ mode: "and", children: Array.from({ length: 51 }, () => leaf.todo) })).toBe(false);
+    expect(parse({ mode: "and", children: [{ mode: "or", children: Array.from({ length: 30 }, () => leaf.todo) }, { mode: "or", children: Array.from({ length: 30 }, () => leaf.big) }] })).toBe(false);
+    let tooDeep: unknown = leaf.todo;
+    for (let i = 0; i < 12; i++) tooDeep = { mode: i % 2 ? "and" : "or", children: [tooDeep] };
+    expect(parse(tooDeep)).toBe(false);
+    // A node is a condition or a group, never both.
+    expect(parse({ mode: "and", children: [{ ...leaf.todo, children: [] }] })).toBe(false);
+    expect(parse({ mode: "and", children: [{ ...leaf.todo, mode: "or", children: [leaf.big] }] })).toBe(false);
+  });
+
+  it("recognizes a relation identity predicate anywhere in the tree", () => {
+    const identity = { propertyId: "links", operator: "contains_id", value: "10000000-0000-4000-8000-000000000001" };
+    expect(hasRelationIdentityFilters({ filterGroup: { mode: "and", children: [leaf.todo, { mode: "or", children: [identity] }] } })).toBe(true);
+    expect(hasRelationIdentityFilters({ filterGroup: { mode: "and", children: [leaf.todo] } })).toBe(false);
+    // Raw sync configs are untrusted: a predicate shaped like a group, or hidden under a condition, still counts.
+    expect(hasRelationIdentityFilters({ filterGroup: { mode: "and", children: [{ ...identity, children: [] }] } })).toBe(true);
+    expect(hasRelationIdentityFilters({ filterGroup: { mode: "and", children: [{ ...leaf.todo, mode: "or", children: [identity] }] } })).toBe(true);
+    expect(hasRelationIdentityFilters({ filterGroup: { mode: "and", children: Array.from({ length: 200_000 }, () => leaf.todo) } })).toBe(true);
+    // Malformed or very deep raw trees fail closed rather than going unchecked.
+    expect(hasRelationIdentityFilters({ filterGroup: { mode: "and", children: { 0: identity, length: 1 } } })).toBe(true);
+    expect(hasRelationIdentityFilters({ filterGroup: { mode: "and", children: [[identity]] } })).toBe(true);
+    let deep: unknown = leaf.todo;
+    for (let i = 0; i < 2000; i++) deep = { mode: "and", children: [deep] };
+    expect(hasRelationIdentityFilters({ filterGroup: deep })).toBe(true);
+  });
+
+  it("validates every condition of a tree in view settings, and clears it with null", () => {
+    const check = (filterGroup: unknown) => viewSettingsError(ctx, viewSettings.parse({ filterGroup }));
+    const nested = (condition: unknown) => ({ mode: "and", children: [{ mode: "or", children: [condition] }] });
+    expect(check(nested(leaf.todo))).toBeNull();
+    expect(check(nested({ propertyId: "nope", operator: "is_empty" }))).toBe("A view setting refers to an unknown property.");
+    expect(check(nested({ propertyId: "status", operator: "is" }))).toBe("Invalid or incomplete view filter.");
+    expect(viewSettings.safeParse({ filterGroup: null }).success).toBe(true);
+    expect(titles(applyView(ctx, { filters: [leaf.todo], filterGroup: null }))).toEqual(["Free", "Assurance"]);
   });
 });

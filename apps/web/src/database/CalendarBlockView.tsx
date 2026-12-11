@@ -107,9 +107,10 @@ export function CalendarBlockView({ node, updateAttributes, editor, extension }:
     const value = prop && (entry.row.values[prop.id] as DateValue | null);
     if (!item || !prop || !value) return;
     const next = moveDate(value, daysBetween(from, to));
-    qc.setQueryData<DatabaseData>(
+    // A local move is not a native snapshot: calculated widgets wait for the server's answer.
+    qc.setQueryData<DatabaseData & { nativeSnapshotGeneration?: number | null }>(
       dbKey(item.data.id),
-      (d) => d && { ...d, rows: d.rows.map((r) => (r.id === entry.row.id ? { ...r, values: { ...r.values, [prop.id]: next } } : r)) },
+      (d) => d && { ...d, nativeSnapshotGeneration: null, rows: d.rows.map((r) => (r.id === entry.row.id ? { ...r, values: { ...r.values, [prop.id]: next } } : r)) },
     );
     try {
       await sendOrQueue(`/databases/${item.data.id}/rows/${entry.row.id}`, { values: { [prop.id]: next } });

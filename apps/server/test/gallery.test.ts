@@ -196,6 +196,80 @@ describe("template files", () => {
     ).toEqual(["Notes", "Tâches"]);
   });
 
+  it("leave out what reads a database outside the page, and keep only exact row conditions on rows of the template", async () => {
+    const t = await makeTemplate(boris);
+    // A database outside the template, related to the template's one; a second database inside, related to it.
+    const outside = (await boris.post("/api/databases", { workspaceId: t.ws, parentId: null, title: "Clients" })).json().database;
+    const client = (await boris.post(`/api/databases/${outside.id}/rows`, { title: "ACME", values: {} })).json().row;
+    const score = (await boris.post(`/api/databases/${outside.id}/properties`, { name: "Score", type: "number", config: {} })).json().property;
+    const relation = (databaseId: string, name: string, to: string) =>
+      boris.post(`/api/databases/${databaseId}/properties`, { name, type: "relation", config: { databaseId: to } });
+    const link = (await relation(t.database, "Client", outside.id)).json().property;
+    const total = (
+      await boris.post(`/api/databases/${t.database}/properties`, {
+        name: "Score client",
+        type: "rollup",
+        config: { relationPropertyId: link.id, targetPropertyId: score.id, rollupFunction: "sum" },
+      })
+    ).json().property;
+    const steps = (await boris.post("/api/databases", { workspaceId: t.ws, parentId: t.root, title: "Étapes" })).json().database;
+    const task = (await relation(steps.id, "Tâche", t.database)).json().property;
+    // A rollup of the rollup that goes with the outside relation.
+    const nested = await boris.post(`/api/databases/${steps.id}/properties`, {
+      name: "Score",
+      type: "rollup",
+      config: { relationPropertyId: task.id, targetPropertyId: total.id, rollupFunction: "sum" },
+    });
+    expect(nested.statusCode, nested.body).toBe(200);
+    // Exact row conditions: on the outside relation, and on a row of the template.
+    const tasksView = (await boris.get(`/api/databases/${t.database}`)).json().database.views[0].id as string;
+    const outsideFilter = { propertyId: link.id, operator: "contains_id", value: client.id };
+    expect((await boris.patch(`/api/databases/${t.database}/views/${tasksView}`, { config: { filters: [outsideFilter] } })).statusCode).toBe(200);
+    const stepsView = steps.views[0].id as string;
+    const insideFilter = { propertyId: task.id, operator: "contains_id", value: t.row };
+    expect((await boris.patch(`/api/databases/${steps.id}/views/${stepsView}`, { config: { filters: [insideFilter] } })).statusCode).toBe(200);
+
+    const file = (await boris.get(`/api/gallery/${t.root}/file`)).json() as TemplateFile;
+    const kept = file.properties.map((p) => p.id);
+    for (const gone of [link.id, total.id, nested.json().property.id]) expect(kept).not.toContain(gone);
+    expect(kept).toContain(task.id);
+    expect(file.views.find((v) => v.id === tasksView)!.config.filters).toEqual([]);
+    expect(file.views.find((v) => v.id === stepsView)!.config.filters).toEqual([insideFilter]);
+    expect(JSON.stringify(file)).not.toContain(client.id);
+
+    // Used elsewhere, the condition names the copy of the row, and the page can be copied again.
+    const ws = await alice.personalWorkspace();
+    const imported = await upload(alice, "/api/gallery/import", file, { workspaceId: ws });
+    expect(imported.statusCode, imported.body).toBe(200);
+    const root = imported.json().page.id as string;
+    const newTasks = children(root).find((p) => p.title === "Tâches")!;
+    const newSteps = children(root).find((p) => p.title === "Étapes")!;
+    const newRow = children(newTasks.id).find((r) => r.kind === "row" && !r.template)!;
+    const filtersOf = (databaseId: string) => app.db.select().from(databaseViews).where(eq(databaseViews.databaseId, databaseId)).get()!.config.filters;
+    expect(filtersOf(newSteps.id)).toEqual([{ ...insideFilter, propertyId: expect.any(String), value: newRow.id }]);
+    const target = await alice.createPage(ws, "");
+    const copied = await alice.post("/api/gallery/use", { id: root, pageId: target });
+    expect(copied.statusCode, copied.body).toBe(200);
+
+    // A file naming a row the user can't read: that condition goes, the view stays.
+    const unreadable = { filters: [{ ...insideFilter, value: client.id }] };
+    const crafted = { ...file, views: file.views.map((v) => (v.id === stepsView ? { ...v, config: unreadable } : v)) };
+    const strip = await upload(alice, "/api/gallery/import", crafted, { workspaceId: ws });
+    expect(strip.statusCode, strip.body).toBe(200);
+    expect(filtersOf(children(strip.json().page.id).find((p) => p.title === "Étapes")!.id)).toEqual([]);
+
+    // When that condition was the whole filter tree, the flat filters the tree replaced don't come back.
+    const tree = { filters: [insideFilter], filterMode: "or", filterGroup: { mode: "and", children: [{ ...insideFilter, value: client.id }] } };
+    const treeFile = { ...file, views: file.views.map((v) => (v.id === stepsView ? { ...v, config: tree } : v)) };
+    const pruned = await upload(alice, "/api/gallery/import", treeFile, { workspaceId: ws });
+    expect(pruned.statusCode, pruned.body).toBe(200);
+    const prunedSteps = children(pruned.json().page.id).find((p) => p.title === "Étapes")!.id;
+    const prunedConfig = app.db.select().from(databaseViews).where(eq(databaseViews.databaseId, prunedSteps)).get()!.config;
+    expect(prunedConfig.filterGroup).toBeNull();
+    expect(prunedConfig).not.toHaveProperty("filters");
+    expect(prunedConfig).not.toHaveProperty("filterMode");
+  });
+
   it("turn away files that aren't template files, or that break the tree", async () => {
     const ws = await alice.personalWorkspace();
     const bad = async (file: unknown) => (await upload(alice, "/api/gallery/import", file, { workspaceId: ws })).statusCode;

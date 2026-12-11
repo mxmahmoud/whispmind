@@ -32,6 +32,7 @@ import {
   Clock3,
   CloudSun,
   Gauge,
+  Hash,
   Grid3x3,
   Hourglass,
   Images,
@@ -225,6 +226,13 @@ export function slashItems(ctx: CommandContext, omit: ReadonlySet<string> = new 
       <BarChart3 size={16} />,
       (e, r) => del(e, r).insertWidget("chart").run(),
       "widget graph graphique diagramme stats bar pie donut",
+    ),
+    item(
+      "Stat tile",
+      t("command.stat"),
+      <Hash size={16} />,
+      (e, r) => del(e, r).insertWidget("stat").run(),
+      "widget kpi number total sum count tile chiffre somme",
     ),
     item(
       "Progress bar",

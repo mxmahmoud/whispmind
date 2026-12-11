@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { atLeast, maxRole, WORKSPACE_ROLE_TO_PAGE_ROLE, type PageKind, type PageRole, type WorkspaceRole } from "@nootion/shared";
 import type { Db } from "./db/index.js";
-import { effectivePagePermissions, effectiveWorkspaceMembers, groupMembers } from "./db/schema.js";
+import { effectivePagePermissions, effectiveWorkspaceMembers, groupMembers, pages } from "./db/schema.js";
 import { notFound } from "./http.js";
 import { getPageMeta } from "./pages.js";
 import { currentTokenScope, scopeAllows } from "./api-tokens.js";
@@ -117,6 +117,25 @@ export function getPageRole(db: Db, userId: string, pageId: string, opts: { incl
   if (chain.length === 0) return null;
   if (!opts.includeTrashed && isTrashed(chain)) return null;
   return roleFromChain(db, userId, chain);
+}
+
+/**
+ * Which of these pages, all children of `parentId`, the user can read, worked out in two queries whatever their number.
+ * Space roles and shares only ever add access down the tree, so a live child of a page the user can read, in the
+ * same space, can be read too. Pages that do not qualify are left out: ask getPageRole about them (a share on the
+ * child itself can still open it).
+ */
+export function readableChildren(db: Db, userId: string, parentId: string, ids: readonly string[]): Set<string> {
+  const readable = new Set<string>();
+  if (!ids.length || !atLeast(getPageRole(db, userId, parentId), "viewer")) return readable;
+  const parent = db.select({ workspaceId: pages.workspaceId }).from(pages).where(eq(pages.id, parentId)).get();
+  if (!parent) return readable;
+  for (let i = 0; i < ids.length; i += 500) {
+    const rows = db.select({ id: pages.id, parentId: pages.parentId, workspaceId: pages.workspaceId, deletedAt: pages.deletedAt })
+      .from(pages).where(inArray(pages.id, ids.slice(i, i + 500))).all();
+    for (const r of rows) if (r.parentId === parentId && r.workspaceId === parent.workspaceId && r.deletedAt === null) readable.add(r.id);
+  }
+  return readable;
 }
 
 /**

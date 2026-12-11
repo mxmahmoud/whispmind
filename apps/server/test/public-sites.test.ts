@@ -121,6 +121,17 @@ describe("mini-sites", () => {
     expect((await boris.put(`/api/pages/${home}/public-link/site`, { imageId: elsewhere.id })).json().error).toBe("bad_image");
     const text = await upload(home, "text/plain");
     expect((await boris.put(`/api/pages/${home}/public-link/site`, { imageId: text.id })).statusCode).toBe(400);
+    // An image a browser shows, as for covers: an SVG file is only ever downloaded.
+    const vector = await upload(home, "image/svg+xml");
+    expect((await boris.put(`/api/pages/${home}/public-link/site`, { imageId: vector.id })).json().error).toBe("bad_image");
+
+    // The site's image can't be deleted while the site shows it.
+    const refused = await boris.delete(`/api/pages/${home}/attachments/${image.id}`);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error).toBe("attachment_in_use");
+    expect((await anon.get(site.imageUrl)).statusCode).toBe(200);
+    await boris.put(`/api/pages/${home}/public-link/site`, { imageId: null });
+    expect((await boris.delete(`/api/pages/${home}/attachments/${image.id}`)).statusCode).toBe(200);
   });
 
   it("can have a domain of their own, which serves the site with its preview tags", async () => {

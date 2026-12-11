@@ -44,18 +44,18 @@ export function localeLabel(locale: Locale): string {
   return done < 100 ? `${LOCALE_NAMES[locale]} (${numberFormat({ style: "percent" }, INTL[locale]).format(done / 100)})` : LOCALE_NAMES[locale];
 }
 
-let resolveLocale: () => Locale = () => DEFAULT_LOCALE;
+let resolveLocale: (key?: string) => Locale = () => DEFAULT_LOCALE;
 
 /**
  * Tells t() where to find the current language: the browser keeps it in memory,
- * the server reads it from the request being handled.
+ * the server reads it from the request being handled. `key` names the message being translated, if any.
  */
-export function setLocaleResolver(resolve: () => Locale): void {
+export function setLocaleResolver(resolve: (key?: string) => Locale): void {
   resolveLocale = resolve;
 }
 
-export function currentLocale(): Locale {
-  return resolveLocale();
+export function currentLocale(key?: string): Locale {
+  return resolveLocale(key);
 }
 
 export function isLocale(value: unknown): value is Locale {
@@ -144,13 +144,17 @@ function format(message: Message, locale: Locale, textLocale: Locale, params?: R
 
 /** Translates a message into the current language. "{name}" placeholders are filled from params. */
 export function t(key: MessageKey, params?: Record<string, string | number>): string {
-  return tIn(currentLocale(), key, params);
+  return tIn(resolveLocale(key), key, params);
 }
 
 /** Translates a message into a given language. */
 export function tIn(locale: Locale, key: MessageKey, params?: Record<string, string | number>): string {
-  const message = CATALOGUES[locale][key];
-  return message === undefined ? format(en[key], locale, DEFAULT_LOCALE, params, key) : format(message, locale, locale, params, key);
+  // Runtime keys can arrive from a newer server. Never format an absent message or
+  // an inherited object property; typed callers still get the usual catalogue checks.
+  const catalogue = CATALOGUES[locale];
+  const message = Object.hasOwn(catalogue, key) ? catalogue[key] : undefined;
+  if (message !== undefined) return format(message, locale, locale, params, key);
+  return Object.hasOwn(en, key) ? format(en[key], locale, DEFAULT_LOCALE, params, key) : key;
 }
 
 /** Whether a string is a message key (for messages that travel as keys, like validation errors). */

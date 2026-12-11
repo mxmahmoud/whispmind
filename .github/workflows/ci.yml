@@ -1,86 +1,699 @@
-# Checks the code, then publishes the Docker image to the GitHub registry (ghcr.io/btronquo/nootion: the action lowercases the repository name).
-# Branches follow git flow (see CONTRIBUTING.md):
-#   - pull request        -> tests only
-#   - push to main        -> tests only (main only gets merged releases and hotfixes)
-#   - push to develop     -> tags "develop" and "develop-<commit>"
-#   - git tag "v1.2.3"    -> tags "1.2.3", "1.2" and "latest"
+# Native downstream CI. The transition PR retains all five historical required checks.
 name: CI
-
 on:
+  schedule:
+    - cron: '41 5 * * 1'
   push:
     branches: [main, develop]
-    tags: ["v*.*.*"]
   pull_request:
-
+    branches: [main, develop]
+  workflow_dispatch:
+    inputs:
+      purpose:
+        description: Validate upstream sync, initialize native channel, retry current native delivery, or run the weekly channel monitor now
+        required: true
+        type: choice
+        options: [validate, bootstrap, retry, monitor]
+        default: validate
+      expected_sha:
+        description: Exact full source commit SHA
+        required: true
+        type: string
 permissions:
   contents: read
-
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.ref == 'refs/heads/develop' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.purpose != 'monitor'))) && 'native-delivery' || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  test:
+  pr-classify:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.base.outputs.mode }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          node-version: 22
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact immutable base and head, select current policy
+        id: base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.base_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$BASE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" --jq .commit.sha)" = "$BASE"
+          git fetch --no-tags origin "refs/pull/$PR/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$HEAD"
+          git merge-base --is-ancestor "$BASE" "$HEAD"
+          if [ "$BRANCH" = main ]; then
+            echo "mode=strict" >> "$GITHUB_OUTPUT"
+          elif jq -e '.native_policy != null' docs/downstream/security-review.json >/dev/null; then
+            echo "mode=native" >> "$GITHUB_OUTPUT"
+          else
+            jq -e '.mode == "direct"' docs/downstream/candidate-delivery.json >/dev/null
+            jq -e --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.status == "approved" and (.blockers | length == 0) and .expires_at > $now' docs/downstream/security-review.json >/dev/null
+            echo "mode=strict" >> "$GITHUB_OUTPUT"
+          fi
+  test:
+    needs: pr-classify
+    if: always() && !cancelled() && (github.event_name != 'pull_request' || needs.pr-classify.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact revision and select security policy
+        id: revision
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_MODE: ${{ needs.pr-classify.outputs.mode }}
+          EVENT: ${{ github.event_name }}
+          REQUESTED: ${{ inputs.expected_sha }}
+          PURPOSE: ${{ inputs.purpose }}
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          TRIGGER: ${{ github.triggering_actor }}
+        run: |
+          set -eu
+          sha="$(git rev-parse HEAD)"
+          test "$sha" = "$EXPECTED"
+          if [ "$EVENT" = workflow_dispatch ]; then
+            test "$sha" = "$REQUESTED"
+            case "$PURPOSE" in
+              validate)
+                [[ "$GITHUB_REF" =~ ^refs/heads/sync/upstream-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+                test "$GITHUB_ACTOR" = "$OWNER" || test "$GITHUB_ACTOR" = 'github-actions[bot]'
+                test "$TRIGGER" = "$OWNER" || test "$TRIGGER" = 'github-actions[bot]'
+                ;;
+              bootstrap|retry|monitor)
+                test "$GITHUB_REF" = refs/heads/develop
+                test "$GITHUB_ACTOR" = "$OWNER"
+                test "$TRIGGER" = "$OWNER"
+                ;;
+              *) exit 1 ;;
+            esac
+          fi
+          policy="$RUNNER_TEMP/security-review.json"
+          if [ "$EVENT" = pull_request ]; then
+            test "$PR_MODE" = native || test "$PR_MODE" = strict
+            mode="$PR_MODE"
+            if [ "$mode" = strict ]; then
+              git show "$BASE:docs/downstream/security-review.json" > "$policy"
+            else
+              cp docs/downstream/security-review.json "$policy"
+            fi
+          else
+            cp docs/downstream/security-review.json "$policy"
+            if [ "$GITHUB_REF" != refs/heads/main ] && jq -e '.native_policy != null' "$policy" >/dev/null; then mode=native; else mode=strict; fi
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "policy=$policy" >> "$GITHUB_OUTPUT"
+          echo "Tested source: $sha ($mode security checks)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: node --test scripts/downstream/*.test.mjs
+      - run: pnpm install --frozen-lockfile
+      - name: Evaluate immutable base semantics (Schema 3 transition only)
+        if: github.event_name == 'pull_request' && github.base_ref == 'develop' && steps.revision.outputs.mode == 'strict'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          git merge-base --is-ancestor "$BASE" "$HEAD_SHA"
+          # Reuse the installed TypeScript only if its locked dependency inputs match.
+          git diff --exit-code "$BASE" "$HEAD_SHA" -- package.json pnpm-lock.yaml pnpm-workspace.yaml apps/web/package.json
+          legacy="$RUNNER_TEMP/schema3-base"
+          git worktree add --detach "$legacy" "$BASE"
+          trap 'git worktree remove --force "$legacy"' EXIT
+          test "$(git -C "$legacy" rev-parse HEAD)" = "$BASE"
+          ln -s "$GITHUB_WORKSPACE/apps/web/node_modules" "$legacy/apps/web/node_modules"
+          (
+            cd "$legacy"
+            node scripts/downstream/trusted-pr-classifier.mjs "$BASE" "$HEAD_SHA" | tee "$RUNNER_TEMP/schema3-classification"
+            test "$(cat "$RUNNER_TEMP/schema3-classification")" = elevated
+            node --test scripts/downstream/semantic-classifier.postinstall.mjs
+            node scripts/downstream/semantic-classifier.mjs "$BASE" "$HEAD_SHA" | tee "$RUNNER_TEMP/schema3-semantics.json"
+            jq -e 'type == "object" and (keys == ["authorization_unchanged","complete","execution_unchanged","interface_unchanged","security_tests_preserved","sensitive_inputs_unchanged"]) and all(.[]; type == "boolean")' "$RUNNER_TEMP/schema3-semantics.json" >/dev/null
+          )
+          printf 'Schema 3 semantic evaluation: base %s head %s\n' "$BASE" "$HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/schema3-semantics.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Complete production audit and policy gate
+        env:
+          MODE: ${{ steps.revision.outputs.mode }}
+          POLICY: ${{ steps.revision.outputs.policy }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir -p audit-evidence
+          jq -e '.pnpm.auditConfig == null and .auditConfig == null' package.json >/dev/null
+          if grep -Eq '^[[:space:]]*(audit|auditConfig|ignoreCves|ignoreGhsas):' pnpm-workspace.yaml; then
+            echo "Scanner-level audit exclusions are not permitted"; exit 1
+          fi
+          curl --fail --silent --show-error --retry 2 --max-time 40 https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json -o audit-evidence/kev.json
+          code=0
+          pnpm audit --prod --json --audit-level low > audit-evidence/pnpm-audit.json || code=$?
+          printf '%s\n' "$code" > audit-evidence/exit-code.txt
+          node scripts/downstream/native-security.mjs audit audit-evidence/pnpm-audit.json "$code" "$MODE" audit-evidence/kev.json "$POLICY" > audit-evidence/disposition.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: audit-${{ github.run_attempt }}
+          path: audit-evidence/
+          if-no-files-found: error
+          retention-days: 90
+      - name: PDF and OCR tools (required)
+        timeout-minutes: 10
+        uses: ./.github/actions/apt-install
+        with:
+          packages: poppler-utils tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng
+      - name: Verify host PDF and OCR tools
+        run: |
+          set -euo pipefail
+          pdftotext -v
+          pdftoppm -v
+          tesseract --version
+          tesseract --list-langs | grep -Fx eng
+          tesseract --list-langs | grep -Fx fra
+      - name: Verify live upstream release discovery (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/downstream/sync-upstream.mjs --check-release
+      - run: pnpm test
+      - if: github.event_name != 'pull_request'
+        run: pnpm typecheck
+      - if: github.event_name != 'pull_request'
+        run: pnpm lint
+      - if: github.event_name != 'pull_request'
+        run: pnpm i18n:check
+      - if: github.event_name != 'pull_request'
+        run: pnpm build
+      - name: Verify MCP persistence and native browser rendering
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 3
+        run: pnpm --filter @nootion/server exec tsx test/mcp-attachments-browser.ts
+  pr-fast-shadow:
+    needs: pr-classify
+    if: github.event_name == 'pull_request' && needs.pr-classify.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact revision and select security policy
+        id: revision
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_MODE: ${{ needs.pr-classify.outputs.mode }}
+          EVENT: ${{ github.event_name }}
+          REQUESTED: ${{ inputs.expected_sha }}
+          PURPOSE: ${{ inputs.purpose }}
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          TRIGGER: ${{ github.triggering_actor }}
+        run: |
+          set -eu
+          sha="$(git rev-parse HEAD)"
+          test "$sha" = "$EXPECTED"
+          if [ "$EVENT" = workflow_dispatch ]; then
+            test "$sha" = "$REQUESTED"
+            case "$PURPOSE" in
+              validate)
+                [[ "$GITHUB_REF" =~ ^refs/heads/sync/upstream-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+                test "$GITHUB_ACTOR" = "$OWNER" || test "$GITHUB_ACTOR" = 'github-actions[bot]'
+                test "$TRIGGER" = "$OWNER" || test "$TRIGGER" = 'github-actions[bot]'
+                ;;
+              bootstrap|retry|monitor)
+                test "$GITHUB_REF" = refs/heads/develop
+                test "$GITHUB_ACTOR" = "$OWNER"
+                test "$TRIGGER" = "$OWNER"
+                ;;
+              *) exit 1 ;;
+            esac
+          fi
+          policy="$RUNNER_TEMP/security-review.json"
+          if [ "$EVENT" = pull_request ]; then
+            test "$PR_MODE" = native || test "$PR_MODE" = strict
+            mode="$PR_MODE"
+            if [ "$mode" = strict ]; then
+              git show "$BASE:docs/downstream/security-review.json" > "$policy"
+            else
+              cp docs/downstream/security-review.json "$policy"
+            fi
+          else
+            cp docs/downstream/security-review.json "$policy"
+            if [ "$GITHUB_REF" != refs/heads/main ] && jq -e '.native_policy != null' "$policy" >/dev/null; then mode=native; else mode=strict; fi
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "policy=$policy" >> "$GITHUB_OUTPUT"
+          echo "Tested source: $sha ($mode security checks)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
-      # Translations: missing texts are a warning (they show in English), wrong placeholders fail.
       - run: pnpm i18n:check
-      # Known vulnerabilities in what ships in the image. Development tools are left out.
-      - run: pnpm audit --prod --audit-level high
-      # Text of attached PDFs and OCR of images, as in the Docker image. If Ubuntu's servers can't be reached, the PDF and
-      # OCR tests are skipped rather than failing the whole run.
-      - name: PDF and OCR tools
-        id: ocr
-        continue-on-error: true
-        timeout-minutes: 6
-        uses: ./.github/actions/apt-install
-        with:
-          packages: poppler-utils tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng
-      - if: steps.ocr.outcome == 'failure'
-        run: echo "::warning::Ubuntu's package servers can't be reached, the PDF and OCR tests are skipped."
-      - run: pnpm test
-        env:
-          NOOTION_SKIP_OCR: ${{ steps.ocr.outcome == 'failure' && '1' || '' }}
-
-  docker-image:
-    needs: test
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/v'))
+      - run: pnpm build
+      - name: Verify MCP persistence and native browser rendering
+        timeout-minutes: 3
+        run: pnpm --filter @nootion/server exec tsx test/mcp-attachments-browser.ts
+  delivery-plan:
+    if: github.repository == 'borotj/Nootion' && github.ref == 'refs/heads/develop' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.purpose == 'bootstrap' || inputs.purpose == 'retry')))
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
-      packages: write
+      actions: read
+      attestations: read
+      packages: read
+      pull-requests: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      digest: ${{ steps.plan.outputs.digest }}
+      config: ${{ steps.plan.outputs.config }}
+      platform: ${{ steps.plan.outputs.platform }}
+      channel: ${{ steps.plan.outputs.channel }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+      - name: Resolve current protected source and native channel
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          PROTECTED_REF: ${{ github.ref_protected }}
+          PURPOSE: ${{ inputs.purpose }}
+          REQUESTED: ${{ inputs.expected_sha }}
+        run: |
+          set -eu
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then test "$REQUESTED" = "$GITHUB_SHA"; fi
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          node scripts/downstream/native-delivery.mjs plan "$GITHUB_SHA"
+  container:
+    needs: [pr-classify, delivery-plan]
+    if: always() && !cancelled() && (github.event_name != 'pull_request' || needs.pr-classify.result == 'success') && (needs.delivery-plan.result == 'skipped' || (needs.delivery-plan.result == 'success' && needs.delivery-plan.outputs.mode == 'validate'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      packages: read
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact revision and select security policy
+        id: revision
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_MODE: ${{ needs.pr-classify.outputs.mode }}
+          EVENT: ${{ github.event_name }}
+          REQUESTED: ${{ inputs.expected_sha }}
+          PURPOSE: ${{ inputs.purpose }}
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          TRIGGER: ${{ github.triggering_actor }}
+        run: |
+          set -eu
+          sha="$(git rev-parse HEAD)"
+          test "$sha" = "$EXPECTED"
+          if [ "$EVENT" = workflow_dispatch ]; then
+            test "$sha" = "$REQUESTED"
+            case "$PURPOSE" in
+              validate)
+                [[ "$GITHUB_REF" =~ ^refs/heads/sync/upstream-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+                test "$GITHUB_ACTOR" = "$OWNER" || test "$GITHUB_ACTOR" = 'github-actions[bot]'
+                test "$TRIGGER" = "$OWNER" || test "$TRIGGER" = 'github-actions[bot]'
+                ;;
+              bootstrap|retry|monitor)
+                test "$GITHUB_REF" = refs/heads/develop
+                test "$GITHUB_ACTOR" = "$OWNER"
+                test "$TRIGGER" = "$OWNER"
+                ;;
+              *) exit 1 ;;
+            esac
+          fi
+          policy="$RUNNER_TEMP/security-review.json"
+          if [ "$EVENT" = pull_request ]; then
+            test "$PR_MODE" = native || test "$PR_MODE" = strict
+            mode="$PR_MODE"
+            if [ "$mode" = strict ]; then
+              git show "$BASE:docs/downstream/security-review.json" > "$policy"
+            else
+              cp docs/downstream/security-review.json "$policy"
+            fi
+          else
+            cp docs/downstream/security-review.json "$policy"
+            if [ "$GITHUB_REF" != refs/heads/main ] && jq -e '.native_policy != null' "$policy" >/dev/null; then mode=native; else mode=strict; fi
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "policy=$policy" >> "$GITHUB_OUTPUT"
+          echo "Tested source: $sha ($mode security checks)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+      - uses: ./.github/actions/container-checks
+        id: checks
+        with:
+          source: ${{ steps.revision.outputs.sha }}
+          mode: ${{ steps.revision.outputs.mode }}
+          policy: ${{ steps.revision.outputs.policy }}
+      - name: Retain strict old-base archive qualification for the transition PR
+        if: github.event_name == 'pull_request' && github.base_ref == 'develop' && steps.revision.outputs.mode == 'strict'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_ID: ${{ steps.checks.outputs.image-id }}
+        run: |
+          set -eu
+          git show "$BASE:scripts/downstream/direct-archive.py" > "$RUNNER_TEMP/direct-archive.py"
+          docker save nootion-candidate:tested -o "$RUNNER_TEMP/direct-roundtrip.tar"
+          python3 "$RUNNER_TEMP/direct-archive.py" tar "$RUNNER_TEMP/direct-roundtrip.tar" 2147483648
+          docker image rm nootion-candidate:tested
+          docker load -i "$RUNNER_TEMP/direct-roundtrip.tar"
+          test "$(docker image inspect --format '{{.Id}}' nootion-candidate:tested)" = "$EXPECTED_ID"
+          rm -f "$RUNNER_TEMP/direct-roundtrip.tar"
+      - name: Scheduled drift check against accepted native channel
+        if: github.event_name == 'schedule' || inputs.purpose == 'monitor'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          jq -e '.status == "approved" and (.blockers | length == 0) and (.native_policy.scope == "restricted-test-candidate-only")' docs/downstream/security-review.json >/dev/null
+          node scripts/downstream/native-delivery.mjs monitor "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: image-security-${{ github.run_attempt }}
+          path: security-evidence/
+          if-no-files-found: error
+          retention-days: 90
+  pr-gate:
+    needs: [pr-classify, pr-fast-shadow, test, container]
+    if: always() && github.event_name == 'pull_request' && github.base_ref == 'develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every exact elevated check
+        env:
+          CLASS_RESULT: ${{ needs.pr-classify.result }}
+          FAST_RESULT: ${{ needs.pr-fast-shadow.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          CONTAINER_RESULT: ${{ needs.container.result }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FAST_SHA: ${{ needs.pr-fast-shadow.outputs.revision }}
+          TEST_SHA: ${{ needs.test.outputs.revision }}
+          CONTAINER_SHA: ${{ needs.container.outputs.revision }}
+        run: |
+          set -eu
+          test "$CLASS_RESULT" = success
+          test "$FAST_RESULT" = success
+          test "$TEST_RESULT" = success
+          test "$CONTAINER_RESULT" = success
+          [[ "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$FAST_SHA" = "$HEAD_SHA"
+          test "$TEST_SHA" = "$HEAD_SHA"
+          test "$CONTAINER_SHA" = "$HEAD_SHA"
+  delivery:
+    needs: [test, delivery-plan]
+    if: always() && !cancelled() && github.run_attempt == 1 && needs.test.result == 'success' && needs.delivery-plan.result == 'success' && (needs.delivery-plan.outputs.mode == 'build' || needs.delivery-plan.outputs.mode == 'reuse') && github.repository == 'borotj/Nootion' && github.ref == 'refs/heads/develop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: downstream-candidate
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+      attestations: write
+      id-token: write
+    outputs:
+      digest: ${{ steps.published.outputs.digest }}
+      config: ${{ steps.published.outputs.config }}
+      image_id: ${{ steps.checks.outputs.image-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact revision and select security policy
+        id: revision
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_MODE: ${{ needs.pr-classify.outputs.mode }}
+          EVENT: ${{ github.event_name }}
+          REQUESTED: ${{ inputs.expected_sha }}
+          PURPOSE: ${{ inputs.purpose }}
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          TRIGGER: ${{ github.triggering_actor }}
+        run: |
+          set -eu
+          sha="$(git rev-parse HEAD)"
+          test "$sha" = "$EXPECTED"
+          if [ "$EVENT" = workflow_dispatch ]; then
+            test "$sha" = "$REQUESTED"
+            case "$PURPOSE" in
+              validate)
+                [[ "$GITHUB_REF" =~ ^refs/heads/sync/upstream-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+                test "$GITHUB_ACTOR" = "$OWNER" || test "$GITHUB_ACTOR" = 'github-actions[bot]'
+                test "$TRIGGER" = "$OWNER" || test "$TRIGGER" = 'github-actions[bot]'
+                ;;
+              bootstrap|retry|monitor)
+                test "$GITHUB_REF" = refs/heads/develop
+                test "$GITHUB_ACTOR" = "$OWNER"
+                test "$TRIGGER" = "$OWNER"
+                ;;
+              *) exit 1 ;;
+            esac
+          fi
+          policy="$RUNNER_TEMP/security-review.json"
+          if [ "$EVENT" = pull_request ]; then
+            test "$PR_MODE" = native || test "$PR_MODE" = strict
+            mode="$PR_MODE"
+            if [ "$mode" = strict ]; then
+              git show "$BASE:docs/downstream/security-review.json" > "$policy"
+            else
+              cp docs/downstream/security-review.json "$policy"
+            fi
+          else
+            cp docs/downstream/security-review.json "$policy"
+            if [ "$GITHUB_REF" != refs/heads/main ] && jq -e '.native_policy != null' "$policy" >/dev/null; then mode=native; else mode=strict; fi
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "policy=$policy" >> "$GITHUB_OUTPUT"
+          echo "Tested source: $sha ($mode security checks)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+      - name: Require full exact native validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_SHA: ${{ needs.test.outputs.revision }}
+          MODE: ${{ steps.revision.outputs.mode }}
+        run: |
+          set -eu
+          test "$TEST_SHA" = "$GITHUB_SHA"
+          test "$MODE" = native
+          jq -e '.status == "approved" and (.blockers | length == 0) and (.native_policy.scope == "restricted-test-candidate-only")' docs/downstream/security-review.json >/dev/null
+      - uses: ./.github/actions/container-checks
+        id: checks
+        with:
+          source: ${{ steps.revision.outputs.sha }}
+          mode: ${{ steps.revision.outputs.mode }}
+          policy: ${{ steps.revision.outputs.policy }}
+          reuse-digest: ${{ needs.delivery-plan.outputs.digest }}
+          reuse-config: ${{ needs.delivery-plan.outputs.config }}
+          reuse-platform: ${{ needs.delivery-plan.outputs.platform }}
+          cache-write: 'true'
+      - name: Ensure current source and immutable tag have not changed
+        id: prepush
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ needs.delivery-plan.outputs.mode }}
+          EXISTING_DIGEST: ${{ needs.delivery-plan.outputs.digest }}
+        run: |
+          set -eu
+          test "$(gh api repos/borotj/Nootion/branches/develop --jq .commit.sha)" = "$GITHUB_SHA"
+          node scripts/downstream/registry-manifest.mjs "develop-$GITHUB_SHA" > "$RUNNER_TEMP/prepush.json"
+          if [ "$MODE" = build ]; then
+            jq -e '. == null' "$RUNNER_TEMP/prepush.json" >/dev/null
+          else
+            test "$(jq -er .digest "$RUNNER_TEMP/prepush.json")" = "$EXISTING_DIGEST"
+          fi
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        if: needs.delivery-plan.outputs.mode == 'build'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - id: meta
-        uses: docker/metadata-action@v6
+      - name: Push only the exact tested image
+        id: push
+        if: needs.delivery-plan.outputs.mode == 'build'
+        env:
+          EXPECTED_ID: ${{ steps.checks.outputs.image-id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/borotj/Nootion/branches/develop --jq .commit.sha)" = "$GITHUB_SHA"
+          test "$(docker image inspect --format '{{.Id}}' nootion-candidate:tested)" = "$EXPECTED_ID"
+          tag="ghcr.io/borotj/nootion:develop-$GITHUB_SHA"
+          docker tag nootion-candidate:tested "$tag"
+          docker push "$tag" | tee "$RUNNER_TEMP/native-push.txt"
+          pushed="$(sed -nE 's/^.*digest: (sha256:[a-f0-9]{64}) size: [0-9]+$/\1/p' "$RUNNER_TEMP/native-push.txt")"
+          [[ "$pushed" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "digest=$pushed" >> "$GITHUB_OUTPUT"
+      - name: Verify actual registry root and tested configuration
+        id: published
+        env:
+          PUSH_DIGEST: ${{ steps.push.outputs.digest }}
+          EXPECTED_LOCAL_ID: ${{ steps.checks.outputs.image-id }}
+          EXISTING_DIGEST: ${{ needs.delivery-plan.outputs.digest }}
+        run: |
+          set -eu
+          node scripts/downstream/registry-manifest.mjs "develop-$GITHUB_SHA" --require > security-evidence/registry.json
+          expected="$EXISTING_DIGEST"
+          if [ -z "$expected" ]; then expected="$PUSH_DIGEST"; fi
+          [[ "$expected" =~ ^sha256:[a-f0-9]{64}$ ]]
+          test "$(jq -er .digest security-evidence/registry.json)" = "$expected"
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        if: needs.delivery-plan.outputs.mode == 'build'
         with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-            type=raw,value=develop,enable=${{ github.ref == 'refs/heads/develop' }}
-            type=sha,prefix=develop-,enable=${{ github.ref == 'refs/heads/develop' }}
-      - uses: docker/build-push-action@v7
+          subject-name: ghcr.io/borotj/nootion
+          subject-digest: ${{ steps.published.outputs.digest }}
+          push-to-registry: true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
         with:
-          context: .
-          file: docker/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: VERSION=${{ steps.meta.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          name: image-security-${{ github.run_attempt }}
+          path: security-evidence/
+          if-no-files-found: error
+          retention-days: 90
+  verify:
+    needs: [test, delivery-plan, delivery]
+    if: always() && !cancelled() && needs.test.result == 'success' && needs.delivery-plan.result == 'success' && needs.delivery.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      packages: read
+    outputs:
+      digest: ${{ steps.proof.outputs.digest }}
+      config: ${{ steps.proof.outputs.config }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: image-security-${{ github.run_attempt }}
+          path: security-evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: audit-${{ github.run_attempt }}
+          path: audit-evidence
+      - name: Independently verify published root, configuration, source and native provenance
+        id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.delivery.outputs.digest }}
+          CONFIG: ${{ needs.delivery.outputs.config }}
+          LOCAL_ID: ${{ needs.delivery.outputs.image_id }}
+        run: |
+          set -eu
+          test "$(jq -er .digest security-evidence/registry.json)" = "$DIGEST"
+          test "$(jq -er .config security-evidence/registry.json)" = "$CONFIG"
+          test "$(jq -er .Metadata.ImageID security-evidence/trivy.json)" = "$LOCAL_ID"
+          test "$(jq -er .image_id security-evidence/normalized.json)" = "$LOCAL_ID"
+          for report in security-evidence/disposition.json audit-evidence/disposition.json; do
+            jq -e 'type == "array" and all(.[]; .disposition == "monitor" or .disposition == "accepted-exception")' "$report" >/dev/null
+          done
+          node scripts/downstream/native-delivery.mjs verify "$GITHUB_SHA" "$DIGEST" "$CONFIG" "$LOCAL_ID"
+  channel:
+    needs: [delivery-plan, delivery, verify]
+    if: always() && !cancelled() && github.run_attempt == 1 && needs.delivery-plan.result == 'success' && needs.delivery.result == 'success' && needs.verify.result == 'success' && github.repository == 'borotj/Nootion' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: downstream-candidate
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Advance develop only to independently verified identical root
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+          CONFIG: ${{ needs.verify.outputs.config }}
+          PREVIOUS_CHANNEL: ${{ needs.delivery-plan.outputs.channel }}
+          DELIVERY_MODE: ${{ needs.delivery-plan.outputs.mode }}
+          OWNER: ${{ github.repository_owner }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          PROTECTED_REF: ${{ github.ref_protected }}
+          PURPOSE: ${{ inputs.purpose }}
+        run: node scripts/downstream/native-delivery.mjs advance "$GITHUB_SHA" "$DIGEST" "$CONFIG"

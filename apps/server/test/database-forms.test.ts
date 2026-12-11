@@ -143,6 +143,29 @@ describe("database forms", () => {
     expect((await rows(d.id))[0]!.title).toBe("Réponse du 2026-12-11 14:30");
   });
 
+  it("refuse a value declared unique without telling the visitor which row holds it", async () => {
+    const { d, title, email } = await signUps();
+    const constrained = await boris.put(`/api/databases/${d.id}/unique-constraints`, { constraints: [{ propertyIds: [email.id] }] });
+    expect(constrained.statusCode, constrained.body).toBe(200);
+    const constraintId = constrained.json().uniqueConstraints[0].id as string;
+    const { form } = (
+      await boris.put(`/api/databases/${d.id}/form`, { config: { questions: [{ propertyId: title.id }, { propertyId: email.id, required: true }] } })
+    ).json();
+
+    const first = await anon.post(`/api/database-forms/${form.token}`, { now: NOW, answers: { [title.id]: "Alice Martin", [email.id]: "alice@example.org" } });
+    expect(first.statusCode, first.body).toBe(200);
+    const [alice] = await rows(d.id);
+
+    // The same address, written differently: refused, in the visitor's language, naming neither the row nor the constraint.
+    const again = await anon.post(`/api/database-forms/${form.token}`, { now: NOW, answers: { [title.id]: "Bob", [email.id]: " ALICE@example.org " } });
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toEqual({ error: "answer_duplicate", message: "Une de vos réponses est déjà prise : elle doit être unique." });
+    for (const secret of ["Alice Martin", alice!.id, constraintId]) expect(again.body).not.toContain(secret);
+
+    expect(await rows(d.id)).toHaveLength(1);
+    expect((await boris.get(`/api/databases/${d.id}/form`)).json().form.responses).toBe(1);
+  });
+
   it("thank robots without writing anything", async () => {
     const { d, title } = await signUps();
     const { form } = (await boris.put(`/api/databases/${d.id}/form`, { config: { questions: [{ propertyId: title.id }] } })).json();

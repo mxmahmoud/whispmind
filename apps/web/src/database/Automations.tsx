@@ -90,6 +90,8 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
                       : t(last.error ? "automation.lastRunFailedAt" : "automation.lastRunAt", {
                           when: new Date(last.at).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" }),
                         })}
+                    {last.durationMs !== null && ` (${last.durationMs} ms)`}
+                    {last.status === "skipped" && ` ${t("automation.skipped")}`}
                     {last.error && ` ${last.error}`}
                   </span>
                 </p>

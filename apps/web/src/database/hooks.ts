@@ -1,13 +1,38 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, PropertyConfig, PropertyType, RelatedRow, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@nootion/shared";
-import { api, apiIfChanged } from "../lib/api";
+import { hasRelationIdentityFilters, initialDatabaseView, mergeViewConfig } from "@nootion/shared";
+import { api, apiIfChanged, getConnectivityGeneration } from "../lib/api";
 import { sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
 
 export const dbKey = (id: string) => ["database", id] as const;
+/** View setting saves of a database, for editors that wait until none is in flight. */
+export const viewMutationKey = (id: string) => ["database-view", id] as const;
 /** A linked view's copy: the same database with that block's views (refreshed along with the database's key). */
 const linkedKey = (id: string, owner?: ViewOwner | null) => (owner ? (["database", id, owner.pageId, owner.blockId] as const) : dbKey(id));
-const linkedQuery = (owner?: ViewOwner | null) => (owner ? `?${new URLSearchParams({ page: owner.pageId, block: owner.blockId })}` : "");
+/**
+ * What each linked view asks for, by its block: the first rows of the view it is on (as many as `shown`, else its row
+ * limit), or every row (`all`). The server answers with every row when the view cannot be sliced (see canSliceView).
+ */
+const sliceRequests = new Map<string, { view: string | null; shown?: number; all?: boolean }>();
+const blockOf = (id: string, owner: ViewOwner) => `${id}|${owner.pageId}|${owner.blockId}`;
+const sliceRequestOf = (id: string, owner: ViewOwner) => {
+  let request = sliceRequests.get(blockOf(id, owner));
+  if (!request) sliceRequests.set(blockOf(id, owner), (request = { view: pickedView(id, owner.blockId) }));
+  return request;
+};
+const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const linkedQuery = (id: string, owner?: ViewOwner | null) => {
+  if (!owner) return "";
+  const query = new URLSearchParams({ page: owner.pageId, block: owner.blockId });
+  const request = sliceRequestOf(id, owner);
+  if (!request.all) {
+    query.set("view", request.view ?? "");
+    if (request.shown) query.set("shown", String(request.shown));
+    query.set("tz", timeZone());
+  }
+  return `?${query}`;
+};
 
 interface RowResponse {
   row: DatabaseRow;
@@ -16,11 +41,32 @@ interface RowResponse {
   people: Record<string, string>;
 }
 
-/**
- * Server version of each database answer, by the answer itself: a copy changed here (a cell being edited) is not in
- * the map, so it is always asked again in full.
- */
-const versions = new WeakMap<DatabaseData, string>();
+// Browser-cache metadata, not a stored property or server response field. Keep it with
+// the particular snapshot through React Query structural sharing, not global reachability.
+// nativeVersion: the server's version of this answer, sent back to be told "not modified". It is a field of the
+// snapshot so that the merged copy React Query keeps of a changed answer still has it. A copy changed here (a cell
+// being edited) has no generation, so it is always asked again in full.
+type DatabaseSnapshot = DatabaseData & { nativeSnapshotGeneration?: number | null; nativeGalleryRefresh?: number; nativeVersion?: string };
+export const galleryRefreshOf = (data: DatabaseData) => (data as DatabaseSnapshot).nativeGalleryRefresh ?? 0;
+export const isNativeDatabaseSnapshot = (data: DatabaseData | undefined, generation = getConnectivityGeneration()) =>
+  (data as DatabaseSnapshot | undefined)?.nativeSnapshotGeneration === generation;
+
+/** Read this database through its native query path; a valid 304 can renew a trusted prior snapshot. */
+export async function readDatabaseSnapshot(path: string, current: DatabaseSnapshot | undefined, refreshOriginals = false): Promise<DatabaseSnapshot> {
+  const etag = current?.nativeSnapshotGeneration != null && !current.galleryPreviews ? current.nativeVersion : undefined;
+  const res = await apiIfChanged<{ database: DatabaseData }>(path, etag);
+  // Only this database's own native response in the current generation can confirm it.
+  // Never send a conditional validator for an offline or locally patched snapshot.
+  const nativeSnapshotGeneration = res.nativeGeneration;
+  if (!res.data && current?.nativeSnapshotGeneration === nativeSnapshotGeneration && !current.galleryPreviews) return current;
+  const snapshot: DatabaseSnapshot = { ...(res.data?.database ?? current!), nativeSnapshotGeneration };
+  // File previews must be confirmed by a full fresh 200, never by an offline/conditional answer.
+  if (!res.data || nativeSnapshotGeneration === null) delete snapshot.galleryPreviews;
+  if (snapshot.galleryPreviews) snapshot.nativeGalleryRefresh = (current?.nativeGalleryRefresh ?? 0) + Number(refreshOriginals);
+  if (nativeSnapshotGeneration !== null && res.etag) snapshot.nativeVersion = res.etag;
+  else delete snapshot.nativeVersion;
+  return snapshot;
+}
 
 /** A database; with `owner`, as shown in that linked view (its own views). */
 export function useDatabase(id: string, owner?: ViewOwner | null) {
@@ -29,17 +75,22 @@ export function useDatabase(id: string, owner?: ViewOwner | null) {
   const key = linkedKey(id, owner);
   return useQuery({
     queryKey: key,
-    queryFn: async () => {
-      const current = qc.getQueryData<DatabaseData>(key);
-      const res = await apiIfChanged<{ database: DatabaseData }>(`/databases/${id}${linkedQuery(owner)}`, current && versions.get(current));
-      // Unchanged: the same object, so nothing renders again.
-      if (!res.data) return current!;
-      if (res.etag) versions.set(res.data.database, res.etag);
-      return res.data.database;
+    queryFn: async ({ signal }) => {
+      const current = qc.getQueryData<DatabaseSnapshot>(key);
+      try {
+        return await readDatabaseSnapshot(`/databases/${id}${linkedQuery(id, owner)}`, current, qc.getQueryState(key)?.isInvalidated === true);
+      } catch (error) {
+        // A failed refresh must remove preview authority immediately, even during native query retries.
+        if (!signal.aborted && current?.galleryPreviews) qc.setQueryData<DatabaseSnapshot>(key, old => old === current ? { ...old, galleryPreviews: undefined } : old);
+        throw error;
+      }
     },
     // Cells changed offline show their new value until the server has them.
-    select: pending ? withQueuedChanges : undefined,
+    select: pending ? (data: DatabaseSnapshot) => ({ ...withQueuedChanges(data), galleryPreviews: undefined }) : undefined,
     enabled: !!id,
+    // File-mode authorization is revalidated at native focus/reconnect events as well as polling.
+    refetchOnWindowFocus: query => query.state.data?.views.some(v => v.type === "gallery" && v.config.previewPropertyId != null && v.config.showPreview !== false) ? "always" : false,
+    refetchOnReconnect: query => query.state.data?.views.some(v => v.type === "gallery" && v.config.previewPropertyId != null && v.config.showPreview !== false) ? "always" : false,
     // Picks up changes made by other people.
     refetchInterval: () => (document.visibilityState === "visible" ? 5000 : false),
   });
@@ -54,7 +105,7 @@ export function useDatabaseList() {
 export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   const qc = useQueryClient();
   const key = linkedKey(id, owner);
-  const patch = (fn: (d: DatabaseData) => DatabaseData) => qc.setQueryData<DatabaseData>(key, (d) => (d ? fn(d) : d));
+  const patch = (fn: (d: DatabaseData) => DatabaseData) => qc.setQueryData<DatabaseSnapshot>(key, (d) => (d ? { ...fn(d), nativeSnapshotGeneration: null } : d));
   // Every copy of the database: the page itself and its linked views.
   const refresh = () => qc.invalidateQueries({ queryKey: dbKey(id) });
 
@@ -179,9 +230,19 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   });
 
   const updateView = useMutation({
-    mutationFn: ({ viewId, ...body }: { viewId: string; config?: ViewConfig; name?: string; type?: ViewType }) =>
-      api(`/databases/${id}/views/${viewId}`, { method: "PATCH", body }),
-    onMutate: ({ viewId, ...changes }) => patch((d) => ({ ...d, views: d.views.map((v) => (v.id === viewId ? { ...v, ...changes } : v)) })),
+    mutationKey: viewMutationKey(id),
+    mutationFn: ({ viewId, config, ...body }: { viewId: string; config?: ViewConfig; name?: string; type?: ViewType }) =>
+      api(`/databases/${id}/views/${viewId}`, { method: "PATCH", body: { ...body, ...(config !== undefined ? { configPatch: config } : {}) } }),
+    onMutate: async ({ viewId, ...changes }) => {
+      await qc.cancelQueries({ queryKey: key, exact: true });
+      patch(d => {
+        const current = d.views.find(v => v.id === viewId);
+        // Do not invent authorization evidence for a new or repaired identity predicate.
+        if (hasRelationIdentityFilters(current?.config) || hasRelationIdentityFilters(changes.config)) return d;
+        return { ...d, views: d.views.map(v => v.id === viewId ? { ...v, ...changes, config: changes.config ? mergeViewConfig(v.config, changes.config) : v.config } : v) };
+      });
+    },
+    onSuccess: () => refresh(),
     onError: (err) => {
       alert(err instanceof Error ? err.message : String(err));
       return refresh();
@@ -190,7 +251,10 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
 
   const createView = useMutation({
     mutationFn: (body: { name: string; type: ViewType; duplicateOf?: string }) => api<{ view: DatabaseViewInfo }>(`/databases/${id}/views`, { method: "POST", body: owner ? { ...body, owner } : body }),
-    onSuccess: ({ view }) => patch((d) => ({ ...d, views: [...d.views, view] })),
+    onSuccess: ({ view }) => {
+      if (hasRelationIdentityFilters(view.config)) return refresh();
+      patch(d => ({ ...d, views: [...d.views, view] }));
+    },
     onError: (err) => alert(err instanceof Error ? err.message : String(err)),
   });
 
@@ -211,18 +275,19 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
 }
 
 const VIEW_KEY = "nootion-view-";
+const pickedView = (databaseId: string, linkId?: string) => {
+  try {
+    return localStorage.getItem(VIEW_KEY + databaseId + (linkId ? `-${linkId}` : ""));
+  } catch {
+    return null;
+  }
+};
 
 /** The view shown for a database, remembered per browser. */
 export function useActiveView(databaseId: string, views: DatabaseViewInfo[], linkId?: string) {
   const storageKey = VIEW_KEY + databaseId + (linkId ? `-${linkId}` : "");
-  const [picked, setPicked] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(storageKey);
-    } catch {
-      return null;
-    }
-  });
-  const view = views.find((v) => v.id === picked) ?? views[0];
+  const [picked, setPicked] = useState<string | null>(() => pickedView(databaseId, linkId));
+  const view = initialDatabaseView(views, picked);
   const select = (viewId: string) => {
     setPicked(viewId);
     try {
@@ -232,4 +297,41 @@ export function useActiveView(databaseId: string, views: DatabaseViewInfo[], lin
     }
   };
   return [view, select] as const;
+}
+
+/** Most rows a slice holds (as the server allows); past that, every row is asked for. */
+const MAX_SLICE = 500;
+
+/**
+ * The slice of a linked view's rows the server sent for `view`, if any, and how to ask for another one: `request(n)`
+ * for its first n rows (Infinity: every row). Asking again refreshes the view; its rows stay until the answer comes.
+ */
+export function useViewSlice(data: DatabaseData, view: DatabaseViewInfo | undefined) {
+  const qc = useQueryClient();
+  const owner = data.linked;
+  const slice = data.slice && data.slice.viewId === view?.id ? data.slice : undefined;
+  const stale = !!data.slice && !slice;
+  const ask = (change: { view?: string; shown?: number; all?: boolean }, now: boolean) => {
+    if (!owner) return;
+    const request = sliceRequestOf(data.id, owner);
+    const next = { ...request, ...change };
+    const same = next.view === request.view && next.shown === request.shown && !!next.all === !!request.all;
+    if (!same) sliceRequests.set(blockOf(data.id, owner), next);
+    if (now && (!same || stale)) void qc.refetchQueries({ queryKey: linkedKey(data.id, owner), exact: true });
+  };
+  // Another view: its own rows, right away if those shown are a slice of the previous one (else at the next refresh).
+  useEffect(() => {
+    if (view) ask({ view: view.id, shown: undefined, all: false }, stale);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owner?.pageId, owner?.blockId, view?.id, stale]);
+  return {
+    slice,
+    /** The answer is a slice of another view: wait for the rows of this one. */
+    waiting: stale,
+    /** Every row was asked for ("Show all"): fewer can be asked for again. */
+    whole: !slice && !!owner && !!sliceRequestOf(data.id, owner).all,
+    request: (shown: number) => {
+      if (slice ? shown !== slice.shown : owner && sliceRequestOf(data.id, owner).all && shown <= MAX_SLICE) ask(shown > MAX_SLICE ? { all: true } : { shown, all: false }, true);
+    },
+  };
 }

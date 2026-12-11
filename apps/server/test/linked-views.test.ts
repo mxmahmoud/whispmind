@@ -92,6 +92,23 @@ describe("linked views", () => {
     expect((await boris.delete(`/api/databases/${tasks.id}/views/${own.id}`)).statusCode).toBe(400);
   });
 
+  it("keeps gallery property selections and partial settings independent for linked owners", async () => {
+    const tasks = await tasksDb();
+    const file = (await boris.post(`/api/databases/${tasks.id}/properties`, { name: "Image", type: "file", config: {} })).json().property;
+    const path = `/api/databases/${tasks.id}/views/`;
+    expect((await boris.patch(path + tasks.firstView.id, { type: "gallery", configPatch: { previewPropertyId: file.id } })).statusCode).toBe(200);
+    const host = await boris.createPage(ws, "Gallery host");
+    await writeContent(app.collab, app.db, host, doc(linkedBlock(tasks.id, "gallery-a"), linkedBlock(tasks.id, "gallery-b")));
+    const a = (await linked(boris, tasks.id, host, "gallery-a")).views[0]!;
+    const b = (await linked(boris, tasks.id, host, "gallery-b")).views[0]!;
+    expect(a.config).toMatchObject({ previewPropertyId: file.id });
+    expect(b.config).toMatchObject({ previewPropertyId: file.id });
+    expect((await boris.patch(path + a.id, { configPatch: { previewPropertyId: null, collapsedGroups: ["x"] } })).statusCode).toBe(200);
+    expect((await linked(boris, tasks.id, host, "gallery-a")).views[0]!.config).toMatchObject({ previewPropertyId: null, collapsedGroups: ["x"] });
+    expect((await linked(boris, tasks.id, host, "gallery-b")).views[0]!.config).toMatchObject({ previewPropertyId: file.id });
+    expect((await original(boris, tasks.id)).views[0]!.config).toMatchObject({ previewPropertyId: file.id });
+  });
+
   it("lets the page's editors change its views, not the database's", async () => {
     const tasks = await tasksDb();
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });

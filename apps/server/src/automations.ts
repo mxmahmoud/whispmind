@@ -44,8 +44,17 @@ function dateMoment(date: string): Date {
   return new Date(y, m - 1, d, hh, mm);
 }
 
-export function toAutomation(db: Db, a: AutomationRow): Automation {
-  const runs = db.select().from(automationRuns).where(eq(automationRuns.automationId, a.id)).orderBy(desc(automationRuns.createdAt)).limit(5).all();
+/** How many of the latest runs the app shows; the API may ask for up to the number kept. */
+export const SHOWN_RUNS = 5;
+
+export function toAutomation(db: Db, a: AutomationRow, runLimit = SHOWN_RUNS): Automation {
+  const runs = db
+    .select()
+    .from(automationRuns)
+    .where(eq(automationRuns.automationId, a.id))
+    .orderBy(desc(automationRuns.createdAt))
+    .limit(Math.min(Math.max(runLimit, 1), KEPT_RUNS))
+    .all();
   const ids = runs.map((r) => r.rowId).filter((id): id is string => !!id);
   const titles = new Map(
     ids.length
@@ -66,7 +75,15 @@ export function toAutomation(db: Db, a: AutomationRow): Automation {
     trigger: automationTriggerSchema.parse(a.trigger),
     steps: z.array(buttonStepSchema).parse(a.steps),
     createdByName: author?.name ?? "?",
-    runs: runs.map((r) => ({ at: r.createdAt.toISOString(), rowId: r.rowId, rowTitle: (r.rowId && titles.get(r.rowId)) || "", error: r.error })),
+    runs: runs.map((r) => ({
+      at: r.createdAt.toISOString(),
+      rowId: r.rowId,
+      rowTitle: (r.rowId && titles.get(r.rowId)) || "",
+      error: r.error,
+      // Runs from before the log held a status: told apart by their error.
+      status: r.status === "skipped" ? "skipped" : r.error ? "error" : "ok",
+      durationMs: r.durationMs,
+    })),
   };
 }
 
@@ -102,6 +119,8 @@ export function createAutomations(app: FastifyInstance) {
       if (!claimed) return;
     }
     let error: string | null = null;
+    let skipped = false;
+    const started = Date.now();
     try {
       const author = db.select().from(users).where(eq(users.id, a.createdBy)).get();
       if (!author || author.disabled) throw new Error("The person who set up this automation no longer has an account.");
@@ -113,22 +132,29 @@ export function createAutomations(app: FastifyInstance) {
         .array(buttonStepSchema)
         .parse(a.steps)
         .filter((s: ButtonStep) => s.type !== "open");
-      await runButton(
-        app,
-        runner,
-        {
-          config: { label: a.name, color: "default", steps, form: null },
-          pageId: rowId ?? a.databaseId,
-          row: rowId ? { databaseId: a.databaseId, id: rowId } : null,
-        },
-        { source: { kind: "block", pageId: rowId ?? a.databaseId, blockId: "" }, form: {}, now: localNow(new Date()) },
-      );
+      // Nothing left to run (only links to open): logged as skipped, not as a success.
+      skipped = !steps.length;
+      if (!skipped)
+        await runButton(
+          app,
+          runner,
+          {
+            config: { label: a.name, color: "default", steps, form: null },
+            pageId: rowId ?? a.databaseId,
+            row: rowId ? { databaseId: a.databaseId, id: rowId } : null,
+          },
+          { source: { kind: "block", pageId: rowId ?? a.databaseId, blockId: "" }, form: {}, now: localNow(new Date()) },
+        );
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
       app.log.warn({ err, automation: a.id }, "An automation failed");
     }
-    if (key) db.update(automationRuns).set({ error }).where(eq(automationRuns.id, runId)).run();
-    else db.insert(automationRuns).values({ id: runId, automationId: a.id, rowId, error }).run();
+    const log = { error, durationMs: Date.now() - started, status: error ? "error" : skipped ? "skipped" : "ok" };
+    if (key) db.update(automationRuns).set(log).where(eq(automationRuns.id, runId)).run();
+    else
+      db.insert(automationRuns)
+        .values({ id: runId, automationId: a.id, rowId, ...log })
+        .run();
     // Only the latest runs are kept (dates reached stay, so they don't go off again; a schedule only needs its last one).
     const old = db
       .select({ id: automationRuns.id, key: automationRuns.key })

@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, Clock, Database, FileText, ListChecks, Settings2, Star } from "lucide-react";
 import {
-  applyView,
+  applyViewOrUnavailable,
+  hasRelationIdentityFilters,
   calendarDateProp,
   calendarSources,
   intlLocale,
@@ -19,7 +20,7 @@ import {
   type RecentPage,
   type ViewContext,
 } from "@nootion/shared";
-import { api } from "../lib/api";
+import { api, useOnline } from "../lib/api";
 import { useFavorites } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { pageTitle } from "../lib/tree";
@@ -310,9 +311,16 @@ function DatabaseRows({
   const actions = useDatabaseActions(id);
   const me = useSession().user?.id ?? null;
   const data = db.data;
-  const view = data?.views.find((v) => v.id === viewId) ?? data?.views[0];
+  const view = viewId == null ? data?.views[0] : data?.views.find(v => v.id === viewId);
+  const missingView = !!data && viewId != null && !view;
+  const online = useOnline();
   const ctx: ViewContext | null = useMemo(() => (data ? { ...data, me } : null), [data, me]);
-  const rows = useMemo(() => (ctx ? applyView(ctx, view?.config ?? {}) : []), [ctx, view?.config]);
+  const evaluated = useMemo(() => {
+    if (hasRelationIdentityFilters(view?.config) && (!online || db.isError)) return null;
+    return ctx && !missingView ? applyViewOrUnavailable(ctx, view?.config ?? {}) : [];
+  }, [ctx, missingView, view?.config, online, db.isError]);
+  const invalidView = missingView || evaluated === null;
+  const rows = evaluated ?? [];
   const check = data?.properties.find((p) => p.type === "checkbox");
   const canTick = !!check && editable && (data?.role === "editor" || data?.role === "full");
 
@@ -338,7 +346,8 @@ function DatabaseRows({
       }
     >
       {db.isError && <p className={empty}>🔒 {t("database.private")}</p>}
-      {data && !rows.length && <p className={empty}>{t("widget.rowsEmpty")}</p>}
+      {invalidView && <p role="alert" data-widget-invalid-view className={empty}>{evaluated === null ? t("filter.identityUnavailable") : `${t("widget.view")}: ${t("error.notFound")}`}</p>}
+      {data && !invalidView && !rows.length && <p className={empty}>{t("widget.rowsEmpty")}</p>}
       {data && rows.length > 0 && (
         <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
           {rows.slice(0, limit).map((row) => (
@@ -407,10 +416,11 @@ function RowsSettings({
             ))}
           </select>
         </label>
-        {db.data && db.data.views.length > 1 && (
+        {db.data && (db.data.views.length > 1 || (viewId != null && !db.data.views.some(v => v.id === viewId))) && (
           <label className="block">
             <span className="mb-0.5 block text-xs text-neutral-500">{t("widget.view")}</span>
             <select className={select} value={viewId ?? db.data.views[0]!.id} onChange={(e) => onChange({ viewId: e.target.value })}>
+              {viewId != null && !db.data.views.some(v => v.id === viewId) && <option value={viewId} disabled>{t("widget.view")}: {t("error.notFound")}</option>}
               {db.data.views.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.name}

@@ -1,8 +1,18 @@
-import type { FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
+import fs from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
+import type { MultipartFile } from "@fastify/multipart";
+import { HttpError, notFound } from "./http.js";
 import type { Db } from "./db/index.js";
-import { attachments } from "./db/schema.js";
+import { eq } from "drizzle-orm";
+import { attachments, pages } from "./db/schema.js";
+import { appendContent, readContent, type ProseMirrorNode } from "./collab.js";
+import { recordAgentVersion } from "./history.js";
+import { parseMarkdown } from "./markdown-in.js";
+import { assertUnlocked, assertUnlockedId } from "./locks.js";
 import { t } from "@nootion/shared";
-import { fileStore, isFileBusy } from "./files.js";
+import { fileStore, isFileBusy, streamToTemp } from "./files.js";
 
 export type AttachmentRow = typeof attachments.$inferSelect;
 
@@ -58,6 +68,97 @@ export async function sendAttachment(reply: FastifyReply, dataDir: string, a: At
   return reply.send(opened.stream);
 }
 
+
+export type GalleryAttachment = Pick<AttachmentRow, "id" | "pageId" | "filename" | "mimeType" | "size">;
+
+export const GALLERY_RASTER_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+
+function rasterSignature(mime: string, prefix: Buffer): boolean {
+  if (prefix.length !== 12) return false;
+  switch (mime) {
+    case "image/png": return prefix.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    case "image/jpeg": return prefix[0] === 255 && prefix[1] === 216 && prefix[2] === 255;
+    case "image/gif": return prefix.subarray(0, 6).equals(Buffer.from("GIF87a")) || prefix.subarray(0, 6).equals(Buffer.from("GIF89a"));
+    case "image/webp": return prefix.subarray(0, 4).equals(Buffer.from("RIFF")) && prefix.subarray(8, 12).equals(Buffer.from("WEBP"));
+    default: return false;
+  }
+}
+
+/** Consume only a bounded prefix, keeping the native stream paused for final authorization. */
+function rasterPrefix(stream: Readable): Promise<Buffer | null> {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      stream.off("readable", readable);
+      stream.off("end", ended);
+      stream.off("close", ended);
+      stream.off("error", failed);
+    };
+    const ended = () => { cleanup(); resolve(null); };
+    const failed = (error: Error) => { cleanup(); reject(error); };
+    const readable = () => {
+      const value = stream.read(12) as Buffer | null;
+      if (value !== null) { cleanup(); resolve(value); }
+    };
+    stream.on("readable", readable);
+    stream.once("end", ended);
+    stream.once("close", ended);
+    stream.once("error", failed);
+    if (stream.destroyed || stream.readableEnded) ended();
+    else readable();
+  });
+}
+
+/** Stream an original raster without ranges, storage redirects or reusable cached authorization. */
+export async function sendGalleryPreview(reply: FastifyReply, dataDir: string, a: GalleryAttachment, authorized: () => boolean) {
+  reply.header("cache-control", "private, no-store");
+  let source: Readable | undefined;
+  const controller = new AbortController();
+  let handedOff = false;
+  const cancel = () => { controller.abort(); source?.destroy(); };
+  reply.raw.once("close", cancel);
+  try {
+    if (!GALLERY_RASTER_TYPES.has(a.mimeType)) throw notFound();
+    if (reply.raw.destroyed) cancel();
+    controller.signal.throwIfAborted();
+    const opened = await fileStore(dataDir).open(a.id, undefined, controller.signal);
+    if (!opened) throw notFound();
+    source = opened.stream;
+    // Keep a storage failure between prefix validation and stream consumption from becoming an unhandled event.
+    source.on("error", () => {});
+    if (controller.signal.aborted || reply.raw.destroyed || opened.size !== a.size || opened.size < 12) throw notFound();
+    const prefix = await rasterPrefix(source);
+    if (!prefix || !rasterSignature(a.mimeType, prefix) || controller.signal.aborted || source.destroyed || !authorized()) throw notFound();
+    const stream = source;
+    const output = Readable.from((async function* () {
+      try {
+        yield prefix;
+        for await (const chunk of stream) yield chunk;
+      } finally { stream.destroy(); }
+    })(), { objectMode: false });
+    output.once("close", () => {
+      stream.destroy();
+      reply.raw.off("close", cancel);
+    });
+    reply
+      .header("content-type", a.mimeType)
+      .header("content-length", opened.size)
+      .header("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(a.filename)}`)
+      .header("x-content-type-options", "nosniff")
+      .header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    handedOff = true;
+    return reply.send(output);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+    // The transport is already gone; do not try to serialize an error response.
+    reply.hijack();
+  } finally {
+    if (!handedOff) {
+      source?.destroy();
+      reply.raw.off("close", cancel);
+    }
+  }
+}
+
 const notFoundFile = (reply: FastifyReply) => reply.status(404).send({ error: "not_found", message: t("error.fileNotFound") });
 
 /** A single range of bytes ("bytes=500-", "bytes=-500", "bytes=0-99"); null when the header isn't one we take. */
@@ -109,4 +210,96 @@ export function cleanOrphanFiles(db: Db, dataDir: string): Promise<number> {
     cleaning = null;
   });
   return cleaning;
+}
+
+/**
+ * Stores an uploaded file as an attachment of a page: streamed to a temporary file (nothing is kept if it is too large),
+ * then recorded. Callers have already checked that `userId` may edit the page. `sha256` is that of the stored bytes.
+ */
+export async function storeAttachment(
+  app: FastifyInstance,
+  { pageId, userId, file, maxBytes = Infinity, insert = false }: { pageId: string; userId: string; file: MultipartFile; maxBytes?: number; insert?: boolean },
+) {
+  // A locked page takes no changes, uploads included; a database has no content to insert into.
+  const page = app.db.select({ locked: pages.locked, kind: pages.kind }).from(pages).where(eq(pages.id, pageId)).get();
+  if (page) {
+    assertUnlocked(page);
+    if (insert && page.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
+  }
+  const id = randomUUID();
+  const store = fileStore(app.config.dataDir);
+  const tooLarge = () => new HttpError(413, "too_large", t("error.fileTooLarge", { max: app.config.maxUploadMb }));
+  const hash = createHash("sha256");
+  const tmp = await streamToTemp(store, file.file, maxBytes, tooLarge, hash);
+  if (file.file.truncated) {
+    await fs.promises.rm(tmp.file, { force: true });
+    throw tooLarge();
+  }
+  const mimeType = file.mimetype || "application/octet-stream";
+  const size = await store.putFile(id, tmp.file, mimeType);
+  const filename = (file.filename || "file").replace(/[\\/\r\n]/g, "_").slice(0, 255);
+  const row = app.db.insert(attachments).values({ id, pageId, filename, mimeType, size, createdBy: userId }).returning().get();
+  app.extractor.wake();
+  if (insert) {
+    // Stored and shown, or neither: a failed insertion (or a lock set meanwhile) leaves no orphan to retry around.
+    try {
+      assertUnlockedId(app.db, pageId);
+      await appendToPage(app, pageId, userId, attachmentMarkdown(row));
+    } catch (error) {
+      app.db.delete(attachments).where(eq(attachments.id, id)).run();
+      await store.remove(id).catch(() => undefined);
+      throw error;
+    }
+  }
+  return {
+    attachment: { id: row.id, filename: row.filename, mimeType: row.mimeType, size: row.size, url: `/api/attachments/${row.id}` },
+    sha256: hash.digest("hex"),
+  };
+}
+
+/** The Markdown that shows an attachment: an image block for an image, a link for any other file. */
+export function attachmentMarkdown(file: { id: string; filename: string; mimeType: string }) {
+  // Plain text only: control and bidirectional characters go, Markdown syntax is escaped, and an empty name falls back.
+  const clean = file.filename.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "").trim();
+  const name = (clean || "file").replace(/[\\[\]()*_`<>!~|]/g, "\\$&");
+  return `${file.mimeType.startsWith("image/") ? "!" : ""}[${name}](/api/attachments/${file.id})`;
+}
+
+/** Adds Markdown to the end of a page's content, as a change made by `userId`. */
+export async function appendToPage(app: FastifyInstance, pageId: string, userId: string, markdown: string) {
+  await appendDocToPage(app, pageId, userId, parseMarkdown(markdown).content ?? []);
+}
+
+/** The one append path: content, history entry and page update, shared by the content route and uploads. */
+export async function appendDocToPage(app: FastifyInstance, pageId: string, userId: string, content: ProseMirrorNode[]) {
+  await appendContent(app.collab, app.db, pageId, content);
+  recordAgentVersion(app.db, pageId, readContent(app.collab, app.db, pageId), userId);
+  app.db.update(pages).set({ updatedAt: new Date(), updatedBy: userId }).where(eq(pages.id, pageId)).run();
+}
+
+/** A page's attachments, oldest first. */
+/**
+ * Pages whose cover, content or cells still use an attachment, trashed ones included (they can be restored), and
+ * published pages whose mini-site shows it as its preview image (public_links.site_image).
+ * Saved versions in a page's history are not searched. At most `limit` are returned.
+ */
+export function attachmentReferences(db: Db, id: string, limit = 20): { id: string; title: string; kind: string }[] {
+  return db.$client
+    .prepare(
+      `SELECT id, title, kind FROM pages
+       WHERE instr(coalesce(cover, ''), @id) > 0 OR instr(coalesce(content_json, ''), @id) > 0 OR instr(coalesce(props, ''), @id) > 0
+          OR id IN (SELECT page_id FROM public_links WHERE site_image = @id)
+       LIMIT @limit`,
+    )
+    .all({ id, limit }) as { id: string; title: string; kind: string }[];
+}
+
+export function listAttachments(db: Db, pageId: string) {
+  return db
+    .select()
+    .from(attachments)
+    .where(eq(attachments.pageId, pageId))
+    .orderBy(attachments.createdAt)
+    .all()
+    .map((a) => ({ id: a.id, filename: a.filename, mimeType: a.mimeType, size: a.size, url: `/api/attachments/${a.id}`, createdAt: a.createdAt.toISOString() }));
 }

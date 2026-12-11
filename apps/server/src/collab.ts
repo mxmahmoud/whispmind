@@ -12,6 +12,8 @@ import { getPageRole } from "./permissions.js";
 import { recordSnapshot } from "./history.js";
 import { syncReminders } from "./reminders.js";
 import { isLocked } from "./locks.js";
+import type { InsertionTarget } from "./dashboard-blocks.js";
+import { HttpError } from "./http.js";
 
 /** Name of the Y.XmlFragment holding the page body (TipTap's default). */
 export const CONTENT_FIELD = "default";
@@ -252,8 +254,11 @@ export async function registerCollabRoute(app: FastifyInstance, collab: Collab) 
 export async function editContent(collab: Collab, db: Db, pageId: string, change: (doc: Y.Doc) => void) {
   if (collab.documents.has(pageId)) {
     const connection = await collab.openDirectConnection(pageId);
-    await connection.transact(change);
-    await connection.disconnect();
+    try {
+      await connection.transact(change);
+    } finally {
+      await connection.disconnect();
+    }
     return;
   }
   const y = new Y.Doc();
@@ -264,6 +269,95 @@ export async function editContent(collab: Collab, db: Db, pageId: string, change
   db.update(pages).set({ contentState: state, contentJson: json, contentText: text }).where(eq(pages.id, pageId)).run();
   syncReminders(db, pageId, json);
   collab.storeHooks.onStored?.(pageId, json);
+}
+
+/** Resolve an element by its physical ProseMirror path, not a raw Yjs offset. */
+function physicalElement(fragment: Y.XmlFragment | Y.XmlElement, path: number[]): Y.XmlElement | undefined {
+  let parent = fragment;
+  let element: Y.XmlElement | undefined;
+  for (const index of path) {
+    let offset = 0;
+    element = undefined;
+    for (const item of parent.toArray()) {
+      const length = yToJson(item as Y.XmlElement | Y.XmlText).length;
+      if (index >= offset && index < offset + length) {
+        if (item instanceof Y.XmlElement && index === offset && length === 1) element = item;
+        break;
+      }
+      offset += length;
+    }
+    if (!element) return undefined;
+    parent = element;
+  }
+  return element;
+}
+
+/** Insert only into the root or a native column, resolving the live physical parent before mutation.
+ * Call verify before any associated SQL write. A null result is a verified no-op. */
+export async function insertPageBlock(collab: Collab, db: Db, pageId: string, node: ProseMirrorNode,
+  resolve: (doc: ProseMirrorNode, verify: (target: InsertionTarget) => void) => number | InsertionTarget | null) {
+  await editContent(collab, db, pageId, d => d.transact(() => {
+    const fragment = d.getXmlFragment(CONTENT_FIELD);
+    const doc = yDocToProsemirrorJSON(d);
+    const physical = (target: InsertionTarget) => {
+      const parent = target.parentPath.length ? physicalElement(fragment, target.parentPath) : fragment;
+      if (!parent || (parent instanceof Y.XmlElement && parent.nodeName !== "column") ||
+          parent.toArray().some(item => !(item instanceof Y.XmlElement)) ||
+          !Number.isSafeInteger(target.index) || target.index < 0 || target.index > parent.length) {
+        throw new HttpError(409, "conflict", "Invalid physical placement; list again.");
+      }
+      return parent;
+    };
+    const position = resolve(doc, target => { physical(target); });
+    if (position === null) return;
+    const target = typeof position === "number" ? { parentPath: [], index: position } : position;
+    fillY(physical(target), [node], target.index);
+  }));
+}
+
+/** Patch one physical native element, preserving its Yjs identity, children and all other attributes.
+ * Resolve a ProseMirror path inside the same transaction. Text runs can represent multiple
+ * ProseMirror children, so use their actual JSON lengths rather than assuming equal indices.
+ */
+export async function updatePageBlockAttributes(collab: Collab, db: Db, pageId: string, resolve: (doc: ProseMirrorNode) => { path: number[]; attrs: Record<string, unknown> } | null) {
+  await editContent(collab, db, pageId, d => d.transact(() => {
+    const target = resolve(yDocToProsemirrorJSON(d));
+    if (!target) return;
+    const element = physicalElement(d.getXmlFragment(CONTENT_FIELD), target.path);
+    if (!element) throw new Error("Invalid physical block path.");
+    for (const [key, value] of Object.entries(target.attrs)) {
+      if (value === null || value === undefined) element.removeAttribute(key);
+      else element.setAttribute(key, value as string);
+    }
+  }));
+}
+
+/** Resolve and preflight the whole physical group before the first width write:
+ * a Yjs transaction does not roll back on error. Never reconstruct children.
+ */
+export async function resizePageColumns(collab: Collab, db: Db, pageId: string,
+  resolve: (doc: ProseMirrorNode) => { path: number[]; blockId: string; columnIds: string[]; widths: (number | null)[] }) {
+  let changed = false;
+  await editContent(collab, db, pageId, d => d.transact(() => {
+    const target = resolve(yDocToProsemirrorJSON(d));
+    const group = physicalElement(d.getXmlFragment(CONTENT_FIELD), target.path);
+    const children = group?.toArray() ?? [];
+    if (!group || group.nodeName !== "columns" || group.getAttribute("blockId") !== target.blockId ||
+        children.length !== target.columnIds.length || children.length !== target.widths.length ||
+        children.some((child, i) => !(child instanceof Y.XmlElement) || child.nodeName !== "column" ||
+          child.getAttribute("blockId") !== target.columnIds[i])) {
+      throw new HttpError(409, "conflict", "Column group changed; list again.");
+    }
+    for (const [i, column] of (children as Y.XmlElement[]).entries()) {
+      const before: unknown = column.getAttribute("width");
+      const next = target.widths[i]!;
+      if (next === null ? before == null : before === next) continue;
+      if (next === null) column.removeAttribute("width");
+      else column.setAttribute("width", next as unknown as string);
+      changed = true;
+    }
+  }));
+  return changed;
 }
 
 /** Replaces a page's content. */
@@ -325,4 +419,20 @@ export function readContent(collab: Collab, db: Db, pageId: string): ProseMirror
   if (live) return yDocToProsemirrorJSON(live);
   const row = db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, pageId)).get();
   return (row?.json as ProseMirrorNode | null) ?? { type: "doc", content: [] };
+}
+
+/** Replace a range of root blocks resolved inside the same transaction; other blocks keep their Yjs identity.
+ * resolve returns null for a no-op and must throw before any write when the range is invalid. */
+export async function replaceRootBlocks(collab: Collab, db: Db, pageId: string,
+  resolve: (doc: ProseMirrorNode) => { from: number; to: number; nodes: ProseMirrorNode[] } | null) {
+  await editContent(collab, db, pageId, d => d.transact(() => {
+    const fragment = d.getXmlFragment(CONTENT_FIELD);
+    const target = resolve(yDocToProsemirrorJSON(d));
+    if (!target) return;
+    if (fragment.toArray().some(item => !(item instanceof Y.XmlElement)) || target.from < 0 || target.to < target.from || target.to > fragment.length) {
+      throw new Error("Invalid root block range.");
+    }
+    if (target.to > target.from) fragment.delete(target.from, target.to - target.from);
+    if (target.nodes.length) fillY(fragment, target.nodes, target.from);
+  }));
 }

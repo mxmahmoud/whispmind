@@ -2,14 +2,23 @@ import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import * as Y from "yjs";
 import {
+  filterGroupLeaves,
+  hasRelationIdentityFilters,
+  isFilterGroup,
+  isRelationIdentityOperator,
   PEOPLE_TYPES,
+  pruneFilterGroup,
   t,
   TEMPLATE_FILE_FORMAT,
   TEMPLATE_FILE_MAX_BYTES,
   TEMPLATE_FILE_VERSION,
+  type FilterGroup,
+  type FilterNode,
   type GalleryTemplate,
+  type PropertyConfig,
   type PropertyType,
   type TemplateFile,
+  type ViewFilter,
 } from "@nootion/shared";
 import type { Db } from "./db/index.js";
 import { attachments, databaseProperties, databaseViews, pages } from "./db/schema.js";
@@ -18,6 +27,7 @@ import { encodeContent, setProsemirrorJSON, writeContent, type Collab, type Pros
 import { listDescendants } from "./pages.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 import { renewBlockIds } from "./templates.js";
+import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { HttpError } from "./http.js";
 
 /*
@@ -29,9 +39,37 @@ import { HttpError } from "./http.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** A filter or filter group without the conditions `keep` turns away; null when none is left. */
+function pruneFilterNode(node: FilterNode, keep: (filter: ViewFilter) => boolean): FilterNode | null {
+  return isFilterGroup(node) ? pruneFilterGroup(node, keep) : keep(node) ? node : null;
+}
+
+/** A view's settings without the conditions `keep` turns away (chips, advanced filters, filter tree). */
+function keepConditions(config: Record<string, unknown>, keep: (filter: ViewFilter) => boolean): Record<string, unknown> {
+  const out = { ...config };
+  for (const key of ["filters", "simpleFilters"]) if (Array.isArray(config[key])) out[key] = (config[key] as ViewFilter[]).filter(keep);
+  if (config.filterGroup && typeof config.filterGroup === "object") {
+    out.filterGroup = pruneFilterGroup(config.filterGroup as FilterGroup, keep);
+    // The tree replaced the flat filters: with no tree left, the dormant ones don't come back (as mergeViewConfig).
+    if (!out.filterGroup) {
+      delete out.filters;
+      delete out.filterMode;
+    }
+  }
+  return out;
+}
+
+/** The columns a rollup reads: its relation, its target, the date that orders the rows and those its filter is on. */
+function rollupReads(config: PropertyConfig): unknown[] {
+  const filter = config.rollupFilter && typeof config.rollupFilter === "object" ? config.rollupFilter : null;
+  const leaves = filter ? filterGroupLeaves(isFilterGroup(filter) ? filter : { mode: "and", children: [filter] }) : [];
+  return [config.relationPropertyId, config.targetPropertyId, config.rollupDateProperty, ...leaves.map((f) => f.propertyId)];
+}
+
 /**
  * Makes a template file from a page and everything under it, as `userId` sees it. What would not mean anything on
  * another server is left out: people in cells, relations to databases outside the page, the server's own fonts.
+ * Like copyTree, it doesn't carry the databases' unique constraints (a lossless copy of one database is its export).
  */
 export async function templateToFile(
   db: Db,
@@ -65,12 +103,20 @@ export async function templateToFile(
   const databases = kept.filter((p) => p.kind === "database").map((p) => p.id);
 
   let props = databases.length ? db.select().from(databaseProperties).where(inArray(databaseProperties.databaseId, databases)).all() : [];
-  // Relations to databases outside the page go, and the rollups that follow them.
+  // Relations to databases outside the page go, and the rollups that read a column that went: through it, of it (a
+  // rollup may read another rollup), or filtering or ordering the related rows on it; until nothing more goes.
   const goneProps = new Set(
     props.filter((p) => p.type === "relation" && !keptIds.has(String((p.config as { databaseId?: string }).databaseId ?? ""))).map((p) => p.id),
   );
-  for (const p of props)
-    if (p.type === "rollup" && goneProps.has(String((p.config as { relationPropertyId?: string }).relationPropertyId ?? ""))) goneProps.add(p.id);
+  for (let more = true; more; ) {
+    more = false;
+    for (const p of props) {
+      if (p.type !== "rollup" || goneProps.has(p.id)) continue;
+      if (!rollupReads(p.config as PropertyConfig).some((id) => typeof id === "string" && goneProps.has(id))) continue;
+      goneProps.add(p.id);
+      more = true;
+    }
+  }
   props = props.filter((p) => !goneProps.has(p.id));
   const typeOf = new Map(props.map((p) => [p.id, p.type as PropertyType]));
 
@@ -89,6 +135,10 @@ export async function templateToFile(
     // Views of the database itself, or of a linked view showing a database of the page, in a page of the template.
     .filter((v, i, all) => all.findIndex((x) => x.id === v.id) === i)
     .filter((v) => keptIds.has(v.databaseId) && (!v.ownerPageId || keptIds.has(v.ownerPageId)) && !v.orphanedAt);
+  // Their conditions on a column that went go too, and so do exact row conditions (relation identity filters) naming
+  // a row that isn't in the template: a row of elsewhere never travels in a file, nor in a template of the server.
+  const keepCondition = (f: ViewFilter) =>
+    !goneProps.has(f.propertyId) && (!isRelationIdentityOperator(f.operator) || (typeof f.value === "string" && keptIds.has(f.value)));
 
   const canRead = canReadSynced(db, userId);
   const cleanCells = (values: Record<string, unknown> | null) => {
@@ -154,7 +204,7 @@ export async function templateToFile(
       databaseId: v.databaseId,
       name: v.name,
       type: v.type as TemplateFile["views"][number]["type"],
-      config: v.config,
+      config: keepConditions(v.config, keepCondition),
       position: v.position,
       ownerPageId: v.ownerPageId,
       ownerBlockId: v.ownerBlockId,
@@ -199,6 +249,7 @@ export async function useTemplateFile(
   const store = fileStore(dataDir);
   let rootContent: ProseMirrorNode | null = null;
   const root = file.pages.find((p) => p.id === file.root)!;
+  const canRead = canReadAs(db, target.userId);
 
   const writeRows = () =>
     db.transaction((tx) => {
@@ -242,25 +293,47 @@ export async function useTemplateFile(
           .run();
       }
       for (const prop of file.properties) {
+        const config = remap(prop.config);
+        // A rollup's filter never names a particular row (the properties route refuses it): one a file brings goes.
+        if (prop.type === "rollup" && config.rollupFilter) {
+          config.rollupFilter = pruneFilterNode(config.rollupFilter, (f) => !isRelationIdentityOperator(f.operator));
+        }
         tx.insert(databaseProperties)
           .values({
             id: newId(prop.id),
             databaseId: newId(prop.databaseId),
             name: prop.name,
             type: prop.type,
-            config: remap(prop.config),
+            config,
             position: prop.position,
           })
           .run();
       }
       for (const v of file.views) {
+        const databaseId = newId(v.databaseId);
+        let config: Record<string, unknown> = remap(v.config);
+        // Exact row conditions (relation identity filters) are checked as when a view is saved, and as copyTree does:
+        // one naming a row the user can't read, or no row of the related database, goes; the rest of the view stays.
+        if (hasRelationIdentityFilters(config)) {
+          const properties = listProperties(tx, databaseId);
+          const available = (f: ViewFilter) => {
+            try {
+              validateIdentityConfig(tx, properties, { filters: [f] }, canRead);
+              return true;
+            } catch (error) {
+              if (error instanceof HttpError) return false;
+              throw error;
+            }
+          };
+          config = keepConditions(config, (f) => !isRelationIdentityOperator(f.operator) || available(f));
+        }
         tx.insert(databaseViews)
           .values({
             id: newId(v.id),
-            databaseId: newId(v.databaseId),
+            databaseId,
             name: v.name,
             type: v.type,
-            config: remap(v.config),
+            config,
             position: v.position,
             ownerPageId: v.ownerPageId ? newId(v.ownerPageId) : null,
             ownerBlockId: v.ownerBlockId,

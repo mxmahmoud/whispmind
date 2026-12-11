@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, like, ne, or, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   COPIED_COVER_SOURCES,
   COVER_SOURCES,
@@ -14,7 +14,7 @@ import {
   type CoverSource,
 } from "@nootion/shared";
 import type { Db } from "./db/index.js";
-import { attachments, coverSearchSettings, pageSnapshots, pages } from "./db/schema.js";
+import { attachments, coverSearchSettings } from "./db/schema.js";
 import { fileStore } from "./files.js";
 import { HttpError } from "./http.js";
 import { IMAGE_MIME, imageExtension } from "./images.js";
@@ -363,31 +363,4 @@ export async function pickPhoto(
   }
   search.track(p);
   return { cover, credit: p.credit as CoverCredit, copied };
-}
-
-/**
- * Removes the file a page's cover used once the cover changed, so that covers tried and dropped don't fill the storage.
- * Kept when something else still shows it: the page's content (or its history), or another page's cover.
- */
-export async function releaseCoverFile(db: Db, dataDir: string, pageId: string, oldCover: string | null, newCover: string | null) {
-  const id = oldCover?.match(/^\/api\/attachments\/([0-9a-f-]{36})$/)?.[1];
-  if (!id || oldCover === newCover) return;
-  const file = db.select({ pageId: attachments.pageId }).from(attachments).where(eq(attachments.id, id)).get();
-  if (!file || file.pageId !== pageId) return;
-  const pattern = `%${id}%`;
-  const inPages = db
-    .select({ id: pages.id })
-    .from(pages)
-    .where(or(like(sql`coalesce(${pages.contentJson}, '')`, pattern), and(ne(pages.id, pageId), eq(pages.cover, oldCover!))))
-    .limit(1)
-    .get();
-  const inHistory = db
-    .select({ id: pageSnapshots.id })
-    .from(pageSnapshots)
-    .where(like(sql`${pageSnapshots.content}`, pattern))
-    .limit(1)
-    .get();
-  if (inPages || inHistory) return;
-  db.delete(attachments).where(eq(attachments.id, id)).run();
-  await fileStore(dataDir).remove(id);
 }

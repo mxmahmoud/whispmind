@@ -11,8 +11,10 @@ import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Collab } from "./collab.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db/index.js";
-import { isLocale, t as translate } from "@nootion/shared";
-import { syncChanges, syncLinks, users, workspaceMembers, workspaces } from "./db/schema.js";
+import { hasRelationIdentityFilters, isLocale, t as translate } from "@nootion/shared";
+import { databaseViews, syncChanges, syncLinks, users, workspaceMembers, workspaces } from "./db/schema.js";
+import { validateIdentitySyncView } from "./relation-identity-sync.js";
+import { HttpError } from "./http.js";
 import { withLocale } from "./i18n.js";
 import { decryptSecret, encryptSecret, secretKey } from "./secrets.js";
 import { fileStore } from "./files.js";
@@ -141,10 +143,17 @@ export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config
     let link = db.select().from(syncLinks).where(eq(syncLinks.workspaceId, workspaceId)).get();
     if (!link) return;
     try {
+      let relationIdentityFilters = false;
       for (;;) {
-        const r = await api(link, `/api/sync/${workspaceId}/changes?since=${link.pulledSeq}&peer=${encodeURIComponent(link.peerId)}`);
+        const r = await api(link, `/api/sync/${workspaceId}/changes?since=${link.pulledSeq}&peer=${encodeURIComponent(link.peerId)}&relationIdentityFilters=1`);
         link = r.link;
-        const body = r.body as { seq: number; more: boolean; changes: SyncChange[]; users?: SyncUser[] };
+        const body = r.body as { seq: number; more: boolean; changes: SyncChange[]; users?: SyncUser[]; relationIdentityFilters?: boolean };
+        relationIdentityFilters = body.relationIdentityFilters === true;
+        if (!relationIdentityFilters && body.changes.some(c => {
+          if (c.entity !== "view") return false;
+          const previous = db.select({ config: databaseViews.config }).from(databaseViews).where(eq(databaseViews.id, c.id)).get();
+          return hasRelationIdentityFilters(previous?.config) || (!c.deleted && hasRelationIdentityFilters(c.data.config));
+        })) throw new SyncError("server_refused", "Relation identity filter synchronization unavailable.");
         // The account the space was linked with is this computer's account.
         const me = link.remoteUserId && link.userId ? [link.remoteUserId, link.userId] : null;
         const changes = me ? renameUser(body.changes, me[0], me[1]) : body.changes;
@@ -165,6 +174,18 @@ export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config
       for (;;) {
         const mine = changesSince(db, workspaceId, link.pushedSeq, SERVER, 100);
         const changes = link.remoteUserId && link.userId ? renameUser(mine.changes, link.userId, link.remoteUserId) : mine.changes;
+        // Validate locally before any attachment upload or remote push. The remote
+        // capability is necessary but does not by itself authorize a replica export.
+        for (const change of changes) {
+          if (change.entity !== "view" || change.deleted || !hasRelationIdentityFilters(change.data.config)) continue;
+          if (!link.userId) throw new SyncError("server_refused", "Relation identity filter synchronization unavailable.");
+          try {
+            validateIdentitySyncView(db, db, workspaceId, link.userId, change.data, relationIdentityFilters);
+          } catch (error) {
+            if (error instanceof HttpError) throw new SyncError("server_refused", "Relation identity filter synchronization unavailable.");
+            throw error;
+          }
+        }
         // Files go first: the server adds an attachment only once it has its file.
         for (const c of changes) {
           if (c.entity !== "attachment" || c.deleted) continue;
@@ -178,7 +199,7 @@ export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config
           if (!r.res.ok) throw new SyncError("server_refused", `The server refused a file (${r.res.status}).`);
         }
         if (changes.length) {
-          const r = await api(link, `/api/sync/${workspaceId}/push`, { method: "POST", body: JSON.stringify({ peer: link.peerId, changes }) });
+          const r = await api(link, `/api/sync/${workspaceId}/push`, { method: "POST", body: JSON.stringify({ peer: link.peerId, changes, ...(relationIdentityFilters ? { relationIdentityFilters: true } : {}) }) });
           link = r.link;
         }
         db.update(syncLinks).set({ pushedSeq: mine.seq }).where(eq(syncLinks.workspaceId, workspaceId)).run();

@@ -1,7 +1,6 @@
-# Installs Ubuntu packages on a GitHub runner from Ubuntu's own servers. The runners fetch them from Azure's copy of
-# those servers, listed in /etc/apt/apt-mirrors.txt, which is sometimes unreachable for hours.
+# Use the runner's signed Ubuntu indexes first, then the official Ubuntu archive.
 name: Install Ubuntu packages
-description: apt-get install from Ubuntu's own servers, with retries
+description: Install required Ubuntu packages with bounded network fallback
 inputs:
   packages:
     description: Packages to install, separated by spaces
@@ -13,12 +12,51 @@ runs:
       env:
         PACKAGES: ${{ inputs.packages }}
       run: |
-        echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
-        sudo sed -i 's#http://azure.archive.ubuntu.com/ubuntu#http://archive.ubuntu.com/ubuntu#g' /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
-        opts="-q -o Acquire::Retries=3 -o Acquire::http::Timeout=30"
-        for attempt in 1 2 3; do
-          # shellcheck disable=SC2086
-          sudo apt-get update $opts && sudo apt-get install -y $opts --no-install-recommends $PACKAGES && exit 0
-          sleep 15
+        set -euo pipefail
+        read -r -a packages <<< "$PACKAGES"
+        test "${#packages[@]}" -gt 0
+        for package in "${packages[@]}"; do
+          [[ "$package" =~ ^[a-z0-9][a-z0-9+.-]*$ ]]
         done
-        exit 1
+        installed() {
+          local package
+          for package in "${packages[@]}"; do
+            [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null)" = installed ]] || return 1
+          done
+        }
+        opts=(-q -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+        download() {
+          sudo timeout --kill-after=5s 60s apt-get "${opts[@]}" install -y --download-only --no-install-recommends "${packages[@]}"
+        }
+        refresh() {
+          sudo timeout --kill-after=5s 90s apt-get "${opts[@]}" -o APT::Update::Error-Mode=any update
+        }
+        if ! installed; then
+          # Download before configuring anything so a network timeout cannot interrupt dpkg.
+          if download; then
+            echo "Provisioning: runner indexes"
+          elif refresh && download; then
+            echo "Provisioning: refreshed runner mirror"
+          else
+            echo "Provisioning: official Ubuntu archive fallback"
+            echo "https://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
+            for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources; do
+              if [ -f "$source" ]; then
+                sudo sed -i 's#https\?://azure.archive.ubuntu.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' "$source"
+              fi
+            done
+            downloaded=false
+            for attempt in 1 2; do
+              if refresh && download; then
+                downloaded=true
+                break
+              fi
+            done
+            test "$downloaded" = true
+          fi
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get "${opts[@]}" install -y --no-download --no-install-recommends "${packages[@]}"
+        else
+          echo "Provisioning: required packages already installed"
+        fi
+        installed
+        dpkg-query -W -f='${Package} ${Version}\n' "${packages[@]}"

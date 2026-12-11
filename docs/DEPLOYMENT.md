@@ -30,6 +30,11 @@ They go to:
 
 "Back up now" tries the destination at once; the page shows the next run and how the last one went.
 
+
+Downstream bulk receipts use the normal database migrations and server startup. Existing Docker installations update by replacing the verified image and restarting with their current configuration; no receipt-specific file, mount or environment variable is required. See [receipt lifecycle](downstream/RECEIPT-LIFECYCLE.md) for bulk-client compatibility and recovery limits.
+
+A downstream image also starts on a data folder used by an upstream release up to the [synchronized upstream version](downstream/baseline.json): migrations that both ship under different numbers are recorded, not run twice. Moving from a newer upstream release, or back from the downstream image to upstream, is not supported; restore a backup instead.
+
 ## Environment variables
 
 | Variable | Required | Description |
@@ -52,6 +57,8 @@ They go to:
 If Nootion sits behind an HTTPS reverse proxy, put the `https://…` URL in `APP_URL`: the session cookie then becomes `Secure`
 (examples for Caddy and Nginx in [Securing your instance](#securing-your-instance)).
 To connect Claude's connectors to Nootion, that address must be reachable from the internet (see [MCP.md](MCP.md)).
+Single-use upload addresses (`/api/uploads/<secret>`, issued by the MCP tool `create_upload_url`) hold their secret in the path, so a proxy or tunnel access log records it. It works once and expires within minutes; turn off path logging for `/api/uploads/` if that is not enough for you. Nootion's own log hides it.
+
 The proxy must let **WebSockets** through on `/collab` (real-time collaborative editing): in Nginx Proxy Manager, tick *Websockets Support*.
 `/api/events` is a long-lived stream (server-sent events) that keeps the sidebar up to date when others add pages: Nootion asks Nginx not to buffer it; other proxies may need buffering turned off for it.
 Also check its upload size limit (`client_max_body_size` in Nginx) for attached files.
@@ -214,7 +221,8 @@ To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 - **Sharing and public links**: pages shared or unshared (with whom or with which group, with which access),
   guests invited, public links and public form links created, changed (password, end date) or removed, members and
   groups added to a space, their role changed, or removed.
-- **Deletions and spaces**: pages moved to the trash, restored or deleted for good, spaces created, emptied or deleted.
+- **Deletions and spaces**: pages moved to the trash, restored or deleted for good, attachments deleted for good, spaces
+  created, emptied or deleted.
 - **Exports and backups**: pages and spaces exported, the full backup downloaded, a backup started by hand.
 - **Settings**: changes in Security, E-mail, SSO, automatic backups and plugins (the names of the settings changed,
   never the passwords or keys), SCIM tokens made or removed.
@@ -340,7 +348,8 @@ Browsers only offer this over **HTTPS** (or on `localhost`), so put Nootion behi
 - **iPhone / iPad (Safari)**: Share button › *Add to Home Screen*.
 - **Computer (Chrome, Edge)**: the install icon at the right of the address bar.
 
-On a phone the sidebar opens from the ☰ button, a toolbar above the keyboard gives the "/" menu, formatting,
+On a phone the sidebar opens from the ☰ button, its shortcuts show as one row of icons (the button in the *Shortcuts*
+heading switches them to labelled rows; the heading itself folds them away, and both choices are kept on the device), a toolbar above the keyboard gives the "/" menu, formatting,
 lists, indentation and moving blocks, and database tables show as cards (tap one to edit the row).
 A new version of Nootion reaches installed apps the next time they open.
 

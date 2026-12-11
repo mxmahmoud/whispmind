@@ -6,29 +6,29 @@ import {
   groupRows,
   initialValues,
   moveToGroup,
-  type CellValue,
   type DatabaseData,
   type DatabaseProperty,
   type DatabaseRow,
   type DatabaseViewInfo,
   type ViewContext,
+  rowLimitOf,
 } from "@nootion/shared";
 import { Cell } from "./Cell";
 import { OptionChip } from "./OptionPicker";
 import { orderedColumns } from "./DatabaseTable";
 import type { useDatabaseActions } from "./hooks";
-import { pageTitle } from "../lib/tree";
 import { t } from "@nootion/shared";
-import { pageIcon } from "../lib/icons";
-import { ShowMoreRows } from "./progressive";
+import { RowTitle } from "./MoreViews";
+import { FormatBadge, formatAttrs, useRowFormats } from "./formatting";
+import { ShowMoreRows, type RowPaging } from "./progressive";
 import { usePrinting } from "../lib/print";
 import { flipRect, useFlip, type FlipLanding } from "../lib/flip";
 import { useOpenRow } from "../components/RowPeek";
+import { cardLabelClass, isEmpty, labelledOnCard, shownOnCard } from "./cardValues";
+export { isEmpty, shownOnCard };
 
 /** Cards shown at first in each column, and added each time it is scrolled to the bottom. */
 const CARDS_BATCH = 50;
-
-export const isEmpty = (v: CellValue | undefined) => v === null || v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length);
 
 /** Picks the column a board is split by: the chosen one, or else the first select / checkbox / person column. */
 export function boardGroupProp(data: DatabaseData, view: DatabaseViewInfo): DatabaseProperty | undefined {
@@ -62,6 +62,7 @@ export function BoardView({
   editable: boolean;
 }) {
   const openRow = useOpenRow();
+  const formats = useRowFormats();
   const prop = boardGroupProp(data, view);
   const groups = useMemo(() => (prop ? groupRows(prop, rows, ctx) : []), [prop, rows, ctx]);
   /** The card being dragged: its row, its column, and its height (the room it takes where it would land). */
@@ -76,11 +77,17 @@ export function BoardView({
   const [settling, setSettling] = useState<string | null>(null);
   useFlip(board, landing);
   // Cards shown per column (by group key), so that a column of thousands of rows stays light.
-  const [shown, setShown] = useState<{ view: string; counts: Record<string, number> }>({ view: view.id, counts: {} });
-  const counts = shown.view === view.id ? shown.counts : {};
+  // With the view's row limit, each column shows that many cards, the next ones on request.
+  const rowLimit = rowLimitOf(view);
+  const step = rowLimit ?? CARDS_BATCH;
+  const scope = `${view.id}|${rowLimit ?? ""}`;
+  const [shown, setShown] = useState<{ view: string; counts: Record<string, number> }>({ view: scope, counts: {} });
+  const counts = shown.view === scope ? shown.counts : {};
   const printing = usePrinting();
-  const limitOf = (key: string) => (printing ? Infinity : (counts[key] ?? CARDS_BATCH));
-  const showMore = (key: string) => setShown({ view: view.id, counts: { ...counts, [key]: limitOf(key) + CARDS_BATCH } });
+  const limitOf = (key: string) => (printing && !rowLimit ? Infinity : (counts[key] ?? step));
+  const setCount = (key: string, count: number) => setShown({ view: scope, counts: { ...counts, [key]: count } });
+  const showMore = (key: string) => setCount(key, limitOf(key) + step);
+  const pagingOf = (key: string): RowPaging => (rowLimit ? { step: rowLimit, all: () => setCount(key, Infinity), collapse: () => setCount(key, rowLimit) } : null);
   const cardProps = orderedColumns(data.properties, view.config.columns).filter((c) => !c.col.hidden && c.prop.type !== "title" && c.prop.id !== prop?.id);
   const movable = editable && !!prop && canMoveBetweenGroups(prop.type);
   // Rows keep a manual order; a sorted view shows its own, so a card can only be dropped in a column there.
@@ -209,6 +216,8 @@ export function BoardView({
                 data-flip={`${g.key}:${item.row.id}`}
                 draggable={movable}
                 onDragStart={(e) => {
+                  // In a page, the block around the view must not take over the drag (its preview and selection).
+                  e.stopPropagation();
                   const card = e.currentTarget;
                   e.dataTransfer.effectAllowed = "move";
                   // A type of its own: the page's text, around the board, takes nothing from it.
@@ -224,41 +233,48 @@ export function BoardView({
                   if (!(e.target as HTMLElement).closest("a")) openRow(rowHref(item.row));
                 }}
                 aria-label={item.row.title || t("common.untitled")}
+                {...formatAttrs(formats.get(item.row.id)?.row)}
                 className={`cursor-pointer rounded-md border border-neutral-200 bg-white p-2 shadow-sm hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700/70 ${dragging?.rowId === item.row.id ? (lifted ? "hidden" : "opacity-50") : ""}`}
               >
                 <div className="font-medium">
-                  {item.row.icon && <span className="mr-1">{pageIcon(item.row.icon)}</span>}
-                  {item.row.title ? item.row.title : <span className="text-neutral-400">{pageTitle("")}</span>}
+                  <RowTitle row={item.row} />
                 </div>
                 {cardProps
-                  .filter((c) => !isEmpty(item.row.values[c.prop.id]))
+                  .filter((c) => shownOnCard(c.prop, item.row.values[c.prop.id]))
                   .map((c) => (
                     <div
                       key={c.prop.id}
-                      className="-mx-2 text-xs [&_[role=gridcell]]:min-h-0 [&_[role=gridcell]]:py-0.5 [&_[role=gridcell]]:hover:bg-transparent"
+                      {...formatAttrs(formats.get(item.row.id)?.cells[c.prop.id])}
+                      className="-mx-2 flex items-start text-xs [&_[role=gridcell]]:min-h-0 [&_[role=gridcell]]:py-0.5 [&_[role=gridcell]]:hover:bg-transparent"
                       title={c.prop.name}
                     >
-                      <Cell
-                        prop={c.prop}
-                        value={item.row.values[c.prop.id] ?? null}
-                        rowId={item.row.id}
-                        databaseId={data.id}
-                        people={data.people}
-                        editable={false}
-                        variant="panel"
-                        fileUrl={fileUrl}
-                        related={data.related}
-                        rollupTarget={data.rollupTargets[c.prop.id]}
-                        rowHref={(id) => rowHref({ id } as DatabaseRow)}
-                        onChange={() => {}}
-                        onCreateOption={() => Promise.reject(new Error("read-only"))}
-                      />
+                      {labelledOnCard(c.prop) && <span className={cardLabelClass(c.prop)} aria-hidden={c.prop.type === "checkbox" || undefined}>{c.prop.name}</span>}
+                      <div className="min-w-0 flex-1">
+                        <Cell
+                          prop={c.prop}
+                          value={item.row.values[c.prop.id] ?? null}
+                          rowId={item.row.id}
+                          databaseId={data.id}
+                          people={data.people}
+                          editable={false}
+                          variant="panel"
+                          fileUrl={fileUrl}
+                          related={data.related}
+                          rollupTarget={data.rollupTargets[c.prop.id]}
+                          rowHref={(id) => rowHref({ id } as DatabaseRow)}
+                          onChange={() => {}}
+                          onCreateOption={() => Promise.reject(new Error("read-only"))}
+                        />
+                      </div>
+                      {formats.get(item.row.id)?.cells[c.prop.id]?.badge && (
+                        <FormatBadge badge={formats.get(item.row.id)!.cells[c.prop.id]!.badge!} className="px-1 py-0.5" />
+                      )}
                     </div>
                   ))}
               </article>
             ),
           )}
-          <ShowMoreRows shown={Math.min(limitOf(g.key), g.rows.length)} total={g.rows.length} onMore={() => showMore(g.key)} />
+          <ShowMoreRows shown={Math.min(limitOf(g.key), g.rows.length)} total={g.rows.length} onMore={() => showMore(g.key)} paging={pagingOf(g.key)} />
           {movable && actions && (
             <button
               onClick={() => actions.addRow.mutate(initialValues(ctx, view.config, { prop, key: g.key }))}

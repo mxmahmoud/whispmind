@@ -1,22 +1,35 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { OPTION_COLORS, SEARCH_KINDS, uniqueIdText, type CellValue, type DatabaseProperty, type RelatedRow, type WorkspaceSummary } from "@nootion/shared";
+import { allViewFilters, describeFormatRules, COVER_GRADIENTS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationTriggerSchema, buttonStepSchema, type Automation } from "@nootion/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
+import { englishErrorsHeader } from "./i18n.js";
+import type { FilePropertyReadback } from "./databases.js";
+import { viewSettings, viewSettingsError } from "./view-settings.js";
+import { linkedCreate, linkedAdd, linkedUpdate } from "./linked-view-contract.js";
+import { chartDisplayConfig, widgetCreate, widgetUpdate } from "./dashboard-widget-contract.js";
 
-const VERSION = "1.2.0";
+import { columnGroupCreate, columnGroupResize } from "./dashboard-layout-contract.js";
+import { bulkId, operationId as bulkOperationId, bulkCreateItem, bulkUpdateItem, conflictPolicy, bytes, itemLimitError, issuanceTargets, normalizeOperationId, identityStop, nonRetryableTail, BULK_BUDGET_MS, MAX_BULK_BYTES, MAX_BULK_ROWS, type BulkResult } from "./bulk-row-contract.js";
+import type { ProseMirrorNode } from "./collab.js";
+import { contentRevision } from "./dashboard-blocks.js";
+import { toMarkdown } from "./markdown.js";
+
+const VERSION = "1.3.0";
 
 const INSTRUCTIONS = `Nootion is a self-hosted notes and databases app, like Notion. Content is organised in spaces; a space holds a tree of pages.
 A page can be a plain page, a database (a table whose rows are pages with cell values) or a database row.
 Find things with search or list_pages, read pages as Markdown with read_page, and query databases with query_database.
 Columns and select options are named by their names. Changes show at once to people who have the page open, and each version you write is kept in the page's history, marked with your name.
-Prefer append_to_page to add to a page; replace_page_content rewrites all of it.`;
+Prefer append_to_page to add to a page and replace_page_section to change one part; replace_page_content rewrites all of it.`;
 
 /** An error to show the agent: what the API answered. */
-class ApiError extends Error {}
+class ApiError extends Error {
+  constructor(message: string, readonly status?: number, readonly code?: string, readonly retryAfterSeconds?: number) { super(message); }
+}
 
 type Call = <T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, body?: unknown) => Promise<T>;
 
@@ -28,13 +41,18 @@ function apiCaller(app: FastifyInstance, req: FastifyRequest): Call {
       url: `/api${url}`,
       headers: {
         authorization: req.headers.authorization!,
-        ...(req.headers["accept-language"] ? { "accept-language": req.headers["accept-language"] } : {}),
+        ...englishErrorsHeader,
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
     });
     const json = res.body ? JSON.parse(res.body) : {};
-    if (res.statusCode >= 400) throw new ApiError(json.message ?? json.error ?? `HTTP ${res.statusCode}`);
+    if (res.statusCode >= 400) {
+      const retry = res.statusCode === 429 ? Number(res.headers["retry-after"]) : NaN;
+      const retryAfter = Number.isFinite(retry) && retry > 0 ? retry : undefined;
+      const message = json.message ?? json.error ?? `HTTP ${res.statusCode}`;
+      throw new ApiError(retryAfter ? `${message} Retry after ${retryAfter} s.` : message, res.statusCode, typeof json.error === "string" ? json.error : undefined, retryAfter);
+    }
     return json;
   };
 }
@@ -43,7 +61,7 @@ const text = (value: string): CallToolResult => ({ content: [{ type: "text", tex
 const json = (value: unknown): CallToolResult => text(JSON.stringify(value, null, 1));
 
 /** Cell values keyed by column name, with option, people and row names instead of ids. */
-function readable(properties: DatabaseProperty[], values: Record<string, CellValue>, people: Record<string, string>, related: Record<string, RelatedRow>) {
+function readable(properties: DatabaseProperty[], values: Record<string, CellValue>, people: Record<string, string>, related: Record<string, RelatedRow>, fileProperties?: FilePropertyReadback, rollupTargets: Record<string, DatabaseProperty | null> = {}) {
   const out: Record<string, unknown> = {};
   for (const p of properties) {
     const v = values[p.id];
@@ -57,6 +75,16 @@ function readable(properties: DatabaseProperty[], values: Record<string, CellVal
       case "multi_select":
         out[p.name] = (v as string[]).map(option);
         break;
+      case "rollup": {
+        // The options a rollup lists are named by the property it reads.
+        const options = rollupTargets[p.id]?.config.options;
+        const list = v as { kind?: string; values?: CellValue[] };
+        if (options?.length && list.kind === "list" && Array.isArray(list.values)) {
+          const name = (id: unknown) => (typeof id === "string" ? options.find((o) => o.id === id)?.name ?? id : id);
+          out[p.name] = { ...list, values: list.values.map((x) => (Array.isArray(x) ? (x as unknown[]).map(name) : name(x))) };
+        } else out[p.name] = v;
+        break;
+      }
       case "unique_id":
         out[p.name] = uniqueIdText(p, v);
         break;
@@ -68,9 +96,13 @@ function readable(properties: DatabaseProperty[], values: Record<string, CellVal
       case "relation":
         out[p.name] = (v as string[]).map((id) => ({ id, title: related[id]?.title ?? null }));
         break;
-      case "file":
-        out[p.name] = (v as { name: string }[]).map((f) => f.name);
+      case "file": {
+        // In opt-in mode, do not repeat unverified names from a stale or inaccessible cell.
+        const files = fileProperties?.[p.id]?.files;
+        if (fileProperties === undefined) out[p.name] = (v as { name: string }[]).map((f) => f.name);
+        else if (files) out[p.name] = files.map(f => f.name);
         break;
+      }
       default:
         out[p.name] = v;
     }
@@ -82,15 +114,44 @@ const columns = (properties: DatabaseProperty[]) =>
   properties.map((p) => ({ id: p.id, name: p.name, type: p.type, ...(p.config.options ? { options: p.config.options.map((o) => o.name) } : {}) }));
 
 interface DatabaseAnswer {
-  database: { id: string; title: string; properties: DatabaseProperty[]; views: { id: string; name: string; type: string }[]; rows: unknown[] };
+  database: { id: string; title: string; properties: DatabaseProperty[]; views: DatabaseViewInfo[]; rows: DatabaseRow[]; uniqueConstraints?: UniqueConstraint[] };
 }
 interface QueryAnswer {
   properties: DatabaseProperty[];
-  rows: { id: string; title: string; values: Record<string, CellValue>; createdAt: string; updatedAt: string }[];
+  rows: { id: string; title: string; values: Record<string, CellValue>; createdAt: string; updatedAt: string; revision?: string; fileProperties?: FilePropertyReadback }[];
   total: number;
   nextCursor: string | null;
   people: Record<string, string>;
   related: Record<string, RelatedRow>;
+  rollupTargets?: Record<string, DatabaseProperty | null>;
+}
+
+interface ExactRowAnswer {
+  properties: DatabaseProperty[];
+  row: DatabaseRow;
+  people: Record<string, string>;
+  related: Record<string, RelatedRow>;
+  fileProperties?: FilePropertyReadback;
+  revision?: string;
+  rollupTargets?: Record<string, DatabaseProperty | null>;
+}
+
+const includeFileProperties = z.boolean().optional().describe("Return exact ordered file membership by native property ID, including empty cells; null means membership is not safe to reuse.");
+const includeRowRevision = z.boolean().optional().describe("Return an opaque revision for guarded bulk updates; omit to preserve the default projection.");
+
+/**
+ * The steps an agent may write: adding a row, changing the current row and creating a page. Calling an address (webhook)
+ * and opening a link stay in the app: nothing leaves the instance unless a person sets it up there.
+ */
+const automationStep = z.discriminatedUnion("type", [buttonStepSchema.options[0], buttonStepSchema.options[1], buttonStepSchema.options[2]]);
+
+/** An automation as an agent reads it: webhook addresses (and bodies) can hold secrets, so they are not shown. */
+function automationAnswer(a: Automation) {
+  return {
+    ...a,
+    steps: a.steps.map((s) => (s.type === "webhook" ? { type: "webhook" as const, url: "[redacted]" } : s)),
+    latestRunFailed: a.runs[0]?.status === "error",
+  };
 }
 
 const id = (what: string) => z.string().min(1).describe(`The ${what}'s id.`);
@@ -98,36 +159,161 @@ const markdown = z.string().max(2_000_000).describe("Content in Markdown: headin
 const cellValues = z
   .record(z.string(), z.unknown())
   .describe(
-    'Cell values by column name: text, number, true/false, a date as {"start": "2026-11-15"} or {"start": "2026-11-15T09:00"}, an option name for a select or a status, a list of names for a multi-select, user ids for a person, row ids for a relation; null empties a cell.',
+    'Cell values by column name: text, number, true/false, a date as {"start": "2026-11-15"} or {"start": "2026-11-15T09:00"}, an option name for a select or a status, a list of names for a multi-select, user ids for a person, row ids for a relation, attachment ids of the row (from upload_attachment) for a file column; null empties a cell.',
   );
 const filterSchema = z.object({
   column: z.string().describe("Column name."),
   operator: z
     .string()
     .describe(
-      "text: contains, not_contains, is, is_not, starts_with, ends_with; number: eq, neq, gt, lt, gte, lte; date: is, before, after, on_or_before, on_or_after, between, within; checkbox: checked, unchecked; select: is, is_not; multi-select, person, relation: contains, not_contains; any: is_empty, is_not_empty.",
+      "text: contains, not_contains, is, is_not, starts_with, ends_with; number: eq, neq, gt, lt, gte, lte; date: is, before, after, on_or_before, on_or_after, between, within; checkbox: checked, unchecked; select: is, is_not; multi-select, person: contains, not_contains; relation: contains, not_contains (title text), contains_id, not_contains_id (exact native row ID); any: is_empty, is_not_empty.",
     ),
   value: z
     .unknown()
     .optional()
     .describe(
-      "Text, number, option name, a date (2026-11-15, today, tomorrow, one_week_ago…), between: 2026-11-01/2026-11-30; within (relative to today): this:week, this:month, past:7:day, next:2:week…; person: a user id or me.",
+      "Text, number, option name, a date (2026-11-15, today, tomorrow, one_week_ago…), between: 2026-11-01/2026-11-30; within (relative to today): this:week, this:month, past:7:day, next:2:week…; person: a user id or me; relation contains_id / not_contains_id: one authorized live target row UUID, never a title or display ID.",
     ),
 });
 
+// Only settings for ordinary columns and native calculated properties are exposed here.
+const schemaPropertyTypes = ["text", "number", "currency", "percent", "date", "select", "multi_select", "status", "checkbox", "url", "email", "phone", "person", "file", "created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id", "relation", "rollup", "formula"] as const;
+const schemaConfig = propertyConfigSchema.pick({
+  options: true, currency: true, decimals: true, includeTime: true, showAs: true,
+  databaseId: true, relationPropertyId: true, targetPropertyId: true, rollupFunction: true, rollupFilter: true, rollupDateProperty: true,
+  expression: true, formulaFormat: true,
+}).extend({
+  // Keep native validation at runtime without exporting Unicode property escapes to MCP clients.
+  prefix: z.string().trim()
+    .refine((value) => propertyConfigSchema.shape.prefix.safeParse(value).success, "Invalid unique ID prefix.")
+    .optional()
+    .describe("Unique ID prefix: 0–20 Unicode letters, numbers or underscores after trimming; empty is allowed. Validated by the server."),
+});
+const configKeys: Partial<Record<PropertyType, readonly string[]>> = {
+  number: ["decimals"], currency: ["currency", "decimals"], percent: ["decimals", "showAs"],
+  date: ["includeTime"], unique_id: ["prefix"], select: ["options"], multi_select: ["options"], status: ["options"],
+  relation: ["databaseId"], rollup: ["relationPropertyId", "targetPropertyId", "rollupFunction", "rollupFilter", "rollupDateProperty"],
+  formula: ["expression", "formulaFormat", "currency", "decimals"],
+};
+
+function validateSchemaConfig(type: PropertyType, config: PropertyConfig, existing?: DatabaseProperty) {
+  if (Object.keys(config).some((key) => !(configKeys[type] ?? []).includes(key))) throw new ApiError("Unsupported setting for this property type.");
+  if (existing && type === "relation" && Object.keys(config).length) throw new ApiError("Relation targets and reciprocal columns are fixed at creation.");
+  const merged = { ...existing?.config, ...config };
+  if (type === "relation" && !merged.databaseId) throw new ApiError("A relation requires a target database.");
+  if (type === "rollup" && (!merged.relationPropertyId || !merged.targetPropertyId || !merged.rollupFunction)) throw new ApiError("A rollup requires relationPropertyId, targetPropertyId and rollupFunction.");
+  if (type === "formula" && !merged.expression?.trim()) throw new ApiError("A formula requires an expression.");
+  if (config.options) {
+    const ids = new Set(config.options.map((option) => option.id));
+    if (ids.size !== config.options.length) throw new ApiError("Option IDs must be unique.");
+  }
+  return merged;
+}
+
+/** Views as agents read them: format rules naming a missing property are flagged `invalid: true`. */
+function describeViews<T extends { config: DatabaseViewInfo["config"] }>(views: T[], properties: Pick<DatabaseProperty, "id">[]): T[] {
+  return views.map(view => view.config.formatRules === undefined ? view
+    : { ...view, config: { ...view.config, formatRules: describeFormatRules(view.config.formatRules, properties) } });
+}
+
+async function readSchema(call: Call, databaseId: string) {
+  // Reuse the native authorized read; do not return row data to the client.
+  const { database } = await call<DatabaseAnswer>("GET", `/databases/${encodeURIComponent(databaseId)}`);
+  return database;
+}
+
+async function checkSchemaTarget(call: Call, type: PropertyType, config: PropertyConfig, properties: DatabaseProperty[]) {
+  if (type === "relation" && config.databaseId) await readSchema(call, config.databaseId);
+  if (type === "rollup") {
+    const relation = properties.find((p) => p.id === config.relationPropertyId && p.type === "relation");
+    if (!relation?.config.databaseId) throw new ApiError("Rollup relation not found.");
+    const target = await readSchema(call, relation.config.databaseId);
+    if (!target.properties.some((p) => p.id === config.targetPropertyId)) throw new ApiError("Rollup target property not found.");
+  }
+}
+
+const MAX_ATTACHMENT_UPLOAD = 1024 * 1024;
+const MAX_ATTACHMENT_CHUNK = 256 * 1024;
+const attachmentMimeTypes = ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain"] as const;
+type AttachmentMime = (typeof attachmentMimeTypes)[number];
+const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+
+function decodeAttachment(data: string, mimeType: AttachmentMime) {
+  const bytes = Buffer.from(data, "base64");
+  if (!bytes.length || bytes.length > MAX_ATTACHMENT_UPLOAD || bytes.toString("base64") !== data) throw new ApiError("Invalid or oversized base64 attachment.");
+  const starts = (hex: string) => bytes.subarray(0, hex.length / 2).equals(Buffer.from(hex, "hex"));
+  const matches = mimeType === "image/png" ? starts("89504e470d0a1a0a")
+    : mimeType === "image/jpeg" ? starts("ffd8ff")
+    : mimeType === "image/gif" ? starts("474946383761") || starts("474946383961")
+    : mimeType === "image/webp" ? starts("52494646") && bytes.subarray(8, 12).toString("ascii") === "WEBP"
+    : mimeType === "application/pdf" ? starts("255044462d")
+    : !bytes.includes(0) && Buffer.from(bytes.toString("utf8"), "utf8").equals(bytes);
+  if (!matches) throw new ApiError("Attachment bytes do not match the declared file type.");
+  return bytes;
+}
+
+function attachmentTransfer(app: FastifyInstance, req: FastifyRequest) {
+  const authorization = req.headers.authorization!;
+  async function upload(pageId: string, filename: string, mimeType: AttachmentMime, data: string, insert = false) {
+    if (/[\x00-\x1f\x7f"\\/]/.test(filename) || filename === "." || filename === "..") throw new ApiError("Invalid attachment filename.");
+    const bytes = decodeAttachment(data, mimeType);
+    if (bytes.length > app.config.maxUploadMb * 1024 * 1024) throw new ApiError("Attachment exceeds the server upload limit.");
+    const boundary = "nootion-" + randomUUID();
+    const payload = Buffer.concat([
+      Buffer.from("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + filename + "\"\r\nContent-Type: " + mimeType + "\r\n\r\n"),
+      bytes, Buffer.from("\r\n--" + boundary + "--\r\n"),
+    ]);
+    const res = await app.inject({ method: "POST", url: "/api/pages/" + encodeURIComponent(pageId) + "/attachments" + (insert ? "?insert=true" : ""), headers: { authorization, "content-type": "multipart/form-data; boundary=" + boundary }, payload });
+    if (res.statusCode !== 200) throw new ApiError("Attachment upload refused (HTTP " + res.statusCode + (res.json()?.error ? ": " + res.json().error : "") + ").");
+    return { ...res.json().attachment, sha256: sha256(bytes) };
+  }
+  async function download(attachmentId: string, offset: number, length: number) {
+    const res = await app.inject({
+      method: "GET", url: "/api/attachments/" + encodeURIComponent(attachmentId) + "?download",
+      headers: { authorization, range: "bytes=" + offset + "-" + (offset + length - 1) },
+    });
+    if (res.statusCode >= 300 && res.statusCode < 400) throw new ApiError("Storage redirects are not followed by MCP; use the authorized REST download.");
+    if (res.statusCode !== 206) throw new ApiError("Attachment range unavailable (HTTP " + res.statusCode + ").");
+    const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(String(res.headers["content-range"] ?? ""));
+    const bytes = res.rawPayload;
+    if (!range || Number(range[1]) !== offset || bytes.length > length || Number(range[2]) - offset + 1 !== bytes.length || Number(range[3]) <= Number(range[2])) throw new ApiError("Invalid attachment range response.");
+    const total = Number(range[3]);
+    const next = offset + bytes.length;
+    return { attachmentId, offset, total, data: bytes.toString("base64"), sha256: sha256(bytes), nextOffset: next < total ? next : null };
+  }
+  return { upload, download };
+}
+
+function validateViewSettings(database: DatabaseAnswer["database"], settings: z.infer<typeof viewSettings>) {
+  const error = viewSettingsError(database, settings);
+  if (error) throw new ApiError(error);
+}
+
+const chartSettings = z.object({
+  databaseId: id("database"),
+  viewId: id("view").nullable().default(null),
+  kind: z.enum(["bar", "column", "line", "donut"]).default("bar"),
+  groupBy: id("grouping property").nullable().default(null),
+  measure: z.string().min(1).max(200).default("count"),
+  hostRelation: id("relation property").nullable().default(null)
+    .describe("A relation property of the charted database: only rows linking to the page that shows the chart are counted. Null for all rows of the view."),
+  ...chartDisplayConfig,
+}).strict();
+
 /** The tools a token gets: reading always, writing unless it is read-only. */
-function buildServer(call: Call, scope: TokenScope): McpServer {
+function buildServer(call: Call, scope: TokenScope, transfer: ReturnType<typeof attachmentTransfer>, shouldStop: () => boolean): McpServer {
   const server = new McpServer({ name: "nootion", version: VERSION }, { instructions: INSTRUCTIONS });
   const read: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
   const write: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
   const tool = <A extends z.ZodRawShape>(
     name: string,
     config: { title: string; description: string; inputSchema: A; annotations: ToolAnnotations },
-    run: (args: z.infer<z.ZodObject<A>>) => Promise<CallToolResult>,
+    run: (args: z.infer<z.ZodObject<A>>, signal?: AbortSignal) => Promise<CallToolResult>,
+    strict = false,
   ) =>
-    server.registerTool(name, config, (async (args: z.infer<z.ZodObject<A>>) => {
+    server.registerTool(name, { ...config, inputSchema: strict ? z.object(config.inputSchema).strict() : config.inputSchema }, (async (args: z.infer<z.ZodObject<A>>, extra?: { signal?: AbortSignal }) => {
       try {
-        return await run(args);
+        return await run(args, extra?.signal);
       } catch (err) {
         if (err instanceof ApiError) return { isError: true, content: [{ type: "text", text: err.message }] };
         throw err;
@@ -196,36 +382,46 @@ function buildServer(call: Call, scope: TokenScope): McpServer {
       title: "Read a page",
       description:
         "A page's title, place and content as Markdown. For a database row, also its cell values. For a database, use get_database and query_database.",
-      inputSchema: { pageId: id("page") },
+      inputSchema: { pageId: id("page"), includeFileProperties, includeRowRevision },
       annotations: read,
     },
-    async ({ pageId }) => {
+    async ({ pageId, includeFileProperties: files, includeRowRevision: revision }) => {
       const pid = encodeURIComponent(pageId);
       const { page } = await call<{
-        page: { id: string; kind: string; title: string; parentId: string | null; breadcrumb: { title: string }[]; updatedAt: string };
+        page: { id: string; kind: string; title: string; parentId: string | null; breadcrumb: { title: string }[]; updatedAt: string; template: boolean; cover?: string | null; coverPosition?: number };
       }>("GET", `/pages/${pid}`);
       if (page.kind === "database") return text(`"${page.title}" is a database: use get_database and query_database with id ${page.id}.`);
-      const content = await call<{ markdown: string }>("GET", `/pages/${pid}/content`);
+      const content = await call<{ markdown: string; content: ProseMirrorNode }>("GET", `/pages/${pid}/content`);
+      const { attachments: pageFiles } = await call<{ attachments: unknown[] }>("GET", `/pages/${pid}/attachments`);
       const head: Record<string, unknown> = {
         id: page.id,
         title: page.title,
         kind: page.kind,
         path: page.breadcrumb.map((b) => b.title).join(" / "),
         updatedAt: page.updatedAt,
+        contentRevision: contentRevision(content.content),
+        ...(page.cover ? { cover: page.cover, coverPosition: page.coverPosition } : {}),
+        ...(pageFiles.length ? { attachments: pageFiles } : {}),
       };
       if (page.kind === "row" && page.parentId) {
-        const db = await call<QueryAnswer>("POST", `/databases/${encodeURIComponent(page.parentId)}/query`, { limit: 1000 });
-        const row = db.rows.find((r) => r.id === page.id);
         head.databaseId = page.parentId;
-        if (row) head.values = readable(db.properties, row.values, db.people, db.related);
+        // Row templates are not database members; preserve their historical page-only projection.
+        if (!page.template) {
+          const query = [files ? "includeFileProperties=true" : "", revision ? "includeRowRevision=true" : ""].filter(Boolean).join("&");
+          const db = await call<ExactRowAnswer>("GET", `/databases/${encodeURIComponent(page.parentId)}/rows/${pid}${query ? "?" + query : ""}`);
+          head.values = readable(db.properties, db.row.values, db.people, db.related, files ? db.fileProperties ?? {} : undefined, db.rollupTargets);
+          if (files) head.fileProperties = db.fileProperties ?? {};
+          if (revision && db.revision) head.revision = db.revision;
+        }
       }
       return text(`${JSON.stringify(head, null, 1)}\n\n${content.markdown}`);
     },
   );
 
-  tool("list_databases", { title: "List databases", description: "The databases this connection can read.", inputSchema: {}, annotations: read }, async () =>
-    json((await call<{ databases: unknown[] }>("GET", "/databases")).databases),
-  );
+  tool("list_databases", { title: "List databases", description: "The databases this connection can read. Opt in to fresh bulk contract discovery before each bulk workload or resume.", inputSchema: { includeBulkContract: z.boolean().optional() }, annotations: read }, async ({ includeBulkContract }) => {
+    const answer = await call<{ databases: unknown[]; bulkContract?: unknown }>("GET", "/databases" + (includeBulkContract ? "?includeBulkContract=true" : ""));
+    return json(includeBulkContract ? answer : answer.databases);
+  });
 
   tool(
     "get_database",
@@ -241,9 +437,24 @@ function buildServer(call: Call, scope: TokenScope): McpServer {
         id: database.id,
         title: database.title,
         columns: columns(database.properties),
-        views: database.views.map((v) => ({ id: v.id, name: v.name, type: v.type })),
+        views: database.views.map((v) => ({ id: v.id, name: v.name, type: v.type,
+          ...(v.config.formatRules?.length ? { formatRules: describeFormatRules(v.config.formatRules, database.properties) } : {}) })),
         rowCount: database.rows.length,
       });
+    },
+  );
+
+  tool(
+    "get_database_schema",
+    {
+      title: "Get database schema",
+      description: "Returns property IDs, types, positions and native configuration, without row values, and the database's unique constraints (values that must not repeat) when it has any.",
+      inputSchema: { databaseId: id("database") },
+      annotations: read,
+    },
+    async ({ databaseId }) => {
+      const database = await readSchema(call, databaseId);
+      return json({ id: database.id, title: database.title, properties: database.properties, ...(database.uniqueConstraints?.length ? { uniqueConstraints: database.uniqueConstraints } : {}) });
     },
   );
 
@@ -262,11 +473,14 @@ function buildServer(call: Call, scope: TokenScope): McpServer {
           .optional(),
         viewId: z.string().optional().describe("Use a view's filters and sorts instead."),
         limit: z.number().int().min(1).max(200).optional(),
-        cursor: z.string().optional(),
+        cursor: z.string().optional().describe("nextCursor from the previous page. It resumes after the last row returned, even if rows were added or removed before it."),
+        columns: z.array(z.string().min(1).max(200)).min(1).max(100).optional().describe("Only these properties (IDs or names) in the values; the title is always included."),
+        includeRowRevision,
+        includeFileProperties,
       },
       annotations: read,
     },
-    async ({ databaseId, filters, filterMode, sorts, viewId, limit, cursor }) => {
+    async ({ databaseId, filters, filterMode, sorts, viewId, limit, cursor, columns, includeRowRevision, includeFileProperties }) => {
       const res = await call<QueryAnswer>("POST", `/databases/${encodeURIComponent(databaseId)}/query`, {
         ...(filters ? { filters: filters.map((f) => ({ propertyId: f.column, operator: f.operator, value: f.value ?? null })) } : {}),
         ...(filterMode ? { filterMode } : {}),
@@ -274,16 +488,405 @@ function buildServer(call: Call, scope: TokenScope): McpServer {
         ...(viewId ? { viewId } : {}),
         limit: limit ?? 50,
         ...(cursor ? { cursor } : {}),
+        ...(columns ? { columns } : {}),
+        ...(includeRowRevision ? { includeRowRevision: true } : {}),
+        ...(includeFileProperties ? { includeFileProperties: true } : {}),
       });
       return json({
         total: res.total,
         nextCursor: res.nextCursor,
-        rows: res.rows.map((r) => ({ id: r.id, title: r.title, values: readable(res.properties, r.values, res.people, res.related), updatedAt: r.updatedAt })),
+        rows: res.rows.map((r) => ({ id: r.id, title: r.title, values: readable(res.properties, r.values, res.people, res.related, includeFileProperties ? r.fileProperties ?? {} : undefined, res.rollupTargets), updatedAt: r.updatedAt, ...(includeRowRevision && r.revision ? { revision: r.revision } : {}), ...(includeFileProperties ? { fileProperties: r.fileProperties ?? {} } : {}) })),
       });
     },
   );
 
+  tool(
+    "aggregate_database",
+    {
+      title: "Count rows by value",
+      description: "Counts the rows matching filters (or a view) per value of one property, without returning rows. Multi-valued cells (multi-select, person, relation) count once per value; empty cells form a null group; computed values are grouped by their result. At most 500 groups, largest first.",
+      inputSchema: {
+        databaseId: id("database"),
+        groupBy: z.string().min(1).max(200).describe("Property ID or name."),
+        filters: z.array(filterSchema).max(20).optional(),
+        filterMode: z.enum(["and", "or"]).optional(),
+        viewId: z.string().optional().describe("Use a view's filters instead."),
+      },
+      annotations: read,
+    },
+    async ({ databaseId, groupBy, filters, filterMode, viewId }) =>
+      json(await call("POST", `/databases/${encodeURIComponent(databaseId)}/query`, {
+        groupBy,
+        ...(filters ? { filters: filters.map((f) => ({ propertyId: f.column, operator: f.operator, value: f.value ?? null })) } : {}),
+        ...(filterMode ? { filterMode } : {}),
+        ...(viewId ? { viewId } : {}),
+      })),
+  );
+
+  tool(
+    "download_attachment",
+    {
+      title: "Download attachment bytes",
+      description: "Returns a bounded base64 chunk of an authorized attachment, with SHA-256 and nextOffset. The hash covers this chunk, not the whole file. Does not follow storage redirects.",
+      inputSchema: { attachmentId: id("attachment"), offset: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - MAX_ATTACHMENT_CHUNK).default(0), length: z.number().int().min(1).max(MAX_ATTACHMENT_CHUNK).default(MAX_ATTACHMENT_CHUNK) },
+      annotations: read,
+    },
+    async ({ attachmentId, offset, length }) => json(await transfer.download(attachmentId, offset, length)),
+  );
+
+  tool(
+    "list_database_views",
+    {
+      title: "List database views",
+      description: "Reads the database's native views, including IDs, filters, sorts, layout configuration and authorized import degradation diagnostics.",
+      inputSchema: { databaseId: id("database") },
+      annotations: read,
+    },
+    async ({ databaseId }) => {
+      const { database } = await call<DatabaseAnswer>("GET", "/databases/" + encodeURIComponent(databaseId) + "?importDiagnostics=1");
+      return json(describeViews(database.views, database.properties));
+    },
+  );
+
+  tool(
+    "list_database_charts",
+    {
+      title: "List database charts on a page",
+      description: "Reads top-level native chart configuration, with each chart's blockId for update_dashboard_widget, from a page for source databases this token can read.",
+      inputSchema: { pageId: id("page") },
+      annotations: read,
+    },
+    async ({ pageId }) => {
+      const { content } = await call<{ content: { content?: { type: string; attrs?: unknown }[] } }>("GET", "/pages/" + encodeURIComponent(pageId) + "/content");
+      const charts = [];
+      for (const node of content.content ?? []) {
+        if (node.type !== "chart") continue;
+        const attrs = node.attrs && typeof node.attrs === "object" ? node.attrs as Record<string, unknown> : {};
+        const parsed = chartSettings.safeParse(Object.fromEntries(Object.keys(chartSettings.shape).map(key => [key, attrs[key]])));
+        if (!parsed.success) continue;
+        try {
+          await readSchema(call, parsed.data.databaseId);
+          charts.push({ blockId: typeof attrs.blockId === "string" ? attrs.blockId : null, ...parsed.data });
+        } catch (err) {
+          if (!(err instanceof ApiError)) throw err;
+        }
+      }
+      return json(charts);
+    },
+  );
+
+  tool(
+    "list_linked_database_views",
+    {
+      title: "List linked database views",
+      description: "Discovers authorized native linked database blocks, saved local views, top-level block count and placement revision. Does not initialize views or return rows.",
+      inputSchema: { pageId: id("host page") },
+      annotations: read,
+    },
+    async ({ pageId }) => {
+      const answer = await call<{ blocks: { databaseId: string; views: DatabaseViewInfo[] }[] }>("GET", "/pages/" + encodeURIComponent(pageId) + "/linked-database-views?importDiagnostics=1");
+      const blocks = [];
+      for (const block of answer.blocks) {
+        if (!block.views.some(v => v.config.formatRules?.length)) { blocks.push(block); continue; }
+        const { properties } = await readSchema(call, block.databaseId);
+        blocks.push({ ...block, views: describeViews(block.views, properties) });
+      }
+      return json({ ...answer, blocks });
+    },
+  );
+
+  tool(
+    "list_dashboard_widgets",
+    {
+      title: "List database-backed dashboard widgets",
+      description: "Discovers authorized native database-backed widgets, including nested blocks, stable IDs, legacy paths, configuration and page revision. No row data or read-side writes.",
+      inputSchema: { pageId: id("host page") },
+      annotations: read,
+    },
+    async ({ pageId }) => json(await call("GET", "/pages/" + encodeURIComponent(pageId) + "/dashboard-widgets")),
+  );
+
+  tool(
+    "list_dashboard_layout",
+    {
+      title: "List native dashboard layout",
+      description: "Read physical column groups, columns, authorized dashboard block addresses and page revision. No content or read-side identity assignment.",
+      inputSchema: { pageId: id("host page") },
+      annotations: read,
+    },
+    async ({ pageId }) => json(await call("GET", "/pages/" + encodeURIComponent(pageId) + "/dashboard-layout")),
+  );
+
+  tool("get_bulk_receipts", {
+    title: "Read bulk receipt status",
+    description: "Read-only status of your own bulk operations in one database by operationId: committed, conflict, indeterminate or unknown (no retained receipt, which does not prove the operation never ran). Never reserves, replays or issues identities, unlike retrying an operation.",
+    inputSchema: { databaseId: bulkId, operationIds: z.array(bulkOperationId).min(1).max(MAX_BULK_ROWS) },
+    annotations: read,
+  }, async ({ databaseId, operationIds }) => json(await call("POST", "/databases/" + encodeURIComponent(databaseId) + "/bulk-receipts/status", { operationIds })), true);
+  tool(
+    "list_page_versions",
+    {
+      title: "List page versions",
+      description: "Versions kept in a page's history, newest first: id, time, title, authors and the agent that wrote it, if any.",
+      inputSchema: { pageId: id("page"), limit: z.number().int().min(1).max(200).optional().describe("Default 50.") },
+      annotations: read,
+    },
+    async ({ pageId, limit }) => {
+      const { versions } = await call<{ versions: unknown[] }>("GET", `/pages/${encodeURIComponent(pageId)}/history`);
+      return json({ total: versions.length, versions: versions.slice(0, limit ?? 50) });
+    },
+  );
+
+  tool(
+    "read_page_version",
+    {
+      title: "Read a page version",
+      description: "One version from a page's history, as Markdown, to compare before restoring it.",
+      inputSchema: { pageId: id("page"), versionId: id("version") },
+      annotations: read,
+    },
+    async ({ pageId, versionId }) => {
+      const version = await call<{ title: string; content: ProseMirrorNode }>("GET", `/pages/${encodeURIComponent(pageId)}/history/${encodeURIComponent(versionId)}`);
+      return text(`${JSON.stringify({ versionId, title: version.title }, null, 1)}\n\n${toMarkdown(version.content, { file: (fileId) => `/api/attachments/${fileId}`, page: (linked) => `/page/${linked}` })}`);
+    },
+  );
+
+  tool(
+    "list_database_automations",
+    {
+      title: "List a database's automations",
+      description: "Lists the automations of a database with their trigger, steps, whether they are enabled and their last 20 runs (time, row, status ok / error / skipped, duration in ms and error). `latestRunFailed` tells at a glance. Webhook steps are listed with their address redacted: they can only be set up in the app.",
+      inputSchema: { databaseId: id("database") },
+      annotations: read,
+    },
+    async ({ databaseId }) => {
+      const { automations } = await call<{ automations: Automation[] }>("GET", `/databases/${encodeURIComponent(databaseId)}/automations?runs=20`);
+      return json({ automations: automations.map(automationAnswer) });
+    },
+  );
+
+  tool(
+    "create_database_export",
+    {
+      title: "Create a database export URL",
+      description: "Returns a short-lived, single-use URL to download one database as a zip (format nootion-database/v1): its properties with ids, types and settings, views, unique constraints and rows with their stored values, relations by row id, and files by reference (id, name, size, SHA-256; no bytes). Computed columns (formulas, rollups, times) are definitions only. Rows and relation targets you cannot read are left out. Download it from where the file is needed: curl -o export.zip URL. Needs read access to the database.",
+      inputSchema: { databaseId: id("database"), expiresInSeconds: z.number().int().min(30).max(900).optional().describe("Default 300.") },
+      annotations: read,
+    },
+    async ({ databaseId, expiresInSeconds }) => json(await call("POST", `/databases/${encodeURIComponent(databaseId)}/export-urls`, expiresInSeconds ? { expiresInSeconds } : {})),
+  );
+
   if (scope.readOnly) return server;
+
+  tool(
+    "create_dashboard_column_group",
+    {
+      title: "Create a native dashboard column group",
+      description: "Insert two or three native columns at root with new UUIDs, optional width shares and fresh revision. Use the returned column IDs for nested placement; no relocation or legacy adoption.",
+      inputSchema: { pageId: id("host page"), ...columnGroupCreate.shape },
+      annotations: write,
+    },
+    async ({ pageId, ...body }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/dashboard-layout", body)),
+  );
+
+  tool(
+    "resize_dashboard_column_group",
+    {
+      title: "Resize an existing native dashboard column group",
+      description: "Change only existing native column widths in place. Supply group ID, all ordered column IDs, fresh revision and width fractions or null to reset. Stale requests refuse; list and reconcile. No relocation or legacy adoption.",
+      inputSchema: { pageId: id("host page"), ...columnGroupResize.shape },
+      annotations: write,
+    },
+    async ({ pageId, ...body }) => json(await call("PATCH", "/pages/" + encodeURIComponent(pageId) + "/dashboard-layout", body)),
+  );
+
+  tool(
+    "create_dashboard_widget",
+    {
+      title: "Create a database-backed dashboard widget",
+      description: "Inserts one of six native widget kinds, using a fresh listed revision and a client-generated UUID. Uses ordinary saved views, not local linked views. Omit placement to append.",
+      inputSchema: { pageId: id("host page"), ...widgetCreate.shape },
+      annotations: write,
+    },
+    async ({ pageId, ...body }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/dashboard-widgets", body)),
+  );
+
+  tool(
+    "update_dashboard_widget",
+    {
+      title: "Update one database-backed dashboard widget",
+      description: "Patches supported configuration on one native widget at a fresh revision. Omitted settings are retained. For legacy widgets only, explicitly supply the listed path and a new UUID. No kind change or arbitrary attributes.",
+      inputSchema: { pageId: id("host page"), ...widgetUpdate.shape },
+      annotations: write,
+    },
+    async ({ pageId, ...body }) => json(await call("PATCH", "/pages/" + encodeURIComponent(pageId) + "/dashboard-widgets", body)),
+  );
+
+  tool(
+    "create_linked_database_view",
+    {
+      title: "Create a linked database block",
+      description: "Inserts a native linked block and its first view without copying rows or replacing the page. Omit placement to append. Reuse linkId only for an identical retry; read before retrying or updating.",
+      inputSchema: { pageId: id("host page"), ...linkedCreate.shape },
+      annotations: write,
+    },
+    async ({ pageId, ...body }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/linked-database-views", body)),
+  );
+
+  tool(
+    "add_linked_database_view",
+    {
+      title: "Add a local linked view tab",
+      description: "Adds a named independent view to an existing linked block. Reuse requestId for the same creation; source database views are unchanged.",
+      inputSchema: { pageId: id("host page"), ...linkedAdd.shape },
+      annotations: write,
+    },
+    async ({ pageId, ...body }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/linked-database-views/tabs", body)),
+  );
+
+  tool(
+    "update_linked_database_view",
+    {
+      title: "Update a local linked view",
+      description: "Updates one verified local view by ID. Omitted settings are preserved, supplied arrays replace existing ones. Does not change the source database's views.",
+      inputSchema: { pageId: id("host page"), ...linkedUpdate.shape },
+      annotations: write,
+    },
+    async ({ pageId, ...body }) => json(await call("PATCH", "/pages/" + encodeURIComponent(pageId) + "/linked-database-views/tabs", body)),
+  );
+
+  tool(
+    "create_database_view",
+    {
+      title: "Create database view",
+      description: "Creates an ordinary database view, optionally with the settings update_database_view takes (applied right after creation); read before retrying.",
+      inputSchema: { databaseId: id("database"), name: z.string().trim().min(1).max(100), type: z.enum(VIEW_TYPES).default("table"), config: viewSettings.optional() },
+      annotations: write,
+    },
+    async ({ databaseId, name, type, config }) => {
+      const database = await readSchema(call, databaseId);
+      if (database.views.some(v => v.name.toLowerCase() === name.toLowerCase())) throw new ApiError("A view with this name already exists.");
+      if (config) {
+        validateViewSettings(database, config);
+        if (config.rowLimit != null && !ROW_LIMIT_VIEWS.includes(type)) throw new ApiError("Row limits need a table, list, gallery, board or timeline view.");
+      }
+      const { view } = await call<{ view: DatabaseViewInfo }>("POST", "/databases/" + encodeURIComponent(databaseId) + "/views", { name, type });
+      if (!config || !Object.keys(config).length) return json(view);
+      const path = "/databases/" + encodeURIComponent(databaseId) + "/views/" + encodeURIComponent(view.id);
+      try {
+        await call("PATCH", path, { configPatch: config });
+      } catch (err) {
+        // A view without the settings asked for is not left behind.
+        await call("DELETE", path).catch(() => undefined);
+        throw err;
+      }
+      return json((await readSchema(call, databaseId)).views.find(v => v.id === view.id));
+    },
+  );
+
+  tool(
+    "update_database_view",
+    {
+      title: "Update database view",
+      description: "Updates a view's name, type or supported settings. Settings not supplied are preserved; arrays supplied replace their previous values.",
+      inputSchema: { databaseId: id("database"), viewId: id("view"), name: z.string().trim().min(1).max(100).optional(), type: z.enum(VIEW_TYPES).optional(), config: viewSettings.optional() },
+      annotations: write,
+    },
+    async ({ databaseId, viewId, name, type, config }) => {
+      const database = await readSchema(call, databaseId);
+      const view = database.views.find(v => v.id === viewId);
+      if (!view) throw new ApiError("View not found in this database.");
+      if (name !== undefined && database.views.some(v => v.id !== viewId && v.name.toLowerCase() === name.toLowerCase())) throw new ApiError("A view with this name already exists.");
+      if (name === undefined && type === undefined && config === undefined) throw new ApiError("Supply a name, type or configuration.");
+      if (config) validateViewSettings(database, config);
+      await call("PATCH", "/databases/" + encodeURIComponent(databaseId) + "/views/" + encodeURIComponent(viewId), {
+        ...(name !== undefined ? { name } : {}),
+        ...(type !== undefined ? { type } : {}),
+        ...(config ? { configPatch: config } : {}),
+      });
+      return json((await readSchema(call, databaseId)).views.find(v => v.id === viewId));
+    },
+  );
+
+  tool(
+    "delete_database_view",
+    {
+      title: "Delete database view",
+      description: "Permanently deletes one ordinary view of a database; rows, properties and other views are unchanged. Refused for the database's last view. Linked page views are not deleted here.",
+      inputSchema: { databaseId: id("database"), viewId: id("view") },
+      annotations: { ...write, destructiveHint: true },
+    },
+    async ({ databaseId, viewId }) => {
+      const database = await readSchema(call, databaseId);
+      if (!database.views.some(v => v.id === viewId)) throw new ApiError("View not found in this database.");
+      if (database.views.length === 1) throw new ApiError("A database keeps at least one view: this is its last view.");
+      await call("DELETE", "/databases/" + encodeURIComponent(databaseId) + "/views/" + encodeURIComponent(viewId));
+      const remaining = (await readSchema(call, databaseId)).views.map(v => ({ id: v.id, name: v.name, type: v.type }));
+      return json({ deleted: true, viewId, remainingViews: remaining });
+    },
+  );
+
+  tool(
+    "append_database_chart",
+    {
+      title: "Append a database chart",
+      description: "Appends a native dynamic chart to a page without replacing content. Use property IDs for grouping and numeric measures, including compatible calculated properties; count counts rows. To place it elsewhere than the end, use create_dashboard_widget; change it later with update_dashboard_widget.",
+      inputSchema: { pageId: id("page"), ...chartSettings.shape },
+      annotations: write,
+    },
+    async ({ pageId, ...attrs }) => {
+      const database = await readSchema(call, attrs.databaseId);
+      if (attrs.viewId && !database.views.some(v => v.id === attrs.viewId)) throw new ApiError("Chart view not found.");
+      const selected = attrs.viewId ? database.views.find(v => v.id === attrs.viewId) : database.views[0];
+      if (allViewFilters(selected?.config ?? {}).some(f => isRelationIdentityOperator(f.operator) && !isRelationIdentityValue(f.value))) {
+        throw new ApiError("Relation filter reference unavailable.");
+      }
+      if (attrs.groupBy && !database.properties.some(p => p.id === attrs.groupBy && visualGroupProperty(p))) throw new ApiError("Unsupported chart grouping property.");
+      if (attrs.measure !== "count" && !database.properties.some(p => p.id === attrs.measure && visualNumericProperty(p))) throw new ApiError("Chart measure must be count or a numeric property.");
+      if (attrs.hostRelation && !database.properties.some(p => p.id === attrs.hostRelation && hostRelationProperty(p))) throw new ApiError("hostRelation must be a relation property of the charted database.");
+      const blockId = randomUUID();
+      await call("POST", "/pages/" + encodeURIComponent(pageId) + "/content", { content: { type: "doc", content: [{ type: "chart", attrs: { ...attrs, blockId } }] } });
+      return json({ pageId, blockId, ...attrs });
+    },
+  );
+
+
+
+
+  tool(
+    "upload_attachment",
+    {
+      title: "Upload an attachment",
+      description: "Attaches up to 1 MiB of base64-encoded file bytes to a page or database row. Returns the attachment ID and SHA-256. No URL or local path input. Use update_database_row to associate the ID with a file property.",
+      inputSchema: { pageId: id("page"), filename: z.string().min(1).max(255), mimeType: z.enum(attachmentMimeTypes), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page: an image block for an image, a link otherwise. Default false."), data: z.string().min(4).max(4 * Math.ceil(MAX_ATTACHMENT_UPLOAD / 3)) },
+      annotations: write,
+    },
+    async ({ pageId, filename, mimeType, data, insertIntoPage }) => json(await transfer.upload(pageId, filename, mimeType, data, insertIntoPage)),
+  );
+
+  tool(
+    "create_upload_url",
+    {
+      title: "Create a single-use upload URL",
+      description: "Returns a short-lived, single-use URL for sending one file of up to the server's upload limit to a page or database row, for files too large for upload_attachment. The caller sends it from where the file is: curl -F file=@PATH URL. The response holds the attachment and its SHA-256; a failed or repeated attempt needs a new URL. Treat the URL as a secret.",
+      inputSchema: { pageId: id("page"), expiresInSeconds: z.number().int().min(30).max(900).optional().describe("Default 300."), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page once uploaded. Default false.") },
+      annotations: write,
+    },
+    async ({ pageId, expiresInSeconds, insertIntoPage }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/upload-urls", { ...(expiresInSeconds ? { expiresInSeconds } : {}), ...(insertIntoPage ? { insertIntoPage } : {}) })),
+  );
+
+  tool(
+    "delete_attachment",
+    {
+      title: "Delete an attachment",
+      description:
+        "Deletes a file attached to a page or database row, for good. Refused while any page still uses it (as its cover, in its content or in a file cell, trashed pages included): the error names them. Saved page versions are not checked. A locked page refuses it.",
+      inputSchema: { pageId: id("page or row"), attachmentId: id("attachment") },
+      annotations: { ...write, destructiveHint: true },
+    },
+    async ({ pageId, attachmentId }) =>
+      json(await call("DELETE", `/pages/${encodeURIComponent(pageId)}/attachments/${encodeURIComponent(attachmentId)}`)),
+  );
 
   tool(
     "create_page",
@@ -333,13 +936,29 @@ function buildServer(call: Call, scope: TokenScope): McpServer {
   tool(
     "update_page",
     {
-      title: "Rename a page",
-      description: "Changes a page's title or icon.",
-      inputSchema: { pageId: id("page"), title: z.string().max(500).optional(), icon: z.string().max(16).nullable().optional() },
+      title: "Update a page",
+      description:
+        "Changes a page's title, icon or cover. A cover is an image attachment of this page (upload it first with upload_attachment or create_upload_url) or a built-in gradient; null removes it and keeps the file (delete_attachment deletes it).",
+      inputSchema: {
+        pageId: id("page"),
+        title: z.string().max(500).optional(),
+        icon: z.string().max(16).nullable().optional(),
+        cover: z
+          .union([z.object({ attachmentId: z.string().uuid().describe("An image (PNG, JPEG, GIF, WebP or AVIF) attached to this page.") }).strict(), z.object({ gradient: z.enum(COVER_GRADIENTS) }).strict()])
+          .nullable()
+          .optional()
+          .describe("The banner at the top of the page; null removes it."),
+        coverPosition: z.number().int().min(0).max(100).optional().describe("Part of the cover image shown, from 0 (top) to 100 (bottom). Default 50 when the cover changes."),
+      },
       annotations: { ...write, idempotentHint: true },
     },
-    async ({ pageId, title, icon }) => {
-      await call("PATCH", `/pages/${encodeURIComponent(pageId)}`, { ...(title !== undefined ? { title } : {}), ...(icon !== undefined ? { icon } : {}) });
+    async ({ pageId, title, icon, cover, coverPosition }) => {
+      const body: Record<string, unknown> = { ...(title !== undefined ? { title } : {}), ...(icon !== undefined ? { icon } : {}) };
+      if (cover !== undefined) {
+        body.cover = cover === null ? null : "attachmentId" in cover ? `/api/attachments/${cover.attachmentId}` : `gradient:${cover.gradient}`;
+        body.coverPosition = coverPosition ?? 50;
+      } else if (coverPosition !== undefined) body.coverPosition = coverPosition;
+      await call("PATCH", `/pages/${encodeURIComponent(pageId)}`, body);
       return json({ ok: true });
     },
   );
@@ -368,6 +987,32 @@ function buildServer(call: Call, scope: TokenScope): McpServer {
     },
     async ({ pageId, markdown: md }) => {
       await call("PUT", `/pages/${encodeURIComponent(pageId)}/content`, { markdown: md });
+      return json({ ok: true });
+    },
+  );
+
+  tool(
+    "replace_page_section",
+    {
+      title: "Rewrite a page section",
+      description: "Replaces the blocks under one unique top-level heading (up to the next heading of the same or a higher level) with this Markdown. The heading and every other block, including charts, widgets and linked views, are kept. The previous content stays in the page's history. Pass contentRevision from read_page as expectedRevision to refuse if the page changed.",
+      inputSchema: { pageId: id("page"), heading: z.string().trim().min(1).max(500).describe("Exact text of the top-level heading."), markdown: markdown.describe("New section body; empty clears it."), expectedRevision: z.string().min(1).max(64).optional() },
+      annotations: { ...write, destructiveHint: true },
+    },
+    async ({ pageId, heading, markdown: md, expectedRevision }) =>
+      json(await call("PUT", `/pages/${encodeURIComponent(pageId)}/section`, { heading, markdown: md, ...(expectedRevision ? { expectedRevision } : {}) })),
+  );
+
+  tool(
+    "restore_page_version",
+    {
+      title: "Restore a page version",
+      description: "Puts a version from list_page_versions back as the page's content and title. The current content is kept as a version first, so a restore can itself be undone.",
+      inputSchema: { pageId: id("page"), versionId: id("version") },
+      annotations: write,
+    },
+    async ({ pageId, versionId }) => {
+      await call("POST", `/pages/${encodeURIComponent(pageId)}/history/${encodeURIComponent(versionId)}/restore`);
       return json({ ok: true });
     },
   );
@@ -440,6 +1085,212 @@ function buildServer(call: Call, scope: TokenScope): McpServer {
   );
 
   tool(
+    "create_database_property",
+    {
+      title: "Create database property",
+      description: "Creates a typed property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. Do not blindly retry creation.",
+      inputSchema: { databaseId: id("database"), name: z.string().trim().min(1).max(100), type: z.enum(schemaPropertyTypes), config: schemaConfig.optional(), twoWay: z.boolean().optional() },
+      annotations: write,
+    },
+    async ({ databaseId, name, type, config, twoWay }) => {
+      const database = await readSchema(call, databaseId);
+      if (database.properties.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new ApiError("A property with this name already exists; read the schema before retrying.");
+      if (twoWay !== undefined && type !== "relation") throw new ApiError("twoWay is only valid for relations.");
+      const validated = validateSchemaConfig(type, config ?? {});
+      await checkSchemaTarget(call, type, validated, database.properties);
+      const { property } = await call<{ property: DatabaseProperty }>("POST", `/databases/${encodeURIComponent(databaseId)}/properties`, { name, type, config: validated, ...(twoWay !== undefined ? { twoWay } : {}) });
+      return json(property);
+    },
+  );
+
+  tool(
+    "update_database_property",
+    {
+      title: "Update database property",
+      description: "Renames a property or changes supported settings without changing its type or retargeting relations. Options keep their IDs: rename one by changing its name; omit one to remove it. Removing options that rows use is refused while a formula or rollup reads the property, and otherwise needs confirm: true (those cells are cleared). Use property IDs from get_database_schema.",
+      inputSchema: { databaseId: id("database"), propertyId: id("property"), name: z.string().trim().min(1).max(100).optional(), config: schemaConfig.optional(), confirm: z.boolean().optional().describe("Allow removing options that rows still use; their cells are cleared. Default false.") },
+      annotations: write,
+    },
+    async ({ databaseId, propertyId, name, config, confirm }) => {
+      const database = await readSchema(call, databaseId);
+      const existing = database.properties.find((p) => p.id === propertyId);
+      if (!existing) throw new ApiError("Property not found.");
+      if (name !== undefined && database.properties.some((p) => p.id !== propertyId && p.name.toLowerCase() === name.toLowerCase())) throw new ApiError("A property with this name already exists.");
+      if (name === undefined && config === undefined) throw new ApiError("Supply a name or configuration.");
+      const validated = config === undefined ? undefined : validateSchemaConfig(existing.type, config, existing);
+      if (validated !== undefined) await checkSchemaTarget(call, existing.type, validated, database.properties);
+      const { property } = await call<{ property: DatabaseProperty }>("PATCH", `/databases/${encodeURIComponent(databaseId)}/properties/${encodeURIComponent(propertyId)}?guard=removal${confirm ? "&confirm=true" : ""}`, { ...(name !== undefined ? { name } : {}), ...(validated !== undefined ? { config: validated } : {}) });
+      return json(property);
+    },
+  );
+
+  tool(
+    "delete_database_property",
+    {
+      title: "Delete database property",
+      description: "Permanently deletes a property and its values in every row; values are not kept in page history. Refused while a formula or rollup depends on it (they are listed), for the title and for sub-item or dependency properties. A property that still holds values needs confirm: true. Deleting one side of a two-way relation leaves the other side as a one-way relation.",
+      inputSchema: { databaseId: id("database"), propertyId: id("property"), confirm: z.boolean().optional().describe("Allow erasing existing values. Default false.") },
+      annotations: { ...write, destructiveHint: true },
+    },
+    async ({ databaseId, propertyId, confirm }) => {
+      const database = await readSchema(call, databaseId);
+      const existing = database.properties.find((p) => p.id === propertyId);
+      if (!existing) throw new ApiError("Property not found.");
+      await call("DELETE", `/databases/${encodeURIComponent(databaseId)}/properties/${encodeURIComponent(propertyId)}?guard=removal${confirm ? "&confirm=true" : ""}`);
+      const reciprocal = existing.type === "relation" ? existing.config.twinPropertyId ?? null : null;
+      return json({ deleted: true, propertyId, ...(reciprocal ? { reciprocalNowOneWay: reciprocal } : {}) });
+    },
+  );
+
+  tool(
+    "set_database_unique_constraints",
+    {
+      title: "Set a database's unique constraints",
+      description: "Declares which values must not repeat across the rows of a database. `constraints` replaces the whole list (an empty list removes them): at most 5, each of 1 to 3 properties of type text, number, select, url, email or phone, unique together; `caseInsensitive` and `trim` (both default true) apply to text-like values. Empty values are never compared. Refused while rows already share a value that a new constraint forbids: the answer lists the groups of rows (at most 100 groups) so they can be fixed first. Once set, any write (single, bulk, buttons, automations, type conversion) that would repeat a value is refused with unique_violation, naming the constraint and the row that already uses it; in bulk, that item is rejected and the others carry on. A duplicated row leaves the constrained cells empty. Properties a constraint reads cannot be deleted or retyped until it is removed. get_database_schema returns the constraints.",
+      inputSchema: {
+        databaseId: id("database"),
+        constraints: z.array(z.object({
+          propertyIds: z.array(id("property")).min(1).max(3).describe("Property IDs, unique together."),
+          caseInsensitive: z.boolean().optional(),
+          trim: z.boolean().optional(),
+        })).max(5),
+      },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ databaseId, constraints }) => json(await call("PUT", `/databases/${encodeURIComponent(databaseId)}/unique-constraints`, { constraints })),
+  );
+
+  tool(
+    "import_database",
+    {
+      title: "Import a database export",
+      description: "Imports an export made by create_database_export as a NEW database (it never merges into an existing one). First send the zip to a page you can read with create_upload_url (curl -F file=@export.zip URL) and pass the attachment id it returns. Everything gets new ids; relations inside the file follow the new rows. Relations to other databases that still exist stay, one-way (their twin column is not touched); cells pointing at rows that no longer exist, or that you cannot read, are left out and reported, never invented. Files are not restored (only their references were exported), and people who no longer exist are dropped. With dryRun the answer is the report only and nothing is created: counts, relations kept and missing, values dropped, and anything that blocks the import.",
+      inputSchema: {
+        attachmentId: id("uploaded export file attachment"),
+        spaceId: id("space"),
+        parentId: z.string().nullable().optional().describe("The parent page's id; none for the root of the space."),
+        title: z.string().min(1).max(500).optional().describe("Default: the exported title."),
+        dryRun: z.boolean().optional().describe("Report only; create nothing. Default false."),
+      },
+      annotations: write,
+    },
+    async ({ attachmentId, spaceId, parentId, title, dryRun }) =>
+      json(await call("POST", `/databases/import${dryRun ? "?dryRun=true" : ""}`, { attachmentId, workspaceId: spaceId, parentId: parentId ?? null, ...(title ? { title } : {}) })),
+  );
+
+  tool(
+    "create_database_automation",
+    {
+      title: "Create a database automation",
+      description: "Creates an automation that runs steps when a row is added (`row_added`), a column changes (`property_changed`, optionally `to` a value), a date arrives (`date_reached`) or on a schedule (`schedule`: daily, weekly or monthly, at a time, in a time zone, from a start date, optionally until an end date; a missed run is caught up within 24 h, and each due time runs once). Steps: `add_row` (values by property id), `update_row` (the row that set it off; not on a schedule) and `create_page`. Values may hold {{today}}, {{now}}, {{row.<column name>}} and {{= formula}}; on a schedule, {{calc.<viewId>.<propertyId>.<function>}} is a calculation over that view's filtered rows (sum, average, median, min, max, count_values, count_unique, count_empty, count_not_empty, percent_empty, percent_not_empty, checked, unchecked, percent_checked, percent_unchecked, earliest, latest, date_range; {{calc.<viewId>.count_all}} counts rows), empty when the view has no rows, e.g. a monthly row of totals into a history database. It runs later as you (the token's user) with your rights; steps may only name databases, pages and templates your token reaches. Webhook and open-link steps cannot be written here.",
+      inputSchema: {
+        databaseId: id("database"),
+        name: z.string().max(100).optional(),
+        enabled: z.boolean().optional().describe("Default true."),
+        trigger: automationTriggerSchema,
+        steps: z.array(automationStep).min(1).max(20),
+      },
+      annotations: write,
+    },
+    async ({ databaseId, ...input }) => json({ automation: automationAnswer((await call<{ automation: Automation }>("POST", `/databases/${encodeURIComponent(databaseId)}/automations`, input)).automation) }),
+  );
+
+  tool(
+    "update_database_automation",
+    {
+      title: "Update a database automation",
+      description: "Changes an automation: its name, trigger or steps (what you leave out stays as it is; `steps` replaces all the steps), or only `enabled` to pause or resume it, which keeps who it runs as. Any other change makes it run as you from now on. Webhook steps set up in the app stay as they are unless you replace `steps`; you cannot write one.",
+      inputSchema: {
+        databaseId: id("database"),
+        automationId: id("automation"),
+        name: z.string().max(100).optional(),
+        enabled: z.boolean().optional(),
+        trigger: automationTriggerSchema.optional(),
+        steps: z.array(automationStep).min(1).max(20).optional(),
+      },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ databaseId, automationId, ...changes }) => {
+      const { automations } = await call<{ automations: Automation[] }>("GET", `/databases/${encodeURIComponent(databaseId)}/automations?runs=20`);
+      const current = automations.find((a) => a.id === automationId);
+      if (!current) throw new ApiError("Automation not found in this database.");
+      const only = Object.entries(changes).filter(([, v]) => v !== undefined);
+      const path = `/automations/${encodeURIComponent(automationId)}`;
+      const answer = only.length === 1 && changes.enabled !== undefined
+        ? await call<{ automation: Automation }>("POST", `${path}/enabled`, { enabled: changes.enabled })
+        : await call<{ automation: Automation }>("PUT", path, {
+            name: changes.name ?? current.name,
+            enabled: changes.enabled ?? current.enabled,
+            trigger: changes.trigger ?? current.trigger,
+            steps: changes.steps ?? current.steps,
+          });
+      return json({ automation: automationAnswer(answer.automation) });
+    },
+  );
+
+  tool(
+    "delete_database_automation",
+    {
+      title: "Delete a database automation",
+      description: "Permanently deletes one automation and its run log. Rows and pages it made are kept.",
+      inputSchema: { databaseId: id("database"), automationId: id("automation") },
+      annotations: { ...write, destructiveHint: true },
+    },
+    async ({ databaseId, automationId }) => {
+      const { automations } = await call<{ automations: Automation[] }>("GET", `/databases/${encodeURIComponent(databaseId)}/automations?runs=1`);
+      if (!automations.some((a) => a.id === automationId)) throw new ApiError("Automation not found in this database.");
+      await call("DELETE", `/automations/${encodeURIComponent(automationId)}`);
+      return json({ deleted: true, automationId });
+    },
+  );
+
+  tool(
+    "convert_database_property",
+    {
+      title: "Convert a database property",
+      description: "Changes a property's type, keeping its values: text to select or number, select to text or multi-select, multi-select to select, number to text (other conversions are refused with the allowed list). `mapping` turns source texts into option names (or numbers), matched ignoring case and spacing, e.g. {\"red\": \"Red\", \"RED \": \"Red\"}. `unmatched` decides what happens to values the mapping and options do not cover: keep_as_option (default for select targets) makes them options, clear empties those cells (needs confirm: true), refuse (default for number targets) stops. `dryRun: true` changes nothing and returns the rows per target, the unmatched values with their row counts, the formulas and rollups that read the property (apply is refused while any do) and the views whose filters use it (their conditions are adapted or dropped, which needs confirm: true). An applied conversion keeps a snapshot (last five per property) for restore_database_property_snapshot; each change is listed in the agent activity log. Refused on titles, sub-item and dependency properties.",
+      inputSchema: {
+        databaseId: id("database"),
+        propertyId: id("property"),
+        type: z.enum(["text", "number", "select", "multi_select"]).describe("The new type."),
+        mapping: z.record(z.string().max(500), z.union([z.string().max(100), z.number().finite()])).optional().describe("Source text (case and spacing ignored) to option name or number. At most 500 entries; text properties only."),
+        unmatched: z.enum(["keep_as_option", "clear", "refuse"]).optional(),
+        dryRun: z.boolean().optional().describe("Report only; change nothing. Default false."),
+        confirm: z.boolean().optional().describe("Allow clearing unmatched cells, keeping only the first of several options, and adapting views. Default false."),
+      },
+      annotations: write,
+    },
+    async ({ databaseId, propertyId, type, mapping, unmatched, dryRun, confirm }) => {
+      const database = await readSchema(call, databaseId);
+      if (!database.properties.some((p) => p.id === propertyId)) throw new ApiError("Property not found.");
+      const path = `/databases/${encodeURIComponent(databaseId)}/properties/${encodeURIComponent(propertyId)}/convert${dryRun ? "/preview" : ""}`;
+      return json(await call("POST", path, { type, ...(mapping ? { mapping } : {}), ...(unmatched ? { unmatched } : {}), ...(confirm ? { confirm: true } : {}) }));
+    },
+  );
+
+  tool(
+    "restore_database_property_snapshot",
+    {
+      title: "Restore a property's previous type and values",
+      description: "Undoes the latest convert_database_property of a property: its type, options, every cell and the view conditions the conversion adapted (views changed since stay as they are). Refused while the property is no longer what the conversion produced (its type or options changed). Rows filled in after the conversion have nothing to go back to: the call is refused with their count unless confirm: true, which clears them.",
+      inputSchema: { databaseId: id("database"), propertyId: id("property"), confirm: z.boolean().optional().describe("Allow clearing rows filled in after the conversion. Default false.") },
+      annotations: write,
+    },
+    async ({ databaseId, propertyId, confirm }) => json(await call("POST", `/databases/${encodeURIComponent(databaseId)}/properties/${encodeURIComponent(propertyId)}/restore`, confirm ? { confirm: true } : {})),
+  );
+
+  tool(
+    "merge_select_options",
+    {
+      title: "Merge select options",
+      description: "Moves every cell from the `from` options of a select or multi-select property to the `into` option, then removes the merged options, in one change. The target keeps its ID, name and color; a multi-select cell that held both ends up with the target once. Filters and formatting conditions of views that named a merged option now name the target. Refused while a formula or rollup reads the property and rows use a merged option. Name each option by its ID or by its name (ignoring case and accents); several options with the same name must be given by ID.",
+      inputSchema: { databaseId: id("database"), propertyId: id("property"), from: z.array(z.string().min(1).max(64)).min(1).max(100).describe("The options to merge away, by ID or name."), into: z.string().min(1).max(64).describe("The option to keep, by ID or name.") },
+      annotations: write,
+    },
+    async ({ databaseId, propertyId, from, into }) => json(await call("POST", `/databases/${encodeURIComponent(databaseId)}/properties/${encodeURIComponent(propertyId)}/merge-options`, { from, into })),
+  );
+
+  tool(
     "add_database_row",
     {
       title: "Add a row",
@@ -469,6 +1320,90 @@ function buildServer(call: Call, scope: TokenScope): McpServer {
       return json({ ok: true });
     },
   );
+
+  type CreateItem = z.infer<typeof bulkCreateItem>;
+  type UpdateItem = z.infer<typeof bulkUpdateItem>;
+  async function bulkRows(args: { databaseId: string; items: (CreateItem | UpdateItem)[]; conflictPolicy?: z.infer<typeof conflictPolicy> }, kind: "create" | "update", signal?: AbortSignal) {
+    const keys = new Set<string>();
+    const rowIds = new Set<string>();
+    const policy = args.conflictPolicy ?? "require_revision";
+    for (const item of args.items) {
+      const key = normalizeOperationId(item.operationId);
+      if (keys.has(key)) throw new ApiError("Duplicate operationId; no rows attempted.");
+      keys.add(key);
+      if ("rowId" in item) {
+        if (rowIds.has(item.rowId)) throw new ApiError("Duplicate rowId; no rows attempted.");
+        rowIds.add(item.rowId);
+        if ((policy === "require_revision") !== (item.expectedRevision !== undefined)) throw new ApiError("Use expectedRevision for each guarded item, or explicitly choose unconditional_patch for all.");
+      }
+      const error = itemLimitError(item);
+      if (error) throw new ApiError("Bulk item limit exceeded: " + error + "; no rows attempted.");
+    }
+    if (bytes(args) > MAX_BULK_BYTES) throw new ApiError("Bulk payload exceeds 256 KiB.");
+    const started = performance.now();
+    let stop: string | undefined;
+    const results: (BulkResult & { index: number; operationId: string })[] = [];
+    for (const [index, item] of args.items.entries()) {
+      if (!stop && (shouldStop() || signal?.aborted || performance.now() - started >= BULK_BUDGET_MS)) stop = "budget_or_disconnect";
+      let result: BulkResult;
+      if (stop) {
+        result = { status: "not_attempted", code: stop, retryable: !nonRetryableTail(stop) };
+      } else {
+        const path = "/databases/" + encodeURIComponent(args.databaseId) + "/rows";
+        const operation = { operationId: item.operationId, ...("rowId" in item ? { conflictPolicy: policy, ...(item.expectedRevision ? { expectedRevision: item.expectedRevision } : {}) } : {}) };
+        try {
+          const answer = await call<{ bulkReceipt?: BulkResult }>(
+            kind === "create" ? "POST" : "PATCH",
+            "rowId" in item ? path + "/" + encodeURIComponent(item.rowId) : path,
+            { values: item.values, bulkOperation: operation, ...("markdown" in item && item.markdown !== undefined ? { markdown: item.markdown } : {}) },
+          );
+          result = answer.bulkReceipt ?? { status: "indeterminate", code: "missing_receipt" };
+          if (result.status === "indeterminate") stop = "previous_indeterminate";
+          else if (identityStop(result.code)) { stop = identityStop(result.code); result.retryable = false; }
+        } catch (error) {
+          if (error instanceof ApiError && error.status !== undefined && error.status < 500) {
+            const code = error.code && /^[a-z0-9_]{1,64}$/.test(error.code) ? error.code : "native_rejection";
+            if (error.status === 429) {
+              result = { status: "not_attempted", code: "rate_limited", retryable: true, ...(error.retryAfterSeconds ? { retryAfterSeconds: error.retryAfterSeconds } : {}) };
+              stop = "rate_limited";
+            } else {
+              result = { status: error.status === 409 && code !== "unique_violation" ? "conflict" : "rejected", code };
+              if (error.status === 401) stop = "authentication_required";
+              else if (identityStop(code)) { stop = identityStop(code); result.retryable = false; }
+            }
+          } else {
+            result = { status: "indeterminate", code: "native_outcome_unknown" };
+            stop = "previous_indeterminate";
+          }
+        }
+      }
+      results.push({ index, operationId: item.operationId, ...result });
+    }
+    const summary: Record<string, number> = {};
+    for (const result of results) summary[result.status] = (summary[result.status] ?? 0) + 1;
+    return json({ databaseId: args.databaseId, results, summary });
+  }
+
+  tool("issue_bulk_operation_ids", {
+    title: "Issue bounded bulk operation identities",
+    description: "Issue 1–100 nonrenewable V2 identities for newly intended operations after fresh list_databases(includeBulkContract=true) discovery. Persist the exact identity and request before dispatch. Never issue a replacement for an uncertain previous mutation.",
+    inputSchema: { databaseId: bulkId, targets: issuanceTargets },
+    annotations: write,
+  }, async ({ databaseId, targets }) => json(await call("POST", "/databases/" + encodeURIComponent(databaseId) + "/bulk-operation-ids", { targets })), true);
+
+  tool("add_database_rows", {
+    title: "Add database rows (bounded bulk)",
+    description: "Create 1–100 rows in one database. Obtain V2 operationIds from issue_bulk_operation_ids and retain them across retries; legacy UUIDs are replay-only. Sequential partial success; never blindly repeat indeterminate items. Values use native property IDs or names. Optional Markdown; bounded payload.",
+    inputSchema: { databaseId: bulkId, items: z.array(bulkCreateItem).min(1).max(MAX_BULK_ROWS) },
+    annotations: write,
+  }, async (args, signal) => bulkRows(args, "create", signal), true);
+
+  tool("update_database_rows", {
+    title: "Update database rows (bounded bulk)",
+    description: "Patch 1–100 existing rows in one database. Default requires each expectedRevision from query_database(includeRowRevision=true); use unconditional_patch explicitly only when intended. Use server-issued V2 identities for new intents and reuse exact identities for retries; legacy UUIDs are replay-only.",
+    inputSchema: { databaseId: bulkId, items: z.array(bulkUpdateItem).min(1).max(MAX_BULK_ROWS), conflictPolicy: conflictPolicy.optional() },
+    annotations: write,
+  }, async (args, signal) => bulkRows(args, "update", signal), true);
 
   return server;
 }
@@ -504,7 +1439,7 @@ export const mcpRoutes: FastifyPluginAsync = async (app) => {
         .header("www-authenticate", `Bearer resource_metadata="${metadata}"${bearer ? ', error="invalid_token"' : ""}`)
         .send(rpcError(-32001, "Unauthorized"));
     }
-    const server = buildServer(apiCaller(app, req), found.scope);
+    const server = buildServer(apiCaller(app, req), found.scope, attachmentTransfer(app, req), () => reply.raw.destroyed || req.raw.aborted);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     reply.raw.on("close", () => {
       void transport.close();

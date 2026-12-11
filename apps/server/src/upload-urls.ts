@@ -1,0 +1,76 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { FastifyPluginAsync } from "fastify";
+import { and, eq, gt, isNotNull, isNull, lte, or, count } from "drizzle-orm";
+import { z } from "zod";
+import { t } from "@nootion/shared";
+import type { Db } from "./db/index.js";
+import { uploadTickets, users } from "./db/schema.js";
+import { HttpError, notFound, parseBody, requireUser } from "./http.js";
+import { requirePageRole } from "./permissions.js";
+import { storeAttachment } from "./attachments.js";
+
+/**
+ * Single-use upload addresses: an editor asks for one for a page, and whoever holds the address (an agent that cannot
+ * send a large body through its own tools) can send one file there, with no session. The secret in the address is the
+ * only credential; only its hash is stored, and it stops working once used or expired.
+ */
+const DEFAULT_TTL_SECONDS = 5 * 60;
+const MAX_TTL_SECONDS = 15 * 60;
+const MAX_OUTSTANDING = 20;
+
+const issueInput = z.object({ expiresInSeconds: z.number().int().min(30).max(MAX_TTL_SECONDS).optional(), insertIntoPage: z.boolean().optional() });
+
+const hashSecret = (secret: string) => createHash("sha256").update(secret).digest("hex");
+
+/** The request address with an upload secret hidden, for logs. */
+export function redactRequestUrl(url: string): string {
+  return url.replace(/^(\/api\/uploads\/)[^/?#]*/, "$1[redacted]");
+}
+
+export function purgeUploadTickets(db: Db) {
+  db.delete(uploadTickets)
+    .where(or(lte(uploadTickets.expiresAt, new Date()), isNotNull(uploadTickets.consumedAt)))
+    .run();
+}
+
+export const uploadRoutes: FastifyPluginAsync = async (app) => {
+  const db = app.db;
+  const maxBytes = app.config.maxUploadMb * 1024 * 1024;
+
+  app.post<{ Params: { id: string } }>("/pages/:id/upload-urls", async (req) => {
+    const user = requireUser(req);
+    requirePageRole(db, user.id, req.params.id, "editor");
+    const { expiresInSeconds = DEFAULT_TTL_SECONDS, insertIntoPage = false } = parseBody(issueInput, req.body ?? {});
+    const now = new Date();
+    db.delete(uploadTickets).where(and(eq(uploadTickets.userId, user.id), lte(uploadTickets.expiresAt, now))).run();
+    const open = db
+      .select({ n: count() })
+      .from(uploadTickets)
+      .where(and(eq(uploadTickets.userId, user.id), isNull(uploadTickets.consumedAt)))
+      .get()!.n;
+    if (open >= MAX_OUTSTANDING) throw new HttpError(429, "too_many_requests", t("error.tooManyRequests"));
+    const secret = randomBytes(24).toString("base64url");
+    const expiresAt = new Date(now.getTime() + expiresInSeconds * 1000);
+    db.insert(uploadTickets)
+      .values({ id: randomUUID(), secretHash: hashSecret(secret), userId: user.id, pageId: req.params.id, maxBytes, expiresAt, insertIntoPage })
+      .run();
+    return { url: `${app.config.appUrl}/api/uploads/${secret}`, method: "POST", field: "file", maxBytes, expiresAt: expiresAt.toISOString() };
+  });
+
+  app.post<{ Params: { secret: string } }>("/uploads/:secret", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) => {
+    // Consumed first, atomically: a second request with the same secret, or a failed upload, never reuses it.
+    const ticket = db
+      .update(uploadTickets)
+      .set({ consumedAt: new Date() })
+      .where(and(eq(uploadTickets.secretHash, hashSecret(req.params.secret)), isNull(uploadTickets.consumedAt), gt(uploadTickets.expiresAt, new Date())))
+      .returning()
+      .get();
+    if (!ticket) throw notFound();
+    const issuer = db.select().from(users).where(eq(users.id, ticket.userId)).get();
+    if (!issuer || issuer.disabled) throw notFound();
+    requirePageRole(db, ticket.userId, ticket.pageId, "editor");
+    const file = await req.file();
+    if (!file) throw new HttpError(400, "no_file", t("error.noFile"));
+    return storeAttachment(app, { pageId: ticket.pageId, userId: ticket.userId, file, maxBytes: ticket.maxBytes, insert: ticket.insertIntoPage });
+  });
+};

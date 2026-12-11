@@ -89,6 +89,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   database by a dotted line. Subpages of a row hang from it, mentions of a row link to it, and a relation cell links
   the two rows it joins. The API gives them with `GET /api/pages/graph?rows=1`.
 
+### Changed
+
+- My account: a menu reaches each of its sections, as in Administration: a list that stays on the left on wide
+  screens, a row of tabs that stays at the top on phones, so a section near the end is one tap away. Sections are shown
+  as cards. A link to a section (`#email`, `#import`, `#api`…) still opens on it, and here as in Administration the
+  section stays in place while the cards above it load.
+- Sidebar: the shortcuts (Quick capture, Today's note once daily notes are on, Home, Notifications, Tasks, All pages,
+  Graph) sit under a "Shortcuts" heading that folds them away, and can show as one row of icons instead of labelled
+  rows. On phones the icons are the default (44 px targets, about a fifth of the height); elsewhere the rows stay. Both
+  choices are remembered on the device.
+- A cover's file now stays among the page's files when the cover is removed or replaced: the clean-up added in 4.4.0
+  could delete a file the page still owned, such as one uploaded to the page or brought by an import.
+
 ### Fixed
 
 - Databases inside a page: the "Open" button of a table row (and the database's own links) showed blue and
@@ -97,6 +110,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   the whole database, and no longer selects the database block. The same goes for calendar entries and table rows.
 - Database tables: a long link in a URL, e-mail or phone column no longer spills over the next columns; it is cut
   with an ellipsis inside its cell, stays clickable, and shows in full on hover (#90).
+- View filters and conditional formatting rules that name a select, status or multi-select option by its label (e.g. "Done") now match like the option's id: the label is stored as the id on write, and saved labels are read the same way.
+- Conditional formatting: the "Format" panel no longer blanks the page when it re-renders on a view without rules (an unstable empty array made it update itself endlessly).
 
 ## [4.4.0] - 2026-12-06
 

@@ -277,7 +277,31 @@ body {
 .nootion-content h3 {
   @apply mt-4 text-xl font-semibold;
 }
-.nootion-content a:not(.page-link):not(.file-attachment):not(.home-widget a):not(.calendar-block a):not(.database-block a) {
+/* Row bodies shown by list and gallery views: no page-sized minimum, smaller when only an excerpt. */
+.nootion-content.row-body {
+  @apply min-h-0;
+}
+.nootion-content.row-body > :first-child {
+  @apply mt-0;
+}
+.nootion-content.row-body-excerpt {
+  @apply text-[13px] leading-5;
+}
+.nootion-content.row-body-excerpt h1,
+.nootion-content.row-body-excerpt h2,
+.nootion-content.row-body-excerpt h3 {
+  @apply mt-2 text-sm font-semibold;
+}
+.row-body-clamp {
+  @apply max-h-28 overflow-hidden;
+  mask-image: linear-gradient(to bottom, black 70%, transparent);
+}
+.row-body-card {
+  mask-image: linear-gradient(to bottom, black 75%, transparent);
+}
+/* Links of database blocks keep their own grey look, as in the database's page; the text of a row body shown there
+   is text again, with its links blue (but not those of a database block inside it). */
+.nootion-content a:not(.page-link):not(.row-body-title):not(.file-attachment):not(.home-widget a):not(.calendar-block a):not(.database-block a:not(.row-body a)):not(.row-body .database-block a) {
   @apply cursor-pointer text-blue-600 underline decoration-blue-300 underline-offset-2 dark:text-blue-400;
 }
 .nootion-content ul {
@@ -1307,4 +1331,83 @@ body.nt-resizing-columns * {
       display: block !important;
     }
   }
+}
+
+/* Conditional formatting (view rules). Backgrounds reuse the block colors; text colors are darker (lighter in dark
+   mode) so that they keep a WCAG AA contrast of 4.5:1 on the page and on every formatting background. */
+:root {
+  --fmt-gray: #5f5e5b;
+  --fmt-brown: #7a4f3a;
+  --fmt-orange: #9a4d08;
+  --fmt-yellow: #7f5a12;
+  --fmt-green: #2f6b4b;
+  --fmt-blue: #245f80;
+  --fmt-purple: #6d4590;
+  --fmt-pink: #9b2f68;
+  --fmt-red: #b02a25;
+}
+.dark {
+  --fmt-gray: #c4c4c4;
+  --fmt-brown: #e0b8a6;
+  --fmt-orange: #f2b27e;
+  --fmt-yellow: #f0cd8a;
+  --fmt-green: #94d1ae;
+  --fmt-blue: #a3c4f0;
+  --fmt-purple: #d1aef0;
+  --fmt-pink: #f0a6cb;
+  --fmt-red: #f5a8a5;
+}
+[data-fmt-bg="gray"] {
+  background-color: var(--nt-gray-bg);
+}
+[data-fmt-bg="brown"] {
+  background-color: var(--nt-brown-bg);
+}
+[data-fmt-bg="orange"] {
+  background-color: var(--nt-orange-bg);
+}
+[data-fmt-bg="yellow"] {
+  background-color: var(--nt-yellow-bg);
+}
+[data-fmt-bg="green"] {
+  background-color: var(--nt-green-bg);
+}
+[data-fmt-bg="blue"] {
+  background-color: var(--nt-blue-bg);
+}
+[data-fmt-bg="purple"] {
+  background-color: var(--nt-purple-bg);
+}
+[data-fmt-bg="pink"] {
+  background-color: var(--nt-pink-bg);
+}
+[data-fmt-bg="red"] {
+  background-color: var(--nt-red-bg);
+}
+[data-fmt-text="gray"] {
+  color: var(--fmt-gray);
+}
+[data-fmt-text="brown"] {
+  color: var(--fmt-brown);
+}
+[data-fmt-text="orange"] {
+  color: var(--fmt-orange);
+}
+[data-fmt-text="yellow"] {
+  color: var(--fmt-yellow);
+}
+[data-fmt-text="green"] {
+  color: var(--fmt-green);
+}
+[data-fmt-text="blue"] {
+  color: var(--fmt-blue);
+}
+[data-fmt-text="purple"] {
+  color: var(--fmt-purple);
+}
+[data-fmt-text="pink"] {
+  color: var(--fmt-pink);
+}
+[data-fmt-text="red"] {
+  color: var(--fmt-red);
 }

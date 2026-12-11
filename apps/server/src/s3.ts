@@ -159,7 +159,7 @@ export class S3Client {
   private async send(
     method: string,
     key: string | null,
-    opts: { query?: Record<string, string>; headers?: Record<string, string>; body?: Body } = {},
+    opts: { query?: Record<string, string>; headers?: Record<string, string>; body?: Body; signal?: AbortSignal } = {},
   ): Promise<Response> {
     const url = this.url(key);
     const query = opts.query ?? {};
@@ -171,7 +171,9 @@ export class S3Client {
     headers.authorization = authorization(this.settings, { method, path: url.pathname, query, headers, payloadHash, at });
     delete headers.host;
     const qs = canonicalQuery(query);
-    const init: RequestInit & { duplex?: "half" } = { method, headers, signal: AbortSignal.timeout(30 * 60_000) };
+    const timeout = AbortSignal.timeout(30 * 60_000);
+    const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout;
+    const init: RequestInit & { duplex?: "half" } = { method, headers, signal };
     if (Buffer.isBuffer(body)) init.body = new Uint8Array(body.buffer, body.byteOffset, body.length) as Uint8Array<ArrayBuffer>;
     else if (body) {
       init.body = Readable.toWeb(fs.createReadStream(body.file)) as ReadableStream;
@@ -181,6 +183,7 @@ export class S3Client {
     try {
       res = await fetch(`${url.origin}${url.pathname}${qs ? `?${qs}` : ""}`, init);
     } catch (err) {
+      opts.signal?.throwIfAborted();
       const cause = (err as { cause?: { code?: string; message?: string } }).cause;
       throw new S3Error(0, "unreachable", `Can't reach ${url.host}: ${cause?.code ?? cause?.message ?? (err as Error).message}`);
     }
@@ -201,8 +204,8 @@ export class S3Client {
   }
 
   /** The object, or part of it (`range` inclusive); null when it doesn't exist. */
-  async get(key: string, range?: { start: number; end: number }): Promise<Response | null> {
-    const res = await this.send("GET", key, range ? { headers: { range: `bytes=${range.start}-${range.end}` } } : {});
+  async get(key: string, range?: { start: number; end: number }, signal?: AbortSignal): Promise<Response | null> {
+    const res = await this.send("GET", key, { signal, ...(range ? { headers: { range: `bytes=${range.start}-${range.end}` } } : {}) });
     if (res.status === 404) {
       await res.body?.cancel();
       return null;

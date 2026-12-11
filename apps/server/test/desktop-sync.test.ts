@@ -99,6 +99,46 @@ describe("desktop app: linking a space of a server", () => {
     expect((await onLocal.get(`/api/pages/${page}`)).json().page.title).toBe("Vacances d'été");
   });
 
+  it("round-trips supported identity views and validates the outgoing replica scope before sending a batch", async () => {
+    const ws = (await onServer.post("/api/workspaces", { name: "Synthetic linked space" })).json().workspace.id;
+    const source = (await onServer.post("/api/databases", { workspaceId: ws, title: "Source" })).json().database;
+    const target = (await onServer.post("/api/databases", { workspaceId: ws, title: "Target" })).json().database;
+    const property = (await onServer.post(`/api/databases/${source.id}/properties`, {
+      name: "Links", type: "relation", config: { databaseId: target.id },
+    })).json().property;
+    const row = (await onServer.post(`/api/databases/${target.id}/rows`, { title: "Target row" })).json().row;
+    const viewId = source.views[0].id;
+    const positive = { propertyId: property.id, operator: "contains_id", value: row.id };
+    expect((await onServer.patch(`/api/databases/${source.id}/views/${viewId}`, { config: { filters: [positive] } })).statusCode).toBe(200);
+    await link(ws);
+    expect((await onLocal.get(`/api/databases/${source.id}`)).json().database.views[0].config.filters).toEqual([positive]);
+    const negative = { ...positive, operator: "not_contains_id" };
+    expect((await onLocal.patch(`/api/databases/${source.id}/views/${viewId}`, { config: { filters: [negative] } })).statusCode).toBe(200);
+    await syncNow(ws);
+    expect((await onServer.get(`/api/databases/${source.id}`)).json().database.views[0].config.filters).toEqual([negative]);
+
+    const other = (await onLocal.post("/api/workspaces", { name: "Synthetic separate space" })).json().workspace.id;
+    const outside = (await onLocal.post("/api/databases", { workspaceId: other, title: "Other target" })).json().database;
+    const outsideRow = (await onLocal.post(`/api/databases/${outside.id}/rows`, { title: "Other row" })).json().row;
+    const p = (await onLocal.post(`/api/databases/${source.id}/properties`, {
+      name: "Other links", type: "relation", config: { databaseId: outside.id },
+    })).json().property;
+    const blocked = { propertyId: p.id, operator: "contains_id", value: outsideRow.id };
+    expect((await onLocal.patch(`/api/databases/${source.id}/views/${viewId}`, { config: { filters: [blocked] } })).statusCode).toBe(200);
+    let pushes = 0;
+    const observe = (req: import("node:http").IncomingMessage) => {
+      if (req.method === "POST" && req.url === `/api/sync/${ws}/push`) pushes++;
+    };
+    server.server.on("request", observe);
+    try {
+      const result = await onLocal.post(`/api/desktop/sync/${ws}/now`);
+      expect(result.json().links[0]).toMatchObject({ lastError: "server_refused" });
+      expect(result.json().links[0].pending).toBeGreaterThan(0);
+      expect(pushes).toBe(0);
+      expect((await onServer.get(`/api/databases/${source.id}`)).json().database.views[0].config.filters).toEqual([negative]);
+    } finally { server.server.off("request", observe); }
+  });
+
   it("brings the server's personal space as a space of its own", async () => {
     const personal = (await onServer.get("/api/workspaces")).json().workspaces.find((w: { kind: string }) => w.kind === "personal").id;
     await link(personal);

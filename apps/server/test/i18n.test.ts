@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completion, localeLabel, matchLocale, tIn, type Catalogue, type Locale } from "@nootion/shared";
+import { completion, localeLabel, matchLocale, tIn, type Catalogue, type Locale, type MessageKey } from "@nootion/shared";
 import { CATALOGUES } from "../../../packages/shared/src/i18n/index.js";
 import { en } from "../../../packages/shared/src/i18n/en.js";
 import { fr } from "../../../packages/shared/src/i18n/fr.js";
@@ -46,6 +46,14 @@ describe("languages", () => {
       expect(tIn("it", "table.count", { count: 15000 })).toBe("15.000 rows");
     } finally {
       catalogue["table.count"] = saved;
+    }
+  });
+
+  it("does not format missing runtime keys or inherited object properties", () => {
+    for (const locale of Object.keys(CATALOGUES) as Locale[]) {
+      for (const key of ["notion.phase.future", "notion.note.future", "constructor", "__proto__"]) {
+        expect(tIn(locale, key as MessageKey)).toBe(key);
+      }
     }
   });
 

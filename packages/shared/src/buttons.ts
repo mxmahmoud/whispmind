@@ -98,6 +98,15 @@ export interface RunButtonResult {
 /** The variables offered in steps, for the editor's suggestions. `row.` and `form.` are followed by a name. */
 export const BUTTON_VARIABLES = ["today", "now", "user", "user.email", "me", "page.title", "page.url", "row.title", "created.url", "created.title"] as const;
 
+/**
+ * {{calc.<viewId>.<propertyId>.<function>}} in a step's text: a calculation over the rows of a database view, filtered as
+ * the view is, like a column calculation of a table (e.g. sum, average, count_values). `{{calc.<viewId>.count_all}}` counts rows.
+ */
+export function parseCalcVariable(name: string): { viewId: string; propertyId: string | null; fn: string } | null {
+  const m = /^calc\.([^.{}\s]+)\.(?:([^.{}\s]+)\.)?([a-z_]+)$/i.exec(name.trim());
+  return m ? { viewId: m[1]!, propertyId: m[2] ?? null, fn: m[3]!.toLowerCase() } : null;
+}
+
 /** {{= formula}} in a step's text: computed on the row the step runs for (its columns read with prop("…")). */
 export const FORMULA_TEMPLATE = /\{\{\s*=([^{}]*?)\}\}/g;
 

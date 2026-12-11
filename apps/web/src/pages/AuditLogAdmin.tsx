@@ -93,6 +93,7 @@ export function auditDetails(e: AuditEvent): string[] {
   if (Array.isArray(d.keys) && d.keys.length) out.push(t("audit.detail.keys", { value: d.keys.join(", ") }));
   if (d.removed) out.push(t("audit.detail.removed"));
   if (typeof d.pages === "number" && d.pages > 1) out.push(t("audit.detail.pages", { count: d.pages }));
+  if (typeof d.bindings === "number") out.push(t("audit.detail.bindings", { count: d.bindings }));
   if (d.password) out.push(t("audit.detail.password"));
   if (typeof d.expiresAt === "string") out.push(t("audit.detail.expiresAt", { value: day(d.expiresAt) }));
   if (d.readOnly) out.push(t("audit.detail.readOnly"));

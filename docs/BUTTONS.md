@@ -53,6 +53,7 @@ Texts may hold variables between double braces, inserted by clicking them under 
 | `{{row.title}}`, `{{row.<column>}}`, `{{row.id}}` | The current row's values, by column name. |
 | `{{form.<field>}}` | An answer to the form, by field name. |
 | `{{created.title}}`, `{{created.url}}`, `{{created.id}}` | The last page or row a step created. |
+| `{{calc.<viewId>.<propertyId>.<function>}}` | A calculation (sum, average, count_values…) over the rows of a database view, filtered as the view is, as the person running it can read them; `{{calc.<viewId>.count_all}}` counts rows. Empty when the view has no rows. A view that no longer exists fails the step. Not for public forms. |
 
 ### Formulas
 

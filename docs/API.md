@@ -31,8 +31,8 @@ The token (`nt_…`) is shown **once**: copy it then. The list shows when each t
 with OAuth (such as Claude), and what was changed with your tokens; revoke one there and apps using it stop at once.
 Page versions written with a token are marked with its name in the page's history. A token stops working too when it expires or when your account is disabled.
 
-A token can't change your account, other tokens, sharing or public links, delete anything for good (the trash keeps
-what it deletes), or use the administration.
+A token can't change your account, other tokens, sharing or public links, delete pages for good (the trash keeps
+what it deletes), or use the administration. It can delete an attachment no page uses any more; that one is gone for good.
 
 ## Requests and errors
 
@@ -52,9 +52,11 @@ token is read-only." }` (the message is in your interface language):
 | 403 | `token_not_allowed` | Tokens can't make this request (see above). |
 | 403 | `token_read_only` | Writing with a read-only token. |
 | 404 | `not_found` | It doesn't exist, or the token can't reach it (they are not told apart). |
-| 429 | `too_many_requests` | More than 300 requests in a minute with this token (`API_RATE_LIMIT` on the server changes it). |
+| 409 | Conflict | Stale guard, conflicting identity or closed bulk admission (see route contract). |
+| 423 | Locked | Native structure/host lock prevents the write. |
+| 429 | `too_many_requests` | More than 300 requests in a minute with this token (`API_RATE_LIMIT` on the server changes it). `Retry-After` gives the seconds until the next request counts. |
 
-Ids are UUIDs. Dates are ISO 8601.
+Ids are UUIDs except opaque server-issued bulk operation identities. Dates are ISO 8601. The native [token allowlist](../apps/server/src/api-tokens.ts) and route schemas are authoritative for access and parameters; not every internal browser route is exposed to API tokens.
 
 ## Spaces and pages
 
@@ -66,7 +68,7 @@ Ids are UUIDs. Dates are ISO 8601.
 | `GET /api/workspaces/:id/pages` | Every page and database of a space (`id`, `parentId`, `kind`, `title`, `icon`, `position`…). Database rows are not listed: query their database. |
 | `GET /api/pages/:id` | A page's details: title, icon, cover, `kind` (`page`, `database` or `row`), your role, breadcrumb. |
 | `POST /api/pages` | Creates a page: `{ "workspaceId", "parentId": null, "title", "icon"?, "markdown"? }` (or `content`, see below). A subpage gets a link at the end of its parent, unless `"linkInParent": false`. |
-| `PATCH /api/pages/:id` | Changes `title`, `icon`, `cover` (`https://…` image) and its `coverCredit`, `fullWidth`, `locked`. While a page is locked, changes to its content, title, icon or cover (and, for a database, to its columns, views and templates) answer `423 Locked`. |
+| `PATCH /api/pages/:id` | Changes `title`, `icon`, `cover` (`https://…` image, `/api/attachments/:id` image of this page (PNG, JPEG, GIF, WebP or AVIF), or `gradient:<name>`) and its `coverCredit`, `coverPosition`, `fullWidth`, `locked`. While a page is locked, changes to its content, title, icon or cover (and, for a database, to its columns, views and templates) answer `423 Locked`. |
 | `POST /api/pages/:id/move` | Moves it: `{ "parentId": "…" or null, "index"?, "workspaceId"? }`. A line holding only a link to it moves with it, from the old parent to the end of the new one. With `workspaceId`, it goes to another space with all its subpages (owners and editors of both spaces only; `parentId` must then be a page of that space, or null). |
 | `DELETE /api/pages/:id` | Moves it to the trash, with its subpages. |
 | `POST /api/pages/:id/restore` | Takes it out of the trash. |
@@ -74,15 +76,16 @@ Ids are UUIDs. Dates are ISO 8601.
 | `GET /api/pages/all` | Every page and database you can read, with its space, `path`, author and dates. |
 | `GET /api/pages/graph` | The same pages as `nodes`, and `links` between them: `child` (a subpage) or `link` (a link or mention in the content). With `?rows=1`, database rows are there too (`kind: "row"`), each a `child` of its database, with a `link` for each row a relation cell holds, and its `tags` (`"columnId:optionId"` of its select and multi-select cells). `tags` lists those columns and their options, to filter by. |
 | `GET /api/pages/:id/history` | Its versions; `GET /api/pages/:id/history/:versionId` reads one. |
-| `POST /api/pages/:id/history/:versionId/restore-block` | Puts one block of that version back, leaving the rest of the page as it is: `{ "path": [index] }` for a block at the top of the page, `[list, item]` for an item of a list. With `"replaces": { "versionId", "path" }` (the block it became in a later version), it takes that block's place when it is still in the page; otherwise it goes back next to the nearest block around it that is still there. Answers `{ "result": "inserted" \| "replaced" \| "already" }`. The page as it was before is kept in its history. |
+| `POST /api/pages/:id/history/:versionId/restore` | Restores an authorized version. |
+| `POST /api/pages/:id/history/:versionId/restore-block` (native session) | Puts one block of that version back, leaving the rest of the page as it is: `{ "path": [index] }` for a block at the top of the page, `[list, item]` for an item of a list. With `"replaces": { "versionId", "path" }` (the block it became in a later version), it takes that block's place when it is still in the page; otherwise it goes back next to the nearest block around it that is still there. Answers `{ "result": "inserted" \| "replaced" \| "already" }`. The page as it was before is kept in its history. |
 | `GET /api/inbox` | Your inbox (`pageId`, made on first use in your personal space) and the notes still in it (`items`, newest first). |
 | `POST /api/inbox` | Needs a token that reaches your personal space, like the request above. Drops a note in it: `{ "text", "title"?, "url"? }`. Without a title, the first line of the text is the title. Notes are subpages of the inbox: file one by moving it. |
-| `GET /api/journal?from=YYYY-MM-DD&to=YYYY-MM-DD` | Your daily notes between two days (`days`: `date`, `pageId`, `title`), the nearest ones before and after (`before`, `after`), the journal page (`pageId`, made on first use in your personal space) and the template new notes start from (`templateId`). |
-| `POST /api/journal/day` | Needs a token that reaches your personal space. `{ "date": "YYYY-MM-DD" }`: the note of that day (`page`), made if it doesn't exist yet (`created: true`). The date is the caller's: the server doesn't guess a time zone. `PUT /api/journal/settings` with `{ "templateId" }` (a page template, or `null`) chooses what new notes start from. |
+| `GET /api/journal?from=YYYY-MM-DD&to=YYYY-MM-DD` (native session) | Your daily notes between two days (`days`: `date`, `pageId`, `title`), the nearest ones before and after (`before`, `after`), the journal page (`pageId`, made on first use in your personal space) and the template new notes start from (`templateId`). |
+| `POST /api/journal/day` (native session) | `{ "date": "YYYY-MM-DD" }`: the note of that day (`page`), made if it doesn't exist yet (`created: true`). The date is the caller's: the server doesn't guess a time zone. `PUT /api/journal/settings` (native session) with `{ "templateId" }` (a page template, or `null`) chooses what new notes start from. |
 | `GET /api/pages/templates` | Page templates; `POST /api/pages/:id/apply-template` with `{ "templateId" }` fills an empty page from one. |
-| `GET /api/gallery` | The template gallery (`templates`: `id`, `source` — `builtin`, `server` or `space` —, `name`, `description`, `icon`, `contents`) and whether it is on (`enabled`). |
-| `POST /api/gallery/use` | `{ "id", "pageId" }` fills an empty page from a template of the gallery, `{ "id", "workspaceId" }` makes a new page at the top of a space; answers `{ "pageId" }`. |
-| `GET /api/gallery/:id/file` | A template as a `.nootion-template.json` file: a gallery template, or a page by its id. `POST /api/gallery/import` (a form with `file` and `workspaceId`) makes a template page from such a file. |
+| `GET /api/gallery` (native session) | The template gallery (`templates`: `id`, `source` — `builtin`, `server` or `space` —, `name`, `description`, `icon`, `contents`) and whether it is on (`enabled`). |
+| `POST /api/gallery/use` (native session) | `{ "id", "pageId" }` fills an empty page from a template of the gallery, `{ "id", "workspaceId" }` makes a new page at the top of a space; answers `{ "pageId" }`. |
+| `GET /api/gallery/:id/file` (native session) | A template as a `.nootion-template.json` file: a gallery template, or a page by its id. `POST /api/gallery/import` (native session; a form with `file` and `workspaceId`) makes a template page from such a file. |
 
 An `icon` is an emoji, or `icon:<id>` for an image uploaded in the icon picker: `GET /api/icons` lists them, and the image is at `/api/icons/<id>/image`.
 
@@ -96,6 +99,16 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 | `GET /api/pages/:id/content` | `{ "id", "title", "markdown", "content" }`. Includes what people are typing right now. |
 | `PUT /api/pages/:id/content` | Replaces the content: `{ "markdown": "…" }` or `{ "content": { "type": "doc", … } }`. The previous content stays in the page's history. |
 | `POST /api/pages/:id/content` | Adds at the end of the page, same body. |
+| `GET /api/pages/:id/linked-database-views` | Read authorized linked blocks, local views and content revision without initializing views. |
+| `POST /api/pages/:id/linked-database-views` | Insert a linked database block and initial tab: databaseId, linkId, optional name/type/config/placement. |
+| `POST /api/pages/:id/linked-database-views/tabs` | Add a tab: databaseId, linkId, requestId, name, type, optional config. |
+| `PATCH /api/pages/:id/linked-database-views/tabs` | Patch one tab: databaseId, linkId, viewId, optional name/type/config. |
+| `GET /api/pages/:id/dashboard-widgets` | Discover authorized physical native database-backed widgets, including legacy paths and page revision. |
+| `POST /api/pages/:id/dashboard-widgets` | Insert a typed widget: blockId, expectedRevision, config, optional placement. |
+| `PATCH /api/pages/:id/dashboard-widgets` | Patch one typed widget: blockId, expectedRevision, partial config, optional legacyPath for explicit adoption. |
+| `GET /api/pages/:id/dashboard-layout` | Read authorized physical structural descriptors and canonical page revision without mutation. |
+| `POST /api/pages/:id/dashboard-layout` | Create a native column group: blockId, columnIds (2–3 UUIDs), expectedRevision, optional widths and root placement. |
+| `PATCH /api/pages/:id/dashboard-layout` | Resize an existing native group: blockId, complete ordered columnIds (2–3), expectedRevision, required widths (fractions or null reset). |
 
 Changes show at once to people who have the page open.
 
@@ -115,9 +128,13 @@ written out as their content, or as "No access to this content" when you can't r
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/pages/:id/synced-blocks` | Makes a synced block in the page: `{ "content"?: [ …blocks ] }` (an empty line when missing). Answers `{ "id" }`; add `{ "type": "syncedBlock", "attrs": { "sourceId": id } }` to the content of the pages that show it. |
-| `GET /api/synced-blocks/:id` | `{ "block": { "id", "host", "role", "locked", "content", "pages" } }`: where it lives, its content and the pages (you can read) that show it. 404 without access. |
-| `GET /api/synced-blocks?q=` | Synced blocks you can read whose text or page title matches, latest first: `{ "blocks": [{ "id", "host", "preview", "updatedAt" }] }`. |
+| `POST /api/pages/:id/synced-blocks` (native session) | Makes a synced block in the page: `{ "content"?: [ …blocks ] }` (an empty line when missing). Answers `{ "id" }`; add `{ "type": "syncedBlock", "attrs": { "sourceId": id } }` to the content of the pages that show it. |
+| `GET /api/synced-blocks/:id` (native session) | `{ "block": { "id", "host", "role", "locked", "content", "pages" } }`: where it lives, its content and the pages (you can read) that show it. 404 without access. |
+| `GET /api/synced-blocks?q=` (native session) | Synced blocks you can read whose text or page title matches, latest first: `{ "blocks": [{ "id", "host", "preview", "updatedAt" }] }`. |
+
+### Linked views, widgets and layout
+
+These native routes operate on the physical host page and authorized sources, not arbitrary block JSON or rows. See [linked views](MCP.md#linked-database-views), [widgets](MCP.md#dashboard-widgets) and [layout](MCP.md#dashboard-layout) for exact identities, placement, matching retries, partial settings, role/lock rules and calculated rendering semantics. Insertion uses an unlocked host editor and source viewer; linked-tab editing follows native host/source ownership, widget patches require read access to all old/new sources. Read-only token writes are refused. Invalid input/reference 400, read-only 403, inaccessible 404, stale/conflicting/ambiguous identity or placement 409, locked host 423. Responses describe configuration and addresses, not evaluated chart/progress values or source rows. No relocation, generic block write or source mutation.
 
 ## Databases
 
@@ -127,7 +144,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | --- | --- |
 | `GET /api/databases` | Databases you can read. |
 | `GET /api/databases/:id` | Its columns (`properties`: `id`, `name`, `type`, `config` with select options), views, and all rows. |
-| `GET /api/databases/:id?page=…&block=…` | The same database as shown in a linked view: `views` are those of the block `block` (its `linkId`) in the page `page`, made from the database's first view the first time. |
+| `GET /api/databases/:id?page=…&block=…` | The same database as shown in a linked view: `views` are those of the block `block` (its `linkId`) in the page `page`, made from the database's first view the first time. With `view` (a view ID, or empty for the first one), optional `shown` (1–500, default the view's `rowLimit`) and `tz` (the reader's IANA time zone), a table, list or gallery view with a `rowLimit` and no sub-items is answered as a slice: `rows` are its first `shown` rows after its filters and sorts (in a grouped table, the first `shown` of each group), `related` only what they link to, and `slice` gives `viewId`, `shown`, `total` (rows the view shows), `rowCount` (readable rows), `calcs` (its column calculations over all `total` rows) and, grouped, `groups` (by group key: `count` and `calcs`). A view whose filters, sorts or grouping read dates is sliced only when `tz` is the server's time zone. Other views get every row. |
 | `POST /api/databases/:id/query` | Rows filtered and sorted, a page at a time (below). |
 | `POST /api/databases` | Creates one: `{ "workspaceId", "parentId": null, "title" }`. |
 | `POST /api/databases/:id/rows` | Adds a row: `{ "values": { … }, "markdown"?, "after"? }`. With `after` (a row id, or `null` for first), the row is placed right after that row instead of last. |
@@ -136,6 +153,47 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `POST /api/databases/:id/rows/:rowId/move` | Changes the manual order of the rows: `{ "after": rowId \| null }` (`null`: first). Views without a sort show this order. |
 | `POST /api/databases/:id/rows/delete` | Moves rows to the trash: `{ "ids": [ … ] }`. |
 | `POST /api/databases/:id/properties` | Adds a column: `{ "name", "type", "config" }`. `PATCH`/`DELETE …/properties/:propId` change or remove one. |
+| `GET /api/databases?includeBulkContract=true` | Fresh authorized database list and bulk capability (no-store). |
+| `POST /api/databases/:id/bulk-operation-ids` | Issues nonrenewable operation IDs for new bulk writes; no reservation. |
+| `GET /api/databases/:id/bulk-receipt-capacity` | Advisory caller/database receipt counts; database viewer required. |
+| `POST /api/databases/:id/bulk-receipts/status` | Read-only status of the caller's own receipts by `operationIds` (1–`maxItems`); database viewer required, allowed to read-only tokens; never reserves. |
+| `GET /api/databases/:id/rows/:rowId` | Exact row read, including individually shared rows; opt-in file membership and revision. |
+| `PATCH /api/databases/:id/properties/:propId` | Changes native property settings. |
+| `POST /api/databases/:id/properties/:propId/convert` | Converts a column's type with a mapping: `{ "type": "text"\|"number"\|"select"\|"multi_select", "mapping"?, "unmatched"?: "keep_as_option"\|"clear"\|"refuse", "confirm"? }`. Allowed: text → select or number, select → text or multi-select, multi-select → select, number → text. `?dryRun=true` (or `…/convert/preview`, allowed to read-only tokens) changes nothing and reports `targets`, `unmatched` (with row counts), `lossyRows`, `resultingOptions`, `dependents` (formulas and rollups, which block apply) and `views` (whose conditions are adapted, which needs `confirm`), plus `blocked`, the reason an apply would be refused. An apply keeps a snapshot (last five per column) in the same transaction. |
+| `PUT /api/databases/:id/unique-constraints` | `{ "constraints": [{ "propertyIds": [1–3 ids], "caseInsensitive"?, "trim"? }] }` replaces the database's unique constraints (at most 5; text, number, select, URL, email or phone columns). `409 unique_duplicates` with `details: { groups, total }` while rows already share a value. The database read returns `uniqueConstraints`. A row write (`POST`/`PATCH …/rows`, bulk included) that repeats a value answers `409 unique_violation`, naming the constraint and the conflicting row. |
+| `POST /api/databases/:id/properties/:propId/restore` | Puts back the latest snapshot (type, options, cells, and the view conditions the conversion adapted that nobody changed since). `409` when the type or options changed since, or rows were filled in after the conversion (`{ "confirm": true }` clears them). |
+| `POST /api/databases/:id/properties/:propId/merge-options` | `{ "from": [option], "into": option }` on a select or multi-select, each option an id or a name (case and accents ignored; a name shared by several options is refused, an unknown one is refused with the available options): moves the cells, removes the merged options and rewrites the views' filters, conditions and collapsed groups that named them. `409` while a formula or rollup reads the property and rows use a merged option. |
+| `DELETE /api/databases/:id/properties/:propId` | Removes a property (REST; not exposed by MCP). |
+| `PUT /api/databases/:id/structure` | Enables/disables native subitems or dependencies. |
+| `POST /api/databases/:id/templates` | Creates an empty row template. |
+| `PUT /api/databases/:id/default-template` | Sets/clears the default row template. |
+| `POST /api/databases/:id/views` | Creates a native view. |
+| `PATCH /api/databases/:id/views/:viewId` | Updates native view settings. Use `configPatch` for an atomic shallow merge or legacy `config` for replacement (mutually exclusive). |
+| `GET /api/databases/:id/views/:viewId/rows/:rowId/preview?revision=…` | Streams the current selected original raster using fresh private session-scoped database evidence. Not available to API tokens or public pages. |
+| `GET /api/databases/:id/views/:viewId/bodies?rows=a,b` | Bodies of 1 to 10 rows for a list or gallery view whose `bodyPreview` is set: `{ "rows": { "<id>": { "content", "truncated" } \| null } }`, editor JSON read live, cut to `bodyPreviewBlocks` for excerpts, synced blocks inlined only when readable. Missing, trashed, unreadable and other databases' rows answer `null`. |
+| `DELETE /api/databases/:id/views/:viewId` | Removes a native view (REST only). |
+| `GET /api/databases/:id/export` | Exports authorized database/view rows (CSV, or JSON with `format=json`). With `format=nootion`, a lossless zip that can be imported again (below). |
+| `POST /api/databases/:id/export-urls` | A short-lived, single-use download address for the lossless zip (below). |
+| `POST /api/databases/import` | Imports a lossless zip as a new database (below); `?dryRun=true` only reports. |
+| `POST /api/databases/:id/import` | Imports CSV under native editor/structure validation. |
+
+### Lossless export and import
+
+`GET /api/databases/:id/export?format=nootion` (viewer role) returns a zip in the format `nootion-database/v1`, for keeping a database before a risky change. It holds two entries:
+
+- `database.json`: `format`, `exportedAt`, the database (`id`, `title`, `icon`, `description`), `properties` (id, name, type and settings, in order; formulas and rollups as definitions only), `views` (the database's own, with their settings; a view that names a particular row through a relation identity filter is left out), `uniqueConstraints`, `files` (references to files in file cells: row, property, attachment id, name, size and SHA-256, never the bytes) and `counts.rows`.
+- `rows.jsonl`: one row per line, `{ "id", "title", "icon", "position", "values" }`, with the stored cell values by property id. Relations name rows by id. Computed cells (formulas, rollups, creation and edit times and authors) are not stored: they are computed again. The text of a row's page and its cover are not part of this version.
+
+Rows and relation targets the caller cannot read are left out. Each export is audited as `export.database`.
+
+`POST /api/databases/:id/export-urls` (viewer role; `{ "expiresInSeconds"?: 30 to 900, default 300 }`) answers `{ "url", "method": "GET", "filename", "expiresAt" }`. The address is single-use, expires, needs no session (the secret in it is the only credential, stored hashed and hidden from logs), and serves the export with the issuer's rights at that moment. Read-only tokens may ask for one.
+
+`POST /api/databases/import` (`?dryRun=true` to only report) takes `{ "attachmentId", "workspaceId", "parentId"?, "title"? }`: the zip must first be attached to a page the caller can read (an upload address from `POST /api/pages/:id/upload-urls`, or the page's attachments), and the caller needs the right to create a database where it goes. It always creates a **new** database, never merges into an existing one, and gives new ids to its properties, views and rows; relations inside the file follow the new row ids. The answer is `{ "report" }` with `databaseId` (null on a dry run), `counts`, `relations` (`inside`, `outside`, `missing`, `oneWay`, `missingSamples`), `dropped` (`files`, `people`, `invalid`, `badLines`, `samples`) and `blocking`:
+
+- A relation to another database that still exists keeps its rows by id and becomes one-way in the new database (the twin column of the other database is untouched). A relation to a database that is gone, or that the caller cannot read, blocks the import (400 `import_blocked` with the report in `details`).
+- Relation cells that name rows which no longer exist, or that the caller cannot read, are left out and counted in `relations.missing`; they are never invented.
+- Files are not restored (only references were exported); people who no longer exist, and values that do not fit their column, are dropped and counted.
+- A file that is not an export is refused with 400 `bad_export_file`. Limits: 200,000 rows, 500 properties, 200 views.
 
 ### Cell values
 
@@ -157,6 +215,18 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 Rows read back have `values` keyed by column **id**, with option ids: `GET /api/databases/:id` (or the query's
 `properties`) gives the names.
 
+### Nested calculation semantics
+
+Formula and rollup values are computed on read, not stored. Formula dependencies, including a formula that reads a rollup, may be evaluated through up to eight relation hops. Cycles are detected by native row/property identity; traversal also has a 32-active-computed-cell recursion limit and a 100,000-unit dependency-work budget per computed cell (property reads, relation members and page resolution). These bounds apply to native dependency resolution, not to the total number of rows or a guarantee of formula wall-clock latency. Existing formula language and serialization remain unchanged.
+
+A rollup may target another rollup: the values of that rollup on the related rows are combined again with a count, sum, average, median, min, max or range (show original, latest, earliest and distinct values are refused there). The chain may be up to eight rollups deep; a loop is refused when the property is saved, and the error names the rollups involved. A rollup cannot target a relation.
+
+Rollup options: `rollupFilter` (a filter rule or a filter group, the same shape as view filters, without relation identity operators) keeps only the related rows that match (options of a select, multi-select or status condition may be given by name, as in `query`: they are saved as ids, and a name no option has is refused with `400`); formula and rollup columns of the related database can be filtered on. `latest_value` and `earliest_value` return the target value of the related row with the latest or earliest `rollupDateProperty` (a date, created/edited time, or a formula or rollup returning a date); rows without that date are skipped and the first row in relation order wins a tie. `unique_values` lists each distinct value once. Properties a rollup filters on or orders by cannot be deleted while it uses them. `POST /api/databases/:id/query` also returns `rollupTargets` (the property each rollup reads, to name the options a list rollup shows) when the database has a rollup.
+
+Formula helpers: `coalesce(a, b, …)` returns the first non-empty argument (or empty); `ifEmpty(value, fallback)` returns the fallback when the value is empty; `divide(a, b)` returns empty when either side is empty or the divisor is zero, while the `/` operator keeps its division-by-zero error. A type error raised while reading a column through `prop()` names that column. Formulas may set `formulaFormat: "percent_ratio"` to show a ratio as a percentage (0.25 shows as 25 %); `percent` keeps the 0–100 scale.
+
+A configured rollup whose dependency fails returns null rather than a partial or zero result; a formula reading that failed dependency returns its existing error result. Unconfigured rollups remain empty, and a valid sum over an empty relation remains zero. Native authorization applies at every hop. Evaluating a configured relation to an unavailable database fails uniformly, even if its stored membership is empty; it is not a valid empty relation. Direct relation readback still redacts unavailable memberships to null, without exposing target details; authorized relation membership retains historical live-row filtering. Direct relation metadata is not expanded into a transitive catalogue. Conditional database refresh includes readable nested dependency databases; if the bounded dependency fingerprint is incomplete (more than 128 databases), a stale 304 is not served.
+
 ### Query
 
 ```json
@@ -170,9 +240,12 @@ POST /api/databases/:id/query
 }
 ```
 
-All fields are optional. `viewId` uses a view's filters and sorts instead. Columns are named by id or name.
-The answer is `{ "rows", "total", "nextCursor", "properties", "people", "related" }`: pass `nextCursor` as `cursor`
-for the next rows, until it is `null`. `limit` goes up to 1000. A read-only token can query.
+All fields are optional. `viewId` uses a view's filters and sorts instead. Columns are named by id or name. A view's saved filters and format rules may also name select, status and multi-select options by name; the server stores their ids.
+The answer is `{ "rows", "total", "nextCursor", "properties", "people", "related" }`: pass `nextCursor` (opaque; it
+resumes after the last row returned) as `cursor` for the next rows, until it is `null`. Numeric offsets are still accepted.
+`calc` (`{ "propertyId": id or name, "fn": "sum" }`; `propertyId` null with `count_all` counts rows) answers `{ "total", "calc" }` instead of rows: one calculation, as a table's column calculation, over all the filtered rows (`calc` is null when there is no row, 400 `bad_calculation` when the column cannot compute it); `limit`, `cursor`, `sorts` and `columns` are then ignored. `columns` (ids or names) limits the properties and values returned. With `groupBy` (a property id or name) the answer is
+`{ "total", "groupBy", "groups": [{ "value", "label", "count" }], "truncated" }` instead of rows; `limit`, `cursor`,
+`sorts` and `columns` are then ignored. `limit` goes up to 1000. A read-only token can query.
 
 Operators, by column type:
 
@@ -187,27 +260,68 @@ Operators, by column type:
 | multi_select | `contains`, `not_contains` | option name or id |
 | person, created_by, last_edited_by | `contains`, `not_contains` | user id, or `me` for you |
 | relation, file | `contains`, `not_contains` | text found in a linked row's title or a file's name |
+| relation only | `contains_id`, `not_contains_id` | exact native target row UUID |
 | all | `is_empty`, `is_not_empty` | none |
+
+#### Exact relation membership
+
+Use `contains_id` and `not_contains_id` only on a relation property, with one live target row UUID from its configured database. The target need not already occur in the relation. Negative membership includes empty relations. The legacy title/filename operators remain unchanged. A missing, malformed, deleted, wrong-database or inaccessible reference fails the entire query, including OR branches and pagination, rather than becoming an empty or unrestricted result. Saved view writes use property IDs; an inaccessible saved identity is projected as `value: null`, not silently removed. Repair or remove the rule explicitly; do not write back a redacted configuration.
+
+Native single-space sync of relation-identity views (GET /api/sync/:workspaceId/changes and POST /api/sync/:workspaceId/push; attachment bytes use PUT /api/sync/:workspaceId/attachments/:id) requires explicit peer support (`relationIdentityFilters=1` on pull, echoed as `true`, and `relationIdentityFilters: true` on push). The source, linked host (when applicable) and target must be authorized within the replicated space. An incompatible or unavailable identity view rejects its affected batch without advancing the cursor or transmitting a redacted canonical view. Legacy-only batches keep their existing contract. This can block a replica until the reference is repaired or the peer upgraded; it does not retroactively revoke previously downloaded offline data.
+
+### File property readback
+
+`POST /api/databases/:id/query` accepts optional `includeFileProperties: true`.
+For each authorized returned row it adds `fileProperties`, keyed by native
+file property ID, with `{ name, files }`. Each complete ordered array contains
+only `{ id, name }` pairs from the stored cell whose attachments belong to that
+row; empty cells are `[]`. Native file value validation (at most 50 entries,
+UUIDs and 255-character names) also applies. Invalid or unavailable membership
+is `null` for the entire affected cell. This opt-in projection does not replace existing native
+row values, expose upload inventory or change default REST responses.
+
+`GET /api/databases/:id/rows/:rowId` is the existing exact row read, requiring
+viewer permission on the row, not necessarily its database. It accepts optional
+query parameters `includeFileProperties=true` and `includeRowRevision=true`
+to add the same file projection and the existing opaque guarded-update revision
+(the latter for actual rows, not templates). Both use the original scoped
+bearer and native permissions. See [MCP file handling](MCP.md#file-properties-and-attachments).
+
+### Bulk row receipts
+
+Existing POST rows and PATCH row routes accept token-only `bulkOperation: {operationId, expectedRevision?, conflictPolicy?}`; create accepts values and optional Markdown, update only values/guard. Each attempted item is one native authenticated request, including replay. Native scope, roles, locks and limiter apply. Opt-in responses carry compact bulkReceipt (and row.id when authorized); defaults remain unchanged. Query and exact row read may return opaque revision. See [MCP bulk behavior](MCP.md#bulk-rows-and-receipts) for discovery, guards, statuses, bounds and retry.
+
+Fresh `GET /api/databases?includeBulkContract=true` returns the authorized list plus bulkContract, Cache-Control no-store. POST bulk-operation-ids takes bounded `{targets:[{kind:"create"},{kind:"update",rowId}]}`, returns ordered nonrenewable IDs/version/advisory expiresInMs and requires write token plus current native database/row editor. No row/reservation is created. Writes accept canonical V2 IDs or normalized retained legacy UUIDs only. Absent legacy, retired, wrong-scope/invalid ID or closed admission => typed 409; malformed encoding => 400. Never use a fresh UUID in V2.
+
+The capacity endpoint exposes only caller/database counts and advisory available, not instance occupation. Native **administrative session only**, not API/OAuth tokens or MCP:
+- `GET /api/admin/bulk-receipts`: aggregate counts.
+- `POST /api/admin/bulk-receipts/compact`: confirm:true, at most one audited 250-row batch when explicitly enabled.
+- `POST /api/admin/bulk-receipts/close-unknown`: exact user/database/operation reference, reason (outcome_unverifiable or partial_effects_reconciled), acknowledgeUnknownEffects:true, priorExecutorStopped:true; requires current native editor access and a prior stopped boot. No automatic closure, row mutation or external effect.
+
+Additive migrations 0051/0052 preserve legacy receipts. New absent UUIDs are irreversibly refused after transition. See [receipt lifecycle](downstream/RECEIPT-LIFECYCLE.md) for capacity, retention, unknown closure, native deployment and recovery limits. No operation authority follows from documentation.
 
 ## Files
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/pages/:id/attachments` | Uploads a file (`multipart/form-data`, field `file`): `{ "attachment": { "id", "filename", "url" } }`. Put its `url` in the content (`![photo](/api/attachments/…)`) or in a file column. |
+| `GET /api/pages/:id/attachments` | Lists the page's attachments, oldest first: `{ "attachments": [{ "id", "filename", "mimeType", "size", "url", "createdAt" }] }`. Needs read access. |
+| `POST /api/pages/:id/attachments` | Uploads a file (`multipart/form-data`, field `file`): `{ "attachment": { "id", "filename", "url" }, "sha256" }`. It is not shown in the page until its `url` is put in the content (`![photo](/api/attachments/…)`) or in a file column; `?insert=true` appends it to the end of the page instead (not for databases, 400). A locked page refuses it (423). |
+| `POST /api/pages/:id/upload-urls` | Issues a single-use upload address for an editor of the page (optional `expiresInSeconds`, 30–900, default 300; optional `insertIntoPage`, fixed at issuance, appends the uploaded file to the end of the page): `{ "url", "method", "field", "maxBytes", "expiresAt" }`. `POST` one file to `url` (`multipart/form-data`, field `file`) with no other credential: the answer is the same. The address works once; unknown, expired and used addresses, and ones whose issuer lost edit access, all answer 404. It is meant for command-line clients: a cross-origin browser request is refused. Read-only tokens cannot issue one. |
 | `GET /api/attachments/:id` | Downloads it (`?download` to save it under its name). |
+| `DELETE /api/pages/:id/attachments/:attachmentId` | Deletes an attachment of the page for good, with its file: `{ "ok": true, "deleted": { "id", "filename" } }`. Needs edit access; a locked page refuses it (423). While any page (trashed ones included) uses it as its cover, in its content or in a file cell, it answers `409 attachment_in_use`, naming the pages you can see. Saved versions are not checked. |
 
 ## Automations
 
 "When something happens to a row, run steps on it." Steps are the same as buttons' (see the `ButtonStep` type in
 `packages/shared/src/buttons.ts`), without "open". They run as the person who last saved the automation, and what
-they change doesn't set off other automations. Managing them needs the "editor" role on the database.
+they change doesn't set off other automations. Managing them needs the "editor" role on the database; reading them needs the "viewer" role.
 
 An automation saved with a token still runs as you, with all your rights. Its steps may therefore only name
 databases, pages and templates in the token's spaces: anything else is answered with 404.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/databases/:id/automations` | The database's automations, each with its last `runs` (`error` is null when it went well). |
+| `GET /api/databases/:id/automations` | The database's automations, each with its latest `runs` (5 by default, `?runs=20` for all kept): `at`, `rowId`, `rowTitle`, `error` (null when it went well), `status` (`ok`, `error` or `skipped` when nothing was left to run) and `durationMs` (null for runs from before it was recorded). Readers of the database may list them, with webhook addresses and bodies hidden; changing them needs the "editor" role. |
 | `POST /api/databases/:id/automations` | Creates one: `{ "name"?, "enabled"?, "trigger", "steps" }`. |
 | `PUT /api/automations/:id` | Replaces it (same body). |
 | `POST /api/automations/:id/enabled` | Pauses or resumes it: `{ "enabled": false }`. |
@@ -233,7 +347,7 @@ setting (`PUT /api/admin/settings`).
 | `GET /api/database-forms/:token` | The form as visitors get it (no account needed). |
 | `POST /api/database-forms/:token` | Sends an answer: `{ "answers": { "<column id>": value }, "now": "2026-12-11T14:30" }`. Options by id, dates as `2026-12-19` or `2026-12-19T19:00`, checkboxes as `true`/`false`. |
 | `POST /api/database-forms/:token/unlock` | Takes the form's password: `{ "password" }`. |
-| `GET /api/admin/database-forms` | The server's forms (administrators). |
+| `GET /api/admin/database-forms` (native session) | The server's forms (administrators). |
 
 `config`: `{ "title", "description", "submitLabel", "questions": [{ "propertyId", "label", "help", "required",
 "condition": { "propertyId", "op": "is" | "is_not" | "filled" | "empty", "value" } or null }], "thanks": { "title",
@@ -291,11 +405,11 @@ Filters, as more parameters (each optional; with filters and no `q`, the most re
 | ------------- | --------------------------------------------------------------------- |
 | `workspaceId` | pages of this space                                                   |
 | `kind`        | `page`, `database`, `row` (database rows) or `file` (attached files)   |
-| `databaseId`  | rows of this database (`GET /api/search/databases` lists them)        |
+| `databaseId`  | rows of this database (use the authorized database list)        |
 | `authorId`    | pages created (files: added) by this person                           |
 | `editedSince` | pages changed since a number of days (`7d`) or a date (`2026-01-31`)  |
 
-Saved searches, the user's own: `GET /api/search/saved`, `POST /api/search/saved` with
+Saved searches (native session), the user's own: `GET /api/search/saved`, `POST /api/search/saved` with
 `{ "name", "query", "filters": { …the parameters above } }` (the same name replaces it), `PATCH` and `DELETE
 /api/search/saved/:id`.
 
@@ -335,3 +449,7 @@ res = requests.post(f"{API}/databases/{db}/query", headers=headers, json={
 for row in res.json()["rows"]:
     print(row["title"])
 ```
+
+Gallery views support optional `previewPropertyId` (a file property ID, or `null` for the legacy preview: the row cover, else the first image of its body). In explicit file mode, the first eligible owned PNG, JPEG, GIF or WebP in file order is selected; missing, invalid, inaccessible or unsupported content shows a placeholder. File previews are private, online-only and uncached. Gallery views also take `imageFit` (`auto`, the default, shows the whole image only when its orientation differs from the frame's and otherwise fills it; `cover` always fills; `contain` always shows the whole image) and `previewAspect` (`auto`, the default, takes the orientation most of the view's first loaded previews have, the same for every card; `landscape`, 16:9; or `portrait`, 5:7). Ordinary and linked local views retain independent configuration. `configPatch` preserves omitted fields and replaces arrays; `config` retains its historical replacement semantics. List and gallery views also support `bodyPreview` (`none`, `excerpt` on both, `full` on lists) and `bodyPreviewBlocks` (1–20, default 3, for excerpts); an explicit mode another view type cannot show is refused, and a saved one stays dormant after a type change. Tables also support `groupHeaderCalcs` (default false): a grouped table repeats each group's column calculations in its header. Every view type takes `formatRules`, an ordered list of at most 20 conditional formatting rules `{ id, condition, target, style }` (a filter condition or group; `"row"` or `{ "cell": propertyId }`; a palette `background` and/or `text` color and/or a `badge` with an icon and an optional label of up to 20 characters). The first matching rule wins for a target, and a cell rule wins over a row rule for its cell; rules that name a deleted property are kept but not applied. Table, list, board, gallery and calendar views show them. Table, list, gallery, board and timeline views support `rowLimit` (1–500, or `null` for every row, the default): the rows the app shows before "Show more", after filters and sorts, per column on a board. Column calculations still cover every filtered row (each whole group in a grouped table), not only the rows shown. Calendar views refuse an explicit limit and keep a saved one dormant. It does not change `POST /api/databases/:id/query`, which pages with its own `limit` and `cursor`.
+
+View settings may carry `filterGroup`, a tree of `{ "mode": "and" | "or", "children": [...] }` groups whose leaves are ordinary filters (each node is one or the other), nested up to 8 levels with at most 50 conditions. When set it replaces `filters` and `filterMode`; `simpleFilters` still apply on top. `null` removes it. With `configPatch`, setting a tree drops the flat `filters` and `filterMode`, and setting only `filters` drops the tree. Relation identity rules apply at every depth. `POST /api/databases/:id/query` keeps flat ad-hoc filters; `viewId` applies the view's tree.

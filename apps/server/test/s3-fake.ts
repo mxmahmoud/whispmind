@@ -12,6 +12,8 @@ export interface FakeS3 {
   settings: (extra?: Partial<S3Settings>) => S3Settings;
   objects: Map<string, { data: Buffer; type: string; modified: Date }>;
   requests: { method: string; path: string }[];
+  /** Optional test response for an authorized object GET; true means the hook owns the response. */
+  getOverride?: (key: string, res: http.ServerResponse, data: Buffer, headers: Record<string, string>) => boolean;
   close: () => Promise<void>;
 }
 
@@ -24,6 +26,7 @@ const error = (res: http.ServerResponse, status: number, code: string) =>
 export async function startFakeS3(bucket = "nootion-files"): Promise<FakeS3> {
   const objects: FakeS3["objects"] = new Map();
   const requests: FakeS3["requests"] = [];
+  let fake: FakeS3;
   const server = http.createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
@@ -108,7 +111,9 @@ export async function startFakeS3(bucket = "nootion-files"): Promise<FakeS3> {
             .writeHead(206, { ...headers, "content-length": String(part.length), "content-range": `bytes ${start}-${end}/${object.data.length}` })
             .end(req.method === "HEAD" ? undefined : part);
         }
-        return res.writeHead(200, { ...headers, "content-length": String(object.data.length) }).end(req.method === "HEAD" ? undefined : object.data);
+        const whole = { ...headers, "content-length": String(object.data.length) };
+        if (req.method === "GET" && fake.getOverride?.(key, res, object.data, whole)) return;
+        return res.writeHead(200, whole).end(req.method === "HEAD" ? undefined : object.data);
       }
       case "DELETE":
         objects.delete(key);
@@ -119,7 +124,7 @@ export async function startFakeS3(bucket = "nootion-files"): Promise<FakeS3> {
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return {
+  return fake = {
     url,
     objects,
     requests,

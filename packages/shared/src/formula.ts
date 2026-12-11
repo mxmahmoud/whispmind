@@ -362,15 +362,28 @@ function toText(v: FValue): string {
 const typeName = (v: FValue) =>
   t(v === null ? "formula.type.empty" : Array.isArray(v) ? "formula.type.list" : isDate(v) ? "formula.type.date" : isPage(v) ? "formula.type.page" : typeof v === "number" ? "formula.type.number" : typeof v === "string" ? "formula.type.text" : "formula.type.boolean");
 
+/** A value of the wrong type, kept so that the error can name the property it was read from. */
+class FormulaTypeError extends FormulaError {
+  constructor(message: string, readonly value: FValue) {
+    super(message);
+  }
+}
 function num(v: FValue, fn: string): number {
   if (v === null) return 0;
   if (typeof v === "number") return v;
   if (typeof v === "boolean") return v ? 1 : 0;
-  throw new FormulaError(t("formula.error.expectsNumber", { fn, type: typeName(v) }));
+  throw new FormulaTypeError(t("formula.error.expectsNumber", { fn, type: typeName(v) }), v);
 }
 function date(v: FValue, fn: string): FDate {
   if (isDate(v)) return v;
-  throw new FormulaError(v === null ? t("formula.error.expectsDateEmpty", { fn }) : t("formula.error.expectsDate", { fn, type: typeName(v) }));
+  throw new FormulaTypeError(v === null ? t("formula.error.expectsDateEmpty", { fn }) : t("formula.error.expectsDate", { fn, type: typeName(v) }), v);
+}
+/** A type error on a value read straight from a property (`prop("X")`) names that property. */
+function namingProperty(error: unknown, nodes: FormulaNode[], values: FValue[]): unknown {
+  if (!(error instanceof FormulaTypeError)) return error;
+  const i = nodes.findIndex((n, j) => n.type === "prop" && !n.of && values[j] === error.value);
+  const node = nodes[i];
+  return node?.type === "prop" ? new FormulaError(t("formula.error.inProperty", { message: error.message, name: node.name })) : error;
 }
 function list(v: FValue): FValue[] {
   return Array.isArray(v) ? v : v === null ? [] : [v];
@@ -542,6 +555,31 @@ const BUILTINS: Record<string, Omit<FunctionSpec, "help">> = {
   or: { min: 1, max: Infinity, lazy: true, run: (_, l) => l.some((f) => truthy(f())) },
   not: { min: 1, max: 1, run: (a) => !truthy(a[0]!) },
   empty: { min: 1, max: 1, run: (a) => empty(a[0]!) },
+  coalesce: {
+    min: 1,
+    max: Infinity,
+    lazy: true,
+    run: (_, l) => {
+      for (const arg of l) {
+        const v = arg();
+        if (!empty(v)) return v;
+      }
+      return null;
+    },
+  },
+  ifEmpty: { min: 2, max: 2, lazy: true, run: (_, l) => {
+    const v = l[0]!();
+    return empty(v) ? l[1]!() : v;
+  } },
+  divide: {
+    min: 2,
+    max: 2,
+    run: (a) => {
+      if (empty(a[0]!) || empty(a[1]!)) return null;
+      const d = num(a[1]!, "divide()");
+      return d === 0 ? null : num(a[0]!, "divide()") / d;
+    },
+  },
 
   length: { min: 1, max: 1, run: (a) => (Array.isArray(a[0]) ? a[0].length : toText(a[0]!).length) },
   concat: {
@@ -687,7 +725,23 @@ const BUILTINS: Record<string, Omit<FunctionSpec, "help">> = {
     },
   },
   reverse: { min: 1, max: 1, run: (a) => [...list(a[0]!)].reverse() },
-  unique: { min: 1, max: 1, run: (a) => list(a[0]!).filter((v, i, all) => all.findIndex((w) => equals(v, w)) === i) },
+  unique: {
+    min: 1, max: 1,
+    run: (a) => {
+      const items = list(a[0]!);
+      // A homogeneous relation list has native identity equality. Avoid quadratic
+      // title/identity comparisons for a multi-hop list; preserve mixed-value equality.
+      if (items.every(isPage)) {
+        const seen = new Set<string>();
+        return items.filter(v => {
+          if (seen.has(v.page)) return false;
+          seen.add(v.page);
+          return true;
+        });
+      }
+      return items.filter((v, i, all) => all.findIndex(w => equals(v, w)) === i);
+    },
+  },
   flat: { min: 1, max: 1, run: (a) => list(a[0]!).flatMap(list) },
   at: {
     min: 2,
@@ -823,7 +877,11 @@ export function evaluateFormula(node: FormulaNode, getProp: (name: string) => FV
         return truthy(ev(n.test, vars)) ? ev(n.then, vars) : ev(n.else, vars);
       case "unary": {
         const v = ev(n.arg, vars);
-        return n.op === "!" ? !truthy(v) : -num(v, "« - »");
+        try {
+          return n.op === "!" ? !truthy(v) : -num(v, "« - »");
+        } catch (e) {
+          throw namingProperty(e, [n.arg], [v]);
+        }
       }
       case "call": {
         // A plugin's function may have been removed since the expression was parsed.
@@ -831,14 +889,27 @@ export function evaluateFormula(node: FormulaNode, getProp: (name: string) => FV
         if (!spec) throw new FormulaError(t("formula.error.unknownFunction", { name: n.name }));
         if (spec.lazy) return spec.run([], n.args.map((a) => (extra?: Vars) => ev(a, extra ? { ...vars, ...extra } : vars)), ctx);
         const args = n.args.map((a) => ev(a, vars));
-        return spec.run(BUILTIN_FUNCTIONS.has(n.name) ? args : args.map(plain), [], ctx);
+        try {
+          return spec.run(BUILTIN_FUNCTIONS.has(n.name) ? args : args.map(plain), [], ctx);
+        } catch (e) {
+          throw namingProperty(e, n.args, args);
+        }
       }
       case "binary": {
         if (n.op === "&&") return truthy(ev(n.left, vars)) && truthy(ev(n.right, vars));
         if (n.op === "||") return truthy(ev(n.left, vars)) || truthy(ev(n.right, vars));
         const a = ev(n.left, vars);
         const b = ev(n.right, vars);
-        switch (n.op) {
+        try {
+          return binary(n.op, a, b);
+        } catch (e) {
+          throw namingProperty(e, [n.left, n.right], [a, b]);
+        }
+      }
+    }
+  };
+  const binary = (op: string, a: FValue, b: FValue): FValue => {
+        switch (op) {
           case "+":
             if (typeof a === "string" || typeof b === "string" || isPage(a) || isPage(b)) return checkLength(toText(a) + toText(b), "« + »");
             if (isDate(a) || isDate(b)) throw new FormulaError(t("formula.error.useDateAdd"));
@@ -862,10 +933,8 @@ export function evaluateFormula(node: FormulaNode, getProp: (name: string) => FV
           case "!=":
             return !equals(a, b);
           default:
-            return compare(a, b, n.op);
+            return compare(a, b, op as Parameters<typeof compare>[2]);
         }
-      }
-    }
   };
   return ev(node, {});
 }

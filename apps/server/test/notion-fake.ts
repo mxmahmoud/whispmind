@@ -1,5 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { viewFixture } from "./notion-view-fixture.js";
 
 /** A small stand-in for Notion's API, serving a fixed workspace. */
 
@@ -35,9 +36,73 @@ export const IDS = {
 
 const titleProp = (text: string) => ({ id: "title", type: "title", title: [rt(text)] });
 
+const fidelityDbId = viewFixture.views[0].parent.database_id;
+const fidelityLinkedId = viewFixture.views[1].parent.database_id;
+const fidelityLinkedSecondId = "20000000-0000-4000-8000-000000000003";
+const SOURCE_IDS: Record<string, string> = {
+  [fidelityDbId]: viewFixture.views[0].data_source_id,
+  [IDS.tasks]: "33333333-3333-4333-8333-333333333331",
+  [IDS.projects]: "44444444-4444-4444-8444-444444444441",
+  [IDS.wiki]: "88888888-8888-4888-8888-888888888881",
+};
+
 export function fakeNotion() {
+  let withViews = false;
+  let changedViews = false;
+  let linkedMode: "available" | "unavailable" | "incomplete" | "mixed" = "available";
+  let singleLinkedView = false;
+  let linkedOnly = false;
+  let reportExtras = false;
+  let reportCollisions = false;
+  let sameTitleRows = false;
+  let emptyDiscovery = false;
+  const versions = new Set<string>();
+  const savedViews = () => [
+    ...viewFixture.views.filter(v => !singleLinkedView || v.parent.database_id !== fidelityLinkedId || v.name === "Mixed linked table").map(v => changedViews
+      ? { ...v, filter: { property: "score", number: { greater_than: 4 } } } : v),
+    ...(reportCollisions ? [
+      { ...viewFixture.views[3], id: "10000000-0000-4000-8000-000000000008", name: "Mixed ordinary table 2" },
+      ...(!singleLinkedView ? [{ ...viewFixture.views[4], id: "10000000-0000-4000-8000-000000000009", name: "Mixed linked table 2" }] : []),
+      { ...viewFixture.views[4], id: "10000000-0000-4000-8000-000000000010", parent: { type: "database_id", database_id: fidelityLinkedSecondId } },
+      { ...viewFixture.views[0], id: "10000000-0000-4000-8000-000000000011", name: "Unresolved source one", data_source_id: "30000000-0000-4000-8000-000000000099" },
+      { ...viewFixture.views[0], id: "10000000-0000-4000-8000-000000000012", name: "Unresolved source two", data_source_id: "30000000-0000-4000-8000-000000000099" },
+    ] : []),
+    ...(reportExtras ? [
+      { ...viewFixture.views[0], id: "10000000-0000-4000-8000-000000000006", name: "Synthetic unsupported chart", type: "chart", filter: null, sorts: null, configuration: null },
+      { ...viewFixture.views[0], id: "10000000-0000-4000-8000-000000000007", name: "Synthetic incomplete view", sorts: undefined },
+    ] : []),
+  ];
   let notesEdited = "2024-01-02T10:00:00.000Z";
   let notesText = "First notes.";
+  let notesTitle = "Notes";
+  let price: unknown = 120;
+  let priceEdited = "2024-01-03T10:00:00.000Z";
+  let task1Ref: unknown = { id: "rf", type: "unique_id", unique_id: { prefix: "TASK", number: 7 } };
+  let task2Ref: unknown = { id: "rf", type: "unique_id", unique_id: { prefix: "TASK", number: null } };
+  let task1Formula: unknown = { type: "string", string: "Buy paint" };
+  let task2Formula: unknown = { type: "string", string: "Call plumber" };
+  let task2Edited = "2024-01-03T10:00:00.000Z";
+  let homeEdited = "2024-01-02T09:00:00.000Z";
+  let homeCover: "file" | "omitted" | "empty" = "file";
+  const nextRevision = (revision: string) => new Date(Date.parse(revision) + 86_400_000).toISOString();
+  let added = false;
+  let omitted = false;
+  let brokenPagination = false;
+  let brokenFile = false;
+  type Gate = { enter: () => void; released: Promise<void> };
+  let searchGate: Gate | undefined;
+  let viewsGate: Gate | undefined;
+  let collectionGate: Gate | undefined;
+  let linkedGate: Gate | undefined;
+  let fileGate: Gate | undefined;
+  let contentFileGate: Gate | undefined;
+  function pause() {
+    let enter!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>((resolve) => { enter = resolve; });
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    return { gate: { enter, released }, entered, release };
+  }
   let breakContent = false;
   const page = (id: string, parent: unknown, title: string, edited: string, icon: unknown = null, cover: unknown = null) => ({
     object: "page",
@@ -149,7 +214,7 @@ export function fakeNotion() {
     id,
     parent: { type: "database_id", database_id: dbId },
     created_time: "2024-01-03T09:00:00.000Z",
-    last_edited_time: "2024-01-03T10:00:00.000Z",
+    last_edited_time: id === IDS.task1 ? priceEdited : id === IDS.task2 ? task2Edited : "2024-01-03T10:00:00.000Z",
     created_by: { id: IDS.ada },
     last_edited_by: { id: IDS.ada },
     icon: null,
@@ -171,21 +236,30 @@ export function fakeNotion() {
       },
       Due: { id: "du", type: "date", date: { start: "2024-02-01", end: null } },
       Done: { id: "dn", type: "checkbox", checkbox: false },
-      Price: { id: "pr", type: "number", number: 120 },
+      Price: { id: "pr", type: "number", number: price },
       Progress: { id: "pg", type: "number", number: 0.5 },
       Assignee: { id: "as", type: "people", people: [{ object: "user", id: IDS.ada, name: "Ada", person: { email: "boris@example.com" } }] },
       Project: { id: "pj", type: "relation", relation: [{ id: IDS.house }], has_more: false },
       Double: { id: "db", type: "formula", formula: { type: "number", number: 240 } },
       Label: { id: "lb", type: "formula", formula: { type: "string", string: "BUY PAINT" } },
       TagList: { id: "tl", type: "formula", formula: { type: "string", string: "paint,urgent" } },
-      Weird: { id: "wd", type: "formula", formula: { type: "string", string: "Buy paint" } },
+      Weird: { id: "wd", type: "formula", formula: task1Formula },
       Link: { id: "ln", type: "url", url: "https://example.org" },
       Created: { id: "cr", type: "created_time", created_time: "2024-01-03T09:00:00.000Z" },
       Phone: { id: "ph", type: "phone_number", phone_number: "+33 6 12 34 56 78" },
-      Ref: { id: "rf", type: "unique_id", unique_id: { prefix: "TASK", number: 7 } },
+      Ref: task1Ref,
     }),
     row(IDS.task2, IDS.tasks, {
-      Name: { id: "title", type: "title", title: [rt("Call plumber")] },
+      Name: { id: "title", type: "title", title: [rt(sameTitleRows ? "Buy paint" : "Call plumber")] },
+      Status: { id: "st", type: "status", status: null },
+      Tags: { id: "tg", type: "multi_select", multi_select: [] },
+      Due: { id: "du", type: "date", date: null },
+      Progress: { id: "pg", type: "number", number: null },
+      Assignee: { id: "as", type: "people", people: [] },
+      Weird: { id: "wd", type: "formula", formula: task2Formula },
+      Link: { id: "ln", type: "url", url: null },
+      Phone: { id: "ph", type: "phone_number", phone_number: null },
+      Ref: task2Ref,
       Done: { id: "dn", type: "checkbox", checkbox: true },
       Price: { id: "pr", type: "number", number: 80 },
       // More than 25 related rows: Notion sends them on their own.
@@ -204,6 +278,26 @@ export function fakeNotion() {
     database(IDS.wiki, { type: "database_id", database_id: IDS.tasks }, "Glossary", { Term: { id: "title", name: "Term", type: "title", title: {} } }, false);
 
   let base = "";
+  const fidelityDb = () => database(fidelityDbId, linkedOnly ? { type: "workspace", workspace: true } : { type: "page_id", page_id: IDS.home }, "Synthetic view source", {
+    Name: { id: "title", name: "Name", type: "title", title: {} },
+    Score: { id: "score", name: "Score", type: "number", number: { format: "number" } },
+    Status: { id: "status", name: "Status", type: "status", status: {
+      options: [{ id: "todo", name: "Todo", color: "gray" }, { id: "done", name: "Done", color: "green" }],
+      groups: [{ id: "g1", name: "To-do", option_ids: ["todo"] }, { id: "g2", name: "In progress", option_ids: [] }, { id: "g3", name: "Complete", option_ids: ["done"] }],
+    } },
+    Due: { id: "date", name: "Due", type: "date", date: {} },
+    Images: { id: "files", name: "Images", type: "files", files: {} },
+  }, !linkedOnly);
+  const fidelityRows = () => viewFixture.rows.map((r, i) => row(
+    "50000000-0000-4000-8000-00000000000" + (i + 1), fidelityDbId, {
+      Name: titleProp(r.title),
+      Score: { id: "score", type: "number", number: r.score },
+      Status: { id: "status", type: "status", status: { id: r.status, name: r.status === "todo" ? "Todo" : "Done", color: "gray" } },
+      Due: { id: "date", type: "date", date: null },
+      Images: { id: "files", type: "files", files: i === 0
+        ? [{ name: "fixture.png", type: "file", file: { url: `${base}/files/pic.png?X-Amz=fixture` } }]
+        : i === 4 ? [{ name: "external.png", type: "external", external: { url: "https://example.org/external.png" } }] : [] },
+    }));
   const homeBlocks = () => [
     block("b1", "heading_1", { rich_text: [rt("Welcome")] }),
     block("b2", "paragraph", {
@@ -237,6 +331,13 @@ export function fakeNotion() {
     ]),
     { ...block(IDS.notes, "child_page", { title: "Notes" }), has_children: true },
     { ...block(IDS.tasks, "child_database", { title: "Tasks" }), has_children: true },
+    ...(withViews ? [
+      ...(!linkedOnly ? [{ ...block(fidelityDbId, "child_database", { title: "Synthetic view source" }), has_children: true }] : []),
+      { ...block(fidelityLinkedId, "child_database", { title: "Synthetic linked source" }), has_children: true,
+        parent: { type: "page_id", page_id: IDS.home }, in_trash: false },
+      ...(reportCollisions ? [{ ...block(fidelityLinkedSecondId, "child_database", { title: "Synthetic linked source" }), has_children: true,
+        parent: { type: "page_id", page_id: IDS.home }, in_trash: false }] : []),
+    ] : []),
     block("b13", "column_list", {}, [
       block("c1", "column", { width_ratio: 0.3 }, [block("c1p", "paragraph", { rich_text: [rt("Left")] })]),
       block("c2", "column", { width_ratio: 0.7 }, [block("c2p", "paragraph", { rich_text: [rt("Right")] })]),
@@ -271,6 +372,38 @@ export function fakeNotion() {
     return { object: "list", results: slice, has_more: start + 2 < results.length, next_cursor: start + 2 < results.length ? String(start + 2) : null };
   };
 
+  // Both representations come from the same mutable semantic fixture. The historical baseline uses
+  // the legacy header and endpoints; the candidate must use the current source endpoints.
+  function modernParent(value: unknown) {
+    const p = value as { type?: string; database_id?: string };
+    return p?.type === "database_id" && p.database_id && SOURCE_IDS[p.database_id]
+      ? { type: "data_source_id", data_source_id: SOURCE_IDS[p.database_id], database_id: p.database_id } : value;
+  }
+  function modernPage<T extends { parent: unknown; archived: boolean }>(value: T) {
+    const { archived, ...rest } = value;
+    return { ...rest, parent: modernParent(value.parent), in_trash: archived };
+  }
+  function modernContainer(value: Omit<ReturnType<typeof database>, "icon"> & { icon: unknown }) {
+    const { properties: _properties, archived, ...rest } = value;
+    return { ...rest, parent: modernParent(value.parent), in_trash: archived, data_sources: [{ id: SOURCE_IDS[value.id], name: value.title[0]?.plain_text }] };
+  }
+  function modernSource(value: Omit<ReturnType<typeof database>, "icon"> & { icon: unknown }) {
+    const properties = Object.fromEntries(Object.entries(value.properties as Record<string, Record<string, unknown>>).map(([name, property]) => {
+      const relation = property.relation as { database_id: string } | undefined;
+      return [name, relation ? { ...property, relation: { ...relation, data_source_id: SOURCE_IDS[relation.database_id] } } : property];
+    }));
+    return { object: "data_source", id: SOURCE_IDS[value.id], parent: { type: "database_id", database_id: value.id },
+      database_parent: modernParent(value.parent), created_time: value.created_time, last_edited_time: value.last_edited_time,
+      in_trash: value.archived, title: value.title, properties };
+  }
+  const databases = () => [
+    database(IDS.tasks, { type: "page_id", page_id: IDS.home }, "Tasks", tasksSchema, true),
+    { ...database(IDS.projects, { type: "workspace", workspace: true }, "Projects", projectsSchema, false),
+      icon: { type: "file", file: { url: `${base}/files/pic.png?icon=1` } }, description: [rt("Every project, "), rt("by client.")] },
+    wiki(),
+    ...(withViews ? [fidelityDb()] : []),
+  ];
+
   const server = http.createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
@@ -281,22 +414,45 @@ export function fakeNotion() {
       res.end(JSON.stringify(data));
     };
     if (url.pathname === "/files/pic.png") {
+      if (url.searchParams.get("X-Amz") === "1" && contentFileGate) {
+        const gate = contentFileGate;
+        contentFileGate = undefined;
+        gate.enter(); await gate.released;
+      }
+      if (url.searchParams.has("X-Amz")) {
+        const gate = fileGate;
+        fileGate = undefined;
+        if (gate) { gate.enter(); await gate.released; }
+        if (brokenFile) return send(404, { message: "Unavailable" });
+      }
       res.writeHead(200, { "content-type": "image/png" });
       return res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
     }
     if (req.headers.authorization !== "Bearer secret_good_token") return send(401, { code: "unauthorized", message: "API token is invalid." });
+    const version = req.headers["notion-version"];
+    if (version !== "2022-06-28" && version !== "2026-03-11") return send(400, { code: "invalid_version", message: "Unexpected API version" });
+    const modern = version === "2026-03-11";
+    versions.add(version);
     const p = url.pathname;
     const cursor = body.start_cursor ?? url.searchParams.get("start_cursor");
     if (p === "/v1/users/me") return send(200, { object: "user", id: "bot", type: "bot", bot: {} });
     if (p === "/v1/users")
       return send(200, list([{ object: "user", id: IDS.ada, name: "Ada", type: "person", person: { email: "boris@example.com" } }], cursor));
     if (p === "/v1/search") {
+      const gate = searchGate;
+      searchGate = undefined;
+      if (gate) { gate.enter(); await gate.released; }
+      if (brokenPagination) return send(200, { object: "list", results: [], has_more: true, next_cursor: null });
+      if (emptyDiscovery) return send(200, list([], cursor));
       return send(
         200,
         list(
           [
-            page(IDS.home, { type: "workspace", workspace: true }, "Home", "2024-01-02T09:00:00.000Z", { type: "emoji", emoji: "🏠" }, { type: "file", file: { url: `${base}/files/pic.png?cover=1` } }),
-            page(IDS.notes, { type: "page_id", page_id: IDS.home }, "Notes", notesEdited, { type: "external", external: { url: "https://x/i.png" } }, {
+            {
+              ...page(IDS.home, { type: "workspace", workspace: true }, "Home", homeEdited, { type: "emoji", emoji: "🏠" }, { type: "file", file: { url: `${base}/files/pic.png?cover=1` } }),
+              ...(homeCover === "omitted" ? { cover: undefined } : homeCover === "empty" ? { cover: null } : {}),
+            },
+            page(IDS.notes, { type: "page_id", page_id: IDS.home }, notesTitle, notesEdited, { type: "external", external: { url: "https://x/i.png" } }, {
               type: "external",
               external: { url: "/images/page-cover/gradients_8.png" },
             }),
@@ -307,17 +463,64 @@ export function fakeNotion() {
               description: [rt("Every project, "), rt("by client.")],
             },
             wiki(),
+            ...(withViews ? [fidelityDb(), ...fidelityRows()] : []),
             ...tasksRows(),
-          ],
+            ...(added ? [page("99999999-9999-9999-9999-999999999999", { type: "workspace", workspace: true }, "Incremental page", "2024-02-01T10:00:00.000Z")] : []),
+          ].filter((x) => !omitted || x.id !== IDS.notes).map(x => !modern ? x : x.object === "database"
+            ? modernSource(x as ReturnType<typeof database>) : modernPage(x)),
           cursor,
         ),
       );
     }
     let m = /^\/v1\/databases\/([^/]+)\/query$/.exec(p);
-    if (m) return send(200, list(m[1] === IDS.tasks ? [...tasksRows(), wiki()] : m[1] === IDS.wiki ? [] : projectRows(), cursor));
+    if (m && !modern) return send(200, list(m[1] === IDS.tasks ? [...tasksRows(), wiki()] : m[1] === IDS.wiki ? [] : m[1] === fidelityDbId && withViews ? fidelityRows() : projectRows(), cursor));
+    m = /^\/v1\/databases\/([^/]+)$/.exec(p);
+    if (m && modern) {
+      if (withViews && (m[1] === fidelityLinkedId || (reportCollisions && m[1] === fidelityLinkedSecondId))) {
+        const gate = linkedGate;
+        linkedGate = undefined;
+        if (gate) { gate.enter(); await gate.released; }
+        if (linkedMode === "unavailable") return send(404, { code: "object_not_found", message: "Synthetic linked source unavailable" });
+        return send(200, { object: "database", id: m[1],
+          parent: { type: "page_id", page_id: IDS.home }, in_trash: false, data_sources: linkedMode === "mixed"
+            ? [{ id: SOURCE_IDS[fidelityDbId] }, { id: SOURCE_IDS[IDS.tasks] }] : [] });
+      }
+      const found = databases().find(d => d.id === m![1]);
+      if (found) return send(200, modernContainer(found));
+    }
+    m = /^\/v1\/data_sources\/([^/]+)(\/query)?$/.exec(p);
+    if (m && modern) {
+      const found = databases().find(d => SOURCE_IDS[d.id] === m![1]);
+      if (found) {
+        if (!m[2]) return send(200, modernSource(found));
+        const rows = found.id === IDS.tasks ? [...tasksRows().map(modernPage), modernSource(wiki())]
+          : found.id === IDS.projects ? projectRows().map(modernPage) : found.id === fidelityDbId ? fidelityRows().map(modernPage) : [];
+        return send(200, list(rows, cursor));
+      }
+    }
+    if (modern && p === "/v1/views") {
+      const gate = viewsGate;
+      viewsGate = undefined;
+      if (gate) { gate.enter(); await gate.released; }
+      const containerId = url.searchParams.get("database_id");
+      const sourceId = url.searchParams.get("data_source_id");
+      if (containerId === fidelityLinkedId && linkedMode === "incomplete") return send(200, { object: "list", results: [], has_more: true, next_cursor: null });
+      const views = withViews ? savedViews().filter(v => containerId ? v.parent.database_id === containerId : v.data_source_id === sourceId) : [];
+      return send(200, list(views.map(v => ({ object: "view", id: v.id, parent: v.parent, type: v.type })), cursor));
+    }
+    m = /^\/v1\/views\/([^/]+)$/.exec(p);
+    if (m && modern && withViews) {
+      const view = savedViews().find(v => v.id === m![1]);
+      if (view) return send(200, view);
+    }
     m = /^\/v1\/blocks\/([^/]+)\/children$/.exec(p);
     if (m && breakContent) return send(400, { code: "validation_error", message: "Broken on purpose." });
-    if (m) return send(200, list(blocksOf(m[1]!).map(strip), cursor));
+    if (m) {
+      const gate = collectionGate;
+      collectionGate = undefined;
+      if (gate) { gate.enter(); await gate.released; }
+      return send(200, list(blocksOf(m[1]!).map(strip), cursor));
+    }
     m = /^\/v1\/pages\/([^/]+)\/properties\/([^/]+)$/.exec(p);
     if (m) return send(200, list([{ object: "property_item", type: "relation", relation: { id: IDS.house } }], cursor));
     send(404, { code: "object_not_found", message: `Not found: ${p}` });
@@ -334,8 +537,64 @@ export function fakeNotion() {
     breakContent(broken: boolean) {
       breakContent = broken;
     },
-    editNotes(text: string) {
+    pauseCollection() {
+      const { gate, ...control } = pause();
+      collectionGate = gate;
+      return control;
+    },
+    pauseLinkedDiscovery() {
+      const { gate, ...control } = pause();
+      linkedGate = gate;
+      return control;
+    },
+    pauseViews() {
+      const { gate, ...control } = pause();
+      viewsGate = gate;
+      return control;
+    },
+    pauseSearch() {
+      const { gate, ...control } = pause();
+      searchGate = gate;
+      return control;
+    },
+    pauseFile() {
+      const { gate, ...control } = pause();
+      fileGate = gate;
+      return control;
+    },
+    enableViews(single = false, onlyLinked = false) { withViews = true; singleLinkedView = single; linkedOnly = onlyLinked; },
+    linkedAvailability(mode: typeof linkedMode) { linkedMode = mode; },
+    enableReportExtras() { reportExtras = true; },
+    enableReportCollisions() { reportCollisions = true; },
+    duplicateRowTitles() { sameTitleRows = true; },
+    emptyDiscovery(value: boolean) { emptyDiscovery = value; },
+    pauseContentFile() {
+      const { gate, ...control } = pause();
+      contentFileGate = gate;
+      return control;
+    },
+    editViews() { changedViews = true; },
+    observedVersions() { return [...versions]; },
+    addPage() { added = true; },
+    omitNotes(value: boolean) { omitted = value; },
+    breakPagination(value: boolean) { brokenPagination = value; },
+    breakFile(value: boolean) { brokenFile = value; },
+    editPrice(value: number | string) { price = value; priceEdited = nextRevision(priceEdited); },
+    editRef(row: 1 | 2, property: unknown) {
+      if (row === 1) { task1Ref = property; priceEdited = nextRevision(priceEdited); }
+      else { task2Ref = property; task2Edited = nextRevision(task2Edited); }
+    },
+    editSnapshot(row: 1 | 2, formula: unknown) {
+      if (row === 1) { task1Formula = formula; priceEdited = nextRevision(priceEdited); }
+      else { task2Formula = formula; task2Edited = nextRevision(task2Edited); }
+    },
+    editHomeCover(value: "file" | "omitted" | "empty") {
+      homeCover = value;
+      homeEdited = nextRevision(homeEdited);
+    },
+    editNotes(text: string, title = notesTitle) {
       notesText = text;
+      notesTitle = title;
       notesEdited = "2024-02-01T10:00:00.000Z";
     },
   };

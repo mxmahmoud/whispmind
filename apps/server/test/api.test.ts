@@ -321,7 +321,7 @@ describe("database queries", () => {
       limit: 1,
     });
     expect(q.statusCode, q.body).toBe(200);
-    expect(q.json()).toMatchObject({ total: 2, nextCursor: "1" });
+    expect(q.json()).toMatchObject({ total: 2, nextCursor: expect.stringMatching(/^k1\./) });
     expect(q.json().rows.map((r: { title: string }) => r.title)).toEqual(["Oeufs"]);
     const next = (
       await client.post(`/api/databases/${database.id}/query`, {

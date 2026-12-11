@@ -1,0 +1,126 @@
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { atLeast, filterGroupLeaves, isFilterGroup, formulaReferences, parseFormula, type DatabaseProperty, type FilterNode, type FormulaNode } from "@nootion/shared";
+import { databaseProperties, pages } from "./db/schema.js";
+import type { Db } from "./db/index.js";
+import { HttpError } from "./http.js";
+import { getChain, getPageRole, isTrashed } from "./permissions.js";
+import { listRowPages } from "./databases.js";
+
+/** A property whose calculation reads the one being removed. */
+export interface PropertyDependent {
+  databaseId: string;
+  propertyId: string;
+  name: string;
+  type: "formula" | "rollup";
+}
+
+/** Guard options requested by a caller (MCP) on native property removal; absent for ordinary native requests. */
+export interface RemovalGuard {
+  confirm: boolean;
+}
+
+export function removalGuard(query: unknown): RemovalGuard | null {
+  const q = (query ?? {}) as Record<string, unknown>;
+  if (q.guard !== "removal") return null;
+  return { confirm: q.confirm === "true" };
+}
+
+const parse = (expression: unknown): FormulaNode | null => {
+  if (typeof expression !== "string" || !expression.trim()) return null;
+  try {
+    return parseFormula(expression);
+  } catch {
+    return null;
+  }
+};
+
+/** Names read through current.prop("…"), i.e. columns of a related database. */
+function relatedReferences(node: FormulaNode): string[] {
+  const out = new Set<string>();
+  const walk = (n: FormulaNode) => {
+    if (n.type === "prop") {
+      if (n.of) {
+        out.add(n.name);
+        walk(n.of);
+      }
+    } else if (n.type === "call") n.args.forEach(walk);
+    else if (n.type === "list") n.items.forEach(walk);
+    else if (n.type === "unary") walk(n.arg);
+    else if (n.type === "binary") {
+      walk(n.left);
+      walk(n.right);
+    } else if (n.type === "cond") {
+      walk(n.test);
+      walk(n.then);
+      walk(n.else);
+    }
+  };
+  walk(node);
+  return [...out];
+}
+
+/**
+ * Formulas and rollups, in any live database, that read `prop` of `databaseId`.
+ * Related formula references (current.prop, possibly over several relations) are matched by name in every database: conservative.
+ */
+export function propertyDependents(db: Db, databaseId: string, prop: DatabaseProperty): PropertyDependent[] {
+  const rows = db
+    .select({ id: databaseProperties.id, databaseId: databaseProperties.databaseId, name: databaseProperties.name, type: databaseProperties.type, config: databaseProperties.config })
+    .from(databaseProperties)
+    .innerJoin(pages, eq(pages.id, databaseProperties.databaseId))
+    .where(and(inArray(databaseProperties.type, ["formula", "rollup", "relation"]), isNull(pages.deletedAt)))
+    .all();
+  const out: PropertyDependent[] = [];
+  for (const r of rows) {
+    if (r.id === prop.id) continue;
+    let uses = false;
+    if (r.type === "rollup") {
+      // Its target, its relation, the date that orders its rows and the properties its filter reads.
+      const filter = r.config.rollupFilter as FilterNode | null | undefined;
+      const filtered = filter ? filterGroupLeaves(isFilterGroup(filter) ? filter : { mode: "and", children: [filter] }).some((f) => f.propertyId === prop.id) : false;
+      uses = r.config.targetPropertyId === prop.id || r.config.rollupDateProperty === prop.id || filtered ||
+        (r.databaseId === databaseId && r.config.relationPropertyId === prop.id);
+    } else if (r.type === "formula") {
+      const node = parse(r.config.expression);
+      if (node) {
+        uses = (r.databaseId === databaseId && formulaReferences(node).includes(prop.name)) || relatedReferences(node).includes(prop.name);
+      }
+    }
+    if (uses && !isTrashed(getChain(db, r.databaseId))) out.push({ databaseId: r.databaseId, propertyId: r.id, name: r.name, type: r.type as "formula" | "rollup" });
+  }
+  return out;
+}
+
+/** Rows holding a value for `prop` (restricted to `optionIds` when given). */
+export function rowsWithValues(db: Db, databaseId: string, prop: DatabaseProperty, optionIds?: Set<string>): number {
+  let count = 0;
+  for (const row of listRowPages(db, databaseId)) {
+    const v = (row.props as Record<string, unknown> | null)?.[prop.id];
+    if (v === null || v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length)) continue;
+    if (optionIds && !(Array.isArray(v) ? v : [v]).some((x) => typeof x === "string" && optionIds.has(x))) continue;
+    count++;
+  }
+  return count;
+}
+
+/**
+ * Refuses a guarded removal while calculations depend on it (for options: on values they hold), or while it would erase values without confirmation.
+ * Dependents the caller cannot read (or that are outside the token's scope) are counted, never named.
+ */
+export function assertRemovable(db: Db, userId: string, databaseId: string, prop: DatabaseProperty, guard: RemovalGuard, removedOptions?: Set<string>) {
+  // Removing options no row uses changes no calculated result.
+  const count = rowsWithValues(db, databaseId, prop, removedOptions);
+  if (!removedOptions || count) {
+    const dependents = propertyDependents(db, databaseId, prop);
+    if (dependents.length) {
+      const visible = dependents.filter((d) => atLeast(getPageRole(db, userId, d.databaseId), "viewer"));
+      const hidden = dependents.length - visible.length;
+      const names = visible.map((d) => `${d.type} "${d.name}" (${d.propertyId}) in database ${d.databaseId}`);
+      if (hidden) names.push(`${hidden} inaccessible ${hidden === 1 ? "property" : "properties"}`);
+      throw new HttpError(409, "property_in_use", `Property is used by: ${names.join("; ")}. Update or remove them first.`);
+    }
+  }
+  if (count && !guard.confirm) {
+    throw new HttpError(409, "values_present", `${count} ${count === 1 ? "row holds" : "rows hold"} values that would be erased. Repeat with confirm: true to remove them.`);
+  }
+}

@@ -47,12 +47,19 @@ export const automationInput = z.object({
 });
 export type AutomationInput = z.input<typeof automationInput>;
 
+export const AUTOMATION_RUN_STATUSES = ["ok", "error", "skipped"] as const;
+export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number];
+
 export interface AutomationRun {
   at: string;
   rowId: string | null;
   rowTitle: string;
   /** Null when it went well. */
   error: string | null;
+  /** ok, error, or skipped (nothing was left to run). */
+  status: AutomationRunStatus;
+  /** How long the steps took, in milliseconds; null for runs from before it was recorded. */
+  durationMs: number | null;
 }
 
 export interface Automation {

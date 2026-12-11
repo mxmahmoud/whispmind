@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { startFakeLibraries, type FakeLibraries } from "./photo-libraries-fake.js";
-import { pages } from "../src/db/schema.js";
+import { attachments } from "../src/db/schema.js";
 import { mergePage, type SyncPage } from "../src/sync.js";
 
 let app: FastifyInstance;
@@ -145,28 +145,23 @@ describe("choosing a photo", () => {
     const link = (await boris.put(`/api/pages/${id}/public-link`, {})).json().link;
     expect((await new Client(app).get(`/api/public/${link.token}/pages/${id}`)).json().page.coverCredit).toEqual(pick.credit);
 
-    // Another cover without a credit drops it, and the photo's file, used nowhere else, is removed.
+    // Another cover without a credit drops it; the photo stays among the page's files.
     await boris.patch(`/api/pages/${id}`, { cover: "gradient:ocean" });
     expect(await page(id)).toMatchObject({ cover: "gradient:ocean", coverCredit: null });
-    expect((await boris.get(pick.cover)).statusCode).toBe(404);
+    expect((await boris.get(pick.cover)).statusCode).toBe(200);
   });
 
-  it("keeps a dropped cover's file while the page's content still shows it", async () => {
+  it("keeps a page file used as cover when the cover changes", async () => {
     const ws = await boris.personalWorkspace();
     const id = await boris.createPage(ws, "Album");
-    expect((await boris.post(`/api/pages/${id}/cover/photo`, { source: "pexels", id: "42" })).statusCode).toBe(404);
-
     await boris.put("/api/admin/cover-search", { pexelsKey: "good-pexels" });
     const px = (await boris.post(`/api/pages/${id}/cover/photo`, { source: "pexels", id: "42" })).json();
     expect(px).toMatchObject({ copied: true, credit: { source: "pexels", author: "Paula Pexels" } });
+    // A file of the page that its content does not show, as an upload without insertion.
     await boris.patch(`/api/pages/${id}`, { cover: px.cover, coverCredit: px.credit });
-    app.db
-      .update(pages)
-      .set({ contentJson: { type: "doc", content: [{ type: "image", attrs: { src: px.cover } }] } })
-      .where(eq(pages.id, id))
-      .run();
     await boris.patch(`/api/pages/${id}`, { cover: null });
     expect((await boris.get(px.cover)).statusCode).toBe(200);
+    expect(app.db.select().from(attachments).where(eq(attachments.pageId, id)).all()).toHaveLength(1);
   });
 
   it("links Unsplash photos, as its rules ask, and tells Unsplash they were used", async () => {

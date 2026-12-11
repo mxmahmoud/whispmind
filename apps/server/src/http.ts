@@ -7,6 +7,8 @@ export class HttpError extends Error {
     public statusCode: number,
     public code: string,
     message: string,
+    /** More about the refusal than its message (sent with it as `details`). */
+    public details?: unknown,
   ) {
     super(message);
   }
@@ -38,3 +40,8 @@ export function requireAdmin(req: FastifyRequest) {
 }
 
 export type Reply = FastifyReply;
+
+/** Content-Disposition header of a download, with a non-ASCII-safe file name. */
+export function attachmentHeader(filename: string) {
+  return `attachment; filename="${filename.replace(/[^\x20-\x7e]|"/g, "_")}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
+}

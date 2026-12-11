@@ -135,6 +135,9 @@ export interface TrashedPage {
 export const titleSchema = z.string().max(500);
 export const iconSchema = z.string().max(64).nullable();
 
+/** Image types a browser shows as a cover. Phones convert their own formats (HEIC) to one of these when asked for them. */
+export const COVER_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"] as const;
+
 /** Built-in cover gradients, stored as "gradient:<name>". */
 export const COVER_GRADIENTS = ["sunset", "ocean", "forest", "dusk", "peach", "slate"] as const;
 

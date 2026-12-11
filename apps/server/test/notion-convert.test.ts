@@ -116,3 +116,39 @@ describe("Notion videos", () => {
     expect(doc.content?.[2]?.type).toBe("paragraph");
   });
 });
+
+describe("Notion block colors", () => {
+  it("keep a block's text or background color, and leave the default and unknown colors out", async () => {
+    const { blocksToDoc } = await import("../src/notion/blocks.js");
+    const t = (s: string) => [
+      {
+        type: "text",
+        text: { content: s },
+        plain_text: s,
+        annotations: { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: "default" },
+      },
+    ];
+    const block = (type: string, data: Record<string, unknown>) => ({ object: "block", id: type, type, has_children: false, [type]: data }) as never;
+    const doc = await blocksToDoc(
+      [
+        block("callout", { rich_text: t("Tip"), icon: { type: "emoji", emoji: "💡" }, color: "blue_background" }),
+        block("paragraph", { rich_text: t("Red"), color: "red" }),
+        block("heading_2", { rich_text: t("Title"), color: "green_background", is_toggleable: false }),
+        block("quote", { rich_text: t("Quote"), color: "default" }),
+        block("bulleted_list_item", { rich_text: t("Item"), color: "purple" }),
+        block("to_do", { rich_text: t("Task"), checked: true, color: "yellow_background" }),
+        block("toggle", { rich_text: t("More"), color: "teal" }),
+      ],
+      { pageFor: () => null, saveFile: async () => null, note: () => {} },
+    );
+    expect(doc.content!.map((n) => [n.type, n.attrs ?? null, n.content?.[0]?.attrs ?? null])).toEqual([
+      ["callout", { emoji: "💡", color: "blue-bg" }, null],
+      ["paragraph", { color: "red" }, null],
+      ["heading", { level: 2, color: "green-bg" }, null],
+      ["blockquote", null, null],
+      ["bulletList", null, { color: "purple" }],
+      ["taskList", null, { checked: true, color: "yellow-bg" }],
+      ["details", null, null],
+    ]);
+  });
+});

@@ -1,20 +1,14 @@
-# Contributing to Nootion
+# Contributing to this fork
 
-Thanks for your interest! Nootion is open source, but **not open to code contributions**: pull requests
-are not accepted and will be closed. This keeps the project in the hands of a single author, who stays free to
-decide its future. Bug reports, ideas and feedback are very welcome, and so is forking it under the terms of
-the [AGPL-3.0](LICENSE).
+This is an independent AGPL-3.0 fork. For downstream work, follow [AGENTS.md](AGENTS.md), [governance](docs/downstream/GOVERNANCE.md) and the [release policy](docs/downstream/RELEASE.md). The [upstream contribution policy](https://github.com/btronquo/Nootion/blob/7776d1127c10c9c2c2d2de1b9f5a5eddba251fa2/CONTRIBUTING.md) applies to the original project, which does not accept code PRs.
 
 ## Reporting a bug or suggesting an idea
 
-Open an issue with the matching template. For a bug, include the version (at the bottom of the Administration page),
-your setup and the steps to reproduce it.
-
-For a security issue, don't open a public issue: see [SECURITY.md](SECURITY.md).
+Use the matching native issue template; for bugs include the version, synthetic reproduction and relevant setup. For engineering changes link the owning issue and use the PR template. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## Building it yourself
 
-Requirements: Node.js 22 and pnpm 10 (`corepack enable`).
+Requirements: Node.js 26 and the pnpm version pinned in package.json. Install pnpm with npm if needed.
 
 ```bash
 pnpm install
@@ -39,73 +33,9 @@ After changing `apps/server/src/db/schema.ts`, create the migration with
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts fit together.
 
-## Branches and releases
+## Branches and delivery
 
-Nootion follows git flow:
-
-| Branch | Role |
-|---|---|
-| `main` | Released versions only. Protected: changed only by a pull request whose `test` check passed. Each release merged into it is tagged `vX.Y.Z`, which publishes the image. |
-| `develop` | The next version. Features are merged into it; each push publishes the `develop` image. |
-| `feature/<name>` | One feature or fix, from `develop`, merged back into `develop` by a pull request once the tests pass. |
-| `release/X.Y.Z` | From `develop` when a version is ready: version numbers, CHANGELOG date, last fixes. Merged into `main` (then tagged) and back into `develop`. |
-| `hotfix/X.Y.Z` | From `main` for an urgent fix to the released version. Merged into `main` (then tagged) and into `develop`. |
-
-A release, step by step:
-
-```bash
-git switch develop && git pull
-git switch -c release/1.3.0
-# set "version" in the package.json files, date the version in CHANGELOG.md, commit
-git push origin release/1.3.0
-```
-
-Then, on GitHub, open a pull request from `release/1.3.0` into `main`, wait for `test`, and merge it with
-**Create a merge commit** (not squash: the release commits must stay in `main`'s history). Then:
-
-```bash
-git switch main && git pull
-git tag -a v1.3.0 -m "Nootion 1.3.0"
-git switch develop && git merge --no-ff main
-git push origin develop v1.3.0
-git push origin --delete release/1.3.0 && git branch -d release/1.3.0
-```
-
-The tag goes on `main`'s merge commit, so the published image is exactly what `main` holds.
-
-A hotfix, step by step (an urgent fix to the released version, without what `develop` holds):
-
-```bash
-git switch main && git pull
-git switch -c hotfix/1.3.1
-# fix, add a test, set "version" to 1.3.1 in the package.json files, add the version to CHANGELOG.md, commit
-git push origin hotfix/1.3.1
-```
-
-Open a pull request from `hotfix/1.3.1` into `main`, wait for `test`, merge it with **Create a merge commit**, then
-tag and bring the fix back into `develop` exactly as for a release:
-
-```bash
-git switch main && git pull
-git tag -a v1.3.1 -m "Nootion 1.3.1"
-git switch develop && git merge --no-ff main
-git push origin develop v1.3.1
-git push origin --delete hotfix/1.3.1 && git branch -d hotfix/1.3.1
-```
-
-### Publishing the image
-
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the tests on every pull request and on pushes to
-`main` and `develop`, and publishes the image to GitHub's registry as `ghcr.io/btronquo/nootion` (no setup needed:
-it uses the token provided by GitHub Actions):
-
-- on every push to `develop`: tags `develop` and `develop-<commit>`;
-- on every git tag `vX.Y.Z` (put on `main` when a release is merged): tags `X.Y.Z`, `X.Y` and `latest`.
-
-On GitHub, the first published image is private: *Packages > nootion > Package settings > Change visibility > Public*.
-For each version, also create the release (*Releases > Draft a new release*) with the version's CHANGELOG section.
-
-To try the image locally before publishing: `docker build -f docker/Dockerfile -t nootion:local .`
+Target develop with a focused feature or fix PR. Native CI validates the exact revision; independent review and explicit owner merge authorization are required. Follow the fork's release policy for candidate tags, transition and stable publication. The upstream tag/release commands do not apply here.
 
 ## Translations
 

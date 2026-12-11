@@ -12,6 +12,7 @@ import {
   ListFilter,
   Lock,
   MoreHorizontal,
+  Palette,
   Plus,
   Rows3,
   SquareKanban,
@@ -27,6 +28,12 @@ import {
 } from "lucide-react";
 import {
   t,
+  BODY_PREVIEW_VIEWS,
+  ROW_LIMIT_PRESETS,
+  ROW_LIMIT_VIEWS,
+  rowLimitOf,
+  bodyPreviewOf,
+  type BodyPreviewMode,
   dependencyProps,
   subItemProps,
   type MessageKey,
@@ -41,6 +48,7 @@ import {
   type ViewSort,
   type ViewType,
   atLeast,
+  filterGroupLeaves,
 } from "@nootion/shared";
 import { Popover } from "./Popover";
 import { TemplatesMenu } from "./TemplatesMenu";
@@ -48,6 +56,8 @@ import { AutomationsDialog } from "./Automations";
 import { FormDialog } from "./FormDialog";
 import { PropertyIcon } from "./icons";
 import { AddFilterMenu, FilterBar, newFilter, type FilterFocus } from "./Filters";
+import { FormatRulesEditor } from "./FormatRules";
+import { appendNode, editableTree, treePatch } from "./filterTree";
 import { orderedColumns } from "./DatabaseTable";
 import { boardGroupProp } from "./BoardView";
 import type { useDatabaseActions } from "./hooks";
@@ -87,24 +97,24 @@ export function ViewBar({
   /** The rows can be changed (still true when the database is locked). */
   rowsEditable?: boolean;
 }) {
-  const [menu, setMenu] = useState<{ kind: "view" | "add" | "filter" | "sort" | "group" | "date" | "props" | "more" | "templates"; anchor: HTMLElement } | null>(null);
+  const [menu, setMenu] = useState<{ kind: "view" | "add" | "filter" | "sort" | "group" | "date" | "props" | "more" | "templates" | "format"; anchor: HTMLElement } | null>(null);
   const close = () => setMenu(null);
   const [automations, setAutomations] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const config = view.config;
-  const save = (patch: Partial<ViewConfig>) => actions?.updateView.mutate({ viewId: view.id, config: { ...config, ...patch } });
+  const save = (patch: Partial<ViewConfig>) => actions?.updateView.mutate({ viewId: view.id, config: patch });
   // The chip whose popover is open, for the view it belongs to.
   const [focused, setFocused] = useState<{ viewId: string; focus: FilterFocus }>({ viewId: view.id, focus: null });
   const filterFocus = focused.viewId === view.id ? focused.focus : null;
   const setFilterFocus = (focus: FilterFocus) => setFocused({ viewId: view.id, focus });
   const simpleFilters = config.simpleFilters ?? [];
-  const advancedFilters = config.filters ?? [];
+  const advancedFilters = filterGroupLeaves(editableTree(config));
   const activeFilters = [...simpleFilters, ...advancedFilters].filter((f) => isActiveFilter(f, data)).length;
   const sorts = (config.sorts ?? []).filter((s) => data.properties.some((p) => p.id === s.propertyId)).length;
   const groupProp = view.type === "board" ? boardGroupProp(data, view) : data.properties.find((p) => p.id === config.groupBy);
   const dateProp = view.type === "calendar" || view.type === "timeline" ? calendarDateProp(data.properties, config.dateProperty) : undefined;
   const tool = (on: boolean) =>
-    `flex items-center gap-1 rounded px-1.5 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${on ? "text-blue-600 dark:text-blue-400" : "text-neutral-500"}`;
+    `flex shrink-0 items-center gap-1 rounded px-1.5 py-1 whitespace-nowrap hover:bg-neutral-100 dark:hover:bg-neutral-800 ${on ? "text-blue-600 dark:text-blue-400" : "text-neutral-500"}`;
 
   // Only one tab row when there is a single view and nothing to configure.
   if (!actions && data.views.length < 2) return null;
@@ -144,7 +154,8 @@ export function ViewBar({
         </span>
       )}
       {actions && (
-        <div className="ml-auto flex items-center gap-0.5" data-print-hide>
+        // Scrolls on its own when narrower than its tools, so a small screen never pans the whole page.
+        <div className="ml-auto flex max-w-full min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" data-print-hide>
           {!editable && rowsEditable && (
             <button className={tool(false)} onClick={() => setAutomations(true)} data-automations-button>
               <Zap size={14} /> {t("automation.button")}
@@ -166,6 +177,11 @@ export function ViewBar({
               {(view.type === "calendar" || view.type === "timeline") && (
                 <button className={tool(false)} onClick={(e) => setMenu({ kind: "date", anchor: e.currentTarget })}>
                   <CalendarDays size={14} /> {dateProp?.name ?? t("view.dateProperty")}
+                </button>
+              )}
+              {view.type !== "timeline" && (
+                <button className={tool(!!config.formatRules?.length)} onClick={(e) => setMenu({ kind: "format", anchor: e.currentTarget })} data-format-button>
+                  <Palette size={14} /> {t("format.button")}{config.formatRules?.length ? ` (${config.formatRules.length})` : ""}
                 </button>
               )}
               <button className={tool(false)} onClick={(e) => setMenu({ kind: "props", anchor: e.currentTarget })}>
@@ -259,13 +275,18 @@ export function ViewBar({
           onAdvanced={() => {
             close();
             const first = data.properties.find((p) => p.type !== "button");
-            if (!advancedFilters.length && first) save({ filters: [newFilter(first, data)] });
+            if (!advancedFilters.length && first) save(treePatch(appendNode(editableTree(config), [], newFilter(first, data))));
             setFilterFocus("advanced");
           }}
         />
       )}
       {actions && (simpleFilters.length > 0 || advancedFilters.length > 0) && (
         <FilterBar data={data} config={config} editable={editable} onChange={save} focus={filterFocus} setFocus={setFilterFocus} />
+      )}
+      {menu?.kind === "format" && (
+        <Popover anchor={menu.anchor} onClose={close} width={560}>
+          <FormatRulesEditor data={data} config={config} onChange={save} />
+        </Popover>
       )}
       {menu?.kind === "sort" && (
         <Popover anchor={menu.anchor} onClose={close} width={380}>
@@ -314,6 +335,18 @@ export function ViewBar({
             </label>
           )}
           {view.type === "gallery" && (
+            <label className="block px-2 py-1.5 text-xs text-neutral-500">
+              {t("view.previewSource")}
+              <select className="mt-1 block w-full rounded border border-neutral-200 bg-transparent p-1.5 text-sm dark:border-neutral-700"
+                value={config.previewPropertyId ?? ""} onChange={e => save({ previewPropertyId: e.target.value || null })}>
+                <option value="">{t("view.previewLegacy")}</option>
+                {config.previewPropertyId && !data.properties.some(p => p.id === config.previewPropertyId && p.type === "file") &&
+                  <option value={config.previewPropertyId} disabled>{t("view.previewUnavailable")}</option>}
+                {data.properties.filter(p => p.type === "file").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+          )}
+          {view.type === "gallery" && (
             <div className="px-2 py-1.5">
               <div className="mb-1 text-xs text-neutral-500">{t("view.cardSize")}</div>
               <div className="flex rounded-md border border-neutral-200 p-0.5 dark:border-neutral-700" role="radiogroup" aria-label={t("view.cardSize")}>
@@ -334,6 +367,63 @@ export function ViewBar({
                 ))}
               </div>
             </div>
+          )}
+          {view.type === "gallery" && config.showPreview !== false && ([
+            { label: "view.imageFit", value: config.imageFit ?? "auto", key: "imageFit",
+              options: [["cover", "view.imageFitCover"], ["contain", "view.imageFitContain"], ["auto", "view.imageFitAuto"]] },
+            { label: "view.previewAspect", value: config.previewAspect ?? "auto", key: "previewAspect",
+              options: [["landscape", "view.previewLandscape"], ["portrait", "view.previewPortrait"], ["auto", "view.imageFitAuto"]] },
+          ] as const).map(({ label, value, key, options }) => (
+            <div key={key} className="px-2 py-1.5">
+              <div className="mb-1 text-xs text-neutral-500">{t(label)}</div>
+              <div className="flex rounded-md border border-neutral-200 p-0.5 dark:border-neutral-700" role="radiogroup" aria-label={t(label)}>
+                {options.map(([option, text]) => (
+                  <button
+                    key={option}
+                    role="radio"
+                    aria-checked={value === option}
+                    onClick={() => save({ [key]: option })}
+                    className={`flex-1 rounded px-2 py-1 text-xs ${
+                      value === option
+                        ? "bg-neutral-100 font-medium text-neutral-900 dark:bg-neutral-700 dark:text-neutral-100"
+                        : "text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                    }`}
+                  >
+                    {t(text)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          {BODY_PREVIEW_VIEWS[view.type] && (
+            <label className="block px-2 py-1.5 text-xs text-neutral-500">
+              {t("view.bodyPreview")}
+              <select className="mt-1 block w-full rounded border border-neutral-200 bg-transparent p-1.5 text-sm dark:border-neutral-700"
+                value={bodyPreviewOf(view) ?? "none"} onChange={e => save({ bodyPreview: e.target.value as BodyPreviewMode })}>
+                <option value="none">{t("view.bodyNone")}</option>
+                {BODY_PREVIEW_VIEWS[view.type]!.map(mode => (
+                  <option key={mode} value={mode}>{t(mode === "full" ? "view.bodyFull" : "view.bodyExcerpt")}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {ROW_LIMIT_VIEWS.includes(view.type) && (
+            <label className="block px-2 py-1.5 text-xs text-neutral-500">
+              {t("view.rowLimit")}
+              <select className="mt-1 block w-full rounded border border-neutral-200 bg-transparent p-1.5 text-sm dark:border-neutral-700"
+                value={rowLimitOf(view) ?? ""} onChange={e => save({ rowLimit: e.target.value ? Number(e.target.value) : null })}>
+                <option value="">{t("view.rowLimitAll")}</option>
+                {[...new Set([...ROW_LIMIT_PRESETS, ...(rowLimitOf(view) ? [rowLimitOf(view)!] : [])])].sort((a, b) => a - b).map(n => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {view.type === "table" && config.groupBy && (
+            <label className="flex items-center gap-2 px-2 py-1.5 text-xs text-neutral-500">
+              <input type="checkbox" checked={!!config.groupHeaderCalcs} onChange={e => save({ groupHeaderCalcs: e.target.checked })} />
+              {t("view.groupHeaderCalcs")}
+            </label>
           )}
           <div className="px-2 py-1 text-xs text-neutral-500">{t("view.shownProperties")}</div>
           <div className="max-h-80 overflow-y-auto">

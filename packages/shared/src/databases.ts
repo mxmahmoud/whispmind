@@ -2,9 +2,11 @@ import { z } from "zod";
 import type { PageRole } from "./pages.js";
 import { CALC_FUNCTIONS, type CalcFunction, type CalcResult } from "./calculations.js";
 import type { FormulaResult } from "./formula.js";
-import { VIEW_TYPES, viewFilterSchema, viewSortSchema, type ViewFilter, type ViewSort, type ViewType } from "./views.js";
+import type { DatabaseSlice } from "./viewSlices.js";
+import { VIEW_TYPES, filterGroupSchema, viewFilterSchema, viewSortSchema, type FilterGroup, type ViewFilter, type ViewSort, type ViewType } from "./views.js";
 import { t } from "./i18n/index.js";
 import { buttonConfigSchema } from "./buttons.js";
+import { formatRulesSchema, type FormatRule } from "./formatRules.js";
 
 export const PROPERTY_TYPES = [
   "title",
@@ -100,6 +102,16 @@ export function defaultStatusOptions(): SelectOption[] {
   ];
 }
 
+/**
+ * What a rollup computes: the original values, a column calculation, the value of the related row with the latest or
+ * earliest date (`rollupDateProperty`), or the distinct values.
+ */
+export const ROLLUP_VALUE_FUNCTIONS = ["latest_value", "earliest_value", "unique_values"] as const;
+export const ROLLUP_FUNCTIONS = ["show_original", ...CALC_FUNCTIONS, ...ROLLUP_VALUE_FUNCTIONS] as const;
+export type RollupFunction = (typeof ROLLUP_FUNCTIONS)[number];
+/** Rollup functions whose result is a list of original values, shown like the target property. */
+export const LIST_ROLLUP_FUNCTIONS: readonly RollupFunction[] = ["show_original", ...ROLLUP_VALUE_FUNCTIONS];
+
 export const propertyConfigSchema = z
   .object({
     /** select / multi_select / status */
@@ -133,12 +145,16 @@ export const propertyConfigSchema = z
     relationPropertyId: z.string().min(1).optional(),
     /** rollup: property of the related database to compute */
     targetPropertyId: z.string().min(1).optional(),
-    /** rollup: what to compute */
-    rollupFunction: z.enum(["show_original", ...CALC_FUNCTIONS] as [string, ...string[]]).optional(),
+    /** rollup: what to compute (see ROLLUP_FUNCTIONS) */
+    rollupFunction: z.enum(ROLLUP_FUNCTIONS as unknown as [string, ...string[]]).optional(),
+    /** rollup: only the related rows that match this condition (a filter or filter group on the related database) */
+    rollupFilter: z.union([viewFilterSchema.strict(), filterGroupSchema]).nullable().optional(),
+    /** rollup with latest_value / earliest_value: the date property of the related database that orders the rows */
+    rollupDateProperty: z.string().min(1).max(64).nullable().optional(),
     /** formula: the expression, e.g. prop("Montant") * 1.2 */
     expression: z.string().max(5000).optional(),
     /** formula: how a number result is shown (with currency / decimals above) */
-    formulaFormat: z.enum(["number", "currency", "percent"]).optional(),
+    formulaFormat: z.enum(["number", "currency", "percent", "percent_ratio"]).optional(),
     /** button: what it does when clicked */
     button: buttonConfigSchema.optional(),
     /** plugin: the plugin and which of its column types draws and edits the cells. Set at creation. */
@@ -228,9 +244,13 @@ export interface ViewConfig {
   columns?: ViewColumn[];
   /** Calculation shown under each column, by property id. */
   calculations?: Record<string, CalcFunction>;
+  /** Grouped table: also show each group's calculations in its header, next to its row count (default false). */
+  groupHeaderCalcs?: boolean;
   filters?: ViewFilter[];
   /** "and" (default): rows match every filter. "or": rows match at least one. */
   filterMode?: "and" | "or";
+  /** Nested AND/OR conditions. When set, it replaces `filters` and `filterMode`; the chips still apply on top. */
+  filterGroup?: FilterGroup | null;
   /** Filters shown as chips above the rows, one per column: rows match all of them, and the (advanced) filters above. */
   simpleFilters?: ViewFilter[];
   /** Applied in order: the first sort decides, the next ones break ties. */
@@ -247,9 +267,94 @@ export interface ViewConfig {
   timelineScale?: "day" | "week" | "month";
   /** Gallery: shows the row's cover or first image at the top of its card (default true). */
   showPreview?: boolean;
+  /** Gallery: null/omitted keeps the legacy preview; a file property selects original images. */
+  previewPropertyId?: string | null;
   /** Gallery: how wide the cards are (default medium); there are as many in a row as fit. */
   cardSize?: "small" | "medium" | "large";
+  /**
+   * Gallery: how the preview image sits in its frame (default "auto"). "cover" fills the frame and may crop,
+   * "contain" shows the whole image, "auto" shows the whole image only when its orientation differs from the frame's.
+   */
+  imageFit?: GalleryImageFit;
+  /**
+   * Gallery: the preview frame's shape (default "auto"): "landscape" is 16:9, "portrait" 5:7, and "auto" takes the
+   * orientation most of the view's loaded previews have, the same for every card.
+   */
+  previewAspect?: GalleryPreviewAspect;
+  /**
+   * List and gallery: show the body of each row, read live from the row page (never copied).
+   * "excerpt" (list, gallery): its first `bodyPreviewBlocks` blocks; "full" (list): the whole body, row after row.
+   */
+  bodyPreview?: BodyPreviewMode;
+  /** How many top-level blocks an excerpt shows (default 3). */
+  bodyPreviewBlocks?: number;
+  /**
+   * Table, list, gallery, board and timeline: rows shown before "Show more" (each board column on its own), after
+   * filters and sorts. Omitted or null: every row, a batch at a time as the reader scrolls.
+   */
+  rowLimit?: number | null;
+  /** Conditional formatting, in order: the first matching rule wins for a target (see formatRules.ts). */
+  formatRules?: FormatRule[];
 }
+
+/** The view types that can limit their rows; others keep a saved limit dormant. */
+export const ROW_LIMIT_VIEWS: readonly ViewType[] = ["table", "list", "gallery", "board", "timeline"];
+/** The limits the view menu offers; the API takes any whole number up to ROW_LIMIT_MAX. */
+export const ROW_LIMIT_PRESETS = [5, 10, 25, 50] as const;
+export const ROW_LIMIT_MAX = 500;
+
+/** How many rows a view shows before "Show more", or null when it shows them all (or its type cannot limit them). */
+export function rowLimitOf(view: { type: ViewType; config: ViewConfig } | undefined): number | null {
+  const limit = view?.config.rowLimit;
+  if (!view || !ROW_LIMIT_VIEWS.includes(view.type) || typeof limit !== "number" || !Number.isInteger(limit) || limit < 1) return null;
+  return Math.min(limit, ROW_LIMIT_MAX);
+}
+
+export const GALLERY_IMAGE_FITS = ["cover", "contain", "auto"] as const;
+export type GalleryImageFit = (typeof GALLERY_IMAGE_FITS)[number];
+export const GALLERY_PREVIEW_ASPECTS = ["landscape", "portrait", "auto"] as const;
+export type GalleryPreviewAspect = (typeof GALLERY_PREVIEW_ASPECTS)[number];
+
+/**
+ * How a gallery preview image of the given natural size is drawn. "auto" fills the frame unless the image is
+ * oriented the other way (a portrait image in a landscape frame, or the reverse); square images fill it.
+ * An unknown size (not loaded yet) is treated as filling.
+ */
+export function galleryObjectFit(
+  config: Pick<ViewConfig, "imageFit" | "previewAspect">,
+  size?: { width: number; height: number } | null,
+): "cover" | "contain" {
+  const fit = config.imageFit ?? "auto";
+  if (fit !== "auto") return fit;
+  if (!size || !(size.width > 0) || !(size.height > 0)) return "cover";
+  const portraitFrame = (config.previewAspect ?? "landscape") === "portrait";
+  return portraitFrame ? (size.width > size.height ? "contain" : "cover") : (size.height > size.width ? "contain" : "cover");
+}
+
+/** The frame an "auto" gallery takes: portrait when most measured previews are taller than wide, else landscape. */
+export function dominantPreviewAspect(sizes: readonly { width: number; height: number }[]): "landscape" | "portrait" {
+  const measured = sizes.filter(s => s.width > 0 && s.height > 0);
+  const portrait = measured.filter(s => s.height > s.width).length;
+  return portrait * 2 > measured.length ? "portrait" : "landscape";
+}
+
+export const BODY_PREVIEW_MODES = ["none", "excerpt", "full"] as const;
+export type BodyPreviewMode = (typeof BODY_PREVIEW_MODES)[number];
+/** The modes each view type can show; other types keep a saved mode dormant. */
+export const BODY_PREVIEW_VIEWS: Partial<Record<ViewType, readonly BodyPreviewMode[]>> = { list: ["excerpt", "full"], gallery: ["excerpt"] };
+export const BODY_PREVIEW_DEFAULT_BLOCKS = 3;
+export const BODY_PREVIEW_MAX_BLOCKS = 20;
+/** Rows whose bodies one request may read. */
+export const BODY_PREVIEW_BATCH = 10;
+
+/** The body a view shows for its rows, or null when none (or when its type cannot show the saved mode). */
+export function bodyPreviewOf(view: { type: ViewType; config: ViewConfig }): Exclude<BodyPreviewMode, "none"> | null {
+  const mode = view.config.bodyPreview;
+  return mode && mode !== "none" && BODY_PREVIEW_VIEWS[view.type]?.includes(mode) ? mode : null;
+}
+
+/** A row body as a view reads it: the editor's JSON, cut to the excerpt when `truncated`. null: not readable. */
+export type RowBodyPreview = { content: { type: "doc"; content?: unknown[] }; truncated: boolean } | null;
 
 export const viewConfigSchema = z
   .object({
@@ -258,8 +363,11 @@ export const viewConfigSchema = z
       .max(500)
       .optional(),
     calculations: z.record(z.string(), z.enum(CALC_FUNCTIONS)).optional(),
+    groupHeaderCalcs: z.boolean().optional()
+      .describe("Grouped table: also show each group's column calculations in its header, next to its row count (default false)."),
     filters: z.array(viewFilterSchema).max(50).optional(),
     filterMode: z.enum(["and", "or"]).optional(),
+    filterGroup: filterGroupSchema.nullable().optional(),
     simpleFilters: z.array(viewFilterSchema).max(50).optional(),
     sorts: z.array(viewSortSchema).max(20).optional(),
     groupBy: z.string().min(1).max(64).nullable().optional(),
@@ -268,7 +376,17 @@ export const viewConfigSchema = z
     calendarMode: z.enum(["month", "week"]).optional(),
     timelineScale: z.enum(["day", "week", "month"]).optional(),
     showPreview: z.boolean().optional(),
+    previewPropertyId: z.string().min(1).max(64).nullable().optional(),
     cardSize: z.enum(["small", "medium", "large"]).optional(),
+    imageFit: z.enum(GALLERY_IMAGE_FITS).optional()
+      .describe("Gallery: auto (default) shows the whole image only when it is oriented differently from the frame, otherwise fills it; cover always fills the frame and may crop; contain always shows the whole image."),
+    previewAspect: z.enum(GALLERY_PREVIEW_ASPECTS).optional()
+      .describe("Gallery: shape of the preview frame: auto (default) takes the orientation most of the view's images have; landscape (16:9) or portrait (5:7) fix it."),
+    bodyPreview: z.enum(BODY_PREVIEW_MODES).optional(),
+    bodyPreviewBlocks: z.number().int().min(1).max(BODY_PREVIEW_MAX_BLOCKS).optional(),
+    rowLimit: z.number().int().min(1).max(ROW_LIMIT_MAX).nullable().optional()
+      .describe("Rows the app shows before Show more (1-500), after filters and sorts; per column on a board; null shows every row. Not for calendar views."),
+    formatRules: formatRulesSchema.optional(),
   })
   .passthrough();
 
@@ -278,6 +396,8 @@ export interface DatabaseViewInfo {
   type: ViewType;
   config: ViewConfig;
   position: number;
+  /** Non-sensitive indication from native import provenance; never an authorization decision. */
+  importState?: "converted" | "degraded" | "locally_modified";
 }
 
 export interface DatabaseRow {
@@ -294,6 +414,30 @@ export interface DatabaseRow {
   createdBy: string | null;
 }
 
+/** Most unique constraints a database may have, and the most columns one constraint may combine. */
+export const UNIQUE_CONSTRAINTS_MAX = 5;
+export const UNIQUE_CONSTRAINT_COLUMNS_MAX = 3;
+/** Column types whose values can be declared unique. */
+export const UNIQUE_CONSTRAINT_TYPES: readonly PropertyType[] = ["text", "number", "select", "url", "email", "phone"];
+
+/** Values that must not repeat across the rows of a database (alone or as a combination of columns). Empty values are never compared. */
+export interface UniqueConstraint {
+  id: string;
+  /** One to three columns; a combination is unique together. */
+  propertyIds: string[];
+  /** Ignore capital letters in text values (default true). */
+  caseInsensitive: boolean;
+  /** Ignore spaces around text values (default true). */
+  trim: boolean;
+}
+
+export const uniqueConstraintInputSchema = z.object({
+  propertyIds: z.array(z.string().min(1).max(64)).min(1).max(UNIQUE_CONSTRAINT_COLUMNS_MAX),
+  caseInsensitive: z.boolean().optional(),
+  trim: z.boolean().optional(),
+});
+export const uniqueConstraintsInputSchema = z.object({ constraints: z.array(uniqueConstraintInputSchema).max(UNIQUE_CONSTRAINTS_MAX) });
+
 export interface DatabaseData {
   id: string;
   title: string;
@@ -304,6 +448,10 @@ export interface DatabaseData {
   properties: DatabaseProperty[];
   views: DatabaseViewInfo[];
   rows: DatabaseRow[];
+  /** Fresh private session evidence, never persisted or included in public responses. */
+  galleryPreviews?: { accountId: string; sessionEpoch: string; views: Record<string, Record<string, string>> };
+  /** Live, authorized targets of saved relation identity predicates, scoped to their property. */
+  relationIdentityTargets?: Record<string, readonly string[]>;
   /** Names of the people referenced by person / created_by cells. */
   people: Record<string, string>;
   /** Rows referenced by relation cells, when the reader can see their database. */
@@ -314,11 +462,15 @@ export interface DatabaseData {
   templates: RowTemplate[];
   /** Template new rows start from, unless another (or a blank row) is chosen. */
   defaultTemplateId: string | null;
+  /** Values that must stay unique, when the database declares any. */
+  uniqueConstraints?: UniqueConstraint[];
   /**
    * Shown in a linked view (another page): `views` are that block's own, and these say whether the reader may change
    * them (an editor of the page may, even if they can only read the database).
    */
   linked?: { pageId: string; blockId: string; canEditViews: boolean };
+  /** Set when `rows` are only the first rows of one linked view (see canSliceView). */
+  slice?: DatabaseSlice;
 }
 
 export interface RowTemplate {
@@ -380,8 +532,9 @@ export const updateViewInput = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   type: z.enum(VIEW_TYPES).optional(),
   config: viewConfigSchema.optional(),
+  configPatch: viewConfigSchema.strict().optional(),
   position: z.number().int().min(0).optional(),
-});
+}).refine(input => !(input.config !== undefined && input.configPatch !== undefined), "Supply config or configPatch, not both.");
 
 /** Where a linked view is: the page showing the database, and its block's `linkId` there. */
 export const viewOwnerSchema = z.object({ pageId: z.string().min(1).max(100), blockId: z.string().min(1).max(100) });

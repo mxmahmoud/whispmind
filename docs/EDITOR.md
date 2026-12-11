@@ -182,8 +182,7 @@ at the bottom ("Photo: Jane Doe · CC BY 2.0 · Openverse"), as each library req
 - Photos from Openverse and Pexels, and pasted links, are **copied into the page's files**: the cover shows without a
   connection (desktop app, offline mode). Unsplash photos stay links, because Unsplash's API rules ask to show them
   from its servers: they need a connection.
-- When a cover is removed or replaced, its file is deleted unless the page's content, its history or another page
-  still shows it.
+- A cover's file stays among the page's files when the cover is removed or replaced.
 
 ![The cover picker searching Openverse](screenshots/cover-search.png)
 

@@ -1,0 +1,850 @@
+{
+  "Tasks": {
+    "Task 1": {
+      "Cost": {
+        "kind": "number",
+        "value": 10
+      },
+      "Ratio": {
+        "kind": "number",
+        "value": 25
+      },
+      "Label": {
+        "kind": "text",
+        "value": "Task 1 · 1"
+      },
+      "Late": {
+        "kind": "boolean",
+        "value": true
+      },
+      "Days": {
+        "kind": "number",
+        "value": 4
+      },
+      "Bucket": {
+        "kind": "text",
+        "value": "low"
+      },
+      "Rounded": {
+        "kind": "number",
+        "value": 0.33
+      },
+      "Divide": {
+        "kind": "number",
+        "value": 0.04
+      },
+      "Tagged": {
+        "kind": "number",
+        "value": 1
+      },
+      "Kind2": {
+        "kind": "text",
+        "value": "alpha"
+      },
+      "Shifted": {
+        "kind": "text",
+        "value": "2030-01-08"
+      },
+      "Empty": {
+        "kind": "boolean",
+        "value": false
+      },
+      "Mixed": {
+        "kind": "number",
+        "value": 1
+      },
+      "Pct": {
+        "kind": "number",
+        "value": 25
+      }
+    },
+    "Task 2": {
+      "Cost": {
+        "kind": "number",
+        "value": 31.25
+      },
+      "Ratio": {
+        "kind": "number",
+        "value": 0
+      },
+      "Label": {
+        "kind": "text",
+        "value": "Task 2 · 2,5"
+      },
+      "Late": {
+        "kind": "boolean",
+        "value": true
+      },
+      "Days": {
+        "kind": "number",
+        "value": 19
+      },
+      "Bucket": {
+        "kind": "text",
+        "value": "mid"
+      },
+      "Rounded": {
+        "kind": "number",
+        "value": 0.83
+      },
+      "Divide": {
+        "kind": "error",
+        "value": "Division par zéro."
+      },
+      "Tagged": {
+        "kind": "number",
+        "value": 2
+      },
+      "Kind2": {
+        "kind": "text",
+        "value": "beta"
+      },
+      "Shifted": {
+        "kind": "text",
+        "value": "2030-01-23"
+      },
+      "Empty": {
+        "kind": "boolean",
+        "value": true
+      },
+      "Mixed": {
+        "kind": "text",
+        "value": "open"
+      },
+      "Pct": {
+        "kind": "number",
+        "value": 0
+      }
+    },
+    "Task 3": {
+      "Cost": {
+        "kind": "number",
+        "value": 0
+      },
+      "Ratio": {
+        "kind": "number",
+        "value": 0
+      },
+      "Label": {
+        "kind": "text",
+        "value": "Task 3 · 0"
+      },
+      "Late": {
+        "kind": "error",
+        "value": "< attend un nombre, pas un date."
+      },
+      "Days": null,
+      "Bucket": {
+        "kind": "text",
+        "value": "low"
+      },
+      "Rounded": {
+        "kind": "number",
+        "value": 0
+      },
+      "Divide": {
+        "kind": "number",
+        "value": 0
+      },
+      "Tagged": {
+        "kind": "number",
+        "value": 0
+      },
+      "Kind2": null,
+      "Shifted": {
+        "kind": "error",
+        "value": "dateAdd() attend une date (la valeur est vide)."
+      },
+      "Empty": {
+        "kind": "boolean",
+        "value": true
+      },
+      "Mixed": {
+        "kind": "text",
+        "value": "open"
+      },
+      "Pct": {
+        "kind": "number",
+        "value": 50
+      }
+    },
+    "Task 4": {
+      "Cost": {
+        "kind": "number",
+        "value": 0
+      },
+      "Ratio": {
+        "kind": "number",
+        "value": 20
+      },
+      "Label": {
+        "kind": "text",
+        "value": "Task 4 · 5"
+      },
+      "Late": {
+        "kind": "boolean",
+        "value": false
+      },
+      "Days": {
+        "kind": "number",
+        "value": 59
+      },
+      "Bucket": {
+        "kind": "text",
+        "value": "high"
+      },
+      "Rounded": {
+        "kind": "number",
+        "value": 1.67
+      },
+      "Divide": {
+        "kind": "number",
+        "value": 0.05
+      },
+      "Tagged": {
+        "kind": "number",
+        "value": 1
+      },
+      "Kind2": {
+        "kind": "text",
+        "value": "alpha"
+      },
+      "Shifted": {
+        "kind": "text",
+        "value": "2030-03-04"
+      },
+      "Empty": {
+        "kind": "boolean",
+        "value": false
+      },
+      "Mixed": {
+        "kind": "number",
+        "value": 5
+      },
+      "Pct": {
+        "kind": "number",
+        "value": 100
+      }
+    },
+    "Task 5": {
+      "Cost": {
+        "kind": "number",
+        "value": 0
+      },
+      "Ratio": {
+        "kind": "number",
+        "value": 0
+      },
+      "Label": {
+        "kind": "text",
+        "value": "Task 5 · "
+      },
+      "Late": {
+        "kind": "boolean",
+        "value": true
+      },
+      "Days": {
+        "kind": "number",
+        "value": -1
+      },
+      "Bucket": {
+        "kind": "text",
+        "value": "low"
+      },
+      "Rounded": {
+        "kind": "number",
+        "value": 0
+      },
+      "Divide": {
+        "kind": "error",
+        "value": "Division par zéro."
+      },
+      "Tagged": {
+        "kind": "number",
+        "value": 0
+      },
+      "Kind2": {
+        "kind": "text",
+        "value": "beta"
+      },
+      "Shifted": {
+        "kind": "text",
+        "value": "2030-01-03"
+      },
+      "Empty": {
+        "kind": "boolean",
+        "value": true
+      },
+      "Mixed": {
+        "kind": "text",
+        "value": "open"
+      },
+      "Pct": null
+    },
+    "Task 6": {
+      "Cost": {
+        "kind": "number",
+        "value": 69.93
+      },
+      "Ratio": {
+        "kind": "number",
+        "value": 1.785714286
+      },
+      "Label": {
+        "kind": "text",
+        "value": "Task 6 · 7"
+      },
+      "Late": {
+        "kind": "boolean",
+        "value": false
+      },
+      "Days": {
+        "kind": "number",
+        "value": 31
+      },
+      "Bucket": {
+        "kind": "text",
+        "value": "high"
+      },
+      "Rounded": {
+        "kind": "number",
+        "value": 2.33
+      },
+      "Divide": {
+        "kind": "number",
+        "value": 0.56
+      },
+      "Tagged": {
+        "kind": "number",
+        "value": 1
+      },
+      "Kind2": null,
+      "Shifted": {
+        "kind": "text",
+        "value": "2030-02-04"
+      },
+      "Empty": {
+        "kind": "boolean",
+        "value": false
+      },
+      "Mixed": {
+        "kind": "number",
+        "value": 7
+      },
+      "Pct": {
+        "kind": "number",
+        "value": 12.5
+      }
+    }
+  },
+  "Projects": {
+    "All": {
+      "Hours count_all": {
+        "kind": "count",
+        "value": 6
+      },
+      "Hours count_values": {
+        "kind": "count",
+        "value": 5
+      },
+      "Hours count_unique": {
+        "kind": "count",
+        "value": 5
+      },
+      "Hours count_empty": {
+        "kind": "count",
+        "value": 1
+      },
+      "Hours count_not_empty": {
+        "kind": "count",
+        "value": 5
+      },
+      "Hours percent_empty": {
+        "kind": "percent",
+        "value": 16.666666666666664
+      },
+      "Hours percent_not_empty": {
+        "kind": "percent",
+        "value": 83.33333333333334
+      },
+      "Hours sum": {
+        "kind": "number",
+        "value": 15.5
+      },
+      "Hours average": {
+        "kind": "number",
+        "value": 3.1
+      },
+      "Hours median": {
+        "kind": "number",
+        "value": 2.5
+      },
+      "Hours min": {
+        "kind": "number",
+        "value": 0
+      },
+      "Hours max": {
+        "kind": "number",
+        "value": 7
+      },
+      "Hours range": {
+        "kind": "number",
+        "value": 7
+      },
+      "Due earliest": {
+        "kind": "date",
+        "value": "2029-12-31"
+      },
+      "Due latest": {
+        "kind": "date",
+        "value": "2030-03-01"
+      },
+      "Due date_range": {
+        "kind": "days",
+        "value": 60
+      },
+      "Due count_values": {
+        "kind": "count",
+        "value": 5
+      },
+      "Due count_unique": {
+        "kind": "count",
+        "value": 5
+      },
+      "Done checked": {
+        "kind": "count",
+        "value": 3
+      },
+      "Done unchecked": {
+        "kind": "count",
+        "value": 3
+      },
+      "Done percent_checked": {
+        "kind": "percent",
+        "value": 50
+      },
+      "Done percent_unchecked": {
+        "kind": "percent",
+        "value": 50
+      },
+      "Kind count_unique": {
+        "kind": "count",
+        "value": 2
+      },
+      "Kind count_empty": {
+        "kind": "count",
+        "value": 2
+      },
+      "Kind show_original": {
+        "kind": "list",
+        "values": [
+          "a",
+          "b",
+          "a",
+          "b"
+        ]
+      },
+      "Cost sum": {
+        "kind": "number",
+        "value": 111.18
+      },
+      "Cost average": {
+        "kind": "number",
+        "value": 18.53
+      },
+      "Cost min": {
+        "kind": "number",
+        "value": 0
+      },
+      "Cost max": {
+        "kind": "number",
+        "value": 69.93
+      },
+      "Cost show_original": {
+        "kind": "list",
+        "values": [
+          {
+            "kind": "number",
+            "value": 10
+          },
+          {
+            "kind": "number",
+            "value": 31.25
+          },
+          {
+            "kind": "number",
+            "value": 0
+          },
+          {
+            "kind": "number",
+            "value": 0
+          },
+          {
+            "kind": "number",
+            "value": 0
+          },
+          {
+            "kind": "number",
+            "value": 69.93
+          }
+        ]
+      },
+      "Bucket count_unique": {
+        "kind": "count",
+        "value": 3
+      },
+      "Bucket show_original": {
+        "kind": "list",
+        "values": [
+          {
+            "kind": "text",
+            "value": "low"
+          },
+          {
+            "kind": "text",
+            "value": "mid"
+          },
+          {
+            "kind": "text",
+            "value": "low"
+          },
+          {
+            "kind": "text",
+            "value": "high"
+          },
+          {
+            "kind": "text",
+            "value": "low"
+          },
+          {
+            "kind": "text",
+            "value": "high"
+          }
+        ]
+      },
+      "Late checked": null,
+      "Late percent_checked": null,
+      "Tags count_values": {
+        "kind": "count",
+        "value": 5
+      },
+      "Tags show_original": {
+        "kind": "list",
+        "values": [
+          [
+            "x"
+          ],
+          [
+            "x",
+            "y"
+          ],
+          [
+            "y"
+          ],
+          [
+            "x"
+          ]
+        ]
+      },
+      "Margin": {
+        "kind": "number",
+        "value": 25
+      },
+      "Summary": {
+        "kind": "text",
+        "value": "low/mid/low/high/low/high"
+      }
+    },
+    "Some": {
+      "Hours count_all": {
+        "kind": "count",
+        "value": 3
+      },
+      "Hours count_values": {
+        "kind": "count",
+        "value": 3
+      },
+      "Hours count_unique": {
+        "kind": "count",
+        "value": 3
+      },
+      "Hours count_empty": {
+        "kind": "count",
+        "value": 0
+      },
+      "Hours count_not_empty": {
+        "kind": "count",
+        "value": 3
+      },
+      "Hours percent_empty": {
+        "kind": "percent",
+        "value": 0
+      },
+      "Hours percent_not_empty": {
+        "kind": "percent",
+        "value": 100
+      },
+      "Hours sum": {
+        "kind": "number",
+        "value": 7.5
+      },
+      "Hours average": {
+        "kind": "number",
+        "value": 2.5
+      },
+      "Hours median": {
+        "kind": "number",
+        "value": 2.5
+      },
+      "Hours min": {
+        "kind": "number",
+        "value": 0
+      },
+      "Hours max": {
+        "kind": "number",
+        "value": 5
+      },
+      "Hours range": {
+        "kind": "number",
+        "value": 5
+      },
+      "Due earliest": {
+        "kind": "date",
+        "value": "2030-01-20"
+      },
+      "Due latest": {
+        "kind": "date",
+        "value": "2030-03-01"
+      },
+      "Due date_range": {
+        "kind": "days",
+        "value": 40
+      },
+      "Due count_values": {
+        "kind": "count",
+        "value": 2
+      },
+      "Due count_unique": {
+        "kind": "count",
+        "value": 2
+      },
+      "Done checked": {
+        "kind": "count",
+        "value": 1
+      },
+      "Done unchecked": {
+        "kind": "count",
+        "value": 2
+      },
+      "Done percent_checked": {
+        "kind": "percent",
+        "value": 33.33333333333333
+      },
+      "Done percent_unchecked": {
+        "kind": "percent",
+        "value": 66.66666666666666
+      },
+      "Kind count_unique": {
+        "kind": "count",
+        "value": 2
+      },
+      "Kind count_empty": {
+        "kind": "count",
+        "value": 1
+      },
+      "Kind show_original": {
+        "kind": "list",
+        "values": [
+          "b",
+          "a"
+        ]
+      },
+      "Cost sum": {
+        "kind": "number",
+        "value": 31.25
+      },
+      "Cost average": {
+        "kind": "number",
+        "value": 10.416666667
+      },
+      "Cost min": {
+        "kind": "number",
+        "value": 0
+      },
+      "Cost max": {
+        "kind": "number",
+        "value": 31.25
+      },
+      "Cost show_original": {
+        "kind": "list",
+        "values": [
+          {
+            "kind": "number",
+            "value": 31.25
+          },
+          {
+            "kind": "number",
+            "value": 0
+          },
+          {
+            "kind": "number",
+            "value": 0
+          }
+        ]
+      },
+      "Bucket count_unique": {
+        "kind": "count",
+        "value": 3
+      },
+      "Bucket show_original": {
+        "kind": "list",
+        "values": [
+          {
+            "kind": "text",
+            "value": "mid"
+          },
+          {
+            "kind": "text",
+            "value": "low"
+          },
+          {
+            "kind": "text",
+            "value": "high"
+          }
+        ]
+      },
+      "Late checked": null,
+      "Late percent_checked": null,
+      "Tags count_values": {
+        "kind": "count",
+        "value": 3
+      },
+      "Tags show_original": {
+        "kind": "list",
+        "values": [
+          [
+            "x",
+            "y"
+          ],
+          [
+            "y"
+          ]
+        ]
+      },
+      "Margin": {
+        "kind": "number",
+        "value": 12
+      },
+      "Summary": {
+        "kind": "text",
+        "value": "mid/low/high"
+      }
+    },
+    "None": {
+      "Hours count_all": {
+        "kind": "count",
+        "value": 0
+      },
+      "Hours count_values": {
+        "kind": "count",
+        "value": 0
+      },
+      "Hours count_unique": {
+        "kind": "count",
+        "value": 0
+      },
+      "Hours count_empty": {
+        "kind": "count",
+        "value": 0
+      },
+      "Hours count_not_empty": {
+        "kind": "count",
+        "value": 0
+      },
+      "Hours percent_empty": {
+        "kind": "percent",
+        "value": 0
+      },
+      "Hours percent_not_empty": {
+        "kind": "percent",
+        "value": 0
+      },
+      "Hours sum": {
+        "kind": "number",
+        "value": 0
+      },
+      "Hours average": null,
+      "Hours median": null,
+      "Hours min": null,
+      "Hours max": null,
+      "Hours range": null,
+      "Due earliest": null,
+      "Due latest": null,
+      "Due date_range": null,
+      "Due count_values": {
+        "kind": "count",
+        "value": 0
+      },
+      "Due count_unique": {
+        "kind": "count",
+        "value": 0
+      },
+      "Done checked": {
+        "kind": "count",
+        "value": 0
+      },
+      "Done unchecked": {
+        "kind": "count",
+        "value": 0
+      },
+      "Done percent_checked": {
+        "kind": "percent",
+        "value": 0
+      },
+      "Done percent_unchecked": {
+        "kind": "percent",
+        "value": 0
+      },
+      "Kind count_unique": {
+        "kind": "count",
+        "value": 0
+      },
+      "Kind count_empty": {
+        "kind": "count",
+        "value": 0
+      },
+      "Kind show_original": null,
+      "Cost sum": {
+        "kind": "number",
+        "value": 0
+      },
+      "Cost average": null,
+      "Cost min": null,
+      "Cost max": null,
+      "Cost show_original": null,
+      "Bucket count_unique": {
+        "kind": "count",
+        "value": 0
+      },
+      "Bucket show_original": null,
+      "Late checked": {
+        "kind": "count",
+        "value": 0
+      },
+      "Late percent_checked": {
+        "kind": "percent",
+        "value": 0
+      },
+      "Tags count_values": {
+        "kind": "count",
+        "value": 0
+      },
+      "Tags show_original": null,
+      "Margin": {
+        "kind": "number",
+        "value": 0
+      },
+      "Summary": null
+    }
+  }
+}

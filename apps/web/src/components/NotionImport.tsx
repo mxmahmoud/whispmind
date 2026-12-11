@@ -3,20 +3,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, ExternalLink } from "lucide-react";
 import {
   intlLocale,
-  numberFormat,
   t,
   type NotionImportDetail,
   type NotionImportJob,
   type NotionImportReport,
   type NotionImportStatus,
-  type MessageKey,
 } from "@nootion/shared";
 import { api } from "../lib/api";
 import { useRefreshPages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
+import { IMPORT_COUNTS, importCompletion, importPhase, importOutcome, importDetail, importDetails, importReportCsv } from "../lib/notion-report";
 import { Button, ErrorText, Field, Rich, Select } from "./ui";
-
-const COUNTS = ["pages", "databases", "rows", "files", "updated", "unchanged"] as const;
 
 /** Import from Notion, in "My account". */
 export function NotionImport() {
@@ -56,9 +53,14 @@ export function NotionImport() {
       setNewToken(false);
       setRefresh(false);
       // The new job shows at once, in place of the last one.
-      qc.setQueryData<NotionImportStatus>(["notion-import", workspaceId], (old) => ({ connected: true, lastImportAt: old?.lastImportAt ?? null, job }));
+      qc.setQueryData<NotionImportStatus>(["notion-import", workspaceId], (old) => ({ connected: true, lastImportAt: old?.lastImportAt ?? null, job, releasable: old?.releasable ?? null }));
       return qc.invalidateQueries({ queryKey: ["notion-import", workspaceId] });
     },
+  });
+  const release = useMutation({
+    mutationFn: (expected: number) =>
+      api<{ released: number }>(`/import/notion/release`, { method: "POST", body: { workspaceId, expected } }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["notion-import", workspaceId] }),
   });
   const forget = useMutation({
     mutationFn: () => api(`/import/notion/connection?workspaceId=${workspaceId}`, { method: "DELETE" }),
@@ -67,6 +69,7 @@ export function NotionImport() {
 
   if (workspaces.isLoading) return null;
   const askToken = !status.data?.connected || newToken;
+  const releasable = status.data?.releasable ?? 0;
 
   return (
     <div id="notion" className="space-y-6 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
@@ -81,7 +84,7 @@ export function NotionImport() {
         <>
           <label className="block text-sm">
             <span className="mb-1 block font-medium">{t("notion.space")}</span>
-            <Select value={workspaceId} onChange={(e) => setChosen(e.target.value)} disabled={running}>
+            <Select value={workspaceId} onChange={(e) => { setChosen(e.target.value); release.reset(); }} disabled={running}>
               {editable.map((w) => (
                 <option key={w.id} value={w.id}>
                   {workspaceName(w)}
@@ -179,6 +182,25 @@ export function NotionImport() {
             <ErrorText error={start.error ?? forget.error ?? status.error} />
           </section>
 
+          {(releasable > 0 || release.isSuccess) && (
+            <section className="space-y-2 text-sm">
+              {releasable > 0 && (
+                <>
+                  <p className="text-neutral-600 dark:text-neutral-400">{t("notion.releaseHelp", { count: releasable })}</p>
+                  <Button
+                    variant="ghost"
+                    disabled={running || release.isPending}
+                    onClick={() => confirm(t("notion.confirmRelease", { count: releasable })) && release.mutate(releasable)}
+                  >
+                    {t("notion.release")}
+                  </Button>
+                </>
+              )}
+              {release.data && <p className="text-neutral-500">{t("notion.released", { count: release.data.released })}</p>}
+              <ErrorText error={release.error} />
+            </section>
+          )}
+
           {job && !start.isPending && <JobView job={job} />}
 
           <p className="border-t border-neutral-200 pt-6 text-sm text-neutral-500 dark:border-neutral-800">{t("notion.limits")}</p>
@@ -190,27 +212,28 @@ export function NotionImport() {
 
 function JobView({ job }: { job: NotionImportJob }) {
   const r = job.report;
-  const counts = COUNTS.filter((k) => r[k] > 0 || k === "pages");
-  const notes = Object.entries(r.notes);
+  const counts = IMPORT_COUNTS.filter((k) => r[k] > 0 || k === "pages");
+  const notes = Object.entries(r.notes).filter(([, count]) => count > 0);
   // Reports of an older server have counts only.
-  const hasDetails = Object.values(r.details ?? {}).some((d) => d.length > 0);
+  const hasDetails = notes.some(([kind]) => importDetails(r, kind).length > 0);
   return (
     <section className="space-y-4 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800" aria-live="polite">
       {job.status === "running" ? (
         <div className="space-y-2">
-          <p className="text-sm font-medium">{t(`notion.phase.${job.phase}` as MessageKey)}</p>
+          <p className="text-sm font-medium">{importPhase(job.phase)}</p>
           <div className="h-1.5 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
             <div
               className="h-full rounded-full bg-blue-500 transition-all"
-              style={{ width: job.total ? `${Math.round((job.done / job.total) * 100)}%` : "5%" }}
+              style={{ width: job.total ? `${Math.min(100, Math.round((job.done / job.total) * 100))}%` : "5%" }}
             />
           </div>
+          {job.total > 0 && <p className="text-xs tabular-nums text-neutral-500">{t("notion.phase.progress", { done: job.done, total: job.total })}</p>}
           <p className="text-xs text-neutral-500">{t("notion.running")}</p>
         </div>
       ) : job.status === "failed" ? (
         <p className="text-sm text-red-600 dark:text-red-400">{t("notion.failed", { error: job.error ?? "" })}</p>
       ) : (
-        <p className="text-sm font-medium">{r.pages + r.databases + r.unchanged === 0 ? t("notion.nothing") : t("notion.done")}</p>
+        <p className="text-sm font-medium">{t(importCompletion(r))}</p>
       )}
       <p className="text-sm text-neutral-600 dark:text-neutral-400">{counts.map((k) => t(`notion.count.${k}`, { count: r[k] })).join(" · ")}</p>
       {(notes.length > 0 || r.formulas.length > 0) && job.status !== "running" && (
@@ -228,17 +251,18 @@ function JobView({ job }: { job: NotionImportJob }) {
           {hasDetails && <p className="mb-1 text-xs text-neutral-500">{t("notion.details.help")}</p>}
           <ul className="space-y-0.5 text-sm text-neutral-600 dark:text-neutral-400">
             {notes.map(([kind, n]) => {
-              const details = r.details?.[kind] ?? [];
-              const label = `${t(`notion.note.${kind}` as MessageKey)} (${n})`;
+              const details = importDetails(r, kind);
+              const label = `${importOutcome(kind)} (${n})`;
+              const coverage = details.length < n ? t("notion.details.listed", { listed: details.length, total: n }) : "";
               return (
                 <li key={kind}>
                   {details.length ? (
                     <details>
-                      <summary className="cursor-pointer hover:text-neutral-900 dark:hover:text-neutral-100">{label}</summary>
-                      <DetailList details={details} more={n - details.length} />
+                      <summary className="cursor-pointer hover:text-neutral-900 dark:hover:text-neutral-100">{label}{coverage && <span className="ml-1 text-xs text-neutral-500">· {coverage}</span>}</summary>
+                      <DetailList kind={kind} details={details} more={n - details.length} />
                     </details>
                   ) : (
-                    <span className="block pl-4">{label}</span>
+                    <span className="block pl-4">{label} <span className="text-xs text-neutral-500">· {coverage}</span></span>
                   )}
                 </li>
               );
@@ -282,8 +306,8 @@ function NotionLink({ url }: { url: string }) {
   );
 }
 
-/** What one kind of note concerns: the page or database, the column or block, and a link to it in Notion. */
-function DetailList({ details, more }: { details: NotionImportDetail[]; more: number }) {
+/** Bounded details, with source links only where available. */
+function DetailList({ kind, details, more }: { kind: string; details: NotionImportDetail[]; more: number }) {
   return (
     <ul className="mb-2 ml-1.5 mt-1 max-h-72 space-y-1 overflow-y-auto border-l border-neutral-200 pl-3 dark:border-neutral-800">
       {details.map((d, i) => (
@@ -297,7 +321,7 @@ function DetailList({ details, more }: { details: NotionImportDetail[]; more: nu
               </>
             )}
           </span>
-          {d.info && <span className="min-w-0 break-all text-xs text-neutral-500">{d.info}</span>}
+          {d.info && <span className="min-w-0 break-all text-xs text-neutral-500">{importDetail(d.info, kind)}</span>}
           {d.url && <NotionLink url={d.url} />}
         </li>
       ))}
@@ -308,20 +332,7 @@ function DetailList({ details, more }: { details: NotionImportDetail[]; more: nu
 
 /** The report as a CSV file, to go through what to check in Notion (in a spreadsheet, it can be ticked off line by line). */
 function downloadReport(r: NotionImportReport) {
-  const header = [t("notion.csv.kind"), t("notion.csv.where"), t("notion.csv.item"), t("notion.csv.info"), t("notion.csv.link")];
-  const rows: string[][] = [];
-  for (const [kind, n] of Object.entries(r.notes)) {
-    const label = t(`notion.note.${kind}` as MessageKey);
-    const details = r.details?.[kind] ?? [];
-    for (const d of details) rows.push([label, d.where, d.item ?? "", d.info ?? "", d.url ?? ""]);
-    if (n > details.length) rows.push([label, details.length ? t("notion.details.more", { count: n - details.length }) : String(n), "", "", ""]);
-  }
-  for (const f of r.formulas) rows.push([t("notion.formulasTitle"), f.database, f.name, f.reason, f.url ?? ""]);
-  // Where the decimal mark is a comma (French, German, Spanish, Italian…), spreadsheets split on semicolons.
-  const sep = numberFormat().format(1.5).includes(",") ? ";" : ",";
-  // Quoted, and never read as a formula by the spreadsheet (titles come from Notion).
-  const cell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
-  const csv = "\uFEFF" + [header, ...rows].map((row) => row.map(cell).join(sep)).join("\r\n");
+  const csv = importReportCsv(r);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   a.download = "notion-import.csv";

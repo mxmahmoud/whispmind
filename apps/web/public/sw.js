@@ -27,7 +27,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/collab")) return;
 
   if (url.pathname.startsWith("/api/")) {
-    if (NOT_KEPT.test(url.pathname)) return;
+    if (NOT_KEPT.test(url.pathname) || /^\/api\/databases\/[^/]+\/views\/[^/]+\/rows\/[^/]+\/preview\/?$/.test(url.pathname)) return;
     event.respondWith(
       fetch(req)
         .then((res) => {

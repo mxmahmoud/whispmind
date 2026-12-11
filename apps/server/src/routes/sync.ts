@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { coverCreditSchema, DESCRIPTION_MAX, pageFontSchema, t } from "@nootion/shared";
+import { validateIdentitySyncView } from "../relation-identity-sync.js";
 import { fileStore } from "../files.js";
 import { attachments } from "../db/schema.js";
 import { HttpError, parseBody, requireUser } from "../http.js";
@@ -46,6 +47,8 @@ const column = z.object({
   position: z.number().int(),
   createdAt: ms,
   syncClock: ms,
+  ownerPageId: id.nullable().optional(),
+  ownerBlockId: id.nullable().optional(),
 });
 const attachment = z.object({
   id,
@@ -85,8 +88,8 @@ const change = z.union([
   z.object({ entity: z.literal("comment"), id, deleted: notDeleted, data: comment }),
   z.object({ entity: z.enum(["page", "property", "view", "attachment", "thread", "comment"]), id, deleted: z.literal(true) }),
 ]);
-const pushInput = z.object({ peer: z.string().min(8).max(100), changes: z.array(change).max(500) });
-const pullQuery = z.object({ since: z.coerce.number().int().nonnegative().default(0), peer: z.string().max(100).optional() });
+const pushInput = z.object({ peer: z.string().min(8).max(100), changes: z.array(change).max(500), relationIdentityFilters: z.literal(true).optional() });
+const pullQuery = z.object({ since: z.coerce.number().int().nonnegative().default(0), peer: z.string().max(100).optional(), relationIdentityFilters: z.literal("1").optional() });
 
 const EDITORS = ["owner", "editor"] as const;
 const MEMBERS = ["owner", "editor", "commenter", "viewer"] as const;
@@ -104,7 +107,12 @@ export const syncRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     requireWorkspaceRole(app.db, user.id, req.params.workspaceId, MEMBERS);
     const q = parseBody(pullQuery, req.query);
-    return changesSince(app.db, req.params.workspaceId, q.since, q.peer ?? null);
+    const result = changesSince(app.db, req.params.workspaceId, q.since, q.peer ?? null);
+    // Refuse the whole affected batch before exposing any configuration or advancing its cursor.
+    for (const change of result.changes) if (change.entity === "view" && !change.deleted) {
+      validateIdentitySyncView(app.db, app.db, req.params.workspaceId, user.id, change.data, q.relationIdentityFilters === "1");
+    }
+    return q.relationIdentityFilters === "1" ? { ...result, relationIdentityFilters: true } : result;
   });
 
   app.post<{ Params: { workspaceId: string } }>("/:workspaceId/push", { bodyLimit: 64 * 1024 * 1024 }, async (req) => {
@@ -115,6 +123,7 @@ export const syncRoutes: FastifyPluginAsync = async (app) => {
     const applied = await applyChanges(app.db, app.collab, req.params.workspaceId, input.peer, changes, {
       dataDir: app.config.dataDir,
       pusher: user.id,
+      relationIdentityFilters: input.relationIdentityFilters === true,
     });
     if (changes.some((c) => c.entity === "attachment" && !c.deleted)) app.extractor.wake();
     return { applied, seq: currentSeq(app.db) };

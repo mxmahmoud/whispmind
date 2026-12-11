@@ -5,6 +5,7 @@ import {
   COPIED_COVER_SOURCES,
   COVER_GRADIENTS,
   COVER_SOURCE_NAMES,
+  galleryObjectFit,
   t,
   type CoverCredit,
   type CoverPhoto,
@@ -12,6 +13,7 @@ import {
   type CoverSearchResult,
   type CoverSource,
   type MessageKey,
+  type ViewConfig,
 } from "@nootion/shared";
 import { Popover } from "../database/Popover";
 import { pickFiles, uploadFile } from "../editor/upload";
@@ -428,11 +430,27 @@ export function CoverBanner({ cover, position, credit }: { cover: string; positi
 }
 
 /** A cover filling its box: a gradient, or an image cropped at the chosen position. */
-export function CoverFill({ cover, position }: { cover: string; position: number }) {
+/** `fit`: a gallery view's image settings; without it the image fills its box, as page covers do. */
+export function CoverFill({ cover, position, fit, onSize }: {
+  cover: string; position: number; fit?: Pick<ViewConfig, "imageFit" | "previewAspect">;
+  /** The image's natural size once loaded, or null if it fails. */
+  onSize?: (size: { width: number; height: number } | null) => void;
+}) {
   const gradient = gradientOf(cover);
-  return gradient ? (
-    <div className="h-full w-full" style={{ background: gradient }} />
-  ) : (
-    <img src={cover} alt="" loading="lazy" className="h-full w-full object-cover" style={{ objectPosition: `center ${position}%` }} />
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  if (gradient) return <div className="h-full w-full" style={{ background: gradient }} />;
+  const objectFit = fit ? galleryObjectFit(fit, size) : "cover";
+  // "auto" decides once the image's size is known; it stays hidden until then rather than switching under the reader.
+  const waiting = !!fit && (fit.imageFit ?? "auto") === "auto" && !size;
+  return (
+    <img src={cover} alt="" loading="lazy" data-object-fit={objectFit}
+      className={`h-full w-full ${objectFit === "contain" ? "object-contain" : "object-cover"} ${waiting ? "invisible" : ""}`}
+      style={{ objectPosition: objectFit === "contain" ? "center" : `center ${position}%` }}
+      onLoad={e => {
+        const loaded = { width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight };
+        setSize(loaded);
+        onSize?.(loaded);
+      }}
+      onError={() => onSize?.(null)} />
   );
 }

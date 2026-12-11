@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { asc, eq } from "drizzle-orm";
-import { automationInput, t } from "@nootion/shared";
+import { atLeast, automationInput, t } from "@nootion/shared";
 import { automations } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { listProperties } from "../databases.js";
-import { toAutomation } from "../automations.js";
+import { SHOWN_RUNS, toAutomation } from "../automations.js";
 
 /** A database's automations, set up by the people who may edit it. */
 export const automationRoutes: FastifyPluginAsync = async (app) => {
@@ -50,11 +50,21 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     }
   }
 
-  app.get<{ Params: { id: string } }>("/databases/:id/automations", async (req) => {
+  // Readers may list them (an agent with a read-only token reads the runs); only editors see a webhook's address and body.
+  app.get<{ Params: { id: string }; Querystring: { runs?: string } }>("/databases/:id/automations", async (req) => {
     const user = requireUser(req);
-    const database = requireDatabase(user.id, req.params.id);
+    const { page: database } = requirePageRole(db, user.id, req.params.id, "viewer");
+    if (database.kind !== "database") throw notFound();
+    const editor = atLeast(getPageRole(db, user.id, database.id), "editor");
+    // The latest runs of each: 5 by default, up to the 20 kept.
+    const runs = Number.isInteger(Number(req.query.runs)) && Number(req.query.runs) > 0 ? Number(req.query.runs) : SHOWN_RUNS;
     const list = db.select().from(automations).where(eq(automations.databaseId, database.id)).orderBy(asc(automations.createdAt)).all();
-    return { automations: list.map((a) => toAutomation(db, a)) };
+    return {
+      automations: list.map((a) => {
+        const automation = toAutomation(db, a, runs);
+        return editor ? automation : { ...automation, steps: automation.steps.map((s) => (s.type === "webhook" ? { type: "webhook" as const, url: "" } : s)) };
+      }),
+    };
   });
 
   app.post<{ Params: { id: string } }>("/databases/:id/automations", async (req) => {

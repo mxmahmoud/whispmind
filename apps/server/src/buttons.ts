@@ -6,7 +6,9 @@ import {
   fillTemplate,
   FormulaError,
   FORMULA_TEMPLATE,
+  parseCalcVariable,
   PEOPLE_TYPES,
+  type CalcResult,
   uniqueIdText,
   type CellValue,
   t,
@@ -19,7 +21,7 @@ import {
   type RunButtonResult,
 } from "@nootion/shared";
 import type { Db } from "./db/index.js";
-import { pages, users } from "./db/schema.js";
+import { databaseViews, pages, users } from "./db/schema.js";
 import { readContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { canReadAs, evaluateExpression, listProperties, getRowPage, toRow } from "./databases.js";
 import { getPageMeta } from "./pages.js";
@@ -256,7 +258,30 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     return out;
   };
 
+  /**
+   * {{calc.<view>.<column>.<function>}}: the calculation, over the view's filtered rows, as the runner reads them
+   * (the same answer as the table's column calculation); empty when the view has no rows. A view that is gone, or a
+   * calculation the column cannot make, fails the step before it writes anything. Not for someone without an account.
+   */
+  const calculations = async (step: ButtonStep) => {
+    if (anonymous) return;
+    for (const match of JSON.stringify(step).matchAll(/\{\{\s*(calc\.[^{}]+?)\s*\}\}/gi)) {
+      const name = match[1]!;
+      if (name in vars) continue;
+      const parsed = parseCalcVariable(name);
+      if (!parsed) throw new HttpError(400, "bad_calculation", t("button.calcBad", { name }));
+      const view = db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, parsed.viewId)).get();
+      if (!view) throw new HttpError(404, "not_found", t("button.calcMissing", { name }));
+      const { calc } = await call<{ calc: CalcResult | null }>("POST", `/databases/${view.databaseId}/query`, {
+        viewId: parsed.viewId,
+        calc: { propertyId: parsed.propertyId, fn: parsed.fn },
+      });
+      vars[name] = calcText(calc);
+    }
+  };
+
   const run = async (step: ButtonStep) => {
+    await calculations(step);
     switch (step.type) {
       case "add_row": {
         const content = step.content ? fill(step.content) : "";
@@ -346,6 +371,13 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     }
   }
   return result;
+}
+
+/** A calculation as a step writes it: a plain number (no float noise), a date as written, nothing when there is none. */
+function calcText(result: CalcResult | null): string {
+  if (!result) return "";
+  if (typeof result.value === "number") return Number.isFinite(result.value) ? String(Number(result.value.toFixed(10))) : "";
+  return result.value;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
