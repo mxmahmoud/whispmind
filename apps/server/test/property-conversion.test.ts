@@ -63,6 +63,14 @@ describe("property type conversion", () => {
       else expect(got!.toLowerCase()).toBe(((MAPPING as Record<string, string>)[word] ?? word).toLowerCase());
     }
 
+    // Only a column of the database can be restored: other names find nothing, and no row changes.
+    for (const name of ["__proto__", "constructor", "toString"]) {
+      const res = await c.post(`/api/databases/${db.id}/properties/${name}/restore`, { confirm: true });
+      expect(res.statusCode, name).toBe(404);
+      expect(res.json().error).toBe("not_found");
+    }
+    expect((await read(db.id)).rows).toEqual(after.rows);
+
     const restored = await c.post(`/api/databases/${db.id}/properties/${color.id}/restore`, {});
     expect(restored.statusCode, restored.body).toBe(200);
     const back = await read(db.id);

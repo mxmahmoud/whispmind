@@ -17,7 +17,8 @@ import { multi, sourceRecords, widgetKind, sourceIds, checkIdentity, nativeId } 
 import { visibleLayoutBlock } from "../dashboard-layout-access.js";
 
 const authorTypes = ["text", "select", "status"];
-const fields: Record<WidgetKind, string[]> = {
+/** The fields of each kind of widget: everything a patch may name besides the kind. */
+export const fields: Record<WidgetKind, string[]> = {
   databaseRows: ["databaseId", "viewId", "limit"],
   progressBar: ["databaseId", "viewId", "checkbox", "calculation", "label"],
   chart: ["databaseId", "viewId", "chartType", "groupBy", "measure", "hostRelation", "chartTitle", "sort", "valueLabels", "valueAxis", "fromZero", "textSize", "chartHeight", "color", "grid", "emptyValues", "others", "othersMaxGroups", "othersLabel"],
@@ -236,8 +237,8 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
       const previousFields: Record<string, unknown> = { ...current };
       const nextFields: Record<string, unknown> = { ...next };
       const attrs: Record<string, unknown> = {};
-      for (const key of Object.keys(input.config)) {
-        if (key === "kind" || isDeepStrictEqual(previousFields[key], nextFields[key])) continue;
+      for (const key of fields[current.kind]) {
+        if (!Object.hasOwn(input.config, key) || isDeepStrictEqual(previousFields[key], nextFields[key])) continue;
         if (key === "sources" && "sources" in next) {
           const old = sourceRecords(block.node);
           attrs.sources = next.sources.map(s => ({ ...old.find(o => o.databaseId === s.databaseId), ...s }));

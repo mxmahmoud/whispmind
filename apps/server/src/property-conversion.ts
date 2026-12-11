@@ -501,11 +501,11 @@ export function restoreSnapshot(db: Db, databaseId: string, propertyId: string, 
   db.transaction((tx) => {
     for (const r of rows) {
       const props = { ...(r.props ?? {}) } as Record<string, unknown>;
-      if (known.has(r.id)) props[propertyId] = snap.cells[r.id];
-      else delete props[propertyId];
+      if (known.has(r.id)) props[prop.id] = snap.cells[r.id];
+      else delete props[prop.id];
       if (JSON.stringify(props) !== JSON.stringify(r.props ?? {})) tx.update(pages).set({ props }).where(eq(pages.id, r.id)).run();
     }
-    tx.update(databaseProperties).set({ type: snap.fromType, config: snap.fromConfig }).where(eq(databaseProperties.id, propertyId)).run();
+    tx.update(databaseProperties).set({ type: snap.fromType, config: snap.fromConfig }).where(eq(databaseProperties.id, prop.id)).run();
     // A view goes back only if nobody has changed it since the conversion.
     for (const [viewId, { before, after }] of Object.entries(snap.views)) {
       if (viewId === FORM_ENTRY) continue;

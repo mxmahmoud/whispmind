@@ -1513,6 +1513,8 @@ describe("MCP server", () => {
       await bad("update_dashboard_widget", { pageId, blockId: ids[1], expectedRevision: initialProgress.revision, config: { kind: "progressBar", checkbox: null, calculation: { propertyId: formula.id, unit: "unknown" } } });
       await bad("update_dashboard_widget", { pageId, blockId: ids[2], expectedRevision: initialProgress.revision, config: { kind: "chart", measure: original.id } });
       await bad("update_dashboard_widget", { pageId, blockId: ids[2], expectedRevision: initialProgress.revision, config: { kind: "chart", groupBy: original.id } });
+      const stray = await boris.patch(endpoint, { blockId: ids[0], expectedRevision: initialProgress.revision, config: { kind: "databaseRows", limit: 20, foo: 1 } });
+      expect(stray.statusCode, stray.body).toBe(400);
       expect(await list()).toEqual(initialProgress);
       expect((await patch(ids[1]!, { kind: "progressBar", checkbox: null, calculation: progressCalculation })).config).toMatchObject({ checkbox: null, calculation: progressCalculation });
       expect((await patch(ids[1]!, { kind: "progressBar", label: "Calculated" })).config.calculation).toEqual(progressCalculation);
