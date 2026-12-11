@@ -435,8 +435,8 @@ export function PdfViewer({
                 className="h-6 w-6 rounded-full ring-1 ring-black/10 transition hover:scale-110"
                 style={{ background: HIGHLIGHT_FILL[c] }}
                 onClick={() => void create(c)}
-                aria-label={t("pdf.highlightIn", { color: t(`pdf.color.${c}`) })}
-                title={t("pdf.highlightIn", { color: t(`pdf.color.${c}`) })}
+                aria-label={t(`pdf.highlightIn.${c}`)}
+                title={t(`pdf.highlightIn.${c}`)}
                 data-pdf-color={c}
               />
             ))}

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { getSchema, type AnyExtension } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { QueryClient } from "@tanstack/react-query";
-import { t } from "@whispmind/shared";
+import { LOCALES, PDF_HIGHLIGHT_COLORS, t, tIn } from "@whispmind/shared";
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock("../src/lib/api", async (original) => ({ ...(await original<typeof import("../src/lib/api")>()), api }));
@@ -98,5 +98,19 @@ describe("A PDF's highlights", () => {
     await expect(edits.remove("h2")).resolves.toBeUndefined();
     expect(ids()).toEqual(["h1"]);
     expect(stale()).toBe(true);
+  });
+});
+
+describe("Colours of highlights", () => {
+  it("are named in the middle of a sentence as words are, in every language", () => {
+    for (const locale of LOCALES) {
+      for (const c of PDF_HIGHLIGHT_COLORS) {
+        const label = tIn(locale, `pdf.color.${c}`);
+        const sentence = tIn(locale, `pdf.highlightIn.${c}`);
+        // The label alone ("Yellow") starts with a capital; in a sentence, only German writes the colour so.
+        expect(sentence, `${locale} ${c}`).not.toMatch(/^pdf\./);
+        expect(sentence, `${locale} ${c}`).toContain(locale === "de" ? label : label.toLowerCase());
+      }
+    }
   });
 });
