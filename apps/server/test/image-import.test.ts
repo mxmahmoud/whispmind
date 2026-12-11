@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
@@ -5,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CALL_BYTE_BUDGET, hostAllowed, importedAttachmentId, setImportBudgetsForTests } from "../src/image-import.js";
-import { attachments, imageImports, instanceSettings } from "../src/db/schema.js";
+import { attachments, imageImports, instanceSettings, pages } from "../src/db/schema.js";
 import { fileStore } from "../src/files.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -119,8 +120,10 @@ async function fixture(opts: { on?: boolean; local?: boolean } = {}) {
   const values = async (rowId: string) => (await admin.get(`/api/databases/${databaseId}/rows/${rowId}`)).json().row.values as Record<string, unknown>;
   const idOf = (rowId: string, key: string) => importedAttachmentId(app.config.appSecret, adminId, rowId, key);
   const stored = (id: string) => fileStore(app.config.dataDir).size(id);
+  /** A cell as stored, also for a row in the trash. */
+  const rawCell = (rowId: string, propertyId: string) => app.db.select({ props: pages.props }).from(pages).where(eq(pages.id, rowId)).get()?.props?.[propertyId];
   const claimOf = (id: string) => app.db.select().from(imageImports).where(eq(imageImports.id, id)).get();
-  return { app, admin, adminId, space, host, databaseId, file, note, row, send, token, sendAs, cell, values, idOf, stored, claimOf };
+  return { app, admin, adminId, space, host, databaseId, file, note, row, send, token, sendAs, cell, values, idOf, stored, rawCell, claimOf };
 }
 
 type Result = { status: string; code?: string; retryable?: boolean; attachmentId?: string };
@@ -284,7 +287,8 @@ describe("importing images from addresses", () => {
     expect(f.host.hits).toHaveLength(8);
   });
 
-  it("keeps each row's own rights: locked, trashed and template rows, other databases, people who cannot edit, guests", async () => {
+  // Guests are refused before any of this (guests.test.ts).
+  it("keeps each row's own rights: locked, trashed and template rows, other databases, people who cannot edit", async () => {
     const f = await fixture();
     const locked = await f.row("Locked");
     await f.admin.patch(`/api/pages/${locked}`, { locked: true });
@@ -328,6 +332,60 @@ describe("importing images from addresses", () => {
     await f.admin.patch(`/api/pages/${row}`, { locked: false });
     expect((await f.send([item])).json().results[0]).toMatchObject({ status: "attached", attachmentId: f.idOf(row, "k") });
     expect(await f.cell(row)).toHaveLength(1);
+  });
+
+  it("keeps nothing when the row goes to the trash, the column changes or the caller loses edit access during the download", async () => {
+    const f = await fixture();
+    const column = async (name: string) => (await f.admin.post(`/api/databases/${f.databaseId}/properties`, { name, type: "file" })).json().property.id as string;
+    let n = 0;
+    /** Sends one slow item, makes `change` while it downloads, and checks that the item left no trace. */
+    async function meanwhile(opts: { change: (rowId: string) => Promise<{ statusCode: number }>; code: string; propertyId?: string; caller?: Client; callerId?: string; databaseId?: string; rowId?: string }) {
+      const rowId = opts.rowId ?? (await f.row());
+      const propertyId = opts.propertyId ?? f.file;
+      const key = `k${++n}`;
+      f.host.hold();
+      const call = (opts.caller ?? f.admin).post(`/api/databases/${opts.databaseId ?? f.databaseId}/image-imports`, {
+        items: [{ rowId, url: `${f.host.origin}/slow/${key}.png`, propertyId, operationKey: key }],
+      });
+      await until(() => f.host.hits.includes(`/slow/${key}.png`), "the download");
+      expect((await opts.change(rowId)).statusCode).toBe(200);
+      f.host.open();
+      expect((await call).json().results[0]).toMatchObject({ status: "rejected", code: opts.code, retryable: false });
+      const id = importedAttachmentId(f.app.config.appSecret, opts.callerId ?? f.adminId, rowId, key);
+      expect(f.rawCell(rowId, propertyId)).toBeUndefined();
+      expect(await f.stored(id)).toBeNull();
+      expect(f.app.db.select().from(attachments).where(eq(attachments.id, id)).all()).toEqual([]);
+      expect((await f.admin.get(`/api/attachments/${id}`)).statusCode).toBe(404);
+      // The key is free again.
+      expect(f.claimOf(id)).toBeUndefined();
+    }
+
+    await meanwhile({ code: "not_found", change: (rowId) => f.admin.delete(`/api/pages/${rowId}`) });
+    const photos = await column("Photos");
+    await meanwhile({ code: "not_a_file_property", propertyId: photos, change: () => f.admin.patch(`/api/databases/${f.databaseId}/properties/${photos}`, { type: "text" }) });
+    const gallery = await column("Gallery");
+    await meanwhile({ code: "not_a_file_property", propertyId: gallery, change: () => f.admin.delete(`/api/databases/${f.databaseId}/properties/${gallery}`) });
+
+    // Alice edits a space's database until she is made a reader there.
+    const alice = await inviteUser(f.app, f.admin, { name: "Alice", email: "alice@example.com", password: "motdepasse-alice" });
+    const aliceId = await alice.id();
+    const team = (await f.admin.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    expect((await f.admin.put(`/api/workspaces/${team}/members`, { userId: aliceId, role: "editor" })).statusCode).toBe(200);
+    const shared = (await f.admin.post("/api/databases", { workspaceId: team, parentId: null, title: "Shared items" })).json().database.id as string;
+    const sharedFile = (await f.admin.post(`/api/databases/${shared}/properties`, { name: "Images", type: "file" })).json().property.id as string;
+    const sharedRow = (await f.admin.post(`/api/databases/${shared}/rows`, { title: "Item", values: {} })).json().row.id as string;
+    await meanwhile({
+      code: "not_found",
+      caller: alice,
+      callerId: aliceId,
+      databaseId: shared,
+      rowId: sharedRow,
+      propertyId: sharedFile,
+      change: () => f.admin.put(`/api/workspaces/${team}/members`, { userId: aliceId, role: "viewer" }),
+    });
+
+    // The whole database to the trash.
+    await meanwhile({ code: "not_found", change: () => f.admin.delete(`/api/pages/${f.databaseId}`) });
   });
 
   it("stops at the call's byte budget, counting what failed downloads received, and frees the keys it didn't use", async () => {
@@ -405,6 +463,47 @@ describe("importing images from addresses", () => {
     expect((await first).json().summary).toEqual({ attached: 4 });
     expect((await second).json().summary).toEqual({ attached: 4 });
     expect(f.host.hits).toHaveLength(8);
+  });
+
+  it("handles a key's other states: an id already taken, a file deleted since, a call that never finished", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    const item = (key: string, path = `/img/${key}.png`) => ({ rowId: row, url: `${f.host.origin}${path}`, operationKey: key });
+
+    // An attachment that already has the id the key stands for (brought by sync, say) is never overwritten.
+    const taken = f.idOf(row, "taken");
+    f.app.db.insert(attachments).values({ id: taken, pageId: row, filename: "synced.png", mimeType: "image/png", size: 1, createdBy: f.adminId }).run();
+    expect((await f.send([item("taken")])).json().results[0]).toMatchObject({ status: "rejected", code: "operation_key_conflict", retryable: false });
+    expect(f.host.hits).toEqual([]);
+    expect(f.claimOf(taken)).toBeUndefined();
+    expect(f.app.db.select({ filename: attachments.filename }).from(attachments).where(eq(attachments.id, taken)).get()).toEqual({ filename: "synced.png" });
+
+    // A file deleted since it was attached is downloaded again, under the same id.
+    const first = (await f.send([item("gone")])).json().results[0];
+    expect(first).toMatchObject({ status: "attached", attachmentId: f.idOf(row, "gone") });
+    expect((await f.admin.delete(`/api/pages/${row}/attachments/${first.attachmentId}`)).statusCode).toBe(200);
+    expect((await f.send([item("gone")])).json().results[0]).toMatchObject({ status: "attached", attachmentId: first.attachmentId });
+    expect(f.host.hits).toEqual(["/img/gone.png", "/img/gone.png"]);
+    expect((await f.admin.get(`/api/attachments/${first.attachmentId}`)).statusCode).toBe(200);
+
+    // A claim left by a call that never finished (the server stopped): kept for five minutes, then taken over.
+    const claim = (key: string, minutesAgo: number) =>
+      f.app.db
+        .insert(imageImports)
+        .values({
+          id: f.idOf(row, key),
+          pageId: row,
+          userId: f.adminId,
+          urlDigest: createHash("sha256").update(new URL(item(key).url).href).digest("hex"),
+          claimedAt: new Date(Date.now() - minutesAgo * 60_000),
+        })
+        .run();
+    claim("recent", 1);
+    expect((await f.send([item("recent")])).json().results[0]).toMatchObject({ status: "failed", code: "operation_in_progress", retryable: true });
+    claim("stale", 6);
+    expect((await f.send([item("stale")])).json().results[0]).toMatchObject({ status: "attached", attachmentId: f.idOf(row, "stale") });
+    expect(f.claimOf(f.idOf(row, "stale"))?.completedAt).toBeInstanceOf(Date);
+    expect(f.host.hits).not.toContain("/img/recent.png");
   });
 
   it("downloads a key once while it is running, and refuses it with another address", async () => {
