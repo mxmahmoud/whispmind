@@ -27,8 +27,10 @@ describe("embed providers", () => {
     expect(find("https://loom.com/embed/abc123")?.src).toBe("https://www.loom.com/embed/abc123");
     expect(find("https://www.figma.com/design/AbC123/x")?.src).toContain("url=https%3A%2F%2Fwww.figma.com%2Fdesign%2FAbC123%2Fx");
     expect(find("https://www.google.com/maps/embed?pb=1")).toEqual({ name: "Google Maps", src: "https://www.google.com/maps/embed?pb=1", height: 400 });
-    expect(find("https://www.google.co.uk/maps/embed?pb=1")).toEqual({ name: "Google Maps", src: "https://www.google.co.uk/maps/embed?pb=1", height: 400 });
+    expect(find("https://www.google.co.uk/maps/embed?pb=1")).toEqual({ name: "Google Maps", src: "https://www.google.com/maps/embed?pb=1", height: 400 });
     expect(find("https://www.google.com.au/maps/embed?pb=1")?.name).toBe("Google Maps");
+    expect(find("https://www.google.com/maps/embed/v1/place?key=K&q=Paris#x")?.src).toBe("https://www.google.com/maps/embed/v1/place?key=K&q=Paris");
+    expect(find("https://maps.google.com/maps/embed")?.src).toBe("https://www.google.com/maps/embed");
     expect(find("https://codepen.io/some-user/pen/AbCdEf")).toEqual({
       name: "CodePen",
       src: "https://codepen.io/some-user/embed/AbCdEf?default-tab=result",
@@ -54,11 +56,24 @@ describe("embed providers", () => {
       "https://figma.com.evil.example/file/abc",
       "https://evil.example/google.com/maps/embed",
       "https://www.google.evil.example/maps/embed",
+      "https://www.google.com/maps/embedded?pb=1",
       "https://evil.example/codepen.io/u/pen/abc",
       "https://notcodepen.io/u/pen/abc",
       "https://codepen.io.evil.example/u/pen/abc",
     ]) {
       expect(find(url), url).toBeNull();
+    }
+  });
+
+  it("shows a Google Maps embed from Google's own address, whichever host was pasted", () => {
+    for (const url of [
+      "https://www.google.co.com/maps/embed?pb=1",
+      "https://www.google.com.de/maps/embed?pb=1",
+      "https://www.google.co.de/maps/embed?pb=1",
+      "https://google.xyz/maps/embed?pb=1",
+      "http://www.google.fr/maps/embed?pb=1#top",
+    ]) {
+      expect(find(url), url).toEqual({ name: "Google Maps", src: "https://www.google.com/maps/embed?pb=1", height: 400 });
     }
   });
 });

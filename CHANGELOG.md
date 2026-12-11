@@ -172,8 +172,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   guests are refused; every such check now looks at the path as the server routes it. Tokens can no longer make,
   read or remove a database's public form, as for other public links.
 - Embed blocks: a link to another site whose address merely contains a player's address (such as `vimeo.com/123`
-  in its path or query) shows as a link preview, no longer as that player. Google Maps embeds are recognised only on
-  Google's own domains.
+  in its path or query) shows as a link preview, no longer as that player. A Google Maps embed is always shown from
+  www.google.com, whichever Google address was pasted.
 - Formulas: renaming a column to a name with a backslash or a dollar sign (such as `C:\new` or `Prix $1`) no longer
   breaks the formulas that read it; they keep reading the column under its new name.
 - A few checks took a very long time on long, unusual text and held up the server meanwhile: block names in page

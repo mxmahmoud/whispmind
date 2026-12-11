@@ -46,7 +46,14 @@ const PROVIDERS = [
     match: /^https?:\/\/(?:[\w-]+\.)*figma\.com\/(?:file|design|proto|board)\/\w+/,
     src: (_m, url) => `https://www.figma.com/embed?embed_host=whispmind&url=${encodeURIComponent(url)}`,
   },
-  { name: "Google Maps", match: /^https?:\/\/(?:[\w-]+\.)*google\.(?:com?\.)?[a-z]{2,3}\/maps\/embed/, src: (_m, url) => url, height: () => 400 },
+  {
+    name: "Google Maps",
+    // Shown from www.google.com, as Google's "Embed a map" code is, whichever Google address was pasted: only the
+    // path and query after /maps/embed are kept, so the pasted host never becomes the frame's.
+    match: /^https?:\/\/(?:[\w-]+\.)*google\.(?:com?\.)?[a-z]{2,3}\/maps\/embed(?=[/?#]|$)([^#]*)/,
+    src: (m) => `https://www.google.com/maps/embed${m[1]}`,
+    height: () => 400,
+  },
   {
     name: "CodePen",
     match: /^https?:\/\/(?:[\w-]+\.)*codepen\.io\/([\w-]+)\/(?:pen|embed)\/(\w+)/,
