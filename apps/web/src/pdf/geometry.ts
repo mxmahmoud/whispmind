@@ -4,6 +4,21 @@ type Box = { left: number; top: number; width: number; height: number };
 
 const round = (n: number) => Math.round(n * 10_000) / 10_000;
 
+// The most pixels a page's canvas gets (16 million, the most some phones draw on one canvas), and its longest side
+// (past it, some browsers draw nothing): a page beyond them is drawn less sharp rather than not at all.
+export const MAX_CANVAS_PIXELS = 16_000_000;
+export const MAX_CANVAS_SIDE = 16_384;
+
+/**
+ * Canvas pixels per CSS pixel for a page of this size on screen: the screen's own density (up to 3), lowered as much
+ * as the page's area and its longest side need, whatever its shape.
+ */
+export function canvasDensity(width: number, height: number, devicePixelRatio: number): number {
+  const w = Math.max(1, width);
+  const h = Math.max(1, height);
+  return Math.min(devicePixelRatio || 1, 3, Math.sqrt(MAX_CANVAS_PIXELS / (w * h)), MAX_CANVAS_SIDE / Math.max(w, h));
+}
+
 /**
  * The rectangles of a text selection on one page of a PDF, as fractions of the page's box: clipped to the page, the
  * pieces of a same line joined, the empty ones dropped. The browser gives a rectangle per text run and sometimes one
