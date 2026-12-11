@@ -1,5 +1,6 @@
 /** Minimal read client of Notion's public API, used by the importer. */
 import { FidelityReader, FIDELITY_NOTION_VERSION, notionObjectId, ownedSourcePair } from "./fidelity-api.js";
+import { outboundRequest } from "../net.js";
 
 export const NOTION_VERSION = FIDELITY_NOTION_VERSION;
 
@@ -360,23 +361,25 @@ export class NotionClient {
   async download(url: string, maxBytes: number, allowed: (url: URL) => boolean): Promise<{ data: Buffer; type: string } | null> {
     try {
       let target = new URL(url);
-      const signal = AbortSignal.timeout(120_000);
+      const deadline = Date.now() + 120_000;
+      // Addresses come from the pages being imported: never the server's own network, except Notion's API address,
+      // which the server sets (tests run a local one).
+      const apiOrigin = new URL(this.baseUrl).origin;
       for (let redirects = 0; redirects <= 5; redirects++) {
         if (!allowed(target)) return null;
-        const res = await fetch(target, { signal, redirect: "manual" });
+        const res = await outboundRequest(target, {
+          timeoutMs: Math.max(1, deadline - Date.now()),
+          maxBytes: maxBytes + 1,
+          allowPrivate: target.origin === apiOrigin,
+        });
         if ([301, 302, 303, 307, 308].includes(res.status)) {
-          const location = res.headers.get("location");
-          await res.body?.cancel();
+          const location = res.headers.location;
           if (!location) return null;
           target = new URL(location, target);
           continue;
         }
-        if (!res.ok || !res.body) return null;
-        const length = Number(res.headers.get("content-length"));
-        if (length > maxBytes) return null;
-        const data = Buffer.from(await res.arrayBuffer());
-        if (data.length > maxBytes) return null;
-        return { data, type: (res.headers.get("content-type") ?? "application/octet-stream").split(";")[0]!.trim() };
+        if (!res.ok || Number(res.headers["content-length"]) > maxBytes || res.body.length > maxBytes) return null;
+        return { data: res.body, type: String(res.headers["content-type"] ?? "application/octet-stream").split(";")[0]!.trim() };
       }
       return null;
     } catch {

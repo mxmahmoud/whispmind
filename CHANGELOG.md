@@ -139,6 +139,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   program on the computer could have created the administrator the app then signs in to.
 - Google Calendar plugin: after connecting, the way back to the app only accepts a path of the site; a backslash or a
   tab in it could lead to another site.
+- Notion imports download files through the server's guarded requests: never to an address of the server's own
+  network, whatever the imported pages name.
 - Database imports keep only views with valid settings and leave out views that name a particular row of another
   database, as exports do.
 - Template files whose relations point outside the file are refused: imported, such a relation could reach a
