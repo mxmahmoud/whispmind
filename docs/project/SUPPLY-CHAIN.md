@@ -36,6 +36,11 @@ The website under `site/` has its own `package-lock.json`, covered by OSV-Scanne
 `apps/desktop/src-tauri/Cargo.lock` is committed. OSV-Scanner scans it, Dependabot proposes updates
 with a cooldown, and the desktop build uses `--locked`.
 
+Cargo has no minimum release age, and Dependabot's cooldown applies only to the crates it updates: an update
+can bring along crates further down that were published days ago. Before merging, list the new versions in
+the lockfile with their publication dates (crates.io) and hold any younger than 7 days at their previous
+release with `cargo update -p <crate> --precise <version>`, run in a container.
+
 ## Container images
 
 - Base images are referenced by digest; Dependabot proposes digest updates.

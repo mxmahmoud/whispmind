@@ -29,25 +29,12 @@ id = "GHSA-9j36-46c5-8qff"
 ignoreUntil = 2027-03-31
 reason = "The server never serialises selector trees; css-what parses only fixed selectors."
 
-# --- Rust (desktop app): no fixed version usable with Tauri 2 yet ---
-
-# One entry covers an advisory and its aliases (here RUSTSEC-2024-0429).
-[[IgnoredVulns]]
-id = "GHSA-wrw7-89jp-8q8g"
-ignoreUntil = 2027-03-31
-reason = "glib 0.18 is required by Tauri 2's GTK 3 bindings on Linux; the fix needs glib 0.20. The app does not iterate VariantStrIter."
-
 # --- Rust (desktop app): unmaintained crates, informational, no known vulnerability ---
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0543"
 ignoreUntil = 2027-03-31
 reason = "chrono is marked unmaintained (no vulnerability); it comes through serde_with, a dependency of Tauri's build utilities."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2024-0370"
-ignoreUntil = 2027-03-31
-reason = "proc-macro-error is marked unmaintained (no vulnerability); a build-time macro of the GTK 3 bindings."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0371"
