@@ -48,7 +48,7 @@ export const coverRoutes: FastifyPluginAsync = async (app) => {
       const { page } = requirePageRole(db, user.id, req.params.id, "editor");
       assertUnlocked(page);
       const input = parseBody(coverPickInput, req.body);
-      const pick = await pickPhoto(coverSearch, db, dataDir, coverMaxBytes(app.config.maxUploadMb), { pageId: page.id, userId: user.id, ...input });
+      const pick = await pickPhoto(coverSearch, db, dataDir, coverMaxBytes(app.config.maxUploadMb), { pageId: page.id, userId: user.id, ...input }, app.allowTestOrigin);
       if (pick.copied) app.extractor.wake();
       return pick;
     },
@@ -68,7 +68,7 @@ export const coverRoutes: FastifyPluginAsync = async (app) => {
           .replace(/[\\/\r\n]/g, "_")
           .replace(/\.[a-z0-9]{2,5}$/i, "")
           .slice(0, 100) || "cover";
-      const image = await downloadImage(url, coverMaxBytes(app.config.maxUploadMb), coverSearch.allowPrivate);
+      const image = await downloadImage(url, coverMaxBytes(app.config.maxUploadMb), app.allowTestOrigin);
       const cover = await attachImage(db, dataDir, { pageId: page.id, userId: user.id, filename: `${name}${image.ext}`, data: image.data, mime: image.mime });
       app.extractor.wake();
       return { cover, credit: null, copied: true };

@@ -1,7 +1,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
-import { isPrivateAddress, outboundRequest, PrivateAddressError } from "../src/net.js";
+import { AddressNotAllowedError, isPrivateAddress, outboundRequest, PrivateAddressError } from "../src/net.js";
 
 describe("outbound requests", () => {
   it("tell local addresses from the internet, however they are written", () => {
@@ -56,6 +56,32 @@ describe("outbound requests", () => {
       expect(res.body.toString()).toBe("hello");
       // Redirections aren't followed unless asked.
       expect((await outboundRequest(`http://127.0.0.1:${port}/go`, { allowPrivate: true })).status).toBe(302);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("check every address of a redirection with the caller's rules, and decide the local network address by address", async () => {
+    let origin = "";
+    const server = http.createServer((req, res) => {
+      if (req.url === "/away") return res.writeHead(302, { location: `${origin.replace("127.0.0.1", "localhost")}/there` }).end();
+      if (req.url === "/stay") return res.writeHead(302, { location: "/there" }).end();
+      res.end("hello");
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const onlyHere = (url: URL) => url.origin === origin;
+      // The caller's rule is asked before connecting, for the first address and for each redirection.
+      const seen: string[] = [];
+      const accept = (url: URL) => (seen.push(url.pathname), url.hostname === "127.0.0.1");
+      expect((await outboundRequest(`${origin}/stay`, { allowPrivate: true, maxRedirects: 2, maxBytes: 100, acceptUrl: accept })).body.toString()).toBe("hello");
+      expect(seen).toEqual(["/stay", "/there"]);
+      await expect(outboundRequest(`${origin}/away`, { allowPrivate: true, maxRedirects: 2, acceptUrl: accept })).rejects.toBeInstanceOf(AddressNotAllowedError);
+      await expect(outboundRequest(`http://example.org/`, { acceptUrl: () => false })).rejects.toBeInstanceOf(AddressNotAllowedError);
+      // Allowed for one origin only: a redirection elsewhere on the local network is refused.
+      expect((await outboundRequest(`${origin}/stay`, { allowPrivate: onlyHere, maxRedirects: 2, maxBytes: 100 })).body.toString()).toBe("hello");
+      await expect(outboundRequest(`${origin}/away`, { allowPrivate: onlyHere, maxRedirects: 2 })).rejects.toBeInstanceOf(PrivateAddressError);
     } finally {
       server.close();
     }

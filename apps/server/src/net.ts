@@ -66,14 +66,21 @@ export class PrivateAddressError extends Error {
   }
 }
 
+/** Thrown when an address is refused by the caller's own rule (see OutboundOptions.acceptUrl). */
+export class AddressNotAllowedError extends Error {
+  constructor() {
+    super("address not allowed");
+  }
+}
+
 export interface OutboundOptions {
   /** GET by default; any method, WebDAV ones (PROPFIND, REPORT…) included. */
   method?: string;
   headers?: Record<string, string>;
   body?: string;
   timeoutMs?: number;
-  /** Lets the request reach the server's own network. */
-  allowPrivate?: boolean;
+  /** Lets the request reach the server's own network; a function decides for each address (the first and each redirection). */
+  allowPrivate?: boolean | ((url: URL) => boolean);
   /** Redirections followed (each checked like the first address). Default: none. */
   maxRedirects?: number;
   /** How much of the answer is read. Default: nothing (status and headers only). */
@@ -84,6 +91,8 @@ export interface OutboundOptions {
    */
   stream?: boolean;
   idleMs?: number;
+  /** Checked on the first address and on each redirection, before connecting: false refuses it (AddressNotAllowedError). */
+  acceptUrl?: (url: URL) => boolean;
 }
 
 export interface OutboundResponse {
@@ -100,7 +109,8 @@ export interface OutboundResponse {
 function requestOnce(url: URL, opts: OutboundOptions, deadline: number): Promise<OutboundResponse> {
   return new Promise((resolve, reject) => {
     const host = url.hostname.replace(/^\[|\]$/g, "");
-    if (!opts.allowPrivate && net.isIP(host) && isPrivateAddress(host)) return reject(new PrivateAddressError());
+    const allowPrivate = typeof opts.allowPrivate === "function" ? opts.allowPrivate(url) : opts.allowPrivate === true;
+    if (!allowPrivate && net.isIP(host) && isPrivateAddress(host)) return reject(new PrivateAddressError());
     const transport = url.protocol === "https:" ? https : http;
     // The address is checked as the connection is made, so that a name can't answer with a public address first
     // and a private one next (DNS rebinding).
@@ -109,7 +119,7 @@ function requestOnce(url: URL, opts: OutboundOptions, deadline: number): Promise
         if (err) return callback(err, "", 0);
         const list = addresses as dns.LookupAddress[];
         if (!list.length) return callback(new Error("address not found"), "", 0);
-        if (!opts.allowPrivate && list.some((a) => isPrivateAddress(a.address))) return callback(new PrivateAddressError(), "", 0);
+        if (!allowPrivate && list.some((a) => isPrivateAddress(a.address))) return callback(new PrivateAddressError(), "", 0);
         if ((options as dns.LookupOptions).all) return (callback as unknown as (e: null, a: dns.LookupAddress[]) => void)(null, list);
         callback(null, list[0]!.address, list[0]!.family);
       });
@@ -169,6 +179,7 @@ export async function outboundRequest(target: string | URL, opts: OutboundOption
   const deadline = Date.now() + (opts.timeoutMs ?? 10_000);
   for (let hop = 0; ; hop++) {
     if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("http or https only");
+    if (opts.acceptUrl && !opts.acceptUrl(url)) throw new AddressNotAllowedError();
     const res = await requestOnce(url, opts, deadline);
     const location = res.headers.location;
     if (res.status < 300 || res.status >= 400 || !location || hop >= (opts.maxRedirects ?? 0)) return res;

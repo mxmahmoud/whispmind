@@ -12,7 +12,7 @@ let boris: Client;
 
 beforeEach(async () => {
   libs = await startFakeLibraries();
-  app = await makeApp(undefined, {}, { coverEndpoints: libs.endpoints });
+  app = await makeApp(undefined, {}, { coverEndpoints: libs.endpoints, testPrivateOrigins: [libs.url] });
   boris = await setupAdmin(app);
 });
 

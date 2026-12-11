@@ -18,7 +18,7 @@ import { attachments, coverSearchSettings } from "./db/schema.js";
 import { fileStore } from "./files.js";
 import { HttpError } from "./http.js";
 import { IMAGE_MIME, imageExtension } from "./images.js";
-import { outboundRequest, PrivateAddressError } from "./net.js";
+import { AddressNotAllowedError, outboundRequest, PrivateAddressError } from "./net.js";
 import { decryptSecret, encryptSecret, secretKey } from "./secrets.js";
 
 /**
@@ -35,13 +35,20 @@ const USER_AGENT = "Whispmind";
 /** Utm marks Unsplash asks for on links back to it. */
 const UTM = "utm_source=whispmind&utm_medium=referral";
 
-/** The libraries' addresses: replaced by local stand-ins in tests (which may then be on the local network). */
+/** The libraries' addresses: replaced by local stand-ins in tests (see AllowPrivate). */
 export interface CoverEndpoints {
   openverse: string;
   unsplash: string;
   pexels: string;
 }
 const DEFAULT_ENDPOINTS: CoverEndpoints = { openverse: "https://api.openverse.org", unsplash: "https://api.unsplash.com", pexels: "https://api.pexels.com" };
+
+/**
+ * Which addresses of the server's own network a download may reach: none on a server. Only tests pass stand-in origins
+ * (buildApp's `testPrivateOrigins`); nothing read from the environment or the settings can turn it on.
+ */
+export type AllowPrivate = (url: URL) => boolean;
+export const NO_PRIVATE: AllowPrivate = () => false;
 
 /** A photo as read from its library: what to show, what to download, and who to thank. */
 interface LibraryPhoto extends CoverPhoto {
@@ -146,13 +153,18 @@ const forBrowser = ({ source, id, thumb, width, height, alt, credit }: LibraryPh
 
 export type CoverSearch = ReturnType<typeof createCoverSearch>;
 
-export function createCoverSearch(opts: { db: Db; appSecret: string; endpoints?: Partial<CoverEndpoints>; log?: { warn: (o: unknown, msg: string) => void } }) {
+export function createCoverSearch(opts: {
+  db: Db;
+  appSecret: string;
+  endpoints?: Partial<CoverEndpoints>;
+  allowPrivate?: AllowPrivate;
+  log?: { warn: (o: unknown, msg: string) => void };
+}) {
   const { db } = opts;
   // Kept from Nootion: part of the key for stored secrets; never rename.
   const key = secretKey(opts.appSecret, "nootion-cover-search");
   const endpoints = { ...DEFAULT_ENDPOINTS, ...opts.endpoints };
-  // Stand-ins of tests listen on this computer.
-  const allowPrivate = !!opts.endpoints;
+  const allowPrivate = opts.allowPrivate ?? NO_PRIVATE;
   const cache = new Map<string, { at: number; value: unknown }>();
 
   const row = () => db.select().from(coverSearchSettings).where(eq(coverSearchSettings.id, ROW)).get();
@@ -302,21 +314,31 @@ export function createCoverSearch(opts: { db: Db; appSecret: string; endpoints?:
     }).catch((err) => opts.log?.warn({ err }, "unsplash download tracking failed"));
   }
 
-  return { get, save, sources, search, photo, track, allowPrivate };
+  return { get, save, sources, search, photo, track };
 }
 
-/** Downloads an image (PNG, JPEG, WebP or GIF, read from its content) of at most `maxBytes`. */
-export async function downloadImage(url: string, maxBytes: number, allowPrivate = false): Promise<{ data: Buffer; ext: string; mime: string }> {
+/**
+ * Downloads an image (PNG, JPEG, WebP or GIF, read from its content) of at most `maxBytes`. `acceptUrl` is the caller's
+ * own rule for the first address and each redirection (refused: `host_not_allowed`).
+ */
+export async function downloadImage(
+  url: string,
+  maxBytes: number,
+  allowPrivate: AllowPrivate = NO_PRIVATE,
+  opts: { timeoutMs?: number; acceptUrl?: (url: URL) => boolean } = {},
+): Promise<{ data: Buffer; ext: string; mime: string }> {
   let res;
   try {
     res = await outboundRequest(url, {
       headers: { "user-agent": USER_AGENT, accept: "image/*" },
-      timeoutMs: 30_000,
+      timeoutMs: opts.timeoutMs ?? 30_000,
       maxBytes: maxBytes + 1,
       maxRedirects: 5,
       allowPrivate,
+      ...(opts.acceptUrl ? { acceptUrl: opts.acceptUrl } : {}),
     });
   } catch (err) {
+    if (err instanceof AddressNotAllowedError) throw new HttpError(400, "host_not_allowed", t("cover.downloadFailed"));
     if (err instanceof PrivateAddressError) throw new HttpError(400, "cover_private", t("cover.downloadFailed"));
     throw new HttpError(502, "cover_download_failed", t("cover.downloadFailed"));
   }
@@ -348,12 +370,13 @@ export async function pickPhoto(
   dataDir: string,
   maxBytes: number,
   input: { pageId: string; userId: string; source: CoverSource; id: string },
+  allowPrivate: AllowPrivate = NO_PRIVATE,
 ): Promise<CoverPick> {
   const p = await search.photo(input.source, input.id);
   let cover = p.full;
   const copied = COPIED_COVER_SOURCES.includes(p.source);
   if (copied) {
-    const image = await downloadImage(p.full, maxBytes, search.allowPrivate);
+    const image = await downloadImage(p.full, maxBytes, allowPrivate);
     cover = await attachImage(db, dataDir, {
       pageId: input.pageId,
       userId: input.userId,
