@@ -11,7 +11,14 @@ two earlier AGPL-3.0 projects, whose authors keep the copyright of their work:
 Both share release 4.4.0 (`0aeb42c`) as their last common version. Whispmind combines them: the first
 import commit is the original project unchanged; the second merges the fork's changes; how overlapping or
 contradictory changes were resolved is recorded in [MERGE-DECISIONS.md](MERGE-DECISIONS.md). Everything
-after that is Whispmind's own work (renaming, CI, fixes, features), visible in the git history.
+after that is Whispmind's own work (renaming, CI, fixes, features), visible in the git history, except the
+changes ported later from these sources, listed below. How far each source has been reviewed is kept in
+[upstreams.json](upstreams.json).
+
+| Source | Upstream commits | What was ported |
+| --- | --- | --- |
+| [btronquo/Nootion](https://github.com/btronquo/Nootion) | `a5f82007d86f8c7cbcbf6b098be49bd46053708b` | Preview and highlights of PDFs attached to pages, with migration `0071_pdf_annotations` (the original's `0060`) |
+| [btronquo/Nootion](https://github.com/btronquo/Nootion) | `b0bcc702966b3eeb9c5988997c2304f15d417725` | Documentation of the features Whispmind already had (DATABASES.md, EDITOR.md, README, website) |
 
 The upstream git history is not included: this repository uses SHA-256 object ids, which cannot hold the
 SHA-1 history of the sources. The commits above identify the exact imported code.

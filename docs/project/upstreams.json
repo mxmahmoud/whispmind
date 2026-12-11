@@ -4,8 +4,8 @@
       "name": "nootion",
       "url": "https://github.com/btronquo/Nootion",
       "branch": "develop",
-      "reviewed": "3e3b6bbf5ba43069a1e0f9271005caf6fab064d2",
-      "note": "The original project. Imported at this commit."
+      "reviewed": "fa187cba2252ed40054bd3792756948cee31a0ea",
+      "note": "The original project. Imported at 3e3b6bbf5ba4; its PDF preview and highlights (a5f82007d86f) and their documentation (b0bcc702966b) were ported after the import."
     },
     {
       "name": "nootion-borotj",
