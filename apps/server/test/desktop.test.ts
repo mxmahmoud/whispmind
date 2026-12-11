@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN, Client, makeApp, setupAdmin } from "./helpers.js";
+import { createUser } from "../src/users.js";
+import { ADMIN, Client, makeApp } from "./helpers.js";
 
 const TOKEN = "desktop-token-0123456789-0123456789";
 
@@ -48,9 +49,17 @@ describe("desktop local mode", () => {
     expect((await other.get("/api/auth/me")).json().user.id).toBe(me.id);
   });
 
+  it("never offers setup: only the app makes the first account", async () => {
+    const app = await makeApp(undefined, { WHISPMIND_DESKTOP_TOKEN: TOKEN });
+    const someone = new Client(app);
+    expect((await someone.get("/api/setup")).json().needsSetup).toBe(false);
+    expect((await someone.post("/api/setup", ADMIN)).statusCode).toBe(409);
+    expect((app.db.$client.prepare("select count(*) as n from users").get() as { n: number }).n).toBe(0);
+  });
+
   it("signs in to the existing administrator", async () => {
     const app = await makeApp(undefined, { WHISPMIND_DESKTOP_TOKEN: TOKEN });
-    await setupAdmin(app);
+    await createUser(app.db, { ...ADMIN, role: "admin", locale: "fr" });
     const c = new Client(app);
     await c.get(`/api/desktop/session?ticket=${(await ticket(app)).json().ticket}`);
     expect((await c.get("/api/auth/me")).json().user.email).toBe(ADMIN.email);

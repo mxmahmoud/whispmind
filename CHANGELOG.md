@@ -135,6 +135,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- Desktop app: the first account is made only by the app. Setup was open on the local server until then, so another
+  program on the computer could have created the administrator the app then signs in to.
 - Database imports keep only views with valid settings and leave out views that name a particular row of another
   database, as exports do.
 - Template files whose relations point outside the file are refused: imported, such a relation could reach a

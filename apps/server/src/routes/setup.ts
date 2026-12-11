@@ -40,17 +40,20 @@ function demoPageOf(db: Db, userId: string): string | null {
 export const setupRoutes: FastifyPluginAsync = async (app) => {
   const { db } = app;
   const hasUsers = () => (db.select({ n: count() }).from(users).get()?.n ?? 0) > 0;
+  // In the desktop app the account is made by the app itself (routes/desktop.ts): setup is never offered there, so that
+  // no other program on the computer can create the first administrator before the app's window does.
+  const setupOpen = () => !app.config.desktop && !hasUsers();
 
   // Also tells the sign-in page whether "Forgot password" can send its e-mail, about SSO, and where passkeys work.
   app.get("/setup", async () => {
     const { available, origin } = passkeySite(app.config.appUrl);
-    return { needsSetup: !hasUsers(), mail: app.mailer.enabled(), sso: app.sso.info(), passkeys: available ? origin : null };
+    return { needsSetup: setupOpen(), mail: app.mailer.enabled(), sso: app.sso.info(), passkeys: available ? origin : null };
   });
 
   // Creates the first administrator. Closed for good once any account exists.
   app.post("/setup", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
     const input = parseBody(setupInput, req.body);
-    if (hasUsers()) throw new HttpError(409, "already_setup", t("error.alreadySetup"));
+    if (!setupOpen()) throw new HttpError(409, "already_setup", t("error.alreadySetup"));
     const user = await createUser(db, { ...input, role: "admin", locale: input.locale ?? requestLocale(req) });
     // The setup assistant comes next; Administration offers to resume it until it is finished or skipped.
     saveInstanceSettings(db, { ...getInstanceSettings(db), setupPending: true });
