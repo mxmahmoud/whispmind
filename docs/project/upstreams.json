@@ -11,8 +11,8 @@
       "name": "nootion-borotj",
       "url": "https://github.com/borotj/Nootion",
       "branch": "develop",
-      "reviewed": "6453a192d1dc9c97758f9a4b910fe0eaa4c325e5",
-      "note": "Fork with MCP, database and import work. Imported at this commit."
+      "reviewed": "9a29a429ab7e500cde296c4e5948117bb9090c1f",
+      "note": "Fork with MCP, database and import work. Imported at 6453a192; later changes reviewed and ported by hand."
     }
   ]
 }
