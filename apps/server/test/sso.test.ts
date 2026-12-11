@@ -367,6 +367,17 @@ describe("SCIM", () => {
     expect((await scim("GET", "/Users")).statusCode).toBe(401);
   });
 
+  it("refuses addresses that are too long, at once", async () => {
+    const t0 = performance.now();
+    const long = await scim("POST", "/Users", { userName: "a@" + "b.".repeat(200_000) + "@" });
+    expect(long.statusCode).toBe(400);
+    expect(long.json().scimType).toBe("invalidValue");
+    expect(performance.now() - t0).toBeLessThan(2000);
+    const over = await scim("POST", "/Users", { userName: "a".repeat(243) + "@example.com" });
+    expect(over.statusCode).toBe(400);
+    expect(over.json().scimType).toBe("invalidValue");
+  });
+
   it("finds, creates and updates accounts as Entra ID does", async () => {
     const found = (
       await scim(

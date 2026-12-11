@@ -4,6 +4,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
+import { normalizeSiteDomain } from "@whispmind/shared";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 import { pages } from "../src/db/schema.js";
 
@@ -198,5 +199,19 @@ describe("mini-sites", () => {
   it("are changed only by people with full access to the page", async () => {
     const { home } = await publishedDocs();
     expect((await anon.put(`/api/pages/${home}/public-link/site`, { enabled: true })).statusCode).toBe(401);
+  });
+});
+
+describe("the domain typed for a site", () => {
+  it("keeps only the host name", () => {
+    expect(normalizeSiteDomain(" HTTPS://Docs.Example.org./a?b#c ")).toBe("docs.example.org");
+    expect(normalizeSiteDomain("docs.example.org/guide\nmore")).toBe("docs.example.org");
+    expect(normalizeSiteDomain("  ")).toBeNull();
+  });
+
+  it("is read at once, however long", () => {
+    const t0 = performance.now();
+    expect(normalizeSiteDomain("#".repeat(100_000) + "\nx")).toBeNull();
+    expect(performance.now() - t0).toBeLessThan(500);
   });
 });

@@ -20,7 +20,7 @@ export function normalizeSiteDomain(input: string): string | null {
     .trim()
     .toLowerCase()
     .replace(/^[a-z]+:\/\//, "")
-    .replace(/[/?#].*$/, "")
+    .replace(/[/?#][\s\S]*/, "")
     .replace(/\.$/, "");
   return s || null;
 }

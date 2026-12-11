@@ -118,6 +118,14 @@ describe("Notion 2 formulas", () => {
     expect(() => run('repeat("abc", 1000000)')).toThrow(/trop long/);
   });
 
+  it("refuses a long pattern at once, before looking into it", () => {
+    const t0 = performance.now();
+    expect(() => run('test("x", "(" + repeat("*", 99999))')).toThrow(/trop complexe/);
+    expect(() => run('test("x", repeat("\\\\(", 50000))')).toThrow(/trop complexe/);
+    expect(performance.now() - t0).toBeLessThan(500);
+    expect(run(`test("ab", "${"a?".repeat(99)}ab")`)).toEqual({ kind: "boolean", value: true });
+  });
+
   it("rename leaves related columns alone", () => {
     expect(renameFormulaReference('prop("Total") + prop("F").map(current.prop("Total")).sum()', "Total", "Montant")).toBe(
       'prop("Montant") + prop("F").map(current.prop("Total")).sum()',

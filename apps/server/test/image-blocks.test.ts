@@ -32,3 +32,27 @@ describe("image blocks", () => {
     expect(toMarkdown(image({}) as never, links).trim()).toBe("![Photo](/api/attachments/x.png)");
   });
 });
+
+describe("plugin blocks sent through the API", () => {
+  const doc = (type: string) => ({ type: "doc", content: [{ type }] });
+
+  it("are kept under their plugin's name", () => {
+    expect(checkContent(doc("plugin_chess__board"), "u1").content![0]!.type).toBe("plugin_chess__board");
+    expect(() => checkContent(doc("plugin_chess"), "u1")).toThrow(/unknown block/);
+  });
+
+  it("are refused at once when the name is too long for a plugin's", () => {
+    const evil = "plugin_-__" + "-__".repeat(100_000) + "!";
+    const t0 = performance.now();
+    let message = "";
+    try {
+      checkContent(doc(evil), "u1");
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(performance.now() - t0).toBeLessThan(500);
+    expect(message).toMatch(/^unknown block "plugin_-__/);
+    expect(message.length).toBeLessThan(200);
+    expect(() => checkContent(doc(`plugin_${"a".repeat(40)}__${"b".repeat(60)}`), "u1")).toThrow(/unknown block/);
+  });
+});

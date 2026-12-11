@@ -112,7 +112,10 @@ export const FORMULA_TEMPLATE = /\{\{\s*=([^{}]*?)\}\}/g;
 
 /** Replaces {{variables}} in a text; unknown ones become empty. `escape` adapts values (e.g. to sit inside JSON). */
 export function fillTemplate(text: string, vars: Record<string, string>, escape: (v: string) => string = (v) => v): string {
-  return text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, name: string) => {
+  // Spaces around the name are trimmed here rather than matched by the pattern: \s* on both sides of a part that
+  // also takes spaces made a long run of spaces after "{{" very slow to reject.
+  return text.replace(/\{\{([^{}]+)\}\}/g, (_, raw: string) => {
+    const name = raw.trim();
     const key = Object.keys(vars).find((k) => k.toLowerCase() === name.toLowerCase());
     return escape(key === undefined ? "" : vars[key]!);
   });
