@@ -365,6 +365,10 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     try {
       await run(step);
     } catch (err) {
+      // Someone without an account is not told which row already holds a value declared unique.
+      if (anonymous && err instanceof HttpError && err.code === "unique_violation") {
+        throw new HttpError(409, "unique_violation", t("button.stepFailed", { number: i + 1, message: t("dbForm.duplicate") }));
+      }
       const message = err instanceof Error ? err.message : String(err);
       const status = err instanceof HttpError ? err.statusCode : 400;
       throw new HttpError(status, err instanceof HttpError ? err.code : "step_failed", t("button.stepFailed", { number: i + 1, message }));

@@ -271,6 +271,26 @@ describe("buttons", () => {
     expect((await anon.get(`/api/forms/${link.token}`)).statusCode).toBe(404);
   });
 
+  it("don't tell someone without an account which row already holds a unique value", async () => {
+    const code = (await boris.post(`/api/databases/${db}/properties`, { name: "Code", type: "text" })).json().property.id as string;
+    expect((await boris.put(`/api/databases/${db}/unique-constraints`, { constraints: [{ propertyIds: [code] }] })).statusCode).toBe(200);
+    const taken = (await boris.post(`/api/databases/${db}/rows`, { values: { [col.Nom!]: "Ligne secrète", [code]: "A-1" } })).json().row;
+    const form = await pageWithButton(
+      {
+        form: { title: "Inscription", fields: [{ id: "f1", label: "Code", type: "text", required: true }] },
+        steps: [{ type: "add_row", databaseId: db, values: { [col.Nom!]: "Inscrit", [code]: "{{form.Code}}" } }],
+      },
+      "Inscriptions",
+    );
+    const { link } = (await boris.put("/api/buttons/public-link", { pageId: form, blockId: "btn-1" })).json();
+    const res = await new Client(app).post(`/api/forms/${link.token}`, { now: NOW, form: { f1: "a-1" } });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toBe("unique_violation");
+    expect(res.body).not.toContain(taken.id);
+    expect(res.body).not.toContain("Ligne secrète");
+    expect((await new Client(app).post(`/api/forms/${link.token}`, { now: NOW, form: { f1: "B-2" } })).statusCode).toBe(200);
+  });
+
   it("a public form can ask for a password and stop on a date", async () => {
     const form = await pageWithButton(
       {
