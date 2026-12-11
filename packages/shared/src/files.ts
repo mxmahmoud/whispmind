@@ -1,7 +1,8 @@
 /** Files attached to pages: how they are named in text, and told apart. */
 
-// Control characters, and the marks that reorder text (bidirectional overrides and isolates).
-const UNSAFE_CHARS = /[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+// Control characters, line and paragraph separators, and the marks that reorder text (the Arabic letter mark, the
+// left-to-right and right-to-left marks, bidirectional overrides and isolates).
+const UNSAFE_CHARS = /[\p{Cc}\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
 
 /**
  * A file name as plain text, to write in a page or a label: without control characters or the marks that would

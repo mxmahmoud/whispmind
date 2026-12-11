@@ -96,6 +96,10 @@ describe("PDF files", () => {
   it("are named in plain text, in the order the name is written", () => {
     expect(plainFileName("quit\u202etance\u0007.pdf\u2066")).toBe("quittance.pdf");
     expect(plainFileName(" \u200f ")).toBe("file");
+    // The Arabic letter mark reorders as the other marks do; line and paragraph separators break a label.
+    expect(plainFileName("\u061cfacture\u2028mars\u2029.pdf")).toBe("facturemars.pdf");
+    // Joiners shape the letters of some scripts: they stay.
+    expect(plainFileName("क्\u200dष.pdf")).toBe("क्\u200dष.pdf");
   });
 });
 

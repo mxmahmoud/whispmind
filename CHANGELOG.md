@@ -194,6 +194,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   addresses sent by the identity provider over SCIM or at sign-in, and the domain typed for a mini-site. They now
   refuse such text at once or read it in one pass. Addresses longer than 254 characters are not accepted, as
   everywhere else, and SCIM can no longer change an account's address to text that is not an address.
+- A file added at the end of a page on upload (`?insert=true`, or an upload address made with `insertIntoPage`) is
+  also named without the Arabic letter mark and without line or paragraph separators, as it already was without
+  control characters and the other direction marks: they could reorder the name or break its line.
 
 ## [4.4.0] - 2026-12-06
 
