@@ -218,6 +218,7 @@ turn them on:
 | Update check | The address in `UPDATE_CHECK_URL`, at startup and twice a day | `UPDATE_CHECK_URL` |
 | Cover search | Openverse, Unsplash or Pexels, when someone searches for a photo | Administration › Cover images |
 | Weather widget | Open-Meteo, asked by the server for the places pages show (answers kept 15 minutes per place), and for place names when someone looks for one | Administration › Security |
+| Image imports | The addresses that editors, their API tokens or agents give for images to attach to database rows (public addresses on ports 80 and 443 only; only the hosts you list, if you list any) | Administration › Security |
 
 Plugins that work with outside services (maps, calendars, the AI assistant, link previews) contact them only when
 someone uses them; administrators turn plugins on and off in Administration › Plugins. Webhooks, automations and
@@ -267,6 +268,7 @@ Have the proxy *replace* `X-Forwarded-For` (as above) rather than add to what th
 |---|---|---|
 | Webhooks to the local network | Administration › Security | Buttons must call a service at home or in the company (Home Assistant, n8n…). Anyone who can edit a page can then make the server call local addresses. |
 | Previews of local network links | Administration › Plugins › Embeds | People paste links to local services and want their preview. |
+| Image imports from addresses | Administration › Security | Agents or scripts attach many images that already have a public address to database rows. Anyone who can edit a database can then make the server download public addresses; list the hosts images may come from to limit them. |
 
 And what is on by default and may be turned off: **Link existing accounts by their e-mail address** in the SSO
 settings (see [SSO.md](SSO.md#linking-existing-accounts)).

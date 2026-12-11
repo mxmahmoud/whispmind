@@ -187,9 +187,12 @@ const ACTIONS: Record<string, AgentAction> = {
   "POST /api/databases/:id/rows/delete": "row.trash",
 };
 
-/** What a successful request made with a token changed, or null when it only read. */
+/**
+ * What a successful request made with a token changed, or null when it only read. Image imports record each row they
+ * changed themselves (image-import.ts).
+ */
 export function agentAction(method: string, route: string | undefined): AgentAction | null {
-  if (!route || method === "GET" || method === "HEAD" || route === "/api/databases/:id/query" || route === "/api/databases/:id/properties/:propId/convert/preview" || route === "/api/databases/:id/bulk-receipts/status" || route === "/api/databases/:id/export-urls") return null;
+  if (!route || method === "GET" || method === "HEAD" || route === "/api/databases/:id/image-imports" || route === "/api/databases/:id/query" || route === "/api/databases/:id/properties/:propId/convert/preview" || route === "/api/databases/:id/bulk-receipts/status" || route === "/api/databases/:id/export-urls") return null;
   return ACTIONS[`${method} ${route}`] ?? (route.startsWith("/api/databases/") ? "database.update" : null);
 }
 

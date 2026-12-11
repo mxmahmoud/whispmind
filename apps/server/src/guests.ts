@@ -22,7 +22,7 @@ export const guestsAllowed = (db: Db) => getInstanceSettings(db).allowGuests;
 /**
  * What a guest may not do, by method and path: create a space, have a home page or an inbox (they live in a space of
  * one's own), make API tokens or connect apps, look people up or list groups, share a page or publish it, invite other
- * guests, import files.
+ * guests, import files, or have the server download images into rows.
  */
 const GUEST_DENIED: { methods: string[] | "*"; path: RegExp }[] = [
   { methods: ["POST"], path: /^\/api\/workspaces\/?$/ },
@@ -35,6 +35,7 @@ const GUEST_DENIED: { methods: string[] | "*"; path: RegExp }[] = [
   { methods: ["PUT", "DELETE"], path: /^\/api\/pages\/[^/]+\/(shares|group-shares|public-link)(\/|$)/ },
   { methods: "*", path: /^\/api\/pages\/[^/]+\/guests(\/|$)/ },
   { methods: "*", path: /^\/api\/import\// },
+  { methods: ["POST"], path: /^\/api\/databases\/[^/]+\/image-imports\/?$/ },
 ];
 
 /** Whether a guest is refused this request. */

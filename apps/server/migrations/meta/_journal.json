@@ -491,6 +491,13 @@
       "when": 1797160906749,
       "tag": "0071_pdf_annotations",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "6",
+      "when": 1797164506749,
+      "tag": "0072_image_imports",
+      "breakpoints": true
     }
   ]
 }

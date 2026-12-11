@@ -421,6 +421,28 @@ export const uploadTickets = sqliteTable(
   (t) => [index("upload_tickets_user_idx").on(t.userId), index("upload_tickets_page_idx").on(t.pageId)],
 );
 
+/**
+ * Images copied from addresses into rows (see image-import.ts), one per attachment id the server derived from the
+ * person, the row and the caller's key. Claimed before any byte is written; `completedAt` is set with the attachment.
+ */
+export const imageImports = sqliteTable(
+  "image_imports",
+  {
+    id: text("id").primaryKey(),
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // SHA-256 of the address, so that the same key sent with another address is refused.
+    urlDigest: text("url_digest").notNull(),
+    claimedAt: integer("claimed_at", { mode: "timestamp_ms" }).notNull(),
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("image_imports_page_idx").on(t.pageId), index("image_imports_user_idx").on(t.userId)],
+);
+
 /** Single-use addresses for downloading one database export without a session (see database-transfer.ts). Only a hash of the secret is kept. */
 export const downloadTickets = sqliteTable(
   "download_tickets",

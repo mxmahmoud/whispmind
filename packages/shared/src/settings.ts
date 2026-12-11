@@ -6,6 +6,23 @@ import { CUSTOM_FONTS_MAX, customFontSchema, fontIdSchema } from "./fonts.js";
 export const instanceSettingsInput = z.object({
   /** Lets button webhooks call addresses of the server's own network (Home Assistant, n8n at home…). */
   webhookPrivateNetworks: z.boolean().default(false),
+  /**
+   * Image imports: editors, their tokens and agents (MCP `import_images_from_urls`) may have the server download images
+   * from addresses into database rows. Off: the server refuses them and fetches nothing.
+   */
+  imageImports: z.boolean().default(false),
+  /** Hosts image imports may download from (a name also allows its subdomains). Empty: any public host. */
+  imageImportHosts: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .max(253)
+        .regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/),
+    )
+    .max(50)
+    .default([]),
   /** People outside the team can be invited on a page as guests. Off: no new guests, and guests can't sign in. */
   allowGuests: z.boolean().default(true),
   /** How many days the activity log keeps its lines; 0 keeps them for ever. */
