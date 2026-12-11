@@ -1910,6 +1910,7 @@ export const fr: Messages = {
   "pdf.download": "Télécharger",
   "pdf.fitWidth": "Ajuster à la largeur",
   "pdf.hidePreview": "Masquer les pages",
+  "pdf.highlightGone": "Ce surlignage a été supprimé entre-temps.",
   "pdf.highlightIn": "Surligner en {color}",
   "pdf.highlights": "Surlignages",
   "pdf.loading": "Ouverture du PDF…",

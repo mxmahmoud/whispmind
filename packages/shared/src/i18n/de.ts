@@ -1914,6 +1914,7 @@ export const de: Catalogue = {
   "pdf.download": "Herunterladen",
   "pdf.fitWidth": "An Breite anpassen",
   "pdf.hidePreview": "Seiten ausblenden",
+  "pdf.highlightGone": "Diese Markierung wurde inzwischen gelöscht.",
   "pdf.highlightIn": "{color} markieren",
   "pdf.highlights": "Markierungen",
   "pdf.loading": "PDF wird geöffnet…",

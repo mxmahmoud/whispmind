@@ -1895,6 +1895,7 @@ export const en = {
   "pdf.download": "Download",
   "pdf.fitWidth": "Fit to width",
   "pdf.hidePreview": "Hide the pages",
+  "pdf.highlightGone": "This highlight was deleted meanwhile.",
   "pdf.highlightIn": "Highlight in {color}",
   "pdf.highlights": "Highlights",
   "pdf.loading": "Opening the PDF…",
