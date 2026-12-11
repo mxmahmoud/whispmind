@@ -19,6 +19,8 @@ concurrency:
 
 jobs:
   test:
+    name: Tests
+    if: github.repository == 'mxmahmoud/whispmind'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -33,16 +35,18 @@ jobs:
           target: test
           push: false
 
+  # Builds inside BuildKit containers, which never see this job's token, and restores no cache.
   image:
+    name: Publish the image
     needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment: release
     permissions:
       contents: read
-      packages: write
-      id-token: write
-      attestations: write
+      packages: write # pushes the image to ghcr.io
+      id-token: write # signs the build provenance (Sigstore)
+      attestations: write # stores the provenance next to the image
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

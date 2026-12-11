@@ -43,17 +43,44 @@ with a cooldown, and the desktop build uses `--locked`.
 - Release images are pushed to `ghcr.io/mxmahmoud/whispmind` only by the release workflow, in the
   `release` environment, which must require a maintainer's approval
   ([REPOSITORY-SETTINGS.md](REPOSITORY-SETTINGS.md)). They carry signed build provenance
-  (`actions/attest-build-provenance`). Verify an image with
-  `gh attestation verify oci://ghcr.io/mxmahmoud/whispmind:<tag> --repo mxmahmoud/whispmind`.
+  (`actions/attest-build-provenance`). Verify that an image was built by the release workflow, from a release
+  tag, on GitHub's runners:
+
+  ```bash
+  gh attestation verify oci://ghcr.io/mxmahmoud/whispmind:<tag> --repo mxmahmoud/whispmind \
+    --signer-workflow mxmahmoud/whispmind/.github/workflows/release.yml \
+    --source-ref refs/tags/<tag> --deny-self-hosted-runners
+  ```
 
 ## GitHub Actions
 
-- Every action is pinned to a full commit SHA, with the version in a comment; Dependabot updates them.
-- `permissions` default to `contents: read`; jobs that need more ask for it explicitly.
+- Every action is pinned to a full commit SHA, with the version in a comment; Dependabot updates them. Few
+  third-party actions are used: what the runner or a container can do, they do.
+- `permissions` default to `contents: read`; a job that needs more asks for it, with a comment saying why.
 - Checkouts use `persist-credentials: false`.
-- No workflow uses `pull_request_target` or runs untrusted pull request code with secrets.
-- Workflows from first-time and outside contributors need a maintainer's approval before they run.
-- CodeQL scans JavaScript/TypeScript, Rust and the workflows themselves.
+- **Pull requests never get credentials.** No workflow uses `pull_request_target` or `workflow_run`; jobs that
+  run pull request code have a read-only token and no secrets. Outside contributors' runs wait for a
+  maintainer's approval.
+- **Code that may be untrusted never runs next to a write token.** Jobs that install or build (and so run
+  dependencies' code) have read-only tokens; jobs with write permissions run no project code: they publish
+  what the build jobs produced. Image builds run inside BuildKit containers, which never see the job's token.
+- **Release jobs restore no cache.** Caches are written only by pushes to `main`; a pull request's run can
+  read them, never change them.
+- **Secrets live only in the protected `release` environment**, given to a job started from a release tag after
+  a maintainer approves it ([REPOSITORY-SETTINGS.md](REPOSITORY-SETTINGS.md)).
+- Values from events (titles, branch names) never go straight into `run:` scripts; they pass through `env`.
+- The `Workflow audit` CI job runs [zizmor](https://docs.zizmor.sh/) on every change to the workflows, and
+  CodeQL scans JavaScript/TypeScript, Rust and the workflows themselves.
+
+## What other projects' incidents taught
+
+| Incident | What happened | Safeguard here |
+| --- | --- | --- |
+| [TanStack, May 2026](https://tanstack.com/blog/npm-supply-chain-compromise-postmortem) | A `pull_request_target` workflow checked out a fork's code; it wrote a poisoned pnpm store into the Actions cache of `main`, which the release workflow restored; the payload read the release job's OIDC token from the runner's memory and published 84 malicious versions. | No `pull_request_target`; caches written only by `main`, never restored by release jobs; jobs with publishing rights run no project code. |
+| [HashiCorp, December 2026](https://www.stepsecurity.io/blog/hashicorp-ci-bot-compromise-timeline) | Tokens of long-lived bot accounts with write access were used to push branches whose workflows read repository secrets, and pull requests whose test files sent secrets away, encoded to get past log masking. | No bot accounts or long-lived write tokens; no repository secrets, only environment secrets behind approval and tag rules; pull request jobs have no secrets. |
+| [tj-actions/changed-files, March 2025](https://github.com/advisories/GHSA-mrrh-fwg8-r2c3) | A popular action's tags were moved to a malicious commit that printed secrets into the logs. | Actions pinned to commit SHAs, updated by reviewed pull requests after a cooldown. |
+| [Nx, August 2025](https://nx.dev/blog/s1ngularity-postmortem) | A pull request title was echoed into a shell step of a `pull_request_target` workflow; the injected commands ran with that workflow's write token, which started the publish workflow holding the npm token. The same workflow, left on older branches, stayed exploitable after the fix ([GHSL-2025-111](https://securitylab.github.com/advisories/GHSL-2025-111_nrwl_nx/)). | No `pull_request_target`; event values pass through `env`; zizmor and CodeQL check for both. No long-lived branches that keep old workflows. |
+| npm worms (Shai-Hulud, 2025–2026) | Stolen maintainer tokens published versions whose install scripts stole more tokens. | Install scripts only for an allowlist; new versions wait 7 days; OSV-Scanner's malicious-package feed; installs only in containers. |
 
 ## Reviewing a dependency update
 

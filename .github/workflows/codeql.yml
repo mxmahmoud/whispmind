@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
@@ -19,7 +23,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      security-events: write
+      security-events: write # uploads the results (read-only for pull requests from forks)
     strategy:
       fail-fast: false
       matrix:

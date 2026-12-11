@@ -33,7 +33,8 @@ jobs:
           target: check
           push: false
           cache-from: type=gha,scope=ci
-          cache-to: type=gha,scope=ci,mode=max
+          # Only pushes to main write the cache: a pull request's run can read it, never change it.
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=ci,mode=max' || '' }}
 
   test:
     name: Build and tests (no network)
@@ -96,7 +97,7 @@ jobs:
           load: true
           tags: whispmind:ci
           cache-from: type=gha,scope=image
-          cache-to: type=gha,scope=image,mode=max
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=image,mode=max' || '' }}
       - name: Scan the image (OS packages and bundled dependencies)
         run: |
           docker save whispmind:ci -o image.tar
@@ -113,6 +114,23 @@ jobs:
           name: sbom
           path: sbom.cdx.json
           if-no-files-found: warn
+
+  workflow-audit:
+    name: Workflow audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # zizmor looks for the patterns behind known attacks on CI: pull_request_target with outside code,
+      # cache poisoning, template injection, secrets or write permissions where they don't belong.
+      # From a digest-pinned image, with no network.
+      - name: zizmor
+        run: |
+          docker run --rm --network none -v "$PWD/.github:/src/.github:ro" -w /src \
+            ghcr.io/zizmorcore/zizmor@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 \
+            --offline --min-severity=medium .github/workflows
 
   dependency-review:
     name: Dependency review

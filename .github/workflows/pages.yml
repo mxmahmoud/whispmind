@@ -15,6 +15,8 @@ concurrency:
 
 jobs:
   build:
+    name: Build the website
+    if: github.repository == 'mxmahmoud/whispmind'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
@@ -33,12 +35,13 @@ jobs:
           path: site/dist
 
   deploy:
+    name: Publish the website
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      pages: write
-      id-token: write
+      pages: write # publishes the built site; runs no project code
+      id-token: write # proves to GitHub Pages which workflow deploys
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
