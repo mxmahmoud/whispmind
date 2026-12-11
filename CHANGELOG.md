@@ -178,6 +178,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   Google's own domains.
 - Formulas: renaming a column to a name with a backslash or a dollar sign (such as `C:\new` or `Prix $1`) no longer
   breaks the formulas that read it; they keep reading the column under its new name.
+- A few checks took a very long time on long, unusual text and held up the server meanwhile: block names in page
+  content sent through the API, `{{…}}` variables in the steps of buttons, regular expressions in formulas, e-mail
+  addresses sent by the identity provider over SCIM, and the domain typed for a mini-site. They now refuse such text
+  at once or read it in one pass. SCIM addresses longer than 254 characters are refused, as everywhere else.
 
 ## [4.4.0] - 2026-12-06
 

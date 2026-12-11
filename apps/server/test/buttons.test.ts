@@ -2,7 +2,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import type { ButtonConfigInput } from "@whispmind/shared";
+import { fillTemplate, type ButtonConfigInput } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -325,5 +325,20 @@ describe("buttons", () => {
     expect(gone.statusCode).toBe(410);
     expect(gone.json().error).toBe("link_expired");
     expect((await anon.request("POST", `/api/forms/${link.token}`, { now: NOW, form: { f1: "Trop tard" } }, headers)).statusCode).toBe(410);
+  });
+});
+
+describe("step text variables", () => {
+  it("are filled by name, any case, spaces around them ignored", () => {
+    expect(fillTemplate("{{ Today }}-{{page.title}}-{{}}-{{  }}-{{x}}-{{{x}}}", { today: "T", "page.title": "P", x: "X" })).toBe("T-P-{{}}--X-{X}");
+    expect(fillTemplate('{"a":"{{ v }}"}', { v: 'say "hi"' }, (v) => JSON.stringify(v).slice(1, -1))).toBe('{"a":"say \\"hi\\""}');
+  });
+
+  it("are read at once from a long text without a closing brace", () => {
+    const text = "{{" + " ".repeat(5000);
+    const t0 = performance.now();
+    expect(fillTemplate(text, {})).toBe(text);
+    expect(fillTemplate("{{ x" + " ".repeat(5000) + "}", { x: "X" })).toBe("{{ x" + " ".repeat(5000) + "}");
+    expect(performance.now() - t0).toBeLessThan(500);
   });
 });

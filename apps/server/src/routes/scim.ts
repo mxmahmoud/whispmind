@@ -256,7 +256,8 @@ export const scimRoutes: FastifyPluginAsync = async (app) => {
   app.post("/Users", async (req: FastifyRequest<{ Body: ScimUser }>, reply) => {
     const body = req.body ?? {};
     const address = email(body);
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address))
+    // At most 254 characters, as e-mail addresses everywhere else; checked first, the pattern being slow on long text.
+    if (address.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address))
       throw new ScimError(
         400,
         "userName or emails must hold an e-mail address.",

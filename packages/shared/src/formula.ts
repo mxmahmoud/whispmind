@@ -414,11 +414,13 @@ function checkLength(s: string, fn: string): string {
  */
 function regex(pattern: FValue, text: FValue, fn: string, flags = ""): { re: RegExp; text: string } {
   const src = toText(pattern);
+  // The length first: the checks below take time on long patterns.
+  if (src.length > 200) throw new FormulaError(t("formula.error.regexTooComplex", { fn }));
   const input = toText(text);
   // Nested or alternated repetitions, (a+)+ or (a|aa)*, and many unbounded repetitions in a row.
   const nested = /\((?:[^()\\]|\\.)*[*+}|](?:[^()\\]|\\.)*\)\s*[*+{]/.test(src);
   const unbounded = (src.match(/(?<!\\)(?:[*+]|\{\d+,\})/g) ?? []).length;
-  if (src.length > 200 || nested || unbounded > 4) throw new FormulaError(t("formula.error.regexTooComplex", { fn }));
+  if (nested || unbounded > 4) throw new FormulaError(t("formula.error.regexTooComplex", { fn }));
   if (input.length > MAX_REGEX_INPUT) throw new FormulaError(t("formula.error.tooLong", { fn }));
   try {
     return { re: new RegExp(src, flags), text: input };

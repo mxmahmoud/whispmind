@@ -390,6 +390,10 @@ const NODES = new Set([
   "habitTracker", "clock", "weather", "quoteOfDay", "imageCarousel", "drawing", "video", "mathInline", "mathBlock", "syncedBlock",
 ]);
 const MARKS = new Set(["bold", "italic", "strike", "underline", "code", "link", "textColor", "highlight"]);
+// Blocks of plugins: plugin_<plugin id>__<block id>, ids of at most 40 characters (89 in all). The length is checked
+// first: on a long name the pattern would take time, "_" being both in the ids and in the separator.
+const PLUGIN_NODE_MAX = 100;
+const isPluginNode = (type: string) => type.length <= PLUGIN_NODE_MAX && /^plugin_[\w-]+__[\w-]+$/.test(type);
 /** Marks whose only attribute is one of the blocks' colors, never a free CSS value. */
 const COLOR_MARKS = new Set(["textColor", "highlight"]);
 const isOptionColor = (c: unknown) => typeof c === "string" && (OPTION_COLORS as readonly string[]).includes(c);
@@ -409,8 +413,8 @@ export function checkContent(json: unknown, userId: string, maxNodes = 20_000): 
     if (++count > maxNodes || depth > 50) throw new ContentError("too large");
     if (!value || typeof value !== "object") throw new ContentError("not a node");
     const n = value as ProseMirrorNode;
-    if (typeof n.type !== "string" || !(NODES.has(n.type) || /^plugin_[\w-]+__[\w-]+$/.test(n.type)))
-      throw new ContentError(`unknown block "${String(n.type)}"`);
+    if (typeof n.type !== "string" || !(NODES.has(n.type) || isPluginNode(n.type)))
+      throw new ContentError(`unknown block "${String(n.type).slice(0, PLUGIN_NODE_MAX)}"`);
     if (n.type === "text") {
       if (typeof n.text !== "string" || !n.text) throw new ContentError("empty text");
       const marks = (Array.isArray(n.marks) ? n.marks : []).filter(
