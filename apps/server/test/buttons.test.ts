@@ -2,7 +2,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { fillTemplate, type ButtonConfigInput } from "@whispmind/shared";
+import { calcVariables, fillTemplate, type ButtonConfigInput } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -339,6 +339,23 @@ describe("step text variables", () => {
     const t0 = performance.now();
     expect(fillTemplate(text, {})).toBe(text);
     expect(fillTemplate("{{ x" + " ".repeat(5000) + "}", { x: "X" })).toBe("{{ x" + " ".repeat(5000) + "}");
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
+
+  it("name the calculations a step needs, spaces around them ignored", () => {
+    const step = {
+      type: "add_row",
+      databaseId: "d",
+      values: { a: "{{ calc.v1.p1.sum }}", b: "{{CALC.v2.count_all}} {{today}} {{calc.v1.p1.sum}}", c: "{{ x {{calc.v3.count_all}}" },
+    };
+    expect(calcVariables(JSON.stringify(step))).toEqual(["calc.v1.p1.sum", "CALC.v2.count_all", "calc.v1.p1.sum", "calc.v3.count_all"]);
+  });
+
+  it("find the calculations at once in a step with many long values and no closing brace", () => {
+    // The step is read as JSON, with no brace between its values: one "{{calc." at the start reaches all of them.
+    const values = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`p${i}`, (i ? "" : "{{calc.x") + " ".repeat(4990)]));
+    const t0 = performance.now();
+    expect(calcVariables(JSON.stringify({ type: "add_row", databaseId: "d", values, open: false }))).toEqual([]);
     expect(performance.now() - t0).toBeLessThan(500);
   });
 });
