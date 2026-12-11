@@ -4,15 +4,9 @@ import { Check } from "lucide-react";
 import { t, type InstanceSettings } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { Button, ErrorText } from "../components/ui";
+import { hostList, imageImportsChange } from "../lib/imageImportHosts";
 
 const key = ["admin", "settings"];
-
-/** The host list as typed: one per line (commas and spaces separate too), empty lines dropped. */
-const hostList = (text: string) =>
-  text
-    .split(/[\s,]+/)
-    .map((h) => h.trim().toLowerCase())
-    .filter(Boolean);
 
 /** Server-wide security choices: what is off by default and administrators may turn on (private networks, outside services). */
 export function SecurityAdmin() {
@@ -66,39 +60,47 @@ export function SecurityAdmin() {
         </span>
       </label>
       <label className="mt-4 flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-0.5" checked={s.imageImports} onChange={(e) => void save({ imageImports: e.target.checked })} data-image-imports-setting />
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={s.imageImports}
+          onChange={(e) => {
+            const change = imageImportsChange(e.target.checked, hosts);
+            void save(change).then((ok) => ok && change.imageImportHosts && setHosts(null));
+          }}
+          data-image-imports-setting
+        />
         <span>
           <span className="block font-medium">{t("admin.imageImports")}</span>
           <span className="block text-neutral-500">{t("admin.imageImportsHelp")}</span>
         </span>
       </label>
-      {s.imageImports && (
-        <form
-          className="mt-2 ml-6 text-sm"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (hosts === null) return;
-            void save({ imageImportHosts: hostList(hosts) }).then((ok) => ok && setHosts(null));
-          }}
-          data-image-import-hosts
-        >
-          <label className="block">
-            <span className="block font-medium">{t("admin.imageImportHosts")}</span>
-            <span className="mb-1 block text-neutral-500">{t("admin.imageImportHostsHelp")}</span>
-            <textarea
-              className="w-full max-w-md rounded-md border border-neutral-300 bg-white px-3 py-2 font-mono text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800"
-              rows={4}
-              spellCheck={false}
-              placeholder="images.example.org"
-              value={hosts ?? s.imageImportHosts.join("\n")}
-              onChange={(e) => setHosts(e.target.value)}
-            />
-          </label>
-          <Button type="submit" className="mt-1" disabled={hosts === null}>
-            {t("common.save")}
-          </Button>
-        </form>
-      )}
+      {/* Shown while imports are off too, so that the hosts can be listed before they are turned on. */}
+      <form
+        className="mt-2 ml-6 text-sm"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (hosts === null) return;
+          void save({ imageImportHosts: hostList(hosts) }).then((ok) => ok && setHosts(null));
+        }}
+        data-image-import-hosts
+      >
+        <label className="block">
+          <span className="block font-medium">{t("admin.imageImportHosts")}</span>
+          <span className="mb-1 block text-neutral-500">{t("admin.imageImportHostsHelp")}</span>
+          <textarea
+            className="w-full max-w-md rounded-md border border-neutral-300 bg-white px-3 py-2 font-mono text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800"
+            rows={4}
+            spellCheck={false}
+            placeholder="images.example.org"
+            value={hosts ?? s.imageImportHosts.join("\n")}
+            onChange={(e) => setHosts(e.target.value)}
+          />
+        </label>
+        <Button type="submit" className="mt-1" disabled={hosts === null}>
+          {t("common.save")}
+        </Button>
+      </form>
       <label className="mt-4 flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-0.5" checked={s.weather} onChange={(e) => void save({ weather: e.target.checked })} data-weather-setting />
         <span>
