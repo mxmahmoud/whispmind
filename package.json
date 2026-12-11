@@ -18,7 +18,7 @@
     "onlyBuiltDependencies": ["esbuild", "@node-rs/argon2"],
     "ignoredBuiltDependencies": ["better-sqlite3"],
     "overrides": {
-      "dompurify": "3.5.1",
+      "dompurify": "^3.5.1",
       "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0"
     }
   },

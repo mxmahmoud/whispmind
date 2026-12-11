@@ -39,7 +39,9 @@ with a cooldown, and the desktop build uses `--locked`.
 ## Container images
 
 - Base images are referenced by digest; Dependabot proposes digest updates.
-- The production image is scanned with OSV-Scanner, and a CycloneDX SBOM is attached to every CI run.
+- The production image is scanned with OSV-Scanner for its Alpine packages, and a CycloneDX SBOM is attached to
+  every CI run. The JavaScript packages inside the image are the ones in `pnpm-lock.yaml`, which the lockfile scan
+  covers; Node itself comes with the digest-pinned base image.
 - Release images are pushed to `ghcr.io/mxmahmoud/whispmind` only by the release workflow, in the
   `release` environment, which must require a maintainer's approval
   ([REPOSITORY-SETTINGS.md](REPOSITORY-SETTINGS.md)). They carry signed build provenance
