@@ -5,6 +5,7 @@ import { attachmentIdFromUrl, isPdfFile, pdfFileUrl, t } from "@whispmind/shared
 import { useSession } from "../lib/session";
 import { fileHref, formatSize } from "../editor/nodes";
 import { openPdf, type PDFDocumentProxy } from "./pdfjs";
+import { useNearScreen } from "./near";
 import { openPdfViewer } from "./open";
 import { PdfPage } from "./PdfPage";
 import { usePdf } from "./queries";
@@ -59,30 +60,44 @@ function PdfPreview({
 }) {
   // The file's own address, whatever the block's link says after it.
   const url = `/api/attachments/${attachmentId}`;
+  const block = useRef<HTMLDivElement>(null);
+  // Its pages are read only near the screen: a page with many PDFs reads those around what is shown, not all at once.
+  const near = useNearScreen(block, 800, open);
+  const active = open && near;
   // Its highlights are read (and refreshed) only while its pages show.
-  const info = usePdf(attachmentId, open);
+  const info = usePdf(attachmentId, active);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [failed, setFailed] = useState(false);
   const [page, setPage] = useState(1);
+  // What it showed, kept once it is let go far from the screen: its number of pages, and its height (the page around
+  // it doesn't move).
+  const [pages, setPages] = useState(0);
+  const [held, setHeld] = useState<number | undefined>(undefined);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
 
   useEffect(() => {
-    if (!open) return;
-    // Shown again after a while, the file is opened anew: nothing of the copy let go meanwhile is kept.
-    setDoc(null);
+    if (!active) return;
     setFailed(false);
+    const el = box.current;
     const opened = openPdf(pdfFileUrl(attachmentId));
     let live = true;
     opened.doc.then(
-      (d) => live && setDoc(d),
+      (d) => {
+        if (!live) return;
+        setPages(d.numPages);
+        setDoc(d);
+      },
       () => live && setFailed(true),
     );
     return () => {
       live = false;
+      // Far from the screen or hidden: its canvas goes and the file is let go (opened anew when shown again).
+      if (el?.isConnected) setHeld(el.offsetHeight);
+      setDoc(null);
       opened.release();
     };
-  }, [attachmentId, open]);
+  }, [attachmentId, active]);
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -94,7 +109,6 @@ function PdfPreview({
     return () => ro.disconnect();
   }, [open]);
 
-  const pages = doc?.numPages ?? 0;
   // The page shown stays within the file.
   const shown = Math.min(Math.max(1, page), Math.max(1, pages));
   const highlights = info.data?.highlights ?? [];
@@ -107,6 +121,7 @@ function PdfPreview({
 
   return (
     <div
+      ref={block}
       className={`my-2 overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 ${selected ? "ring-2 ring-blue-400" : ""}`}
       data-pdf-preview={attachmentId}
     >
@@ -143,7 +158,11 @@ function PdfPreview({
         </button>
       </div>
       {open && (
-        <div ref={box} className="border-t border-neutral-200 bg-neutral-100 px-3 pt-3 pb-2 dark:border-neutral-800 dark:bg-neutral-950/40">
+        <div
+          ref={box}
+          className="border-t border-neutral-200 bg-neutral-100 px-3 pt-3 pb-2 dark:border-neutral-800 dark:bg-neutral-950/40"
+          style={held && !doc && !failed ? { minHeight: held } : undefined}
+        >
           {failed && <p className="py-8 text-center text-sm text-neutral-500">{t("pdf.cantOpen")}</p>}
           {!doc && !failed && (
             <div

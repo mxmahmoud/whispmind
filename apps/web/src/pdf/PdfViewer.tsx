@@ -86,7 +86,8 @@ export function PdfViewer({
       setFailed(true);
       return;
     }
-    const opened = openPdf(pdfFileUrl(attachmentId));
+    // Opened on request: it doesn't wait for the previews of the page being read.
+    const opened = openPdf(pdfFileUrl(attachmentId), { now: true });
     let live = true;
     opened.doc
       .then(async (d) => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PdfHighlight } from "@whispmind/shared";
 import { canvasDensity } from "./geometry";
+import { useNearScreen } from "./near";
 import { HIGHLIGHT_FILL } from "./open";
 import { loadPdfJs, type PDFDocumentProxy } from "./pdfjs";
 
@@ -40,7 +41,8 @@ export function PdfPage({
   const textBox = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState<{ doc: PDFDocumentProxy; number: number; proxy: PageProxy } | null>(null);
   const [failed, setFailed] = useState<{ doc: PDFDocumentProxy; number: number } | null>(null);
-  const [near, setNear] = useState(eager);
+  // Near the screen (or close to it) it is drawn; far from it, it is let go.
+  const near = useNearScreen(box, 1200, !eager);
   const visible = eager || near;
   // Only what belongs to this document and page: another one shows nothing until it is read.
   const proxy = page && page.doc === doc && page.number === number ? page.proxy : null;
@@ -60,15 +62,6 @@ export function PdfPage({
       live = false;
     };
   }, [doc, number, visible]);
-
-  // Near the screen (or close to it) it is drawn; far from it, it is let go.
-  useEffect(() => {
-    const el = box.current;
-    if (eager || !el) return;
-    const io = new IntersectionObserver((entries) => setNear(entries.some((e) => e.isIntersecting)), { rootMargin: "1200px 0px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [eager]);
 
   const base = proxy?.getViewport({ scale: 1 });
   const scale = base ? width / base.width : 1;

@@ -1,4 +1,4 @@
-import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFWorker } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 type PdfJs = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
 
@@ -27,6 +27,48 @@ const CMAPS = "/pdfjs/cmaps/";
 const STANDARD_FONTS = "/pdfjs/standard_fonts/";
 const DECODERS = "/pdfjs/wasm/";
 
+/**
+ * The one worker that reads every file: pdf.js would start one per file otherwise, each loading its script (about a
+ * megabyte). Made when first needed, and anew if it couldn't start. Destroying a file's loading task leaves it running.
+ */
+let worker: PDFWorker | null = null;
+function sharedWorker(lib: PdfJs): PDFWorker {
+  if (!worker || worker.destroyed) {
+    const made = new lib.PDFWorker();
+    made.promise.catch(() => {
+      if (worker === made) worker = null;
+    });
+    worker = made;
+  }
+  return worker;
+}
+
+/**
+ * Files read at the same time, from the first request until they are read whole (or fail, or are let go): the others
+ * wait their turn, so that a page with many PDFs doesn't download them all together.
+ */
+const READ_AT_ONCE = 3;
+let reading = 0;
+const waiting: (() => void)[] = [];
+
+/** A turn to read a file, at once for `now` (the viewer); the function it gives passes the turn on, once. */
+function turn(now: boolean): Promise<() => void> {
+  return new Promise((resolve) => {
+    const start = () => {
+      reading++;
+      let given = false;
+      resolve(() => {
+        if (given) return;
+        given = true;
+        reading--;
+        while (reading < READ_AT_ONCE && waiting.length) waiting.shift()!();
+      });
+    };
+    if (now || reading < READ_AT_ONCE) start();
+    else waiting.push(start);
+  });
+}
+
 interface OpenDocument {
   task: Promise<PDFDocumentLoadingTask>;
   doc: Promise<PDFDocumentProxy>;
@@ -35,25 +77,42 @@ interface OpenDocument {
   timer: ReturnType<typeof setTimeout> | null;
   /** Let go already (a file that failed, then released by its users). */
   gone: boolean;
+  /** Passes its turn to read on (see turn): once read whole, failed or let go. */
+  done: () => void;
 }
 
 // The files open in the page and in the viewer: one copy of each, read once.
 const documents = new Map<string, OpenDocument>();
 
-/** Stops reading a document and lets its worker go, loaded or not; once. */
+/** Stops reading a document and lets it go, loaded or not; once. */
 function destroy(entry: OpenDocument) {
   if (entry.gone) return;
   entry.gone = true;
+  entry.done();
   void entry.task.then((task) => task.destroy()).catch(() => {});
 }
 
-/** Opens a PDF of this server; `release` when done with it. */
-export function openPdf(url: string): { doc: Promise<PDFDocumentProxy>; release: () => void } {
+/**
+ * Opens a PDF of this server, when its turn to be read comes (at once with `now`, for the viewer); `release` when done
+ * with it. A file released by all before its turn is not read at all.
+ */
+export function openPdf(url: string, { now = false }: { now?: boolean } = {}): { doc: Promise<PDFDocumentProxy>; release: () => void } {
   let entry = documents.get(url);
   if (!entry) {
-    const task = loadPdfJs().then((lib) =>
-      lib.getDocument({
+    const created = { users: 0, timer: null, gone: false, done: () => {} } as unknown as OpenDocument;
+    created.task = turn(now).then(async (done) => {
+      created.done = done;
+      if (created.gone || created.users === 0) {
+        if (documents.get(url) === created) documents.delete(url);
+        if (created.timer) clearTimeout(created.timer);
+        created.gone = true;
+        done();
+        throw new Error("Let go before it was read.");
+      }
+      const lib = await loadPdfJs();
+      return lib.getDocument({
         url,
+        worker: sharedWorker(lib),
         // No XFA forms, and no WebAssembly (the page's content security policy doesn't allow it): the plain
         // JavaScript decoders. Nothing of the file becomes code: this version of pdf.js has no eval-based font
         // rendering left, nor the isEvalSupported option that used to turn it off.
@@ -65,12 +124,17 @@ export function openPdf(url: string): { doc: Promise<PDFDocumentProxy>; release:
         cMapUrl: CMAPS,
         cMapPacked: true,
         standardFontDataUrl: STANDARD_FONTS,
-      }),
-    );
-    const created: OpenDocument = { task, doc: task.then((t) => t.promise), users: 0, timer: null, gone: false };
+      });
+    });
+    created.doc = created.task.then((t) => t.promise);
     entry = created;
     documents.set(url, created);
-    // A file that can't be read lets its worker go at once, and is tried again next time.
+    // Read whole (or not readable): the next file waiting may be read.
+    void created.doc.then((d) => d.getDownloadInfo()).then(
+      () => created.done(),
+      () => created.done(),
+    );
+    // A file that can't be read lets go of what it holds at once, and is tried again next time.
     created.doc.catch(() => {
       if (documents.get(url) === created) documents.delete(url);
       destroy(created);
