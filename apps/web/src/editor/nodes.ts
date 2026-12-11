@@ -10,6 +10,7 @@ import { DateMentionView } from "./DateMentionView";
 import { ButtonBlockView } from "./ButtonBlockView";
 import { DrawingBlockView } from "./DrawingBlockView";
 import { VideoBlockView } from "./VideoBlockView";
+import { FileBlockView } from "../pdf/PdfBlockView";
 import { TableOfContentsView } from "./TableOfContentsView";
 import { columnsTemplate, validWidth } from "./columnResize";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -67,30 +68,51 @@ export const Callout = Node.create({
   },
 });
 
+/** Where a file block's link points: files of this server or web addresses only, to download; nothing else. */
+export function fileHref(url: unknown): string | undefined {
+  return typeof url === "string" && /^(\/api\/(attachments|public)\/|https?:\/\/)/i.test(url) ? `${url}?download` : undefined;
+}
+
 export function formatSize(bytes: number): string {
   const [value, unit, digits] = bytes < 1024 ? [bytes, "byte", 0] : bytes < 1024 * 1024 ? [bytes / 1024, "kilobyte", 0] : [bytes / 1024 / 1024, "megabyte", 1];
   return new Intl.NumberFormat(intlLocale(), { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: digits }).format(value);
 }
 
-/** A downloadable file (PDF of an invoice, etc.). */
-export const FileAttachment = Node.create({
+/**
+ * A downloadable file (PDF of an invoice, etc.). With `preview` (pages being edited, not row bodies, the history or
+ * public views), a PDF of this server shows its pages in the page (see PdfBlockView).
+ */
+export const FileAttachment = Node.create<{ preview: boolean }>({
   name: "fileAttachment",
   group: "block",
   atom: true,
   draggable: true,
+  addOptions() {
+    return { preview: false };
+  },
   addAttributes() {
-    return { url: { default: null }, name: { default: "file" }, size: { default: 0 }, mimeType: { default: "" } };
+    return {
+      url: { default: null },
+      name: { default: "file" },
+      size: { default: 0 },
+      mimeType: { default: "" },
+      // A PDF shows its pages in the page, until someone who can edit it hides them.
+      preview: { default: true, parseHTML: (el) => el.dataset.preview !== "false", renderHTML: (attrs) => (attrs.preview === false ? { "data-preview": "false" } : {}) },
+    };
+  },
+  addNodeView() {
+    return this.options.preview ? ReactNodeViewRenderer(FileBlockView, { stopEvent: ({ event }) => !event.type.startsWith("drag") }) : null;
   },
   parseHTML() {
     return [{ tag: "a[data-file]" }];
   },
-  renderHTML({ node }) {
+  renderHTML({ node, HTMLAttributes }) {
     const { url, name, size } = node.attrs;
     // Files of this server or web addresses only: what other people wrote in the page never becomes a link that runs code.
-    const href = typeof url === "string" && /^(\/api\/(attachments|public)\/|https?:\/\/)/i.test(url) ? `${url}?download` : undefined;
+    const href = fileHref(url);
     return [
       "a",
-      { "data-file": "", class: "file-attachment", href, target: "_blank", rel: "noopener" },
+      { "data-file": "", class: "file-attachment", href, target: "_blank", rel: "noopener", ...(HTMLAttributes["data-preview"] ? { "data-preview": "false" } : {}) },
       `📎 ${name} · ${formatSize(size)}`,
     ];
   },

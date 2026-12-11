@@ -49,6 +49,11 @@ export function baseExtensions(opts: {
   navigate?: (path: string) => void;
   /** Inside a synced block: the synced blocks it is in (see SyncedBlock). */
   syncedAncestors?: string[];
+  /**
+   * PDFs show their pages, with their highlights, where they are. Only where a page is read for itself: not in row
+   * bodies, the history or public views.
+   */
+  pdfPreview?: boolean;
 }): AnyExtension[] {
   return [
     StarterKit.configure({
@@ -81,7 +86,7 @@ export function baseExtensions(opts: {
     DetailsContent,
     Columns,
     Column,
-    FileAttachment,
+    FileAttachment.configure({ preview: !!opts.pdfPreview && !opts.publicToken }),
     PageLink.configure(opts.pageLink ?? {}),
     DateMention,
     UserMention,

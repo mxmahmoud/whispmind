@@ -27,6 +27,9 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/collab")) return;
+  // Parts of a file (pdf.js reads a large PDF piece by piece, players read media so): straight to the server. The
+  // copies kept for offline use are whole answers, and a partial one can't be stored.
+  if (req.headers.has("range")) return;
 
   if (url.pathname.startsWith("/api/")) {
     if (NOT_KEPT.test(url.pathname) || /^\/api\/databases\/[^/]+\/views\/[^/]+\/rows\/[^/]+\/preview\/?$/.test(url.pathname)) return;
