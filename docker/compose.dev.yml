@@ -10,10 +10,12 @@ services:
       dockerfile: docker/Dockerfile.ci
       target: base
     working_dir: /src
-    command: sh -c "pnpm install --frozen-lockfile && pnpm dev"
+    # The API listens inside the container only; Vite serves the web app on all interfaces of the container
+    # (published on 127.0.0.1 of the host) and proxies /api and /collab to it.
+    command: sh -c "pnpm install --frozen-lockfile && (pnpm --dir apps/server dev & exec pnpm --dir apps/web exec vite --host 0.0.0.0)"
     environment:
       DATA_DIR: /data
-      HOST: 0.0.0.0
+      APP_URL: http://localhost:5173
     ports:
       - "127.0.0.1:5173:5173"
     volumes:

@@ -2,8 +2,9 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-// Drizzle applies only entries newer than the newest one already applied: an entry merged
-// from upstream with an older timestamp would be skipped silently on existing databases.
+// The server applies migrations by hash (src/db/index.ts), but Drizzle's own migrate(), which some
+// tests and tools use, applies only entries newer than the newest one already applied: an entry
+// with an older timestamp would be skipped silently there. Keep timestamps strictly increasing.
 it("keeps migration timestamps strictly increasing in journal order", () => {
   const journal = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../migrations/meta/_journal.json", import.meta.url)), "utf8"));
   const entries: { idx: number; when: number; tag: string }[] = journal.entries;

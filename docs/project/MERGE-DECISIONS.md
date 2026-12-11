@@ -16,14 +16,14 @@ different ways. Each of those places was resolved deliberately:
 Files that both sides touched but that merged without a conflict were checked against both sides as well.
 Several entries below come from such files.
 
-The combined code passes typecheck, lint, the translation checks and the production build. drizzle-kit reports
-the migration snapshots consistent with the schema. All 196 web tests pass, and 843 of 844 server tests pass.
-The remaining test is a timing benchmark: it passes on its own and fails only under full parallel load. It is
-being reworked. Everything was built and tested in containers.
+The combined code passes typecheck, lint, the translation checks, the production build and all tests (196 web,
+844 server). drizzle-kit reports the migration snapshots consistent with the schema. A timing benchmark that
+failed only under full parallel load was made robust right after the merge (commit `122ccfe`). Everything was
+built and tested in containers.
 
 Each entry says what the original did, what the fork did, what was decided and why. Closely related changes
-share one entry. The code and file names still use the name Nootion (for example `@nootion/shared` or
-`.nootion-template.json`). Paths are relative to the repository root.
+share one entry. Names are given as they were at the merge, before the code was renamed to Whispmind (for
+example `@nootion/shared`). Paths are relative to the repository root.
 
 ## Database and migrations
 
@@ -236,8 +236,10 @@ share one entry. The code and file names still use the name Nootion (for example
   `/api/databases/...` also let read-write API tokens create, read or remove a form.
 - Fork: tokens may not touch sharing or public links, and sensitive database routes are refused to tokens one
   by one.
-- Decision: API tokens are refused on `/api/databases/:id/form` for every method. The server-wide list
-  `/api/admin/database-forms` stays out of token reach. Signed-in editors keep the whole feature.
+- Decision: The merge itself kept the original's behaviour, because the gap predates the fork. Right after
+  the merge (commit `275d677`), API tokens were refused on `/api/databases/:id/form` for every method. The
+  server-wide list `/api/admin/database-forms` stays out of token reach. Signed-in editors keep the whole
+  feature.
 - Why: A form is a public link that lets anyone holding it add rows. It is audited with page public links,
   which tokens already cannot touch. No MCP tool uses these routes.
 
@@ -481,16 +483,15 @@ share one entry. The code and file names still use the name Nootion (for example
 
 ## Follow-ups
 
-These were left for later on purpose.
+These were left for later on purpose. The five unused `account.tab.*` keys of the fork's account tabs were
+removed right after the merge.
 
-- Remove the five unused `account.tab.*` keys from all five catalogues. They belonged to the fork's account
-  tabs.
-- Update `docs/downstream/RELEASE.md` and the comment at the top of
-  `apps/server/test/migration-journal.test.ts`. Both still describe the timestamp-based migrator. Timestamps
-  must still increase, because tests and CI build databases with native `migrate()`, and an equivalence is
-  needed only when a file's bytes differ.
-- Pin `apps/server/migrations/*.sql` and the migration test fixtures to LF in `.gitattributes`, so every
-  platform hashes the same bytes. The pinned hashes in the tests assume an LF checkout.
+- Update the comment at the top of `apps/server/test/migration-journal.test.ts`, which still describes the
+  timestamp-based migrator. Timestamps must still increase, because tests build databases with native
+  `migrate()`, and an equivalence is needed only when a file's bytes differ.
+- Tests that pin migration hashes assume an LF checkout (the default on Linux and macOS, and in the CI
+  containers). The migrator itself accepts either line ending, so no `.gitattributes` rule was added: line
+  endings are handled as in the original project.
 - Describe the form side effects of property conversion, restore and option merge (`formQuestions`, `adapted`,
   the `forms` counts and the `"@form"` snapshot entry) in the tool descriptions in `apps/server/src/mcp.ts`,
   in `docs/API.md` and `docs/MCP.md`, and in the `propertySnapshots.views` comment in
@@ -508,4 +509,3 @@ These were left for later on purpose.
 - A text-to-number conversion reports a form condition as adapted when its value parses as a number but no
   valid answer can equal it, for example a value with a currency sign. This edge case is left as it is.
 - Daily-note dates (`journalDate`) are not part of desktop sync, as in the original.
-- Rework the timing benchmark test so it does not fail under full parallel load.
