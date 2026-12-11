@@ -153,6 +153,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `POST /api/databases/:id/rows/:rowId/duplicate` | Copies a row (cells, content, subpages, files) right after it. |
 | `POST /api/databases/:id/rows/:rowId/move` | Changes the manual order of the rows: `{ "after": rowId \| null }` (`null`: first). Views without a sort show this order. |
 | `POST /api/databases/:id/rows/delete` | Moves rows to the trash: `{ "ids": [ … ] }`. |
+| `POST /api/databases/:id/image-imports` | Copies images from addresses into existing rows: `{ "items": [{ "rowId", "url", "propertyId"?, "name"?, "operationKey" }] }` (1–100). Off until an administrator turns on the `imageImports` setting (Administration › Security; otherwise 403 `image_imports_off`). Each item runs with the caller's rights on its row and is reported on its own; see [MCP.md](MCP.md) (`import_images_from_urls`) for the rules, codes and replay. One call at a time and 20 calls a minute per token, or per person in the app (not per client address); refused to guests. |
 | `POST /api/databases/:id/properties` | Adds a column: `{ "name", "type", "config" }`. `PATCH`/`DELETE …/properties/:propId` change or remove one. |
 | `GET /api/databases?includeBulkContract=true` | Fresh authorized database list and bulk capability (no-store). |
 | `POST /api/databases/:id/bulk-operation-ids` | Issues nonrenewable operation IDs for new bulk writes; no reservation. |

@@ -1,0 +1,485 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { hostAllowed, importedAttachmentId } from "../src/image-import.js";
+import { attachments, instanceSettings } from "../src/db/schema.js";
+import { fileStore } from "../src/files.js";
+import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
+
+const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const c of cleanups.splice(0).reverse()) await c();
+});
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function until(check: () => boolean | Promise<boolean>, what: string) {
+  for (let i = 0; i < 200; i++) {
+    if (await check()) return;
+    await pause(10);
+  }
+  throw new Error(`Still waiting for ${what}`);
+}
+
+/**
+ * A stand-in image host: counts requests, serves PNGs, a text file, an oversized file and redirections. `/slow/…`
+ * waits until `open()` (and again after `hold()`).
+ */
+async function imageHost() {
+  const hits: string[] = [];
+  let origin = "";
+  let held: (() => void)[] = [];
+  let holding = true;
+  const server = http.createServer((req, res) => {
+    const p = new URL(req.url ?? "/", "http://x").pathname;
+    hits.push(req.url ?? "/");
+    const png = () => {
+      res.writeHead(200, { "content-type": "image/png" });
+      res.end(PNG);
+    };
+    if (p.startsWith("/img/")) return png();
+    if (p.startsWith("/slow/")) return holding ? void held.push(png) : png();
+    if (p === "/text.png") {
+      res.writeHead(200, { "content-type": "image/png" });
+      return res.end("<html>no</html>");
+    }
+    if (p === "/big.png") {
+      res.writeHead(200, { "content-type": "image/png" });
+      return res.end(Buffer.concat([PNG, Buffer.alloc(1024 * 1024)]));
+    }
+    // To the same server under another name, then to the local network on the usual port.
+    if (p === "/hop.png") {
+      res.writeHead(302, { location: `${origin.replace("127.0.0.1", "localhost")}/img/redirected.png` });
+      return res.end();
+    }
+    if (p === "/private.png") {
+      res.writeHead(302, { location: "http://localhost/img/x.png" });
+      return res.end();
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  cleanups.push(
+    () =>
+      new Promise((r) => {
+        for (const send of held.splice(0)) send();
+        server.closeAllConnections();
+        server.close(() => r());
+      }),
+  );
+  return {
+    origin,
+    hits,
+    waitFor: (n: number) => until(() => hits.length >= n, `${n} requests`),
+    open() {
+      holding = false;
+      for (const send of held.splice(0)) send();
+    },
+    hold() {
+      holding = true;
+      held = [];
+    },
+  };
+}
+
+/**
+ * A server with image imports on (unless `on: false`), a database with a file column "Images" and a text column "Note".
+ * Without `local: false`, the stand-in host counts as public (buildApp's testPrivateOrigins, for tests only).
+ */
+async function fixture(opts: { on?: boolean; local?: boolean } = {}) {
+  const host = await imageHost();
+  const local = opts.local === false ? {} : { testPrivateOrigins: [host.origin, host.origin.replace("127.0.0.1", "localhost")] };
+  const app = await makeApp(undefined, { MAX_UPLOAD_MB: "1" }, local);
+  cleanups.push(() => app.close());
+  const admin = await setupAdmin(app);
+  const adminId = await admin.id();
+  const space = await admin.personalWorkspace();
+  if (opts.on !== false) expect((await admin.put("/api/admin/settings", { imageImports: true })).statusCode).toBe(200);
+  const database = (await admin.post("/api/databases", { workspaceId: space, parentId: null, title: "Synthetic items" })).json().database;
+  const databaseId = database.id as string;
+  const property = async (name: string, type: string) => (await admin.post(`/api/databases/${databaseId}/properties`, { name, type })).json().property.id as string;
+  const file = await property("Images", "file");
+  const note = await property("Note", "text");
+  const row = async (title = "Item") => (await admin.post(`/api/databases/${databaseId}/rows`, { title, values: {} })).json().row.id as string;
+  const send = (items: unknown[], c: Client = admin) => c.post(`/api/databases/${databaseId}/image-imports`, { items });
+  const token = async (readOnly = false, workspaceIds = [space]) =>
+    (await admin.post("/api/tokens", { name: readOnly ? "Reader" : "Writer", workspaceIds, readOnly, expiresInDays: null })).json().token as string;
+  const sendAs = (bearer: string, items: unknown[]) =>
+    app.inject({ method: "POST", url: `/api/databases/${databaseId}/image-imports`, headers: { authorization: `Bearer ${bearer}` }, payload: { items } });
+  const cell = async (rowId: string) => ((await admin.get(`/api/databases/${databaseId}/rows/${rowId}`)).json().row.values[file] ?? []) as { id: string; name: string }[];
+  const values = async (rowId: string) => (await admin.get(`/api/databases/${databaseId}/rows/${rowId}`)).json().row.values as Record<string, unknown>;
+  const idOf = (rowId: string, key: string) => importedAttachmentId(app.config.appSecret, adminId, rowId, key);
+  const stored = (id: string) => fileStore(app.config.dataDir).size(id);
+  return { app, admin, adminId, space, host, databaseId, file, note, row, send, token, sendAs, cell, values, idOf, stored };
+}
+
+type Result = { status: string; code?: string; retryable?: boolean; attachmentId?: string };
+const codes = (res: { json(): { results: Result[] } }) => res.json().results.map((r) => r.code ?? r.status);
+
+async function connect(base: string, bearer: string) {
+  const client = new McpClient({ name: "synthetic", version: "1.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${bearer}` } } }));
+  cleanups.push(() => client.close());
+  return client;
+}
+
+describe("importing images from addresses", () => {
+  it("is off until an administrator turns it on: refused, and no MCP tool", async () => {
+    const f = await fixture({ on: false });
+    const row = await f.row();
+    const item = { rowId: row, url: `${f.host.origin}/img/a.png`, operationKey: "k" };
+    const off = await f.send([item]);
+    expect(off.statusCode).toBe(403);
+    expect(off.json().error).toBe("image_imports_off");
+    expect(off.json().message).toContain("Administration");
+    expect(f.host.hits).toEqual([]);
+    expect((await f.admin.get("/api/admin/settings")).json().settings).toMatchObject({ imageImports: false, imageImportHosts: [] });
+    const base = await f.app.listen({ port: 0, host: "127.0.0.1" });
+    const writer = await connect(base, await f.token());
+    expect((await writer.listTools()).tools.map((t) => t.name)).not.toContain("import_images_from_urls");
+
+    expect((await f.admin.put("/api/admin/settings", { imageImports: true })).statusCode).toBe(200);
+    expect((await f.send([item])).json().summary).toEqual({ attached: 1 });
+    // A settings row the server can't read leaves them off.
+    f.app.db.update(instanceSettings).set({ config: { imageImports: true, imageImportHosts: "not a list" } }).run();
+    expect((await f.send([{ ...item, operationKey: "j" }])).statusCode).toBe(403);
+  });
+
+  it("attaches images to rows and file cells, reports each failure, and never downloads a repeat twice", async () => {
+    const f = await fixture();
+    const [a, b, c] = [await f.row("A"), await f.row("B"), await f.row("C")];
+    const res = await f.send([
+      { rowId: a, url: `${f.host.origin}/img/one.png`, propertyId: "Images", operationKey: "k1" },
+      { rowId: b, url: `${f.host.origin}/img/two.png`, operationKey: "k2", name: "Front" },
+      { rowId: c, url: `${f.host.origin}/text.png`, propertyId: f.file, operationKey: "k3" },
+      { rowId: c, url: `${f.host.origin}/big.png`, propertyId: f.file, operationKey: "k4" },
+      { rowId: c, url: `${f.host.origin}/missing.png`, propertyId: f.file, operationKey: "k5" },
+      { rowId: c, url: "ftp://example.org/x.png", operationKey: "k6" },
+      { rowId: c, url: `${f.host.origin}/img/x.png`, propertyId: f.note, operationKey: "k7" },
+      { rowId: c, url: `${f.host.origin}/img/x.png`, propertyId: "Nope", operationKey: "k8" },
+    ]);
+    expect(res.statusCode).toBe(200);
+    const { results, summary } = res.json();
+    expect(summary).toEqual({ attached: 2, failed: 3, rejected: 3 });
+    expect(codes(res)).toEqual(["attached", "attached", "not_an_image", "too_large", "download_failed", "invalid_url", "not_a_file_property", "unknown_property"]);
+    expect(results[4].retryable).toBe(true);
+    expect(results[2].retryable).toBe(false);
+    expect(results[0].attachmentId).toBe(f.idOf(a, "k1"));
+    expect(await f.cell(a)).toEqual([{ id: results[0].attachmentId, name: "one.png" }]);
+    expect(await f.cell(b)).toEqual([]);
+    expect((await f.admin.get(`/api/attachments/${results[1].attachmentId}`)).statusCode).toBe(200);
+    // Nothing of a refused download stays.
+    expect(await f.stored(f.idOf(c, "k3"))).toBeNull();
+
+    // The same keys again: nothing is downloaded, nothing is duplicated.
+    const before = f.host.hits.length;
+    const again = await f.send([
+      { rowId: a, url: `${f.host.origin}/img/one.png`, propertyId: "Images", operationKey: "k1" },
+      { rowId: b, url: `${f.host.origin}/img/two.png`, operationKey: "k2" },
+    ]);
+    expect(again.json().results.map((r: Result) => [r.status, r.attachmentId])).toEqual([
+      ["replayed", results[0].attachmentId],
+      ["replayed", results[1].attachmentId],
+    ]);
+    expect(f.host.hits.length).toBe(before);
+    expect(await f.cell(a)).toHaveLength(1);
+    // A new key on the same row adds a second file; an image attached without a cell can still be put in one later.
+    const more = await f.send([
+      { rowId: a, url: `${f.host.origin}/img/three.png`, propertyId: "Images", operationKey: "k9" },
+      { rowId: b, url: `${f.host.origin}/img/two.png`, propertyId: "Images", operationKey: "k2" },
+    ]);
+    expect(more.json().summary).toEqual({ attached: 1, replayed: 1 });
+    expect(await f.cell(a)).toHaveLength(2);
+    expect(await f.cell(b)).toEqual([{ id: results[1].attachmentId, name: "Front.png" }]);
+  });
+
+  it("names files from the address, escapes decoded when they are valid", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    const res = await f.send([
+      { rowId: row, url: `${f.host.origin}/img/caf%C3%A9.png?size=large`, propertyId: f.file, operationKey: "good" },
+      { rowId: row, url: `${f.host.origin}/img/caf%E9%.png`, propertyId: f.file, operationKey: "bad" },
+    ]);
+    expect(res.json().summary).toEqual({ attached: 2 });
+    expect((await f.cell(row)).map((file) => file.name).sort()).toEqual(["caf%E9%.png", "café.png"]);
+    // The query string is part of the address fetched.
+    expect(f.host.hits).toContain("/img/caf%C3%A9.png?size=large");
+  });
+
+  it("takes 100 images in one call, and refuses 101 or a repeated key", async () => {
+    const f = await fixture();
+    const rows = await Promise.all(Array.from({ length: 100 }, (_, i) => f.row(`Row ${i}`)));
+    const items = rows.map((rowId, i) => ({ rowId, url: `${f.host.origin}/img/${i}.png`, propertyId: f.file, operationKey: `sku-${i}` }));
+    const res = await f.send(items);
+    expect(res.json().summary).toEqual({ attached: 100 });
+    expect(f.host.hits).toHaveLength(100);
+    expect(await f.cell(rows[99]!)).toHaveLength(1);
+    expect((await f.send([...items, items[0]!])).statusCode).toBe(400);
+    const repeated = await f.send([items[0]!, items[0]!]);
+    expect(repeated.statusCode).toBe(400);
+    expect(repeated.json().error).toBe("duplicate_operation_key");
+  });
+
+  it("runs every item over a real connection", async () => {
+    const f = await fixture();
+    const base = await f.app.listen({ port: 0, host: "127.0.0.1" });
+    const rows = await Promise.all(Array.from({ length: 9 }, (_, i) => f.row(`Row ${i}`)));
+    const items = rows.map((rowId, i) => ({ rowId, url: `${f.host.origin}/img/${i}.png`, propertyId: f.file, operationKey: `k${i}` }));
+    const res = await fetch(`${base}/api/databases/${f.databaseId}/image-imports`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${await f.token()}`, "content-type": "application/json" },
+      body: JSON.stringify({ items }),
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { summary: unknown }).summary).toEqual({ attached: 9 });
+    expect(f.host.hits).toHaveLength(9);
+  });
+
+  it("starts nothing more once the caller has gone, over HTTP or over MCP", async () => {
+    const f = await fixture();
+    const base = await f.app.listen({ port: 0, host: "127.0.0.1" });
+    const bearer = await f.token();
+    const rows = await Promise.all(Array.from({ length: 8 }, (_, i) => f.row(`Row ${i}`)));
+    const items = (prefix: string) => rows.map((rowId, i) => ({ rowId, url: `${f.host.origin}/slow/${prefix}${i}.png`, operationKey: `${prefix}${i}` }));
+    const attached = () => f.app.db.select().from(attachments).all().length;
+
+    const stop = new AbortController();
+    const call = fetch(`${base}/api/databases/${f.databaseId}/image-imports`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+      body: JSON.stringify({ items: items("http") }),
+      signal: stop.signal,
+    }).catch(() => null);
+    await f.host.waitFor(4);
+    stop.abort();
+    await call;
+    await pause(200);
+    f.host.open();
+    // The four downloads under way end; the others never start.
+    await until(() => attached() === 4, "the downloads under way");
+    await pause(200);
+    expect(f.host.hits).toHaveLength(4);
+    expect(attached()).toBe(4);
+
+    f.host.hold();
+    const agent = await connect(base, bearer);
+    const tool = agent.callTool({ name: "import_images_from_urls", arguments: { databaseId: f.databaseId, items: items("mcp") } }).catch(() => null);
+    await f.host.waitFor(8);
+    await agent.close();
+    await tool;
+    await pause(200);
+    f.host.open();
+    await until(() => attached() === 8, "the downloads under way");
+    await pause(200);
+    expect(f.host.hits).toHaveLength(8);
+  });
+
+  it("keeps each row's own rights: locked, trashed and template rows, other databases, people who cannot edit, guests", async () => {
+    const f = await fixture();
+    const locked = await f.row("Locked");
+    await f.admin.patch(`/api/pages/${locked}`, { locked: true });
+    const trashed = await f.row("Trashed");
+    await f.admin.delete(`/api/pages/${trashed}`);
+    const template = (await f.admin.post(`/api/databases/${f.databaseId}/templates`)).json().template.id as string;
+    const other = (await f.admin.post("/api/databases", { workspaceId: f.space, parentId: null, title: "Other" })).json().database.id as string;
+    const foreign = (await f.admin.post(`/api/databases/${other}/rows`, { values: {} })).json().row.id as string;
+    const open = await f.row("Open");
+    const item = (rowId: string, key: string) => ({ rowId, url: `${f.host.origin}/img/${key}.png`, operationKey: key });
+    const res = await f.send([item(locked, "a"), item(trashed, "b"), item(template, "c"), item(foreign, "d"), item(open, "e"), item("missing", "f")]);
+    expect(codes(res)).toEqual(["locked", "not_found", "not_found", "not_found", "attached", "not_found"]);
+    expect(f.host.hits).toEqual(["/img/e.png"]);
+
+    const alice = await inviteUser(f.app, f.admin, { name: "Alice", email: "alice@example.com", password: "motdepasse-alice" });
+    expect((await f.send([item(open, "g")], alice)).statusCode).toBe(404);
+    // A read-only token, and a token for another space.
+    const readOnly = await f.sendAs(await f.token(true), [item(open, "h")]);
+    expect(readOnly.statusCode).toBe(403);
+    const team = (await f.admin.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    expect((await f.sendAs(await f.token(false, [team]), [item(open, "i")])).statusCode).toBe(404);
+    // A database in the trash takes nothing.
+    await f.admin.delete(`/api/pages/${f.databaseId}`);
+    expect((await f.send([item(open, "j")])).statusCode).toBe(404);
+    expect(f.host.hits).toEqual(["/img/e.png"]);
+  });
+
+  it("checks the row again once the image is downloaded, and keeps nothing when it changed", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    const item = { rowId: row, url: `${f.host.origin}/slow/a.png`, propertyId: f.file, operationKey: "k" };
+    const call = f.send([item]);
+    await f.host.waitFor(1);
+    expect((await f.admin.patch(`/api/pages/${row}`, { locked: true })).statusCode).toBe(200);
+    f.host.open();
+    expect((await call).json().results[0]).toMatchObject({ status: "rejected", code: "locked" });
+    expect(await f.cell(row)).toEqual([]);
+    expect(await f.stored(f.idOf(row, "k"))).toBeNull();
+    expect((await f.admin.get(`/api/attachments/${f.idOf(row, "k")}`)).statusCode).toBe(404);
+    // Unlocked, the same key downloads again.
+    await f.admin.patch(`/api/pages/${row}`, { locked: false });
+    expect((await f.send([item])).json().results[0]).toMatchObject({ status: "attached", attachmentId: f.idOf(row, "k") });
+    expect(await f.cell(row)).toHaveLength(1);
+  });
+
+  it("downloads a key once while it is running, and refuses it with another address", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    const item = { rowId: row, url: `${f.host.origin}/slow/a.png`, propertyId: f.file, operationKey: "k" };
+    const first = f.send([item]);
+    await f.host.waitFor(1);
+    // The same person through a token: the same attachment, already being fetched.
+    const second = await f.sendAs(await f.token(), [item]);
+    expect(second.json().results[0]).toMatchObject({ status: "failed", code: "operation_in_progress", retryable: true });
+    f.host.open();
+    expect((await first).json().results[0]).toMatchObject({ status: "attached" });
+    const changed = await f.send([{ ...item, url: `${f.host.origin}/img/other.png` }]);
+    expect(changed.json().results[0]).toMatchObject({ status: "rejected", code: "operation_key_conflict", retryable: false });
+    expect(f.host.hits).toEqual(["/slow/a.png"]);
+    expect(await f.cell(row)).toHaveLength(1);
+  });
+
+  it("fills a cell up to its 50 files", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    const items = Array.from({ length: 51 }, (_, i) => ({ rowId: row, url: `${f.host.origin}/img/${i}.png`, propertyId: f.file, operationKey: `k${i}` }));
+    const res = await f.send(items);
+    expect(res.json().summary).toEqual({ attached: 50, rejected: 1 });
+    const refused = res.json().results.findIndex((r: Result) => r.status === "rejected");
+    expect(res.json().results[refused]).toMatchObject({ code: "file_cell_full", retryable: false });
+    expect(await f.cell(row)).toHaveLength(50);
+    expect(await f.stored(f.idOf(row, `k${refused}`))).toBeNull();
+    expect((await f.send([{ ...items[0]!, operationKey: "more" }])).json().results[0]).toMatchObject({ status: "rejected", code: "file_cell_full" });
+  });
+
+  it("refuses a column name that two columns share", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    await f.admin.post(`/api/databases/${f.databaseId}/properties`, { name: "images", type: "file" });
+    const item = (propertyId: string, key: string) => ({ rowId: row, url: `${f.host.origin}/img/${key}.png`, propertyId, operationKey: key });
+    expect(codes(await f.send([item("Images", "a"), item("IMAGES", "b"), item(f.file, "c")]))).toEqual(["ambiguous_property", "ambiguous_property", "attached"]);
+  });
+
+  it("sets off automations once its images are in the cells", async () => {
+    const f = await fixture();
+    const created = await f.admin.post(`/api/databases/${f.databaseId}/automations`, {
+      name: "Photo",
+      trigger: { type: "property_changed", propertyId: f.file, to: null },
+      steps: [{ type: "update_row", values: { [f.note]: "{{row.title}} has a photo" } }],
+    });
+    expect(created.statusCode).toBe(200);
+    const [a, b] = [await f.row("A"), await f.row("B")];
+    const res = await f.send([
+      { rowId: a, url: `${f.host.origin}/img/a.png`, propertyId: f.file, operationKey: "a" },
+      { rowId: b, url: `${f.host.origin}/img/b.png`, operationKey: "b" },
+    ]);
+    expect(res.json().summary).toEqual({ attached: 2 });
+    await f.app.automations.idle();
+    expect((await f.values(a))[f.note]).toBe("A has a photo");
+    expect((await f.values(b))[f.note]).toBeFalsy();
+  });
+
+  it("limits calls per token or person, not per address: one at a time, and 20 a minute", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    const [one, two] = [await f.token(), await f.token()];
+    const running = f.sendAs(one, [{ rowId: row, url: `${f.host.origin}/slow/a.png`, operationKey: "slow" }]);
+    await f.host.waitFor(1);
+    const busy = await f.sendAs(one, [{ rowId: row, url: `${f.host.origin}/img/b.png`, operationKey: "b" }]);
+    expect(busy.statusCode).toBe(429);
+    expect(busy.json().error).toBe("image_import_running");
+    expect((await f.sendAs(two, [{ rowId: row, url: `${f.host.origin}/img/c.png`, operationKey: "c" }])).json().summary).toEqual({ attached: 1 });
+    f.host.open();
+    expect((await running).json().summary).toEqual({ attached: 1 });
+
+    // Two calls already made with the first token; nothing is downloaded for these.
+    const quick = (key: string) => [{ rowId: row, url: "ftp://example.org/x.png", operationKey: key }];
+    for (let i = 0; i < 18; i++) expect((await f.sendAs(one, quick(`q${i}`))).statusCode).toBe(200);
+    expect((await f.sendAs(one, quick("late"))).statusCode).toBe(429);
+    expect((await f.sendAs(two, quick("other"))).statusCode).toBe(200);
+    expect((await f.send(quick("person"))).statusCode).toBe(200);
+  });
+
+  it("refuses the local network and other ports without the tests' exception", async () => {
+    const f = await fixture({ local: false });
+    const row = await f.row();
+    const item = (url: string, key: string) => ({ rowId: row, url, operationKey: key });
+    const res = await f.send([
+      item("http://localhost/x.png", "a"),
+      item("http://127.0.0.1/x.png", "b"),
+      item("http://169.254.169.254/latest/meta-data", "c"),
+      item("http://[::1]/x.png", "d"),
+      item(`${f.host.origin}/img/a.png`, "e"),
+      item("https://example.org:8443/x.png", "f"),
+      item("http://user:secret@example.org/x.png", "g"),
+    ]);
+    expect(codes(res)).toEqual(["url_not_allowed", "url_not_allowed", "url_not_allowed", "url_not_allowed", "port_not_allowed", "port_not_allowed", "invalid_url"]);
+    expect(f.host.hits).toHaveLength(0);
+  });
+
+  it("checks every redirection: the local network, and the administrators' host list", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    const send = (path: string, key: string) => f.send([{ rowId: row, url: `${f.host.origin}${path}`, operationKey: key }]).then((res) => res.json().results[0]);
+    // An allowed host sending the server to the local network.
+    expect(await send("/private.png", "p")).toMatchObject({ status: "rejected", code: "url_not_allowed" });
+    expect(f.host.hits).toEqual(["/private.png"]);
+
+    const hosts = (imageImportHosts: string[]) => f.admin.put("/api/admin/settings", { imageImports: true, imageImportHosts });
+    expect((await hosts(["example.org"])).statusCode).toBe(200);
+    expect(await send("/img/a.png", "a")).toMatchObject({ status: "rejected", code: "host_not_allowed" });
+    expect(f.host.hits).toHaveLength(1);
+    await hosts(["127.0.0.1"]);
+    expect(await send("/img/a.png", "a")).toMatchObject({ status: "attached" });
+    // Allowed here, but the redirection leaves the list.
+    expect(await send("/hop.png", "b")).toMatchObject({ status: "rejected", code: "host_not_allowed" });
+    expect(f.host.hits).toEqual(["/private.png", "/img/a.png", "/hop.png"]);
+    expect((await hosts(["not a host"])).statusCode).toBe(400);
+    expect(hostAllowed(["example.org"], new URL("https://cdn.example.org/a.png"))).toBe(true);
+    expect(hostAllowed(["example.org"], new URL("https://example.org./a.png"))).toBe(true);
+    expect(hostAllowed(["example.org"], new URL("https://badexample.org/a.png"))).toBe(false);
+    expect(hostAllowed([], new URL("https://anything.example/a.png"))).toBe(true);
+  });
+
+  it("derives one stable attachment id per person, row and key, from the server's secret", () => {
+    const id = importedAttachmentId("secret-one", "u1", "r1", "k");
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(importedAttachmentId("secret-one", "u1", "r1", "k")).toBe(id);
+    expect(importedAttachmentId("secret-two", "u1", "r1", "k")).not.toBe(id);
+    const others = [importedAttachmentId("secret-one", "u2", "r1", "k"), importedAttachmentId("secret-one", "u1", "r2", "k"), importedAttachmentId("secret-one", "u1", "r1", "j")];
+    expect(new Set([id, ...others]).size).toBe(4);
+  });
+
+  it("is an MCP tool for write tokens, with each changed row in the token's activity", async () => {
+    const f = await fixture();
+    const [a, b] = [await f.row("A"), await f.row("B")];
+    const base = await f.app.listen({ port: 0, host: "127.0.0.1" });
+    expect((await (await connect(base, await f.token(true))).listTools()).tools.map((t) => t.name)).not.toContain("import_images_from_urls");
+    const writer = await connect(base, await f.token());
+    expect((await writer.listTools()).tools.map((t) => t.name)).toContain("import_images_from_urls");
+    const out = (await writer.callTool({
+      name: "import_images_from_urls",
+      arguments: {
+        databaseId: f.databaseId,
+        items: [
+          { rowId: a, url: `${f.host.origin}/img/a.png`, propertyId: "Images", operationKey: "sku-1" },
+          { rowId: b, url: `${f.host.origin}/img/b.png`, operationKey: "sku-2" },
+        ],
+      },
+    })) as { isError?: boolean; content: { text: string }[] };
+    expect(out.isError ?? false).toBe(false);
+    expect(JSON.parse(out.content[0]!.text).summary).toEqual({ attached: 2 });
+    expect(await f.cell(a)).toHaveLength(1);
+    const activity = (await f.admin.get("/api/tokens/activity")).json().activity as { action: string; pageId: string }[];
+    expect(activity.filter((e) => e.action === "file.upload").map((e) => e.pageId).sort()).toEqual([a, b].sort());
+    const tooMany = (await writer.callTool({
+      name: "import_images_from_urls",
+      arguments: { databaseId: f.databaseId, items: Array.from({ length: 101 }, (_, i) => ({ rowId: a, url: `${f.host.origin}/img/${i}.png`, operationKey: `k${i}` })) },
+    })) as { isError?: boolean };
+    expect(tooMany.isError).toBe(true);
+    expect(f.app.db.select().from(attachments).where(eq(attachments.pageId, a)).all()).toHaveLength(1);
+  });
+});

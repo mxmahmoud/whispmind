@@ -141,6 +141,12 @@ export const es: Catalogue = {
   "admin.weather": "Widget del tiempo",
   "admin.weatherHelp":
     "Las páginas pueden mostrar el tiempo de un lugar. El servidor consulta entonces a Open-Meteo (open-meteo.com) las previsiones de los lugares mostrados, y los nombres de lugares cuando alguien busca uno; los navegadores nunca lo contactan. Desactivado, el widget indica que el tiempo está desactivado.",
+  "admin.imageImports": "Permitir que los editores y los agentes importen imágenes desde direcciones",
+  "admin.imageImportsHelp":
+    "Activado, el servidor descarga las imágenes cuya dirección dan los editores, sus tokens de API o los agentes conectados por MCP, y las adjunta a filas de bases de datos (hasta 100 a la vez; solo direcciones públicas en los puertos habituales, como una portada copiada de un enlace). Cualquiera que pueda editar una base de datos podrá entonces hacer que el servidor llame a direcciones: déjalo desactivado si tienen cuenta personas en las que no confías del todo. Desactivado, el servidor lo rechaza y no descarga nada.",
+  "admin.imageImportHosts": "Hosts de los que pueden venir las imágenes",
+  "admin.imageImportHostsHelp":
+    "Un nombre de host por línea; un nombre también permite sus subdominios (example.org permite images.example.org). Vacío: cualquier host público.",
   "audit.action.account.created": "Cuenta creada",
   "audit.action.account.deleted": "Cuenta eliminada",
   "audit.action.account.email_changed": "Dirección de correo cambiada",
@@ -1555,6 +1561,9 @@ export const es: Catalogue = {
   "image.reset": "Tamaño y encuadre originales",
   "image.resize": "Cambiar el tamaño de la imagen",
   "image.toolbar": "Opciones de la imagen",
+  "imageImport.duplicateKey": "Usa cada operationKey una sola vez por fila en una llamada.",
+  "imageImport.off": "La importación de imágenes está desactivada en este servidor. Un administrador puede activarla en Administración › Seguridad.",
+  "imageImport.running": "Todavía hay una importación de imágenes tuya en curso: espera a que termine y vuelve a intentarlo.",
   "imageViewer.close": "Cerrar (Esc)",
   "imageViewer.next": "Imagen siguiente",
   "imageViewer.open": "Abrir el original en una pestaña nueva",

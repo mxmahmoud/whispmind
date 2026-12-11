@@ -100,6 +100,10 @@ describe("MCP server", () => {
     expect(names.sort()).toEqual([...readTools].sort());
     const full = await connect(await token([personal], false));
     expect((await full.listTools()).tools.map((t) => t.name).sort()).toEqual([...readTools, ...writeTools].sort());
+    // Image imports are offered to write tokens only once an administrator turns them on.
+    expect((await boris.put("/api/admin/settings", { imageImports: true })).statusCode).toBe(200);
+    expect((await (await connect(await token([personal], true))).listTools()).tools.map((t) => t.name).sort()).toEqual([...readTools].sort());
+    expect((await full.listTools()).tools.map((t) => t.name).sort()).toEqual([...readTools, ...writeTools, "import_images_from_urls"].sort());
   });
 
   it("creates native column groups and places all supported dashboard blocks without replacing content", async () => {
@@ -303,11 +307,12 @@ describe("MCP server", () => {
         checkPatterns(child, location);
       }
     }
-    for (const readOnly of [true, false]) {
+    for (const [readOnly, imageImports] of [[true, false], [false, false], [false, true]]) {
+      expect((await boris.put("/api/admin/settings", { imageImports })).statusCode).toBe(200);
       const client = await connect(await token([personal], readOnly));
       try {
         const { tools } = await client.listTools();
-        expect(tools).toHaveLength(readOnly ? 20 : 60);
+        expect(tools).toHaveLength(readOnly ? 20 : imageImports ? 61 : 60);
         for (const tool of tools) checkPatterns(tool.inputSchema, tool.name);
         for (const name of ["read_page", "query_database"]) {
           const schema = tools.find(t => t.name === name)!.inputSchema;

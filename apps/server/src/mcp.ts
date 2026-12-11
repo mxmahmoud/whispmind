@@ -6,6 +6,9 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { allViewFilters, describeFormatRules, COVER_GRADIENTS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationTriggerSchema, buttonStepSchema, type Automation } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
+import { withCallerSignal } from "./internal.js";
+import { getInstanceSettings } from "./settings.js";
+import { MAX_IMAGE_IMPORTS } from "./image-import.js";
 import { englishErrorsHeader } from "./i18n.js";
 import type { FilePropertyReadback } from "./databases.js";
 import { viewSettings, viewSettingsError } from "./view-settings.js";
@@ -31,21 +34,25 @@ class ApiError extends Error {
   constructor(message: string, readonly status?: number, readonly code?: string, readonly retryAfterSeconds?: number) { super(message); }
 }
 
-type Call = <T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, body?: unknown) => Promise<T>;
+/** `signal`: the tool call's, for a route that stops starting work when the agent goes away (internal.ts). */
+type Call = <T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 
 /** Calls the API as the token's user: the same checks, limits and logs as any request made with the token. */
 function apiCaller(app: FastifyInstance, req: FastifyRequest): Call {
-  return async (method, url, body) => {
-    const res = await app.inject({
-      method,
-      url: `/api${url}`,
-      headers: {
-        authorization: req.headers.authorization!,
-        ...englishErrorsHeader,
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-      },
-      ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
-    });
+  return async (method, url, body, signal) => {
+    const res = await withCallerSignal(signal, (caller) =>
+      app.inject({
+        method,
+        url: `/api${url}`,
+        headers: {
+          authorization: req.headers.authorization!,
+          ...englishErrorsHeader,
+          ...caller,
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
+      }),
+    );
     const json = res.body ? JSON.parse(res.body) : {};
     if (res.statusCode >= 400) {
       const retry = res.statusCode === 429 ? Number(res.headers["retry-after"]) : NaN;
@@ -141,7 +148,8 @@ const includeRowRevision = z.boolean().optional().describe("Return an opaque rev
 
 /**
  * The steps an agent may write: adding a row, changing the current row and creating a page. Calling an address (webhook)
- * and opening a link stay in the app: nothing leaves the instance unless a person sets it up there.
+ * and opening a link stay in the app: nothing leaves the instance unless a person sets it up there. (The server
+ * downloads images for import_images_from_urls only once an administrator has turned image imports on.)
  */
 const automationStep = z.discriminatedUnion("type", [buttonStepSchema.options[0], buttonStepSchema.options[1], buttonStepSchema.options[2]]);
 
@@ -300,8 +308,14 @@ const chartSettings = z.object({
   ...chartDisplayConfig,
 }).strict();
 
-/** The tools a token gets: reading always, writing unless it is read-only. */
-function buildServer(call: Call, scope: TokenScope, transfer: ReturnType<typeof attachmentTransfer>, shouldStop: () => boolean): McpServer {
+/** The tools a token gets: reading always, writing unless it is read-only; image imports only while they are on. */
+function buildServer(
+  call: Call,
+  scope: TokenScope,
+  transfer: ReturnType<typeof attachmentTransfer>,
+  shouldStop: () => boolean,
+  features: { imageImports: boolean },
+): McpServer {
   const server = new McpServer({ name: "whispmind", version: VERSION }, { instructions: INSTRUCTIONS });
   const read: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
   const write: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -876,6 +890,35 @@ function buildServer(call: Call, scope: TokenScope, transfer: ReturnType<typeof 
     async ({ pageId, expiresInSeconds, insertIntoPage }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/upload-urls", { ...(expiresInSeconds ? { expiresInSeconds } : {}), ...(insertIntoPage ? { insertIntoPage } : {}) })),
   );
 
+  if (features.imageImports)
+    tool(
+      "import_images_from_urls",
+      {
+        title: "Import images from URLs into rows",
+        description:
+          "Downloads up to 100 images from public http/https addresses (default ports only) on the server and attaches each to an existing row of one database, optionally adding it to a file property (id or name). Rows must exist first. Same rules as a cover import: public addresses only, PNG/JPEG/GIF/WebP read from the bytes, size cap, at most 5 redirects, plain GET; an administrator may restrict the hosts. Each item is independent: the report lists attached, replayed, rejected and failed items with a code and whether to retry. operationKey names the intent for a row: repeating a key whose image was already attached returns it again without downloading; the same key with another url is refused (operation_key_conflict). Time-boxed and shared with other callers: items not started in time come back as not_attempted (retryable). One call at a time per token.",
+        inputSchema: {
+          databaseId: bulkId,
+          items: z
+            .array(
+              z
+                .object({
+                  rowId: id("row"),
+                  url: z.string().min(1).max(2048).describe("http or https address of the image."),
+                  name: z.string().max(100).optional().describe("File name without extension; default: from the address."),
+                  propertyId: z.string().min(1).max(200).optional().describe("A file property (id or name) to add the image to."),
+                  operationKey: z.string().min(1).max(64).describe("Stable key for this image on this row (for example a source key); reuse it to retry."),
+                })
+                .strict(),
+            )
+            .min(1)
+            .max(MAX_IMAGE_IMPORTS),
+        },
+        annotations: { ...write, openWorldHint: true },
+      },
+      async ({ databaseId, items }, signal) => json(await call("POST", `/databases/${encodeURIComponent(databaseId)}/image-imports`, { items }, signal)),
+    );
+
   tool(
     "delete_attachment",
     {
@@ -1440,7 +1483,9 @@ export const mcpRoutes: FastifyPluginAsync = async (app) => {
         .header("www-authenticate", `Bearer resource_metadata="${metadata}"${bearer ? ', error="invalid_token"' : ""}`)
         .send(rpcError(-32001, "Unauthorized"));
     }
-    const server = buildServer(apiCaller(app, req), found.scope, attachmentTransfer(app, req), () => reply.raw.destroyed || req.raw.aborted);
+    const server = buildServer(apiCaller(app, req), found.scope, attachmentTransfer(app, req), () => reply.raw.destroyed || req.raw.aborted, {
+      imageImports: getInstanceSettings(app.db).imageImports,
+    });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     reply.raw.on("close", () => {
       void transport.close();

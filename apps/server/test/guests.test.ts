@@ -164,6 +164,10 @@ describe("what a guest sees", () => {
       gina.get("/api/users/%6Cookup?email=alice@example.com"),
       gina.put(`/api/pages/${page}/%73hares`, { userId: await alice.id(), role: "viewer" }),
       gina.put(`/api/pages/${page}/public-lin%6B`, { includeSubpages: true }),
+      // Making the server fetch addresses, whether image imports are on or not.
+      gina.post(`/api/databases/${page}/image-imports`, { items: [] }),
+      gina.post(`/api/databases/${page}/image-import%73`, { items: [] }),
+      gina.post(`/api/databases/${page}/image%2Dimports`, { items: [] }),
     ];
     for (const res of await Promise.all(refused)) {
       expect(res.statusCode, `${res.raw.req.method} ${res.raw.req.url}`).toBe(403);

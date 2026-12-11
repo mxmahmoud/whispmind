@@ -140,6 +140,12 @@ export const it: Catalogue = {
   "admin.weather": "Widget meteo",
   "admin.weatherHelp":
     "Le pagine possono mostrare il meteo di un luogo. Il server chiede allora a Open-Meteo (open-meteo.com) le previsioni dei luoghi mostrati, e i nomi dei luoghi quando qualcuno ne cerca uno; i browser non lo contattano mai. Disattivato, il widget indica che il meteo è disattivato.",
+  "admin.imageImports": "Consenti a editor e agenti di importare immagini da indirizzi",
+  "admin.imageImportsHelp":
+    "Se attivato, il server scarica le immagini di cui gli editor, i loro token API o gli agenti collegati via MCP indicano l'indirizzo, e le allega alle righe dei database (fino a 100 alla volta; solo indirizzi pubblici sulle porte usuali, come per una copertina copiata da un link). Chiunque possa modificare un database potrà allora far chiamare indirizzi al server: lascialo disattivato se hanno un account persone di cui non ti fidi del tutto. Se disattivato, il server rifiuta e non scarica nulla.",
+  "admin.imageImportHosts": "Host da cui possono provenire le immagini",
+  "admin.imageImportHostsHelp":
+    "Un nome host per riga; un nome consente anche i suoi sottodomini (example.org consente images.example.org). Vuoto: qualsiasi host pubblico.",
   "audit.action.account.created": "Account creato",
   "audit.action.account.deleted": "Account eliminato",
   "audit.action.account.email_changed": "Indirizzo email cambiato",
@@ -1556,6 +1562,9 @@ export const it: Catalogue = {
   "image.reset": "Dimensioni e inquadratura originali",
   "image.resize": "Ridimensiona l'immagine",
   "image.toolbar": "Opzioni dell'immagine",
+  "imageImport.duplicateKey": "Usa ogni operationKey una sola volta per riga in una chiamata.",
+  "imageImport.off": "L'importazione di immagini è disattivata su questo server. Un amministratore può attivarla in Amministrazione › Sicurezza.",
+  "imageImport.running": "Una tua importazione di immagini è ancora in corso: attendi che finisca, poi riprova.",
   "imageViewer.close": "Chiudi (Esc)",
   "imageViewer.next": "Immagine successiva",
   "imageViewer.open": "Apri l'originale in una nuova scheda",

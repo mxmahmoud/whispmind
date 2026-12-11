@@ -111,6 +111,9 @@ import { assertNotConstrained, assertUnique, assertUniqueAfterImport, listUnique
 import { receiptContract } from "../bulk-lifecycle.js";
 import { bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
 import { sendDatabaseExport } from "../database-transfer.js";
+import { imageImportInput, importCaller, importImages, oneCallAtATime } from "../image-import.js";
+import { getInstanceSettings } from "../settings.js";
+import { callerSignal } from "../internal.js";
 import { audit } from "../audit.js";
 import { completeReceipt, digest, findReceipt, markConflict, markCore, priorResult, reserveReceipt, rowRevision, type ReceiptKey } from "../bulk-row-receipts.js";
 
@@ -886,6 +889,31 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       if (r.position !== i) tx.update(pages).set({ position: i }).where(eq(pages.id, r.id)).run();
     });
   }
+
+  // Images copied from addresses into rows (up to 100 a call), each with the caller's own rights on its row; off until an
+  // administrator turns it on. Limits count per token, or per person in the app: agents' calls all come from this server.
+  app.post<{ Params: { id: string } }>(
+    "/:id/image-imports",
+    { config: { rateLimit: { max: 20, timeWindow: "1 minute", keyGenerator: importCaller } } },
+    async (req, reply) => {
+      const user = requireUser(req);
+      if (!getInstanceSettings(db).imageImports) throw new HttpError(403, "image_imports_off", t("imageImport.off"));
+      requireDatabase(db, user.id, req.params.id, "editor");
+      const { items } = parseBody(imageImportInput, req.body);
+      const seen = new Set<string>();
+      for (const item of items) {
+        const key = `${item.rowId}\0${item.operationKey}`;
+        if (seen.has(key)) throw new HttpError(400, "duplicate_operation_key", t("imageImport.duplicateKey"));
+        seen.add(key);
+      }
+      // The request's own connection closing, or (an agent's call made in-process) the agent's.
+      const signal = callerSignal(req.headers);
+      const stopped = () => reply.raw.destroyed || req.raw.aborted || !!signal?.aborted;
+      const answer = await oneCallAtATime(app, importCaller(req), () => importImages(app, req, { userId: user.id, databaseId: req.params.id, items, stopped }));
+      if (!answer) throw new HttpError(429, "image_import_running", t("imageImport.running"));
+      return answer;
+    },
+  );
 
   app.post<{ Params: { id: string } }>("/:id/rows", async (req) => {
     const user = requireUser(req);

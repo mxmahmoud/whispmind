@@ -112,6 +112,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   row's `icon` when it has one.
 - `UPLOAD_URLS_MAX` and `UPLOAD_RATE_LIMIT` set how many single-use upload addresses a person can hold (default 20)
   and how many uploads a minute they accept (default 30). A wrong value stops the server at start.
+- Image imports from addresses, off until an administrator turns them on in Administration › Security: the MCP tool
+  `import_images_from_urls` and `POST /api/databases/:id/image-imports` download up to 100 images from public
+  addresses (ports 80 and 443 only, with the protections of a cover copied from a link) and attach them to existing
+  rows, optionally in a file column, with a report per image and a key that makes a repeat return the same file
+  without downloading it again. Administrators can limit the hosts images may come from. Each image is checked against
+  the person's rights on its row before the download and again before it is saved; guests can't use it, and the server
+  runs at most 4 such downloads at a time.
 
 ### Changed
 
