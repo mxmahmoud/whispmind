@@ -1,0 +1,32 @@
+{
+  "name": "nootion",
+  "private": true,
+  "version": "4.4.0",
+  "license": "AGPL-3.0-only",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "pnpm --parallel --filter ./apps/* dev",
+    "build": "pnpm --filter @nootion/web build && pnpm --filter @nootion/server build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "i18n:check": "pnpm --filter @nootion/shared i18n:check",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild", "@node-rs/argon2"],
+    "ignoredBuiltDependencies": ["better-sqlite3"],
+    "overrides": {
+      "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0"
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript-eslint": "^8.74.0"
+  }
+}
