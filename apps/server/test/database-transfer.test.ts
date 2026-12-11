@@ -261,6 +261,31 @@ describe("lossless database export and import", () => {
     const notes = (d: { properties: Prop[]; rows: Row[] }) => d.rows.map((r) => [r.title, r.values[byName(d, "Note").id]]).sort();
     expect(notes(copy)).toEqual(notes(original));
   });
+
+  it("keeps only the valid views of a file, and never a view that names a row of another database", async () => {
+    const other = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "Elsewhere" })).json().database.id as string;
+    const secret = (await boris.post(`/api/databases/${other}/rows`, { title: "Secret row" })).json().row.id as string;
+    const db = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "Views" })).json().database.id as string;
+    const link = await property(db, { name: "Link", type: "relation", config: { databaseId: other } });
+    const entries = await unzipText((await boris.get(`/api/databases/${db}/export?format=whispmind`)).rawPayload);
+    const meta = JSON.parse(entries["database.json"]!);
+    meta.views = [
+      { id: "v1", name: "Board", type: "board", config: {} },
+      { id: "v2", name: "Unknown type", type: "spreadsheet", config: {} },
+      { id: "v3", name: "Bad settings", type: "table", config: { filters: "everything" } },
+      { id: "v4", name: "Names a row", type: "table", config: { filters: [{ propertyId: link.id, operator: "contains_id", value: secret }] } },
+    ];
+    const zip = new yazl.ZipFile();
+    zip.addBuffer(Buffer.from(JSON.stringify(meta)), "database.json");
+    zip.addBuffer(Buffer.from(entries["rows.jsonl"] ?? ""), "rows.jsonl");
+    zip.end();
+    const res = await boris.post("/api/databases/import", importBody(await attachZip(await buffer(zip.outputStream))));
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().report.counts.views).toBe(1);
+    const copy = await read(res.json().report.databaseId);
+    expect(copy.views.map((v) => v.name)).toEqual(["Board"]);
+    expect(JSON.stringify(copy.views)).not.toContain(secret);
+  });
 });
 
 describe("single-use download addresses", () => {

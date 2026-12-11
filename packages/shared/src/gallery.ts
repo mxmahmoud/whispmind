@@ -122,6 +122,15 @@ export const templateFileSchema = z
     for (const x of [...file.properties, ...file.views]) {
       if (pages.get(x.databaseId)?.kind !== "database") return ctx.addIssue({ code: "custom", message: "Column or view outside a database" });
     }
+    // Relations stay inside the file, as an export writes them: a template never names a database or a column of the
+    // server it is used on (a relation's twin is written to when a cell changes).
+    const properties = new Map(file.properties.map((p) => [p.id, p]));
+    for (const p of file.properties) {
+      if (p.type !== "relation") continue;
+      const { databaseId, twinPropertyId } = p.config;
+      if (!databaseId || pages.get(databaseId)?.kind !== "database") return ctx.addIssue({ code: "custom", message: "Relation outside the file" });
+      if (twinPropertyId && properties.get(twinPropertyId)?.databaseId !== databaseId) return ctx.addIssue({ code: "custom", message: "Relation outside the file" });
+    }
     for (const v of file.views) if (v.ownerPageId && !pages.has(v.ownerPageId)) return ctx.addIssue({ code: "custom", message: "Bad view" });
     for (const f of file.files) if (!pages.has(f.pageId)) return ctx.addIssue({ code: "custom", message: "File outside the tree" });
   });

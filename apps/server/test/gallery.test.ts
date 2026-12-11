@@ -286,6 +286,13 @@ describe("template files", () => {
     expect(await bad({ ...good, pages: [...good.pages, { ...good.pages[0]!, id: crypto.randomUUID(), parentId: good.root, kind: "row" }] })).toBe(400);
     // Ids must be UUIDs: they are replaced everywhere in the file.
     expect(await bad({ ...good, root: "x", pages: good.pages.map((p) => (p.id === good.root ? { ...p, id: "x" } : p)) })).toBe(400);
+    // A relation to a database of the server, or whose twin is a column of the server: an export never writes one.
+    const crm = builtinTemplate("crm", "fr");
+    const relation = crm.properties.find((p) => p.type === "relation")!;
+    const withRelation = (config: Record<string, unknown>) => ({ ...crm, properties: crm.properties.map((p) => (p.id === relation.id ? { ...p, config: { ...p.config, ...config } } : p)) });
+    expect(await bad(withRelation({ databaseId: crypto.randomUUID() }))).toBe(400);
+    expect(await bad(withRelation({ twinPropertyId: crypto.randomUUID() }))).toBe(400);
+    expect(await bad(crm)).toBe(200);
     // A space where Alice can't write.
     expect((await upload(alice, "/api/gallery/import", good, { workspaceId: await boris.personalWorkspace() })).statusCode).toBe(404);
     expect(await bad(good)).toBe(200);

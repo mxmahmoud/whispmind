@@ -86,7 +86,7 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 | `GET /api/pages/templates` | Page templates; `POST /api/pages/:id/apply-template` with `{ "templateId" }` fills an empty page from one. |
 | `GET /api/gallery` (native session) | The template gallery (`templates`: `id`, `source` — `builtin`, `server` or `space` —, `name`, `description`, `icon`, `contents`) and whether it is on (`enabled`). |
 | `POST /api/gallery/use` (native session) | `{ "id", "pageId" }` fills an empty page from a template of the gallery, `{ "id", "workspaceId" }` makes a new page at the top of a space; answers `{ "pageId" }`. |
-| `GET /api/gallery/:id/file` (native session) | A template as a `.whispmind-template.json` file: a gallery template, or a page by its id. `POST /api/gallery/import` (native session; a form with `file` and `workspaceId`) makes a template page from such a file, older `.nootion-template.json` files included. |
+| `GET /api/gallery/:id/file` (native session) | A template as a `.whispmind-template.json` file: a gallery template, or a page by its id. `POST /api/gallery/import` (native session; a form with `file` and `workspaceId`) makes a template page from such a file, older `.nootion-template.json` files included. A file whose relations, or their twin columns, point outside the file is refused (an export never writes one). |
 
 An `icon` is an emoji, or `icon:<id>` for an image uploaded in the icon picker: `GET /api/icons` lists them, and the image is at `/api/icons/<id>/image`.
 
@@ -194,6 +194,7 @@ Rows and relation targets the caller cannot read are left out. Each export is au
 - A relation to another database that still exists keeps its rows by id and becomes one-way in the new database (the twin column of the other database is untouched). A relation to a database that is gone, or that the caller cannot read, blocks the import (400 `import_blocked` with the report in `details`).
 - Relation cells that name rows which no longer exist, or that the caller cannot read, are left out and counted in `relations.missing`; they are never invented.
 - Files are not restored (only references were exported); people who no longer exist, and values that do not fit their column, are dropped and counted.
+- Views whose type or settings are not valid, and views that name a particular row through a relation identity filter (an export never contains one), are left out; `counts.views` is the number kept.
 - A file that is not an export is refused with 400 `bad_export_file`. Limits: 200,000 rows, 500 properties, 200 views.
 
 ### Cell values

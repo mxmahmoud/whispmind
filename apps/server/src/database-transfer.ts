@@ -6,7 +6,7 @@ import { and, count, eq, gt, inArray, isNotNull, isNull, lte, or } from "drizzle
 import yauzl from "yauzl";
 import yazl from "yazl";
 import { z } from "zod";
-import { hasRelationIdentityFilters, PROPERTY_TYPES, t, uniqueConstraintsInputSchema, type CellValue } from "@whispmind/shared";
+import { hasRelationIdentityFilters, PROPERTY_TYPES, t, uniqueConstraintsInputSchema, VIEW_TYPES, viewConfigSchema, type CellValue } from "@whispmind/shared";
 import { attachments, databaseProperties, databaseUniqueConstraints, databaseViews, downloadTickets, pages, users } from "./db/schema.js";
 import type { Db } from "./db/index.js";
 import { audit } from "./audit.js";
@@ -324,6 +324,13 @@ export function importDatabase(
   const { db } = app;
   const { meta, rows } = parsed;
   const canRead = canReadAs(db, user.id);
+  // Views are kept only when their settings are valid. A view that names a particular row of another database is never
+  // exported (see exportDatabase), so one in a file was not made by an export: it is left out too.
+  const views = meta.views.flatMap((v) => {
+    const config = viewConfigSchema.safeParse(v.config);
+    if (!(VIEW_TYPES as readonly string[]).includes(v.type) || !config.success || hasRelationIdentityFilters(config.data)) return [];
+    return [{ ...v, config: config.data as Record<string, unknown> }];
+  });
   const blocking: string[] = [];
   const titles = meta.properties.filter((p) => p.type === "title");
   if (titles.length !== 1) blocking.push(t("databaseImport.oneTitle"));
@@ -356,7 +363,7 @@ export function importDatabase(
     dryRun,
     databaseId: null,
     title: target.title ?? meta.database.title,
-    counts: { properties: meta.properties.length, views: meta.views.length, rows: rows.length, uniqueConstraints: meta.uniqueConstraints.length },
+    counts: { properties: meta.properties.length, views: views.length, rows: rows.length, uniqueConstraints: meta.uniqueConstraints.length },
     relations: { inside: 0, outside: 0, missing: 0, oneWay, missingSamples: [] },
     dropped: { files: 0, people: 0, invalid: 0, badLines: parsed.badLines, samples: [] },
     blocking,
@@ -367,7 +374,7 @@ export function importDatabase(
   const newDb = randomUUID();
   const propMap = new Map(meta.properties.map((p) => [p.id, randomUUID()] as const));
   const rowMap = new Map(rows.map((r) => [r.id, randomUUID()] as const));
-  const viewMap = new Map(meta.views.map((v) => [v.id, randomUUID()] as const));
+  const viewMap = new Map(views.map((v) => [v.id, randomUUID()] as const));
   const idMap = new Map<string, string>([...propMap, [meta.database.id, newDb]]);
   const byId = new Map(meta.properties.map((p) => [p.id, p] as const));
   const sample = (list: { row: string; property: string; reason: string }[], row: BundleRow, property: string, reason: string) => {
@@ -504,7 +511,7 @@ export function importDatabase(
         .values({ id: propMap.get(p.id)!, databaseId: newDb, name: p.name, type: p.type, config, position: index })
         .run();
     });
-    meta.views.forEach((v, index) => {
+    views.forEach((v, index) => {
       tx.insert(databaseViews)
         .values({
           id: viewMap.get(v.id)!,
@@ -516,7 +523,7 @@ export function importDatabase(
         })
         .run();
     });
-    if (!meta.views.length)
+    if (!views.length)
       tx.insert(databaseViews)
         .values({ id: randomUUID(), databaseId: newDb, name: t("view.defaultTable"), type: "table", position: 0 })
         .run();
