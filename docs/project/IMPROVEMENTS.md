@@ -46,8 +46,11 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 - **css-what through node-html-parser.** The server's HTML parser depends on a css-what version with
   advisories that do not apply here (fixed selectors only; see `osv-scanner.toml`). Update when
   node-html-parser moves to css-what 8.1 or later.
-- **GTK 3 bindings in the desktop app.** Tauri 2 on Linux uses the GTK 3 bindings (glib 0.18), which carry an
-  unsoundness advisory and some unmaintained crates. Follow Tauri's move to newer bindings.
+- **GTK 3 bindings in the desktop app.** Tauri 2.12 on Linux uses the GTK 3 bindings with glib 0.18, which
+  carries an unsoundness advisory, and some unmaintained crates. Tauri 2.13 moves to glib 0.22 (webkit2gtk 3):
+  update the Rust crates and the `@tauri-apps/*` npm packages together, check the release notes for changes
+  to permissions (capabilities) and the Linux system libraries, build the installers, then remove the glib
+  entry from `osv-scanner.toml`.
 - **dompurify override.** The root `package.json` asks for dompurify 3.5.1 or a later 3.x, to keep old
   advisories out. Mermaid now brings a fixed version itself; the override can go once no dependency asks for
   an older one.

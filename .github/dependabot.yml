@@ -1,6 +1,9 @@
 # Dependency update pull requests. They are never merged automatically: a maintainer reviews each one, and
 # CI checks it like any other pull request. The cooldown waits until a release has been public for a while,
 # which keeps freshly published (possibly compromised) versions out.
+#
+# Tauri's Rust crates and its npm packages (@tauri-apps/*) must stay on the same minor version, or the desktop
+# build stops: their updates come in "tauri" groups of their own, to be combined into one change.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -12,7 +15,13 @@ updates:
       semver-major-days: 14
     open-pull-requests-limit: 5
     labels: [dependencies]
+    ignore:
+      # TypeScript 7 waits until typescript-eslint supports it (docs/project/IMPROVEMENTS.md).
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
+      tauri:
+        patterns: ["@tauri-apps/*"]
       minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: npm
@@ -34,6 +43,8 @@ updates:
     open-pull-requests-limit: 3
     labels: [dependencies]
     groups:
+      tauri:
+        patterns: ["tauri", "tauri-*"]
       minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
