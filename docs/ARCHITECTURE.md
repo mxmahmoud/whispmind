@@ -121,8 +121,9 @@ recurring template's as the person who last saved it. Always with their rights a
 Webhooks, link previews, covers copied from a link and image imports fetch addresses that people type. They all go
 through `net.ts` (`outboundRequest`), which refuses the server itself, its local network and cloud metadata
 addresses, checks the address at the moment the connection is made (so a name can't change its answer in between)
-and every redirection; a caller can add its own rule for each address (`acceptUrl`). The administrator can allow
-webhooks to the local network (Administration › Security). Image imports (`image-import.ts`) are off until an
+and every redirection; a caller can add its own rule for each address (`acceptUrl`). The administrator can turn
+webhooks off, or allow them to the local network (Administration › Security); the switch is read in the webhook
+step itself (`buttons.ts`), the one path buttons, automations and public forms share. Image imports (`image-import.ts`) are off until an
 administrator turns them on there, optionally for a list of hosts; they also keep to ports 80 and 443, and share
 4 download slots across the server. Only tests may let a stand-in server on the local network through
 (`testPrivateOrigins` in `buildApp`, which `index.ts` never sets). Plugins get the same function as

@@ -320,6 +320,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         return;
       }
       case "webhook": {
+        // Administrators can turn webhooks off: nothing of the step is even read.
+        if (!getInstanceSettings(db).webhooks) throw new HttpError(403, "webhooks_off", t("button.webhooksOff"));
         const url = fill(step.url).trim();
         if (!/^https?:\/\/\S+$/i.test(url)) throw new HttpError(400, "bad_url", t("button.badUrl"));
         // Someone without an account never chooses the server called: the host is the one the author wrote.

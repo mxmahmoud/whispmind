@@ -135,6 +135,9 @@ export const de: Catalogue = {
   "admin.title": "Administration",
   "admin.users": "Benutzer",
   "admin.version": "Whispmind-Version {version}",
+  "admin.webhooks": "Buttons und Automationen dürfen Webhooks aufrufen",
+  "admin.webhooksHelp":
+    "Eingeschaltet ruft der Server bei einem Webhook-Schritt eines Buttons oder einer Automation die darin eingetragene Adresse auf. Ausgeschaltet ruft der Server keine auf: Ein Button oder eine Automation, die einen Webhook-Schritt erreicht, bricht dort mit einem Fehler ab, nach den Schritten davor.",
   "admin.webhookPrivate": "Button-Webhooks dürfen das lokale Netzwerk aufrufen",
   "admin.webhookPrivateHelp":
     "Ausgeschaltet erreicht ein Webhook nur das Internet. Schalte es ein, um Home Assistant, n8n oder einen anderen Dienst in deinem Heim- oder Firmennetz aufzurufen. Jeder, der eine Seite bearbeiten kann, kann den Server dann diese Adressen aufrufen lassen: Lass es aus, wenn Personen ein Konto haben, denen du nicht voll vertraust.",
@@ -485,8 +488,11 @@ export const de: Catalogue = {
   "button.webhookPolicyAllowed": "Adressen im lokalen Netzwerk des Servers sind erlaubt (Administration › Sicherheit).",
   "button.webhookPolicyBlocked":
     "Adressen im lokalen Netzwerk des Servers (192.168.x.x, localhost…) werden abgelehnt. Ein Administrator kann sie unter Administration › Sicherheit erlauben.",
+  "button.webhookPolicyOff":
+    "Webhooks sind auf diesem Server ausgeschaltet: Dieser Schritt bricht den Button oder die Automation mit einem Fehler ab. Ein Administrator kann sie unter Administration › Sicherheit einschalten.",
   "button.webhookPrivate": "Webhooks können keine Adresse im lokalen Netzwerk aufrufen. Ein Administrator kann das unter Administration › Sicherheit erlauben.",
   "button.webhookUrl": "Adresse",
+  "button.webhooksOff": "Webhooks sind auf diesem Server ausgeschaltet. Ein Administrator kann sie unter Administration › Sicherheit einschalten.",
   "calc.average": "Durchschnitt",
   "calc.checked": "Angehakt",
   "calc.count_all": "Alle zählen",

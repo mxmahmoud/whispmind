@@ -4,6 +4,8 @@ import { CUSTOM_FONTS_MAX, customFontSchema, fontIdSchema } from "./fonts.js";
 
 /** Choices administrators make for the whole server ("Administration › Security"). */
 export const instanceSettingsInput = z.object({
+  /** Webhook steps of buttons and automations call their address. Off: the server calls none, and such a step fails. */
+  webhooks: z.boolean().default(true),
   /** Lets button webhooks call addresses of the server's own network (Home Assistant, n8n at home…). */
   webhookPrivateNetworks: z.boolean().default(false),
   /**

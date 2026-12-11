@@ -135,6 +135,9 @@ export const es: Catalogue = {
   "admin.title": "Administración",
   "admin.users": "Usuarios",
   "admin.version": "Whispmind versión {version}",
+  "admin.webhooks": "Permitir que los botones y las automatizaciones llamen a webhooks",
+  "admin.webhooksHelp":
+    "Activado, un paso webhook de un botón o de una automatización hace que el servidor llame a la dirección escrita en él. Desactivado, el servidor no llama a ninguna: un botón o una automatización que llega a un paso webhook se detiene ahí con un error, después de los pasos anteriores.",
   "admin.webhookPrivate": "Permitir que los webhooks de botones llamen a la red local",
   "admin.webhookPrivateHelp":
     "Desactivado, un webhook solo llega a internet. Actívalo para llamar a Home Assistant, n8n u otro servicio de la red de tu casa o tu empresa. Cualquiera que pueda editar una página podrá entonces hacer que el servidor llame a esas direcciones: déjalo desactivado si tienen cuenta personas en las que no confías del todo.",
@@ -483,8 +486,11 @@ export const es: Catalogue = {
   "button.webhookPolicyAllowed": "Las direcciones de la red local del servidor están permitidas (Administración › Seguridad).",
   "button.webhookPolicyBlocked":
     "Las direcciones de la red local del servidor (192.168.x.x, localhost…) se rechazan. Un administrador puede permitirlas en Administración › Seguridad.",
+  "button.webhookPolicyOff":
+    "Los webhooks están desactivados en este servidor: este paso detiene el botón o la automatización con un error. Un administrador puede activarlos en Administración › Seguridad.",
   "button.webhookPrivate": "Los webhooks no pueden llamar a una dirección de la red local. Un administrador puede permitirlo en Administración › Seguridad.",
   "button.webhookUrl": "Dirección",
+  "button.webhooksOff": "Los webhooks están desactivados en este servidor. Un administrador puede activarlos en Administración › Seguridad.",
   "calc.average": "Media",
   "calc.checked": "Marcadas",
   "calc.count_all": "Contar todo",

@@ -134,6 +134,9 @@ export const fr: Messages = {
   "admin.title": "Administration",
   "admin.users": "Utilisateurs",
   "admin.version": "Version de Whispmind : {version}",
+  "admin.webhooks": "Autoriser les boutons et les automatisations à appeler des webhooks",
+  "admin.webhooksHelp":
+    "Activé, une étape webhook d'un bouton ou d'une automatisation fait appeler par le serveur l'adresse qui y est écrite. Désactivé, le serveur n'en appelle aucune : un bouton ou une automatisation qui arrive à une étape webhook s'arrête là avec une erreur, après les étapes qui la précèdent.",
   "admin.webhookPrivate": "Autoriser les webhooks des boutons vers le réseau local",
   "admin.webhookPrivateHelp":
     "Désactivé, un webhook n'atteint qu'internet. Activez-le pour appeler Home Assistant, n8n ou un autre service de votre réseau domestique ou d'entreprise. Toute personne pouvant modifier une page peut alors faire appeler ces adresses par le serveur : laissez désactivé si des personnes en qui vous n'avez pas toute confiance ont un compte.",
@@ -483,9 +486,12 @@ export const fr: Messages = {
   "button.webhookPolicyAllowed": "Les adresses du réseau local du serveur sont autorisées (Administration › Sécurité).",
   "button.webhookPolicyBlocked":
     "Les adresses du réseau local du serveur (192.168.x.x, localhost…) sont refusées. Un administrateur peut les autoriser dans Administration › Sécurité.",
+  "button.webhookPolicyOff":
+    "Les webhooks sont désactivés sur ce serveur : cette étape arrête le bouton ou l'automatisation avec une erreur. Un administrateur peut les activer dans Administration › Sécurité.",
   "button.webhookPrivate":
     "Les webhooks ne peuvent pas appeler une adresse du réseau local. Un administrateur peut l'autoriser dans Administration › Sécurité.",
   "button.webhookUrl": "Adresse",
+  "button.webhooksOff": "Les webhooks sont désactivés sur ce serveur. Un administrateur peut les activer dans Administration › Sécurité.",
   "calc.average": "Moyenne",
   "calc.checked": "Cochées",
   "calc.count_all": "Tout compter",

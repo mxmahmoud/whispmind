@@ -134,6 +134,9 @@ export const it: Catalogue = {
   "admin.title": "Amministrazione",
   "admin.users": "Utenti",
   "admin.version": "Whispmind versione {version}",
+  "admin.webhooks": "Consenti a pulsanti e automazioni di chiamare webhook",
+  "admin.webhooksHelp":
+    "Se attivato, un passaggio webhook di un pulsante o di un'automazione fa chiamare al server l'indirizzo scritto in esso. Se disattivato, il server non ne chiama nessuno: un pulsante o un'automazione che arriva a un passaggio webhook si ferma lì con un errore, dopo i passaggi precedenti.",
   "admin.webhookPrivate": "Consenti ai webhook dei pulsanti di chiamare la rete locale",
   "admin.webhookPrivateHelp":
     "Se disattivato, un webhook raggiunge solo internet. Attivalo per chiamare Home Assistant, n8n o un altro servizio della rete di casa o aziendale. Chiunque possa modificare una pagina potrà allora far chiamare questi indirizzi al server: lascialo disattivato se hanno un account persone di cui non ti fidi del tutto.",
@@ -483,8 +486,11 @@ export const it: Catalogue = {
   "button.webhookPolicyAllowed": "Gli indirizzi della rete locale del server sono consentiti (Amministrazione › Sicurezza).",
   "button.webhookPolicyBlocked":
     "Gli indirizzi della rete locale del server (192.168.x.x, localhost…) vengono rifiutati. Un amministratore può consentirli in Amministrazione › Sicurezza.",
+  "button.webhookPolicyOff":
+    "I webhook sono disattivati su questo server: questo passaggio ferma il pulsante o l'automazione con un errore. Un amministratore può attivarli in Amministrazione › Sicurezza.",
   "button.webhookPrivate": "I webhook non possono chiamare un indirizzo della rete locale. Un amministratore può consentirlo in Amministrazione › Sicurezza.",
   "button.webhookUrl": "Indirizzo",
+  "button.webhooksOff": "I webhook sono disattivati su questo server. Un amministratore può attivarli in Amministrazione › Sicurezza.",
   "calc.average": "Media",
   "calc.checked": "Selezionate",
   "calc.count_all": "Conta tutto",
