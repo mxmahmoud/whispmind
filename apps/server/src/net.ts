@@ -85,6 +85,8 @@ export interface OutboundOptions {
   maxRedirects?: number;
   /** How much of the answer is read. Default: nothing (status and headers only). */
   maxBytes?: number;
+  /** Told the size of each piece of an answer's body as it arrives, redirections' included, even when the request fails. */
+  onReceived?: (bytes: number) => void;
   /**
    * Hands the answer over as it arrives (`stream`) instead of reading it: for answers written over time (a model
    * writing its text). `timeoutMs` then counts until the headers; after that, `idleMs` of silence ends it (default 60 s).
@@ -106,7 +108,8 @@ export interface OutboundResponse {
   stream?: http.IncomingMessage;
 }
 
-function requestOnce(url: URL, opts: OutboundOptions, deadline: number): Promise<OutboundResponse> {
+/** `follow`: a redirection this answer gives will be followed, so its body is never read. */
+function requestOnce(url: URL, opts: OutboundOptions, deadline: number, follow: boolean): Promise<OutboundResponse> {
   return new Promise((resolve, reject) => {
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const allowPrivate = typeof opts.allowPrivate === "function" ? opts.allowPrivate(url) : opts.allowPrivate === true;
@@ -139,7 +142,8 @@ function requestOnce(url: URL, opts: OutboundOptions, deadline: number): Promise
           const status = res.statusCode ?? 0;
           return resolve({ status, ok: status >= 200 && status < 300, url, headers: res.headers, body: Buffer.alloc(0), stream: res });
         }
-        const max = opts.maxBytes ?? 0;
+        const redirect = follow && (res.statusCode ?? 0) >= 300 && (res.statusCode ?? 0) < 400 && !!res.headers.location;
+        const max = redirect ? 0 : (opts.maxBytes ?? 0);
         const chunks: Buffer[] = [];
         let size = 0;
         const done = () => {
@@ -151,6 +155,7 @@ function requestOnce(url: URL, opts: OutboundOptions, deadline: number): Promise
           return done();
         }
         res.on("data", (chunk: Buffer) => {
+          opts.onReceived?.(chunk.length);
           chunks.push(chunk);
           size += chunk.length;
           if (size >= max) {
@@ -180,7 +185,7 @@ export async function outboundRequest(target: string | URL, opts: OutboundOption
   for (let hop = 0; ; hop++) {
     if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("http or https only");
     if (opts.acceptUrl && !opts.acceptUrl(url)) throw new AddressNotAllowedError();
-    const res = await requestOnce(url, opts, deadline);
+    const res = await requestOnce(url, opts, deadline, hop < (opts.maxRedirects ?? 0));
     const location = res.headers.location;
     if (res.status < 300 || res.status >= 400 || !location || hop >= (opts.maxRedirects ?? 0)) return res;
     res.stream?.destroy();

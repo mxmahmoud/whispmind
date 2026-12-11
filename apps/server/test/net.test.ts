@@ -86,4 +86,33 @@ describe("outbound requests", () => {
       server.close();
     }
   });
+
+  it("count what arrives, and read nothing of a redirection they follow", async () => {
+    const server = http.createServer((req, res) => {
+      // A redirection whose body never ends.
+      if (req.url === "/endless") {
+        res.writeHead(302, { location: "/there" });
+        return void res.write("x".repeat(1000));
+      }
+      res.end("hello");
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      let received = 0;
+      const onReceived = (bytes: number) => void (received += bytes);
+      const res = await outboundRequest(`${origin}/endless`, { allowPrivate: true, maxRedirects: 1, maxBytes: 100, timeoutMs: 2000, onReceived });
+      expect(res.body.toString()).toBe("hello");
+      expect(received).toBe(5);
+      // The last redirection allowed is the answer: its body is read, and counted.
+      received = 0;
+      const last = await outboundRequest(`${origin}/endless`, { allowPrivate: true, maxBytes: 100, timeoutMs: 2000, onReceived });
+      expect(last.status).toBe(302);
+      expect(last.body.length).toBeGreaterThanOrEqual(100);
+      expect(received).toBeGreaterThanOrEqual(last.body.length);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
 });

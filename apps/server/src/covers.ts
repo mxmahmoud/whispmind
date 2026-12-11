@@ -319,13 +319,14 @@ export function createCoverSearch(opts: {
 
 /**
  * Downloads an image (PNG, JPEG, WebP or GIF, read from its content) of at most `maxBytes`. `acceptUrl` is the caller's
- * own rule for the first address and each redirection (refused: `host_not_allowed`).
+ * own rule for the first address and each redirection (refused: `host_not_allowed`); `onReceived` counts the bytes
+ * that arrive, also when the download fails.
  */
 export async function downloadImage(
   url: string,
   maxBytes: number,
   allowPrivate: AllowPrivate = NO_PRIVATE,
-  opts: { timeoutMs?: number; acceptUrl?: (url: URL) => boolean } = {},
+  opts: { timeoutMs?: number; acceptUrl?: (url: URL) => boolean; onReceived?: (bytes: number) => void } = {},
 ): Promise<{ data: Buffer; ext: string; mime: string }> {
   let res;
   try {
@@ -336,6 +337,7 @@ export async function downloadImage(
       maxRedirects: 5,
       allowPrivate,
       ...(opts.acceptUrl ? { acceptUrl: opts.acceptUrl } : {}),
+      ...(opts.onReceived ? { onReceived: opts.onReceived } : {}),
     });
   } catch (err) {
     if (err instanceof AddressNotAllowedError) throw new HttpError(400, "host_not_allowed", t("cover.downloadFailed"));
