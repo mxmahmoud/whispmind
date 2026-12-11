@@ -140,8 +140,6 @@ const unescapeXml = (s: string) =>
     .replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)))
     .replace(/&amp;/g, "&");
 
-type Body = Buffer | { file: string; size: number } | null;
-
 export class S3Client {
   constructor(readonly settings: S3Settings) {}
 
@@ -159,24 +157,33 @@ export class S3Client {
   private async send(
     method: string,
     key: string | null,
-    opts: { query?: Record<string, string>; headers?: Record<string, string>; body?: Body; signal?: AbortSignal } = {},
+    opts: {
+      query?: Record<string, string>;
+      headers?: Record<string, string>;
+      /** Bytes to send, signed with their hash. */
+      data?: Buffer;
+      /** A server-made file to stream, unsigned. */
+      file?: { path: string; size: number };
+      signal?: AbortSignal;
+    } = {},
   ): Promise<Response> {
     const url = this.url(key);
     const query = opts.query ?? {};
     const at = new Date();
-    const body = opts.body ?? null;
-    const payloadHash = Buffer.isBuffer(body) ? sha256(body) : body ? UNSIGNED : EMPTY_SHA256;
+    const { data, file } = opts;
+    const payloadHash = data ? sha256(data) : file ? UNSIGNED : EMPTY_SHA256;
     const headers: Record<string, string> = { ...opts.headers, host: url.host, "x-amz-date": amzDate(at), "x-amz-content-sha256": payloadHash };
-    if (body) headers["content-length"] = String(Buffer.isBuffer(body) ? body.length : body.size);
+    if (data) headers["content-length"] = String(data.length);
+    else if (file) headers["content-length"] = String(file.size);
     headers.authorization = authorization(this.settings, { method, path: url.pathname, query, headers, payloadHash, at });
     delete headers.host;
     const qs = canonicalQuery(query);
     const timeout = AbortSignal.timeout(30 * 60_000);
     const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout;
     const init: RequestInit & { duplex?: "half" } = { method, headers, signal };
-    if (Buffer.isBuffer(body)) init.body = new Uint8Array(body.buffer, body.byteOffset, body.length) as Uint8Array<ArrayBuffer>;
-    else if (body) {
-      init.body = Readable.toWeb(fs.createReadStream(body.file)) as ReadableStream;
+    if (data) init.body = new Uint8Array(data.buffer, data.byteOffset, data.length) as Uint8Array<ArrayBuffer>;
+    else if (file) {
+      init.body = Readable.toWeb(fs.createReadStream(file.path)) as ReadableStream;
       init.duplex = "half";
     }
     let res: Response;
@@ -197,8 +204,15 @@ export class S3Client {
     throw new S3Error(res.status, code, `${what}: ${code}${message ? ` (${unescapeXml(message)})` : ""}`);
   }
 
-  async put(key: string, body: Buffer | { file: string; size: number }, contentType = "application/octet-stream") {
-    const res = await this.send("PUT", key, { body, headers: { "content-type": contentType } });
+  async put(key: string, data: Buffer, contentType = "application/octet-stream") {
+    const res = await this.send("PUT", key, { data, headers: { "content-type": contentType } });
+    if (!res.ok) await this.fail(res, "Upload");
+    await res.body?.cancel();
+  }
+
+  /** Uploads a file of the server's own (a temporary file it wrote), streamed from the disk. */
+  async putFile(key: string, file: { path: string; size: number }, contentType = "application/octet-stream") {
+    const res = await this.send("PUT", key, { file, headers: { "content-type": contentType } });
     if (!res.ok) await this.fail(res, "Upload");
     await res.body?.cancel();
   }

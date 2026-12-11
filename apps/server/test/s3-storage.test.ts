@@ -409,6 +409,15 @@ describe("attached files in a bucket", () => {
     expect([...s3.objects.keys()]).toEqual([`instance-a/${copyId}`]);
   });
 
+  it("stores a file sent by the desktop sync in the bucket, as sent", async () => {
+    const ws = await boris.personalWorkspace();
+    const id = "6f1c1f5e-1d2b-4c3a-9e8f-0123456789ab";
+    const res = await boris.request("PUT", `/api/sync/${ws}/attachments/${id}`, Buffer.from("x"), { "content-type": "application/octet-stream" });
+    expect(res.statusCode, res.body).toBe(200);
+    expect([...s3.objects.keys()]).toEqual([`instance-a/${id}`]);
+    expect(s3.objects.get(`instance-a/${id}`)!.data.equals(Buffer.from("x"))).toBe(true);
+  });
+
   it("leaves files of other instances sharing the bucket alone", async () => {
     s3.objects.set("instance-b/0b5f6a4e-1111-4222-8333-444455556666", { data: Buffer.from("x"), type: "text/plain", modified: new Date(0) });
     s3.objects.set("instance-a/notes-of-the-admin.txt", { data: Buffer.from("x"), type: "text/plain", modified: new Date(0) });
@@ -446,6 +455,22 @@ describe("downloads straight from the bucket", () => {
     const file = await fetch(link);
     expect(await file.text()).toBe("<script>alert(1)</script>");
     expect(file.headers.get("content-disposition")).toMatch(/^attachment; filename\*=UTF-8''page%20%3C1%3E.html$/);
+  });
+});
+
+describe("files in the data folder", () => {
+  it("stay inside the folder, whatever id they are asked for", async () => {
+    const dataDir = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "whispmind-folder-"));
+    const dir = uploadsDir(dataDir);
+    const folder = new FolderStore(dir);
+    const id = "6f1c3b2a-0000-4000-8000-000000000001";
+    expect(folder.path(id)).toBe(path.join(dir, id));
+    for (const bad of ["..", "../x", "a/b", "a\\b", ".incoming", ""]) expect(() => folder.path(bad), bad).toThrow(/Not a file id/);
+    await expect(folder.putBuffer("../escape", Buffer.from("x"))).rejects.toThrow(/Not a file id/);
+    expect(fs.existsSync(path.join(dir, "..", "escape"))).toBe(false);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    await folder.putBuffer(id, Buffer.from("x"));
+    expect(fs.readFileSync(path.join(dir, id), "utf8")).toBe("x");
   });
 });
 

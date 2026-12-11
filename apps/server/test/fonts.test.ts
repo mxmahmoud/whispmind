@@ -1,8 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { effectiveFont, fontFileExtension, fontStack, type PageFonts } from "@whispmind/shared";
 import { workspaceMembers, workspaces } from "../src/db/schema.js";
 import { applyChanges, changesSince, type SyncChange } from "../src/sync.js";
+import { fontsDir } from "../src/fonts.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -100,6 +103,15 @@ describe("fonts of the server", () => {
     const url = `/api/fonts/${id}.woff2`;
     expect((await new Client(app).get(url)).statusCode).toBe(200);
     await boris.delete(`/api/admin/fonts/${id}`);
+    expect((await new Client(app).get(url)).statusCode).toBe(404);
+  });
+
+  it("answers 404 for a listed font whose file is gone from the folder", async () => {
+    const { id } = (await upload(boris, WOFF2)).json();
+    const url = `/api/fonts/${id}.woff2`;
+    expect((await new Client(app).get(url)).statusCode).toBe(200);
+    fs.rmSync(path.join(fontsDir(app.config.dataDir), `${id}.woff2`));
+    expect((await fontsOf(boris)).fonts.map((f) => f.url)).toEqual([url]);
     expect((await new Client(app).get(url)).statusCode).toBe(404);
   });
 });
