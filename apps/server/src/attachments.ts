@@ -11,7 +11,7 @@ import { appendContent, readContent, type ProseMirrorNode } from "./collab.js";
 import { recordAgentVersion } from "./history.js";
 import { parseMarkdown } from "./markdown-in.js";
 import { assertUnlocked, assertUnlockedId } from "./locks.js";
-import { t } from "@whispmind/shared";
+import { plainFileName, t } from "@whispmind/shared";
 import { fileStore, isFileBusy, streamToTemp } from "./files.js";
 
 export type AttachmentRow = typeof attachments.$inferSelect;
@@ -260,8 +260,7 @@ export async function storeAttachment(
 /** The Markdown that shows an attachment: an image block for an image, a link for any other file. */
 export function attachmentMarkdown(file: { id: string; filename: string; mimeType: string }) {
   // Plain text only: control and bidirectional characters go, Markdown syntax is escaped, and an empty name falls back.
-  const clean = file.filename.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "").trim();
-  const name = (clean || "file").replace(/[\\[\]()*_`<>!~|]/g, "\\$&");
+  const name = plainFileName(file.filename).replace(/[\\[\]()*_`<>!~|]/g, "\\$&");
   return `${file.mimeType.startsWith("image/") ? "!" : ""}[${name}](/api/attachments/${file.id})`;
 }
 

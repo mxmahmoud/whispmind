@@ -473,6 +473,7 @@ describe("additive bulk receipt migration", () => {
       "users ADD daily_notes integer DEFAULT false NOT NULL",
       "users ADD local_graph integer DEFAULT true NOT NULL",
       "users ADD block_restore integer DEFAULT true NOT NULL",
+      "users ADD pdf_preview integer DEFAULT true NOT NULL",
     ];
     for (const column of seedColumns) previous.$client.exec(`ALTER TABLE ${column}`);
     const legacyApp = await buildApp({ db: previous, config, bulkLifecycle: null });

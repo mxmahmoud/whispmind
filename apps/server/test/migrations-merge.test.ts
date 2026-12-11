@@ -24,8 +24,8 @@ const hashOf = (tag: string) => hashes[position(tag)];
 const LAST_SHARED = "0050_database_description";
 // The last migration of this fork before it merged upstream develop.
 const LAST_FORK = "0062_download_tickets";
-// Upstream (unreleased develop) numbers the cover search migration 0051, then the eight below, with these dates and
-// files. This fork runs the same files, unchanged, as 0063-0070, after its own migrations.
+// Upstream (develop) numbers the cover search migration 0051, then the nine below, with these dates and files. This
+// fork runs the same files, unchanged, as 0063-0071, after its own migrations.
 const UPSTREAM_COVER = {
   tag: "0051_cover_search",
   when: 1796025359371,
@@ -41,6 +41,7 @@ const UPSTREAM_DEVELOP = [
   { tag: "0057_public_sites", when: 1796976032027, fork: "0068_public_sites", hash: "f531bd599ba4c82a48e1e4b295c10422efbe0ca9e5648ed9e22fffdd0f56fbad" },
   { tag: "0058_block_restore", when: 1796988106749, fork: "0069_block_restore", hash: "ce58396be62bda9b59d29a85ac1461fe0ae77ead5b97b0bd3786325c235e93f5" },
   { tag: "0059_database_forms", when: 1797074506749, fork: "0070_database_forms", hash: "ae8de50b741a3034565d8f401b7c0279e366489c0ee538a83ef6574015b755a8" },
+  { tag: "0060_pdf_annotations", when: 1797160906749, fork: "0071_pdf_annotations", hash: "42c45faac0fed6b3c8dff6a8f40a712e2ad81395d27ca638f78e05a9e724a9ac" },
 ];
 
 const dirs: string[] = [];
@@ -86,7 +87,7 @@ function withCrlf(dir: string): string {
   return dir;
 }
 
-/** The migrations of upstream develop: the shared ones, upstream's 0051_cover_search, then its eight own files under their upstream tags and dates. */
+/** The migrations of upstream develop: the shared ones, upstream's 0051_cover_search, then its nine own files under their upstream tags and dates. */
 function upstreamDevelopFolder(): string {
   const upstream = (tag: string, when: number) => ({ version: "6", when, tag, breakpoints: true });
   return folderWith(
@@ -229,7 +230,7 @@ function schemaShape(): { tables: Record<string, Shape>; views: string[] } {
   };
 }
 
-it("runs upstream develop's eight migrations, unchanged, right after the fork's", () => {
+it("runs upstream develop's nine migrations, unchanged, right after the fork's", () => {
   const at = position(LAST_FORK);
   expect(entries.slice(at + 1, at + 1 + UPSTREAM_DEVELOP.length).map((e) => e.tag)).toEqual(UPSTREAM_DEVELOP.map((m) => m.fork));
   // Same bytes as upstream's files: a database that ran them upstream already holds their hashes.
@@ -276,17 +277,21 @@ it("upgrades a database of this fork from before the merge by running only the m
 it("upgrades a database from upstream develop: runs the fork's migrations, records 0058_cover_search through its equivalent, keeps the data", () => {
   const db = open();
   migrate(db, { migrationsFolder: upstreamDevelopFolder() });
-  // What Drizzle recorded upstream: its cover search file, then the eight files this fork runs as 0063-0070.
+  // What Drizzle recorded upstream: its cover search file, then the nine files this fork runs as 0063-0071.
   expect(recorded(db.$client).slice(-1 - UPSTREAM_DEVELOP.length)).toEqual([
     { hash: UPSTREAM_EQUIVALENTS[UPSTREAM_COVER.fork][0], created_at: UPSTREAM_COVER.when },
     ...UPSTREAM_DEVELOP.map(({ hash, when }) => ({ hash, created_at: when })),
   ]);
   db.$client.exec(`
-    INSERT INTO users (id, email, name, password_hash, themes, daily_notes) VALUES ('u', 'user@example.org', 'Synthetic', 'x', '[{"id":"t"}]', 1);
+    INSERT INTO users (id, email, name, password_hash, themes, daily_notes, pdf_preview) VALUES ('u', 'user@example.org', 'Synthetic', 'x', '[{"id":"t"}]', 1, 0);
     INSERT INTO workspaces (id, name, kind) VALUES ('w', 'Synthetic', 'shared');
     INSERT INTO pages (id, workspace_id, cover_credit, font, journal_date) VALUES ('p', 'w', '{"name":"Example"}', 'serif', '2026-12-11');
     INSERT INTO cover_search_settings (id, config, updated_at) VALUES ('default', '{}', 0);
     INSERT INTO database_forms (database_id, token, config, user_id) VALUES ('p', 'synthetic', '{}', 'u');
+    INSERT INTO attachments (id, page_id, filename, mime_type, size, created_by) VALUES ('a', 'p', 'synthetic.pdf', 'application/pdf', 1, 'u');
+    INSERT INTO comment_threads (id, page_id, quote) VALUES ('th', 'p', 'Synthetic words');
+    INSERT INTO pdf_highlights (id, attachment_id, page, rects, text, color, thread_id, created_by)
+      VALUES ('h', 'a', 2, '[{"x":0.1,"y":0.2,"w":0.3,"h":0.02}]', 'Synthetic words', 'green', 'th', 'u');
   `);
   // Drizzle's own migrator runs none of the fork's migrations: they are all dated before upstream's newest.
   migrate(db, { migrationsFolder: migrations });
@@ -306,9 +311,12 @@ it("upgrades a database from upstream develop: runs the fork's migrations, recor
     font: "serif",
     journal_date: "2026-12-11",
   });
-  expect(db.$client.prepare("SELECT themes, daily_notes FROM users WHERE id = 'u'").get()).toEqual({ themes: '[{"id":"t"}]', daily_notes: 1 });
+  expect(db.$client.prepare("SELECT themes, daily_notes, pdf_preview FROM users WHERE id = 'u'").get()).toEqual({ themes: '[{"id":"t"}]', daily_notes: 1, pdf_preview: 0 });
   expect(db.$client.prepare("SELECT count(*) AS n FROM cover_search_settings").get()).toEqual({ n: 1 });
   expect(db.$client.prepare("SELECT count(*) AS n FROM database_forms").get()).toEqual({ n: 1 });
+  expect(db.$client.prepare("SELECT attachment_id, page, rects, text, color, thread_id, created_by FROM pdf_highlights").all()).toEqual([
+    { attachment_id: "a", page: 2, rects: '[{"x":0.1,"y":0.2,"w":0.3,"h":0.02}]', text: "Synthetic words", color: "green", thread_id: "th", created_by: "u" },
+  ]);
   expect(db.$client.prepare("SELECT count(*) AS n FROM bulk_receipt_state").get()).toEqual({ n: 1 });
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
 });

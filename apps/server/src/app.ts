@@ -14,6 +14,7 @@ import websocket from "@fastify/websocket";
 import { createCollab, registerCollabRoute, type Collab } from "./collab.js";
 import { syncMentions } from "./mentions.js";
 import { attachmentRoutes } from "./routes/attachments.js";
+import { pdfRoutes } from "./routes/pdf.js";
 import { coverRoutes } from "./routes/covers.js";
 import { weatherRoutes } from "./routes/weather.js";
 import { createWeather, type Weather, type WeatherEndpoints } from "./weather.js";
@@ -488,6 +489,7 @@ export async function buildApp(opts: {
   await app.register(userRoutes, { prefix: "/api/users" });
   await app.register(publicRoutes, { prefix: "/api/public" });
   await app.register(attachmentRoutes, { prefix: "/api" });
+  await app.register(pdfRoutes, { prefix: "/api" });
   await app.register(uploadRoutes, { prefix: "/api" });
   await app.register(databaseTransferRoutes, { prefix: "/api" });
   await app.register(coverRoutes, { prefix: "/api" });
