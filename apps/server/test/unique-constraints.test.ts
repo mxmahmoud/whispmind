@@ -222,21 +222,36 @@ describe("unique constraints at scale", () => {
     const c = await setupAdmin(app);
     const ws = await c.personalWorkspace();
     const user = await c.id();
-    const database = (await c.post("/api/databases", { workspaceId: ws, parentId: null, title: "Synthetic big" })).json().database;
-    const code = (await c.post(`/api/databases/${database.id}/properties`, { name: "Code", type: "text" })).json().property.id as string;
-    db.transaction((tx) => {
-      for (let i = 0; i < 10_000; i++) tx.insert(pages).values({ id: randomUUID(), kind: "row", workspaceId: ws, parentId: database.id, title: `Row ${i}`, props: { [code]: `code-${i}` }, position: i, createdBy: user }).run();
-    });
-    const time = async (label: string, n: number) => {
-      const start = performance.now();
-      for (let i = 0; i < n; i++) expect((await c.post(`/api/databases/${database.id}/rows`, { values: { [code]: `fresh-${label}-${i}` } })).statusCode).toBe(200);
-      return (performance.now() - start) / n;
+    const big = async (title: string) => {
+      const database = (await c.post("/api/databases", { workspaceId: ws, parentId: null, title })).json().database as { id: string };
+      const code = (await c.post(`/api/databases/${database.id}/properties`, { name: "Code", type: "text" })).json().property.id as string;
+      db.transaction((tx) => {
+        for (let i = 0; i < 10_000; i++) tx.insert(pages).values({ id: randomUUID(), kind: "row", workspaceId: ws, parentId: database.id, title: `Row ${i}`, props: { [code]: `code-${i}` }, position: i, createdBy: user }).run();
+      });
+      return { id: database.id, code };
     };
-    await time("warm", 10);
-    const plain = await time("plain", 30);
-    expect((await c.put(`/api/databases/${database.id}/unique-constraints`, { constraints: [{ propertyIds: [code] }] })).statusCode).toBe(200);
-    const checked = await time("checked", 30);
-    expect(checked).toBeLessThan(plain + 250);
-    expect((await c.post(`/api/databases/${database.id}/rows`, { values: { [code]: "CODE-9999" } })).statusCode).toBe(409);
+    const plainDb = await big("Synthetic big");
+    const checkedDb = await big("Synthetic big, unique");
+    expect((await c.put(`/api/databases/${checkedDb.id}/unique-constraints`, { constraints: [{ propertyIds: [checkedDb.code] }] })).statusCode).toBe(200);
+    const write = async (target: { id: string; code: string }, value: string) => {
+      const start = performance.now();
+      expect((await c.post(`/api/databases/${target.id}/rows`, { values: { [target.code]: value } })).statusCode).toBe(200);
+      return performance.now() - start;
+    };
+    // Writes to the two databases alternate, so load from test files running alongside weighs on both alike,
+    // and medians leave out the odd pause.
+    for (let i = 0; i < 5; i++) {
+      await write(plainDb, `warm-${i}`);
+      await write(checkedDb, `warm-${i}`);
+    }
+    const plain: number[] = [];
+    const checked: number[] = [];
+    for (let i = 0; i < 31; i++) {
+      plain.push(await write(plainDb, `fresh-${i}`));
+      checked.push(await write(checkedDb, `fresh-${i}`));
+    }
+    const median = (times: number[]) => [...times].sort((a, b) => a - b)[times.length >> 1]!;
+    expect(median(checked)).toBeLessThan(median(plain) + 250);
+    expect((await c.post(`/api/databases/${checkedDb.id}/rows`, { values: { [checkedDb.code]: "CODE-9999" } })).statusCode).toBe(409);
   }, 120_000);
 });
