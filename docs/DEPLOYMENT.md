@@ -163,9 +163,10 @@ Keep these exactly as they are:
 - **The data volume or folder**, as described below.
 
 People stay signed in, and settings and files carry over. What changes: the update check is off until
-`UPDATE_CHECK_URL` is set (see [Environment variables](#environment-variables)), and the Openverse cover search is off
-until an administrator turns it on in Administration › Cover images. Template, theme and database files exported by
-Nootion still import.
+`UPDATE_CHECK_URL` is set (see [Environment variables](#environment-variables)), the Openverse cover search is off
+until an administrator turns it on in Administration › Cover images, and so is the weather widget (Administration ›
+Security; see [Outside services](#outside-services)). Template, theme and database files exported by Nootion still
+import.
 
 **With Docker Compose.** Whispmind's [`docker-compose.yml`](../docker-compose.yml) names the service `whispmind` and
 the volume `whispmind-data`, where Nootion's said `nootion` and `nootion-data`. Docker puts the project's name, the
@@ -204,6 +205,21 @@ or folder and the same variables: `-v nootion-data:/data` (or your folder) and `
 ## Securing your instance
 
 Whispmind is made to be reached from the internet, but a few choices are yours.
+
+### Outside services
+
+A new server contacts no outside service by itself, and browsers only talk to your server. These are off until you
+turn them on:
+
+| Feature | What is contacted, and when | Turned on in |
+| --- | --- | --- |
+| Update check | The address in `UPDATE_CHECK_URL`, at startup and twice a day | `UPDATE_CHECK_URL` |
+| Cover search | Openverse, Unsplash or Pexels, when someone searches for a photo | Administration › Cover images |
+| Weather widget | Open-Meteo, asked by the server for the places pages show (answers kept 15 minutes per place), and for place names when someone looks for one | Administration › Security |
+
+Plugins that work with outside services (maps, calendars, the AI assistant, link previews) contact them only when
+someone uses them; administrators turn plugins on and off in Administration › Plugins. Webhooks and automations call
+the addresses people give them.
 
 **Use HTTPS.** Put Whispmind behind a reverse proxy that holds the certificate, and set `APP_URL` to the `https://…`
 address: the session cookie then becomes `Secure` and browsers are told to stay on HTTPS (HSTS). With Caddy, the

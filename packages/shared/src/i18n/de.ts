@@ -138,6 +138,9 @@ export const de: Catalogue = {
   "admin.webhookPrivate": "Button-Webhooks dürfen das lokale Netzwerk aufrufen",
   "admin.webhookPrivateHelp":
     "Ausgeschaltet erreicht ein Webhook nur das Internet. Schalte es ein, um Home Assistant, n8n oder einen anderen Dienst in deinem Heim- oder Firmennetz aufzurufen. Jeder, der eine Seite bearbeiten kann, kann den Server dann diese Adressen aufrufen lassen: Lass es aus, wenn Personen ein Konto haben, denen du nicht voll vertraust.",
+  "admin.weather": "Wetter-Widget",
+  "admin.weatherHelp":
+    "Seiten können das Wetter eines Ortes zeigen. Der Server fragt dann Open-Meteo (open-meteo.com) nach den Vorhersagen der gezeigten Orte und nach Ortsnamen, wenn jemand einen sucht; die Browser kontaktieren den Dienst nie. Ausgeschaltet zeigt das Widget, dass das Wetter aus ist.",
   "audit.action.account.created": "Konto erstellt",
   "audit.action.account.deleted": "Konto gelöscht",
   "audit.action.account.email_changed": "E-Mail-Adresse geändert",
@@ -3049,7 +3052,8 @@ export const de: Catalogue = {
   "widget.weatherCity": "Stadt wählen",
   "widget.weatherError": "Wetter momentan nicht verfügbar.",
   "widget.weatherSearch": "Stadt suchen…",
-  "widget.weatherSource": "Vorhersagen von Open-Meteo, von deinem Browser abgefragt.",
+  "widget.weatherSource": "Vorhersagen von Open-Meteo, vom Server abgefragt.",
+  "widget.weatherOff": "Das Wetter ist auf diesem Server ausgeschaltet. Ein Administrator kann es unter Administration › Sicherheit einschalten.",
   "workspace.addPerson": "Person hinzufügen…",
   "workspace.confirmDelete": "„{name}“ und alle seine Seiten endgültig löschen?",
   "workspace.confirmLeave": "Diesen Bereich verlassen?",

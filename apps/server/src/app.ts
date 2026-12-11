@@ -15,6 +15,8 @@ import { createCollab, registerCollabRoute, type Collab } from "./collab.js";
 import { syncMentions } from "./mentions.js";
 import { attachmentRoutes } from "./routes/attachments.js";
 import { coverRoutes } from "./routes/covers.js";
+import { weatherRoutes } from "./routes/weather.js";
+import { createWeather, type Weather, type WeatherEndpoints } from "./weather.js";
 import { createCoverSearch, type CoverEndpoints, type CoverSearch } from "./covers.js";
 import { databaseRoutes } from "./routes/databases.js";
 import { bulkReceiptStatusRoutes } from "./routes/bulk-receipt-status.js";
@@ -116,6 +118,7 @@ declare module "fastify" {
     updates: Updates;
     liveEvents: LiveEvents;
     coverSearch: CoverSearch;
+    weather: Weather;
   }
   interface FastifyRequest {
     user: UserRow | null;
@@ -176,6 +179,8 @@ export async function buildApp(opts: {
   bulkLifecycle?: BulkLifecycle | null;
   /** Stand-ins of the photo libraries, in tests. */
   coverEndpoints?: Partial<CoverEndpoints>;
+  /** Stand-ins of Open-Meteo, in tests. */
+  weatherEndpoints?: Partial<WeatherEndpoints>;
 }): Promise<FastifyInstance> {
   const app = Fastify({
     logger: opts.logger
@@ -235,6 +240,8 @@ export async function buildApp(opts: {
   const mailer = createMailer({ db: opts.db, appSecret: opts.config.appSecret, appUrl: opts.config.appUrl, log: app.log, sender: opts.mailSender });
   app.decorate("mailer", mailer);
   app.decorate("coverSearch", createCoverSearch({ db: opts.db, appSecret: opts.config.appSecret, endpoints: opts.coverEndpoints, log: app.log }));
+  // The weather widget's forecasts, once administrators turn it on.
+  app.decorate("weather", createWeather({ endpoints: opts.weatherEndpoints, log: app.log }));
   // Single sign-on, once administrators set a provider.
   app.decorate("sso", createSso({ db: opts.db, appSecret: opts.config.appSecret, appUrl: opts.config.appUrl }));
   // Tells administrators when a newer Whispmind is out (only when UPDATE_CHECK_URL is set).
@@ -484,6 +491,7 @@ export async function buildApp(opts: {
   await app.register(uploadRoutes, { prefix: "/api" });
   await app.register(databaseTransferRoutes, { prefix: "/api" });
   await app.register(coverRoutes, { prefix: "/api" });
+  await app.register(weatherRoutes, { prefix: "/api" });
   await app.register(databaseRoutes, { prefix: "/api/databases" });
   await app.register(bulkReceiptStatusRoutes, { prefix: "/api/databases" });
   await app.register(bulkReceiptAdminRoutes, { prefix: "/api/admin/bulk-receipts" });

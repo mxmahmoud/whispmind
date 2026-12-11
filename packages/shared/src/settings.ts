@@ -34,6 +34,8 @@ export const instanceSettingsInput = z.object({
   siteDomains: z.boolean().default(true),
   /** Databases may have a public form ("Administration › Forms"). Off: their links say the form is unavailable. */
   databaseForms: z.boolean().default(true),
+  /** The weather widget: the server asks Open-Meteo for the forecasts of the places pages show. Off: no request is made. */
+  weather: z.boolean().default(false),
 });
 export type InstanceSettings = z.infer<typeof instanceSettingsInput>;
 

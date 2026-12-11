@@ -34,6 +34,7 @@ export * from "./backups.js";
 export * from "./mail.js";
 export * from "./sso.js";
 export * from "./branding.js";
+export * from "./weather.js";
 export * from "./fonts.js";
 export * from "./themes.js";
 export * from "./sites.js";

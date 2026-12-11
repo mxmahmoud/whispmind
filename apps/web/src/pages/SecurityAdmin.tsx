@@ -7,7 +7,7 @@ import { ErrorText } from "../components/ui";
 
 const key = ["admin", "settings"];
 
-/** Server-wide security choices: what is off by default and administrators may turn on. */
+/** Server-wide security choices: what is off by default and administrators may turn on (private networks, outside services). */
 export function SecurityAdmin() {
   const qc = useQueryClient();
   const settings = useQuery({ queryKey: key, queryFn: async () => (await api<{ settings: InstanceSettings }>("/admin/settings")).settings });
@@ -23,6 +23,7 @@ export function SecurityAdmin() {
       const res = await api<{ settings: InstanceSettings }>("/admin/settings", { method: "PUT", body: { ...s, ...patch } });
       qc.setQueryData(key, res.settings);
       await qc.invalidateQueries({ queryKey: ["webhook-policy"] });
+      await qc.invalidateQueries({ queryKey: ["weather"] });
       setSaved(true);
     } catch (e) {
       setError(e);
@@ -37,6 +38,13 @@ export function SecurityAdmin() {
         <span>
           <span className="block font-medium">{t("admin.webhookPrivate")}</span>
           <span className="block text-neutral-500">{t("admin.webhookPrivateHelp")}</span>
+        </span>
+      </label>
+      <label className="mt-4 flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-0.5" checked={s.weather} onChange={(e) => void save({ weather: e.target.checked })} data-weather-setting />
+        <span>
+          <span className="block font-medium">{t("admin.weather")}</span>
+          <span className="block text-neutral-500">{t("admin.weatherHelp")}</span>
         </span>
       </label>
       {saved && (

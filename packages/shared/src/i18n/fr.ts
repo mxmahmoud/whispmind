@@ -137,6 +137,9 @@ export const fr: Messages = {
   "admin.webhookPrivate": "Autoriser les webhooks des boutons vers le réseau local",
   "admin.webhookPrivateHelp":
     "Désactivé, un webhook n'atteint qu'internet. Activez-le pour appeler Home Assistant, n8n ou un autre service de votre réseau domestique ou d'entreprise. Toute personne pouvant modifier une page peut alors faire appeler ces adresses par le serveur : laissez désactivé si des personnes en qui vous n'avez pas toute confiance ont un compte.",
+  "admin.weather": "Widget météo",
+  "admin.weatherHelp":
+    "Les pages peuvent afficher la météo d'un lieu. Le serveur demande alors à Open-Meteo (open-meteo.com) les prévisions des lieux affichés, et les noms de lieux quand quelqu'un en cherche un ; les navigateurs ne le contactent jamais. Désactivé, le widget indique que la météo est désactivée.",
   "audit.action.account.created": "Compte créé",
   "audit.action.account.deleted": "Compte supprimé",
   "audit.action.account.email_changed": "Adresse e-mail changée",
@@ -3048,7 +3051,8 @@ export const fr: Messages = {
   "widget.weatherCity": "Choisir une ville",
   "widget.weatherError": "Météo indisponible pour le moment.",
   "widget.weatherSearch": "Chercher une ville…",
-  "widget.weatherSource": "Prévisions d'Open-Meteo, demandées par votre navigateur.",
+  "widget.weatherSource": "Prévisions d'Open-Meteo, demandées par le serveur.",
+  "widget.weatherOff": "La météo est désactivée sur ce serveur. Un administrateur peut l'activer dans Administration › Sécurité.",
   "workspace.addPerson": "Ajouter une personne…",
   "workspace.confirmDelete": "Supprimer définitivement « {name} » et toutes ses pages ?",
   "workspace.confirmLeave": "Quitter cet espace ?",

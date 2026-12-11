@@ -119,6 +119,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The server contacts no one by default: the update check is off unless `UPDATE_CHECK_URL` is set (for example to
   Whispmind's latest-release address on GitHub), the Openverse cover search is off until an administrator turns it on
   in Administration › Cover images, and the demo page no longer has a weather widget.
+- Weather widget: forecasts and place search now go through the server, which asks Open-Meteo only once an
+  administrator turns the widget on (Administration › Security), and keeps answers 15 minutes per place. Browsers,
+  including those of visitors of public pages, no longer contact Open-Meteo themselves.
 - My account: a menu reaches each of its sections, as in Administration: a list that stays on the left on wide
   screens, a row of tabs that stays at the top on phones, so a section near the end is one tap away. Sections are shown
   as cards. A link to a section (`#email`, `#import`, `#api`…) still opens on it, and here as in Administration the

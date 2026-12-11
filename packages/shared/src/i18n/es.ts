@@ -138,6 +138,9 @@ export const es: Catalogue = {
   "admin.webhookPrivate": "Permitir que los webhooks de botones llamen a la red local",
   "admin.webhookPrivateHelp":
     "Desactivado, un webhook solo llega a internet. Actívalo para llamar a Home Assistant, n8n u otro servicio de la red de tu casa o tu empresa. Cualquiera que pueda editar una página podrá entonces hacer que el servidor llame a esas direcciones: déjalo desactivado si tienen cuenta personas en las que no confías del todo.",
+  "admin.weather": "Widget del tiempo",
+  "admin.weatherHelp":
+    "Las páginas pueden mostrar el tiempo de un lugar. El servidor consulta entonces a Open-Meteo (open-meteo.com) las previsiones de los lugares mostrados, y los nombres de lugares cuando alguien busca uno; los navegadores nunca lo contactan. Desactivado, el widget indica que el tiempo está desactivado.",
   "audit.action.account.created": "Cuenta creada",
   "audit.action.account.deleted": "Cuenta eliminada",
   "audit.action.account.email_changed": "Dirección de correo cambiada",
@@ -3044,7 +3047,8 @@ export const es: Catalogue = {
   "widget.weatherCity": "Elegir una ciudad",
   "widget.weatherError": "Tiempo no disponible por ahora.",
   "widget.weatherSearch": "Buscar una ciudad…",
-  "widget.weatherSource": "Previsiones de Open-Meteo, consultadas por tu navegador.",
+  "widget.weatherSource": "Previsiones de Open-Meteo, consultadas por el servidor.",
+  "widget.weatherOff": "El tiempo está desactivado en este servidor. Un administrador puede activarlo en Administración › Seguridad.",
   "workspace.addPerson": "Añadir una persona…",
   "workspace.confirmDelete": "¿Eliminar definitivamente «{name}» y todas sus páginas?",
   "workspace.confirmLeave": "¿Salir de este espacio?",

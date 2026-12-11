@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { NodeViewProps } from "@tiptap/react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, CloudSun, Flame, Grid3x3, ImagePlus, Images, MessageSquareQuote, Shuffle, Trash2, Upload } from "lucide-react";
-import { currentLocale, intlLocale, localDay, t } from "@whispmind/shared";
+import { currentLocale, intlLocale, localDay, t, type WeatherForecast, type WeatherPlace } from "@whispmind/shared";
+import { api, ApiError } from "../../lib/api";
 import { pageTitle } from "../../lib/tree";
 import { pickFiles, uploadFile } from "../upload";
 import { Widget, empty, isPublic } from "../HomeWidgets";
@@ -130,18 +131,6 @@ export function HabitView({ node, updateAttributes, editor, extension }: NodeVie
 
 /* ---------- Weather ---------- */
 
-interface Place {
-  name: string;
-  latitude: number;
-  longitude: number;
-  country?: string;
-  admin1?: string;
-}
-interface Forecast {
-  current: { temperature_2m: number; weather_code: number; wind_speed_10m: number; apparent_temperature: number };
-  daily: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[] };
-}
-
 /** Emoji and label of a WMO weather code (as Open-Meteo gives them). */
 function weather(code: number): [string, string] {
   if (code === 0) return ["☀️", t("weather.clear")];
@@ -162,27 +151,24 @@ export function WeatherView({ node, updateAttributes, editor, extension }: NodeV
   const settings = useSettings();
   const [query, setQuery] = useState("");
   const has = a.latitude !== null && a.longitude !== null;
+  // Through the server, which asks Open-Meteo only while administrators allow it: browsers never contact it.
   const forecast = useQuery({
     queryKey: ["weather", a.latitude, a.longitude],
     enabled: has,
     staleTime: 15 * 60_000,
     refetchInterval: 30 * 60_000,
-    queryFn: async () => {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${a.latitude}&longitude=${a.longitude}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(String(res.status));
-      return (await res.json()) as Forecast;
-    },
+    retry: (count, err) => !(err instanceof ApiError && err.code === "weather_off") && count < 2,
+    queryFn: async () =>
+      (await api<{ forecast: WeatherForecast }>(`/weather/forecast?${new URLSearchParams({ latitude: String(a.latitude), longitude: String(a.longitude) })}`)).forecast,
   });
   const search = useQuery({
-    queryKey: ["geocode", query.trim()],
+    queryKey: ["weather-places", query.trim()],
     enabled: query.trim().length >= 2,
     staleTime: Infinity,
-    queryFn: async () => {
-      const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query.trim())}&count=6&language=${currentLocale()}`);
-      return ((await res.json()) as { results?: Place[] }).results ?? [];
-    },
+    retry: false,
+    queryFn: async () => (await api<{ places: WeatherPlace[] }>(`/weather/places?${new URLSearchParams({ q: query.trim() })}`)).places,
   });
+  const off = [forecast.error, search.error].some((e) => e instanceof ApiError && e.code === "weather_off");
   const f = forecast.data;
   const round = (n: number) => `${Math.round(n)}°`;
 
@@ -197,6 +183,10 @@ export function WeatherView({ node, updateAttributes, editor, extension }: NodeV
             </button>
           )}
         </div>
+      ) : off ? (
+        <p className={empty} data-weather-off>
+          {t("widget.weatherOff")}
+        </p>
       ) : forecast.isError ? (
         <p className={empty}>{t("widget.weatherError")}</p>
       ) : !f ? (
@@ -204,26 +194,26 @@ export function WeatherView({ node, updateAttributes, editor, extension }: NodeV
       ) : (
         <div className={`${box} flex flex-wrap items-center gap-x-8 gap-y-4`} data-weather>
           <div className="flex items-center gap-3">
-            <span className="text-5xl leading-none">{weather(f.current.weather_code)[0]}</span>
+            <span className="text-5xl leading-none">{weather(f.current.weatherCode)[0]}</span>
             <div>
-              <div className="text-3xl font-semibold tabular-nums">{round(f.current.temperature_2m)}</div>
+              <div className="text-3xl font-semibold tabular-nums">{round(f.current.temperature)}</div>
               <div className="text-xs text-neutral-500">
-                {weather(f.current.weather_code)[1]} · {t("weather.feels", { temp: round(f.current.apparent_temperature) })} ·{" "}
-                {Math.round(f.current.wind_speed_10m)} km/h
+                {weather(f.current.weatherCode)[1]} · {t("weather.feels", { temp: round(f.current.apparentTemperature) })} ·{" "}
+                {Math.round(f.current.windSpeed)} km/h
               </div>
             </div>
           </div>
           <div className="flex flex-1 justify-between gap-2">
-            {f.daily.time.map((day, i) => (
-              <div key={day} className="flex min-w-10 flex-col items-center gap-0.5 text-xs">
+            {f.days.map((day, i) => (
+              <div key={day.date} className="flex min-w-10 flex-col items-center gap-0.5 text-xs">
                 <span className="text-neutral-500 first-letter:uppercase">
-                  {i === 0 ? t("widget.today") : new Date(`${day}T12:00:00`).toLocaleDateString(intlLocale(), { weekday: "short" })}
+                  {i === 0 ? t("widget.today") : new Date(`${day.date}T12:00:00`).toLocaleDateString(intlLocale(), { weekday: "short" })}
                 </span>
-                <span className="text-lg" title={weather(f.daily.weather_code[i]!)[1]}>
-                  {weather(f.daily.weather_code[i]!)[0]}
+                <span className="text-lg" title={weather(day.weatherCode)[1]}>
+                  {weather(day.weatherCode)[0]}
                 </span>
                 <span className="tabular-nums">
-                  {round(f.daily.temperature_2m_max[i]!)} <span className="text-neutral-400">{round(f.daily.temperature_2m_min[i]!)}</span>
+                  {round(day.max)} <span className="text-neutral-400">{round(day.min)}</span>
                 </span>
               </div>
             ))}
@@ -235,6 +225,7 @@ export function WeatherView({ node, updateAttributes, editor, extension }: NodeV
           <Field label={t("widget.weatherCity")}>
             <input className={field} value={query} autoFocus placeholder={a.city || t("widget.weatherSearch")} onChange={(e) => setQuery(e.target.value)} />
           </Field>
+          {off && <p className="text-xs text-neutral-500">{t("widget.weatherOff")}</p>}
           {(search.data ?? []).map((p) => (
             <button
               key={`${p.latitude},${p.longitude}`}
@@ -244,7 +235,7 @@ export function WeatherView({ node, updateAttributes, editor, extension }: NodeV
                 setQuery("");
               }}
             >
-              {p.name} <span className="text-xs text-neutral-400">{[p.admin1, p.country].filter(Boolean).join(", ")}</span>
+              {p.name} <span className="text-xs text-neutral-400">{p.region}</span>
             </button>
           ))}
           <p className="text-xs text-neutral-400">{t("widget.weatherSource")}</p>

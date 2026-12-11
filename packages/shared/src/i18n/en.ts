@@ -136,6 +136,9 @@ export const en = {
   "admin.webhookPrivate": "Let button webhooks call the local network",
   "admin.webhookPrivateHelp":
     "Off, a webhook only reaches the internet. Turn it on to call Home Assistant, n8n or another service of your home or company network. Anyone who can edit a page can then make the server call these addresses: leave it off if people you don't fully trust have an account.",
+  "admin.weather": "Weather widget",
+  "admin.weatherHelp":
+    "Pages may show the weather of a place. The server then asks Open-Meteo (open-meteo.com) for the forecasts of the places pages show, and for place names when someone looks for one; browsers never contact it. Off, the widget says the weather is off.",
   "audit.action.account.created": "Account created",
   "audit.action.account.deleted": "Account deleted",
   "audit.action.account.email_changed": "E-mail address changed",
@@ -3024,7 +3027,8 @@ export const en = {
   "widget.weatherCity": "Choose a city",
   "widget.weatherError": "Weather unavailable for now.",
   "widget.weatherSearch": "Search a city…",
-  "widget.weatherSource": "Forecasts from Open-Meteo, asked by your browser.",
+  "widget.weatherSource": "Forecasts from Open-Meteo, asked by the server.",
+  "widget.weatherOff": "The weather is off on this server. An administrator can turn it on in Administration › Security.",
   "workspace.addPerson": "Add a person…",
   "workspace.confirmDelete": "Permanently delete “{name}” and all its pages?",
   "workspace.confirmLeave": "Leave this space?",

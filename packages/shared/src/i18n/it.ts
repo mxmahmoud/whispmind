@@ -137,6 +137,9 @@ export const it: Catalogue = {
   "admin.webhookPrivate": "Consenti ai webhook dei pulsanti di chiamare la rete locale",
   "admin.webhookPrivateHelp":
     "Se disattivato, un webhook raggiunge solo internet. Attivalo per chiamare Home Assistant, n8n o un altro servizio della rete di casa o aziendale. Chiunque possa modificare una pagina potrà allora far chiamare questi indirizzi al server: lascialo disattivato se hanno un account persone di cui non ti fidi del tutto.",
+  "admin.weather": "Widget meteo",
+  "admin.weatherHelp":
+    "Le pagine possono mostrare il meteo di un luogo. Il server chiede allora a Open-Meteo (open-meteo.com) le previsioni dei luoghi mostrati, e i nomi dei luoghi quando qualcuno ne cerca uno; i browser non lo contattano mai. Disattivato, il widget indica che il meteo è disattivato.",
   "audit.action.account.created": "Account creato",
   "audit.action.account.deleted": "Account eliminato",
   "audit.action.account.email_changed": "Indirizzo email cambiato",
@@ -3043,7 +3046,8 @@ export const it: Catalogue = {
   "widget.weatherCity": "Scegli una città",
   "widget.weatherError": "Meteo non disponibile per ora.",
   "widget.weatherSearch": "Cerca una città…",
-  "widget.weatherSource": "Previsioni di Open-Meteo, richieste dal tuo browser.",
+  "widget.weatherSource": "Previsioni di Open-Meteo, richieste dal server.",
+  "widget.weatherOff": "Il meteo è disattivato su questo server. Un amministratore può attivarlo in Amministrazione › Sicurezza.",
   "workspace.addPerson": "Aggiungi una persona…",
   "workspace.confirmDelete": "Eliminare definitivamente «{name}» e tutte le sue pagine?",
   "workspace.confirmLeave": "Lasciare questo spazio?",
