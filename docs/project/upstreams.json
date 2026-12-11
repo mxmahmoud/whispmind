@@ -5,7 +5,7 @@
       "url": "https://github.com/btronquo/Nootion",
       "branch": "develop",
       "reviewed": "fa187cba2252ed40054bd3792756948cee31a0ea",
-      "note": "The original project. Imported at 3e3b6bbf5ba4; its PDF preview and highlights (a5f82007d86f) and their documentation (b0bcc702966b) were ported after the import."
+      "note": "The original project. Imported at 3e3b6bbf5ba4; after the import, its PDF preview and highlights with their documentation (a5f82007d86f) and, from its 5.0.0 release commit, the documentation of features Whispmind already had (b0bcc702966b) were ported (see PROVENANCE.md)."
     },
     {
       "name": "nootion-borotj",
