@@ -242,6 +242,12 @@ export async function importImages(
     return Array.isArray(cell) ? (cell as { id: string; name: string }[]) : [];
   }
 
+  /** The cell has no room for this file: full, and not holding it already (a repeat finds its file there). */
+  function cellFull(rowId: string, propertyId: string, id: string): boolean {
+    const cell = cellOf(rowId, propertyId);
+    return cell.length >= MAX_FILES_IN_CELL && !cell.some((f) => f.id === id);
+  }
+
   /** Adds the file to the cell unless it is there; reads and writes without waiting. Reports whether the cell changed. */
   function addToCell(rowId: string, propertyId: string, file: { id: string; name: string }): boolean {
     const current = db.select({ props: pages.props }).from(pages).where(eq(pages.id, rowId)).get();
@@ -328,15 +334,14 @@ export async function importImages(
     const refused = refusal(url);
     if (refused) return rejected(refused);
     const name = baseName(item, url);
-    if (propertyId && cellOf(item.rowId, propertyId).length >= MAX_FILES_IN_CELL) return rejected("file_cell_full");
-
     const id = importedAttachmentId(app.config.appSecret, userId, item.rowId, item.operationKey);
+    if (propertyId && cellFull(item.rowId, propertyId, id)) return rejected("file_cell_full");
+
     const claimed = claim(id, item.rowId, createHash("sha256").update(url.href).digest("hex"));
     if (claimed !== "claimed" && "replay" in claimed) {
       // Already attached (nothing was awaited since the checks above): only the cell may still lack it.
       if (propertyId) {
-        const cell = cellOf(item.rowId, propertyId);
-        if (cell.length >= MAX_FILES_IN_CELL && !cell.some((f) => f.id === id)) return { ...rejected("file_cell_full"), attachmentId: id };
+        if (cellFull(item.rowId, propertyId, id)) return { ...rejected("file_cell_full"), attachmentId: id };
         fillCell(item.rowId, propertyId, { id, name: claimed.replay.slice(0, 255) });
       }
       return { status: "replayed", attachmentId: id };
@@ -393,7 +398,7 @@ export async function importImages(
       if (propertyId) {
         const prop = listProperties(db, databaseId).find((p) => p.id === propertyId);
         if (!prop || prop.type !== "file") throw new HttpError(400, "not_a_file_property", "Not a file property.");
-        if (cellOf(item.rowId, propertyId).length >= MAX_FILES_IN_CELL) throw new HttpError(400, "file_cell_full", "The cell is full.");
+        if (cellFull(item.rowId, propertyId, id)) throw new HttpError(400, "file_cell_full", "The cell is full.");
       }
       db.transaction((tx) => {
         tx.insert(attachments).values({ id, pageId: item.rowId, filename, mimeType: image.mime, size: image.data.length, createdBy: userId }).run();
