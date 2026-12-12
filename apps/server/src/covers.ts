@@ -344,7 +344,8 @@ export async function downloadImage(
     if (err instanceof PrivateAddressError) throw new HttpError(400, "cover_private", t("cover.downloadFailed"));
     throw new HttpError(502, "cover_download_failed", t("cover.downloadFailed"));
   }
-  if (!res.ok) throw new HttpError(502, "cover_download_failed", t("cover.downloadFailed"));
+  // Cut off midway, the start of an image would pass for a whole one: failed, so that it can be tried again.
+  if (!res.ok || res.interrupted) throw new HttpError(502, "cover_download_failed", t("cover.downloadFailed"));
   if (res.body.length > maxBytes) throw new HttpError(413, "too_large", t("cover.tooLarge", { max: Math.round(maxBytes / 1024 / 1024) }));
   const ext = imageExtension(res.body);
   if (!ext) throw new HttpError(415, "cover_not_image", t("cover.notImage"));

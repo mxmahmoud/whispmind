@@ -104,6 +104,11 @@ export interface OutboundResponse {
   url: URL;
   headers: http.IncomingHttpHeaders;
   body: Buffer;
+  /**
+   * The connection broke after part of the body arrived: `body` is only that part. (Reading stopped at `maxBytes` is
+   * not an interruption.) Whoever keeps the body as a file should refuse it.
+   */
+  interrupted?: true;
   /** With `stream`: the answer, to read (or destroy) as it arrives. `body` is then empty. */
   stream?: http.IncomingMessage;
 }
@@ -146,9 +151,10 @@ function requestOnce(url: URL, opts: OutboundOptions, deadline: number, follow: 
         const max = redirect ? 0 : (opts.maxBytes ?? 0);
         const chunks: Buffer[] = [];
         let size = 0;
-        const done = () => {
+        const done = (interrupted = false) => {
           clearTimeout(timer);
-          resolve({ status: res.statusCode ?? 0, ok: (res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300, url, headers: res.headers, body: Buffer.concat(chunks) });
+          const status = res.statusCode ?? 0;
+          resolve({ status, ok: status >= 200 && status < 300, url, headers: res.headers, body: Buffer.concat(chunks), ...(interrupted ? { interrupted: true as const } : {}) });
         };
         if (max <= 0) {
           res.destroy();
@@ -163,8 +169,9 @@ function requestOnce(url: URL, opts: OutboundOptions, deadline: number, follow: 
             done();
           }
         });
-        res.on("end", done);
-        res.on("error", (err) => (size ? done() : fail(err)));
+        res.on("end", () => done());
+        // Node ends an answer cut short (the connection closed before its length or last chunk) with an error.
+        res.on("error", (err) => (size ? done(true) : fail(err)));
       },
     );
     const fail = (err: Error) => {
