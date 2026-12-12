@@ -12,7 +12,7 @@
       "url": "https://github.com/borotj/Nootion",
       "branch": "develop",
       "reviewed": "9a29a429ab7e500cde296c4e5948117bb9090c1f",
-      "note": "Fork with MCP, database and import work. Imported at 6453a192; later changes reviewed and ported by hand."
+      "note": "Fork with MCP, database and import work. Imported at 6453a192; after the import, its row icons in the row API and bulk tools with the upload limits (174624feb4e5, 98a2018b2b4d) and its image imports from addresses with their test (b983abee2e47, c2e704003f28) were ported, reworked by hand (see PROVENANCE.md)."
     }
   ]
 }
