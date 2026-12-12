@@ -28,8 +28,10 @@ export const nonRetryableTail = (code: string) => ["previous_identity_refused", 
 export const revision = z.string().regex(/^[a-f0-9]{64}$/);
 export const conflictPolicy = z.enum(["require_revision", "unconditional_patch"]);
 export const bulkValues = z.record(z.string().min(1).max(200), z.unknown());
-// As update_page: an emoji of at most 16 characters; null clears it (on creation: no icon, even from a template).
-export const bulkIcon = z.string().max(16).nullable().optional();
+// As the row routes (rowInput): an emoji, or "icon:<id>" of an uploaded icon as query_database and read_page return it,
+// so that a row's icon read can be written back; at most 64 characters. null clears it (on creation: no icon, even
+// from a template).
+export const bulkIcon = z.string().max(64).nullable().optional();
 export const bulkCreateItem = z.object({
   operationId,
   values: bulkValues,
