@@ -136,8 +136,44 @@ describe("bounded bulk row safety", () => {
     await f.admin.patch(`/api/pages/${a}`, { locked: true });
     expect((await update([{ rowId: a, icon: "🚩" }])).results[0].status).toBe("rejected");
     expect(icons().get(a)).toBe("🔹");
-    const refused = await client.callTool({ name: "add_database_rows", arguments: { databaseId: f.databaseId, items: [{ ...f.item({ [f.score]: 3 }), icon: "x".repeat(17) }] } }) as { isError?: boolean };
+    const refused = await client.callTool({ name: "add_database_rows", arguments: { databaseId: f.databaseId, items: [{ ...f.item({ [f.score]: 3 }), icon: "x".repeat(65) }] } }) as { isError?: boolean };
     expect(refused.isError).toBe(true);
+    expect(icons().size).toBe(102);
+  });
+
+  it("writes back the uploaded icon of a row it read, in a batch with other rows", async () => {
+    const f = await fixture();
+    const client = await connect(f.base, f.bearer);
+    const icons = () => new Map((f.app.db.$client.prepare("SELECT id, icon FROM pages WHERE parent_id = ? AND kind = 'row'").all(f.databaseId) as { id: string; icon: string | null }[]).map((r) => [r.id, r.icon]));
+    const created = await invoke(client, "add_database_rows", { databaseId: f.databaseId, items: [f.item({ [f.score]: 1 }), f.item({ [f.score]: 2 })] });
+    const [a, b] = created.results.map((r: { rowId: string }) => r.rowId) as [string, string];
+    // An icon picked among the uploaded ones in the app: "icon:" and the id of the upload, 41 characters.
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+    const boundary = "----whispmind";
+    const upload = await f.admin.request("POST", "/api/icons", Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="mark.png"\r\nContent-Type: image/png\r\n\r\n`),
+      png,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]), { "content-type": `multipart/form-data; boundary=${boundary}` });
+    expect(upload.statusCode, upload.body).toBe(200);
+    const uploaded = `icon:${upload.json().icon.id}`;
+    expect(uploaded).toHaveLength(41);
+    expect((await f.admin.patch(`/api/pages/${a}`, { icon: uploaded })).statusCode).toBe(200);
+    // Read as an agent reads it, then sent back unchanged with every row, and copied onto a new row.
+    const read = await invoke(client, "query_database", { databaseId: f.databaseId });
+    const rows = read.rows as { id: string; icon?: string }[];
+    expect(rows.find((r) => r.id === a)!.icon).toBe(uploaded);
+    const updated = await invoke(client, "update_database_rows", {
+      databaseId: f.databaseId,
+      conflictPolicy: "unconditional_patch",
+      items: rows.map((r) => ({ operationId: f.issue(r.id), rowId: r.id, values: { [f.score]: 9 }, ...(r.icon ? { icon: r.icon } : {}) })),
+    });
+    expect(updated.summary).toEqual({ committed: 2 });
+    const copied = await invoke(client, "add_database_rows", { databaseId: f.databaseId, items: [{ ...f.item({ [f.score]: 3 }), icon: rows.find((r) => r.id === a)!.icon }] });
+    expect(copied.summary).toEqual({ committed: 1 });
+    expect([icons().get(a), icons().get(b), icons().get(copied.results[0].rowId)]).toEqual([uploaded, null, uploaded]);
+    const page = JSON.parse((await client.callTool({ name: "read_page", arguments: { pageId: a } }) as { content: { text: string }[] }).content[0]!.text.split("\n\n")[0]!);
+    expect(page.icon).toBe(uploaded);
   });
 
   it("fails closed before core and after core, stops the batch, and never redispatches a pending key", async () => {
