@@ -534,6 +534,14 @@ describe("importing images from addresses", () => {
     expect(await f.cell(row)).toHaveLength(50);
     expect(await f.stored(f.idOf(row, `k${refused}`))).toBeNull();
     expect((await f.send([{ ...items[0]!, operationKey: "more" }])).json().results[0]).toMatchObject({ status: "rejected", code: "file_cell_full" });
+    // The same call again, as after a lost answer: the files already in the full cell are replayed, not refused.
+    const hits = f.host.hits.length;
+    const again = await f.send(items);
+    expect(again.json().summary).toEqual({ replayed: 50, rejected: 1 });
+    expect(again.json().results[refused]).toMatchObject({ status: "rejected", code: "file_cell_full" });
+    for (const [i, r] of (again.json().results as Result[]).entries()) if (i !== refused) expect(r).toMatchObject({ status: "replayed", attachmentId: f.idOf(row, `k${i}`) });
+    expect(f.host.hits.length).toBe(hits);
+    expect(await f.cell(row)).toHaveLength(50);
   });
 
   it("refuses a column name that two columns share", async () => {
