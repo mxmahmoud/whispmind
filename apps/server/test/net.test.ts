@@ -115,4 +115,30 @@ describe("outbound requests", () => {
       server.close();
     }
   });
+
+  it("say when the connection breaks off before the whole body, with or without a length", async () => {
+    const server = http.createServer((req, res) => {
+      if (req.url === "/whole") return res.end("x".repeat(300));
+      // 100 bytes of 1000 announced, or of a body sent in chunks, then the connection closes.
+      res.writeHead(200, req.url === "/sized" ? { "content-length": "1000" } : {});
+      res.write("x".repeat(100), () => res.socket?.destroy());
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      for (const path of ["/sized", "/chunked"]) {
+        const res = await outboundRequest(`${origin}${path}`, { allowPrivate: true, maxBytes: 2000, timeoutMs: 2000 });
+        expect(res.body.toString()).toBe("x".repeat(100));
+        expect(res.interrupted, path).toBe(true);
+      }
+      // Read to its end, or up to maxBytes, an answer is not interrupted.
+      expect((await outboundRequest(`${origin}/whole`, { allowPrivate: true, maxBytes: 2000 })).interrupted).toBeUndefined();
+      const capped = await outboundRequest(`${origin}/whole`, { allowPrivate: true, maxBytes: 50 });
+      expect(capped.body.length).toBeGreaterThanOrEqual(50);
+      expect(capped.interrupted).toBeUndefined();
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
 });

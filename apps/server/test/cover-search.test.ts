@@ -190,6 +190,11 @@ describe("choosing a photo", () => {
     expect((await boris.post(`/api/pages/${id}/cover/photo`, { source: "openverse", id: "gone" })).statusCode).toBe(404);
     expect((await boris.post(`/api/pages/${id}/cover/photo`, { source: "openverse", id: "../etc" })).statusCode).toBe(400);
     expect((await boris.post(`/api/pages/${id}/cover/import`, { url: `${libs.url}/img/not-image.png` })).statusCode).toBe(415);
+    // A download cut off midway is no cover, though it starts like an image.
+    const cut = await boris.post(`/api/pages/${id}/cover/import`, { url: `${libs.url}/img/cut.png` });
+    expect(cut.statusCode).toBe(502);
+    expect(cut.json().error).toBe("cover_download_failed");
+    expect(app.db.select().from(attachments).where(eq(attachments.pageId, id)).all()).toEqual([]);
 
     await boris.patch(`/api/pages/${id}`, { locked: true });
     expect((await boris.post(`/api/pages/${id}/cover/photo`, { source: "openverse", id: "ov1" })).statusCode).toBe(423);

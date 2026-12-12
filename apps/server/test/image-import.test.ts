@@ -26,8 +26,8 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
 }
 
 /**
- * A stand-in image host: counts requests, serves PNGs, a text file, a PNG of 129 bytes, an oversized file and
- * redirections. `/slow/…` waits until `open()` (and again after `hold()`).
+ * A stand-in image host: counts requests, serves PNGs, a text file, a PNG of 129 bytes, an oversized file, a PNG
+ * whose connection breaks off midway and redirections. `/slow/…` waits until `open()` (and again after `hold()`).
  */
 async function imageHost() {
   const hits: string[] = [];
@@ -50,6 +50,11 @@ async function imageHost() {
     if (p === "/medium.png") {
       res.writeHead(200, { "content-type": "image/png" });
       return res.end(Buffer.concat([PNG, Buffer.alloc(100)]));
+    }
+    if (p === "/cut.png") {
+      // The start of a PNG, of 1000 bytes more announced, then the connection closes.
+      res.writeHead(200, { "content-type": "image/png", "content-length": String(PNG.length + 1000) });
+      return void res.write(PNG, () => res.socket?.destroy());
     }
     if (p === "/big.png") {
       res.writeHead(200, { "content-type": "image/png" });
@@ -542,6 +547,21 @@ describe("importing images from addresses", () => {
     for (const [i, r] of (again.json().results as Result[]).entries()) if (i !== refused) expect(r).toMatchObject({ status: "replayed", attachmentId: f.idOf(row, `k${i}`) });
     expect(f.host.hits.length).toBe(hits);
     expect(await f.cell(row)).toHaveLength(50);
+  });
+
+  it("fails an image whose download breaks off, keeps nothing of it, and downloads it again on a retry", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    const item = { rowId: row, url: `${f.host.origin}/cut.png`, propertyId: f.file, operationKey: "cut" };
+    for (const attempt of [1, 2]) {
+      const res = await f.send([item]);
+      expect(res.json().results[0]).toMatchObject({ status: "failed", code: "download_failed", retryable: true });
+      expect(f.host.hits).toHaveLength(attempt);
+    }
+    expect(await f.cell(row)).toEqual([]);
+    expect(await f.stored(f.idOf(row, "cut"))).toBeNull();
+    expect(f.app.db.select().from(attachments).where(eq(attachments.id, f.idOf(row, "cut"))).get()).toBeUndefined();
+    expect(f.claimOf(f.idOf(row, "cut"))).toBeUndefined();
   });
 
   it("refuses a column name that two columns share", async () => {

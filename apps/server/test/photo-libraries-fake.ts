@@ -63,6 +63,11 @@ export async function startFakeLibraries(): Promise<FakeLibraries> {
         res.writeHead(200, { "content-type": "image/png" });
         return res.end("<html>nope</html>");
       }
+      if (p.includes("cut")) {
+        // The start of a PNG, then the connection closes before the rest announced.
+        res.writeHead(200, { "content-type": "image/png", "content-length": String(PNG.length + 1000) });
+        return void res.write(PNG, () => res.socket?.destroy());
+      }
       res.writeHead(200, { "content-type": "image/png" });
       return res.end(PNG);
     }

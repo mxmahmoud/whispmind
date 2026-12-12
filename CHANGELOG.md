@@ -166,6 +166,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- An image the server downloads (a cover copied from a link or picked in a photo library, an image imported from an
+  address) is refused when the connection breaks before the whole file has arrived, instead of being kept cut off;
+  the copy can be tried again.
 - Addresses with a malformed escape (such as `%E9` alone or `100%`) no longer cause server errors: a cover
   imported from such a link keeps the file name as written, a backup folder listing a file named that way is
   still cleaned up, a Notion formula naming such a property is still translated, and a plugin address that
