@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,10 +7,14 @@ import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CALL_BYTE_BUDGET, hostAllowed, importedAttachmentId, setImportBudgetsForTests } from "../src/image-import.js";
 import { attachments, imageImports, instanceSettings, pages } from "../src/db/schema.js";
+import { avifExtension } from "../src/images.js";
 import { fileStore } from "../src/files.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
+/** The start of an ISO media file: an `ftyp` box with a major brand, `avif` for an AVIF image. */
+const ftyp = (brand: string) => Buffer.concat([Buffer.from([0, 0, 0, 0x1c]), Buffer.from(`ftyp${brand}`), Buffer.alloc(4), Buffer.from("avifmif1miaf")]);
+const AVIF = ftyp("avif");
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const c of cleanups.splice(0).reverse()) await c();
@@ -26,8 +30,9 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
 }
 
 /**
- * A stand-in image host: counts requests, serves PNGs, a text file, a PNG of 129 bytes, an oversized file, a PNG
- * whose connection breaks off midway and redirections. `/slow/…` waits until `open()` (and again after `hold()`).
+ * A stand-in image host: counts requests, serves PNGs, an AVIF and a HEIC image, a text file, a PNG of 129 bytes, an
+ * oversized file, a PNG whose connection breaks off midway and redirections. `/slow/…` waits until `open()` (and
+ * again after `hold()`).
  */
 async function imageHost() {
   const hits: string[] = [];
@@ -43,6 +48,10 @@ async function imageHost() {
     };
     if (p.startsWith("/img/")) return png();
     if (p.startsWith("/slow/")) return holding ? void held.push(png) : png();
+    if (p === "/pic.avif" || p === "/pic.heic") {
+      res.writeHead(200, { "content-type": p === "/pic.avif" ? "image/avif" : "image/heic" });
+      return res.end(p === "/pic.avif" ? AVIF : ftyp("heic"));
+    }
     if (p === "/text.png") {
       res.writeHead(200, { "content-type": "image/png" });
       return res.end("<html>no</html>");
@@ -690,5 +699,215 @@ describe("importing images from addresses", () => {
     })) as { isError?: boolean };
     expect(tooMany.isError).toBe(true);
     expect(f.app.db.select().from(attachments).where(eq(attachments.pageId, a)).all()).toHaveLength(1);
+  });
+});
+
+describe("setting row covers in bulk", () => {
+  type Fixture = Awaited<ReturnType<typeof fixture>>;
+  const sendCovers = (f: Fixture, items: unknown[], c: Client = f.admin) => c.post(`/api/databases/${f.databaseId}/cover-imports`, { items });
+  const coverOf = async (f: Fixture, rowId: string) => (await f.admin.get(`/api/pages/${rowId}`)).json().page as { cover: string | null; coverPosition: number };
+  /** An attachment of the row as an upload leaves it (the bytes are not needed to make it a cover). */
+  const attach = (f: Fixture, rowId: string, mimeType: string, filename: string) => {
+    const id = randomUUID();
+    f.app.db.insert(attachments).values({ id, pageId: rowId, filename, mimeType, size: 29, createdBy: f.adminId }).run();
+    return id;
+  };
+
+  it("sets covers from addresses and from files of the row, and replays a repeat without downloading", async () => {
+    const f = await fixture();
+    const [a, b, c] = [await f.row("A"), await f.row("B"), await f.row("C")];
+    const first = await sendCovers(f, [
+      { rowId: a, url: `${f.host.origin}/img/one.png`, coverPosition: 20, operationKey: "k1" },
+      { rowId: b, url: `${f.host.origin}/pic.avif`, operationKey: "k2" },
+    ]);
+    expect(first.statusCode).toBe(200);
+    expect(first.json().summary).toEqual({ applied: 2 });
+    const [one, two] = first.json().results as Result[];
+    expect(one!.attachmentId).toBe(f.idOf(a, "k1"));
+    expect(await coverOf(f, a)).toMatchObject({ cover: `/api/attachments/${one!.attachmentId}`, coverPosition: 20 });
+    expect(await coverOf(f, b)).toMatchObject({ cover: `/api/attachments/${two!.attachmentId}`, coverPosition: 50 });
+    expect(f.app.db.select({ mimeType: attachments.mimeType, filename: attachments.filename }).from(attachments).where(eq(attachments.id, two!.attachmentId!)).get()).toEqual({
+      mimeType: "image/avif",
+      filename: "pic.avif",
+    });
+    expect((await f.admin.get(`/api/attachments/${two!.attachmentId}`)).statusCode).toBe(200);
+    const hits = f.host.hits.length;
+
+    // A repeat downloads nothing and writes nothing; another position moves the image only; without one, it stays.
+    const again = await sendCovers(f, [{ rowId: a, url: `${f.host.origin}/img/one.png`, coverPosition: 20, operationKey: "k1" }]);
+    expect(again.json().results[0]).toMatchObject({ status: "replayed", attachmentId: one!.attachmentId });
+    expect(f.host.hits.length).toBe(hits);
+    const moved = await sendCovers(f, [{ rowId: a, attachmentId: one!.attachmentId, coverPosition: 80, operationKey: "k1" }]);
+    expect(moved.json().results[0]).toMatchObject({ status: "applied", attachmentId: one!.attachmentId });
+    expect((await coverOf(f, a)).coverPosition).toBe(80);
+    expect((await sendCovers(f, [{ rowId: a, attachmentId: one!.attachmentId, operationKey: "k1" }])).json().results[0].status).toBe("replayed");
+    // The same address under another key is another image; the key of an image import gives its file back.
+    expect((await f.send([{ rowId: c, url: `${f.host.origin}/img/c.png`, propertyId: f.file, operationKey: "photo" }])).json().summary).toEqual({ attached: 1 });
+    const reused = await sendCovers(f, [{ rowId: c, url: `${f.host.origin}/img/c.png`, operationKey: "photo" }]);
+    expect(reused.json().results[0]).toMatchObject({ status: "applied", attachmentId: f.idOf(c, "photo") });
+    expect(f.host.hits.length).toBe(hits + 1);
+    expect((await sendCovers(f, [{ rowId: c, url: `${f.host.origin}/img/other.png`, operationKey: "photo" }])).json().results[0]).toMatchObject({
+      status: "rejected",
+      code: "operation_key_conflict",
+    });
+    expect((await coverOf(f, c)).cover).toBe(`/api/attachments/${f.idOf(c, "photo")}`);
+  });
+
+  it("refuses each item on its own, and a call that names a row twice or no image", async () => {
+    const f = await fixture();
+    const [a, c, d, e, g, h, locked] = [await f.row("A"), await f.row("C"), await f.row("D"), await f.row("E"), await f.row("G"), await f.row("H"), await f.row("Locked")];
+    const ofA = attach(f, a, "image/png", "a.png");
+    const text = attach(f, g, "text/plain", "notes.txt");
+    await f.admin.patch(`/api/pages/${locked}`, { locked: true });
+    const res = await sendCovers(f, [
+      { rowId: c, url: `${f.host.origin}/text.png`, operationKey: "k1" },
+      { rowId: d, attachmentId: ofA, operationKey: "k2" },
+      { rowId: "no-such-row", url: `${f.host.origin}/img/x.png`, operationKey: "k3" },
+      { rowId: e, url: "ftp://example.org/x.png", operationKey: "k4" },
+      { rowId: g, attachmentId: text, operationKey: "k5" },
+      { rowId: h, url: `${f.host.origin}/pic.heic`, operationKey: "k6" },
+      { rowId: locked, url: `${f.host.origin}/img/locked.png`, operationKey: "k7" },
+    ]);
+    expect(codes(res)).toEqual(["not_an_image", "attachment_not_found", "not_found", "invalid_url", "not_a_cover_image", "not_an_image", "locked"]);
+    expect(res.json().results[6]).toMatchObject({ status: "rejected", retryable: false });
+    for (const rowId of [c, d, e, g, h, locked]) expect((await coverOf(f, rowId)).cover).toBeNull();
+    expect([...f.host.hits].sort()).toEqual(["/pic.heic", "/text.png"]);
+    expect(await f.stored(f.idOf(c, "k1"))).toBeNull();
+
+    const twice = await sendCovers(f, [
+      { rowId: a, attachmentId: ofA, operationKey: "k8" },
+      { rowId: a, url: `${f.host.origin}/img/z.png`, operationKey: "k9" },
+    ]);
+    expect(twice.statusCode).toBe(400);
+    expect(twice.json().error).toBe("duplicate_row");
+    expect((await sendCovers(f, [{ rowId: a, operationKey: "k10" }])).statusCode).toBe(400);
+    expect((await sendCovers(f, [{ rowId: a, attachmentId: ofA, url: `${f.host.origin}/img/z.png`, operationKey: "k11" }])).statusCode).toBe(400);
+    expect((await coverOf(f, a)).cover).toBeNull();
+    // Someone who can't edit the database, and a read-only token.
+    const alice = await inviteUser(f.app, f.admin, { name: "Alice", email: "alice@example.com", password: "motdepasse-alice" });
+    expect((await sendCovers(f, [{ rowId: a, attachmentId: ofA, operationKey: "k12" }], alice)).statusCode).toBe(404);
+    const readOnly = await f.app.inject({
+      method: "POST",
+      url: `/api/databases/${f.databaseId}/cover-imports`,
+      headers: { authorization: `Bearer ${await f.token(true)}` },
+      payload: { items: [{ rowId: a, attachmentId: ofA, operationKey: "k13" }] },
+    });
+    expect(readOnly.statusCode).toBe(403);
+    expect((await coverOf(f, a)).cover).toBeNull();
+  });
+
+  it("downloads nothing while image imports are off, and still sets covers from files", async () => {
+    const f = await fixture({ on: false });
+    const [a, b] = [await f.row("A"), await f.row("B")];
+    const file = attach(f, a, "image/png", "a.png");
+    const res = await sendCovers(f, [
+      { rowId: a, attachmentId: file, operationKey: "a" },
+      { rowId: b, url: `${f.host.origin}/img/b.png`, operationKey: "b" },
+    ]);
+    expect(res.statusCode).toBe(200);
+    expect(codes(res)).toEqual(["applied", "image_imports_off"]);
+    expect(res.json().results[1]).toMatchObject({ status: "rejected", retryable: false });
+    expect(f.host.hits).toEqual([]);
+    expect((await coverOf(f, a)).cover).toBe(`/api/attachments/${file}`);
+    expect((await coverOf(f, b)).cover).toBeNull();
+    expect(f.claimOf(f.idOf(b, "b"))).toBeUndefined();
+    // The tool is there all the same, unlike import_images_from_urls.
+    const base = await f.app.listen({ port: 0, host: "127.0.0.1" });
+    const names = (await (await connect(base, await f.token())).listTools()).tools.map((t) => t.name);
+    expect(names).toContain("set_page_covers");
+    expect(names).not.toContain("import_images_from_urls");
+  });
+
+  it("downloads under the image imports' rules: host list, one call at a time, byte budget, checks after the download", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    const item = (path: string, key: string) => ({ rowId: row, url: `${f.host.origin}${path}`, operationKey: key });
+    const result = async (path: string, key: string) => (await sendCovers(f, [item(path, key)])).json().results[0] as Result;
+
+    const hosts = (imageImportHosts: string[]) => f.admin.put("/api/admin/settings", { imageImports: true, imageImportHosts });
+    expect((await hosts(["example.org"])).statusCode).toBe(200);
+    expect(await result("/img/a.png", "a")).toMatchObject({ status: "rejected", code: "host_not_allowed" });
+    // Allowed here, but the redirection leaves the list.
+    await hosts(["127.0.0.1"]);
+    expect(await result("/hop.png", "b")).toMatchObject({ status: "rejected", code: "host_not_allowed" });
+    await hosts([]);
+    expect(await result("/private.png", "p")).toMatchObject({ status: "rejected", code: "url_not_allowed" });
+    expect(await result("/cut.png", "cut")).toMatchObject({ status: "failed", code: "download_failed", retryable: true });
+    expect(f.host.hits).toEqual(["/hop.png", "/private.png", "/cut.png"]);
+    expect((await coverOf(f, row)).cover).toBeNull();
+
+    // One call at a time per token, image imports included.
+    const bearer = await f.token();
+    const running = f.sendAs(bearer, [item("/slow/a.png", "slow")]);
+    await until(() => f.host.hits.includes("/slow/a.png"), "the download");
+    const busy = await f.app.inject({
+      method: "POST",
+      url: `/api/databases/${f.databaseId}/cover-imports`,
+      headers: { authorization: `Bearer ${bearer}` },
+      payload: { items: [item("/img/b.png", "busy")] },
+    });
+    expect(busy.statusCode).toBe(429);
+    expect(busy.json().error).toBe("image_import_running");
+    f.host.open();
+    expect((await running).json().summary).toEqual({ attached: 1 });
+
+    // The call's byte budget.
+    const [x, y] = [await f.row("X"), await f.row("Y")];
+    setImportBudgetsForTests(f.app, { callBytes: 40 });
+    const budget = await sendCovers(f, [
+      { rowId: x, url: `${f.host.origin}/img/x.png`, operationKey: "x" },
+      { rowId: y, url: `${f.host.origin}/img/y.png`, operationKey: "y" },
+    ]);
+    expect(codes(budget)).toEqual(["applied", "byte_budget_exhausted"]);
+    expect((await coverOf(f, y)).cover).toBeNull();
+    setImportBudgetsForTests(f.app, { callBytes: CALL_BYTE_BUDGET });
+
+    // The row is checked again once the image is downloaded.
+    f.host.hold();
+    const late = sendCovers(f, [item("/slow/late.png", "late")]);
+    await until(() => f.host.hits.includes("/slow/late.png"), "the download");
+    expect((await f.admin.patch(`/api/pages/${row}`, { locked: true })).statusCode).toBe(200);
+    f.host.open();
+    expect((await late).json().results[0]).toMatchObject({ status: "rejected", code: "locked" });
+    expect((await coverOf(f, row)).cover).toBeNull();
+    expect(await f.stored(f.idOf(row, "late"))).toBeNull();
+    expect(f.claimOf(f.idOf(row, "late"))).toBeUndefined();
+  });
+
+  it("is an MCP tool for write tokens, with each changed row in the token's activity", async () => {
+    const f = await fixture();
+    const [a, b] = [await f.row("A"), await f.row("B")];
+    const file = attach(f, b, "image/webp", "b.webp");
+    const base = await f.app.listen({ port: 0, host: "127.0.0.1" });
+    expect((await (await connect(base, await f.token(true))).listTools()).tools.map((t) => t.name)).not.toContain("set_page_covers");
+    const writer = await connect(base, await f.token());
+    const out = (await writer.callTool({
+      name: "set_page_covers",
+      arguments: {
+        databaseId: f.databaseId,
+        items: [
+          { rowId: a, url: `${f.host.origin}/img/a.png`, coverPosition: 10, operationKey: "sku-1" },
+          { rowId: b, attachmentId: file, operationKey: "sku-2" },
+        ],
+      },
+    })) as { isError?: boolean; content: { text: string }[] };
+    expect(out.isError ?? false).toBe(false);
+    expect(JSON.parse(out.content[0]!.text).summary).toEqual({ applied: 2 });
+    expect(await coverOf(f, a)).toMatchObject({ cover: `/api/attachments/${f.idOf(a, "sku-1")}`, coverPosition: 10 });
+    const activity = (await f.admin.get("/api/tokens/activity")).json().activity as { action: string; pageId: string }[];
+    expect(activity.filter((e) => e.action === "page.update").map((e) => e.pageId).sort()).toEqual([a, b].sort());
+    expect(activity.filter((e) => e.action === "file.upload").map((e) => e.pageId)).toEqual([a]);
+    expect(activity.filter((e) => e.action === "database.update")).toEqual([]);
+    const neither = (await writer.callTool({ name: "set_page_covers", arguments: { databaseId: f.databaseId, items: [{ rowId: a, operationKey: "k" }] } })) as { isError?: boolean };
+    expect(neither.isError).toBe(true);
+  });
+
+  it("recognises AVIF by the major brand of its ftyp box", () => {
+    expect(avifExtension(AVIF)).toBe(".avif");
+    expect(avifExtension(ftyp("avis"))).toBe(".avif");
+    expect(avifExtension(ftyp("heic"))).toBeNull();
+    expect(avifExtension(ftyp("mif1"))).toBeNull();
+    expect(avifExtension(AVIF.subarray(0, 11))).toBeNull();
+    expect(avifExtension(PNG)).toBeNull();
   });
 });

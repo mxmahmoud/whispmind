@@ -130,6 +130,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   as sum, average, min, max or the count of empty cells) gives each group its results, and the answer a total over the
   distinct matching rows; without `groupBy`, only the total comes back. A calculation the column does not offer is
   refused.
+- Row covers in bulk: the MCP tool `set_page_covers` and `POST /api/databases/:id/cover-imports` set the covers of up
+  to 100 rows, each from an image already attached to the row or from an address, with a report per row. An address
+  is downloaded exactly as an image import is (same switch in Administration › Security, host list, ports, download
+  slots, budgets and keys, so a repeat downloads nothing); while image imports are off, only covers from attached
+  images are set. Each row is checked against the person's rights, before and after a download; guests can't use it.
+- Images downloaded from an address (image imports, covers copied from a link or a photo library) may be AVIF,
+  recognised from the brand of the file's first box, as uploaded covers already could.
 
 ### Changed
 

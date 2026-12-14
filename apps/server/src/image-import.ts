@@ -2,7 +2,7 @@ import { createHash, createHmac } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import type { DatabaseProperty } from "@whispmind/shared";
+import { COVER_IMAGE_TYPES, type DatabaseProperty } from "@whispmind/shared";
 import { attachments, imageImports, pages } from "./db/schema.js";
 import { listProperties } from "./databases.js";
 import { downloadImage } from "./covers.js";
@@ -17,9 +17,10 @@ import { secretKey } from "./secrets.js";
 
 /**
  * Images copied from addresses into database rows (`POST /api/databases/:id/image-imports`, MCP
- * `import_images_from_urls`). Off until an administrator turns it on (Administration › Security), optionally for a list
- * of hosts. The download is a cover's (public addresses only, checked as the connection is made and on each
- * redirection; images only, read from their bytes), on the default ports only, and bounded for the whole server.
+ * `import_images_from_urls`), or set as their covers (`POST /api/databases/:id/cover-imports`, MCP `set_page_covers`).
+ * Downloads are off until an administrator turns them on (Administration › Security), optionally for a list of hosts.
+ * The download is a cover's (public addresses only, checked as the connection is made and on each redirection; images
+ * only, read from their bytes), on the default ports only, and bounded for the whole server.
  */
 
 /** Images per call. */
@@ -50,16 +51,21 @@ export const imageImportItem = z
 export const imageImportInput = z.object({ items: z.array(imageImportItem).min(1).max(MAX_IMAGE_IMPORTS) }).strict();
 export type ImageImportItem = z.infer<typeof imageImportItem>;
 
-export interface ImageImportResult {
+/** What became of one item of a call. */
+interface ItemResult {
   index: number;
   rowId: string;
-  status: "attached" | "replayed" | "rejected" | "failed" | "not_attempted";
+  status: "attached" | "applied" | "replayed" | "rejected" | "failed" | "not_attempted";
   attachmentId?: string;
   code?: string;
   retryable?: boolean;
 }
 
-type Outcome = Omit<ImageImportResult, "index" | "rowId">;
+export interface ImageImportResult extends Omit<ItemResult, "status"> {
+  status: "attached" | "replayed" | "rejected" | "failed" | "not_attempted";
+}
+
+type Outcome = Omit<ItemResult, "index" | "rowId">;
 const rejected = (code: string): Outcome => ({ status: "rejected", code, retryable: false });
 
 /**
@@ -92,7 +98,7 @@ export function findFileProperty(properties: DatabaseProperty[], wanted: string)
 }
 
 /** The file's name without its extension: the one given, or the address's last segment (escapes decoded when valid). */
-function baseName(item: ImageImportItem, url: URL): string {
+function baseName(item: { name?: string | undefined }, url: URL): string {
   const raw = item.name ?? decodeComponent(url.pathname.split("/").pop() ?? "");
   return (
     raw
@@ -199,28 +205,38 @@ export async function oneCallAtATime<T>(app: FastifyInstance, caller: string, ru
   }
 }
 
+/** What a destination does with an image once it is attached to its row. */
+interface Destination {
+  /** A refusal known before anything is claimed or downloaded (a full cell), or null. */
+  refuse?(id: string): Outcome | null;
+  /** Checked again once the image is downloaded, right before it is saved: throws an HttpError to refuse it. */
+  recheck?(id: string): void;
+  /** Puts the attachment in place: `fresh` when it was just downloaded, otherwise a repeat of its key found it. */
+  place(id: string, filename: string, fresh: boolean): Outcome;
+}
+
+/** What one item names to download: its row, the address, a file name and the key of the intent. */
+type Fetch = { rowId: string; url: string; name?: string | undefined; operationKey: string };
+
 /**
- * Copies images from addresses into rows. Each item is checked and run on its own, with the caller's rights on its
- * row, so one failure never stops the others; the rights, the row, its lock and the property are checked again, with
- * nothing awaited in between, right before anything is written. `stopped` says the caller went away: no new item starts.
+ * One call that may download images (image imports, cover imports): the server's download slots, the call's time and
+ * byte budgets, the claims of operation keys, and what the call changed. `stopped` says the caller went away: no new
+ * item starts.
  */
-export async function importImages(
-  app: FastifyInstance,
-  req: FastifyRequest,
-  opts: { userId: string; databaseId: string; items: ImageImportItem[]; stopped: () => boolean },
-): Promise<{ databaseId: string; results: ImageImportResult[]; summary: Record<string, number> }> {
+function importCall(app: FastifyInstance, req: FastifyRequest, opts: { userId: string; databaseId: string; stopped: () => boolean }) {
   const { db } = app;
-  const { userId, databaseId, items, stopped } = opts;
+  const { userId, databaseId, stopped } = opts;
   const { slots, budgets } = stateOf(app);
   const store = fileStore(app.config.dataDir);
   const hosts = getInstanceSettings(db).imageImportHosts;
   const maxBytes = Math.min(app.config.maxUploadMb, 25) * 1024 * 1024;
   const started = Date.now();
   const deadline = started + budgets.startMs;
-  const results: ImageImportResult[] = new Array(items.length);
   /** Bytes this call has received, or may still receive for the items running. */
   let reserved = 0;
+  /** Rows that received a file, for the token's activity. */
   const changedRows = new Set<string>();
+  /** Automations set off by the call: they start at once, and the call waits for them once, after its downloads. */
   const automations: Promise<unknown>[] = [];
 
   /** A port or host the address may not use, checked on the address and on each redirection. */
@@ -235,41 +251,6 @@ export async function importImages(
     const { page: row } = requirePageRole(db, userId, rowId, "editor");
     if (row.kind !== "row" || row.parentId !== databaseId || row.template) throw notFound();
     assertUnlocked(row);
-  }
-
-  function cellOf(rowId: string, propertyId: string): { id: string; name: string }[] {
-    const cell = db.select({ props: pages.props }).from(pages).where(eq(pages.id, rowId)).get()?.props?.[propertyId];
-    return Array.isArray(cell) ? (cell as { id: string; name: string }[]) : [];
-  }
-
-  /** The cell has no room for this file: full, and not holding it already (a repeat finds its file there). */
-  function cellFull(rowId: string, propertyId: string, id: string): boolean {
-    const cell = cellOf(rowId, propertyId);
-    return cell.length >= MAX_FILES_IN_CELL && !cell.some((f) => f.id === id);
-  }
-
-  /** Adds the file to the cell unless it is there; reads and writes without waiting. Reports whether the cell changed. */
-  function addToCell(rowId: string, propertyId: string, file: { id: string; name: string }): boolean {
-    const current = db.select({ props: pages.props }).from(pages).where(eq(pages.id, rowId)).get();
-    const props = { ...(current?.props ?? {}) };
-    const cell = Array.isArray(props[propertyId]) ? (props[propertyId] as { id: string; name: string }[]) : [];
-    if (cell.some((f) => f.id === file.id)) return false;
-    props[propertyId] = [...cell, file];
-    db.update(pages)
-      .set({ props, updatedAt: new Date(), updatedBy: userId })
-      .where(eq(pages.id, rowId))
-      .run();
-    return true;
-  }
-
-  /** Puts the attachment in the cell, telling automations when the cell changed. Runs without waiting. */
-  function fillCell(rowId: string, propertyId: string, file: { id: string; name: string }) {
-    const before = fromAutomation(req) ? null : rowSnapshot(db, databaseId, rowId);
-    if (!addToCell(rowId, propertyId, file)) return;
-    changedRows.add(rowId);
-    const after = before && rowSnapshot(db, databaseId, rowId);
-    // Not awaited per item: they start now, and the call waits for them once, after its downloads.
-    if (before && after) automations.push(app.automations.rowChanged({ databaseId, rowId, before, after }).catch((err) => req.log.warn({ err }, "Automations after an image import failed")));
   }
 
   /**
@@ -311,19 +292,12 @@ export async function importImages(
     return retaken.changes ? "claimed" : { status: "failed", code: "operation_in_progress", retryable: true };
   }
 
-  async function run(item: ImageImportItem): Promise<Outcome> {
-    // Everything that can be refused is, before the download.
-    try {
-      checkRow(item.rowId);
-    } catch (err) {
-      return failureOf(err);
-    }
-    let propertyId: string | null = null;
-    if (item.propertyId !== undefined) {
-      const found = findFileProperty(listProperties(db, databaseId), item.propertyId);
-      if (typeof found === "string") return rejected(found);
-      propertyId = found.id;
-    }
+  /**
+   * Downloads the image of an item whose row was just checked (nothing awaited since), attaches it to the row and hands
+   * it to `to`; a repeat of its key hands over the file attached before, without downloading anything. Everything that
+   * can be refused is, before the download; the row and what `to` checks are checked again before anything is written.
+   */
+  async function fetchInto(item: Fetch, to: Destination): Promise<Outcome> {
     let url: URL;
     try {
       url = new URL(item.url);
@@ -335,17 +309,12 @@ export async function importImages(
     if (refused) return rejected(refused);
     const name = baseName(item, url);
     const id = importedAttachmentId(app.config.appSecret, userId, item.rowId, item.operationKey);
-    if (propertyId && cellFull(item.rowId, propertyId, id)) return rejected("file_cell_full");
+    const early = to.refuse?.(id);
+    if (early) return early;
 
     const claimed = claim(id, item.rowId, createHash("sha256").update(url.href).digest("hex"));
-    if (claimed !== "claimed" && "replay" in claimed) {
-      // Already attached (nothing was awaited since the checks above): only the cell may still lack it.
-      if (propertyId) {
-        if (cellFull(item.rowId, propertyId, id)) return { ...rejected("file_cell_full"), attachmentId: id };
-        fillCell(item.rowId, propertyId, { id, name: claimed.replay.slice(0, 255) });
-      }
-      return { status: "replayed", attachmentId: id };
-    }
+    // Already attached (nothing was awaited since the checks above): only its place may still lack it.
+    if (claimed !== "claimed" && "replay" in claimed) return to.place(id, claimed.replay, false);
     if (claimed !== "claimed") return claimed;
 
     const unclaim = () => db.delete(imageImports).where(and(eq(imageImports.id, id), isNull(imageImports.completedAt))).run();
@@ -395,20 +364,16 @@ export async function importImages(
       stored = true;
       // From here to the writes nothing waits: what was checked before the download is checked again as it is now.
       checkRow(item.rowId);
-      if (propertyId) {
-        const prop = listProperties(db, databaseId).find((p) => p.id === propertyId);
-        if (!prop || prop.type !== "file") throw new HttpError(400, "not_a_file_property", "Not a file property.");
-        if (cellFull(item.rowId, propertyId, id)) throw new HttpError(400, "file_cell_full", "The cell is full.");
-      }
+      to.recheck?.(id);
       db.transaction((tx) => {
         tx.insert(attachments).values({ id, pageId: item.rowId, filename, mimeType: image.mime, size: image.data.length, createdBy: userId }).run();
         tx.update(imageImports).set({ completedAt: new Date() }).where(eq(imageImports.id, id)).run();
       });
       stored = false;
       changedRows.add(item.rowId);
-      if (propertyId) fillCell(item.rowId, propertyId, { id, name: filename });
+      const outcome = to.place(id, filename, true);
       app.extractor.wake();
-      return { status: "attached", attachmentId: id };
+      return outcome;
     } catch (err) {
       unclaim();
       if (err instanceof HttpError && err.code === "byte_budget_exhausted") return { status: "failed", code: "byte_budget_exhausted", retryable: true };
@@ -422,25 +387,192 @@ export async function importImages(
     }
   }
 
-  let next = 0;
-  async function worker() {
-    for (;;) {
-      const index = next++;
-      if (index >= items.length) return;
-      const item = items[index]!;
-      if (stopped() || Date.now() >= deadline) {
-        results[index] = { index, rowId: item.rowId, status: "not_attempted", code: stopped() ? "stopped" : "time_budget_exhausted", retryable: true };
-        continue;
+  /**
+   * Runs every item, as many at a time as the server has download slots; no item starts once the call's time is up or
+   * its caller has gone. Then records the rows that received a file in the token's activity and waits for automations.
+   */
+  async function runAll<I extends { rowId: string }>(items: I[], run: (item: I) => Promise<Outcome>) {
+    const results: ItemResult[] = new Array(items.length);
+    let next = 0;
+    async function worker() {
+      for (;;) {
+        const index = next++;
+        if (index >= items.length) return;
+        const item = items[index]!;
+        if (stopped() || Date.now() >= deadline) {
+          results[index] = { index, rowId: item.rowId, status: "not_attempted", code: stopped() ? "stopped" : "time_budget_exhausted", retryable: true };
+          continue;
+        }
+        results[index] = { index, rowId: item.rowId, ...(await run(item)) };
       }
-      results[index] = { index, rowId: item.rowId, ...(await run(item)) };
     }
-  }
-  await Promise.all(Array.from({ length: Math.min(DOWNLOAD_SLOTS, items.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(DOWNLOAD_SLOTS, items.length) }, worker));
 
-  // What a token changed is in its activity, row by row.
-  if (req.tokenScope) for (const rowId of changedRows) recordActivity(db, { userId, agent: req.tokenScope.name, action: "file.upload", pageId: rowId });
-  await Promise.all(automations);
-  const summary: Record<string, number> = {};
-  for (const r of results) summary[r.status] = (summary[r.status] ?? 0) + 1;
-  return { databaseId, results, summary };
+    // What a token changed is in its activity, row by row.
+    if (req.tokenScope) for (const rowId of changedRows) recordActivity(db, { userId, agent: req.tokenScope.name, action: "file.upload", pageId: rowId });
+    await Promise.all(automations);
+    const summary: Record<string, number> = {};
+    for (const r of results) summary[r.status] = (summary[r.status] ?? 0) + 1;
+    return { databaseId, results, summary };
+  }
+
+  return { checkRow, fetchInto, runAll, changedRows, automations };
+}
+
+/**
+ * Copies images from addresses into rows. Each item is checked and run on its own, with the caller's rights on its
+ * row, so one failure never stops the others; the rights, the row, its lock and the property are checked again, with
+ * nothing awaited in between, right before anything is written. `stopped` says the caller went away: no new item starts.
+ */
+export async function importImages(
+  app: FastifyInstance,
+  req: FastifyRequest,
+  opts: { userId: string; databaseId: string; items: ImageImportItem[]; stopped: () => boolean },
+): Promise<{ databaseId: string; results: ImageImportResult[]; summary: Record<string, number> }> {
+  const { db } = app;
+  const { userId, databaseId, items } = opts;
+  const call = importCall(app, req, opts);
+
+  function cellOf(rowId: string, propertyId: string): { id: string; name: string }[] {
+    const cell = db.select({ props: pages.props }).from(pages).where(eq(pages.id, rowId)).get()?.props?.[propertyId];
+    return Array.isArray(cell) ? (cell as { id: string; name: string }[]) : [];
+  }
+
+  /** The cell has no room for this file: full, and not holding it already (a repeat finds its file there). */
+  function cellFull(rowId: string, propertyId: string, id: string): boolean {
+    const cell = cellOf(rowId, propertyId);
+    return cell.length >= MAX_FILES_IN_CELL && !cell.some((f) => f.id === id);
+  }
+
+  /** Adds the file to the cell unless it is there; reads and writes without waiting. Reports whether the cell changed. */
+  function addToCell(rowId: string, propertyId: string, file: { id: string; name: string }): boolean {
+    const current = db.select({ props: pages.props }).from(pages).where(eq(pages.id, rowId)).get();
+    const props = { ...(current?.props ?? {}) };
+    const cell = Array.isArray(props[propertyId]) ? (props[propertyId] as { id: string; name: string }[]) : [];
+    if (cell.some((f) => f.id === file.id)) return false;
+    props[propertyId] = [...cell, file];
+    db.update(pages)
+      .set({ props, updatedAt: new Date(), updatedBy: userId })
+      .where(eq(pages.id, rowId))
+      .run();
+    return true;
+  }
+
+  /** Puts the attachment in the cell, telling automations when the cell changed. Runs without waiting. */
+  function fillCell(rowId: string, propertyId: string, file: { id: string; name: string }) {
+    const before = fromAutomation(req) ? null : rowSnapshot(db, databaseId, rowId);
+    if (!addToCell(rowId, propertyId, file)) return;
+    call.changedRows.add(rowId);
+    const after = before && rowSnapshot(db, databaseId, rowId);
+    // Not awaited per item: they start now, and the call waits for them once, after its downloads.
+    if (before && after) call.automations.push(app.automations.rowChanged({ databaseId, rowId, before, after }).catch((err) => req.log.warn({ err }, "Automations after an image import failed")));
+  }
+
+  async function run(item: ImageImportItem): Promise<Outcome> {
+    // Everything that can be refused is, before the download.
+    try {
+      call.checkRow(item.rowId);
+    } catch (err) {
+      return failureOf(err);
+    }
+    let propertyId: string | null = null;
+    if (item.propertyId !== undefined) {
+      const found = findFileProperty(listProperties(db, databaseId), item.propertyId);
+      if (typeof found === "string") return rejected(found);
+      propertyId = found.id;
+    }
+    const column = propertyId;
+    return call.fetchInto(item, {
+      refuse: (id) => (column && cellFull(item.rowId, column, id) ? rejected("file_cell_full") : null),
+      recheck: (id) => {
+        if (!column) return;
+        const prop = listProperties(db, databaseId).find((p) => p.id === column);
+        if (!prop || prop.type !== "file") throw new HttpError(400, "not_a_file_property", "Not a file property.");
+        if (cellFull(item.rowId, column, id)) throw new HttpError(400, "file_cell_full", "The cell is full.");
+      },
+      place: (id, filename, fresh) => {
+        if (column) {
+          if (!fresh && cellFull(item.rowId, column, id)) return { ...rejected("file_cell_full"), attachmentId: id };
+          fillCell(item.rowId, column, { id, name: filename.slice(0, 255) });
+        }
+        return { status: fresh ? "attached" : "replayed", attachmentId: id };
+      },
+    });
+  }
+
+  return (await call.runAll(items, run)) as { databaseId: string; results: ImageImportResult[]; summary: Record<string, number> };
+}
+
+/** Page covers of rows set in bulk (`POST /api/databases/:id/cover-imports`, MCP `set_page_covers`). */
+export const pageCoverItem = z
+  .object({
+    rowId: z.string().min(1).max(64),
+    attachmentId: z.string().uuid().optional(),
+    url: z.string().min(1).max(2048).optional(),
+    name: z.string().max(100).optional(),
+    coverPosition: z.number().int().min(0).max(100).optional(),
+    operationKey: z.string().min(1).max(64),
+  })
+  .strict()
+  .refine((item) => (item.attachmentId === undefined) !== (item.url === undefined), { message: "Give either attachmentId or url." });
+export const pageCoversInput = z.object({ items: z.array(pageCoverItem).min(1).max(MAX_IMAGE_IMPORTS) }).strict();
+export type PageCoverItem = z.infer<typeof pageCoverItem>;
+
+export interface PageCoverResult extends Omit<ItemResult, "status"> {
+  status: "applied" | "replayed" | "rejected" | "failed" | "not_attempted";
+}
+
+/**
+ * Sets the page covers of rows, each from an image already attached to the row or from an address. An address is
+ * downloaded and attached to the row exactly as an image import does it (the same switch, hosts, ports, slots, budgets
+ * and keys); `downloads` false (image imports off) refuses those items only. Each item is checked and run on its own,
+ * with the caller's rights on its row.
+ */
+export async function setPageCovers(
+  app: FastifyInstance,
+  req: FastifyRequest,
+  opts: { userId: string; databaseId: string; items: PageCoverItem[]; stopped: () => boolean; downloads: boolean },
+): Promise<{ databaseId: string; results: PageCoverResult[]; summary: Record<string, number> }> {
+  const { db } = app;
+  const { userId, items, downloads } = opts;
+  const call = importCall(app, req, opts);
+  /** Rows whose cover changed, for the token's activity. */
+  const changed = new Set<string>();
+
+  /**
+   * Makes the attachment the row's cover, at the position given, or else the one it has when the cover stays, or 50.
+   * Reads and writes without waiting. As for a cover set on the page, a credit goes and a replaced cover's file stays.
+   */
+  function setCover(rowId: string, id: string, position: number | undefined, fresh: boolean): Outcome {
+    const cover = `/api/attachments/${id}`;
+    const row = db.select({ cover: pages.cover, coverPosition: pages.coverPosition }).from(pages).where(eq(pages.id, rowId)).get();
+    const kept = row && row.cover === cover ? row.coverPosition : null;
+    const coverPosition = position ?? kept ?? 50;
+    if (!fresh && kept === coverPosition) return { status: "replayed", attachmentId: id };
+    db.update(pages).set({ cover, coverPosition, coverCredit: null, updatedAt: new Date(), updatedBy: userId }).where(eq(pages.id, rowId)).run();
+    changed.add(rowId);
+    return { status: "applied", attachmentId: id };
+  }
+
+  async function run(item: PageCoverItem): Promise<Outcome> {
+    try {
+      call.checkRow(item.rowId);
+    } catch (err) {
+      return failureOf(err);
+    }
+    if (item.attachmentId !== undefined) {
+      // A file of this row a browser shows, as PATCH /api/pages/:id asks of a cover.
+      const file = db.select({ pageId: attachments.pageId, mimeType: attachments.mimeType }).from(attachments).where(eq(attachments.id, item.attachmentId)).get();
+      if (file?.pageId !== item.rowId) return rejected("attachment_not_found");
+      if (!(COVER_IMAGE_TYPES as readonly string[]).includes(file.mimeType)) return rejected("not_a_cover_image");
+      return setCover(item.rowId, item.attachmentId, item.coverPosition, false);
+    }
+    if (!downloads) return rejected("image_imports_off");
+    const fetch: Fetch = { rowId: item.rowId, url: item.url ?? "", name: item.name, operationKey: item.operationKey };
+    return call.fetchInto(fetch, { place: (id, _filename, fresh) => setCover(item.rowId, id, item.coverPosition, fresh) });
+  }
+
+  const answer = await call.runAll(items, run);
+  if (req.tokenScope) for (const rowId of changed) recordActivity(db, { userId, agent: req.tokenScope.name, action: "page.update", pageId: rowId });
+  return answer as { databaseId: string; results: PageCoverResult[]; summary: Record<string, number> };
 }

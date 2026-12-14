@@ -145,7 +145,7 @@ export const fr: Messages = {
     "Les pages peuvent afficher la météo d'un lieu. Le serveur demande alors à Open-Meteo (open-meteo.com) les prévisions des lieux affichés, et les noms de lieux quand quelqu'un en cherche un ; les navigateurs ne le contactent jamais. Désactivé, le widget indique que la météo est désactivée.",
   "admin.imageImports": "Autoriser les éditeurs et les agents à importer des images depuis des adresses",
   "admin.imageImportsHelp":
-    "Activé, le serveur télécharge les images dont les éditeurs, leurs jetons d'API ou les agents connectés en MCP donnent l'adresse, et les joint aux lignes des bases de données (jusqu'à 100 à la fois ; adresses publiques sur les ports habituels uniquement, comme pour une couverture copiée depuis un lien). Toute personne pouvant modifier une base de données peut alors faire appeler des adresses par le serveur : laissez désactivé si des personnes en qui vous n'avez pas toute confiance ont un compte. Désactivé, le serveur refuse et ne télécharge rien.",
+    "Activé, le serveur télécharge les images dont les éditeurs, leurs jetons d'API ou les agents connectés en MCP donnent l'adresse, et les joint aux lignes des bases de données, dans leurs fichiers ou comme couverture (jusqu'à 100 à la fois ; adresses publiques sur les ports habituels uniquement, comme pour une couverture copiée depuis un lien). Toute personne pouvant modifier une base de données peut alors faire appeler des adresses par le serveur : laissez désactivé si des personnes en qui vous n'avez pas toute confiance ont un compte. Désactivé, le serveur refuse et ne télécharge rien.",
   "admin.imageImportHosts": "Hôtes d'où les images peuvent venir",
   "admin.imageImportHostsHelp":
     "Un nom d'hôte par ligne ; un nom autorise aussi ses sous-domaines (example.org autorise images.example.org). Vide : tout hôte public.",
@@ -1572,6 +1572,7 @@ export const fr: Messages = {
   "image.resize": "Redimensionner l'image",
   "image.toolbar": "Options de l'image",
   "imageImport.duplicateKey": "Utilisez chaque operationKey une seule fois par ligne dans un appel.",
+  "imageImport.duplicateRow": "Utilisez chaque ligne une seule fois dans un appel.",
   "imageImport.off": "L'import d'images est désactivé sur ce serveur. Un administrateur peut l'activer dans Administration › Sécurité.",
   "imageImport.running": "Un de vos imports d'images est encore en cours : attendez qu'il se termine, puis réessayez.",
   "imageViewer.close": "Fermer (Échap)",

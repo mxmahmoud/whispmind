@@ -168,6 +168,8 @@ describe("what a guest sees", () => {
       gina.post(`/api/databases/${page}/image-imports`, { items: [] }),
       gina.post(`/api/databases/${page}/image-import%73`, { items: [] }),
       gina.post(`/api/databases/${page}/image%2Dimports`, { items: [] }),
+      gina.post(`/api/databases/${page}/cover-imports`, { items: [] }),
+      gina.post(`/api/databases/${page}/cover-import%73`, { items: [] }),
     ];
     for (const res of await Promise.all(refused)) {
       expect(res.statusCode, `${res.raw.req.method} ${res.raw.req.url}`).toBe(403);

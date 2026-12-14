@@ -111,7 +111,7 @@ import { assertNotConstrained, assertUnique, assertUniqueAfterImport, listUnique
 import { receiptContract } from "../bulk-lifecycle.js";
 import { bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
 import { sendDatabaseExport } from "../database-transfer.js";
-import { imageImportInput, importCaller, importImages, oneCallAtATime } from "../image-import.js";
+import { imageImportInput, importCaller, importImages, oneCallAtATime, pageCoversInput, setPageCovers } from "../image-import.js";
 import { getInstanceSettings } from "../settings.js";
 import { callerSignal } from "../internal.js";
 import { audit } from "../audit.js";
@@ -931,6 +931,30 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const signal = callerSignal(req.headers);
       const stopped = () => reply.raw.destroyed || req.raw.aborted || !!signal?.aborted;
       const answer = await oneCallAtATime(app, importCaller(req), () => importImages(app, req, { userId: user.id, databaseId: req.params.id, items, stopped }));
+      if (!answer) throw new HttpError(429, "image_import_running", t("imageImport.running"));
+      return answer;
+    },
+  );
+
+  // Row covers set in bulk (up to 100 a call), from a file of the row or from an address, each with the caller's own
+  // rights on its row. An address is downloaded as an image import is, under the same switch: while image imports are
+  // off, only its items are refused. 20 calls a minute, and one call at a time per token or person, image imports included.
+  app.post<{ Params: { id: string } }>(
+    "/:id/cover-imports",
+    { config: { rateLimit: { max: 20, timeWindow: "1 minute", keyGenerator: importCaller } } },
+    async (req, reply) => {
+      const user = requireUser(req);
+      const downloads = getInstanceSettings(db).imageImports;
+      requireDatabase(db, user.id, req.params.id, "editor");
+      const { items } = parseBody(pageCoversInput, req.body);
+      const seen = new Set<string>();
+      for (const item of items) {
+        if (seen.has(item.rowId)) throw new HttpError(400, "duplicate_row", t("imageImport.duplicateRow"));
+        seen.add(item.rowId);
+      }
+      const signal = callerSignal(req.headers);
+      const stopped = () => reply.raw.destroyed || req.raw.aborted || !!signal?.aborted;
+      const answer = await oneCallAtATime(app, importCaller(req), () => setPageCovers(app, req, { userId: user.id, databaseId: req.params.id, items, stopped, downloads }));
       if (!answer) throw new HttpError(429, "image_import_running", t("imageImport.running"));
       return answer;
     },

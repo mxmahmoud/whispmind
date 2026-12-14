@@ -7,4 +7,14 @@ export function imageExtension(b: Buffer): string | null {
   return null;
 }
 
-export const IMAGE_MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
+/**
+ * ".avif" for an AVIF image, from its content: an ISO media file whose first box is `ftyp` with the major brand `avif`
+ * (a still image) or `avis` (a sequence); null otherwise. Apart from `imageExtension`, which avatars, icons, branding
+ * and Notion imports rely on: only images downloaded for covers and image imports take AVIF.
+ */
+export function avifExtension(b: Buffer): string | null {
+  if (b.length >= 12 && b.toString("ascii", 4, 8) === "ftyp" && /^avi[fs]$/.test(b.toString("ascii", 8, 12))) return ".avif";
+  return null;
+}
+
+export const IMAGE_MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".avif": "image/avif" };

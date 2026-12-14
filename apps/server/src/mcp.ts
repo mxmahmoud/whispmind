@@ -904,7 +904,7 @@ function buildServer(
       {
         title: "Import images from URLs into rows",
         description:
-          "Downloads up to 100 images from public http/https addresses (default ports only) on the server and attaches each to an existing row of one database, optionally adding it to a file property (id or name). Rows must exist first. Same rules as a cover import: public addresses only, PNG/JPEG/GIF/WebP read from the bytes, size cap, at most 5 redirects, plain GET; an administrator may restrict the hosts. Each item is independent: the report lists attached, replayed, rejected and failed items with a code and whether to retry. operationKey names the intent for a row: repeating a key whose image was already attached returns it again without downloading; the same key with another url is refused (operation_key_conflict). Time-boxed and shared with other callers: items not started in time come back as not_attempted (retryable). One call at a time per token.",
+          "Downloads up to 100 images from public http/https addresses (default ports only) on the server and attaches each to an existing row of one database, optionally adding it to a file property (id or name). Rows must exist first. Same rules as a cover import: public addresses only, PNG/JPEG/GIF/WebP/AVIF read from the bytes, size cap, at most 5 redirects, plain GET; an administrator may restrict the hosts. Each item is independent: the report lists attached, replayed, rejected and failed items with a code and whether to retry. operationKey names the intent for a row: repeating a key whose image was already attached returns it again without downloading; the same key with another url is refused (operation_key_conflict). Time-boxed and shared with other callers: items not started in time come back as not_attempted (retryable). One call at a time per token.",
         inputSchema: {
           databaseId: bulkId,
           items: z
@@ -926,6 +926,36 @@ function buildServer(
       },
       async ({ databaseId, items }, signal) => json(await call("POST", `/databases/${encodeURIComponent(databaseId)}/image-imports`, { items }, signal)),
     );
+
+  tool(
+    "set_page_covers",
+    {
+      title: "Set row covers in bulk",
+      description:
+        "Sets the page cover of up to 100 existing rows of one database, each from an image already attached to that row (`attachmentId`: PNG, JPEG, GIF, WebP or AVIF) or from an http/https address (`url`). An address is downloaded on the server and attached to the row first, exactly as import_images_from_urls does it (same administrator switch, host list, default ports, public addresses only, image types read from the bytes, size limit, time and byte budgets shared with other callers); while image imports are off, `url` items are refused with image_imports_off and `attachmentId` items still work. `coverPosition` (0 top to 100 bottom) chooses the part shown; default 50 when the cover changes. `operationKey` (1–64 characters) names the intent on a row as for import_images_from_urls: retrying an item with the same key never downloads twice, and the same key with another url is refused (operation_key_conflict). Each row once per call. Each item uses your rights on its row: a locked, trashed or template row, a row of another database or one you cannot edit is refused for that item only. Statuses: applied, replayed (the row already had this cover and position), rejected, failed, not_attempted (retryable). A replaced cover keeps its file (delete_attachment removes it). One call at a time per token, shared with import_images_from_urls.",
+      inputSchema: {
+        databaseId: bulkId,
+        items: z
+          .array(
+            z
+              .object({
+                rowId: id("row"),
+                attachmentId: z.string().uuid().optional().describe("An image attached to this row."),
+                url: z.string().min(1).max(2048).optional().describe("http or https address of the image."),
+                name: z.string().max(100).optional().describe("For an address: file name without extension; default: from the address."),
+                coverPosition: z.number().int().min(0).max(100).optional(),
+                operationKey: z.string().min(1).max(64).describe("Stable key for this cover on this row (for example a source key); reuse it to retry."),
+              })
+              .strict()
+              .refine((item) => (item.attachmentId === undefined) !== (item.url === undefined), { message: "Give either attachmentId or url." }),
+          )
+          .min(1)
+          .max(MAX_IMAGE_IMPORTS),
+      },
+      annotations: { ...write, openWorldHint: true },
+    },
+    async ({ databaseId, items }, signal) => json(await call("POST", `/databases/${encodeURIComponent(databaseId)}/cover-imports`, { items }, signal)),
+  );
 
   tool(
     "delete_attachment",

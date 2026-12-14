@@ -144,7 +144,7 @@ export const en = {
     "Pages may show the weather of a place. The server then asks Open-Meteo (open-meteo.com) for the forecasts of the places pages show, and for place names when someone looks for one; browsers never contact it. Off, the widget says the weather is off.",
   "admin.imageImports": "Let editors and agents import images from addresses",
   "admin.imageImportsHelp":
-    "On, the server downloads the images whose address editors, their API tokens or agents connected over MCP give, and attaches them to database rows (up to 100 at a time; public addresses on the usual ports only, as for a cover copied from a link). Anyone who can edit a database can then make the server fetch addresses: leave it off if people you don't fully trust have an account. Off, the server refuses and downloads nothing.",
+    "On, the server downloads the images whose address editors, their API tokens or agents connected over MCP give, and attaches them to database rows, in their files or as their covers (up to 100 at a time; public addresses on the usual ports only, as for a cover copied from a link). Anyone who can edit a database can then make the server fetch addresses: leave it off if people you don't fully trust have an account. Off, the server refuses and downloads nothing.",
   "admin.imageImportHosts": "Hosts images may come from",
   "admin.imageImportHostsHelp": "One host name per line; a name also allows its subdomains (example.org allows images.example.org). Empty: any public host.",
   "audit.action.account.created": "Account created",
@@ -1562,6 +1562,7 @@ export const en = {
   "image.resize": "Resize the image",
   "image.toolbar": "Image options",
   "imageImport.duplicateKey": "Use each operationKey once per row in a call.",
+  "imageImport.duplicateRow": "Use each row once in a call.",
   "imageImport.off": "Image imports are turned off on this server. An administrator can turn them on in Administration › Security.",
   "imageImport.running": "An image import of yours is still running: wait until it ends, then try again.",
   "imageViewer.close": "Close (Esc)",
