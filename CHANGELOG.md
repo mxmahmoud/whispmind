@@ -12,8 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- A "Source code" link under the sign-in card and at the bottom of the sidebar leads to the source code of the
-  server, as the AGPL-3.0 asks. Whoever runs a modified version points it at theirs (docs/DEPLOYMENT.md).
+- My account › About links to the source code of the server ("Source code"), as the AGPL-3.0 asks. Whoever runs a
+  modified version points it at theirs (docs/DEPLOYMENT.md).
 - PDFs in pages: a PDF attached to a page shows its pages where it is, one at a time (read when it comes near the
   screen, a few PDFs at a time), and opens on the whole screen to scroll through, zoom and select its text. Selected
   words can be highlighted in yellow, green, blue or pink, commented on (a thread in the page's comments, naming the
@@ -145,6 +145,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- The running version shows to administrators only, at the bottom of the Administration page: no longer at the
+  bottom of the sidebar, and `GET /api/health` answers `{ "ok": true }` without it, so the server doesn't tell
+  visitors which version it runs.
 - A saved SMTP or WebDAV password is kept only while the server address and account stay the same: changing either
   asks for the password again, so that it is never sent to a server it wasn't typed for.
 - Nootion is now Whispmind, with a new logo: in the interface, e-mails, the installed app, the desktop app and the
@@ -186,6 +189,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- When an outside service refuses (the mail server for a test e-mail, a webhook button, a cover search, Notion), its
+  reason is shown instead of "You're offline: this needs a connection to the server". Only a proxy in front of the
+  server answering that the server is down counts as being offline.
 - An image the server downloads (a cover copied from a link or picked in a photo library, an image imported from an
   address) is refused when the connection breaks before the whole file has arrived, instead of being kept cut off;
   the copy can be tried again.

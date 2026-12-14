@@ -45,7 +45,7 @@ import {
 } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { BrandLogo, useBranding } from "../lib/branding";
-import { useUpdateStatus, useVersion } from "./UpdateNotice";
+import { useUpdateStatus } from "./UpdateNotice";
 import { WhatsNewDialog } from "./WhatsNew";
 import { OnboardingTour } from "./OnboardingTour";
 import { buildTree, pageTitle } from "../lib/tree";
@@ -53,7 +53,7 @@ import { DRAG_TYPE, FAVORITE_TYPE, PageTree } from "./PageTree";
 import { TabBar, useTabsSync } from "./TabBar";
 import { PendingSpaceMoveDialog, readDraggedSpace, type PendingSpaceMove } from "./SpaceMove";
 import { Avatar } from "./Avatar";
-import { Button, CancelButton, ErrorText, Field, Modal, SourceCodeLink } from "./ui";
+import { Button, CancelButton, ErrorText, Field, Modal } from "./ui";
 import { usePlugins } from "../plugins/registry";
 import { SearchDialog, useSearchShortcut } from "./SearchDialog";
 import { useAppActions } from "./appActions";
@@ -78,7 +78,6 @@ export function AppShell() {
   const { user, refresh } = useSession();
   // A guest only has the pages shared with them: no spaces, inbox, tasks, library or graph.
   const guest = user?.role === "guest";
-  const version = useVersion();
   const branding = useBranding();
   const update = useUpdateStatus(user?.role === "admin").data;
   const updateWarning = !!update?.available && !update.dismissed;
@@ -258,17 +257,7 @@ export function AppShell() {
         >
           <LogOut size={16} className="shrink-0" />
           <span className="whitespace-nowrap">{t("auth.logout")}</span>
-          {version && (
-            <span
-              className="ml-auto min-w-0 truncate text-xs text-neutral-400"
-              title={t("admin.version", { version })}
-              data-version
-            >
-              v{version}
-            </span>
-          )}
         </button>
-        <SourceCodeLink className="block px-2 pt-1 text-[11px]" />
       </div>
     </>
   );

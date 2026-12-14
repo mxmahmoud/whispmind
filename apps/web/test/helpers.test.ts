@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { apiIfChanged, fromOfflineCopy, getConnectivityGeneration } from "../src/lib/api";
+import { api, ApiError, apiIfChanged, fromOfflineCopy, getConnectivityGeneration, isOfflineError } from "../src/lib/api";
 import type { PageSummary } from "@whispmind/shared";
 import { parseNumberInput } from "../src/database/format";
 import { blockHostLocation, buildTree, pageTitle } from "../src/lib/tree";
@@ -58,6 +58,28 @@ describe("native conditional response provenance", () => {
       expect(await apiIfChanged("/databases/example", null)).toEqual({ data: { value: 6 }, etag: "old", fromOffline: true, nativeGeneration: null });
       expect(await apiIfChanged("/databases/example", null)).toEqual({ data: { value: 8 }, etag: "live", fromOffline: false, nativeGeneration: getConnectivityGeneration() });
       expect(await apiIfChanged("/databases/example", "live")).toEqual({ data: null, etag: "live", fromOffline: false, nativeGeneration: getConnectivityGeneration() });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("shows a 502 the server wrote itself (a mail server refused) as that error, and a proxy's 502 as offline", async () => {
+    const json = { "content-type": "application/json" };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "mail_failed", message: "Couldn't send the e-mail: Invalid login" }), { status: 502, headers: json }))
+      .mockResolvedValueOnce(new Response("<html>Bad Gateway</html>", { status: 502, headers: { "content-type": "text/html" } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { headers: json }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const before = getConnectivityGeneration();
+      const refused = await api("/admin/mail/test", { method: "POST", body: {} }).catch((e: unknown) => e);
+      expect(refused).toBeInstanceOf(ApiError);
+      expect(refused).toMatchObject({ status: 502, code: "mail_failed", message: "Couldn't send the e-mail: Invalid login" });
+      expect(isOfflineError(refused)).toBe(false);
+      expect(getConnectivityGeneration()).toBe(before);
+      const proxy = await api("/admin/mail/test", { method: "POST", body: {} }).catch((e: unknown) => e);
+      expect(isOfflineError(proxy)).toBe(true);
+      expect(getConnectivityGeneration()).toBe(before + 1);
+      // Reachable again for the tests after this one.
+      expect(await api("/health")).toEqual({ ok: true });
     } finally { vi.unstubAllGlobals(); }
   });
 

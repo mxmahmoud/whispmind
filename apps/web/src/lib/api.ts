@@ -58,6 +58,17 @@ export const useConnectivityGeneration = () => useSyncExternalStore(subscribe, g
 /** Status codes of a reverse proxy whose server is down: same as being offline. */
 const GATEWAY_ERRORS = new Set([502, 503, 504]);
 
+/**
+ * Whether a 502, 503 or 504 comes from the server itself rather than from a proxy in front of it: the server answers
+ * its errors in JSON with an error code (a mail server or another outside service refused, for example), a proxy
+ * whose server is down does not.
+ */
+async function fromServer(res: Response): Promise<boolean> {
+  if (!res.headers.get("content-type")?.includes("application/json")) return false;
+  const data = (await res.clone().json().catch(() => null)) as { error?: unknown } | null;
+  return typeof data?.error === "string";
+}
+
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   return (await request<T>(path, init)).data as T;
 }
@@ -87,7 +98,7 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
     setReachable(false);
     throw new ApiError(0, "offline", t("offline.unavailable"));
   }
-  if (GATEWAY_ERRORS.has(res.status)) {
+  if (GATEWAY_ERRORS.has(res.status) && !(await fromServer(res))) {
     setReachable(false);
     throw new ApiError(0, "offline", t("offline.unavailable"));
   }

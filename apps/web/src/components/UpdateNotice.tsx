@@ -17,17 +17,13 @@ export function useUpdateStatus(admin: boolean) {
   });
 }
 
-/** The running version, for everyone. */
+/** Whether the server is the desktop app's own (the running version is for administrators only: /admin/update). */
 const useHealth = () =>
   useQuery({
     queryKey: ["health"],
-    queryFn: () => api<{ version: string; desktop?: boolean }>("/health"),
+    queryFn: () => api<{ desktop?: boolean }>("/health"),
     staleTime: Infinity,
   });
-
-export function useVersion(): string | null {
-  return useHealth().data?.version ?? null;
-}
 
 /** Whether this is the desktop app's own Whispmind, on the computer. */
 export function useIsDesktopLocal(): boolean {
@@ -100,7 +96,6 @@ export function UpdateBanner() {
 /** The version line at the bottom of the administration page, with "Check now". */
 export function VersionLine() {
   const status = useUpdateStatus(true);
-  const version = useVersion();
   const qc = useQueryClient();
   const [checking, setChecking] = useState(false);
   const s = status.data;
@@ -130,7 +125,7 @@ export function VersionLine() {
       data-version-line
     >
       <span>
-        {t("admin.version", { version: s?.current ?? version ?? "…" })}
+        {t("admin.version", { version: s?.current ?? "…" })}
       </span>
       {s?.checking && (
         <>
