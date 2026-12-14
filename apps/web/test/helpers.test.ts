@@ -66,6 +66,9 @@ describe("native conditional response provenance", () => {
     const fetch = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: "mail_failed", message: "Couldn't send the e-mail: Invalid login" }), { status: 502, headers: json }))
       .mockResolvedValueOnce(new Response("<html>Bad Gateway</html>", { status: 502, headers: { "content-type": "text/html" } }))
+      // The server's framework while it shuts down, and a proxy answering in the same format: offline.
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "Service Unavailable", message: "Service Unavailable", statusCode: 503 }), { status: 503, headers: json }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "Bad Gateway", message: "upstream", statusCode: 502 }), { status: 502, headers: json }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { headers: json }));
     vi.stubGlobal("fetch", fetch);
     try {
@@ -78,6 +81,8 @@ describe("native conditional response provenance", () => {
       const proxy = await api("/admin/mail/test", { method: "POST", body: {} }).catch((e: unknown) => e);
       expect(isOfflineError(proxy)).toBe(true);
       expect(getConnectivityGeneration()).toBe(before + 1);
+      expect(isOfflineError(await api("/pages/x", { method: "PATCH", body: {} }).catch((e: unknown) => e))).toBe(true);
+      expect(isOfflineError(await api("/pages/x", { method: "PATCH", body: {} }).catch((e: unknown) => e))).toBe(true);
       // Reachable again for the tests after this one.
       expect(await api("/health")).toEqual({ ok: true });
     } finally { vi.unstubAllGlobals(); }

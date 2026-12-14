@@ -120,8 +120,9 @@ Database migrations are applied automatically at startup. Back up the data folde
 read the [CHANGELOG](../CHANGELOG.md). To stay on a version, use its tag (`ghcr.io/mxmahmoud/whispmind:x.y.z`)
 instead of `latest`.
 
-The version running shows to administrators only, at the bottom of the Administration page (the health check,
-`/api/health`, does not tell it). With the update check on
+The version running shows to administrators at the bottom of the Administration page; the health check
+(`/api/health`) and the sidebar don't tell it, and other people see it only in the "What's new" notes after an
+update. With the update check on
 (`UPDATE_CHECK_URL`, off by default), administrators see a ⚠ next to "Administration" when a newer release is out,
 and a notice at the top of that page, which they can hide until the next release.
 

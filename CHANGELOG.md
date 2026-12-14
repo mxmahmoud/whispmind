@@ -145,9 +145,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
-- The running version shows to administrators only, at the bottom of the Administration page: no longer at the
-  bottom of the sidebar, and `GET /api/health` answers `{ "ok": true }` without it, so the server doesn't tell
-  visitors which version it runs.
+- The running version shows to administrators at the bottom of the Administration page, and to other people only
+  in the "What's new" notes after an update: no longer at the bottom of the sidebar, and `GET /api/health` answers
+  `{ "ok": true }` without it, so the server doesn't tell visitors which version it runs.
 - A saved SMTP or WebDAV password is kept only while the server address and account stay the same: changing either
   asks for the password again, so that it is never sent to a server it wasn't typed for.
 - Nootion is now Whispmind, with a new logo: in the interface, e-mails, the installed app, the desktop app and the

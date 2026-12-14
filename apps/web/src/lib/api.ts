@@ -59,14 +59,15 @@ export const useConnectivityGeneration = () => useSyncExternalStore(subscribe, g
 const GATEWAY_ERRORS = new Set([502, 503, 504]);
 
 /**
- * Whether a 502, 503 or 504 comes from the server itself rather than from a proxy in front of it: the server answers
- * its errors in JSON with an error code (a mail server or another outside service refused, for example), a proxy
- * whose server is down does not.
+ * Whether a 502 comes from the server itself rather than from a proxy in front of it: the server writes one when an
+ * outside service refuses (a mail server, a webhook), in JSON with its own error code ("mail_failed"). A proxy whose
+ * server is down, or the server's framework answering while it shuts down (503, with a "statusCode" field and an
+ * error such as "Service Unavailable"), counts as offline, so queued changes wait for the server instead of failing.
  */
 async function fromServer(res: Response): Promise<boolean> {
-  if (!res.headers.get("content-type")?.includes("application/json")) return false;
-  const data = (await res.clone().json().catch(() => null)) as { error?: unknown } | null;
-  return typeof data?.error === "string";
+  if (res.status !== 502 || !res.headers.get("content-type")?.includes("application/json")) return false;
+  const data = (await res.clone().json().catch(() => null)) as Record<string, unknown> | null;
+  return !!data && typeof data.error === "string" && /^[a-z][a-z0-9_]*$/.test(data.error) && !("statusCode" in data);
 }
 
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {

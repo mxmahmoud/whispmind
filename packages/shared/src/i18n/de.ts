@@ -51,7 +51,7 @@ export const de: Catalogue = {
   "account.nav.emails": "Benachrichtigungen",
   "account.nav.import": "Importieren",
   "account.nav.label": "Bereiche des Kontos",
-  "account.nav.about": "Über Whispmind",
+  "account.nav.about": "Über",
   "account.about": "Über Whispmind",
   "account.aboutText": "Whispmind ist freie Software unter der GNU AGPL v3: Alle, die diesen Server nutzen, können seinen Quellcode erhalten.",
   "account.nav.language": "Sprache",
