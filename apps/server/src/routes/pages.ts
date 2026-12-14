@@ -64,7 +64,14 @@ import { appendDocToPage } from "../attachments.js";
 import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
 import { audit, personTarget } from "../audit.js";
 
-const contentBody = z.object({ markdown: z.string().max(2_000_000).optional(), content: z.unknown().optional() }).passthrough();
+const contentBody = z
+  .object({
+    markdown: z.string().max(2_000_000).optional(),
+    content: z.unknown().optional(),
+    // Adding (POST): before the empty line at the end of the page, as blocks moved there from the editor.
+    beforeBlankLine: z.boolean().optional(),
+  })
+  .passthrough();
 
 /** A page, as the activity log names it. */
 const pageTarget = (p: { id: string; title: string }) => ({ type: "page" as const, id: p.id, label: p.title });
@@ -156,7 +163,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (page.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
     assertUnlocked(page);
     const doc = contentInput(req.body, user.id)!;
-    await appendDocToPage(app, page.id, user.id, doc.content ?? []);
+    const { beforeBlankLine } = parseBody(contentBody, req.body ?? {});
+    await appendDocToPage(app, page.id, user.id, doc.content ?? [], { beforeBlankLine });
     return { ok: true };
   });
 

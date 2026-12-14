@@ -122,6 +122,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Administrators can turn webhooks off in Administration › Security ("Let buttons and automations call webhooks", on by
   default). Off, the server calls no address: a button, automation or public form that reaches a webhook step stops
   there with an error saying webhooks are off, which an automation's runs record, and the button editor says so.
+- Moving blocks to another page: one block, or the selected blocks, dragged by their handle onto a link to a page
+  (a subpage's entry, for one) go to the end of that page, before its empty last line, and leave this one. They
+  stay where they were when that page can't take them (no right to edit it, locked, a database). The API takes
+  `"beforeBlankLine": true` on `POST /api/pages/:id/content` to add there too. See docs/EDITOR.md.
 
 ### Changed
 
