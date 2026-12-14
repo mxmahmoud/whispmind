@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
+import * as Y from "yjs";
 import { apiTokens } from "../src/db/schema.js";
+import { editContent } from "../src/collab.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -329,6 +331,40 @@ describe("page content", () => {
     // Without it, at the very end.
     await boris.post(`/api/pages/${id}/content`, { content: { type: "doc", content: [p("c")] } });
     expect(await texts()).toEqual(["x", "a", "b", "", "c"]);
+  });
+
+  it("sees a last line typed on and then emptied as empty", async () => {
+    const id = await boris.createPage(personal, "Sous-page");
+    const p = (text: string) => ({ type: "paragraph", ...(text ? { content: [{ type: "text", text }] } : {}) });
+    const texts = async () =>
+      (await boris.get(`/api/pages/${id}/content`)).json().content.content.map((n: { content?: { text: string }[] }) => n.content?.[0]?.text ?? "");
+    // What the editor leaves when someone types on the last line and erases it: an empty text inside the line.
+    const typeAndErase = () =>
+      editContent(app.collab, app.db, id, (d) => {
+        const fragment = d.getXmlFragment("default");
+        const line = fragment.get(fragment.length - 1) as Y.XmlElement;
+        line.insert(0, [new Y.XmlText("y")]);
+        (line.get(0) as Y.XmlText).delete(0, 1);
+      });
+    const moved = (text: string) => ({ content: { type: "doc", content: [p(text)] }, beforeBlankLine: true });
+
+    await boris.put(`/api/pages/${id}/content`, { content: { type: "doc", content: [p("")] } });
+    await typeAndErase();
+    await boris.post(`/api/pages/${id}/content`, moved("a"));
+    expect(await texts()).toEqual(["a"]);
+
+    await boris.put(`/api/pages/${id}/content`, { content: { type: "doc", content: [p("x"), p("")] } });
+    await typeAndErase();
+    await boris.post(`/api/pages/${id}/content`, moved("a"));
+    expect(await texts()).toEqual(["x", "a", ""]);
+
+    // A new subpage's link goes before that line too.
+    await typeAndErase();
+    const child = (await boris.post("/api/pages", { workspaceId: personal, parentId: id, title: "Enfant", linkInParent: true })).json().page.id;
+    const content = (await boris.get(`/api/pages/${id}/content`)).json().content.content;
+    expect(content).toHaveLength(4);
+    expect(content[2].content[0].attrs.pageId).toBe(child);
+    expect(content[3].content).toBeUndefined();
   });
 
   it("takes blocks moved from the editor only where they could be added at the end", async () => {
