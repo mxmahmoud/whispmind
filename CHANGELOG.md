@@ -222,6 +222,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - A file added at the end of a page on upload (`?insert=true`, or an upload address made with `insertIntoPage`) is
   also named without the Arabic letter mark and without line or paragraph separators, as it already was without
   control characters and the other direction marks: they could reorder the name or break its line.
+- Graph on phones and tablets: two fingers pinch to zoom the graph and one finger drags it, without the page itself
+  zooming (Firefox on Android, installed app included). Lifting a finger during a pinch carries on panning, and a
+  pinch no longer opens the page under a finger or the local graph. A cancelled touch no longer leaves the graph
+  following the finger.
 
 ## [4.4.0] - 2026-12-06
 
