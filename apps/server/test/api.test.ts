@@ -312,6 +312,51 @@ describe("page content", () => {
     expect(para.content[1].attrs.remindUser).toBeUndefined();
     expect(para.content[1].attrs.date).toBe("2026-11-02");
   });
+
+  it("adds blocks moved from the editor before the empty line at the end", async () => {
+    const id = await boris.createPage(personal, "Sous-page");
+    const p = (text: string) => ({ type: "paragraph", ...(text ? { content: [{ type: "text", text }] } : {}) });
+    const texts = async () =>
+      (await boris.get(`/api/pages/${id}/content`)).json().content.content.map((n: { content?: { text: string }[] }) => n.content?.[0]?.text ?? "");
+    // An empty page: its only line is replaced.
+    await boris.put(`/api/pages/${id}/content`, { content: { type: "doc", content: [p("")] } });
+    expect((await boris.post(`/api/pages/${id}/content`, { content: { type: "doc", content: [p("a")] }, beforeBlankLine: true })).statusCode).toBe(200);
+    expect(await texts()).toEqual(["a"]);
+    // The empty line people type on stays last.
+    await boris.put(`/api/pages/${id}/content`, { content: { type: "doc", content: [p("x"), p("")] } });
+    await boris.post(`/api/pages/${id}/content`, { content: { type: "doc", content: [p("a"), p("b")] }, beforeBlankLine: true });
+    expect(await texts()).toEqual(["x", "a", "b", ""]);
+    // Without it, at the very end.
+    await boris.post(`/api/pages/${id}/content`, { content: { type: "doc", content: [p("c")] } });
+    expect(await texts()).toEqual(["x", "a", "b", "", "c"]);
+  });
+
+  it("takes blocks moved from the editor only where they could be added at the end", async () => {
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    const id = await boris.createPage(personal, "Sous-page");
+    await boris.put(`/api/pages/${id}/content`, { markdown: "Avant" });
+    const moved = (content: unknown[]) => ({ content: { type: "doc", content }, beforeBlankLine: true });
+    const body = moved([{ type: "paragraph", content: [{ type: "text", text: "Déplacé" }] }]);
+    const text = async () => (await boris.get(`/api/pages/${id}/content`)).json().markdown as string;
+
+    // Someone who may only read the page.
+    await boris.put(`/api/pages/${id}/shares`, { userId: await alice.id(), role: "viewer" });
+    expect((await alice.post(`/api/pages/${id}/content`, body)).statusCode).toBe(404);
+    // Content is checked as for any other addition, and so is the flag.
+    const unknown = await boris.post(`/api/pages/${id}/content`, moved([{ type: "script" }]));
+    expect(unknown.statusCode).toBe(400);
+    expect(unknown.json().error).toBe("bad_content");
+    expect((await boris.post(`/api/pages/${id}/content`, { ...body, beforeBlankLine: "yes" })).statusCode).toBe(400);
+    // A locked page keeps its content.
+    await boris.patch(`/api/pages/${id}`, { locked: true });
+    expect((await boris.post(`/api/pages/${id}/content`, body)).statusCode).toBe(423);
+    expect(await text()).not.toContain("Déplacé");
+    // A database has no content to add to.
+    const database = (await boris.post("/api/databases", { workspaceId: personal, parentId: null, title: "Factures" })).json().database.id;
+    const refused = await boris.post(`/api/pages/${database}/content`, body);
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json().error).toBe("not_a_page");
+  });
 });
 
 describe("database queries", () => {
