@@ -20,11 +20,12 @@ MIRRORS="${WHISPMIND_MIRRORS:-$ROOT/../whispmind-mirrors}"
 REVIEWS="${WHISPMIND_REVIEWS:-$ROOT/../whispmind-reviews}"
 
 # Git, hardened for foreign repositories: no hooks, no fsmonitor, no local-file or ext transports,
-# no submodule recursion, no pager or external diff programs.
+# no submodule recursion, no pager. Every diff below passes --no-ext-diff --no-textconv, so no external
+# diff or textconv program configured on this machine runs on foreign files.
 g() {
-  git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.file.allow=never \
+  env -u GIT_EXTERNAL_DIFF git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.file.allow=never \
       -c protocol.ext.allow=never -c submodule.recurse=false -c fetch.recurseSubmodules=false \
-      -c core.pager=cat -c diff.external= -c transfer.fsckObjects=true "$@"
+      -c core.pager=cat -c transfer.fsckObjects=true "$@"
 }
 
 need() { command -v "$1" >/dev/null || { echo "missing tool: $1" >&2; exit 1; }; }
@@ -55,25 +56,25 @@ cmd_report() {
   out="$REVIEWS/$name-${head:0:12}"; mkdir -p "$out"
   range="$since..$head"
   g -C "$dir" log --no-merges --reverse --format='%h %ad %an <%ae>%n    %s' --date=short "$range" > "$out/commits.txt"
-  g -C "$dir" diff --stat=200 "$range" > "$out/diffstat.txt"
+  g -C "$dir" diff --no-ext-diff --no-textconv --stat=200 "$range" > "$out/diffstat.txt"
   g -C "$dir" diff --no-ext-diff --no-textconv "$range" > "$out/full.diff"
   {
     echo "# Changes that need extra care ($name, $range)"
     echo
     echo "## CI, build, packaging and scripts (can run code on CI or developer machines)"
-    g -C "$dir" diff --name-status "$range" -- .github docker scripts '*.sh' '*.mjs' '*/build.mjs' \
+    g -C "$dir" diff --no-ext-diff --no-textconv --name-status "$range" -- .github docker scripts '*.sh' '*.mjs' '*/build.mjs' \
       'package.json' '*/package.json' pnpm-lock.yaml pnpm-workspace.yaml .npmrc '*/Cargo.toml' '*/Cargo.lock' \
       '*/tauri.conf.json' '*/capabilities/*' || true
     echo
     echo "## Install-time hooks added or changed in package.json files"
-    g -C "$dir" diff "$range" -- 'package.json' '*/package.json' | grep -E '^\+.*"(pre|post)?install"|^\+.*"prepare"|onlyBuiltDependencies' || echo "(none)"
+    g -C "$dir" diff --no-ext-diff --no-textconv "$range" -- 'package.json' '*/package.json' | grep -E '^\+.*"(pre|post)?install"|^\+.*"prepare"|onlyBuiltDependencies' || echo "(none)"
     echo
     echo "## Binary, minified or generated files"
-    g -C "$dir" diff --numstat "$range" | awk '$1=="-" {print "binary: " $3}'
-    g -C "$dir" diff --name-only "$range" | grep -E '\.min\.(js|css)$|\.wasm$|\.node$|\.exe$|\.dll$|\.so$' || true
+    g -C "$dir" diff --no-ext-diff --no-textconv --numstat "$range" | awk '$1=="-" {print "binary: " $3}'
+    g -C "$dir" diff --no-ext-diff --no-textconv --name-only "$range" | grep -E '\.min\.(js|css)$|\.wasm$|\.node$|\.exe$|\.dll$|\.so$' || true
     echo
     echo "## Added lines with dangerous APIs or new network destinations"
-    g -C "$dir" diff -U0 "$range" -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.rs' |
+    g -C "$dir" diff --no-ext-diff --no-textconv -U0 "$range" -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.rs' |
       grep -nE '^\+.*(child_process|execSync|execFile|spawn\(|\beval\(|new Function\(|vm\.run|fs\.(rm|unlink|writeFile)|process\.env|https?://[a-zA-Z0-9.-]+|fetch\(|XMLHttpRequest|WebSocket\(|dangerouslySetInnerHTML|innerHTML\s*=|atob\(|Buffer\.from\([^)]*base64)' |
       grep -vE 'https?://(localhost|127\.0\.0\.1|example\.(com|org))' | head -400 || true
     echo
