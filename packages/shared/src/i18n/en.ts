@@ -964,7 +964,7 @@ export const en = {
   "cover.more": "More results",
   "cover.noResults": "No photos found.",
   "cover.nonCommercial": "The licence of this photo forbids commercial use.",
-  "cover.notImage": "This file is not an image (PNG, JPEG, WebP or GIF).",
+  "cover.notImage": "This file is not an image (PNG, JPEG, WebP, GIF or AVIF).",
   "cover.photoBy": "Photo:",
   "cover.photoNotFound": "This photo no longer exists.",
   "cover.quota": "Too many searches for now: try again in a few minutes.",

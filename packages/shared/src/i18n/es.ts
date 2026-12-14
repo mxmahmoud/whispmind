@@ -971,7 +971,7 @@ export const es: Catalogue = {
   "cover.more": "Más resultados",
   "cover.noResults": "No se encontraron fotos.",
   "cover.nonCommercial": "La licencia de esta foto prohíbe el uso comercial.",
-  "cover.notImage": "Este archivo no es una imagen (PNG, JPEG, WebP o GIF).",
+  "cover.notImage": "Este archivo no es una imagen (PNG, JPEG, WebP, GIF o AVIF).",
   "cover.photoBy": "Foto:",
   "cover.photoNotFound": "Esta foto ya no existe.",
   "cover.quota": "Demasiadas búsquedas por ahora: vuelve a intentarlo en unos minutos.",
