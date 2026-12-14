@@ -379,6 +379,7 @@ export const de: Catalogue = {
   "block.linkCopied": "Link kopiert",
   "block.moveDown": "Nach unten",
   "block.moveToPageFailed": "Die Blöcke konnten nicht auf diese Seite verschoben werden.",
+  "block.moveToPageKept": "Die Blöcke wurden der anderen Seite hinzugefügt, konnten aber nicht von ihrer ursprünglichen Seite entfernt werden.",
   "block.moveUp": "Nach oben",
   "block.noAction": "Keine Aktion",
   "block.search": "Aktionen suchen…",

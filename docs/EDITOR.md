@@ -39,8 +39,9 @@ or down, delete. On Mac, use ⌘ instead of Ctrl.
 Drag one block, or the selected blocks, by their handle onto a link to another page (a subpage's entry, for one): the
 link lights up, and on drop the blocks go to the end of that page (before its empty last line) and leave this one,
 without leaving it. They stay faded until that page has them; if it can't take them (no right to edit it, locked, a
-database), they stay where they were and a message says why. Items of a list arrive in a list like theirs. Undo
-(Ctrl+Z) brings them back here, and leaves the copy in the other page.
+database), they stay where they were and a message says why. If they can't leave this page by then (you opened another
+page meanwhile, for one), a message says they are on both. Items of a list arrive in a list like theirs. Undo (Ctrl+Z)
+brings them back here, and leaves the copy in the other page.
 
 ## Text colour and highlight
 

@@ -11,7 +11,8 @@ import { blockSelectionKey } from "./blockSelection";
  * of that page, and leave this one, without leaving it. The link lights up while they're over it.
  *
  * The blocks are sent to the page first; they leave this one once it has them (faded meanwhile), and stay if it can't
- * take them (no right to edit it, locked, a database): the server checks that as for any addition to a page.
+ * take them (no right to edit it, locked, a database): the server checks that as for any addition to a page. When they
+ * can't leave this one then (the page was left meanwhile, or they were deleted or replaced here), a message says so.
  */
 
 /** The blocks being moved: where they are on the page (followed through the edits made meanwhile). */
@@ -71,6 +72,17 @@ export function removeMoved(state: EditorState, range: { from: number; to: numbe
   return tr.setMeta("uiEvent", "drop");
 }
 
+/**
+ * Takes the moved blocks off the page, once the other page has them. False when they can't be: the page was left
+ * meanwhile, or the blocks were deleted or replaced since.
+ */
+export function takeOffMoved(view: Pick<EditorView, "isDestroyed" | "state" | "dispatch">): boolean {
+  const moving = view.isDestroyed ? null : moveToPageKey.getState(view.state)?.moving;
+  if (!moving) return false;
+  view.dispatch(removeMoved(view.state, moving));
+  return true;
+}
+
 /** The link to a page under the pointer, in this editor. */
 function linkAt(view: EditorView, target: EventTarget | null): HTMLElement | null {
   const el = target instanceof Element ? target.closest<HTMLElement>("a[data-page-link]") : null;
@@ -89,9 +101,11 @@ function moveBlocks(view: EditorView, drag: { target: string; from: number; to: 
   view.dispatch(tr);
   api(`/pages/${encodeURIComponent(drag.target)}/content`, { method: "POST", body: { content: { type: "doc", content }, beforeBlankLine: true } })
     .then(() => {
-      if (view.isDestroyed) return;
-      const moving = moveToPageKey.getState(view.state)?.moving;
-      view.dispatch(moving ? removeMoved(view.state, moving) : view.state.tr.setMeta(moveToPageKey, { moving: null }));
+      if (!takeOffMoved(view)) {
+        // They are on both pages.
+        alert(t("block.moveToPageKept"));
+        return;
+      }
       // The link shows it took them.
       if (!link.isConnected) return;
       link.classList.add(DONE);
