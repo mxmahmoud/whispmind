@@ -373,6 +373,7 @@ export const en = {
   "block.linkCopied": "Link copied",
   "block.moveDown": "Move down",
   "block.moveToPageFailed": "The blocks couldn't be moved to this page.",
+  "block.moveToPageKept": "The blocks were added to the other page but couldn't be removed from the one they came from.",
   "block.moveUp": "Move up",
   "block.noAction": "No action",
   "block.search": "Search actions…",

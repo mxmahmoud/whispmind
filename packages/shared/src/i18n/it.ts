@@ -377,6 +377,7 @@ export const it: Catalogue = {
   "block.linkCopied": "Link copiato",
   "block.moveDown": "Sposta giù",
   "block.moveToPageFailed": "Non è stato possibile spostare i blocchi in questa pagina.",
+  "block.moveToPageKept": "I blocchi sono stati aggiunti all'altra pagina, ma non è stato possibile rimuoverli da quella da cui provenivano.",
   "block.moveUp": "Sposta su",
   "block.noAction": "Nessuna azione",
   "block.search": "Cerca azioni…",

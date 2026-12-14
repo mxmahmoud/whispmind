@@ -3,8 +3,8 @@ import { getSchema, Node as TiptapNode } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import type { Node } from "@tiptap/pm/model";
-import { EditorState } from "@tiptap/pm/state";
-import { blocksToMove, linksTo, removeMoved, targetPage } from "../src/editor/moveToPage";
+import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
+import { blocksToMove, linksTo, MoveToPage, moveToPageKey, removeMoved, takeOffMoved, targetPage } from "../src/editor/moveToPage";
 
 // The page link as the editor knows it (without its view).
 const PageLink = TiptapNode.create({
@@ -28,6 +28,7 @@ const at = (d: Node, index: number) => {
   return pos;
 };
 const texts = (nodes: Node[] | null) => nodes?.map((n) => `${n.type.name}:${n.textContent}`);
+const blocks = (d: Node) => [...Array(d.childCount).keys()].map((i) => d.child(i));
 
 describe("moving blocks to another page", () => {
   it("takes the dragged blocks as they are", () => {
@@ -83,5 +84,37 @@ describe("moving blocks to another page", () => {
     const next = s2.apply(removeMoved(s2, items));
     expect(next.doc.childCount).toBe(2);
     expect(next.doc.child(0).textContent).toBe("a");
+  });
+
+  it("takes the blocks off once moved only while they are still on the page", () => {
+    const plugin = (MoveToPage.config.addProseMirrorPlugins as unknown as () => Plugin[]).call({ options: { pageId: "here" } })[0]!;
+    const view = (state: EditorState, isDestroyed = false) => ({
+      state,
+      isDestroyed,
+      dispatch(tr: Transaction) {
+        this.state = this.state.apply(tr);
+      },
+    });
+    const d = doc(p("a"), p("b"), link("sub"));
+    const start = EditorState.create({ doc: d, plugins: [plugin] });
+    // "a" is on its way to the other page.
+    const pending = start.apply(start.tr.setMeta(moveToPageKey, { moving: { from: at(d, 0), to: at(d, 1) } }));
+
+    // Edits made meanwhile, here or by someone else (the collaboration binding replaces only the blocks that changed).
+    const edited = pending.apply(pending.tr.replaceWith(at(d, 1), at(d, 2), p("b!")).insert(0, p("new")));
+    const v = view(edited);
+    expect(takeOffMoved(v)).toBe(true);
+    expect(texts(blocks(v.state.doc))).toEqual(["paragraph:new", "paragraph:b!", "paragraph:"]);
+    expect(moveToPageKey.getState(v.state)?.moving).toBeNull();
+
+    // The whole page replaced at once (the binding's last resort): where they are is lost, so they stay.
+    const replaced = pending.apply(pending.tr.replaceWith(0, pending.doc.content.size, d.content));
+    expect(moveToPageKey.getState(replaced)?.moving).toBeNull();
+    const kept = view(replaced);
+    expect(takeOffMoved(kept)).toBe(false);
+    expect(kept.state.doc.childCount).toBe(3);
+
+    // The page was left before the other one had them.
+    expect(takeOffMoved(view(pending, true))).toBe(false);
   });
 });

@@ -377,6 +377,7 @@ export const fr: Messages = {
   "block.linkCopied": "Lien copié",
   "block.moveDown": "Descendre",
   "block.moveToPageFailed": "Les blocs n'ont pas pu être déplacés dans cette page.",
+  "block.moveToPageKept": "Les blocs ont été ajoutés à l'autre page, mais n'ont pas pu être retirés de celle d'où ils venaient.",
   "block.moveUp": "Monter",
   "block.noAction": "Aucune action",
   "block.search": "Rechercher une action…",
