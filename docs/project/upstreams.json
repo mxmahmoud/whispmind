@@ -4,8 +4,8 @@
       "name": "nootion",
       "url": "https://github.com/btronquo/Nootion",
       "branch": "develop",
-      "reviewed": "fa187cba2252ed40054bd3792756948cee31a0ea",
-      "note": "The original project. Imported at 3e3b6bbf5ba4; after the import, its PDF preview and highlights with their documentation (a5f82007d86f) and, from its 5.0.0 release commit, the documentation of features Whispmind already had (b0bcc702966b) were ported (see PROVENANCE.md)."
+      "reviewed": "316b018aeebb1080b9f37da6aa722d5e45d9af86",
+      "note": "The original project. Imported at 3e3b6bbf5ba4; after the import, its PDF preview and highlights with their documentation (a5f82007d86f), from its 5.0.0 release commit the documentation of features Whispmind already had (b0bcc702966b), moving blocks to another page by dropping them on its link (8ee2378770dd) and pinch zoom on the graph (0ba41f02f576) were ported (see PROVENANCE.md)."
     },
     {
       "name": "nootion-borotj",
