@@ -63,13 +63,14 @@ describe("what's new", () => {
   });
 
   it("shows nothing to a new account, then the releases it missed, once", async () => {
-    expect((await boris.get("/api/whats-new")).json()).toEqual({ version: "3.3.0", releases: [] });
+    expect((await boris.get("/api/whats-new")).json()).toEqual({ version: "", releases: [] });
 
     // Updated from 3.2.0 to 3.3.0.
     app.db.update(users).set({ seenVersion: "3.2.0" }).run();
     const res = (await boris.get("/api/whats-new")).json();
     expect(res.releases.map((r: { version: string }) => r.version)).toEqual(["3.3.0", "3.2.1"]);
     expect(res.releases[0].markdown).toContain("###");
+    expect(res.version).toBe("3.3.0");
 
     // Shown until closed.
     expect((await boris.get("/api/whats-new")).json().releases).toHaveLength(2);

@@ -22,6 +22,7 @@ export interface ReleaseNotes {
 
 /** The "What's new" window: the releases this user hasn't seen yet, newest first; empty when there is nothing new. */
 export interface WhatsNew {
+  /** The running version, only when there are releases to show; "" otherwise. */
   version: string;
   releases: ReleaseNotes[];
 }

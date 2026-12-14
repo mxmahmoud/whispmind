@@ -68,7 +68,8 @@ impl Profiles {
         let name = if name.trim().is_empty() { default_name(url) } else { name.trim().to_string() };
         if let Some(p) = self.profiles.iter_mut().find(|p| p.url == url) {
             p.name = name;
-            p.version = version.or(p.version.take());
+            // Servers no longer tell their version: a stored one would only get out of date.
+            p.version = version;
             return p.clone();
         }
         let p = Profile { id: uuid::Uuid::new_v4().to_string(), name, url: url.to_string(), version, last_used_at: None };
@@ -115,7 +116,7 @@ mod tests {
         let b = p.upsert("Maison", "https://notes.example.org", None);
         assert_eq!(a.id, b.id);
         assert_eq!(b.name, "Maison");
-        assert_eq!(b.version.as_deref(), Some("3.4.0"));
+        assert_eq!(b.version, None);
         assert_eq!(p.profiles.len(), 1);
     }
 

@@ -20,15 +20,17 @@ export const whatsNewRoutes: FastifyPluginAsync = async (app) => {
   const markSeen = (userId: string, version: string) =>
     db.update(users).set({ seenVersion: version }).where(eq(users.id, userId)).run();
 
+  // The running version is sent only with release notes to show (it titles the window), not on every visit.
   app.get("/", async (req): Promise<WhatsNew> => {
     const user = requireUser(req);
     const current = currentVersion();
-    if (!isRelease(current)) return { version: current, releases: [] };
+    if (!isRelease(current)) return { version: "", releases: [] };
     if (user.seenVersion === "") {
       markSeen(user.id, current);
-      return { version: current, releases: [] };
+      return { version: "", releases: [] };
     }
-    return { version: current, releases: releasesSince(changelog(), user.seenVersion, current) };
+    const releases = releasesSince(changelog(), user.seenVersion, current);
+    return { version: releases.length ? current : "", releases };
   });
 
   // "Got it": not shown again until the next update.

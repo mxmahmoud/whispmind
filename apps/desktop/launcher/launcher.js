@@ -32,7 +32,6 @@ const TEXT = {
     chooseAnother: "Choisir un autre serveur",
     err_local: "L'espace local n'a pas pu démarrer. Détails dans le fichier server.log du dossier de l'application.",
     version: "Whispmind pour ordinateur {v}",
-    serverVersion: "version {v}",
     neverOpened: "jamais ouvert",
     insecure: "Ce serveur n'utilise pas HTTPS : votre mot de passe circulerait en clair sur le réseau.",
     err_invalid_url: "Cette adresse n'est pas valide. Exemple : notes.example.org",
@@ -71,7 +70,6 @@ const TEXT = {
     chooseAnother: "Choose another server",
     err_local: "The local space couldn't start. Details are in server.log, in the app's folder.",
     version: "Whispmind for desktop {v}",
-    serverVersion: "version {v}",
     neverOpened: "never opened",
     insecure: "This server doesn't use HTTPS: your password would travel unencrypted over the network.",
     err_invalid_url: "This address isn't valid. Example: notes.example.org",
@@ -110,7 +108,6 @@ const TEXT = {
     chooseAnother: "Anderen Server wählen",
     err_local: "Der lokale Bereich konnte nicht starten. Details stehen in der Datei server.log im Ordner der App.",
     version: "Whispmind für den Computer {v}",
-    serverVersion: "Version {v}",
     neverOpened: "nie geöffnet",
     insecure: "Dieser Server verwendet kein HTTPS: Dein Passwort würde unverschlüsselt über das Netzwerk gesendet.",
     err_invalid_url: "Diese Adresse ist ungültig. Beispiel: notes.example.org",
@@ -149,7 +146,6 @@ const TEXT = {
     chooseAnother: "Elegir otro servidor",
     err_local: "El espacio local no ha podido iniciarse. Encontrarás los detalles en el archivo server.log de la carpeta de la aplicación.",
     version: "Whispmind para ordenador {v}",
-    serverVersion: "versión {v}",
     neverOpened: "nunca abierto",
     insecure: "Este servidor no usa HTTPS: tu contraseña viajaría sin cifrar por la red.",
     err_invalid_url: "Esta dirección no es válida. Ejemplo: notes.example.org",
@@ -188,7 +184,6 @@ const TEXT = {
     chooseAnother: "Scegli un altro server",
     err_local: "Lo spazio locale non si è avviato. I dettagli sono nel file server.log, nella cartella dell'applicazione.",
     version: "Whispmind per computer {v}",
-    serverVersion: "versione {v}",
     neverOpened: "mai aperto",
     insecure: "Questo server non usa HTTPS: la tua password viaggerebbe in chiaro sulla rete.",
     err_invalid_url: "Questo indirizzo non è valido. Esempio: notes.example.org",
@@ -312,7 +307,6 @@ function render(state) {
     const meta = document.createElement("span");
     const host = p.url.replace(/^https:\/\//, "");
     const details = [host];
-    if (p.version) details.push(t("serverVersion", { v: p.version }));
     details.push(p.lastUsedAt ? formatDate(p.lastUsedAt) : t("neverOpened"));
     meta.textContent = details.join(" · ");
     open.append(name, meta);
