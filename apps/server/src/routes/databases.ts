@@ -152,6 +152,19 @@ function requireRow(db: Db, userId: string, databaseId: string, rowId: string, m
   return access;
 }
 
+/**
+ * The calculations a column offers over some rows. Formulas and rollups are typed by their values; when no row gives
+ * one (no row, or only empty cells), a formula offers every calculation as its column menu does and a rollup those of
+ * what its function returns: original values like its target, a date for earliest and latest, a number otherwise.
+ */
+function offeredCalcs(rollupTargets: DatabaseData["rollupTargets"], prop: DatabaseProperty, rows: DatabaseData["rows"]) {
+  const { values, type } = columnCalcInput({ rollupTargets }, prop, rows);
+  if ((prop.type !== "formula" && prop.type !== "rollup") || values.some((v) => v !== null)) return calcFunctionsFor(type);
+  if (prop.type === "formula") return calcFunctionsFor("formula");
+  const fn = prop.config.rollupFunction as RollupFunction | undefined;
+  if (fn && (LIST_ROLLUP_FUNCTIONS as readonly string[]).includes(fn)) return calcFunctionsFor(rollupTargets[prop.id]?.type ?? "text");
+  return calcFunctionsFor(fn === "earliest" || fn === "latest" ? "date" : "number");
+}
 
 /** Checks the settings of a rollup against the columns of its database. */
 /**
@@ -591,13 +604,13 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         return { total: rows.length, calc: rows.length ? { kind: "count", value: rows.length } : null };
       }
       const prop = properties.find((p) => p.id === idOf(input.calc!.propertyId!))!;
-      if (!calcFunctionsFor(columnCalcInput({ rollupTargets }, prop, rows).type).includes(input.calc.fn)) throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
+      if (!offeredCalcs(rollupTargets, prop, rows).includes(input.calc.fn)) throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
       return { total: rows.length, calc: rows.length ? columnCalc({ rollupTargets }, prop, input.calc.fn, rows) : null };
     }
     // Measures: column calculations, as a table's calculation row makes them, each checked against its column first.
     const measures = input.measures?.map((m) => {
       const measured = properties.find((p) => p.id === idOf(m.propertyId))!;
-      if (!calcFunctionsFor(columnCalcInput({ rollupTargets }, measured, rows).type).includes(m.fn)) throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
+      if (!offeredCalcs(rollupTargets, measured, rows).includes(m.fn)) throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
       return { measured, fn: m.fn };
     });
     const measure = (set: typeof rows) =>

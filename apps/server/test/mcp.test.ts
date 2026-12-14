@@ -1012,6 +1012,43 @@ describe("MCP server", () => {
     expect(unknown.json().error).toBe("unknown_property");
   });
 
+  it("measures formula and rollup columns, with empty results rather than a refusal when no row matches", async () => {
+    const client = await connect(await token([personal], true));
+    const writer = await connect(await token([personal], false));
+    const invoke = async (c: McpClient, name: string, args: Record<string, unknown>) => {
+      const result = await call(c, name, args);
+      expect(result.error, result.text).toBe(false);
+      return result.json();
+    };
+    const days = await invoke(writer, "create_database", { spaceId: personal, title: "Days", columns: [] });
+    const when = await invoke(writer, "create_database_property", { databaseId: days.id, name: "When", type: "date" });
+    const day = await invoke(writer, "add_database_row", { databaseId: days.id, values: { When: { start: "2026-03-01" } } });
+    const db = await invoke(writer, "create_database", { spaceId: personal, title: "Orders", columns: [
+      { name: "Qty", type: "number" }, { name: "Status", type: "select", options: ["Open", "Done"] },
+    ] });
+    const price = await invoke(writer, "create_database_property", { databaseId: db.id, name: "Price", type: "number" });
+    const total = await invoke(writer, "create_database_property", { databaseId: db.id, name: "Total", type: "formula", config: { expression: 'prop("Price") * prop("Qty")' } });
+    const link = await invoke(writer, "create_database_property", { databaseId: db.id, name: "Day", type: "relation", config: { databaseId: days.id } });
+    await invoke(writer, "create_database_property", { databaseId: db.id, name: "Dates", type: "rollup", config: { relationPropertyId: link.id, targetPropertyId: when.id, rollupFunction: "show_original" } });
+    await invoke(writer, "create_database_property", { databaseId: db.id, name: "First", type: "rollup", config: { relationPropertyId: link.id, targetPropertyId: when.id, rollupFunction: "earliest" } });
+    await invoke(writer, "add_database_row", { databaseId: db.id, values: { Price: 2, Qty: 3, Status: "Open", Day: [day.id] } });
+    await invoke(writer, "add_database_row", { databaseId: db.id, values: { Price: 5, Qty: 1, Status: "Open" } });
+    const measures = [{ propertyId: "Total", fn: "sum" }, { propertyId: "Dates", fn: "earliest" }, { propertyId: "First", fn: "latest" }];
+    const status = (value: string) => [{ column: "Status", operator: "is", value }];
+
+    const open = await invoke(client, "aggregate_database", { databaseId: db.id, measures, filters: status("Open") });
+    expect(open.totals).toMatchObject({ count: 2, measures: [{ result: { kind: "number", value: 11 } }, { result: { kind: "date" } }, { result: { kind: "date" } }] });
+    // No row is done: the formula and the rollups are typed by what they return, and their results are empty.
+    const done = await invoke(client, "aggregate_database", { databaseId: db.id, measures, filters: status("Done") });
+    expect(done.totals).toMatchObject({ count: 0, measures: [{ fn: "sum", result: null }, { fn: "earliest", result: null }, { fn: "latest", result: null }] });
+    // A calculation that what the rollup lists does not offer is still refused.
+    expect((await call(client, "aggregate_database", { databaseId: db.id, measures: [{ propertyId: "Dates", fn: "sum" }], filters: status("Done") })).error).toBe(true);
+    // A single calculation alike.
+    const calc = await boris.post(`/api/databases/${db.id}/query`, { calc: { propertyId: total.id, fn: "sum" }, filters: [{ propertyId: price.id, operator: "gte", value: 99 }] });
+    expect(calc.statusCode, calc.body).toBe(200);
+    expect(calc.json()).toEqual({ total: 0, calc: null });
+  });
+
   it("creates or updates rows by a unique key, writing nothing when nothing changed", async () => {
     const writer = await connect(await token([personal], false));
     const invoke = async (name: string, args: Record<string, unknown>) => {
