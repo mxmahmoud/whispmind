@@ -959,6 +959,57 @@ describe("MCP server", () => {
     expect((await call(client, "query_database", { databaseId: db.id, cursor: "k1.bm90LWpzb24" })).error).toBe(true);
   });
 
+  it("measures rows per group in aggregate_database, with a total over the distinct rows", async () => {
+    const client = await connect(await token([personal], true));
+    const writer = await connect(await token([personal], false));
+    const invoke = async (c: McpClient, name: string, args: Record<string, unknown>) => {
+      const result = await call(c, name, args);
+      expect(result.error, result.text).toBe(false);
+      return result.json();
+    };
+    const db = await invoke(writer, "create_database", { spaceId: personal, title: "Measured", columns: [
+      { name: "Minutes", type: "number" }, { name: "Section", type: "select", options: ["News", "Tech"] }, { name: "Tags", type: "multi_select", options: ["a", "b"] }, { name: "Note", type: "text" },
+    ] });
+    for (let i = 0; i < 6; i++) {
+      await invoke(writer, "add_database_row", { databaseId: db.id, values: { Minutes: i, Section: i % 3 ? "News" : "Tech", Tags: i % 2 ? ["a", "b"] : ["a"] } });
+    }
+    await invoke(writer, "add_database_row", { databaseId: db.id, values: { Section: "News" } });
+    const measures = ["sum", "average", "min", "max", "count_empty"].map((fn) => ({ propertyId: "Minutes", fn }));
+    type Measured = { result: { value: number } | null }[];
+    const values = (m: Measured) => m.map((x) => x.result?.value);
+    const result = await invoke(client, "aggregate_database", { databaseId: db.id, groupBy: "Section", measures });
+    const group = (label: string) => result.groups.find((g: { label: string }) => g.label === label) as { count: number; measures: Measured };
+    expect(group("News").count).toBe(5);
+    expect(values(group("News").measures)).toEqual([12, 3, 1, 5, 1]);
+    expect(values(group("Tech").measures)).toEqual([3, 1.5, 0, 3, 0]);
+    expect(result.truncated).toBe(false);
+    expect(result.totals.count).toBe(7);
+    expect(values(result.totals.measures)).toEqual([15, 2.5, 0, 5, 1]);
+
+    // A row in several groups counts in each, and once in the total.
+    const tags = await invoke(client, "aggregate_database", { databaseId: db.id, groupBy: "Tags", measures: [{ propertyId: "Minutes", fn: "sum" }] });
+    expect(tags.groups.map((g: { label: string; measures: Measured }) => [g.label, values(g.measures)[0]])).toEqual([["a", 15], ["b", 9], [null, 0]]);
+    expect(values(tags.totals.measures)).toEqual([15]);
+
+    // The filters of query_database; without groupBy only the total comes back, and no rows.
+    const total = await invoke(client, "aggregate_database", { databaseId: db.id, measures: [{ propertyId: "Minutes", fn: "sum" }], filters: [{ column: "Minutes", operator: "gte", value: 3 }] });
+    expect(total.groups).toBeUndefined();
+    expect(total.rows).toBeUndefined();
+    expect(total.totals).toMatchObject({ count: 3, measures: [{ fn: "sum", result: { value: 12 } }] });
+    const none = await invoke(client, "aggregate_database", { databaseId: db.id, measures: [{ propertyId: "Minutes", fn: "sum" }], filters: [{ column: "Minutes", operator: "gte", value: 99 }] });
+    expect(none.totals).toMatchObject({ count: 0, measures: [{ result: null }] });
+
+    // Refused: a calculation the column does not offer, an unknown column, measures with calc, and nothing to compute.
+    expect((await call(client, "aggregate_database", { databaseId: db.id, groupBy: "Section", measures: [{ propertyId: "Note", fn: "sum" }] })).error).toBe(true);
+    expect((await call(client, "aggregate_database", { databaseId: db.id, measures: [{ propertyId: "Nope\") or 1=1 --", fn: "sum" }] })).error).toBe(true);
+    expect((await call(client, "aggregate_database", { databaseId: db.id })).error).toBe(true);
+    const both = await boris.post(`/api/databases/${db.id}/query`, { measures: [{ propertyId: "Minutes", fn: "sum" }], calc: { propertyId: "Minutes", fn: "sum" } });
+    expect(both.statusCode).toBe(400);
+    expect(both.json().error).toBe("bad_calculation");
+    const unknown = await boris.post(`/api/databases/${db.id}/query`, { measures: [{ propertyId: "Nope", fn: "sum" }] });
+    expect(unknown.json().error).toBe("unknown_property");
+  });
+
   it("keeps schema mutations within the token scope and rejects destructive configuration changes", async () => {
     const local = (await boris.post("/api/databases", { workspaceId: personal, title: "Local" })).json().database;
     const remote = (await boris.post("/api/databases", { workspaceId: team, title: "Remote" })).json().database;

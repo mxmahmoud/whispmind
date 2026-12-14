@@ -240,6 +240,8 @@ const queryInput = z.object({
   groupBy: z.string().min(1).max(200).optional(),
   /** One calculation over all the filtered rows, as a table's column calculation: answers `{ total, calc }`, no rows. */
   calc: z.object({ propertyId: z.string().min(1).max(200).nullable().default(null), fn: z.enum(CALC_FUNCTIONS) }).optional(),
+  /** 1–5 column calculations over the filtered rows: per group with `groupBy`, and in total over the distinct rows. */
+  measures: z.array(z.object({ propertyId: z.string().min(1).max(200), fn: z.enum(CALC_FUNCTIONS) }).strict()).min(1).max(5).optional(),
 });
 
 /** After a row's links were written: a row given as a sub-item leaves its previous parent. */
@@ -581,6 +583,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       sorts,
     });
     if (input.calc) {
+      if (input.measures) throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
       // Null when there is no row, or when the column cannot compute it (a refusal, below).
       if (input.calc.propertyId === null) {
         if (input.calc.fn !== "count_all") throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
@@ -590,13 +593,31 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       if (!calcFunctionsFor(columnCalcInput({ rollupTargets }, prop, rows).type).includes(input.calc.fn)) throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
       return { total: rows.length, calc: rows.length ? columnCalc({ rollupTargets }, prop, input.calc.fn, rows) : null };
     }
+    // Measures: column calculations, as a table's calculation row makes them, each checked against its column first.
+    const measures = input.measures?.map((m) => {
+      const measured = properties.find((p) => p.id === idOf(m.propertyId))!;
+      if (!calcFunctionsFor(columnCalcInput({ rollupTargets }, measured, rows).type).includes(m.fn)) throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
+      return { measured, fn: m.fn };
+    });
+    const measure = (set: typeof rows) =>
+      measures!.map(({ measured, fn }) => ({ propertyId: measured.id, fn, result: set.length ? columnCalc({ rollupTargets }, measured, fn, set) : null }));
+    // The total covers the distinct matching rows: a row in several groups counts once there.
+    const totals = measures ? { totals: { count: rows.length, measures: measure(rows) } } : {};
     if (input.groupBy) {
       const prop = properties.find((p) => p.id === idOf(input.groupBy!))!;
       // A rollup's values are labelled like the property it reads.
       const relation = prop.type === "rollup" ? properties.find((p) => p.id === prop.config.relationPropertyId) : undefined;
       const target = relation?.config.databaseId ? listProperties(db, relation.config.databaseId).find((p) => p.id === prop.config.targetPropertyId) : undefined;
-      return { total: rows.length, groupBy: prop.id, ...aggregateRows(prop, rows, people, related, target) };
+      const { groups, members, truncated } = aggregateRows(prop, rows, people, related, target);
+      return {
+        total: rows.length,
+        groupBy: prop.id,
+        groups: measures ? groups.map((g, i) => ({ ...g, measures: measure(members[i]!) })) : groups,
+        truncated,
+        ...totals,
+      };
     }
+    if (measures) return { total: rows.length, ...totals };
     const start = cursorStart(input.cursor, rows);
     const slice = rows.slice(start, start + input.limit);
     const next = start + input.limit < rows.length ? encodeCursor(slice[slice.length - 1]!.id, start + input.limit) : null;

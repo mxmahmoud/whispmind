@@ -44,13 +44,17 @@ export function projectColumns<R extends QueryRow>(properties: DatabaseProperty[
 
 export const MAX_GROUPS = 500;
 
-/** Row counts per value of one property over every matching row. Multi-valued cells count once per value. */
-export function aggregateRows(prop: DatabaseProperty, rows: QueryRow[], people: Record<string, string>, related: Record<string, RelatedRow>, labelProp: DatabaseProperty = prop) {
-  const groups = new Map<string, { value: string | null; label: string | null; count: number }>();
-  const add = (value: string | null, label: string | null) => {
+/**
+ * Row counts per value of one property over every matching row. Multi-valued cells count once per value. `members`
+ * holds the rows of each group returned (a row once per group, in the order of `groups`), for measures over them.
+ */
+export function aggregateRows<R extends QueryRow>(prop: DatabaseProperty, rows: R[], people: Record<string, string>, related: Record<string, RelatedRow>, labelProp: DatabaseProperty = prop) {
+  const groups = new Map<string, { value: string | null; label: string | null; count: number; members: Set<R> }>();
+  const add = (row: R, value: string | null, label: string | null) => {
     const key = value === null ? "\u0000" : "v" + value;
-    const group = groups.get(key) ?? { value, label, count: 0 };
+    const group = groups.get(key) ?? { value, label, count: 0, members: new Set<R>() };
     group.count++;
+    group.members.add(row);
     groups.set(key, group);
   };
   const option = (id: string) => labelProp.config.options?.find((o) => o.id === id)?.name ?? id;
@@ -60,31 +64,36 @@ export function aggregateRows(prop: DatabaseProperty, rows: QueryRow[], people: 
     if (v !== null && typeof v === "object" && !Array.isArray(v)) {
       const calculated = v as { kind?: string; value?: unknown; values?: unknown };
       if (calculated.kind === "error") {
-        add("error", "error");
+        add(row, "error", "error");
         continue;
       }
       v = "values" in calculated ? calculated.values : "value" in calculated ? calculated.value : v;
     }
     const list = Array.isArray(v) ? v : v === null || v === undefined || v === "" ? [] : [v];
     if (prop.type === "checkbox") {
-      add(String(v === true), String(v === true));
+      add(row, String(v === true), String(v === true));
       continue;
     }
     if (!list.length) {
-      add(null, null);
+      add(row, null, null);
       continue;
     }
     for (const item of list) {
       const type = labelProp.type;
-      if (typeof item === "string" && (isSingleOption(type) || type === "multi_select")) add(item, option(item));
-      else if (typeof item === "string" && ["person", "created_by", "last_edited_by"].includes(type)) add(item, people[item] ?? item);
-      else if (typeof item === "string" && type === "relation") add(item, related[item]?.title ?? null);
+      if (typeof item === "string" && (isSingleOption(type) || type === "multi_select")) add(row, item, option(item));
+      else if (typeof item === "string" && ["person", "created_by", "last_edited_by"].includes(type)) add(row, item, people[item] ?? item);
+      else if (typeof item === "string" && type === "relation") add(row, item, related[item]?.title ?? null);
       else {
         const text = typeof item === "object" ? JSON.stringify(item) : String(item);
-        add(text, text);
+        add(row, text, text);
       }
     }
   }
   const sorted = [...groups.values()].sort((a, b) => b.count - a.count || (a.label ?? "").localeCompare(b.label ?? ""));
-  return { groups: sorted.slice(0, MAX_GROUPS), truncated: sorted.length > MAX_GROUPS };
+  const kept = sorted.slice(0, MAX_GROUPS);
+  return {
+    groups: kept.map(({ value, label, count }) => ({ value, label, count })),
+    members: kept.map((g) => [...g.members]),
+    truncated: sorted.length > MAX_GROUPS,
+  };
 }
