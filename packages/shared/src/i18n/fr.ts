@@ -1181,6 +1181,7 @@ export const fr: Messages = {
   "databaseImport.rowsMismatch": "L'export annonce {expected} lignes et en contient {found} lisibles.",
   "databaseImport.relationTarget": "La base à laquelle « {name} » est liée n'existe pas ici, ou tu ne peux pas la lire.",
   "databaseImport.rollupRelation": "Le cumul « {name} » lit une relation qui n'est pas dans l'export.",
+  "error.unknownConstraint": "Cette base de données n'a pas de contrainte d'unicité avec cet identifiant.",
   "error.unknownEmail": "Personne n'a de compte avec cette adresse.",
   "error.unknownFile": "Fichier inconnu : envoyez-le d'abord sur cette ligne.",
   "error.unknownOption": "Option inconnue pour « {name} ».",

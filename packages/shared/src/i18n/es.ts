@@ -1179,6 +1179,7 @@ export const es: Catalogue = {
   "databaseImport.rowsMismatch": "La exportación anuncia {expected} filas y contiene {found} legibles.",
   "databaseImport.relationTarget": "La base de datos con la que se relaciona «{name}» no existe aquí, o no puedes leerla.",
   "databaseImport.rollupRelation": "El rollup «{name}» lee una relación que no está en la exportación.",
+  "error.unknownConstraint": "Esta base de datos no tiene ninguna restricción de unicidad con este identificador.",
   "error.unknownEmail": "Nadie tiene una cuenta con esta dirección.",
   "error.unknownFile": "Archivo desconocido: súbelo primero a esta fila.",
   "error.unknownOption": "Opción desconocida para «{name}».",

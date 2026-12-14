@@ -104,6 +104,21 @@ export function assertUnique(
 }
 
 /**
+ * The rows that hold the key a constraint reads from `values` (cells by property id, as they would be stored): none,
+ * one, or several when rows were written without the check (offline sync, say). Null when a column of the key is
+ * empty, since empty values are never compared. Trashed rows and templates are not rows of the database.
+ */
+export function findRowsByKey(db: Reader, databaseId: string, constraint: UniqueConstraint, properties: DatabaseProperty[], values: Record<string, unknown>): string[] | null {
+  const types = typesOf(properties);
+  const wanted = constraintKey(constraint, types, (id) => values[id]);
+  if (wanted === null) return null;
+  const ids = constraint.propertyIds;
+  return scan(db, databaseId, ids)
+    .filter((r) => constraintKey(constraint, types, (id) => r[2 + ids.indexOf(id)]) === wanted)
+    .map((r) => r[0] as string);
+}
+
+/**
  * Rows written in bulk (a CSV import, inside its transaction) follow the same rule as rows added one by one: refused
  * when they repeat a value a unique constraint forbids, among themselves or with the rows already there. One pass per
  * constraint, however many rows were added. Rows the person may not read are named "another row".

@@ -25,6 +25,7 @@ changes ported later from these sources, listed below. How far each source has b
 | [borotj/Nootion](https://github.com/borotj/Nootion) | `b983abee2e47d076a9a41668e8b64a71312d17de`, `c2e704003f2899a6a9b678bdd1b7000e514785c2` | Image imports from addresses into database rows (`import_images_from_urls`), reworked here: off until an administrator turns them on, ports 80 and 443 only; the table of operation keys (migration `0072_image_imports`) is Whispmind's own |
 | [borotj/Nootion](https://github.com/borotj/Nootion) | `d679d3023598d8a35ce3c90702254d01f77b9718` | Measures in `aggregate_database` and the query API (column calculations per group and in total) |
 | [borotj/Nootion](https://github.com/borotj/Nootion) | `e79622eb2c21ed5d21f432bae527e697ad6e6641` | Row covers set in bulk (`set_page_covers`) and AVIF among downloaded images, reworked here: a cover from an address goes through the image imports' download path, under their switch and limits |
+| [borotj/Nootion](https://github.com/borotj/Nootion) | `e79622eb2c21ed5d21f432bae527e697ad6e6641` | Upsert of rows by a unique key (`upsert_database_rows`, `POST /api/databases/:id/rows/match`) |
 
 The upstream git history is not included: this repository uses SHA-256 object ids, which cannot hold the
 SHA-1 history of the sources. The commits above identify the exact imported code.

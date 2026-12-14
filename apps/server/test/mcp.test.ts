@@ -93,6 +93,7 @@ describe("MCP server", () => {
       "issue_bulk_operation_ids",
       "add_database_rows",
       "update_database_rows",
+      "upsert_database_rows",
       "upload_attachment",
       "create_upload_url",
       "set_page_covers",
@@ -313,7 +314,7 @@ describe("MCP server", () => {
       const client = await connect(await token([personal], readOnly));
       try {
         const { tools } = await client.listTools();
-        expect(tools).toHaveLength(readOnly ? 20 : imageImports ? 62 : 61);
+        expect(tools).toHaveLength(readOnly ? 20 : imageImports ? 63 : 62);
         for (const tool of tools) checkPatterns(tool.inputSchema, tool.name);
         for (const name of ["read_page", "query_database"]) {
           const schema = tools.find(t => t.name === name)!.inputSchema;
@@ -1009,6 +1010,66 @@ describe("MCP server", () => {
     expect(both.json().error).toBe("bad_calculation");
     const unknown = await boris.post(`/api/databases/${db.id}/query`, { measures: [{ propertyId: "Nope", fn: "sum" }] });
     expect(unknown.json().error).toBe("unknown_property");
+  });
+
+  it("creates or updates rows by a unique key, writing nothing when nothing changed", async () => {
+    const writer = await connect(await token([personal], false));
+    const invoke = async (name: string, args: Record<string, unknown>) => {
+      const result = await call(writer, name, args);
+      expect(result.error, result.text).toBe(false);
+      return result.json();
+    };
+    const db = await invoke("create_database", { spaceId: personal, title: "Catalog", columns: [
+      { name: "Code", type: "text" }, { name: "Kind", type: "select", options: ["A", "B"] }, { name: "Stock", type: "number" }, { name: "Region", type: "text" },
+    ] });
+    const codeId = (await invoke("get_database_schema", { databaseId: db.id })).properties.find((p: { name: string }) => p.name === "Code").id as string;
+    await invoke("set_database_unique_constraints", { databaseId: db.id, constraints: [{ propertyIds: [codeId] }] });
+    const constraintId = (await invoke("get_database_schema", { databaseId: db.id })).uniqueConstraints[0].id as string;
+    const upsert = (items: unknown[]) => invoke("upsert_database_rows", { databaseId: db.id, constraintId, items });
+    const statuses = (r: { results: { status: string; code?: string }[] }) => r.results.map((x) => x.code ?? x.status);
+    type Row = { id: string; values: { Code: string; Stock?: number; Kind?: string }; revision: string };
+    const rows = async () => (await invoke("query_database", { databaseId: db.id, includeRowRevision: true })).rows as Row[];
+    const revisions = async () => Object.fromEntries((await rows()).map((r) => [r.values.Code, r.revision]));
+    const activity = async (action: string) => ((await boris.get("/api/tokens/activity")).json().activity as { action: string }[]).filter((e) => e.action === action).length;
+
+    // Created, then the same source again: nothing is written, and finding the rows is no change in the activity.
+    const first = await upsert([{ values: { Code: "A-1", Kind: "A", Stock: 3 } }, { values: { Code: "B-2", Stock: 5 }, icon: "📦" }]);
+    expect(statuses(first)).toEqual(["created", "created"]);
+    const before = await revisions();
+    const changes = await activity("database.update");
+    const again = await upsert([{ values: { Code: "A-1", Kind: "A", Stock: 3 } }, { values: { Code: "B-2", Stock: 5 }, icon: "📦" }]);
+    expect(statuses(again)).toEqual(["unchanged", "unchanged"]);
+    expect(again.results.map((r: { rowId: string }) => r.rowId)).toEqual(first.results.map((r: { rowId: string }) => r.rowId));
+    expect(await revisions()).toEqual(before);
+    expect(await activity("database.update")).toBe(changes);
+    expect(await activity("row.update")).toBe(0);
+
+    // The key follows the constraint's rules (trim, case) and stays as stored; a changed cell updates, others stay; an empty key creates nothing.
+    const mixed = await upsert([{ values: { Code: "  a-1 ", Stock: 4 } }, { values: { Code: "C-3", Region: "North" } }, { values: { Code: "", Stock: 1 } }, { values: { Stock: 9 } }, { values: { Code: "B-2", Stock: 5 } }]);
+    expect(statuses(mixed)).toEqual(["updated", "created", "empty_key", "empty_key", "unchanged"]);
+    expect(await rows()).toHaveLength(3);
+    expect((await rows()).find((r) => r.values.Code === "A-1")?.values).toMatchObject({ Kind: "A", Stock: 4 });
+
+    // A later item with the same key updates the row an earlier one created.
+    const sameKey = await upsert([{ values: { Code: "D-4", Stock: 1 } }, { values: { Code: "d-4", Stock: 2 } }]);
+    expect(statuses(sameKey)).toEqual(["created", "updated"]);
+    expect(sameKey.results[1].rowId).toBe(sameKey.results[0].rowId);
+
+    // The caller's rights per row: a locked row refuses a change, a trashed row is no longer matched.
+    const a1 = first.results[0].rowId as string;
+    expect((await boris.patch(`/api/pages/${a1}`, { locked: true })).statusCode).toBe(200);
+    expect(statuses(await upsert([{ values: { Code: "A-1", Stock: 99 } }, { values: { Code: "A-1", Stock: 4 } }]))).toEqual(["locked", "unchanged"]);
+    await invoke("trash_page", { pageId: first.results[1].rowId });
+    const back = await upsert([{ values: { Code: "B-2", Stock: 6 } }]);
+    expect(statuses(back)).toEqual(["created"]);
+    expect(back.results[0].rowId).not.toBe(first.results[1].rowId);
+
+    // An unknown constraint is refused per item, and so is a database another space holds.
+    expect(statuses(await invoke("upsert_database_rows", { databaseId: db.id, constraintId: "nope", items: [{ values: { Code: "x" } }] }))).toEqual(["unknown_constraint"]);
+    const remote = (await boris.post("/api/databases", { workspaceId: team, title: "Remote" })).json().database;
+    expect(statuses(await invoke("upsert_database_rows", { databaseId: remote.id, constraintId, items: [{ values: { Code: "x" } }] }))).toEqual(["not_found"]);
+    const reader = await connect(await token([personal], true));
+    expect((await reader.listTools()).tools.map((t) => t.name)).not.toContain("upsert_database_rows");
   });
 
   it("keeps schema mutations within the token scope and rejects destructive configuration changes", async () => {

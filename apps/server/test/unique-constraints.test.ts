@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -303,4 +304,43 @@ describe("unique constraints at scale", () => {
     expect(median(checked)).toBeLessThan(median(plain) + 250);
     expect((await c.post(`/api/databases/${checkedDb.id}/rows`, { values: { [checkedDb.code]: "CODE-9999" } })).statusCode).toBe(409);
   }, 120_000);
+});
+
+describe("matching a row by its key (the read half of an upsert)", () => {
+  it("answers none, unchanged, changed, empty key and ambiguous, leaves the key as stored and writes nothing", async () => {
+    const { app, c, database, property, add, rowsOf, constrain } = await setup();
+    const db = await database("Keyed");
+    const code = await property(db.id, "Code", "text");
+    const stock = await property(db.id, "Stock", "number");
+    expect((await constrain(db.id, [{ propertyIds: [code.id] }])).statusCode).toBe(200);
+    const constraintId = (await c.get(`/api/databases/${db.id}`)).json().database.uniqueConstraints[0].id as string;
+    const match = async (values: Cell, icon?: string | null) =>
+      (await c.post(`/api/databases/${db.id}/rows/match`, { constraintId, values, ...(icon !== undefined ? { icon } : {}) })).json();
+    await add(db.id, "One", { [code.id]: "A-1", [stock.id]: 3 });
+    const [one] = await rowsOf(db.id);
+    const stored = () => app.db.select().from(pages).where(eq(pages.id, one!.id)).get();
+    const before = stored();
+
+    expect(await match({ [code.id]: "B-2" })).toEqual({ match: "none" });
+    expect(await match({ [code.id]: " a-1 ", [stock.id]: 3 })).toEqual({ match: "unchanged", rowId: one!.id });
+    expect(await match({ Code: "A-1", Stock: 3 }, null)).toEqual({ match: "unchanged", rowId: one!.id });
+    expect(await match({ [code.id]: "a-1", [stock.id]: 4 })).toEqual({ match: "changed", rowId: one!.id, patch: { [stock.id]: 4 } });
+    expect(await match({ [code.id]: "A-1" }, "🍎")).toEqual({ match: "changed", rowId: one!.id, patch: {} });
+    expect(await match({ [stock.id]: 4 })).toEqual({ match: "empty_key" });
+    expect(await match({ [code.id]: "   ", [stock.id]: 4 })).toEqual({ match: "empty_key" });
+    const unknown = await c.post(`/api/databases/${db.id}/rows/match`, { constraintId: "nope", values: {} });
+    expect(unknown.statusCode).toBe(400);
+    expect(unknown.json().error).toBe("unknown_constraint");
+    expect((await c.post(`/api/databases/${db.id}/rows/match`, { constraintId, values: { Nope: 1, [code.id]: "A-1" } })).json().error).toBe("unknown_property");
+    expect(stored()).toEqual(before);
+    expect(await rowsOf(db.id)).toHaveLength(1);
+
+    // Two rows holding one key (written without the check) are never guessed; a trashed row is no longer a row.
+    await add(db.id, "Two", { [code.id]: "C-3" });
+    const two = (await rowsOf(db.id)).find((r) => r.title === "Two")!;
+    app.db.update(pages).set({ props: { [code.id]: "A-1" } }).where(eq(pages.id, two.id)).run();
+    expect(await match({ [code.id]: "A-1" })).toEqual({ match: "ambiguous" });
+    expect((await c.delete(`/api/pages/${two.id}`)).statusCode).toBe(200);
+    expect(await match({ [code.id]: "A-1", [stock.id]: 3 })).toEqual({ match: "unchanged", rowId: one!.id });
+  });
 });
