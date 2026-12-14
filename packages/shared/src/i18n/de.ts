@@ -146,7 +146,7 @@ export const de: Catalogue = {
     "Seiten können das Wetter eines Ortes zeigen. Der Server fragt dann Open-Meteo (open-meteo.com) nach den Vorhersagen der gezeigten Orte und nach Ortsnamen, wenn jemand einen sucht; die Browser kontaktieren den Dienst nie. Ausgeschaltet zeigt das Widget, dass das Wetter aus ist.",
   "admin.imageImports": "Bearbeitende und Agenten dürfen Bilder von Adressen importieren",
   "admin.imageImportsHelp":
-    "Eingeschaltet lädt der Server die Bilder herunter, deren Adresse Bearbeitende, ihre API-Tokens oder per MCP verbundene Agenten angeben, und hängt sie an Datenbankzeilen an (bis zu 100 auf einmal; nur öffentliche Adressen auf den üblichen Ports, wie bei einem aus einem Link kopierten Titelbild). Jeder, der eine Datenbank bearbeiten kann, kann den Server dann Adressen abrufen lassen: Lass es aus, wenn Personen ein Konto haben, denen du nicht voll vertraust. Ausgeschaltet lehnt der Server ab und lädt nichts herunter.",
+    "Eingeschaltet lädt der Server die Bilder herunter, deren Adresse Bearbeitende, ihre API-Tokens oder per MCP verbundene Agenten angeben, und hängt sie an Datenbankzeilen an, als Dateien oder als Titelbild (bis zu 100 auf einmal; nur öffentliche Adressen auf den üblichen Ports, wie bei einem aus einem Link kopierten Titelbild). Jeder, der eine Datenbank bearbeiten kann, kann den Server dann Adressen abrufen lassen: Lass es aus, wenn Personen ein Konto haben, denen du nicht voll vertraust. Ausgeschaltet lehnt der Server ab und lädt nichts herunter.",
   "admin.imageImportHosts": "Hosts, von denen Bilder kommen dürfen",
   "admin.imageImportHostsHelp":
     "Ein Hostname pro Zeile; ein Name erlaubt auch seine Subdomains (example.org erlaubt images.example.org). Leer: jeder öffentliche Host.",
@@ -1575,6 +1575,7 @@ export const de: Catalogue = {
   "image.resize": "Bildgröße ändern",
   "image.toolbar": "Bildoptionen",
   "imageImport.duplicateKey": "Verwende jeden operationKey nur einmal pro Zeile in einem Aufruf.",
+  "imageImport.duplicateRow": "Verwende jede Zeile nur einmal in einem Aufruf.",
   "imageImport.off": "Der Bildimport ist auf diesem Server ausgeschaltet. Ein Administrator kann ihn unter Administration › Sicherheit einschalten.",
   "imageImport.running": "Ein Bildimport von dir läuft noch: Warte, bis er fertig ist, und versuche es dann erneut.",
   "imageViewer.close": "Schließen (Esc)",

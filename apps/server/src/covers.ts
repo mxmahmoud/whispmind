@@ -17,7 +17,7 @@ import type { Db } from "./db/index.js";
 import { attachments, coverSearchSettings } from "./db/schema.js";
 import { fileStore } from "./files.js";
 import { HttpError } from "./http.js";
-import { IMAGE_MIME, imageExtension } from "./images.js";
+import { IMAGE_MIME, avifExtension, imageExtension } from "./images.js";
 import { AddressNotAllowedError, outboundRequest, PrivateAddressError } from "./net.js";
 import { decryptSecret, encryptSecret, secretKey } from "./secrets.js";
 
@@ -318,9 +318,9 @@ export function createCoverSearch(opts: {
 }
 
 /**
- * Downloads an image (PNG, JPEG, WebP or GIF, read from its content) of at most `maxBytes`. `acceptUrl` is the caller's
- * own rule for the first address and each redirection (refused: `host_not_allowed`); `onReceived` counts the bytes
- * that arrive, also when the download fails.
+ * Downloads an image (PNG, JPEG, WebP, GIF or AVIF, read from its content) of at most `maxBytes`. `acceptUrl` is the
+ * caller's own rule for the first address and each redirection (refused: `host_not_allowed`); `onReceived` counts the
+ * bytes that arrive, also when the download fails.
  */
 export async function downloadImage(
   url: string,
@@ -347,7 +347,7 @@ export async function downloadImage(
   // Cut off midway, the start of an image would pass for a whole one: failed, so that it can be tried again.
   if (!res.ok || res.interrupted) throw new HttpError(502, "cover_download_failed", t("cover.downloadFailed"));
   if (res.body.length > maxBytes) throw new HttpError(413, "too_large", t("cover.tooLarge", { max: Math.round(maxBytes / 1024 / 1024) }));
-  const ext = imageExtension(res.body);
+  const ext = imageExtension(res.body) ?? avifExtension(res.body);
   if (!ext) throw new HttpError(415, "cover_not_image", t("cover.notImage"));
   return { data: res.body, ext, mime: IMAGE_MIME[ext]! };
 }
