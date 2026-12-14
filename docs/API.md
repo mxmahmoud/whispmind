@@ -248,7 +248,12 @@ The answer is `{ "rows", "total", "nextCursor", "properties", "people", "related
 resumes after the last row returned) as `cursor` for the next rows, until it is `null`. Numeric offsets are still accepted.
 `calc` (`{ "propertyId": id or name, "fn": "sum" }`; `propertyId` null with `count_all` counts rows) answers `{ "total", "calc" }` instead of rows: one calculation, as a table's column calculation, over all the filtered rows (`calc` is null when there is no row, 400 `bad_calculation` when the column cannot compute it); `limit`, `cursor`, `sorts` and `columns` are then ignored. `columns` (ids or names) limits the properties and values returned. With `groupBy` (a property id or name) the answer is
 `{ "total", "groupBy", "groups": [{ "value", "label", "count" }], "truncated" }` instead of rows; `limit`, `cursor`,
-`sorts` and `columns` are then ignored. `limit` goes up to 1000. A read-only token can query.
+`sorts` and `columns` are then ignored. `measures` (1–5 items `{ "propertyId": id or name, "fn" }`, the calculations of
+`calc`, not together with it) adds each calculation to every group (`"measures": [{ "propertyId", "fn", "result" }]`,
+`result` null when the group has no row; 400 `bad_calculation` when a column cannot compute it) and a
+`"totals": { "count", "measures" }` over the distinct matching rows (a row in several groups through a multi-valued
+cell counts once there); without `groupBy` the answer is `{ "total", "totals" }`. `limit` goes up to 1000. A
+read-only token can query.
 
 Operators, by column type:
 

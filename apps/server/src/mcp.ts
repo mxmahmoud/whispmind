@@ -4,7 +4,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { allViewFilters, describeFormatRules, COVER_GRADIENTS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationTriggerSchema, buttonStepSchema, type Automation } from "@whispmind/shared";
+import { allViewFilters, describeFormatRules, COVER_GRADIENTS, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationTriggerSchema, buttonStepSchema, type Automation } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
 import { withCallerSignal } from "./internal.js";
 import { getInstanceSettings } from "./settings.js";
@@ -518,24 +518,32 @@ function buildServer(
   tool(
     "aggregate_database",
     {
-      title: "Count rows by value",
-      description: "Counts the rows matching filters (or a view) per value of one property, without returning rows. Multi-valued cells (multi-select, person, relation) count once per value; empty cells form a null group; computed values are grouped by their result. At most 500 groups, largest first.",
+      title: "Count and measure rows by value",
+      description: "Counts the rows matching filters (or a view) per value of one property, without returning rows. Multi-valued cells (multi-select, person, relation) count once per value; empty cells form a null group; computed values are grouped by their result. At most 500 groups, largest first; `truncated` says when there are more. Optional `measures` (1–5 column calculations such as sum, average, min, max or count_empty, over a property that offers them) add `measures` to each group and a `totals` entry over the distinct matching rows (a row in several groups counts once there, so the groups can add up to more than the total). Empty cells are left out of numeric measures; count_empty counts them. Without `groupBy`, only `totals` is returned.",
       inputSchema: {
         databaseId: id("database"),
-        groupBy: z.string().min(1).max(200).describe("Property ID or name."),
+        groupBy: z.string().min(1).max(200).optional().describe("Property ID or name. Required unless `measures` is given."),
+        measures: z
+          .array(z.object({ propertyId: z.string().min(1).max(200).describe("Property ID or name."), fn: z.enum(CALC_FUNCTIONS) }).strict())
+          .min(1)
+          .max(5)
+          .optional(),
         filters: z.array(filterSchema).max(20).optional(),
         filterMode: z.enum(["and", "or"]).optional(),
         viewId: z.string().optional().describe("Use a view's filters instead."),
       },
       annotations: read,
     },
-    async ({ databaseId, groupBy, filters, filterMode, viewId }) =>
-      json(await call("POST", `/databases/${encodeURIComponent(databaseId)}/query`, {
-        groupBy,
+    async ({ databaseId, groupBy, measures, filters, filterMode, viewId }) => {
+      if (!groupBy && !measures) throw new ApiError("Give `groupBy`, `measures` or both.");
+      return json(await call("POST", `/databases/${encodeURIComponent(databaseId)}/query`, {
+        ...(groupBy ? { groupBy } : {}),
+        ...(measures ? { measures } : {}),
         ...(filters ? { filters: filters.map((f) => ({ propertyId: f.column, operator: f.operator, value: f.value ?? null })) } : {}),
         ...(filterMode ? { filterMode } : {}),
         ...(viewId ? { viewId } : {}),
-      })),
+      }));
+    },
   );
 
   tool(

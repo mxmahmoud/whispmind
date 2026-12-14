@@ -126,6 +126,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   (a subpage's entry, for one) go to the end of that page, before its empty last line, and leave this one. They
   stay where they were when that page can't take them (no right to edit it, locked, a database). The API takes
   `"beforeBlankLine": true` on `POST /api/pages/:id/content` to add there too. See docs/EDITOR.md.
+- Measures in `aggregate_database` and `POST /api/databases/:id/query`: `measures` (up to 5 column calculations, such
+  as sum, average, min, max or the count of empty cells) gives each group its results, and the answer a total over the
+  distinct matching rows; without `groupBy`, only the total comes back. A calculation the column does not offer is
+  refused.
 
 ### Changed
 
