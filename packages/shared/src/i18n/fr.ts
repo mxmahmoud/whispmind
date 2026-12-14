@@ -972,7 +972,7 @@ export const fr: Messages = {
   "cover.more": "Plus de résultats",
   "cover.noResults": "Aucune photo trouvée.",
   "cover.nonCommercial": "La licence de cette photo interdit l'usage commercial.",
-  "cover.notImage": "Ce fichier n'est pas une image (PNG, JPEG, WebP ou GIF).",
+  "cover.notImage": "Ce fichier n'est pas une image (PNG, JPEG, WebP, GIF ou AVIF).",
   "cover.photoBy": "Photo :",
   "cover.photoNotFound": "Cette photo n'existe plus.",
   "cover.quota": "Trop de recherches pour le moment : réessayez dans quelques minutes.",
