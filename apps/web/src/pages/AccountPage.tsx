@@ -6,6 +6,7 @@ import {
   Bot,
   Fingerprint,
   Import,
+  Info,
   KeyRound,
   Languages,
   Lock,
@@ -41,7 +42,7 @@ import { useDailyNotes } from "../components/Journal";
 import { useLocalGraph } from "../lib/localGraph";
 import { pickFiles } from "../editor/upload";
 import { Avatar } from "../components/Avatar";
-import { Button, ErrorText, Field, LanguageSelect, Rich, Select } from "../components/ui";
+import { Button, ErrorText, Field, LanguageSelect, Rich, Select, SourceCodeLink } from "../components/ui";
 import { setLocale } from "../lib/i18n";
 import { NotionImport } from "../components/NotionImport";
 import { PasskeysPanel } from "../components/Passkeys";
@@ -73,6 +74,7 @@ const SECTIONS: (NavSection & { memberOnly?: boolean })[] = [
   { id: "mcp", icon: Bot, label: () => t("account.nav.mcp"), memberOnly: true },
   { id: "api", icon: KeyRound, label: () => t("account.nav.api"), memberOnly: true },
   { id: "delete", icon: Trash2, label: () => t("account.nav.delete") },
+  { id: "about", icon: Info, label: () => t("account.nav.about") },
 ];
 
 export function AccountPage() {
@@ -137,6 +139,10 @@ export function AccountPage() {
             </>
           )}
           <DeleteSection />
+          <Section title={t("account.about")} id="about">
+            <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("account.aboutText")}</p>
+            <SourceCodeLink className="mt-2 inline-block text-sm" />
+          </Section>
         </div>
       </div>
     </div>

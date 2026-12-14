@@ -120,7 +120,8 @@ Database migrations are applied automatically at startup. Back up the data folde
 read the [CHANGELOG](../CHANGELOG.md). To stay on a version, use its tag (`ghcr.io/mxmahmoud/whispmind:x.y.z`)
 instead of `latest`.
 
-The version running shows at the bottom of the sidebar and of the Administration page. With the update check on
+The version running shows to administrators only, at the bottom of the Administration page (the health check,
+`/api/health`, does not tell it). With the update check on
 (`UPDATE_CHECK_URL`, off by default), administrators see a ⚠ next to "Administration" when a newer release is out,
 and a notice at the top of that page, which they can hide until the next release.
 
@@ -142,7 +143,7 @@ To update: `git pull`, then the same command.
 ### Running a modified version
 
 Whispmind is licensed under the GNU AGPL v3: people who use your server may ask for the source code of the version
-it runs. The app links to it under the sign-in card and at the bottom of the sidebar ("Source code"). If you change
+it runs. The app links to it in My account › About ("Source code"), for everyone signed in. If you change
 the code, publish your version and set `SOURCE_CODE_URL` in `packages/shared/src/branding.ts` to it before building.
 
 ## Upgrading from Nootion

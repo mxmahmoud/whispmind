@@ -4,8 +4,8 @@
 export const APP_NAME_MAX = 40;
 
 /**
- * Where people using this server can get its source code (GNU AGPL v3, section 13). The app links to it under the
- * sign-in card and in the sidebar. If you run a modified version, point this at the source code of your version.
+ * Where people using this server can get its source code (GNU AGPL v3, section 13). The app links to it in
+ * My account › About. If you run a modified version, point this at the source code of your version.
  */
 export const SOURCE_CODE_URL = "https://github.com/mxmahmoud/whispmind";
 

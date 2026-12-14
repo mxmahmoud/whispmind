@@ -63,7 +63,7 @@ import { createMailer, type Mailer, type MailSender } from "./mail.js";
 import { createSso, SCIM_PATH, type Sso } from "./sso.js";
 import { ssoAdminRoutes, ssoLoginRoutes } from "./routes/sso.js";
 import { scimRoutes } from "./routes/scim.js";
-import { createUpdates, currentVersion, type Updates } from "./updates.js";
+import { createUpdates, type Updates } from "./updates.js";
 import { updateRoutes } from "./routes/updates.js";
 import { whatsNewRoutes } from "./routes/whats-new.js";
 import { createLiveEvents, liveEventRoutes, type LiveEvents } from "./events.js";
@@ -443,7 +443,8 @@ export async function buildApp(opts: {
   });
 
   // `desktop`: the desktop app's own Whispmind, which can keep spaces in sync with a server (routes/desktop.ts).
-  app.get("/api/health", async () => ({ ok: true, version: currentVersion(), ...(app.config.desktop ? { desktop: true } : {}) }));
+  // Says only that the server answers: the running version is for administrators (/api/admin/update).
+  app.get("/api/health", async () => ({ ok: true, ...(app.config.desktop ? { desktop: true } : {}) }));
   await app.register(setupRoutes, { prefix: "/api" });
   await app.register(desktopRoutes, { prefix: "/api/desktop" });
   await app.register(syncRoutes, { prefix: "/api/sync" });

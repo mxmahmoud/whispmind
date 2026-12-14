@@ -59,12 +59,11 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
           {t("branding.poweredBy")}
         </p>
       )}
-      <SourceCodeLink className="mt-2 text-xs" />
     </div>
   );
 }
 
-/** Where to get the source code of this server (GNU AGPL v3, section 13). */
+/** Where to get the source code of this server (GNU AGPL v3, section 13), shown in My account › About. */
 export function SourceCodeLink({ className = "" }: { className?: string }) {
   return (
     <a

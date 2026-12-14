@@ -72,9 +72,10 @@ describe("update check", () => {
       password: "alice-password",
     });
     expect((await alice.get("/api/admin/update")).statusCode).toBe(403);
+    // The health check tells no one the version; administrators read it in the update status.
     expect(
-      (await app.inject({ method: "GET", url: "/api/health" })).json().version,
-    ).toBe("3.1.0");
+      (await app.inject({ method: "GET", url: "/api/health" })).json(),
+    ).toEqual({ ok: true });
 
     let s = (await boris.post("/api/admin/update/check")).json();
     expect(s).toMatchObject({
