@@ -366,6 +366,15 @@ export async function writeContent(collab: Collab, db: Db, pageId: string, doc: 
 }
 
 /**
+ * Whether a top-level block is an empty line. A line typed on and then emptied can keep an empty text inside it (the
+ * editor clears the text rather than removing it), so it counts as empty too.
+ */
+function isBlankLine(node: unknown): boolean {
+  return node instanceof Y.XmlElement && node.nodeName === "paragraph" &&
+    node.toArray().every((child) => child instanceof Y.XmlText && child.length === 0);
+}
+
+/**
  * Adds blocks at the end of a page. With `beforeBlankLine`, they go as if someone had written them there: before the
  * empty line kept at the end of a page (the one people type on), and in place of the only line of an empty page.
  */
@@ -375,8 +384,7 @@ export async function appendContent(collab: Collab, db: Db, pageId: string, node
       const fragment = d.getXmlFragment(CONTENT_FIELD);
       if (!opts.beforeBlankLine || !fragment.length || !nodes.length) return fillY(fragment, nodes);
       const last = fragment.get(fragment.length - 1);
-      const blankLast = last instanceof Y.XmlElement && last.nodeName === "paragraph" && last.length === 0;
-      if (!blankLast) return fillY(fragment, nodes);
+      if (!isBlankLine(last)) return fillY(fragment, nodes);
       if (fragment.length === 1) {
         fragment.delete(0, 1);
         return fillY(fragment, nodes);
@@ -398,7 +406,7 @@ export async function linkChildPage(collab: Collab, db: Db, parentId: string, pa
     d.transact(() => {
       const fragment = d.getXmlFragment(CONTENT_FIELD);
       const last = fragment.length ? fragment.get(fragment.length - 1) : null;
-      const blankLast = last instanceof Y.XmlElement && last.nodeName === "paragraph" && last.length === 0 && fragment.length > 1;
+      const blankLast = isBlankLine(last) && fragment.length > 1;
       fillY(fragment, [block], blankLast ? fragment.length - 1 : fragment.length);
     }),
   );
