@@ -1183,6 +1183,7 @@ export const de: Catalogue = {
   "databaseImport.rowsMismatch": "Der Export kündigt {expected} Zeilen an und enthält {found} lesbare.",
   "databaseImport.relationTarget": "Die Datenbank, mit der „{name}“ verknüpft ist, existiert hier nicht oder du kannst sie nicht lesen.",
   "databaseImport.rollupRelation": "Die Rollup-Eigenschaft „{name}“ liest eine Relation, die nicht im Export ist.",
+  "error.unknownConstraint": "Diese Datenbank hat keine Eindeutigkeitsregel mit dieser ID.",
   "error.unknownEmail": "Mit dieser Adresse hat niemand ein Konto.",
   "error.unknownFile": "Unbekannte Datei: Lade sie zuerst in diese Zeile hoch.",
   "error.unknownOption": "Unbekannte Option für „{name}“.",

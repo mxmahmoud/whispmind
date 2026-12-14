@@ -1172,6 +1172,7 @@ export const en = {
   "databaseImport.rowsMismatch": "The export announces {expected} rows and holds {found} readable ones.",
   "databaseImport.relationTarget": "The database that “{name}” relates to does not exist here, or you cannot read it.",
   "databaseImport.rollupRelation": "The rollup “{name}” reads a relation that is not in the export.",
+  "error.unknownConstraint": "This database has no unique constraint with this id.",
   "error.unknownEmail": "Nobody has an account with this address.",
   "error.unknownFile": "Unknown file: upload it to this row first.",
   "error.unknownOption": "Unknown option for “{name}”.",

@@ -137,6 +137,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   images are set. Each row is checked against the person's rights, before and after a download; guests can't use it.
 - Images downloaded from an address (image imports, covers copied from a link or a photo library) may be AVIF,
   recognised from the brand of the file's first box, as uploaded covers already could.
+- MCP tool `upsert_database_rows`: creates or updates up to 100 rows matched on a unique constraint of the database,
+  reporting `created`, `updated`, `unchanged` (nothing written) or `rejected` per row, so repeating a run is safe.
+  Each row is written as the person, through the ordinary row routes and their checks (rights, locked rows, unique
+  constraints); trashed rows are never matched. The read half is `POST /api/databases/:id/rows/match`, which writes
+  nothing.
 
 ### Changed
 
