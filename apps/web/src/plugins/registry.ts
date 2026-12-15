@@ -6,6 +6,7 @@ import { api, ApiError } from "../lib/api";
 import type { SelectionPanel } from "../editor/selectionPanel";
 import type { JSONContent } from "@tiptap/core";
 import { Button, Modal } from "../components/ui";
+import { askConfirm } from "../lib/confirm";
 import type { UploadedFile } from "../editor/upload";
 
 /** What a plugin block's component receives. */
@@ -130,6 +131,11 @@ export interface ClientPluginApi {
     Button: typeof Button;
     /** Shows what `render` draws above the page, until it calls `close(value)`; resolves with that value. */
     showDialog: <T>(render: (close: (value?: T) => void) => React.ReactNode) => Promise<T | undefined>;
+    /**
+     * Asks a question in the app's own dialog, instead of the browser's confirm(), which the macOS desktop app never
+     * shows (it answers "Cancel" at once). Resolves true on its confirm button; `danger` makes that button red.
+     */
+    confirm: (message: string, options?: { confirmLabel?: string; danger?: boolean }) => Promise<boolean>;
   };
 }
 
@@ -217,7 +223,7 @@ async function loadClient(p: ClientPluginInfo) {
     registerFileSource: (source) => {
       sources.set(p.id, source);
     },
-    ui: { Modal, Button, showDialog },
+    ui: { Modal, Button, showDialog, confirm: askConfirm },
   };
   try {
     const mod = await import(/* @vite-ignore */ p.clientUrl!);

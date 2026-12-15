@@ -330,5 +330,9 @@ dark themes included):
   called; returns a promise of that value.
 - `ui.Modal`: a dialog box, `{ title, onClose, wide, children }`.
 - `ui.Button`: a button, `{ variant: "primary" | "ghost" | "danger", ...button props }`.
+- `ui.confirm(message, { confirmLabel, danger })`: asks a question in the app's own dialog; returns a promise of `true`
+  when it is confirmed, `false` otherwise. Use it instead of the browser's `confirm()`, which the macOS desktop app
+  never shows: there it answers "Cancel" at once. `danger` makes the confirm button red, for what can't be undone.
 
-The **Nextcloud** plugin uses all of these: [`apps/server/plugins/nextcloud`](../apps/server/plugins/nextcloud).
+The **Nextcloud** plugin uses the first three: [`apps/server/plugins/nextcloud`](../apps/server/plugins/nextcloud). The
+**CalDAV calendar** plugin asks with `ui.confirm` before disconnecting: [`apps/server/plugins/caldav`](../apps/server/plugins/caldav).

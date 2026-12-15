@@ -744,7 +744,7 @@ export function activate(whispmind) {
         h(
           "div",
           { className: "qa-row whispmind-hover-only" },
-          h("button", { type: "button", className: "qa-link", onClick: () => window.confirm(T.confirmAnother) && onAnother() }, T.another),
+          h("button", { type: "button", className: "qa-link", onClick: async () => (await whispmind.ui.confirm(T.confirmAnother)) && onAnother() }, T.another),
         ),
       openResult &&
         h(ResultPopover, {
