@@ -45,6 +45,7 @@ import { setTaskRepeat, taskRepeatLabel } from "./taskRepeat";
 import { TaskRepeatDialog } from "./TaskRepeatDialog";
 import { canTurnIntoSynced, copySyncedBlock, turnIntoSynced, unsyncBlock } from "./syncedBlock";
 import { blockRange, blocksIn, deleteRange, duplicateRange, extendTo, moveRange, selectBlocks, type BlockRange } from "./blockSelection";
+import { showAlert } from "../lib/confirm";
 
 /**
  * The handles shown left of the block under the mouse: "+" adds a block below it (the "/" menu opens),
@@ -451,7 +452,7 @@ function BlockMenu({
                 id: "synced-unsync",
                 label: t("synced.unsync"),
                 icon: <Unlink size={16} />,
-                run: act(() => void unsyncBlock(editor, block.node, () => block.pos).catch((err: Error) => alert(err.message))),
+                run: act(() => void unsyncBlock(editor, block.node, () => block.pos).catch((err: Error) => void showAlert(err.message))),
               },
             ]
           : canTurnIntoSynced(editor, block)
@@ -460,7 +461,7 @@ function BlockMenu({
                   id: "synced-turn",
                   label: t("synced.turnInto"),
                   icon: <RefreshCw size={16} />,
-                  run: act(() => void turnIntoSynced(editor, pageId, block).catch((err: Error) => alert(`${t("synced.failed")} ${err.message}`))),
+                  run: act(() => void turnIntoSynced(editor, pageId, block).catch((err: Error) => void showAlert(`${t("synced.failed")} ${err.message}`))),
                 },
               ]
             : []),

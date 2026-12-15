@@ -21,7 +21,7 @@ import { baseExtensions } from "../editor/extensions";
 import { usePlugins } from "../plugins/registry";
 import { formatMentionDate } from "../lib/reminders";
 import { useSession } from "../lib/session";
-import { askConfirm } from "../lib/confirm";
+import { askConfirm, showAlert } from "../lib/confirm";
 
 interface Node {
   type: string;
@@ -274,7 +274,7 @@ function ChangedBlock({ change, restore }: { change: BlockChange; restore?: Bloc
       void qc.invalidateQueries({ queryKey: ["history", restore.pageId], exact: true });
     } catch (e) {
       setState("idle");
-      alert(e instanceof Error ? e.message : String(e));
+      void showAlert(e instanceof Error ? e.message : String(e));
     }
   }
 

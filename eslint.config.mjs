@@ -5,6 +5,13 @@ import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
+// The browser's own dialogs, and what the web app uses instead (lib/confirm).
+const nativeDialogs = [
+  ["confirm", "askConfirm"],
+  ["alert", "showAlert"],
+  ["prompt", "askText"],
+];
+
 export default tseslint.config(
   { ignores: ["**/dist/**", "**/node_modules/**", "apps/server/migrations/**", "apps/server/plugins/*/assets/**", "apps/web/public/**", "apps/desktop/src-tauri/target/**", "apps/desktop/src-tauri/gen/**", "apps/desktop/local-server/**"] },
   js.configs.recommended,
@@ -30,11 +37,12 @@ export default tseslint.config(
     rules: {
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
-      // The macOS desktop app (WKWebView) shows no native confirm dialog: confirm() returns false at once.
-      "no-restricted-globals": ["error", { name: "confirm", message: "Use askConfirm() from lib/confirm: the macOS desktop app shows no native dialog." }],
+      // The macOS desktop app (WKWebView) shows none of the browser's own dialogs: confirm() returns false at once,
+      // alert() shows nothing, prompt() returns null.
+      "no-restricted-globals": ["error", ...nativeDialogs.map(([name, use]) => ({ name, message: `Use ${use}() from lib/confirm: the macOS desktop app shows no native dialog.` }))],
       "no-restricted-properties": [
         "error",
-        { object: "window", property: "confirm", message: "Use askConfirm() from lib/confirm: the macOS desktop app shows no native dialog." },
+        ...nativeDialogs.map(([property, use]) => ({ object: "window", property, message: `Use ${use}() from lib/confirm: the macOS desktop app shows no native dialog.` })),
       ],
     },
   },

@@ -16,6 +16,7 @@ import { Popover } from "../database/Popover";
 import { Modal, Select } from "./ui";
 import { canOrganise, moveToSpace, SpaceMoveConfirm } from "./SpaceMove";
 import { pageIcon } from "../lib/icons";
+import { showAlert } from "../lib/confirm";
 
 /** Where a menu opens: under a button, or where the mouse was right-clicked. */
 export type MenuAnchor = HTMLElement | { x: number; y: number };
@@ -71,7 +72,7 @@ export function PageMenu({
 
   const run = (action: () => Promise<unknown> | void) => () => {
     onClose();
-    void Promise.resolve(action()).catch((e: Error) => alert(e.message));
+    void Promise.resolve(action()).catch((e: Error) => void showAlert(e.message));
   };
 
   async function trash() {

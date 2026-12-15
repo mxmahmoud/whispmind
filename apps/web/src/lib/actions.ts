@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { showAlert } from "./confirm";
 
 /**
  * The actions of the command palette (Ctrl+K). Each part of the app registers the ones it offers where it is
@@ -116,5 +117,5 @@ export function runAction(action: Action) {
   rememberAction(action.id);
   void Promise.resolve()
     .then(action.run)
-    .catch((e: unknown) => alert(e instanceof Error ? e.message : String(e)));
+    .catch((e: unknown) => void showAlert(e instanceof Error ? e.message : String(e)));
 }

@@ -4,6 +4,9 @@ import type { PageSummary } from "@whispmind/shared";
 import { parseNumberInput } from "../src/database/format";
 import { blockHostLocation, buildTree, pageTitle } from "../src/lib/tree";
 
+// Error messages show in the app's dialogs, which draw in a page these tests don't have.
+vi.mock("../src/lib/confirm", () => ({ showAlert: vi.fn() }));
+
 const page = (id: string, parentId: string | null, position: number) => ({ id, parentId, position, title: id }) as PageSummary;
 
 describe("the page tree", () => {

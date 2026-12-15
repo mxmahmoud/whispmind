@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { ApiError } from "../lib/api";
 import { t } from "@whispmind/shared";
+import { showAlert } from "../lib/confirm";
 
 export interface UploadedFile {
   id: string;
@@ -35,13 +36,19 @@ export function insertUploaded(editor: Editor, up: UploadedFile, pos?: number) {
   else editor.chain().focus().insertContent(content).run();
 }
 
-/** Uploads files and inserts them at `pos` (or the cursor). */
+/**
+ * Uploads files and inserts them at `pos` (or the cursor), one after the other. A file that can't be uploaded is said
+ * at once, and the next one waits until the message is closed, as it did with alert(): put in meanwhile, it would go
+ * into the page behind the message, at a cursor the user no longer sees.
+ */
 export async function insertFiles(editor: Editor, pageId: string, files: File[], pos?: number) {
   for (const file of files) {
+    // The page was left while a message was open.
+    if (editor.isDestroyed) return;
     try {
       insertUploaded(editor, await uploadFile(pageId, file), pos);
     } catch (err) {
-      alert(t("editor.uploadFailed", { name: file.name, error: err instanceof Error ? err.message : String(err) }));
+      await showAlert(t("editor.uploadFailed", { name: file.name, error: err instanceof Error ? err.message : String(err) }));
     }
   }
 }

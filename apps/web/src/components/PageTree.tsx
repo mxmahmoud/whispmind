@@ -10,6 +10,7 @@ import { PageMenu, type MenuAnchor } from "./PageMenu";
 import { PageGlyph } from "../lib/icons";
 import { useIsTouch } from "../lib/mobile";
 import { DRAG_SPACE_TYPE, PendingSpaceMoveDialog, readDraggedSpace, type PendingSpaceMove } from "./SpaceMove";
+import { showAlert } from "../lib/confirm";
 
 export const DRAG_TYPE = "application/x-whispmind-page";
 /** A starred page dragged from the favorites. */
@@ -69,7 +70,7 @@ function PageTreeItem({ node, depth, workspaceId, editable, all }: TreeProps & {
   async function rename(title: string) {
     setRenaming(false);
     if (title === page.title) return;
-    await api(`/pages/${page.id}`, { method: "PATCH", body: { title } }).catch((err) => alert(err.message));
+    await api(`/pages/${page.id}`, { method: "PATCH", body: { title } }).catch((err) => void showAlert(err.message));
     await refresh();
   }
 
@@ -103,7 +104,7 @@ function PageTreeItem({ node, depth, workspaceId, editable, all }: TreeProps & {
       setPending({ page: { id: draggedId, title: source.title, workspaceId: source.workspaceId }, to: workspaceId, ...body });
       return;
     }
-    await api(`/pages/${draggedId}/move`, { method: "POST", body }).catch((err) => alert(err.message));
+    await api(`/pages/${draggedId}/move`, { method: "POST", body }).catch((err) => void showAlert(err.message));
     await refresh();
   }
 

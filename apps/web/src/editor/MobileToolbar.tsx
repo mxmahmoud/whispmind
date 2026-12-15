@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { t } from "@whispmind/shared";
 import { TextColorPanel } from "./TextColorMenu";
+import { addLink } from "./addLink";
 import { selectionColors } from "./textColors";
 import { selectionMenus } from "../plugins/registry";
 import { runSelectionAction, SelectionMenuEntries } from "../plugins/SelectionMenus";
@@ -183,13 +184,7 @@ export function MobileToolbar({ editor, pageId }: { editor: Editor; pageId?: str
         active={state.link}
         onClick={run(() => {
           if (state.link) return editor.chain().focus().unsetLink().run();
-          const url = prompt(t("editor.linkPrompt"));
-          if (url)
-            editor
-              .chain()
-              .focus()
-              .setLink({ href: /^[a-z]+:/i.test(url) ? url : `https://${url}` })
-              .run();
+          return addLink(editor);
         })}
       >
         <LinkIcon size={18} />

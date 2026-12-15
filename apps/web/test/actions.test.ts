@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { currentActions, matchActions, normalize, registerActions, type Action } from "../src/lib/actions";
+
+// Error messages show in the app's dialogs, which draw in a page these tests don't have.
+vi.mock("../src/lib/confirm", () => ({ showAlert: vi.fn() }));
 
 const action = (id: string, title: string, keywords = "", section: Action["section"] = "go"): Action => ({
   id,

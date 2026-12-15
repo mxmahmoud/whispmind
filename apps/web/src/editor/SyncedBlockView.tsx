@@ -25,6 +25,7 @@ import { BlockShortcuts } from "./blockActions";
 import { insertFiles } from "./upload";
 import { colorFor } from "./PageEditor";
 import { copySyncedBlock, unsyncBlock, type SyncedBlockOptions } from "./syncedBlock";
+import { showAlert } from "../lib/confirm";
 
 export const syncedKey = (id: string) => ["synced-block", id] as const;
 
@@ -62,7 +63,7 @@ export function SyncedBlockView({ node, extension, editor, updateAttributes, get
           const pos = getPos();
           if (pos !== undefined) copySyncedBlock(editor, pos);
         }}
-        onUnsync={() => void unsyncBlock(editor, node, getPos).catch((err: Error) => alert(err.message))}
+        onUnsync={() => void unsyncBlock(editor, node, getPos).catch((err: Error) => void showAlert(err.message))}
       />
     </NodeViewWrapper>
   );

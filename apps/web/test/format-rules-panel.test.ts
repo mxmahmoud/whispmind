@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ViewConfig } from "@whispmind/shared";
 import { storedFormatRules } from "../src/database/FormatRules";
+
+// Error messages show in the app's dialogs, which draw in a page these tests don't have.
+vi.mock("../src/lib/confirm", () => ({ showAlert: vi.fn() }));
 
 describe("conditional formatting panel", () => {
   // The panel adopts the stored rules whenever their identity changes; a fresh empty array on each render
