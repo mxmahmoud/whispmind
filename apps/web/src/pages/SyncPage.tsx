@@ -7,6 +7,7 @@ import { api, ApiError } from "../lib/api";
 import { useRefreshPages } from "../lib/queries";
 import { Button, ErrorText, Field } from "../components/ui";
 import { useIsDesktopLocal } from "../components/UpdateNotice";
+import { askConfirm } from "../lib/confirm";
 
 /** A space of the desktop app kept in sync with a Whispmind server (server: desktop-sync.ts). */
 export interface SyncLink {
@@ -84,7 +85,7 @@ export function SyncPage() {
   }
 
   async function act(workspaceId: string, method: "POST" | "DELETE") {
-    if (method === "DELETE" && !confirm(t("sync.confirmUnlink"))) return;
+    if (method === "DELETE" && !(await askConfirm(t("sync.confirmUnlink"), { danger: true }))) return;
     setBusy(workspaceId);
     setError(null);
     try {
