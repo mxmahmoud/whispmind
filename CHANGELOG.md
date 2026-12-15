@@ -1,9 +1,9 @@
 # Changelog
 
-Whispmind continues the history of [Nootion](https://github.com/btronquo/Nootion): the entries up to 4.4.0 are
-Nootion's releases, kept as they were written, which is why they name Nootion. Issue numbers such as (#81) refer to
-Nootion's issue tracker. [docs/project/PROVENANCE.md](docs/project/PROVENANCE.md) records where Whispmind's code
-comes from.
+Whispmind continues the history of [Nootion](https://github.com/btronquo/Nootion): the entries up to 5.0.1 are
+Nootion's releases, kept as they were written, which is why they name Nootion; a paragraph at the top of 5.0.1 gives
+the names Whispmind uses instead. Issue numbers such as (#81) refer to Nootion's issue tracker.
+[docs/project/PROVENANCE.md](docs/project/PROVENANCE.md) records where Whispmind's code comes from.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and version numbers follow
 [Semantic Versioning](https://semver.org/).
@@ -14,98 +14,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - My account › About links to the source code of the server ("Source code"), as the AGPL-3.0 asks. Whoever runs a
   modified version points it at theirs (docs/DEPLOYMENT.md).
-- PDFs in pages: a PDF attached to a page shows its pages where it is, one at a time (read when it comes near the
-  screen, a few PDFs at a time), and opens on the whole screen to scroll through, zoom and select its text. Selected
-  words can be highlighted in yellow, green, blue or pink, commented on (a thread in the page's comments, naming the
-  file and its page; for a PDF in a synced block, in the comments of the page the block was made in) or quoted at the
-  end of another page, with a link that opens the file on that passage. The highlights are listed beside the file.
-  Highlighting takes the right to comment; a highlight is changed or deleted by its author or by an editor of the
-  page. Editors can hide the pages of a PDF, and each person can turn the preview off in My account › Appearance;
-  public pages keep a link to download the file. Highlights stay with the attached file: duplicates, templates,
-  exports and the desktop app's offline copy don't carry them. API tokens can't read, make or change them, nor start a
-  comment thread on one. With FILES_S3_REDIRECT, PDFs are still read through the server to show them, so the bucket
-  needs no CORS rule (docs/DEPLOYMENT.md). See docs/EDITOR.md.
-- Public forms on databases: the "Form" button of a database makes a page anyone with its link can fill in, each
-  answer becoming a new row. Questions are the database's columns (title, text, number, date, select, checkbox, link,
-  e-mail, phone…) with their own wording, a line of help and "required"; a question can be asked only when an earlier
-  answer says so. After sending, a thank-you page (its own title and text, "send another answer") or another address.
-  The form can be paused, protected by a password and an end date, and shown inside another site. Robots filling a
-  hidden field are thanked and ignored. Administration › Forms lists the forms and turns them off.
-- Restore one block from the history: in a page's history, a deleted block (paragraph, heading, list item…) shows
-  "Restore this block", which puts it alone back into the page, next to the blocks that surrounded it, and a changed
-  block shows "Go back to this text", which puts its older wording in place of the new one. The rest of the page
-  stays as it is, and the page as it was before is kept as a version. It can be turned off in My account ›
-  Appearance.
-- AI assistant: questions on everything one can read. At the top of the chat of the ✨ button, "Everything" asks about
-  all the pages, databases and rows the person may read: the server looks for the passages that answer the question
-  and sends only those with it, and the answer cites the pages, a click opening them while the chat stays open. The
-  passages are found by words, and by meaning too when an administrator chooses a service for it (Ollama on your
-  network, OpenAI or a compatible server, Mistral AI or Voyage AI). Rights are checked at each question. It can be
-  turned off in the plugin's settings.
-- Mini-sites: under its public link, a page and its subpages can be published as a small website (documentation,
-  public wiki, portfolio). The site has its name and the server's logo above a search box (titles and text of its
-  pages; "/" or Ctrl+K) and the list of its pages, a trail above each page and links to the previous and next pages,
-  its own colour, and a title, description and preview image for the cards shown where its address is shared. It can
-  have a domain of its own, pointed at the server. The public link's password and end date still apply.
-  Administration › Mini-sites lists the sites and turns sites, or their domains, off.
-- Filterable graph: the graph keeps only the pages of one space, or the rows of a database with a tag (an option of a
-  select or multi-select column) and the pages linked to them. The local graph shows only the pages around one page,
-  1 to 3 links away: right-click a dot in the graph, or "Local graph" in the menu of a page or in the command palette
-  (that entry can be turned off in My account › Appearance). The filters are kept in the address.
-- Template gallery: "More templates…" on an empty page, or "Template gallery" in the command palette (to make a new
-  page in the chosen space), opens a gallery of templates, by kind and with a search box. It comes with seven
-  ready-made templates written in each person's language: project tracking, CRM, meeting notes, wiki, journal,
-  reading list and budget, each with its databases, views, row templates and a few example rows. The template pages
-  of one's spaces are there too, and those administrators share with the whole server: "Share with the whole server"
-  in the banner of a template page offers a copy of it to everyone, even without access to the page, and sharing it
-  again updates the copy. A template is exported as a `.whispmind-template.json` file (page, subpages, databases, rows
-  and attached files, without the people in cells) and imported from one as a template page of a space, to carry it
-  to another server. Administration › Templates lists the templates of the server (renamed, described, downloaded or
-  removed there), imports files for everyone, and turns off the ready-made templates or the whole gallery.
-- Daily notes, off until each person turns them on (My account › Appearance, the command palette or their card in the
-  guided tour): "Today's note" in the sidebar, Ctrl+Alt+J (⌃⌥J on a Mac) or the command palette opens the page of
-  the day, made the first time under a Journal page in the personal space and titled with the date in each person's
-  language. Above its title, "Previous note" and "Next note" go to the nearest days written, and a calendar of the
-  month marks the days with a note and opens (or makes) the note of any day. New notes can start from a page template
-  chosen at the bottom of the calendar. The note stays that of its day when its title changes, and the day is the
-  one of the person's device.
-- Colour themes: everyone can make their own in My account › Themes, from a background, a text colour and an accent,
-  on a light or dark base; borders, hovers, grey text and the shades of the accent all come from them. Six ready-made
-  themes to start from (Sepia, Mint, Lavender, Midnight, Forest, Plum), and the whole page shows the theme while it is
-  being changed. Themes are saved on the account; the one in use is chosen on each device and applies at once on the
-  next visit. A theme is exported as a small `.whispmind-theme.json` file and imported from one, to share it with
-  other people. Printing stays on white paper.
-- Databases: a row opens in a side panel, beside the page, instead of leaving it: from "Open" in a table, a card of a
-  board, gallery or list, the calendar, the timeline or the row menu, in a database's page as in a view inside a
-  page. The panel shows the row's icon, title, properties and content, all editable, slides in from the right and
-  closes with its » button, Escape or a click on the page beside. Its buttons open the row as a full page or in a new
-  tab, and Ctrl/Cmd-click on "Open" still opens it in a new tab. The address keeps the row shown (`?peek=`), so the
-  back button closes it. On phones, the panel takes the whole screen. Public pages keep opening rows as pages.
-- Fonts of pages: each page chooses its font from its menu (•••), with "Ag" tiles: Default, Sans, Serif, Mono and
-  the fonts added by administrators. Administration › Fonts sets the default font of every page and adds fonts for
-  the whole server: a font file (WOFF2, WOFF, TTF or OTF, up to 5 MB) or a font installed on the computers, by its
-  name. Public pages show the page's font too, and the desktop sync carries it. A page whose font is removed goes
-  back to the default one. Code keeps its monospaced font.
-- Boards: dragging a card is animated. The card follows the pointer lifted (tilted, with a deeper shadow), a dashed
-  place opens where it would land and the other cards glide aside to make room, and it settles softly once dropped,
-  or glides back if the drag is cancelled. A card can now also be dropped between two cards, in its column or another
-  one, when the view has no sort. Nothing moves when the system asks to reduce motion.
-- "CalDAV calendar" plugin (`/caldav`): syncs a database with a calendar of any CalDAV server (Radicale, Nextcloud,
-  Baïkal, iCloud, Fastmail, Infomaniak, Synology…), both ways, like the Google Calendar plugin. Each person connects
-  their own account (an app password where the service asks for one); the administrator can set one server for
-  everyone, which may be on the local network (Radicale next to Whispmind…). Changing an event from Whispmind keeps its
-  place, alarms and guests. See docs/CALDAV.md.
-- Plugins: `net.request` accepts any HTTP method, WebDAV ones (`PROPFIND`, `REPORT`…) included.
-- Installing a plugin from Administration › Plugins: "Install a plugin (.zip)" unpacks the archive aside, checks it
-  (paths leaving its folder, links, size, manifest) and adds the plugin without restarting, off until turned on.
-  An archive of a plugin already installed updates it and keeps its settings. Plugins added this way can be
-  uninstalled from their row. `PLUGIN_INSTALL=off` turns this off.
-- "Look for new plugins" in Administration › Plugins reads the plugins folder again, for plugins copied or removed by
-  hand, without restarting. The page shows where that folder is.
-- Desktop app: the menu Whispmind › Open plugins folder opens the folder of the "On this computer" plugins.
-- Graph: a "Database rows" box, off by default, adds the rows of the databases as orange dots, each tied to its
-  database by a dotted line. Subpages of a row hang from it, mentions of a row link to it, and a relation cell links
-  the two rows it joins. The API gives them with `GET /api/pages/graph?rows=1`.
 - Row icons through the API and MCP: the bulk row tools (`add_database_rows`, `update_database_rows`) take an
   optional `icon` per item (an emoji, or an icon uploaded in the app as `icon:<id>`; `null` for none or to clear it),
   and so does the row create and update API, so a catalogue needs no `update_page` call per row. `query_database`
@@ -156,7 +64,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - A saved SMTP or WebDAV password is kept only while the server address and account stay the same: changing either
   asks for the password again, so that it is never sent to a server it wasn't typed for.
 - Nootion is now Whispmind, with a new logo: in the interface, e-mails, the installed app, the desktop app and the
-  documentation. Upgrading keeps everything: a Nootion data folder (up to 4.4.0) or one of the borotj fork opens as it
+  documentation. Upgrading keeps everything: a Nootion data folder (up to 5.0.1) or one of the borotj fork opens as it
   is, and its database file keeps its name, `nootion.db`. Keep `APP_SECRET`, the `FILES_S3_*` settings and the backup
   destination as they are; see "Upgrading from Nootion" in docs/DEPLOYMENT.md.
 - Names kept in browsers move over by themselves: people stay signed in, and what the browser remembers (theme, tabs,
@@ -179,10 +87,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Weather widget: forecasts and place search now go through the server, which asks Open-Meteo only once an
   administrator turns the widget on (Administration › Security), and keeps answers 15 minutes per place. Browsers,
   including those of visitors of public pages, no longer contact Open-Meteo themselves.
-- My account: a menu reaches each of its sections, as in Administration: a list that stays on the left on wide
-  screens, a row of tabs that stays at the top on phones, so a section near the end is one tap away. Sections are shown
-  as cards. A link to a section (`#email`, `#import`, `#api`…) still opens on it, and here as in Administration the
-  section stays in place while the cards above it load.
+- PDFs in pages (5.0.0): a PDF is read only when it comes near the screen, a few PDFs at a time, and the page history
+  shows a link to the file instead of its pages. A thread on a PDF in a synced block goes to the comments of the page
+  the block was made in. Highlights are limited in number and size, and API tokens can't read, make or change them,
+  nor start a comment thread on one. With FILES_S3_REDIRECT, PDFs are still read through the server to show them, so
+  the bucket needs no CORS rule (docs/DEPLOYMENT.md). See docs/EDITOR.md.
+- A link of the app (a page dragged from the sidebar, for one) dropped on a text field or an editable area still goes
+  in there as text, as before 5.0.1: only a drop that nothing takes is cancelled.
 - Sidebar: the shortcuts (Quick capture, Today's note once daily notes are on, Home, Notifications, Tasks, All pages,
   Graph) sit under a "Shortcuts" heading that folds them away, and can show as one row of icons instead of labelled
   rows. On phones the icons are the default (44 px targets, about a fifth of the height); elsewhere the rows stay. Both
@@ -217,12 +128,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Template files whose relations point outside the file are refused: imported, such a relation could reach a
   database of the server or write into one of its columns through the relation's twin.
 - The activity log keeps the order events happened in when the system clock is adjusted.
-- Databases inside a page: the "Open" button of a table row (and the database's own links) showed blue and
-  underlined, like a link in the text; they are grey, as in the database's page.
-- Databases inside a page: dragging a board card to another column shows only that card under the pointer, no longer
-  the whole database, and no longer selects the database block. The same goes for calendar entries and table rows.
-- Database tables: a long link in a URL, e-mail or phone column no longer spills over the next columns; it is cut
-  with an ellipsis inside its cell, stays clickable, and shows in full on hover (#90).
 - View filters and conditional formatting rules that name a select, status or multi-select option by its label (e.g. "Done") now match like the option's id: the label is stored as the id on write, and saved labels are read the same way.
 - Conditional formatting: the "Format" panel no longer blanks the page when it re-renders on a view without rules (an unstable empty array made it update itself endlessly).
 - Unique constraints: a row restored from the trash could repeat a value another row took while it was there; the
@@ -249,22 +154,141 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - A file added at the end of a page on upload (`?insert=true`, or an upload address made with `insertIntoPage`) is
   also named without the Arabic letter mark and without line or paragraph separators, as it already was without
   control characters and the other direction marks: they could reorder the name or break its line.
-- Graph on phones and tablets: two fingers pinch to zoom the graph and one finger drags it, without the page itself
-  zooming (Firefox on Android, installed app included). Lifting a finger during a pinch carries on panning, and a
-  pinch no longer opens the page under a finger or the local graph. A cancelled touch no longer leaves the graph
-  following the finger.
-- Sidebar on phones: tapping a page or a favorite no longer sometimes reloads the whole app instead of opening it
-  (Firefox on Android, installed app included). On touch screens the rows are no longer dragged, and a link of the
-  app dropped where nothing takes it is no longer opened by the browser. Favorites are put in order with up and
-  down arrows there instead; pages are still moved from their "…" menu.
-- Databases on phones: many or long view tabs no longer make the page wider than the screen, which then scrolled
-  sideways. The tabs scroll inside their own strip, as the toolbar next to them does.
 - Phones: pull to refresh no longer reloads the app when a finger moves down a little while tapping at the top of the
   sidebar or of a page.
 - macOS desktop app: confirmations (delete a database column, a view, rows, a comment, a space…) now open in a dialog
   of the app's own. The macOS window showed no dialog at all and took it as "Cancel", so the action never happened.
   Enter confirms, and Escape or a click beside the dialog cancels; the menu it was asked from stays open until the
   answer.
+
+## [5.0.1] - 2026-12-14
+
+Whispmind 5.0.1 holds Nootion's releases 5.0.0 and 5.0.1, whose notes are kept as Nootion wrote them. Where they name
+Nootion, read Whispmind: templates are exported as `.whispmind-template.json` files, themes as `.whispmind-theme.json`
+files, and the desktop app's menu is Whispmind › Open plugins folder. Issue numbers such as (#96) are those of
+Nootion's issue tracker.
+
+### Fixed
+
+- Graph on phones and tablets: two fingers pinch to zoom the graph and one finger drags it, without the page itself
+  zooming (Firefox on Android, installed app included). Lifting a finger during a pinch carries on panning, and a
+  pinch no longer opens the page under a finger (#96).
+- Sidebar on phones: tapping a page or a favorite no longer sometimes reloads the whole app instead of opening it
+  (Firefox on Android, installed app included). On touch screens the rows are no longer dragged, and a link of the
+  app dropped where nothing takes it is no longer opened by the browser. Favorites are put in order with up and
+  down arrows there instead. Pages are still moved from their "…" menu (#95).
+- Databases on phones: the row of view tabs and the toolbar no longer widen the page, which then scrolled sideways;
+  each now scrolls inside its own strip (#94).
+
+## [5.0.0] - 2026-12-11
+
+### Added
+
+- PDFs in pages: an attached PDF shows its pages where it is, and opens on the whole screen to read, zoom, and
+  select words to highlight (four colours), comment on (a thread in the page's comments, showing the file and its
+  page) or quote in another page (with a link back to the passage). Highlights are listed beside the file with their
+  comments. Editors can hide a PDF's pages; everyone can turn them off in My account › Appearance.
+- Public forms on databases: the "Form" button of a database makes a page anyone with its link can fill in, each
+  answer becoming a new row. Questions are the database's columns (title, text, number, date, select, checkbox, link,
+  e-mail, phone…) with their own wording, a line of help and "required"; a question can be asked only when an earlier
+  answer says so. After sending, a thank-you page (its own title and text, "send another answer") or another address.
+  The form can be paused, protected by a password and an end date, and shown inside another site. Robots filling a
+  hidden field are thanked and ignored. Administration › Forms lists the forms and turns them off.
+- Restore one block from the history: in a page's history, a deleted block (paragraph, heading, list item…) shows
+  "Restore this block", which puts it alone back into the page, next to the blocks that surrounded it, and a changed
+  block shows "Go back to this text", which puts its older wording in place of the new one. The rest of the page
+  stays as it is, and the page as it was before is kept as a version. It can be turned off in My account ›
+  Appearance.
+- AI assistant: questions on everything one can read. At the top of the chat of the ✨ button, "Everything" asks about
+  all the pages, databases and rows the person may read: the server looks for the passages that answer the question
+  and sends only those with it, and the answer cites the pages, a click opening them while the chat stays open. The
+  passages are found by words, and by meaning too when an administrator chooses a service for it (Ollama on your
+  network, OpenAI or a compatible server, Mistral AI or Voyage AI). Rights are checked at each question. It can be
+  turned off in the plugin's settings.
+- Mini-sites: under its public link, a page and its subpages can be published as a small website (documentation,
+  public wiki, portfolio). The site has its name and the server's logo above a search box (titles and text of its
+  pages; "/" or Ctrl+K) and the list of its pages, a trail above each page and links to the previous and next pages,
+  its own colour, and a title, description and preview image for the cards shown where its address is shared. It can
+  have a domain of its own, pointed at the server. The public link's password and end date still apply.
+  Administration › Mini-sites lists the sites and turns sites, or their domains, off.
+- Filterable graph: the graph keeps only the pages of one space, or the rows of a database with a tag (an option of a
+  select or multi-select column) and the pages linked to them. The local graph shows only the pages around one page,
+  1 to 3 links away: right-click a dot in the graph, or "Local graph" in the menu of a page or in the command palette
+  (that entry can be turned off in My account › Appearance). The filters are kept in the address.
+- Template gallery: "More templates…" on an empty page, or "Template gallery" in the command palette (to make a new
+  page in the chosen space), opens a gallery of templates, by kind and with a search box. It comes with seven
+  ready-made templates written in each person's language: project tracking, CRM, meeting notes, wiki, journal,
+  reading list and budget, each with its databases, views, row templates and a few example rows. The template pages
+  of one's spaces are there too, and those administrators share with the whole server: "Share with the whole server"
+  in the banner of a template page offers a copy of it to everyone, even without access to the page, and sharing it
+  again updates the copy. A template is exported as a `.nootion-template.json` file (page, subpages, databases, rows
+  and attached files, without the people in cells) and imported from one as a template page of a space, to carry it
+  to another server. Administration › Templates lists the templates of the server (renamed, described, downloaded or
+  removed there), imports files for everyone, and turns off the ready-made templates or the whole gallery.
+- Daily notes, off until each person turns them on (My account › Appearance, the command palette or their card in the
+  guided tour): "Today's note" in the sidebar, Ctrl+Alt+J (⌃⌥J on a Mac) or the command palette opens the page of
+  the day, made the first time under a Journal page in the personal space and titled with the date in each person's
+  language. Above its title, "Previous note" and "Next note" go to the nearest days written, and a calendar of the
+  month marks the days with a note and opens (or makes) the note of any day. New notes can start from a page template
+  chosen at the bottom of the calendar. The note stays that of its day when its title changes, and the day is the
+  one of the person's device.
+- Colour themes: everyone can make their own in My account › Themes, from a background, a text colour and an accent,
+  on a light or dark base; borders, hovers, grey text and the shades of the accent all come from them. Six ready-made
+  themes to start from (Sepia, Mint, Lavender, Midnight, Forest, Plum), and the whole page shows the theme while it is
+  being changed. Themes are saved on the account; the one in use is chosen on each device and applies at once on the
+  next visit. A theme is exported as a small `.nootion-theme.json` file and imported from one, to share it with
+  other people. Printing stays on white paper.
+- Databases: a row opens in a side panel, beside the page, instead of leaving it: from "Open" in a table, a card of a
+  board, gallery or list, the calendar, the timeline or the row menu, in a database's page as in a view inside a
+  page. The panel shows the row's icon, title, properties and content, all editable, slides in from the right and
+  closes with its » button, Escape or a click on the page beside. Its buttons open the row as a full page or in a new
+  tab, and Ctrl/Cmd-click on "Open" still opens it in a new tab. The address keeps the row shown (`?peek=`), so the
+  back button closes it. On phones, the panel takes the whole screen. Public pages keep opening rows as pages.
+- Fonts of pages: each page chooses its font from its menu (•••), with "Ag" tiles: Default, Sans, Serif, Mono and
+  the fonts added by administrators. Administration › Fonts sets the default font of every page and adds fonts for
+  the whole server: a font file (WOFF2, WOFF, TTF or OTF, up to 5 MB) or a font installed on the computers, by its
+  name. Public pages show the page's font too, and the desktop sync carries it. A page whose font is removed goes
+  back to the default one. Code keeps its monospaced font.
+- Boards: dragging a card is animated. The card follows the pointer lifted (tilted, with a deeper shadow), a dashed
+  place opens where it would land and the other cards glide aside to make room, and it settles softly once dropped,
+  or glides back if the drag is cancelled. A card can now also be dropped between two cards, in its column or another
+  one, when the view has no sort. Nothing moves when the system asks to reduce motion.
+- "CalDAV calendar" plugin (`/caldav`): syncs a database with a calendar of any CalDAV server (Radicale, Nextcloud,
+  Baïkal, iCloud, Fastmail, Infomaniak, Synology…), both ways, like the Google Calendar plugin. Each person connects
+  their own account (an app password where the service asks for one); the administrator can set one server for
+  everyone, which may be on the local network (Radicale next to Nootion…). Changing an event from Nootion keeps its
+  place, alarms and guests. See docs/CALDAV.md.
+- Plugins: `net.request` accepts any HTTP method, WebDAV ones (`PROPFIND`, `REPORT`…) included.
+- Installing a plugin from Administration › Plugins: "Install a plugin (.zip)" unpacks the archive aside, checks it
+  (paths leaving its folder, links, size, manifest) and adds the plugin without restarting, off until turned on.
+  An archive of a plugin already installed updates it and keeps its settings. Plugins added this way can be
+  uninstalled from their row. `PLUGIN_INSTALL=off` turns this off.
+- "Look for new plugins" in Administration › Plugins reads the plugins folder again, for plugins copied or removed by
+  hand, without restarting. The page shows where that folder is.
+- Desktop app: the menu Nootion › Open plugins folder opens the folder of the "On this computer" plugins.
+- Graph: a "Database rows" box, off by default, adds the rows of the databases as orange dots, each tied to its
+  database by a dotted line. Subpages of a row hang from it, mentions of a row link to it, and a relation cell links
+  the two rows it joins. The API gives them with `GET /api/pages/graph?rows=1`.
+- My account: a menu to reach each of its sections, as in Administration (a list on the left on wide screens, a row
+  of tabs at the top on phones). Its sections become cards; links to a section (`#import`, `#email`, `#api`…) still
+  open on it.
+
+### Changed
+
+- TypeScript 6 and lucide-react 1 (the icons), emojibase-data 18, @fastify/rate-limit 11, and the other dependencies
+  up to date (mermaid, nodemailer, jose, vite…).
+
+### Fixed
+
+- Databases inside a page: the "Open" button of a table row (and the database's own links) showed blue and
+  underlined, like a link in the text; they are grey, as in the database's page.
+- Databases inside a page: dragging a board card to another column shows only that card under the pointer, no longer
+  the whole database, and no longer selects the database block. The same goes for calendar entries and table rows.
+- Database tables: a long link in a URL, e-mail or phone column no longer spills over the next columns; it is cut
+  with an ellipsis inside its cell, stays clickable, and shows in full on hover (#90).
+- Administration, My account: a link to a section (`/admin#sso`) stayed on it only until the cards above it grew
+  with their data, which pushed it down. The section is now kept in view while the page loads, until the person
+  scrolls or clicks.
 
 ## [4.4.0] - 2026-12-06
 
@@ -1092,6 +1116,8 @@ First public version.
 - Markdown (.zip), CSV and JSON export, CSV import, full backup download.
 - Single Docker image (amd64 and arm64), data in `/data`, migrations applied at startup.
 
+[5.0.1]: ../../releases/tag/v5.0.1
+[5.0.0]: ../../releases/tag/v5.0.0
 [4.4.0]: ../../releases/tag/v4.4.0
 [4.3.1]: ../../releases/tag/v4.3.1
 [4.3.0]: ../../releases/tag/v4.3.0

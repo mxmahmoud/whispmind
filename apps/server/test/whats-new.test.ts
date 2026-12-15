@@ -47,6 +47,15 @@ describe("changelog", () => {
     expect(changelog().length).toBeGreaterThan(5);
     expect(changelog().some((r) => r.version === "3.3.0")).toBe(true);
   });
+
+  it("opens Nootion's 5.0.x notes with the names Whispmind uses", () => {
+    // After an update from 4.4.0, "What's new" shows them as Nootion wrote them, under a paragraph of Whispmind's own.
+    const [latest, previous] = releasesSince(changelog(), "4.4.0", "5.0.1");
+    expect([latest?.version, previous?.version]).toEqual(["5.0.1", "5.0.0"]);
+    const note = latest!.markdown.split("\n\n")[0]!;
+    expect(note).toMatch(/^Whispmind 5\.0\.1 /);
+    for (const name of [".whispmind-template.json", ".whispmind-theme.json", "Whispmind › Open plugins folder"]) expect(note).toContain(name);
+  });
 });
 
 describe("what's new", () => {
