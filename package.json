@@ -1,7 +1,7 @@
 {
   "name": "whispmind",
   "private": true,
-  "version": "4.4.0",
+  "version": "5.0.1",
   "license": "AGPL-3.0-only",
   "packageManager": "pnpm@10.28.0",
   "scripts": {
