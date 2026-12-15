@@ -142,6 +142,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   Each row is written as the person, through the ordinary row routes and their checks (rights, locked rows, unique
   constraints); trashed rows are never matched. The read half is `POST /api/databases/:id/rows/match`, which writes
   nothing.
+- My account › Diagnostics: the app's last 20 starts on this device (opened, reloaded, back after being unloaded in
+  the background), with the page shown and the last gesture just before. Kept on the device only, and forgotten at
+  sign-out; a button copies it, with the browser's user agent, to attach to a bug report. Pages and links are noted by
+  their path in the app, without the token of a public link, form, invitation or calendar feed; a link elsewhere only
+  as an external link.
 
 ### Changed
 
@@ -254,6 +259,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   down arrows there instead; pages are still moved from their "…" menu.
 - Databases on phones: many or long view tabs no longer make the page wider than the screen, which then scrolled
   sideways. The tabs scroll inside their own strip, as the toolbar next to them does.
+- Phones: pull to refresh no longer reloads the app when a finger moves down a little while tapping at the top of the
+  sidebar or of a page.
 
 ## [4.4.0] - 2026-12-06
 

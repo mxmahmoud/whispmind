@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { CellValue, DatabaseData, DatabaseRow, PageDetail } from "@whispmind/shared";
 import { api, ApiError, isOfflineError, isOnline } from "./api";
+import { forgetStartupLog } from "./startupLog";
 
 /**
  * Changes made while the server can't be reached: database cells and page settings (title, icon, width).
@@ -186,6 +187,7 @@ export function withQueuedPage(page: PageDetail): PageDetail {
 /**
  * Removes everything kept on this device for offline use: queued changes, saved answers of the server
  * and page contents. Done at sign-out and when another account signs in on this browser.
+ * The log of the app's last starts (My account › Diagnostics) goes too: it names the account's pages.
  */
 export async function clearOfflineData() {
   queue = [];
@@ -196,6 +198,7 @@ export async function clearOfflineData() {
   } catch {
     // Nothing saved.
   }
+  forgetStartupLog();
   await Promise.all([
     // The service worker's saved answers, under its current name and the one it had before the rename.
     ...("caches" in window ? API_CACHES.map((name) => caches.delete(name)) : []),
