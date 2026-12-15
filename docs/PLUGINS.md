@@ -333,6 +333,18 @@ dark themes included):
 - `ui.confirm(message, { confirmLabel, danger })`: asks a question in the app's own dialog; returns a promise of `true`
   when it is confirmed, `false` otherwise. Use it instead of the browser's `confirm()`, which the macOS desktop app
   never shows: there it answers "Cancel" at once. `danger` makes the confirm button red, for what can't be undone.
+- `ui.alert(message)`: shows a message (plain text, line breaks kept) in the app's own dialog, with an OK button;
+  returns a promise that resolves once it is closed. Use it instead of the browser's `alert()`, which the macOS desktop
+  app never shows. Messages asked for at once show one after the other, and one already on screen or waiting is not
+  shown twice.
+- `ui.prompt(message, { placeholder, initial, type, confirmLabel })`: asks for a line of text in the app's own dialog;
+  returns a promise of the text typed, or `null` when it is cancelled. Use it instead of the browser's `prompt()`,
+  which the macOS desktop app never shows: there it answers `null` at once. `type: "url"` gives phones the keyboard
+  for addresses.
+
+Only one question (`ui.confirm`, `ui.prompt`) is asked at a time: asked while another one is waiting for its answer,
+it answers `false` or `null` at once. An alert shown meanwhile waits until the question is answered, and a question
+asked while an alert is on screen opens once the alert is closed.
 
 The **Nextcloud** plugin uses the first three: [`apps/server/plugins/nextcloud`](../apps/server/plugins/nextcloud). The
 **CalDAV calendar** plugin asks with `ui.confirm` before disconnecting: [`apps/server/plugins/caldav`](../apps/server/plugins/caldav).
