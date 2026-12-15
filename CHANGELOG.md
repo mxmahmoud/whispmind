@@ -159,7 +159,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - macOS desktop app: confirmations (delete a database column, a view, rows, a comment, a space…) now open in a dialog
   of the app's own. The macOS window showed no dialog at all and took it as "Cancel", so the action never happened.
   Enter confirms, and Escape or a click beside the dialog cancels; the menu it was asked from stays open until the
-  answer.
+  answer. The bundled plugins ask in it too (disconnecting CalDAV or Google Calendar, stopping a sync, changing the
+  Google client, starting another test run), and other plugins can with `ui.confirm` (docs/PLUGINS.md).
 
 ## [5.0.1] - 2026-12-14
 

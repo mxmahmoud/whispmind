@@ -38,4 +38,15 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // The bundled plugins' browser code runs in the web app's window, with the same limits.
+    files: ["apps/server/plugins/*/client.js"],
+    rules: {
+      "no-restricted-globals": ["error", { name: "confirm", message: "Use whispmind.ui.confirm(): the macOS desktop app shows no native dialog." }],
+      "no-restricted-properties": [
+        "error",
+        { object: "window", property: "confirm", message: "Use whispmind.ui.confirm(): the macOS desktop app shows no native dialog." },
+      ],
+    },
+  },
 );

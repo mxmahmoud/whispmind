@@ -243,13 +243,13 @@ export function activate(whispmind) {
     }
 
     async function forgetClient() {
-      if (!confirm(T.confirmChangeClient)) return;
+      if (!(await whispmind.ui.confirm(T.confirmChangeClient, { danger: true }))) return;
       await whispmind.api("/own-client", { method: "DELETE" }).catch(() => null);
       loadStatus();
     }
 
     async function disconnect() {
-      if (!confirm(T.confirmDisconnect)) return;
+      if (!(await whispmind.ui.confirm(T.confirmDisconnect, { danger: true }))) return;
       await whispmind.api("/account", { method: "DELETE" }).catch(() => null);
       loadStatus();
     }
@@ -403,8 +403,8 @@ export function activate(whispmind) {
                 type: "button",
                 variant: "ghost",
                 disabled: busy,
-                onClick: () =>
-                  confirm(T.confirmStop) &&
+                onClick: async () =>
+                  (await whispmind.ui.confirm(T.confirmStop, { danger: true })) &&
                   act(async () => {
                     await whispmind.api(`/syncs/${syncId}`, { method: "DELETE" });
                     onGone();
