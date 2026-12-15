@@ -1197,6 +1197,8 @@ export const fr: Messages = {
   "export.file": "fichier",
   "export.filesFolder": "fichiers",
   "favorites.add": "Ajouter aux favoris",
+  "favorites.moveDown": "Descendre",
+  "favorites.moveUp": "Monter",
   "favorites.remove": "Retirer des favoris",
   "favorites.title": "Favoris",
   "fileImport.choose": "choisissez-les",
