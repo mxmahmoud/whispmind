@@ -252,6 +252,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   (Firefox on Android, installed app included). On touch screens the rows are no longer dragged, and a link of the
   app dropped where nothing takes it is no longer opened by the browser. Favorites are put in order with up and
   down arrows there instead; pages are still moved from their "…" menu.
+- Databases on phones: many or long view tabs no longer make the page wider than the screen, which then scrolled
+  sideways. The tabs scroll inside their own strip, as the toolbar next to them does.
 
 ## [4.4.0] - 2026-12-06
 
