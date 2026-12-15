@@ -10,6 +10,7 @@ import { Popover } from "../database/Popover";
 import { weekStart } from "../database/Calendar";
 import { isMac } from "./QuickCapture";
 import { useSession } from "../lib/session";
+import { showAlert } from "../lib/confirm";
 
 /** Today on this device: the day people see, whatever the server's time zone. */
 export const today = () => dayString(new Date());
@@ -56,7 +57,7 @@ export function useOpenDailyNote() {
         if (created) await Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["journal"] })]);
         navigate(`/page/${page.id}`);
       } catch (e) {
-        alert(t("journal.failed", { error: e instanceof Error ? e.message : String(e) }));
+        void showAlert(t("journal.failed", { error: e instanceof Error ? e.message : String(e) }));
       }
     },
     [navigate, qc, refresh],

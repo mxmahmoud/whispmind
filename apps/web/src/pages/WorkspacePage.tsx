@@ -10,7 +10,7 @@ import { useSession } from "../lib/session";
 import { workspaceRoleLabel } from "../lib/labels";
 import { Button, ErrorText, Field, Select } from "../components/ui";
 import { t } from "@whispmind/shared";
-import { askConfirm } from "../lib/confirm";
+import { askConfirm, showAlert } from "../lib/confirm";
 
 export function WorkspacePage() {
   const { id = "" } = useParams();
@@ -76,7 +76,7 @@ export function WorkspacePage() {
     onSuccess: (_result, _input, done) => done(false),
     onError: (error, _input, done) => {
       done?.(true);
-      alert(error.message);
+      void showAlert(error.message);
     },
     onSettled: () => refreshAll(),
   });

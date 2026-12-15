@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getSchema, Node as TiptapNode } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import type { Node } from "@tiptap/pm/model";
 import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
 import { blocksToMove, linksTo, MoveToPage, moveToPageKey, removeMoved, takeOffMoved, targetPage } from "../src/editor/moveToPage";
+
+// Error messages show in the app's dialogs, which draw in a page these tests don't have.
+vi.mock("../src/lib/confirm", () => ({ showAlert: vi.fn() }));
 
 // The page link as the editor knows it (without its view).
 const PageLink = TiptapNode.create({

@@ -5,6 +5,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { t } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { blockSelectionKey } from "./blockSelection";
+import { showAlert } from "../lib/confirm";
 
 /**
  * Blocks dragged by their handle (one, or all the selected ones) and dropped on a link to a page: they move to the end
@@ -103,7 +104,7 @@ function moveBlocks(view: EditorView, drag: { target: string; from: number; to: 
     .then(() => {
       if (!takeOffMoved(view)) {
         // They are on both pages.
-        alert(t("block.moveToPageKept"));
+        void showAlert(t("block.moveToPageKept"));
         return;
       }
       // The link shows it took them.
@@ -113,7 +114,7 @@ function moveBlocks(view: EditorView, drag: { target: string; from: number; to: 
     })
     .catch((err: Error) => {
       if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(moveToPageKey, { moving: null }).setMeta("addToHistory", false));
-      alert(`${t("block.moveToPageFailed")} ${err.message}`);
+      void showAlert(`${t("block.moveToPageFailed")} ${err.message}`);
     });
 }
 

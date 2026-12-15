@@ -7,6 +7,7 @@ import { PropertyIcon } from "./icons";
 import { newOption } from "./OptionPicker";
 import { t } from "@whispmind/shared";
 import { RowStructure } from "./subItems";
+import { showAlert } from "../lib/confirm";
 
 interface RowData {
   properties: DatabaseProperty[];
@@ -50,7 +51,7 @@ export function RowProperties({ databaseId, rowId, locked = false }: { databaseI
     onMutate: ({ propId, value }) =>
       qc.setQueryData<RowData>(key, (d) => (d ? { ...d, row: { ...d.row, values: { ...d.row.values, [propId]: value } } } : d)),
     onSuccess: (res) => res && qc.setQueryData<RowData>(key, (d) => (d ? { ...d, row: res.row, related: { ...d.related, ...res.related }, people: { ...d.people, ...res.people } } : d)),
-    onError: (err) => alert(err instanceof Error ? err.message : String(err)),
+    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
     // Relations and rollups can show this row in other databases too.
     onSettled: () => qc.invalidateQueries({ queryKey: ["database"] }),
   });

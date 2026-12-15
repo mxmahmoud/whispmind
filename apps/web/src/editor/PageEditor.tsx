@@ -28,6 +28,7 @@ import { SelectionPanels } from "./selectionPanel";
 import { PluginSelectionButtons } from "../plugins/SelectionMenus";
 import { PagePanels } from "../plugins/PagePanels";
 import { TextColorButton } from "./TextColorMenu";
+import { addLink } from "./addLink";
 import { BlockHandle } from "./BlockHandle";
 import { BlockShortcuts } from "./blockActions";
 import { BlockSelection, BlockSelectionKeys, blockRange } from "./blockSelection";
@@ -430,13 +431,7 @@ function FormatMenu({ editor, pageId, onComment }: { editor: Editor; pageId: str
         title={t("editor.link")}
         onClick={() => {
           if (state.link) return editor.chain().focus().unsetLink().run();
-          const url = prompt(t("editor.linkPrompt"));
-          if (url)
-            editor
-              .chain()
-              .focus()
-              .setLink({ href: /^[a-z]+:/i.test(url) ? url : `https://${url}` })
-              .run();
+          void addLink(editor);
         }}
       >
         <LinkIcon size={15} />

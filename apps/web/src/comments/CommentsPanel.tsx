@@ -9,7 +9,7 @@ import { Avatar } from "../components/Avatar";
 import { Popover } from "../database/Popover";
 import { Button, useClosing } from "../components/ui";
 import { useComments, useThreadUpdate } from "./queries";
-import { askConfirm } from "../lib/confirm";
+import { askConfirm, showAlert } from "../lib/confirm";
 
 /** A passage picked in the page, waiting for its first comment. */
 export interface DraftAnchor {
@@ -380,7 +380,7 @@ export function Composer({
       setText("");
       setMentioned(new Map());
     } catch (e) {
-      alert(e instanceof Error ? e.message : String(e));
+      void showAlert(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }

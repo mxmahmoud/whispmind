@@ -4,6 +4,7 @@ import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSu
 import { hasRelationIdentityFilters, initialDatabaseView, mergeViewConfig } from "@whispmind/shared";
 import { api, apiIfChanged, getConnectivityGeneration } from "../lib/api";
 import { sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
+import { showAlert } from "../lib/confirm";
 
 export const dbKey = (id: string) => ["database", id] as const;
 /** View setting saves of a database, for editors that wait until none is in flight. */
@@ -133,7 +134,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
       return qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "database" && (q.queryKey[1] !== id || touchesOtherRows) });
     },
     onError: (err) => {
-      alert(err instanceof Error ? err.message : String(err));
+      void showAlert(err instanceof Error ? err.message : String(err));
       return refresh();
     },
   });
@@ -159,7 +160,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
         rows.splice(after === null ? 0 : rows.findIndex((r) => r.id === after) + 1, 0, row);
         return { ...d, related: { ...d.related, ...related }, people: { ...d.people, ...people }, rows };
       }),
-    onError: (err) => alert(err instanceof Error ? err.message : String(err)),
+    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
   /** Copies a row right after it. */
@@ -174,7 +175,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
       // Two-way relations show the copy in other databases.
       return qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "database" });
     },
-    onError: (err) => alert(err instanceof Error ? err.message : String(err)),
+    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
   /** Moves a row right after another one (null: first), in the manual order. */
@@ -189,7 +190,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
         return { ...d, rows };
       }),
     onError: (err) => {
-      alert(err instanceof Error ? err.message : String(err));
+      void showAlert(err instanceof Error ? err.message : String(err));
       return refresh();
     },
   });
@@ -199,7 +200,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     mutationFn: ({ rowId, icon }: { rowId: string; icon: string | null }) => api(`/pages/${rowId}`, { method: "PATCH", body: { icon } }),
     onMutate: ({ rowId, icon }) => patch((d) => ({ ...d, rows: d.rows.map((r) => (r.id === rowId ? { ...r, icon } : r)) })),
     onSettled: refresh,
-    onError: (err) => alert(err instanceof Error ? err.message : String(err)),
+    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
   const addProperty = useMutation({
@@ -210,7 +211,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
       // Rollups are computed by the server; a two-way relation adds a column elsewhere.
       if (property.type === "rollup" || property.type === "relation") return qc.invalidateQueries({ queryKey: ["database"] });
     },
-    onError: (err) => alert(err instanceof Error ? err.message : String(err)),
+    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
   const updateProperty = useMutation({
@@ -220,7 +221,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
       patch((d) => ({ ...d, properties: d.properties.map((p) => (p.id === propId ? { ...p, ...(name ? { name } : {}), ...(config ? { config } : {}) } : p)) })),
     // Type changes convert values on the server: reload everything.
     onSettled: refresh,
-    onError: (err) => alert(err instanceof Error ? err.message : String(err)),
+    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
   const deleteProperty = useMutation({
@@ -244,7 +245,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     },
     onSuccess: () => refresh(),
     onError: (err) => {
-      alert(err instanceof Error ? err.message : String(err));
+      void showAlert(err instanceof Error ? err.message : String(err));
       return refresh();
     },
   });
@@ -255,7 +256,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
       if (hasRelationIdentityFilters(view.config)) return refresh();
       patch(d => ({ ...d, views: [...d.views, view] }));
     },
-    onError: (err) => alert(err instanceof Error ? err.message : String(err)),
+    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
   const deleteView = useMutation({
@@ -268,7 +269,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   const setStructure = useMutation({
     mutationFn: (body: { subItems?: boolean; dependencies?: boolean }) => api(`/databases/${id}/structure`, { method: "PUT", body }),
     onSettled: refresh,
-    onError: (err) => alert(err instanceof Error ? err.message : String(err)),
+    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
   return { setStructure, updateCell, addRow, insertRow, duplicateRow, moveRow, setRowIcon, deleteRows, addProperty, updateProperty, deleteProperty, updateView, createView, deleteView, refresh };

@@ -156,11 +156,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   control characters and the other direction marks: they could reorder the name or break its line.
 - Phones: pull to refresh no longer reloads the app when a finger moves down a little while tapping at the top of the
   sidebar or of a page.
-- macOS desktop app: confirmations (delete a database column, a view, rows, a comment, a space…) now open in a dialog
-  of the app's own. The macOS window showed no dialog at all and took it as "Cancel", so the action never happened.
-  Enter confirms, and Escape or a click beside the dialog cancels; the menu it was asked from stays open until the
-  answer. The bundled plugins ask in it too (disconnecting CalDAV or Google Calendar, stopping a sync, changing the
-  Google client, starting another test run), and other plugins can with `ui.confirm` (docs/PLUGINS.md).
+- macOS desktop app: confirmations (delete a database column, a view, rows, a comment, a space…), error messages (a
+  change, an upload or a move that failed) and the editor toolbar's question for a link's address now open in dialogs
+  of the app's own. The macOS window showed none of them: it took a confirmation as "Cancel", so the action never
+  happened, an error went unseen, and no link was added. Enter confirms, and Escape or a click beside the dialog
+  cancels; the menu it was asked from stays open until the answer. Error messages arriving together show one after
+  the other, the same one once. A link's address follows the rule of link cells: https:// is added when no scheme is
+  written, and anything but a web, email or phone address is refused with a message. The bundled plugins ask in these
+  dialogs too (disconnecting CalDAV or Google Calendar, stopping a sync, changing the Google client, starting another
+  test run), and other plugins can with `ui.confirm` (docs/PLUGINS.md).
 
 ## [5.0.1] - 2026-12-14
 

@@ -9,6 +9,7 @@ import { FormatBadge, formatAttrs, useRowFormats } from "./formatting";
 import { countLine, limitGroups, ShowMoreRows, useShownRows } from "./progressive";
 import { CalcSummary } from "./CalcSummary";
 import { useOpenRow } from "../components/RowPeek";
+import { showAlert } from "../lib/confirm";
 
 /**
  * Table view on phones: one card per row with its filled-in properties. A tap opens the row,
@@ -53,7 +54,7 @@ export function RowCards({
       const { row } = await actions!.addRow.mutateAsync(initialValues(ctx, view?.config ?? {}, group));
       openRow(rowHref(row));
     } catch (e) {
-      alert(e instanceof Error ? e.message : String(e));
+      void showAlert(e instanceof Error ? e.message : String(e));
     }
   }
 
