@@ -67,6 +67,7 @@ import type { MenuAnchor } from "../components/PageMenu";
 import { countLine, limitGroups, RowSliceContext, ROWS_BATCH, ShowMoreRows, useShownRows } from "./progressive";
 import { useFoldedRows } from "./subItems";
 import { formatAttrs, RowFormatProvider, titleBadges, useRowFormats, WithBadges } from "./formatting";
+import { askConfirm } from "../lib/confirm";
 
 const DEFAULT_WIDTH = 180;
 const TITLE_WIDTH = 260;
@@ -559,8 +560,8 @@ export function TableView({
         <div className="mb-1 flex items-center gap-2 text-neutral-600 dark:text-neutral-300">
           <span>{t("table.selected", { count: selected.size })}</span>
           <button
-            onClick={() => {
-              if (!confirm(t("table.confirmTrash", { count: selected.size }))) return;
+            onClick={async () => {
+              if (!(await askConfirm(t("table.confirmTrash", { count: selected.size }), { danger: true }))) return;
               actions!.deleteRows.mutate([...selected]);
               setSelected(new Set());
             }}

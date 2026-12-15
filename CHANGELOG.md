@@ -261,6 +261,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   sideways. The tabs scroll inside their own strip, as the toolbar next to them does.
 - Phones: pull to refresh no longer reloads the app when a finger moves down a little while tapping at the top of the
   sidebar or of a page.
+- macOS desktop app: confirmations (delete a database column, a view, rows, a comment, a space…) now open in a dialog
+  of the app's own. The macOS window showed no dialog at all and took it as "Cancel", so the action never happened.
+  Enter confirms, and Escape or a click beside the dialog cancels; the menu it was asked from stays open until the
+  answer.
 
 ## [4.4.0] - 2026-12-06
 

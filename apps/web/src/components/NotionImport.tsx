@@ -14,6 +14,7 @@ import { useRefreshPages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { IMPORT_COUNTS, importCompletion, importPhase, importOutcome, importDetail, importDetails, importReportCsv } from "../lib/notion-report";
 import { Button, ErrorText, Field, Rich, Select } from "./ui";
+import { askConfirm } from "../lib/confirm";
 
 /** Import from Notion, in "My account". */
 export function NotionImport() {
@@ -173,7 +174,7 @@ export function NotionImport() {
                   <Button variant="ghost" onClick={() => setNewToken(true)} disabled={running}>
                     {t("notion.changeToken")}
                   </Button>
-                  <Button variant="ghost" onClick={() => confirm(t("notion.confirmForget")) && forget.mutate()} disabled={running}>
+                  <Button variant="ghost" onClick={() => void askConfirm(t("notion.confirmForget"), { danger: true }).then((ok) => ok && forget.mutate())} disabled={running}>
                     {t("notion.forget")}
                   </Button>
                 </div>
@@ -190,7 +191,7 @@ export function NotionImport() {
                   <Button
                     variant="ghost"
                     disabled={running || release.isPending}
-                    onClick={() => confirm(t("notion.confirmRelease", { count: releasable })) && release.mutate(releasable)}
+                    onClick={() => void askConfirm(t("notion.confirmRelease", { count: releasable })).then((ok) => ok && release.mutate(releasable))}
                   >
                     {t("notion.release")}
                   </Button>
