@@ -418,6 +418,8 @@ function FavoritesSection() {
   const favorites = useFavorites();
   const qc = useQueryClient();
   const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null);
+  // Not dragged on touch screens, where a tap that moves a little would start a drag instead of opening the page.
+  const touch = useIsTouch();
   const pages = favorites.data ?? [];
   if (!pages.length) return null;
 
@@ -467,7 +469,7 @@ function FavoritesSection() {
         return (
           <div
             key={page.id}
-            draggable
+            draggable={!touch}
             onDragStart={(e) => {
               e.dataTransfer.setData(FAVORITE_TYPE, page.id);
               e.dataTransfer.effectAllowed = "move";
@@ -492,6 +494,7 @@ function FavoritesSection() {
           >
             <NavLink
               to={`/page/${page.id}`}
+              draggable={touch ? false : undefined}
               className={({ isActive }) =>
                 `flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pl-2 pr-1 text-sm touch:py-2 ${isActive ? "bg-neutral-200/80 font-medium dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"}`
               }
