@@ -4,8 +4,8 @@
       "name": "nootion",
       "url": "https://github.com/btronquo/Nootion",
       "branch": "develop",
-      "reviewed": "316b018aeebb1080b9f37da6aa722d5e45d9af86",
-      "note": "The original project. Imported at 3e3b6bbf5ba4; after the import, its PDF preview and highlights with their documentation (a5f82007d86f), from its 5.0.0 release commit the documentation of features Whispmind already had (b0bcc702966b), moving blocks to another page by dropping them on its link (8ee2378770dd) and pinch zoom on the graph (0ba41f02f576) were ported (see PROVENANCE.md)."
+      "reviewed": "a53e8d364517dce57e470796b963404f0ab76f5b",
+      "note": "The original project. Imported at 3e3b6bbf5ba4; after the import, its PDF preview and highlights with their documentation (a5f82007d86f), from its 5.0.0 release commit the documentation of features Whispmind already had (b0bcc702966b), moving blocks to another page by dropping them on its link (8ee2378770dd), pinch zoom on the graph (0ba41f02f576), its 5.0.1 fixes for sidebar taps, favorite order on touch screens and view tabs on phones (9783e39118d6, c2fb3de5e4c6, 2d993591af2e), the log of the app's last starts in My account with pull to refresh turned off (9e1514d3674a) and confirmations in a dialog of the app's own (9c92d4afd457) were ported (see PROVENANCE.md). Whispmind follows its version numbers and is at 5.0.1."
     },
     {
       "name": "nootion-borotj",
