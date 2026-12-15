@@ -6,7 +6,7 @@ import { api, ApiError } from "../lib/api";
 import type { SelectionPanel } from "../editor/selectionPanel";
 import type { JSONContent } from "@tiptap/core";
 import { Button, Modal } from "../components/ui";
-import { askConfirm } from "../lib/confirm";
+import { askConfirm, askText, showAlert } from "../lib/confirm";
 import type { UploadedFile } from "../editor/upload";
 
 /** What a plugin block's component receives. */
@@ -136,6 +136,16 @@ export interface ClientPluginApi {
      * shows (it answers "Cancel" at once). Resolves true on its confirm button; `danger` makes that button red.
      */
     confirm: (message: string, options?: { confirmLabel?: string; danger?: boolean }) => Promise<boolean>;
+    /**
+     * Shows a message in the app's own dialog, with an OK button, instead of the browser's alert(), which the macOS
+     * desktop app never shows. Resolves once it is closed. Messages already on screen or waiting are not shown twice.
+     */
+    alert: (message: string) => Promise<void>;
+    /**
+     * Asks for a line of text in the app's own dialog, instead of the browser's prompt(), which the macOS desktop app
+     * never shows (it answers null at once). Resolves with the text typed, or null when cancelled.
+     */
+    prompt: (message: string, options?: { placeholder?: string; initial?: string; type?: "text" | "url"; confirmLabel?: string }) => Promise<string | null>;
   };
 }
 
@@ -223,7 +233,7 @@ async function loadClient(p: ClientPluginInfo) {
     registerFileSource: (source) => {
       sources.set(p.id, source);
     },
-    ui: { Modal, Button, showDialog, confirm: askConfirm },
+    ui: { Modal, Button, showDialog, confirm: askConfirm, alert: showAlert, prompt: askText },
   };
   try {
     const mod = await import(/* @vite-ignore */ p.clientUrl!);

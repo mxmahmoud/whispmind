@@ -164,7 +164,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   the other, the same one once. A link's address follows the rule of link cells: https:// is added when no scheme is
   written, and anything but a web, email or phone address is refused with a message. The bundled plugins ask in these
   dialogs too (disconnecting CalDAV or Google Calendar, stopping a sync, changing the Google client, starting another
-  test run), and other plugins can with `ui.confirm` (docs/PLUGINS.md).
+  test run), and other plugins can with `ui.confirm`, `ui.alert` and `ui.prompt` (docs/PLUGINS.md).
 
 ## [5.0.1] - 2026-12-14
 

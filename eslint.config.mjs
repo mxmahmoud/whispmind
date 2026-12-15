@@ -5,7 +5,7 @@ import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
-// The browser's own dialogs, and what the web app uses instead (lib/confirm).
+// The browser's own dialogs, and what the web app uses instead (lib/confirm); plugins have whispmind.ui.<same name>.
 const nativeDialogs = [
   ["confirm", "askConfirm"],
   ["alert", "showAlert"],
@@ -50,10 +50,10 @@ export default tseslint.config(
     // The bundled plugins' browser code runs in the web app's window, with the same limits.
     files: ["apps/server/plugins/*/client.js"],
     rules: {
-      "no-restricted-globals": ["error", { name: "confirm", message: "Use whispmind.ui.confirm(): the macOS desktop app shows no native dialog." }],
+      "no-restricted-globals": ["error", ...nativeDialogs.map(([name]) => ({ name, message: `Use whispmind.ui.${name}(): the macOS desktop app shows no native dialog.` }))],
       "no-restricted-properties": [
         "error",
-        { object: "window", property: "confirm", message: "Use whispmind.ui.confirm(): the macOS desktop app shows no native dialog." },
+        ...nativeDialogs.map(([property]) => ({ object: "window", property, message: `Use whispmind.ui.${property}(): the macOS desktop app shows no native dialog.` })),
       ],
     },
   },
