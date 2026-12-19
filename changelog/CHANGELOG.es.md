@@ -210,9 +210,10 @@ eliminación de los archivos sin usar. Los números como (#112) son los del gest
 - La imagen del servidor se compila sobre Node 26.15.0 (antes 26.13.1), la versión con la que prueba la CI, con pnpm
   11.29.1. Las imágenes nombran esa versión de Node en sus etiquetas, y una prueba mantiene el Node de la aplicación de
   escritorio en la misma versión.
-- Las imágenes de cada versión se compilan para cada plataforma (amd64, arm64) en un runner de ese tipo, se analizan en
-  busca de vulnerabilidades conocidas antes de publicarse, y se reúnen bajo las etiquetas de la versión mediante un
-  trabajo que no ejecuta código del proyecto, con su procedencia de compilación firmada y su SBOM, como antes.
+- Las imágenes de cada versión se compilan para cada plataforma (amd64, arm64) en un runner de ese tipo con un BuildKit
+  fijado por su digest, se analizan en busca de vulnerabilidades conocidas antes de publicarse, y se reúnen bajo las
+  etiquetas de la versión mediante un trabajo que no ejecuta código del proyecto, con su procedencia de compilación
+  firmada y su SBOM, como antes.
 - El proyecto usa pnpm 11 (11.29.1). Sus ajustes (la lista de scripts de instalación permitidos, las versiones
   impuestas, la antigüedad mínima de 7 días) están en `pnpm-workspace.yaml`. Una instalación se detiene cuando una
   dependencia tiene un script de instalación no permitido, cada instalación comprueba cada entrada del lockfile frente a

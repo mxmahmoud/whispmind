@@ -201,9 +201,10 @@ inutilizzati. I numeri come (#112) sono quelli del tracker delle segnalazioni di
 - L'immagine del server è costruita su Node 26.15.0 (prima 26.13.1), la versione su cui la CI esegue i test, con pnpm
   11.29.1. Le immagini indicano quella versione di Node nei loro tag, e un test mantiene il Node dell'app desktop sulla
   stessa versione.
-- Le immagini delle versioni vengono costruite per ogni piattaforma (amd64, arm64) su un runner di quel tipo, analizzate
-  alla ricerca di vulnerabilità note prima di essere pubblicate, e riunite sotto i tag della versione da un job che non
-  esegue codice del progetto, con la loro provenienza di build firmata e lo SBOM come prima.
+- Le immagini delle versioni vengono costruite per ogni piattaforma (amd64, arm64) su un runner di quel tipo con un
+  BuildKit fissato tramite digest, analizzate alla ricerca di vulnerabilità note prima di essere pubblicate, e riunite
+  sotto i tag della versione da un job che non esegue codice del progetto, con la loro provenienza di build firmata e lo
+  SBOM come prima.
 - Il progetto usa pnpm 11 (11.29.1). Le sue impostazioni (l'elenco degli script di installazione consentiti, gli
   override di versione, l'età minima di pubblicazione di 7 giorni) sono in `pnpm-workspace.yaml`. Un'installazione si
   ferma quando una dipendenza ha uno script di installazione non consentito, ogni installazione verifica ogni voce del

@@ -212,9 +212,9 @@ tels que (#112) sont ceux du suivi des tickets de Nootion.
   pnpm 11.29.1. Les images nomment cette version de Node dans leurs tags, et un test garde le Node de l'application de
   bureau sur la même version.
 - Les images publiées avec chaque version sont construites pour chaque plateforme (amd64, arm64) sur une machine de ce
-  type, analysées à la recherche de vulnérabilités connues avant d'être publiées, et réunies sous les tags de la version
-  par une tâche qui n'exécute aucun code du projet, avec leur provenance de construction signée et leur SBOM comme
-  avant.
+  type avec un BuildKit fixé par son empreinte (digest), analysées à la recherche de vulnérabilités connues avant d'être
+  publiées, et réunies sous les tags de la version par une tâche qui n'exécute aucun code du projet, avec leur
+  provenance de construction signée et leur SBOM comme avant.
 - Le projet utilise pnpm 11 (11.29.1). Ses réglages (la liste des scripts d'installation autorisés, les surcharges de
   versions, l'ancienneté minimale de 7 jours des versions) sont dans `pnpm-workspace.yaml`. Une installation s'arrête
   quand une dépendance a un script d'installation qui n'est pas autorisé, chaque installation vérifie chaque entrée du

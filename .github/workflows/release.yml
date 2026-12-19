@@ -42,8 +42,9 @@ jobs:
 
   # One job per platform, on a runner of that kind: no emulation (under QEMU, Node can crash while installing
   # the dependencies, "illegal instruction"). Builds inside BuildKit containers, which never see this job's
-  # token, and restores no cache. The image is scanned first, then pushed by digest only, without a tag: the
-  # publish job tags it once both platforms are built.
+  # token, and restores no cache; BuildKit's image is pinned by digest, as the base images are (Dependabot
+  # doesn't see it: update it by hand, docs/project/SUPPLY-CHAIN.md). The image is scanned first, then pushed
+  # by digest only, without a tag: the publish job tags it once both platforms are built.
   image:
     name: Image (${{ matrix.platform }})
     needs: test
@@ -66,6 +67,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -123,7 +126,8 @@ jobs:
           retention-days: 1
 
   # Joins the platforms' images under the tags, then signs the build provenance of the joined image. Runs only
-  # after the approved image jobs, and runs no project code.
+  # after the approved image jobs, and runs no project code. It starts no builder either: `imagetools` works
+  # against the registry with the runner's own buildx.
   publish:
     name: Publish the image
     needs: image
@@ -140,7 +144,6 @@ jobs:
           pattern: digest-*
           merge-multiple: true
           path: ${{ runner.temp }}/digests
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io

@@ -211,9 +211,10 @@ Nootion.
   ihre Ausnahmen in osv-scanner.toml sind entfallen.
 - Das Server-Image wird auf Node 26.15.0 gebaut (vorher 26.13.1), der Version, mit der die CI testet, mit pnpm 11.29.1.
   Die Images nennen diese Node-Version in ihren Tags, und ein Test hält das Node der Desktop-App auf derselben Version.
-- Die Images der Versionen werden für jede Plattform (amd64, arm64) auf einem Runner dieser Art gebaut, vor dem
-  Hochladen auf bekannte Schwachstellen geprüft und von einem Job, der keinen Code des Projekts ausführt, unter den Tags
-  der Version zusammengeführt, mit ihrer signierten Build-Herkunft und SBOM wie bisher.
+- Die Images der Versionen werden für jede Plattform (amd64, arm64) auf einem Runner dieser Art mit einem per Digest
+  festgelegten BuildKit gebaut, vor dem Hochladen auf bekannte Schwachstellen geprüft und von einem Job, der keinen Code
+  des Projekts ausführt, unter den Tags der Version zusammengeführt, mit ihrer signierten Build-Herkunft und SBOM wie
+  bisher.
 - Das Projekt verwendet pnpm 11 (11.29.1). Seine Einstellungen (die Liste erlaubter Installationsskripte, die
   Versions-Overrides, das Mindestalter von 7 Tagen) stehen in `pnpm-workspace.yaml`. Eine Installation bricht ab, wenn
   eine Abhängigkeit ein nicht erlaubtes Installationsskript hat, jede Installation prüft jeden Eintrag der Lockfile
