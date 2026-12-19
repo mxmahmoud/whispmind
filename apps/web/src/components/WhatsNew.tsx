@@ -51,7 +51,10 @@ interface Item {
   children: string[];
 }
 
-/** A release's section of CHANGELOG.md: "### Added" headings, paragraphs and lists (one level of nesting). */
+/**
+ * A release's section of CHANGELOG.md: "### Added" headings, paragraphs and lists (one level of nesting). A heading of
+ * another name opens a part of its own, such as the original project's notes in a release ("#### Added" under it).
+ */
 function Notes({ markdown }: { markdown: string }) {
   const out: ReactNode[] = [];
   let list: Item[] = [];
@@ -83,10 +86,17 @@ function Notes({ markdown }: { markdown: string }) {
     const bullet = /^(\s*)[-*]\s+(.*)/.exec(line);
     if (heading) {
       flush();
+      const section = HEADINGS[heading[1]!.trim().toLowerCase()];
       out.push(
-        <h4 key={out.length} className="pt-1 text-xs font-semibold uppercase tracking-wide text-neutral-500">
-          {HEADINGS[heading[1]!.trim().toLowerCase()] ? t(HEADINGS[heading[1]!.trim().toLowerCase()]!) : heading[1]}
-        </h4>,
+        section ? (
+          <h4 key={out.length} className="pt-1 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+            {t(section)}
+          </h4>
+        ) : (
+          <h4 key={out.length} className="pt-3 font-semibold">
+            {inline(heading[1]!.trim())}
+          </h4>
+        ),
       );
     } else if (bullet) {
       if (paragraph.length) flush();
