@@ -2891,7 +2891,7 @@ export const fr: Messages = {
   "update.upToDate": "À jour",
   "update.whatsNew": "Voir les nouveautés",
   "video.embed": "Intégrer",
-  "video.help": "Lien YouTube, Vimeo, Dailymotion, Loom, PeerTube, Twitch ou Google Drive, ou un fichier vidéo (MP4, WebM).",
+  "video.help": "Lien YouTube, Vimeo, Dailymotion, Loom, PeerTube, Twitch ou Google Drive, lien de partage public Nextcloud, ou un fichier vidéo (MP4, WebM).",
   "video.placeholder": "Collez le lien d'une vidéo…",
   "video.title": "Vidéo",
   "video.unsupported": "Ce lien n'est pas une vidéo que Whispmind sait lire.",
