@@ -319,7 +319,8 @@ colour, copies it as a quote to paste anywhere, or deletes it.
 sound in it, and it plays in the page: play/pause, seek, time and volume from the browser's player, the **1×** button
 for the speed (1.25×, 1.5×, 1.75×, 2×, 0.75×, then back to 1×), and a button to download the file. A sound dropped,
 pasted or uploaded in a page lands in an audio block, as an image or a video does; sounds already in a file block play
-there too. A file picked from a cloud drive that is not a sound goes under the block as an ordinary file.
+there too. A cloud drive is asked for sounds only (the Nextcloud picker dims the other files); a file picked from a
+drive that offers every file and is not a sound goes under the block as an ordinary file.
 
 Formats: MP3, M4A (AAC), WAV, OGG, Opus, AAC and FLAC, whatever name the browser gives them (`audio/x-m4a`,
 `audio/x-wav`…). A sound sent without a type, or kept without one from before, is recognized by the end of its name.

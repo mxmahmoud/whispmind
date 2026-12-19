@@ -99,10 +99,11 @@ export function AudioBlockView({ node, updateAttributes, deleteNode, editor, ext
     if (!pageId) return;
     setError(null);
     try {
-      const [up] = (await source.pick({ pageId, multiple: false })) ?? [];
+      const [up] = (await source.pick({ pageId, multiple: false, accept: "audio/" })) ?? [];
       if (!up) return;
       if (isPlayableAudio(up.mimeType, up.filename)) return placed(up.url, up.filename);
-      // Not a sound, but copied into the page all the same: it goes under this block as what it is, not out of sight.
+      // Not a sound (from a source that offers every file), but copied into the page all the same: it goes under this
+      // block as what it is, not out of sight.
       const pos = getPos();
       insertUploaded(editor, up, typeof pos === "number" ? pos + node.nodeSize : undefined);
       setError(t("audio.unsupported"));

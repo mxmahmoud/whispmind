@@ -269,7 +269,8 @@ whispmind.registerFileSource({
   keywords: "drive cloud",
   // Let the user choose, attach copies to the page (with attachments.create on the server), and resolve with
   // what that returned: [{ id, filename, mimeType, size, url }]. Resolve with nothing when they cancel.
-  // `accept`, when given, is the start of the types that fit ("video/" in a video block): offer only those.
+  // `accept`, when given, is the start of the types that fit ("video/" in a video block, "audio/" in an audio
+  // block): offer only those.
   pick: ({ pageId, multiple, accept }) => whispmind.ui.showDialog((close) => h(MyPicker, { pageId, multiple, accept, close })),
 });
 ```
