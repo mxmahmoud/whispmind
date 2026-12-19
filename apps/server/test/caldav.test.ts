@@ -326,6 +326,42 @@ describe("caldav plugin", () => {
     expect(JSON.stringify((await boris.get(`/api/workspaces/${team}/trash`)).json())).toContain("Bilan annuel");
   });
 
+  it("tries a refused login again later and later, and goes on with every sync of the account once one signs in", async () => {
+    await connect();
+    await addRow("Dentiste", { start: "2026-11-05T09:30" });
+    const first = (await boris.post("/api/plugins/caldav/syncs", { databaseId: db, propertyId: due, calendarId: cal.calendarUrl, timeZone: TZ })).json().sync;
+    // Another database, synced with the same account.
+    const other = (await boris.post("/api/databases", { workspaceId: team, parentId: null, title: "Rendez-vous" })).json().database.id;
+    const when = (await boris.post(`/api/databases/${other}/properties`, { name: "Quand", type: "date", config: {} })).json().property.id;
+    const second = (await boris.post("/api/plugins/caldav/syncs", { databaseId: other, propertyId: when, calendarId: cal.calendarUrl, timeZone: TZ })).json().sync;
+    expect([first.error, second.error]).toEqual([null, null]);
+
+    // The server refuses the login for a while: scheduled syncs wait 15 minutes before signing in again, then longer.
+    cal.setPassword("down");
+    for (const id of [first.id, second.id]) {
+      const refused = await runSync(id);
+      expect(refused).toMatchObject({ reconnect: true });
+      const wait = Date.parse(refused.retryAt) - Date.now();
+      expect(wait).toBeGreaterThan(14 * 60_000);
+      expect(wait).toBeLessThanOrEqual(15 * 60_000);
+    }
+    expect(Date.parse((await runSync(first.id)).retryAt) - Date.now()).toBeGreaterThan(59 * 60_000);
+
+    // It accepts the login again: once one sync signs in, the account's other syncs no longer wait.
+    cal.setPassword(cal.password);
+    expect(await runSync(first.id)).toMatchObject({ error: null, reconnect: false, retryAt: null });
+    expect((await boris.get(`/api/plugins/caldav/syncs/${second.id}`)).json().sync).toMatchObject({ error: null, reconnect: false, retryAt: null });
+
+    // A 403 on its calendar (no longer shared…) is about that calendar, not the account: another sync signing in
+    // doesn't make it try again sooner.
+    cal.refuse(1, 403, (c) => c === "PROPFIND /boris/famille/");
+    expect(await runSync(second.id)).toMatchObject({ reconnect: true });
+    expect(await runSync(first.id)).toMatchObject({ error: null });
+    const waiting = (await boris.get(`/api/plugins/caldav/syncs/${second.id}`)).json().sync;
+    expect(waiting.reconnect).toBe(true);
+    expect(Date.parse(waiting.retryAt) - Date.now()).toBeGreaterThan(14 * 60_000);
+  });
+
   it("shows errors on the sync, only shows it to people who can see the database, and only its owner stops it", async () => {
     await connect();
     await addRow("Dentiste", { start: "2026-11-05T09:30" });
