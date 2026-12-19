@@ -175,8 +175,16 @@ const ASK_SYSTEM = (tag) =>
  * HTML keeps its <source> or </page>).
  */
 export const tagFor = (name) => `${name}-${randomBytes(6).toString("hex")}`;
-/** The text, the tag of the request kept out of it (it could only hold it by chance). */
-export const fenced = (text, tag) => String(text ?? "").replace(new RegExp(`<(?=\\s*/?\\s*${tag}\\b)`, "gi"), "&lt;");
+/** Where a tag could open or close: "<", spaces and "/", then a name, read whole. */
+const TAG_START = /<(?=\s*\/?\s*([A-Za-z][\w-]*))/g;
+/**
+ * The text, the tag of the request kept out of it (it could only hold it by chance). The name is compared in code,
+ * not put into a regular expression.
+ */
+export const fenced = (text, tag) => {
+  const name = String(tag).toLowerCase();
+  return String(text ?? "").replace(TAG_START, (lt, found) => (found.toLowerCase() === name || found.toLowerCase().startsWith(`${name}-`) ? "&lt;" : lt));
+};
 /** A title in a tag's attribute, on one line. */
 const attr = (v) =>
   String(v ?? "")
