@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import {
   ArrowUpDown,
+  ChevronLeft,
   ClipboardList,
   Copy,
   Download,
@@ -15,6 +16,7 @@ import {
   Palette,
   Plus,
   Rows3,
+  Settings2,
   SquareKanban,
   Table2,
   List,
@@ -51,6 +53,7 @@ import {
   filterGroupLeaves,
 } from "@whispmind/shared";
 import { Popover } from "./Popover";
+import { NewPropertyPicker, PropertySettings } from "./PropertySettings";
 import { TemplatesMenu } from "./TemplatesMenu";
 import { AutomationsDialog } from "./Automations";
 import { FormDialog } from "./FormDialog";
@@ -58,7 +61,7 @@ import { PropertyIcon } from "./icons";
 import { AddFilterMenu, FilterBar, newFilter, type FilterFocus } from "./Filters";
 import { FormatRulesEditor } from "./FormatRules";
 import { appendNode, editableTree, treePatch } from "./filterTree";
-import { orderedColumns } from "./DatabaseTable";
+import { hideInAllViews, orderedColumns } from "./DatabaseTable";
 import { boardGroupProp } from "./BoardView";
 import type { useDatabaseActions } from "./hooks";
 import { api } from "../lib/api";
@@ -88,6 +91,7 @@ export function ViewBar({
   actions,
   editable,
   rowsEditable = editable,
+  structureEditable = editable,
 }: {
   data: DatabaseData;
   view: DatabaseViewInfo;
@@ -97,6 +101,8 @@ export function ViewBar({
   editable: boolean;
   /** The rows can be changed (still true when the database is locked). */
   rowsEditable?: boolean;
+  /** The columns themselves can be added, changed and deleted (not when the database is locked). */
+  structureEditable?: boolean;
 }) {
   const [menu, setMenu] = useState<{ kind: "view" | "add" | "filter" | "sort" | "group" | "date" | "props" | "more" | "templates" | "format"; anchor: HTMLElement } | null>(null);
   const close = () => setMenu(null);
@@ -338,7 +344,7 @@ export function ViewBar({
         </Popover>
       )}
       {menu?.kind === "props" && (
-        <Popover anchor={menu.anchor} onClose={close} width={260}>
+        <PropertiesMenu anchor={menu.anchor} onClose={close} data={data} config={config} save={save} actions={structureEditable ? actions : undefined}>
           {view.type === "gallery" && (
             <label className={`${menuItem} cursor-pointer`}>
               <input type="checkbox" className="accent-blue-600" checked={config.showPreview !== false} onChange={(e) => save({ showPreview: e.target.checked })} />
@@ -436,26 +442,117 @@ export function ViewBar({
               {t("view.groupHeaderCalcs")}
             </label>
           )}
-          <div className="px-2 py-1 text-xs text-neutral-500">{t("view.shownProperties")}</div>
-          <div className="max-h-80 overflow-y-auto">
-            {orderedColumns(data.properties, config.columns)
-              .filter((c) => c.prop.type !== "title")
-              .map((c, _, all) => (
-                <button
-                  key={c.prop.id}
-                  className={menuItem}
-                  onClick={() => save({ columns: all.map((x) => (x.prop.id === c.prop.id ? { ...x.col, hidden: !x.col.hidden } : x.col)) })}
-                >
-                  <PropertyIcon type={c.prop.type} /> <span className="truncate">{c.prop.name}</span>
-                  <span className="ml-auto text-neutral-400" aria-label={c.col.hidden ? t("view.hidden") : t("view.shown")}>
-                    {c.col.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
-                  </span>
-                </button>
-              ))}
-          </div>
-        </Popover>
+        </PropertiesMenu>
       )}
     </div>
+  );
+}
+
+/**
+ * The Properties menu of a view: which columns it shows, and the columns themselves (settings, a new one).
+ * The only place to change them in views without a header (list, gallery, calendar…) and on a phone, where
+ * a table shows as cards.
+ */
+function PropertiesMenu({
+  anchor,
+  onClose,
+  data,
+  config,
+  save,
+  actions,
+  children,
+}: {
+  anchor: HTMLElement;
+  onClose: () => void;
+  data: DatabaseData;
+  config: ViewConfig;
+  save: (patch: Partial<ViewConfig>) => void;
+  /** Absent when the columns can't be changed (a locked database): the menu then only shows and hides them. */
+  actions?: Actions;
+  /** Options of the view type shown above the list (a gallery's preview and card size). */
+  children?: ReactNode;
+}) {
+  // The list, a new column's type, or one column's settings.
+  const [panel, setPanel] = useState<"list" | "new" | { propId: string }>("list");
+  const all = orderedColumns(data.properties, config.columns);
+  const setHidden = (propId: string, hidden: boolean) => save({ columns: all.map((x) => (x.prop.id === propId ? { ...x.col, hidden } : x.col)) });
+  const editing = typeof panel === "object" ? data.properties.find((p) => p.id === panel.propId) : undefined;
+  const back = (
+    <button className={`${menuItem} text-neutral-500`} onClick={() => setPanel("list")} data-properties-back>
+      <ChevronLeft size={14} /> {t("row.properties")}
+    </button>
+  );
+
+  if (actions && editing)
+    return (
+      <Popover anchor={anchor} onClose={onClose} width={editing.type === "formula" ? 420 : 260}>
+        {back}
+        <PropertySettings
+          data={data}
+          prop={editing}
+          actions={actions}
+          onHide={editing.type === "title" ? undefined : () => (setHidden(editing.id, true), setPanel("list"))}
+          onHideEverywhere={editing.type === "title" || data.views.length < 2 ? undefined : () => (hideInAllViews(data, actions, editing.id), setPanel("list"))}
+          onDeleted={() => setPanel("list")}
+        />
+      </Popover>
+    );
+  if (actions && panel === "new")
+    return (
+      <Popover anchor={anchor} onClose={onClose} width={260}>
+        {back}
+        <NewPropertyPicker data={data} actions={actions} onAdded={(property, needsSettings) => setPanel(property && needsSettings ? { propId: property.id } : "list")} />
+      </Popover>
+    );
+
+  const settings = (prop: DatabaseProperty) =>
+    actions && (
+      <button
+        className="shrink-0 rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+        aria-label={t("property.settingsOf", { name: prop.name })}
+        title={t("property.settingsOf", { name: prop.name })}
+        onClick={() => setPanel({ propId: prop.id })}
+        data-property-settings
+      >
+        <Settings2 size={14} />
+      </button>
+    );
+  const title = data.properties.find((p) => p.type === "title");
+  return (
+    <Popover anchor={anchor} onClose={onClose} width={260}>
+      {children}
+      <div className="px-2 py-1 text-xs text-neutral-500">{t("view.shownProperties")}</div>
+      <div className="max-h-80 overflow-y-auto">
+        {title && actions && (
+          <div className="flex items-center">
+            <button className={menuItem} onClick={() => setPanel({ propId: title.id })}>
+              <PropertyIcon type={title.type} /> <span className="truncate">{title.name}</span>
+            </button>
+            {settings(title)}
+          </div>
+        )}
+        {all
+          .filter((c) => c.prop.type !== "title")
+          .map((c) => (
+            <div key={c.prop.id} className="flex items-center">
+              <button className={menuItem} onClick={() => setHidden(c.prop.id, !c.col.hidden)}>
+                <PropertyIcon type={c.prop.type} /> <span className="truncate">{c.prop.name}</span>
+                <span className="ml-auto text-neutral-400" aria-label={c.col.hidden ? t("view.hidden") : t("view.shown")}>
+                  {c.col.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
+                </span>
+              </button>
+              {settings(c.prop)}
+            </div>
+          ))}
+      </div>
+      {actions && (
+        <div className="mt-1 border-t border-neutral-200 pt-1 dark:border-neutral-700">
+          <button className={`${menuItem} text-neutral-600 dark:text-neutral-300`} onClick={() => setPanel("new")} data-add-property>
+            <Plus size={14} /> {t("table.addProperty")}
+          </button>
+        </div>
+      )}
+    </Popover>
   );
 }
 
