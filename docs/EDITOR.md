@@ -307,7 +307,8 @@ colour, copies it as a quote to paste anywhere, or deletes it.
   locked: **Enter** saves, **Escape** cancels, and a name that is empty or only spaces is refused. The extension
   (.pdf) stays, added back when left out. The new name is the one the file downloads under, and the title of the
   blocks that show it, in every page you can edit that isn't locked (a block whose title was changed by hand keeps
-  it). Links to the file keep working: it is the same file.
+  it). Links to the file keep working: it is the same file. A space kept in sync with the desktop app gets the new
+  name on the other side too; renamed on both sides, the file keeps the name given last.
 - The highlights and the viewer are part of the web interface: API tokens can't read, make or change highlights, nor
   start a comment thread on one. The page's comments still tell them which file and page a thread is about (see
   [API.md](API.md#files)).

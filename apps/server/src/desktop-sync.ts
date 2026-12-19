@@ -7,7 +7,7 @@
  * pull what changed on the server, push what changed here.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
 import type { Collab } from "./collab.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db/index.js";
@@ -80,6 +80,21 @@ export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config
   const redirectUri = `${config.appUrl}/api/desktop/sync/callback`;
 
   const tokenOf = (link: typeof syncLinks.$inferSelect) => decryptSecret(key, link.accessToken) ?? "";
+
+  /** Whether the server has an attachment's file: a change of it in this space came from there, or was sent already. */
+  const onServer = (workspaceId: string, id: string, pushedSeq: number) =>
+    !!db
+      .select({ seq: syncChanges.seq })
+      .from(syncChanges)
+      .where(
+        and(
+          eq(syncChanges.workspaceId, workspaceId),
+          eq(syncChanges.entity, "attachment"),
+          eq(syncChanges.entityId, id),
+          or(eq(syncChanges.origin, SERVER), lte(syncChanges.seq, pushedSeq)),
+        ),
+      )
+      .get();
 
   async function call(url: string, init: RequestInit = {}): Promise<Response> {
     try {
@@ -186,9 +201,10 @@ export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config
             throw error;
           }
         }
-        // Files go first: the server adds an attachment only once it has its file.
+        // Files go first: the server adds an attachment only once it has its file. A file it has already (it came
+        // from there, or went there in an earlier round) is not sent again when it is renamed.
         for (const c of changes) {
-          if (c.entity !== "attachment" || c.deleted) continue;
+          if (c.entity !== "attachment" || c.deleted || onServer(workspaceId, c.id, link.pushedSeq)) continue;
           const data = await fileStore(config.dataDir).read(c.id);
           if (!data) continue;
           const r = await request(link, `/api/sync/${workspaceId}/attachments/${c.id}`, {

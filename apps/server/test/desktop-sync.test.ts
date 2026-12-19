@@ -167,6 +167,70 @@ describe("desktop app: linking a space of a server", () => {
     expect((await onLocal.get(`/api/attachments/${theirs}`)).statusCode).toBe(404);
   });
 
+  /** A file of a new synced space, and how to read its name on either side. */
+  async function syncedFile() {
+    const ws = (await onServer.post("/api/workspaces", { name: "Famille" })).json().workspace.id as string;
+    const page = (await onServer.post("/api/pages", { workspaceId: ws, title: "Photos", parentId: null })).json().page.id as string;
+    const file = await upload(onServer, page, "photo du serveur");
+    await link(ws);
+    const name = async (c: Client) => (await c.get(`/api/attachments/${file}/info`)).json().attachment.filename as string;
+    const rename = async (c: Client, filename: string) => {
+      // Each rename a little later than the one before: the name given last wins.
+      await new Promise((r) => setTimeout(r, 5));
+      const res = await c.patch(`/api/attachments/${file}`, { filename });
+      expect(res.statusCode, res.body).toBe(200);
+    };
+    return { ws, page, file, name, rename };
+  }
+
+  it("brings a file's new name both ways, without sending the file again", async () => {
+    const { ws, name, rename } = await syncedFile();
+    expect(await name(onLocal)).toBe("photo.png");
+
+    await rename(onServer, "Plage");
+    await syncNow(ws);
+    expect(await name(onLocal)).toBe("Plage.png");
+
+    let uploads = 0;
+    const observe = (req: import("node:http").IncomingMessage) => {
+      if (req.method === "PUT" && req.url?.startsWith(`/api/sync/${ws}/attachments/`)) uploads++;
+    };
+    server.server.on("request", observe);
+    try {
+      await rename(onLocal, "Dune");
+      await syncNow(ws);
+    } finally {
+      server.server.off("request", observe);
+    }
+    expect(await name(onServer)).toBe("Dune.png");
+    // The server had the file: only its name went there.
+    expect(uploads).toBe(0);
+    // Nothing comes back: the next round leaves both sides as they are.
+    await syncNow(ws);
+    expect([await name(onLocal), await name(onServer)]).toEqual(["Dune.png", "Dune.png"]);
+  });
+
+  it("keeps the name given last to a file renamed on both sides, and takes none from a peer that doesn't date it", async () => {
+    const { ws, page, file, name, rename } = await syncedFile();
+    await rename(onLocal, "Mer");
+    await rename(onServer, "Montagne");
+    await syncNow(ws);
+    expect([await name(onLocal), await name(onServer)]).toEqual(["Montagne.png", "Montagne.png"]);
+    await rename(onServer, "Lac");
+    await rename(onLocal, "Rivière");
+    await syncNow(ws);
+    expect([await name(onLocal), await name(onServer)]).toEqual(["Rivière.png", "Rivière.png"]);
+
+    const push = (data: object) => onServer.post(`/api/sync/${ws}/push`, { peer: "other-peer-0001", changes: [{ entity: "attachment", id: file, data }] });
+    const data = { id: file, pageId: page, filename: "Ancien.png", mimeType: "image/png", size: 16, createdBy: null, createdAt: 1 };
+    // A peer older than renaming sends no time with the file: its name is not taken.
+    expect((await push(data)).json().applied).toBe(0);
+    expect(await name(onServer)).toBe("Rivière.png");
+    // A later one is, its extension kept as for a rename made on the server.
+    expect((await push({ ...data, filename: "Plage.html", syncClock: Date.now() + 60_000 })).json().applied).toBe(1);
+    expect(await name(onServer)).toBe("Plage.html.png");
+  });
+
   it("keeps comments with their authors, the computer's account being the server's one", async () => {
     const ws = (await onServer.post("/api/workspaces", { name: "Famille" })).json().workspace.id;
     const alice = await inviteUser(server, onServer, { name: "Alice", email: "alice@example.com", password: "alice-password" });
