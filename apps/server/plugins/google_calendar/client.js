@@ -1,25 +1,41 @@
-// "google_calendar" plugin, browser side: the "/google calendar" block sets up a sync, then shows how it is going.
+// "google_calendar" plugin, browser side: the "/google calendar" block sets up a sync, then shows how it is going
+// (which way, when it last ran and what that changed, what failed, and a button to connect the Google account again).
 
-const TEXTS = {
+export const TEXTS = {
   en: {
     title: "Google Calendar",
     intro:
-      "Sync a database with one of your Google calendars, both ways: rows with a date become events, and events created, moved or deleted in Google change the database.",
+      "Sync a database with one of your Google calendars: rows with a date become events, and events created, moved or deleted in Google change the database. Both ways, or only one.",
     notConfigured: "The administrator hasn't set up Google Calendar yet, in Administration › Plugins.",
     connect: "Connect to Google",
+    reconnect: "Connect to Google again",
     connectedAs: "Google account: {email}",
     disconnect: "Disconnect",
     confirmDisconnect: "Disconnect your Google account? Your syncs will stop.",
     database: "Database",
     dateColumn: "Date column",
     calendar: "Google calendar",
+    readOnly: "{name} (read only)",
+    direction: "Direction",
+    both: "Both ways",
+    import: "Google → Whispmind only",
+    export: "Whispmind → Google only",
+    locationColumn: "Location column (optional)",
+    descriptionColumn: "Description column (optional)",
+    none: "None",
     choose: "Choose…",
     noDateColumn: "This database has no date column.",
     start: "Sync",
     starting: "First sync…",
-    synced: "{database} ⇄ {calendar}",
+    synced: "{database} {arrow} {calendar}",
     details: 'Column "{column}" · {events} events · set up by {owner}',
+    alsoLocation: 'location in "{column}"',
+    alsoDescription: 'description in "{column}"',
     lastSync: "Synced {when}",
+    lastTry: "Last try {when}",
+    nextTry: "Next try at {time}",
+    result: "{received} from Google · {sent} to Google",
+    failed: "{n} could not be synced. First one: {problem}",
     never: "Not synced yet",
     syncNow: "Sync now",
     stop: "Stop syncing",
@@ -30,7 +46,7 @@ const TEXTS = {
     justNow: "just now",
     minutesAgo: "{n} min ago",
     hoursAgo: "{n} h ago",
-    tip: "Tip: a calendar made for this keeps your other events out of the database.",
+    tip: "Tip: a calendar made for this keeps your other events out of the database. “Whispmind → Google only” imports nothing.",
     ownIntro:
       "The administrator hasn't set up Google Calendar for everyone. You can use your own Google OAuth client (free, a few minutes in Google Cloud Console, see https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), with this authorized redirect URI:",
     copy: "Copy",
@@ -45,22 +61,37 @@ const TEXTS = {
   fr: {
     title: "Google Agenda",
     intro:
-      "Synchronisez une base de données avec l'un de vos agendas Google, dans les deux sens : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans Google modifient la base.",
+      "Synchronisez une base de données avec l'un de vos agendas Google : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans Google modifient la base. Dans les deux sens, ou dans un seul.",
     notConfigured: "L'administrateur n'a pas encore configuré Google Agenda, dans Administration › Plugins.",
     connect: "Se connecter à Google",
+    reconnect: "Se reconnecter à Google",
     connectedAs: "Compte Google : {email}",
     disconnect: "Se déconnecter",
     confirmDisconnect: "Déconnecter votre compte Google ? Vos synchronisations s'arrêteront.",
     database: "Base de données",
     dateColumn: "Colonne date",
     calendar: "Agenda Google",
+    readOnly: "{name} (lecture seule)",
+    direction: "Sens",
+    both: "Dans les deux sens",
+    import: "Google → Whispmind seulement",
+    export: "Whispmind → Google seulement",
+    locationColumn: "Colonne du lieu (facultatif)",
+    descriptionColumn: "Colonne de la description (facultatif)",
+    none: "Aucune",
     choose: "Choisir…",
     noDateColumn: "Cette base n'a pas de colonne date.",
     start: "Synchroniser",
     starting: "Première synchronisation…",
-    synced: "{database} ⇄ {calendar}",
+    synced: "{database} {arrow} {calendar}",
     details: "Colonne « {column} » · {events} événements · mise en place par {owner}",
+    alsoLocation: "lieu dans « {column} »",
+    alsoDescription: "description dans « {column} »",
     lastSync: "Synchronisé {when}",
+    lastTry: "Dernier essai {when}",
+    nextTry: "Prochain essai à {time}",
+    result: "{received} depuis Google · {sent} vers Google",
+    failed: "{n} non synchronisé(s). Le premier : {problem}",
     never: "Pas encore synchronisé",
     syncNow: "Synchroniser maintenant",
     stop: "Arrêter la synchro",
@@ -71,7 +102,7 @@ const TEXTS = {
     justNow: "à l'instant",
     minutesAgo: "il y a {n} min",
     hoursAgo: "il y a {n} h",
-    tip: "Astuce : un agenda créé pour l'occasion évite d'importer tous vos autres événements dans la base.",
+    tip: "Astuce : un agenda créé pour l'occasion évite d'importer tous vos autres événements dans la base. « Whispmind → Google seulement » n'importe rien.",
     ownIntro:
       "L'administrateur n'a pas configuré Google Agenda pour tout le monde. Vous pouvez utiliser votre propre client OAuth Google (gratuit, quelques minutes dans Google Cloud Console, voir https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), avec cette URI de redirection autorisée :",
     copy: "Copier",
@@ -83,7 +114,178 @@ const TEXTS = {
     changeClient: "Changer",
     confirmChangeClient: "Utiliser un autre client OAuth ? Votre compte Google sera déconnecté et vos synchronisations s'arrêteront.",
   },
+  de: {
+    title: "Google Kalender",
+    intro:
+      "Synchronisiere eine Datenbank mit einem deiner Google-Kalender: Zeilen mit Datum werden zu Terminen, und in Google angelegte, verschobene oder gelöschte Termine ändern die Datenbank. In beide Richtungen oder nur in eine.",
+    notConfigured: "Der Administrator hat Google Kalender noch nicht eingerichtet, unter Administration › Plugins.",
+    connect: "Mit Google verbinden",
+    reconnect: "Erneut mit Google verbinden",
+    connectedAs: "Google-Konto: {email}",
+    disconnect: "Trennen",
+    confirmDisconnect: "Dein Google-Konto trennen? Deine Synchronisierungen werden beendet.",
+    database: "Datenbank",
+    dateColumn: "Datumsspalte",
+    calendar: "Google-Kalender",
+    readOnly: "{name} (nur lesen)",
+    direction: "Richtung",
+    both: "In beide Richtungen",
+    import: "Nur Google → Whispmind",
+    export: "Nur Whispmind → Google",
+    locationColumn: "Spalte für den Ort (optional)",
+    descriptionColumn: "Spalte für die Beschreibung (optional)",
+    none: "Keine",
+    choose: "Auswählen…",
+    noDateColumn: "Diese Datenbank hat keine Datumsspalte.",
+    start: "Synchronisieren",
+    starting: "Erste Synchronisierung…",
+    synced: "{database} {arrow} {calendar}",
+    details: "Spalte „{column}“ · {events} Termine · eingerichtet von {owner}",
+    alsoLocation: "Ort in „{column}“",
+    alsoDescription: "Beschreibung in „{column}“",
+    lastSync: "Synchronisiert {when}",
+    lastTry: "Letzter Versuch {when}",
+    nextTry: "Nächster Versuch um {time}",
+    result: "{received} von Google · {sent} zu Google",
+    failed: "{n} nicht synchronisiert. Als Erstes: {problem}",
+    never: "Noch nicht synchronisiert",
+    syncNow: "Jetzt synchronisieren",
+    stop: "Synchronisierung beenden",
+    confirmStop: "Synchronisierung beenden? Termine, die schon in Google sind, bleiben dort.",
+    gone: "Diese Synchronisierung gibt es nicht mehr.",
+    setUpAgain: "Neu einrichten",
+    loading: "Wird geladen…",
+    justNow: "gerade eben",
+    minutesAgo: "vor {n} Min.",
+    hoursAgo: "vor {n} Std.",
+    tip: "Tipp: Ein eigens dafür angelegter Kalender hält deine anderen Termine aus der Datenbank heraus. „Nur Whispmind → Google“ importiert nichts.",
+    ownIntro:
+      "Der Administrator hat Google Kalender nicht für alle eingerichtet. Du kannst deinen eigenen Google-OAuth-Client verwenden (kostenlos, ein paar Minuten in der Google Cloud Console, siehe https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), mit dieser autorisierten Weiterleitungs-URI:",
+    copy: "Kopieren",
+    copied: "Kopiert",
+    clientId: "Client-ID",
+    clientSecret: "Clientschlüssel",
+    saveClient: "Diesen Client verwenden",
+    ownClient: "Dein eigener OAuth-Client",
+    changeClient: "Ändern",
+    confirmChangeClient: "Einen anderen OAuth-Client verwenden? Dein Google-Konto wird getrennt und deine Synchronisierungen werden beendet.",
+  },
+  es: {
+    title: "Google Calendar",
+    intro:
+      "Sincroniza una base de datos con uno de tus calendarios de Google: las filas con fecha se convierten en eventos, y los eventos creados, movidos o eliminados en Google cambian la base de datos. En ambos sentidos, o solo en uno.",
+    notConfigured: "El administrador aún no ha configurado Google Calendar, en Administración › Plugins.",
+    connect: "Conectar con Google",
+    reconnect: "Volver a conectar con Google",
+    connectedAs: "Cuenta de Google: {email}",
+    disconnect: "Desconectar",
+    confirmDisconnect: "¿Desconectar tu cuenta de Google? Tus sincronizaciones se detendrán.",
+    database: "Base de datos",
+    dateColumn: "Columna de fecha",
+    calendar: "Calendario de Google",
+    readOnly: "{name} (solo lectura)",
+    direction: "Sentido",
+    both: "En ambos sentidos",
+    import: "Solo Google → Whispmind",
+    export: "Solo Whispmind → Google",
+    locationColumn: "Columna del lugar (opcional)",
+    descriptionColumn: "Columna de la descripción (opcional)",
+    none: "Ninguna",
+    choose: "Elegir…",
+    noDateColumn: "Esta base de datos no tiene ninguna columna de fecha.",
+    start: "Sincronizar",
+    starting: "Primera sincronización…",
+    synced: "{database} {arrow} {calendar}",
+    details: "Columna «{column}» · {events} eventos · configurada por {owner}",
+    alsoLocation: "lugar en «{column}»",
+    alsoDescription: "descripción en «{column}»",
+    lastSync: "Sincronizado {when}",
+    lastTry: "Último intento {when}",
+    nextTry: "Próximo intento a las {time}",
+    result: "{received} desde Google · {sent} hacia Google",
+    failed: "{n} sin sincronizar. El primero: {problem}",
+    never: "Aún sin sincronizar",
+    syncNow: "Sincronizar ahora",
+    stop: "Detener la sincronización",
+    confirmStop: "¿Detener la sincronización? Los eventos que ya están en Google se quedan allí.",
+    gone: "Esta sincronización ya no existe.",
+    setUpAgain: "Configurar de nuevo",
+    loading: "Cargando…",
+    justNow: "ahora mismo",
+    minutesAgo: "hace {n} min",
+    hoursAgo: "hace {n} h",
+    tip: "Consejo: un calendario creado para esto mantiene tus otros eventos fuera de la base de datos. «Solo Whispmind → Google» no importa nada.",
+    ownIntro:
+      "El administrador no ha configurado Google Calendar para todos. Puedes usar tu propio cliente OAuth de Google (gratis, unos minutos en Google Cloud Console, consulta https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), con este URI de redireccionamiento autorizado:",
+    copy: "Copiar",
+    copied: "Copiado",
+    clientId: "ID de cliente",
+    clientSecret: "Secreto de cliente",
+    saveClient: "Usar este cliente",
+    ownClient: "Tu propio cliente OAuth",
+    changeClient: "Cambiar",
+    confirmChangeClient: "¿Usar otro cliente OAuth? Tu cuenta de Google se desconectará y tus sincronizaciones se detendrán.",
+  },
+  it: {
+    title: "Google Calendar",
+    intro:
+      "Sincronizza un database con uno dei tuoi calendari Google: le righe con una data diventano eventi, e gli eventi creati, spostati o eliminati in Google modificano il database. In entrambi i versi, o in uno solo.",
+    notConfigured: "L'amministratore non ha ancora configurato Google Calendar, in Amministrazione › Plugin.",
+    connect: "Collega a Google",
+    reconnect: "Collega di nuovo a Google",
+    connectedAs: "Account Google: {email}",
+    disconnect: "Scollega",
+    confirmDisconnect: "Scollegare il tuo account Google? Le tue sincronizzazioni si fermeranno.",
+    database: "Database",
+    dateColumn: "Colonna data",
+    calendar: "Calendario Google",
+    readOnly: "{name} (sola lettura)",
+    direction: "Verso",
+    both: "In entrambi i versi",
+    import: "Solo Google → Whispmind",
+    export: "Solo Whispmind → Google",
+    locationColumn: "Colonna del luogo (facoltativa)",
+    descriptionColumn: "Colonna della descrizione (facoltativa)",
+    none: "Nessuna",
+    choose: "Scegli…",
+    noDateColumn: "Questo database non ha colonne di tipo data.",
+    start: "Sincronizza",
+    starting: "Prima sincronizzazione…",
+    synced: "{database} {arrow} {calendar}",
+    details: "Colonna «{column}» · {events} eventi · impostata da {owner}",
+    alsoLocation: "luogo in «{column}»",
+    alsoDescription: "descrizione in «{column}»",
+    lastSync: "Sincronizzato {when}",
+    lastTry: "Ultimo tentativo {when}",
+    nextTry: "Prossimo tentativo alle {time}",
+    result: "{received} da Google · {sent} verso Google",
+    failed: "{n} non sincronizzati. Il primo: {problem}",
+    never: "Non ancora sincronizzato",
+    syncNow: "Sincronizza ora",
+    stop: "Ferma la sincronizzazione",
+    confirmStop: "Fermare la sincronizzazione? Gli eventi già in Google restano lì.",
+    gone: "Questa sincronizzazione non esiste più.",
+    setUpAgain: "Imposta di nuovo",
+    loading: "Caricamento…",
+    justNow: "proprio ora",
+    minutesAgo: "{n} min fa",
+    hoursAgo: "{n} h fa",
+    tip: "Suggerimento: un calendario creato apposta tiene gli altri tuoi eventi fuori dal database. «Solo Whispmind → Google» non importa nulla.",
+    ownIntro:
+      "L'amministratore non ha configurato Google Calendar per tutti. Puoi usare il tuo client OAuth di Google (gratuito, pochi minuti in Google Cloud Console, vedi https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), con questo URI di reindirizzamento autorizzato:",
+    copy: "Copia",
+    copied: "Copiato",
+    clientId: "ID client",
+    clientSecret: "Client secret",
+    saveClient: "Usa questo client",
+    ownClient: "Il tuo client OAuth",
+    changeClient: "Cambia",
+    confirmChangeClient: "Usare un altro client OAuth? Il tuo account Google verrà scollegato e le tue sincronizzazioni si fermeranno.",
+  },
 };
+
+/** The arrow shown between the database and the calendar, for each direction. */
+export const ARROWS = { both: "⇄", import: "←", export: "→" };
 
 const CSS = `
 .gc-box { border: 1px solid rgba(128,128,128,.3); border-radius: 8px; padding: 12px 14px; font-size: 14px; }
@@ -104,7 +306,9 @@ export function activate(whispmind) {
   const { useEffect, useState } = React;
   const h = React.createElement;
   const { Button } = whispmind.ui;
-  const T = TEXTS[whispmind.locale] ?? TEXTS.en;
+  const T = { ...TEXTS.en, ...TEXTS[whispmind.locale] };
+  /** Starts Google's sign-in, which comes back to this page. */
+  const goToGoogle = () => (window.location.href = `/api/plugins/google_calendar/oauth/start?return=${encodeURIComponent(window.location.pathname)}`);
   const fmt = (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
   const message = (e) => (e instanceof Error ? e.message : String(e));
   const getJson = async (url) => {
@@ -184,7 +388,7 @@ export function activate(whispmind) {
     );
   }
 
-  /** Choosing the database, its date column and the calendar. */
+  /** Choosing the database, its date column, the calendar, which way to sync and the columns of the location and description. */
   function Setup({ onCreated }) {
     const [status, setStatus] = useState(null);
     const [databases, setDatabases] = useState(null);
@@ -192,6 +396,10 @@ export function activate(whispmind) {
     const [databaseId, setDatabaseId] = useState("");
     const [columns, setColumns] = useState(null);
     const [propertyId, setPropertyId] = useState("");
+    const [texts, setTexts] = useState([]);
+    const [locationId, setLocationId] = useState("");
+    const [descriptionId, setDescriptionId] = useState("");
+    const [direction, setDirection] = useState("both");
     const [calendarId, setCalendarId] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
@@ -212,7 +420,8 @@ export function activate(whispmind) {
         .api("/calendars")
         .then((d) => {
           setCalendars(d.calendars);
-          if (d.calendars.length === 1) setCalendarId(d.calendars[0].id);
+          const own = d.calendars.filter((c) => c.writable);
+          if (own.length === 1) setCalendarId(own[0].id);
         })
         .catch((e) => setError(message(e)));
     }, [status?.connected]);
@@ -220,11 +429,15 @@ export function activate(whispmind) {
     useEffect(() => {
       setColumns(null);
       setPropertyId("");
+      setTexts([]);
+      setLocationId("");
+      setDescriptionId("");
       if (!databaseId) return;
       getJson(`/api/databases/${encodeURIComponent(databaseId)}`)
         .then((d) => {
           const dates = d.database.properties.filter((p) => p.type === "date");
           setColumns(dates);
+          setTexts(d.database.properties.filter((p) => p.type === "text"));
           if (dates.length === 1) setPropertyId(dates[0].id);
         })
         .catch((e) => setError(message(e)));
@@ -234,7 +447,10 @@ export function activate(whispmind) {
       setBusy(true);
       setError(null);
       try {
-        const { sync } = await whispmind.api("/syncs", { method: "POST", body: { databaseId, propertyId, calendarId } });
+        const { sync } = await whispmind.api("/syncs", {
+          method: "POST",
+          body: { databaseId, propertyId, calendarId, direction, locationPropertyId: locationId || null, descriptionPropertyId: descriptionId || null },
+        });
         onCreated(sync.id);
       } catch (e) {
         setError(message(e));
@@ -272,18 +488,10 @@ export function activate(whispmind) {
             `${T.ownClient} · `,
             h("button", { type: "button", className: "gc-link", onClick: forgetClient }, T.changeClient),
           ),
-        h(
-          Button,
-          {
-            type: "button",
-            onClick: () => (window.location.href = `/api/plugins/google_calendar/oauth/start?return=${encodeURIComponent(window.location.pathname)}`),
-            "data-gcal-connect": "",
-          },
-          T.connect,
-        ),
+        h(Button, { type: "button", onClick: goToGoogle, "data-gcal-connect": "" }, T.connect),
       );
     } else {
-      const select = (label, value, onChange, options, extra = {}) =>
+      const select = (label, value, onChange, options, extra = {}, empty = T.choose) =>
         h(
           "label",
           null,
@@ -291,10 +499,16 @@ export function activate(whispmind) {
           h(
             "select",
             { className: "gc-input", value, onChange: (e) => onChange(e.target.value), "aria-label": label, ...extra },
-            h("option", { value: "" }, options === null ? T.loading : T.choose),
+            empty !== null && h("option", { value: "" }, options === null ? T.loading : empty),
             ...(options ?? []).map((o) => h("option", { key: o.id, value: o.id }, o.name)),
           ),
         );
+      // A calendar that can only be read can only be imported.
+      const usable = calendars && calendars.filter((c) => c.writable || direction === "import").map((c) => ({ id: c.id, name: c.writable ? c.name : fmt(T.readOnly, { name: c.name }) }));
+      const chooseDirection = (next) => {
+        setDirection(next);
+        if (next !== "import" && calendars?.some((c) => c.id === calendarId && !c.writable)) setCalendarId("");
+      };
       body = h(
         "div",
         null,
@@ -309,7 +523,10 @@ export function activate(whispmind) {
             databases && databases.map((d) => ({ id: d.id, name: `${d.icon ? `${d.icon} ` : ""}${d.title || "—"}` })),
           ),
           select(T.dateColumn, propertyId, setPropertyId, databaseId ? columns : [], { disabled: !databaseId }),
-          select(T.calendar, calendarId, setCalendarId, calendars),
+          select(T.calendar, calendarId, setCalendarId, usable),
+          select(T.direction, direction, chooseDirection, ["both", "import", "export"].map((id) => ({ id, name: T[id] })), { "data-gcal-direction": "" }, null),
+          select(T.locationColumn, locationId, setLocationId, texts.filter((p) => p.id !== descriptionId), { disabled: !databaseId }, T.none),
+          select(T.descriptionColumn, descriptionId, setDescriptionId, texts.filter((p) => p.id !== locationId), { disabled: !databaseId }, T.none),
         ),
         databaseId && columns?.length === 0 && h("div", { className: "gc-error" }, T.noDateColumn),
         h("div", { className: "gc-sub" }, T.tip),
@@ -335,7 +552,7 @@ export function activate(whispmind) {
     );
   }
 
-  /** A running sync: what it links, when it last ran, and its error if any. */
+  /** A running sync: what it links, which way, when it last ran and what that did, and its error if any. */
   function Status({ syncId, editable, onGone }) {
     const [sync, setSync] = useState(null);
     const [gone, setGone] = useState(false);
@@ -375,13 +592,29 @@ export function activate(whispmind) {
       );
     }
     if (!sync) return h("div", { className: "gc-box" }, h(Head, null, T.title), h("p", { className: "gc-sub" }, error ?? T.loading));
+    const details = [
+      fmt(T.details, { column: sync.propertyName, events: sync.events, owner: sync.ownerName }),
+      sync.locationName && fmt(T.alsoLocation, { column: sync.locationName }),
+      sync.descriptionName && fmt(T.alsoDescription, { column: sync.descriptionName }),
+    ];
+    const result = sync.result;
+    const last = [
+      sync.lastSync ? fmt(T.lastSync, { when: ago(sync.lastSync) }) : T.never,
+      sync.lastSync && result && (result.received || result.sent) ? fmt(T.result, { received: result.received, sent: result.sent }) : null,
+      // While it fails, the last try is later than the last sync that worked.
+      sync.error && sync.lastTry && sync.lastTry !== sync.lastSync ? fmt(T.lastTry, { when: ago(sync.lastTry) }) : null,
+      sync.error && sync.retryAt ? fmt(T.nextTry, { time: new Date(sync.retryAt).toLocaleTimeString(whispmind.locale, { hour: "2-digit", minute: "2-digit" }) }) : null,
+    ];
     return h(
       "div",
       { className: "gc-box", "data-gcal-sync": "" },
-      h(Head, null, fmt(T.synced, { database: sync.databaseTitle || "—", calendar: sync.calendarName })),
-      h("div", { className: "gc-sub", style: { marginTop: 4 } }, fmt(T.details, { column: sync.propertyName, events: sync.events, owner: sync.ownerName })),
-      h("div", { className: "gc-sub", "data-gcal-last": "" }, sync.lastSync ? fmt(T.lastSync, { when: ago(sync.lastSync) }) : T.never),
-      (sync.error || error) && h("div", { className: "gc-error" }, sync.error ?? error),
+      h(Head, null, fmt(T.synced, { database: sync.databaseTitle || "—", arrow: ARROWS[sync.direction] ?? ARROWS.both, calendar: sync.calendarName })),
+      h("div", { className: "gc-sub", style: { marginTop: 4 } }, details.filter(Boolean).join(" · ")),
+      h("div", { className: "gc-sub", "data-gcal-last": "" }, last.filter(Boolean).join(" · ")),
+      !sync.error && result?.failed > 0 && h("div", { className: "gc-error", "data-gcal-failed": "" }, fmt(T.failed, { n: result.failed, problem: result.problem ?? "" })),
+      (sync.error || error) && h("div", { className: "gc-error", "data-gcal-error": "" }, sync.error ?? error),
+      // Access was removed in the Google account: its owner connects it again, and the sync goes on.
+      sync.reconnect && sync.mine && h("div", { className: "gc-row" }, h(Button, { type: "button", onClick: goToGoogle, "data-gcal-reconnect": "" }, T.reconnect)),
       editable &&
         h(
           "div",

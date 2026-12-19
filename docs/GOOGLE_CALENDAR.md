@@ -1,6 +1,7 @@
 # Google Calendar
 
-The **Google Calendar** plugin ships with Whispmind. It syncs a database with a Google calendar, **both ways**:
+The **Google Calendar** plugin ships with Whispmind. It syncs a database with a Google calendar, **both ways** or
+only one:
 
 - each row with a date in the chosen column becomes an event (its title is the row's title, its description a link
   back to the row);
@@ -8,7 +9,7 @@ The **Google Calendar** plugin ships with Whispmind. It syncs a database with a 
   sends its row to the trash (from where it can be restored).
 
 Syncs run every minute, and on demand with **Sync now**. When a row and its event both changed since the last
-sync, the latest change wins.
+sync, the latest change wins (Google's when both carry the same time).
 
 ## Setting it up (administrator, once)
 
@@ -49,19 +50,56 @@ secret in the block, which also shows the redirect URI to authorize. That client
 1. In any page, type `/google calendar` (`/google agenda` in French).
 2. **Connect to Google**: Google asks which account to use and to allow Whispmind to see your calendars and manage
    their events. Each person connects their own account; the access is stored encrypted (with `APP_SECRET`).
-3. Choose the **database**, its **date column**, and the **calendar**, then **Sync**.
+3. Choose the **database**, its **date column**, and the **calendar**.
+4. Choose the **direction**:
+   - **Both ways** (the default);
+   - **Google → Whispmind only**: events become rows, and nothing is ever written in the calendar. Calendars you can
+     only read (public holidays, a colleague's calendar…) can be synced this way. A change made to such a row in
+     Whispmind stays in Whispmind, and is replaced the next time its event changes in Google;
+   - **Whispmind → Google only**: rows become events, and nothing is imported: the calendar is read once, at the
+     first sync, only to find events that an earlier sync made for these rows. A change made to such an event in
+     Google is not read, and is replaced the next time its row changes.
+5. Optionally choose a text column for the events' **location** and one for their **description**: they are synced
+   like the title and the dates. In Google, the description ends with the link back to the row, which is not copied
+   into the column. Formatting made in Google's editor (bold, links, lists) is read as plain text.
+6. **Sync**.
 
-The block then shows the sync: what it links, how many events, when it last ran and any error. The person who set
-it up can stop it; events already in Google stay there. Disconnecting the Google account (link at the bottom of the
-setup, or **My account › Connected services**) revokes Whispmind's access and stops that person's syncs.
+The block then shows the sync: what it links and which way, how many events, when it last ran, how many rows and
+events that changed, and any error. The person who set it up can stop it; events already in Google stay there.
+Disconnecting the Google account (link at the bottom of the setup, or **My account › Connected services**) revokes
+Whispmind's access and stops that person's syncs.
 
-The sync works with the rights of the person who set it up: they must be able to edit the database.
+The sync works with the rights of the person who set it up: they must be able to edit the database. A column and a
+calendar can be synced together only once.
+
+### When something goes wrong
+
+- **One row or event can't be synced** (the database refuses a value, Google refuses a change to an event you don't
+  own…): the others are synced all the same. The block says how many failed and why for the first one; they are
+  tried again at each sync.
+- **Access was removed in the Google account** (in Google's security settings, after a password change, or after 7
+  days for an app "in testing"): the sync stays, says so, and asks nothing of Google meanwhile. The person who set it
+  up gets a **Connect to Google again** button in the block; once connected, the sync goes on where it stopped.
+- **Google is busy or limits the number of requests**: each request is tried again a few times, after a longer wait
+  each time. If that isn't enough the sync stops, says so, and starts again on its own later: after 2 minutes, then
+  4, 8… up to an hour, or as long as Google asks. **Sync now** tries at once.
+- **The calendar or the database no longer exists**, or the person who set up the sync can no longer open it: the
+  block says so. Stop the sync, or give the access back.
+- The sync's and Google's errors are shown in the language of whoever reads them.
 
 ### Good to know
 
 - **Use a calendar made for it** ("Whispmind tasks"…): the first sync imports every event of the calendar into the
-  database.
-- Dates: a date without time is an all-day event; a date with a time is an event in the calendar's time zone,
-  1 hour long when the row has no end date.
+  database. **Whispmind → Google only** imports nothing.
+- Dates: a date without time is an all-day event, on the same days whatever the time zone; a date with a time is an
+  event in the calendar's time zone, 1 hour long when the row has no end date. A date written through the API as an
+  instant (`2026-11-05T08:30:00Z`) is told in the calendar's time zone too.
 - A repeating event is one row, at its first date. Occurrences changed on their own in Google are not synced.
-- Only the title and the dates are synced; other columns stay in Whispmind.
+- The title, the dates and, when you chose columns for them, the location and the description are synced; other
+  columns stay in Whispmind.
+- An event deleted in Google sends its row to the trash, even if the row changed meanwhile. Restoring the row from
+  the trash puts the event back. An event moved to another calendar in Google counts as deleted from the first one.
+- An event is never made twice for the same row: when an answer from Google is lost, or after a sync was stopped and
+  set up again, the event already there is found again.
+- When Google no longer knows where the last sync stopped (after a long time without syncing), the whole calendar is
+  read again: rows whose event was deleted meanwhile go to the trash, and nothing is duplicated.
