@@ -4,9 +4,9 @@ import * as Y from "yjs";
 import type { Db } from "./db/index.js";
 import { attachments, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore, holdFiles } from "./files.js";
-import { encodeContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
+import { encodeContent, readContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { listDescendants } from "./pages.js";
-import { hasRelationIdentityFilters, viewConfigSchema } from "@whispmind/shared";
+import { hasRelationIdentityFilters, t, viewConfigSchema } from "@whispmind/shared";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { HttpError } from "./http.js";
 
@@ -33,6 +33,25 @@ export function renewBlockIds(node: ProseMirrorNode): ProseMirrorNode {
         ? { ...node.attrs, id: randomUUID(), reminder: null, remindAt: null, remindUser: null }
         : node.attrs;
   return { ...node, ...(attrs ? { attrs } : {}), ...(node.content ? { content: node.content.map(renewBlockIds) } : {}) };
+}
+
+// Blocks that hold text: with none inside, they are empty lines. Any other node with nothing inside (an image, a
+// divider, a database, a mention, a line break) is something on the page.
+const TEXT_BLOCKS = new Set(["paragraph", "heading", "codeBlock", "detailsSummary"]);
+
+/** Whether content shows nothing, as the app's editor judges a page empty: no text, and no block of another kind. */
+export function isBlankContent(node: ProseMirrorNode): boolean {
+  if (node.type === "text") return !node.text;
+  if (node.content?.length) return node.content.every(isBlankContent);
+  return node.type === "doc" || TEXT_BLOCKS.has(node.type);
+}
+
+/**
+ * A template fills only a page that shows nothing yet, as the app offers it: what a page holds is never replaced
+ * (409 otherwise). People typing in it count.
+ */
+export function assertBlankPage(collab: Collab, db: Db, pageId: string): void {
+  if (!isBlankContent(readContent(collab, db, pageId))) throw new HttpError(409, "page_not_empty", t("error.pageNotEmpty"));
 }
 
 /**

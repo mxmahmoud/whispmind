@@ -1139,6 +1139,7 @@ export const fr: Messages = {
   "error.badCurrentPassword": "Mot de passe actuel incorrect.",
   "error.badOrigin": "Origine de la requête refusée.",
   "error.badTemplate": "Ce modèle ne peut pas être utilisé ici.",
+  "error.pageNotEmpty": "Cette page a déjà du contenu : un modèle ne remplit qu'une page vide.",
   "error.badToken": "Jeton d'API inconnu ou expiré.",
   "error.cannotComment": "Vous ne pouvez pas commenter cette page.",
   "error.computedProperty": "La colonne « {name} » est calculée automatiquement.",

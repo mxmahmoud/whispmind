@@ -1141,6 +1141,7 @@ export const de: Catalogue = {
   "error.badCurrentPassword": "Aktuelles Passwort falsch.",
   "error.badOrigin": "Herkunft der Anfrage abgelehnt.",
   "error.badTemplate": "Diese Vorlage kann hier nicht verwendet werden.",
+  "error.pageNotEmpty": "Diese Seite hat schon Inhalt: Eine Vorlage füllt nur eine leere Seite.",
   "error.badToken": "Unbekanntes oder abgelaufenes API-Token.",
   "error.cannotComment": "Du kannst diese Seite nicht kommentieren.",
   "error.computedProperty": "Die Spalte „{name}“ wird automatisch berechnet.",

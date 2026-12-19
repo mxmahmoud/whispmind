@@ -1131,6 +1131,7 @@ export const en = {
   "error.badCurrentPassword": "Wrong current password.",
   "error.badOrigin": "Request origin refused.",
   "error.badTemplate": "This template can't be used here.",
+  "error.pageNotEmpty": "This page already has content: a template only fills an empty page.",
   "error.badToken": "Unknown or expired API token.",
   "error.cannotComment": "You can't comment on this page.",
   "error.computedProperty": "The column “{name}” is computed automatically.",

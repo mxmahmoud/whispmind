@@ -2584,7 +2584,8 @@ describe("MCP server", () => {
   });
 
   it("lists templates and starts pages from them, filling only empty pages", async () => {
-    const writer = await connect(await token([personal], false));
+    const writerBearer = await token([personal], false);
+    const writer = await connect(writerBearer);
     const reader = await connect(await token([personal], true));
     const outside = await connect(await token([team], false));
     try {
@@ -2612,6 +2613,12 @@ describe("MCP server", () => {
       const board = await boris.createPage(personal, "Board");
       await writeContent(app.collab, app.db, board, { type: "doc", content: [{ type: "paragraph" }, { type: "horizontalRule" }] });
       for (const pageId of [written, board]) expect((await call(writer, "use_template", { templateId: ready, pageId })).error).toBe(true);
+      // The requests behind the tool refuse it too, so asking them directly overwrites nothing either.
+      for (const [url, payload] of [["/api/gallery/use", { id: ready, pageId: written }], [`/api/pages/${written}/apply-template`, { templateId: mine }]] as const) {
+        const direct = await app.inject({ method: "POST", url, payload, headers: { authorization: "Bearer " + writerBearer } });
+        expect(direct.statusCode, url).toBe(409);
+        expect(direct.json().error).toBe("page_not_empty");
+      }
       expect((await boris.get(`/api/pages/${written}/content`)).json().markdown).toContain("Kept");
       // Neither or both targets, a template page as the target, a template of a space out of reach.
       expect((await call(writer, "use_template", { templateId: ready })).error).toBe(true);

@@ -773,14 +773,7 @@ function buildServer(
     },
     async ({ templateId, spaceId, pageId }) => {
       if (!!spaceId === !!pageId) throw new ApiError("Give exactly one of spaceId (a new page) or pageId (an empty page to fill).");
-      if (pageId) {
-        const pid = encodeURIComponent(pageId);
-        const { page } = await call<{ page: { kind: string; template: boolean } }>("GET", `/pages/${pid}`);
-        const { content } = await call<{ content: ProseMirrorNode }>("GET", `/pages/${pid}/content`);
-        // Empty as the app sees it: nothing but empty paragraphs. A widget or an image shows no text and still counts.
-        const empty = (content.content ?? []).every((node) => node.type === "paragraph" && !node.content?.length);
-        if (page.kind !== "page" || page.template || !empty) throw new ApiError("Only an empty page that is not a template can be filled: use spaceId for a new page.");
-      }
+      // The request refuses to fill a page that shows anything (a widget or an image too), a template or a locked page.
       const made = await call<{ pageId: string }>("POST", "/gallery/use", { id: templateId, ...(spaceId ? { workspaceId: spaceId } : { pageId }) });
       return json({ pageId: made.pageId, created: !!spaceId });
     },

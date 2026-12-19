@@ -144,6 +144,18 @@ describe("ready-made templates", () => {
     expect(page(db.id).defaultTemplateId).toBe(tpl.id);
   });
 
+  it("leave a page that shows something as it is", async () => {
+    const ws = await alice.personalWorkspace();
+    const target = await alice.createPage(ws, "Déjà écrite");
+    const kept = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "À garder" }] }] };
+    app.db.update(pages).set({ contentJson: kept }).where(eq(pages.id, target)).run();
+    const res = await alice.post("/api/gallery/use", { id: "builtin:budget", pageId: target });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toBe("page_not_empty");
+    expect(page(target)).toMatchObject({ title: "Déjà écrite", contentJson: kept });
+    expect(children(target)).toEqual([]);
+  });
+
   it("need the right to write where they go", async () => {
     const borisWs = await boris.personalWorkspace();
     expect((await alice.post("/api/gallery/use", { id: "builtin:wiki", workspaceId: borisWs })).statusCode).toBe(404);

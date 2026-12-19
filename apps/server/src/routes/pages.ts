@@ -47,7 +47,7 @@ import {
 import { breadcrumbFor, getPageMeta, inTree, pageMeta, listDescendants, nextPosition, placeAmongSiblings, sortPages, toDetail, toSummary } from "../pages.js";
 import { COVER_IMAGE_TYPES, t } from "@whispmind/shared";
 import { homePageOf, recordVisit } from "../home.js";
-import { copyTree } from "../templates.js";
+import { assertBlankPage, copyTree } from "../templates.js";
 import { isSyncedSpace, moveSubtreeToSpace, subtreeIds } from "../spaces-move.js";
 import { syncReminders } from "../reminders.js";
 import { listBacklinks } from "../backlinks.js";
@@ -222,6 +222,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       throw new HttpError(400, "bad_template", t("error.badTemplate"));
     }
     assertUnlocked(page);
+    assertBlankPage(app.collab, db, page.id);
     await copyTree(
       db,
       app.collab,
