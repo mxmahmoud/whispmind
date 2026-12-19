@@ -22,6 +22,7 @@ import {
   Toggle,
   UserMention,
   Video,
+  Audio,
 } from "./nodes";
 import { pluginNodes } from "../plugins/nodes";
 import { BlockAttributes } from "./blockAttrs";
@@ -101,6 +102,7 @@ export function baseExtensions(opts: {
     Drawing,
     ButtonBlock.configure({ pageId: opts.publicToken ? null : (opts.pageId ?? null) }),
     Video.configure({ pageId: opts.publicToken ? null : (opts.pageId ?? null) }),
+    Audio.configure({ pageId: opts.publicToken ? null : (opts.pageId ?? null) }),
     SyncedBlock.configure({
       pageId: opts.publicToken ? null : (opts.pageId ?? null),
       ancestors: opts.syncedAncestors ?? [],

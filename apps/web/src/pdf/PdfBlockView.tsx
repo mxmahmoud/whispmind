@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { ChevronLeft, ChevronRight, Download, EyeOff, Eye, FileText, Highlighter, Maximize2, Pencil } from "lucide-react";
-import { attachmentIdFromUrl, isPdfFile, pdfFileUrl, t } from "@whispmind/shared";
+import { attachmentIdFromUrl, isPdfFile, isPlayableAudio, pdfFileUrl, t } from "@whispmind/shared";
+import { AudioPlayer } from "../editor/AudioBlockView";
 import { useSession } from "../lib/session";
 import { fileHref, formatSize } from "../editor/nodes";
 import { openPdf, type PDFDocumentProxy } from "./pdfjs";
@@ -13,15 +14,24 @@ import { FileNameInput } from "./RenameFile";
 
 /**
  * A file block, where pages are edited. A PDF of this server shows its pages in the page, one at a time, with its
- * highlights; clicking opens it on the whole screen to read, highlight and comment. Other files (and PDFs for those
- * who turned the preview off) stay a link to download.
+ * highlights; clicking opens it on the whole screen to read, highlight and comment. A sound plays in a player. Other
+ * files (and PDFs for those who turned the preview off) stay a link to download.
  */
 export function FileBlockView({ node, editor, selected, updateAttributes }: NodeViewProps) {
   const { user } = useSession();
   const { url, name, size, mimeType, preview } = node.attrs as { url: string | null; name: string; size: number; mimeType: string; preview: boolean };
   const attachmentId = attachmentIdFromUrl(url);
+  const pdf = !!attachmentId && isPdfFile(mimeType, name) && user?.pdfPreview !== false;
 
-  if (!attachmentId || !isPdfFile(mimeType, name) || user?.pdfPreview === false) {
+  // A sound added before audio blocks existed (or by a plugin) plays where it is.
+  if (!pdf && attachmentId && isPlayableAudio(mimeType, name)) {
+    return (
+      <NodeViewWrapper as="div" contentEditable={false} data-file="">
+        <AudioPlayer src={`/api/attachments/${attachmentId}`} name={name} size={size} selected={selected} />
+      </NodeViewWrapper>
+    );
+  }
+  if (!pdf) {
     return (
       <NodeViewWrapper as="div" contentEditable={false}>
         <a data-file="" className="file-attachment" href={fileHref(url)} target="_blank" rel="noopener">
