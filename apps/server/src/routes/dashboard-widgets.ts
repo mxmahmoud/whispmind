@@ -119,9 +119,18 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
         if (config.dateProp !== null) throw invalid("dateProp applies to the aggregate mode only.");
         if (config.ratio !== null || config.format !== "auto") throw invalid("ratio and format apply to the aggregate mode only.");
         if (config.rowId === null) throw invalid("Row mode needs rowId.");
-        // The row is read with the caller's rights, like the database: a row they cannot read is not found.
-        const access = requirePageRole(db, userId, config.rowId, "viewer");
-        if (access.page.kind !== "row" || access.page.parentId !== config.databaseId) throw invalid("rowId must be a row of the source database.");
+        // The row is read with the caller's rights, like the database. A row they cannot read, in the trash or gone is
+        // not one of its rows: the block, in a page and from a database they can read, is listed as invalid rather than
+        // left out, so that it can be pointed at another row; a write naming such a row is refused.
+        const notRow = () => invalid("rowId must be a row of the source database.");
+        let access: ReturnType<typeof requirePageRole>;
+        try {
+          access = requirePageRole(db, userId, config.rowId, "viewer");
+        } catch (err) {
+          if (err instanceof HttpError && err.statusCode === 404) throw notRow();
+          throw err;
+        }
+        if (access.page.kind !== "row" || access.page.parentId !== config.databaseId) throw notRow();
       }
     } else if (config.kind === "quoteOfDay") {
       if (config.authorProp !== null && !matches(config.authorProp, authorTypes)) throw invalid("Unsupported quote author property.");
