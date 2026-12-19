@@ -442,7 +442,9 @@ that shows on the tile), choose the database, then one of two modes:
 
 - **Calculation**: a calculation over the rows of a view, the same ones as a table's footer (number of rows, sum,
   average, median, minimum, maximum, % checked…). The view's filters apply, so "open invoices" is a view of the
-  database with that filter.
+  database with that filter. **Divide by another calculation** shows a ratio of two calculations over the same rows
+  (hours per task, share of rows checked), and **Format** shows the figure as the property does, as a plain number
+  or as a percentage.
 - **One row**: the value of one property of one row, a formula or a rollup included.
 
 Each tile has a label, an icon, three sizes and a color. **Color by value** sets the color by thresholds, for example
@@ -451,6 +453,11 @@ red below 0 and green from 1,000: the first rule met applies, and text values wo
 With a date column, a calculation also draws a small curve under the figure, one point per day, week, month, quarter
 or year, and the change since the previous period, in green or red. Tick **Running total** for a balance rather than a
 total per period, and **A fall is good news** for expenses or open tickets. Tiles follow the database as rows change.
+
+A calculation uses all the rows the view's filters keep (a row limit only changes what a table draws). The tile shows
+a dash, not 0, when the view has no row or a ratio's divisor is 0, and says that the value is unavailable, instead of
+showing a number, when the view or the property is gone, when a relation filter cannot be evaluated offline or when a
+computed value is not ready. Thresholds read the number as shown (25 for 25 %).
 
 A page shared by a public link shows no value tile, like the other database widgets.
 
