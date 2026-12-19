@@ -77,6 +77,13 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 
 - **Signed desktop installers** for Windows and macOS, and an opt-in desktop updater.
 - **iOS** build from the Tauri shell, as the Android app is built ([PLATFORMS.md](PLATFORMS.md)).
+- **Verified Gradle libraries for the Android app.** The Desktop workflow checks Gradle itself, but not the
+  libraries Gradle downloads (Android Gradle plugin, Kotlin, AndroidX), which have no lockfile here
+  ([SUPPLY-CHAIN.md](SUPPLY-CHAIN.md#android-app-gradle)). Gradle's dependency verification file
+  (`gradle/verification-metadata.xml`, a SHA-256 for every artifact), kept in the repository and copied into the
+  generated project, would pin them, and OSV-Scanner can read it. It has to be written again, in a container,
+  whenever a Tauri update changes the template's versions; pull requests don't build the Android app, so a stale
+  file would show only at release time.
 - **Links that open a new tab in the desktop app.** The opener plugin's script, which Tauri adds to every page,
   sends a click on such a link (`target="_blank"`) to the plugin's `open_url` command, which no page is allowed to
   call: the click does nothing, while links the web app opens itself (`window.open`) reach the browser through the

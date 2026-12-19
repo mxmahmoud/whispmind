@@ -236,9 +236,11 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   [tauri.android.conf.json](../apps/desktop/src-tauri/tauri.android.conf.json) (identifier `app.whispmind.android`,
   no local server, no Node) and behind `#[cfg(desktop)]` in the Rust code. Pull requests that change the app run
   clippy for Android too, so that a change breaking that build shows there.
-- Gradle, run by `tauri android build`, downloads its own build tools and the Android libraries from Google's and
-  Maven Central's repositories, in the versions Tauri's project template names: they have no lockfile in this
-  repository.
+- Gradle, run by `tauri android build`, is the version Tauri's project template names, checked against the
+  checksums Gradle publishes, as is the template's wrapper JAR: the workflow stops if the template names another
+  version or ships another JAR, until its checksums are set in the workflow. Gradle then downloads the Android build tools and libraries from Google's and Maven Central's
+  repositories, in the versions the template names: they have no lockfile in this repository
+  ([SUPPLY-CHAIN.md](project/SUPPLY-CHAIN.md#android-app-gradle)).
 
 ### Signing the Android app
 

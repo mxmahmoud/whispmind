@@ -221,6 +221,13 @@ jobs:
       - run: cargo fetch --locked
         working-directory: apps/desktop/src-tauri
       - name: Android project
+        env:
+          # The Gradle version that Tauri's template names, the SHA-256 that Gradle publishes for that
+          # distribution, and the one it publishes for the wrapper JAR the template ships (that of Gradle 9.5
+          # and 9.6): https://gradle.org/release-checksums/
+          GRADLE_VERSION: 9.9.2
+          GRADLE_SHA256: 971fcd7150ca4ba04852c0b2ca0d2d0ab9468e14b03473eab19528809914c76b
+          GRADLE_WRAPPER_SHA256: 497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7
         run: |
           pnpm tauri android init --ci
           pnpm tauri icon src-tauri/icons/icon.png
@@ -232,6 +239,20 @@ jobs:
           gradle=src-tauri/gen/android/app/build.gradle.kts
           grep -q 'manifestPlaceholders\["usesCleartextTraffic"\] = "false"' "$gradle"
           sed -i 's/manifestPlaceholders\["usesCleartextTraffic"\] = "false"/manifestPlaceholders["usesCleartextTraffic"] = "true"/' "$gradle"
+          # The Gradle wrapper downloads Gradle itself: it gets the distribution's checksum, so that another or
+          # altered download stops the build, and the wrapper JAR is checked too. A template that names another
+          # Gradle or ships another JAR stops the build as well, until the checksums above are checked and set
+          # again (docs/project/SUPPLY-CHAIN.md).
+          wrapper=src-tauri/gen/android/gradle/wrapper
+          if ! grep -qxF "distributionUrl=https\\://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" "$wrapper/gradle-wrapper.properties"; then
+            echo "::error::Tauri's Android template no longer names Gradle $GRADLE_VERSION: set the new version and its checksum in this step."
+            exit 1
+          fi
+          printf '\ndistributionSha256Sum=%s\n' "$GRADLE_SHA256" >> "$wrapper/gradle-wrapper.properties"
+          if ! echo "$GRADLE_WRAPPER_SHA256  $wrapper/gradle-wrapper.jar" | sha256sum --check --strict; then
+            echo "::error::Tauri's Android template ships another Gradle wrapper JAR: find its checksum among Gradle's published ones and set it in this step."
+            exit 1
+          fi
       - run: pnpm tauri android build --apk --target aarch64 --target x86_64
       - name: Name the .apk
         run: |
