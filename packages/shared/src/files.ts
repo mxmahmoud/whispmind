@@ -26,6 +26,19 @@ export function attachmentIdFromUrl(url: unknown): string | null {
   return m ? m[1]! : null;
 }
 
+/**
+ * The blocks that show an attached file, with the attribute that holds its address ("/api/attachments/<id>"): what
+ * "Delete file" takes out of a page along with the file (`DELETE /api/attachments/:id`). PDFs are file blocks.
+ */
+export const FILE_BLOCKS: Readonly<Record<string, string>> = { image: "src", video: "src", audio: "src", fileAttachment: "url" };
+
+/** The attached file a block shows (an image, a video, a sound, a PDF or another file); null for any other block. */
+export function blockAttachmentId(node: { type: string | { name: string }; attrs?: Record<string, unknown> | null }): string | null {
+  const type = typeof node.type === "string" ? node.type : node.type.name;
+  const attr = Object.hasOwn(FILE_BLOCKS, type) ? FILE_BLOCKS[type] : undefined;
+  return attr ? attachmentIdFromUrl(node.attrs?.[attr]) : null;
+}
+
 /** Whether a file attached to a page is a PDF, from its type or, failing that, its name. */
 export function isPdfFile(mimeType: unknown, name?: unknown): boolean {
   if (mimeType === "application/pdf") return true;

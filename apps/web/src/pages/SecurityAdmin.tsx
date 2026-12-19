@@ -108,6 +108,19 @@ export function SecurityAdmin() {
           <span className="block text-neutral-500">{t("admin.weatherHelp")}</span>
         </span>
       </label>
+      <label className="mt-4 flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={s.deleteUnusedFiles}
+          onChange={(e) => void save({ deleteUnusedFiles: e.target.checked })}
+          data-delete-unused-files-setting
+        />
+        <span>
+          <span className="block font-medium">{t("admin.deleteUnusedFiles")}</span>
+          <span className="block text-neutral-500">{t("admin.deleteUnusedFilesHelp")}</span>
+        </span>
+      </label>
       {saved && (
         <p className="mt-2 flex items-center gap-1 text-sm text-green-600">
           <Check size={14} /> {t("admin.securitySaved")}

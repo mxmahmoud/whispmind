@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Code,
   Copy,
+  FileX,
   GripVertical,
   Heading1,
   Heading2,
@@ -34,11 +35,12 @@ import {
   Scissors,
   Unlink,
 } from "lucide-react";
-import { OPTION_COLORS, TASK_REPEAT_CHOICES, parseTaskRepeat, t, type MessageKey, type OptionColor } from "@whispmind/shared";
+import { OPTION_COLORS, TASK_REPEAT_CHOICES, blockAttachmentId, parseTaskRepeat, t, type MessageKey, type OptionColor } from "@whispmind/shared";
 import { Popover } from "../database/Popover";
 import { isMac } from "../components/QuickCapture";
 import { editedLabel } from "../components/EditedAt";
 import { copyText } from "../lib/browser";
+import { deleteFile } from "../lib/deleteFile";
 import { canTurnInto, currentKind, deleteBlock, duplicateBlock, moveBlock, stillThere, turnInto, type Block, type TurnInto } from "./blockActions";
 import { canColor, ensureBlockId, lastEdit, setBlockColor, type BlockColor } from "./blockAttrs";
 import { setTaskRepeat, taskRepeatLabel } from "./taskRepeat";
@@ -56,12 +58,15 @@ export function BlockHandle({
   pageId,
   onComment,
   personName,
+  canDeleteFiles,
 }: {
   editor: Editor;
   pageId: string;
   onComment?: () => void;
   /** Today's name of someone, from their id (the one kept in the block may be older). */
   personName?: (id: string) => string | undefined;
+  /** "Delete file" in the menu of file blocks (not for guests, whom the server refuses). */
+  canDeleteFiles?: boolean;
 }) {
   const current = useRef<Block | null>(null);
   const grip = useRef<HTMLDivElement>(null);
@@ -163,6 +168,7 @@ export function BlockHandle({
           anchor={menu.anchor}
           onComment={onComment}
           personName={personName}
+          canDeleteFiles={canDeleteFiles}
           onCustomRepeat={(pos, repeat) => setRepeating({ pos, repeat })}
           onClose={() => {
             // Several blocks: still selected, the keys (Ctrl+C, Delete…) go on acting on them.
@@ -267,7 +273,10 @@ function Swatch({ color }: { color: BlockColor | null }) {
   );
 }
 
-/** The menu of a block (a click on its dots): turn into, color, repeat (to-dos), copy link, duplicate, move, comment, delete. */
+/**
+ * The menu of a block (a click on its dots): turn into, color, repeat (to-dos), copy link, duplicate, move, comment,
+ * delete file (file blocks), delete.
+ */
 function BlockMenu({
   editor,
   pageId,
@@ -276,6 +285,7 @@ function BlockMenu({
   anchor,
   onComment,
   personName,
+  canDeleteFiles,
   onCustomRepeat,
   onClose,
 }: {
@@ -286,6 +296,7 @@ function BlockMenu({
   anchor: HTMLElement;
   onComment?: () => void;
   personName?: (id: string) => string | undefined;
+  canDeleteFiles?: boolean;
   onCustomRepeat?: (pos: number, repeat: string | null) => void;
   onClose: () => void;
 }) {
@@ -316,6 +327,7 @@ function BlockMenu({
   };
   const open = (which: Sub) => () => (setSub(which), setActive(0), setQuery(""));
   const kind = currentKind(block);
+  const fileId = group || !canDeleteFiles ? null : blockAttachmentId(block.node);
   const kinds: Action[] =
     !group && canTurnInto(block)
       ? KINDS.map((k) => ({
@@ -487,6 +499,18 @@ function BlockMenu({
                     .run();
                   onComment();
                 }),
+              },
+            ]
+          : []),
+        // An image, a video, a PDF, a sound or another file of this server: the file itself can go, with the block.
+        ...(fileId
+          ? [
+              {
+                id: "delete-file",
+                label: t("block.deleteFile"),
+                icon: <FileX size={16} />,
+                danger: true,
+                run: act(() => void deleteFile(fileId, pageId, { name: block.node.attrs.name as string | undefined, confirm: "block.deleteFileConfirm" })),
               },
             ]
           : []),

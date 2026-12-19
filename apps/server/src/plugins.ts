@@ -496,6 +496,32 @@ export class PluginManager {
 
   // --- Per-user data and files ----------------------------------------------------------------
 
+  /**
+   * What plugins keep, for the sweep of unused attached files (attachment-uses.ts), which must not delete a file a
+   * plugin may still name: each user's data, decrypted (a value that can't be decrypted can't be read by its plugin
+   * either), and the folder that holds the plugins' own files. `foreign`: the plugins that didn't come with Whispmind
+   * and are installed, couldn't be read, or left settings, user data or files behind. What they keep, and where,
+   * can't be told: while there are any, the sweep deletes nothing.
+   */
+  storedForSweep(): { texts: string[]; folder: string; foreign: string[] } {
+    const builtin = new Set([...this.installed.values()].filter((p) => p.builtin).map((p) => p.manifest.id));
+    const folder = path.join(this.opts.dataDir, "plugin-data");
+    const ids = new Set<string>([...this.installed.keys()]);
+    for (const row of this.db.select({ id: plugins.id }).from(plugins).all()) ids.add(row.id);
+    const texts: string[] = [];
+    for (const row of this.db.select().from(pluginUserData).all()) {
+      ids.add(row.pluginId);
+      const text = decryptSecret(this.userKey, row.value);
+      if (text !== null) texts.push(text);
+    }
+    if (fs.existsSync(folder)) for (const e of fs.readdirSync(folder, { withFileTypes: true })) ids.add(e.name);
+    const foreign = [...ids].filter((id) => !builtin.has(id));
+    // A plugin folder that couldn't be read, outside the plugins that come with Whispmind.
+    const builtinRoots = this.opts.dirs.filter((d) => d.builtin).map((d) => path.resolve(d.path));
+    for (const b of this.broken) if (!builtinRoots.includes(path.dirname(path.resolve(b.dir)))) foreign.push(path.basename(b.dir));
+    return { texts, folder, foreign };
+  }
+
   private getUserSecret(pluginId: string, userId: string): unknown {
     const row = this.db
       .select()

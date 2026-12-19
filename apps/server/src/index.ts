@@ -3,6 +3,7 @@ import { buildApp } from "./app.js";
 import { purgeExpiredSessions } from "./auth/sessions.js";
 import { purgeOldAuditEvents } from "./audit.js";
 import { cleanOrphanFiles } from "./attachments.js";
+import { SWEEP_FIRST_DELAY, SWEEP_INTERVAL, sweepUnusedAttachments } from "./attachment-uses.js";
 import { fileStore } from "./files.js";
 import { purgeUploadTickets } from "./upload-urls.js";
 import { purgeDownloadTickets } from "./database-transfer.js";
@@ -34,6 +35,14 @@ purgeOrphanViews(db);
 purgeOldAuditEvents(db);
 purgeUploadTickets(db);
 purgeDownloadTickets(db);
+// Files nothing shows any more (deleted blocks, emptied cells): noted at each pass, deleted after 7 days, unless an
+// administrator turned it off (Administration › Security).
+const sweepFiles = () =>
+  void sweepUnusedAttachments(app)
+    .then((r) => r.deleted && app.log.info(`Deleted ${r.deleted} attached file(s) no longer used`))
+    .catch((err) => app.log.warn({ err }, "Couldn't delete unused attached files"));
+setTimeout(sweepFiles, SWEEP_FIRST_DELAY).unref();
+setInterval(sweepFiles, SWEEP_INTERVAL).unref();
 setInterval(
   () => {
     purgeExpiredSessions(db);

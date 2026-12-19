@@ -16,7 +16,7 @@ import {
   type FormulaResult,
   type RollupValue,
 } from "@whispmind/shared";
-import { fileStore } from "./files.js";
+import { fileStore, holdFileRemovalsWhile } from "./files.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { canReadAs, loadDatabase } from "./databases.js";
 import type { Db } from "./db/index.js";
@@ -240,7 +240,7 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
     zip.addBuffer(Buffer.from(`${frontMatter(meta)}\n# ${p.title || t("common.untitled")}\n\n${body}\n`), file);
   }
   // Read one after the other while the zip is written, from the data folder or the bucket. A file gone missing is
-  // left empty.
+  // left empty; the sweep of unused files deletes none until the zip is written.
   const store = fileStore(dataDir);
   for (const f of files) {
     zip.addReadStreamLazy(filePaths.get(f.id)!, (cb) => {
@@ -250,6 +250,7 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
       );
     });
   }
+  holdFileRemovalsWhile(zip.outputStream);
   zip.end();
   return zip;
 }

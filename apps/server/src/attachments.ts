@@ -6,14 +6,15 @@ import type { MultipartFile } from "@fastify/multipart";
 import * as Y from "yjs";
 import { HttpError, notFound } from "./http.js";
 import type { Db } from "./db/index.js";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { attachments, pages } from "./db/schema.js";
-import { appendContent, readContent, yDocToProsemirrorJSON, type Collab, type ProseMirrorNode } from "./collab.js";
+import { appendContent, readContent, type Collab, type ProseMirrorNode } from "./collab.js";
+import { attachmentUses } from "./attachment-uses.js";
 import { recordAgentVersion } from "./history.js";
 import { parseMarkdown } from "./markdown-in.js";
 import { assertUnlocked, assertUnlockedId } from "./locks.js";
 import { attachmentIdFromUrl, plainFileName, t } from "@whispmind/shared";
-import { fileStore, isFileBusy, streamToTemp } from "./files.js";
+import { fileStore, isFileBusy, removeStoredFile, streamToTemp } from "./files.js";
 
 export type AttachmentRow = typeof attachments.$inferSelect;
 
@@ -239,8 +240,17 @@ export function byteRange(header: string, size: number): { start: number; end: n
 let cleaning: Promise<number> | null = null;
 
 /**
+ * Removes the stored file of an attachment whose row was just deleted: at once, or once the backups and exports
+ * reading the files are done (removeStoredFile), if its row is still gone then.
+ */
+export function removeDeletedFile(db: Db, dataDir: string, id: string): Promise<void> {
+  return removeStoredFile(fileStore(dataDir), id, () => !db.select({ id: attachments.id }).from(attachments).where(eq(attachments.id, id)).get());
+}
+
+/**
  * Removes files whose attachment row is gone (deleted pages or workspaces). Runs in the background: one pass at a time,
  * and a call during a pass waits for it. Files being written are left alone (`isFileBusy`): their row comes next.
+ * While a backup or an export reads the files, they are removed once it is done (removeStoredFile).
  */
 export function cleanOrphanFiles(db: Db, dataDir: string): Promise<number> {
   cleaning ??= (async () => {
@@ -260,7 +270,7 @@ export function cleanOrphanFiles(db: Db, dataDir: string): Promise<number> {
     let removed = 0;
     for (const id of ids) {
       if (known.has(id) || isFileBusy(id)) continue;
-      await store.remove(id);
+      await removeDeletedFile(db, dataDir, id);
       removed++;
     }
     return removed;
@@ -343,31 +353,15 @@ export async function appendDocToPage(
   app.db.update(pages).set({ updatedAt: new Date(), updatedBy: userId }).where(eq(pages.id, pageId)).run();
 }
 
-/** A page's attachments, oldest first. */
 /**
- * Pages whose cover, content or cells still use an attachment, trashed ones included (they can be restored), and
- * published pages whose mini-site shows it as its preview image (public_links.site_image). With `collab`, the pages
- * being edited right now count as they are on screen: a block put in a moment ago is not in the stored content yet.
- * Saved versions in a page's history are not searched. At most `limit` are returned.
+ * Pages that still use an attachment (attachmentUses: their cover, content, cells, mini-site image…, trashed ones
+ * included, as they can be restored). With `collab`, the pages being edited right now count as they are on screen: a
+ * block put in a moment ago is not in the stored content yet. Saved versions in a page's history are not searched.
+ * At most `limit` are returned.
  */
 export function attachmentReferences(db: Db, id: string, limit = 20, collab: Collab | null = null): { id: string; title: string; kind: string }[] {
-  const found = db.$client
-    .prepare(
-      `SELECT id, title, kind FROM pages
-       WHERE instr(coalesce(cover, ''), @id) > 0 OR instr(coalesce(content_json, ''), @id) > 0 OR instr(coalesce(props, ''), @id) > 0
-          OR id IN (SELECT page_id FROM public_links WHERE site_image = @id)
-       LIMIT @limit`,
-    )
-    .all({ id, limit }) as { id: string; title: string; kind: string }[];
-  if (!collab) return found;
-  const known = new Set(found.map((p) => p.id));
-  for (const [pageId, doc] of collab.documents) {
-    if (found.length >= limit) break;
-    if (known.has(pageId) || !JSON.stringify(yDocToProsemirrorJSON(doc)).includes(id)) continue;
-    const page = db.select({ id: pages.id, title: pages.title, kind: pages.kind }).from(pages).where(eq(pages.id, pageId)).get();
-    if (page) found.push(page);
-  }
-  return found;
+  const ids = [...attachmentUses(db, collab, id, { history: false }).pageIds];
+  return ids.length ? db.select({ id: pages.id, title: pages.title, kind: pages.kind }).from(pages).where(inArray(pages.id, ids)).limit(limit).all() : [];
 }
 
 /**
@@ -393,6 +387,7 @@ export function renameFileBlocks(parent: Y.XmlFragment | Y.XmlElement, attachmen
   return renamed;
 }
 
+/** A page's attachments, oldest first. */
 export function listAttachments(db: Db, pageId: string) {
   return db
     .select()

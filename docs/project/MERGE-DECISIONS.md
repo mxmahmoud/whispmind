@@ -351,6 +351,11 @@ example `@nootion/shared`). Paths are relative to the repository root.
 - Decision: Kept the fork's behaviour. The comment in `PATCH /pages/:id` and the changelog say so.
 - Why: The clean-up could delete a file the page still owned: one uploaded to the page, one brought by an
   import, or one used as the mini-site image.
+- Later: the port of the original's sweep of unused files (`apps/server/src/attachment-uses.ts`) deletes such a
+  file once nothing has shown it for 7 days. It counts every use the clean-up missed: other pages, the trash
+  (which keeps a page's cover), page versions, mini-site images, import keys and templates. Page versions don't
+  record covers, so a removed cover can be chosen again from the page's files during those 7 days. An
+  administrator who wants the files kept turns the sweep off in Administration › Security.
 
 **Mini-site preview image types**
 
@@ -370,6 +375,8 @@ example `@nootion/shared`). Paths are relative to the repository root.
   mini-site uses the file, and the 409 names them. Tests cover REST and MCP, and `docs/MCP.md` states the
   rule.
 - Why: Otherwise deleting the file would leave a broken preview image.
+- Later: `attachmentReferences` now relies on `attachmentUses` in `apps/server/src/attachment-uses.ts`, which
+  reads every text column of the database, so mini-site images stay counted along with every other use.
 
 ## Translations
 
@@ -494,9 +501,6 @@ describes the hash-based migrator.
   the `forms` counts and the `"@form"` snapshot entry) in the tool descriptions in `apps/server/src/mcp.ts`,
   in `docs/API.md` and `docs/MCP.md`, and in the `propertySnapshots.views` comment in
   `apps/server/src/db/schema.ts`.
-- Mention the mini-site preview image in the `delete_attachment` description in `apps/server/src/mcp.ts`, in
-  the attachment deletion row of `docs/API.md` and in the comment in `apps/server/src/routes/attachments.ts`.
-  `docs/MCP.md` already does.
 - Decide whether API tokens should reach daily notes, the template gallery and block restore. They are
   session-only today. The comment in `apps/server/src/routes/journal.ts` suggests token access was meant:
   either add allowlist entries and remove the "(native session)" marks, or correct the comment.
