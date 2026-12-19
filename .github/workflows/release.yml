@@ -1,8 +1,10 @@
 # Publishes the server image to the GitHub registry (ghcr.io/<owner>/whispmind) for a version tag.
 #   - git tag "v1.2.3" pushed by a maintainer -> tests, then tags "1.2.3", "1.2" and "latest"
 #   - "Run workflow" on a branch               -> tests, then tag "edge-<commit>"
-# The publishing job runs in the protected "release" environment: a maintainer approves it in the
-# Actions tab before anything is pushed. It is the only job with write access to packages.
+# Each platform (linux/amd64, linux/arm64) is built on a runner of its own kind, scanned, and pushed by digest
+# only; the publish job then joins both under the tags. The image jobs run in the protected "release"
+# environment: a maintainer approves them in the Actions tab before anything is pushed. Only the image and
+# publish jobs have write access to packages.
 name: Release
 
 on:
@@ -16,6 +18,9 @@ permissions:
 concurrency:
   group: release
   cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
   test:
@@ -35,23 +40,31 @@ jobs:
           target: test
           push: false
 
-  # Builds inside BuildKit containers, which never see this job's token, and restores no cache.
+  # One job per platform, on a runner of that kind: no emulation (under QEMU, Node can crash while installing
+  # the dependencies, "illegal instruction"). Builds inside BuildKit containers, which never see this job's
+  # token, and restores no cache. The image is scanned first, then pushed by digest only, without a tag: the
+  # publish job tags it once both platforms are built.
   image:
-    name: Publish the image
+    name: Image (${{ matrix.platform }})
     needs: test
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     environment: release
     permissions:
       contents: read
-      packages: write # pushes the image to ghcr.io
-      id-token: write # signs the build provenance (Sigstore)
-      attestations: write # stores the provenance next to the image
+      packages: write # pushes the platform's image to ghcr.io, by digest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -61,26 +74,106 @@ jobs:
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ${{ env.IMAGE }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
             type=sha,prefix=edge-,enable=${{ !startsWith(github.ref, 'refs/tags/v') }}
+      # The image as a file, outside the build context, for the scan.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: ${{ matrix.platform }}
+          provenance: false
+          sbom: false
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+      # As in CI's container job: OS packages and bundled dependencies, exceptions in osv-scanner.toml.
+      - name: Scan the image
+        run: |
+          docker run --rm -v "$PWD:/work" -v "$RUNNER_TEMP/image.tar:/scan/image.tar:ro" -w /work \
+            ghcr.io/google/osv-scanner@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde \
+            scan image --archive /scan/image.tar --format table
+          rm "$RUNNER_TEMP/image.tar"
+      # The same build again, from the builder's cache, with its provenance and software bill of materials.
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: docker/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
+          platforms: ${{ matrix.platform }}
           provenance: mode=max
           sbom: true
-          tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ steps.meta.outputs.version }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+      - env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.runner }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # Joins the platforms' images under the tags, then signs the build provenance of the joined image. Runs only
+  # after the approved image jobs, and runs no project code.
+  publish:
+    name: Publish the image
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # tags the image on ghcr.io
+      id-token: write # signs the build provenance (Sigstore)
+      attestations: write # stores the provenance next to the image
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=sha,prefix=edge-,enable=${{ !startsWith(github.ref, 'refs/tags/v') }}
+      - id: join
+        working-directory: ${{ runner.temp }}/digests
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          digests=(*)
+          if [ "${#digests[@]}" -ne 2 ]; then echo "::error::Expected the digests of 2 platforms, found ${#digests[@]}."; exit 1; fi
+          args=()
+          while IFS= read -r tag; do [ -n "$tag" ] && args+=(-t "$tag"); done <<< "$TAGS"
+          if [ "${#args[@]}" -eq 0 ]; then echo "::error::No tags to publish."; exit 1; fi
+          sources=()
+          for digest in "${digests[@]}"; do sources+=("$IMAGE@sha256:$digest"); done
+          docker buildx imagetools create "${args[@]}" "${sources[@]}"
+          first=$(head -n 1 <<< "$TAGS")
+          docker buildx imagetools inspect "$first"
+          echo "digest=$(docker buildx imagetools inspect "$first" --format '{{json .Manifest}}' | jq -r .digest)" >> "$GITHUB_OUTPUT"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: ghcr.io/${{ github.repository }}
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.join.outputs.digest }}
           push-to-registry: true
