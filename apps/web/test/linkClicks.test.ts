@@ -7,7 +7,17 @@ vi.mock("../src/lib/attachmentLinks", () => ({ openAttachmentLink }));
 
 const { LinkClicks } = await import("../src/editor/linkClicks");
 
-type Props = { handleClick?: unknown; handleDOMEvents?: { click?: (view: EditorView, event: MouseEvent) => boolean } };
+type TouchHandler = (view: EditorView, event: TouchEvent) => boolean;
+type Props = {
+  handleClick?: unknown;
+  handleDOMEvents?: {
+    click?: (view: EditorView, event: MouseEvent) => boolean;
+    touchstart?: TouchHandler;
+    touchmove?: TouchHandler;
+    touchcancel?: TouchHandler;
+    touchend?: TouchHandler;
+  };
+};
 
 const plugin = (navigate: ((path: string) => void) | null = null) => {
   const ext = LinkClicks.configure({ navigate });
@@ -48,7 +58,16 @@ const click = (
     target,
     preventDefault: () => (prevented = true),
   } as unknown as MouseEvent;
-  return { view, event, prevented: () => prevented };
+  return { view, event, target, prevented: () => prevented };
+};
+
+/** A finger on the link of a click: the events of its going down at `from` and lifting (or moving) at `to`. */
+const finger = (c: ReturnType<typeof click>, from: { x: number; y: number }, to = from) => {
+  let prevented = false;
+  const at = (p: { x: number; y: number }) => ({ clientX: p.x, clientY: p.y });
+  const event = (touches: { x: number; y: number }[], changed: { x: number; y: number }[]) =>
+    ({ touches: touches.map(at), changedTouches: changed.map(at), target: c.target, preventDefault: () => (prevented = true) }) as unknown as TouchEvent;
+  return { down: event([from], [from]), move: event([to], [to]), up: event([], [to]), prevented: () => prevented };
 };
 
 let open: ReturnType<typeof vi.fn>;
@@ -170,5 +189,95 @@ describe("links to files of this server", () => {
     const c = click("https://elsewhere.example.org/api/attachments/0f8e5a2c-1b3d-4e5f-8a9b-0c1d2e3f4a5b", { editable: false });
     expect(plugin().handleDOMEvents!.click!(c.view, c.event)).toBe(false);
     expect(openAttachmentLink).not.toHaveBeenCalled();
+  });
+});
+
+describe("a tap on a text link on a touch screen", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T10:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** The finger lifts over `under` (the link it went down on, unless told otherwise). */
+  const lifted = (c: ReturnType<typeof click>, under: unknown = c.target) => vi.stubGlobal("document", { elementFromPoint: () => under });
+
+  it("opens the link when the finger lifts, without the caret or the keyboard", () => {
+    const navigate = vi.fn();
+    const props = plugin(navigate).handleDOMEvents!;
+    const c = click("https://notes.example.org/page/2");
+    lifted(c);
+    const f = finger(c, { x: 100, y: 200 }, { x: 103, y: 202 });
+    expect(props.touchstart!(c.view, f.down)).toBe(false);
+    vi.advanceTimersByTime(120);
+    expect(props.touchend!(c.view, f.up)).toBe(true);
+    expect(navigate).toHaveBeenCalledWith("/page/2");
+    // Cancelled: the browser neither moves the cursor nor makes up a click.
+    expect(f.prevented()).toBe(true);
+  });
+
+  it("does not open the link a second time on a click made up for the same tap", () => {
+    const props = plugin().handleDOMEvents!;
+    const c = click("https://example.org/");
+    lifted(c);
+    const f = finger(c, { x: 100, y: 200 });
+    props.touchstart!(c.view, f.down);
+    vi.advanceTimersByTime(80);
+    props.touchend!(c.view, f.up);
+    vi.advanceTimersByTime(300);
+    expect(props.click!(c.view, c.event)).toBe(true);
+    expect(open).toHaveBeenCalledTimes(1);
+    // A click of the mouse later on is a click again.
+    vi.advanceTimersByTime(2000);
+    expect(props.click!(c.view, c.event)).toBe(true);
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens a file of this server like its block", () => {
+    const props = plugin(vi.fn()).handleDOMEvents!;
+    const c = click("https://notes.example.org/api/attachments/0f8e5a2c-1b3d-4e5f-8a9b-0c1d2e3f4a5b");
+    lifted(c);
+    const f = finger(c, { x: 10, y: 20 });
+    props.touchstart!(c.view, f.down);
+    expect(props.touchend!(c.view, f.up)).toBe(true);
+    expect(openAttachmentLink).toHaveBeenCalledWith("0f8e5a2c-1b3d-4e5f-8a9b-0c1d2e3f4a5b", "The lease");
+  });
+
+  it.each([
+    ["a long press, which puts the cursor in the link to edit it", { hold: 700 }],
+    ["a finger that moved away (a scroll, a selection)", { to: { x: 100, y: 260 } }],
+    ["a finger that lifts off the link", { under: {} }],
+    ["a locked page, which follows its links itself", { editable: false }],
+    ["a block drawn by its own component", { nonEditable: true }],
+    ["an address the editor does not open", { href: "javascript:alert(1)" }],
+  ])("leaves %s alone", (_name, opts: { hold?: number; to?: { x: number; y: number }; under?: unknown; editable?: boolean; nonEditable?: boolean; href?: string }) => {
+    const navigate = vi.fn();
+    const props = plugin(navigate).handleDOMEvents!;
+    const c = click(opts.href ?? "https://notes.example.org/page/2", { editable: opts.editable, nonEditable: opts.nonEditable });
+    lifted(c, opts.under ? { closest: () => null } : c.target);
+    const f = finger(c, { x: 100, y: 200 }, opts.to);
+    props.touchstart!(c.view, f.down);
+    if (opts.to) props.touchmove!(c.view, f.move);
+    vi.advanceTimersByTime(opts.hold ?? 100);
+    expect(props.touchend!(c.view, f.up)).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(f.prevented()).toBe(false);
+  });
+
+  it("forgets a touch that was cancelled, or joined by a second finger", () => {
+    const navigate = vi.fn();
+    const props = plugin(navigate).handleDOMEvents!;
+    const c = click("https://notes.example.org/page/2");
+    lifted(c);
+    const f = finger(c, { x: 100, y: 200 });
+    props.touchstart!(c.view, f.down);
+    props.touchcancel!(c.view, f.up);
+    expect(props.touchend!(c.view, f.up)).toBe(false);
+    // Two fingers down: a pinch, not a tap.
+    const two = { ...f.down, touches: [{ clientX: 1, clientY: 1 }, { clientX: 50, clientY: 50 }] } as unknown as TouchEvent;
+    props.touchstart!(c.view, two);
+    expect(props.touchend!(c.view, f.up)).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
   });
 });
