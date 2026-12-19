@@ -58,6 +58,16 @@ describe("changelog", () => {
     expect(note).toMatch(/^Whispmind 5\.0\.1 /);
     for (const name of [".whispmind-template.json", ".whispmind-theme.json", "Whispmind › Open plugins folder"]) expect(note).toContain(name);
   });
+
+  it("opens the original's 6.x notes with what Whispmind holds of them", () => {
+    // After an update from 5.0.1: the three releases as the original project wrote them, under a paragraph of
+    // Whispmind's own that names what it leaves out or does differently.
+    const releases = releasesSince(changelog(), "5.0.1", "6.1.0");
+    expect(releases.map((r) => r.version)).toEqual(["6.1.0", "6.0.1", "6.0.0"]);
+    const note = releases[0]!.markdown.split("\n\n")[0]!;
+    expect(note).toMatch(/^Whispmind 6\.1\.0 /);
+    for (const name of ["Discover Whispmind", "Android", "Docker", "delete_attachment", "**Delete file**"]) expect(note).toContain(name);
+  });
 });
 
 describe("translated changelog", () => {
@@ -127,6 +137,16 @@ describe("translated changelog", () => {
     }
     for (const locale of ["en", "xx", "../CHANGELOG", "FR", ""]) expect(changelog(locale)).toBe(english);
     expect(changelog(undefined)).toBe(english);
+  });
+
+  it("opens the translated 6.1.0 notes with what Whispmind holds of them too", () => {
+    for (const locale of LOCALES) {
+      const note = changelog(locale)
+        .find((r) => r.version === "6.1.0")!
+        .markdown.split("\n\n")[0]!;
+      expect(note, locale).toMatch(/^Whispmind 6\.1\.0 /);
+      for (const name of ["Whispmind", "Android", "Docker", "delete_attachment", "(#112)"]) expect(note, locale).toContain(name);
+    }
   });
 
   it("opens the translated 5.0.1 notes with the names Whispmind uses too", () => {
