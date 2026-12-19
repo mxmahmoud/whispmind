@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import type { MultipartFile } from "@fastify/multipart";
+import * as Y from "yjs";
 import { HttpError, notFound } from "./http.js";
 import type { Db } from "./db/index.js";
 import { eq } from "drizzle-orm";
@@ -11,7 +12,7 @@ import { appendContent, readContent, type ProseMirrorNode } from "./collab.js";
 import { recordAgentVersion } from "./history.js";
 import { parseMarkdown } from "./markdown-in.js";
 import { assertUnlocked, assertUnlockedId } from "./locks.js";
-import { plainFileName, t } from "@whispmind/shared";
+import { attachmentIdFromUrl, plainFileName, t } from "@whispmind/shared";
 import { fileStore, isFileBusy, streamToTemp } from "./files.js";
 
 export type AttachmentRow = typeof attachments.$inferSelect;
@@ -309,6 +310,29 @@ export function attachmentReferences(db: Db, id: string, limit = 20): { id: stri
        LIMIT @limit`,
     )
     .all({ id, limit }) as { id: string; title: string; kind: string }[];
+}
+
+/**
+ * The file blocks of a page's content that show an attached file under the name `name` (the blocks whose title
+ * follows the file's name: one given a title of its own keeps it when the file is renamed).
+ */
+export function countFileBlocks(node: ProseMirrorNode, attachmentId: string, name: string): number {
+  const own = node.type === "fileAttachment" && attachmentIdFromUrl(node.attrs?.url) === attachmentId && node.attrs?.name === name ? 1 : 0;
+  return own + (node.content ?? []).reduce((n, c) => n + countFileBlocks(c, attachmentId, name), 0);
+}
+
+/** Gives the file blocks counted by countFileBlocks the file's new name, in a page's collaborative document. */
+export function renameFileBlocks(parent: Y.XmlFragment | Y.XmlElement, attachmentId: string, from: string, to: string): number {
+  let renamed = 0;
+  for (const child of parent.toArray()) {
+    if (!(child instanceof Y.XmlElement)) continue;
+    if (child.nodeName === "fileAttachment" && attachmentIdFromUrl(child.getAttribute("url")) === attachmentId && child.getAttribute("name") === from) {
+      child.setAttribute("name", to);
+      renamed++;
+    }
+    renamed += renameFileBlocks(child, attachmentId, from, to);
+  }
+  return renamed;
 }
 
 export function listAttachments(db: Db, pageId: string) {

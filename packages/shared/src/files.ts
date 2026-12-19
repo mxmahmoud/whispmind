@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /** Files attached to pages: how they are named in text, and told apart. */
 
 // Control characters, line and paragraph separators, and the marks that reorder text (the Arabic letter mark, the
@@ -28,4 +30,24 @@ export function attachmentIdFromUrl(url: unknown): string | null {
 export function isPdfFile(mimeType: unknown, name?: unknown): boolean {
   if (mimeType === "application/pdf") return true;
   return !mimeType && typeof name === "string" && /\.pdf$/i.test(name);
+}
+
+/** A new name for an attached file (`PATCH /api/attachments/:id`). */
+export const renameAttachmentInput = z.object({ filename: z.string().max(1000) });
+
+/**
+ * The name a file takes when renamed to `wanted`: trimmed, without path separators, line breaks or the marks that
+ * reorder text, at most 255 characters, and keeping the extension it had (".pdf"), added back when left out, so that
+ * the file still opens the same way once downloaded. Null for a name that is empty or only spaces.
+ */
+export function renamedFilename(current: string, wanted: string): string | null {
+  const name = wanted
+    .trim()
+    .replace(/[\\/\r\n\t]/g, "_")
+    .replace(UNSAFE_CHARS, "")
+    .trim();
+  const ext = /(\.[A-Za-z0-9]{1,10})$/.exec(current)?.[1] ?? "";
+  const base = ext && name.toLowerCase().endsWith(ext.toLowerCase()) ? name.slice(0, -ext.length).trimEnd() : name;
+  if (!base || /^\.+$/.test(base)) return null;
+  return base.slice(0, 255 - ext.length).trimEnd() + ext;
 }

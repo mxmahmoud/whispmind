@@ -64,7 +64,7 @@ export const pdfRoutes: FastifyPluginAsync = async (app) => {
   // The whole list, which the limits below keep bounded (in number, in areas, and in words per highlight).
   app.get<{ Params: { id: string } }>("/attachments/:id/pdf", async (req): Promise<{ pdf: PdfDocumentInfo }> => {
     const user = requireUser(req);
-    const { file, role } = pdfOf(user.id, req.params.id);
+    const { file, role, page } = pdfOf(user.id, req.params.id);
     const rows = db
       .select()
       .from(pdfHighlights)
@@ -80,6 +80,7 @@ export const pdfRoutes: FastifyPluginAsync = async (app) => {
         size: file.size,
         url: pdfFileUrl(file.id),
         canAnnotate: atLeast(role, "commenter"),
+        canRename: atLeast(role, "editor") && !page.locked,
         highlights: toHighlights(db, rows, (row) => editable(user.id, row, role)),
       },
     };

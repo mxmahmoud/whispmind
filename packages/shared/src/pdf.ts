@@ -63,6 +63,8 @@ export interface PdfDocumentInfo {
   url: string;
   /** The reader may highlight (commenter and up). */
   canAnnotate: boolean;
+  /** The reader may rename the file (an editor of the page it is attached to, unless that page is locked). */
+  canRename: boolean;
   highlights: PdfHighlight[];
 }
 

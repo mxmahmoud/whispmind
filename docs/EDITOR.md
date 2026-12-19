@@ -295,6 +295,12 @@ colour, copies it as a quote to paste anywhere, or deletes it.
 - The editors of a page can hide the pages of a PDF (the eye at its top right), leaving its name and size. Showing the
   pages can be turned off for yourself in **My account › Appearance**. Public pages, mini-sites, rows shown inside a
   database and the page history keep a link to download the file, also inside the synced blocks they show.
+- **Renaming**: a PDF keeps the name its file had on the computer it came from. The editors of the page it is attached
+  to rename it with the pencil next to its name, in the block or in the full-screen view, while that page isn't
+  locked: **Enter** saves, **Escape** cancels, and a name that is empty or only spaces is refused. The extension
+  (.pdf) stays, added back when left out. The new name is the one the file downloads under, and the title of the
+  blocks that show it, in every page you can edit that isn't locked (a block whose title was changed by hand keeps
+  it). Links to the file keep working: it is the same file.
 - The highlights and the viewer are part of the web interface: API tokens can't read, make or change highlights, nor
   start a comment thread on one. The page's comments still tell them which file and page a thread is about (see
   [API.md](API.md#files)).
