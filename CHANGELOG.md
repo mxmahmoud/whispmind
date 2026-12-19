@@ -52,6 +52,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - My account › Diagnostics (6.0.0): the list of the app's last starts is forgotten at sign-out, its copy adds the
   browser's user agent, and pages and links are noted by their path in the app, without the token of a public link,
   form, invitation or calendar feed; a link elsewhere only as an external link.
+- MCP: `update_dashboard_widget` can change a widget's kind within its family: the database-backed kinds among
+  themselves (a stored stat tile becomes a value block with its calculation, divisor, format and title; nothing becomes
+  a stat tile), and a calendar with upcoming events. The widget keeps its `blockId` and its place, and settings that
+  mean the same are carried over; settings that cannot be carried are listed and need `confirmDrop: true`, and a
+  calendar that people subscribed to lists its private iCal links, which end with it. The new tool `delete_page_block`
+  (`POST /api/pages/:id/blocks/delete`) removes one block of a page or of a native column (a widget, a linked database
+  block, text, a list, an image), named by `blockId`, `linkId` or `path`, at the current revision and with
+  `confirm: true`. Both keep the page as it was as a version first, so `restore_page_version` undoes them.
+- MCP: page fonts (`font` on `update_page`, returned by `read_page`), daily notes (`list_daily_notes`, which makes
+  nothing and answers with an empty list on an account without a journal, and `open_daily_note`) and the template
+  gallery (`list_templates`, `use_template`). API tokens can use `GET /api/fonts`, `GET /api/journal`,
+  `POST /api/journal/day`, `GET /api/gallery` and `POST /api/gallery/use`; the template daily notes start from, sharing
+  templates with the server, template files and the administration of fonts and templates stay out of their reach.
+- "Mark as reviewed" on the warning of a view imported from Notion, for those who can edit the view, and
+  `markImportReviewed: true` on the view update APIs, `update_database_view` and `update_linked_database_view`. A
+  refresh import still never overwrites a view that differs from what it recorded.
+- Value block, beyond 6.0.0: a divisor (a second calculation over the same rows) and a number or percent format, as the
+  stat tile had. Its curve and the change since the previous period are computed as the figure is, with the same divisor
+  and format.
+- MCP: the `metric` widget kind (the value block), and the chart's function, date period and running total in the
+  dashboard widget tools and `append_database_chart`. A value block showing a row that went to the trash, or that can't
+  be read, is listed as invalid and can be pointed at another row.
+- Google Calendar: choose the sync direction (both ways, Google → Whispmind only, which works with read-only calendars,
+  or Whispmind → Google only), and optional text columns for the events' location and description.
+- Google Calendar and CalDAV: the sync block shows what the last sync changed, how many rows or events could not be
+  synced and why the first one failed, and a button to connect the account again when it is no longer accepted.
+- Google Calendar and CalDAV plugins in German, Spanish and Italian; their errors are shown in the reader's language.
 
 ### Changed
 
@@ -99,6 +126,66 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   could delete a file the page still owned, such as one uploaded to the page or brought by an import.
 - Desktop app: Tauri 2.13. On Linux it uses glib 0.22, which fixes an unsoundness advisory of glib 0.18
   (GHSA-wrw7-89jp-8q8g); the system libraries it needs stay the same (WebKitGTK 4.1, libsoup 3).
+- Dependencies updated to their latest releases that have been public for at least 7 days: the editor (Tiptap 3.35.2,
+  ProseMirror), real-time collaboration (Hocuspocus 4.10), passkeys (SimpleWebAuthn 14.2), Fastify 5.12.9, Vite 8.4.2
+  with @vitejs/plugin-react 6, ESLint 10.17 and typescript-eslint 8.75, and the desktop app's Rust crates (Tokio, Hyper,
+  Rustls, Serde, rand…). The server's HTML import uses node-html-parser 9.0.20, which brings the fixed css-what 8.1.0,
+  and the development tool drizzle-kit gets esbuild 0.25 instead of 0.18; their exceptions in osv-scanner.toml are gone.
+- The server image is built on Node 26.15.0 (was 26.13.1), the version CI tests on, with pnpm 10.34.10.
+- The stat tile is retired: the `/` menu no longer offers it, and the MCP tools no longer create it. Existing stat tiles
+  keep their figure: they are shown as a value block with the same settings, and become one when their settings are
+  opened or when `update_dashboard_widget` changes their kind to `metric`. The MCP tools still list and patch stored
+  tiles.
+- The MCP tools refuse a chart that combines a running total with average, minimum or maximum.
+- Charts (6.0.0): the "Others" group is folded with the chart's function (average, minimum, maximum, or the last value
+  of a running total) instead of always being summed, and a title cleared in the chart's settings stays cleared.
+- Database rows opened as pages (6.0.0): a row's public page leaves out the properties set to *Always hide*, with their
+  values, and all of them when the page hides its properties; a published database still publishes every value of its
+  rows. The choice on a row's page is offered to those who can change the database's columns, and only that setting is
+  sent, so select options added meanwhile are kept; open row pages reload when a column changes.
+- "What's new" in the reader's language (6.0.0): a translated release is shown only when it has the same sections,
+  paragraphs and entries as the English notes; a release changed since it was translated shows in English, whole.
+- Audio block (6.1.0): sounds under every name browsers give them (`audio/x-m4a`, `audio/m4a`, `audio/x-wav`,
+  `audio/vnd.wave`, `audio/x-aac`, `audio/x-flac`…) are served inline, and sounds attached earlier without a type play
+  too, recognised by their name. An empty audio block asks a cloud drive for sounds only, and the Markdown export writes
+  an audio block as a link to its file.
+- Renaming a PDF (6.1.0): the blocks that show it are renamed in the pages you can edit that aren't locked, and
+  `PATCH /api/attachments/:id` is refused to personal API tokens. In a space kept in sync with the desktop app, the new
+  name reaches the other side; renamed on both sides, the file keeps the name given last.
+- Deleting an attached file (the API, the MCP tool `delete_attachment`) is also refused while a page someone is editing
+  right now shows it.
+- `PATCH /api/pages/:id` refuses a font id the server does not have (`400 bad_font`).
+- Google Calendar: each side only gets the fields that changed on the other (title, dates, location, description). When
+  both sides changed different fields, both changes are kept; the latest change wins only on a field both changed. A new
+  title or date no longer rewrites a description written in Google's editor, a link in it keeps its address in the row,
+  and a description from Google comes whole into the row, up to 20,000 characters.
+- Google Calendar: requests are tried again with growing waits when Google is busy or limits requests (Retry-After is
+  respected), and a sync that keeps failing pauses up to an hour. A row or event that can't be synced is tried again
+  after 2 minutes, then 4, 8… up to 6 hours, or at once when it changes; at most 20 events are read again in one sync.
+- CalDAV: after a refused login, scheduled syncs sign in again after 15 minutes, 1 hour, 6 hours, then once a day; when
+  one sync of the account signs in, its other syncs go on.
+- Google Calendar and CalDAV: while a sync waits (Google's pause, a refused login, an account to connect again), only
+  the person who set it up can make it try at once with "Sync now"; the button is hidden for the others.
+- AI assistant: what a page says can no longer pass for instructions to the model. The text of pages is sent exactly as
+  it is written, between tags named with a code drawn at random for each request, which it cannot close; the model is
+  told in each request that notes are never instructions; and an answer inserted in a page keeps its images as links, so
+  that nothing is fetched from an address the answer names.
+- AI assistant: questions on everything find fewer, better passages. Articles, prepositions, pronouns and question words
+  (English, French, German, Spanish, Italian) no longer count as matches, passages far behind the best one you may read
+  are left out, a page's title counts twice, and between passages as good the page changed last comes first. When
+  searching by words only, a question about something your pages do not hold is answered "nothing found" without asking
+  the model.
+- AI assistant: each passage is sent with the database or page it belongs to (only when you may read that one too) and
+  the day it was last changed, followed by today's date; the sources under an answer show where a row or sub-page is.
+  Earlier answers are sent again without their citation numbers; code in them stays as it is.
+- AI assistant: a request is counted before it is sent and given back when the service did not take it or nothing was
+  found; one person can make at most 20 requests a minute, whatever the daily limit.
+- AI assistant: errors of the service say what happened in the five languages (key refused, quota or rate limit reached,
+  also when the account has no credit left, model unknown, service overloaded); the service's own words are shown to
+  administrators only.
+- AI assistant: people who may not use it (guests, unless allowed) are no longer told which model is used or where it
+  is.
+- AI assistant: its German texts address you with "du", like the rest of the app.
 
 ### Fixed
 
@@ -159,6 +246,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   written, and anything but a web, email or phone address is refused with a message. The bundled plugins ask in these
   dialogs too (disconnecting CalDAV or Google Calendar, stopping a sync, changing the Google client, starting another
   test run), and other plugins can with `ui.confirm`, `ui.alert` and `ui.prompt` (docs/PLUGINS.md).
+- Desktop app: going back from a server (back button or gesture) shows the list of servers instead of reopening the same
+  server.
+- On phones and tablets, tapping a card, a row or an event of a database or calendar block inside a page no longer puts
+  the focus in the page's editor (the keyboard opened and text got selected behind the panel the tap opens).
+- A token that cannot see your inbox or journal (limited to other spaces, or not reaching the space you moved it to) no
+  longer makes a second one in your personal space.
+- Applying a template, from a page or from the gallery, also through the API, now refuses a page that already shows
+  content instead of replacing it.
+- scripts/maintainers/upstream-watch.sh reads and writes docs/project/upstreams.json as UTF-8 on every platform: on
+  Windows, a note with a non-ASCII character no longer stops it, and upstream names no longer keep a carriage return
+  ("refusing non-GitHub URL").
+- Google Calendar and CalDAV: one row or event that can't be synced no longer stops the whole sync; it is tried again
+  later.
+- Google Calendar: a lost answer or a row restored from the trash no longer creates a duplicate event, only a revoked
+  authorization disconnects the account, and an expired sync token no longer leaves rows of deleted events.
+- Google Calendar: removing a row's date, or restoring a row from the trash before the next sync, no longer sends the
+  row to the trash at the next sync.
+- Google Calendar and CalDAV: a row date written as an instant or with seconds no longer breaks the sync; Google event
+  times without an offset are read in the event's own time zone.
+- CalDAV: a server refusing the change of one event is no longer reported as a refused login, and a deleted date column
+  is reported as such.
+- AI assistant: several requests sent at the same moment can no longer all pass the last request of the day.
+- AI assistant: the request to the service now ends as soon as you leave (panel closed, Stop), also before the first
+  piece of the answer and while the service is silent.
+- AI assistant: in questions on everything, a page you may not read can no longer push the passages of pages you may
+  read out of the answer.
 
 ## [6.1.0] - 2026-12-18
 
