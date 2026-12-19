@@ -877,7 +877,6 @@ export const en = {
   "command.callout": "Highlighted block",
   "command.carousel": "Image carousel",
   "command.chart": "Chart",
-  "command.stat": "Stat tile",
   "command.metric": "Value (KPI)",
   "command.clock": "Clock",
   "command.code": "Code block",

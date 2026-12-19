@@ -32,7 +32,6 @@ import {
   Clock3,
   CloudSun,
   Gauge,
-  Hash,
   Grid3x3,
   Hourglass,
   Images,
@@ -233,13 +232,6 @@ export function slashItems(ctx: CommandContext, omit: ReadonlySet<string> = new 
       <Gauge size={16} />,
       (e, r) => del(e, r).insertWidget("metric").run(),
       "widget kpi valeur value metric indicateur dashboard tableau de bord chiffre nombre total somme sum average moyenne stat tuile tile",
-    ),
-    item(
-      "Stat tile",
-      t("command.stat"),
-      <Hash size={16} />,
-      (e, r) => del(e, r).insertWidget("stat").run(),
-      "widget kpi number total sum count tile chiffre somme",
     ),
     item(
       "Progress bar",

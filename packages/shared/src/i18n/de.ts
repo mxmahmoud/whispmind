@@ -887,7 +887,6 @@ export const de: Catalogue = {
   "command.callout": "Hervorgehobener Block",
   "command.carousel": "Bilderkarussell",
   "command.chart": "Diagramm",
-  "command.stat": "Kennzahl",
   "command.metric": "Wert (KPI)",
   "command.clock": "Uhr",
   "command.code": "Codeblock",
