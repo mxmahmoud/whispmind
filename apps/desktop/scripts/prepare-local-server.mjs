@@ -9,10 +9,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The Node release of the Docker images (docker/Dockerfile), which CI tests the server on. The server is built for its
-// major and type-checked against its definitions (apps/server/build.mjs, @types/node in apps/server/package.json), and
-// the app asks for the oldest macOS its binaries run on (minimumSystemVersion in src-tauri/tauri.conf.json): move them
-// together (apps/server/test/node-version.test.ts).
+// The Node release of the Docker images (named in their tags, docker/Dockerfile and docker/Dockerfile.ci), which CI
+// tests the server on: an update of the images moves it and its checksums below. The server is built for its major and
+// type-checked against its definitions (apps/server/build.mjs, @types/node in apps/server/package.json), and the app
+// asks for the oldest macOS its binaries run on (minimumSystemVersion in src-tauri/tauri.conf.json): move them together
+// (apps/server/test/node-version.test.ts).
 const NODE_VERSION = "26.15.0";
 // SHA-256 of each archive, from the release's SHASUMS256.txt, whose signature by a Node releaser was checked when they
 // were copied here. Pinned rather than downloaded: a changed archive on the server can't come with a matching list.

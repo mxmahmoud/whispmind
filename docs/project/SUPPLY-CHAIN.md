@@ -53,9 +53,16 @@ nodejs.org and checks it against the SHA-256 checksums written in `apps/desktop/
 against a list downloaded with it. When moving to another release, copy them from that release's `SHASUMS256.txt` after
 checking its signature (`SHASUMS256.txt.sig`) against the key of a releaser listed in Node's README.
 
+The images' tags name their Node release (`node:26.15.0-alpine@sha256:…`), and `apps/server/test/node-version.test.ts`
+fails when the script's `NODE_VERSION` is another one. An update of the images, Dependabot's included (it moves the tag
+with the digest), therefore moves the desktop app's Node in the same change, Node's security releases too. A new major
+also moves esbuild's target, `@types/node` and the desktop workflow's Node, and may raise the oldest macOS the desktop
+app runs on (`minimumSystemVersion` in `tauri.conf.json`, from the "Supported platforms" of Node's `BUILDING.md`).
+
 ## Container images
 
-- Base images are referenced by digest; Dependabot proposes digest updates.
+- Base images are referenced by digest, the Node images with their full Node release in the tag; Dependabot proposes
+  updates of both.
 - The production image is scanned with OSV-Scanner for its Alpine packages, and a CycloneDX SBOM is attached to
   every CI run. The JavaScript packages inside the image are the ones in `pnpm-lock.yaml`, which the lockfile scan
   covers; Node itself comes with the digest-pinned base image.
@@ -109,7 +116,11 @@ checking its signature (`SHASUMS256.txt.sig`) against the key of a releaser list
 2. Check the CI results: lockfile check, audit, OSV-Scanner, dependency review, tests.
 3. Prefer updates that have been public for at least a week. Treat a new release of a rarely updated
    package, or a sudden maintainer change, with extra care.
-4. Never approve an update you cannot explain. Closing it is always safe.
+4. An update of the Node images moves both of them (`docker/Dockerfile`, `docker/Dockerfile.ci`) to the same release
+   in one change, with `NODE_VERSION` and the six `NODE_SHA256` values in
+   `apps/desktop/scripts/prepare-local-server.mjs` (see [Node in the desktop app](#node-in-the-desktop-app)): the
+   tests fail until they match.
+5. Never approve an update you cannot explain. Closing it is always safe.
 
 To add or update an npm package yourself, change it inside Docker with `scripts/docker/lockfile.sh` (for
 example `scripts/docker/lockfile.sh add <name>@<version> --filter @whispmind/web`): it resolves versions on

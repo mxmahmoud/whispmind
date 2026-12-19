@@ -12,16 +12,28 @@ it("builds and type-checks the server for the Node major of the images and the d
   const desktop = /const NODE_VERSION = "(\d+)\./.exec(desktopScript())?.[1];
   const target = /target: "node(\d+)"/.exec(read("../build.mjs"))?.[1];
   const types = /^\^?(\d+)\./.exec(JSON.parse(read("../package.json")).devDependencies["@types/node"])?.[1];
-  const images = ["../../../docker/Dockerfile", "../../../docker/Dockerfile.ci"].flatMap((file) =>
-    [...read(file).matchAll(/^FROM node:(\d+)-/gm)].map((m) => m[1]),
-  );
   const desktopBuild = [...read("../../../.github/workflows/desktop.yml").matchAll(/node-version: (\d+)/g)].map((m) => m[1]);
   expect(desktop).toMatch(/^\d+$/);
   expect(target).toBe(desktop);
   expect(types).toBe(desktop);
-  expect(images).toHaveLength(3);
   expect(desktopBuild).toHaveLength(1);
-  for (const major of [...images, ...desktopBuild]) expect(major).toBe(desktop);
+  for (const major of desktopBuild) expect(major).toBe(desktop);
+});
+
+// The images' tags name their Node release (node:26.15.0-alpine@sha256:…). An update of the images, Dependabot's
+// included, moves the tag with the digest, and fails here until the desktop app ships the same release: its version
+// and checksums move in the same change (docs/project/SUPPLY-CHAIN.md, "Node in the desktop app").
+it("ships in the desktop app the Node release of the Docker images", () => {
+  const version = /const NODE_VERSION = "(\d+\.\d+\.\d+)"/.exec(desktopScript())?.[1];
+  const images = ["../../../docker/Dockerfile", "../../../docker/Dockerfile.ci"].flatMap((file) =>
+    (read(file).match(/^FROM node:.*$/gm) ?? []).map((line) => ({ file, line })),
+  );
+  expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(images).toHaveLength(3);
+  for (const { file, line } of images) {
+    const release = /^FROM node:(\d+\.\d+\.\d+)-[\w.-]+@sha256:[0-9a-f]{64}\s/.exec(line)?.[1];
+    expect(release, `${file}: ${line}\nNODE_VERSION and NODE_SHA256 in apps/desktop/scripts/prepare-local-server.mjs`).toBe(version);
+  }
 });
 
 it("pins a checksum for every Node archive the desktop app can download", () => {

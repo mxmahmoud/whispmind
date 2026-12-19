@@ -93,12 +93,12 @@ same id, then synced every 20 seconds, and 4 seconds after a change made on the 
 token on both sides and keeps the space, as it is, on the computer.
 
 `scripts/prepare-local-server.mjs` gathers what is shipped, before each build: the server with its production
-dependencies and the web app in `local-server/`, and Node in `src-tauri/binaries/`: the release the Docker images use,
-checked against the checksums written in the script, copied from Node's signed list. It runs by itself before
-`tauri build` and `tauri dev`. **Pages from a server get no access to the app**: Tauri only lets the built-in picker
-call the app's commands (`capabilities/default.json` lists local pages only), and a page from a server that tries is
-refused. A Whispmind server, or a page pretending to be one, can't read the list of servers or open anything on the
-computer.
+dependencies and the web app in `local-server/`, and Node in `src-tauri/binaries/`: the release the Docker images use
+(their tags name it, and `apps/server/test/node-version.test.ts` fails when the script names another), checked against
+the checksums written in the script, copied from Node's signed list. It runs by itself before `tauri build` and
+`tauri dev`. **Pages from a server get no access to the app**: Tauri only lets the built-in picker call the app's
+commands (`capabilities/default.json` lists local pages only), and a page from a server that tries is refused. A
+Whispmind server, or a page pretending to be one, can't read the list of servers or open anything on the computer.
 
 Saved servers live in `profiles.json`, in `%APPDATA%\app.whispmind.desktop` (Windows),
 `~/Library/Application Support/app.whispmind.desktop` (macOS) or `~/.config/app.whispmind.desktop` (Linux). No password
