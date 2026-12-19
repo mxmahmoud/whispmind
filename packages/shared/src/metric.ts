@@ -30,6 +30,26 @@ export interface MetricRule {
   color: OptionColor;
 }
 
+/** Longest label, most color rules and longest rule value of a value block, in the editor as for the server. */
+export const METRIC_LABEL_MAX = 200;
+export const METRIC_RULES_MAX = 20;
+export const METRIC_RULE_VALUE_MAX = 200;
+
+/**
+ * What choosing a mode changes in a value block's settings: it starts over in that mode, and keeps none of the other
+ * mode's settings, which the server refuses (a row for a calculation; a curve, a divisor or a format for one row).
+ */
+export function metricModeChange(mode: "aggregate" | "row") {
+  return mode === "row"
+    ? { mode, property: null, ratio: null, dateProp: null, format: "auto" as const }
+    : { mode, property: null, fn: "count_all" as const, ratio: null, rowId: null };
+}
+
+/** What choosing a calculation changes: a divisor applies to the calculations a stat tile offers, not to dates. */
+export function metricFnChange(fn: CalcFunction): { fn: CalcFunction; ratio?: null } {
+  return (STAT_CALCS as readonly string[]).includes(fn) ? { fn } : { fn, ratio: null };
+}
+
 /** Calculations offered for a column (with no column: only counting rows). */
 export function metricFunctionsFor(src: MetricSource, prop: DatabaseProperty | null | undefined): CalcFunction[] {
   if (!prop) return ["count_all"];

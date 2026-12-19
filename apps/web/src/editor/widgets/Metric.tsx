@@ -8,14 +8,20 @@ import {
   cellNumber,
   currentPeriodKey,
   isComputedVisualProperty,
+  METRIC_LABEL_MAX,
   METRIC_OPERATORS,
   METRIC_PERIODS,
+  METRIC_RULE_VALUE_MAX,
+  METRIC_RULES_MAX,
   metricCalc,
+  metricFnChange,
   metricFunctionsFor,
+  metricModeChange,
   metricRuleColor,
   metricTrend,
   numberFormat,
   OPTION_COLORS,
+  STAT_CALCS,
   statFormats,
   type StatFormat,
   type StatMeasure,
@@ -403,7 +409,7 @@ function MetricSettings({
     <>
       <div className="grid grid-cols-2 gap-1">
         {(["aggregate", "row"] as Mode[]).map((m) => (
-          <button key={m} className={choice(a.mode === m)} onClick={() => update({ mode: m, property: null, fn: m === "row" ? a.fn : "count_all", ratio: null })}>
+          <button key={m} className={choice(a.mode === m)} onClick={() => update(metricModeChange(m))}>
             {t(`widget.metric_${m}` as MessageKey)}
           </button>
         ))}
@@ -456,7 +462,7 @@ function MetricSettings({
       )}
       {data && a.mode === "aggregate" && prop && (
         <Field label={t("widget.metricCalc")}>
-          <select className={field} value={fns.includes(a.fn) ? a.fn : ""} onChange={(e) => update({ fn: e.target.value as CalcFunction })}>
+          <select className={field} value={fns.includes(a.fn) ? a.fn : ""} onChange={(e) => update(metricFnChange(e.target.value as CalcFunction))}>
             {!fns.includes(a.fn) && <option value="" disabled />}
             {fns.map((fn) => (
               <option key={fn} value={fn}>
@@ -468,20 +474,25 @@ function MetricSettings({
       )}
       {data && a.mode === "aggregate" && (
         <>
-          <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={!!ratio} onChange={(e) => update({ ratio: e.target.checked ? { calc: "count_all", propertyId: null } : null })} />
-            {t("widget.statRatio")}
-          </label>
-          {ratio && <MeasureFields data={data} measure={ratio} onChange={(m) => update({ ratio: m })} />}
-          <Field label={t("widget.statFormat")}>
-            <select className={field} value={a.format ?? "auto"} onChange={(e) => update({ format: e.target.value as StatFormat })}>
-              {statFormats.map((f) => (
-                <option key={f} value={f}>
-                  {t(`widget.statFormat_${f}`)}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {/* A date calculation (earliest, latest, date range) is neither divided nor formatted as a number. */}
+          {(STAT_CALCS as readonly string[]).includes(prop ? a.fn : "count_all") && (
+            <>
+              <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={!!ratio} onChange={(e) => update({ ratio: e.target.checked ? { calc: "count_all", propertyId: null } : null })} />
+                {t("widget.statRatio")}
+              </label>
+              {ratio && <MeasureFields data={data} measure={ratio} onChange={(m) => update({ ratio: m })} />}
+              <Field label={t("widget.statFormat")}>
+                <select className={field} value={a.format ?? "auto"} onChange={(e) => update({ format: e.target.value as StatFormat })}>
+                  {statFormats.map((f) => (
+                    <option key={f} value={f}>
+                      {t(`widget.statFormat_${f}`)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </>
+          )}
           <p className="text-xs text-neutral-400">{t("widget.viewHelp")}</p>
         </>
       )}
@@ -496,7 +507,13 @@ function MetricSettings({
           {pageIcon(a.icon) ?? <SmilePlus size={15} className="text-neutral-400" />}
         </button>
         <Field label={t("widget.label")}>
-          <input className={field} value={a.label} placeholder={t("widget.metricLabelPlaceholder")} onChange={(e) => update({ label: e.target.value })} />
+          <input
+            className={field}
+            value={a.label}
+            maxLength={METRIC_LABEL_MAX}
+            placeholder={t("widget.metricLabelPlaceholder")}
+            onChange={(e) => update({ label: e.target.value })}
+          />
         </Field>
       </div>
       <Field label={t("widget.metricSize")}>
@@ -593,6 +610,7 @@ function RulesEditor({ rules, onChange }: { rules: MetricRule[]; onChange: (rule
             <input
               className={`${field} min-w-0`}
               value={r.value}
+              maxLength={METRIC_RULE_VALUE_MAX}
               aria-label={t("widget.metricRuleValue")}
               onChange={(e) => set(i, { value: e.target.value })}
             />
@@ -615,12 +633,14 @@ function RulesEditor({ rules, onChange }: { rules: MetricRule[]; onChange: (rule
           </div>
         ))}
       </div>
-      <button
-        className={`${tool} mt-1`}
-        onClick={() => onChange([...rules, { op: rules.length ? "lt" : "gte", value: "", color: rules.length ? "red" : "green" }])}
-      >
-        <Plus size={13} /> {t("widget.metricAddRule")}
-      </button>
+      {rules.length < METRIC_RULES_MAX && (
+        <button
+          className={`${tool} mt-1`}
+          onClick={() => onChange([...rules, { op: rules.length ? "lt" : "gte", value: "", color: rules.length ? "red" : "green" }])}
+        >
+          <Plus size={13} /> {t("widget.metricAddRule")}
+        </button>
+      )}
       {!rules.length && <p className="mt-1 text-xs text-neutral-400">{t("widget.metricRulesHelp")}</p>}
     </div>
   );

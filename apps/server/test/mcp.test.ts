@@ -7,7 +7,7 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { readContent, writeContent } from "../src/collab.js";
 import { englishErrorsHeader } from "../src/i18n.js";
 import * as Y from "yjs";
-import { aggregateVisualGroups, visualProgress, type DatabaseData } from "@whispmind/shared";
+import { aggregateVisualGroups, METRIC_LABEL_MAX, METRIC_RULE_VALUE_MAX, METRIC_RULES_MAX, metricFnChange, metricModeChange, visualProgress, type DatabaseData } from "@whispmind/shared";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -1395,6 +1395,30 @@ describe("MCP server", () => {
     const stolen = await call(outsider, "create_dashboard_widget", { pageId: theirPage.id, blockId: randomUUID(), expectedRevision: theirLayout.revision, config: { kind: "metric", databaseId: theirs.id, mode: "row", rowId: row.id, property: theirs.columns[0].id } });
     expect(stolen.error).toBe(true);
     expect((await call(outsider, "create_dashboard_widget", { pageId: theirPage.id, blockId: randomUUID(), expectedRevision: theirLayout.revision, config: { kind: "metric", databaseId: sales.id } })).error).toBe(true);
+
+    // What the editor changes when a mode or a calculation is chosen keeps a block the server accepts: from a calculation
+    // with a curve, a divisor and a format to one row and back, then a date calculation, which takes no divisor.
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+    const edited = await invoke("create_dashboard_widget", { pageId: page.id, blockId: randomUUID(), expectedRevision: layout.revision, config: { kind: "metric", databaseId: sales.id, property: col("Amount"), fn: "sum", dateProp: col("Day"), ratio: { calc: "count_all", propertyId: null }, format: "percent" } });
+    const steps: Record<string, unknown>[] = [
+      { ...metricModeChange("row"), rowId: row.id, property: col("Amount") },
+      metricModeChange("aggregate"),
+      { property: col("Day"), fn: "count_values", ratio: { calc: "count_all", propertyId: null } },
+      metricFnChange("earliest"),
+      { label: "x".repeat(METRIC_LABEL_MAX), rules: Array.from({ length: METRIC_RULES_MAX }, () => ({ op: "eq", value: "x".repeat(METRIC_RULE_VALUE_MAX), color: "red" })) },
+    ];
+    for (const step of steps) {
+      layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+      await invoke("update_dashboard_widget", { pageId: page.id, blockId: edited.blockId, expectedRevision: layout.revision, config: { kind: "metric", ...step } });
+      const listedBlock = (await invoke("list_dashboard_widgets", { pageId: page.id })).blocks.find((b: { blockId: string }) => b.blockId === edited.blockId);
+      expect(listedBlock, JSON.stringify(step)).toMatchObject({ valid: true });
+    }
+    expect((await invoke("list_dashboard_widgets", { pageId: page.id })).blocks.find((b: { blockId: string }) => b.blockId === edited.blockId).config).toMatchObject({ mode: "aggregate", rowId: null, fn: "earliest", ratio: null, format: "auto" });
+    // The editor's limits are the server's.
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+    for (const bad of [{ label: "x".repeat(METRIC_LABEL_MAX + 1) }, { rules: Array.from({ length: METRIC_RULES_MAX + 1 }, () => ({ op: "eq", value: "x", color: "red" })) }, { rules: [{ op: "eq", value: "x".repeat(METRIC_RULE_VALUE_MAX + 1), color: "red" }] }]) {
+      expect((await call(client, "update_dashboard_widget", { pageId: page.id, blockId: edited.blockId, expectedRevision: layout.revision, config: { kind: "metric", ...bad } })).error).toBe(true);
+    }
   });
 
   it("accepts plain attachment IDs for a file cell and refuses IDs of another page", async () => {
