@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { attachments } from "../src/db/schema.js";
-import { detectTools, type ExtractTools } from "../src/extract.js";
+import { detectTools, extractText, type ExtractTools } from "../src/extract.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -92,5 +92,12 @@ describe("search in attached files", { timeout: 60_000 }, () => {
     expect(status(scan).t).toContain("assurance habitation");
     expect((await search(boris, "reference 7731"))[0]?.file?.id).toBe(img);
     expect((await search(boris, "echeance annuelle"))[0]?.file?.id).toBe(scan);
+  });
+
+  it.skipIf(skipOcr || (!process.env.CI && !fs.existsSync("/usr/bin/tesseract")))("ends the OCR under way when it is stopped", async () => {
+    const stop = new AbortController();
+    const reading = extractText(path.join(import.meta.dirname, "fixtures", "invoice.png"), "image/png", "facture.png", tools, stop.signal);
+    stop.abort();
+    await expect(reading).rejects.toMatchObject({ name: "AbortError" });
   });
 });

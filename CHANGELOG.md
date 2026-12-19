@@ -366,6 +366,8 @@ tracker.
   administrators only.
 - AI assistant: an answer the model declines after it has begun is dropped instead of kept in part, and an answer the
   service paused, or a failure reported by Mistral, is shown as such instead of as a finished answer.
+- Search inside attached files: reading the text of images and scans (OCR) uses one thread of the processor, so that it
+  no longer slows the server down, and ends when the server stops instead of running on for up to two minutes.
 
 ### Nootion's notes for 6.1.0 (2026-12-18), as written
 
