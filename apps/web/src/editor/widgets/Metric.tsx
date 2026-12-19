@@ -13,7 +13,6 @@ import {
   metricCalc,
   metricFunctionsFor,
   metricRuleColor,
-  metricSeries,
   metricTrend,
   numberFormat,
   OPTION_COLORS,
@@ -40,7 +39,7 @@ import { colorLabel, formatNumber, formatValue, numberFormatOf } from "../../dat
 import { isPublic, tool } from "../HomeWidgets";
 import { DatabaseFields, Field, OPTION_HEX, field, periodLabel, useSettings, useViewRows } from "./shared";
 import { MeasureFields } from "./MeasureFields";
-import { aggregateShown, isStatMeasure, shownCalc, shownText, statAsMetric, statTileToValueBlock, type Shown } from "./statValue";
+import { aggregateSeries, aggregateShown, isStatMeasure, shownCalc, shownText, statAsMetric, statTileToValueBlock, type Shown } from "./statValue";
 import { randomId } from "../../lib/browser";
 
 type Mode = "aggregate" | "row";
@@ -242,12 +241,13 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
     );
   }, [data, rows, row, prop, a.mode, a.fn, ratio, format, guard]);
 
+  // The curve, its labels and the trend read like the figure: each period divided and formatted as the figure is.
   const points = useMemo(
     () =>
       data && a.mode === "aggregate" && a.dateProp && !guard
-        ? metricSeries(data, rows, prop?.id ?? null, prop ? a.fn : "count_all", a.dateProp, a.period, { cumulative: a.cumulative, limit: 12 })
+        ? aggregateSeries(data, rows, { property: prop?.id ?? null, fn: a.fn, ratio, format }, { dateProp: a.dateProp, period: a.period, cumulative: a.cumulative })
         : [],
-    [data, rows, prop, a.mode, a.fn, a.dateProp, a.period, a.cumulative, guard],
+    [data, rows, prop, a.mode, a.fn, ratio, format, a.dateProp, a.period, a.cumulative, guard],
   );
   const trend = metricTrend(points, currentPeriodKey(a.period));
   const glide = useGlide(shown?.number ?? null);
