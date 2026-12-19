@@ -1419,6 +1419,18 @@ describe("MCP server", () => {
     for (const bad of [{ label: "x".repeat(METRIC_LABEL_MAX + 1) }, { rules: Array.from({ length: METRIC_RULES_MAX + 1 }, () => ({ op: "eq", value: "x", color: "red" })) }, { rules: [{ op: "eq", value: "x".repeat(METRIC_RULE_VALUE_MAX + 1), color: "red" }] }]) {
       expect((await call(client, "update_dashboard_widget", { pageId: page.id, blockId: edited.blockId, expectedRevision: layout.revision, config: { kind: "metric", ...bad } })).error).toBe(true);
     }
+
+    // A block showing a row that goes to the trash stays listed, as invalid, and is repaired by pointing it at another row.
+    const spare = await invoke("add_database_row", { databaseId: sales.id, values: { Amount: 4 } });
+    await invoke("trash_page", { pageId: row.id });
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+    expect(layout.blocks.find((b: { blockId: string }) => b.blockId === created.blockId)).toEqual({ blockId: created.blockId, path: expect.any(Array), kind: "metric", config: null, valid: false });
+    const stale = await call(client, "update_dashboard_widget", { pageId: page.id, blockId: created.blockId, expectedRevision: layout.revision, config: { kind: "metric", label: "Synthetic row value" } });
+    expect(stale.error).toBe(true);
+    expect(stale.text).toContain("rowId must be a row of the source database");
+    const repaired = await invoke("update_dashboard_widget", { pageId: page.id, blockId: created.blockId, expectedRevision: layout.revision, config: { kind: "metric", rowId: spare.id } });
+    expect(repaired.config).toMatchObject({ mode: "row", rowId: spare.id, property: col("Amount") });
+    expect((await invoke("list_dashboard_widgets", { pageId: page.id })).blocks.find((b: { blockId: string }) => b.blockId === created.blockId)).toMatchObject({ valid: true });
   });
 
   it("accepts plain attachment IDs for a file cell and refuses IDs of another page", async () => {
