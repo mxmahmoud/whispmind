@@ -17,6 +17,8 @@ const BATCH = 50;
 const TITLE_MAX = 500;
 /** Kept instead of the ETag of an event whose import failed: no server gives it, so the event is read again. */
 const RETRY_ETAG = "!retry";
+/** How long scheduled syncs wait before signing in again after the server refused the login, then each next time. */
+const LOGIN_PAUSES_MS = [15 * 60 * 1000, 60 * 60 * 1000, 6 * 60 * 60 * 1000, 24 * 60 * 60 * 1000];
 
 /** A path segment from the server decoded, or as written when its escapes are malformed. */
 function decodeSegment(s) {
@@ -212,6 +214,7 @@ export function activate(whispmind) {
     if (res.status === 401 || (res.status === 403 && (method === "PROPFIND" || method === "REPORT"))) {
       const err = ending(fail(409, "caldav_not_connected", "notConnected"));
       err.login = true;
+      err.loginStatus = res.status;
       throw err;
     }
     return res;
@@ -372,6 +375,8 @@ export function activate(whispmind) {
     result: s.result ? { ...s.result, problem: problemText(s.result.problem) } : null,
     error: errorText(s.error),
     reconnect: refused(s),
+    // After a refused login, when scheduled syncs try to sign in again.
+    retryAt: s.retryAt && s.retryAt > Date.now() ? new Date(s.retryAt).toISOString() : null,
     events: Object.keys(s.links).length,
   });
 
@@ -443,7 +448,21 @@ export function activate(whispmind) {
       running.set(
         s.id,
         syncOnce(s)
-          .then(() => (s.error = null))
+          .then(() => {
+            s.error = null;
+            s.retryAt = null;
+            s.loginFailures = 0;
+            s.loginStatus = null;
+            // The server accepts the login again: the account's other syncs that waited for it go on at the next
+            // minute. Not one refused with 403, which is about its own calendar (no longer shared…), not the account.
+            for (const other of Object.values(syncs)) {
+              if (other === s || other.userId !== s.userId || other.account !== s.account || !refused(other) || other.loginStatus === 403) continue;
+              other.error = null;
+              other.retryAt = null;
+              other.loginFailures = 0;
+              other.loginStatus = null;
+            }
+          })
           .catch((e) => {
             const before = JSON.stringify(s.error ?? null);
             // Kept as a key, to be written in the language of whoever reads it.
@@ -453,6 +472,15 @@ export function activate(whispmind) {
                 : e?.textKey
                   ? { key: e.textKey, vars: e.vars ?? {} }
                   : { key: "failed", vars: { error: e?.message ?? String(e) } };
+            if (e?.login) {
+              // Some servers lock an account, or the address it signs in from, after failed sign-ins: scheduled syncs
+              // wait longer each time before trying again (15 minutes, 1 hour, 6 hours, then once a day).
+              s.loginFailures = (s.loginFailures ?? 0) + 1;
+              s.loginStatus = e.loginStatus ?? null;
+              s.retryAt = Date.now() + LOGIN_PAUSES_MS[Math.min(s.loginFailures, LOGIN_PAUSES_MS.length) - 1];
+            } else {
+              s.retryAt = null;
+            }
             if (JSON.stringify(s.error) !== before) whispmind.log.warn(`sync ${s.id}: ${e?.message ?? e}`);
           })
           .finally(() => {
@@ -693,9 +721,9 @@ export function activate(whispmind) {
   whispmind.every(EVERY_MS, async () => {
     for (const s of Object.values(syncs)) {
       if (stopped) return;
-      // The server refuses the owner's login: it isn't asked again every minute (servers may lock an account that
-      // fails to sign in too often) until they connect again, or press "Sync now".
-      if (refused(s)) continue;
+      // The server refused the owner's login: it isn't asked again every minute, but after a pause that grows each
+      // time, or as soon as they connect again or press "Sync now".
+      if (s.retryAt && s.retryAt > Date.now()) continue;
       await run(s);
     }
   });

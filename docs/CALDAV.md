@@ -69,9 +69,11 @@ The sync works with the rights of the person who set it up: they must be able to
   account may not change…): the others are synced all the same. The block says how many failed and why for the first
   one; they are tried again at each sync.
 - **The server refuses the login** (the password changed, an app password was revoked): the sync stays and says so,
-  and it no longer signs in every minute (some servers lock an account after too many failed sign-ins). The person
-  who set it up gets a **Connect again** button in the block: once they typed the new password, the sync goes on where
-  it stopped. **Sync now** tries at once.
+  and it no longer signs in every minute (some servers lock an account after too many failed sign-ins): it tries
+  again after 15 minutes, then 1 hour, 6 hours, then once a day, and the block says when. The person who set it up
+  gets a **Connect again** button in the block: once they typed the new password, the sync goes on where it stopped.
+  When the server accepts the login again on its own (it was down for a moment), the next try goes through, and the
+  account's other syncs go on at the next minute. **Sync now** tries at once.
 - **The server can't be reached**, **the calendar or the database no longer exists**, or the person who set up the
   sync can no longer edit the database: the block says so, and the sync tries again at the next minute.
 - The sync's errors are shown in the language of whoever reads them.

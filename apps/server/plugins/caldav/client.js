@@ -31,6 +31,7 @@ export const TEXTS = {
     synced: "{database} ⇄ {calendar}",
     details: 'Column "{column}" · {events} events · {timeZone} · set up by {owner}',
     lastSync: "Synced {when}",
+    nextTry: "Next try at {time}",
     result: "{received} from the calendar · {sent} to the calendar",
     failed: "{n} could not be synced. First one: {problem}",
     never: "Not synced yet",
@@ -73,6 +74,7 @@ export const TEXTS = {
     synced: "{database} ⇄ {calendar}",
     details: "Colonne « {column} » · {events} événements · {timeZone} · mise en place par {owner}",
     lastSync: "Synchronisé {when}",
+    nextTry: "Prochain essai à {time}",
     result: "{received} depuis l'agenda · {sent} vers l'agenda",
     failed: "{n} non synchronisé(s). Le premier : {problem}",
     never: "Pas encore synchronisé",
@@ -115,6 +117,7 @@ export const TEXTS = {
     synced: "{database} ⇄ {calendar}",
     details: "Spalte „{column}“ · {events} Termine · {timeZone} · eingerichtet von {owner}",
     lastSync: "Synchronisiert {when}",
+    nextTry: "Nächster Versuch um {time}",
     result: "{received} aus dem Kalender · {sent} in den Kalender",
     failed: "{n} nicht synchronisiert. Als Erstes: {problem}",
     never: "Noch nicht synchronisiert",
@@ -157,6 +160,7 @@ export const TEXTS = {
     synced: "{database} ⇄ {calendar}",
     details: "Columna «{column}» · {events} eventos · {timeZone} · configurada por {owner}",
     lastSync: "Sincronizado {when}",
+    nextTry: "Próximo intento a las {time}",
     result: "{received} desde el calendario · {sent} hacia el calendario",
     failed: "{n} sin sincronizar. El primero: {problem}",
     never: "Aún sin sincronizar",
@@ -199,6 +203,7 @@ export const TEXTS = {
     synced: "{database} ⇄ {calendar}",
     details: "Colonna «{column}» · {events} eventi · {timeZone} · impostata da {owner}",
     lastSync: "Sincronizzato {when}",
+    nextTry: "Prossimo tentativo alle {time}",
     result: "{received} dal calendario · {sent} verso il calendario",
     failed: "{n} non sincronizzati. Il primo: {problem}",
     never: "Non ancora sincronizzato",
@@ -267,7 +272,15 @@ export function activate(whispmind) {
     return new Date(iso).toLocaleDateString(whispmind.locale);
   }
 
-  const Head = ({ children }) => h("div", { className: "cd-head" }, h("span", null, "🗓️"), children);
+  /** A time to come: the hour today, with the day when it is another day. */
+  function at(iso) {
+    const d = new Date(iso);
+    const time = { hour: "2-digit", minute: "2-digit" };
+    if (d.toDateString() === new Date().toDateString()) return d.toLocaleTimeString(whispmind.locale, time);
+    return d.toLocaleString(whispmind.locale, { day: "numeric", month: "short", ...time });
+  }
+
+  const Head =({ children }) => h("div", { className: "cd-head" }, h("span", null, "🗓️"), children);
 
   /**
    * The account's login: the server's address (unless the administrator set it), user name and password. `again`: the
@@ -535,6 +548,8 @@ export function activate(whispmind) {
     const last = [
       sync.lastSync ? fmt(T.lastSync, { when: ago(sync.lastSync) }) : T.never,
       sync.lastSync && result && (result.received || result.sent) ? fmt(T.result, { received: result.received, sent: result.sent }) : null,
+      // After a refused login, scheduled syncs wait before signing in again.
+      sync.error && sync.retryAt ? fmt(T.nextTry, { time: at(sync.retryAt) }) : null,
     ];
     return h(
       "div",
