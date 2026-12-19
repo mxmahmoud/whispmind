@@ -3088,8 +3088,6 @@ export const en = {
   "widget.metricRulesHelp": "For example: red below 0, green from 1,000. The first rule met applies; text values work with = and ≠.",
   "widget.weekOf": "Week of {date}",
   "widget.quarterLabel": "Q{q} {year}",
-  "widget.stat": "Stat tile",
-  "widget.statChoose": "Show one number from a database view: a total, a count, an average…",
   "widget.statProperty": "Property",
   "widget.statRows": "Rows",
   "widget.statCalc": "Calculation",

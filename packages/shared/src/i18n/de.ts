@@ -3115,8 +3115,6 @@ export const de: Catalogue = {
   "widget.metricRulesHelp": "Zum Beispiel: rot unter 0, grün ab 1.000. Die erste erfüllte Regel gilt; Textwerte funktionieren mit = und ≠.",
   "widget.weekOf": "Woche vom {date}",
   "widget.quarterLabel": "Q{q} {year}",
-  "widget.stat": "Kennzahl",
-  "widget.statChoose": "Eine Zahl aus einer Datenbankansicht zeigen: eine Summe, eine Anzahl, einen Durchschnitt…",
   "widget.statProperty": "Eigenschaft",
   "widget.statRows": "Zeilen",
   "widget.statCalc": "Berechnung",

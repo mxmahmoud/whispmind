@@ -1,5 +1,7 @@
+import type { EditorState, Transaction } from "@tiptap/pm/state";
 import {
   numberFormat,
+  statFormats,
   statTileValue,
   STAT_CALCS,
   type CalcResult,
@@ -88,4 +90,51 @@ export function shownCalc(result: CalcResult | null, prop: DatabaseProperty | nu
   const format = (n: number) => formatCalc({ ...result, value: n } as CalcResult, fmtProp);
   if (result.kind === "date") return { text: formatCalc(result, fmtProp), number: null, format: null };
   return { text: format(result.value), number: result.value, format };
+}
+
+/**
+ * A stat tile, the block of earlier versions that the Value block replaced, read as the Value block that shows the same
+ * figure: the same view, calculation, divisor, number format and label. A setting the tile could not use falls back as
+ * the tile itself did (the number of rows, no divisor, the property's format).
+ */
+export function statAsMetric(attrs: Record<string, unknown>) {
+  const measure: StatMeasure = isStatMeasure({ calc: attrs.calc, propertyId: attrs.propertyId ?? null })
+    ? { calc: attrs.calc as StatCalc, propertyId: (attrs.propertyId as string | null) ?? null }
+    : { calc: "count_all", propertyId: null };
+  return {
+    mode: "aggregate",
+    databaseId: typeof attrs.databaseId === "string" ? attrs.databaseId : null,
+    viewId: typeof attrs.viewId === "string" ? attrs.viewId : null,
+    rowId: null,
+    property: measure.propertyId,
+    fn: measure.calc as CalcFunction,
+    label: typeof attrs.label === "string" ? attrs.label : "",
+    icon: null,
+    size: "m",
+    color: "blue",
+    rules: [],
+    dateProp: null,
+    period: "month",
+    cumulative: false,
+    invertTrend: false,
+    ratio: isStatMeasure(attrs.ratio) ? attrs.ratio : null,
+    format: (statFormats as readonly string[]).includes(attrs.format as string) ? (attrs.format as StatFormat) : "auto",
+  };
+}
+
+/**
+ * Turns the stat tile at `pos` into a Value block with the same settings and `change` applied. It keeps the tile's block
+ * id, or takes `newId()` when it had none, so that the new block can be found again. Null when no stat tile is there.
+ */
+export function statTileToValueBlock(
+  state: EditorState,
+  pos: number,
+  change: Record<string, unknown>,
+  newId: () => string,
+): { tr: Transaction; blockId: string } | null {
+  const node = state.doc.nodeAt(pos);
+  const metric = state.schema.nodes.metric;
+  if (!node || node.type.name !== "stat" || !metric) return null;
+  const blockId = typeof node.attrs.blockId === "string" && node.attrs.blockId ? node.attrs.blockId : newId();
+  return { tr: state.tr.setNodeMarkup(pos, metric, { ...statAsMetric(node.attrs), ...change, blockId }), blockId };
 }

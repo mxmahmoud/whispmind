@@ -40,7 +40,8 @@ import { colorLabel, formatNumber, formatValue, numberFormatOf } from "../../dat
 import { isPublic, tool } from "../HomeWidgets";
 import { DatabaseFields, Field, OPTION_HEX, field, periodLabel, useSettings, useViewRows } from "./shared";
 import { MeasureFields } from "./MeasureFields";
-import { aggregateShown, isStatMeasure, shownCalc, type Shown } from "./statValue";
+import { aggregateShown, isStatMeasure, shownCalc, statAsMetric, statTileToValueBlock, type Shown } from "./statValue";
+import { randomId } from "../../lib/browser";
 
 type Mode = "aggregate" | "row";
 type Size = "s" | "m" | "l";
@@ -183,10 +184,38 @@ export function Sparkline({ points, color, height, label }: { points: MetricPoin
   );
 }
 
-export function MetricView({ node, updateAttributes, editor, extension }: NodeViewProps) {
-  const a = node.attrs as MetricAttrs;
+/** Value blocks just made from a stat tile by opening its settings: the settings open once the new block is drawn. */
+const reopenSettings = new Set<string>();
+
+export function MetricView({ node, updateAttributes, editor, extension, getPos }: NodeViewProps) {
+  // A stat tile, the block of earlier versions that the Value block replaced, shows as the Value block with the same
+  // figure. The stat node only holds the tile's own settings: the tile becomes a Value block before any change.
+  const stat = node.type.name === "stat";
+  const a = (stat ? statAsMetric(node.attrs) : node.attrs) as MetricAttrs;
   const editable = editor.isEditable && !isPublic(extension);
   const settings = useSettings();
+  const gear = useRef<HTMLButtonElement>(null);
+  const toValueBlock = (change: Partial<MetricAttrs>, reopen: boolean) => {
+    const pos = getPos();
+    const made = typeof pos === "number" ? statTileToValueBlock(editor.state, pos, change, randomId) : null;
+    if (!made) return;
+    if (reopen) reopenSettings.add(made.blockId);
+    editor.view.dispatch(made.tr);
+  };
+  const update = (change: Partial<MetricAttrs>) => {
+    if (stat) toValueBlock(change, false);
+    else updateAttributes(change);
+  };
+  // Opening a stat tile's settings turns it into the Value block, whose settings then open.
+  const openSettings = (el: HTMLElement) => {
+    if (stat) toValueBlock({}, true);
+    else settings.open(el);
+  };
+  useEffect(() => {
+    const id = node.attrs.blockId;
+    if (typeof id === "string" && reopenSettings.delete(id) && gear.current) settings.open(gear.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the block is drawn
+  }, []);
   const [iconAnchor, setIconAnchor] = useState<HTMLElement | null>(null);
   const { db, data, rows, invalidView, identityUnavailable, calculationReady, hasComputedFilters, computedFilterUnavailable } = useViewRows(isPublic(extension) ? null : a.databaseId, a.viewId);
   const prop = data?.properties.find((p) => p.id === a.property) ?? null;
@@ -248,7 +277,7 @@ export function MetricView({ node, updateAttributes, editor, extension }: NodeVi
       <div className="flex flex-col items-start gap-2 text-sm text-neutral-500">
         <span>{editable ? t("widget.metricChoose") : t("calendarBlock.emptyReadOnly")}</span>
         {editable && (
-          <button className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700" onClick={(e) => settings.open(e.currentTarget)}>
+          <button className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700" onClick={(e) => openSettings(e.currentTarget)}>
             {t("widget.chooseDatabase")}
           </button>
         )}
@@ -263,7 +292,7 @@ export function MetricView({ node, updateAttributes, editor, extension }: NodeVi
     );
   else if (data && a.mode === "row" && (!row || !prop))
     body = (
-      <button className="text-left text-sm text-neutral-500 hover:underline" disabled={!editable} onClick={(e) => settings.open(e.currentTarget)}>
+      <button className="text-left text-sm text-neutral-500 hover:underline" disabled={!editable} onClick={(e) => openSettings(e.currentTarget)}>
         {t("widget.metricChooseRow")}
       </button>
     );
@@ -323,7 +352,7 @@ export function MetricView({ node, updateAttributes, editor, extension }: NodeVi
               className="absolute right-2 top-2 rounded bg-white opacity-0 transition-opacity dark:bg-neutral-900 group-hover/metric:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100"
               data-print-hide
             >
-              <button className={tool} onClick={(e) => settings.open(e.currentTarget)} aria-label={t("widget.settings")} title={t("widget.settings")}>
+              <button ref={gear} className={tool} onClick={(e) => openSettings(e.currentTarget)} aria-label={t("widget.settings")} title={t("widget.settings")}>
                 <Settings2 size={14} />
               </button>
             </span>
@@ -331,7 +360,7 @@ export function MetricView({ node, updateAttributes, editor, extension }: NodeVi
         </div>
         {body}
       </div>
-      {settings.panel(<MetricSettings a={a} data={data} update={updateAttributes} onIcon={setIconAnchor} />, 300)}
+      {settings.panel(<MetricSettings a={a} data={data} update={update} onIcon={setIconAnchor} />, 300)}
       {iconAnchor && (
         <IconPanel
           anchor={iconAnchor}
@@ -339,7 +368,7 @@ export function MetricView({ node, updateAttributes, editor, extension }: NodeVi
           onClose={() => setIconAnchor(null)}
           onPick={(i) => {
             if (i) remember(i);
-            updateAttributes({ icon: i });
+            update({ icon: i });
             setIconAnchor(null);
           }}
         />

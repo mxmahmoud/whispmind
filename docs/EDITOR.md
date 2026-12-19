@@ -462,7 +462,8 @@ computed value is not ready. Thresholds read the number as shown (25 for 25 %).
 A page shared by a public link shows no value tile, like the other database widgets.
 
 The Value block replaces the stat tile of earlier versions, which the `/` menu no longer offers. Pages that hold a
-stat tile keep it and its figure.
+stat tile keep it: it shows as a Value block with the same figure (the same view, calculation, divisor, format and
+label), and becomes one when its settings are opened.
 
 Charts take the same settings for their groups: the sum, average, minimum or maximum of the measured column, dates
 grouped by day, week, month, quarter or year, and a running total for bars, columns and lines.
