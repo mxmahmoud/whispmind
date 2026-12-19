@@ -45,9 +45,6 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 
 ## Dependencies and build
 
-- **css-what through node-html-parser.** The server's HTML parser depends on a css-what version with
-  advisories that do not apply here (fixed selectors only; see `osv-scanner.toml`). Update when
-  node-html-parser moves to css-what 8.1 or later.
 - **dompurify override.** The root `package.json` asks for dompurify 3.5.1 or a later 3.x, to keep old
   advisories out. Mermaid now brings a fixed version itself; the override can go once no dependency asks for
   an older one.
