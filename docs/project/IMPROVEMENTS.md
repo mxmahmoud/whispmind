@@ -45,25 +45,30 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 
 ## Dependencies and build
 
-- **dompurify override.** The root `package.json` asks for dompurify 3.5.1 or a later 3.x, to keep old
-  advisories out. Mermaid now brings a fixed version itself; the override can go once no dependency asks for
-  an older one.
-- **esbuild override.** The root `package.json` gives the loader that drizzle-kit still uses
-  (`@esbuild-kit/core-utils`, deprecated) esbuild 0.25 instead of 0.18, which has an advisory. The override can
-  go once drizzle-kit no longer depends on that loader.
-- **pnpm.** Move to the current pnpm major (lockfile verification, `allowBuilds`), as its own verified change.
-  pnpm 11 no longer reads the `pnpm` field of `package.json` (install-script allowlist, overrides); pnpm 12 is
-  a native program set up by an install script.
-- **TypeScript 7.** typescript-eslint supports TypeScript up to 6.0 only (peer range `<6.1.0`): TypeScript
-  stays on 6.0 until it supports 7.
-- **Node 22 in the desktop app.** The desktop app's local mode runs the server on the Node it ships, 22
-  (`apps/desktop/scripts/prepare-local-server.mjs`), while CI and the Docker images use Node 26. The server is
-  built for Node 22 and type-checked against Node 22's definitions (`@types/node`, whose major updates
-  Dependabot leaves out), so that it uses nothing Node 22 lacks; `node-version.test.ts` keeps the three on one
-  major. Moving the desktop app to Node 26 is a change of its own, tested on Windows, macOS and Linux.
-- **reqwest 0.13 in the desktop app.** Tauri uses reqwest 0.13 while the app's own requests use 0.12, so both
-  are built. 0.13 changes the TLS setup (aws-lc-rs and the system's certificate verifier, or a crypto provider
-  the app installs itself): a change of its own, tested on Windows, macOS and Linux.
+- **dompurify override.** `pnpm-workspace.yaml` asks for dompurify 3.5.1 or a later 3.x, to keep old
+  advisories out. Mermaid, its only user, accepts dompurify 3.4.17 and later (12.4.1, the latest 12.x), which
+  still lets in releases with advisories fixed in 3.4.18 and 3.5.0. Without the override the lockfile would stay
+  as it is (3.5.1): it only keeps a later resolution from going lower. It can go once mermaid asks for 3.5 or
+  later; mermaid 13 splits into packages of its own, to look at when the web app moves to it.
+- **esbuild override.** `pnpm-workspace.yaml` gives the loader that drizzle-kit still uses
+  (`@esbuild-kit/core-utils`, deprecated) esbuild 0.25 instead of 0.18, which has an advisory. drizzle-kit 0.31.11,
+  its latest release, still depends on that loader; the 1.0 release candidates no longer do. The override can go
+  with the move to drizzle-kit 1.0.
+- **pnpm 12.** The project uses pnpm 11. pnpm 12 is a native program, one package per platform, put in place by
+  an install script, while the images install pnpm with npm and install scripts turned off. Moving to it means
+  installing it another way (its release binaries, checked against pinned checksums, for example).
+- **TypeScript 7.** typescript-eslint supports TypeScript up to 6.0 only (peer range `<6.1.0`, still so in
+  8.76.0): TypeScript stays on 6.0 until it supports 7.
+- **reqwest 0.13 in the desktop app.** Tauri uses reqwest 0.13 while the app's own requests (checking a server's
+  address, starting the local server) use 0.12, so both are built. 0.12 checks certificates against the roots it
+  ships (Mozilla's, `webpki-roots`) on every system. 0.13 checks them with the system's own verifier
+  (`rustls-platform-verifier`) unless the app gives it its own roots, and on Android that verifier stops the app
+  (the release build aborts on a panic) unless the app first hands it the Android context through JNI and its
+  Gradle project includes the verifier's Kotlin part, which the generated project lacks. Moving means: that set-up
+  on Android, or roots of the app's own there; a crypto provider (aws-lc-rs, or ring installed by the app); about a
+  dozen crates new to Cargo.lock (the verifier and what it uses on each system); and tests on Windows, macOS, Linux
+  and Android. Until then Dependabot proposes no minor or major reqwest update, while patches, security fixes for
+  Tauri's reqwest 0.13 among them, still come (`.github/dependabot.yml`).
 - **Notion importer comparison test.** `notion-fidelity-comparison.test.ts` compares with a commit of the
   original project's history, which this repository cannot contain, so it is skipped. Recorded fixtures of
   the expected result would make it run again.
@@ -71,4 +76,17 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 ## Platforms
 
 - **Signed desktop installers** for Windows and macOS, and an opt-in desktop updater.
-- **Android and iOS** builds from the Tauri shell ([PLATFORMS.md](PLATFORMS.md)).
+- **iOS** build from the Tauri shell, as the Android app is built ([PLATFORMS.md](PLATFORMS.md)).
+- **Verified Gradle libraries for the Android app.** The Desktop workflow checks Gradle itself, but not the
+  libraries Gradle downloads (Android Gradle plugin, Kotlin, AndroidX), which have no lockfile here
+  ([SUPPLY-CHAIN.md](SUPPLY-CHAIN.md#android-app-gradle)). Gradle's dependency verification file
+  (`gradle/verification-metadata.xml`, a SHA-256 for every artifact), kept in the repository and copied into the
+  generated project, would pin them, and OSV-Scanner can read it. It has to be written again, in a container,
+  whenever a Tauri update changes the template's versions; pull requests don't build the Android app, so a stale
+  file would show only at release time.
+- **Links that open a new tab in the desktop app.** The opener plugin's script, which Tauri adds to every page,
+  sends a click on such a link (`target="_blank"`) to the plugin's `open_url` command, which no page is allowed to
+  call: the click does nothing, while links the web app opens itself (`window.open`) reach the browser through the
+  window's `on_new_window`. Turning the script off (`tauri_plugin_opener::Builder::new().open_js_links_on_click(false)`)
+  would send both through `on_new_window` on Windows, macOS and Linux; Android has no new windows and would open such
+  links in the app's own window. To be tried in the app on each system.

@@ -307,6 +307,15 @@ const TEXTS = {
 /** Languages offered for a translation (any other may be typed). */
 const LANGUAGES = ["en", "fr", "de", "es", "it", "pt", "nl", "pl", "sv", "da", "ro", "el", "tr", "ru", "uk", "ar", "he", "hi", "zh", "ja", "ko"];
 const ERROR_MARK = "\u0000";
+/** Right after ERROR_MARK: what came of the answer is dropped (the model declined after it had begun to write). */
+const DROP_MARK = "\u0003";
+/** The answer and the error that ended it, from what the server sent. */
+const ended = (body) => {
+  const cut = body.indexOf(ERROR_MARK);
+  if (cut < 0) return { text: body, error: null };
+  const error = body.slice(cut + 1);
+  return error.startsWith(DROP_MARK) ? { text: "", error: error.slice(1) } : { text: body.slice(0, cut), error };
+};
 /** Longest page sent with a question (characters), as the server allows. */
 const MAX_PAGE = 30000;
 /** Conversations, per page, while the app is open; and the one about everything, kept from page to page. */
@@ -510,12 +519,10 @@ export async function activate(whispmind) {
       const { value, done } = await reader.read();
       if (done) break;
       all += decoder.decode(value, { stream: true });
-      const cut = all.indexOf(ERROR_MARK);
-      onText(cut >= 0 ? all.slice(0, cut) : all);
+      onText(ended(all).text);
     }
     all += decoder.decode();
-    const cut = all.indexOf(ERROR_MARK);
-    return cut >= 0 ? { text: all.slice(0, cut), error: all.slice(cut + 1) } : { text: all, error: null };
+    return ended(all);
   }
 
   function Suggestion({ ctx, panel, action }) {
@@ -795,8 +802,7 @@ export async function activate(whispmind) {
             }
             body = body.slice(nl + 1);
           }
-          const cut = body.indexOf(ERROR_MARK);
-          return { text: cut >= 0 ? body.slice(0, cut) : body, error: cut >= 0 ? body.slice(cut + 1) : null };
+          return ended(body);
         };
         for (;;) {
           const { value, done } = await reader.read();

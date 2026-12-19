@@ -12,6 +12,7 @@
   "author": "Whispmind",
   "server": "server.js",
   "client": "client.js",
+  "guests": true,
   "blocks": [
     {
       "id": "run",
@@ -62,9 +63,10 @@
         "fr": "Jeton d'accès personnel Azure DevOps"
       },
       "type": "password",
+      "tiedTo": ["adoUrl"],
       "help": {
-        "en": "Optional, with the \"Work Items (Read)\" scope: shows each ticket's title and state. Anyone who records results can then see the title and state of the work items they type.",
-        "fr": "Facultatif, avec la portée « Work Items (Read) » : affiche le titre et l'état de chaque ticket. Toute personne qui note des résultats voit alors le titre et l'état des tickets qu'elle saisit."
+        "en": "Optional, with the \"Work Items (Read)\" scope: shows each ticket's title and state. Anyone who records results can then see the title and state of the work items they type. Changing the organization deletes it.",
+        "fr": "Facultatif, avec la portée « Work Items (Read) » : affiche le titre et l'état de chaque ticket. Toute personne qui note des résultats voit alors le titre et l'état des tickets qu'elle saisit. Changer d'organisation l'efface."
       }
     }
   ]

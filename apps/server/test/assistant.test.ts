@@ -1,11 +1,25 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
-// @ts-expect-error plain JavaScript plugin
-import { closing, errorKind, ERROR_MARK, events, fenced, instructions, PER_MINUTE, withoutImages } from "../plugins/assistant/server.js";
+import {
+  answer,
+  buildRequest,
+  closing,
+  DROP_MARK,
+  errorKind,
+  ERROR_MARK,
+  events,
+  fenced,
+  instructions,
+  limits,
+  MAX_ANSWER,
+  PER_MINUTE,
+  withoutImages,
+  // @ts-expect-error plain JavaScript plugin
+} from "../plugins/assistant/server.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -23,6 +37,27 @@ const openAiChunks = (parts: string[], finish = "stop") => [
   `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }] })}\n\n`,
   "data: [DONE]\n\n",
 ];
+
+/** A request to Anthropic, as the plugin writes it. */
+const question = [{ role: "user", content: "Bonjour" }];
+const claude = (model: string, tokens = 0) =>
+  buildRequest({ provider: "anthropic", base: "https://api.anthropic.com/v1/messages", custom: "", apiKey: "sk-ant", model, tokens }, "System", question);
+/** The words of an answer's ends, and the answer read from a service's stream. */
+const late = {
+  declined: `${DROP_MARK}declined`,
+  cut: "cut",
+  slow: "slow",
+  unfinished: "unfinished",
+  broken: (d: string) => `broken: ${d}`,
+  failed: (d: string) => `failed: ${d}`,
+};
+const readAnswer = async (stream: Readable, format = "openai", deadline = Date.now() + 60_000) => {
+  const out: string[] = [];
+  for await (const piece of answer(stream, format, late, "", deadline)) out.push(piece);
+  return out;
+};
+const lines = (list: string[]) => Readable.from(list.map((l) => Buffer.from(l)));
+const sse = (content: string, finish: string | null = null) => `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: finish }] })}\n\n`;
 
 beforeEach(async () => {
   received = [];
@@ -225,9 +260,23 @@ describe("AI assistant plugin", () => {
     const cut = await boris.post(`${A}/run`, { action: "continue", text: "Texte", pageId: page });
     expect(cut.body).toBe(`Début de réponse${ERROR_MARK}La réponse a été coupée : elle est trop longue.`);
 
+    // A declined answer: what came of it is to be dropped, not inserted.
+    reply = (_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      for (const c of openAiChunks(["Début"], "content_filter")) res.write(c);
+      res.end();
+    };
+    expect((await run(alice)).body).toBe(`Début${ERROR_MARK}${DROP_MARK}Le modèle a refusé de répondre à cette demande.`);
+
     await new Promise((resolve) => fake.close(resolve));
     const gone = await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page });
     expect(gone.statusCode).toBe(502);
+    // Where the model is (an address and a port of the network) is said to administrators only.
+    expect(gone.json()).toMatchObject({ error: "unreachable" });
+    expect(gone.json().message).toMatch(/^Le modèle est injoignable\. \(.*127\.0\.0\.1:\d+.*\)$/);
+    const goneForAlice = await run(alice);
+    expect(goneForAlice.statusCode).toBe(502);
+    expect(goneForAlice.json()).toMatchObject({ error: "unreachable", message: "Le modèle est injoignable." });
   });
 
   it("guests can't use it unless the administrator allows it", async () => {
@@ -394,6 +443,132 @@ describe("AI assistant plugin", () => {
     expect(whole).toEqual(["a", "b"]);
   });
 
+  it("writes the requests to Anthropic for the version of its API they follow", () => {
+    const opus = claude("claude-opus-5-5");
+    expect(opus.url).toBe("https://api.anthropic.com/v1/messages");
+    expect(opus.headers).toMatchObject({
+      "content-type": "application/json",
+      "x-api-key": "sk-ant",
+      "anthropic-version": "2026-10-21",
+      "anthropic-beta": "server-side-fallback-2026-07-01",
+    });
+    // Room for the model's thinking (always on, its own) and a long answer, at a low effort; no sampling setting,
+    // which this version of the API refuses.
+    expect(opus.payload).toEqual({
+      model: "claude-opus-5-5",
+      max_tokens: 64_000,
+      system: "System",
+      messages: question,
+      stream: true,
+      output_config: { effort: "low" },
+      fallbacks: "default",
+    });
+    expect(claude("claude-sonnet-5-5").payload.fallbacks).toBe("default");
+    expect(claude("claude-fable-5-2").payload.fallbacks).toBe("default");
+    // Claude Haiku 5.5 has no fallback; Fable 5 isn't given one either.
+    for (const model of ["claude-haiku-5-5", "claude-fable-5"]) {
+      expect(claude(model).payload.fallbacks, model).toBeUndefined();
+      expect(claude(model).headers["anthropic-beta"], model).toBeUndefined();
+      expect(claude(model).payload.output_config, model).toEqual({ effort: "low" });
+    }
+    // Older models that take an effort take the low one too; Haiku 4.5 takes none.
+    for (const model of ["claude-opus-4-8", "claude-opus-4-5-20251101", "claude-sonnet-4-6"])
+      expect(claude(model).payload.output_config, model).toEqual({ effort: "low" });
+    expect(claude("claude-haiku-4-5").payload.output_config).toBeUndefined();
+    expect(claude("claude-haiku-4-5").payload.max_tokens).toBe(64_000);
+  });
+
+  it("tells why a service ended an answer before its end", async () => {
+    const claudeEnding = (reason: string) =>
+      readAnswer(
+        lines([
+          `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Oui"}}\n\n`,
+          `data: {"type":"message_delta","delta":{"stop_reason":"${reason}"}}\n\n`,
+        ]),
+        "anthropic",
+      );
+    // Declined (what came is dropped), cut, paused; any other reason is the answer's end.
+    expect(await claudeEnding("refusal")).toEqual(["Oui", `${ERROR_MARK}${DROP_MARK}declined`]);
+    expect(await claudeEnding("max_tokens")).toEqual(["Oui", `${ERROR_MARK}cut`]);
+    expect(await claudeEnding("model_context_window_exceeded")).toEqual(["Oui", `${ERROR_MARK}cut`]);
+    expect(await claudeEnding("pause_turn")).toEqual(["Oui", `${ERROR_MARK}unfinished`]);
+    for (const reason of ["end_turn", "stop_sequence", "tool_use", "constructor", "something_new"]) expect(await claudeEnding(reason), reason).toEqual(["Oui"]);
+    expect(await readAnswer(lines([sse("Oui", "content_filter")]))).toEqual(["Oui", `${ERROR_MARK}${DROP_MARK}declined`]);
+    expect(await readAnswer(lines([sse("Oui", "model_length")]))).toEqual(["Oui", `${ERROR_MARK}cut`]);
+    expect(await readAnswer(lines([sse("Oui", "error")]))).toEqual(["Oui", `${ERROR_MARK}failed: finish_reason: error`]);
+    expect(await readAnswer(lines([sse("Oui", "tool_calls")]))).toEqual(["Oui"]);
+    // The connection breaks while the answer is written.
+    const broken = new Readable({
+      read() {
+        this.destroy(new Error("socket hang up"));
+      },
+    });
+    expect(await readAnswer(broken)).toEqual([`${ERROR_MARK}broken: socket hang up`]);
+  });
+
+  it("asks each service for an answer of a bounded length", async () => {
+    // With Anthropic, the administrator's number, up to the most a Claude model writes.
+    expect(claude("claude-opus-5-5", 4000).payload.max_tokens).toBe(4000);
+    expect(claude("claude-opus-5-5", 500_000).payload.max_tokens).toBe(128_000);
+
+    const other = (provider: string, custom: string, tokens = 0) =>
+      buildRequest({ provider, base: custom || "https://api.example/v1", custom, apiKey: "k", model: "m", tokens }, "System", question);
+    // OpenAI, Mistral and a compatible server keep their model's own limit (a number higher than it can write is
+    // refused), unless the administrator gave a number.
+    expect(other("openai", "").payload).toEqual({ model: "m", stream: true, messages: [{ role: "system", content: "System" }, ...question] });
+    expect(other("openai", "", 2000).payload).toMatchObject({ max_completion_tokens: 2000 });
+    expect(other("openai", "", 2000).payload).not.toHaveProperty("max_tokens");
+    expect(other("openai", "").headers.authorization).toBe("Bearer k");
+    const lan = "http://192.168.1.20:1234/v1";
+    expect(other("openai", lan).url).toBe(`${lan}/chat/completions`);
+    expect(other("openai", lan).payload).not.toHaveProperty("max_tokens");
+    expect(other("openai", lan).payload).not.toHaveProperty("max_completion_tokens");
+    expect(other("openai", lan, 3000).payload).toMatchObject({ max_tokens: 3000 });
+    expect(other("openai", lan, 3000).payload).not.toHaveProperty("max_completion_tokens");
+    expect(other("mistral", "").payload).not.toHaveProperty("max_tokens");
+    expect(other("mistral", "", 900).payload).toMatchObject({ max_tokens: 900 });
+    // Ollama, which sets no limit of its own, gets one.
+    const ollama = other("ollama", "http://nas.local:11434");
+    expect(ollama.url).toBe("http://nas.local:11434/api/chat");
+    expect(ollama.payload.options).toEqual({ num_predict: 16_000 });
+    expect(other("ollama", "http://nas.local:11434", 700).payload.options).toEqual({ num_predict: 700 });
+
+    // The settings: 0 for the default number of tokens; the time between 10 s and an hour, 5 minutes by default.
+    expect(limits({})).toEqual({ tokens: 0, ms: 300_000 });
+    expect(limits({ maxTokens: 2500.7, maxSeconds: 90 })).toEqual({ tokens: 2500, ms: 90_000 });
+    expect(limits({ maxTokens: -5, maxSeconds: 2 })).toEqual({ tokens: 0, ms: 10_000 });
+    expect(limits({ maxTokens: "x", maxSeconds: 0 })).toEqual({ tokens: 0, ms: 300_000 });
+    expect(limits({ maxSeconds: 100_000 })).toEqual({ tokens: 0, ms: 3_600_000 });
+
+    // Through the plugin: the settings reach the request.
+    await enable({ provider: "openai", address: base, maxTokens: 1500, maxSeconds: 60 });
+    expect((await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page })).statusCode).toBe(200);
+    expect(received[0]!.body.max_tokens).toBe(1500);
+    await enable({ provider: "ollama", address: base, maxTokens: 0 });
+    reply = (_req, res) => {
+      res.writeHead(200, { "content-type": "application/x-ndjson" });
+      res.end(JSON.stringify({ message: { content: "Fin" }, done: true, done_reason: "stop" }) + "\n");
+    };
+    expect((await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page })).body).toBe("Fin");
+    expect(received[1]!.body.options).toEqual({ num_predict: 16_000 });
+  });
+
+  it("stops an answer that goes on too long, or for too long, whatever the service does", async () => {
+    // A service that doesn't stop writing: cut at what a page can take.
+    const piece = "a".repeat(10_000);
+    const endless = lines(Array.from({ length: 30 }, () => sse(piece)));
+    expect((await readAnswer(endless)).join("")).toBe(`${"a".repeat(MAX_ANSWER)}${ERROR_MARK}cut`);
+    expect(endless.destroyed).toBe(true);
+
+    // A service that stops answering: the deadline ends it, without waiting for the idle timeout.
+    const silent = new PassThrough();
+    silent.write(sse("Début"));
+    const started = Date.now();
+    expect(await readAnswer(silent, "openai", Date.now() + 200)).toEqual(["Début", `${ERROR_MARK}slow`]);
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(silent.destroyed).toBe(true);
+  });
+
   it("reads the stream of each kind of service", async () => {
     const read = async (lines: string[], format: string) => {
       const out = [];
@@ -410,6 +585,16 @@ describe("AI assistant plugin", () => {
       'data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"ignored"}}\n\n',
     ];
     expect(await read(anthropic, "anthropic")).toEqual([{ text: "Bonjour" }, { stop: "refusal" }]);
+    // A request declined after it began, handed to another model: the answer goes on after the fallback block.
+    const handed = [
+      'event: ping\ndata: {"type":"ping"}\n\n',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Le "}}\n\n',
+      'data: {"type":"content_block_start","index":1,"content_block":{"type":"fallback","from":{"model":"claude-opus-5-5"},"to":{"model":"claude-opus-4-8"}}}\n\n',
+      'data: {"type":"content_block_stop","index":1}\n\n',
+      'data: {"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"résumé"}}\n\n',
+      'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\ndata: {"type":"message_stop"}\n\n',
+    ];
+    expect(await read(handed, "anthropic")).toEqual([{ text: "Le " }, { text: "résumé" }, { stop: "end_turn" }]);
     expect(await read(['data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n'], "anthropic")).toEqual([
       { error: "Overloaded" },
     ]);

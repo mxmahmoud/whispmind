@@ -16,7 +16,7 @@ are understood in every language, whatever the one chosen.
 
 ## Adding or finishing a language
 
-You need Node.js 22 and pnpm (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
+You need Node.js 26 and pnpm (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 1. Copy `packages/shared/src/i18n/en.ts` to `packages/shared/src/i18n/<code>.ts` (`pl.ts`, `pt.ts`…), name the
    export after the code and type it `Catalogue`:
@@ -58,7 +58,8 @@ After an update, each person sees the notes of the versions they missed. The ser
 English [CHANGELOG.md](../CHANGELOG.md) otherwise, so a release nobody translated is shown in English.
 
 - A translation keeps the `## [X.Y.Z] - date` heading of the release and its English `### Added`, `### Changed`,
-  `### Fixed` headings: the window shows them in each language itself. Only the text is translated.
+  `### Fixed` headings (`#### Added`… in the original project's notes nested in a release): the window shows them in
+  each language itself. Only the text, and other headings such as the one over those notes, are translated.
 - It must have the same sections, in the same order, with as many paragraphs and entries as the English notes. One
   that lags behind (an entry added to CHANGELOG.md since) is shown in English until it is brought up to date, and
   `apps/server/test/whats-new.test.ts` fails to say so.

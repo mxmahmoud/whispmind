@@ -2,6 +2,39 @@ packages:
   - apps/*
   - packages/*
 
+# Supply-chain settings: see docs/project/SUPPLY-CHAIN.md.
+
 # A new package version is only used once it has been public for 7 days (in minutes): a compromised release
-# is usually noticed and pulled within that time. Applies when dependencies are added or updated.
+# is usually noticed and pulled within that time. Applies when dependencies are added or updated, and every
+# install checks the lockfile against it. Strict: when no version old enough matches, resolving fails rather
+# than taking a younger one.
 minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+
+# A version published with less evidence of where it was built than an earlier release of the same package (without
+# the trusted publishing or provenance the earlier one had) is refused, also on every install: a stolen publishing
+# token gives exactly that. After review, an exception goes under trustPolicyExclude as name@version, with a comment.
+trustPolicy: no-downgrade
+
+# Dependencies' install scripts run only for the packages set to true here. An install stops when a dependency
+# has an install script that isn't listed (strictDepBuilds), so that a new script is reviewed before it runs.
+# better-sqlite3 ships compiled binaries: its build from source never runs.
+allowBuilds:
+  esbuild: true
+  better-sqlite3: false
+strictDepBuilds: true
+
+# Dependencies of dependencies come from the registry only, never from a git repository or a URL.
+blockExoticSubdeps: true
+
+# pdfjs-dist's optional canvas for Node: the web app renders in the browser.
+ignoredOptionalDependencies:
+  - "@napi-rs/canvas"
+
+# Versions forced throughout the dependency tree, to keep out releases with known advisories that the ranges of the
+# packages using them still allow: dompurify (mermaid), cross-spawn (eslint, the MCP SDK) and esbuild 0.18
+# (drizzle-kit's deprecated loader). docs/project/IMPROVEMENTS.md says when the dompurify and esbuild ones can go.
+overrides:
+  dompurify: ^3.5.1
+  "cross-spawn@>=7.0.0 <7.1.0": ^7.1.0
+  "esbuild@<0.25.0": ^0.25.12

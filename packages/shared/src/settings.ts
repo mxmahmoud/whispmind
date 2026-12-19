@@ -25,6 +25,11 @@ export const instanceSettingsInput = z.object({
     )
     .max(50)
     .default([]),
+  /**
+   * Attached files that nothing has shown for 7 days (deleted blocks, emptied cells, images dropped before they were
+   * placed) are deleted on their own (attachment-uses.ts). Off: files stay until someone deletes them.
+   */
+  deleteUnusedFiles: z.boolean().default(true),
   /** People outside the team can be invited on a page as guests. Off: no new guests, and guests can't sign in. */
   allowGuests: z.boolean().default(true),
   /** How many days the activity log keeps its lines; 0 keeps them for ever. */

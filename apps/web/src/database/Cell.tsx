@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, FileText, Paperclip, Upload, X } from "lucide-react";
+import { Check, FileText, FileX, Paperclip, Upload, X } from "lucide-react";
 import {
   buttonConfigSchema,
   emptyButtonConfig,
@@ -16,6 +16,8 @@ import {
 } from "@whispmind/shared";
 import { useUserDirectory } from "../lib/queries";
 import { uploadFile } from "../editor/upload";
+import { deleteFile } from "../lib/deleteFile";
+import { useSession } from "../lib/session";
 import { pickFiles } from "../editor/upload";
 import { fileSources } from "../plugins/registry";
 import { formatCalc, formatDate, formatDateString, formatNumber, numberFormatOf, parseNumberInput } from "./format";
@@ -566,6 +568,8 @@ function PersonPicker({ selected, onChange }: { selected: string[]; onChange: (i
 function FileEditor({ value, rowId, onChange }: CellProps) {
   const files = (value as FileValue[] | null) ?? [];
   const [busy, setBusy] = useState(false);
+  // Guests can't delete a file for good: the server refuses them.
+  const canDelete = useSession().user?.role !== "guest";
   return (
     <div className="space-y-1">
       {files.map((f) => (
@@ -573,9 +577,31 @@ function FileEditor({ value, rowId, onChange }: CellProps) {
           <a href={`/api/attachments/${f.id}`} target="_blank" rel="noopener" className="truncate hover:underline">
             {f.name}
           </a>
-          <button onClick={() => onChange(files.filter((x) => x.id !== f.id))} title={t("common.remove")} className="text-neutral-400 hover:text-red-600">
-            <X size={14} />
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {/* Out of the cell (the file stays), or deleted for good (the file goes, if nothing else shows it). */}
+            <button
+              onClick={() => onChange(files.filter((x) => x.id !== f.id))}
+              title={t("common.remove")}
+              aria-label={t("common.remove")}
+              className="text-neutral-400 hover:text-red-600"
+            >
+              <X size={14} />
+            </button>
+            {canDelete && (
+              <button
+                onClick={() =>
+                  void deleteFile(f.id, rowId, { name: f.name, confirm: "cell.deleteFileConfirm" }).then(
+                    (ok) => ok && onChange(files.filter((x) => x.id !== f.id)),
+                  )
+                }
+                title={t("cell.deleteFile")}
+                aria-label={t("cell.deleteFile")}
+                className="text-neutral-400 hover:text-red-600"
+              >
+                <FileX size={14} />
+              </button>
+            )}
+          </div>
         </div>
       ))}
       <button

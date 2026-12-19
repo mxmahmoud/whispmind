@@ -1,8 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { appendContent, readContent } from "../src/collab.js";
-import { syncChanges, workspaceMembers, workspaces } from "../src/db/schema.js";
+import { attachments, syncChanges, workspaceMembers, workspaces } from "../src/db/schema.js";
+import { fileStore, holdFileRemovals } from "../src/files.js";
 import { applyChanges, changesSince, type SyncChange } from "../src/sync.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -169,6 +172,30 @@ describe("sync between a server and the desktop app", () => {
     expect(del.json().applied).toBe(0);
     const after = (await onServer.get(`/api/pages/${page}/comments`)).json().threads[0].comments;
     expect(after.map((c: { body: string }) => c.body)).toEqual(["De Alice"]);
+  });
+
+  it("keeps the file of an attachment deleted by a push until the backup being written is done", async () => {
+    const page = (await onServer.post("/api/pages", { workspaceId: ws, title: "Factures", parentId: null })).json().page.id;
+    const boundary = "----whispmind";
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="invoice.png"\r\nContent-Type: image/png\r\n\r\n`),
+      fs.readFileSync(path.join(import.meta.dirname, "fixtures", "invoice.png")),
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const up = await onServer.request("POST", `/api/pages/${page}/attachments`, body, { "content-type": `multipart/form-data; boundary=${boundary}` });
+    expect(up.statusCode, up.body).toBe(200);
+    const id = up.json().attachment.id as string;
+    const stored = async () => (await fileStore(server.config.dataDir).size(id)) !== null;
+    const release = holdFileRemovals();
+    try {
+      const res = await onServer.post(`/api/sync/${ws}/push`, { peer: PEER, changes: [{ entity: "attachment", id, deleted: true }] });
+      expect(res.json().applied).toBe(1);
+      expect(server.db.select().from(attachments).where(eq(attachments.id, id)).get()).toBeUndefined();
+      expect(await stored()).toBe(true);
+    } finally {
+      release();
+    }
+    await vi.waitFor(async () => expect(await stored()).toBe(false));
   });
 
   it("takes a file only under an attachment id", async () => {

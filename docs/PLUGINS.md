@@ -63,6 +63,7 @@ my_plugin/
   "homepage": "https://example.org",
   "server": "server.js",
   "client": "client.js",
+  "guests": true,
   "blocks": [
     { "id": "map", "title": "My map", "description": "Text of the / menu", "icon": "🗺️", "keywords": "map plan", "defaultData": {} }
   ],
@@ -70,7 +71,8 @@ my_plugin/
     { "id": "stars", "name": "Rating", "description": "One to five stars", "icon": "⭐" }
   ],
   "settings": [
-    { "key": "apiKey", "label": "API key", "type": "password", "help": "Encrypted on the server." },
+    { "key": "url", "label": "Server address", "type": "text" },
+    { "key": "apiKey", "label": "API key", "type": "password", "tiedTo": ["url"], "help": "Encrypted on the server." },
     { "key": "mode", "label": "Mode", "type": "select", "default": "simple", "options": [{ "value": "simple", "label": "Simple" }] }
   ]
 }
@@ -79,6 +81,15 @@ my_plugin/
 - `id`: lowercase letters, digits and `_` (2 to 40 characters). It appears in URLs and in page content.
 - Setting types: `text`, `password`, `number`, `boolean`, `select`. Passwords are encrypted (with
   `APP_SECRET`) and never sent back to the browser.
+- `tiedTo` (passwords only): the other settings the secret goes with, such as the address it is sent to, the service
+  or the OAuth client it belongs to. A save that changes one of them deletes the saved secret, unless the same save
+  brings a new one: a key is never sent to an address it wasn't typed for. The settings form says so before saving.
+  Each key named must be another setting of the plugin, not a password. Name every setting that can decide where the
+  secret goes, also those that only do in some cases (an address used when another one is empty, for instance).
+- `guests`: `true` lets guests (people invited from outside on a page) call the plugin's routes. Without it, Whispmind
+  refuses them (`403`, `guest_forbidden`) every route that isn't `{ public: true }`. With it, the plugin's own checks
+  still decide (`pages.role`, `user.role === "guest"`, a setting…). Either way, guests load the list of plugins, their
+  browser code and their `assets/` files, so blocks show on the pages shared with them.
 - Blocks declared here stay known to the editor even when the plugin is off: pages keep them and show a
   "plugin turned off" placeholder. So don't rename a block's `id` from one version to the next.
 
@@ -181,13 +192,16 @@ What Whispmind does and doesn't do for you:
 - **Browser code runs as the person looking at the page**, in Whispmind's own origin: it can do whatever they can do.
   The Content-Security-Policy only lets scripts served by Whispmind run, so ship the libraries you need in `assets/`
   rather than loading them from another site (or the administrator has to set `CONTENT_SECURITY_POLICY=off`).
-- **Routes are for signed-in users** unless you pass `{ public: true }`. They are not open to API tokens. Whispmind
-  doesn't check what a route returns: call `pages.role(user.id, pageId)` before showing anything of a page, and use
-  `request(userId, …)` to read or write as the user, which applies their rights for you.
+- **Routes are for signed-in users** unless you pass `{ public: true }`. They are not open to API tokens, nor to
+  guests unless the manifest says `"guests": true`. Whispmind doesn't check what a route returns: call
+  `pages.role(user.id, pageId)` before showing anything of a page, and use `request(userId, …)` to read or write as
+  the user, which applies their rights for you.
 - **Addresses typed by users** go through `net.request`, not `fetch`: otherwise anyone who can use the plugin can
   make the server read the local network (the router's admin page, a cloud's metadata address…).
 - **Settings of type password** and `userSecrets` are encrypted with `APP_SECRET` in the database, and never sent
-  to the browser.
+  to the browser. Tie a password to the address it is sent to with `tiedTo`. A user's secret sent to an address the
+  administrator sets should be kept with that address, and not sent once it changed: the Nextcloud plugin keeps the
+  server's address with each app password.
 
 ## Browser side (`client.js`)
 

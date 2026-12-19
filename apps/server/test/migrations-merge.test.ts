@@ -51,7 +51,7 @@ const UPSTREAM_LATER = [
 ];
 const forkTag = (name: string) => entries.find((e) => e.tag.replace(/^\d+_/, "") === name)!.tag;
 // The original's release 6.1.0 adds a table of the files nothing shows any more, for a sweep that deletes them. This
-// fork doesn't ship that migration: a data folder of 6.1.0 keeps the table, which nothing here reads or writes.
+// fork ships the same file, with the same date, as 0076_unused_attachments: a data folder of 6.1.0 already ran it.
 const UPSTREAM_UNUSED = {
   tag: "0063_unused_attachments",
   when: 1797623184699,
@@ -376,7 +376,10 @@ it("runs upstream's later migrations unchanged, and only records them in a datab
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
 });
 
-it("upgrades a data folder of the original's 6.1.0, keeping the table of unused files it doesn't ship", () => {
+it("upgrades a data folder of the original's 6.1.0, whose table of unused files is this fork's own", () => {
+  // The original's file, byte for byte, with its date.
+  expect(hashOf(forkTag("unused_attachments"))).toBe(sha256(fs.readFileSync(UPSTREAM_UNUSED.file)));
+  expect(entries[position(forkTag("unused_attachments"))].when).toBe(UPSTREAM_UNUSED.when);
   const dir = upstreamDevelopFolder(true);
   const journalFile = path.join(dir, "meta/_journal.json");
   const upstream = JSON.parse(fs.readFileSync(journalFile, "utf8"));
@@ -389,18 +392,16 @@ it("upgrades a data folder of the original's 6.1.0, keeping the table of unused 
 
   applyMigrations(db, migrations);
 
-  // This fork's migrations are all recorded once; the original's 0063 stays recorded as it was.
+  // Every migration recorded once (next to upstream's cover search file): the original's 0063 is this fork's 0076, which
+  // did not run a second time.
   expect(
     recorded(db.$client)
       .map((r) => r.hash)
       .sort(),
-  ).toEqual([...hashes, UPSTREAM_EQUIVALENTS[UPSTREAM_COVER.fork][0], sha256(fs.readFileSync(UPSTREAM_UNUSED.file))].sort());
-  // The schema is this fork's, with the original's table next to it.
-  const upgraded = structure(db.$client);
-  const { attachment_unused: unused, ...others } = upgraded.tables;
-  expect(unused?.foreignKeys).toEqual(["(attachment_id) -> attachments(id) on delete cascade"]);
-  const here = structure(fresh());
-  expect({ ...upgraded, tables: others }).toEqual(here);
+  ).toEqual([...hashes, UPSTREAM_EQUIVALENTS[UPSTREAM_COVER.fork][0]].sort());
+  // The schema is exactly a fresh database's.
+  expect(structure(db.$client)).toEqual(structure(fresh()));
+  expect(structure(db.$client).tables.attachment_unused?.foreignKeys).toEqual(["(attachment_id) -> attachments(id) on delete cascade"]);
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
   // A second start changes nothing.
   const before = changes(db.$client);

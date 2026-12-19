@@ -19,10 +19,6 @@ updates:
       # TypeScript 7 waits until typescript-eslint supports it (docs/project/IMPROVEMENTS.md).
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
-      # Node's type definitions follow the Node the desktop app ships, which runs the server too: a new major
-      # comes with moving that Node (docs/project/IMPROVEMENTS.md).
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
     groups:
       tauri:
         patterns: ["@tauri-apps/*"]
@@ -46,6 +42,13 @@ updates:
       default-days: 7
     open-pull-requests-limit: 3
     labels: [dependencies]
+    ignore:
+      # The app's own reqwest stays on 0.12: 0.13 verifies certificates with a verifier that the Android app would
+      # have to set up first (docs/project/IMPROVEMENTS.md), so the move is a change of its own. Only minor and
+      # major updates are held back (0.12 to 0.13 is a minor one here): patches still come, and security updates
+      # are not affected, including those of the reqwest 0.13 that Tauri itself uses.
+      - dependency-name: reqwest
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       tauri:
         patterns: ["tauri", "tauri-*"]

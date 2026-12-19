@@ -205,11 +205,10 @@ at the bottom ("Photo: Jane Doe · CC BY 2.0 · Openverse"), as each library req
 - Photos from Openverse and Pexels, and pasted links, are **copied into the page's files**: the cover shows without a
   connection (desktop app, offline mode). Unsplash photos stay links, because Unsplash's API rules ask to show them
   from its servers: they need a connection.
-- A cover's file stays among the page's files when the cover is removed or replaced.
-- The same goes for the file of a block that is deleted or of a file cell that is emptied: nothing deletes a page's
-  files on its own, so that undoing, an older version of the page or a restored block finds its file again. A file is
-  deleted for good with its page, or on purpose through the API or the MCP tool `delete_attachment` (see
-  [API.md](API.md#files)), which is refused while any page still shows it.
+- A cover's file stays among the page's files when the cover is removed or replaced, so that it can be chosen again.
+  Once nothing shows it any more, it is deleted 7 days later, like the file of a deleted block (see
+  [Deleting a file](#deleting-a-file)), unless an administrator turned that off. Versions of a page don't keep its
+  cover: the trash does, so a cover stays with its page there.
 
 ![The cover picker searching Openverse](screenshots/cover-search.png)
 
@@ -328,6 +327,31 @@ They are served inline, by parts (Range), so that a long recording starts at onc
 Imports turn audio blocks of other tools, `<audio>` tags and sounds linked alone on their line (Markdown) into audio
 blocks; the Markdown export writes them back as a link to the file (`[🎧 name](file)`). Public pages and mini-sites
 play the sound through their link.
+
+## Deleting a file
+
+Deleting a block leaves its file on the server, so that undoing, an older version of the page or **Restore this
+block** finds it again. To remove the file itself, choose **Delete file** in the menu of an image, video, PDF, audio or
+file block (the dots on its left), or the crossed-out file next to a file in a database cell, and confirm: the file is
+deleted for good along with the block, or taken out of the cell. It takes the right to edit the page, and the page the
+file was uploaded to when that is another one; neither may be locked. Guests can't delete files.
+
+It is refused while anything else still shows the file: another page, a page or a row in the trash, a cover or an
+icon, a template, a comment, a mini-site's image… The message names the pages you can see; the others are only
+counted. Older versions of pages don't count: they show the file missing afterwards. In the desktop app, the files of
+a space kept in sync with a server are deleted on the server, and the app follows. Each deletion is in the activity
+log. While a backup or an export is being written, the deleted file is kept until it is done.
+
+**Files nothing shows any more** (blocks deleted, cells emptied, covers removed or replaced, images dropped before they
+were placed, files uploaded through the API or MCP and never placed in a page) are deleted on their own: the server
+looks for them a minute after it starts, then every 6 hours, and deletes those still unused 7 days later. A file stays as long as something may bring it back or show it: an older
+version of a page (and so **Restore this block**), a page or a row in the trash, a template (row templates too), a
+synced block, a comment, a highlight of a PDF, an import that may be repeated (images from addresses, Notion), a
+mini-site, or the data of a plugin. Pages being edited count as they are on screen. Nothing is deleted while a backup
+or an export reads the files, nor while a plugin that didn't come with Whispmind is installed or has left data behind:
+the files are then only noted. The server can't see the copies devices keep offline: a block put back after more than
+7 days offline shows its file missing, unless an older version of the page still kept the file. An administrator can
+turn this off in **Administration › Security**: files then stay until someone deletes them.
 
 ## Locking a page or a database
 
@@ -530,6 +554,9 @@ with me**, which is their home. They have no personal space and no shared spaces
 graph; in the people lists (sharing, mentions, person columns) they only see the people the page is shared with, and
 they can't make API tokens, connect apps, import, nor share or publish a page. With **Can edit** they write in the
 page and add subpages to it. Several pages can be shared with the same guest, from each page's share window.
+Plugin blocks work for them as for anyone with the same access (maps, embeds, test runs, and the AI assistant when an
+administrator lets guests use it); the plugins that connect a person's own account elsewhere (Google Calendar,
+CalDAV, Nextcloud) are for members only.
 
 Administrators see guests apart, in **Administration › Guests**, with the pages each one sees. **Make a member**
 gives the person a personal space and lets them be added to spaces; the pages shared with them stay shared. The same

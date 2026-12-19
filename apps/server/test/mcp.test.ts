@@ -1436,6 +1436,99 @@ describe("MCP server", () => {
     expect((await invoke("list_dashboard_widgets", { pageId: page.id })).blocks.find((b: { blockId: string }) => b.blockId === created.blockId)).toMatchObject({ valid: true });
   });
 
+  it("sets how the properties of a row are listed, per property and per row page", async () => {
+    const client = await connect(await token([personal], false));
+    const read = await connect(await token([personal], true));
+    try {
+      const invoke = async (name: string, args: Record<string, unknown>) => {
+        const result = await call(client, name, args);
+        expect(result.error, result.text).toBe(false);
+        return result.json();
+      };
+      const db = await invoke("create_database", { spaceId: personal, title: "Synthetic listing", columns: [{ name: "Note", type: "text" }, { name: "Score", type: "number" }] });
+      const prop = (name: string) => db.columns.find((c: { name: string }) => c.name === name).id as string;
+      const schemaOf = async (name: string) => (await invoke("get_database_schema", { databaseId: db.id })).properties.find((p: { name: string }) => p.name === name);
+      const setVisibility = (propertyId: string, pageVisibility: unknown) => call(client, "update_database_property", { databaseId: db.id, propertyId, config: { pageVisibility } });
+
+      // Per property: merged with the settings it has, and "always", the default, is stored as no setting.
+      expect((await invoke("update_database_property", { databaseId: db.id, propertyId: prop("Score"), config: { pageVisibility: "hideEmpty" } })).config).toEqual({ pageVisibility: "hideEmpty" });
+      expect((await invoke("update_database_property", { databaseId: db.id, propertyId: prop("Score"), config: { decimals: 2 } })).config).toEqual({ decimals: 2, pageVisibility: "hideEmpty" });
+      expect((await invoke("update_database_property", { databaseId: db.id, propertyId: prop("Score"), config: { pageVisibility: "always" } })).config).toEqual({ decimals: 2 });
+      expect((await setVisibility(prop("Note"), "hide")).error).toBe(false);
+      expect((await schemaOf("Note")).config).toMatchObject({ pageVisibility: "hide" });
+      expect((await setVisibility(prop("Note"), "sometimes")).error).toBe(true);
+      // The title is the page's own title, not one of the properties listed on it.
+      const title = (await invoke("get_database_schema", { databaseId: db.id })).properties.find((p: { type: string }) => p.type === "title");
+      const onTitle = await setVisibility(title.id, "hide");
+      expect(onTitle.error).toBe(true);
+      expect(onTitle.text).toContain("own title");
+      expect((await schemaOf(title.name)).config).not.toHaveProperty("pageVisibility");
+
+      // At creation, for any type; a relation keeps its fixed target but its listing can still change.
+      expect((await invoke("create_database_property", { databaseId: db.id, name: "Due", type: "date", config: { pageVisibility: "hideEmpty" } })).config).toMatchObject({ pageVisibility: "hideEmpty" });
+      expect((await invoke("create_database_property", { databaseId: db.id, name: "Link", type: "url", config: { pageVisibility: "always" } })).config).not.toHaveProperty("pageVisibility");
+      const owner = await invoke("create_database_property", { databaseId: db.id, name: "Owner", type: "relation", config: { databaseId: db.id, pageVisibility: "hide" } });
+      expect(owner.config).toMatchObject({ databaseId: db.id, pageVisibility: "hide" });
+      expect((await setVisibility(owner.id, "hideEmpty")).error).toBe(false);
+      expect((await call(client, "update_database_property", { databaseId: db.id, propertyId: owner.id, config: { databaseId: db.id, pageVisibility: "hide" } })).error).toBe(true);
+      expect((await schemaOf("Owner")).config).toMatchObject({ databaseId: db.id, pageVisibility: "hideEmpty" });
+      // Only that setting is sent: a relation to a database out of the token's reach can change it, and keeps its target.
+      const remote = (await boris.post("/api/databases", { workspaceId: team, title: "Synthetic remote" })).json().database;
+      const outside = (await boris.post(`/api/databases/${db.id}/properties`, { name: "Remote link", type: "relation", config: { databaseId: remote.id } })).json().property;
+      expect((await setVisibility(outside.id, "hide")).error).toBe(false);
+      expect((await schemaOf("Remote link")).config).toMatchObject({ databaseId: remote.id, pageVisibility: "hide" });
+      // The app makes a rollup or a formula without settings, and it can stay so: its listing still changes, while other
+      // settings asked for must make it complete.
+      for (const type of ["rollup", "formula"]) {
+        const bare = (await boris.post(`/api/databases/${db.id}/properties`, { name: `Bare ${type}`, type, config: {} })).json().property;
+        expect((await setVisibility(bare.id, "hide")).error).toBe(false);
+        expect((await schemaOf(`Bare ${type}`)).config).toEqual({ pageVisibility: "hide" });
+      }
+      const incomplete = await call(client, "update_database_property", { databaseId: db.id, propertyId: (await schemaOf("Bare rollup")).id, config: { rollupFunction: "show_original", pageVisibility: "hideEmpty" } });
+      expect(incomplete.error).toBe(true);
+      expect(incomplete.text).toContain("A rollup requires");
+      expect((await schemaOf("Bare rollup")).config).toEqual({ pageVisibility: "hide" });
+
+      // The database's lock counts, as in the app.
+      expect((await boris.patch(`/api/pages/${db.id}`, { locked: true })).statusCode).toBe(200);
+      expect((await setVisibility(prop("Note"), "always")).error).toBe(true);
+      expect((await schemaOf("Note")).config).toMatchObject({ pageVisibility: "hide" });
+      expect((await boris.patch(`/api/pages/${db.id}`, { locked: false })).statusCode).toBe(200);
+
+      // Per row page, read back by read_page (also with a read-only token).
+      const row = await invoke("add_database_row", { databaseId: db.id, values: { Note: "x" } });
+      const plain = await invoke("create_page", { spaceId: personal, title: "Synthetic plain page" });
+      const head = async (c: McpClient, pageId: string) => JSON.parse((await call(c, "read_page", { pageId })).text.split("\n\n")[0]!);
+      expect(await head(client, row.id)).toMatchObject({ kind: "row", propertiesDisplay: null });
+      await invoke("update_page", { pageId: row.id, propertiesDisplay: "collapsed" });
+      expect((await boris.get(`/api/pages/${row.id}`)).json().page.propertiesDisplay).toBe("collapsed");
+      expect(await head(read, row.id)).toMatchObject({ propertiesDisplay: "collapsed" });
+      // Not content: allowed on a locked row, as in the app, while its title stays as it is.
+      expect((await boris.patch(`/api/pages/${row.id}`, { locked: true })).statusCode).toBe(200);
+      expect((await call(client, "update_page", { pageId: row.id, propertiesDisplay: "hidden" })).error).toBe(false);
+      expect((await call(client, "update_page", { pageId: row.id, title: "Renamed" })).error).toBe(true);
+      expect((await boris.patch(`/api/pages/${row.id}`, { locked: false })).statusCode).toBe(200);
+      expect(await head(client, row.id)).toMatchObject({ propertiesDisplay: "hidden" });
+      await invoke("update_page", { pageId: row.id, propertiesDisplay: null });
+      expect((await boris.get(`/api/pages/${row.id}`)).json().page.propertiesDisplay).toBeNull();
+      // Only rows have it; unknown values and rows out of the token's reach are refused.
+      expect(await head(client, plain.id)).not.toHaveProperty("propertiesDisplay");
+      const onPlain = await call(client, "update_page", { pageId: plain.id, propertiesDisplay: "hidden" });
+      expect(onPlain.error).toBe(true);
+      expect(onPlain.text).toContain("Only a database row");
+      expect((await call(client, "update_page", { pageId: row.id, propertiesDisplay: "folded" })).error).toBe(true);
+      const remoteRow = (await boris.post(`/api/databases/${remote.id}/rows`, { values: {} })).json().row;
+      expect((await call(client, "update_page", { pageId: remoteRow.id, propertiesDisplay: "hidden" })).error).toBe(true);
+      expect((await boris.get(`/api/pages/${remoteRow.id}`)).json().page.propertiesDisplay).toBeNull();
+      const names = (await read.listTools()).tools.map((t) => t.name);
+      expect(names).not.toContain("update_page");
+      expect(names).not.toContain("update_database_property");
+    } finally {
+      await client.close();
+      await read.close();
+    }
+  });
+
   it("accepts plain attachment IDs for a file cell and refuses IDs of another page", async () => {
     const client = await connect(await token([personal], false));
     const db = (await call(client, "create_database", { spaceId: personal, title: "Synthetic files", columns: [{ name: "Files", type: "file" }] })).json();

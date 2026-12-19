@@ -10,6 +10,7 @@
   "server": "server.js",
   "client": "client.js",
   "enabledByDefault": true,
+  "guests": true,
   "blocks": [
     {
       "id": "embed",
@@ -26,8 +27,8 @@
       "type": "boolean",
       "default": false,
       "help": {
-        "en": "Lets the server read pages at local addresses (192.168.x.x, nas.local…) to show their preview. Leave it off if people outside your home or team use your Whispmind.",
-        "fr": "Autorise le serveur à lire les pages d'adresses locales (192.168.x.x, nas.local…) pour en afficher l'aperçu. Laissez désactivé si des personnes extérieures utilisent votre Whispmind."
+        "en": "Lets the server read pages at local addresses (192.168.x.x, nas.local…) to show their preview. Never for guests. Leave it off if people outside your home or team use your Whispmind.",
+        "fr": "Autorise le serveur à lire les pages d'adresses locales (192.168.x.x, nas.local…) pour en afficher l'aperçu. Jamais pour les invités. Laissez désactivé si des personnes extérieures utilisent votre Whispmind."
       }
     }
   ]

@@ -170,7 +170,8 @@ People stay signed in, and settings and files carry over. What changes: the upda
 `UPDATE_CHECK_URL` is set (see [Environment variables](#environment-variables)), the Openverse cover search is off
 until an administrator turns it on in Administration › Cover images, and so is the weather widget (Administration ›
 Security; see [Outside services](#outside-services)). Template, theme and database files exported by Nootion still
-import.
+import. "What's new" then shows each person, once, the notes they haven't read: Whispmind's own changes, and
+Nootion's releases after the last one they saw.
 
 **With Docker Compose.** Whispmind's [`docker-compose.yml`](../docker-compose.yml) names the service `whispmind` and
 the volume `whispmind-data`, where Nootion's said `nootion` and `nootion-data`. Docker puts the project's name, the
@@ -275,8 +276,10 @@ Have the proxy *replace* `X-Forwarded-For` (as above) rather than add to what th
 | Image imports from addresses | Administration › Security | Agents or scripts attach many images that already have a public address to database rows, or set them as the rows' covers. Anyone who can edit a database can then make the server download public addresses; list the hosts images may come from to limit them. |
 
 And what is on by default and may be turned off: **Let buttons and automations call webhooks** in Administration ›
-Security (off, a webhook step fails with an error and the server calls no address), and **Link existing accounts by
-their e-mail address** in the SSO settings (see [SSO.md](SSO.md#linking-existing-accounts)).
+Security (off, a webhook step fails with an error and the server calls no address), **Delete attached files nothing
+uses any more** in Administration › Security (off, files that no page, version, template or trash shows stay on the
+disk or in the bucket until someone deletes them; see [EDITOR.md](EDITOR.md#deleting-a-file)), and **Link existing
+accounts by their e-mail address** in the SSO settings (see [SSO.md](SSO.md#linking-existing-accounts)).
 
 **Who can do what.** Keep these in mind when you invite people:
 
@@ -285,7 +288,8 @@ their e-mail address** in the SSO settings (see [SSO.md](SSO.md#linking-existing
 - A **member** sees the pages of their spaces and those shared with them, and, in the people lists, only those they
   work with. They can create shared spaces, API tokens for their own spaces, and public links to pages they can edit.
 - A **guest** only sees the pages shared with them (and their subpages), with no space of their own, no people
-  directory beyond those pages and no API tokens; they can't share nor publish. Administrators can turn guests off in
+  directory beyond those pages and no API tokens; they can't share nor publish. A plugin's features are only open to
+  them when its manifest says so (see [PLUGINS.md](PLUGINS.md)). Administrators can turn guests off in
   Administration › Guests.
 - A **public link** shows a page (and its subpages if chosen) read-only to anyone who has the address; a **public
   form** lets them add rows. Both are revoked from where they were made, and can ask for a password or stop on a date.

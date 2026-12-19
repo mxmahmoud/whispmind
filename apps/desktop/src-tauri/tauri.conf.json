@@ -30,7 +30,7 @@
       }
     },
     "macOS": {
-      "minimumSystemVersion": "11.0",
+      "minimumSystemVersion": "13.5",
       "entitlements": "./Entitlements.plist"
     },
     "windows": {

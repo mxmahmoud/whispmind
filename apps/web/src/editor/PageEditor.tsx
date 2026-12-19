@@ -353,6 +353,7 @@ function CollabEditor({
           pageId={page.id}
           onComment={comments?.canComment ? () => startComment(editor, comments) : undefined}
           personName={(id) => qc.getQueryData<UserDirectoryEntry[]>(keys.users)?.find((u) => u.id === id)?.name}
+          canDeleteFiles={user?.role !== "guest"}
         />
       )}
       {waiting && <SkeletonLines count={5} className="pt-1" />}

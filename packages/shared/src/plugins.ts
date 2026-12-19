@@ -9,14 +9,21 @@ const localizedText = (max: number) => z.union([z.string().max(max), z.record(z.
 
 export const PLUGIN_SETTING_TYPES = ["text", "password", "number", "boolean", "select"] as const;
 
+const settingKey = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/);
+
 export const pluginSettingSchema = z.object({
-  key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/),
+  key: settingKey,
   label: localizedText(100),
   type: z.enum(PLUGIN_SETTING_TYPES),
   help: localizedText(500).optional(),
   default: z.union([z.string(), z.number(), z.boolean()]).optional(),
   /** select: the choices. */
   options: z.array(z.object({ value: z.string(), label: localizedText(100) })).optional(),
+  /**
+   * password: the other settings this secret goes with (the address it is sent to, the service, the client it belongs
+   * to). A save that changes one of them drops the saved secret, unless the same save brings a new one.
+   */
+  tiedTo: z.array(settingKey).min(1).max(10).optional(),
 });
 type PluginSettingManifest = z.infer<typeof pluginSettingSchema>;
 
@@ -64,24 +71,42 @@ export interface PluginPropertyType extends Omit<PluginPropertyTypeManifest, "na
 }
 
 /** Content of a plugin's manifest.json. */
-export const pluginManifestSchema = z.object({
-  id: pluginId,
-  name: localizedText(100),
-  version: z.string().min(1).max(40),
-  description: localizedText(1000).default(""),
-  author: z.string().max(200).optional(),
-  homepage: z.string().url().optional(),
-  /** Server code (ES module), relative to the plugin folder. */
-  server: z.string().optional(),
-  /** Browser code (ES module), relative to the plugin folder. */
-  client: z.string().optional(),
-  blocks: z.array(pluginBlockSchema).max(50).default([]),
-  /** Column types for databases: the cells keep a text, the plugin's browser code shows and edits it. */
-  propertyTypes: z.array(pluginPropertyTypeSchema).max(20).default([]),
-  settings: z.array(pluginSettingSchema).max(50).default([]),
-  /** Built-in plugins only: enabled until the admin turns it off. */
-  enabledByDefault: z.boolean().default(false),
-});
+export const pluginManifestSchema = z
+  .object({
+    id: pluginId,
+    name: localizedText(100),
+    version: z.string().min(1).max(40),
+    description: localizedText(1000).default(""),
+    author: z.string().max(200).optional(),
+    homepage: z.string().url().optional(),
+    /** Server code (ES module), relative to the plugin folder. */
+    server: z.string().optional(),
+    /** Browser code (ES module), relative to the plugin folder. */
+    client: z.string().optional(),
+    blocks: z.array(pluginBlockSchema).max(50).default([]),
+    /** Column types for databases: the cells keep a text, the plugin's browser code shows and edits it. */
+    propertyTypes: z.array(pluginPropertyTypeSchema).max(20).default([]),
+    settings: z.array(pluginSettingSchema).max(50).default([]),
+    /** Built-in plugins only: enabled until the admin turns it off. */
+    enabledByDefault: z.boolean().default(false),
+    /**
+     * Whether guests (people invited from outside on a page) may call the plugin's own routes; the plugin's checks
+     * still apply. Without it, the server refuses them every route that isn't public.
+     */
+    guests: z.boolean().default(false),
+  })
+  .superRefine((manifest, ctx) => {
+    manifest.settings.forEach((s, i) => {
+      if (!s.tiedTo) return;
+      if (s.type !== "password") ctx.addIssue({ code: "custom", path: ["settings", i, "tiedTo"], message: "only a password can be tied to other settings" });
+      s.tiedTo.forEach((key, j) => {
+        const other = manifest.settings.find((o) => o.key === key);
+        if (!other || other === s || other.type === "password") {
+          ctx.addIssue({ code: "custom", path: ["settings", i, "tiedTo", j], message: `"${key}" is not another setting of this plugin (nor a password)` });
+        }
+      });
+    });
+  });
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 
 /** A formula function added by a plugin (computed on the server). */
@@ -136,6 +161,29 @@ export const updatePluginInput = z.object({
   /** Values by setting key. A password left out keeps its current value; null clears it. */
   values: z.record(z.string(), z.union([z.string().max(5000), z.number(), z.boolean(), z.null()])).optional(),
 });
+
+/** A setting's value as plugins get it, to compare two saves: its default when unset, a text without its outer spaces. */
+function comparableValue(s: Pick<PluginSettingManifest, "type" | "default">, v: unknown): unknown {
+  const value = v ?? s.default ?? (s.type === "boolean" ? false : "");
+  return typeof value === "string" ? value.trim() : value;
+}
+
+/**
+ * The settings a secret is tied to (`tiedTo`) that a save changes, from the values `before` to those `after` (by key;
+ * unset ones take their default). A saved secret is only sent where it was typed for: it is dropped when this isn't
+ * empty, unless the same save brings a new one.
+ */
+export function changedTies(
+  settings: readonly Pick<PluginSettingManifest, "key" | "type" | "default">[],
+  secret: Pick<PluginSettingManifest, "tiedTo">,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): string[] {
+  return (secret.tiedTo ?? []).filter((key) => {
+    const s = settings.find((x) => x.key === key);
+    return !!s && comparableValue(s, before[key]) !== comparableValue(s, after[key]);
+  });
+}
 
 /** A manifest's setting, in the current language. */
 export function localizeSetting(s: PluginSettingManifest): PluginSetting {

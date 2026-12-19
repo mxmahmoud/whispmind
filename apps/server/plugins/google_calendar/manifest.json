@@ -55,7 +55,15 @@
         "es": "Secreto de cliente OAuth",
         "it": "Client secret OAuth"
       },
-      "type": "password"
+      "type": "password",
+      "tiedTo": ["clientId"],
+      "help": {
+        "en": "Changing the client ID deletes it.",
+        "fr": "Changer d'ID client l'efface.",
+        "de": "Wird gelöscht, wenn du die Client-ID änderst.",
+        "es": "Cambiar el ID de cliente lo borra.",
+        "it": "Cambiare l'ID client lo cancella."
+      }
     }
   ]
 }

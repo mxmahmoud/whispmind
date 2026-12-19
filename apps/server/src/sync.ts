@@ -26,7 +26,7 @@ import { hasRelationIdentityFilters, renamedFilename } from "@whispmind/shared";
 import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
 import * as Y from "yjs";
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
-import { fileStore, keepFiles } from "./files.js";
+import { fileStore, keepFiles, removeStoredFile } from "./files.js";
 import { hashPassword } from "./auth/password.js";
 import type { Collab } from "./collab.js";
 import { editContent, encodeContent } from "./collab.js";
@@ -828,11 +828,12 @@ export async function applyChanges(
     release();
   }
 
-  if (dataDir)
+  // While a backup or an export reads the files, they are removed once it is done, if their rows are still gone.
+  if (dataDir) {
+    const store = fileStore(dataDir);
     for (const id of filesToRemove)
-      await fileStore(dataDir)
-        .remove(id)
-        .catch(() => undefined);
+      await removeStoredFile(store, id, () => !db.select({ id: attachments.id }).from(attachments).where(eq(attachments.id, id)).get()).catch(() => undefined);
+  }
 
   // Content goes through the live editing server when someone has the page open, so their editor gets it too.
   for (const { id, update } of contentToMerge) {

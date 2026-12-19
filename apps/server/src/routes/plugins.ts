@@ -87,8 +87,13 @@ export const pluginAdminRoutes: FastifyPluginAsync = async (app) => {
   });
   app.patch<{ Params: { id: string } }>("/:id", async (req) => {
     const input = parseBody(updatePluginInput, req.body);
-    await app.plugins.update(req.params.id, input);
-    audit(app.db, req, { action: "settings.changed", target: settingsTarget("plugins", req.params.id), details: { keys: Object.keys(input).sort() } });
-    return { plugin: app.plugins.adminList().find((p) => p.id === req.params.id) };
+    // `dropped`: saved secrets removed because a setting they are tied to changed (their address…).
+    const { dropped } = await app.plugins.update(req.params.id, input);
+    audit(app.db, req, {
+      action: "settings.changed",
+      target: settingsTarget("plugins", req.params.id),
+      details: { keys: Object.keys(input).sort(), ...(dropped.length ? { dropped } : {}) },
+    });
+    return { plugin: app.plugins.adminList().find((p) => p.id === req.params.id), dropped };
   });
 };

@@ -410,6 +410,17 @@ export const attachments = sqliteTable(
   (t) => [index("attachments_page_idx").on(t.pageId)],
 );
 
+/**
+ * Attached files that nothing showed at the last sweep (attachment-uses.ts), and since when: one still unused after
+ * a grace period is deleted, row and file. One used again leaves this table.
+ */
+export const attachmentUnused = sqliteTable("attachment_unused", {
+  attachmentId: text("attachment_id")
+    .primaryKey()
+    .references(() => attachments.id, { onDelete: "cascade" }),
+  since: integer("since", { mode: "timestamp_ms" }).notNull(),
+});
+
 /** Single-use addresses for uploading one file to a page without a session (see upload-urls.ts). Only a hash of the secret is kept. */
 export const uploadTickets = sqliteTable(
   "upload_tickets",

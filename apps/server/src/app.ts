@@ -27,7 +27,7 @@ import { DEFAULT_TRUST_PROXY, type Config } from "./config.js";
 import type { Db } from "./db/index.js";
 import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
 import { HttpError, notFound, routedPath } from "./http.js";
-import { guestForbidden, guestRefused, guestsAllowed, isGuest } from "./guests.js";
+import { guestForbidden, guestPluginForbidden, guestRefused, guestsAllowed, isGuest } from "./guests.js";
 import { withRequestLocale } from "./i18n.js";
 import { t } from "@whispmind/shared";
 import type { UserRow } from "./users.js";
@@ -131,6 +131,8 @@ declare module "fastify" {
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+/** The route that serves plugins' own routes (routes/plugins.ts). */
+const PLUGIN_ROUTES = "/api/plugins/:id/*";
 // Called by apps from anywhere, without cookies: no cross-site check.
 const APP_ENDPOINTS = /^\/api\/oauth\/(token|register|revoke)$/;
 
@@ -363,6 +365,15 @@ export async function buildApp(opts: {
       return;
     }
     if (req.tokenScope || guestRefused(req.method, req.url)) throw withRequestLocale(req, () => guestForbidden());
+    // A plugin's own routes: only those of plugins whose manifest lets guests in, and public ones.
+    if (req.routeOptions.url === PLUGIN_ROUTES) {
+      const { id, "*": rest } = req.params as { id: string; "*": string };
+      const refused = withRequestLocale(req, () => {
+        const plugin = app.plugins.guestRefusal(id, req.method, rest);
+        return plugin === null ? null : guestPluginForbidden(plugin);
+      });
+      if (refused) throw refused;
+    }
   });
   // From here on (the body is parsed), t() speaks the user's language until the response is sent,
   // and permission checks stay within the token's scope for requests made with one.

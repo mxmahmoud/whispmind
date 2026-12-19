@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { FastifyBaseLogger, FastifyReply, FastifyRequest } from "fastify";
 import { and, eq } from "drizzle-orm";
 import {
+  changedTies,
   pluginManifestSchema,
   registerFormulaFunction,
   type AdminPluginInfo,
@@ -29,6 +30,7 @@ import type { Db } from "./db/index.js";
 import { attachments, pluginUserData, plugins } from "./db/schema.js";
 import { fileStore, streamToTemp } from "./files.js";
 import { HttpError, notFound, unauthorized } from "./http.js";
+import { guestPluginForbidden, isGuest } from "./guests.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
 import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
@@ -496,6 +498,32 @@ export class PluginManager {
 
   // --- Per-user data and files ----------------------------------------------------------------
 
+  /**
+   * What plugins keep, for the sweep of unused attached files (attachment-uses.ts), which must not delete a file a
+   * plugin may still name: each user's data, decrypted (a value that can't be decrypted can't be read by its plugin
+   * either), and the folder that holds the plugins' own files. `foreign`: the plugins that didn't come with Whispmind
+   * and are installed, couldn't be read, or left settings, user data or files behind. What they keep, and where,
+   * can't be told: while there are any, the sweep deletes nothing.
+   */
+  storedForSweep(): { texts: string[]; folder: string; foreign: string[] } {
+    const builtin = new Set([...this.installed.values()].filter((p) => p.builtin).map((p) => p.manifest.id));
+    const folder = path.join(this.opts.dataDir, "plugin-data");
+    const ids = new Set<string>([...this.installed.keys()]);
+    for (const row of this.db.select({ id: plugins.id }).from(plugins).all()) ids.add(row.id);
+    const texts: string[] = [];
+    for (const row of this.db.select().from(pluginUserData).all()) {
+      ids.add(row.pluginId);
+      const text = decryptSecret(this.userKey, row.value);
+      if (text !== null) texts.push(text);
+    }
+    if (fs.existsSync(folder)) for (const e of fs.readdirSync(folder, { withFileTypes: true })) ids.add(e.name);
+    const foreign = [...ids].filter((id) => !builtin.has(id));
+    // A plugin folder that couldn't be read, outside the plugins that come with Whispmind.
+    const builtinRoots = this.opts.dirs.filter((d) => d.builtin).map((d) => path.resolve(d.path));
+    for (const b of this.broken) if (!builtinRoots.includes(path.dirname(path.resolve(b.dir)))) foreign.push(path.basename(b.dir));
+    return { texts, folder, foreign };
+  }
+
   private getUserSecret(pluginId: string, userId: string): unknown {
     const row = this.db
       .select()
@@ -686,11 +714,15 @@ export class PluginManager {
     this.broken.splice(0, this.broken.length, ...kept);
   }
 
-  /** Turns a plugin on or off and / or changes its settings; a running plugin restarts with the new settings. */
-  async update(id: string, input: { enabled?: boolean; values?: Record<string, string | number | boolean | null> }) {
+  /**
+   * Turns a plugin on or off and / or changes its settings; a running plugin restarts with the new settings. Returns
+   * the keys of the saved secrets the change dropped (see `tiedTo`).
+   */
+  async update(id: string, input: { enabled?: boolean; values?: Record<string, string | number | boolean | null> }): Promise<{ dropped: string[] }> {
     const p = this.installed.get(id);
     if (!p) throw notFound();
-    const settings = { ...(this.row(id)?.settings ?? {}) };
+    const before = this.row(id)?.settings ?? {};
+    const settings = { ...before };
     for (const [key, v] of Object.entries(input.values ?? {})) {
       const s = p.manifest.settings.find((x) => x.key === key);
       if (!s) throw new HttpError(400, "invalid_setting", t("error.unknownSetting", { key }));
@@ -698,6 +730,13 @@ export class PluginManager {
       else if (s.type === "password") settings[key] = this.encrypt(String(this.checkValue(s, v)));
       else settings[key] = this.checkValue(s, v);
     }
+    // A saved secret only goes where it was typed for: when a setting it is tied to changes (the address it is sent to,
+    // the service, the client it belongs to), it is dropped, unless this save brings a new one.
+    const dropped = p.manifest.settings
+      .filter((s) => s.type === "password" && typeof settings[s.key] === "string" && typeof input.values?.[s.key] !== "string")
+      .filter((s) => changedTies(p.manifest.settings, s, before, settings).length > 0)
+      .map((s) => s.key);
+    for (const key of dropped) delete settings[key];
     const enabled = input.enabled ?? this.isEnabled(p);
     this.db
       .insert(plugins)
@@ -707,6 +746,7 @@ export class PluginManager {
     await this.deactivate(p);
     p.error = null;
     if (enabled) await this.activate(p);
+    return { dropped };
   }
 
   // --- Accounts on other services -----------------------------------------------------------------
@@ -786,57 +826,85 @@ export class PluginManager {
     return { file, contentType };
   }
 
-  /** Serves /api/plugins/<id>/<path> from the plugin's routes. */
-  async handle(id: string, rest: string, req: FastifyRequest, reply: FastifyReply) {
-    const p = this.installed.get(id);
-    if (!p?.runtime) throw notFound();
+  /** The route of a running plugin that serves a request to /api/plugins/<id>/<rest>, with its parameters. */
+  private findRoute(p: Installed, method: string, rest: string): { route: Route; params: Record<string, string> } | null {
+    if (!p.runtime) return null;
     let parts: string[];
     try {
       parts = rest.split("?")[0]!.split("/").filter(Boolean).map(decodeURIComponent);
     } catch {
-      throw notFound(); // an address with a malformed escape ("%ZZ") matches no route
+      return null; // an address with a malformed escape ("%ZZ") matches no route
     }
     for (const route of p.runtime.routes) {
-      if (route.method !== req.method || route.parts.length !== parts.length) continue;
+      if (route.method !== method || route.parts.length !== parts.length) continue;
       const params: Record<string, string> = {};
       const ok = route.parts.every((seg, i) => (seg.startsWith(":") ? ((params[seg.slice(1)] = parts[i]!), true) : seg === parts[i]));
-      if (!ok) continue;
-      if (!route.public && !req.user) throw unauthorized();
-      const u = req.user;
-      const result = await route.handler({
-        user: u ? { id: u.id, name: u.name, email: u.email, role: u.role } : null,
-        params,
-        query: (req.query ?? {}) as Record<string, string>,
-        body: req.body,
-        headers: req.headers,
-      });
-      if (result instanceof PluginRedirect) return reply.redirect(result.url);
-      if (result instanceof PluginStream) {
-        const stream = result.data;
-        // The browser left (closed the panel, stopped): the plugin stops too (and its request to another service).
-        reply.raw.on("close", () => {
-          if (!stream.destroyed) stream.destroy();
-        });
-        stream.on("error", (e) => this.opts.log.warn(`Plugin ${id}: stream: ${e instanceof Error ? e.message : e}`));
-        return reply
-          .header("content-type", result.contentType)
-          .header("cache-control", "no-store")
-          .header("x-accel-buffering", "no")
-          .header("x-content-type-options", "nosniff")
-          .send(stream);
-      }
-      if (result instanceof PluginBinary) {
-        const inline = INLINE_PLUGIN_TYPES.has(result.contentType);
-        return reply
-          .header("content-type", inline ? result.contentType : "application/octet-stream")
-          .header("content-disposition", inline ? "inline" : "attachment")
-          .header("x-content-type-options", "nosniff")
-          .header("content-security-policy", "default-src 'none'; sandbox")
-          .header("cache-control", "private, max-age=3600")
-          .send(result.data);
-      }
-      return reply.send(result ?? { ok: true });
+      if (ok) return { route, params };
     }
-    throw notFound();
+    return null;
+  }
+
+  /**
+   * Guests may only use the routes of plugins whose manifest says `"guests": true` (the plugin's own checks still apply
+   * then), and public routes, open to everyone.
+   */
+  private refusesGuests(p: Installed, route: Route): boolean {
+    return !p.manifest.guests && !route.public;
+  }
+
+  /**
+   * For a guest's request to a plugin's own routes (/api/plugins/<id>/<rest>), before its body is read: the plugin's
+   * name when it is refused, else null. handle() checks again when it runs the route: the plugin may have been turned
+   * on, restarted or replaced in between.
+   */
+  guestRefusal(id: string, method: string, rest: string): string | null {
+    const p = this.installed.get(id);
+    const found = p && this.findRoute(p, method, rest);
+    return p && found && this.refusesGuests(p, found.route) ? localized(p.manifest.name) : null;
+  }
+
+  /** Serves /api/plugins/<id>/<path> from the plugin's routes. */
+  async handle(id: string, rest: string, req: FastifyRequest, reply: FastifyReply) {
+    const p = this.installed.get(id);
+    const found = p && this.findRoute(p, req.method, rest);
+    if (!p || !found) throw notFound();
+    const { route, params } = found;
+    if (!route.public && !req.user) throw unauthorized();
+    // The plugin as it is now, the request's body read: guestRefusal() saw it before, perhaps off or restarting.
+    if (isGuest(req.user) && this.refusesGuests(p, route)) throw guestPluginForbidden(localized(p.manifest.name));
+    const u = req.user;
+    const result = await route.handler({
+      user: u ? { id: u.id, name: u.name, email: u.email, role: u.role } : null,
+      params,
+      query: (req.query ?? {}) as Record<string, string>,
+      body: req.body,
+      headers: req.headers,
+    });
+    if (result instanceof PluginRedirect) return reply.redirect(result.url);
+    if (result instanceof PluginStream) {
+      const stream = result.data;
+      // The browser left (closed the panel, stopped): the plugin stops too (and its request to another service).
+      reply.raw.on("close", () => {
+        if (!stream.destroyed) stream.destroy();
+      });
+      stream.on("error", (e) => this.opts.log.warn(`Plugin ${id}: stream: ${e instanceof Error ? e.message : e}`));
+      return reply
+        .header("content-type", result.contentType)
+        .header("cache-control", "no-store")
+        .header("x-accel-buffering", "no")
+        .header("x-content-type-options", "nosniff")
+        .send(stream);
+    }
+    if (result instanceof PluginBinary) {
+      const inline = INLINE_PLUGIN_TYPES.has(result.contentType);
+      return reply
+        .header("content-type", inline ? result.contentType : "application/octet-stream")
+        .header("content-disposition", inline ? "inline" : "attachment")
+        .header("x-content-type-options", "nosniff")
+        .header("content-security-policy", "default-src 'none'; sandbox")
+        .header("cache-control", "private, max-age=3600")
+        .send(result.data);
+    }
+    return reply.send(result ?? { ok: true });
   }
 }

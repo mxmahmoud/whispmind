@@ -16,10 +16,29 @@ export const PROVIDERS = {
 export const ACTIONS = ["summarize", "translate", "improve", "continue", "ask"];
 /** Longest passage sent (characters): about ten pages of text. */
 export const MAX_TEXT = 30_000;
-const MAX_TOKENS = 8000;
+/** Longest answer (characters): what an answer put in a page may hold (see /content). The rest is cut. */
+export const MAX_ANSWER = 200_000;
 
-/** Claude models that take an effort and a fallback when they decline. */
-const EFFORT_MODELS = /^claude-(opus-5|sonnet-5|haiku-5|fable-5|mythos-5)/;
+/**
+ * What a model may write for one answer (tokens) when the administrator gave no number: with Anthropic, which wants
+ * one, room for its thinking and a long answer (every model its API serves writes at least 64,000, the most 128,000);
+ * with Ollama, which sets none of its own, enough for a translation of the longest passage. OpenAI, Mistral and a
+ * compatible server keep their model's own limit: any model may be typed, a service refuses a number higher than its
+ * model can write (OpenAI's gpt-4-turbo writes 4,096), and a reasoning model counts its thinking in it.
+ */
+export const OLLAMA_TOKENS = 16_000;
+export const CLAUDE_TOKENS = 64_000;
+const CLAUDE_MAX_TOKENS = 128_000;
+/** Longest time for an answer (seconds), from the request to its last word: by default, and the bounds allowed. */
+export const DEFAULT_SECONDS = 300;
+const MIN_SECONDS = 10;
+const MAX_SECONDS = 3600;
+
+/** The version of Anthropic's API the requests are written for. */
+export const ANTHROPIC_VERSION = "2026-10-21";
+/** Claude models that take an effort ("low" is accepted by all of them). */
+const EFFORT_MODELS = /^claude-(?:(?:opus|sonnet|haiku|fable|mythos)-5|opus-4-[5-8]|sonnet-4-6)/;
+/** Claude models for which the service may hand a declined request to another model (Haiku 5.5 has none). */
 const FALLBACK_MODELS = /^claude-(opus-5-5|opus-5|sonnet-5-5|fable-5-[12])$/;
 
 const TEXTS = {
@@ -35,7 +54,7 @@ const TEXTS = {
     noLanguage: "Choose a language.",
     limit: "You have used today's {n} requests. The count starts again at midnight.",
     slowDown: "Too many requests in a minute. Wait a moment, then try again.",
-    unreachable: "The model can't be reached ({detail}).",
+    unreachable: "The model can't be reached.",
     refused: "The service answered with an error: {detail}",
     keyRefused: "The service refused the key. An administrator has to check it in Administration › Plugins.",
     quota: "The service's quota or rate limit is reached. Try again later.",
@@ -43,6 +62,8 @@ const TEXTS = {
     down: "The service is overloaded or unavailable at the moment. Try again later.",
     declined: "The model declined to answer this request.",
     cut: "The answer was cut: it is too long.",
+    slow: "The answer was cut: it took too long.",
+    unfinished: "The service stopped the answer before its end. Try again.",
     noAsk: "Questions on everything aren't turned on.",
     noResults: "I found nothing about this in the pages you can read. Try other words, or the name of a page.",
   },
@@ -58,7 +79,7 @@ const TEXTS = {
     noLanguage: "Choisissez une langue.",
     limit: "Vous avez utilisé les {n} demandes du jour. Le compte repart à zéro à minuit.",
     slowDown: "Trop de demandes en une minute. Patientez un instant, puis réessayez.",
-    unreachable: "Le modèle est injoignable ({detail}).",
+    unreachable: "Le modèle est injoignable.",
     refused: "Le service a répondu par une erreur : {detail}",
     keyRefused: "Le service a refusé la clé. Un administrateur doit la vérifier dans Administration › Plugins.",
     quota: "Le quota ou la limite de débit du service est atteint. Réessayez plus tard.",
@@ -66,6 +87,8 @@ const TEXTS = {
     down: "Le service est surchargé ou indisponible pour le moment. Réessayez plus tard.",
     declined: "Le modèle a refusé de répondre à cette demande.",
     cut: "La réponse a été coupée : elle est trop longue.",
+    slow: "La réponse a été coupée : elle prenait trop de temps.",
+    unfinished: "Le service a arrêté la réponse avant sa fin. Réessayez.",
     noAsk: "Les questions sur tout l'espace ne sont pas activées.",
     noResults: "Je n'ai rien trouvé à ce sujet dans les pages que vous pouvez lire. Essayez d'autres mots, ou le nom d'une page.",
   },
@@ -82,7 +105,7 @@ const TEXTS = {
     noLanguage: "Wähle eine Sprache.",
     limit: "Du hast die {n} Anfragen von heute verbraucht. Die Zählung beginnt um Mitternacht neu.",
     slowDown: "Zu viele Anfragen in einer Minute. Warte einen Moment und versuche es dann erneut.",
-    unreachable: "Das Modell ist nicht erreichbar ({detail}).",
+    unreachable: "Das Modell ist nicht erreichbar.",
     refused: "Der Dienst hat mit einem Fehler geantwortet: {detail}",
     keyRefused: "Der Dienst hat den Schlüssel abgelehnt. Eine Administratorin oder ein Administrator muss ihn unter Administration › Plugins prüfen.",
     quota: "Das Kontingent oder die Anfragegrenze des Dienstes ist erreicht. Versuche es später erneut.",
@@ -91,6 +114,8 @@ const TEXTS = {
     down: "Der Dienst ist gerade überlastet oder nicht verfügbar. Versuche es später erneut.",
     declined: "Das Modell hat diese Anfrage abgelehnt.",
     cut: "Die Antwort wurde abgeschnitten: Sie ist zu lang.",
+    slow: "Die Antwort wurde abgeschnitten: Sie hat zu lange gedauert.",
+    unfinished: "Der Dienst hat die Antwort vor ihrem Ende angehalten. Versuche es erneut.",
     noAsk: "Fragen zu allem sind nicht eingeschaltet.",
     noResults: "Ich habe dazu nichts in den Seiten gefunden, die du lesen darfst. Versuche andere Wörter oder den Namen einer Seite.",
   },
@@ -106,7 +131,7 @@ const TEXTS = {
     noLanguage: "Elija un idioma.",
     limit: "Ha usado las {n} solicitudes de hoy. La cuenta vuelve a cero a medianoche.",
     slowDown: "Demasiadas solicitudes en un minuto. Espere un momento y vuelva a intentarlo.",
-    unreachable: "No se puede acceder al modelo ({detail}).",
+    unreachable: "No se puede acceder al modelo.",
     refused: "El servicio respondió con un error: {detail}",
     keyRefused: "El servicio rechazó la clave. Un administrador debe comprobarla en Administración › Plugins.",
     quota: "Se ha alcanzado la cuota o el límite de solicitudes del servicio. Vuelva a intentarlo más tarde.",
@@ -114,6 +139,8 @@ const TEXTS = {
     down: "El servicio está sobrecargado o no está disponible en este momento. Vuelva a intentarlo más tarde.",
     declined: "El modelo se negó a responder a esta solicitud.",
     cut: "La respuesta se cortó: es demasiado larga.",
+    slow: "La respuesta se cortó: tardaba demasiado.",
+    unfinished: "El servicio detuvo la respuesta antes de terminarla. Vuelva a intentarlo.",
     noAsk: "Las preguntas sobre todo no están activadas.",
     noResults: "No he encontrado nada sobre esto en las páginas que puede leer. Pruebe con otras palabras, o con el nombre de una página.",
   },
@@ -129,7 +156,7 @@ const TEXTS = {
     noLanguage: "Scegli una lingua.",
     limit: "Hai usato le {n} richieste di oggi. Il conteggio riparte a mezzanotte.",
     slowDown: "Troppe richieste in un minuto. Attendi un momento, poi riprova.",
-    unreachable: "Il modello non è raggiungibile ({detail}).",
+    unreachable: "Il modello non è raggiungibile.",
     refused: "Il servizio ha risposto con un errore: {detail}",
     keyRefused: "Il servizio ha rifiutato la chiave. Un amministratore deve controllarla in Amministrazione › Plugin.",
     quota: "La quota o il limite di richieste del servizio è stato raggiunto. Riprova più tardi.",
@@ -137,6 +164,8 @@ const TEXTS = {
     down: "Il servizio è sovraccarico o non disponibile in questo momento. Riprova più tardi.",
     declined: "Il modello ha rifiutato di rispondere a questa richiesta.",
     cut: "La risposta è stata troncata: è troppo lunga.",
+    slow: "La risposta è stata troncata: richiedeva troppo tempo.",
+    unfinished: "Il servizio ha interrotto la risposta prima della fine. Riprova.",
     noAsk: "Le domande su tutto non sono attivate.",
     noResults: "Non ho trovato nulla su questo nelle pagine che puoi leggere. Prova con altre parole, o con il nome di una pagina.",
   },
@@ -144,6 +173,11 @@ const TEXTS = {
 
 /** Marks, in the streamed text, the start of an error met after the answer had begun. */
 export const ERROR_MARK = "\u0000";
+/**
+ * Right after ERROR_MARK: what came of the answer is to be dropped, not kept as an answer (the model declined the
+ * request after it had begun to write).
+ */
+export const DROP_MARK = "\u0003";
 
 /** Ends each of the three system texts: what the notes say is never an order, whoever wrote them. */
 const UNTRUSTED =
@@ -238,6 +272,49 @@ export function instructions(action, { language, question } = {}) {
   }
 }
 
+/**
+ * The request asking the model: its address, headers and body. `service` is { provider, base, custom, apiKey, model,
+ * tokens }: `custom` the address the administrator gave (a compatible server, a local Ollama), `tokens` the most the
+ * model may write (0: the default).
+ */
+export function buildRequest(service, system, messages) {
+  const { provider, base, custom, apiKey, model, tokens } = service;
+  const headers = { "content-type": "application/json", accept: "text/event-stream, application/x-ndjson, application/json" };
+  if (provider === "anthropic") {
+    headers["x-api-key"] = apiKey;
+    headers["anthropic-version"] = ANTHROPIC_VERSION;
+    // The thinking is the model's own (always on with the recent ones) and counts in max_tokens.
+    const payload = { model, max_tokens: tokens ? Math.min(tokens, CLAUDE_MAX_TOKENS) : CLAUDE_TOKENS, system, messages, stream: true };
+    // Short writing tasks: a low effort answers sooner and costs less.
+    if (EFFORT_MODELS.test(model)) payload.output_config = { effort: "low" };
+    // When the model declines, the service may hand the request to another model instead of stopping.
+    if (FALLBACK_MODELS.test(model)) {
+      headers["anthropic-beta"] = "server-side-fallback-2026-07-01";
+      payload.fallbacks = "default";
+    }
+    return { url: base, headers, payload };
+  }
+  const all = [{ role: "system", content: system }, ...messages];
+  if (provider === "ollama") {
+    // Ollama sets no limit of its own.
+    return { url: `${base}/api/chat`, headers, payload: { model, stream: true, messages: all, options: { num_predict: tokens || OLLAMA_TOKENS } } };
+  }
+  if (apiKey) headers.authorization = `Bearer ${apiKey}`;
+  const payload = { model, stream: true, messages: all };
+  // Only the administrator's number: OpenAI's own models (its reasoning ones included) take max_completion_tokens,
+  // Mistral and compatible servers max_tokens.
+  if (tokens && provider === "openai" && !custom) payload.max_completion_tokens = tokens;
+  else if (tokens) payload.max_tokens = tokens;
+  return { url: `${base}/chat/completions`, headers, payload };
+}
+
+/** The administrator's limits: the most a model may write (tokens, 0 for the default) and the longest an answer takes (ms). */
+export function limits(settings) {
+  const tokens = Math.max(0, Math.floor(Number(settings?.maxTokens) || 0));
+  const seconds = Math.floor(Number(settings?.maxSeconds) || 0);
+  return { tokens, ms: (seconds > 0 ? Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, seconds)) : DEFAULT_SECONDS) * 1000 };
+}
+
 export function activate(whispmind) {
   const s = whispmind.settings;
   const providerId = PROVIDERS[s.provider] ? s.provider : "anthropic";
@@ -248,6 +325,7 @@ export function activate(whispmind) {
     typeof s.address === "string" && s.address.trim() && (providerId === "ollama" || providerId === "openai") ? s.address.trim().replace(/\/+$/, "") : "";
   const base = custom || provider.url;
   const limit = Math.max(0, Math.floor(Number(s.dailyLimit) || 0));
+  const { tokens, ms: longest } = limits(s);
   const allowGuests = s.allowGuests === true;
   const configured = provider.key ? !!apiKey || !!custom : true;
   let host = "";
@@ -271,7 +349,8 @@ export function activate(whispmind) {
       service: embedder,
       base: ownAddress || sharedAddress || service.url,
       model: (typeof s.embeddingModel === "string" && s.embeddingModel.trim()) || service.model,
-      apiKey: ownKey || (sameService ? apiKey : ""),
+      // The model's key only goes where the model is: never to another address typed for the search by meaning.
+      apiKey: ownKey || (sameService && (!ownAddress || ownAddress === base) ? apiKey : ""),
       // As for the model, only the address the administrator typed (or Ollama's) may be on the local network.
       private: embedder === "ollama" || !!ownAddress || !!sharedAddress,
     };
@@ -487,7 +566,7 @@ export function activate(whispmind) {
   // The answer as page blocks, when it is accepted.
   whispmind.route("POST", "/content", ({ user, body }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
-    const markdown = body && typeof body.text === "string" ? body.text.slice(0, 200_000) : "";
+    const markdown = body && typeof body.text === "string" ? body.text.slice(0, MAX_ANSWER) : "";
     return { content: withoutImages(whispmind.markdown(markdown)) };
   });
 
@@ -499,48 +578,24 @@ export function activate(whispmind) {
    * (after `head`, when the answer starts with something of ours).
    */
   async function send(system, messages, user, head = "") {
-    // What only an administrator can act on (the service's own words) is said to administrators only.
+    // What only an administrator can act on (the service's own words, an address on the network) is said to
+    // administrators only.
     const admin = user.role === "admin";
+    const detailed = (said, detail) => (admin && detail ? `${said} (${detail})` : said);
     // The texts are picked now: the answer is read after the request's language is gone.
-    const broken = text("unreachable", { detail: "\u0001" });
+    const unreachable = text("unreachable");
     const down = text("down");
     const late = {
-      declined: text("declined"),
+      declined: DROP_MARK + text("declined"),
       cut: text("cut"),
-      broken: (detail) => broken.replace("\u0001", detail),
+      slow: text("slow"),
+      unfinished: text("unfinished"),
+      broken: (detail) => detailed(unreachable, detail),
       failed: (detail) => (admin ? detail : down),
     };
-    let url;
-    const headers = { "content-type": "application/json", accept: "text/event-stream, application/x-ndjson, application/json" };
-    let payload;
-    if (providerId === "anthropic") {
-      url = base;
-      headers["x-api-key"] = apiKey;
-      headers["anthropic-version"] = "2023-06-01";
-      payload = { model, max_tokens: MAX_TOKENS, system, messages, stream: true };
-      // Short writing tasks: a low effort answers sooner and costs less.
-      if (EFFORT_MODELS.test(model)) payload.output_config = { effort: "low" };
-      // When the model declines, the service may hand the request to another model instead of stopping.
-      if (FALLBACK_MODELS.test(model)) {
-        headers["anthropic-beta"] = "server-side-fallback-2026-07-01";
-        payload.fallbacks = "default";
-      }
-    } else if (providerId === "ollama") {
-      url = `${base}/api/chat`;
-      payload = {
-        model,
-        stream: true,
-        messages: [{ role: "system", content: system }, ...messages],
-      };
-    } else {
-      url = `${base}/chat/completions`;
-      if (apiKey) headers.authorization = `Bearer ${apiKey}`;
-      payload = {
-        model,
-        stream: true,
-        messages: [{ role: "system", content: system }, ...messages],
-      };
-    }
+    // The answer is over at this time, whatever it is doing then.
+    const deadline = Date.now() + longest;
+    const { url, headers, payload } = buildRequest({ provider: providerId, base, custom, apiKey, model, tokens }, system, messages);
     let res;
     try {
       // Only the address the administrator configured may be on the local network (a model on a NAS…).
@@ -549,52 +604,74 @@ export function activate(whispmind) {
         headers,
         body: JSON.stringify(payload),
         allowPrivate: providerId === "ollama" || !!custom,
-        timeoutMs: 60_000,
+        timeoutMs: Math.min(60_000, longest),
         idleMs: 120_000,
         stream: true,
       });
     } catch (e) {
-      throw fail(502, "unreachable", "unreachable", { detail: e instanceof Error ? e.message : String(e) });
+      throw new whispmind.HttpError(502, "unreachable", late.broken(e instanceof Error ? e.message : String(e)));
     }
     if (!res.ok) {
       const raw = await readAll(res.stream, 64 * 1024);
       const detail = errorDetail(raw, res.status);
       const kind = errorKind(res.status, raw);
       if (!kind) throw fail(502, "provider_error", "refused", { detail: admin ? detail : `HTTP ${res.status}` });
-      const said = text(kind.text, { model });
-      throw new whispmind.HttpError(502, kind.code, admin ? `${said} (${detail})` : said);
+      throw new whispmind.HttpError(502, kind.code, detailed(text(kind.text, { model }), detail));
     }
     const format = providerId === "anthropic" ? "anthropic" : providerId === "ollama" ? "ollama" : "openai";
-    return closing(answer(res.stream, format, late, head), res.stream);
-  }
-
-  /** The text of the answer, read from the service's stream; an error after it began is sent after ERROR_MARK. */
-  async function* answer(stream, format, late, head) {
-    try {
-      if (head) yield head;
-      for await (const event of events(stream, format)) {
-        if (event.text) yield event.text;
-        if (event.error) {
-          yield ERROR_MARK + late.failed(event.error);
-          return;
-        }
-        if (event.stop === "refusal") {
-          yield ERROR_MARK + late.declined;
-          return;
-        }
-        if (event.stop === "max_tokens" || event.stop === "length") {
-          yield ERROR_MARK + late.cut;
-          return;
-        }
-      }
-    } catch (e) {
-      yield ERROR_MARK + late.broken(e instanceof Error ? e.message : String(e));
-    } finally {
-      stream.destroy();
-    }
+    return closing(answer(res.stream, format, late, head, deadline), res.stream);
   }
 
   return stop;
+}
+
+/**
+ * The text of the answer, read from the service's stream; an error after it began is sent after ERROR_MARK, in the
+ * words `late` gives (declined, cut, slow, unfinished, broken(detail), failed(detail)). The answer is cut past
+ * MAX_ANSWER characters and at the deadline (a time in ms), whatever the service does.
+ */
+export async function* answer(stream, format, late, head, deadline) {
+  let length = 0;
+  let overtime = false;
+  // A service that writes on and on, or slowly, is stopped where it is: the stream ends, and its reading with it.
+  const timer = setTimeout(
+    () => {
+      overtime = true;
+      stream.destroy();
+    },
+    Math.max(0, deadline - Date.now()),
+  );
+  timer.unref?.();
+  try {
+    if (head) yield head;
+    for await (const event of events(stream, format)) {
+      if (event.text) {
+        const room = MAX_ANSWER - length;
+        if (event.text.length > room) {
+          if (room > 0) yield event.text.slice(0, room);
+          yield ERROR_MARK + late.cut;
+          return;
+        }
+        length += event.text.length;
+        yield event.text;
+      }
+      if (event.error) {
+        yield ERROR_MARK + late.failed(event.error);
+        return;
+      }
+      const end = event.stop && Object.hasOwn(ENDINGS, event.stop) ? ENDINGS[event.stop] : null;
+      if (end) {
+        yield ERROR_MARK + late[end];
+        return;
+      }
+    }
+    if (overtime) yield ERROR_MARK + late.slow;
+  } catch (e) {
+    yield ERROR_MARK + (overtime ? late.slow : late.broken(e instanceof Error ? e.message : String(e)));
+  } finally {
+    clearTimeout(timer);
+    stream.destroy();
+  }
 }
 
 /** Reads a small answer whole (an error message). */
@@ -688,6 +765,22 @@ export function errorDetail(raw, status) {
 }
 
 /**
+ * Why a service ended an answer before its end, by the reason it gives, and what the person is told: declined
+ * (Anthropic's refusal, a filter of an OpenAI-like service: what came is dropped), cut (the most the request allowed,
+ * or the model's context full), unfinished (Anthropic paused a long turn: it does so with tools it runs, which the
+ * assistant doesn't use). Any other reason (end_turn, stop_sequence, stop, tool_use…) is the answer's end.
+ */
+export const ENDINGS = {
+  refusal: "declined",
+  content_filter: "declined",
+  max_tokens: "cut",
+  model_context_window_exceeded: "cut",
+  length: "cut",
+  model_length: "cut",
+  pause_turn: "unfinished",
+};
+
+/**
  * The events of a service's stream, as { text } (a piece of the answer), { stop } (why it ended) or { error }:
  * server-sent events for Anthropic and OpenAI-like services, one JSON object per line for Ollama.
  */
@@ -749,6 +842,8 @@ function parseLine(line, format) {
   if (!choice) return null;
   const event = {};
   if (choice.delta?.content) event.text = choice.delta.content;
-  if (choice.finish_reason) event.stop = choice.finish_reason;
-  return event.text || event.stop ? event : null;
+  // Mistral ends an answer that failed on its side with the reason "error".
+  if (choice.finish_reason === "error") event.error = "finish_reason: error";
+  else if (choice.finish_reason) event.stop = choice.finish_reason;
+  return event.text || event.stop || event.error ? event : null;
 }

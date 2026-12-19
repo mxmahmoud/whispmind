@@ -2,7 +2,8 @@
 
 Whispmind for Windows, macOS and Linux, in `apps/desktop`. It is a [Tauri 2](https://tauri.app) app: a small native
 program in Rust that shows the system's own web view (WebView2 on Windows, WebKit on macOS and Linux), so an
-installer weighs a few megabytes.
+installer weighs a few megabytes. The same app is built for Android, where it connects to Whispmind servers (see
+[Android](#android)).
 
 - [What it does today](#what-it-does-today)
 - [How it works](#how-it-works)
@@ -10,6 +11,7 @@ installer weighs a few megabytes.
 - [Running it from the code](#running-it-from-the-code)
 - [Building the installers](#building-the-installers)
 - [Signing](#signing)
+- [Android](#android)
 - [What comes next](#what-comes-next)
 
 ## What it does today
@@ -44,8 +46,10 @@ apps/desktop/
     src/profiles.rs   The saved servers (profiles.json in the app's config folder).
     src/probe.rs      Checking an address before saving it.
     src/menu.rs       The menu bar.
+    build.rs          The app's commands, each with a permission of its own.
     capabilities/     What the picker may call.
     tauri.conf.json   Name, identifier, icons, installers. The version is read from apps/desktop/package.json.
+    tauri.android.conf.json   What differs in the Android build.
 ```
 
 The window first shows `launcher/`, then loads the chosen server's address.
@@ -93,11 +97,14 @@ same id, then synced every 20 seconds, and 4 seconds after a change made on the 
 token on both sides and keeps the space, as it is, on the computer.
 
 `scripts/prepare-local-server.mjs` gathers what is shipped, before each build: the server with its production
-dependencies and the web app in `local-server/`, and Node (checked against its published checksum) in
-`src-tauri/binaries/`. It runs by itself before `tauri build` and `tauri dev`. **Pages from a server get no access to the
-app**: Tauri only lets the built-in picker call the app's commands (`capabilities/default.json` lists local pages
-only), and a page from a server that tries is refused. A Whispmind server, or a page pretending to be one, can't read
-the list of servers or open anything on the computer.
+dependencies and the web app in `local-server/`, and Node in `src-tauri/binaries/`: the release the Docker images use
+(their tags name it, and `apps/server/test/node-version.test.ts` fails when the script names another), checked against
+the checksums written in the script, copied from Node's signed list. It runs by itself before `tauri build` and
+`tauri dev`. **Pages from a server get no access to the app**: the app's commands are listed in `build.rs`, so that
+Tauri refuses each one to a page that no capability allows it to, and the only capability, `capabilities/default.json`,
+allows them to the built-in picker alone: to the app's own local pages, in its window, and nothing beyond these
+commands. A page from a server, loaded in that same window, matches no capability, and its calls are refused. A
+Whispmind server, or a page pretending to be one, can't read the list of servers or open anything on the computer.
 
 Saved servers live in `profiles.json`, in `%APPDATA%\app.whispmind.desktop` (Windows),
 `~/Library/Application Support/app.whispmind.desktop` (macOS) or `~/.config/app.whispmind.desktop` (Linux). No password
@@ -153,14 +160,26 @@ builds them for a test, in a separate draft pre-release:
 git tag desktop-v1.2.3-test && git push origin desktop-v1.2.3-test
 ```
 
-| System  | Files                                    |
-| ------- | ---------------------------------------- |
-| Windows | `.exe` (installs for the user), `.msi`   |
-| macOS   | `.dmg`, one for Apple chips, one for Intel |
-| Linux   | `.AppImage`, `.deb`, `.rpm`              |
+| System  | Files                                                                                  | Runs on                  |
+| ------- | -------------------------------------------------------------------------------------- | ------------------------ |
+| Windows | `.exe` (installs for the user), `.msi`                                                 | Windows 10 or 11, 64-bit |
+| macOS   | `.dmg`, one for Apple chips, one for Intel                                             | macOS 13.5 or later      |
+| Linux   | `.AppImage`, `.deb`, `.rpm`                                                            | 64-bit                   |
+| Android | `.apk`, one for x86_64 and arm64, once its signing key is set up ([Android](#android)) | Android 7.0 or later     |
+
+The oldest macOS is the one the Node shipped for the local server runs on (13.5 for Node 26, as Node's `BUILDING.md`
+says): `minimumSystemVersion` in `tauri.conf.json` follows it, so that macOS refuses to open the app rather than leave
+"On this computer" and Sync without a server. `apps/server/test/node-version.test.ts` holds them, and the website's
+download pages, together. The Android app ships no Node and has no local server.
 
 "Run workflow" on the Actions tab builds them too, without a release: they are kept as the run's artifacts. On a
 public repository, GitHub Actions runners (macOS included) cost nothing.
+
+The Android app asks for a second approval: its .apk is built without the release environment, then a job of its own
+in that environment signs it, so the build gets no key (see [Android](#android)). The draft release waits for that
+job: approve it, or reject it to publish the other installers without the Android app. The unsigned .apk is kept for
+30 days, as long as GitHub lets the job wait. A failed Android build or signing leaves the .apk out too, with a
+warning in the run, and the other installers are published all the same.
 
 ## Signing
 
@@ -198,7 +217,61 @@ Setting it up, once a SignPath project exists:
 A release then waits on GitHub until its signing request is approved on SignPath (two hours at most). The setup
 program and the .msi are signed; the app it installs isn't yet, which SmartScreen doesn't check.
 
+## Android
+
+The Desktop workflow also builds the app for Android: one `.apk` for x86_64 and arm64 processors (phones, tablets,
+and laptops that run Android apps), installed by opening it on the device. The web app is also a PWA, which Chrome on
+Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on-a-phone-or-computer)).
+
+- It connects to Whispmind servers, as on a computer, and checks an address the same way before saving it. "On this
+  computer" isn't offered: Android has no Node to run the server. There is no menu bar, and Android gives the app's
+  one window the whole screen: the system's back button leads from a server back to the list of servers.
+- Plain HTTP servers (`http://192.168.1.20:3000`) can be opened, as on a computer: Android refuses them in an app
+  unless it allows them, and servers on a home network are often reached that way. The app allows them for every
+  address: Android's network settings can only name, when the app is built, the addresses allowed without HTTPS, and
+  here people type their own. As on a computer, the app warns before saving a server outside the device that has no
+  HTTPS.
+- The Android project (`src-tauri/gen/android`) isn't in the repository: the workflow generates it with
+  `tauri android init`, with the app's icon. What differs from the desktop build is in
+  [tauri.android.conf.json](../apps/desktop/src-tauri/tauri.android.conf.json) (identifier `app.whispmind.android`,
+  no local server, no Node) and behind `#[cfg(desktop)]` in the Rust code. Pull requests that change the app run
+  clippy for Android too, so that a change breaking that build shows there.
+- Gradle, run by `tauri android build`, is the version Tauri's project template names, checked against the
+  checksums Gradle publishes, as is the template's wrapper JAR: the workflow stops if the template names another
+  version or ships another JAR, until its checksums are set in the workflow. Gradle then downloads the Android build tools and libraries from Google's and Maven Central's
+  repositories, in the versions the template names: they have no lockfile in this repository
+  ([SUPPLY-CHAIN.md](project/SUPPLY-CHAIN.md#android-app-gradle)).
+
+### Signing the Android app
+
+Android only installs signed apps, and only updates an installed app with one signed by the same key. So the key is
+made once and kept: an .apk signed with another key can't update the app, and losing the key means everyone has to
+uninstall the app (and sign in again) to update it. Until the key is set up, the workflow leaves the Android app out
+and says so in its log, rather than sign it with a key made for the run.
+
+1. Make the key, once, on a computer with a JDK (`keytool`), and keep the file and its password safe, outside the
+   repository:
+
+   ```sh
+   keytool -genkeypair -keystore whispmind-android.p12 -storetype PKCS12 -alias whispmind \
+     -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Whispmind"
+   base64 -w0 whispmind-android.p12 > whispmind-android.p12.b64   # macOS: base64 -i whispmind-android.p12
+   ```
+
+2. In Settings › Environments › `release`, add three environment secrets: `ANDROID_KEYSTORE` (the content of
+   `whispmind-android.p12.b64`), `ANDROID_KEYSTORE_PASSWORD` (the password `keytool` asked for) and
+   `ANDROID_KEY_ALIAS` (`whispmind`). Delete the `.b64` file afterwards.
+
+The `android` job builds the .apk without any secret; the `android-sign` job, in the `release` environment, gets the
+key, runs no code of the project or its dependencies, and signs the .apk with `zipalign` and `apksigner` from the
+runner's Android SDK, then checks the signature. `apksigner verify --print-certs` in its log shows the key's
+fingerprint, the same for every release.
+
+To build the Android app on a computer: Android Studio (the SDK and the NDK, with `ANDROID_HOME` and `NDK_HOME` set),
+then `pnpm --filter @whispmind/desktop tauri android init` once and
+`pnpm --filter @whispmind/desktop tauri android build --apk`.
+
 ## What comes next
 
-System notifications for reminders, a global shortcut for quick capture, signed installers and an updater that stays
-off until it is turned on. See the [roadmap](project/PLAN.md) and [platforms](project/PLATFORMS.md).
+System notifications for reminders, a global shortcut for quick capture, signed installers, an updater that stays
+off until it is turned on, and an iOS build. See the [roadmap](project/PLAN.md) and [platforms](project/PLATFORMS.md).

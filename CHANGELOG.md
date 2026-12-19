@@ -1,18 +1,38 @@
 # Changelog
 
-Whispmind continues the history of [Nootion](https://github.com/btronquo/Nootion): the entries up to 6.1.0 are
-Nootion's releases, kept as they were written, which is why they name Nootion; a paragraph at the top of 6.1.0 and of
+Whispmind continues [Nootion](https://github.com/btronquo/Nootion). Its first release, 6.1.0, holds Nootion's releases
+up to 6.1.0 and Whispmind's own changes; the sections before it are Nootion's releases, which is why they name Nootion.
+They are kept as they were written, but for a few entries of 3.6.0 and earlier. A paragraph at the top of 6.1.0 and of
 5.0.1 says what Whispmind holds of them and gives the names it uses instead. Issue numbers such as (#81) refer to
-Nootion's issue tracker.
-[docs/project/PROVENANCE.md](docs/project/PROVENANCE.md) records where Whispmind's code comes from.
+Nootion's issue tracker. [docs/project/PROVENANCE.md](docs/project/PROVENANCE.md) records where Whispmind's code comes
+from.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and version numbers follow
-[Semantic Versioning](https://semver.org/).
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers follow Nootion's, which use
+[Semantic Versioning](https://semver.org/): a release carries the number of Nootion's latest release it holds; one with
+only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
+patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-12-19
+
+Whispmind 6.1.0 is the first release of Whispmind, which continues Nootion under a new name, joined with the work of the
+borotj fork. It holds Nootion's releases up to 6.1.0 together with changes of its own, which come first below. Nootion's
+notes for its 6.1.0 follow under a heading of their own, and the notes of 6.0.1 and earlier releases are Nootion's, kept
+as Nootion wrote them but for a few entries of 3.6.0 and earlier: where they name Nootion, read Whispmind (the demo page
+is "Discover Whispmind"). An entry of Whispmind's that names a release, such as "(6.0.0)", changes what that release
+brought. The Android app of 6.0.0 is published with a release once the project's signing key is set up. Deleting
+attached files (6.1.0) differs: guests can't delete files, API tokens keep
+`DELETE /api/pages/:id/attachments/:attachmentId` and the MCP tool `delete_attachment` instead of **Delete file**, and
+administrators can turn off the deletion of unused files. Issue numbers such as (#112) are those of Nootion's issue
+tracker.
+
 ### Added
 
+- Android app: the desktop app is also built for Android, one `.apk` for x86_64 and arm64 phones and tablets that
+  connects to Whispmind servers, with no local space and no menu bar. Releases include it, signed, once the project's
+  signing key is set up (docs/DESKTOP.md). The server picker no longer offers a local space where the app has none, and
+  its footer shows "Whispmind" and the version on every system.
 - My account › About links to the source code of the server ("Source code"), as the AGPL-3.0 asks. Whoever runs a
   modified version points it at theirs (docs/DEPLOYMENT.md).
 - Row icons through the API and MCP: the bulk row tools (`add_database_rows`, `update_database_rows`) take an
@@ -44,6 +64,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   images are set. Each row is checked against the person's rights, before and after a download; guests can't use it.
 - Images downloaded from an address (image imports, covers copied from a link or a photo library) may be AVIF,
   recognised from the brand of the file's first box, as uploaded covers already could.
+- **Delete file** in the menu of image, video, PDF, audio and file blocks, and next to each file of a database file
+  cell, deletes a file for good once nothing else shows it (`DELETE /api/attachments/:id?page=<id>`), with the blocks
+  and cell entries that show it in that page. It is refused while another page, the trash, a cover or icon, a template,
+  a comment or a mini-site still uses the file, naming only the pages you can see; older versions of pages don't count.
+  Emptying a row's file cell this way sets off the row's automations. Guests can't delete files, and API tokens keep
+  `DELETE /api/pages/:id/attachments/:attachmentId` and the MCP tool `delete_attachment`. Each deletion is in the
+  activity log.
+- Files that nothing has shown for 7 days are deleted on their own: the server looks a minute after it starts, then
+  every 6 hours, without holding up the server on large databases. Page versions, the trash, templates, synced blocks,
+  comments, PDF highlights, import keys, mini-sites and plugins' data count as uses. This also goes for files uploaded
+  through the API or MCP and never placed in a page. Nothing is deleted while a backup or an export is being written,
+  nor in spaces the desktop app keeps in sync with a server. Administrators can turn it off in
+  Administration › Security. Migration 0076 adds the table of unused files (a data folder of the original project's
+  6.1.0, where it is 0063, already has it).
 - MCP tool `upsert_database_rows`: creates or updates up to 100 rows matched on a unique constraint of the database,
   reporting `created`, `updated`, `unchanged` (nothing written) or `rejected` per row, so repeating a run is safe.
   Each row is written as the person, through the ordinary row routes and their checks (rights, locked rows, unique
@@ -74,11 +108,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - MCP: the `metric` widget kind (the value block), and the chart's function, date period and running total in the
   dashboard widget tools and `append_database_chart`. A value block showing a row that went to the trash, or that can't
   be read, is listed as invalid and can be pointed at another row.
+- MCP: `update_page` sets how the properties of a database row are listed when it is opened as a page
+  (`propertiesDisplay`: `shown`, `collapsed`, `hidden`, or `null` for each reader's own choice), and `read_page` returns
+  it; `create_database_property` and `update_database_property` take `config.pageVisibility` (`always`, `hideEmpty`,
+  `hide`) for any type but the title.
 - Google Calendar: choose the sync direction (both ways, Google → Whispmind only, which works with read-only calendars,
   or Whispmind → Google only), and optional text columns for the events' location and description.
 - Google Calendar and CalDAV: the sync block shows what the last sync changed, how many rows or events could not be
   synced and why the first one failed, and a button to connect the account again when it is no longer accepted.
 - Google Calendar and CalDAV plugins in German, Spanish and Italian; their errors are shown in the reader's language.
+- Plugin manifests can say `"guests": true` to let guests (people invited on a page) use the plugin's own routes, and
+  can tie a password setting to the settings it goes with (`tiedTo`), such as the address it is sent to, the service
+  or the OAuth client (docs/PLUGINS.md).
+- AI assistant: two settings bound an answer. Longest answer (tokens): with 0, the default, Anthropic gets 64,000 and
+  Ollama 16,000; OpenAI, Mistral and a compatible server keep their model's own limit unless a number is given. Longest
+  time for an answer (seconds): 300 by default, between 10 and 3,600; past it the answer stops and says so. Every
+  answer also stops at 200,000 characters.
 
 ### Changed
 
@@ -122,16 +167,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   Graph) sit under a "Shortcuts" heading that folds them away, and can show as one row of icons instead of labelled
   rows. On phones the icons are the default (44 px targets, about a fifth of the height); elsewhere the rows stay. Both
   choices are remembered on the device.
-- A cover's file now stays among the page's files when the cover is removed or replaced: the clean-up added in 4.4.0
-  could delete a file the page still owned, such as one uploaded to the page or brought by an import.
+- A cover's file now stays among the page's files when the cover is removed or replaced, until nothing has shown it for
+  7 days: the clean-up added in 4.4.0 deleted it at once, even when the page still owned it (one uploaded to the page or
+  brought by an import).
 - Desktop app: Tauri 2.13. On Linux it uses glib 0.22, which fixes an unsoundness advisory of glib 0.18
   (GHSA-wrw7-89jp-8q8g); the system libraries it needs stay the same (WebKitGTK 4.1, libsoup 3).
+- Desktop app: its local server runs on Node 26.15.0, the release the Docker images use (was Node 22.23.4). The build
+  checks the Node download against checksums written in its script, and replaces a Node binary left by an earlier
+  build when its version differs. The desktop app now needs macOS 13.5 or later (was macOS 11), the oldest macOS that
+  Node 26 runs on; on an older macOS, keep the previous release: the space kept on the computer stays in its data
+  folder.
+- Desktop app: each of the app's own commands has a permission, granted only to the built-in server picker in the
+  app's window (pages loaded from a server were already refused); a test checks this.
+- Desktop workflow: the Gradle distribution and wrapper that build the Android app are checked against Gradle's
+  published checksums, and the Windows, macOS and Linux installers are published even when the Android app can't be
+  built or signed.
 - Dependencies updated to their latest releases that have been public for at least 7 days: the editor (Tiptap 3.35.2,
   ProseMirror), real-time collaboration (Hocuspocus 4.10), passkeys (SimpleWebAuthn 14.2), Fastify 5.12.9, Vite 8.4.2
   with @vitejs/plugin-react 6, ESLint 10.17 and typescript-eslint 8.75, and the desktop app's Rust crates (Tokio, Hyper,
   Rustls, Serde, rand…). The server's HTML import uses node-html-parser 9.0.20, which brings the fixed css-what 8.1.0,
   and the development tool drizzle-kit gets esbuild 0.25 instead of 0.18; their exceptions in osv-scanner.toml are gone.
-- The server image is built on Node 26.15.0 (was 26.13.1), the version CI tests on, with pnpm 10.34.10.
+- The server image is built on Node 26.15.0 (was 26.13.1), the version CI tests on, with pnpm 11.29.1. The images name
+  that Node release in their tags, and a test keeps the desktop app's Node on the same release.
+- Release images are built for each platform (amd64, arm64) on a runner of that kind with a BuildKit pinned by digest,
+  scanned for known vulnerabilities before they are pushed, and joined under the version's tags by a job that runs no
+  project code, with their signed build provenance and SBOM as before.
+- The project uses pnpm 11 (11.29.1). Its settings (the install-script allowlist, the version overrides, the 7-day
+  release age) are in `pnpm-workspace.yaml`. An install stops when a dependency has an install script that isn't
+  allowed, every install checks each lockfile entry against the 7-day release age, and installs never fall back to a
+  younger version. Versions published with less evidence of where they were built than an earlier release of the same
+  package (trusted publishing, provenance) are refused.
+- hono, which the MCP server's HTTP transport uses, is updated to 4.13.26.
 - The stat tile is retired: the `/` menu no longer offers it, and the MCP tools no longer create it. Existing stat tiles
   keep their figure: they are shown as a value block with the same settings, and become one when their settings are
   opened or when `update_dashboard_widget` changes their kind to `metric`. The MCP tools still list and patch stored
@@ -152,8 +218,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Renaming a PDF (6.1.0): the blocks that show it are renamed in the pages you can edit that aren't locked, and
   `PATCH /api/attachments/:id` is refused to personal API tokens. In a space kept in sync with the desktop app, the new
   name reaches the other side; renamed on both sides, the file keeps the name given last.
-- Deleting an attached file (the API, the MCP tool `delete_attachment`) is also refused while a page someone is editing
-  right now shows it.
+- Deleting an attached file through `DELETE /api/pages/:id/attachments/:attachmentId` or the MCP tool
+  `delete_attachment` counts every use of the file, as **Delete file** does: a page someone is editing right now, an
+  icon, a template, a comment, a mini-site… It is refused in a space the desktop app keeps in sync with a server, and
+  limited, like **Delete file**, to 30 deletions a minute per person or token.
 - `PATCH /api/pages/:id` refuses a font id the server does not have (`400 bad_font`).
 - Google Calendar: each side only gets the fields that changed on the other (title, dates, location, description). When
   both sides changed different fields, both changes are kept; the latest change wins only on a field both changed. A new
@@ -166,6 +234,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   one sync of the account signs in, its other syncs go on.
 - Google Calendar and CalDAV: while a sync waits (Google's pause, a refused login, an account to connect again), only
   the person who set it up can make it try at once with "Sync now"; the button is hidden for the others.
+- Guests are refused a plugin's own routes unless its manifest lets them in, both before the request's body is read
+  and again when the route runs. Public routes, the list of plugins, their browser code and their files stay open.
+  Among the bundled plugins, the AI assistant (with its own setting), embeds, maps and test runs work for guests;
+  Google Calendar, CalDAV and Nextcloud are for members only. Installed plugins of other authors that guests should
+  use need `"guests": true`.
 - AI assistant: what a page says can no longer pass for instructions to the model. The text of pages is sent exactly as
   it is written, between tags named with a code drawn at random for each request, which it cannot close; the model is
   told in each request that notes are never instructions; and an answer inserted in a page keeps its images as links, so
@@ -186,6 +259,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - AI assistant: people who may not use it (guests, unless allowed) are no longer told which model is used or where it
   is.
 - AI assistant: its German texts address you with "du", like the rest of the app.
+- AI assistant: requests to Anthropic follow version 2026-10-21 of its API and give the model room for its thinking
+  (64,000 tokens instead of 8,000). Claude Opus 4.5 to 4.8 and Sonnet 4.6 also answer at a low effort.
+- AI assistant: questions on everything count a small word that names something, when it is written in capitals (IT,
+  US) or comes right after an article in the same clause (le but, the will).
 
 ### Fixed
 
@@ -238,6 +315,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - A file added at the end of a page on upload (`?insert=true`, or an upload address made with `insertIntoPage`) is
   also named without the Arabic letter mark and without line or paragraph separators, as it already was without
   control characters and the other direction marks: they could reorder the name or break its line.
+- A file deleted while a backup is being written stays until the backup is done, and a file that goes missing during a
+  backup makes the backup fail instead of stopping the server.
 - macOS desktop app: besides the confirmations of 6.0.0, error messages (a change, an upload or a move that failed)
   and the editor toolbar's question for a link's address open in dialogs of the app's own. The macOS window showed
   neither: an error went unseen, and no link was added. Enter confirms, and Escape or a click beside the dialog
@@ -248,8 +327,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   test run), and other plugins can with `ui.confirm`, `ui.alert` and `ui.prompt` (docs/PLUGINS.md).
 - Desktop app: going back from a server (back button or gesture) shows the list of servers instead of reopening the same
   server.
-- On phones and tablets, tapping a card, a row or an event of a database or calendar block inside a page no longer puts
-  the focus in the page's editor (the keyboard opened and text got selected behind the panel the tap opens).
+- On phones and tablets, tapping a card, a row or an event of a database or calendar block inside a page, or pressing a
+  button ("Show more", "Show all"), a link or a checkbox in it, no longer puts the focus in the page's editor (the
+  keyboard opened and text got selected behind the panel the tap opens).
 - A token that cannot see your inbox or journal (limited to other spaces, or not reaching the space you moved it to) no
   longer makes a second one in your personal space. Reading the inbox with a token, read-only ones included, no longer
   makes it on an account that has none yet: `GET /api/inbox` answers `404 no_inbox`, as `GET /api/journal` does.
@@ -268,23 +348,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   times without an offset are read in the event's own time zone.
 - CalDAV: a server refusing the change of one event is no longer reported as a refused login, and a deleted date column
   is reported as such.
+- A plugin's saved secret is deleted when the address, service or client it goes with changes, unless a new one is
+  typed in the same save; the settings form says so before saving, and the activity log records it. This covers the AI
+  assistant's keys, Google Calendar's client secret and the Azure DevOps token of test runs. The AI assistant's key for
+  the search by meaning is dropped when its own service or address changes, and also when the model's service or
+  address changes, since without an address of its own it is sent to the model's address. The AI assistant no longer
+  sends the model's key to another address typed for the search by meaning.
+- Link previews never read the local network for guests, and a preview of a local address is no longer served to
+  guests from the cache.
+- Test runs: guests only get the titles and states of Azure DevOps tickets once they can open a set of test databases.
 - AI assistant: several requests sent at the same moment can no longer all pass the last request of the day.
 - AI assistant: the request to the service now ends as soon as you leave (panel closed, Stop), also before the first
   piece of the answer and while the service is silent.
 - AI assistant: in questions on everything, a page you may not read can no longer push the passages of pages you may
   read out of the answer.
+- AI assistant: why the model can't be reached (which may give an address on the local network) is shown to
+  administrators only.
+- AI assistant: an answer the model declines after it has begun is dropped instead of kept in part, and an answer the
+  service paused, or a failure reported by Mistral, is shown as such instead of as a finished answer.
 
-## [6.1.0] - 2026-12-18
+### Nootion's notes for 6.1.0 (2026-12-18), as written
 
-Whispmind 6.1.0 holds Nootion's releases 6.0.0, 6.0.1 and 6.1.0, whose notes are kept as Nootion wrote them. Where
-they name Nootion, read Whispmind: the demo page is "Discover Whispmind". Not included: the Android app (6.0.0) and
-6.0.1's build of the Docker image on one machine per platform; Whispmind's image is built as before. Deleting
-attached files (6.1.0) works differently here: `DELETE /api/pages/:id/attachments/:attachmentId` and the MCP tool
-`delete_attachment` delete a file that no page uses any more, but blocks and file cells have no **Delete file**, and
-files that nothing shows are not deleted on their own after 7 days. Issue numbers such as (#112) are those of
-Nootion's issue tracker.
-
-### Added
+#### Added
 
 - Rename a PDF from its preview (#112): a pencil next to its name, in the block and in the full-screen view, renames
   the file (the name it downloads under) and the title of the blocks that show it, in every page you can edit. A
@@ -302,7 +387,7 @@ Nootion's issue tracker.
   `.wav` files are now served inline, by parts, instead of downloading. Sounds already in file blocks play there too.
   Imports turn audio blocks from other tools, `<audio>` tags and sounds linked alone on their line into audio blocks.
 
-### Fixed
+#### Fixed
 
 - Phones and tablets: tapping a link in an editable page opens it (#110), as a click does on a computer: a page of the
   site in the app, another site in a new tab, an attached file in its viewer. Before, the tap put the caret in the
@@ -376,10 +461,10 @@ Nootion's issue tracker.
 
 ## [5.0.1] - 2026-12-14
 
-Whispmind 5.0.1 holds Nootion's releases 5.0.0 and 5.0.1, whose notes are kept as Nootion wrote them. Where they name
-Nootion, read Whispmind: templates are exported as `.whispmind-template.json` files, themes as `.whispmind-theme.json`
-files, and the desktop app's menu is Whispmind › Open plugins folder. Issue numbers such as (#96) are those of
-Nootion's issue tracker.
+Whispmind holds Nootion's releases 5.0.0 and 5.0.1, whose notes are kept as Nootion wrote them. Where they name Nootion,
+read Whispmind: templates are exported as `.whispmind-template.json` files, themes as `.whispmind-theme.json` files, and
+the desktop app's menu is Whispmind › Open plugins folder. Issue numbers such as (#96) are those of Nootion's issue
+tracker.
 
 ### Fixed
 

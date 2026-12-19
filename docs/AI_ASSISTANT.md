@@ -20,14 +20,16 @@ In **Administration › Plugins › AI assistant**:
 | Setting | |
 |---|---|
 | Service | Anthropic (Claude), OpenAI or a compatible server, Mistral AI, or Ollama. Other services with your own key (DeepSeek, OpenRouter, Groq…) work as "OpenAI, or a compatible server": see below. |
-| API key | The service's key, kept encrypted on the server (with `APP_SECRET`) and never shown again. Not needed for Ollama. |
+| API key | The service's key, kept encrypted on the server (with `APP_SECRET`) and never shown again. Changing the service or the address of the model deletes it, unless a new key is typed in the same save. Not needed for Ollama. |
 | Model | Empty for the default: `claude-opus-5-5` (Anthropic), `gpt-5-mini` (OpenAI), `mistral-small-latest` (Mistral), `llama3.2` (Ollama). Any model of the service can be typed. |
 | Address of the model | Ollama: its address, `http://localhost:11434` when empty (in Docker, the address of the machine running Ollama, e.g. `http://192.168.1.20:11434` or `http://host.docker.internal:11434`). OpenAI: the address of a compatible server (`http://192.168.1.20:1234/v1`), empty for OpenAI itself. |
+| Longest answer (tokens) | What the model may write for one answer, its reasoning included. 0 for the default: 64,000 with Anthropic, 16,000 with Ollama (which sets no limit of its own); OpenAI, Mistral and a server compatible with OpenAI's API keep their model's own limit unless a number is given. A service refuses a number higher than its model can write (4,096 for OpenAI's `gpt-4-turbo`), and a reasoning model counts its thinking in it. Sent as `max_tokens` (Anthropic, Mistral, a compatible server), `max_completion_tokens` (OpenAI) or `num_predict` (Ollama). |
+| Longest time for an answer (seconds) | 300 by default, between 10 and 3,600, from the request to the last word: past it, the answer stops where it is, and says so. Raise it for a slow model on your network. |
 | Requests per person per day | 0 for no limit. The count starts again at midnight, server time, and survives a restart. A request is counted when it is sent, and given back when the service didn't take it or when nothing was found to ask about. Whatever this limit, one person can make at most 20 requests a minute. |
 | Guests may use it too | Off by default: only members, not people invited from outside on a page. |
 | Questions on everything one can read | On by default: adds **Everything** to the chat (see below). Off, the chat is about the open page only. |
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
-| Model, address and API key for the search by meaning | Empty for the defaults: `nomic-embed-text` (Ollama), `text-embedding-3-small` (OpenAI), `mistral-embed` (Mistral), `voyage-4` (Voyage); the address and key of the model above when it is the same service. |
+| Model, address and API key for the search by meaning | Empty for the defaults: `nomic-embed-text` (Ollama), `text-embedding-3-small` (OpenAI), `mistral-embed` (Mistral), `voyage-4` (Voyage); the address of the model above when it is the same service, and its key when it is also the same address. Its own key is deleted when the service or the address of the search by meaning changes, and also when those of the model change, since with the same service and no address of its own it goes to the model's address; unless a new one is typed in the same save. |
 
 ### Other services: DeepSeek, OpenRouter, Groq…
 
@@ -90,9 +92,10 @@ How the passages are found:
   passages of about 1,200 characters. It is built in the background when the plugin starts, follows each change
   within seconds, and stays in the plugin's folder (`/data/plugin-data/assistant/knowledge.json`). A question is
   looked for by the words that say what it is about: articles, prepositions, pronouns and question words ("the",
-  "what", "dans", "combien", "welche", "quando"…) don't count, in the app's five languages, a page's title counts
-  twice, and passages far behind the best one you may read are left out. Between two passages as good, the page
-  changed last comes first.
+  "what", "dans", "combien", "welche", "quando"…) don't count, in the app's five languages, unless they name
+  something (written in capitals in a question that isn't, "IT", "the US", or right after an article, "le but",
+  "the will"); a page's title counts twice, and passages far behind the best one you may read are left out. Between
+  two passages as good, the page changed last comes first.
 - **By meaning**, when a service is chosen in **Search by meaning**: each passage also gets a vector of its meaning
   (embeddings), so that "When will the roof be repaired?" finds "the roofer replaces the tiles in March". Ollama keeps
   everything on your network (`ollama pull nomic-embed-text`, or `bge-m3` for many languages); with a service outside
@@ -128,9 +131,14 @@ people editing the page at the same time see nothing until the answer is accepte
   "to the model at nas.local:11434" for a local one.
 - Requests go from the server, not from the browser: the key never reaches the browser. The server reaches the
   service's own address only; the address of the model is the one address allowed on your local network.
-- With Anthropic, `claude-opus-5-5` and other recent models answer at a low effort (short writing tasks), and when a
-  model declines a request, the service may hand it to another model instead of stopping (the panel says when the
-  request was declined).
+- With Anthropic, requests follow version `2026-10-21` of its API. `claude-opus-5-5` and other recent models answer
+  at a low effort (short writing tasks). When the model thinks before answering, its thinking isn't shown and counts
+  in the longest answer of the settings. When `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5`,
+  `claude-fable-5-2` or `claude-fable-5-1` declines a request, the service may hand it to another model instead of
+  stopping, and the answer goes on. When the request is declined all the same, the panel and the chat say so and drop
+  what was written of the answer.
+- The service's prompt caching isn't used: the system texts sent with each request are short, and hold the tag drawn
+  for that request (see below).
 - Usage is counted per person and per day, never the texts. The service's own rules about the data it receives
   apply (see its terms).
 - People who may not use the assistant (guests, unless allowed) aren't told which model is used nor where it is.
@@ -153,10 +161,16 @@ copy the budget here".
 
 ## When the service refuses
 
-The chat and the panel say what happened, in your language: the key was refused, the service's quota or rate limit
-is reached (also when its account has no credit left), the model isn't known to the service, or it is overloaded or
-unavailable. The service's own words (which
-may name an account or a machine) are added for administrators only.
+The chat and the panel say what happened, in your language: the model can't be reached, the key was refused, the
+service's quota or rate limit is reached (also when its account has no credit left), the model isn't known to the
+service, or it is overloaded or unavailable. The service's own words (which may name an account or a machine), and
+why the model can't be reached (which may give an address and a port of your network), are added for administrators
+only.
+
+An answer that is too long or takes too long is stopped where it is, and says so: at the longest answer and the
+longest time of the settings (the service stops at the first, the server at the second), and at 200,000 characters
+whatever the service does, the most an answer put in a page may hold. An answer the service ended before its end for
+another reason says so too.
 
 For an outside assistant that reads and writes pages by itself, see the MCP server: [MCP.md](MCP.md).
 

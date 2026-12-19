@@ -7,7 +7,7 @@
     "es": "Asistente de IA",
     "it": "Assistente IA"
   },
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": {
     "en": "Summarise, translate, improve or continue a passage, or ask a question about it, from the menu of a selection. With your own key (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). A ✨ button at the bottom right of pages opens a chat about the page, or about everything you can read, with the pages cited. Nothing is sent without a click, and the menu says where the text goes.",
     "fr": "Résumer, traduire, améliorer ou continuer un passage, ou poser une question à son sujet, depuis le menu d'une sélection. Avec votre propre clé (Anthropic, OpenAI, Mistral) ou un modèle de votre réseau (Ollama). Un bouton ✨ en bas à droite des pages ouvre un chat sur la page, ou sur tout ce que vous pouvez lire, en citant les pages. Rien n'est envoyé sans un clic, et le menu dit où part le texte.",
@@ -18,6 +18,7 @@
   "author": "Whispmind",
   "server": "server.js",
   "client": "client.js",
+  "guests": true,
   "settings": [
     {
       "key": "provider",
@@ -71,12 +72,13 @@
         "it": "Chiave API"
       },
       "type": "password",
+      "tiedTo": ["provider", "address"],
       "help": {
-        "en": "Kept encrypted on the server and never shown again. Not needed for Ollama.",
-        "fr": "Gardée chiffrée sur le serveur et jamais réaffichée. Inutile pour Ollama.",
-        "de": "Verschlüsselt auf dem Server gespeichert und nie wieder angezeigt. Für Ollama nicht nötig.",
-        "es": "Se guarda cifrada en el servidor y no se vuelve a mostrar. No hace falta para Ollama.",
-        "it": "Conservata cifrata sul server e mai più mostrata. Non serve per Ollama."
+        "en": "Kept encrypted on the server and never shown again. Changing the service or the address of the model deletes it. Not needed for Ollama.",
+        "fr": "Gardée chiffrée sur le serveur et jamais réaffichée. Changer de service ou d'adresse du modèle l'efface. Inutile pour Ollama.",
+        "de": "Verschlüsselt auf dem Server gespeichert und nie wieder angezeigt. Wird gelöscht, wenn du den Dienst oder die Adresse des Modells änderst. Für Ollama nicht nötig.",
+        "es": "Se guarda cifrada en el servidor y no se vuelve a mostrar. Cambiar el servicio o la dirección del modelo la borra. No hace falta para Ollama.",
+        "it": "Conservata cifrata sul server e mai più mostrata. Cambiare il servizio o l'indirizzo del modello la cancella. Non serve per Ollama."
       }
     },
     {
@@ -113,6 +115,44 @@
         "de": "Ollama: seine Adresse (http://localhost:11434 wenn leer, oder http://nas.local:11434…). OpenAI: die Adresse eines kompatiblen Servers (LM Studio, vLLM… z. B. http://192.168.1.20:1234/v1), oder leer für OpenAI selbst. Nur diese Adresse darf in deinem lokalen Netzwerk liegen.",
         "es": "Ollama: su dirección (http://localhost:11434 si está vacío, o http://nas.local:11434…). OpenAI: la dirección de un servidor compatible (LM Studio, vLLM… p. ej. http://192.168.1.20:1234/v1), o vacío para el propio OpenAI. Solo esta dirección puede estar en su red local.",
         "it": "Ollama: il suo indirizzo (http://localhost:11434 se vuoto, o http://nas.local:11434…). OpenAI: l'indirizzo di un server compatibile (LM Studio, vLLM… es. http://192.168.1.20:1234/v1), o vuoto per OpenAI stesso. Solo questo indirizzo può trovarsi nella rete locale."
+      }
+    },
+    {
+      "key": "maxTokens",
+      "label": {
+        "en": "Longest answer (tokens)",
+        "fr": "Réponse la plus longue (jetons)",
+        "de": "Längste Antwort (Tokens)",
+        "es": "Respuesta más larga (tokens)",
+        "it": "Risposta più lunga (token)"
+      },
+      "type": "number",
+      "default": 0,
+      "help": {
+        "en": "What the model may write for one answer, its reasoning included. 0: the default, 64,000 with Anthropic, 16,000 with Ollama; OpenAI, Mistral and a compatible server keep their model's own limit. A service refuses a number higher than its model can write.",
+        "fr": "Ce que le modèle peut écrire pour une réponse, son raisonnement compris. 0 : la valeur par défaut, 64 000 avec Anthropic, 16 000 avec Ollama ; OpenAI, Mistral et un serveur compatible gardent la limite de leur modèle. Un service refuse un nombre plus grand que ce que son modèle peut écrire.",
+        "de": "Was das Modell für eine Antwort schreiben darf, sein Nachdenken eingeschlossen. 0: der Standardwert, 64.000 mit Anthropic, 16.000 mit Ollama; OpenAI, Mistral und ein kompatibler Server behalten die Grenze ihres Modells. Ein Dienst lehnt eine höhere Zahl ab, als sein Modell schreiben kann.",
+        "es": "Lo que el modelo puede escribir en una respuesta, su razonamiento incluido. 0: el valor predeterminado, 64 000 con Anthropic, 16 000 con Ollama; OpenAI, Mistral y un servidor compatible mantienen el límite de su modelo. Un servicio rechaza un número mayor de lo que su modelo puede escribir.",
+        "it": "Ciò che il modello può scrivere per una risposta, ragionamento compreso. 0: il valore predefinito, 64.000 con Anthropic, 16.000 con Ollama; OpenAI, Mistral e un server compatibile mantengono il limite del loro modello. Un servizio rifiuta un numero più alto di quanto il suo modello possa scrivere."
+      }
+    },
+    {
+      "key": "maxSeconds",
+      "label": {
+        "en": "Longest time for an answer (seconds)",
+        "fr": "Durée maximale d'une réponse (secondes)",
+        "de": "Längste Dauer einer Antwort (Sekunden)",
+        "es": "Duración máxima de una respuesta (segundos)",
+        "it": "Durata massima di una risposta (secondi)"
+      },
+      "type": "number",
+      "default": 300,
+      "help": {
+        "en": "From the request to the last word: past it, the answer stops where it is, and says so. Between 10 and 3,600; raise it for a slow model on your network.",
+        "fr": "De la demande au dernier mot : au-delà, la réponse s'arrête où elle en est, et le dit. Entre 10 et 3 600 ; augmentez-la pour un modèle lent de votre réseau.",
+        "de": "Von der Anfrage bis zum letzten Wort: Danach endet die Antwort dort, wo sie ist, mit einem Hinweis. Zwischen 10 und 3.600; erhöhe sie für ein langsames Modell in deinem Netzwerk.",
+        "es": "De la solicitud a la última palabra: pasado ese tiempo, la respuesta se detiene donde está, y lo indica. Entre 10 y 3600; auméntela para un modelo lento de su red.",
+        "it": "Dalla richiesta all'ultima parola: oltre, la risposta si ferma dove si trova, e lo indica. Tra 10 e 3.600; aumentarla per un modello lento della propria rete."
       }
     },
     {
@@ -277,12 +317,13 @@
         "it": "Chiave API della ricerca per significato"
       },
       "type": "password",
+      "tiedTo": ["embeddings", "embeddingAddress", "provider", "address"],
       "help": {
-        "en": "Empty: the key above when it is the same service. Not needed for Ollama.",
-        "fr": "Vide : la clé ci-dessus quand c'est le même service. Inutile pour Ollama.",
-        "de": "Leer: der Schlüssel oben, wenn es derselbe Dienst ist. Für Ollama nicht nötig.",
-        "es": "Vacío: la clave de arriba si es el mismo servicio. No hace falta para Ollama.",
-        "it": "Vuoto: la chiave sopra se è lo stesso servizio. Non serve per Ollama."
+        "en": "Empty: the key above, when it is the same service at the same address. Changing the service or the address of the search by meaning, or those of the model (with the same service and no address of its own, this key goes to the model's address), deletes it. Not needed for Ollama.",
+        "fr": "Vide : la clé ci-dessus, quand c'est le même service à la même adresse. Changer de service ou d'adresse de la recherche par le sens, ou ceux du modèle (avec le même service et sans adresse à elle, cette clé va à l'adresse du modèle), l'efface. Inutile pour Ollama.",
+        "de": "Leer: der Schlüssel oben, wenn es derselbe Dienst unter derselben Adresse ist. Wird gelöscht, wenn du den Dienst oder die Adresse der Suche nach Bedeutung oder die des Modells änderst (beim selben Dienst ohne eigene Adresse geht dieser Schlüssel an die Adresse des Modells). Für Ollama nicht nötig.",
+        "es": "Vacío: la clave de arriba, si es el mismo servicio en la misma dirección. Cambiar el servicio o la dirección de la búsqueda por significado, o los del modelo (con el mismo servicio y sin dirección propia, esta clave va a la dirección del modelo), la borra. No hace falta para Ollama.",
+        "it": "Vuoto: la chiave sopra, se è lo stesso servizio allo stesso indirizzo. Cambiare il servizio o l'indirizzo della ricerca per significato, o quelli del modello (con lo stesso servizio e senza un indirizzo proprio, questa chiave va all'indirizzo del modello), la cancella. Non serve per Ollama."
       }
     }
   ]

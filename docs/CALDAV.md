@@ -49,6 +49,8 @@ Radicale must check passwords (`[auth] type = htpasswd`); each person signs in w
 
 ## Syncing a database (everyone)
 
+Everyone but guests: people invited from outside on a page can't use the plugin.
+
 1. In any page, type `/caldav`.
 2. Connect your account: the server's address (unless the administrator set one), your user name and your password.
    For services with two-factor sign-in, use an **app password** (see below). The password is stored encrypted (with

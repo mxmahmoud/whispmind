@@ -22,7 +22,10 @@ export const guestsAllowed = (db: Db) => getInstanceSettings(db).allowGuests;
 /**
  * What a guest may not do, by method and path: create a space, have a home page or an inbox (they live in a space of
  * one's own), make API tokens or connect apps, look people up or list groups, share a page or publish it, invite other
- * guests, import files, or have the server download images into rows (image imports, and cover imports, which may).
+ * guests, import files, have the server download images into rows (image imports, and cover imports, which may), or
+ * delete an attached file for good, which no version of the page can bring back (as they can't delete a page for good).
+ * Plugins' own routes (/api/plugins/<id>/…) are refused in the same hook of app.ts, unless the plugin's manifest says
+ * `"guests": true` or the route is public (PluginManager.guestRefusal), and again when the route runs (handle()).
  */
 const GUEST_DENIED: { methods: string[] | "*"; path: RegExp }[] = [
   { methods: ["POST"], path: /^\/api\/workspaces\/?$/ },
@@ -36,6 +39,8 @@ const GUEST_DENIED: { methods: string[] | "*"; path: RegExp }[] = [
   { methods: "*", path: /^\/api\/pages\/[^/]+\/guests(\/|$)/ },
   { methods: "*", path: /^\/api\/import\// },
   { methods: ["POST"], path: /^\/api\/databases\/[^/]+\/(image|cover)-imports\/?$/ },
+  { methods: ["DELETE"], path: /^\/api\/attachments\/[^/]+\/?$/ },
+  { methods: ["DELETE"], path: /^\/api\/pages\/[^/]+\/attachments\/[^/]+\/?$/ },
 ];
 
 /** Whether a guest is refused this request. */
@@ -45,6 +50,8 @@ export function guestRefused(method: string, url: string): boolean {
 }
 
 export const guestForbidden = () => new HttpError(403, "guest_forbidden", t("error.guestForbidden"));
+/** A plugin's own route, refused to guests (its manifest doesn't let them in). */
+export const guestPluginForbidden = (plugin: string) => new HttpError(403, "guest_forbidden", t("error.guestPluginForbidden", { plugin }));
 export const guestsOff = () => new HttpError(403, "guests_off", t("error.guestsOff"));
 
 /**

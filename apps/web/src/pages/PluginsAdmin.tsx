@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, CircleAlert, CircleCheck, FolderOpen, PackagePlus, RefreshCw, Search, Trash2, X } from "lucide-react";
-import { t, type AdminPluginInfo, type PluginSetting } from "@whispmind/shared";
+import { changedTies, t, type AdminPluginInfo, type PluginSetting } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { pickFiles } from "../editor/upload";
 import { Button, ErrorText, Rich } from "../components/ui";
@@ -221,6 +221,16 @@ function PluginRow({
   const [values, setValues] = useState<Values>({});
   const [saved, setSaved] = useState(false);
   const dirty = Object.keys(values).length > 0;
+  /**
+   * For a saved secret this save would delete (a setting it is tied to changed, and no new one is typed): the label of
+   * that setting. The server does the same (PluginManager.update).
+   */
+  const dropping = (s: PluginSetting): string | null => {
+    const current = p.values[s.key];
+    if (s.type !== "password" || !s.tiedTo || typeof current !== "object" || !current.set || values[s.key]) return null;
+    const [changed] = changedTies(p.settings, s, p.values, { ...p.values, ...values });
+    return changed === undefined ? null : (p.settings.find((x) => x.key === changed)?.label ?? changed);
+  };
   return (
     <li aria-label={`Plugin ${p.name}`} data-plugin={p.id}>
       <div className="flex items-center gap-2 pr-3 sm:pr-4">
@@ -278,6 +288,7 @@ function PluginRow({
                 setting={s}
                 current={p.values[s.key]}
                 value={values[s.key]}
+                droppedBy={dropping(s)}
                 onChange={(v) => {
                   setSaved(false);
                   setValues((x) => ({ ...x, [s.key]: v }));
@@ -329,11 +340,14 @@ function SettingField({
   setting: s,
   current,
   value,
+  droppedBy,
   onChange,
 }: {
   setting: PluginSetting;
   current: AdminPluginInfo["values"][string] | undefined;
   value: string | number | boolean | null | undefined;
+  /** A saved password the save would delete: the label of the setting it is tied to that changed. */
+  droppedBy?: string | null;
   onChange: (v: string | number | boolean | null) => void;
 }) {
   const help = s.help && <span className="mt-1 block text-xs text-neutral-500">{s.help}</span>;
@@ -350,7 +364,7 @@ function SettingField({
     );
   }
   const shown = value ?? (typeof current === "object" ? "" : (current ?? ""));
-  const passwordSet = s.type === "password" && typeof current === "object" && current?.set;
+  const passwordSet = s.type === "password" && typeof current === "object" && current?.set && !droppedBy;
   return (
     <label className="block text-sm">
       <span className="mb-1 block font-medium">{s.label}</span>
@@ -371,6 +385,11 @@ function SettingField({
           autoComplete={s.type === "password" ? "new-password" : undefined}
           onChange={(e) => onChange(s.type === "number" ? (e.target.value === "" ? null : Number(e.target.value)) : e.target.value)}
         />
+      )}
+      {droppedBy && (
+        <span className="mt-1 block text-xs text-amber-700 dark:text-amber-400" data-secret-dropped>
+          {t("plugins.passwordDropped", { setting: droppedBy, secret: s.label })}
+        </span>
       )}
       {help}
     </label>
