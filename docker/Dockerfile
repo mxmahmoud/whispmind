@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Single Whispmind image: Fastify API + built web interface. Data in /data.
 
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS build
+FROM node:26-alpine@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS build
 WORKDIR /src
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
 # Node 25+ no longer ships corepack: pnpm is installed with npm, at the version package.json names.
@@ -18,7 +18,7 @@ RUN pnpm build \
  && cp -r apps/web/dist /out/web \
  && sed 's/\r$//' docker/entrypoint.sh > /out/entrypoint.sh
 
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS runtime
+FROM node:26-alpine@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS runtime
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Whispmind" \
       org.opencontainers.image.description="Open-source, self-hosted notes app with databases" \
