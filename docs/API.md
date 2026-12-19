@@ -324,7 +324,8 @@ Additive migrations 0051/0052 preserve legacy receipts. New absent UUIDs are irr
 Highlights in attached PDFs (`/api/attachments/:id/pdf`, `/api/attachments/:id/highlights` and
 `/api/pdf-highlights/…`, see [reading and annotating PDFs](EDITOR.md#reading-and-annotating-pdfs)) belong to the web
 interface: a token doesn't reach them (`403 token_not_allowed`), nor starts a comment thread on one (see
-[Comments](#comments)).
+[Comments](#comments)). The same goes for what the app asks about a linked file (`GET /api/attachments/:id/info`) and
+for renaming a file (`PATCH /api/attachments/:id` with `{ "filename" }`, for the editors of its page).
 
 ## Automations
 
