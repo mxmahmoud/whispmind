@@ -1,7 +1,8 @@
 import type { FastifyPluginAsync } from "fastify";
 import { journalDayInput, journalRangeQuery, journalSettingsInput, t } from "@whispmind/shared";
 import { forbidden, HttpError, parseBody, requireUser } from "../http.js";
-import { ensureJournal, journalDays, openDailyNote, setJournalTemplate } from "../journal.js";
+import { currentTokenScope } from "../api-tokens.js";
+import { ensureJournal, findJournal, journalDays, journalSpace, openDailyNote, setJournalTemplate } from "../journal.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { pages } from "../db/schema.js";
 import { eq } from "drizzle-orm";
@@ -21,6 +22,11 @@ export const journalRoutes: FastifyPluginAsync = async (app) => {
   // The notes of a range of days (?from=2026-12-01&to=2026-12-31), for the calendar.
   app.get("/journal", async (req) => {
     const user = requireUser(req);
+    // Reading with a token makes nothing: it only looks at a journal that exists (the app makes it on first use).
+    if (user.role !== "guest" && currentTokenScope() && !findJournal(db, user.id)) {
+      journalSpace(db, user.id);
+      throw new HttpError(404, "no_journal", t("error.notFound"));
+    }
     journalOf(user, "viewer");
     const { from, to } = parseBody(journalRangeQuery, req.query);
     return journalDays(db, user.id, from, to);

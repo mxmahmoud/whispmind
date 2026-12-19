@@ -54,7 +54,7 @@ describe("MCP server", () => {
   it("gives read-only tokens the reading tools only", async () => {
     const client = await connect(await token([personal], true));
     const names = (await client.listTools()).tools.map((t) => t.name);
-    const readTools = ["search", "list_spaces", "list_pages", "read_page", "list_databases", "get_database", "get_database_schema", "query_database", "download_attachment", "list_database_views", "list_database_charts", "list_linked_database_views", "list_dashboard_widgets", "list_dashboard_layout", "list_page_versions", "read_page_version", "get_bulk_receipts", "aggregate_database", "list_database_automations", "create_database_export"];
+    const readTools = ["search", "list_spaces", "list_pages", "read_page", "list_databases", "get_database", "get_database_schema", "query_database", "download_attachment", "list_database_views", "list_database_charts", "list_linked_database_views", "list_dashboard_widgets", "list_dashboard_layout", "list_page_versions", "read_page_version", "get_bulk_receipts", "aggregate_database", "list_database_automations", "create_database_export", "list_daily_notes", "list_templates"];
     const writeTools = [
       "create_page",
       "capture_to_inbox",
@@ -99,6 +99,8 @@ describe("MCP server", () => {
       "create_upload_url",
       "set_page_covers",
       "delete_attachment",
+      "open_daily_note",
+      "use_template",
     ];
     expect(names.sort()).toEqual([...readTools].sort());
     const full = await connect(await token([personal], false));
@@ -315,7 +317,7 @@ describe("MCP server", () => {
       const client = await connect(await token([personal], readOnly));
       try {
         const { tools } = await client.listTools();
-        expect(tools).toHaveLength(readOnly ? 20 : imageImports ? 64 : 63);
+        expect(tools).toHaveLength(readOnly ? 22 : imageImports ? 68 : 67);
         for (const tool of tools) checkPatterns(tool.inputSchema, tool.name);
         for (const name of ["read_page", "query_database"]) {
           const schema = tools.find(t => t.name === name)!.inputSchema;
@@ -2486,6 +2488,148 @@ describe("MCP server", () => {
     expect(flat.config.filters[0].value).toBe(done);
     const again = await invoke("update_database_view", { databaseId: db.id, viewId: view.id, config: { filters: [{ propertyId: col("Stage").id, operator: "is", value: done }, { propertyId: col("Tags").id, operator: "contains", value: "Missing" }] } });
     expect(again.config.filters.map((f: { value: string }) => f.value)).toEqual([done, "Missing"]);
+  });
+
+  it("sets and reads a page's font, refusing one the server does not have", async () => {
+    const client = await connect(await token([personal], false));
+    try {
+      const pageId = await boris.createPage(personal, "Fonts");
+      const head = async () => JSON.parse((await call(client, "read_page", { pageId })).text.split("\n\n")[0]!) as { font?: string };
+      expect(await head()).not.toHaveProperty("font");
+      expect((await call(client, "update_page", { pageId, font: "serif" })).error).toBe(false);
+      expect((await head()).font).toBe("serif");
+      // Other changes leave the font alone; null goes back to the server's default.
+      await call(client, "update_page", { pageId, title: "Fonts 2" });
+      expect((await head()).font).toBe("serif");
+      await call(client, "update_page", { pageId, font: null });
+      expect(await head()).not.toHaveProperty("font");
+      // A font administrators added is taken by its id; an id nobody added is refused with the list.
+      const added = (await boris.post("/api/admin/fonts/local", { name: "Calibri" })).json().id as string;
+      const unknown = await call(client, "update_page", { pageId, font: "font-0123456789abcdef" });
+      expect(unknown.error).toBe(true);
+      expect(unknown.text).toContain(`Available: sans, serif, mono, ${added} (Calibri)`);
+      expect((await call(client, "update_page", { pageId, font: added })).error).toBe(false);
+      expect((await head()).font).toBe(added);
+      expect((await call(client, "update_page", { pageId, font: "Comic Sans" })).error).toBe(true);
+      // The same check holds on the request behind the tool, for the app too.
+      const direct = await boris.patch(`/api/pages/${pageId}`, { font: "font-0123456789abcdef" });
+      expect(direct.statusCode).toBe(400);
+      expect(direct.json().error).toBe("bad_font");
+      expect((await boris.get(`/api/pages/${pageId}`)).json().page.font).toBe(added);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("opens daily notes and lists them, making no journal when reading or out of the token's reach", async () => {
+    const outsideBearer = await token([team], false);
+    const writerBearer = await token([personal], false);
+    const reader = await connect(await token([personal], true));
+    const writer = await connect(writerBearer);
+    const outside = await connect(outsideBearer);
+    try {
+      const topPages = async () =>
+        ((await boris.get(`/api/workspaces/${personal}/pages`)).json().pages as { id: string; kind: string; parentId: string | null }[]).filter((p) => p.kind === "page" && p.parentId === null).map((p) => p.id);
+      const december = { from: "2026-12-01", to: "2026-12-31" };
+      // Reading makes nothing, with a read-only token or one that may write: no journal yet, and none after.
+      expect((await call(reader, "list_daily_notes", december)).json()).toMatchObject({ journalPageId: null, days: [], before: null, after: null });
+      expect((await call(writer, "list_daily_notes", december)).json()).toMatchObject({ journalPageId: null, days: [], before: null, after: null });
+      expect(await topPages()).toEqual([]);
+      // A token that does not reach the personal space is refused, and makes nothing there either.
+      expect((await call(outside, "open_daily_note", { date: "2026-12-12" })).error).toBe(true);
+      expect((await call(outside, "list_daily_notes", december)).error).toBe(true);
+      expect(await topPages()).toEqual([]);
+
+      const opened = (await call(writer, "open_daily_note", { date: "2026-12-11" })).json();
+      expect(opened).toMatchObject({ date: "2026-12-11", created: true });
+      expect((await call(writer, "open_daily_note", { date: "2026-12-11" })).json()).toMatchObject({ pageId: opened.pageId, created: false });
+      expect((await call(writer, "append_to_page", { pageId: opened.pageId, markdown: "Met the team." })).error).toBe(false);
+      const listed = (await call(reader, "list_daily_notes", december)).json();
+      expect(listed.days).toEqual([expect.objectContaining({ date: "2026-12-11", pageId: opened.pageId })]);
+      expect(await topPages()).toEqual([listed.journalPageId]);
+      expect((await call(reader, "read_page", { pageId: opened.pageId })).text).toContain("Met the team.");
+      expect((await call(writer, "list_daily_notes", { from: "2026-12-12", to: "2026-12-31" })).json()).toMatchObject({ days: [], before: { date: "2026-12-11" }, after: null });
+      // A day that does not exist, a range the wrong way round or longer than a year.
+      expect((await call(writer, "open_daily_note", { date: "2026-02-31" })).error).toBe(true);
+      expect((await call(writer, "list_daily_notes", { from: "2026-12-31", to: "2026-12-01" })).error).toBe(true);
+      expect((await call(writer, "list_daily_notes", { from: "2025-01-01", to: "2026-12-01" })).error).toBe(true);
+
+      // The journal that exists stays the journal, whatever a token outside the personal space asks.
+      expect((await call(outside, "open_daily_note", { date: "2026-12-12" })).error).toBe(true);
+      const refused = await app.inject({ method: "GET", url: "/api/journal?from=2026-12-01&to=2026-12-31", headers: { authorization: "Bearer " + outsideBearer } });
+      expect(refused.statusCode).toBe(404);
+      expect(await topPages()).toEqual([listed.journalPageId]);
+      expect((await boris.get("/api/journal?from=2026-12-01&to=2026-12-31")).json()).toMatchObject({ pageId: listed.journalPageId, days: [{ date: "2026-12-11", pageId: opened.pageId }] });
+      // The note made is in the tokens' activity once: opening it again made nothing.
+      const activity = (await boris.get("/api/tokens/activity")).json().activity as { action: string; pageId: string | null }[];
+      expect(activity.filter((a) => a.action === "page.create").map((a) => a.pageId)).toEqual([opened.pageId]);
+
+      // Moved to another space, it is still the journal: a token that doesn't reach that space is refused, and no
+      // second journal is made in the personal space.
+      expect((await boris.post(`/api/pages/${listed.journalPageId}/move`, { parentId: null, workspaceId: team })).statusCode).toBe(200);
+      expect((await call(writer, "open_daily_note", { date: "2026-12-13" })).error).toBe(true);
+      expect((await call(writer, "list_daily_notes", december)).error).toBe(true);
+      const hidden = await app.inject({ method: "GET", url: "/api/journal?from=2026-12-01&to=2026-12-31", headers: { authorization: "Bearer " + writerBearer } });
+      expect(hidden.statusCode).toBe(404);
+      expect(hidden.json().error).not.toBe("no_journal");
+      expect(await topPages()).toEqual([]);
+      expect((await boris.get("/api/journal?from=2026-12-01&to=2026-12-31")).json()).toMatchObject({ pageId: listed.journalPageId, days: [{ date: "2026-12-11", pageId: opened.pageId }] });
+      // One that reaches it finds it there.
+      expect((await call(outside, "list_daily_notes", december)).json()).toMatchObject({ journalPageId: listed.journalPageId, days: [{ date: "2026-12-11" }] });
+    } finally {
+      await reader.close();
+      await writer.close();
+      await outside.close();
+    }
+  });
+
+  it("lists templates and starts pages from them, filling only empty pages", async () => {
+    const writer = await connect(await token([personal], false));
+    const reader = await connect(await token([personal], true));
+    const outside = await connect(await token([team], false));
+    try {
+      const mine = await boris.createPage(personal, "Synthetic template");
+      const theirs = await boris.createPage(team, "Synthetic team template");
+      for (const id of [mine, theirs]) expect((await boris.patch(`/api/pages/${id}`, { template: true })).statusCode).toBe(200);
+      const listed = (await call(writer, "list_templates")).json() as { galleryEnabled: boolean; templates: { id: string; source: string }[] };
+      expect(listed.galleryEnabled).toBe(true);
+      const ready = listed.templates.find((t) => t.source === "builtin")!.id;
+      expect(ready).toMatch(/^builtin:/);
+      // Template pages of the token's spaces only.
+      expect(listed.templates.filter((t) => t.source === "space").map((t) => t.id)).toEqual([mine]);
+
+      const made = (await call(writer, "use_template", { templateId: ready, spaceId: personal })).json();
+      expect(made).toMatchObject({ created: true });
+      expect((await boris.get(`/api/pages/${made.pageId}`)).json().page).toMatchObject({ workspaceId: personal, parentId: null });
+      const blank = await boris.createPage(personal, "Blank");
+      const filled = await call(writer, "use_template", { templateId: mine, pageId: blank });
+      expect(filled.error, filled.text).toBe(false);
+      expect(filled.json()).toEqual({ pageId: blank, created: false });
+
+      // A page with content is refused, text or not: nothing is overwritten.
+      const written = await boris.createPage(personal, "Written");
+      await writeContent(app.collab, app.db, written, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Kept" }] }] });
+      const board = await boris.createPage(personal, "Board");
+      await writeContent(app.collab, app.db, board, { type: "doc", content: [{ type: "paragraph" }, { type: "horizontalRule" }] });
+      for (const pageId of [written, board]) expect((await call(writer, "use_template", { templateId: ready, pageId })).error).toBe(true);
+      expect((await boris.get(`/api/pages/${written}/content`)).json().markdown).toContain("Kept");
+      // Neither or both targets, a template page as the target, a template of a space out of reach.
+      expect((await call(writer, "use_template", { templateId: ready })).error).toBe(true);
+      expect((await call(writer, "use_template", { templateId: ready, pageId: blank, spaceId: personal })).error).toBe(true);
+      expect((await call(writer, "use_template", { templateId: ready, pageId: mine })).error).toBe(true);
+      expect((await call(writer, "use_template", { templateId: theirs, spaceId: personal })).error).toBe(true);
+      // Outside the token's spaces, and with a read-only token, nothing is made.
+      expect((await call(outside, "use_template", { templateId: ready, spaceId: personal })).error).toBe(true);
+      expect((await reader.listTools()).tools.map((t) => t.name)).not.toContain("use_template");
+      expect((await call(reader, "list_templates")).error).toBe(false);
+      // What was started from a template is in the tokens' activity, with its page.
+      const activity = (await boris.get("/api/tokens/activity")).json().activity as { action: string; pageId: string | null }[];
+      expect(activity.filter((a) => a.action === "page.template").map((a) => a.pageId).sort()).toEqual([made.pageId, blank].sort());
+    } finally {
+      await writer.close();
+      await reader.close();
+      await outside.close();
+    }
   });
 
   it("reports API errors to the agent", async () => {

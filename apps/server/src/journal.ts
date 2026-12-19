@@ -5,6 +5,8 @@ import type { Db } from "./db/index.js";
 import { pages, users, workspaceMembers, workspaces } from "./db/schema.js";
 import { linkChildPage, type Collab } from "./collab.js";
 import { getPageRole } from "./permissions.js";
+import { currentTokenScope, scopeAllows, withoutTokenScope } from "./api-tokens.js";
+import { notFound } from "./http.js";
 import { copyTree } from "./templates.js";
 import { toSummary } from "./pages.js";
 
@@ -14,10 +16,18 @@ import { toSummary } from "./pages.js";
  * the server doesn't know their time zone, and "today" is the day they see.
  */
 
-/** Id of the user's journal, created (or created again, if it was deleted) in their personal workspace. */
-export function ensureJournal(db: Db, userId: string): string {
+/** Id of the user's journal if it exists and the request reaches it; nothing is made. */
+export function findJournal(db: Db, userId: string): string | null {
   const user = db.select({ journalPageId: users.journalPageId }).from(users).where(eq(users.id, userId)).get();
-  if (user?.journalPageId && getPageRole(db, userId, user.journalPageId)) return user.journalPageId;
+  return user?.journalPageId && getPageRole(db, userId, user.journalPageId) ? user.journalPageId : null;
+}
+
+/**
+ * The personal space, where a new journal goes. A token that doesn't see the journal is refused (404) here, before a
+ * second journal could be made: one limited to other spaces, or one that doesn't reach the space the journal was
+ * moved to (it is still the user's journal).
+ */
+export function journalSpace(db: Db, userId: string): string {
   const personal = db
     .select({ id: workspaces.id })
     .from(workspaces)
@@ -25,11 +35,20 @@ export function ensureJournal(db: Db, userId: string): string {
     .where(and(eq(workspaceMembers.userId, userId), eq(workspaces.kind, "personal")))
     .get();
   if (!personal) throw new Error("No personal workspace");
+  if (!scopeAllows(personal.id) || (currentTokenScope() && withoutTokenScope(() => findJournal(db, userId)))) throw notFound();
+  return personal.id;
+}
+
+/** Id of the user's journal, created (or created again, if it was deleted) in their personal workspace. */
+export function ensureJournal(db: Db, userId: string): string {
+  const existing = findJournal(db, userId);
+  if (existing) return existing;
+  const workspaceId = journalSpace(db, userId);
   const id = randomUUID();
   db.transaction((tx) => {
     // Right under the inbox (-1), above the pages people make (0 and up).
     tx.insert(pages)
-      .values({ id, workspaceId: personal.id, parentId: null, title: t("journal.title"), icon: "📔", position: -1, createdBy: userId })
+      .values({ id, workspaceId, parentId: null, title: t("journal.title"), icon: "📔", position: -1, createdBy: userId })
       .run();
     tx.update(users).set({ journalPageId: id }).where(eq(users.id, userId)).run();
   });

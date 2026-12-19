@@ -686,6 +686,7 @@ export const es: Catalogue = {
   "diagnostics.unexpected": "cerrada sin aviso",
   "error.fontFormat": "Fuente no admitida (WOFF2, WOFF, TTF u OTF).",
   "error.fontTooLarge": "Archivo de fuente demasiado grande (máx. 5 MB).",
+  "error.fontUnknown": "Esta fuente no es una de las fuentes del servidor.",
   "error.groupNameTaken": "Otro grupo ya tiene este nombre.",
   "error.groupNotFound": "Este grupo no existe (o ya no existe).",
   "error.guestForbidden": "Los invitados no pueden hacer esto: solo tienen acceso a las páginas compartidas con ellos.",

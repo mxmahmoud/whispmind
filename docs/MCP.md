@@ -52,7 +52,7 @@ Agents that only know OAuth connect as Claude does above.
 | --- | --- |
 | `search` | Searches titles, content, values of database rows and attached files (PDFs, scans); filters: space, kind, database, author, edited since. |
 | `list_spaces`, `list_pages` | The spaces it can reach, and the tree of pages and databases of one. |
-| `read_page` | A page as Markdown, with its place in the tree; for a database row, its cell values and its `icon` (when it has one) too. |
+| `read_page` | A page as Markdown, with its place in the tree and its `font` (when it chose one); for a database row, its cell values and its `icon` (when it has one) too. |
 | `list_databases`, `get_database` | Databases and a database's columns, select options and views. Use list_databases for fresh bulk contract discovery. |
 | `issue_bulk_operation_ids` | Issue bounded, nonrenewable V2 operation identities for newly intended bulk writes. |
 | `get_bulk_receipts` | Read-only status of your own bulk operations by identity, without reserving them. |
@@ -81,8 +81,10 @@ Agents that only know OAuth connect as Claude does above.
 | `capture_to_inbox` | Drops a quick note in your inbox, to file later. |
 | `append_to_page`, `replace_page_content` | Adds to a page, or rewrites it (the previous content stays in its history). |
 | `replace_page_section` | Rewrites the blocks under one top-level heading, keeping every other block. |
+| `list_daily_notes`, `open_daily_note` | Lists the daily notes between two days (available to read-only tokens), or opens the note of a day, made if it does not exist yet. |
+| `list_templates`, `use_template` | Lists the templates a page can start from (available to read-only tokens), or starts a page from one. |
 | `list_page_versions`, `read_page_version`, `restore_page_version` | Lists, reads and restores versions from a page's history. |
-| `update_page`, `move_page`, `trash_page` | Changes the title, icon or cover; moves; or moves to the trash (from which you can restore it). |
+| `update_page`, `move_page`, `trash_page` | Changes the title, icon, cover or font (`font`: `sans`, `serif`, `mono`, the id of a font that administrators added, or null for the server's default); moves; or moves to the trash (from which you can restore it). |
 | `create_database` | A new database with the columns asked for. |
 | `create_database_property`, `update_database_property` | Creates typed properties, including two-way relations, rollups and formulas; renames or updates safe settings and select options. |
 | `delete_database_property` | Deletes a property no formula or rollup depends on; erasing values needs explicit confirmation. |
@@ -109,6 +111,14 @@ The runtime tool catalogue (`tools/list`) and its input schemas are the authorit
 `read_page` returns `contentRevision`, a hash of the page's current content. `replace_page_section` replaces the blocks under one unique top-level heading, up to the next heading of the same or a higher level, with parsed Markdown; the heading and every other block (charts, widgets, linked views, columns) keep their identity. The heading is matched on its plain text (without Markdown marks; headings holding mentions cannot be addressed). Headings in the new body that are of the same or a higher level start new sections. Pass `expectedRevision` to refuse when the page changed since it was read; missing or duplicated headings and locked pages are refused. The content before and after is kept as versions.
 
 `replace_page_content` rewrites the whole page from Markdown; prefer the section tool on pages with blocks Markdown does not express. `restore_page_version` puts a listed version back; the current content is kept as a version first, so a restore can be undone. Read-only tokens can list and read versions.
+
+### Daily notes, templates and fonts
+
+`open_daily_note` takes the day as the caller sees it (`YYYY-MM-DD`; the server does not guess a time zone) and returns the page of that day under "Journal" in the personal space, made if needed (the journal too, on first use); a second call returns the same page with `created: false`. A new note starts as a copy of the person's daily-note template when they chose one and the token can read it, and empty otherwise. Write to it with `append_to_page`. The template choice is a personal setting that tools do not change. `list_daily_notes` takes two days (at most 366 days apart) and creates nothing: on an account with no journal yet it returns an empty list, and `open_daily_note` makes the journal. A token that does not reach the personal space, or the space the journal was moved to, is refused by both, and nothing is made.
+
+`list_templates` returns the ready-made templates, those administrators shared with the whole server, and the template pages of the spaces the token reaches (`galleryEnabled` says whether the gallery is on; template pages of spaces are listed either way). `use_template` makes a new page at the top of a space (`spaceId`), or fills an existing page (`pageId`) that is empty, unlocked and not a template; a page that holds anything but empty paragraphs is refused, so nothing is overwritten. Sharing a page as a server template, template files (import and export) and the gallery's administration are not available to tokens.
+
+`update_page` `font` takes `sans`, `serif`, `mono`, `null` (the server's default) or the id of a font added in the administration; an id the server does not have is refused with the list of the available ones. Changing a font is allowed on a locked page, as in the app. The fonts themselves (adding, removing, the default) stay with administrators.
 
 ### Database properties and queries
 

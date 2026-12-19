@@ -687,6 +687,7 @@ export const fr: Messages = {
   "diagnostics.unexpected": "arrêtée sans prévenir",
   "error.fontFormat": "Police non prise en charge (WOFF2, WOFF, TTF ou OTF).",
   "error.fontTooLarge": "Fichier de police trop lourd (5 Mo au plus).",
+  "error.fontUnknown": "Cette police ne fait pas partie des polices du serveur.",
   "error.groupNameTaken": "Un autre groupe porte déjà ce nom.",
   "error.groupNotFound": "Ce groupe n'existe pas (ou plus).",
   "error.guestForbidden": "Les invités ne peuvent pas faire cela : seules les pages partagées avec eux leur sont ouvertes.",

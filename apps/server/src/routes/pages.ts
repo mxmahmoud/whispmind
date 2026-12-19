@@ -379,6 +379,10 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (input.template !== undefined && current.kind !== "page") throw new HttpError(400, "not_a_page", t("error.templateKind"));
     if (input.description !== undefined && current.kind !== "database") throw new HttpError(400, "not_a_database", t("error.descriptionKind"));
     if (input.propertiesDisplay !== undefined && current.kind !== "row") throw new HttpError(400, "not_a_row", t("error.propertiesDisplayKind"));
+    // A font of the server's own list (GET /api/fonts), not an id nobody added.
+    if (input.font?.startsWith("font-") && !getInstanceSettings(db).customFonts.some((f) => f.id === input.font)) {
+      throw new HttpError(400, "bad_font", t("error.fontUnknown"));
+    }
     // A locked page keeps its title, icon and cover; the same request may unlock it first.
     const touchesContent =
       input.title !== undefined ||

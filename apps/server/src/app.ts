@@ -394,10 +394,20 @@ export async function buildApp(opts: {
     }
     if (action.endsWith(".create") && typeof payload === "string") {
       try {
-        const body = JSON.parse(payload) as { page?: { id?: string }; database?: { id?: string }; row?: { id?: string } };
+        const body = JSON.parse(payload) as { page?: { id?: string }; database?: { id?: string }; row?: { id?: string }; created?: boolean };
+        // A daily note that was there already was only opened: nothing was made.
+        if (req.routeOptions.url === "/api/journal/day" && body.created === false) return payload;
         pageId = body.page?.id ?? body.database?.id ?? body.row?.id ?? null;
       } catch {
         // Not JSON: no page named.
+      }
+    }
+    // A template of the gallery fills a page or makes one: the answer names it.
+    if (req.routeOptions.url === "/api/gallery/use" && typeof payload === "string") {
+      try {
+        pageId = (JSON.parse(payload) as { pageId?: string }).pageId ?? null;
+      } catch {
+        pageId = null;
       }
     }
     recordActivity(opts.db, { userId: req.user.id, agent: scope.name, action, pageId });
