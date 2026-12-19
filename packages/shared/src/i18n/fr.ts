@@ -408,7 +408,7 @@ export const fr: Messages = {
   "board.column": "Colonne {name}",
   "board.new": "Nouvelle",
   "board.noGroup":
-    "Le Kanban range les lignes en colonnes selon une propriété. Ajoute une colonne « Sélection » (par exemple un statut), ou choisis une propriété avec le bouton « Colonnes ».",
+    "Le Kanban range les lignes en colonnes selon une propriété. Ajoutez une colonne « Sélection » (par exemple un statut), ou choisissez une propriété avec le bouton « Colonnes ».",
   "branding.intro":
     "Donnez à l'application votre propre nom et votre logo : ils remplacent ceux de Whispmind dans la barre latérale, sur la page de connexion, dans l'onglet du navigateur, sur l'application installée et dans les e-mails.",
   "branding.logo": "Logo",
@@ -1227,7 +1227,7 @@ export const fr: Messages = {
   "databaseImport.oneTitle": "L'export doit avoir exactement une propriété titre.",
   "databaseImport.duplicateIds": "L'export répète un identifiant de propriété ou de ligne.",
   "databaseImport.rowsMismatch": "L'export annonce {expected} lignes et en contient {found} lisibles.",
-  "databaseImport.relationTarget": "La base à laquelle « {name} » est liée n'existe pas ici, ou tu ne peux pas la lire.",
+  "databaseImport.relationTarget": "La base à laquelle « {name} » est liée n'existe pas ici, ou vous ne pouvez pas la lire.",
   "databaseImport.rollupRelation": "Le cumul « {name} » lit une relation qui n'est pas dans l'export.",
   "error.unknownConstraint": "Cette base de données n'a pas de contrainte d'unicité avec cet identifiant.",
   "error.unknownEmail": "Personne n'a de compte avec cette adresse.",
