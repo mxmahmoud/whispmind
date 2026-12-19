@@ -3,32 +3,6 @@
 # when the date passes, the advisory fails CI again and must be looked at anew. Review them at each
 # dependency update (docs/project/SUPPLY-CHAIN.md).
 
-# --- npm: build tools only, never in the server image or the browser bundle ---
-
-[[IgnoredVulns]]
-id = "GHSA-67mh-4wv8-2f99"
-ignoreUntil = 2027-03-31
-reason = "esbuild 0.18 comes only with drizzle-kit (@esbuild-kit/esm-loader), a development tool. The advisory concerns esbuild's development server, which nothing here starts."
-
-# --- npm: css-what, through node-html-parser in the server ---
-# The server calls querySelector/closest with fixed selectors only; it never parses or serialises a selector
-# that comes from a user or an imported file. Remove once node-html-parser depends on css-what 8.1 or later.
-
-[[IgnoredVulns]]
-id = "GHSA-2xp8-p559-r942"
-ignoreUntil = 2027-03-31
-reason = "css-what parses only the server's own fixed selectors; deeply nested selectors cannot come from input."
-
-[[IgnoredVulns]]
-id = "GHSA-4x64-245j-54h4"
-ignoreUntil = 2027-03-31
-reason = "css-what parses only the server's own fixed selectors; selectors are never built from input or re-emitted."
-
-[[IgnoredVulns]]
-id = "GHSA-9j36-46c5-8qff"
-ignoreUntil = 2027-03-31
-reason = "The server never serialises selector trees; css-what parses only fixed selectors."
-
 # --- Rust (desktop app): unmaintained crates, informational, no known vulnerability ---
 
 [[IgnoredVulns]]
