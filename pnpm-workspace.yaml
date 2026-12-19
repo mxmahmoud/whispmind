@@ -11,6 +11,11 @@ packages:
 minimumReleaseAge: 10080
 minimumReleaseAgeStrict: true
 
+# A version published with less evidence of where it was built than an earlier release of the same package (without
+# the trusted publishing or provenance the earlier one had) is refused, also on every install: a stolen publishing
+# token gives exactly that. After review, an exception goes under trustPolicyExclude as name@version, with a comment.
+trustPolicy: no-downgrade
+
 # Dependencies' install scripts run only for the packages set to true here. An install stops when a dependency
 # has an install script that isn't listed (strictDepBuilds), so that a new script is reviewed before it runs.
 # better-sqlite3 ships compiled binaries: its build from source never runs.
