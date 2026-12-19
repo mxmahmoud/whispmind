@@ -83,7 +83,7 @@ const statProperty = nullableKey.describe("Property the calculation reads; null 
 const statMeasure = z.object({ calc: statCalc, propertyId: statProperty }).strict();
 const statRatio = statMeasure.nullable().describe("Optional divisor over the same rows: the tile shows calculation / divisor (a dash when the divisor is 0). Null for none.");
 const statFormat = z.enum(statFormats).describe("auto (the property's own format: currency, percent, decimals), number, or percent (a ratio of 0.25 shows 25 %).");
-const statLabel = z.string().max(STAT_LABEL_MAX).describe("Tile title; empty shows the database name.");
+const statLabel = z.string().max(STAT_LABEL_MAX).describe("Tile title; empty for an automatic one.");
 
 const metricMode = z.enum(["aggregate", "row"]).describe("aggregate: one calculation over the rows of the view; row: one property of one row.");
 const metricProperty = nullableKey.describe("aggregate: property the calculation reads (null with count_all to count rows). row: the property shown (required).");

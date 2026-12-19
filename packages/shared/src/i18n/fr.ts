@@ -3114,8 +3114,6 @@ export const fr: Messages = {
   "widget.metricRulesHelp": "Par exemple : rouge sous 0, vert à partir de 1 000. La première règle remplie s'applique ; les valeurs texte se comparent avec = et ≠.",
   "widget.weekOf": "Semaine du {date}",
   "widget.quarterLabel": "T{q} {year}",
-  "widget.stat": "Tuile chiffrée",
-  "widget.statChoose": "Afficher un nombre tiré d'une vue de base : un total, un nombre, une moyenne…",
   "widget.statProperty": "Propriété",
   "widget.statRows": "Lignes",
   "widget.statCalc": "Calcul",

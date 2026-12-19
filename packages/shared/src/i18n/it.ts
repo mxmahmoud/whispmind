@@ -3109,8 +3109,6 @@ export const it: Catalogue = {
   "widget.metricRulesHelp": "Per esempio: rosso sotto 0, verde da 1.000. Si applica la prima regola soddisfatta; i valori di testo funzionano con = e ≠.",
   "widget.weekOf": "Settimana del {date}",
   "widget.quarterLabel": "T{q} {year}",
-  "widget.stat": "Indicatore",
-  "widget.statChoose": "Mostrare un numero da una vista di database: un totale, un conteggio, una media…",
   "widget.statProperty": "Proprietà",
   "widget.statRows": "Righe",
   "widget.statCalc": "Calcolo",
