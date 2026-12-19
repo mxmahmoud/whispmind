@@ -20,14 +20,14 @@ In **Administration › Plugins › AI assistant**:
 | Setting | |
 |---|---|
 | Service | Anthropic (Claude), OpenAI or a compatible server, Mistral AI, or Ollama. Other services with your own key (DeepSeek, OpenRouter, Groq…) work as "OpenAI, or a compatible server": see below. |
-| API key | The service's key, kept encrypted on the server (with `APP_SECRET`) and never shown again. Not needed for Ollama. |
+| API key | The service's key, kept encrypted on the server (with `APP_SECRET`) and never shown again. Changing the service or the address of the model deletes it, unless a new key is typed in the same save. Not needed for Ollama. |
 | Model | Empty for the default: `claude-opus-5-5` (Anthropic), `gpt-5-mini` (OpenAI), `mistral-small-latest` (Mistral), `llama3.2` (Ollama). Any model of the service can be typed. |
 | Address of the model | Ollama: its address, `http://localhost:11434` when empty (in Docker, the address of the machine running Ollama, e.g. `http://192.168.1.20:11434` or `http://host.docker.internal:11434`). OpenAI: the address of a compatible server (`http://192.168.1.20:1234/v1`), empty for OpenAI itself. |
 | Requests per person per day | 0 for no limit. The count starts again at midnight, server time, and survives a restart. A request is counted when it is sent, and given back when the service didn't take it or when nothing was found to ask about. Whatever this limit, one person can make at most 20 requests a minute. |
 | Guests may use it too | Off by default: only members, not people invited from outside on a page. |
 | Questions on everything one can read | On by default: adds **Everything** to the chat (see below). Off, the chat is about the open page only. |
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
-| Model, address and API key for the search by meaning | Empty for the defaults: `nomic-embed-text` (Ollama), `text-embedding-3-small` (OpenAI), `mistral-embed` (Mistral), `voyage-4` (Voyage); the address and key of the model above when it is the same service. |
+| Model, address and API key for the search by meaning | Empty for the defaults: `nomic-embed-text` (Ollama), `text-embedding-3-small` (OpenAI), `mistral-embed` (Mistral), `voyage-4` (Voyage); the address of the model above when it is the same service, and its key when it is also the same address. Its own key is deleted when the service or the address of the search by meaning changes, and also when those of the model change, since with the same service and no address of its own it goes to the model's address; unless a new one is typed in the same save. |
 
 ### Other services: DeepSeek, OpenRouter, Groq…
 

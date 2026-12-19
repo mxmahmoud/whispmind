@@ -46,6 +46,8 @@ beforeEach(async () => {
     writePlugin(dataDir, "closed", { name: { en: "Closed", fr: "Fermé" } });
     writePlugin(dataDir, "open", { name: "Ouvert", guests: true });
     writePlugin(dataDir, "bad_guests", { name: "Bad", guests: "yes" });
+    writePlugin(dataDir, "bad_tie", { name: "Bad", settings: [{ key: "url", label: "URL", type: "text", tiedTo: ["url"] }] });
+    writePlugin(dataDir, "bad_tie_key", { name: "Bad", settings: [{ key: "key", label: "Key", type: "password", tiedTo: ["nope"] }] });
   });
   boris = await setupAdmin(app);
   alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
@@ -155,10 +157,12 @@ describe("plugins and guests", () => {
     expect((await gina.get("/api/plugins/accounts")).statusCode).toBe(200);
   });
 
-  it("refuses a manifest whose guests is wrong", async () => {
+  it("refuses a manifest whose guests or tiedTo is wrong", async () => {
     const broken = (await boris.get("/api/admin/plugins")).json().broken as { dir: string; error: string }[];
     const error = (id: string) => broken.find((b) => path.basename(b.dir) === id)?.error ?? "";
     expect(error("bad_guests")).toContain("guests");
+    expect(error("bad_tie")).toContain("only a password can be tied to other settings");
+    expect(error("bad_tie_key")).toMatch(/nope.{0,4} is not another setting of this plugin/);
     const ids = (await boris.get("/api/admin/plugins")).json().plugins.map((p: { id: string }) => p.id);
     expect(ids).toEqual(expect.arrayContaining(["closed", "open"]));
     expect(ids).not.toContain("bad_guests");

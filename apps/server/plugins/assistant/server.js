@@ -271,7 +271,8 @@ export function activate(whispmind) {
       service: embedder,
       base: ownAddress || sharedAddress || service.url,
       model: (typeof s.embeddingModel === "string" && s.embeddingModel.trim()) || service.model,
-      apiKey: ownKey || (sameService ? apiKey : ""),
+      // The model's key only goes where the model is: never to another address typed for the search by meaning.
+      apiKey: ownKey || (sameService && (!ownAddress || ownAddress === base) ? apiKey : ""),
       // As for the model, only the address the administrator typed (or Ollama's) may be on the local network.
       private: embedder === "ollama" || !!ownAddress || !!sharedAddress,
     };

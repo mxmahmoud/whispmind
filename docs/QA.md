@@ -28,8 +28,9 @@ A link to a ticket elsewhere can still be given instead. The ticket numbers are 
 **Results** database.
 
 The token is the administrator's: anyone who can record results sees the title and state of the work items whose
-numbers they type. Make it with an account that only sees the projects being tested. Guests invited on a page with a
-test run can record its results; they only see tickets' titles and states once they can open a set of test databases.
+numbers they type. Make it with an account that only sees the projects being tested. Changing the organization's
+address deletes the saved token, unless a new one is typed in the same save. Guests invited on a page with a test run
+can record its results; they only see tickets' titles and states once they can open a set of test databases.
 
 ## The databases
 

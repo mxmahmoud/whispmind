@@ -2038,6 +2038,7 @@ export const en = {
   "plugins.installing": "Installing…",
   "plugins.noMatch": "No plugin matches “{query}”.",
   "plugins.none": "No plugin installed.",
+  "plugins.passwordDropped": "“{setting}” changed: saving deletes the saved “{secret}”, which was typed for the previous value. Type it again to keep using it.",
   "plugins.passwordKept": "saved; leave empty to keep it",
   "plugins.rescan": "Look for new plugins",
   "plugins.rescanDone": "Plugins folder read again: {added} added, {updated} updated, {removed} removed.",

@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { FastifyBaseLogger, FastifyReply, FastifyRequest } from "fastify";
 import { and, eq } from "drizzle-orm";
 import {
+  changedTies,
   pluginManifestSchema,
   registerFormulaFunction,
   type AdminPluginInfo,
@@ -713,11 +714,15 @@ export class PluginManager {
     this.broken.splice(0, this.broken.length, ...kept);
   }
 
-  /** Turns a plugin on or off and / or changes its settings; a running plugin restarts with the new settings. */
-  async update(id: string, input: { enabled?: boolean; values?: Record<string, string | number | boolean | null> }) {
+  /**
+   * Turns a plugin on or off and / or changes its settings; a running plugin restarts with the new settings. Returns
+   * the keys of the saved secrets the change dropped (see `tiedTo`).
+   */
+  async update(id: string, input: { enabled?: boolean; values?: Record<string, string | number | boolean | null> }): Promise<{ dropped: string[] }> {
     const p = this.installed.get(id);
     if (!p) throw notFound();
-    const settings = { ...(this.row(id)?.settings ?? {}) };
+    const before = this.row(id)?.settings ?? {};
+    const settings = { ...before };
     for (const [key, v] of Object.entries(input.values ?? {})) {
       const s = p.manifest.settings.find((x) => x.key === key);
       if (!s) throw new HttpError(400, "invalid_setting", t("error.unknownSetting", { key }));
@@ -725,6 +730,13 @@ export class PluginManager {
       else if (s.type === "password") settings[key] = this.encrypt(String(this.checkValue(s, v)));
       else settings[key] = this.checkValue(s, v);
     }
+    // A saved secret only goes where it was typed for: when a setting it is tied to changes (the address it is sent to,
+    // the service, the client it belongs to), it is dropped, unless this save brings a new one.
+    const dropped = p.manifest.settings
+      .filter((s) => s.type === "password" && typeof settings[s.key] === "string" && typeof input.values?.[s.key] !== "string")
+      .filter((s) => changedTies(p.manifest.settings, s, before, settings).length > 0)
+      .map((s) => s.key);
+    for (const key of dropped) delete settings[key];
     const enabled = input.enabled ?? this.isEnabled(p);
     this.db
       .insert(plugins)
@@ -734,6 +746,7 @@ export class PluginManager {
     await this.deactivate(p);
     p.error = null;
     if (enabled) await this.activate(p);
+    return { dropped };
   }
 
   // --- Accounts on other services -----------------------------------------------------------------

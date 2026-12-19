@@ -33,7 +33,8 @@ Google asks each app that reads calendars to have an OAuth client. It's free and
    for example `https://notes.example.org/api/plugins/google_calendar/oauth/callback`. Google only accepts `https`
    addresses, or `http://localhost`. `APP_URL` must be the address people use to open Whispmind.
 5. Copy the **client ID** and **client secret** into **Administration › Plugins › Google Calendar**, and turn the
-   plugin on. (Or leave them empty: each person then uses their own client, see below.)
+   plugin on. (Or leave them empty: each person then uses their own client, see below.) Changing the client ID later
+   deletes the saved secret, unless the new client's secret is pasted in the same save.
 
 > **Test users or published app?** While the app is in "Testing", Google stops the connection of each account after
 > 7 days, and it has to be connected again. Publishing it ("In production") removes that limit; Google then shows an
