@@ -32,6 +32,8 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 
 [dev-dependencies]
+# "test": a mock runtime, to check in tests which pages may call the commands.
+tauri = { version = "2.12", features = ["test"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }
 
 [profile.release]

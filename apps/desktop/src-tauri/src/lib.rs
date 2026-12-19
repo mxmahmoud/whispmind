@@ -131,7 +131,7 @@ pub(crate) fn show_launcher(app: &AppHandle) {
 }
 
 /// `tauri://localhost/` on macOS and Linux, `http://tauri.localhost/` on Windows and Android.
-fn launcher_url(app: &AppHandle) -> Url {
+fn launcher_url<R: tauri::Runtime>(app: &AppHandle<R>) -> Url {
     let _ = app;
     #[cfg(any(windows, target_os = "android"))]
     let base = "http://tauri.localhost/";
@@ -222,4 +222,50 @@ pub fn run() {
                 app.state::<local::Local>().stop();
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::test::{get_ipc_response, mock_builder, MockRuntime, INVOKE_KEY};
+    use tauri::webview::InvokeRequest;
+
+    /// Calls `check_server` with an empty address from a page at `url`. The command answers `invalid_url` itself;
+    /// Tauri answers with a message of its own when the page may not call it.
+    fn check_server_from(window: &WebviewWindow<MockRuntime>, url: &str) -> serde_json::Value {
+        let request = InvokeRequest {
+            cmd: "check_server".into(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: url.parse().unwrap(),
+            body: InvokeBody::Json(serde_json::json!({ "url": "" })),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.into(),
+        };
+        get_ipc_response(window, request).expect_err("an empty address is never accepted")
+    }
+
+    /// The app's real capabilities (build.rs, capabilities/default.json): only the launcher calls the commands.
+    #[test]
+    fn only_the_launcher_calls_the_commands() {
+        let app = mock_builder()
+            .invoke_handler(tauri::generate_handler![check_server])
+            .build(tauri::generate_context!())
+            .expect("the app builds");
+        let main = WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::default()).build().unwrap();
+        let other = WebviewWindowBuilder::new(&app, "other", WebviewUrl::default()).build().unwrap();
+        let launcher = launcher_url(app.handle());
+
+        assert_eq!(check_server_from(&main, launcher.as_str())["code"], "invalid_url");
+        // A server's pages, loaded in the same window, and the launcher in any other window, are refused.
+        for refused in [
+            check_server_from(&main, "https://notes.example.org/"),
+            check_server_from(&main, "http://192.168.1.20:3000/"),
+            check_server_from(&main, "http://localhost:41234/"),
+            check_server_from(&other, launcher.as_str()),
+        ] {
+            assert!(refused.is_string(), "expected a refusal, got {refused}");
+        }
+    }
 }
