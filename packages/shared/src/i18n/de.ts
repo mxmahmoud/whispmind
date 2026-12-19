@@ -701,6 +701,7 @@ export const de: Catalogue = {
   "error.guestForbidden": "Gäste können das nicht tun: Ihnen stehen nur die mit ihnen geteilten Seiten offen.",
   "error.guestNoGroup": "Ein Gast kann nicht in einer Gruppe sein: Mach ihn zuerst zum Mitglied.",
   "error.guestNoSpace": "Ein Gast kann keinem Bereich hinzugefügt werden: Teile Seiten mit ihm oder bitte einen Administrator, ihn zum Mitglied zu machen.",
+  "error.guestPluginForbidden": "Gäste können das Plugin „{plugin}“ nicht verwenden.",
   "error.guestRole": "Ein Gast kann keine Seite verwalten: höchstens „Kann bearbeiten“.",
   "error.guestsOff": "Gäste sind auf diesem Server ausgeschaltet.",
   "error.logoFormat": "Nicht unterstütztes Format (PNG, JPEG, WebP, GIF oder SVG).",

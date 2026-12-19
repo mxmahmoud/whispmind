@@ -699,6 +699,7 @@ export const it: Catalogue = {
   "error.guestForbidden": "Gli ospiti non possono farlo: hanno accesso solo alle pagine condivise con loro.",
   "error.guestNoGroup": "Un ospite non può far parte di un gruppo: rendilo prima un membro.",
   "error.guestNoSpace": "Un ospite non può essere aggiunto a uno spazio: condividi delle pagine con lui o chiedi a un amministratore di renderlo membro.",
+  "error.guestPluginForbidden": "Gli ospiti non possono usare il plugin «{plugin}».",
   "error.guestRole": "Un ospite non può gestire una pagina: al massimo «Può modificare».",
   "error.guestsOff": "Gli ospiti sono disattivati su questo server.",
   "error.logoFormat": "Formato non supportato (PNG, JPEG, WebP, GIF o SVG).",

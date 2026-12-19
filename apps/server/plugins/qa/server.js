@@ -132,6 +132,14 @@ export function activate(whispmind) {
     if (!set || dbs.some((id) => !whispmind.pages.role(user.id, id))) throw fail(404, "qa_no_set", "noSet");
     return set;
   }
+  const readable = (user, setId) => {
+    try {
+      setFor(user, setId);
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   const api = (user, method, apiPath, body) => whispmind.request(user.id, method, apiPath, body);
 
@@ -477,7 +485,9 @@ export function activate(whispmind) {
   });
 
   // Title, state and type of Azure DevOps work items: /tickets?ids=12,345
-  whispmind.route("GET", "/tickets", async ({ query }) => {
+  whispmind.route("GET", "/tickets", async ({ user, query }) => {
+    // A guest only reads them to record results: in a test set they can open.
+    if (user.role === "guest" && !Object.keys(sets).some((id) => readable(user, id))) throw fail(404, "qa_no_set", "noSet");
     const ids = [...new Set(String(query.ids ?? "").split(",").map((x) => Number(x)).filter((n) => Number.isSafeInteger(n) && n > 0))].slice(0, 500);
     return { tickets: ids.length ? await readTickets(ids) : {} };
   });

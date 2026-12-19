@@ -699,6 +699,7 @@ export const es: Catalogue = {
   "error.guestForbidden": "Los invitados no pueden hacer esto: solo tienen acceso a las páginas compartidas con ellos.",
   "error.guestNoGroup": "Un invitado no puede estar en un grupo: hazlo miembro primero.",
   "error.guestNoSpace": "No se puede añadir un invitado a un espacio: comparte páginas con él o pide a un administrador que lo haga miembro.",
+  "error.guestPluginForbidden": "Los invitados no pueden usar el plugin «{plugin}».",
   "error.guestRole": "Un invitado no puede gestionar una página: como mucho «Puede editar».",
   "error.guestsOff": "Los invitados están desactivados en este servidor.",
   "error.logoFormat": "Formato no admitido (PNG, JPEG, WebP, GIF o SVG).",

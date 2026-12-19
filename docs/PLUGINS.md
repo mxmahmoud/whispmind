@@ -63,6 +63,7 @@ my_plugin/
   "homepage": "https://example.org",
   "server": "server.js",
   "client": "client.js",
+  "guests": true,
   "blocks": [
     { "id": "map", "title": "My map", "description": "Text of the / menu", "icon": "🗺️", "keywords": "map plan", "defaultData": {} }
   ],
@@ -79,6 +80,10 @@ my_plugin/
 - `id`: lowercase letters, digits and `_` (2 to 40 characters). It appears in URLs and in page content.
 - Setting types: `text`, `password`, `number`, `boolean`, `select`. Passwords are encrypted (with
   `APP_SECRET`) and never sent back to the browser.
+- `guests`: `true` lets guests (people invited from outside on a page) call the plugin's routes. Without it, Whispmind
+  refuses them (`403`, `guest_forbidden`) every route that isn't `{ public: true }`. With it, the plugin's own checks
+  still decide (`pages.role`, `user.role === "guest"`, a setting…). Either way, guests load the list of plugins, their
+  browser code and their `assets/` files, so blocks show on the pages shared with them.
 - Blocks declared here stay known to the editor even when the plugin is off: pages keep them and show a
   "plugin turned off" placeholder. So don't rename a block's `id` from one version to the next.
 
@@ -181,9 +186,10 @@ What Whispmind does and doesn't do for you:
 - **Browser code runs as the person looking at the page**, in Whispmind's own origin: it can do whatever they can do.
   The Content-Security-Policy only lets scripts served by Whispmind run, so ship the libraries you need in `assets/`
   rather than loading them from another site (or the administrator has to set `CONTENT_SECURITY_POLICY=off`).
-- **Routes are for signed-in users** unless you pass `{ public: true }`. They are not open to API tokens. Whispmind
-  doesn't check what a route returns: call `pages.role(user.id, pageId)` before showing anything of a page, and use
-  `request(userId, …)` to read or write as the user, which applies their rights for you.
+- **Routes are for signed-in users** unless you pass `{ public: true }`. They are not open to API tokens, nor to
+  guests unless the manifest says `"guests": true`. Whispmind doesn't check what a route returns: call
+  `pages.role(user.id, pageId)` before showing anything of a page, and use `request(userId, …)` to read or write as
+  the user, which applies their rights for you.
 - **Addresses typed by users** go through `net.request`, not `fetch`: otherwise anyone who can use the plugin can
   make the server read the local network (the router's admin page, a cloud's metadata address…).
 - **Settings of type password** and `userSecrets` are encrypted with `APP_SECRET` in the database, and never sent

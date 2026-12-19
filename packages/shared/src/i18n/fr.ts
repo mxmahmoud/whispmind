@@ -700,6 +700,7 @@ export const fr: Messages = {
   "error.guestForbidden": "Les invités ne peuvent pas faire cela : seules les pages partagées avec eux leur sont ouvertes.",
   "error.guestNoGroup": "Un invité ne peut pas faire partie d'un groupe : faites-en d'abord un membre.",
   "error.guestNoSpace": "Un invité ne peut pas être ajouté à un espace : partagez-lui des pages, ou demandez à un administrateur d'en faire un membre.",
+  "error.guestPluginForbidden": "Les invités ne peuvent pas utiliser le plugin « {plugin} ».",
   "error.guestRole": "Un invité ne peut pas gérer une page : « Peut modifier » au plus.",
   "error.guestsOff": "Les invités sont désactivés sur ce serveur.",
   "error.logoFormat": "Format non pris en charge (PNG, JPEG, WebP, GIF ou SVG).",

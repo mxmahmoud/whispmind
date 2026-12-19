@@ -32,6 +32,8 @@ No app has to be installed in Nextcloud, and no client id or secret is needed.
 
 ## Connecting an account (everyone)
 
+Everyone but guests: people invited from outside on a page can't use the plugin.
+
 The first time someone opens the picker, Whispmind asks them to connect their account:
 
 - **Connect to Nextcloud** opens Nextcloud's own login page in a new tab ("Login Flow v2"). After logging in and

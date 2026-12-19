@@ -12,6 +12,7 @@
   "author": "Whispmind",
   "server": "server.js",
   "client": "client.js",
+  "guests": true,
   "blocks": [
     {
       "id": "run",

@@ -81,6 +81,11 @@ export const pluginManifestSchema = z.object({
   settings: z.array(pluginSettingSchema).max(50).default([]),
   /** Built-in plugins only: enabled until the admin turns it off. */
   enabledByDefault: z.boolean().default(false),
+  /**
+   * Whether guests (people invited from outside on a page) may call the plugin's own routes; the plugin's checks still
+   * apply. Without it, the server refuses them every route that isn't public.
+   */
+  guests: z.boolean().default(false),
 });
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 

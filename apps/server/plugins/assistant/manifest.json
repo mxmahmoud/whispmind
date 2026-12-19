@@ -18,6 +18,7 @@
   "author": "Whispmind",
   "server": "server.js",
   "client": "client.js",
+  "guests": true,
   "settings": [
     {
       "key": "provider",
