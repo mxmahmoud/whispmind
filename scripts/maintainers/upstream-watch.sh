@@ -32,8 +32,12 @@ need() { command -v "$1" >/dev/null || { echo "missing tool: $1" >&2; exit 1; };
 need git
 need python3
 
-field() { python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); u=[x for x in d["upstreams"] if x["name"]==sys.argv[2]]; print(u[0][sys.argv[3]] if u else "")' "$LIST" "$1" "$2"; }
-names() { python3 -I -c 'import json,sys; [print(x["name"]) for x in json.load(open(sys.argv[1]))["upstreams"]]' "$LIST"; }
+# upstreams.json is read as UTF-8 and answers are printed with Unix line ends, on every platform. Python's
+# defaults on Windows are the system's code page, which cannot read every character a note may hold, and
+# "\r\n", whose carriage return stayed on the names: no upstream was found ("refusing non-GitHub URL").
+list_py() { python3 -I -c 'import json,sys; sys.stdout.reconfigure(encoding="utf-8", newline="\n"); ups=json.load(open(sys.argv[1], encoding="utf-8"))["upstreams"]; '"$1" "$LIST" "${@:2}"; }
+field() { list_py 'u=[x for x in ups if x["name"]==sys.argv[2]]; print(u[0][sys.argv[3]] if u else "")' "$1" "$2"; }
+names() { list_py '[print(x["name"]) for x in ups]'; }
 
 cmd_fetch() {
   mkdir -p "$MIRRORS"
@@ -99,15 +103,18 @@ cmd_mark() {
   python3 -I - "$LIST" "$name" "$sha" <<'PY'
 import json, sys
 path, name, sha = sys.argv[1:]
-d = json.load(open(path))
+with open(path, encoding="utf-8") as f:
+    d = json.load(f)
 for u in d["upstreams"]:
     if u["name"] == name:
         u["reviewed"] = sha
         break
 else:
     sys.exit("unknown upstream: " + name)
-json.dump(d, open(path, "w"), indent=2)
-open(path, "a").write("\n")
+# Written as it was read: UTF-8, characters as they are (no \u escapes), Unix line ends.
+with open(path, "w", encoding="utf-8", newline="\n") as f:
+    json.dump(d, f, indent=2, ensure_ascii=False)
+    f.write("\n")
 PY
   echo "$name reviewed up to $sha — commit docs/project/upstreams.json with a note in UPSTREAM-LOG"
 }
