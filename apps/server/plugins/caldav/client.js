@@ -1,7 +1,8 @@
 // "caldav" plugin, browser side: the "/caldav" block connects a CalDAV account, sets up a sync, then shows how it is
-// going.
+// going (when it last ran and what that changed, what failed, and a form to connect again when the server refuses the
+// login).
 
-const TEXTS = {
+export const TEXTS = {
   en: {
     title: "CalDAV calendar",
     intro:
@@ -14,6 +15,7 @@ const TEXTS = {
     password: "Password",
     connect: "Connect",
     connecting: "Connecting…",
+    reconnect: "Connect again",
     connectedAs: "Account: {account}",
     disconnect: "Disconnect",
     confirmDisconnect: "Disconnect your CalDAV account? Your syncs will stop.",
@@ -29,6 +31,8 @@ const TEXTS = {
     synced: "{database} ⇄ {calendar}",
     details: 'Column "{column}" · {events} events · {timeZone} · set up by {owner}',
     lastSync: "Synced {when}",
+    result: "{received} from the calendar · {sent} to the calendar",
+    failed: "{n} could not be synced. First one: {problem}",
     never: "Not synced yet",
     syncNow: "Sync now",
     stop: "Stop syncing",
@@ -53,6 +57,7 @@ const TEXTS = {
     password: "Mot de passe",
     connect: "Se connecter",
     connecting: "Connexion…",
+    reconnect: "Se reconnecter",
     connectedAs: "Compte : {account}",
     disconnect: "Se déconnecter",
     confirmDisconnect: "Déconnecter votre compte CalDAV ? Vos synchronisations s'arrêteront.",
@@ -68,6 +73,8 @@ const TEXTS = {
     synced: "{database} ⇄ {calendar}",
     details: "Colonne « {column} » · {events} événements · {timeZone} · mise en place par {owner}",
     lastSync: "Synchronisé {when}",
+    result: "{received} depuis l'agenda · {sent} vers l'agenda",
+    failed: "{n} non synchronisé(s). Le premier : {problem}",
     never: "Pas encore synchronisé",
     syncNow: "Synchroniser maintenant",
     stop: "Arrêter la synchro",
@@ -79,6 +86,132 @@ const TEXTS = {
     minutesAgo: "il y a {n} min",
     hoursAgo: "il y a {n} h",
     tip: "Astuce : un agenda créé pour l'occasion évite d'importer tous vos autres événements dans la base.",
+  },
+  de: {
+    title: "CalDAV-Kalender",
+    intro:
+      "Synchronisiere eine Datenbank mit einem Kalender deines CalDAV-Servers (Radicale, Nextcloud, Baïkal, iCloud, Fastmail…), in beide Richtungen: Zeilen mit Datum werden zu Terminen, und im Kalender angelegte, verschobene oder gelöschte Termine ändern die Datenbank.",
+    connectIntro: "Verbinde dein Konto auf dem CalDAV-Server. Für iCloud, Fastmail oder Nextcloud verwendest du ein App-Passwort.",
+    server: "Serveradresse",
+    serverHelp: "z. B. https://cloud.example.org/remote.php/dav, https://caldav.icloud.com, https://caldav.fastmail.com",
+    fixedServer: "Server: {url}",
+    username: "Benutzername",
+    password: "Passwort",
+    connect: "Verbinden",
+    connecting: "Wird verbunden…",
+    reconnect: "Erneut verbinden",
+    connectedAs: "Konto: {account}",
+    disconnect: "Trennen",
+    confirmDisconnect: "Dein CalDAV-Konto trennen? Deine Synchronisierungen werden beendet.",
+    database: "Datenbank",
+    dateColumn: "Datumsspalte",
+    calendar: "Kalender",
+    timeZone: "Zeitzone der Uhrzeiten",
+    choose: "Auswählen…",
+    noDateColumn: "Diese Datenbank hat keine Datumsspalte.",
+    noCalendar: "Kein Kalender dieses Kontos kann Termine aufnehmen.",
+    start: "Synchronisieren",
+    starting: "Erste Synchronisierung…",
+    synced: "{database} ⇄ {calendar}",
+    details: "Spalte „{column}“ · {events} Termine · {timeZone} · eingerichtet von {owner}",
+    lastSync: "Synchronisiert {when}",
+    result: "{received} aus dem Kalender · {sent} in den Kalender",
+    failed: "{n} nicht synchronisiert. Als Erstes: {problem}",
+    never: "Noch nicht synchronisiert",
+    syncNow: "Jetzt synchronisieren",
+    stop: "Synchronisierung beenden",
+    confirmStop: "Synchronisierung beenden? Termine, die schon im Kalender sind, bleiben dort.",
+    gone: "Diese Synchronisierung gibt es nicht mehr.",
+    setUpAgain: "Neu einrichten",
+    loading: "Wird geladen…",
+    justNow: "gerade eben",
+    minutesAgo: "vor {n} Min.",
+    hoursAgo: "vor {n} Std.",
+    tip: "Tipp: Ein eigens dafür angelegter Kalender hält deine anderen Termine aus der Datenbank heraus.",
+  },
+  es: {
+    title: "Calendario CalDAV",
+    intro:
+      "Sincroniza una base de datos con un calendario de tu servidor CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail…), en ambos sentidos: las filas con fecha se convierten en eventos, y los eventos creados, movidos o eliminados en el calendario cambian la base de datos.",
+    connectIntro: "Conecta tu cuenta del servidor CalDAV. Para iCloud, Fastmail o Nextcloud, usa una contraseña de aplicación.",
+    server: "Dirección del servidor",
+    serverHelp: "p. ej. https://cloud.example.org/remote.php/dav, https://caldav.icloud.com, https://caldav.fastmail.com",
+    fixedServer: "Servidor: {url}",
+    username: "Nombre de usuario",
+    password: "Contraseña",
+    connect: "Conectar",
+    connecting: "Conectando…",
+    reconnect: "Volver a conectar",
+    connectedAs: "Cuenta: {account}",
+    disconnect: "Desconectar",
+    confirmDisconnect: "¿Desconectar tu cuenta CalDAV? Tus sincronizaciones se detendrán.",
+    database: "Base de datos",
+    dateColumn: "Columna de fecha",
+    calendar: "Calendario",
+    timeZone: "Zona horaria de las horas",
+    choose: "Elegir…",
+    noDateColumn: "Esta base de datos no tiene ninguna columna de fecha.",
+    noCalendar: "Ningún calendario de esta cuenta puede contener eventos.",
+    start: "Sincronizar",
+    starting: "Primera sincronización…",
+    synced: "{database} ⇄ {calendar}",
+    details: "Columna «{column}» · {events} eventos · {timeZone} · configurada por {owner}",
+    lastSync: "Sincronizado {when}",
+    result: "{received} desde el calendario · {sent} hacia el calendario",
+    failed: "{n} sin sincronizar. El primero: {problem}",
+    never: "Aún sin sincronizar",
+    syncNow: "Sincronizar ahora",
+    stop: "Detener la sincronización",
+    confirmStop: "¿Detener la sincronización? Los eventos que ya están en el calendario se quedan allí.",
+    gone: "Esta sincronización ya no existe.",
+    setUpAgain: "Configurar de nuevo",
+    loading: "Cargando…",
+    justNow: "ahora mismo",
+    minutesAgo: "hace {n} min",
+    hoursAgo: "hace {n} h",
+    tip: "Consejo: un calendario creado para esto mantiene tus otros eventos fuera de la base de datos.",
+  },
+  it: {
+    title: "Calendario CalDAV",
+    intro:
+      "Sincronizza un database con un calendario del tuo server CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail…), in entrambi i versi: le righe con una data diventano eventi, e gli eventi creati, spostati o eliminati nel calendario modificano il database.",
+    connectIntro: "Collega il tuo account sul server CalDAV. Per iCloud, Fastmail o Nextcloud, usa una password per le app.",
+    server: "Indirizzo del server",
+    serverHelp: "ad es. https://cloud.example.org/remote.php/dav, https://caldav.icloud.com, https://caldav.fastmail.com",
+    fixedServer: "Server: {url}",
+    username: "Nome utente",
+    password: "Password",
+    connect: "Collega",
+    connecting: "Collegamento…",
+    reconnect: "Collega di nuovo",
+    connectedAs: "Account: {account}",
+    disconnect: "Scollega",
+    confirmDisconnect: "Scollegare il tuo account CalDAV? Le tue sincronizzazioni si fermeranno.",
+    database: "Database",
+    dateColumn: "Colonna data",
+    calendar: "Calendario",
+    timeZone: "Fuso orario degli orari",
+    choose: "Scegli…",
+    noDateColumn: "Questo database non ha colonne di tipo data.",
+    noCalendar: "Nessun calendario di questo account può contenere eventi.",
+    start: "Sincronizza",
+    starting: "Prima sincronizzazione…",
+    synced: "{database} ⇄ {calendar}",
+    details: "Colonna «{column}» · {events} eventi · {timeZone} · impostata da {owner}",
+    lastSync: "Sincronizzato {when}",
+    result: "{received} dal calendario · {sent} verso il calendario",
+    failed: "{n} non sincronizzati. Il primo: {problem}",
+    never: "Non ancora sincronizzato",
+    syncNow: "Sincronizza ora",
+    stop: "Ferma la sincronizzazione",
+    confirmStop: "Fermare la sincronizzazione? Gli eventi già nel calendario restano lì.",
+    gone: "Questa sincronizzazione non esiste più.",
+    setUpAgain: "Imposta di nuovo",
+    loading: "Caricamento…",
+    justNow: "proprio ora",
+    minutesAgo: "{n} min fa",
+    hoursAgo: "{n} h fa",
+    tip: "Suggerimento: un calendario creato apposta tiene gli altri tuoi eventi fuori dal database.",
   },
 };
 
@@ -102,7 +235,7 @@ export function activate(whispmind) {
   const { useEffect, useMemo, useState } = React;
   const h = React.createElement;
   const { Button } = whispmind.ui;
-  const T = TEXTS[whispmind.locale] ?? TEXTS.en;
+  const T = { ...TEXTS.en, ...TEXTS[whispmind.locale] };
   const fmt = (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
   const message = (e) => (e instanceof Error ? e.message : String(e));
   const getJson = async (url) => {
@@ -136,10 +269,13 @@ export function activate(whispmind) {
 
   const Head = ({ children }) => h("div", { className: "cd-head" }, h("span", null, "🗓️"), children);
 
-  /** The account's login: the server's address (unless the administrator set it), user name and password. */
-  function Connect({ status, onConnected }) {
-    const [url, setUrl] = useState("");
-    const [username, setUsername] = useState("");
+  /**
+   * The account's login: the server's address (unless the administrator set it), user name and password. `again`: the
+   * server refuses the login it has (a password changed): the address and user name are those already used.
+   */
+  function Connect({ status, onConnected, again = false }) {
+    const [url, setUrl] = useState(again ? (status.serverUrl ?? "") : "");
+    const [username, setUsername] = useState(again ? (status.username ?? "") : "");
     const [password, setPassword] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
@@ -158,7 +294,7 @@ export function activate(whispmind) {
     return h(
       "form",
       { onSubmit: submit, "data-caldav-connect": "" },
-      h("p", { style: { margin: "8px 0 0", opacity: 0.85 } }, T.intro),
+      !again && h("p", { style: { margin: "8px 0 0", opacity: 0.85 } }, T.intro),
       h("p", { className: "cd-sub", style: { margin: "6px 0 0" } }, T.connectIntro),
       h(
         "div",
@@ -192,7 +328,11 @@ export function activate(whispmind) {
           }),
         ),
       ),
-      h(Button, { type: "submit", disabled: busy || !username.trim() || !password || (!status.fixedUrl && !url.trim()) }, busy ? T.connecting : T.connect),
+      h(
+        Button,
+        { type: "submit", disabled: busy || !username.trim() || !password || (!status.fixedUrl && !url.trim()) },
+        busy ? T.connecting : again ? T.reconnect : T.connect,
+      ),
       error && h("div", { className: "cd-error" }, error),
     );
   }
@@ -209,6 +349,9 @@ export function activate(whispmind) {
     const [timeZone, setTimeZone] = useState(browserZone);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
+    // The server refuses the account's login (a password changed): it is connected again first.
+    const [refused, setRefused] = useState(false);
+    const [round, setRound] = useState(0);
     const zones = useMemo(() => {
       let list = [];
       try {
@@ -237,8 +380,8 @@ export function activate(whispmind) {
           setCalendars(d.calendars);
           if (d.calendars.length === 1) pickCalendar(d.calendars[0]);
         })
-        .catch((e) => setError(message(e)));
-    }, [status?.connected]);
+        .catch((e) => (e?.code === "caldav_not_connected" ? setRefused(true) : setError(message(e))));
+    }, [status?.connected, round]);
 
     useEffect(() => {
       setColumns(null);
@@ -281,6 +424,15 @@ export function activate(whispmind) {
     let body;
     if (!status) body = h("p", { className: "cd-sub" }, error ?? T.loading);
     else if (!status.connected) body = h(Connect, { status, onConnected: loadStatus });
+    else if (refused)
+      body = h(Connect, {
+        status,
+        again: true,
+        onConnected: () => {
+          setRefused(false);
+          setRound((n) => n + 1);
+        },
+      });
     else {
       const select = (label, value, onChange, options, extra = {}) =>
         h(
@@ -336,12 +488,14 @@ export function activate(whispmind) {
     );
   }
 
-  /** A running sync: what it links, when it last ran, and its error if any. */
+  /** A running sync: what it links, when it last ran and what that did, and its error if any. */
   function Status({ syncId, editable, onGone }) {
     const [sync, setSync] = useState(null);
     const [gone, setGone] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
+    // The account's status, while its owner connects it again.
+    const [again, setAgain] = useState(null);
 
     const load = () =>
       whispmind
@@ -376,6 +530,12 @@ export function activate(whispmind) {
       );
     }
     if (!sync) return h("div", { className: "cd-box" }, h(Head, null, T.title), h("p", { className: "cd-sub" }, error ?? T.loading));
+    const runNow = () => act(async () => setSync((await whispmind.api(`/syncs/${syncId}/run`, { method: "POST" })).sync));
+    const result = sync.result;
+    const last = [
+      sync.lastSync ? fmt(T.lastSync, { when: ago(sync.lastSync) }) : T.never,
+      sync.lastSync && result && (result.received || result.sent) ? fmt(T.result, { received: result.received, sent: result.sent }) : null,
+    ];
     return h(
       "div",
       { className: "cd-box", "data-caldav-sync": "" },
@@ -385,8 +545,26 @@ export function activate(whispmind) {
         { className: "cd-sub", style: { marginTop: 4 } },
         fmt(T.details, { column: sync.propertyName, events: sync.events, timeZone: sync.timeZone.replace(/_/g, " "), owner: sync.ownerName }),
       ),
-      h("div", { className: "cd-sub", "data-caldav-last": "" }, sync.lastSync ? fmt(T.lastSync, { when: ago(sync.lastSync) }) : T.never),
-      (sync.error || error) && h("div", { className: "cd-error" }, sync.error ?? error),
+      h("div", { className: "cd-sub", "data-caldav-last": "" }, last.filter(Boolean).join(" · ")),
+      !sync.error && result?.failed > 0 && h("div", { className: "cd-error", "data-caldav-failed": "" }, fmt(T.failed, { n: result.failed, problem: result.problem ?? "" })),
+      (sync.error || error) && h("div", { className: "cd-error", "data-caldav-error": "" }, sync.error ?? error),
+      // The server refuses the login (a password changed): its owner connects again, and the sync goes on.
+      sync.reconnect &&
+        sync.mine &&
+        (again
+          ? h(Connect, {
+              status: again,
+              again: true,
+              onConnected: () => {
+                setAgain(null);
+                runNow();
+              },
+            })
+          : h(
+              "div",
+              { className: "cd-row" },
+              h(Button, { type: "button", disabled: busy, onClick: () => act(async () => setAgain(await whispmind.api("/status"))), "data-caldav-reconnect": "" }, T.reconnect),
+            )),
       editable &&
         h(
           "div",
@@ -397,7 +575,7 @@ export function activate(whispmind) {
               type: "button",
               variant: "ghost",
               disabled: busy,
-              onClick: () => act(async () => setSync((await whispmind.api(`/syncs/${syncId}/run`, { method: "POST" })).sync)),
+              onClick: runNow,
             },
             T.syncNow,
           ),

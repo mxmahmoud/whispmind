@@ -27,6 +27,8 @@ export interface CalServer {
   events: () => Promise<{ name: string; ics: string }[]>;
   /** Changes the account's password (the next requests are refused). */
   setPassword: (password: string) => void;
+  /** Answers the next `times` requests that `match` ("METHOD path") with this status instead of doing them. */
+  refuse: (times: number, status: number, match: (call: string) => boolean) => void;
   close: () => Promise<void>;
 }
 
@@ -36,10 +38,19 @@ export async function startCalDav(): Promise<CalServer> {
   const python = process.env.CALDAV_RADICALE;
   const backend = python ? await startRadicale(python) : await startFake();
   const calls: string[] = [];
+  const refusals: { times: number; status: number; match: (call: string) => boolean }[] = [];
   let password = backend.password;
   // The logging proxy, which also checks the password (so a test can change it).
   const proxy = http.createServer((req, res) => {
-    calls.push(`${req.method} ${decodeURIComponent((req.url ?? "").split("?")[0]!)}`);
+    const call = `${req.method} ${decodeURIComponent((req.url ?? "").split("?")[0]!)}`;
+    calls.push(call);
+    const refusal = refusals.find((r) => r.times > 0 && r.match(call));
+    if (refusal) {
+      refusal.times--;
+      req.resume();
+      res.writeHead(refusal.status, { "content-type": "text/plain" });
+      return res.end();
+    }
     const auth = Buffer.from(String(req.headers.authorization ?? "").replace(/^Basic /, ""), "base64").toString();
     const headers = { ...req.headers };
     if (auth === `${USER}:${password}`) headers.authorization = `Basic ${Buffer.from(`${USER}:${backend.password}`).toString("base64")}`;
@@ -72,6 +83,7 @@ export async function startCalDav(): Promise<CalServer> {
     },
     events: () => backend.events(calendarPath),
     setPassword: (p) => (password = p),
+    refuse: (times, status, match) => void refusals.push({ times, status, match }),
     close: async () => {
       await new Promise<void>((resolve) => proxy.close(() => resolve()));
       await backend.close();

@@ -3,7 +3,9 @@ import type { FastifyInstance } from "fastify";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { startCalDav, type CalServer } from "./caldav-fake.js";
 // @ts-expect-error: the plugin is plain JavaScript
-import { eventState, masterEvent, parseMultistatus, tzidOf, updateEvent, zonedToUtc } from "../plugins/caldav/server.js";
+import { TEXTS as SERVER_TEXTS, eventState, localTime, masterEvent, parseMultistatus, tzidOf, updateEvent, zonedToUtc } from "../plugins/caldav/server.js";
+// @ts-expect-error: the plugin is plain JavaScript
+import { TEXTS as CLIENT_TEXTS } from "../plugins/caldav/client.js";
 
 let app: FastifyInstance;
 let cal: CalServer;
@@ -69,6 +71,9 @@ const events = async () =>
   );
 const rawEvent = async (title: string) => (await cal.events()).find((e) => masterEvent(e.ics).summary === title)?.ics ?? "";
 const writes = (from: number) => cal.calls.slice(from).filter((c) => !/^(GET|PROPFIND|REPORT) /.test(c));
+const runSync = async (id: string) => (await boris.post(`/api/plugins/caldav/syncs/${id}/run`)).json().sync;
+const idOf = async (title: string) =>
+  ((await boris.get(`/api/databases/${db}`)).json().database.rows as { id: string; title: string }[]).find((r) => r.title === title)!.id;
 
 describe("caldav plugin", () => {
   it("connects each person's account and lists the calendars where events can be written", async () => {
@@ -272,6 +277,40 @@ describe("caldav plugin", () => {
     expect(Object.keys(await events())).toEqual(["Agenda"]);
   });
 
+  it("goes on when one row can't be written, says which, and tries it again", async () => {
+    await connect();
+    await addRow("Atelier", { start: "2026-11-10" });
+    await addRow("Bilan", { start: "2026-11-11" });
+    // A date written through the API as an instant, with seconds: 08:30 UTC is 09:30 in Paris.
+    await addRow("Appel", { start: "2026-11-05T08:30:00Z", end: "2026-11-05T09:00:00.000+00:00" });
+    const sync = (await boris.post("/api/plugins/caldav/syncs", { databaseId: db, propertyId: due, calendarId: cal.calendarUrl, timeZone: TZ })).json().sync;
+    expect(sync).toMatchObject({ error: null, events: 3, result: { received: 0, sent: 3, failed: 0, problem: null } });
+    const call = await rawEvent("Appel");
+    expect(call).toContain("DTSTART:20261105T083000Z");
+    expect(call).toContain("DTEND:20261105T090000Z");
+    // Nothing more to do: the row keeps its date as it was written.
+    let n = cal.calls.length;
+    expect(await runSync(sync.id)).toMatchObject({ error: null, result: { received: 0, sent: 0, failed: 0 } });
+    expect(writes(n)).toEqual([]);
+
+    // The server refuses the change of one event: the other rows are written, and that one again next time. A 403
+    // on one event isn't a refused login.
+    const atelier = (await cal.events()).find((e) => masterEvent(e.ics).summary === "Atelier")!.name;
+    await boris.patch(`/api/databases/${db}/rows/${await idOf("Atelier")}`, { title: "Atelier bois" });
+    await boris.patch(`/api/databases/${db}/rows/${await idOf("Bilan")}`, { title: "Bilan annuel" });
+    cal.refuse(1, 403, (c) => c === `PUT /boris/famille/${atelier}`);
+    const partly = await runSync(sync.id);
+    expect(partly).toMatchObject({ error: null, reconnect: false, result: { sent: 1, failed: 1 } });
+    expect(partly.result.problem).toBe("Atelier bois: Le serveur CalDAV a refusé la demande (403).");
+    expect(Object.keys(await events()).sort()).toEqual(["Appel", "Atelier", "Bilan annuel"]);
+    expect(await runSync(sync.id)).toMatchObject({ error: null, result: { sent: 1, failed: 0, problem: null } });
+    expect(Object.keys(await events()).sort()).toEqual(["Appel", "Atelier bois", "Bilan annuel"]);
+    n = cal.calls.length;
+    await runSync(sync.id);
+    await runSync(sync.id);
+    expect(writes(n)).toEqual([]);
+  });
+
   it("shows errors on the sync, only shows it to people who can see the database, and only its owner stops it", async () => {
     await connect();
     await addRow("Dentiste", { start: "2026-11-05T09:30" });
@@ -287,10 +326,24 @@ describe("caldav plugin", () => {
     expect((await alice.get(`/api/plugins/caldav/syncs/${sync.id}`)).statusCode).toBe(404);
     expect((await alice.request("DELETE", `/api/plugins/caldav/syncs/${sync.id}`)).statusCode).toBe(403);
 
-    // The password changed on the server: the sync says so.
+    // The password changed on the server: the sync says so, and its owner is asked to connect again.
     cal.setPassword("changed");
     const failed = (await boris.post(`/api/plugins/caldav/syncs/${sync.id}/run`)).json().sync;
     expect(failed.error).toBe("Le serveur CalDAV refuse la connexion de Boris : il faut reconnecter le compte.");
+    expect(failed).toMatchObject({ reconnect: true, mine: true });
+    // The form to connect again knows the server and the user name (never the password).
+    const status = (await boris.get("/api/plugins/caldav/status")).json();
+    expect(status).toMatchObject({ connected: true, serverUrl: `${cal.url}/`, username: cal.username });
+    expect(JSON.stringify(status)).not.toContain(cal.password);
+    // Connected again with the new password: the same sync goes on.
+    await addRow("Coiffeur", { start: "2026-11-09" });
+    expect((await boris.post("/api/plugins/caldav/account", { username: cal.username, password: "changed" })).statusCode).toBe(200);
+    expect(await runSync(sync.id)).toMatchObject({ error: null, reconnect: false, events: 2 });
+    expect(Object.keys(await events()).sort()).toEqual(["Coiffeur", "Dentiste"]);
+
+    // The date column deleted: the sync says so.
+    expect((await boris.request("DELETE", `/api/databases/${db}/properties/${due}`)).statusCode).toBe(200);
+    expect((await runSync(sync.id)).error).toBe("La colonne date de cette synchronisation n'existe plus.");
 
     expect((await boris.request("DELETE", `/api/plugins/caldav/syncs/${sync.id}`)).statusCode).toBe(200);
     expect((await boris.get(`/api/plugins/caldav/syncs/${sync.id}`)).statusCode).toBe(404);
@@ -298,6 +351,26 @@ describe("caldav plugin", () => {
 });
 
 describe("caldav iCalendar and WebDAV helpers", () => {
+  it("writes its texts in every language, and reads a row's dates as written", () => {
+    for (const texts of [SERVER_TEXTS, CLIENT_TEXTS] as Record<string, Record<string, string>>[]) {
+      expect(Object.keys(texts).sort()).toEqual(["de", "en", "es", "fr", "it"]);
+      for (const lang of Object.keys(texts)) {
+        expect(Object.keys(texts[lang]!).sort(), lang).toEqual(Object.keys(texts.en!).sort());
+        for (const [key, text] of Object.entries(texts[lang]!)) {
+          // The same values to fill in, in every language.
+          expect((text.match(/\{\w+\}/g) ?? []).sort(), `${lang}.${key}`).toEqual((texts.en![key]!.match(/\{\w+\}/g) ?? []).sort());
+        }
+      }
+    }
+    expect(localTime("2026-11-05", TZ)).toBe("2026-11-05");
+    expect(localTime("2026-11-05T09:30", TZ)).toBe("2026-11-05T09:30");
+    expect(localTime("2026-11-05T09:30:45", TZ)).toBe("2026-11-05T09:30");
+    expect(localTime("2026-11-05T23:30:00Z", TZ)).toBe("2026-11-06T00:30");
+    expect(localTime("2026-07-01T09:30:00-04:00", TZ)).toBe("2026-07-01T15:30");
+    // An event title longer than a row's is cut.
+    expect(eventState(masterEvent(ics("x", [`SUMMARY:${"x".repeat(600)}`, "DTSTART:20260101"])), TZ).title).toHaveLength(500);
+  });
+
   it("reads dates in UTC, in a time zone, floating, with a duration, and all-day ones", () => {
     const e = (lines: string[]) => eventState(masterEvent(ics("x", ["SUMMARY:T", ...lines])), TZ);
     expect(e(["DTSTART:20260701T100000Z", "DTEND:20260701T113000Z"])).toEqual({ title: "T", start: "2026-07-01T12:00", end: "2026-07-01T13:30" });
