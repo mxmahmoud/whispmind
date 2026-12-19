@@ -28,14 +28,15 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
     return storeAttachment(app, { pageId: req.params.id, userId: user.id, file, insert: req.query.insert === "true" });
   });
 
-  // Deletes a file for good, once no page uses it any more: not its cover, its content or a file cell, in the trash too.
+  // Deletes a file for good, once no page uses it any more: not its cover, its content (as stored, and as it is being
+  // edited right now) or a file cell, in the trash too.
   app.delete<{ Params: { id: string; attachmentId: string } }>("/pages/:id/attachments/:attachmentId", async (req) => {
     const user = requireUser(req);
     const { page } = requirePageRole(db, user.id, req.params.id, "editor");
     const a = db.select().from(attachments).where(eq(attachments.id, req.params.attachmentId)).get();
     if (!a || a.pageId !== page.id) throw notFound();
     assertUnlocked(page);
-    const users = attachmentReferences(db, a.id);
+    const users = attachmentReferences(db, a.id, 20, app.collab);
     if (users.length) {
       // Only pages the user can see are named.
       const seen = users.filter((p) => atLeast(getPageRole(db, user.id, p.id, { includeTrashed: true }), "viewer"));

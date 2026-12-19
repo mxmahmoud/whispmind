@@ -206,6 +206,10 @@ at the bottom ("Photo: Jane Doe · CC BY 2.0 · Openverse"), as each library req
   connection (desktop app, offline mode). Unsplash photos stay links, because Unsplash's API rules ask to show them
   from its servers: they need a connection.
 - A cover's file stays among the page's files when the cover is removed or replaced.
+- The same goes for the file of a block that is deleted or of a file cell that is emptied: nothing deletes a page's
+  files on its own, so that undoing, an older version of the page or a restored block finds its file again. A file is
+  deleted for good with its page, or on purpose through the API or the MCP tool `delete_attachment` (see
+  [API.md](API.md#files)), which is refused while any page still shows it.
 
 ![The cover picker searching Openverse](screenshots/cover-search.png)
 
