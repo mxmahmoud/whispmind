@@ -48,11 +48,22 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 - **dompurify override.** The root `package.json` asks for dompurify 3.5.1 or a later 3.x, to keep old
   advisories out. Mermaid now brings a fixed version itself; the override can go once no dependency asks for
   an older one.
+- **esbuild override.** The root `package.json` gives the loader that drizzle-kit still uses
+  (`@esbuild-kit/core-utils`, deprecated) esbuild 0.25 instead of 0.18, which has an advisory. The override can
+  go once drizzle-kit no longer depends on that loader.
 - **pnpm.** Move to the current pnpm major (lockfile verification, `allowBuilds`), as its own verified change.
+  pnpm 11 no longer reads the `pnpm` field of `package.json` (install-script allowlist, overrides); pnpm 12 is
+  a native program set up by an install script.
 - **TypeScript 7.** typescript-eslint supports TypeScript up to 6.0 only (peer range `<6.1.0`): TypeScript
   stays on 6.0 until it supports 7.
-- **Major updates waiting.** `@vitejs/plugin-react` 6 and `@types/node` 26 (the server runs on Node 26).
-  Resolving them now would also re-resolve packages that are still inside the 7-day release-age delay.
+- **Node 22 in the desktop app.** The desktop app's local mode runs the server on the Node it ships, 22
+  (`apps/desktop/scripts/prepare-local-server.mjs`), while CI and the Docker images use Node 26. The server is
+  built for Node 22 and type-checked against Node 22's definitions (`@types/node`, whose major updates
+  Dependabot leaves out), so that it uses nothing Node 22 lacks; `node-version.test.ts` keeps the three on one
+  major. Moving the desktop app to Node 26 is a change of its own, tested on Windows, macOS and Linux.
+- **reqwest 0.13 in the desktop app.** Tauri uses reqwest 0.13 while the app's own requests use 0.12, so both
+  are built. 0.13 changes the TLS setup (aws-lc-rs and the system's certificate verifier, or a crypto provider
+  the app installs itself): a change of its own, tested on Windows, macOS and Linux.
 - **Notion importer comparison test.** `notion-fidelity-comparison.test.ts` compares with a commit of the
   original project's history, which this repository cannot contain, so it is skipped. Recorded fixtures of
   the expected result would make it run again.
