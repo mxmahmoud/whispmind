@@ -343,8 +343,8 @@ a space kept in sync with a server are deleted on the server, and the app follow
 log. While a backup or an export is being written, the deleted file is kept until it is done.
 
 **Files nothing shows any more** (blocks deleted, cells emptied, covers removed or replaced, images dropped before they
-were placed) are deleted on their own: the server looks for them a minute after it starts, then every 6 hours, and
-deletes those still unused 7 days later. A file stays as long as something may bring it back or show it: an older
+were placed, files uploaded through the API or MCP and never placed in a page) are deleted on their own: the server
+looks for them a minute after it starts, then every 6 hours, and deletes those still unused 7 days later. A file stays as long as something may bring it back or show it: an older
 version of a page (and so **Restore this block**), a page or a row in the trash, a template (row templates too), a
 synced block, a comment, a highlight of a PDF, an import that may be repeated (images from addresses, Notion), a
 mini-site, or the data of a plugin. Pages being edited count as they are on screen. Nothing is deleted while a backup

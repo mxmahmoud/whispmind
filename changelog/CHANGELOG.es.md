@@ -73,10 +73,11 @@ eliminación de los archivos sin usar. Los números como (#112) son los del gest
 - Los archivos que nada ha mostrado durante 7 días se eliminan solos: el servidor los busca un minuto después de
   arrancar y luego cada 6 horas, sin bloquear el servidor en bases de datos grandes. Las versiones de las páginas, la
   papelera, las plantillas, los bloques sincronizados, los comentarios, los resaltados de PDF, las claves de
-  importación, los minisitios y los datos de los plugins cuentan como usos. No se elimina nada mientras se escribe una
-  copia de seguridad o una exportación, ni en los espacios que la aplicación de escritorio mantiene sincronizados con un
-  servidor. Los administradores pueden desactivarlo en Administración › Seguridad. La migración 0076 añade la tabla de
-  los archivos sin usar (una carpeta de datos de la 6.1.0 del proyecto original, donde es la 0063, ya la tiene).
+  importación, los minisitios y los datos de los plugins cuentan como usos. También se eliminan así los archivos subidos
+  por la API o MCP y nunca colocados en una página. No se elimina nada mientras se escribe una copia de seguridad o una
+  exportación, ni en los espacios que la aplicación de escritorio mantiene sincronizados con un servidor. Los
+  administradores pueden desactivarlo en Administración › Seguridad. La migración 0076 añade la tabla de los archivos
+  sin usar (una carpeta de datos de la 6.1.0 del proyecto original, donde es la 0063, ya la tiene).
 - Herramienta MCP `upsert_database_rows`: crea o actualiza hasta 100 filas emparejadas por una restricción de unicidad
   de la base de datos, e indica por fila `created`, `updated`, `unchanged` (nada escrito) o `rejected`, así que repetir
   una ejecución es seguro. Cada fila se escribe en nombre de la persona, por las rutas ordinarias de filas y sus

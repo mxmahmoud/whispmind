@@ -988,7 +988,7 @@ function buildServer(
     "upload_attachment",
     {
       title: "Upload an attachment",
-      description: "Attaches up to 1 MiB of base64-encoded file bytes to a page or database row. Returns the attachment ID and SHA-256. No URL or local path input. Use update_database_row to associate the ID with a file property.",
+      description: "Attaches up to 1 MiB of base64-encoded file bytes to a page or database row. Returns the attachment ID and SHA-256. No URL or local path input. Use update_database_row to associate the ID with a file property. A file that nothing shows (not in the content, a cover or icon, or a file cell) is deleted on its own about 7 days later, unless an administrator turned that off: pass insertIntoPage, or place it in a file cell (update_database_row), as a cover (update_page) or in the content.",
       inputSchema: { pageId: id("page"), filename: z.string().min(1).max(255), mimeType: z.enum(attachmentMimeTypes), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page: an image block for an image, a link otherwise. Default false."), data: z.string().min(4).max(4 * Math.ceil(MAX_ATTACHMENT_UPLOAD / 3)) },
       annotations: write,
     },
@@ -999,7 +999,7 @@ function buildServer(
     "create_upload_url",
     {
       title: "Create a single-use upload URL",
-      description: "Returns a short-lived, single-use URL for sending one file of up to the server's upload limit to a page or database row, for files too large for upload_attachment. The caller sends it from where the file is: curl -F file=@PATH URL. The response holds the attachment and its SHA-256; a failed or repeated attempt needs a new URL. Treat the URL as a secret.",
+      description: "Returns a short-lived, single-use URL for sending one file of up to the server's upload limit to a page or database row, for files too large for upload_attachment. The caller sends it from where the file is: curl -F file=@PATH URL. The response holds the attachment and its SHA-256; a failed or repeated attempt needs a new URL. Treat the URL as a secret. As with upload_attachment, a file that nothing shows is deleted on its own about 7 days later, unless an administrator turned that off: pass insertIntoPage, or place it in a file cell, a cover or the content.",
       inputSchema: { pageId: id("page"), expiresInSeconds: z.number().int().min(30).max(900).optional().describe("Default 300."), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page once uploaded. Default false.") },
       annotations: write,
     },
