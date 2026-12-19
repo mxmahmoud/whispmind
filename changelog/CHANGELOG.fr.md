@@ -7,12 +7,13 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 Whispmind 6.1.0 réunit les versions 6.0.0, 6.0.1 et 6.1.0 de Nootion, dont les notes sont conservées telles que
 Nootion les a écrites. Là où elles nomment Nootion, lisez Whispmind : la page de démonstration s'appelle « Découvrir
-Whispmind ». Ne sont pas repris : l'application Android (6.0.0) et la construction de l'image Docker sur une machine
-par plateforme de la 6.0.1 ; l'image de Whispmind se construit comme avant. La suppression des fichiers joints (6.1.0)
-se fait autrement ici : `DELETE /api/pages/:id/attachments/:attachmentId` et l'outil MCP `delete_attachment`
-suppriment un fichier qu'aucune page n'utilise plus, mais les blocs et les cellules Fichiers n'ont pas de **Supprimer
-le fichier**, et les fichiers que plus rien n'affiche ne sont pas supprimés d'eux-mêmes au bout de 7 jours. Les
-numéros tels que (#112) sont ceux du suivi des tickets de Nootion.
+Whispmind ». L'application Android (6.0.0) est publiée avec une version une fois la clé de signature du projet en
+place, et la construction de l'image Docker sur une machine par plateforme de la 6.0.1 analyse aussi l'image de chaque
+plateforme avant de la publier. La suppression des fichiers joints (6.1.0) est reprise, avec des différences : les
+invités ne peuvent pas supprimer de fichiers, les jetons d'API gardent
+`DELETE /api/pages/:id/attachments/:attachmentId` et l'outil MCP `delete_attachment` au lieu de **Supprimer le
+fichier**, et les administrateurs peuvent désactiver la suppression des fichiers inutilisés. Les numéros tels que
+(#112) sont ceux du suivi des tickets de Nootion.
 
 ### Added
 

@@ -6,12 +6,13 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 ## [6.1.0] - 2026-12-18
 
 Whispmind 6.1.0 riunisce le versioni 6.0.0, 6.0.1 e 6.1.0 di Nootion, le cui note sono conservate così come Nootion
-le ha scritte. Dove nominano Nootion, leggi Whispmind: la pagina demo si chiama «Scopri Whispmind». Non sono incluse
-l'app Android (6.0.0) e la compilazione dell'immagine Docker su una macchina per piattaforma della 6.0.1; l'immagine
-di Whispmind si compila come prima. L'eliminazione dei file allegati (6.1.0) funziona diversamente qui:
-`DELETE /api/pages/:id/attachments/:attachmentId` e lo strumento MCP `delete_attachment` eliminano un file che nessuna
-pagina usa più, ma i blocchi e le celle File non hanno **Elimina file**, e i file che più nulla mostra non vengono
-eliminati da soli dopo 7 giorni. I numeri come (#112) sono quelli del tracker delle segnalazioni di Nootion.
+le ha scritte. Dove nominano Nootion, leggi Whispmind: la pagina demo si chiama «Scopri Whispmind». L'app Android
+(6.0.0) è pubblicata con una versione una volta configurata la chiave di firma del progetto, e la compilazione
+dell'immagine Docker su una macchina per piattaforma della 6.0.1 analizza anche l'immagine di ogni piattaforma prima
+di pubblicarla. L'eliminazione dei file allegati (6.1.0) è inclusa, con differenze: gli ospiti non possono eliminare
+file, i token API mantengono `DELETE /api/pages/:id/attachments/:attachmentId` e lo strumento MCP `delete_attachment`
+invece di **Elimina file**, e gli amministratori possono disattivare l'eliminazione dei file inutilizzati. I numeri
+come (#112) sono quelli del tracker delle segnalazioni di Nootion.
 
 ### Added
 
