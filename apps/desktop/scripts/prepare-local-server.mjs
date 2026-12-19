@@ -9,6 +9,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+// The server is built for this major and type-checked against its definitions (apps/server/build.mjs, @types/node
+// in apps/server/package.json): move them together (apps/server/test/node-version.test.ts).
 const NODE_VERSION = "22.23.4";
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

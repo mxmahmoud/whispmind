@@ -19,6 +19,10 @@ updates:
       # TypeScript 7 waits until typescript-eslint supports it (docs/project/IMPROVEMENTS.md).
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
+      # Node's type definitions follow the Node the desktop app ships, which runs the server too: a new major
+      # comes with moving that Node (docs/project/IMPROVEMENTS.md).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       tauri:
         patterns: ["@tauri-apps/*"]
