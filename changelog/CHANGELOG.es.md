@@ -418,6 +418,8 @@ eliminación de los archivos sin usar. Los números como (#112) son los del gest
 - Asistente de IA: una respuesta que el modelo rechaza después de haberla empezado se descarta en lugar de conservarse
   en parte, y una respuesta que el servicio pausó, o un fallo notificado por Mistral, se muestra como tal en lugar de
   como una respuesta terminada.
+- Búsqueda en los archivos adjuntos: la lectura del texto de imágenes y escaneos (OCR) usa un solo hilo del procesador,
+  para no ralentizar el servidor, y se detiene con el servidor en lugar de seguir hasta dos minutos.
 
 ### Notas de Nootion para su 6.1.0 (2026-12-18), tal como se escribieron
 

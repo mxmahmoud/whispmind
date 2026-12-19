@@ -411,6 +411,8 @@ inutilizzati. I numeri come (#112) sono quelli del tracker delle segnalazioni di
 - Assistente IA: una risposta che il modello rifiuta dopo averla iniziata viene scartata invece di essere conservata in
   parte, e una risposta che il servizio ha messo in pausa, o un errore segnalato da Mistral, viene mostrato come tale
   invece che come una risposta completa.
+- Ricerca nei file allegati: la lettura del testo di immagini e scansioni (OCR) usa un solo thread del processore, per
+  non rallentare più il server, e si ferma con il server invece di continuare fino a due minuti.
 
 ### Note di Nootion per la 6.1.0 (2026-12-18), così come sono state scritte
 

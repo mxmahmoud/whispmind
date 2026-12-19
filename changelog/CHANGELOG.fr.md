@@ -422,6 +422,8 @@ tels que (#112) sont ceux du suivi des tickets de Nootion.
 - Assistant IA : une réponse que le modèle refuse après l'avoir commencée est abandonnée au lieu d'être gardée en
   partie, et une réponse que le service a mise en pause, ou un échec signalé par Mistral, s'affiche comme tel au lieu
   d'apparaître comme une réponse terminée.
+- Recherche dans les fichiers joints : la lecture du texte des images et des scans (OCR) n'utilise plus qu'un fil du
+  processeur, pour ne plus ralentir le serveur, et s'arrête avec le serveur au lieu de continuer jusqu'à deux minutes.
 
 ### Notes de Nootion pour sa 6.1.0 (2026-12-18), telles qu'elles ont été écrites
 

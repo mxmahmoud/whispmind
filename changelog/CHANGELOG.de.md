@@ -423,6 +423,9 @@ Nootion.
 - KI-Assistent: Eine Antwort, die das Modell nach ihrem Beginn verweigert, wird verworfen, statt teilweise behalten zu
   werden, und eine Antwort, die der Dienst angehalten hat, oder ein von Mistral gemeldeter Fehler werden als solche
   angezeigt statt als fertige Antwort.
+- Suche in angehängten Dateien: Das Lesen des Textes von Bildern und Scans (OCR) nutzt nur noch einen Thread des
+  Prozessors, damit es den Server nicht mehr bremst, und endet mit dem Server, statt noch bis zu zwei Minuten
+  weiterzulaufen.
 
 ### Hinweise von Nootion zu 6.1.0 (2026-12-18), im Wortlaut
 
