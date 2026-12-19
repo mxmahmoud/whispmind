@@ -73,6 +73,9 @@ cmd_report() {
     echo "## Install-time hooks added or changed in package.json files"
     g -C "$dir" diff --no-ext-diff --no-textconv "$range" -- 'package.json' '*/package.json' | grep -E '^\+.*"(pre|post)?install"|^\+.*"prepare"|onlyBuiltDependencies' || echo "(none)"
     echo
+    echo "## Lines added to pnpm-workspace.yaml (pnpm 11 settings: allowBuilds, overrides, release age)"
+    g -C "$dir" diff --no-ext-diff --no-textconv "$range" -- pnpm-workspace.yaml | grep -E '^\+[^+]' || echo "(none)"
+    echo
     echo "## Binary, minified or generated files"
     g -C "$dir" diff --no-ext-diff --no-textconv --numstat "$range" | awk '$1=="-" {print "binary: " $3}'
     g -C "$dir" diff --no-ext-diff --no-textconv --name-only "$range" | grep -E '\.min\.(js|css)$|\.wasm$|\.node$|\.exe$|\.dll$|\.so$' || true

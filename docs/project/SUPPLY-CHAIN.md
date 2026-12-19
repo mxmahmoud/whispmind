@@ -20,9 +20,10 @@ crates, container base images and GitHub Actions. Report a weakness privately (s
 | Safeguard | Where |
 | --- | --- |
 | Lockfile committed; installs fail if it does not match `package.json` (`--frozen-lockfile`) | `docker/Dockerfile.ci` |
-| Lockfile check: every package comes from `registry.npmjs.org` with a `sha512` integrity hash; no git, URL or file sources | `scripts/ci/check-lockfile.mjs` |
-| Install scripts run only for an allowlist of packages that need a native build | root `package.json`, `pnpm` settings |
-| New releases are not installed until they have been public for a while (release-age delay), which leaves time for a compromised version to be noticed and pulled | `pnpm-workspace.yaml` |
+| Lockfile check: every package comes from `registry.npmjs.org` with a `sha512` integrity hash; no git, URL or file sources; one YAML document, so that scanners read all of it | `scripts/ci/check-lockfile.mjs` |
+| Dependencies of dependencies come only from the registry, never from a git repository or a URL (`blockExoticSubdeps`) | `pnpm-workspace.yaml` |
+| Install scripts run only for an allowlist of packages (`allowBuilds`); an install stops when a dependency has an install script that is not listed, so a new one is reviewed before it runs (`strictDepBuilds`) | `pnpm-workspace.yaml` |
+| New releases are not installed until they have been public for 7 days (release-age delay), which leaves time for a compromised version to be noticed and pulled. Every install checks each lockfile entry against it, so a lockfile that brings in a younger version fails | `pnpm-workspace.yaml` |
 | Known vulnerabilities: `pnpm audit` on production dependencies | CI `supply-chain` job |
 | Known vulnerabilities and known malicious packages: OSV-Scanner, which includes the OpenSSF malicious-packages feed | CI `supply-chain` job |
 | Advisories that do not apply, or have no fix yet, are listed with a reason and an end date; after that date CI fails on them again | `osv-scanner.toml` |
@@ -30,6 +31,9 @@ crates, container base images and GitHub Actions. Report a weakness privately (s
 | Update pull requests from Dependabot wait 7 days after a release (14 for major versions) | `.github/dependabot.yml` |
 
 The website under `site/` has its own `package-lock.json`, covered by OSV-Scanner and dependency review.
+
+pnpm itself is the version named in the root `package.json` (`packageManager`). The images install it with npm,
+with install scripts turned off; the desktop workflow installs it with `pnpm/action-setup`, pinned to a commit.
 
 ## Rust crates (desktop shell)
 
@@ -102,7 +106,8 @@ release with `cargo update -p <crate> --precise <version>`, run in a container.
 To add or update an npm package yourself, change it inside Docker with `scripts/docker/lockfile.sh` (for
 example `scripts/docker/lockfile.sh add <name>@<version> --filter @whispmind/web`): it resolves versions on
 copies of the manifests without downloading or running any package, under the 7-day release-age rule. Then
-review the lockfile diff and run `scripts/docker/check.sh`. If the lockfile holds versions younger than 7 days
-(merged from Dependabot, for example), resolving moves them back to older ones: to leave them as they are, list
-their names under `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` for that one run, and remove the list again
-before committing.
+review the lockfile diff and run `scripts/docker/check.sh`. pnpm checks every lockfile entry against the 7-day rule
+on each install, the CI's included: a lockfile that holds a younger version (one that a Dependabot update brought
+along, for example) fails until that version is old enough. To accept one sooner, once it is reviewed, list it with its
+version (`name@1.2.3`) under `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, with a comment saying why, and remove
+the entry once the version is older than 7 days.
