@@ -56,11 +56,25 @@ Radicale must check passwords (`[auth] type = htpasswd`); each person signs in w
 3. Choose the **database**, its **date column**, the **calendar** and the **time zone** of the times (your browser's
    by default, or the calendar's when the server gives it), then **Sync**.
 
-The block then shows the sync: what it links, how many events, when it last ran and any error. The person who set it
-up can stop it; events already in the calendar stay there. Disconnecting the account (link at the bottom of the
-setup, or **My account › Connected services**) forgets the password and stops that person's syncs.
+The block then shows the sync: what it links, how many events, when it last ran, how many rows and events that
+changed, and any error. The person who set it up can stop it; events already in the calendar stay there.
+Disconnecting the account (link at the bottom of the setup, or **My account › Connected services**) forgets the
+password and stops that person's syncs.
 
 The sync works with the rights of the person who set it up: they must be able to edit the database.
+
+### When something goes wrong
+
+- **One row or event can't be synced** (the database refuses a value, the server refuses to change an event the
+  account may not change…): the others are synced all the same. The block says how many failed and why for the first
+  one; they are tried again at each sync.
+- **The server refuses the login** (the password changed, an app password was revoked): the sync stays and says so,
+  and it no longer signs in every minute (some servers lock an account after too many failed sign-ins). The person
+  who set it up gets a **Connect again** button in the block: once they typed the new password, the sync goes on where
+  it stopped. **Sync now** tries at once.
+- **The server can't be reached**, **the calendar or the database no longer exists**, or the person who set up the
+  sync can no longer edit the database: the block says so, and the sync tries again at the next minute.
+- The sync's errors are shown in the language of whoever reads them.
 
 ### Server addresses
 
@@ -86,7 +100,8 @@ Google Calendar has its own plugin, see [GOOGLE_CALENDAR.md](GOOGLE_CALENDAR.md)
   database.
 - Dates: a date without time is an all-day event; a date with a time is an event 1 hour long when the row has no end
   date. Times are written in UTC, so every app shows them at the right time whatever its time zone; they are read in
-  the sync's time zone.
+  the sync's time zone. A date written through the API as an instant (`2026-11-05T08:30:00Z`) is told in the sync's
+  time zone too.
 - Changing an event in Whispmind only changes its title and dates: its place, alarms, guests and notes made in another
   app stay.
 - A repeating event is one row, at its first date. Occurrences changed on their own in the calendar are not synced.

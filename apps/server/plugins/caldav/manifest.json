@@ -1,10 +1,13 @@
 {
   "id": "caldav",
-  "name": { "en": "CalDAV calendar", "fr": "Agenda CalDAV" },
-  "version": "1.0.0",
+  "name": { "en": "CalDAV calendar", "fr": "Agenda CalDAV", "de": "CalDAV-Kalender", "es": "Calendario CalDAV", "it": "Calendario CalDAV" },
+  "version": "1.1.0",
   "description": {
     "en": "Syncs a database with a calendar of any CalDAV server (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), both ways: rows with a date become events, and events created, moved or deleted in the calendar change the database. Each person connects their own account. Command \"/caldav\".",
-    "fr": "Synchronise une base de données avec un agenda de n'importe quel serveur CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), dans les deux sens : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans l'agenda modifient la base. Chacun connecte son propre compte. Commande « /caldav »."
+    "fr": "Synchronise une base de données avec un agenda de n'importe quel serveur CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), dans les deux sens : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans l'agenda modifient la base. Chacun connecte son propre compte. Commande « /caldav ».",
+    "de": "Synchronisiert eine Datenbank mit einem Kalender eines beliebigen CalDAV-Servers (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), in beide Richtungen: Zeilen mit Datum werden zu Terminen, und im Kalender angelegte, verschobene oder gelöschte Termine ändern die Datenbank. Jede Person verbindet ihr eigenes Konto. Befehl „/caldav“.",
+    "es": "Sincroniza una base de datos con un calendario de cualquier servidor CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), en ambos sentidos: las filas con fecha se convierten en eventos, y los eventos creados, movidos o eliminados en el calendario cambian la base de datos. Cada persona conecta su propia cuenta. Comando «/caldav».",
+    "it": "Sincronizza un database con un calendario di qualsiasi server CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), in entrambi i versi: le righe con una data diventano eventi, e gli eventi creati, spostati o eliminati nel calendario modificano il database. Ognuno collega il proprio account. Comando «/caldav»."
   },
   "author": "Whispmind",
   "server": "server.js",
@@ -12,33 +15,60 @@
   "blocks": [
     {
       "id": "sync",
-      "title": { "en": "CalDAV calendar", "fr": "Agenda CalDAV" },
-      "description": { "en": "Sync a database with a CalDAV calendar", "fr": "Synchroniser une base avec un agenda CalDAV" },
+      "title": { "en": "CalDAV calendar", "fr": "Agenda CalDAV", "de": "CalDAV-Kalender", "es": "Calendario CalDAV", "it": "Calendario CalDAV" },
+      "description": {
+        "en": "Sync a database with a CalDAV calendar",
+        "fr": "Synchroniser une base avec un agenda CalDAV",
+        "de": "Eine Datenbank mit einem CalDAV-Kalender synchronisieren",
+        "es": "Sincronizar una base de datos con un calendario CalDAV",
+        "it": "Sincronizzare un database con un calendario CalDAV"
+      },
       "icon": "🗓️",
       "keywords": {
         "en": "caldav calendar sync events radicale nextcloud icloud fastmail baikal",
-        "fr": "caldav agenda calendrier synchro synchroniser événements radicale nextcloud icloud fastmail baikal"
+        "fr": "caldav agenda calendrier synchro synchroniser événements radicale nextcloud icloud fastmail baikal",
+        "de": "caldav kalender synchronisieren termine ereignisse radicale nextcloud icloud fastmail baikal",
+        "es": "caldav calendario sincronizar eventos radicale nextcloud icloud fastmail baikal",
+        "it": "caldav calendario sincronizzare eventi radicale nextcloud icloud fastmail baikal"
       }
     }
   ],
   "settings": [
     {
       "key": "url",
-      "label": { "en": "Server address (optional)", "fr": "Adresse du serveur (facultatif)" },
+      "label": {
+        "en": "Server address (optional)",
+        "fr": "Adresse du serveur (facultatif)",
+        "de": "Serveradresse (optional)",
+        "es": "Dirección del servidor (opcional)",
+        "it": "Indirizzo del server (facoltativo)"
+      },
       "type": "text",
       "help": {
         "en": "To have everyone use the same CalDAV server, e.g. http://radicale:5232 or https://cloud.example.org/remote.php/dav. It may be on the local network. Empty: each person types the address of their own server. See https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
-        "fr": "Pour que tout le monde utilise le même serveur CalDAV, par exemple http://radicale:5232 ou https://cloud.exemple.fr/remote.php/dav. Il peut être sur le réseau local. Vide : chacun indique l'adresse de son propre serveur. Voir https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md."
+        "fr": "Pour que tout le monde utilise le même serveur CalDAV, par exemple http://radicale:5232 ou https://cloud.exemple.fr/remote.php/dav. Il peut être sur le réseau local. Vide : chacun indique l'adresse de son propre serveur. Voir https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
+        "de": "Damit alle denselben CalDAV-Server verwenden, z. B. http://radicale:5232 oder https://cloud.example.org/remote.php/dav. Er darf im lokalen Netzwerk liegen. Leer: Jede Person gibt die Adresse ihres eigenen Servers ein. Siehe https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
+        "es": "Para que todos usen el mismo servidor CalDAV, p. ej. http://radicale:5232 o https://cloud.example.org/remote.php/dav. Puede estar en la red local. Vacío: cada persona escribe la dirección de su propio servidor. Consulta https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
+        "it": "Perché tutti usino lo stesso server CalDAV, ad es. http://radicale:5232 o https://cloud.example.org/remote.php/dav. Può essere nella rete locale. Vuoto: ognuno inserisce l'indirizzo del proprio server. Vedi https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md."
       }
     },
     {
       "key": "allowPrivate",
-      "label": { "en": "Allow servers on the local network", "fr": "Autoriser les serveurs du réseau local" },
+      "label": {
+        "en": "Allow servers on the local network",
+        "fr": "Autoriser les serveurs du réseau local",
+        "de": "Server im lokalen Netzwerk erlauben",
+        "es": "Permitir servidores de la red local",
+        "it": "Consenti server della rete locale"
+      },
       "type": "boolean",
       "default": false,
       "help": {
         "en": "Only when the address above is empty: lets people type a local address (192.168.…, a Docker name…). Leave it off if you don't trust everyone who uses Whispmind: they could make the server read the local network.",
-        "fr": "Seulement quand l'adresse du dessus est vide : permet d'indiquer une adresse locale (192.168.…, un nom Docker…). Laissez désactivé si vous ne faites pas confiance à tous ceux qui utilisent Whispmind : ils pourraient faire lire le réseau local au serveur."
+        "fr": "Seulement quand l'adresse du dessus est vide : permet d'indiquer une adresse locale (192.168.…, un nom Docker…). Laissez désactivé si vous ne faites pas confiance à tous ceux qui utilisent Whispmind : ils pourraient faire lire le réseau local au serveur.",
+        "de": "Nur wenn die Adresse oben leer ist: Erlaubt, eine lokale Adresse einzugeben (192.168.…, ein Docker-Name…). Lass es aus, wenn du nicht allen vertraust, die Whispmind nutzen: Sie könnten den Server das lokale Netzwerk lesen lassen.",
+        "es": "Solo cuando la dirección de arriba está vacía: permite escribir una dirección local (192.168.…, un nombre de Docker…). Déjalo desactivado si no confías en todas las personas que usan Whispmind: podrían hacer que el servidor lea la red local.",
+        "it": "Solo quando l'indirizzo sopra è vuoto: permette di inserire un indirizzo locale (192.168.…, un nome Docker…). Lascialo disattivato se non ti fidi di tutti quelli che usano Whispmind: potrebbero far leggere la rete locale al server."
       }
     }
   ]

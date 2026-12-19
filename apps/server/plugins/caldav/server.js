@@ -2,7 +2,7 @@
 // Baïkal, iCloud, Fastmail…), then syncs a database's date column with one of its calendars, both ways. Every minute:
 // events changed in the calendar are read (the calendar's ctag or sync-token says whether anything changed, each
 // event's ETag says which), then rows that changed in Whispmind are written as iCalendar events. When both sides
-// changed, the latest change wins.
+// changed, the latest change wins. One row or event that can't be synced is reported and doesn't stop the others.
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -13,6 +13,8 @@ const EVERY_MS = 60 * 1000;
 const MAX_BYTES = 50 * 1024 * 1024;
 /** Events fetched per calendar-multiget request. */
 const BATCH = 50;
+/** The longest title of a row: a longer event title is cut. */
+const TITLE_MAX = 500;
 
 /** A path segment from the server decoded, or as written when its escapes are malformed. */
 function decodeSegment(s) {
@@ -23,7 +25,7 @@ function decodeSegment(s) {
   }
 }
 
-const TEXTS = {
+export const TEXTS = {
   en: {
     notConnected: "Connect your CalDAV account first.",
     badUrl: "Type the address of a CalDAV server, starting with https:// (or http://).",
@@ -38,7 +40,11 @@ const TEXTS = {
     notDate: "Choose a date column.",
     badTimeZone: "Choose a time zone.",
     needEditor: "You need to be able to edit the database.",
+    ownerNeedsEditor: "{name}, who set up this sync, can no longer edit the database.",
+    databaseGone: "The database of this sync no longer exists, or {name} can no longer open it.",
+    columnGone: "The date column of this sync no longer exists.",
     revoked: "The CalDAV server refuses {name}'s login: they have to connect their account again.",
+    failed: "The sync failed: {error}",
     link: "Open in Whispmind",
   },
   fr: {
@@ -55,8 +61,75 @@ const TEXTS = {
     notDate: "Choisissez une colonne de type date.",
     badTimeZone: "Choisissez un fuseau horaire.",
     needEditor: "Il faut pouvoir modifier la base de données.",
+    ownerNeedsEditor: "{name}, qui a mis en place cette synchronisation, ne peut plus modifier la base de données.",
+    databaseGone: "La base de données de cette synchronisation n'existe plus, ou {name} ne peut plus l'ouvrir.",
+    columnGone: "La colonne date de cette synchronisation n'existe plus.",
     revoked: "Le serveur CalDAV refuse la connexion de {name} : il faut reconnecter le compte.",
+    failed: "La synchronisation a échoué : {error}",
     link: "Ouvrir dans Whispmind",
+  },
+  de: {
+    notConnected: "Verbinde zuerst dein CalDAV-Konto.",
+    badUrl: "Gib die Adresse eines CalDAV-Servers ein, beginnend mit https:// (oder http://).",
+    badLogin: "Der Server hat diesen Benutzernamen oder dieses Passwort abgelehnt.",
+    noCalendars: "Unter dieser Adresse wurde kein Kalender gefunden. Versuche es mit der Adresse deiner Kalender aus der Dokumentation deines Servers.",
+    private: "Diese Adresse liegt im lokalen Netzwerk des Servers, und das hat der Administrator nicht erlaubt.",
+    refused: "Der CalDAV-Server hat die Anfrage abgelehnt ({status}).",
+    unreachable: "Der CalDAV-Server ist nicht erreichbar: {error}",
+    noSync: "Diese Synchronisierung gibt es nicht mehr.",
+    noCalendar: "Diesen Kalender gibt es nicht mehr, oder er gehört nicht mehr zu deinem Konto.",
+    notOwner: "Nur {name} hat diese Synchronisierung eingerichtet und kann sie ändern.",
+    notDate: "Wähle eine Datumsspalte.",
+    badTimeZone: "Wähle eine Zeitzone.",
+    needEditor: "Du musst die Datenbank bearbeiten dürfen.",
+    ownerNeedsEditor: "{name} hat diese Synchronisierung eingerichtet und darf die Datenbank nicht mehr bearbeiten.",
+    databaseGone: "Die Datenbank dieser Synchronisierung gibt es nicht mehr, oder {name} kann sie nicht mehr öffnen.",
+    columnGone: "Die Datumsspalte dieser Synchronisierung gibt es nicht mehr.",
+    revoked: "Der CalDAV-Server lehnt die Anmeldung von {name} ab: Das Konto muss neu verbunden werden.",
+    failed: "Die Synchronisierung ist fehlgeschlagen: {error}",
+    link: "In Whispmind öffnen",
+  },
+  es: {
+    notConnected: "Conecta primero tu cuenta CalDAV.",
+    badUrl: "Escribe la dirección de un servidor CalDAV, que empiece por https:// (o http://).",
+    badLogin: "El servidor rechazó este nombre de usuario o esta contraseña.",
+    noCalendars: "No se encontró ningún calendario en esta dirección. Prueba con la dirección de tus calendarios que indica la documentación de tu servidor.",
+    private: "Esta dirección está en la red local del servidor, algo que el administrador no ha permitido.",
+    refused: "El servidor CalDAV rechazó la solicitud ({status}).",
+    unreachable: "No se puede contactar con el servidor CalDAV: {error}",
+    noSync: "Esta sincronización ya no existe.",
+    noCalendar: "Este calendario ya no existe, o ya no es de tu cuenta.",
+    notOwner: "Solo {name}, que configuró esta sincronización, puede cambiarla.",
+    notDate: "Elige una columna de fecha.",
+    badTimeZone: "Elige una zona horaria.",
+    needEditor: "Necesitas poder editar la base de datos.",
+    ownerNeedsEditor: "{name}, que configuró esta sincronización, ya no puede editar la base de datos.",
+    databaseGone: "La base de datos de esta sincronización ya no existe, o {name} ya no puede abrirla.",
+    columnGone: "La columna de fecha de esta sincronización ya no existe.",
+    revoked: "El servidor CalDAV rechaza el inicio de sesión de {name}: hay que volver a conectar la cuenta.",
+    failed: "La sincronización falló: {error}",
+    link: "Abrir en Whispmind",
+  },
+  it: {
+    notConnected: "Collega prima il tuo account CalDAV.",
+    badUrl: "Inserisci l'indirizzo di un server CalDAV, che inizi con https:// (o http://).",
+    badLogin: "Il server ha rifiutato questo nome utente o questa password.",
+    noCalendars: "Nessun calendario trovato a questo indirizzo. Prova l'indirizzo dei tuoi calendari indicato nella documentazione del tuo server.",
+    private: "Questo indirizzo è nella rete locale del server, cosa che l'amministratore non ha consentito.",
+    refused: "Il server CalDAV ha rifiutato la richiesta ({status}).",
+    unreachable: "Impossibile raggiungere il server CalDAV: {error}",
+    noSync: "Questa sincronizzazione non esiste più.",
+    noCalendar: "Questo calendario non esiste più, o non è più del tuo account.",
+    notOwner: "Solo {name}, che ha impostato questa sincronizzazione, può modificarla.",
+    notDate: "Scegli una colonna di tipo data.",
+    badTimeZone: "Scegli un fuso orario.",
+    needEditor: "Devi poter modificare il database.",
+    ownerNeedsEditor: "{name}, che ha impostato questa sincronizzazione, non può più modificare il database.",
+    databaseGone: "Il database di questa sincronizzazione non esiste più, o {name} non può più aprirlo.",
+    columnGone: "La colonna data di questa sincronizzazione non esiste più.",
+    revoked: "Il server CalDAV rifiuta l'accesso di {name}: l'account va collegato di nuovo.",
+    failed: "La sincronizzazione non è riuscita: {error}",
+    link: "Apri in Whispmind",
   },
 };
 
@@ -65,8 +138,13 @@ export function activate(whispmind) {
   const fixedUrl = cleanUrl(whispmind.settings.url);
   const allowPrivate = !!fixedUrl || !!whispmind.settings.allowPrivate;
   const lang = () => TEXTS[whispmind.locale()] ?? TEXTS.en;
-  const text = (key, vars = {}) => lang()[key].replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
-  const fail = (status, code, key, vars) => new whispmind.HttpError(status, code, text(key, vars));
+  const text = (key, vars = {}) => (lang()[key] ?? TEXTS.en[key] ?? "{error}").replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
+  /** An error in the user's language; its key and values are kept, to write it again in another reader's language. */
+  const fail = (status, code, key, vars = {}) => Object.assign(new whispmind.HttpError(status, code, text(key, vars)), { textKey: key, vars });
+  /** Marks an error that ends the whole sync (the other rows and events would fail the same way). */
+  const ending = (err) => Object.assign(err, { stop: true });
+  /** Set when the plugin stops: what still runs then gives up, and no longer writes the syncs' file. */
+  let stopped = false;
 
   /** The user's account, when connected to the server they may use now. */
   const accountOf = (userId) => {
@@ -88,17 +166,24 @@ export function activate(whispmind) {
     syncs = {};
   }
   const save = () => {
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify(syncs));
-    fs.renameSync(`${file}.tmp`, file);
+    if (stopped) return;
+    try {
+      fs.writeFileSync(`${file}.tmp`, JSON.stringify(syncs));
+      fs.renameSync(`${file}.tmp`, file);
+    } catch (e) {
+      whispmind.log.error(`syncs not saved: ${e?.message ?? e}`);
+    }
   };
 
   // --- CalDAV ------------------------------------------------------------------------------------
 
   /**
    * A request to the CalDAV server with the account's login. Redirections are followed (each address is checked
-   * against the local network, unless allowed). Network errors become errors in the user's language.
+   * against the local network, unless allowed). Network errors become errors in the user's language; they, and a
+   * refused login, end the sync.
    */
   async function dav(acc, method, url, { headers = {}, body, depth } = {}) {
+    if (stopped) throw ending(fail(502, "caldav_unreachable", "unreachable", { error: "stopped" }));
     let res;
     try {
       res = await whispmind.net.request(url, {
@@ -117,11 +202,13 @@ export function activate(whispmind) {
         allowPrivate,
       });
     } catch (e) {
-      if (e?.message === "local network address refused") throw fail(400, "caldav_private", "private");
-      throw fail(502, "caldav_unreachable", "unreachable", { error: e?.code ?? e?.message ?? String(e) });
+      if (e?.message === "local network address refused") throw ending(fail(400, "caldav_private", "private"));
+      throw ending(fail(502, "caldav_unreachable", "unreachable", { error: e?.code ?? e?.message ?? String(e) }));
     }
-    if (res.status === 401 || res.status === 403) {
-      const err = fail(409, "caldav_not_connected", "notConnected");
+    // 401, or 403 when reading the calendars: the login is refused. A 403 on one event (one the account may not
+    // change) is that event's own refusal.
+    if (res.status === 401 || (res.status === 403 && (method === "PROPFIND" || method === "REPORT"))) {
+      const err = ending(fail(409, "caldav_not_connected", "notConnected"));
       err.login = true;
       throw err;
     }
@@ -190,7 +277,15 @@ export function activate(whispmind) {
 
   whispmind.route("GET", "/status", ({ user }) => {
     const acc = accountOf(user.id);
-    return { connected: !!acc, account: acc ? describeAccount(acc) : null, fixedUrl, allowPrivate };
+    return {
+      connected: !!acc,
+      account: acc ? describeAccount(acc) : null,
+      // Their own server and user name (never the password), to connect again when the server refuses the login.
+      serverUrl: acc?.serverUrl ?? null,
+      username: acc?.username ?? null,
+      fixedUrl,
+      allowPrivate,
+    };
   });
 
   whispmind.route("POST", "/account", async ({ user, body }) => {
@@ -210,6 +305,8 @@ export function activate(whispmind) {
     const before = whispmind.userSecrets.get(user.id);
     if (before && (before.serverUrl !== serverUrl || before.username !== username)) dropSyncsOf(user.id);
     whispmind.userSecrets.set(user.id, acc);
+    // The same account connected again (a new password): its syncs that had stopped start again, without waiting.
+    for (const s of Object.values(syncs)) if (s.userId === user.id && s.error) void run(s);
     return { connected: true, account: describeAccount(acc) };
   });
 
@@ -253,6 +350,12 @@ export function activate(whispmind) {
     if (!s) throw fail(404, "not_found", "noSync");
     return s;
   };
+  /** A sync's error in the reader's language (older ones were kept as text). */
+  const errorText = (error) => (!error ? null : typeof error === "string" ? error : text(error.key, error.vars));
+  /** The first row or event that failed, with why, in the reader's language when the reason is the plugin's. */
+  const problemText = (p) => (!p ? null : `${p.title ? `${p.title}: ` : ""}${p.key ? text(p.key, p.vars) : (p.message ?? "")}`);
+  /** The server refuses the owner's login: they have to connect their account again. */
+  const refused = (s) => typeof s.error === "object" && s.error?.key === "revoked";
   const describe = (s, userId) => ({
     id: s.id,
     databaseId: s.databaseId,
@@ -263,7 +366,10 @@ export function activate(whispmind) {
     ownerName: s.ownerName,
     mine: s.userId === userId,
     lastSync: s.lastSync,
-    error: s.error,
+    // What the last finished sync did: rows changed from the calendar, events changed from Whispmind, and what failed.
+    result: s.result ? { ...s.result, problem: problemText(s.result.problem) } : null,
+    error: errorText(s.error),
+    reconnect: refused(s),
     events: Object.keys(s.links).length,
   });
 
@@ -337,8 +443,15 @@ export function activate(whispmind) {
         syncOnce(s)
           .then(() => (s.error = null))
           .catch((e) => {
-            s.error = e?.code === "caldav_not_connected" ? text("revoked", { name: s.ownerName }) : (e?.message ?? String(e));
-            whispmind.log.warn(`sync ${s.id}: ${s.error}`);
+            const before = JSON.stringify(s.error ?? null);
+            // Kept as a key, to be written in the language of whoever reads it.
+            s.error =
+              e?.code === "caldav_not_connected"
+                ? { key: "revoked", vars: { name: s.ownerName } }
+                : e?.textKey
+                  ? { key: e.textKey, vars: e.vars ?? {} }
+                  : { key: "failed", vars: { error: e?.message ?? String(e) } };
+            if (JSON.stringify(s.error) !== before) whispmind.log.warn(`sync ${s.id}: ${e?.message ?? e}`);
           })
           .finally(() => {
             running.delete(s.id);
@@ -353,26 +466,86 @@ export function activate(whispmind) {
     const acc = accountOf(s.userId);
     if (!acc || `${acc.serverUrl} ${acc.username}` !== s.account) throw fail(409, "caldav_not_connected", "notConnected");
     const tz = s.timeZone;
-    const { database } = await whispmind.request(s.userId, "GET", `/databases/${encodeURIComponent(s.databaseId)}`);
+    let database;
+    try {
+      ({ database } = await whispmind.request(s.userId, "GET", `/databases/${encodeURIComponent(s.databaseId)}`));
+    } catch (e) {
+      if (e?.statusCode !== 403 && e?.statusCode !== 404) throw e;
+      throw fail(409, "caldav_database_gone", "databaseGone", { name: s.ownerName });
+    }
+    if (database.role !== "editor" && database.role !== "full") throw fail(403, "forbidden", "ownerNeedsEditor", { name: s.ownerName });
     const prop = database.properties.find((p) => p.id === s.propertyId);
-    if (prop?.type !== "date") throw fail(400, "bad_property", "notDate");
+    if (prop?.type !== "date") throw fail(409, "bad_property", "columnGone");
     s.databaseTitle = database.title;
     s.propertyName = prop.name;
     const rows = new Map(database.rows.map((r) => [r.id, r]));
     const rowState = (r) => {
       const v = r.values[s.propertyId];
-      return v?.start ? state(r.title ?? "", v.start, v.end ?? null) : null;
+      return v?.start ? state(r.title ?? "", localTime(v.start, tz), v.end ? localTime(v.end, tz) : null) : null;
     };
     const byHref = new Map(Object.entries(s.links).map(([rowId, l]) => [l.href, rowId]));
     let wrote = false;
+    /** Something to read again next time, even if the calendar's tag doesn't change. */
+    let reread = false;
+    const result = { received: 0, sent: 0, failed: 0, problem: null };
+    /** One row or event that couldn't be synced: counted, and the sync goes on with the others. */
+    const problem = (e, title) => {
+      if (e?.stop) throw e;
+      result.failed++;
+      result.problem ??= {
+        title: String(title ?? "").slice(0, 200),
+        ...(e?.textKey ? { key: e.textKey, vars: e.vars ?? {} } : { message: String(e?.message ?? e).slice(0, 500) }),
+      };
+    };
+
+    /** Brings a changed event into its row, or makes a row for a new one. */
+    async function applyEvent(href, e, etag) {
+      let rowId = byHref.get(href) ?? null;
+      // `nootionRow` (from X-NOOTION-ROW) is kept from Nootion for compatibility: events already in people's
+      // calendars carry it. Never rename it.
+      if (!rowId && e.nootionRow && rows.has(e.nootionRow) && !s.links[e.nootionRow]) {
+        // Made by this sync, but its link was lost.
+        rowId = e.nootionRow;
+        s.links[rowId] = { href, pushed: rowState(rows.get(rowId)) };
+        byHref.set(href, rowId);
+      }
+      const remote = eventState(e, tz);
+      if (!remote) return;
+      const row = rowId ? rows.get(rowId) : null;
+      if (row) {
+        const link = s.links[rowId];
+        link.etag = etag;
+        const local = rowState(row);
+        if (same(remote, link.pushed)) return; // our own change, coming back
+        // Changed on both sides: the latest one wins (Whispmind's is sent below).
+        if (!same(local, link.pushed) && new Date(row.updatedAt) > (e.modified ?? new Date(0))) return;
+        const res = await whispmind.request(s.userId, "PATCH", `/databases/${s.databaseId}/rows/${rowId}`, {
+          title: remote.title,
+          values: { [s.propertyId]: { start: remote.start, end: remote.end } },
+        });
+        rows.set(rowId, res.row);
+        link.pushed = remote;
+        result.received++;
+      } else if (!rowId) {
+        const res = await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows`, {
+          title: remote.title,
+          values: { [s.propertyId]: { start: remote.start, end: remote.end } },
+          templateId: null,
+        });
+        rows.set(res.row.id, res.row);
+        s.links[res.row.id] = { href, etag, pushed: remote };
+        byHref.set(href, res.row.id);
+        result.received++;
+      }
+    }
 
     // 1. What changed in the calendar since last time (everything, the first time).
     const top = (await propfind(acc, s.calendarUrl, 0, ["cs:getctag", "d:sync-token", "d:displayname"]))?.[0];
-    if (!top) throw fail(404, "not_found", "noCalendar");
+    if (!top) throw ending(fail(404, "not_found", "noCalendar"));
     const ctag = xmlText(top.props.getctag) || xmlText(top.props["sync-token"]) || null;
     if (!ctag || ctag !== s.ctag) {
       const listed = await propfind(acc, s.calendarUrl, 1, ["d:getetag", "d:resourcetype"]);
-      if (!listed) throw fail(404, "not_found", "noCalendar");
+      if (!listed) throw ending(fail(404, "not_found", "noCalendar"));
       const self = new URL(s.calendarUrl).pathname.replace(/\/?$/, "/");
       const now = new Map();
       for (const r of listed) {
@@ -388,53 +561,38 @@ export function activate(whispmind) {
       for (const href of changedHrefs) {
         const got = events.get(href);
         if (!got) continue; // gone between both requests: seen next time
-        s.etags[href] = got.etag ?? now.get(href);
-        const e = masterEvent(got.ics);
-        if (!e) continue; // a task, a note…
-        let rowId = byHref.get(href) ?? null;
-        // `nootionRow` (from X-NOOTION-ROW) is kept from Nootion for compatibility: events already in people's
-        // calendars carry it. Never rename it.
-        if (!rowId && e.nootionRow && rows.has(e.nootionRow) && !s.links[e.nootionRow]) {
-          // Made by this sync, but its link was lost.
-          rowId = e.nootionRow;
-          s.links[rowId] = { href, pushed: rowState(rows.get(rowId)) };
-          byHref.set(href, rowId);
-        }
-        const remote = eventState(e, tz);
-        if (!remote) continue;
-        const row = rowId ? rows.get(rowId) : null;
-        if (row) {
-          const link = s.links[rowId];
-          link.etag = s.etags[href];
-          const local = rowState(row);
-          if (same(remote, link.pushed)) continue; // our own change, coming back
-          // Changed on both sides: the latest one wins (Whispmind's is sent below).
-          if (!same(local, link.pushed) && new Date(row.updatedAt) > (e.modified ?? new Date(0))) continue;
-          const res = await whispmind.request(s.userId, "PATCH", `/databases/${s.databaseId}/rows/${rowId}`, {
-            title: remote.title,
-            values: { [s.propertyId]: { start: remote.start, end: remote.end } },
-          });
-          rows.set(rowId, res.row);
-          link.pushed = remote;
-        } else if (!rowId) {
-          const res = await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows`, {
-            title: remote.title,
-            values: { [s.propertyId]: { start: remote.start, end: remote.end } },
-            templateId: null,
-          });
-          rows.set(res.row.id, res.row);
-          s.links[res.row.id] = { href, etag: s.etags[href], pushed: remote };
-          byHref.set(href, res.row.id);
+        const etag = got.etag ?? now.get(href);
+        let e = null;
+        try {
+          e = masterEvent(got.ics);
+          // A task, a note… is left alone.
+          if (e) await applyEvent(href, e, etag);
+          s.etags[href] = etag;
+        } catch (err) {
+          problem(err, e?.summary);
+          // Read again next time.
+          delete s.etags[href];
+          reread = true;
         }
       }
 
       // Events deleted in the calendar: their rows go to the trash.
       for (const href of Object.keys(s.etags)) {
         if (now.has(href)) continue;
-        delete s.etags[href];
         const rowId = byHref.get(href);
+        if (rowId && rows.has(rowId)) {
+          try {
+            await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows/delete`, { ids: [rowId] });
+            result.received++;
+          } catch (err) {
+            problem(err, rows.get(rowId)?.title);
+            // Tried again next time.
+            reread = true;
+            continue;
+          }
+        }
+        delete s.etags[href];
         if (!rowId) continue;
-        if (rows.has(rowId)) await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows/delete`, { ids: [rowId] });
         rows.delete(rowId);
         delete s.links[rowId];
         byHref.delete(href);
@@ -448,15 +606,17 @@ export function activate(whispmind) {
       delete s.links[rowId];
       delete s.etags[link.href];
       wrote = true;
+      result.sent++;
     };
-    for (const [rowId, row] of rows) {
+    /** Writes a row's event, made or changed. */
+    async function pushRow(rowId, row) {
       const local = rowState(row);
       const link = s.links[rowId];
       if (!local) {
         if (link) await remove(rowId, link);
-        continue;
+        return;
       }
-      if (link && same(local, link.pushed)) continue;
+      if (link && same(local, link.pushed)) return;
       if (link) {
         // Changes only the title and dates of the event, keeping what other apps put in it.
         const current = await dav(acc, "GET", link.href);
@@ -469,11 +629,12 @@ export function activate(whispmind) {
           });
           wrote = true;
           // 412: it changed in the calendar meanwhile; the next run reads it, and the latest change wins.
-          if (res.status === 412) continue;
+          if (res.status === 412) return;
           if (!res.ok) throw fail(502, "caldav_refused", "refused", { status: res.status });
           s.links[rowId] = { href: link.href, etag: res.headers.etag ?? null, pushed: local };
           s.etags[link.href] = res.headers.etag ?? "?";
-          continue;
+          result.sent++;
+          return;
         }
         if (current.status !== 404 && current.status !== 410) throw fail(502, "caldav_refused", "refused", { status: current.status });
         delete s.etags[link.href];
@@ -488,12 +649,28 @@ export function activate(whispmind) {
       if (!res.ok) throw fail(502, "caldav_refused", "refused", { status: res.status });
       s.links[rowId] = { href, etag: res.headers.etag ?? null, pushed: local };
       s.etags[href] = res.headers.etag ?? "?";
+      result.sent++;
+    }
+    for (const [rowId, row] of rows) {
+      try {
+        await pushRow(rowId, row);
+      } catch (err) {
+        problem(err, row.title);
+      }
     }
     // Rows gone from the database (in the trash, or moved away).
-    for (const [rowId, link] of Object.entries(s.links)) if (!rows.has(rowId)) await remove(rowId, link);
+    for (const [rowId, link] of Object.entries(s.links)) {
+      if (rows.has(rowId)) continue;
+      try {
+        await remove(rowId, link);
+      } catch (err) {
+        problem(err);
+      }
+    }
 
     // After writing, the calendar's tag changed: the next run lists the events again (only their ETags).
-    s.ctag = wrote ? null : ctag;
+    s.ctag = wrote || reread ? null : ctag;
+    s.result = result;
     s.lastSync = new Date().toISOString();
   }
 
@@ -511,10 +688,18 @@ export function activate(whispmind) {
   }
 
   whispmind.every(EVERY_MS, async () => {
-    for (const s of Object.values(syncs)) await run(s);
+    for (const s of Object.values(syncs)) {
+      if (stopped) return;
+      // The server refuses the owner's login: it isn't asked again every minute (servers may lock an account that
+      // fails to sign in too often) until they connect again, or press "Sync now".
+      if (refused(s)) continue;
+      await run(s);
+    }
   });
 
-  return () => {};
+  return () => {
+    stopped = true;
+  };
 }
 
 // --- WebDAV XML ---------------------------------------------------------------------------------
@@ -699,14 +884,16 @@ export function icalDate(line, timeZone) {
 export function eventState(e, timeZone) {
   const start = icalDate(e.start, timeZone);
   if (!start) return null;
+  // A title longer than a row's is cut.
+  const title = String(e.summary ?? "").slice(0, TITLE_MAX);
   let end = icalDate(e.end, timeZone);
   if (!end && e.duration) end = addDuration(start, e.duration);
   if (!start.includes("T")) {
     const last = end && !end.includes("T") ? addDays(end, -1) : null;
-    return state(e.summary, start, last && last > start ? last : null);
+    return state(title, start, last && last > start ? last : null);
   }
   if (end && !end.includes("T")) end = null;
-  return state(e.summary, start, end && end > start ? end : null);
+  return state(title, start, end && end > start ? end : null);
 }
 
 /** A stored date + an iCalendar DURATION (P1D, PT1H30M, P1W…). */
@@ -854,9 +1041,24 @@ export function addDays(date, n) {
 
 /** "2026-11-02T09:30" + n minutes, as wall-clock time. */
 export function addMinutes(dateTime, n) {
-  const d = new Date(`${dateTime}:00Z`);
+  const d = new Date(`${dateTime.slice(0, 16)}:00Z`);
   d.setUTCMinutes(d.getUTCMinutes() + n);
   return d.toISOString().slice(0, 16);
+}
+
+/** Whether a date-time names an instant: it ends with "Z" or an offset. */
+const INSTANT = /(?:Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * A row's date as the sync compares and writes it: a day ("2026-11-02") or a wall-clock time to the minute
+ * ("2026-11-02T09:30"). A time written with seconds is cut; one written as an instant (with "Z" or an offset, as the
+ * API accepts) is told in the sync's time zone.
+ */
+export function localTime(value, timeZone) {
+  const v = String(value);
+  if (v.length <= 10) return v;
+  if (INSTANT.test(v)) return wallClock(v, timeZone);
+  return v.slice(0, 16);
 }
 
 /** An instant as wall-clock time in a time zone: "2026-11-02T09:30". */
