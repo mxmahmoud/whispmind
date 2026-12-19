@@ -138,10 +138,45 @@ const STOP_WORDS = new Set(
   ),
 );
 
-/** The words of a question that say what it is about; all of them when it has no other. */
+/**
+ * Words of the list that also name something in one of the five languages, and the words after which they can only
+ * be that name: "le but" (the goal, in French), "the will", "a sin", "the die". Not "die" after "an" or "her",
+ * German words too: "an die Bank", "hin und her die Akten".
+ */
+const ENGLISH_ARTICLES = new Set(["the", "a", "my", "your", "his", "her", "its", "our", "their"]);
+const NAMED_AFTER = new Map([
+  ["but", new Set(["le", "un", "du", "au", "ce", "cet", "mon", "ton", "son", "notre", "votre", "leur", "quel", "sans", "a"])],
+  ["will", ENGLISH_ARTICLES],
+  ["sin", ENGLISH_ARTICLES],
+  ["die", new Set(["the", "a", "my", "your", "his", "its", "our", "their"])],
+]);
+
+/**
+ * The words of a question that say what it is about; all of them when it has no other. A small word counts when it
+ * names something: written in capitals (IT, US, WHO) in a question that isn't, or right after an article (le but),
+ * in the same clause ("my son, but" isn't "son but").
+ */
 export function searchTerms(question) {
-  const all = tokens(question);
-  const telling = all.filter((w) => !STOP_WORDS.has(w));
+  const text = String(question ?? "");
+  const shouted = !/\p{Ll}/u.test(text);
+  const all = [];
+  const telling = [];
+  let before = "";
+  // As in tokens(), the case kept: capitals tell a name. Each word comes with what stands before it.
+  const pieces = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .matchAll(/([^\p{L}\p{N}]*)([\p{L}\p{N}]+)/gu);
+  for (const [, gap, raw] of pieces) {
+    if (/[.,;:!?¿¡…]/u.test(gap)) before = "";
+    const w = raw.toLowerCase();
+    if (w.length > 1 && w.length < 40) {
+      all.push(w);
+      const named = (!shouted && raw === raw.toUpperCase() && raw !== w) || !!NAMED_AFTER.get(w)?.has(before);
+      if (!STOP_WORDS.has(w) || named) telling.push(w);
+    }
+    before = w;
+  }
   return [...new Set((telling.length ? telling : all).map(singular))];
 }
 

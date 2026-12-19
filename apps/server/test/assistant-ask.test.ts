@@ -109,6 +109,23 @@ describe("AI assistant: questions on everything one can read", () => {
     expect(searchTerms("What did Dan say about the roofs?")).toEqual(["dan", "say", "roof"]);
     // A question made of such words only keeps them all.
     expect(searchTerms("What is it?")).toEqual(["what", "is", "it"]);
+    // A small word counts when it names something: in capitals (IT, the US), or after an article (le but, the will).
+    expect(searchTerms("What did IT decide about the laptops?")).toEqual(["it", "decide", "laptop"]);
+    expect(searchTerms("When does the US office open?")).toEqual(["us", "office", "open"]);
+    expect(searchTerms("Was macht die IT?")).toEqual(["macht", "it"]);
+    expect(searchTerms("Quel est le but du projet ?")).toEqual(["but", "projet"]);
+    expect(searchTerms("Where is the will of Anna?")).toEqual(["will", "anna"]);
+    expect(searchTerms("Who rolled the die?")).toEqual(["rolled", "die"]);
+    expect(searchTerms("When will the roof be repaired?")).toEqual(["roof", "repaired"]);
+    expect(searchTerms("¿Qué tareas quedan sin hacer?")).toEqual(["tarea", "quedan", "hacer"]);
+    // In German, "an" and "her" are words too, and "die" after them an article: it stays left out.
+    expect(searchTerms("Was haben wir an die Bank gezahlt?")).toEqual(["bank", "gezahlt"]);
+    expect(searchTerms("Wer schiebt hin und her die Akten?")).toEqual(["schiebt", "hin", "akten"]);
+    // Nor does a word count for the one before a punctuation mark: "son, but" and "A, but" are no goal.
+    expect(searchTerms("Who wrote to my son, but not to Anna?")).toEqual(["wrote", "son", "anna"]);
+    expect(searchTerms("Is there a plan A, but cheaper?")).toEqual(["plan", "cheaper"]);
+    // Capitals say nothing in a question written all in capitals.
+    expect(searchTerms("WHAT IS THE PRICE?")).toEqual(["price"]);
   });
 
   it("answers from the pages found by words, cites them, and only those the person may read", async () => {
