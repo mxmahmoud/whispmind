@@ -12,7 +12,7 @@ The installers are attached to each [release on GitHub](https://github.com/mxmah
 | System | Files | Requires |
 | --- | --- | --- |
 | Windows | `…_x64-setup.exe` (installs for the current user, no administrator rights needed), `.msi` | Windows 10 or 11, 64-bit |
-| macOS | `…_aarch64.dmg` for Apple chips (M1 and later), `…_x64.dmg` for Intel | macOS 11 or later |
+| macOS | `…_aarch64.dmg` for Apple chips (M1 and later), `…_x64.dmg` for Intel | macOS 13.5 or later |
 | Linux | `.AppImage` (any distribution), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) | 64-bit |
 
 ## Install
