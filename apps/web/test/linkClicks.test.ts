@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditorView } from "@tiptap/pm/view";
-import { LinkClicks } from "../src/editor/linkClicks";
+
+// The viewers the attachment opener drives need a DOM: only the call is checked here.
+const { openAttachmentLink } = vi.hoisted(() => ({ openAttachmentLink: vi.fn() }));
+vi.mock("../src/lib/attachmentLinks", () => ({ openAttachmentLink }));
+
+const { LinkClicks } = await import("../src/editor/linkClicks");
 
 type Props = { handleClick?: unknown; handleDOMEvents?: { click?: (view: EditorView, event: MouseEvent) => boolean } };
 
@@ -24,7 +29,7 @@ const click = (
     button?: number;
   } = {},
 ) => {
-  const link = { href, closest: (selector: string) => (selector === '[contenteditable="false"]' ? (opts.nonEditable ? {} : null) : null) };
+  const link = { href, textContent: " The lease ", closest: (selector: string) => (selector === '[contenteditable="false"]' ? (opts.nonEditable ? {} : null) : null) };
   const target = { closest: (selector: string) => (selector === "a[href]" ? link : null) };
   // The editor's own selection may be stale on a touch screen: the guard reads the browser's, which is current.
   const view = {
@@ -49,6 +54,7 @@ const click = (
 let open: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   open = vi.fn();
+  openAttachmentLink.mockReset();
   vi.stubGlobal("window", { open });
   vi.stubGlobal("location", { href: "https://notes.example.org/page/1", origin: "https://notes.example.org" });
 });
@@ -124,5 +130,45 @@ describe("text links in the editable editor", () => {
     const c = click("javascript:alert(1)");
     expect(plugin().handleDOMEvents!.click!(c.view, c.event)).toBe(false);
     expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe("links to files of this server", () => {
+  const FILE = "https://notes.example.org/api/attachments/0f8e5a2c-1b3d-4e5f-8a9b-0c1d2e3f4a5b";
+
+  it.each([
+    ["an editable page", { editable: true }],
+    ["a locked page", { editable: false }],
+  ])("open in the app on %s, not through the router nor in a new tab", (_name, opts) => {
+    const navigate = vi.fn();
+    const c = click(FILE, opts);
+    expect(plugin(navigate).handleDOMEvents!.click!(c.view, c.event)).toBe(true);
+    expect(openAttachmentLink).toHaveBeenCalledWith("0f8e5a2c-1b3d-4e5f-8a9b-0c1d2e3f4a5b", "The lease");
+    expect(navigate).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(c.prevented()).toBe(true);
+  });
+
+  it("open in a new tab on Ctrl+click", () => {
+    const navigate = vi.fn();
+    const c = click(FILE, { ctrl: true });
+    expect(plugin(navigate).handleDOMEvents!.click!(c.view, c.event)).toBe(true);
+    expect(openAttachmentLink).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledWith(FILE, "_blank", "noopener,noreferrer");
+  });
+
+  it("keep the server's other paths away from the page router", () => {
+    const navigate = vi.fn();
+    const c = click("https://notes.example.org/api/pages/2/export");
+    expect(plugin(navigate).handleDOMEvents!.click!(c.view, c.event)).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledWith("https://notes.example.org/api/pages/2/export", "_blank", "noopener,noreferrer");
+  });
+
+  it("are left alone when they are another server's", () => {
+    const c = click("https://elsewhere.example.org/api/attachments/0f8e5a2c-1b3d-4e5f-8a9b-0c1d2e3f4a5b", { editable: false });
+    expect(plugin().handleDOMEvents!.click!(c.view, c.event)).toBe(false);
+    expect(openAttachmentLink).not.toHaveBeenCalled();
   });
 });
