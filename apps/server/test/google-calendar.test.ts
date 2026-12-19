@@ -191,11 +191,25 @@ describe("google calendar plugin", () => {
         .sort(),
     ).toEqual(["Courses", "Vacances au ski"]);
 
+    // The events the sync deleted come back from Google as deleted, still tagged with their rows: the row without a
+    // date stays, and so does the row restored from the trash, which gets an event again.
+    expect((await boris.post(`/api/pages/${id("Réunion école")}/restore`)).statusCode).toBe(200);
+    expect(await runSync(sync.id)).toMatchObject({ error: null, events: 3, result: { received: 0, sent: 1, failed: 0 } });
+    expect(await rows()).toEqual({
+      "Dentiste (Dr Martin)": null,
+      "Vacances au ski": { start: "2026-12-20", end: "2026-12-24" },
+      "Sans date": null,
+      "Réunion école": { start: "2026-11-12T18:00", end: null },
+      Courses: { start: "2026-11-07", end: null },
+    });
+    expect(eventNamed("Réunion école")).toMatchObject({ start: { dateTime: "2026-11-12T18:00:00", timeZone: "Europe/Paris" } });
+
     // Then nothing more to do on either side.
     const n = g.calls.length;
     await boris.post(`/api/plugins/google_calendar/syncs/${sync.id}/run`);
     expect(g.calls.slice(n).filter((c) => !c.startsWith("GET"))).toEqual([]);
-    expect(Object.keys(await rows()).sort()).toEqual(["Courses", "Sans date", "Vacances au ski"]);
+    expect(Object.keys(await rows()).sort()).toEqual(["Courses", "Dentiste (Dr Martin)", "Réunion école", "Sans date", "Vacances au ski"]);
+    expect(live()).toHaveLength(3);
   });
 
   it("starts over when Google's sync token expires, and shows errors on the sync", async () => {

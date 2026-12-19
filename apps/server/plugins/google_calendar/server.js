@@ -733,6 +733,13 @@ export function activate(whispmind) {
 
     async function applyEvent(e) {
       let rowId = byEvent.get(e.id) ?? null;
+      if (e.status === "cancelled") {
+        // Deleted in Google: the row linked to it goes to the trash. Its tag is not followed: a row whose event this
+        // sync deleted itself (its date was removed, or it went to the trash and was restored) has no link any more,
+        // and stays.
+        if (rowId) await dropRow(rowId);
+        return;
+      }
       // The `nootionRow` tag is kept from Nootion for compatibility: events already in people's Google calendars carry
       // it. Never rename it (here and where it is written below).
       const tagged = e.extendedProperties?.private?.nootionRow;
@@ -743,10 +750,6 @@ export function activate(whispmind) {
         byEvent.set(e.id, rowId);
       }
       const row = rowId ? rows.get(rowId) : null;
-      if (e.status === "cancelled") {
-        if (rowId) await dropRow(rowId);
-        return;
-      }
       const remote = eventState(e, tz, { ...fields, appUrl: whispmind.appUrl });
       if (!remote) return;
       if (row) {

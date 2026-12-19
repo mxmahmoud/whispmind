@@ -99,6 +99,8 @@ calendar can be synced together only once.
   columns stay in Whispmind.
 - An event deleted in Google sends its row to the trash, even if the row changed meanwhile. Restoring the row from
   the trash puts the event back. An event moved to another calendar in Google counts as deleted from the first one.
+- Removing a row's date deletes its event in Google, and the row stays. A row sent to the trash loses its event too;
+  restored, it gets it back.
 - An event is never made twice for the same row: when an answer from Google is lost, or after a sync was stopped and
   set up again, the event already there is found again.
 - When Google no longer knows where the last sync stopped (after a long time without syncing), the whole calendar is
