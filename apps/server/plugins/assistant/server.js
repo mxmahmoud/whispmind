@@ -35,7 +35,7 @@ const TEXTS = {
     noLanguage: "Choose a language.",
     limit: "You have used today's {n} requests. The count starts again at midnight.",
     slowDown: "Too many requests in a minute. Wait a moment, then try again.",
-    unreachable: "The model can't be reached ({detail}).",
+    unreachable: "The model can't be reached.",
     refused: "The service answered with an error: {detail}",
     keyRefused: "The service refused the key. An administrator has to check it in Administration › Plugins.",
     quota: "The service's quota or rate limit is reached. Try again later.",
@@ -58,7 +58,7 @@ const TEXTS = {
     noLanguage: "Choisissez une langue.",
     limit: "Vous avez utilisé les {n} demandes du jour. Le compte repart à zéro à minuit.",
     slowDown: "Trop de demandes en une minute. Patientez un instant, puis réessayez.",
-    unreachable: "Le modèle est injoignable ({detail}).",
+    unreachable: "Le modèle est injoignable.",
     refused: "Le service a répondu par une erreur : {detail}",
     keyRefused: "Le service a refusé la clé. Un administrateur doit la vérifier dans Administration › Plugins.",
     quota: "Le quota ou la limite de débit du service est atteint. Réessayez plus tard.",
@@ -82,7 +82,7 @@ const TEXTS = {
     noLanguage: "Wähle eine Sprache.",
     limit: "Du hast die {n} Anfragen von heute verbraucht. Die Zählung beginnt um Mitternacht neu.",
     slowDown: "Zu viele Anfragen in einer Minute. Warte einen Moment und versuche es dann erneut.",
-    unreachable: "Das Modell ist nicht erreichbar ({detail}).",
+    unreachable: "Das Modell ist nicht erreichbar.",
     refused: "Der Dienst hat mit einem Fehler geantwortet: {detail}",
     keyRefused: "Der Dienst hat den Schlüssel abgelehnt. Eine Administratorin oder ein Administrator muss ihn unter Administration › Plugins prüfen.",
     quota: "Das Kontingent oder die Anfragegrenze des Dienstes ist erreicht. Versuche es später erneut.",
@@ -106,7 +106,7 @@ const TEXTS = {
     noLanguage: "Elija un idioma.",
     limit: "Ha usado las {n} solicitudes de hoy. La cuenta vuelve a cero a medianoche.",
     slowDown: "Demasiadas solicitudes en un minuto. Espere un momento y vuelva a intentarlo.",
-    unreachable: "No se puede acceder al modelo ({detail}).",
+    unreachable: "No se puede acceder al modelo.",
     refused: "El servicio respondió con un error: {detail}",
     keyRefused: "El servicio rechazó la clave. Un administrador debe comprobarla en Administración › Plugins.",
     quota: "Se ha alcanzado la cuota o el límite de solicitudes del servicio. Vuelva a intentarlo más tarde.",
@@ -129,7 +129,7 @@ const TEXTS = {
     noLanguage: "Scegli una lingua.",
     limit: "Hai usato le {n} richieste di oggi. Il conteggio riparte a mezzanotte.",
     slowDown: "Troppe richieste in un minuto. Attendi un momento, poi riprova.",
-    unreachable: "Il modello non è raggiungibile ({detail}).",
+    unreachable: "Il modello non è raggiungibile.",
     refused: "Il servizio ha risposto con un errore: {detail}",
     keyRefused: "Il servizio ha rifiutato la chiave. Un amministratore deve controllarla in Amministrazione › Plugin.",
     quota: "La quota o il limite di richieste del servizio è stato raggiunto. Riprova più tardi.",
@@ -500,15 +500,17 @@ export function activate(whispmind) {
    * (after `head`, when the answer starts with something of ours).
    */
   async function send(system, messages, user, head = "") {
-    // What only an administrator can act on (the service's own words) is said to administrators only.
+    // What only an administrator can act on (the service's own words, an address on the network) is said to
+    // administrators only.
     const admin = user.role === "admin";
+    const detailed = (said, detail) => (admin && detail ? `${said} (${detail})` : said);
     // The texts are picked now: the answer is read after the request's language is gone.
-    const broken = text("unreachable", { detail: "\u0001" });
+    const unreachable = text("unreachable");
     const down = text("down");
     const late = {
       declined: text("declined"),
       cut: text("cut"),
-      broken: (detail) => broken.replace("\u0001", detail),
+      broken: (detail) => detailed(unreachable, detail),
       failed: (detail) => (admin ? detail : down),
     };
     let url;
@@ -555,15 +557,14 @@ export function activate(whispmind) {
         stream: true,
       });
     } catch (e) {
-      throw fail(502, "unreachable", "unreachable", { detail: e instanceof Error ? e.message : String(e) });
+      throw new whispmind.HttpError(502, "unreachable", late.broken(e instanceof Error ? e.message : String(e)));
     }
     if (!res.ok) {
       const raw = await readAll(res.stream, 64 * 1024);
       const detail = errorDetail(raw, res.status);
       const kind = errorKind(res.status, raw);
       if (!kind) throw fail(502, "provider_error", "refused", { detail: admin ? detail : `HTTP ${res.status}` });
-      const said = text(kind.text, { model });
-      throw new whispmind.HttpError(502, kind.code, admin ? `${said} (${detail})` : said);
+      throw new whispmind.HttpError(502, kind.code, detailed(text(kind.text, { model }), detail));
     }
     const format = providerId === "anthropic" ? "anthropic" : providerId === "ollama" ? "ollama" : "openai";
     return closing(answer(res.stream, format, late, head), res.stream);

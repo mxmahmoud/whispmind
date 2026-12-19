@@ -228,6 +228,12 @@ describe("AI assistant plugin", () => {
     await new Promise((resolve) => fake.close(resolve));
     const gone = await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page });
     expect(gone.statusCode).toBe(502);
+    // Where the model is (an address and a port of the network) is said to administrators only.
+    expect(gone.json()).toMatchObject({ error: "unreachable" });
+    expect(gone.json().message).toMatch(/^Le modèle est injoignable\. \(.*127\.0\.0\.1:\d+.*\)$/);
+    const goneForAlice = await run(alice);
+    expect(goneForAlice.statusCode).toBe(502);
+    expect(goneForAlice.json()).toMatchObject({ error: "unreachable", message: "Le modèle est injoignable." });
   });
 
   it("guests can't use it unless the administrator allows it", async () => {
