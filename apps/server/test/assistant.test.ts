@@ -4,8 +4,20 @@ import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
-// @ts-expect-error plain JavaScript plugin
-import { closing, errorKind, ERROR_MARK, events, fenced, instructions, PER_MINUTE, withoutImages } from "../plugins/assistant/server.js";
+import {
+  answer,
+  buildRequest,
+  closing,
+  DROP_MARK,
+  errorKind,
+  ERROR_MARK,
+  events,
+  fenced,
+  instructions,
+  PER_MINUTE,
+  withoutImages,
+  // @ts-expect-error plain JavaScript plugin
+} from "../plugins/assistant/server.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -23,6 +35,26 @@ const openAiChunks = (parts: string[], finish = "stop") => [
   `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }] })}\n\n`,
   "data: [DONE]\n\n",
 ];
+
+/** A request to Anthropic, as the plugin writes it. */
+const question = [{ role: "user", content: "Bonjour" }];
+const claude = (model: string) =>
+  buildRequest({ provider: "anthropic", base: "https://api.anthropic.com/v1/messages", apiKey: "sk-ant", model }, "System", question);
+/** The words of an answer's ends, and the answer read from a service's stream. */
+const late = {
+  declined: `${DROP_MARK}declined`,
+  cut: "cut",
+  unfinished: "unfinished",
+  broken: (d: string) => `broken: ${d}`,
+  failed: (d: string) => `failed: ${d}`,
+};
+const readAnswer = async (stream: Readable, format = "openai") => {
+  const out: string[] = [];
+  for await (const piece of answer(stream, format, late, "")) out.push(piece);
+  return out;
+};
+const lines = (list: string[]) => Readable.from(list.map((l) => Buffer.from(l)));
+const sse = (content: string, finish: string | null = null) => `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: finish }] })}\n\n`;
 
 beforeEach(async () => {
   received = [];
@@ -225,6 +257,14 @@ describe("AI assistant plugin", () => {
     const cut = await boris.post(`${A}/run`, { action: "continue", text: "Texte", pageId: page });
     expect(cut.body).toBe(`Début de réponse${ERROR_MARK}La réponse a été coupée : elle est trop longue.`);
 
+    // A declined answer: what came of it is to be dropped, not inserted.
+    reply = (_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      for (const c of openAiChunks(["Début"], "content_filter")) res.write(c);
+      res.end();
+    };
+    expect((await run(alice)).body).toBe(`Début${ERROR_MARK}${DROP_MARK}Le modèle a refusé de répondre à cette demande.`);
+
     await new Promise((resolve) => fake.close(resolve));
     const gone = await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page });
     expect(gone.statusCode).toBe(502);
@@ -400,6 +440,69 @@ describe("AI assistant plugin", () => {
     expect(whole).toEqual(["a", "b"]);
   });
 
+  it("writes the requests to Anthropic for the version of its API they follow", () => {
+    const opus = claude("claude-opus-5-5");
+    expect(opus.url).toBe("https://api.anthropic.com/v1/messages");
+    expect(opus.headers).toMatchObject({
+      "content-type": "application/json",
+      "x-api-key": "sk-ant",
+      "anthropic-version": "2026-10-21",
+      "anthropic-beta": "server-side-fallback-2026-07-01",
+    });
+    // Room for the model's thinking (always on, its own) and a long answer, at a low effort; no sampling setting,
+    // which this version of the API refuses.
+    expect(opus.payload).toEqual({
+      model: "claude-opus-5-5",
+      max_tokens: 64_000,
+      system: "System",
+      messages: question,
+      stream: true,
+      output_config: { effort: "low" },
+      fallbacks: "default",
+    });
+    expect(claude("claude-sonnet-5-5").payload.fallbacks).toBe("default");
+    expect(claude("claude-fable-5-2").payload.fallbacks).toBe("default");
+    // Claude Haiku 5.5 has no fallback; Fable 5 isn't given one either.
+    for (const model of ["claude-haiku-5-5", "claude-fable-5"]) {
+      expect(claude(model).payload.fallbacks, model).toBeUndefined();
+      expect(claude(model).headers["anthropic-beta"], model).toBeUndefined();
+      expect(claude(model).payload.output_config, model).toEqual({ effort: "low" });
+    }
+    // Older models that take an effort take the low one too; Haiku 4.5 takes none.
+    for (const model of ["claude-opus-4-8", "claude-opus-4-5-20251101", "claude-sonnet-4-6"])
+      expect(claude(model).payload.output_config, model).toEqual({ effort: "low" });
+    expect(claude("claude-haiku-4-5").payload.output_config).toBeUndefined();
+    expect(claude("claude-haiku-4-5").payload.max_tokens).toBe(64_000);
+  });
+
+  it("tells why a service ended an answer before its end", async () => {
+    const claudeEnding = (reason: string) =>
+      readAnswer(
+        lines([
+          `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Oui"}}\n\n`,
+          `data: {"type":"message_delta","delta":{"stop_reason":"${reason}"}}\n\n`,
+        ]),
+        "anthropic",
+      );
+    // Declined (what came is dropped), cut, paused; any other reason is the answer's end.
+    expect(await claudeEnding("refusal")).toEqual(["Oui", `${ERROR_MARK}${DROP_MARK}declined`]);
+    expect(await claudeEnding("max_tokens")).toEqual(["Oui", `${ERROR_MARK}cut`]);
+    expect(await claudeEnding("model_context_window_exceeded")).toEqual(["Oui", `${ERROR_MARK}cut`]);
+    expect(await claudeEnding("pause_turn")).toEqual(["Oui", `${ERROR_MARK}unfinished`]);
+    for (const reason of ["end_turn", "stop_sequence", "tool_use", "constructor", "something_new"]) expect(await claudeEnding(reason), reason).toEqual(["Oui"]);
+    expect(await readAnswer(lines([sse("Oui", "content_filter")]))).toEqual(["Oui", `${ERROR_MARK}${DROP_MARK}declined`]);
+    expect(await readAnswer(lines([sse("Oui", "model_length")]))).toEqual(["Oui", `${ERROR_MARK}cut`]);
+    expect(await readAnswer(lines([sse("Oui", "error")]))).toEqual(["Oui", `${ERROR_MARK}failed: finish_reason: error`]);
+    expect(await readAnswer(lines([sse("Oui", "tool_calls")]))).toEqual(["Oui"]);
+    // The connection breaks while the answer is written.
+    const broken = new Readable({
+      read() {
+        this.destroy(new Error("socket hang up"));
+      },
+    });
+    expect(await readAnswer(broken)).toEqual([`${ERROR_MARK}broken: socket hang up`]);
+  });
+
   it("reads the stream of each kind of service", async () => {
     const read = async (lines: string[], format: string) => {
       const out = [];
@@ -416,6 +519,16 @@ describe("AI assistant plugin", () => {
       'data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"ignored"}}\n\n',
     ];
     expect(await read(anthropic, "anthropic")).toEqual([{ text: "Bonjour" }, { stop: "refusal" }]);
+    // A request declined after it began, handed to another model: the answer goes on after the fallback block.
+    const handed = [
+      'event: ping\ndata: {"type":"ping"}\n\n',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Le "}}\n\n',
+      'data: {"type":"content_block_start","index":1,"content_block":{"type":"fallback","from":{"model":"claude-opus-5-5"},"to":{"model":"claude-opus-4-8"}}}\n\n',
+      'data: {"type":"content_block_stop","index":1}\n\n',
+      'data: {"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"résumé"}}\n\n',
+      'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\ndata: {"type":"message_stop"}\n\n',
+    ];
+    expect(await read(handed, "anthropic")).toEqual([{ text: "Le " }, { text: "résumé" }, { stop: "end_turn" }]);
     expect(await read(['data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n'], "anthropic")).toEqual([
       { error: "Overloaded" },
     ]);
