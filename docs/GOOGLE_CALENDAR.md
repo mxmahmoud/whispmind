@@ -8,8 +8,10 @@ only one:
 - events created, moved, renamed or deleted in Google change the database: a new event adds a row, a deleted one
   sends its row to the trash (from where it can be restored).
 
-Syncs run every minute, and on demand with **Sync now**. When a row and its event both changed since the last
-sync, the latest change wins (Google's when both carry the same time).
+Syncs run every minute, and on demand with **Sync now**. Only what changed is written on the other side. When a row
+and its event both changed since the last sync, each keeps the other's changes; when both changed the same field
+(the title, the dates, the location or the description), the latest change wins (Google's when both carry the same
+time).
 
 ## Setting it up (administrator, once)
 
@@ -55,13 +57,18 @@ secret in the block, which also shows the redirect URI to authorize. That client
    - **Both ways** (the default);
    - **Google → Whispmind only**: events become rows, and nothing is ever written in the calendar. Calendars you can
      only read (public holidays, a colleague's calendar…) can be synced this way. A change made to such a row in
-     Whispmind stays in Whispmind, and is replaced the next time its event changes in Google;
+     Whispmind stays in Whispmind, and is replaced when the same field of its event changes in Google;
    - **Whispmind → Google only**: rows become events, and nothing is imported: the calendar is read once, at the
      first sync, only to find events that an earlier sync made for these rows. A change made to such an event in
-     Google is not read, and is replaced the next time its row changes.
+     Google is not read: its title and dates are replaced the next time its row changes, its location and
+     description the next time they change in the row.
 5. Optionally choose a text column for the events' **location** and one for their **description**: they are synced
    like the title and the dates. In Google, the description ends with the link back to the row, which is not copied
-   into the column. Formatting made in Google's editor (bold, links, lists) is read as plain text.
+   into the column. Formatting made in Google's editor (bold, lists) is read as plain text, and a link keeps its
+   address in brackets after its text. The location and the description are only written in Google when they
+   changed in Whispmind: a new title or date leaves them as Google holds them, formatting included. Google gets the
+   first 8,000 characters of a description; a longer one stays whole in the row, and a description written in Google
+   comes whole into the row (up to the 20,000 characters a text column holds).
 6. **Sync**.
 
 The block then shows the sync: what it links and which way, how many events, when it last ran, how many rows and

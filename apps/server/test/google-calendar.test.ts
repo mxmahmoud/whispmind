@@ -402,7 +402,48 @@ describe("google calendar plugin", () => {
     const event = eventNamed("Dentiste")!;
     expect(event.location).toBe("");
     expect(event.description).toBe(`Rien à apporter\n\nOuvrir dans Whispmind : http://localhost:3000/page/${dentist}`);
-    const n = g.calls.length;
+    let n = g.calls.length;
+    await runSync(sync.id);
+    expect(written(n)).toEqual([]);
+
+    // A description written in Google's editor: its links keep their address in the row…
+    const html = `Visio : <a href="https://meet.example/abc?x=1&amp;y=2">Rejoindre</a><br>Code <b>42</b><br><br><a href="http://localhost:3000/page/${dentist}">http://localhost:3000/page/${dentist}</a>`;
+    g.put({ id: event.id, description: html });
+    await runSync(sync.id);
+    expect((await rowNamed("Dentiste"))!.values[notes]).toBe("Visio : Rejoindre (https://meet.example/abc?x=1&y=2)\nCode 42");
+    // …and a new title or date leaves it as Google holds it.
+    await boris.patch(`/api/databases/${db}/rows/${dentist}`, { title: "Dentiste (contrôle)", values: { [due]: { start: "2026-11-05T10:00" } } });
+    expect(await runSync(sync.id)).toMatchObject({ error: null, result: { sent: 1, failed: 0 } });
+    expect(g.events.get(event.id)).toMatchObject({ summary: "Dentiste (contrôle)", start: { dateTime: "2026-11-05T10:00:00" }, location: "", description: html });
+
+    // An event moved in Google changes the row's date only: the row's own text stays as written, on several lines and
+    // longer than what is sent to Google.
+    const long = `${"Une ligne de notes.\n".repeat(500)}Fin`;
+    await boris.patch(`/api/databases/${db}/rows/${dentist}`, { values: { [place]: "12 rue des Lilas\n75000 Paris", [notes]: long } });
+    await runSync(sync.id);
+    expect(g.events.get(event.id)!.location).toBe("12 rue des Lilas 75000 Paris");
+    expect(g.events.get(event.id)!.description).toBe(`${long.slice(0, 8000).trim()}\n\nOuvrir dans Whispmind : http://localhost:3000/page/${dentist}`);
+    g.put({ id: event.id, start: { dateTime: "2026-11-05T11:00:00+01:00" }, end: { dateTime: "2026-11-05T12:00:00+01:00" } });
+    expect(await runSync(sync.id)).toMatchObject({ error: null, result: { received: 1, sent: 0, failed: 0 } });
+    expect((await rowNamed("Dentiste (contrôle)"))!.values).toMatchObject({
+      [due]: { start: "2026-11-05T11:00" },
+      [place]: "12 rue des Lilas\n75000 Paris",
+      [notes]: long,
+    });
+
+    // Both sides changed, other fields: each keeps the other's change.
+    await boris.patch(`/api/databases/${db}/rows/${dentist}`, { title: "Dentiste (Dr Martin)" });
+    g.put({ id: event.id, location: "Cabinet 2" });
+    await runSync(sync.id);
+    expect((await rowNamed("Dentiste (Dr Martin)"))!.values[place]).toBe("Cabinet 2");
+    expect(g.events.get(event.id)).toMatchObject({ summary: "Dentiste (Dr Martin)", location: "Cabinet 2" });
+
+    // A description written in Google comes whole into the row, up to the column's limit.
+    const fromGoogle = `${"Préparer le dossier.\n".repeat(450)}Fin`;
+    g.put({ id: event.id, description: fromGoogle });
+    await runSync(sync.id);
+    expect((await rowNamed("Dentiste (Dr Martin)"))!.values[notes]).toBe(fromGoogle);
+    n = g.calls.length;
     await runSync(sync.id);
     expect(written(n)).toEqual([]);
   });
@@ -524,6 +565,12 @@ describe("google calendar plugin", () => {
     // A text that only looks like HTML is kept as written.
     expect(plainText("si x<y et y>z, alors &amp; reste")).toBe("si x<y et y>z, alors &amp; reste");
     expect(plainText("  a  \n\n\n\nb\n")).toBe("a\n\nb");
+    // A link keeps its address, unless its text already shows it; other addresses than web and mail ones are dropped.
+    expect(
+      plainText(
+        `<a href="https://a.example/?x=1&amp;y=2">Lien</a> · <a target="_blank" href='https://b.example'>https://b.example</a> · <a href="mailto:lea@example.org">lea@example.org</a> · <a href="javascript:alert(1)">Clic</a> · <a href="https://c.example"><b>Gras</b></a>`,
+      ),
+    ).toBe("Lien (https://a.example/?x=1&y=2) · https://b.example · lea@example.org · Clic · Gras (https://c.example)");
     expect(retryAfterMs("120", 0)).toBe(120_000);
     expect(retryAfterMs("Wed, 21 Oct 2026 07:28:30 GMT", Date.parse("2026-10-21T07:28:00Z"))).toBe(30_000);
     expect(retryAfterMs(undefined, 0)).toBeNull();
