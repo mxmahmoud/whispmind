@@ -105,16 +105,17 @@ export const widgetKinds = ["databaseRows", "progressBar", "chart", "stat", "met
 export type WidgetKind = (typeof widgetKinds)[number];
 
 // Defaults are native editor defaults, never used for a supplied invalid value.
-export const widgetConfig = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("databaseRows"), ...database, viewId: nullableKey.default(null), limit: limit.default(5) }).strict(),
-  z.object({ kind: z.literal("progressBar"), ...database, viewId: nullableKey.default(null), checkbox: nullableKey.default(null), calculation, label: label.default("") }).strict(),
-  z.object({ kind: z.literal("chart"), ...database, viewId: nullableKey.default(null), chartType: chartType.default("bar"), groupBy: nullableKey.default(null), measure: measure.default("count"), hostRelation: hostRelation.default(null), ...chartDisplayConfig }).strict(),
-  z.object({ kind: z.literal("stat"), ...database, viewId: nullableKey.default(null), calc: statCalc.default("count_all"), propertyId: statProperty.default(null), ratio: statRatio.default(null), label: statLabel.default(""), format: statFormat.default("auto") }).strict(),
-  z.object({ kind: z.literal("metric"), ...database, viewId: nullableKey.default(null), mode: metricMode.default("aggregate"), rowId: nullableKey.default(null), property: metricProperty.default(null), fn: metricFn.default("count_all"), label: metricLabel.default(""), icon: metricIcon.default(null), size: metricSize.default("m"), color: metricColor.default("blue"), rules: metricRules.default([]), dateProp: metricDateProp.default(null), period: metricPeriod.default("month"), cumulative: metricCumulative.default(false), invertTrend: metricInvert.default(false), ratio: metricRatio.default(null), format: metricFormat.default("auto") }).strict(),
-  z.object({ kind: z.literal("calendarBlock"), sources, mode: mode.default("month") }).strict(),
-  z.object({ kind: z.literal("upcomingEvents"), sources, days: days.default(14) }).strict(),
-  z.object({ kind: z.literal("quoteOfDay"), ...database, viewId: nullableKey.default(null), authorProp: nullableKey.default(null) }).strict(),
-]);
+const rowsConfig = z.object({ kind: z.literal("databaseRows"), ...database, viewId: nullableKey.default(null), limit: limit.default(5) }).strict();
+const progressConfig = z.object({ kind: z.literal("progressBar"), ...database, viewId: nullableKey.default(null), checkbox: nullableKey.default(null), calculation, label: label.default("") }).strict();
+const chartConfig = z.object({ kind: z.literal("chart"), ...database, viewId: nullableKey.default(null), chartType: chartType.default("bar"), groupBy: nullableKey.default(null), measure: measure.default("count"), hostRelation: hostRelation.default(null), ...chartDisplayConfig }).strict();
+const statConfig = z.object({ kind: z.literal("stat"), ...database, viewId: nullableKey.default(null), calc: statCalc.default("count_all"), propertyId: statProperty.default(null), ratio: statRatio.default(null), label: statLabel.default(""), format: statFormat.default("auto") }).strict();
+const metricConfig = z.object({ kind: z.literal("metric"), ...database, viewId: nullableKey.default(null), mode: metricMode.default("aggregate"), rowId: nullableKey.default(null), property: metricProperty.default(null), fn: metricFn.default("count_all"), label: metricLabel.default(""), icon: metricIcon.default(null), size: metricSize.default("m"), color: metricColor.default("blue"), rules: metricRules.default([]), dateProp: metricDateProp.default(null), period: metricPeriod.default("month"), cumulative: metricCumulative.default(false), invertTrend: metricInvert.default(false), ratio: metricRatio.default(null), format: metricFormat.default("auto") }).strict();
+const calendarConfig = z.object({ kind: z.literal("calendarBlock"), sources, mode: mode.default("month") }).strict();
+const upcomingConfig = z.object({ kind: z.literal("upcomingEvents"), sources, days: days.default(14) }).strict();
+const quoteConfig = z.object({ kind: z.literal("quoteOfDay"), ...database, viewId: nullableKey.default(null), authorProp: nullableKey.default(null) }).strict();
+export const widgetConfig = z.discriminatedUnion("kind", [rowsConfig, progressConfig, chartConfig, statConfig, metricConfig, calendarConfig, upcomingConfig, quoteConfig]);
+/** What can be created: every kind but the retired stat tile, which the value block (metric) replaces. Stored tiles still list and patch. */
+const creatableConfig = z.discriminatedUnion("kind", [rowsConfig, progressConfig, chartConfig, metricConfig, calendarConfig, upcomingConfig, quoteConfig]);
 export type WidgetConfig = z.infer<typeof widgetConfig>;
 
 // Deliberately no default-bearing schemas in a patch: omitted means unchanged.
@@ -132,7 +133,7 @@ const widgetPatch = z.discriminatedUnion("kind", [
 export const widgetCreate = z.object({
   blockId: z.uuid().describe("New client-generated native UUID; reuse only for an identical creation retry."),
   expectedRevision: revision.describe("Fresh page revision from list_dashboard_widgets."),
-  config: widgetConfig,
+  config: creatableConfig,
   placement: placement.optional(),
 }).strict();
 export const widgetUpdate = z.object({

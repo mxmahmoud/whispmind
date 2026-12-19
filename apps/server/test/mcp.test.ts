@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
-import { writeContent } from "../src/collab.js";
+import { readContent, writeContent } from "../src/collab.js";
 import { englishErrorsHeader } from "../src/i18n.js";
 import * as Y from "yjs";
 import { aggregateVisualGroups, visualProgress, type DatabaseData } from "@whispmind/shared";
@@ -2107,7 +2107,7 @@ describe("MCP server", () => {
     expect((await call(client, "list_database_charts", { pageId: page })).json()).toEqual([]);
   });
 
-  it("configures chart empty values, relation grouping, Others, stat tiles and group header calculations", async () => {
+  it("configures chart empty values, relation grouping, Others, stored stat tiles and group header calculations", async () => {
     const client = await connect(await token([personal], false));
     const invoke = async (name: string, args: Record<string, unknown>) => {
       const result = await call(client, name, args);
@@ -2139,19 +2139,36 @@ describe("MCP server", () => {
     await refused("update_dashboard_widget", { pageId: page.id, blockId: chartId, expectedRevision: (await list()).revision, config: { kind: "chart", othersMaxGroups: 1 } });
     await refused("update_dashboard_widget", { pageId: page.id, blockId: chartId, expectedRevision: (await list()).revision, config: { kind: "chart", emptyValues: "zero" } });
 
-    // Stat tiles: a calculation over a view, optionally divided by another one.
+    // Stat tiles are retired, replaced by the value block: none can be created, but a page that holds one keeps it.
     const stat = { kind: "stat", databaseId: tasks.id, viewId: null, calc: "sum", propertyId: id(tasks, "Hours"), ratio: { calc: "count_all", propertyId: null }, label: "Hours per task", format: "number" };
     const statId = randomUUID();
-    expect(await invoke("create_dashboard_widget", { pageId: page.id, blockId: statId, expectedRevision: (await list()).revision, config: stat })).toMatchObject({ kind: "stat", config: stat });
+    const { kind: _kind, ...statAttrs } = stat;
+    // Brought back as an import or a restored version would: content sent as the editor's JSON.
+    const before = readContent(app.collab, app.db, page.id);
+    expect((await boris.put(`/api/pages/${page.id}/content`, { content: { ...before, content: [...(before.content ?? []), { type: "stat", attrs: { blockId: statId, ...statAttrs } }] } })).statusCode).toBe(200);
+    expect((await list()).blocks.find((b: { blockId: string }) => b.blockId === statId)).toMatchObject({ kind: "stat", valid: true, config: stat });
     expect(await invoke("update_dashboard_widget", { pageId: page.id, blockId: statId, expectedRevision: (await list()).revision, config: { kind: "stat", ratio: null, format: "auto" } }))
       .toMatchObject({ config: { ...stat, ratio: null, format: "auto" } });
-    const minimal = await invoke("create_dashboard_widget", { pageId: page.id, blockId: randomUUID(), expectedRevision: (await list()).revision, config: { kind: "stat", databaseId: tasks.id } });
-    expect(minimal.config).toEqual({ kind: "stat", databaseId: tasks.id, viewId: null, calc: "count_all", propertyId: null, ratio: null, label: "", format: "auto" });
     const revision = (await list()).revision;
-    expect(await refused("create_dashboard_widget", { pageId: page.id, blockId: randomUUID(), expectedRevision: revision, config: { kind: "stat", databaseId: tasks.id, calc: "sum" } })).toContain("count_all");
-    expect(await refused("create_dashboard_widget", { pageId: page.id, blockId: randomUUID(), expectedRevision: revision, config: { kind: "stat", databaseId: tasks.id, calc: "sum", propertyId: id(tasks, "Status") } })).toContain("does not apply");
-    await refused("create_dashboard_widget", { pageId: page.id, blockId: randomUUID(), expectedRevision: revision, config: { kind: "stat", databaseId: tasks.id, calc: "latest", propertyId: null } });
-    expect((await list()).blocks.map((b: { kind: string }) => b.kind)).toEqual(["chart", "chart", "stat", "stat"]);
+    expect(await refused("update_dashboard_widget", { pageId: page.id, blockId: statId, expectedRevision: revision, config: { kind: "stat", propertyId: null } })).toContain("count_all");
+    expect(await refused("update_dashboard_widget", { pageId: page.id, blockId: statId, expectedRevision: revision, config: { kind: "stat", propertyId: id(tasks, "Status") } })).toContain("does not apply");
+    await refused("update_dashboard_widget", { pageId: page.id, blockId: statId, expectedRevision: revision, config: { kind: "stat", calc: "latest" } });
+    for (const config of [{ kind: "stat", databaseId: tasks.id }, stat]) {
+      await refused("create_dashboard_widget", { pageId: page.id, blockId: randomUUID(), expectedRevision: revision, config });
+    }
+    expect((await list()).blocks.map((b: { kind: string }) => b.kind)).toEqual(["chart", "chart", "stat"]);
+    // The page's history keeps the tile too: a version from before a rewrite brings it back.
+    await boris.put(`/api/pages/${page.id}/content`, { content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Rewritten." }] }] } });
+    expect((await list()).blocks).toEqual([]);
+    const versions = (await boris.get(`/api/pages/${page.id}/history`)).json().versions as { id: string }[];
+    let withTile: string | undefined;
+    for (const v of versions) {
+      const content = (await boris.get(`/api/pages/${page.id}/history/${v.id}`)).json().content as { content?: { type: string; attrs?: { blockId?: string } }[] };
+      if (content.content?.some(n => n.type === "stat" && n.attrs?.blockId === statId)) { withTile = v.id; break; }
+    }
+    expect(withTile).toBeDefined();
+    expect((await boris.post(`/api/pages/${page.id}/history/${withTile}/restore`)).statusCode).toBe(200);
+    expect((await list()).blocks.find((b: { blockId: string }) => b.blockId === statId)).toMatchObject({ kind: "stat", valid: true, config: { calc: "sum", label: "Hours per task" } });
 
     // Group header calculations are a view setting, read back with the view.
     const view = await invoke("create_database_view", { databaseId: tasks.id, name: "By status", type: "table", config: { groupBy: id(tasks, "Status"), calculations: { [id(tasks, "Hours")]: "sum" }, groupHeaderCalcs: true } });

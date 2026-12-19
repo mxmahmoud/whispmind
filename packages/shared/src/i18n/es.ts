@@ -884,7 +884,6 @@ export const es: Catalogue = {
   "command.callout": "Bloque destacado",
   "command.carousel": "Carrusel de imágenes",
   "command.chart": "Gráfico",
-  "command.stat": "Indicador",
   "command.metric": "Valor (KPI)",
   "command.clock": "Reloj",
   "command.code": "Bloque de código",

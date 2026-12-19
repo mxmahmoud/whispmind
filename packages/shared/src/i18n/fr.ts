@@ -885,7 +885,6 @@ export const fr: Messages = {
   "command.callout": "Bloc mis en évidence",
   "command.carousel": "Carrousel d'images",
   "command.chart": "Graphique",
-  "command.stat": "Tuile chiffrée",
   "command.metric": "Valeur (KPI)",
   "command.clock": "Horloge",
   "command.code": "Bloc de code",
