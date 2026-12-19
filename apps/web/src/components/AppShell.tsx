@@ -72,6 +72,7 @@ import { PeekProvider, RowPeek } from "./RowPeek";
 import { useIsTouch } from "../lib/mobile";
 import { clearOfflineData } from "../lib/offline";
 import { SyncStatus } from "./SyncStatus";
+import { markNewPage } from "../lib/newPage";
 import { useLiveEvents } from "../lib/live";
 import { PageGlyph } from "../lib/icons";
 import { syncErrorText, useDesktopSync } from "../pages/SyncPage";
@@ -346,6 +347,7 @@ function WorkspaceSection({ workspace }: { workspace: WorkspaceSummary }) {
       body: { workspaceId: workspace.id, parentId: null, title: "" },
     });
     await refresh();
+    markNewPage(res.page.id);
     navigate(`/page/${res.page.id}`);
   }
 

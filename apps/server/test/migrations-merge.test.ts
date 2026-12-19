@@ -47,6 +47,7 @@ const UPSTREAM_DEVELOP = [
 // upstream's dates, after the fork's newest.
 const UPSTREAM_LATER = [
   { tag: "0061_page_properties", when: 1797363288769, name: "page_properties", hash: "b61970a0c0fffbb448e31a8b83b9cbe0156c994393a5f03a1fd60c7920672fd3" },
+  { tag: "0062_name_new_pages", when: 1797365607016, name: "name_new_pages", hash: "51efbc97dc0f71095f456dfdcae852eef0433d083fdc19e6e807b0ade0330865" },
 ];
 const forkTag = (name: string) => entries.find((e) => e.tag.replace(/^\d+_/, "") === name)!.tag;
 
@@ -349,7 +350,7 @@ it("runs upstream's later migrations unchanged, and only records them in a datab
   migrate(db, { migrationsFolder: upstreamDevelopFolder(true) });
   expect(recorded(db.$client).slice(-UPSTREAM_LATER.length)).toEqual(UPSTREAM_LATER.map(({ hash, when }) => ({ hash, created_at: when })));
   db.$client.exec(`
-    INSERT INTO users (id, email, name, password_hash, page_properties) VALUES ('u', 'user@example.org', 'Synthetic', 'x', 'collapsed');
+    INSERT INTO users (id, email, name, password_hash, page_properties, name_new_pages) VALUES ('u', 'user@example.org', 'Synthetic', 'x', 'collapsed', 0);
     INSERT INTO workspaces (id, name, kind) VALUES ('w', 'Synthetic', 'shared');
     INSERT INTO pages (id, workspace_id, kind, properties_display) VALUES ('p', 'w', 'row', 'hidden');
   `);
@@ -363,7 +364,7 @@ it("runs upstream's later migrations unchanged, and only records them in a datab
       .sort(),
   ).toEqual([...hashes, UPSTREAM_EQUIVALENTS[UPSTREAM_COVER.fork][0]].sort());
   expect(structure(db.$client)).toEqual(structure(fresh()));
-  expect(db.$client.prepare("SELECT page_properties FROM users WHERE id = 'u'").get()).toEqual({ page_properties: "collapsed" });
+  expect(db.$client.prepare("SELECT page_properties, name_new_pages FROM users WHERE id = 'u'").get()).toEqual({ page_properties: "collapsed", name_new_pages: 0 });
   expect(db.$client.prepare("SELECT properties_display FROM pages WHERE id = 'p'").get()).toEqual({ properties_display: "hidden" });
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
 });
