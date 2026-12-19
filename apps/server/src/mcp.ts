@@ -4,7 +4,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationTriggerSchema, buttonStepSchema, type Automation } from "@whispmind/shared";
+import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationTriggerSchema, buttonStepSchema, type Automation } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
 import { withCallerSignal } from "./internal.js";
 import { getInstanceSettings } from "./settings.js";
@@ -194,6 +194,7 @@ const schemaConfig = propertyConfigSchema.pick({
   databaseId: true, relationPropertyId: true, targetPropertyId: true, rollupFunction: true, rollupFilter: true, rollupDateProperty: true,
   expression: true, formulaFormat: true,
 }).extend({
+  pageVisibility: propertyVisibilitySchema.optional().describe("Any type but the title: where the property shows when a row of the database is opened as a page, for every row: always (default), hideEmpty (only when it has a value) or hide (always under \"N more properties\")."),
   // Keep native validation at runtime without exporting Unicode property escapes to MCP clients.
   prefix: z.string().trim()
     .refine((value) => propertyConfigSchema.shape.prefix.safeParse(value).success, "Invalid unique ID prefix.")
@@ -207,18 +208,31 @@ const configKeys: Partial<Record<PropertyType, readonly string[]>> = {
   formula: ["expression", "formulaFormat", "currency", "decimals"],
 };
 
+/**
+ * Checks the settings asked for a property and returns them merged with those it has (`config`). Where it shows on
+ * the pages of the rows (`pageVisibility`) applies to every type but the title, and is returned apart: an update sends
+ * it on its own, merged by the server into the settings it has then, as the app does. `typed` tells whether other
+ * settings were asked for.
+ */
 function validateSchemaConfig(type: PropertyType, config: PropertyConfig, existing?: DatabaseProperty) {
-  if (Object.keys(config).some((key) => !(configKeys[type] ?? []).includes(key))) throw new ApiError("Unsupported setting for this property type.");
-  if (existing && type === "relation" && Object.keys(config).length) throw new ApiError("Relation targets and reciprocal columns are fixed at creation.");
-  const merged = { ...existing?.config, ...config };
-  if (type === "relation" && !merged.databaseId) throw new ApiError("A relation requires a target database.");
-  if (type === "rollup" && (!merged.relationPropertyId || !merged.targetPropertyId || !merged.rollupFunction)) throw new ApiError("A rollup requires relationPropertyId, targetPropertyId and rollupFunction.");
-  if (type === "formula" && !merged.expression?.trim()) throw new ApiError("A formula requires an expression.");
-  if (config.options) {
-    const ids = new Set(config.options.map((option) => option.id));
-    if (ids.size !== config.options.length) throw new ApiError("Option IDs must be unique.");
+  const { pageVisibility, ...typed } = config;
+  const asked = Object.keys(typed).length > 0;
+  if (pageVisibility !== undefined && type === "title") throw new ApiError("The title is the page's own title, not one of the properties listed on it.");
+  if (Object.keys(typed).some((key) => !(configKeys[type] ?? []).includes(key))) throw new ApiError("Unsupported setting for this property type.");
+  if (existing && type === "relation" && asked) throw new ApiError("Relation targets and reciprocal columns are fixed at creation.");
+  const merged = { ...existing?.config, ...typed };
+  // An update that asks for no other settings leaves them as stored, complete or not: the app makes a rollup or a
+  // formula without settings, and it can stay so.
+  if (!existing || asked) {
+    if (type === "relation" && !merged.databaseId) throw new ApiError("A relation requires a target database.");
+    if (type === "rollup" && (!merged.relationPropertyId || !merged.targetPropertyId || !merged.rollupFunction)) throw new ApiError("A rollup requires relationPropertyId, targetPropertyId and rollupFunction.");
+    if (type === "formula" && !merged.expression?.trim()) throw new ApiError("A formula requires an expression.");
   }
-  return merged;
+  if (typed.options) {
+    const ids = new Set(typed.options.map((option) => option.id));
+    if (ids.size !== typed.options.length) throw new ApiError("Option IDs must be unique.");
+  }
+  return { config: merged, pageVisibility, typed: asked };
 }
 
 /** Views as agents read them: format rules naming a missing property are flagged `invalid: true`. */
@@ -398,14 +412,14 @@ function buildServer(
     {
       title: "Read a page",
       description:
-        "A page's title, place and content as Markdown. For a database row, also its cell values. For a database, use get_database and query_database.",
+        "A page's title, place and content as Markdown. For a database row, also its cell values and how its properties are listed (propertiesDisplay). For a database, use get_database and query_database.",
       inputSchema: { pageId: id("page"), includeFileProperties, includeRowRevision },
       annotations: read,
     },
     async ({ pageId, includeFileProperties: files, includeRowRevision: revision }) => {
       const pid = encodeURIComponent(pageId);
       const { page } = await call<{
-        page: { id: string; kind: string; title: string; parentId: string | null; breadcrumb: { title: string }[]; updatedAt: string; template: boolean; icon?: string | null; cover?: string | null; coverPosition?: number; font?: string | null };
+        page: { id: string; kind: string; title: string; parentId: string | null; breadcrumb: { title: string }[]; updatedAt: string; template: boolean; icon?: string | null; cover?: string | null; coverPosition?: number; font?: string | null; propertiesDisplay?: string | null };
       }>("GET", `/pages/${pid}`);
       if (page.kind === "database") return text(`"${page.title}" is a database: use get_database and query_database with id ${page.id}.`);
       const content = await call<{ markdown: string; content: ProseMirrorNode }>("GET", `/pages/${pid}/content`);
@@ -418,6 +432,8 @@ function buildServer(
         updatedAt: page.updatedAt,
         contentRevision: contentRevision(content.content),
         ...(page.kind === "row" && page.icon ? { icon: page.icon } : {}),
+        // A row's own choice of how its properties are listed; null follows each reader's.
+        ...(page.kind === "row" ? { propertiesDisplay: page.propertiesDisplay ?? null } : {}),
         ...(page.cover ? { cover: page.cover, coverPosition: page.coverPosition } : {}),
         ...(page.font ? { font: page.font } : {}),
         ...(pageFiles.length ? { attachments: pageFiles } : {}),
@@ -1112,7 +1128,7 @@ function buildServer(
     {
       title: "Update a page",
       description:
-        "Changes a page's title, icon, cover or font. A cover is an image attachment of this page (upload it first with upload_attachment or create_upload_url) or a built-in gradient; null removes it and keeps the file among the page's files (delete_attachment deletes it; unused files are deleted on their own 7 days later, unless an administrator turned that off).",
+        "Changes a page's title, icon, cover or font, and for a database row how its properties are listed above its content. A cover is an image attachment of this page (upload it first with upload_attachment or create_upload_url) or a built-in gradient; null removes it and keeps the file among the page's files (delete_attachment deletes it; unused files are deleted on their own 7 days later, unless an administrator turned that off).",
       inputSchema: {
         pageId: id("page"),
         title: z.string().max(500).optional(),
@@ -1124,15 +1140,24 @@ function buildServer(
           .describe("The banner at the top of the page; null removes it."),
         coverPosition: z.number().int().min(0).max(100).optional().describe("Part of the cover image shown, from 0 (top) to 100 (bottom). Default 50 when the cover changes."),
         font: pageFontSchema.optional().describe("The page's own font: sans, serif, mono, or the id of a font that administrators added (an unknown id is refused with the list of those available). Null follows the server's default."),
+        propertiesDisplay: propertiesDisplaySchema
+          .nullable()
+          .optional()
+          .describe("Database rows only, for everyone who opens the row: shown (every property listed, those a property hides under \"N more properties\"), collapsed (one line that opens the list) or hidden. Null follows each reader's own choice."),
       },
       annotations: { ...write, idempotentHint: true },
     },
-    async ({ pageId, title, icon, cover, coverPosition, font }) => {
+    async ({ pageId, title, icon, cover, coverPosition, font, propertiesDisplay }) => {
       if (font?.startsWith("font-")) {
         const { fonts } = await call<{ fonts: { fonts: { id: string; name: string }[] } }>("GET", "/fonts");
         if (!fonts.fonts.some((f) => f.id === font)) throw new ApiError(`Unknown font. Available: sans, serif, mono${fonts.fonts.map((f) => `, ${f.id} (${f.name})`).join("")}.`);
       }
-      const body: Record<string, unknown> = { ...(title !== undefined ? { title } : {}), ...(icon !== undefined ? { icon } : {}), ...(font !== undefined ? { font } : {}) };
+      const body: Record<string, unknown> = {
+        ...(title !== undefined ? { title } : {}),
+        ...(icon !== undefined ? { icon } : {}),
+        ...(font !== undefined ? { font } : {}),
+        ...(propertiesDisplay !== undefined ? { propertiesDisplay } : {}),
+      };
       if (cover !== undefined) {
         body.cover = cover === null ? null : "attachmentId" in cover ? `/api/attachments/${cover.attachmentId}` : `gradient:${cover.gradient}`;
         body.coverPosition = coverPosition ?? 50;
@@ -1267,7 +1292,7 @@ function buildServer(
     "create_database_property",
     {
       title: "Create database property",
-      description: "Creates a typed property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. Do not blindly retry creation.",
+      description: "Creates a typed property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. config.pageVisibility (any type) sets where it shows when a row is opened as a page. Do not blindly retry creation.",
       inputSchema: { databaseId: id("database"), name: z.string().trim().min(1).max(100), type: z.enum(schemaPropertyTypes), config: schemaConfig.optional(), twoWay: z.boolean().optional() },
       annotations: write,
     },
@@ -1275,9 +1300,11 @@ function buildServer(
       const database = await readSchema(call, databaseId);
       if (database.properties.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new ApiError("A property with this name already exists; read the schema before retrying.");
       if (twoWay !== undefined && type !== "relation") throw new ApiError("twoWay is only valid for relations.");
-      const validated = validateSchemaConfig(type, config ?? {});
+      const { config: validated, pageVisibility } = validateSchemaConfig(type, config ?? {});
       await checkSchemaTarget(call, type, validated, database.properties);
-      const { property } = await call<{ property: DatabaseProperty }>("POST", `/databases/${encodeURIComponent(databaseId)}/properties`, { name, type, config: validated, ...(twoWay !== undefined ? { twoWay } : {}) });
+      // "always" is the default: stored as no setting, as the app does.
+      const settings = pageVisibility && pageVisibility !== "always" ? { ...validated, pageVisibility } : validated;
+      const { property } = await call<{ property: DatabaseProperty }>("POST", `/databases/${encodeURIComponent(databaseId)}/properties`, { name, type, config: settings, ...(twoWay !== undefined ? { twoWay } : {}) });
       return json(property);
     },
   );
@@ -1286,7 +1313,7 @@ function buildServer(
     "update_database_property",
     {
       title: "Update database property",
-      description: "Renames a property or changes supported settings without changing its type or retargeting relations. Options keep their IDs: rename one by changing its name; omit one to remove it. Removing options that rows use is refused while a formula or rollup reads the property, and otherwise needs confirm: true (those cells are cleared). Use property IDs from get_database_schema.",
+      description: "Renames a property or changes supported settings without changing its type or retargeting relations. Options keep their IDs: rename one by changing its name; omit one to remove it. Removing options that rows use is refused while a formula or rollup reads the property, and otherwise needs confirm: true (those cells are cleared). config.pageVisibility changes where it shows when a row is opened as a page (any type but the title, a relation included) and keeps its other settings as stored. Use property IDs from get_database_schema.",
       inputSchema: { databaseId: id("database"), propertyId: id("property"), name: z.string().trim().min(1).max(100).optional(), config: schemaConfig.optional(), confirm: z.boolean().optional().describe("Allow removing options that rows still use; their cells are cleared. Default false.") },
       annotations: write,
     },
@@ -1296,9 +1323,18 @@ function buildServer(
       if (!existing) throw new ApiError("Property not found.");
       if (name !== undefined && database.properties.some((p) => p.id !== propertyId && p.name.toLowerCase() === name.toLowerCase())) throw new ApiError("A property with this name already exists.");
       if (name === undefined && config === undefined) throw new ApiError("Supply a name or configuration.");
-      const validated = config === undefined ? undefined : validateSchemaConfig(existing.type, config, existing);
+      const change = config === undefined ? undefined : validateSchemaConfig(existing.type, config, existing);
+      // Where the property shows is sent on its own, and the server merges it into the settings it has then. The other
+      // settings are written only when some were asked for, so this change alone also works on a relation (whose target
+      // is fixed), on a rollup that reads a database out of the token's reach and on a rollup or formula left without
+      // settings.
+      const validated = change?.typed ? change.config : undefined;
       if (validated !== undefined) await checkSchemaTarget(call, existing.type, validated, database.properties);
-      const { property } = await call<{ property: DatabaseProperty }>("PATCH", `/databases/${encodeURIComponent(databaseId)}/properties/${encodeURIComponent(propertyId)}?guard=removal${confirm ? "&confirm=true" : ""}`, { ...(name !== undefined ? { name } : {}), ...(validated !== undefined ? { config: validated } : {}) });
+      const { property } = await call<{ property: DatabaseProperty }>("PATCH", `/databases/${encodeURIComponent(databaseId)}/properties/${encodeURIComponent(propertyId)}?guard=removal${confirm ? "&confirm=true" : ""}`, {
+        ...(name !== undefined ? { name } : {}),
+        ...(validated !== undefined ? { config: validated } : {}),
+        ...(change?.pageVisibility !== undefined ? { pageVisibility: change.pageVisibility } : {}),
+      });
       return json(property);
     },
   );
