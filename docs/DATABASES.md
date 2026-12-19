@@ -1,7 +1,7 @@
 # Databases
 
 This guide covers what goes beyond the basics of databases: opening rows in a side panel, moving cards on a board,
-public forms that add rows, and sub-items and dependencies.
+public forms that add rows, sub-items and dependencies, and hiding the properties of a row's page.
 
 ## Opening a row in a side panel
 
@@ -92,3 +92,21 @@ ends. A row opened as a page says which rows it is still waiting on (those not d
 - **When a row's dates move, move the rows it blocks too**: with this box ticked (under the option), moving the end
   of a row's date by some days moves the rows it blocks by as many days, then the rows they block, and so on, so the
   gaps between them stay. Changing only the start of a row moves nothing else. Times of day are kept.
+
+## Hiding the properties of a row's page
+
+A row opened as a page lists its properties above its content. To keep pages clean:
+
+- **One property at a time**: click its name on the page (or open its column menu in a table) and choose *Always show*,
+  *Hide when empty* or *Always hide*. The choice applies to every page of the database, so it is offered to those who
+  can change the database's columns (not on a locked database, nor to someone a single row is shared with). Hidden
+  properties go under **N more properties**, which opens them for a moment (remembered on the device, for each
+  database).
+- **For yourself**: My account › Appearance › *Properties of database pages* shows them, folds them into a single
+  "N properties" line, or hides them. The guided tour offers the same choice.
+- **For one page, for everyone**: its ⋯ menu › *Properties* overrides each reader's choice (or goes back to it).
+- A row's public page follows the page's choice. A property set to *Always hide* is not published there, nor is its
+  value, and a page that hides its properties publishes none of them. This only covers the row's own page: when the
+  database itself is published (by its own link, or by the link of a page above it that includes its subpages), its
+  rows are published with all their values, hidden properties included, whatever its views show. To keep a value
+  private, keep it out of published databases.

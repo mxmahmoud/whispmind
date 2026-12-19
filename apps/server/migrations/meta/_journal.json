@@ -498,6 +498,13 @@
       "when": 1797164506749,
       "tag": "0072_image_imports",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1797363288769,
+      "tag": "0073_page_properties",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { propertyVisibilitySchema } from "./page-properties.js";
 import type { PageRole } from "./pages.js";
 import { CALC_FUNCTIONS, type CalcFunction, type CalcResult } from "./calculations.js";
 import type { FormulaResult } from "./formula.js";
@@ -157,6 +158,8 @@ export const propertyConfigSchema = z
     formulaFormat: z.enum(["number", "currency", "percent", "percent_ratio"]).optional(),
     /** button: what it does when clicked */
     button: buttonConfigSchema.optional(),
+    /** any type: where it shows in the list of a row opened as a page (see PropertyVisibility); "always" when absent */
+    pageVisibility: propertyVisibilitySchema.optional(),
     /** plugin: the plugin and which of its column types draws and edits the cells. Set at creation. */
     plugin: z.object({ id: z.string().regex(/^[a-z0-9_]{2,40}$/), type: z.string().regex(/^[a-z0-9_]{2,40}$/) }).optional(),
   })
@@ -511,6 +514,11 @@ export const updatePropertyInput = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   type: z.enum(PROPERTY_TYPES).optional(),
   config: propertyConfigSchema.optional(),
+  /**
+   * Where the property shows on the pages of the database's rows, changed on its own: merged into the settings the
+   * server has ("always" removes it), so a client's older copy of the other settings is never written back.
+   */
+  pageVisibility: propertyVisibilitySchema.optional(),
   position: z.number().int().min(0).optional(),
 });
 

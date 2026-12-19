@@ -137,20 +137,37 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
   const publicProperties = <T extends { config: { button?: unknown } }>(properties: T[]): T[] =>
     properties.map((p) => (p.config.button ? { ...p, config: { ...p.config, button: undefined } } : p));
 
+  /**
+   * The properties a row's public page publishes: those its page shows. A property set to "Always hide" on the pages
+   * of its rows is left out with its value, and a page that hides its properties publishes none (visitors get no "N more
+   * properties" to open). Those set to "Hide when empty" have no value to leave out.
+   */
+  const publicRow = (link: typeof publicLinks.$inferSelect, p: typeof pages.$inferSelect, databaseId: string) => {
+    if (p.propertiesDisplay === "hidden") return null;
+    const all = listProperties(db, databaseId);
+    const data = toRow(p, all);
+    // Computed with every property: a formula or rollup shown may read one that is not.
+    const { related, rollupTargets } = enrichRows(db, all, [data], (id) => inScope(link, id));
+    const properties = all.filter((prop) => prop.type === "title" || prop.config.pageVisibility !== "hide");
+    const shown = new Set(properties.map((prop) => prop.id));
+    const relatedIds = new Set(properties.flatMap((prop) => (prop.type === "relation" ? ((data.values[prop.id] as string[] | null) ?? []) : [])));
+    return {
+      properties: publicProperties(properties),
+      values: Object.fromEntries(Object.entries(data.values).filter(([id]) => shown.has(id))),
+      related: Object.fromEntries(Object.entries(related).filter(([id]) => relatedIds.has(id))),
+      rollupTargets: Object.fromEntries(Object.entries(rollupTargets).filter(([id]) => shown.has(id))),
+    };
+  };
+
   const publicPage = (link: typeof publicLinks.$inferSelect, p: typeof pages.$inferSelect) => {
-    let row = null;
-    if (p.kind === "row" && p.parentId) {
-      const properties = listProperties(db, p.parentId);
-      const data = toRow(p, properties);
-      const { related, rollupTargets } = enrichRows(db, properties, [data], (id) => inScope(link, id));
-      row = { properties: publicProperties(properties), values: data.values, related, rollupTargets };
-    }
+    const row = p.kind === "row" && p.parentId ? publicRow(link, p, p.parentId) : null;
     return {
       ...toSummary(p),
       updatedAt: p.updatedAt.toISOString(),
       description: p.description,
       fullWidth: p.fullWidth,
       font: p.font ?? null,
+      propertiesDisplay: p.propertiesDisplay ?? null,
       cover: p.cover?.replace(/^\/api\/attachments\//, `/api/public/${link.token}/attachments/`) ?? null,
       coverPosition: p.coverPosition,
       coverCredit: p.coverCredit ?? null,

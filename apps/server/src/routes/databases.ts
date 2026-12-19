@@ -59,7 +59,7 @@ import { and, eq, inArray, isNull, max } from "drizzle-orm";
 import { databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, requirePageRole, requireWorkspaceRole } from "../permissions.js";
-import { nextPosition } from "../pages.js";
+import { getPageMeta, nextPosition } from "../pages.js";
 import { copyTree } from "../templates.js";
 import { readContent, writeContent } from "../collab.js";
 import { pageBlocks } from "../dashboard-blocks.js";
@@ -804,6 +804,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           }
         }
       }
+      // Where it shows on the rows' pages: only that setting changes, the others stay as stored.
+      if (input.pageVisibility) {
+        const { pageVisibility: _old, ...rest } = set.config ?? prop.config;
+        set.config = input.pageVisibility === "always" ? rest : { ...rest, pageVisibility: input.pageVisibility };
+      }
       if (Object.keys(set).length) tx.update(databaseProperties).set(set).where(eq(databaseProperties.id, prop.id)).run();
     });
     if (input.type === "unique_id") assignUniqueIds(db, req.params.id);
@@ -1156,10 +1161,15 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const row = db.select().from(pages).where(eq(pages.id, req.params.rowId)).get()!;
     const data = toRow(row, properties);
     const { related, rollupTargets } = enrichRows(db, properties, [data], canReadAs(db, user.id));
+    // Whether the reader may change the columns too (an editor of the database, which is not locked): the role above
+    // may come from a share of the row alone.
+    const database = getPageMeta(db, req.params.id);
+    const propertiesEditable = !!database && !database.locked && atLeast(getPageRole(db, user.id, req.params.id), "editor");
     return {
       properties,
       row: data,
       role,
+      propertiesEditable,
       ...(req.query.includeFileProperties === "true" ? { fileProperties: readFileProperties(db, properties, data) } : {}),
       ...(req.query.includeRowRevision === "true" && !row.template ? { revision: rowRevision(db, req.params.id, data.id, properties) } : {}),
       people: collectPeople(db, properties, [data], rollupTargets),

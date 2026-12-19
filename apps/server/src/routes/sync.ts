@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { coverCreditSchema, DESCRIPTION_MAX, pageFontSchema, t } from "@whispmind/shared";
+import { coverCreditSchema, DESCRIPTION_MAX, pageFontSchema, propertiesDisplaySchema, t } from "@whispmind/shared";
 import { validateIdentitySyncView } from "../relation-identity-sync.js";
 import { fileStore } from "../files.js";
 import { attachments } from "../db/schema.js";
@@ -35,6 +35,7 @@ const page = z.object({
   locked: z.boolean().optional(),
   description: z.string().max(DESCRIPTION_MAX).optional(),
   font: pageFontSchema.optional(),
+  propertiesDisplay: propertiesDisplaySchema.nullable().optional(),
   fieldClock: z.record(z.string(), ms),
   content: z.string().nullable(),
 });

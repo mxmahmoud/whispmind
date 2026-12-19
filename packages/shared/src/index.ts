@@ -36,6 +36,7 @@ export * from "./sso.js";
 export * from "./branding.js";
 export * from "./weather.js";
 export * from "./fonts.js";
+export * from "./page-properties.js";
 export * from "./themes.js";
 export * from "./sites.js";
 export * from "./gallery.js";
