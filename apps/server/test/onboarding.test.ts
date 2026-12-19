@@ -46,8 +46,11 @@ describe("guided tour", () => {
 
   it("still finds a page with examples made before the rename to Whispmind, by its old title", async () => {
     const { pageId } = (await boris.post("/api/demo")).json();
-    app.db.update(pages).set({ title: "Découvrir Nootion" }).where(eq(pages.id, pageId)).run();
-    expect((await boris.get("/api/onboarding")).json().demoPageId).toBe(pageId);
+    // In French, and in a language the page was translated into before the rename.
+    for (const title of ["Découvrir Nootion", "Nootion entdecken"]) {
+      app.db.update(pages).set({ title }).where(eq(pages.id, pageId)).run();
+      expect((await boris.get("/api/onboarding")).json().demoPageId, title).toBe(pageId);
+    }
   });
 });
 
