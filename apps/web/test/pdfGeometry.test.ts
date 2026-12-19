@@ -1,6 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import { attachmentIdFromUrl, isPdfFile, isPlainId, PDF_HIGHLIGHT_RECTS, PDF_HIGHLIGHT_TEXT, pdfFileUrl, pdfHighlightPath, plainFileName } from "@whispmind/shared";
-import { canvasDensity, cleanSelectedText, MAX_CANVAS_PIXELS, MAX_CANVAS_SIDE, selectionToPageRects } from "../src/pdf/geometry";
+import {
+  canvasDensity,
+  cleanSelectedText,
+  MAX_CANVAS_PIXELS,
+  MAX_CANVAS_SIDE,
+  PDF_ZOOMS,
+  pinchFactor,
+  scrollToSpot,
+  selectionToPageRects,
+  spotOnPages,
+  steppedZoom,
+} from "../src/pdf/geometry";
 import { scrollParent } from "../src/pdf/near";
 import { onOpenPdf, openPdfViewer, type PdfOpenRequest } from "../src/pdf/open";
 
@@ -177,5 +188,84 @@ describe("The area that scrolls a PDF", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("zooming a PDF with two fingers", () => {
+  it("follows the fingers, within the zooms the buttons offer", () => {
+    // Fingers twice as far apart: twice the size.
+    expect(pinchFactor(100, 200, 1)).toBe(2);
+    expect(pinchFactor(200, 100, 1)).toBe(0.5);
+    // Never past 300 % nor under 50 %, from wherever the zoom was.
+    expect(pinchFactor(100, 900, 1)).toBe(3);
+    expect(pinchFactor(100, 900, 2)).toBe(1.5);
+    expect(pinchFactor(100, 5, 2)).toBe(0.25);
+    expect(pinchFactor(100, 300, 3)).toBe(1);
+    // Two fingers on the same spot say nothing.
+    expect(pinchFactor(0, 80, 1)).toBe(1);
+  });
+
+  // The viewer's pages as laid out: 600 x 800 px at 100 %, 16 px apart whatever the zoom, centred in a scroller 700 px
+  // wide whose top is 100 px down the screen; the pages' box starts 16 px into it.
+  const laidOut = (zoom: number, scrollTop: number, scrollLeft = 0, count = 30) =>
+    Array.from({ length: count }, (_, i) => ({
+      page: i + 1,
+      box: {
+        left: Math.max(0, (700 - 600 * zoom) / 2) - scrollLeft,
+        top: 100 + 16 - scrollTop + i * (800 * zoom + 16),
+        width: 600 * zoom,
+        height: 800 * zoom,
+      },
+    }));
+
+  it("finds the spot between the fingers on the page under them, or the nearest one", () => {
+    const pages = laidOut(1, 0, 0, 3);
+    // 200 px into the second page (which starts at 932), a quarter of the way across.
+    expect(spotOnPages(pages, { x: 200, y: 1132 })).toEqual({ page: 2, x: 0.25, y: 0.25 });
+    // Between the first two pages, nearer the second: just above it.
+    expect(spotOnPages(pages, { x: 350, y: 928 })).toEqual({ page: 2, x: 0.5, y: -4 / 800 });
+    // Above the first page, below the last one, beside a page.
+    expect(spotOnPages(pages, { x: 350, y: 108 })?.page).toBe(1);
+    expect(spotOnPages(pages, { x: 350, y: 5000 })).toMatchObject({ page: 3, y: (5000 - 1748) / 800 });
+    expect(spotOnPages(pages, { x: 20, y: 316 })).toEqual({ page: 1, x: -30 / 600, y: 0.25 });
+    expect(spotOnPages([], { x: 0, y: 0 })).toBeNull();
+  });
+
+  it("puts the spot between the fingers back under them once the pages are drawn again, on any page", () => {
+    // Scrolled to page 21, whose top is at the top of the scroller; the fingers are 200 px into it, in its middle.
+    const scrollTop = 16 + 20 * 816;
+    const spot = spotOnPages(laidOut(1, scrollTop), { x: 350, y: 300 })!;
+    expect(spot).toEqual({ page: 21, x: 0.5, y: 0.25 });
+    // Drawn at 200 %, still scrolled as it was: page 21 is now far further down (its 20 pages above grew, not the
+    // space between them), and wider than the scroller, so that it can be scrolled sideways.
+    const before = laidOut(2, scrollTop).find((p) => p.page === 21)!.box;
+    const top = scrollToSpot(scrollTop, before.top, before.height, spot.y, 300);
+    const left = scrollToSpot(0, before.left, before.width, spot.x, 350);
+    const after = laidOut(2, top, left).find((p) => p.page === 21)!.box;
+    expect(after.top + spot.y * after.height).toBe(300);
+    expect(after.left + spot.x * after.width).toBe(350);
+    // Scaling the whole box, the spaces between pages with it, would have scrolled 20 spaces of 16 px too far.
+    const boxTop = 100 + 16 - scrollTop;
+    const wholeBox = scrollTop + boxTop + (300 - boxTop) * 2 - 300;
+    expect(wholeBox - top).toBe(20 * 16);
+    // Fingers that moved while pinching: the spot follows them.
+    expect(scrollToSpot(scrollTop, before.top, before.height, spot.y, 340)).toBe(top - 40);
+    // The same size: nothing to scroll.
+    const same = laidOut(1, scrollTop).find((p) => p.page === 21)!.box;
+    expect(scrollToSpot(scrollTop, same.top, same.height, spot.y, 300)).toBe(scrollTop);
+  });
+
+  it("steps the buttons to the next zoom from an in-between one", () => {
+    expect(steppedZoom(1, 1)).toBe(1.25);
+    expect(steppedZoom(1, -1)).toBe(0.75);
+    // Left between two steps by a pinch.
+    expect(steppedZoom(1.6, 1)).toBe(2);
+    expect(steppedZoom(1.6, -1)).toBe(1.5);
+    // A hair from a step is that step: the button goes on to the next.
+    expect(steppedZoom(1.495, 1)).toBe(2);
+    expect(steppedZoom(1.505, -1)).toBe(1.25);
+    // At the ends, it stays.
+    expect(steppedZoom(PDF_ZOOMS[PDF_ZOOMS.length - 1]!, 1)).toBe(3);
+    expect(steppedZoom(PDF_ZOOMS[0]!, -1)).toBe(0.5);
   });
 });

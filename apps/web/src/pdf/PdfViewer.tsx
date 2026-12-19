@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type TouchEvent as ReactTouchEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -36,14 +36,13 @@ import { Popover } from "../database/Popover";
 import { PagePicker } from "../buttons/ButtonEditor";
 import { Composer } from "../comments/CommentsPanel";
 import { commentsKey, useComments } from "../comments/queries";
-import { cleanSelectedText, selectionToPageRects } from "./geometry";
+import { distance, middle, type ScreenPoint } from "../editor/imageZoom";
+import { cleanSelectedText, PDF_ZOOMS as ZOOMS, pinchFactor, scrollToSpot, selectionToPageRects, spotOnPages, steppedZoom, type PageSpot } from "./geometry";
 import { HIGHLIGHT_FILL } from "./open";
 import { openPdf, type PDFDocumentProxy } from "./pdfjs";
 import { PdfPage } from "./PdfPage";
 import { usePdf, usePdfHighlights } from "./queries";
 import { FileNameInput } from "./RenameFile";
-
-const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
 type Draft = { page: number; rects: PdfHighlight["rects"]; text: string; anchor: HTMLElement };
 
@@ -123,6 +122,67 @@ export function PdfViewer({
     return () => ro.disconnect();
   }, []);
   const width = Math.round(Math.min(Math.max(room - 32, 200), 860) * zoom);
+
+  // Two fingers zoom the pages (not the page behind the viewer): they follow the fingers as a picture while the
+  // fingers move, and are drawn again at the new size once they lift, with the spot between the fingers kept in place.
+  // That spot is kept on its page, not in the whole box: pages grow with the zoom, the space between them doesn't.
+  const pagesBox = useRef<HTMLDivElement>(null);
+  const pinch = useRef<{ dist: number; mid: ScreenPoint; spot: PageSpot | null; factor: number; end: ScreenPoint } | null>(null);
+  const anchor = useRef<{ spot: PageSpot; at: ScreenPoint } | null>(null);
+  const onTouchStart = (e: ReactTouchEvent) => {
+    const box = pagesBox.current;
+    if (e.touches.length !== 2 || !box) return;
+    const [a, b] = [e.touches[0]!, e.touches[1]!];
+    const mid = middle(a, b);
+    const pageBoxes = [...box.querySelectorAll<HTMLElement>("[data-pdf-page]")].map((el) => ({
+      page: Number(el.dataset.pdfPage),
+      box: el.getBoundingClientRect(),
+    }));
+    pinch.current = { dist: distance(a, b), mid, spot: spotOnPages(pageBoxes, mid), factor: 1, end: mid };
+    const r = box.getBoundingClientRect();
+    box.style.transformOrigin = `${mid.x - r.left}px ${mid.y - r.top}px`;
+    box.style.willChange = "transform";
+  };
+  const onTouchMove = (e: ReactTouchEvent) => {
+    const g = pinch.current;
+    const box = pagesBox.current;
+    if (!g || !box || e.touches.length < 2) return;
+    const [a, b] = [e.touches[0]!, e.touches[1]!];
+    // Within the zooms the buttons offer.
+    g.factor = pinchFactor(g.dist, distance(a, b), zoom);
+    g.end = middle(a, b);
+    box.style.transform = `translate(${g.end.x - g.mid.x}px, ${g.end.y - g.mid.y}px) scale(${g.factor})`;
+  };
+  const onTouchEndPinch = (e: ReactTouchEvent) => {
+    const g = pinch.current;
+    const box = pagesBox.current;
+    if (!g || e.touches.length >= 2) return;
+    pinch.current = null;
+    if (!box) return;
+    box.style.transform = "";
+    box.style.transformOrigin = "";
+    box.style.willChange = "";
+    const next = Math.min(ZOOMS[ZOOMS.length - 1]!, Math.max(ZOOMS[0]!, zoom * g.factor));
+    if (Math.abs(next - zoom) < 0.01) return;
+    anchor.current = g.spot ? { spot: g.spot, at: g.end } : null;
+    setZoom(next);
+  };
+  // Drawn at the new size: the spot that was between the fingers goes back under them.
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    const s = scroller.current;
+    if (!a || !s) return;
+    anchor.current = null;
+    const page = pagesBox.current?.querySelector<HTMLElement>(`[data-pdf-page="${a.spot.page}"]`);
+    if (!page) return;
+    const r = page.getBoundingClientRect();
+    // At once: the scroller scrolls smoothly otherwise.
+    s.scrollTo({
+      left: scrollToSpot(s.scrollLeft, r.left, r.width, a.spot.x, a.at.x),
+      top: scrollToSpot(s.scrollTop, r.top, r.height, a.spot.y, a.at.y),
+      behavior: "instant",
+    });
+  }, [zoom]);
 
   const [current, setCurrent] = useState(Math.max(1, Math.floor(startPage ?? 1)));
   const [active, setActive] = useState<string | null>(startHighlight ?? null);
@@ -258,6 +318,8 @@ export function PdfViewer({
       className="nt-backdrop fixed inset-0 z-[48] flex flex-col bg-neutral-100 dark:bg-neutral-950"
       data-closing={closing || undefined}
       data-pdf-viewer
+      // Fingers scroll the pages; two fingers zoom them (below), never the page behind.
+      style={{ touchAction: "pan-x pan-y" }}
     >
       <header className="flex items-center gap-1 border-b border-neutral-200 bg-white px-2 py-1.5 sm:gap-2 sm:px-3 dark:border-neutral-800 dark:bg-neutral-900">
         <FileText size={18} className="ml-1 shrink-0 text-red-500" />
@@ -276,8 +338,9 @@ export function PdfViewer({
         {!renaming && <span className="flex-1" />}
         {pages > 0 && (
           <div className="flex items-center gap-0.5 text-sm text-neutral-500">
+            {/* On a phone, the pages are scrolled with a finger: the arrows would leave no room for the zoom. */}
             <button
-              className={iconButton}
+              className={`${iconButton} max-sm:hidden`}
               disabled={current <= 1}
               onClick={() => goTo(current - 1)}
               aria-label={t("pdf.previousPage")}
@@ -289,7 +352,7 @@ export function PdfViewer({
               {t("pdf.pageOf", { page: current, count: pages })}
             </span>
             <button
-              className={iconButton}
+              className={`${iconButton} max-sm:hidden`}
               disabled={current >= pages}
               onClick={() => goTo(current + 1)}
               aria-label={t("pdf.nextPage")}
@@ -299,18 +362,19 @@ export function PdfViewer({
             </button>
           </div>
         )}
-        <div className="hidden items-center gap-0.5 sm:flex">
+        {/* On a phone, only the buttons: the percentage would leave no room for the name. */}
+        <div className="flex items-center gap-0.5" data-pdf-zoom>
           <button
             className={iconButton}
             disabled={zoom <= ZOOMS[0]!}
-            onClick={() => setZoom((z) => ZOOMS.filter((x) => x < z).pop() ?? z)}
+            onClick={() => setZoom((z) => steppedZoom(z, -1))}
             aria-label={t("pdf.zoomOut")}
             title={t("pdf.zoomOut")}
           >
             <Minus size={16} />
           </button>
           <button
-            className="w-12 rounded-md py-1 text-center text-xs tabular-nums text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800"
+            className="w-12 rounded-md py-1 text-center text-xs tabular-nums text-neutral-500 hover:bg-neutral-200 max-sm:hidden dark:hover:bg-neutral-800"
             onClick={() => setZoom(1)}
             title={t("pdf.fitWidth")}
           >
@@ -319,7 +383,7 @@ export function PdfViewer({
           <button
             className={iconButton}
             disabled={zoom >= ZOOMS[ZOOMS.length - 1]!}
-            onClick={() => setZoom((z) => ZOOMS.find((x) => x > z) ?? z)}
+            onClick={() => setZoom((z) => steppedZoom(z, 1))}
             aria-label={t("pdf.zoomIn")}
             title={t("pdf.zoomIn")}
           >
@@ -371,12 +435,18 @@ export function PdfViewer({
           className="nt-smooth-scroll relative min-h-0 flex-1 overflow-auto px-4 py-4"
           onScroll={onScroll}
           onMouseUp={onPointerUp}
-          onTouchEnd={onPointerUp}
+          onTouchStart={onTouchStart}
+          onTouchMove={onTouchMove}
+          onTouchEnd={(e) => {
+            onTouchEndPinch(e);
+            onPointerUp();
+          }}
+          onTouchCancel={onTouchEndPinch}
         >
           {(failed || (info.isError && !pdf)) && <p className="mt-20 text-center text-sm text-neutral-500">{t("pdf.cantOpen")}</p>}
           {!doc && !failed && !(info.isError && !pdf) && <p className="mt-20 text-center text-sm text-neutral-400">{t("pdf.loading")}</p>}
           {doc && !failed && (
-            <div className="flex flex-col items-center gap-4" style={{ minWidth: width }}>
+            <div ref={pagesBox} className="flex flex-col items-center gap-4" style={{ minWidth: width }}>
               {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
                 <PdfPage
                   key={n}

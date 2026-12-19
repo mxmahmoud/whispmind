@@ -264,8 +264,11 @@ twice. It needs edit rights, and an unlocked page. The button can be turned off 
 ## Reading and annotating PDFs
 
 A PDF attached to a page shows its pages right there, one at a time, with arrows to turn them. Clicking it opens it on
-the whole screen, to scroll through all its pages and zoom in or out. A PDF is read when it comes near the screen: a
-page with many PDFs reads those around what is shown, a few at a time, not all of them at once.
+the whole screen, to scroll through all its pages and zoom in or out, between 50 % and 300 %: with the − and +
+buttons, or with two fingers on a touch screen (the spot between the fingers stays in place). On a phone, the
+percentage and the arrows to the previous and next page are left out to make room: the pages scroll with a finger. A
+PDF is read when it comes near the screen: a page with many PDFs reads those around what is shown, a few at a time,
+not all of them at once.
 
 In the full-screen view, select words to:
 

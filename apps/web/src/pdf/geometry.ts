@@ -93,3 +93,58 @@ export function cleanSelectedText(text: string, max = PDF_HIGHLIGHT_TEXT): strin
       .trimEnd() + "…"
   );
 }
+
+/** The zooms the viewer's buttons step through, as fractions of the width that fits (0.5 to 3). */
+export const PDF_ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+
+/**
+ * The zoom a button steps to from `zoom`, which two fingers may have left between two steps: the next step up or
+ * down, not one a hair away from where it is. The same zoom when there is none further.
+ */
+export function steppedZoom(zoom: number, direction: 1 | -1, zooms: readonly number[] = PDF_ZOOMS): number {
+  if (direction > 0) return zooms.find((x) => x > zoom + 0.01) ?? zoom;
+  return zooms.filter((x) => x < zoom - 0.01).pop() ?? zoom;
+}
+
+/**
+ * How much two fingers resize the pages while they move: the distance between them now over the one they started at,
+ * kept within the zooms the buttons offer.
+ */
+export function pinchFactor(startDistance: number, distance: number, zoom: number, zooms: readonly number[] = PDF_ZOOMS): number {
+  if (!(startDistance > 0) || !(zoom > 0)) return 1;
+  return Math.min(zooms[zooms.length - 1]! / zoom, Math.max(zooms[0]! / zoom, distance / startDistance));
+}
+
+/** A spot of a PDF's pages: its page, and where it is on that page as fractions of its width and height. */
+export type PageSpot = { page: number; x: number; y: number };
+
+/**
+ * The spot of the pages under a point of the screen: on the page under it, or on the nearest one when it is between
+ * two pages (fractions below 0 or above 1 then, as beside a page). The spot is kept on its own page through a zoom:
+ * pages grow with it, the space between them doesn't. `pages`: the pages' boxes on the screen, top to bottom.
+ */
+export function spotOnPages(pages: readonly { page: number; box: Box }[], point: { x: number; y: number }): PageSpot | null {
+  let best: { page: number; box: Box } | null = null;
+  let bestDistance = Infinity;
+  for (const p of pages) {
+    const bottom = p.box.top + p.box.height;
+    const d = point.y < p.box.top ? p.box.top - point.y : Math.max(0, point.y - bottom);
+    if (d < bestDistance) {
+      best = p;
+      bestDistance = d;
+    }
+    // The pages further down are further away.
+    if (p.box.top >= point.y) break;
+  }
+  if (!best || !best.box.width || !best.box.height) return null;
+  return { page: best.page, x: (point.x - best.box.left) / best.box.width, y: (point.y - best.box.top) / best.box.height };
+}
+
+/**
+ * Where to scroll (one axis) once the pages are drawn at their new size, for a spot of a page (see spotOnPages) to be
+ * back under the fingers. `start` and `size`: the page's on the screen now; `fraction`: the spot's place on the page;
+ * `at`: where the fingers left it on the screen.
+ */
+export function scrollToSpot(scroll: number, start: number, size: number, fraction: number, at: number): number {
+  return scroll + start + fraction * size - at;
+}
