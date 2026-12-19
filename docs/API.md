@@ -33,7 +33,8 @@ with OAuth (such as Claude), and what was changed with your tokens; revoke one t
 Page versions written with a token are marked with its name in the page's history. A token stops working too when it expires or when your account is disabled.
 
 A token can't change your account, other tokens, sharing or public links (a database's public form is one),
-delete pages for good (the trash keeps what it deletes), or use the administration. It can delete an attachment no page uses any more; that one is gone for good.
+delete pages for good (the trash keeps what it deletes), use the plugins' routes (`/api/plugins/…`, the AI assistant
+included), or use the administration. It can delete an attachment no page uses any more; that one is gone for good.
 
 ## Requests and errors
 
