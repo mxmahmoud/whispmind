@@ -14,6 +14,7 @@ import type { FilePropertyReadback } from "./databases.js";
 import { viewSettings, viewSettingsError } from "./view-settings.js";
 import { linkedCreate, linkedAdd, linkedUpdate } from "./linked-view-contract.js";
 import { chartDisplayConfig, widgetCreate, widgetUpdate } from "./dashboard-widget-contract.js";
+import { blockDelete } from "./block-delete-contract.js";
 
 import { columnGroupCreate, columnGroupResize } from "./dashboard-layout-contract.js";
 import { bulkId, bulkIcon, bulkValues, operationId as bulkOperationId, bulkCreateItem, bulkUpdateItem, conflictPolicy, bytes, itemLimitError, issuanceTargets, normalizeOperationId, identityStop, nonRetryableTail, BULK_BUDGET_MS, MAX_BULK_BYTES, MAX_BULK_ROWS, type BulkResult } from "./bulk-row-contract.js";
@@ -738,11 +739,22 @@ function buildServer(
     "update_dashboard_widget",
     {
       title: "Update one database-backed dashboard widget",
-      description: "Patches supported configuration on one native widget at a fresh revision. Omitted settings are retained. For legacy widgets only, explicitly supply the listed path and a new UUID. No kind change or arbitrary attributes.",
+      description: "Patches supported configuration on one native widget at a fresh revision. Omitted settings are retained. For legacy widgets only, explicitly supply the listed path and a new UUID. config.kind may name another kind of the same family (the database-backed kinds among themselves, calendarBlock and upcomingEvents among themselves), but never stat, which is retired: the block keeps its blockId and position, settings that mean the same are carried over (a stored stat tile becomes a metric with its calc as fn, its propertyId as property, its ratio, format and label), and the answer lists kindChange.carried and kindChange.dropped. Settings that cannot be carried make the call refuse until confirmDrop is true; the previous content stays in the page's history. No arbitrary attributes.",
       inputSchema: { pageId: id("host page"), ...widgetUpdate.shape },
       annotations: write,
     },
     async ({ pageId, ...body }) => json(await call("PATCH", "/pages/" + encodeURIComponent(pageId) + "/dashboard-widgets", body)),
+  );
+
+  tool(
+    "delete_page_block",
+    {
+      title: "Delete one block of a page",
+      description: "Removes exactly one block of the page root or of a native column: a dashboard widget or linked database block (by blockId or linkId), or any other block such as text, a list or an image (by path from list_dashboard_layout). Needs a fresh expectedRevision and confirm: true; refused when the address is missing or ambiguous, the revision is stale or the page is locked. A column group is deleted only when its columns hold nothing but empty paragraphs, a single column or a database that is a page of its own is never deleted here, and a column or page left empty keeps one empty paragraph. The previous content is kept as a page version: undo with restore_page_version.",
+      inputSchema: { pageId: id("page"), ...blockDelete.shape },
+      annotations: { ...write, destructiveHint: true },
+    },
+    async ({ pageId, ...body }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/blocks/delete", body)),
   );
 
   tool(

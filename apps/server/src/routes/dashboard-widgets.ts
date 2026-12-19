@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { FastifyPluginAsync } from "fastify";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { atLeast, calcFunctionsFor, STAT_CALCS, calendarDateProp, hostRelationProperty, isComputedVisualProperty, visualNumericProperty, visualGroupProperty, type DatabaseProperty } from "@whispmind/shared";
-import { pages } from "../db/schema.js";
+import { calendarFeeds, pages } from "../db/schema.js";
 import { canReadAs, listProperties, listViews, validateIdentityConfig } from "../databases.js";
 import { readContent, insertPageBlock, updatePageBlockAttributes, type ProseMirrorNode } from "../collab.js";
 import { requirePageRole } from "../permissions.js";
 import { assertUnlocked } from "../locks.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
-import { recordAgentVersion } from "../history.js";
+import { recordAgentVersion, recordSnapshot } from "../history.js";
 import { widgetConfig, widgetCreate, widgetUpdate, type WidgetConfig, type WidgetKind } from "../dashboard-widget-contract.js";
 import { pageBlocks, placementTarget, checkNestedRetry, contentRevision, conflict, invalid, type BlockAddress } from "../dashboard-blocks.js";
 
@@ -50,6 +50,37 @@ function storedConfig(node: ProseMirrorNode): WidgetConfig {
   }
   if (kind === "progressBar" && data.calculation == null) delete data.calculation;
   return parseBody(widgetConfig, { kind, ...data });
+}
+
+/** Settings that mean the same in every kind of a family that has them. */
+const SHARED_FIELDS = ["databaseId", "viewId", "sources", "label", "ratio", "format", "period", "cumulative"];
+/** A stored stat tile becoming the value block that replaces it: the same calculation and property, named otherwise. */
+const STAT_AS_METRIC: Record<string, string> = { calc: "fn", propertyId: "property" };
+/** The kind is what changes, and the source always goes with the widget: never listed as lost. */
+const KIND_NOT_LISTED = ["kind", "databaseId", "viewId", "sources"];
+
+/** What a change of kind keeps, and the settings (set to something else than the old kind's default) it cannot keep. */
+function planKindChange(current: WidgetConfig, to: WidgetKind): { carried: Record<string, unknown>; carriedNames: string[]; dropped: string[] } {
+  if (to === "stat") throw invalid("The stat tile is retired: no widget becomes one. Use metric, the value block, instead.");
+  if (multi(current.kind) !== multi(to)) throw invalid(`A ${current.kind} widget cannot become a ${to} widget: they read different sources.`);
+  const old: Record<string, unknown> = { ...current };
+  const target = new Set(fields[to]);
+  const carried: Record<string, unknown> = {};
+  const used = new Set<string>();
+  for (const key of SHARED_FIELDS) {
+    if (!(key in old) || !target.has(key)) continue;
+    carried[key] = old[key];
+    used.add(key);
+  }
+  if (current.kind === "stat" && to === "metric") {
+    for (const [key, renamed] of Object.entries(STAT_AS_METRIC)) {
+      carried[renamed] = old[key];
+      used.add(key);
+    }
+  }
+  const defaults: Record<string, unknown> = widgetConfig.parse("sources" in current ? { kind: current.kind, sources: current.sources } : { kind: current.kind, databaseId: current.databaseId });
+  const dropped = Object.keys(old).filter(k => !KIND_NOT_LISTED.includes(k) && !used.has(k) && !isDeepStrictEqual(old[k], defaults[k]));
+  return { carried, carriedNames: [...used], dropped };
 }
 
 function nativeAttrs(config: WidgetConfig): Record<string, unknown> {
@@ -235,8 +266,8 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
     const pageId = req.params.id;
     const input = parseBody(widgetUpdate, req.body);
     host(user.id, pageId, true);
-    if (Object.keys(input.config).length === 1 && !input.legacyPath) throw invalid("Supply a configuration change or explicitly adopt a legacy block.");
     let changed = false;
+    let kindChange: { from: WidgetKind; to: WidgetKind; carried: string[]; dropped: string[] } | null = null;
     await updatePageBlockAttributes(app.collab, db, pageId, doc => {
       host(user.id, pageId, true);
       if (input.expectedRevision !== contentRevision(doc)) throw conflict("Page content changed; list again before updating.");
@@ -256,7 +287,38 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
       authorizeExisting(user.id, block.node);
       checkIdentity(blocks, block.node);
       const current = storedConfig(block.node);
-      if (current.kind !== input.config.kind) throw invalid("Widget kind cannot change.");
+      const switching = current.kind !== input.config.kind;
+      if (!switching && Object.keys(input.config).length === 1 && !input.legacyPath) throw invalid("Supply a configuration change or explicitly adopt a legacy block.");
+      if (switching) {
+        // Another kind of the same family takes the block's place, with its identity and position.
+        if (input.legacyPath) throw invalid("Adopt a legacy block first; change its kind in a separate request.");
+        const plan = planKindChange(current, input.config.kind);
+        // People's private iCal links to a calendar name its feed identity, which no other kind has: they stop working.
+        const feedId = current.kind === "calendarBlock" ? block.node.attrs?.id : null;
+        if (typeof feedId === "string" && db.select({ token: calendarFeeds.token }).from(calendarFeeds).where(and(eq(calendarFeeds.pageId, pageId), eq(calendarFeeds.blockId, feedId))).get()) plan.dropped.push("icalLinks");
+        if (plan.dropped.length && !input.confirmDrop) throw invalid(`Changing the kind loses: ${plan.dropped.join(", ")}. Set confirmDrop: true to accept; the previous content stays in the page's history.`);
+        const { kind: _kind, ...patch } = input.config;
+        const to = parseBody(widgetConfig, { kind: input.config.kind, ...plan.carried, ...patch });
+        // A widget made anew: checked as a creation is (a chart's running total included).
+        validate(user.id, to, true);
+        if (to.kind === "progressBar" && to.calculation === null) delete to.calculation;
+        const old = "sources" in current ? sourceRecords(block.node) : [];
+        const node: ProseMirrorNode = {
+          type: to.kind,
+          attrs: {
+            ...nativeAttrs(to),
+            blockId: input.blockId,
+            ...(to.kind === "calendarBlock" ? { id: randomUUID() } : {}),
+            // Attributes of a retained source that the contract does not name stay with it.
+            ...("sources" in to ? { sources: to.sources.map(s => ({ ...old.find(o => o.databaseId === s.databaseId), ...s })) } : {}),
+          },
+        };
+        kindChange = { from: current.kind, to: to.kind, carried: plan.carriedNames, dropped: plan.dropped };
+        // The page as it was, so that restoring this version brings the previous widget back.
+        recordSnapshot(db, pageId, { content: doc, force: true });
+        changed = true;
+        return { path: block.path, node };
+      }
       // A chart restricted to rows linked to its page names a relation of the previous database: drop it with the database.
       const dropHost = current.kind === "chart" && input.config.kind === "chart" && input.config.databaseId !== undefined &&
         input.config.databaseId !== current.databaseId && input.config.hostRelation === undefined;
@@ -279,6 +341,6 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
       return changed ? { path: block.path, attrs } : null;
     });
     if (changed) record(user.id, pageId);
-    return result(user.id, pageId, input.blockId);
+    return { ...result(user.id, pageId, input.blockId), ...(kindChange ? { kindChange } : {}) };
   });
 };

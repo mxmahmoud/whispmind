@@ -318,13 +318,30 @@ export async function insertPageBlock(collab: Collab, db: Db, pageId: string, no
 /** Patch one physical native element, preserving its Yjs identity, children and all other attributes.
  * Resolve a ProseMirror path inside the same transaction. Text runs can represent multiple
  * ProseMirror children, so use their actual JSON lengths rather than assuming equal indices.
+ * With a `node` instead of `attrs`, the element is replaced in place by another block, or removed when the node is
+ * null, in the same transaction: only for a block of the root or of a native column, checked before the first write.
+ * A root or column left empty keeps an empty paragraph, as the editor would.
  */
-export async function updatePageBlockAttributes(collab: Collab, db: Db, pageId: string, resolve: (doc: ProseMirrorNode) => { path: number[]; attrs: Record<string, unknown> } | null) {
+export async function updatePageBlockAttributes(collab: Collab, db: Db, pageId: string,
+  resolve: (doc: ProseMirrorNode) => { path: number[]; attrs: Record<string, unknown> } | { path: number[]; node: ProseMirrorNode | null } | null) {
   await editContent(collab, db, pageId, d => d.transact(() => {
     const target = resolve(yDocToProsemirrorJSON(d));
     if (!target) return;
     const element = physicalElement(d.getXmlFragment(CONTENT_FIELD), target.path);
     if (!element) throw new Error("Invalid physical block path.");
+    if ("node" in target) {
+      const parent = element.parent;
+      const siblings = parent instanceof Y.XmlFragment ? parent.toArray() : [];
+      const index = siblings.indexOf(element);
+      if (!(parent instanceof Y.XmlFragment) || (parent instanceof Y.XmlElement && parent.nodeName !== "column") ||
+          index < 0 || siblings.some(item => !(item instanceof Y.XmlElement))) {
+        throw new HttpError(409, "conflict", "Only a block of the root or of a native column can be replaced or removed; list again.");
+      }
+      parent.delete(index, 1);
+      if (target.node) fillY(parent, [target.node], index);
+      else if (parent.length === 0) fillY(parent, [{ type: "paragraph" }], 0);
+      return;
+    }
     for (const [key, value] of Object.entries(target.attrs)) {
       if (value === null || value === undefined) element.removeAttribute(key);
       else element.setAttribute(key, value as string);
