@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CHART_TITLE_MAX, OPTION_COLORS, chartDisplayDefaults, CHART_TEXT_MAX, CHART_TEXT_MIN, CHART_OTHERS_LABEL_MAX, CHART_OTHERS_MAX, CHART_OTHERS_MIN, chartColors, chartEmptyValues, chartFunctions, METRIC_PERIODS, METRIC_OPERATORS, CALC_FUNCTIONS, chartHeights, chartSorts, chartValueLabels, statFormats, STAT_CALCS, STAT_LABEL_MAX } from "@whispmind/shared";
+import { CHART_TITLE_MAX, OPTION_COLORS, chartDisplayDefaults, CHART_TEXT_MAX, CHART_TEXT_MIN, CHART_OTHERS_LABEL_MAX, CHART_OTHERS_MAX, CHART_OTHERS_MIN, chartColors, chartEmptyValues, chartFunctions, METRIC_PERIODS, METRIC_OPERATORS, METRIC_LABEL_MAX, METRIC_RULES_MAX, METRIC_RULE_VALUE_MAX, CALC_FUNCTIONS, chartHeights, chartSorts, chartValueLabels, statFormats, STAT_CALCS, STAT_LABEL_MAX } from "@whispmind/shared";
 import { placement } from "./linked-view-contract.js";
 
 const key = z.string().min(1).max(64);
@@ -88,12 +88,12 @@ const statLabel = z.string().max(STAT_LABEL_MAX).describe("Tile title; empty for
 const metricMode = z.enum(["aggregate", "row"]).describe("aggregate: one calculation over the rows of the view; row: one property of one row.");
 const metricProperty = nullableKey.describe("aggregate: property the calculation reads (null with count_all to count rows). row: the property shown (required).");
 const metricFn = z.enum(CALC_FUNCTIONS).describe("aggregate only: calculation over the view's filtered rows, as in a table's column calculations (count_all is the only one without a property). Ignored in row mode.");
-const metricLabel = z.string().max(200).describe("Tile title; empty for an automatic one.");
+const metricLabel = z.string().max(METRIC_LABEL_MAX).describe("Tile title; empty for an automatic one.");
 const metricIcon = z.string().max(64).nullable().describe("Emoji or custom icon id shown beside the title; null for none.");
 const metricSize = z.enum(["s", "m", "l"]).describe("Size of the value (default m).");
 const metricColor = z.enum(OPTION_COLORS).describe("Accent color when no rule matches (default blue).");
-const metricRule = z.object({ op: z.enum(METRIC_OPERATORS), value: z.string().max(200), color: z.enum(OPTION_COLORS) }).strict();
-const metricRules = z.array(metricRule).max(20).describe("Color thresholds, the first matching rule wins. Numbers compare as numbers, anything else as text (case ignored).");
+const metricRule = z.object({ op: z.enum(METRIC_OPERATORS), value: z.string().max(METRIC_RULE_VALUE_MAX), color: z.enum(OPTION_COLORS) }).strict();
+const metricRules = z.array(metricRule).max(METRIC_RULES_MAX).describe("Color thresholds, the first matching rule wins. Numbers compare as numbers, anything else as text (case ignored).");
 const metricDateProp = nullableKey.describe("aggregate only: date (or created/last-edited time) property that draws the curve under the value; null for no curve.");
 const metricPeriod = z.enum(METRIC_PERIODS).describe("Step of the curve: day, week, month (default), quarter or year.");
 const metricCumulative = z.boolean().describe("The curve is a running total (default false).");
