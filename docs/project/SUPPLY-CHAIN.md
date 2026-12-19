@@ -45,6 +45,13 @@ can bring along crates further down that were published days ago. Before merging
 the lockfile with their publication dates (crates.io) and hold any younger than 7 days at their previous
 release with `cargo update -p <crate> --precise <version>`, run in a container.
 
+## Node in the desktop app
+
+The desktop app ships the Node release of the Docker images, which runs its local server. The build downloads it from
+nodejs.org and checks it against the SHA-256 checksums written in `apps/desktop/scripts/prepare-local-server.mjs`, not
+against a list downloaded with it. When moving to another release, copy them from that release's `SHASUMS256.txt` after
+checking its signature (`SHASUMS256.txt.sig`) against the key of a releaser listed in Node's README.
+
 ## Container images
 
 - Base images are referenced by digest; Dependabot proposes digest updates.

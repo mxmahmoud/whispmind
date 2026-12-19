@@ -56,11 +56,6 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
   installing it another way (its release binaries, checked against pinned checksums, for example).
 - **TypeScript 7.** typescript-eslint supports TypeScript up to 6.0 only (peer range `<6.1.0`): TypeScript
   stays on 6.0 until it supports 7.
-- **Node 22 in the desktop app.** The desktop app's local mode runs the server on the Node it ships, 22
-  (`apps/desktop/scripts/prepare-local-server.mjs`), while CI and the Docker images use Node 26. The server is
-  built for Node 22 and type-checked against Node 22's definitions (`@types/node`, whose major updates
-  Dependabot leaves out), so that it uses nothing Node 22 lacks; `node-version.test.ts` keeps the three on one
-  major. Moving the desktop app to Node 26 is a change of its own, tested on Windows, macOS and Linux.
 - **reqwest 0.13 in the desktop app.** Tauri uses reqwest 0.13 while the app's own requests use 0.12, so both
   are built. 0.13 changes the TLS setup (aws-lc-rs and the system's certificate verifier, or a crypto provider
   the app installs itself): a change of its own, tested on Windows, macOS and Linux.

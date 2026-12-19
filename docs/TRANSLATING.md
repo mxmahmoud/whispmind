@@ -16,7 +16,7 @@ are understood in every language, whatever the one chosen.
 
 ## Adding or finishing a language
 
-You need Node.js 22 and pnpm (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
+You need Node.js 26 and pnpm (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 1. Copy `packages/shared/src/i18n/en.ts` to `packages/shared/src/i18n/<code>.ts` (`pl.ts`, `pt.ts`…), name the
    export after the code and type it `Catalogue`:

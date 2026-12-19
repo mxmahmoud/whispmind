@@ -9,9 +9,21 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The server is built for this major and type-checked against its definitions (apps/server/build.mjs, @types/node
-// in apps/server/package.json): move them together (apps/server/test/node-version.test.ts).
-const NODE_VERSION = "22.23.4";
+// The Node release of the Docker images (docker/Dockerfile), which CI tests the server on. The server is built for its
+// major and type-checked against its definitions (apps/server/build.mjs, @types/node in apps/server/package.json), and
+// the app asks for the oldest macOS its binaries run on (minimumSystemVersion in src-tauri/tauri.conf.json): move them
+// together (apps/server/test/node-version.test.ts).
+const NODE_VERSION = "26.15.0";
+// SHA-256 of each archive, from the release's SHASUMS256.txt, whose signature by a Node releaser was checked when they
+// were copied here. Pinned rather than downloaded: a changed archive on the server can't come with a matching list.
+const NODE_SHA256 = {
+  "darwin-arm64.tar.gz": "6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406",
+  "darwin-x64.tar.gz": "4cb7bb2d4757f21159359588d340a77df31c6055af4948e0891de910474f7f06",
+  "linux-arm64.tar.xz": "9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af",
+  "linux-x64.tar.xz": "8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6",
+  "win-arm64.zip": "bc314197252db356d936f0e3d9c5e6f7fe3440769d1e34360994dae99cbdf32b",
+  "win-x64.zip": "879421a4c4fc4c77a55c8e12ac1e1dadb3c4d4a52292d89d86a853468ba97f53",
+};
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.resolve(desktop, "../..");
@@ -46,20 +58,17 @@ fs.cpSync(path.join(root, "changelog"), path.join(out, "changelog"), { recursive
 const triple = process.env.TAURI_ENV_TARGET_TRIPLE || hostTriple();
 const target = nodeTarget(triple);
 const exe = path.join(binaries, `whispmind-node-${triple}${triple.includes("windows") ? ".exe" : ""}`);
-if (fs.existsSync(exe)) {
-  console.log(`Node already there: ${path.relative(desktop, exe)}`);
+// The version of the Node binary already there, written beside it: a binary from an earlier version is replaced.
+const stamp = `${exe}.version`;
+if (fs.existsSync(exe) && fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8").trim() === NODE_VERSION) {
+  console.log(`Node ${NODE_VERSION} already there: ${path.relative(desktop, exe)}`);
 } else {
   fs.mkdirSync(binaries, { recursive: true });
-  const base = `https://nodejs.org/dist/v${NODE_VERSION}`;
   const file = `node-v${NODE_VERSION}-${target.name}.${target.ext}`;
+  const expected = NODE_SHA256[`${target.name}.${target.ext}`];
+  if (!expected) throw new Error(`No checksum for ${file}`);
   console.log(`Downloading ${file}…`);
-  const sums = await (await fetch(`${base}/SHASUMS256.txt`)).text();
-  const expected = sums
-    .split("\n")
-    .find((l) => l.endsWith(`  ${file}`))
-    ?.split(" ")[0];
-  if (!expected) throw new Error(`${file} isn't listed in Node's checksums`);
-  const archive = Buffer.from(await (await fetch(`${base}/${file}`)).arrayBuffer());
+  const archive = Buffer.from(await (await fetch(`https://nodejs.org/dist/v${NODE_VERSION}/${file}`)).arrayBuffer());
   const actual = createHash("sha256").update(archive).digest("hex");
   if (actual !== expected) throw new Error(`Checksum mismatch for ${file}`);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-node-"));
@@ -72,6 +81,7 @@ if (fs.existsSync(exe)) {
   const dir = path.join(tmp, file.replace(/\.(zip|tar\.gz|tar\.xz)$/, ""));
   fs.copyFileSync(path.join(dir, target.bin), exe);
   fs.chmodSync(exe, 0o755);
+  fs.writeFileSync(stamp, `${NODE_VERSION}\n`);
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 checkFileNames(out);

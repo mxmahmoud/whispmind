@@ -93,11 +93,12 @@ same id, then synced every 20 seconds, and 4 seconds after a change made on the 
 token on both sides and keeps the space, as it is, on the computer.
 
 `scripts/prepare-local-server.mjs` gathers what is shipped, before each build: the server with its production
-dependencies and the web app in `local-server/`, and Node (checked against its published checksum) in
-`src-tauri/binaries/`. It runs by itself before `tauri build` and `tauri dev`. **Pages from a server get no access to the
-app**: Tauri only lets the built-in picker call the app's commands (`capabilities/default.json` lists local pages
-only), and a page from a server that tries is refused. A Whispmind server, or a page pretending to be one, can't read
-the list of servers or open anything on the computer.
+dependencies and the web app in `local-server/`, and Node in `src-tauri/binaries/`: the release the Docker images use,
+checked against the checksums written in the script, copied from Node's signed list. It runs by itself before
+`tauri build` and `tauri dev`. **Pages from a server get no access to the app**: Tauri only lets the built-in picker
+call the app's commands (`capabilities/default.json` lists local pages only), and a page from a server that tries is
+refused. A Whispmind server, or a page pretending to be one, can't read the list of servers or open anything on the
+computer.
 
 Saved servers live in `profiles.json`, in `%APPDATA%\app.whispmind.desktop` (Windows),
 `~/Library/Application Support/app.whispmind.desktop` (macOS) or `~/.config/app.whispmind.desktop` (Linux). No password
@@ -153,11 +154,16 @@ builds them for a test, in a separate draft pre-release:
 git tag desktop-v1.2.3-test && git push origin desktop-v1.2.3-test
 ```
 
-| System  | Files                                    |
-| ------- | ---------------------------------------- |
-| Windows | `.exe` (installs for the user), `.msi`   |
-| macOS   | `.dmg`, one for Apple chips, one for Intel |
-| Linux   | `.AppImage`, `.deb`, `.rpm`              |
+| System  | Files                                      | Runs on                  |
+| ------- | ------------------------------------------ | ------------------------ |
+| Windows | `.exe` (installs for the user), `.msi`     | Windows 10 or 11, 64-bit |
+| macOS   | `.dmg`, one for Apple chips, one for Intel | macOS 13.5 or later      |
+| Linux   | `.AppImage`, `.deb`, `.rpm`                | 64-bit                   |
+
+The oldest macOS is the one the Node shipped for the local server runs on (13.5 for Node 26, as Node's `BUILDING.md`
+says): `minimumSystemVersion` in `tauri.conf.json` follows it, so that macOS refuses to open the app rather than leave
+"On this computer" and Sync without a server. `apps/server/test/node-version.test.ts` holds them, and the website's
+download pages, together.
 
 "Run workflow" on the Actions tab builds them too, without a release: they are kept as the run's artifacts. On a
 public repository, GitHub Actions runners (macOS included) cost nothing.
