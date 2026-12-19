@@ -12,8 +12,8 @@ crates, container base images and GitHub Actions. Report a weakness privately (s
    packaging happen in Docker images pinned by digest. Tests run with networking switched off.
 3. **Exact, verifiable inputs.** Lockfiles are committed and installs use them unchanged. Base images and
    GitHub Actions are pinned to digests and commit SHAs, not tags.
-4. **Least privilege.** Workflow tokens are read-only by default; only the release workflow can publish,
-   and it runs in a protected environment that needs a maintainer's approval.
+4. **Least privilege.** Workflow tokens are read-only by default; only the release workflows can publish,
+   and only after a maintainer has approved their build jobs in a protected environment.
 
 ## npm packages
 
@@ -66,11 +66,14 @@ app runs on (`minimumSystemVersion` in `tauri.conf.json`, from the "Supported pl
 - The production image is scanned with OSV-Scanner for its Alpine packages, and a CycloneDX SBOM is attached to
   every CI run. The JavaScript packages inside the image are the ones in `pnpm-lock.yaml`, which the lockfile scan
   covers; Node itself comes with the digest-pinned base image.
-- Release images are pushed to `ghcr.io/mxmahmoud/whispmind` only by the release workflow, in the
-  `release` environment, which must require a maintainer's approval
-  ([REPOSITORY-SETTINGS.md](REPOSITORY-SETTINGS.md)). They carry signed build provenance
-  (`actions/attest-build-provenance`). Verify that an image was built by the release workflow, from a release
-  tag, on GitHub's runners:
+- Release images are pushed to `ghcr.io/mxmahmoud/whispmind` only by the release workflow. Each platform is built
+  on a runner of its own kind (amd64, arm64) by a job in the `release` environment, which must require a
+  maintainer's approval ([REPOSITORY-SETTINGS.md](REPOSITORY-SETTINGS.md)); that job scans the image with
+  OSV-Scanner as in CI, then pushes it by digest only, without a tag, with BuildKit's provenance and SBOM. A last
+  job, outside that environment, starts only once both approved jobs have succeeded and runs no project code: it
+  joins the two platforms under the version's tags and signs the build provenance of the joined image
+  (`actions/attest-build-provenance`). Verify that an image was built by the release workflow, from a release tag,
+  on GitHub's runners:
 
   ```bash
   gh attestation verify oci://ghcr.io/mxmahmoud/whispmind:<tag> --repo mxmahmoud/whispmind \

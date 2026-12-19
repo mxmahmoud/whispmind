@@ -33,6 +33,9 @@ connects to servers only ([DESKTOP.md](../DESKTOP.md#android)).
 ## Where things are built
 
 - Server image, web app, tests: Docker (`docker/Dockerfile`, `docker/Dockerfile.ci`), locally and in CI.
+- Release images: each platform on a GitHub runner of its own kind (amd64 and arm64, no emulation), pushed by
+  digest, then joined under the version's tags (`.github/workflows/release.yml`). GitHub gives public repositories
+  its arm64 runners (`ubuntu-24.04-arm`); check that the repository can use them before a release.
 - Linux desktop packages: can be built in Docker.
 - Windows and macOS desktop packages: need Windows and macOS runners (GitHub Actions); they cannot be
   produced or signed inside a Linux container.
