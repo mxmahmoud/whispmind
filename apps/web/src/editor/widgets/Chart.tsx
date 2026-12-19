@@ -3,13 +3,13 @@ import { Link } from "react-router-dom";
 import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper } from "@tiptap/react";
 import { BarChart3 } from "lucide-react";
-import { chartGroups, chartDisplayDefaults, chartEmptyValues, CHART_OTHERS_DEFAULT, CHART_OTHERS_LABEL_MAX, CHART_OTHERS_MAX, CHART_OTHERS_MIN, chartScale, chartColors, chartHeights, chartSorts, chartValueLabels, CHART_TEXT_AUTO, CHART_TEXT_MAX, CHART_TEXT_MIN, CHART_TITLE_MAX, hostRelationProperty, intlLocale, isComputedVisualProperty, nativeChartGroupTypes, orderedOptions, rowsLinkedToHost, t, visualGroupProperty, visualGroupIdentity, visualGroupValue, visualNumericProperty, visualRollupKind, type DatabaseProperty, type DatabaseRow, type DateValue, type ChartColor, type ChartEmptyValues, type ChartHeight, type ChartSort, type ChartValueLabels, type RelatedRow, type VisualRowKeys } from "@whispmind/shared";
+import { chartFunctions, chartGroups, chartDisplayDefaults, METRIC_PERIODS, periodKey, type ChartFunction, type MetricPeriod, type MessageKey, chartEmptyValues, CHART_OTHERS_DEFAULT, CHART_OTHERS_LABEL_MAX, CHART_OTHERS_MAX, CHART_OTHERS_MIN, chartScale, chartColors, chartHeights, chartSorts, chartValueLabels, CHART_TEXT_AUTO, CHART_TEXT_MAX, CHART_TEXT_MIN, CHART_TITLE_MAX, hostRelationProperty, intlLocale, isComputedVisualProperty, nativeChartGroupTypes, orderedOptions, rowsLinkedToHost, t, visualGroupProperty, visualGroupIdentity, visualGroupValue, visualNumericProperty, visualRollupKind, type DatabaseProperty, type DatabaseRow, type DateValue, type ChartColor, type ChartEmptyValues, type ChartHeight, type ChartSort, type ChartValueLabels, type RelatedRow, type VisualRowKeys } from "@whispmind/shared";
 import { useUserDirectory } from "../../lib/queries";
 import { pageTitle } from "../../lib/tree";
 import { pageIcon } from "../../lib/icons";
 import { formatCalc, formatNumber, formatValue, numberFormatOf } from "../../database/format";
 import { Widget, empty, isPublic } from "../HomeWidgets";
-import { DatabaseFields, Field, OPTION_HEX, PALETTE, field, useSettings, useViewRows } from "./shared";
+import { DatabaseFields, Field, OPTION_HEX, PALETTE, field, periodLabel, useSettings, useViewRows } from "./shared";
 
 type Kind = "bar" | "column" | "line" | "donut";
 interface Group {
@@ -26,10 +26,14 @@ const textSizeOf = (v: unknown): number | null => {
 };
 
 interface Display { chartTitle: string; sort: ChartSort; valueLabels: ChartValueLabels; valueAxis: boolean; fromZero: boolean; textSize: number | null; chartHeight: ChartHeight; color: ChartColor; grid: boolean; emptyValues: ChartEmptyValues; others: boolean; othersMaxGroups: number; othersLabel: string }
+/** How a measured column is calculated, the period dates are grouped by, and whether the groups add up along the axis. */
+interface Series { fn: ChartFunction; period: MetricPeriod; cumulative: boolean }
 /** Narrowest step between columns or points before the plot scrolls sideways rather than squeezing them. */
 const MIN_STEP_PX = 22;
 const CHART_PLOT_PX: Record<ChartHeight, number> = { compact: 120, normal: 170, tall: 260 };
 const LINE_HEX = "#2383e2";
+const DATE_TYPES = ["date", "created_time", "last_edited_time"];
+const CHART_FN_LABEL: Record<ChartFunction, MessageKey> = { sum: "widget.chartSum", average: "widget.chartAverage", min: "widget.chartMin", max: "widget.chartMax" };
 
 // The grouping a chart without one falls back to: relations were not groupable before, so they never become that default.
 const GROUPABLE = (nativeChartGroupTypes as readonly string[]).filter(type => type !== "title" && type !== "relation");
@@ -39,8 +43,6 @@ function visualFormat(n: number, prop: DatabaseProperty, targets: RollupTargets)
   return kind ? formatCalc({ kind, value: n }, targets[prop.id]) : formatNumber(n, numberFormatOf(prop));
 }
 
-const monthLabel = (key: string) => new Date(`${key}-01T00:00:00`).toLocaleDateString(intlLocale(), { month: "short", year: "numeric" });
-
 /** Keys (with labels and colors) a row falls under, for a grouping column. */
 function keysOf(
   row: DatabaseRow,
@@ -48,6 +50,7 @@ function keysOf(
   people: Record<string, string>,
   targets: RollupTargets,
   related: Record<string, RelatedRow>,
+  period: MetricPeriod = "month",
 ): VisualRowKeys {
   if (!prop) return [{ key: "all", label: t("widget.chartAll") }];
   const v = prop.type === "title" ? row.title : row.values[prop.id];
@@ -89,8 +92,11 @@ function keysOf(
     case "created_time":
     case "last_edited_time": {
       const iso = typeof v === "string" ? v : (v as DateValue).start;
-      const key = iso.slice(0, 7);
-      return [{ key, label: monthLabel(key), order: Number(key.replace("-", "")) }];
+      const key = periodKey(iso, period);
+      if (!key) return [none];
+      // Keys of a period sort in time: a number for the group order ("2026-Q1" as 20261).
+      const order = period === "quarter" ? Number(key.replace("-Q", "")) : Number(key.replaceAll("-", ""));
+      return [{ key, label: periodLabel(key, period), order }];
     }
     default: {
       const text = formatValue(prop, v, people);
@@ -99,8 +105,10 @@ function keysOf(
   }
 }
 
-function groups(rows: DatabaseRow[], group: DatabaseProperty | undefined, measure: DatabaseProperty | undefined, people: Record<string, string>, targets: RollupTargets, related: Record<string, RelatedRow>, kind: Kind, display: Display): { list: Group[]; leftOut: number } | null {
-  const result = chartGroups(rows, measure, row => keysOf(row, group, people, targets, related), kind === "donut", display.sort, {
+function groups(rows: DatabaseRow[], group: DatabaseProperty | undefined, measure: DatabaseProperty | undefined, people: Record<string, string>, targets: RollupTargets, related: Record<string, RelatedRow>, kind: Kind, display: Display, series: Series): { list: Group[]; leftOut: number } | null {
+  const result = chartGroups(rows, measure, row => keysOf(row, group, people, targets, related, series.period), kind === "donut", display.sort, {
+    fn: series.fn,
+    cumulative: series.cumulative && kind !== "donut",
     emptyValues: display.emptyValues,
     emptyKey: { key: "", label: t("widget.chartNone"), order: 1e9 },
     others: { enabled: display.others, maxGroups: display.othersMaxGroups, label: display.othersLabel.trim() || t("widget.chartOther") },
@@ -109,8 +117,9 @@ function groups(rows: DatabaseRow[], group: DatabaseProperty | undefined, measur
 }
 
 export function ChartView({ node, updateAttributes, editor, extension }: NodeViewProps) {
-  const attrs = { ...chartDisplayDefaults, ...(node.attrs as Partial<Display>) } as { databaseId: string | null; viewId: string | null; kind: Kind; groupBy: string | null; measure: string; hostRelation?: string | null } & Display;
-  const display: Display = { chartTitle: attrs.chartTitle, sort: chartSorts.includes(attrs.sort) ? attrs.sort : "auto",
+  const attrs = { ...chartDisplayDefaults, ...(node.attrs as Partial<Display>) } as { databaseId: string | null; viewId: string | null; kind: Kind; groupBy: string | null; measure: string; hostRelation?: string | null; fn?: unknown; period?: unknown; cumulative?: unknown; title?: string } & Display;
+  // `title` is where a page made by the upstream project keeps a chart's title: read when `chartTitle` is empty, cleared when the title is edited.
+  const display: Display = { chartTitle: attrs.chartTitle || (typeof attrs.title === "string" ? attrs.title.slice(0, CHART_TITLE_MAX) : ""), sort: chartSorts.includes(attrs.sort) ? attrs.sort : "auto",
     valueLabels: chartValueLabels.includes(attrs.valueLabels) ? attrs.valueLabels : "auto", valueAxis: attrs.valueAxis !== false, fromZero: attrs.fromZero !== false,
     textSize: textSizeOf(attrs.textSize), chartHeight: chartHeights.includes(attrs.chartHeight) ? attrs.chartHeight : "normal",
     color: chartColors.includes(attrs.color) ? attrs.color : "auto", grid: attrs.grid !== false,
@@ -133,11 +142,16 @@ export function ChartView({ node, updateAttributes, editor, extension }: NodeVie
   const rows = useMemo(() => (attrs.hostRelation ? (hostProp ? rowsLinkedToHost(viewRows, hostProp, hostPageId) : []) : viewRows), [attrs.hostRelation, hostProp, viewRows, hostPageId]);
   const invalidConfig = (attrs.groupBy != null && !groupProp) || (attrs.measure !== "count" && !numberProp) || (!!attrs.hostRelation && !hostProp);
   const computed = hasComputedFilters || !!(groupProp && isComputedVisualProperty(groupProp)) || !!(numberProp && isComputedVisualProperty(numberProp));
+  const series: Series = {
+    fn: numberProp && chartFunctions.includes(attrs.fn as ChartFunction) ? (attrs.fn as ChartFunction) : "sum",
+    period: METRIC_PERIODS.includes(attrs.period as MetricPeriod) ? (attrs.period as MetricPeriod) : "month",
+    cumulative: attrs.cumulative === true,
+  };
   const grouped = useMemo(
     () => data && !invalidConfig && !computedFilterUnavailable && (!computed || calculationReady)
-      ? groups(rows, groupProp, numberProp, people, data.rollupTargets, data.related, attrs.kind, display) : null,
+      ? groups(rows, groupProp, numberProp, people, data.rollupTargets, data.related, attrs.kind, display, series) : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the display settings that change grouping are listed one by one
-    [data, rows, groupProp, numberProp, people, attrs.kind, display.sort, display.emptyValues, display.others, display.othersMaxGroups, display.othersLabel, invalidConfig, computedFilterUnavailable, computed, calculationReady],
+    [data, rows, groupProp, numberProp, people, attrs.kind, series.fn, series.period, series.cumulative, display.sort, display.emptyValues, display.others, display.othersMaxGroups, display.othersLabel, invalidConfig, computedFilterUnavailable, computed, calculationReady],
   );
   // One chosen color replaces the option/palette colors (a donut keeps one color per slice).
   const single = display.color !== "auto" && attrs.kind !== "donut" ? OPTION_HEX[display.color] : undefined;
@@ -234,11 +248,31 @@ export function ChartView({ node, updateAttributes, editor, extension }: NodeVie
                     .filter(visualNumericProperty)
                     .map((p) => (
                       <option key={p.id} value={p.id}>
-                        {t("widget.chartSum", { name: p.name })}
+                        {p.name}
                       </option>
                     ))}
                 </select>
               </Field>
+              {numberProp && (
+                <Field label={t("widget.metricCalc")}>
+                  <select className={field} value={series.fn} onChange={(e) => updateAttributes({ fn: e.target.value })}>
+                    {chartFunctions.map((fn) => <option key={fn} value={fn}>{t(CHART_FN_LABEL[fn], { name: numberProp.name })}</option>)}
+                  </select>
+                </Field>
+              )}
+              {groupProp && DATE_TYPES.includes(groupProp.type) && (
+                <Field label={t("widget.chartPeriod")}>
+                  <select className={field} value={series.period} onChange={(e) => updateAttributes({ period: e.target.value })}>
+                    {METRIC_PERIODS.map((p) => <option key={p} value={p}>{t(`widget.period_${p}`)}</option>)}
+                  </select>
+                </Field>
+              )}
+              {attrs.kind !== "donut" && series.fn === "sum" && (
+                <label className="flex items-start gap-2 text-xs">
+                  <input type="checkbox" className="mt-0.5 accent-blue-600" checked={series.cumulative} onChange={(e) => updateAttributes({ cumulative: e.target.checked })} />
+                  <span>{t("widget.metricCumulative")}</span>
+                </label>
+              )}
               <Field label={t("widget.chartHostRelation")}>
                 <select className={field} value={attrs.hostRelation ?? ""} onChange={(e) => updateAttributes({ hostRelation: e.target.value || null })}>
                   {attrs.hostRelation != null && !hostProp && <option value={attrs.hostRelation} disabled>{t("widget.valueUnavailable")}</option>}
@@ -253,7 +287,7 @@ export function ChartView({ node, updateAttributes, editor, extension }: NodeVie
                 </select>
               </Field>
               <Field label={t("widget.chartTitle")}>
-                <input className={field} value={attrs.chartTitle} maxLength={CHART_TITLE_MAX} placeholder={pageTitle(data.title)} onChange={(e) => updateAttributes({ chartTitle: e.target.value })} />
+                <input className={field} value={display.chartTitle} maxLength={CHART_TITLE_MAX} placeholder={pageTitle(data.title)} onChange={(e) => updateAttributes({ chartTitle: e.target.value, title: "" })} />
               </Field>
               <Field label={t("widget.chartEmptyValues")}>
                 <select className={field} value={display.emptyValues} onChange={(e) => updateAttributes({ emptyValues: e.target.value })}>

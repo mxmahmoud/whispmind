@@ -11,6 +11,7 @@ export * from "./formula.js";
 export * from "./views.js";
 export * from "./viewSlices.js";
 export * from "./statTiles.js";
+export * from "./metric.js";
 export * from "./formatRules.js";
 export * from "./subitems.js";
 export * from "./calendar.js";

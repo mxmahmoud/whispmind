@@ -263,7 +263,12 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   database view (e.g. the open to-dos), arranged by each user.
 - Widgets for any page, from the "/" menu: charts of a database (bars, columns, line, donut), progress bars (of the
   year, of a goal, of the rows checked), countdown, Pomodoro timer, habit tracker, clock, weather, quote of the day and
-  image carousel.
+  image carousel. Charts sum, average or take the minimum or maximum of a column, group dates by day, week, month,
+  quarter or year, and can draw a running total.
+- Value tiles for dashboards (`/value`): one figure of a database shown large, either a calculation over a view's rows
+  (sum, average, count, % checked…) or a cell of one row, with a label, an icon, three sizes, a color set by
+  thresholds, and a small curve over the days, weeks or months with the change since the previous period. They update
+  live. See [docs/EDITOR.md](docs/EDITOR.md#value-block-one-figure-of-a-database).
 
 ### Automation
 

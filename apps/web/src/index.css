@@ -309,7 +309,7 @@ body {
 }
 /* Links of database blocks keep their own grey look, as in the database's page; the text of a row body shown there
    is text again, with its links blue (but not those of a database block inside it). */
-.whispmind-content a:not(.page-link):not(.row-body-title):not(.file-attachment):not([data-pdf-block] a):not(.home-widget a):not(.calendar-block a):not(.database-block a:not(.row-body a)):not(.row-body .database-block a) {
+.whispmind-content a:not(.page-link):not(.row-body-title):not(.file-attachment):not([data-pdf-block] a):not(.home-widget a):not(.metric-block a):not(.calendar-block a):not(.database-block a:not(.row-body a)):not(.row-body .database-block a) {
   @apply cursor-pointer text-blue-600 underline decoration-blue-300 underline-offset-2 dark:text-blue-400;
 }
 .whispmind-content ul {

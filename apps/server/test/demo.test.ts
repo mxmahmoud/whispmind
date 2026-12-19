@@ -46,6 +46,7 @@ describe("demo page", () => {
       "databaseBlock",
       "calendarBlock",
       "chart",
+      "metric",
       "progressBar",
       "countdown",
       "pomodoro",
