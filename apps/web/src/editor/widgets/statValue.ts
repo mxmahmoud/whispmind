@@ -48,6 +48,14 @@ export interface Shown {
   unavailable?: boolean;
 }
 
+/**
+ * What a value tile draws: its number in its format (`n`, the number it glides through when the data changes, by
+ * default its own), else its text. The number in its format must read as the text.
+ */
+export function shownText(shown: Shown, n: number | null = shown.number): string {
+  return n !== null && shown.format ? shown.format(n) : shown.text;
+}
+
 export interface AggregateSettings {
   property: string | null;
   fn: CalcFunction;
@@ -73,14 +81,16 @@ export function aggregateShown(data: DatabaseData, rows: DatabaseRow[], a: Aggre
   if (value.kind === "unavailable") return { ...dash, unavailable: true };
   const text = statText(value, a.format, data, a.property);
   const raw = value.kind === "ratio" ? value.value : value.result.value;
-  const percent = a.format === "percent" || (a.format === "auto" && value.kind === "value" && value.result.kind === "percent");
-  const n = value.kind === "value" && value.result.kind === "percent" ? raw / 100 : raw;
-  // Thresholds and the curve read the number as shown: 25 for 25 %.
-  if (percent) {
-    const asPercent = (x: number) => numberFormat({ style: "percent", maximumFractionDigits: 1 }).format(x / 100);
-    return { text, number: n * 100, format: asPercent };
-  }
-  return { text, number: raw, format: (x: number) => numberFormat({ maximumFractionDigits: 2 }).format(x) };
+  // A percent calculation gives 0 to 100; the figure is a percentage when chosen, or by default for such a calculation.
+  const fromPercent = value.kind === "value" && value.result.kind === "percent";
+  const asPercent = a.format === "percent" || (a.format === "auto" && fromPercent);
+  // Thresholds and the animation read the number as shown, which its format writes as the text: 25 for 25 %, and 0.5
+  // for a percent calculation of 50 shown as a number.
+  const number = fromPercent === asPercent ? raw : asPercent ? raw * 100 : raw / 100;
+  const format = asPercent
+    ? (x: number) => numberFormat({ style: "percent", maximumFractionDigits: 1 }).format(x / 100)
+    : (x: number) => numberFormat({ maximumFractionDigits: 2 }).format(x);
+  return { text, number, format };
 }
 
 /** A calculation of the Value block in its own display: the property's format, a rollup's target for rollups. */

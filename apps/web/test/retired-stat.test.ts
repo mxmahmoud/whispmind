@@ -6,7 +6,7 @@ import { EditorState } from "@tiptap/pm/state";
 import type { Node, Schema } from "@tiptap/pm/model";
 import { yXmlFragmentToProseMirrorRootNode } from "@tiptap/y-tiptap";
 import { metricCalc, statTileValue, type DatabaseData, type DatabaseProperty, type DatabaseRow, type StatFormat, type StatMeasure } from "@whispmind/shared";
-import { aggregateShown, isStatMeasure, shownCalc, statAsMetric, statText, statTileToValueBlock } from "../src/editor/widgets/statValue";
+import { aggregateShown, isStatMeasure, shownCalc, shownText, statAsMetric, statText, statTileToValueBlock } from "../src/editor/widgets/statValue";
 
 // The editor's blocks without their views, which these tests have no page to draw in.
 vi.mock("../src/editor/PageLinkView", () => ({ PageLinkView: () => null }));
@@ -50,6 +50,7 @@ const tiles: Record<string, unknown>[] = [
   { databaseId: "d1", viewId: null, calc: "sum", propertyId: "price", ratio: null, label: "Spent", format: "auto" },
   { databaseId: "d1", viewId: null, calc: "checked", propertyId: "done", ratio: { calc: "count_all", propertyId: null }, label: "", format: "percent" },
   { databaseId: "d1", viewId: null, calc: "percent_checked", propertyId: "done", ratio: null, label: "Done", format: "auto" },
+  { databaseId: "d1", viewId: null, calc: "percent_checked", propertyId: "done", ratio: null, label: "Done, as a number", format: "number" },
   // Settings a tile could not use: it counted rows, without a divisor, in the property's format.
   { databaseId: "d1", calc: "latest", propertyId: 7, ratio: { calc: "median" }, format: "currency" },
 ];
@@ -60,12 +61,14 @@ const tileText = (tile: Record<string, unknown>, subset: DatabaseRow[]) => {
   const format = (["auto", "number", "percent"].includes(tile.format as string) ? tile.format : "auto") as StatFormat;
   return statText(statTileValue(data, subset, measure, isStatMeasure(tile.ratio) ? tile.ratio : null), format, data, measure.propertyId);
 };
-/** What the Value block shows for some settings. */
+/** What the Value block draws for some settings (its number in its format, as the block does), which must read as its text. */
 const valueText = (a: Record<string, unknown>, subset: DatabaseRow[]) => {
   const property = (a.property as string | null) ?? null;
   const fn = a.fn as StatMeasure["calc"];
-  return (aggregateShown(data, subset, { property, fn, ratio: (a.ratio as StatMeasure | null) ?? null, format: a.format as StatFormat }) ??
-    shownCalc(metricCalc(data, subset, property, property ? fn : "count_all"), properties.find((p) => p.id === property) ?? null, data)).text;
+  const shown = aggregateShown(data, subset, { property, fn, ratio: (a.ratio as StatMeasure | null) ?? null, format: a.format as StatFormat }) ??
+    shownCalc(metricCalc(data, subset, property, property ? fn : "count_all"), properties.find((p) => p.id === property) ?? null, data);
+  expect(shownText(shown), `${JSON.stringify(a)}: drawn and text differ`).toBe(shown.text);
+  return shownText(shown);
 };
 
 /** A page as the server stores it: Yjs elements whose attributes are the blocks' settings. */

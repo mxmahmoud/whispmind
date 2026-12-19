@@ -12,7 +12,7 @@ import {
   applyView,
   type StatMeasure,
 } from "@whispmind/shared";
-import { aggregateShown, shownCalc, statText } from "../src/editor/widgets/statValue";
+import { aggregateShown, shownCalc, shownText, statText } from "../src/editor/widgets/statValue";
 
 const prop = (id: string, type: DatabaseProperty["type"], config: DatabaseProperty["config"] = {}): DatabaseProperty => ({ id, name: id, type, config, position: 0 });
 const properties = [
@@ -31,9 +31,12 @@ const rows = [
 ];
 const data = { title: "Synthetic", properties, rows, rollupTargets: {}, people: {} } as unknown as DatabaseData;
 
-/** What a Value block shows for one aggregate setting. */
-const valueText = (subset: DatabaseRow[], property: string | null, fn: StatMeasure["calc"], ratio: StatMeasure | null, format: StatFormat) =>
-  (aggregateShown(data, subset, { property, fn, ratio, format }) ?? shownCalc(metricCalc(data, subset, property, property ? fn : "count_all"), properties.find((p) => p.id === property) ?? null, data)).text;
+/** What a Value block draws for one aggregate setting (its number in its format, as the block does), which must read as its text. */
+const valueText = (subset: DatabaseRow[], property: string | null, fn: StatMeasure["calc"], ratio: StatMeasure | null, format: StatFormat) => {
+  const shown = aggregateShown(data, subset, { property, fn, ratio, format }) ?? shownCalc(metricCalc(data, subset, property, property ? fn : "count_all"), properties.find((p) => p.id === property) ?? null, data);
+  expect(shownText(shown), `${property} ${fn} ${format}: drawn and text differ`).toBe(shown.text);
+  return shownText(shown);
+};
 /** What a Stat tile shows for the same setting. */
 const statTextOf = (subset: DatabaseRow[], measure: StatMeasure, ratio: StatMeasure | null, format: StatFormat) =>
   statText(statTileValue(data, subset, measure, ratio), format, data, measure.propertyId);
@@ -84,6 +87,9 @@ describe("Value block parity with the Stat tile", () => {
   it("reads thresholds on the number as shown", () => {
     expect(aggregateShown(data, rows, { property: "done", fn: "checked", ratio: { calc: "count_all", propertyId: null }, format: "percent" })?.number).toBeCloseTo(50);
     expect(aggregateShown(data, rows, { property: "amount", fn: "sum", ratio: null, format: "number" })?.number).toBe(35);
+    // A percent calculation shown as a number reads 0.5 for half the boxes checked, as the Stat tile wrote it.
+    expect(aggregateShown(data, rows, { property: "done", fn: "percent_checked", ratio: null, format: "number" })?.number).toBe(0.5);
+    expect(aggregateShown(data, rows, { property: "done", fn: "percent_checked", ratio: null, format: "percent" })?.number).toBe(50);
   });
 
   it("counts every row the view's filters keep, whatever a row limit would show", () => {

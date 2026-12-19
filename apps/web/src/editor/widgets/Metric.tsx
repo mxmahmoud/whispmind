@@ -40,7 +40,7 @@ import { colorLabel, formatNumber, formatValue, numberFormatOf } from "../../dat
 import { isPublic, tool } from "../HomeWidgets";
 import { DatabaseFields, Field, OPTION_HEX, field, periodLabel, useSettings, useViewRows } from "./shared";
 import { MeasureFields } from "./MeasureFields";
-import { aggregateShown, isStatMeasure, shownCalc, statAsMetric, statTileToValueBlock, type Shown } from "./statValue";
+import { aggregateShown, isStatMeasure, shownCalc, shownText, statAsMetric, statTileToValueBlock, type Shown } from "./statValue";
 import { randomId } from "../../lib/browser";
 
 type Mode = "aggregate" | "row";
@@ -256,7 +256,7 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
   const ruleColor = shown && !shown.unavailable ? metricRuleColor(a.rules, shown.number, shown.text) : null;
   const accent = OPTION_HEX[a.color] ?? OPTION_HEX.blue!;
   const size = SIZES[a.size] ?? SIZES.m;
-  const text = shown ? (glide !== null && shown.format ? shown.format(glide) : shown.text) : "";
+  const text = shown ? shownText(shown, glide) : "";
   const defaultLabel = !data
     ? t("widget.metric")
     : a.mode === "row"
