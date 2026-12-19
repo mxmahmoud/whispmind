@@ -50,6 +50,13 @@ const UPSTREAM_LATER = [
   { tag: "0062_name_new_pages", when: 1797365607016, name: "name_new_pages", hash: "51efbc97dc0f71095f456dfdcae852eef0433d083fdc19e6e807b0ade0330865" },
 ];
 const forkTag = (name: string) => entries.find((e) => e.tag.replace(/^\d+_/, "") === name)!.tag;
+// The original's release 6.1.0 adds a table of the files nothing shows any more, for a sweep that deletes them. This
+// fork doesn't ship that migration: a data folder of 6.1.0 keeps the table, which nothing here reads or writes.
+const UPSTREAM_UNUSED = {
+  tag: "0063_unused_attachments",
+  when: 1797623184699,
+  file: fileURLToPath(new URL("./fixtures/migrations/original-0063_unused_attachments.sql", import.meta.url)),
+};
 
 const dirs: string[] = [];
 const dbs: Database.Database[] = [];
@@ -367,6 +374,38 @@ it("runs upstream's later migrations unchanged, and only records them in a datab
   expect(db.$client.prepare("SELECT page_properties, name_new_pages FROM users WHERE id = 'u'").get()).toEqual({ page_properties: "collapsed", name_new_pages: 0 });
   expect(db.$client.prepare("SELECT properties_display FROM pages WHERE id = 'p'").get()).toEqual({ properties_display: "hidden" });
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
+});
+
+it("upgrades a data folder of the original's 6.1.0, keeping the table of unused files it doesn't ship", () => {
+  const dir = upstreamDevelopFolder(true);
+  const journalFile = path.join(dir, "meta/_journal.json");
+  const upstream = JSON.parse(fs.readFileSync(journalFile, "utf8"));
+  upstream.entries.push({ idx: upstream.entries.length, version: "6", when: UPSTREAM_UNUSED.when, tag: UPSTREAM_UNUSED.tag, breakpoints: true });
+  fs.writeFileSync(journalFile, JSON.stringify(upstream));
+  fs.copyFileSync(UPSTREAM_UNUSED.file, path.join(dir, `${UPSTREAM_UNUSED.tag}.sql`));
+  const db = open();
+  migrate(db, { migrationsFolder: dir });
+  expect(tables(db.$client)).toContain("attachment_unused");
+
+  applyMigrations(db, migrations);
+
+  // This fork's migrations are all recorded once; the original's 0063 stays recorded as it was.
+  expect(
+    recorded(db.$client)
+      .map((r) => r.hash)
+      .sort(),
+  ).toEqual([...hashes, UPSTREAM_EQUIVALENTS[UPSTREAM_COVER.fork][0], sha256(fs.readFileSync(UPSTREAM_UNUSED.file))].sort());
+  // The schema is this fork's, with the original's table next to it.
+  const upgraded = structure(db.$client);
+  const { attachment_unused: unused, ...others } = upgraded.tables;
+  expect(unused?.foreignKeys).toEqual(["(attachment_id) -> attachments(id) on delete cascade"]);
+  const here = structure(fresh());
+  expect({ ...upgraded, tables: others }).toEqual(here);
+  expect(db.$client.pragma("foreign_key_check")).toEqual([]);
+  // A second start changes nothing.
+  const before = changes(db.$client);
+  applyMigrations(db, migrations);
+  expect(changes(db.$client)).toBe(before);
 });
 
 it("does nothing when run again", () => {
