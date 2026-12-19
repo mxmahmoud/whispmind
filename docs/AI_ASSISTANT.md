@@ -129,9 +129,14 @@ people editing the page at the same time see nothing until the answer is accepte
   "to the model at nas.local:11434" for a local one.
 - Requests go from the server, not from the browser: the key never reaches the browser. The server reaches the
   service's own address only; the address of the model is the one address allowed on your local network.
-- With Anthropic, `claude-opus-5-5` and other recent models answer at a low effort (short writing tasks), and when a
-  model declines a request, the service may hand it to another model instead of stopping (the panel says when the
-  request was declined).
+- With Anthropic, requests follow version `2026-10-21` of its API. `claude-opus-5-5` and other recent models answer
+  at a low effort (short writing tasks). When the model thinks before answering, its thinking isn't shown and counts
+  in the most it may write for one answer (64,000 tokens). When `claude-opus-5-5`, `claude-opus-5`,
+  `claude-sonnet-5-5`, `claude-fable-5-2` or `claude-fable-5-1` declines a request, the service may hand it to another
+  model instead of stopping, and the answer goes on. When the request is declined all the same, the panel and the
+  chat say so and drop what was written of the answer.
+- The service's prompt caching isn't used: the system texts sent with each request are short, and hold the tag drawn
+  for that request (see below).
 - Usage is counted per person and per day, never the texts. The service's own rules about the data it receives
   apply (see its terms).
 - People who may not use the assistant (guests, unless allowed) aren't told which model is used nor where it is.
@@ -158,7 +163,7 @@ The chat and the panel say what happened, in your language: the model can't be r
 service's quota or rate limit is reached (also when its account has no credit left), the model isn't known to the
 service, or it is overloaded or unavailable. The service's own words (which may name an account or a machine), and
 why the model can't be reached (which may give an address and a port of your network), are added for administrators
-only.
+only. An answer the service ended before its end (too long, or stopped) says so too.
 
 For an outside assistant that reads and writes pages by itself, see the MCP server: [MCP.md](MCP.md).
 
