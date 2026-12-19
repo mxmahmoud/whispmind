@@ -5,6 +5,8 @@ await build({
   entryPoints: ["src/index.ts", "src/files-move.ts"],
   bundle: true,
   platform: "node",
+  // The Node the desktop app ships (apps/desktop/scripts/prepare-local-server.mjs) runs this server too: keep this
+  // target, that version and @types/node on the same major (test/node-version.test.ts).
   target: "node22",
   format: "esm",
   outdir: "dist",
