@@ -1,8 +1,10 @@
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { users } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
-import { changelog, parseChangelog, releasesSince } from "../src/whats-new.js";
+import { changelog, notesOutline, parseChangelog, releasesSince, translatedReleases } from "../src/whats-new.js";
 
 const CHANGELOG = `# Changelog
 
@@ -58,6 +60,86 @@ describe("changelog", () => {
   });
 });
 
+describe("translated changelog", () => {
+  const LOCALES = ["fr", "de", "es", "it"];
+  /** The releases of changelog/CHANGELOG.<locale>.md, as the file has them. */
+  const translationFile = (locale: string) => parseChangelog(fs.readFileSync(fileURLToPath(new URL(`../../../changelog/CHANGELOG.${locale}.md`, import.meta.url)), "utf8"));
+
+  it("takes each release from the translation when it has it, English otherwise", () => {
+    const english = parseChangelog(CHANGELOG);
+    const french = parseChangelog("# Journal\n\n## [3.3.0] - 2026-11-03\n\n### Added\n\n- Menu des blocs.\n");
+    const all = translatedReleases(english, french);
+    expect(all.map((r) => r.markdown)).toEqual(["### Added\n\n- Menu des blocs.", "### Fixed\n\n- Dark drop-downs.", "- SSO."]);
+    expect(all[0]!.date).toBe("2026-11-03");
+    expect(translatedReleases(english, [])).toBe(english);
+  });
+
+  it("reads the outline of a release's notes: its sections, paragraphs and entries", () => {
+    const notes = "An opening paragraph,\nwrapped.\n\n### Added\n\n- One entry,\n  wrapped.\n  - A nested one.\n- Another.\n\n### Fixed\nA word first.\n\n* A fix.";
+    expect(notesOutline(notes)).toEqual(["p", "# added", "-", "-", "# fixed", "p", "-"]);
+    expect(notesOutline(notes.replace(/\n/g, "\r\n"))).toEqual(notesOutline(notes));
+    expect(notesOutline("")).toEqual([]);
+  });
+
+  it("keeps a release in English when its translation lags behind: nothing is shown in part", () => {
+    const english = parseChangelog(CHANGELOG);
+    const stale = [
+      // An entry more, an entry less, another section, a paragraph the English notes don't have.
+      "### Added\n\n- Menu des blocs.\n- Autre chose.",
+      "### Added",
+      "### Changed\n\n- Menu des blocs.",
+      "Un mot d'abord.\n\n### Added\n\n- Menu des blocs.",
+    ];
+    for (const markdown of stale) {
+      const all = translatedReleases(english, parseChangelog(`## [3.3.0] - 2026-11-03\n\n${markdown}\n`));
+      expect(all[0]!.markdown, markdown).toBe("### Added\n\n- Block menu.");
+    }
+    // A translated release the English file doesn't have is not shown at all.
+    expect(translatedReleases(english, parseChangelog("## [9.9.9] - 2027-01-01\n\n- Rien.\n"))).toEqual(english);
+  });
+
+  it("has every translated release in English too, with the same outline, and shows it", () => {
+    const english = new Map(changelog().map((r) => [r.version, r]));
+    for (const locale of LOCALES) {
+      const file = translationFile(locale);
+      expect(file.length, locale).toBeGreaterThan(0);
+      const shown = changelog(locale);
+      expect(shown.map((r) => r.version)).toEqual([...english.keys()]);
+      for (const r of file) {
+        expect(english.has(r.version), `${locale} ${r.version}`).toBe(true);
+        expect(notesOutline(r.markdown), `${locale} ${r.version}`).toEqual(notesOutline(english.get(r.version)!.markdown));
+        expect(shown.find((s) => s.version === r.version)!.markdown).toBe(r.markdown);
+        expect(r.markdown).not.toBe(english.get(r.version)!.markdown);
+      }
+    }
+  });
+
+  it("leaves the releases that have no translation, and the languages that have no file, in English", () => {
+    const english = changelog();
+    for (const locale of LOCALES) {
+      const translated = new Set(translationFile(locale).map((r) => r.version));
+      const shown = changelog(locale);
+      english.forEach((r, i) => {
+        if (!translated.has(r.version)) expect(shown[i]).toEqual(r);
+      });
+      // 5.0.0 was never translated: it stays as written.
+      expect(translated.has("5.0.0")).toBe(false);
+    }
+    for (const locale of ["en", "xx", "../CHANGELOG", "FR", ""]) expect(changelog(locale)).toBe(english);
+    expect(changelog(undefined)).toBe(english);
+  });
+
+  it("opens the translated 5.0.1 notes with the names Whispmind uses too", () => {
+    for (const locale of LOCALES) {
+      const note = changelog(locale)
+        .find((r) => r.version === "5.0.1")!
+        .markdown.split("\n\n")[0]!;
+      expect(note, locale).toMatch(/^Whispmind 5\.0\.1 /);
+      for (const name of [".whispmind-template.json", ".whispmind-theme.json", "Whispmind › "]) expect(note, locale).toContain(name);
+    }
+  });
+});
+
 describe("what's new", () => {
   let app: FastifyInstance;
   let boris: Client;
@@ -96,6 +178,24 @@ describe("what's new", () => {
     expect((await alice.get("/api/whats-new")).json().releases).toEqual([]);
     // Each account has its own.
     expect((await boris.get("/api/whats-new")).json().releases).toHaveLength(1);
+  });
+
+  it("speaks the reader's language when the release is translated, English otherwise", async () => {
+    process.env.WHISPMIND_VERSION = "5.0.1";
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password", locale: "en" });
+    const anna = await inviteUser(app, boris, { name: "Anna", email: "anna@example.com", password: "anna-password", locale: "de" });
+    app.db.update(users).set({ seenVersion: "4.4.0" }).run();
+    // The administrator of the tests reads French.
+    const french = (await boris.get("/api/whats-new")).json().releases;
+    const english = (await alice.get("/api/whats-new")).json().releases;
+    const german = (await anna.get("/api/whats-new")).json().releases;
+    for (const releases of [french, english, german]) expect(releases.map((r: { version: string }) => r.version)).toEqual(["5.0.1", "5.0.0"]);
+    expect(french[0].markdown).toContain("Graphe sur téléphone et tablette");
+    expect(german[0].markdown).toContain("Graph auf Telefonen und Tablets");
+    expect(english[0].markdown).toContain("Graph on phones and tablets");
+    // 5.0.0 has no translation: everyone reads it as it was written.
+    expect(french[1].markdown).toBe(english[1].markdown);
+    expect(german[1]).toEqual(english[1]);
   });
 
   it("stays quiet in development and for visitors", async () => {
