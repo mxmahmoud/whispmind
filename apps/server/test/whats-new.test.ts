@@ -276,7 +276,7 @@ describe("translated changelog", () => {
       const note = changelog(locale)
         .find((r) => r.version === "5.0.1")!
         .markdown.split("\n\n")[0]!;
-      expect(note, locale).toMatch(/^Whispmind 5\.0\.1 /);
+      expect(note, locale).toMatch(/^Whispmind \p{L}/u);
       for (const name of [".whispmind-template.json", ".whispmind-theme.json", "Whispmind › "]) expect(note, locale).toContain(name);
     }
   });

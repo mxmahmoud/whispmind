@@ -3,18 +3,428 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
-## [6.1.0] - 2026-12-18
+## [6.1.0] - 2026-12-19
 
-Whispmind 6.1.0 enthält die Nootion-Versionen 6.0.0, 6.0.1 und 6.1.0, deren Hinweise so bleiben, wie Nootion sie
-geschrieben hat. Wo sie Nootion nennen, lies Whispmind: Die Demoseite heißt „Whispmind entdecken“. Die Android-App
-(6.0.0) erscheint mit einer Version, sobald der Signaturschlüssel des Projekts eingerichtet ist, und der Bau des
-Docker-Images auf je einer Maschine pro Plattform aus 6.0.1 prüft außerdem das Image jeder Plattform, bevor es
-veröffentlicht wird. Das Löschen angehängter Dateien (6.1.0) ist übernommen, mit Unterschieden: Gäste können keine
-Dateien löschen, API-Tokens behalten `DELETE /api/pages/:id/attachments/:attachmentId` und das MCP-Werkzeug
-`delete_attachment` statt **Datei löschen**, und Administratoren können das Löschen unbenutzter Dateien abschalten.
-Nummern wie (#112) sind die der Issue-Verwaltung von Nootion.
+Whispmind 6.1.0 ist die erste Version von Whispmind, das Nootion unter neuem Namen fortführt, zusammengeführt mit der
+Arbeit des Forks von borotj. Sie enthält die Nootion-Versionen bis 6.1.0 zusammen mit eigenen Änderungen, die unten
+zuerst stehen. Die Hinweise von Nootion zu seiner 6.1.0 folgen unter einer eigenen Überschrift, und die Hinweise zu
+6.0.1 und früheren Versionen stammen von Nootion, so belassen, wie Nootion sie geschrieben hat, bis auf einige Einträge
+von 3.6.0 und früher: Wo sie Nootion nennen, lies Whispmind (die Demoseite heißt „Whispmind entdecken“). Ein Eintrag von
+Whispmind, der eine Version nennt, etwa „(6.0.0)“, ändert, was diese Version gebracht hat. Die Android-App aus 6.0.0
+erscheint mit einer Version, sobald der Signaturschlüssel des Projekts eingerichtet ist. Das Löschen angehängter Dateien
+(6.1.0) weicht ab: Gäste können keine Dateien löschen, API-Tokens behalten
+`DELETE /api/pages/:id/attachments/:attachmentId` und das MCP-Werkzeug `delete_attachment` statt **Datei löschen**, und
+Administratoren können das Löschen unbenutzter Dateien abschalten. Nummern wie (#112) sind die der Issue-Verwaltung von
+Nootion.
 
 ### Added
+
+- Android-App: Die Desktop-App wird auch für Android gebaut, eine `.apk` für Smartphones und Tablets mit x86_64 und
+  arm64, die sich mit Whispmind-Servern verbindet, ohne lokalen Bereich und ohne Menüleiste. Die Versionen enthalten
+  sie, signiert, sobald der Signaturschlüssel des Projekts eingerichtet ist (docs/DESKTOP.md). Die Serverauswahl bietet
+  keinen lokalen Bereich mehr an, wo die App keinen hat, und ihre Fußzeile zeigt auf jedem System „Whispmind“ und die
+  Version.
+- Mein Konto › Über verlinkt den Quellcode des Servers („Quellcode“), wie es die AGPL-3.0 verlangt. Wer eine geänderte
+  Version betreibt, lässt den Link auf den eigenen Quellcode zeigen (docs/DEPLOYMENT.md).
+- Zeilensymbole über die API und MCP: Die Werkzeuge für viele Zeilen auf einmal (`add_database_rows`,
+  `update_database_rows`) nehmen pro Eintrag ein optionales `icon` an (ein Emoji oder ein in der App hochgeladenes
+  Symbol als `icon:<id>`; `null` für keines oder zum Entfernen), ebenso die API zum Anlegen und Ändern von Zeilen,
+  sodass ein Katalog keinen `update_page`-Aufruf pro Zeile braucht. Die Zeilen von `query_database` und `read_page`
+  einer Datenbankzeile geben das `icon` der Zeile zurück, wenn sie eines hat, in der Form, in der die Werkzeuge es
+  annehmen.
+- `UPLOAD_URLS_MAX` und `UPLOAD_RATE_LIMIT` legen fest, wie viele Upload-Adressen zur einmaligen Verwendung eine Person
+  haben kann (Standard 20) und wie viele Uploads pro Minute sie annehmen (Standard 30). Ein falscher Wert verhindert den
+  Start des Servers.
+- Bildimporte von Adressen, ausgeschaltet, bis ein Administrator sie unter Administration › Sicherheit einschaltet: Das
+  MCP-Werkzeug `import_images_from_urls` und `POST /api/databases/:id/image-imports` laden bis zu 100 Bilder von
+  öffentlichen Adressen herunter (nur Ports 80 und 443, mit den Schutzmaßnahmen eines von einem Link kopierten
+  Titelbilds) und hängen sie an bestehende Zeilen an, auf Wunsch in einer Dateien-Spalte, mit einem Bericht pro Bild und
+  einem Schlüssel, mit dem eine Wiederholung dieselbe Datei zurückgibt, ohne sie erneut herunterzuladen. Administratoren
+  können die Hosts beschränken, von denen Bilder kommen dürfen. Jedes Bild wird vor dem Download und noch einmal vor dem
+  Speichern gegen die Rechte der Person an seiner Zeile geprüft; Gäste können das nicht nutzen, und der Server führt
+  höchstens 4 solche Downloads gleichzeitig aus.
+- Administratoren können Webhooks unter Administration › Sicherheit ausschalten („Buttons und Automationen dürfen
+  Webhooks aufrufen“, standardmäßig an). Ist das aus, ruft der Server keine Adresse auf: Ein Button, eine Automation
+  oder ein öffentliches Formular, das einen Webhook-Schritt erreicht, hält dort mit einem Fehler an, der sagt, dass
+  Webhooks ausgeschaltet sind; die Läufe einer Automation halten ihn fest, und der Button-Editor weist darauf hin.
+- Blöcke in eine andere Seite verschieben (6.0.0): Sie landen vor der leeren letzten Zeile dieser Seite, und die API
+  nimmt `"beforeBlankLine": true` bei `POST /api/pages/:id/content` an, um ebenfalls dort einzufügen. Siehe
+  docs/EDITOR.md.
+- Messgrößen in `aggregate_database` und `POST /api/databases/:id/query`: `measures` (bis zu 5 Spaltenberechnungen wie
+  Summe, Durchschnitt, Min, Max oder die Anzahl leerer Zellen) gibt jeder Gruppe ihre Ergebnisse und der Antwort ein
+  Gesamtergebnis über die passenden Zeilen, jede nur einmal gezählt; ohne `groupBy` kommt nur das Gesamtergebnis zurück.
+  Eine Berechnung, die die Spalte nicht anbietet, wird abgelehnt.
+- Titelbilder für viele Zeilen auf einmal: Das MCP-Werkzeug `set_page_covers` und
+  `POST /api/databases/:id/cover-imports` setzen die Titelbilder von bis zu 100 Zeilen, jeweils aus einem schon an die
+  Zeile angehängten Bild oder von einer Adresse, mit einem Bericht pro Zeile. Eine Adresse wird genau wie bei einem
+  Bildimport heruntergeladen (derselbe Schalter unter Administration › Sicherheit, dieselbe Host-Liste, dieselben Ports,
+  Download-Plätze, Budgets und Schlüssel, sodass eine Wiederholung nichts herunterlädt); solange Bildimporte
+  ausgeschaltet sind, werden nur Titelbilder aus angehängten Bildern gesetzt. Jede Zeile wird vor und nach einem
+  Download gegen die Rechte der Person geprüft; Gäste können das nicht nutzen.
+- Von einer Adresse heruntergeladene Bilder (Bildimporte, von einem Link oder aus einer Bilddatenbank kopierte
+  Titelbilder) dürfen AVIF sein, erkannt an der Kennung (Brand) der ersten Box der Datei, wie es bei hochgeladenen
+  Titelbildern schon ging.
+- **Datei löschen** im Menü von Bild-, Video-, PDF-, Audio- und Datei-Blöcken und neben jeder Datei einer Dateien-Zelle
+  einer Datenbank löscht eine Datei endgültig, sobald nichts anderes sie zeigt
+  (`DELETE /api/attachments/:id?page=<id>`), zusammen mit den Blöcken und Zelleneinträgen, die sie in dieser Seite
+  zeigen. Das wird abgelehnt, solange eine andere Seite, der Papierkorb, ein Titelbild oder Symbol, eine Vorlage, ein
+  Kommentar oder eine Mini-Website die Datei noch verwendet, wobei nur die Seiten genannt werden, die du sehen darfst;
+  ältere Versionen von Seiten zählen nicht. Wird die Dateien-Zelle einer Zeile so geleert, löst das die Automationen der
+  Zeile aus. Gäste können keine Dateien löschen, und API-Tokens behalten
+  `DELETE /api/pages/:id/attachments/:attachmentId` und das MCP-Werkzeug `delete_attachment`. Jede Löschung steht im
+  Aktivitätsprotokoll.
+- Dateien, die seit 7 Tagen nirgends mehr angezeigt werden, werden von selbst gelöscht: Der Server sieht eine Minute
+  nach dem Start nach, dann alle 6 Stunden, ohne den Server bei großen Datenbanken aufzuhalten. Seitenversionen, der
+  Papierkorb, Vorlagen, synchronisierte Blöcke, Kommentare, PDF-Markierungen, Importschlüssel, Mini-Websites und die
+  Daten von Plugins zählen als Verwendung. Nichts wird gelöscht, während eine Sicherung oder ein Export geschrieben
+  wird, und auch nicht in Bereichen, die die Desktop-App mit einem Server synchron hält. Administratoren können das
+  unter Administration › Sicherheit ausschalten. Migration 0076 fügt die Tabelle der unbenutzten Dateien hinzu (ein
+  Datenordner aus Version 6.1.0 des ursprünglichen Projekts, wo sie 0063 ist, hat sie schon).
+- MCP-Werkzeug `upsert_database_rows`: legt bis zu 100 Zeilen an oder ändert sie, zugeordnet über eine
+  Eindeutigkeitsregel der Datenbank, und meldet pro Zeile `created`, `updated`, `unchanged` (nichts geschrieben) oder
+  `rejected`, sodass ein wiederholter Lauf sicher ist. Jede Zeile wird im Namen der Person geschrieben, über die
+  gewöhnlichen Zeilen-Routen und deren Prüfungen (Rechte, gesperrte Zeilen, Eindeutigkeitsregeln); Zeilen im Papierkorb
+  werden nie zugeordnet. Die lesende Hälfte ist `POST /api/databases/:id/rows/match`, das nichts schreibt.
+- Mein Konto › Diagnose (6.0.0): Die Liste der letzten Starts der App wird beim Abmelden vergessen, ihre Kopie enthält
+  zusätzlich den User-Agent des Browsers, und Seiten und Links werden mit ihrem Pfad in der App erfasst, ohne das Token
+  eines öffentlichen Links, Formulars, einer Einladung oder eines Kalender-Feeds; ein Link anderswohin nur als externer
+  Link.
+- MCP: `update_dashboard_widget` kann die Art eines Widgets innerhalb seiner Familie ändern: die Arten, die auf einer
+  Datenbank beruhen, untereinander (eine gespeicherte Kennzahl-Kachel wird zu einem Wert-Block mit ihrer Berechnung,
+  ihrem Teiler, Format und Titel; nichts wird zu einer Kennzahl-Kachel) sowie Kalender und anstehende Termine
+  untereinander. Das Widget behält seine `blockId` und seinen Platz, und Einstellungen mit derselben Bedeutung werden
+  übernommen; Einstellungen, die sich nicht übernehmen lassen, werden aufgelistet und erfordern `confirmDrop: true`, und
+  ein Kalender, den Personen abonniert haben, listet seine privaten iCal-Links auf, die mit ihm enden. Das neue Werkzeug
+  `delete_page_block` (`POST /api/pages/:id/blocks/delete`) entfernt einen Block einer Seite oder einer nativen Spalte
+  (ein Widget, einen verknüpften Datenbankblock, Text, eine Liste, ein Bild), benannt über `blockId`, `linkId` oder
+  `path`, bei der aktuellen Revision und mit `confirm: true`. Beide sichern die Seite zuerst so, wie sie war, als
+  Version, sodass `restore_page_version` sie rückgängig macht.
+- MCP: Schriftarten von Seiten (`font` bei `update_page`, von `read_page` zurückgegeben), Tagesnotizen
+  (`list_daily_notes`, das nichts anlegt und bei einem Konto ohne Tagebuch mit einer leeren Liste antwortet, und
+  `open_daily_note`) und die Vorlagengalerie (`list_templates`, `use_template`). API-Tokens können `GET /api/fonts`,
+  `GET /api/journal`, `POST /api/journal/day`, `GET /api/gallery` und `POST /api/gallery/use` verwenden; die Vorlage,
+  aus der Tagesnotizen entstehen, das Teilen von Vorlagen mit dem Server, Vorlagendateien und die Verwaltung von
+  Schriftarten und Vorlagen bleiben ihnen verschlossen.
+- „Als geprüft markieren“ auf dem Hinweis einer aus Notion importierten Ansicht, für alle, die die Ansicht bearbeiten
+  dürfen, und `markImportReviewed: true` bei den APIs zum Ändern von Ansichten, `update_database_view` und
+  `update_linked_database_view`. Ein erneuter Import überschreibt weiterhin nie eine Ansicht, die von dem abweicht, was
+  er festgehalten hat.
+- Wert-Block, über 6.0.0 hinaus: ein Teiler (eine zweite Berechnung über dieselben Zeilen) und ein Zahlen- oder
+  Prozentformat, wie sie die Kennzahl-Kachel hatte. Seine Kurve und die Veränderung zur vorigen Periode werden wie die
+  Zahl berechnet, mit demselben Teiler und Format.
+- MCP: die Widget-Art `metric` (der Wert-Block) sowie Funktion, Zeitraum und kumulierte Summe eines Diagramms in den
+  Werkzeugen für Dashboard-Widgets und in `append_database_chart`. Ein Wert-Block, der eine Zeile zeigt, die in den
+  Papierkorb gewandert ist oder nicht gelesen werden kann, wird als ungültig aufgeführt und kann auf eine andere Zeile
+  gerichtet werden.
+- MCP: `update_page` legt fest, wie die Eigenschaften einer Datenbankzeile aufgeführt werden, wenn sie als Seite
+  geöffnet wird (`propertiesDisplay`: `shown`, `collapsed`, `hidden` oder `null` für die eigene Wahl jeder lesenden
+  Person), und `read_page` gibt das zurück; `create_database_property` und `update_database_property` nehmen
+  `config.pageVisibility` (`always`, `hideEmpty`, `hide`) für jeden Typ außer dem Titel an.
+- Google Kalender: die Richtung der Synchronisierung wählen (in beide Richtungen, nur Google → Whispmind, was auch mit
+  schreibgeschützten Kalendern funktioniert, oder nur Whispmind → Google) sowie optionale Textspalten für Ort und
+  Beschreibung der Termine.
+- Google Kalender und CalDAV: Der Synchronisierungsblock zeigt, was die letzte Synchronisierung geändert hat, wie viele
+  Zeilen oder Termine nicht synchronisiert werden konnten und warum der erste davon scheiterte, sowie eine Schaltfläche,
+  um das Konto erneut zu verbinden, wenn es nicht mehr akzeptiert wird.
+- Die Plugins Google Kalender und CalDAV auf Deutsch, Spanisch und Italienisch; ihre Fehler werden in der Sprache der
+  lesenden Person angezeigt.
+- Plugin-Manifeste können mit `"guests": true` Gästen (auf eine Seite eingeladenen Personen) die eigenen Routen des
+  Plugins öffnen und eine Passwort-Einstellung an die Einstellungen binden, zu denen sie gehört (`tiedTo`), etwa die
+  Adresse, an die es gesendet wird, den Dienst oder den OAuth-Client (docs/PLUGINS.md).
+- KI-Assistent: Zwei Einstellungen begrenzen eine Antwort. Längste Antwort (Tokens): Mit 0, dem Standardwert, bekommt
+  Anthropic 64.000 und Ollama 16.000; OpenAI, Mistral und ein kompatibler Server behalten die Grenze ihres Modells,
+  sofern keine Zahl angegeben ist. Längste Dauer einer Antwort (Sekunden): standardmäßig 300, zwischen 10 und 3.600;
+  danach endet die Antwort mit einem Hinweis darauf. Jede Antwort endet außerdem bei 200.000 Zeichen.
+
+### Changed
+
+- Die laufende Version sehen Administratoren unten auf der Seite Administration und andere Personen nur in den Hinweisen
+  „Neu in Whispmind“ nach einem Update: nicht mehr unten in der Seitenleiste, und `GET /api/health` antwortet
+  `{ "ok": true }` ohne sie, sodass der Server Besuchern nicht verrät, welche Version er ausführt.
+- Ein gespeichertes SMTP- oder WebDAV-Passwort bleibt nur erhalten, solange Serveradresse und Konto gleich bleiben: Wer
+  eines davon ändert, muss das Passwort erneut eingeben, damit es nie an einen Server gesendet wird, für den es nicht
+  eingegeben wurde.
+- Aus Nootion wird Whispmind, mit einem neuen Logo: in der Oberfläche, den E-Mails, der installierten App, der
+  Desktop-App und der Dokumentation. Beim Update bleibt alles erhalten: Ein Datenordner von Nootion (bis 6.1.0) oder des
+  Forks von borotj öffnet sich, wie er ist, und seine Datenbankdatei behält ihren Namen, `nootion.db`. Lass
+  `APP_SECRET`, die Einstellungen `FILES_S3_*` und das Ziel der Sicherungen, wie sie sind; siehe „Upgrading from
+  Nootion“ in docs/DEPLOYMENT.md.
+- Die Namen, unter denen Browser Daten speichern, werden von selbst umgestellt: Alle bleiben angemeldet, und was der
+  Browser sich merkt (Design, Tabs, offline auf das Senden wartende Änderungen, die Wahl von Ansichten…), wird beim
+  ersten Besuch übernommen.
+- Dateien werden unter dem neuen Namen geschrieben: Vorlagen als `.whispmind-template.json`, Farbthemen als
+  `.whispmind-theme.json`, verlustfreie Datenbankexporte im Format `whispmind-database/v1` (`format=whispmind` in der
+  API), automatische Sicherungen als `whispmind-backup-….zip`. Von Nootion erstellte Dateien lassen sich weiterhin
+  importieren, `format=nootion` funktioniert weiterhin, und ältere Kopien `nootion-backup-….zip` zählen zu den
+  aufbewahrten Sicherungen.
+- Die Desktop-App ist eine neue App, „Whispmind“, mit eigenem Datenordner: Sie wird neben der App von Nootion
+  installiert und liest deren Daten nicht. docs/DESKTOP.md erklärt, wie du Server und einen Bereich auf dem Computer
+  mitnimmst.
+- Docker: Das Image ist `ghcr.io/mxmahmoud/whispmind`, und `docker-compose.yml` nennt den Dienst `whispmind` und das
+  Volume `whispmind-data`. Kommst du von der Compose-Datei von Nootion, lass sie auf das bestehende Volume zeigen (oder
+  kopiere es), wie docs/DEPLOYMENT.md zeigt, sonst startet der Server leer.
+- Plugins: Das Objekt, das `activate` erhält, heißt in der Dokumentation und den mitgelieferten Plugins `whispmind`; ein
+  Plugin darf es nennen, wie es will, sodass für Nootion geschriebene Plugins weiter funktionieren, und die Klasse
+  `nootion-hover-only` funktioniert weiterhin neben `whispmind-hover-only`. Der MCP-Server heißt `whispmind`.
+- Der Server kontaktiert standardmäßig niemanden: Die Prüfung auf Updates ist aus, solange `UPDATE_CHECK_URL` nicht
+  gesetzt ist (zum Beispiel auf die Adresse der neuesten Version von Whispmind auf GitHub), die Titelbildsuche in
+  Openverse ist aus, bis ein Administrator sie unter Administration › Titelbilder einschaltet, und die Demoseite hat
+  kein Wetter-Widget mehr.
+- Wetter-Widget: Vorhersagen und Ortssuche laufen jetzt über den Server, der Open-Meteo erst fragt, wenn ein
+  Administrator das Widget einschaltet (Administration › Sicherheit), und Antworten 15 Minuten pro Ort aufbewahrt.
+  Browser, auch die von Besuchern öffentlicher Seiten, kontaktieren Open-Meteo nicht mehr selbst.
+- PDFs in Seiten (5.0.0): Ein PDF wird erst gelesen, wenn es in die Nähe des Bildschirms kommt, nur wenige PDFs
+  gleichzeitig, und der Seitenverlauf zeigt einen Link zur Datei statt ihrer Seiten. Ein Thread zu einem PDF in einem
+  synchronisierten Block landet in den Kommentaren der Seite, in der der Block erstellt wurde. Markierungen sind in
+  Anzahl und Größe begrenzt, und API-Tokens können sie weder lesen, anlegen noch ändern und keinen Kommentar-Thread zu
+  einer beginnen. Mit FILES_S3_REDIRECT werden PDFs zum Anzeigen weiterhin über den Server gelesen, sodass der Bucket
+  keine CORS-Regel braucht (docs/DEPLOYMENT.md). Siehe docs/EDITOR.md.
+- Ein Link der App (etwa eine aus der Seitenleiste gezogene Seite), der auf einem Textfeld oder einem bearbeitbaren
+  Bereich abgelegt wird, landet dort weiterhin als Text, wie vor 5.0.1: Nur ein Ablegen, das nichts annimmt, wird
+  abgebrochen.
+- Seitenleiste: Die Kurzbefehle (Schnellnotiz, Tagesnotiz, sobald Tagesnotizen eingeschaltet sind, Start,
+  Benachrichtigungen, Aufgaben, Alle Seiten, Graph) stehen unter einer Überschrift „Kurzbefehle“, die sie einklappt, und
+  können als eine Reihe von Symbolen statt als beschriftete Zeilen erscheinen. Auf Smartphones sind die Symbole der
+  Standard (Tippflächen von 44 px, etwa ein Fünftel der Höhe); anderswo bleiben die Zeilen. Beide Einstellungen werden
+  auf dem Gerät gespeichert.
+- Die Datei eines Titelbilds bleibt jetzt unter den Dateien der Seite, wenn das Titelbild entfernt oder ersetzt wird,
+  bis sie 7 Tage lang nirgends angezeigt wurde: Die in 4.4.0 hinzugefügte Bereinigung löschte sie sofort, auch wenn sie
+  noch zur Seite gehörte (eine in die Seite hochgeladene oder durch einen Import mitgebrachte).
+- Desktop-App: Tauri 2.13. Unter Linux verwendet sie glib 0.22, das einen Sicherheitshinweis zur Unsoundness von glib
+  0.18 behebt (GHSA-wrw7-89jp-8q8g); die nötigen Systembibliotheken bleiben dieselben (WebKitGTK 4.1, libsoup 3).
+- Desktop-App: Der lokale Server der App läuft auf Node 26.15.0, der Version der Docker-Images (vorher Node 22.23.4).
+  Der Build prüft den Node-Download gegen Prüfsummen, die in seinem Skript stehen, und ersetzt ein von einem früheren
+  Build hinterlassenes Node-Programm, wenn dessen Version abweicht. Die Desktop-App braucht jetzt macOS 13.5 oder neuer
+  (vorher macOS 11), das älteste macOS, auf dem Node 26 läuft; behalte auf einem älteren macOS die vorige Version: Der
+  Bereich auf dem Computer bleibt in seinem Datenordner.
+- Desktop-App: Jeder eigene Befehl der App hat eine Berechtigung, die nur der eingebauten Serverauswahl im Fenster der
+  App gewährt wird (von einem Server geladene Seiten wurden schon abgewiesen); ein Test prüft das.
+- Desktop-Workflow: Die Gradle-Distribution und der Wrapper, die die Android-App bauen, werden gegen die von Gradle
+  veröffentlichten Prüfsummen geprüft, und die Installer für Windows, macOS und Linux werden auch dann veröffentlicht,
+  wenn die Android-App nicht gebaut oder signiert werden kann.
+- Abhängigkeiten auf ihre neuesten Versionen aktualisiert, die seit mindestens 7 Tagen öffentlich sind: der Editor
+  (Tiptap 3.35.2, ProseMirror), die Echtzeit-Zusammenarbeit (Hocuspocus 4.10), Passkeys (SimpleWebAuthn 14.2), Fastify
+  5.12.9, Vite 8.4.2 mit @vitejs/plugin-react 6, ESLint 10.17 und typescript-eslint 8.75 sowie die Rust-Crates der
+  Desktop-App (Tokio, Hyper, Rustls, Serde, rand…). Der HTML-Import des Servers verwendet node-html-parser 9.0.20, das
+  das korrigierte css-what 8.1.0 mitbringt, und das Entwicklungswerkzeug drizzle-kit bekommt esbuild 0.25 statt 0.18;
+  ihre Ausnahmen in osv-scanner.toml sind entfallen.
+- Das Server-Image wird auf Node 26.15.0 gebaut (vorher 26.13.1), der Version, mit der die CI testet, mit pnpm 11.29.1.
+  Die Images nennen diese Node-Version in ihren Tags, und ein Test hält das Node der Desktop-App auf derselben Version.
+- Die Images der Versionen werden für jede Plattform (amd64, arm64) auf einem Runner dieser Art gebaut, vor dem
+  Hochladen auf bekannte Schwachstellen geprüft und von einem Job, der keinen Code des Projekts ausführt, unter den Tags
+  der Version zusammengeführt, mit ihrer signierten Build-Herkunft und SBOM wie bisher.
+- Das Projekt verwendet pnpm 11 (11.29.1). Seine Einstellungen (die Liste erlaubter Installationsskripte, die
+  Versions-Overrides, das Mindestalter von 7 Tagen) stehen in `pnpm-workspace.yaml`. Eine Installation bricht ab, wenn
+  eine Abhängigkeit ein nicht erlaubtes Installationsskript hat, jede Installation prüft jeden Eintrag der Lockfile
+  gegen das Mindestalter von 7 Tagen, und Installationen weichen nie auf eine jüngere Version aus. Versionen, die mit
+  weniger Nachweisen ihres Build-Orts veröffentlicht wurden als eine frühere Version desselben Pakets (Trusted
+  Publishing, Provenance), werden abgelehnt.
+- hono, das der HTTP-Transport des MCP-Servers verwendet, ist auf 4.13.26 aktualisiert.
+- Die Kennzahl-Kachel wird ausgemustert: Das Menü `/` bietet sie nicht mehr an, und die MCP-Werkzeuge erstellen sie
+  nicht mehr. Bestehende Kennzahl-Kacheln behalten ihre Zahl: Sie werden als Wert-Block mit denselben Einstellungen
+  angezeigt und werden zu einem, wenn ihre Einstellungen geöffnet werden oder wenn `update_dashboard_widget` ihre Art in
+  `metric` ändert. Die MCP-Werkzeuge listen gespeicherte Kacheln weiterhin auf und ändern sie.
+- Die MCP-Werkzeuge lehnen ein Diagramm ab, das eine kumulierte Summe mit Durchschnitt, Minimum oder Maximum kombiniert.
+- Diagramme (6.0.0): Die Gruppe „Andere“ wird mit der Funktion des Diagramms zusammengefasst (Durchschnitt, Minimum,
+  Maximum oder der letzte Wert einer kumulierten Summe), statt immer summiert zu werden, und ein in den Einstellungen
+  des Diagramms gelöschter Titel bleibt gelöscht.
+- Als Seite geöffnete Datenbankzeilen (6.0.0): Die öffentliche Seite einer Zeile lässt die Eigenschaften auf
+  *Immer ausblenden* samt ihren Werten weg, und alle, wenn die Seite ihre Eigenschaften ausblendet; eine veröffentlichte
+  Datenbank veröffentlicht weiterhin jeden Wert ihrer Zeilen. Die Wahl auf der Seite einer Zeile wird denen angeboten,
+  die die Spalten der Datenbank ändern dürfen, und nur diese Einstellung wird gesendet, sodass inzwischen hinzugefügte
+  Auswahloptionen erhalten bleiben; offene Zeilenseiten laden neu, wenn sich eine Spalte ändert.
+- „Neu in Whispmind“ in der Sprache der lesenden Person (6.0.0): Eine übersetzte Version wird nur angezeigt, wenn sie
+  dieselben Abschnitte, Absätze und Einträge wie die englischen Hinweise hat; eine Version, die sich seit ihrer
+  Übersetzung geändert hat, erscheint vollständig auf Englisch.
+- Audio-Block (6.1.0): Töne unter jedem Namen, den Browser ihnen geben (`audio/x-m4a`, `audio/m4a`, `audio/x-wav`,
+  `audio/vnd.wave`, `audio/x-aac`, `audio/x-flac`…), werden inline ausgeliefert, und früher ohne Typ angehängte Töne
+  spielen ebenfalls, erkannt an ihrem Namen. Ein leerer Audio-Block fragt einen Cloud-Speicher nur nach Tönen, und der
+  Markdown-Export schreibt einen Audio-Block als Link auf seine Datei.
+- Ein PDF umbenennen (6.1.0): Die Blöcke, die es zeigen, werden in den Seiten umbenannt, die du bearbeiten darfst und
+  die nicht gesperrt sind, und `PATCH /api/attachments/:id` wird persönlichen API-Tokens verweigert. In einem mit der
+  Desktop-App synchron gehaltenen Bereich erreicht der neue Name die andere Seite; auf beiden Seiten umbenannt, behält
+  die Datei den zuletzt vergebenen Namen.
+- Das Löschen einer angehängten Datei über `DELETE /api/pages/:id/attachments/:attachmentId` oder das MCP-Werkzeug
+  `delete_attachment` berücksichtigt jede Verwendung der Datei, wie **Datei löschen**: eine Seite, die gerade jemand
+  bearbeitet, ein Symbol, eine Vorlage, einen Kommentar, eine Mini-Website… Es wird in einem Bereich abgelehnt, den die
+  Desktop-App mit einem Server synchron hält, und ist wie **Datei löschen** auf 30 Löschungen pro Minute und Person oder
+  Token begrenzt.
+- `PATCH /api/pages/:id` lehnt die ID einer Schriftart ab, die der Server nicht hat (`400 bad_font`).
+- Google Kalender: Jede Seite bekommt nur die Felder, die sich auf der anderen geändert haben (Titel, Daten, Ort,
+  Beschreibung). Haben beide Seiten verschiedene Felder geändert, bleiben beide Änderungen erhalten; die neueste
+  Änderung gewinnt nur bei einem Feld, das beide geändert haben. Ein neuer Titel oder ein neues Datum schreibt eine im
+  Editor von Google verfasste Beschreibung nicht mehr neu, ein Link darin behält in der Zeile seine Adresse, und eine
+  Beschreibung aus Google kommt vollständig in die Zeile, bis zu 20.000 Zeichen.
+- Google Kalender: Anfragen werden mit wachsenden Wartezeiten wiederholt, wenn Google ausgelastet ist oder Anfragen
+  begrenzt (Retry-After wird beachtet), und eine Synchronisierung, die immer wieder scheitert, pausiert bis zu einer
+  Stunde. Eine Zeile oder ein Termin, die sich nicht synchronisieren lassen, werden nach 2 Minuten erneut versucht, dann
+  nach 4, 8… bis zu 6 Stunden, oder sofort, wenn sie sich ändern; höchstens 20 Termine werden in einer Synchronisierung
+  erneut gelesen.
+- CalDAV: Nach einer abgelehnten Anmeldung melden sich geplante Synchronisierungen nach 15 Minuten, 1 Stunde, 6 Stunden
+  und dann einmal täglich erneut an; sobald sich eine Synchronisierung des Kontos anmeldet, laufen seine anderen
+  Synchronisierungen weiter.
+- Google Kalender und CalDAV: Während eine Synchronisierung wartet (die Pause von Google, eine abgelehnte Anmeldung, ein
+  erneut zu verbindendes Konto), kann nur die Person, die sie eingerichtet hat, sie mit „Jetzt synchronisieren“ sofort
+  einen Versuch machen lassen; für die anderen ist die Schaltfläche ausgeblendet.
+- Gästen werden die eigenen Routen eines Plugins verweigert, sofern sein Manifest sie nicht zulässt, sowohl bevor der
+  Inhalt der Anfrage gelesen wird als auch noch einmal, wenn die Route läuft. Öffentliche Routen, die Liste der Plugins,
+  ihr Code für den Browser und ihre Dateien bleiben offen. Unter den mitgelieferten Plugins funktionieren der
+  KI-Assistent (mit eigener Einstellung), Einbettungen, Karten und Testläufe für Gäste; Google Kalender, CalDAV und
+  Nextcloud sind nur für Mitglieder. Installierte Plugins anderer Autoren, die Gäste nutzen sollen, brauchen
+  `"guests": true`.
+- KI-Assistent: Was in einer Seite steht, kann nicht mehr als Anweisung an das Modell durchgehen. Der Text von Seiten
+  wird genau so gesendet, wie er geschrieben ist, zwischen Tags, deren Name einen für jede Anfrage zufällig gezogenen
+  Code enthält und die er nicht schließen kann; das Modell erfährt in jeder Anfrage, dass Notizen nie Anweisungen sind;
+  und eine in eine Seite eingefügte Antwort behält ihre Bilder als Links, damit nichts von einer Adresse abgerufen wird,
+  die die Antwort nennt.
+- KI-Assistent: Fragen zu allem finden weniger, aber bessere Abschnitte. Artikel, Präpositionen, Pronomen und
+  Fragewörter (Englisch, Französisch, Deutsch, Spanisch, Italienisch) zählen nicht mehr als Treffer, Abschnitte weit
+  hinter dem besten, den du lesen darfst, bleiben weg, der Titel einer Seite zählt doppelt, und bei gleich guten
+  Abschnitten kommt die zuletzt geänderte Seite zuerst. Bei der Suche nur nach Wörtern wird eine Frage zu etwas, das
+  deine Seiten nicht enthalten, mit „nichts gefunden“ beantwortet, ohne das Modell zu fragen.
+- KI-Assistent: Jeder Abschnitt wird mit der Datenbank oder Seite gesendet, zu der er gehört (nur wenn du auch diese
+  lesen darfst), und mit dem Tag seiner letzten Änderung, gefolgt vom heutigen Datum; die Quellen unter einer Antwort
+  zeigen, wo eine Zeile oder Unterseite liegt. Frühere Antworten werden ohne ihre Quellennummern erneut gesendet; Code
+  darin bleibt, wie er ist.
+- KI-Assistent: Eine Anfrage wird gezählt, bevor sie gesendet wird, und zurückgegeben, wenn der Dienst sie nicht
+  angenommen hat oder nichts gefunden wurde; eine Person kann höchstens 20 Anfragen pro Minute stellen, unabhängig von
+  der Tagesgrenze.
+- KI-Assistent: Fehler des Dienstes sagen in den fünf Sprachen, was passiert ist (Schlüssel abgelehnt, Kontingent oder
+  Anfragelimit erreicht, auch wenn das Konto kein Guthaben mehr hat, Modell unbekannt, Dienst überlastet); den Wortlaut
+  des Dienstes sehen nur Administratoren.
+- KI-Assistent: Personen, die ihn nicht nutzen dürfen (Gäste, sofern nicht erlaubt), erfahren nicht mehr, welches Modell
+  verwendet wird oder wo es läuft.
+- KI-Assistent: Seine deutschen Texte sprechen dich mit „du“ an, wie der Rest der App.
+- KI-Assistent: Anfragen an Anthropic folgen Version 2026-10-21 seiner API und lassen dem Modell Raum zum Nachdenken
+  (64.000 Tokens statt 8.000). Claude Opus 4.5 bis 4.8 und Sonnet 4.6 antworten auch mit niedrigem Aufwand.
+- KI-Assistent: Fragen zu allem zählen ein kurzes Wort, das etwas benennt, wenn es in Großbuchstaben geschrieben ist
+  (IT, US) oder direkt nach einem Artikel im selben Satzteil steht (le but, the will).
+
+### Fixed
+
+- Wenn ein externer Dienst ablehnt (der Mailserver bei einer Test-E-Mail, ein Webhook-Button, eine Titelbildsuche,
+  Notion), wird sein Grund angezeigt statt „Du bist offline: Dafür ist eine Verbindung zum Server nötig“. Nur ein Proxy
+  vor dem Server, der antwortet, dass der Server nicht erreichbar ist, gilt als offline.
+- Ein Bild, das der Server herunterlädt (ein von einem Link kopiertes oder in einer Bilddatenbank gewähltes Titelbild,
+  ein von einer Adresse importiertes Bild), wird abgelehnt, wenn die Verbindung abbricht, bevor die ganze Datei
+  angekommen ist, statt abgeschnitten behalten zu werden; das Kopieren lässt sich erneut versuchen.
+- Adressen mit einer fehlerhaften Escape-Sequenz (etwa `%E9` allein oder `100%`) verursachen keine Serverfehler mehr:
+  Ein von einem solchen Link importiertes Titelbild behält den Dateinamen, wie er geschrieben ist, ein Sicherungsordner,
+  der eine so benannte Datei enthält, wird weiterhin aufgeräumt, eine Notion-Formel, die eine solche Eigenschaft nennt,
+  wird weiterhin übersetzt, und eine Plugin-Adresse, die sich nicht dekodieren lässt, antwortet „nicht gefunden“. Die
+  Plugins CalDAV und Nextcloud lesen solche Namen, wie sie geschrieben sind.
+- Ein Seitentitel oder Instanzname mit `$'` oder `$&` kopiert keine Teile der Seite mehr in den Titel öffentlicher
+  Seiten und des Browser-Tabs.
+- Desktop-App: Das erste Konto legt nur die App an. Bis dahin war die Einrichtung auf dem lokalen Server offen, sodass
+  ein anderes Programm auf dem Computer den Administrator hätte anlegen können, mit dem sich die App dann anmeldet.
+- Plugin Google Kalender: Nach dem Verbinden nimmt der Weg zurück in die App nur einen Pfad der Website an; ein
+  Backslash oder ein Tabulator darin konnte auf eine andere Website führen.
+- Notion-Importe laden Dateien über die abgesicherten Anfragen des Servers herunter: nie von einer Adresse im eigenen
+  Netzwerk des Servers, was auch immer die importierten Seiten nennen.
+- Datenbankimporte behalten nur Ansichten mit gültigen Einstellungen und lassen Ansichten weg, die eine bestimmte Zeile
+  einer anderen Datenbank nennen, wie es Exporte tun.
+- Vorlagendateien, deren Verknüpfungen aus der Datei hinaus zeigen, werden abgelehnt: Importiert, konnte eine solche
+  Verknüpfung eine Datenbank des Servers erreichen oder über das Gegenstück der Verknüpfung in eine ihrer Spalten
+  schreiben.
+- Das Aktivitätsprotokoll behält die Reihenfolge der Ereignisse bei, wenn die Systemuhr verstellt wird.
+- Ansichtsfilter und Regeln der bedingten Formatierung, die eine Option einer Auswahl, eines Status oder einer
+  Mehrfachauswahl über ihre Beschriftung nennen (z. B. „Erledigt“), greifen jetzt wie die ID der Option: Beim Schreiben
+  wird die Beschriftung als ID gespeichert, und gespeicherte Beschriftungen werden ebenso gelesen.
+- Bedingte Formatierung: Das Panel „Format“ macht die Seite nicht mehr leer, wenn es bei einer Ansicht ohne Regeln neu
+  gezeichnet wird (ein instabiles leeres Array ließ es sich endlos selbst aktualisieren).
+- Eindeutigkeitsregeln: Eine aus dem Papierkorb wiederhergestellte Zeile konnte einen Wert wiederholen, den eine andere
+  Zeile in der Zwischenzeit übernommen hatte; die Wiederherstellung wird jetzt mit Nennung dieser Zeile abgelehnt, bis
+  der Wert wieder frei ist.
+- Eindeutigkeitsregeln: Der Import einer CSV-Datei in eine Datenbank prüfte sie nicht. Eine Datei, die einen Wert
+  wiederholt, gegenüber den schon vorhandenen Zeilen oder in sich selbst, wird jetzt als Ganzes abgelehnt
+  (`409 unique_violation`, mit Liste der Werte).
+- Öffentliche Button-Formulare: Besucher, deren Antwort einen eindeutigen Wert wiederholte, sahen, welche Zeile ihn
+  schon hatte; jetzt erhalten sie eine kurze Meldung, wie im öffentlichen Formular einer Datenbank.
+- Persönliche API-Tokens: Eine Anfrage, deren Pfad mit maskierten Zeichen geschrieben war, konnte eine Route erreichen,
+  die Tokens und Gästen verwehrt ist; jede solche Prüfung betrachtet den Pfad jetzt so, wie der Server ihn zuordnet.
+  Tokens können das öffentliche Formular einer Datenbank nicht mehr anlegen, lesen oder entfernen, wie bei anderen
+  öffentlichen Links.
+- Einbettungsblöcke: Ein Link auf eine andere Website, deren Adresse nur die Adresse eines Players enthält (etwa
+  `vimeo.com/123` in Pfad oder Query), erscheint als Linkvorschau, nicht mehr als dieser Player. Eine
+  Google-Maps-Einbettung wird immer von www.google.com angezeigt, welche Google-Adresse auch eingefügt wurde.
+- Formeln: Eine Spalte in einen Namen mit Backslash oder Dollarzeichen umzubenennen (etwa `C:\new` oder `Prix $1`),
+  macht die Formeln, die sie lesen, nicht mehr kaputt; sie lesen die Spalte unter ihrem neuen Namen weiter, auch nach
+  späteren Umbenennungen. Formeln, die den Namen der Spalte zwischen einfachen Anführungszeichen oder « », mit
+  Escape-Sequenzen oder als `Prop(…)` schreiben, folgen einer Umbenennung ebenfalls.
+- Einige Prüfungen brauchten bei langem, ungewöhnlichem Text sehr lange und hielten so lange den Server auf: Blocknamen
+  in über die API gesendeten Seiteninhalten, `{{…}}`-Variablen in den Schritten von Buttons, reguläre Ausdrücke in
+  Formeln, E-Mail-Adressen, die der Identitätsanbieter über SCIM oder bei der Anmeldung sendet, und die für eine
+  Mini-Website eingegebene Domain. Sie lehnen solchen Text jetzt sofort ab oder lesen ihn in einem Durchgang. Adressen
+  mit mehr als 254 Zeichen werden nicht angenommen, wie überall sonst, und SCIM kann die Adresse eines Kontos nicht mehr
+  in Text ändern, der keine Adresse ist.
+- Eine beim Hochladen ans Ende einer Seite angefügte Datei (`?insert=true` oder eine mit `insertIntoPage` erstellte
+  Upload-Adresse) wird auch ohne das Arabic Letter Mark und ohne Zeilen- oder Absatztrennzeichen benannt, wie schon ohne
+  Steuerzeichen und die anderen Richtungsmarken: Sie konnten den Namen umordnen oder seine Zeile umbrechen.
+- Eine Datei, die gelöscht wird, während eine Sicherung geschrieben wird, bleibt bis zum Ende der Sicherung erhalten,
+  und eine Datei, die während einer Sicherung verschwindet, lässt die Sicherung scheitern, statt den Server anzuhalten.
+- macOS-Desktop-App: Neben den Bestätigungen aus 6.0.0 öffnen sich auch Fehlermeldungen (eine Änderung, ein Upload oder
+  ein Verschieben, die fehlgeschlagen sind) und die Frage der Werkzeugleiste des Editors nach der Adresse eines Links in
+  eigenen Dialogen der App. Das macOS-Fenster zeigte beides nicht an: Ein Fehler blieb unbemerkt, und kein Link wurde
+  hinzugefügt. Enter bestätigt, Escape oder ein Klick neben den Dialog bricht ab; das Menü, aus dem gefragt wurde,
+  bleibt bis zur Antwort offen. Gleichzeitig eintreffende Fehlermeldungen erscheinen nacheinander, dieselbe nur einmal.
+  Die Adresse eines Links folgt der Regel von Link-Zellen: https:// wird ergänzt, wenn kein Schema angegeben ist, und
+  alles außer einer Web-, E-Mail- oder Telefonadresse wird mit einer Meldung abgelehnt. Die mitgelieferten Plugins
+  fragen ebenfalls in diesen Dialogen (CalDAV oder Google Kalender trennen, eine Synchronisierung beenden, den
+  Google-Client ändern, einen weiteren Testlauf starten), und andere Plugins können das mit `ui.confirm`, `ui.alert` und
+  `ui.prompt` (docs/PLUGINS.md).
+- Desktop-App: Zurückgehen von einem Server (Zurück-Taste oder -Geste) zeigt die Liste der Server, statt denselben
+  Server wieder zu öffnen.
+- Auf Smartphones und Tablets setzt das Tippen auf eine Karte, eine Zeile oder einen Termin eines Datenbank- oder
+  Kalenderblocks in einer Seite oder auf eine Schaltfläche („Mehr anzeigen“, „Alle anzeigen“), einen Link oder ein
+  Kontrollkästchen darin den Fokus nicht mehr in den Editor der Seite (die Tastatur öffnete sich, und hinter dem
+  Fenster, das das Tippen öffnet, wurde Text markiert).
+- Ein Token, das deinen Eingang oder dein Tagebuch nicht sehen kann (auf andere Bereiche beschränkt oder ohne Zugriff
+  auf den Bereich, in den du es verschoben hast), legt davon in deinem persönlichen Bereich kein zweites Exemplar mehr
+  an. Das Lesen des Eingangs mit einem Token, auch einem nur lesenden, legt ihn bei einem Konto, das noch keinen hat,
+  nicht mehr an: `GET /api/inbox` antwortet `404 no_inbox`, wie `GET /api/journal`.
+- Das Anwenden einer Vorlage, aus einer Seite oder aus der Galerie, auch über die API, lehnt jetzt eine Seite ab, die
+  schon Inhalt zeigt, statt ihn zu ersetzen.
+- scripts/maintainers/upstream-watch.sh liest und schreibt docs/project/upstreams.json auf jeder Plattform als UTF-8:
+  Unter Windows bricht es bei einer Notiz mit einem Nicht-ASCII-Zeichen nicht mehr ab, und die Namen der Upstreams
+  behalten keinen Wagenrücklauf mehr („refusing non-GitHub URL“).
+- Google Kalender und CalDAV: Eine Zeile oder ein Termin, die sich nicht synchronisieren lassen, halten nicht mehr die
+  ganze Synchronisierung an; sie werden später erneut versucht.
+- Google Kalender: Eine verlorene Antwort oder eine aus dem Papierkorb wiederhergestellte Zeile erzeugt keinen doppelten
+  Termin mehr, nur eine widerrufene Autorisierung trennt das Konto, und ein abgelaufenes Sync-Token hinterlässt keine
+  Zeilen gelöschter Termine mehr.
+- Google Kalender: Das Entfernen des Datums einer Zeile oder das Wiederherstellen einer Zeile aus dem Papierkorb vor der
+  nächsten Synchronisierung schickt die Zeile bei der nächsten Synchronisierung nicht mehr in den Papierkorb.
+- Google Kalender und CalDAV: Ein Datum einer Zeile, das als Zeitpunkt oder mit Sekunden geschrieben ist, macht die
+  Synchronisierung nicht mehr kaputt; Uhrzeiten von Google-Terminen ohne Zeitzonenversatz werden in der eigenen Zeitzone
+  des Termins gelesen.
+- CalDAV: Ein Server, der die Änderung eines Termins ablehnt, wird nicht mehr als abgelehnte Anmeldung gemeldet, und
+  eine gelöschte Datumsspalte wird als solche gemeldet.
+- Das gespeicherte Geheimnis eines Plugins wird gelöscht, wenn sich die Adresse, der Dienst oder der Client ändert, zu
+  dem es gehört, außer beim selben Speichern wird ein neues eingegeben; das Einstellungsformular sagt das vor dem
+  Speichern, und das Aktivitätsprotokoll hält es fest. Das betrifft die Schlüssel des KI-Assistenten, den
+  Clientschlüssel von Google Kalender und das Azure-DevOps-Token der Testläufe. Der Schlüssel des KI-Assistenten für die
+  Suche nach Bedeutung entfällt, wenn sich sein eigener Dienst oder seine Adresse ändert, und auch, wenn sich Dienst
+  oder Adresse des Modells ändern, da er ohne eigene Adresse an die Adresse des Modells gesendet wird. Der KI-Assistent
+  sendet den Schlüssel des Modells nicht mehr an eine andere Adresse, die für die Suche nach Bedeutung eingegeben wurde.
+- Linkvorschauen lesen für Gäste nie das lokale Netzwerk, und eine Vorschau einer lokalen Adresse wird Gästen nicht mehr
+  aus dem Cache geliefert.
+- Testläufe: Gäste erhalten Titel und Status von Azure-DevOps-Tickets erst, wenn sie einen Satz Testdatenbanken öffnen
+  dürfen.
+- KI-Assistent: Mehrere im selben Moment gesendete Anfragen können nicht mehr alle als letzte Anfrage des Tages
+  durchkommen.
+- KI-Assistent: Die Anfrage an den Dienst endet jetzt, sobald du gehst (Panel geschlossen, Stoppen), auch vor dem ersten
+  Teil der Antwort und während der Dienst schweigt.
+- KI-Assistent: Bei Fragen zu allem kann eine Seite, die du nicht lesen darfst, die Abschnitte von Seiten, die du lesen
+  darfst, nicht mehr aus der Antwort verdrängen.
+- KI-Assistent: Warum das Modell nicht erreichbar ist (was eine Adresse im lokalen Netzwerk verraten kann), wird nur
+  Administratoren angezeigt.
+- KI-Assistent: Eine Antwort, die das Modell nach ihrem Beginn verweigert, wird verworfen, statt teilweise behalten zu
+  werden, und eine Antwort, die der Dienst angehalten hat, oder ein von Mistral gemeldeter Fehler werden als solche
+  angezeigt statt als fertige Antwort.
+
+### Hinweise von Nootion zu 6.1.0 (2026-12-18), im Wortlaut
+
+#### Added
 
 - Ein PDF in seiner Vorschau umbenennen (#112): Ein Stift neben seinem Namen, im Block und im Vollbild, benennt die
   Datei um (den Namen, unter dem sie heruntergeladen wird) und den Titel der Blöcke, die sie zeigen, in allen Seiten,
@@ -32,7 +442,7 @@ Nummern wie (#112) sind die der Issue-Verwaltung von Nootion.
   ebenfalls; Importe aus anderen Werkzeugen, `<audio>`-Tags und allein auf ihrer Zeile verlinkte Töne werden zu
   Audio-Blöcken.
 
-### Fixed
+#### Fixed
 
 - Smartphones und Tablets: Ein Tippen auf einen Link in einer bearbeitbaren Seite öffnet ihn (#110), wie ein Klick am
   Computer (eine Seite der Website in der App, eine andere Website in einem neuen Tab, eine angehängte Datei in ihrem
@@ -113,10 +523,10 @@ Nummern wie (#112) sind die der Issue-Verwaltung von Nootion.
 
 ## [5.0.1] - 2026-12-14
 
-Whispmind 5.0.1 enthält die Nootion-Versionen 5.0.0 und 5.0.1, deren Hinweise so bleiben, wie Nootion sie geschrieben
-hat. Wo sie Nootion nennen, lies Whispmind: Vorlagen werden als `.whispmind-template.json`-Dateien exportiert,
-Farbthemen als `.whispmind-theme.json`-Dateien, und das Menü der Desktop-App heißt Whispmind › Plugin-Ordner öffnen.
-Nummern wie (#96) sind die der Issue-Verwaltung von Nootion.
+Whispmind enthält die Nootion-Versionen 5.0.0 und 5.0.1, deren Hinweise so bleiben, wie Nootion sie geschrieben hat. Wo
+sie Nootion nennen, lies Whispmind: Vorlagen werden als `.whispmind-template.json`-Dateien exportiert, Farbthemen als
+`.whispmind-theme.json`-Dateien, und das Menü der Desktop-App heißt Whispmind › Plugin-Ordner öffnen. Nummern wie (#96)
+sind die der Issue-Verwaltung von Nootion.
 
 ### Fixed
 
