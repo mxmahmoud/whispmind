@@ -109,6 +109,8 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   const patch = (fn: (d: DatabaseData) => DatabaseData) => qc.setQueryData<DatabaseSnapshot>(key, (d) => (d ? { ...fn(d), nativeSnapshotGeneration: null } : d));
   // Every copy of the database: the page itself and its linked views.
   const refresh = () => qc.invalidateQueries({ queryKey: dbKey(id) });
+  // Columns changed: the rows open as pages (or in the side panel) list them too.
+  const refreshColumns = () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["database-row"] })]);
 
   const updateCell = useMutation({
     // Kept for later when the server can't be reached.
@@ -208,6 +210,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
       api<{ property: DatabaseProperty }>(`/databases/${id}/properties`, { method: "POST", body: { config: {}, ...p } }),
     onSuccess: ({ property }) => {
       patch((d) => ({ ...d, properties: [...d.properties, property] }));
+      void qc.invalidateQueries({ queryKey: ["database-row"] });
       // Rollups are computed by the server; a two-way relation adds a column elsewhere.
       if (property.type === "rollup" || property.type === "relation") return qc.invalidateQueries({ queryKey: ["database"] });
     },
@@ -220,14 +223,14 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     onMutate: ({ propId, name, config }) =>
       patch((d) => ({ ...d, properties: d.properties.map((p) => (p.id === propId ? { ...p, ...(name ? { name } : {}), ...(config ? { config } : {}) } : p)) })),
     // Type changes convert values on the server: reload everything.
-    onSettled: refresh,
+    onSettled: refreshColumns,
     onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
   const deleteProperty = useMutation({
     mutationFn: (propId: string) => api(`/databases/${id}/properties/${propId}`, { method: "DELETE" }),
     onMutate: (propId) => patch((d) => ({ ...d, properties: d.properties.filter((p) => p.id !== propId) })),
-    onSettled: refresh,
+    onSettled: refreshColumns,
   });
 
   const updateView = useMutation({
@@ -268,7 +271,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   /** Turns sub-items or dependencies on or off (their two columns are added or removed). */
   const setStructure = useMutation({
     mutationFn: (body: { subItems?: boolean; dependencies?: boolean }) => api(`/databases/${id}/structure`, { method: "PUT", body }),
-    onSettled: refresh,
+    onSettled: refreshColumns,
     onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 

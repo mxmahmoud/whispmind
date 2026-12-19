@@ -43,6 +43,12 @@ const UPSTREAM_DEVELOP = [
   { tag: "0059_database_forms", when: 1797074506749, fork: "0070_database_forms", hash: "ae8de50b741a3034565d8f401b7c0279e366489c0ee538a83ef6574015b755a8" },
   { tag: "0060_pdf_annotations", when: 1797160906749, fork: "0071_pdf_annotations", hash: "42c45faac0fed6b3c8dff6a8f40a712e2ad81395d27ca638f78e05a9e724a9ac" },
 ];
+// Upstream's later migrations, by the name this fork keeps for them whatever number they get here: the same files, with
+// upstream's dates, after the fork's newest.
+const UPSTREAM_LATER = [
+  { tag: "0061_page_properties", when: 1797363288769, name: "page_properties", hash: "b61970a0c0fffbb448e31a8b83b9cbe0156c994393a5f03a1fd60c7920672fd3" },
+];
+const forkTag = (name: string) => entries.find((e) => e.tag.replace(/^\d+_/, "") === name)!.tag;
 
 const dirs: string[] = [];
 const dbs: Database.Database[] = [];
@@ -87,14 +93,24 @@ function withCrlf(dir: string): string {
   return dir;
 }
 
-/** The migrations of upstream develop: the shared ones, upstream's 0051_cover_search, then its nine own files under their upstream tags and dates. */
-function upstreamDevelopFolder(): string {
+/**
+ * The migrations of upstream develop: the shared ones, upstream's 0051_cover_search, then its nine own files under
+ * their upstream tags and dates; with `later`, the files it added since as well.
+ */
+function upstreamDevelopFolder(later = false): string {
   const upstream = (tag: string, when: number) => ({ version: "6", when, tag, breakpoints: true });
+  const more = later ? UPSTREAM_LATER : [];
   return folderWith(
-    [...upTo(LAST_SHARED), upstream(UPSTREAM_COVER.tag, UPSTREAM_COVER.when), ...UPSTREAM_DEVELOP.map(({ tag, when }) => upstream(tag, when))],
+    [
+      ...upTo(LAST_SHARED),
+      upstream(UPSTREAM_COVER.tag, UPSTREAM_COVER.when),
+      ...UPSTREAM_DEVELOP.map(({ tag, when }) => upstream(tag, when)),
+      ...more.map(({ tag, when }) => upstream(tag, when)),
+    ],
     {
       [UPSTREAM_COVER.tag]: fs.readFileSync(UPSTREAM_COVER.file),
       ...Object.fromEntries(UPSTREAM_DEVELOP.map(({ tag, fork }) => [tag, fs.readFileSync(path.join(migrations, `${fork}.sql`))])),
+      ...Object.fromEntries(more.map(({ tag, name }) => [tag, fs.readFileSync(path.join(migrations, `${forkTag(name)}.sql`))])),
     },
   );
 }
@@ -319,6 +335,36 @@ it("upgrades a database from upstream develop: runs the fork's migrations, recor
     { attachment_id: "a", page: 2, rects: '[{"x":0.1,"y":0.2,"w":0.3,"h":0.02}]', text: "Synthetic words", color: "green", thread_id: "th", created_by: "u" },
   ]);
   expect(db.$client.prepare("SELECT count(*) AS n FROM bulk_receipt_state").get()).toEqual({ n: 1 });
+  expect(db.$client.pragma("foreign_key_check")).toEqual([]);
+});
+
+it("runs upstream's later migrations unchanged, and only records them in a database that ran them upstream", () => {
+  // Same bytes and dates as upstream's files, after everything the fork had.
+  for (const m of UPSTREAM_LATER) {
+    expect(hashOf(forkTag(m.name))).toBe(m.hash);
+    expect(entries[position(forkTag(m.name))].when).toBe(m.when);
+    expect(position(forkTag(m.name))).toBeGreaterThan(position(UPSTREAM_DEVELOP[UPSTREAM_DEVELOP.length - 1].fork));
+  }
+  const db = open();
+  migrate(db, { migrationsFolder: upstreamDevelopFolder(true) });
+  expect(recorded(db.$client).slice(-UPSTREAM_LATER.length)).toEqual(UPSTREAM_LATER.map(({ hash, when }) => ({ hash, created_at: when })));
+  db.$client.exec(`
+    INSERT INTO users (id, email, name, password_hash, page_properties) VALUES ('u', 'user@example.org', 'Synthetic', 'x', 'collapsed');
+    INSERT INTO workspaces (id, name, kind) VALUES ('w', 'Synthetic', 'shared');
+    INSERT INTO pages (id, workspace_id, kind, properties_display) VALUES ('p', 'w', 'row', 'hidden');
+  `);
+
+  applyMigrations(db, migrations);
+
+  // Every migration recorded once (next to upstream's cover search file): the later ones did not run a second time.
+  expect(
+    recorded(db.$client)
+      .map((r) => r.hash)
+      .sort(),
+  ).toEqual([...hashes, UPSTREAM_EQUIVALENTS[UPSTREAM_COVER.fork][0]].sort());
+  expect(structure(db.$client)).toEqual(structure(fresh()));
+  expect(db.$client.prepare("SELECT page_properties FROM users WHERE id = 'u'").get()).toEqual({ page_properties: "collapsed" });
+  expect(db.$client.prepare("SELECT properties_display FROM pages WHERE id = 'p'").get()).toEqual({ properties_display: "hidden" });
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
 });
 
