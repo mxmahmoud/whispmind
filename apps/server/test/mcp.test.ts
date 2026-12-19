@@ -85,6 +85,7 @@ describe("MCP server", () => {
       "create_dashboard_column_group",
       "resize_dashboard_column_group",
       "update_dashboard_widget",
+      "delete_page_block",
       "create_linked_database_view",
       "add_linked_database_view",
       "update_linked_database_view",
@@ -314,7 +315,7 @@ describe("MCP server", () => {
       const client = await connect(await token([personal], readOnly));
       try {
         const { tools } = await client.listTools();
-        expect(tools).toHaveLength(readOnly ? 20 : imageImports ? 63 : 62);
+        expect(tools).toHaveLength(readOnly ? 20 : imageImports ? 64 : 63);
         for (const tool of tools) checkPatterns(tool.inputSchema, tool.name);
         for (const name of ["read_page", "query_database"]) {
           const schema = tools.find(t => t.name === name)!.inputSchema;
@@ -1899,6 +1900,205 @@ describe("MCP server", () => {
       expect(refused.statusCode).toBe(403);
       expect((await call(client, "list_dashboard_widgets", { pageId: remotePageId })).error).toBe(true);
     } finally { await client.close(); }
+  });
+
+  it("changes a widget's kind within its family and deletes page blocks with a restorable page version", async () => {
+    const bearer = await token([personal], false);
+    const readBearer = await token([personal], true);
+    const client = await connect(bearer);
+    const read = await connect(readBearer);
+    try {
+      const invoke = async (name: string, args: Record<string, unknown>) => {
+        const result = await call(client, name, args);
+        expect(result.error, result.text).toBe(false);
+        return result.json();
+      };
+      const source = await invoke("create_database", { spaceId: personal, title: "Synthetic items", columns: [{ name: "Amount", type: "number" }, { name: "Status", type: "select", options: ["Open", "Done"] }, { name: "Checked", type: "checkbox" }, { name: "Day", type: "date" }] });
+      const col = (name: string) => source.columns.find((c: { name: string }) => c.name === name).id as string;
+      const page = await invoke("create_page", { spaceId: personal, title: "Synthetic board", markdown: "# Top\n\nIntro" });
+      const list = () => invoke("list_dashboard_widgets", { pageId: page.id });
+      const make = async (config: Record<string, unknown>) => {
+        const blockId = randomUUID();
+        await invoke("create_dashboard_widget", { pageId: page.id, blockId, expectedRevision: (await list()).revision, config });
+        return blockId;
+      };
+      const change = async (blockId: string, config: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+        call(client, "update_dashboard_widget", { pageId: page.id, blockId, expectedRevision: (await list()).revision, config, ...extra });
+      const find = async (blockId: string) => (await list()).blocks.find((b: { blockId: string }) => b.blockId === blockId);
+
+      // A chart becomes a value block: the source, the period and the running total carry over, the chart's own
+      // settings are listed and need confirmation.
+      const chart = await make({ kind: "chart", databaseId: source.id, groupBy: col("Status"), measure: col("Amount"), chartTitle: "Synthetic", period: "week" });
+      const before = await find(chart);
+      const refused = await change(chart, { kind: "metric" });
+      expect(refused.error).toBe(true);
+      expect(refused.text).toContain("groupBy");
+      expect(refused.text).toContain("confirmDrop");
+      expect(await find(chart)).toEqual(before);
+      // Nothing becomes a stat tile, which the value block replaces.
+      expect((await change(chart, { kind: "stat" }, { confirmDrop: true })).text).toContain("retired");
+      expect(await find(chart)).toEqual(before);
+      const changed = await invoke("update_dashboard_widget", { pageId: page.id, blockId: chart, expectedRevision: (await list()).revision, config: { kind: "metric", fn: "sum", property: col("Amount") }, confirmDrop: true });
+      expect(changed).toMatchObject({ blockId: chart, path: before.path, kind: "metric", config: { databaseId: source.id, viewId: null, fn: "sum", property: col("Amount"), label: "", period: "week", cumulative: false } });
+      expect(changed.kindChange).toMatchObject({ from: "chart", to: "metric", carried: ["databaseId", "viewId", "period", "cumulative"] });
+      expect(changed.kindChange.dropped.sort()).toEqual(["chartTitle", "groupBy", "measure"]);
+      // Made anew, a chart follows the rules of a created one: a running total needs a sum.
+      const asChart = await change(chart, { kind: "chart", measure: col("Amount"), fn: "average", cumulative: true }, { confirmDrop: true });
+      expect(asChart.text).toContain("running total");
+      expect((await find(chart)).kind).toBe("metric");
+      expect((await list()).blocks.map((b: { blockId: string }) => b.blockId)).toEqual([chart]);
+      expect((await call(client, "read_page", { pageId: page.id })).text).toContain("Intro");
+
+      // A value block's title goes with it to a progress bar and back; nothing else is set, so nothing needs confirming.
+      const tile = await make({ kind: "metric", databaseId: source.id, label: "Total" });
+      const asBar = await invoke("update_dashboard_widget", { pageId: page.id, blockId: tile, expectedRevision: (await list()).revision, config: { kind: "progressBar", checkbox: col("Checked") } });
+      expect(asBar.config).toMatchObject({ kind: "progressBar", databaseId: source.id, checkbox: col("Checked"), label: "Total" });
+      expect(asBar.kindChange).toEqual({ from: "metric", to: "progressBar", carried: ["databaseId", "viewId", "label"], dropped: [] });
+      // Back to a value block, the bar's checkbox has no place: listed, then accepted.
+      expect((await change(tile, { kind: "metric" })).text).toContain("checkbox");
+      const backToTile = await invoke("update_dashboard_widget", { pageId: page.id, blockId: tile, expectedRevision: (await list()).revision, config: { kind: "metric" }, confirmDrop: true });
+      expect(backToTile.config).toMatchObject({ kind: "metric", fn: "count_all", property: null, label: "Total" });
+      expect(backToTile.kindChange.dropped).toEqual(["checkbox"]);
+
+      // A stored stat tile (from an earlier version) becomes the value block that replaces it, as the editor turns it
+      // into one: same calculation, property, divisor, format and title, nothing to confirm.
+      const stored = randomUUID();
+      const statAttrs = { blockId: stored, databaseId: source.id, viewId: null, calc: "sum", propertyId: col("Amount"), ratio: { calc: "count_all", propertyId: null }, label: "Per item", format: "number" };
+      const held = readContent(app.collab, app.db, page.id);
+      expect((await boris.put(`/api/pages/${page.id}/content`, { content: { ...held, content: [...(held.content ?? []), { type: "stat", attrs: statAttrs }] } })).statusCode).toBe(200);
+      expect(await find(stored)).toMatchObject({ kind: "stat", valid: true });
+      const asValue = await invoke("update_dashboard_widget", { pageId: page.id, blockId: stored, expectedRevision: (await list()).revision, config: { kind: "metric" } });
+      expect(asValue.config).toMatchObject({ kind: "metric", mode: "aggregate", databaseId: source.id, viewId: null, fn: "sum", property: col("Amount"), ratio: { calc: "count_all", propertyId: null }, format: "number", label: "Per item" });
+      expect(asValue.kindChange).toEqual({ from: "stat", to: "metric", carried: ["databaseId", "viewId", "label", "ratio", "format", "calc", "propertyId"], dropped: [] });
+      expect((await change(stored, { kind: "stat" })).text).toContain("retired");
+
+      // The other family keeps its sources and stays in place.
+      const calendar = await make({ kind: "calendarBlock", sources: [{ databaseId: source.id, propertyId: null, color: "red" }] });
+      const upcoming = await invoke("update_dashboard_widget", { pageId: page.id, blockId: calendar, expectedRevision: (await list()).revision, config: { kind: "upcomingEvents", days: 30 } });
+      expect(upcoming.config).toMatchObject({ kind: "upcomingEvents", days: 30, sources: [{ databaseId: source.id, propertyId: null, color: "red" }] });
+      expect(upcoming.kindChange).toEqual({ from: "calendarBlock", to: "upcomingEvents", carried: ["sources"], dropped: [] });
+      // Its 30 days are not a calendar's setting; a quote reads another kind of source.
+      for (const bad of [{ kind: "calendarBlock" }, { kind: "quoteOfDay" }]) expect((await change(calendar, bad)).error).toBe(true);
+      expect((await change(tile, { kind: "upcomingEvents" })).error).toBe(true);
+      expect((await change(tile, { kind: "progressBar" }, { legacyPath: [0] })).error).toBe(true);
+      expect((await change(tile, { kind: "stat" })).error).toBe(true);
+      expect((await call(client, "update_dashboard_widget", { pageId: page.id, blockId: tile, expectedRevision: "stale", config: { kind: "progressBar", checkbox: col("Checked") } })).error).toBe(true);
+
+      // A calendar somebody subscribed to: its private iCal links end with it, which is said before anything changes.
+      const subscribed = await make({ kind: "calendarBlock", sources: [{ databaseId: source.id, propertyId: null, color: "blue" }] });
+      const blocksOf = async (pageId: string) => (await boris.get(`/api/pages/${pageId}/content`)).json().content.content as { type: string; attrs?: Record<string, unknown>; content?: unknown[] }[];
+      const feedId = (await blocksOf(page.id)).find((n) => n.attrs?.blockId === subscribed)!.attrs!.id as string;
+      const feed = await boris.post(`/api/calendar-feeds/${page.id}/${feedId}`, {});
+      expect(feed.statusCode, feed.body).toBe(200);
+      const feedPath = new URL(feed.json().feed.url).pathname;
+      expect((await app.inject({ method: "GET", url: feedPath })).statusCode).toBe(200);
+      const kept = await change(subscribed, { kind: "upcomingEvents" });
+      expect(kept.error).toBe(true);
+      expect(kept.text).toContain("icalLinks");
+      expect((await app.inject({ method: "GET", url: feedPath })).statusCode).toBe(200);
+      const ended = await invoke("update_dashboard_widget", { pageId: page.id, blockId: subscribed, expectedRevision: (await list()).revision, config: { kind: "upcomingEvents" }, confirmDrop: true });
+      expect(ended.kindChange.dropped).toEqual(["icalLinks"]);
+      expect((await app.inject({ method: "GET", url: feedPath })).statusCode).toBe(404);
+
+      // Deletion: confirmed, at the current revision, one block; and the page comes back from its history.
+      const target = { pageId: page.id, blockId: tile, expectedRevision: (await list()).revision };
+      expect((await call(client, "delete_page_block", { pageId: page.id, expectedRevision: target.expectedRevision, confirm: true })).error).toBe(true);
+      expect((await call(client, "delete_page_block", { ...target, confirm: true, path: [0] })).error).toBe(true);
+      expect((await call(client, "delete_page_block", { ...target, confirm: false })).error).toBe(true);
+      expect((await call(client, "delete_page_block", { ...target, confirm: true, expectedRevision: "stale" })).error).toBe(true);
+      expect((await call(client, "delete_page_block", { ...target, confirm: true, blockId: randomUUID() })).error).toBe(true);
+      // A read-only token has neither the tool nor the request behind it.
+      expect((await read.listTools()).tools.map((t) => t.name)).not.toContain("delete_page_block");
+      const asReader = await app.inject({ method: "POST", url: `/api/pages/${page.id}/blocks/delete`, headers: { authorization: "Bearer " + readBearer }, payload: { ...target, pageId: undefined, confirm: true } });
+      expect(asReader.statusCode).toBe(403);
+      expect(asReader.json().error).toBe("token_read_only");
+      expect(await find(tile)).toBeDefined();
+      const deleted = await invoke("delete_page_block", { ...target, confirm: true });
+      expect(deleted).toMatchObject({ deleted: true, blockId: tile, linkId: null, type: "metric" });
+      expect(deleted.revision).toBe((await list()).revision);
+      expect(await find(tile)).toBeUndefined();
+      expect((await list()).blocks.map((b: { blockId: string }) => b.blockId).sort()).toEqual([chart, stored, calendar, subscribed].sort());
+      expect((await call(client, "read_page", { pageId: page.id })).text).toContain("Intro");
+      expect((await call(client, "delete_page_block", { ...target, confirm: true, expectedRevision: (await list()).revision })).error).toBe(true);
+      // What the token did is in its activity, with the page.
+      const activity = (await boris.get("/api/tokens/activity")).json().activity as { action: string; pageId: string | null }[];
+      expect(activity.filter((a) => a.action === "content.replace").map((a) => a.pageId)).toEqual([page.id]);
+      // The version written before the deletion is the page with the tile: restoring it brings the tile back.
+      const versions = (await invoke("list_page_versions", { pageId: page.id })).versions as { id: string; agent: string | null }[];
+      const previous = versions.filter((v) => v.agent !== null)[1]!;
+      await invoke("restore_page_version", { pageId: page.id, versionId: previous.id });
+      expect(await find(tile)).toMatchObject({ kind: "metric", config: { label: "Total" } });
+
+      // The only block of a native column, and the only block of a page, leave an empty paragraph behind.
+      const nested = await boris.createPage(personal, "Synthetic columns");
+      const only = randomUUID();
+      const columnId = randomUUID();
+      await writeContent(app.collab, app.db, nested, { type: "doc", content: [{ type: "columns", attrs: { blockId: randomUUID() }, content: [
+        { type: "column", attrs: { blockId: columnId }, content: [{ type: "databaseRows", attrs: { blockId: only, databaseId: source.id, viewId: null, limit: 5 } }] },
+        { type: "column", attrs: { blockId: randomUUID() }, content: [{ type: "paragraph", content: [{ type: "text", text: "Beside" }] }] },
+      ] }] });
+      const nestedWidgets = await invoke("list_dashboard_widgets", { pageId: nested });
+      expect(nestedWidgets.blocks).toEqual([expect.objectContaining({ blockId: only, path: [0, 0, 0] })]);
+      expect(await invoke("delete_page_block", { pageId: nested, blockId: only, expectedRevision: nestedWidgets.revision, confirm: true })).toMatchObject({ deleted: true, type: "databaseRows", path: [0, 0, 0] });
+      const group = (await blocksOf(nested))[0]!.content as { attrs?: { blockId?: string }; content?: unknown[] }[];
+      expect(group.find((c) => c.attrs?.blockId === columnId)!.content).toEqual([{ type: "paragraph" }]);
+      expect(JSON.stringify(group)).toContain("Beside");
+      const single = await boris.createPage(personal, "Synthetic single");
+      await writeContent(app.collab, app.db, single, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Only line" }] }] });
+      await invoke("delete_page_block", { pageId: single, confirm: true, expectedRevision: (await invoke("list_dashboard_layout", { pageId: single })).revision, path: [0] });
+      expect(await blocksOf(single)).toEqual([{ type: "paragraph" }]);
+
+      // Any other block of the root or a column: text by path, a linked database block by linkId; a column alone or a group with content never.
+      const mixed = await boris.createPage(personal, "Synthetic mixed");
+      await writeContent(app.collab, app.db, mixed, { type: "doc", content: [
+        { type: "paragraph", content: [{ type: "text", text: "First line" }] },
+        { type: "paragraph", content: [{ type: "text", text: "Second line" }] },
+      ] });
+      const rev = async () => (await invoke("list_dashboard_layout", { pageId: mixed })).revision as string;
+      const linked = await invoke("create_linked_database_view", { pageId: mixed, databaseId: source.id, linkId: "mixed-link", name: "All" });
+      expect(linked.path).toEqual([2]);
+      const groupId = randomUUID(), columns = [randomUUID(), randomUUID()];
+      await invoke("create_dashboard_column_group", { pageId: mixed, blockId: groupId, columnIds: columns, expectedRevision: await rev(), placement: { index: 3, expectedRevision: await rev() } });
+      const del = (extra: Record<string, unknown>) => call(client, "delete_page_block", { pageId: mixed, confirm: true, ...extra });
+      expect((await del({ expectedRevision: await rev(), blockId: columns[0] })).error).toBe(true);
+      expect((await del({ expectedRevision: await rev(), path: [5] })).error).toBe(true);
+      // A piece of text inside a paragraph is not a block of the page.
+      expect((await del({ expectedRevision: await rev(), path: [0, 0] })).error).toBe(true);
+      expect((await del({ expectedRevision: await rev(), path: [0], blockId: groupId })).error).toBe(true);
+      expect((await del({ expectedRevision: "stale", path: [0] })).error).toBe(true);
+      expect(await invoke("delete_page_block", { pageId: mixed, confirm: true, expectedRevision: await rev(), path: [1] })).toMatchObject({ deleted: true, type: "paragraph", blockId: null, path: [1] });
+      expect((await call(client, "read_page", { pageId: mixed })).text).toContain("First line");
+      expect((await call(client, "read_page", { pageId: mixed })).text).not.toContain("Second line");
+      expect(await invoke("delete_page_block", { pageId: mixed, confirm: true, expectedRevision: await rev(), linkId: "mixed-link" })).toMatchObject({ deleted: true, type: "databaseBlock", linkId: "mixed-link" });
+      expect((await invoke("list_linked_database_views", { pageId: mixed })).blocks).toHaveLength(0);
+      const filled = await invoke("create_dashboard_widget", { pageId: mixed, blockId: randomUUID(), expectedRevision: await rev(), config: { kind: "databaseRows", databaseId: source.id }, placement: { parentColumnId: columns[0], index: 0, expectedRevision: await rev() } });
+      expect((await del({ expectedRevision: await rev(), blockId: groupId })).error).toBe(true);
+      await invoke("delete_page_block", { pageId: mixed, confirm: true, expectedRevision: await rev(), blockId: filled.blockId });
+      expect(await invoke("delete_page_block", { pageId: mixed, confirm: true, expectedRevision: await rev(), blockId: groupId })).toMatchObject({ deleted: true, type: "columns" });
+      expect((await invoke("list_dashboard_layout", { pageId: mixed })).blocks.some((b: { kind: string }) => b.kind === "columns")).toBe(false);
+
+      // The block of a database that lives in the page is that database itself: never deleted here.
+      const inline = await boris.createPage(personal, "Synthetic inline");
+      await writeContent(app.collab, app.db, inline, { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: source.id } }, { type: "paragraph", content: [{ type: "text", text: "Below" }] }] });
+      const inlineRevision = (await invoke("list_dashboard_layout", { pageId: inline })).revision as string;
+      const ownBlock = await call(client, "delete_page_block", { pageId: inline, confirm: true, expectedRevision: inlineRevision, path: [0] });
+      expect(ownBlock.error).toBe(true);
+      expect(ownBlock.text).toContain("trash_page");
+      expect((await blocksOf(inline))[0]).toMatchObject({ type: "databaseBlock", attrs: { pageId: source.id } });
+
+      // A locked page keeps its blocks, and a page outside the token's spaces is not found.
+      await boris.patch(`/api/pages/${mixed}`, { locked: true });
+      expect((await del({ expectedRevision: await rev(), path: [0] })).error).toBe(true);
+      const elsewhere = await boris.createPage(team, "Synthetic elsewhere");
+      await writeContent(app.collab, app.db, elsewhere, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Kept" }] }] });
+      const outside = await app.inject({ method: "POST", url: `/api/pages/${elsewhere}/blocks/delete`, headers: { authorization: "Bearer " + bearer }, payload: { confirm: true, expectedRevision: "x", path: [0] } });
+      expect(outside.statusCode).toBe(404);
+      // A database is not a page with blocks, and its own block in a page is not deleted here.
+      expect((await app.inject({ method: "POST", url: `/api/pages/${source.id}/blocks/delete`, headers: { authorization: "Bearer " + bearer }, payload: { confirm: true, expectedRevision: "x", path: [0] } })).statusCode).toBe(404);
+    } finally {
+      await client.close();
+      await read.close();
+    }
   });
 
   it("guards widget insertion and competing partial writes at the exact current revision", async () => {
