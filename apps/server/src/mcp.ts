@@ -727,7 +727,7 @@ function buildServer(
     "create_dashboard_widget",
     {
       title: "Create a database-backed dashboard widget",
-      description: "Inserts one of six native widget kinds, using a fresh listed revision and a client-generated UUID. Uses ordinary saved views, not local linked views. Omit placement to append.",
+      description: "Inserts one of eight native widget kinds (databaseRows, progressBar, chart, stat, metric, calendarBlock, upcomingEvents, quoteOfDay), using a fresh listed revision and a client-generated UUID. Uses ordinary saved views, not local linked views. Omit placement to append.",
       inputSchema: { pageId: id("host page"), ...widgetCreate.shape },
       annotations: write,
     },
