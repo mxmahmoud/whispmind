@@ -3,7 +3,7 @@
   "private": true,
   "version": "6.1.0",
   "license": "AGPL-3.0-only",
-  "packageManager": "pnpm@10.34.10",
+  "packageManager": "pnpm@11.29.1",
   "scripts": {
     "dev": "pnpm --parallel --filter ./apps/* dev",
     "build": "pnpm --filter @whispmind/web build && pnpm --filter @whispmind/server build",
@@ -13,16 +13,6 @@
     "i18n:check": "pnpm --filter @whispmind/shared i18n:check",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": ["esbuild", "@node-rs/argon2"],
-    "ignoredBuiltDependencies": ["better-sqlite3"],
-    "ignoredOptionalDependencies": ["@napi-rs/canvas"],
-    "overrides": {
-      "dompurify": "^3.5.1",
-      "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0",
-      "esbuild@<0.25.0": "^0.25.12"
-    }
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

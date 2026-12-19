@@ -3,7 +3,10 @@
 //   - every package is downloaded from the npm registry (https://registry.npmjs.org), never from another
 //     host, a git repository or a plain URL;
 //   - every package has an integrity hash (sha512), so a changed tarball cannot be installed silently;
-//   - workspace packages only point at each other (link:/workspace:), never at a local folder outside.
+//   - workspace packages only point at each other (link:/workspace:), never at a local folder outside;
+//   - the file is a single YAML document. pnpm 11 puts a second one in front of the dependencies when a project
+//     has config dependencies or names its pnpm in devEngines.packageManager; a scanner that reads only the
+//     first document would see no dependencies, and report no vulnerabilities, without failing.
 // Usage: node scripts/ci/check-lockfile.mjs [pnpm-lock.yaml]
 import { readFileSync } from "node:fs";
 
@@ -23,6 +26,7 @@ const finish = () => {
 lines.forEach((raw, i) => {
   const line = raw.replace(/\r$/, "");
   const at = `${file}:${i + 1}`;
+  if (/^(---|\.\.\.)(\s|$)/.test(line)) problems.push(`${at}: more than one YAML document (lockfile scanners may read only the first)`);
   const top = /^([a-zA-Z]+):\s*$/.exec(line);
   if (top) {
     finish();

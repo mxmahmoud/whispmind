@@ -45,15 +45,15 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 
 ## Dependencies and build
 
-- **dompurify override.** The root `package.json` asks for dompurify 3.5.1 or a later 3.x, to keep old
+- **dompurify override.** `pnpm-workspace.yaml` asks for dompurify 3.5.1 or a later 3.x, to keep old
   advisories out. Mermaid now brings a fixed version itself; the override can go once no dependency asks for
   an older one.
-- **esbuild override.** The root `package.json` gives the loader that drizzle-kit still uses
+- **esbuild override.** `pnpm-workspace.yaml` gives the loader that drizzle-kit still uses
   (`@esbuild-kit/core-utils`, deprecated) esbuild 0.25 instead of 0.18, which has an advisory. The override can
   go once drizzle-kit no longer depends on that loader.
-- **pnpm.** Move to the current pnpm major (lockfile verification, `allowBuilds`), as its own verified change.
-  pnpm 11 no longer reads the `pnpm` field of `package.json` (install-script allowlist, overrides); pnpm 12 is
-  a native program set up by an install script.
+- **pnpm 12.** The project uses pnpm 11. pnpm 12 is a native program, one package per platform, put in place by
+  an install script, while the images install pnpm with npm and install scripts turned off. Moving to it means
+  installing it another way (its release binaries, checked against pinned checksums, for example).
 - **TypeScript 7.** typescript-eslint supports TypeScript up to 6.0 only (peer range `<6.1.0`): TypeScript
   stays on 6.0 until it supports 7.
 - **Node 22 in the desktop app.** The desktop app's local mode runs the server on the Node it ships, 22

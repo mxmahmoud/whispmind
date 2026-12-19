@@ -5,7 +5,7 @@ FROM node:26-alpine@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ad
 WORKDIR /src
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
 # Node 25+ no longer ships corepack: pnpm is installed with npm, at the version package.json names.
-RUN npm install -g "$(node -p "require('./package.json').packageManager")"
+RUN npm install -g --ignore-scripts "$(node -p "require('./package.json').packageManager")"
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/

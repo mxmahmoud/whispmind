@@ -30,7 +30,8 @@ COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY apps/desktop/package.json apps/desktop/
 COPY packages/shared/package.json packages/shared/
-# Install scripts run only for the packages allowed in pnpm-workspace.yaml (onlyBuiltDependencies).
+# Install scripts run only for the packages allowed in pnpm-workspace.yaml (allowBuilds), and every entry of the lockfile
+# is checked against the release-age rule there.
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm install --frozen-lockfile --offline
