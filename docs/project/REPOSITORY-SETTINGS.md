@@ -58,7 +58,8 @@ A job that names an environment which does not exist creates it **without protec
 
 - `release` (image publishing and desktop installers): required reviewers = the maintainers; prevent
   self-review off for a single maintainer, on once there are two; deployment branches and tags: tags `v*`
-  and `desktop-v*` only. Signing secrets (Apple, SignPath) are stored here.
+  and `desktop-v*` only. Signing secrets (Apple, SignPath, the Android key: see
+  [DESKTOP.md](../DESKTOP.md#signing-the-android-app)) are stored here.
 - **No repository or organization secrets.** A workflow on any branch can read those, so anyone who can push
   a branch (or a stolen token that can) could add a workflow that sends them away. Environment secrets are only
   given to an approved job started from a release tag.

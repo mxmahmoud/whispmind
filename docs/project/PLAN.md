@@ -25,7 +25,8 @@ Where Whispmind is going, in order. Each step lands as reviewed commits with pas
 ## 3. Platforms
 
 - [ ] Signed desktop builds for Windows and macOS.
-- [ ] Android and iOS apps built from the Tauri shell ([PLATFORMS.md](PLATFORMS.md)).
+- [x] Android app built from the Tauri shell, connecting to servers ([DESKTOP.md](../DESKTOP.md#android)).
+- [ ] iOS app built from the Tauri shell ([PLATFORMS.md](PLATFORMS.md)).
 - [ ] Opt-in desktop updater (off by default).
 
 ## 4. Community

@@ -6,6 +6,7 @@ const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
 const TEXT = {
   fr: {
     tagline: "Ouvrez votre serveur Whispmind, ou un espace sur cet ordinateur.",
+    taglineServersOnly: "Ouvrez votre serveur Whispmind.",
     yourServers: "Vos serveurs",
     addServer: "Ajouter un serveur",
     editServer: "Modifier le serveur",
@@ -31,7 +32,6 @@ const TEXT = {
     slowHint: "Encore un instant…",
     chooseAnother: "Choisir un autre serveur",
     err_local: "L'espace local n'a pas pu démarrer. Détails dans le fichier server.log du dossier de l'application.",
-    version: "Whispmind pour ordinateur {v}",
     neverOpened: "jamais ouvert",
     insecure: "Ce serveur n'utilise pas HTTPS : votre mot de passe circulerait en clair sur le réseau.",
     err_invalid_url: "Cette adresse n'est pas valide. Exemple : notes.example.org",
@@ -39,11 +39,12 @@ const TEXT = {
     err_timeout: "Le serveur ne répond pas (délai dépassé).",
     err_tls: "Le certificat HTTPS de ce serveur n'est pas valide.",
     err_not_whispmind: "Un serveur répond à cette adresse, mais ce n'est pas Whispmind.",
-    err_save_failed: "Le serveur répond, mais il n'a pas pu être enregistré sur cet ordinateur.",
+    err_save_failed: "Le serveur répond, mais il n'a pas pu être enregistré sur cet appareil.",
     err_unknown: "Une erreur inattendue s'est produite.",
   },
   en: {
     tagline: "Open your Whispmind server, or a space on this computer.",
+    taglineServersOnly: "Open your Whispmind server.",
     yourServers: "Your servers",
     addServer: "Add a server",
     editServer: "Edit server",
@@ -69,7 +70,6 @@ const TEXT = {
     slowHint: "Just a moment…",
     chooseAnother: "Choose another server",
     err_local: "The local space couldn't start. Details are in server.log, in the app's folder.",
-    version: "Whispmind for desktop {v}",
     neverOpened: "never opened",
     insecure: "This server doesn't use HTTPS: your password would travel unencrypted over the network.",
     err_invalid_url: "This address isn't valid. Example: notes.example.org",
@@ -77,11 +77,12 @@ const TEXT = {
     err_timeout: "The server isn't answering (timed out).",
     err_tls: "This server's HTTPS certificate isn't valid.",
     err_not_whispmind: "Something answers at this address, but it isn't Whispmind.",
-    err_save_failed: "The server answers, but it couldn't be saved on this computer.",
+    err_save_failed: "The server answers, but it couldn't be saved on this device.",
     err_unknown: "Something unexpected went wrong.",
   },
   de: {
     tagline: "Öffne deinen Whispmind-Server oder einen Bereich auf diesem Computer.",
+    taglineServersOnly: "Öffne deinen Whispmind-Server.",
     yourServers: "Deine Server",
     addServer: "Server hinzufügen",
     editServer: "Server bearbeiten",
@@ -107,7 +108,6 @@ const TEXT = {
     slowHint: "Einen Moment noch…",
     chooseAnother: "Anderen Server wählen",
     err_local: "Der lokale Bereich konnte nicht starten. Details stehen in der Datei server.log im Ordner der App.",
-    version: "Whispmind für den Computer {v}",
     neverOpened: "nie geöffnet",
     insecure: "Dieser Server verwendet kein HTTPS: Dein Passwort würde unverschlüsselt über das Netzwerk gesendet.",
     err_invalid_url: "Diese Adresse ist ungültig. Beispiel: notes.example.org",
@@ -115,11 +115,12 @@ const TEXT = {
     err_timeout: "Der Server antwortet nicht (Zeitüberschreitung).",
     err_tls: "Das HTTPS-Zertifikat dieses Servers ist ungültig.",
     err_not_whispmind: "Unter dieser Adresse antwortet ein Server, aber es ist nicht Whispmind.",
-    err_save_failed: "Der Server antwortet, konnte aber nicht auf diesem Computer gespeichert werden.",
+    err_save_failed: "Der Server antwortet, konnte aber nicht auf diesem Gerät gespeichert werden.",
     err_unknown: "Ein unerwarteter Fehler ist aufgetreten.",
   },
   es: {
     tagline: "Abre tu servidor Whispmind o un espacio en este ordenador.",
+    taglineServersOnly: "Abre tu servidor Whispmind.",
     yourServers: "Tus servidores",
     addServer: "Añadir un servidor",
     editServer: "Editar el servidor",
@@ -145,7 +146,6 @@ const TEXT = {
     slowHint: "Un momento…",
     chooseAnother: "Elegir otro servidor",
     err_local: "El espacio local no ha podido iniciarse. Encontrarás los detalles en el archivo server.log de la carpeta de la aplicación.",
-    version: "Whispmind para ordenador {v}",
     neverOpened: "nunca abierto",
     insecure: "Este servidor no usa HTTPS: tu contraseña viajaría sin cifrar por la red.",
     err_invalid_url: "Esta dirección no es válida. Ejemplo: notes.example.org",
@@ -153,11 +153,12 @@ const TEXT = {
     err_timeout: "El servidor no responde (tiempo de espera agotado).",
     err_tls: "El certificado HTTPS de este servidor no es válido.",
     err_not_whispmind: "Algo responde en esta dirección, pero no es Whispmind.",
-    err_save_failed: "El servidor responde, pero no se ha podido guardar en este ordenador.",
+    err_save_failed: "El servidor responde, pero no se ha podido guardar en este dispositivo.",
     err_unknown: "Se ha producido un error inesperado.",
   },
   it: {
     tagline: "Apri il tuo server Whispmind o uno spazio su questo computer.",
+    taglineServersOnly: "Apri il tuo server Whispmind.",
     yourServers: "I tuoi server",
     addServer: "Aggiungi un server",
     editServer: "Modifica il server",
@@ -183,7 +184,6 @@ const TEXT = {
     slowHint: "Ancora un istante…",
     chooseAnother: "Scegli un altro server",
     err_local: "Lo spazio locale non si è avviato. I dettagli sono nel file server.log, nella cartella dell'applicazione.",
-    version: "Whispmind per computer {v}",
     neverOpened: "mai aperto",
     insecure: "Questo server non usa HTTPS: la tua password viaggerebbe in chiaro sulla rete.",
     err_invalid_url: "Questo indirizzo non è valido. Esempio: notes.example.org",
@@ -191,7 +191,7 @@ const TEXT = {
     err_timeout: "Il server non risponde (tempo scaduto).",
     err_tls: "Il certificato HTTPS di questo server non è valido.",
     err_not_whispmind: "A questo indirizzo risponde qualcosa, ma non è Whispmind.",
-    err_save_failed: "Il server risponde, ma non è stato possibile salvarlo su questo computer.",
+    err_save_failed: "Il server risponde, ma non è stato possibile salvarlo su questo dispositivo.",
     err_unknown: "Si è verificato un errore imprevisto.",
   },
 };
@@ -436,8 +436,10 @@ async function start() {
   showSplash(t("loading"));
   const state = await invoke("launcher_state");
   lang = pickLang(state.lang);
+  // Android, for one, has no local space.
+  if (!state.localAvailable) $("tagline").dataset.t = "taglineServersOnly";
   translate();
-  $("version").textContent = t("version", { v: state.version });
+  $("version").textContent = `Whispmind ${state.version}`;
   $("local-section").hidden = !state.localAvailable;
   // Going back from a server (the system's back button or gesture) leads here: show the list instead of reopening it.
   const back = performance.getEntriesByType("navigation")[0]?.type === "back_forward";
