@@ -1,7 +1,8 @@
 # Supply chain
 
 How Whispmind keeps third-party code from reaching users unreviewed. This covers npm packages, Rust
-crates, container base images and GitHub Actions. Report a weakness privately (see `SECURITY.md`).
+crates, container base images and GitHub Actions, and the Android app's Gradle build, an exception. Report a
+weakness privately (see `SECURITY.md`).
 
 ## Principles
 
@@ -58,6 +59,23 @@ fails when the script's `NODE_VERSION` is another one. An update of the images, 
 with the digest), therefore moves the desktop app's Node in the same change, Node's security releases too. A new major
 also moves esbuild's target, `@types/node` and the desktop workflow's Node, and may raise the oldest macOS the desktop
 app runs on (`minimumSystemVersion` in `tauri.conf.json`, from the "Supported platforms" of Node's `BUILDING.md`).
+
+## Android app (Gradle)
+
+The Android project is generated in the Desktop workflow by Tauri's command line (`tauri android init`, from the
+locked `@tauri-apps/cli`), then built by Gradle. Gradle itself is pinned: the workflow stops unless the template
+names the expected version, gives the Gradle wrapper the SHA-256 that Gradle publishes for that distribution, so
+that another or altered download stops the build, and checks the template's wrapper JAR against the checksum Gradle
+publishes for it.
+
+The libraries Gradle then downloads are an exception to the rules above: the Android Gradle plugin, Kotlin and
+the AndroidX libraries come from Google's Maven repository and Maven Central, in the versions the template names,
+with no lockfile or checksums in this repository, no OSV scan, no Dependabot update and no release-age delay. Some
+of them are compiled into the .apk that the release signs. The project, and these versions with it, change with
+each Tauri update, which a verification file would have to follow ([IMPROVEMENTS.md](IMPROVEMENTS.md)). When
+reviewing an update of `@tauri-apps/cli`, read the changes to its Android template's Gradle and library versions;
+a new Gradle version needs its checksums, from [gradle.org](https://gradle.org/release-checksums/), set in
+`.github/workflows/desktop.yml`.
 
 ## Container images
 
