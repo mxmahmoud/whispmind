@@ -259,8 +259,8 @@ is a small example: [`apps/server/plugins/rating`](../apps/server/plugins/rating
 
 ### Other places to pick files from
 
-A plugin can offer files from somewhere else (a cloud drive…). They are offered as a `/` command and as
-"From …" under "Add a file" in "File" columns:
+A plugin can offer files from somewhere else (a cloud drive…). They are offered as a `/` command, as
+"From …" under "Add a file" in "File" columns, and next to "Upload a file" in an empty video block:
 
 ```js
 whispmind.registerFileSource({
@@ -269,7 +269,8 @@ whispmind.registerFileSource({
   keywords: "drive cloud",
   // Let the user choose, attach copies to the page (with attachments.create on the server), and resolve with
   // what that returned: [{ id, filename, mimeType, size, url }]. Resolve with nothing when they cancel.
-  pick: ({ pageId, multiple }) => whispmind.ui.showDialog((close) => h(MyPicker, { pageId, multiple, close })),
+  // `accept`, when given, is the start of the types that fit ("video/" in a video block): offer only those.
+  pick: ({ pageId, multiple, accept }) => whispmind.ui.showDialog((close) => h(MyPicker, { pageId, multiple, accept, close })),
 });
 ```
 
