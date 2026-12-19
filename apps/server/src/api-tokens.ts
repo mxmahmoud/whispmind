@@ -104,7 +104,7 @@ export function findTokenUser(db: Db, token: string, now = new Date()) {
   return { user: row.user, scope };
 }
 
-// What a token can do: work with pages, databases, files, comments, recurring templates and search. Not: the account, sharing, public links,
+// What a token can do: work with pages, databases, files, comments, recurring templates, daily notes, templates and search. Not: the account, sharing, public links,
 // deleting pages for good, administration, other tokens. A file no page uses any more can be deleted (routes/attachments.ts).
 const ALLOWED: [methods: string, path: RegExp][] = [
   ["GET", /^\/api\/auth\/me$/],
@@ -139,6 +139,13 @@ const ALLOWED: [methods: string, path: RegExp][] = [
   ["PUT DELETE", /^\/api\/automations\/[^/]+$/],
   ["POST", /^\/api\/automations\/[^/]+\/enabled$/],
   ["GET", /^\/api\/icons$/],
+  // The fonts a page chooses from, daily notes (not the template they start from) and the template gallery (not
+  // sharing a template with the server, template files or its administration).
+  ["GET", /^\/api\/fonts$/],
+  ["GET", /^\/api\/journal$/],
+  ["POST", /^\/api\/journal\/day$/],
+  ["GET", /^\/api\/gallery$/],
+  ["POST", /^\/api\/gallery\/use$/],
   // The inbox is in the personal space: its routes check that the token reaches it.
   ["GET POST", /^\/api\/inbox$/],
   ["POST", /^\/api\/pages\/[^/]+\/history\/[^/]+\/restore$/],
@@ -171,6 +178,8 @@ const ACTIONS: Record<string, AgentAction> = {
   "POST /api/pages/:id/move": "page.move",
   "POST /api/pages/:id/restore": "page.restore",
   "POST /api/pages/:id/apply-template": "page.template",
+  "POST /api/journal/day": "page.create",
+  "POST /api/gallery/use": "page.template",
   "POST /api/pages/:id/history/:versionId/restore": "page.restoreVersion",
   "PUT /api/pages/:id/content": "content.replace",
   "PUT /api/pages/:id/section": "content.replace",

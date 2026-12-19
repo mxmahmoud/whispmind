@@ -4,7 +4,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { allViewFilters, describeFormatRules, COVER_GRADIENTS, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationTriggerSchema, buttonStepSchema, type Automation } from "@whispmind/shared";
+import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationTriggerSchema, buttonStepSchema, type Automation } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
 import { withCallerSignal } from "./internal.js";
 import { getInstanceSettings } from "./settings.js";
@@ -164,6 +164,8 @@ function automationAnswer(a: Automation) {
 }
 
 const id = (what: string) => z.string().min(1).describe(`The ${what}'s id.`);
+/** A calendar day as the person sees it; the request behind the tool refuses a day that does not exist. */
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const markdown = z.string().max(2_000_000).describe("Content in Markdown: headings, lists, to-dos (- [ ]), quotes, code, tables, links, images.");
 const cellValues = z
   .record(z.string(), z.unknown())
@@ -403,7 +405,7 @@ function buildServer(
     async ({ pageId, includeFileProperties: files, includeRowRevision: revision }) => {
       const pid = encodeURIComponent(pageId);
       const { page } = await call<{
-        page: { id: string; kind: string; title: string; parentId: string | null; breadcrumb: { title: string }[]; updatedAt: string; template: boolean; icon?: string | null; cover?: string | null; coverPosition?: number };
+        page: { id: string; kind: string; title: string; parentId: string | null; breadcrumb: { title: string }[]; updatedAt: string; template: boolean; icon?: string | null; cover?: string | null; coverPosition?: number; font?: string | null };
       }>("GET", `/pages/${pid}`);
       if (page.kind === "database") return text(`"${page.title}" is a database: use get_database and query_database with id ${page.id}.`);
       const content = await call<{ markdown: string; content: ProseMirrorNode }>("GET", `/pages/${pid}/content`);
@@ -417,6 +419,7 @@ function buildServer(
         contentRevision: contentRevision(content.content),
         ...(page.kind === "row" && page.icon ? { icon: page.icon } : {}),
         ...(page.cover ? { cover: page.cover, coverPosition: page.coverPosition } : {}),
+        ...(page.font ? { font: page.font } : {}),
         ...(pageFiles.length ? { attachments: pageFiles } : {}),
       };
       if (page.kind === "row" && page.parentId) {
@@ -676,6 +679,44 @@ function buildServer(
   );
 
   tool(
+    "list_daily_notes",
+    {
+      title: "List daily notes",
+      description:
+        "Your daily notes (one page per day, under \"Journal\" in your personal space) from one day to another, both included (at most 366 days), with the nearest note before and after the range. Days are calendar dates as you see them (YYYY-MM-DD). Nothing is created: with no journal yet, the list is empty (open_daily_note makes it). A token that does not reach the personal space, or the space the journal was moved to, is refused.",
+      inputSchema: { from: day.describe("First day, YYYY-MM-DD."), to: day.describe("Last day, YYYY-MM-DD.") },
+      annotations: read,
+    },
+    async ({ from, to }) => {
+      const span = (Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86_400_000;
+      if (!(span >= 0 && span <= 365)) throw new ApiError("`from` must not be after `to`, and the range at most 366 days.");
+      try {
+        const j = await call<{ pageId: string; days: unknown[]; before: unknown; after: unknown }>("GET", `/journal?from=${from}&to=${to}`);
+        return json({ journalPageId: j.pageId, days: j.days, before: j.before, after: j.after });
+      } catch (err) {
+        // Reading makes nothing: an account that has no journal yet.
+        if (err instanceof ApiError && err.code === "no_journal") return json({ journalPageId: null, days: [], before: null, after: null, note: "No journal yet: open_daily_note makes it." });
+        throw err;
+      }
+    },
+  );
+
+  tool(
+    "list_templates",
+    {
+      title: "List templates",
+      description:
+        "The templates a page can start from: ready-made ones (`builtin:…`), those administrators shared with the whole server, and the template pages of your spaces. Each has an id, source, name, description, icon and what it contains. Use the id with use_template.",
+      inputSchema: {},
+      annotations: read,
+    },
+    async () => {
+      const g = await call<{ enabled: boolean; templates: { id: string; source: string; name: string; description: string; icon: string | null; category: string | null; contents: unknown[] }[] }>("GET", "/gallery");
+      return json({ galleryEnabled: g.enabled, templates: g.templates.map(({ id, source, name, description, icon, category, contents }) => ({ id, source, name, description, icon, category, contents })) });
+    },
+  );
+
+  tool(
     "list_database_automations",
     {
       title: "List a database's automations",
@@ -701,6 +742,49 @@ function buildServer(
   );
 
   if (scope.readOnly) return server;
+
+  tool(
+    "open_daily_note",
+    {
+      title: "Open a daily note",
+      description:
+        "The note of one day, made if it does not exist yet: a page titled with the date under \"Journal\" in your personal space (the journal is made on first use), a copy of your daily-note template if you chose one that this connection can read. Pass the date as you see it (YYYY-MM-DD): the server does not know your time zone. Returns the page (use its id with read_page and append_to_page) and `created`. The template choice is a personal setting and is not changed here.",
+      inputSchema: { date: day.describe("The day, YYYY-MM-DD.") },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ date }) => {
+      const { page, created } = await call<{ page: { id: string; title: string }; created: boolean }>("POST", "/journal/day", { date });
+      return json({ pageId: page.id, title: page.title, date, created });
+    },
+  );
+
+  tool(
+    "use_template",
+    {
+      title: "Use a template",
+      description:
+        "Starts a page from a template listed by list_templates. Give `spaceId` to make a new page at the top of that space, or `pageId` to fill an existing page that is still empty (no content, not locked, not itself a template); a page that already has content is refused, so nothing is overwritten. Returns the page's id.",
+      inputSchema: {
+        templateId: z.string().min(1).max(100).describe("A template's id, from list_templates."),
+        spaceId: z.string().min(1).max(100).optional().describe("A space (see list_spaces): makes a new page at its top."),
+        pageId: z.string().min(1).max(100).optional().describe("An empty page to fill."),
+      },
+      annotations: write,
+    },
+    async ({ templateId, spaceId, pageId }) => {
+      if (!!spaceId === !!pageId) throw new ApiError("Give exactly one of spaceId (a new page) or pageId (an empty page to fill).");
+      if (pageId) {
+        const pid = encodeURIComponent(pageId);
+        const { page } = await call<{ page: { kind: string; template: boolean } }>("GET", `/pages/${pid}`);
+        const { content } = await call<{ content: ProseMirrorNode }>("GET", `/pages/${pid}/content`);
+        // Empty as the app sees it: nothing but empty paragraphs. A widget or an image shows no text and still counts.
+        const empty = (content.content ?? []).every((node) => node.type === "paragraph" && !node.content?.length);
+        if (page.kind !== "page" || page.template || !empty) throw new ApiError("Only an empty page that is not a template can be filled: use spaceId for a new page.");
+      }
+      const made = await call<{ pageId: string }>("POST", "/gallery/use", { id: templateId, ...(spaceId ? { workspaceId: spaceId } : { pageId }) });
+      return json({ pageId: made.pageId, created: !!spaceId });
+    },
+  );
 
   tool(
     "create_dashboard_column_group",
@@ -1033,7 +1117,7 @@ function buildServer(
     {
       title: "Update a page",
       description:
-        "Changes a page's title, icon or cover. A cover is an image attachment of this page (upload it first with upload_attachment or create_upload_url) or a built-in gradient; null removes it and keeps the file (delete_attachment deletes it).",
+        "Changes a page's title, icon, cover or font. A cover is an image attachment of this page (upload it first with upload_attachment or create_upload_url) or a built-in gradient; null removes it and keeps the file (delete_attachment deletes it).",
       inputSchema: {
         pageId: id("page"),
         title: z.string().max(500).optional(),
@@ -1044,11 +1128,16 @@ function buildServer(
           .optional()
           .describe("The banner at the top of the page; null removes it."),
         coverPosition: z.number().int().min(0).max(100).optional().describe("Part of the cover image shown, from 0 (top) to 100 (bottom). Default 50 when the cover changes."),
+        font: pageFontSchema.optional().describe("The page's own font: sans, serif, mono, or the id of a font that administrators added (an unknown id is refused with the list of those available). Null follows the server's default."),
       },
       annotations: { ...write, idempotentHint: true },
     },
-    async ({ pageId, title, icon, cover, coverPosition }) => {
-      const body: Record<string, unknown> = { ...(title !== undefined ? { title } : {}), ...(icon !== undefined ? { icon } : {}) };
+    async ({ pageId, title, icon, cover, coverPosition, font }) => {
+      if (font?.startsWith("font-")) {
+        const { fonts } = await call<{ fonts: { fonts: { id: string; name: string }[] } }>("GET", "/fonts");
+        if (!fonts.fonts.some((f) => f.id === font)) throw new ApiError(`Unknown font. Available: sans, serif, mono${fonts.fonts.map((f) => `, ${f.id} (${f.name})`).join("")}.`);
+      }
+      const body: Record<string, unknown> = { ...(title !== undefined ? { title } : {}), ...(icon !== undefined ? { icon } : {}), ...(font !== undefined ? { font } : {}) };
       if (cover !== undefined) {
         body.cover = cover === null ? null : "attachmentId" in cover ? `/api/attachments/${cover.attachmentId}` : `gradient:${cover.gradient}`;
         body.coverPosition = coverPosition ?? 50;

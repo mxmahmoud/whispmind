@@ -688,6 +688,7 @@ export const de: Catalogue = {
   "diagnostics.unexpected": "ohne Vorwarnung beendet",
   "error.fontFormat": "Nicht unterstützte Schriftart (WOFF2, WOFF, TTF oder OTF).",
   "error.fontTooLarge": "Schriftdatei zu groß (max. 5 MB).",
+  "error.fontUnknown": "Diese Schriftart gehört nicht zu den Schriftarten des Servers.",
   "error.groupNameTaken": "Eine andere Gruppe hat bereits diesen Namen.",
   "error.groupNotFound": "Diese Gruppe gibt es nicht (mehr).",
   "error.guestForbidden": "Gäste können das nicht tun: Ihnen stehen nur die mit ihnen geteilten Seiten offen.",

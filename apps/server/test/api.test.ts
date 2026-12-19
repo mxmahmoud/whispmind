@@ -190,6 +190,16 @@ describe("personal API tokens", () => {
       ["DELETE", `/api/pages/${page}/permanent`],
       ["GET", "/api/pages/shared"],
       ["GET", "/api/reminders"],
+      // Daily notes and templates are within reach; the template notes start from, sharing a template with the
+      // server, template files and the fonts' administration are not.
+      ["PUT", "/api/journal/settings"],
+      ["POST", "/api/gallery/import"],
+      ["GET", `/api/gallery/${page}/file`],
+      ["GET", `/api/gallery/shared/${page}`],
+      ["POST", "/api/admin/gallery/publish"],
+      ["GET", "/api/admin/gallery"],
+      ["POST", "/api/admin/fonts"],
+      ["PUT", "/api/admin/fonts/default"],
     ]) {
       const res = await client.request(method!, url!, method === "GET" ? undefined : {});
       expect(res.statusCode, `${method} ${url}`).toBe(403);

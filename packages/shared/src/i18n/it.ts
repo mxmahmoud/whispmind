@@ -686,6 +686,7 @@ export const it: Catalogue = {
   "diagnostics.unexpected": "chiusa senza preavviso",
   "error.fontFormat": "Carattere non supportato (WOFF2, WOFF, TTF o OTF).",
   "error.fontTooLarge": "File del carattere troppo grande (max 5 MB).",
+  "error.fontUnknown": "Questo carattere non è tra i caratteri del server.",
   "error.groupNameTaken": "Un altro gruppo ha già questo nome.",
   "error.groupNotFound": "Questo gruppo non esiste (più).",
   "error.guestForbidden": "Gli ospiti non possono farlo: hanno accesso solo alle pagine condivise con loro.",

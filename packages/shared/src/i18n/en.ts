@@ -681,6 +681,7 @@ export const en = {
   "diagnostics.unexpected": "ended without warning",
   "error.fontFormat": "Unsupported font (WOFF2, WOFF, TTF or OTF).",
   "error.fontTooLarge": "Font file too large (max 5 MB).",
+  "error.fontUnknown": "This font isn't one of the server's fonts.",
   "error.groupNameTaken": "Another group already has this name.",
   "error.groupNotFound": "This group doesn't exist (any more).",
   "error.guestForbidden": "Guests can't do this: only the pages shared with them are open to them.",
