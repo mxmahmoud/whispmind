@@ -26,4 +26,5 @@ export const linkedAdd = linkedIdentity.extend({
   type: settings.shape.type.unwrap(),
   config: viewSettings.optional(),
 });
-export const linkedUpdate = linkedIdentity.extend({ ...settings.shape, viewId: key });
+export const linkedUpdate = linkedIdentity.extend({ ...settings.shape, viewId: key,
+  markImportReviewed: z.literal(true).optional().describe("Confirms an imported view's current settings and clears its import warning; nothing happens for other views. Applied after the other settings.") });

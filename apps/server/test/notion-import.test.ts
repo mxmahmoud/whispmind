@@ -221,6 +221,39 @@ describe("Notion import", () => {
       .toEqual(linked.find((v: { id: string }) => v.id === schedule.id));
     const after = app.db.select().from(notionViewLinks).all();
     for (const id of [good.id, schedule.id]) expect(after.find(v => v.viewId === id)).toEqual(before.find(v => v.viewId === id));
+    // An editor clears the warning: on the ordinary view alone, on the linked one with other settings.
+    const viewPath = "/api/databases/" + source.id + "/views/" + good.id;
+    const linkedView = async () => (await boris.get(linkedUrl)).json().blocks[0].views.find((v: { id: string }) => v.id === schedule.id);
+    expect((await boris.patch(viewPath, { markImportReviewed: true })).statusCode).toBe(200);
+    expect((await boris.patch(linkedUrl + "/tabs", { databaseId: source.id, linkId: block.linkId, viewId: schedule.id, name: "Reviewed schedule", markImportReviewed: true })).statusCode).toBe(200);
+    const reviewed = (await getDb(source.id)).views;
+    expect(reviewed.find(v => v.id === good.id)?.importState).toBe("converted");
+    expect(await linkedView()).toMatchObject({ name: "Reviewed schedule", importState: "converted" });
+    // What a refresh import compares the view with is untouched: only the confirmation was added.
+    const confirmed = app.db.select().from(notionViewLinks).all();
+    for (const id of [good.id, schedule.id]) {
+      const was = before.find(v => v.viewId === id)!;
+      expect(confirmed.find(v => v.viewId === id)).toEqual({ ...was, provenance: { ...was.provenance, reviewed: true } });
+    }
+    // Later edits do not bring the warning back, and a refresh import still refuses to overwrite the edited views.
+    const reviewedGood = reviewed.find(v => v.id === good.id)!;
+    expect(reviewedGood.config.sorts).toHaveLength(1);
+    expect((await boris.patch(viewPath, { configPatch: { sorts: [] } })).statusCode).toBe(200);
+    expect((await boris.patch(linkedUrl + "/tabs", { databaseId: source.id, linkId: block.linkId, viewId: schedule.id, name: "Edited schedule" })).statusCode).toBe(200);
+    const edited = (await getDb(source.id)).views.find(v => v.id === good.id)!;
+    const editedLinked = await linkedView();
+    expect(edited.config.sorts ?? []).toEqual([]);
+    expect(edited).toEqual({ ...reviewedGood, config: edited.config });
+    expect(edited.importState).toBe("converted");
+    expect(editedLinked).toMatchObject({ name: "Edited schedule", importState: "converted" });
+    await runImport({ refresh: true });
+    expect((await getDb(source.id)).views.find(v => v.id === good.id)).toEqual(edited);
+    expect(await linkedView()).toEqual(editedLinked);
+    // A view that was never imported ignores the flag, and anything but true is refused.
+    const native = (await boris.post("/api/databases/" + source.id + "/views", { name: "Plain native view", type: "table" })).json().view;
+    expect((await boris.patch("/api/databases/" + source.id + "/views/" + native.id, { markImportReviewed: true })).statusCode).toBe(200);
+    expect((await getDb(source.id)).views.find(v => v.id === native.id)?.importState).toBeUndefined();
+    expect((await boris.patch(viewPath, { markImportReviewed: false })).statusCode).toBe(400);
   });
 
   it("imports modern saved views, exposes authorized degradation diagnostics and preserves MCP repairs", async () => {
@@ -370,6 +403,11 @@ describe("Notion import", () => {
       const after = (await call("list_linked_database_views", { pageId: home.id })).blocks[0].views.find((v: { id: string }) => v.id === local.id);
       expect(after.config).toEqual(repairedLinked.config);
       expect(app.db.select().from(notionViewLinks).all().map(v => v.viewId).sort()).toEqual(before.map(v => v.viewId).sort());
+      // The same confirmation through MCP, on its own (no other setting) and on the linked view.
+      await call("update_database_view", { databaseId: source.id, viewId: bad.id, markImportReviewed: true });
+      await call("update_linked_database_view", { pageId: home.id, databaseId: source.id, linkId: block.linkId, viewId: local.id, markImportReviewed: true });
+      expect((await getDb(source.id)).views.find(v => v.id === bad.id)?.importState).toBe("converted");
+      expect((await call("list_linked_database_views", { pageId: home.id })).blocks[0].views.find((v: { id: string }) => v.id === local.id).importState).toBe("converted");
     } finally {
       await client.close();
     }

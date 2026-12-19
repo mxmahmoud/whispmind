@@ -2935,6 +2935,7 @@ export const fr: Messages = {
   "view.defaultTable": "Tableau",
   "view.importDegraded": "Certains réglages importés n’ont pas pu être reproduits. Cette vue peut afficher davantage de lignes autorisées. Vérifiez les filtres et les tris.",
   "view.importLocallyModified": "Cette vue importée a été modifiée localement. Vérifiez ses réglages actuels ; leur équivalence à la source n’est pas confirmée.",
+  "view.importMarkReviewed": "Marquer comme vérifiée",
   "view.delete": "Supprimer la vue",
   "view.duplicate": "Dupliquer la vue",
   "view.exportCsv": "Exporter cette vue en CSV",

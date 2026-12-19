@@ -235,15 +235,17 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
 
   const updateView = useMutation({
     mutationKey: viewMutationKey(id),
-    mutationFn: ({ viewId, config, ...body }: { viewId: string; config?: ViewConfig; name?: string; type?: ViewType }) =>
+    mutationFn: ({ viewId, config, ...body }: { viewId: string; config?: ViewConfig; name?: string; type?: ViewType; markImportReviewed?: true }) =>
       api(`/databases/${id}/views/${viewId}`, { method: "PATCH", body: { ...body, ...(config !== undefined ? { configPatch: config } : {}) } }),
-    onMutate: async ({ viewId, ...changes }) => {
+    onMutate: async ({ viewId, markImportReviewed, ...changes }) => {
       await qc.cancelQueries({ queryKey: key, exact: true });
       patch(d => {
         const current = d.views.find(v => v.id === viewId);
         // Do not invent authorization evidence for a new or repaired identity predicate.
         if (hasRelationIdentityFilters(current?.config) || hasRelationIdentityFilters(changes.config)) return d;
-        return { ...d, views: d.views.map(v => v.id === viewId ? { ...v, ...changes, config: changes.config ? mergeViewConfig(v.config, changes.config) : v.config } : v) };
+        // A view confirmed as it is loses its import warning at once; the server answers the same.
+        const reviewed = markImportReviewed && current?.importState ? { importState: "converted" as const } : {};
+        return { ...d, views: d.views.map(v => v.id === viewId ? { ...v, ...changes, ...reviewed, config: changes.config ? mergeViewConfig(v.config, changes.config) : v.config } : v) };
       });
     },
     onSuccess: () => refresh(),
