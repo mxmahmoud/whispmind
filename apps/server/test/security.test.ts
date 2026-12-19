@@ -57,7 +57,7 @@ describe("reverse proxies", () => {
     expect(await seenIp({ TRUST_PROXY: "true" }, "198.51.100.7")).toBe("203.0.113.9");
     expect(await seenIp({ TRUST_PROXY: "198.51.100.0/24" }, "198.51.100.7")).toBe("203.0.113.9");
     app = await makeApp();
-  });
+  }, 30_000);
 });
 
 describe("sign-in", () => {

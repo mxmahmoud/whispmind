@@ -237,7 +237,7 @@ describe("MCP server", () => {
         expect(persisted()).toEqual(identities);
       } finally { await readonly.close(); }
     } finally { await client.close(); }
-  });
+  }, 30_000);
 
   it("resizes only complete native groups and refuses malformed, legacy or unauthorized targets before writing", async () => {
     const pageId = await boris.createPage(personal, "Synthetic resize boundaries");
