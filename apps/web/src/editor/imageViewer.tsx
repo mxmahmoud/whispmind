@@ -1,12 +1,13 @@
 import { Extension } from "@tiptap/core";
 import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import { t } from "@whispmind/shared";
 import { useClosing } from "../components/ui";
 import { leaveEditor } from "../lib/focus";
+import { boundedZoom, clamp, distance, DOUBLE_TAP_ZOOM, MAX_ZOOM, middle, NO_ZOOM, pinchGoesOn, zoomAt, type ScreenPoint, type Zoom } from "./imageZoom";
 
 export type ViewerImage = { src: string; alt: string };
 
@@ -165,8 +166,111 @@ function Viewer({ images, start, onClose }: { images: ViewerImage[]; start: numb
     }
   }, [full]);
 
-  // Swipe left or right to change image, on touch screens (small screens have no arrows, which would cover the image).
-  const touch = useRef<{ x: number; y: number } | null>(null);
+  // On touch screens: two fingers zoom the image (not the page), one finger moves it once zoomed, a double tap zooms
+  // in or back out. Not zoomed, a swipe left or right changes image (small screens have no arrows, which would cover
+  // the image) and a swipe down closes the viewer.
+  const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
+  // How far the image follows a finger swiping it down to close.
+  const [pull, setPull] = useState(0);
+  // Between gestures, the image glides to where it settles; during one, it follows the fingers.
+  const [settling, setSettling] = useState(false);
+  const gesture = useRef<Gesture | null>(null);
+  const lastTap = useRef<{ x: number; y: number; time: number } | null>(null);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  useEffect(() => {
+    setZoom(NO_ZOOM);
+    setPull(0);
+  }, [index]);
+
+  /**
+   * Where the image's centre is when it is neither moved nor zoomed: the middle of the space it is fitted in. Read
+   * from that space, not from the image, whose place on the screen lags behind while it glides to where it settles.
+   */
+  const restingCentre = (): ScreenPoint => {
+    const r = (scroller.current ?? img.current!).getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  };
+  /** The zoom, kept from drifting the image off the screen. */
+  const bounded = (z: Zoom): Zoom => {
+    const el = img.current;
+    if (!el) return NO_ZOOM;
+    return boundedZoom(z, { width: el.offsetWidth, height: el.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
+  };
+  const settle = (z: Zoom) => {
+    setSettling(true);
+    setZoom(z);
+  };
+
+  const onTouchStart = (e: ReactTouchEvent) => {
+    if (full || !img.current) return (gesture.current = null);
+    setSettling(false);
+    const z = zoomRef.current;
+    if (e.touches.length >= 2) {
+      const [a, b] = [e.touches[0]!, e.touches[1]!];
+      gesture.current = { kind: "pinch", start: z, dist: distance(a, b), mid: middle(a, b), centre: restingCentre() };
+    } else if (e.touches.length === 1) {
+      const p = e.touches[0]!;
+      gesture.current = { kind: z.scale > 1 ? "pan" : "swipe", start: z, x: p.clientX, y: p.clientY, moved: false };
+    }
+  };
+  const onTouchMove = (e: ReactTouchEvent) => {
+    const g = gesture.current;
+    if (!g) return;
+    if (g.kind === "pinch") {
+      if (e.touches.length < 2 || !g.dist) return;
+      const [a, b] = [e.touches[0]!, e.touches[1]!];
+      const scale = clamp((g.start.scale * distance(a, b)) / g.dist, 1, MAX_ZOOM);
+      setZoom(zoomAt(g.start, scale, g.centre, g.mid, middle(a, b)));
+      return;
+    }
+    const p = e.touches[0];
+    if (!p) return;
+    const dx = p.clientX - g.x;
+    const dy = p.clientY - g.y;
+    if (Math.hypot(dx, dy) > 8) g.moved = true;
+    if (g.kind === "pan") setZoom({ ...g.start, x: g.start.x + dx, y: g.start.y + dy });
+    // Downwards more than sideways: the image follows the finger, to be let go of.
+    else if (dy > 0 && dy > Math.abs(dx)) setPull(dy);
+    else setPull(0);
+  };
+  const onTouchEnd = (e: ReactTouchEvent) => {
+    const g = gesture.current;
+    if (!g) return;
+    const p = e.changedTouches[0];
+    if (g.kind === "pinch") {
+      // One finger still down on a zoomed image: it carries on moving it. Otherwise the image settles at once, also
+      // when the fingers lift one at a time: back at its size, the next touch would be a swipe, which can't move it.
+      const z = zoomRef.current;
+      const pan = pinchGoesOn(z, e.touches[0]);
+      gesture.current = pan ? { kind: "pan", start: z, ...pan, moved: true } : null;
+      if (!pan) settle(bounded(z));
+      return;
+    }
+    if (e.touches.length > 0) return;
+    gesture.current = null;
+    if (!p) return;
+    const dx = p.clientX - g.x;
+    const dy = p.clientY - g.y;
+    if (!g.moved) {
+      // A double tap zooms in on that spot, or back out.
+      const now = Date.now();
+      const prev = lastTap.current;
+      if (prev && now - prev.time < 300 && Math.hypot(p.clientX - prev.x, p.clientY - prev.y) < 30) {
+        lastTap.current = null;
+        const at = { x: p.clientX, y: p.clientY };
+        settle(g.start.scale > 1 ? NO_ZOOM : bounded(zoomAt(g.start, DOUBLE_TAP_ZOOM, restingCentre(), at)));
+        e.preventDefault();
+      } else lastTap.current = { x: p.clientX, y: p.clientY, time: now };
+      return;
+    }
+    if (g.kind === "pan") return settle(bounded(zoomRef.current));
+    if (dy > 100 && dy > Math.abs(dx)) return close();
+    setSettling(true);
+    setPull(0);
+    if (many && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+  };
+  const zoomed = zoom.scale > 1 || zoom.x !== 0 || zoom.y !== 0;
 
   const button = "flex h-10 w-10 items-center justify-center rounded-full bg-black/40 text-white/85 transition hover:bg-black/70 hover:text-white";
   return (
@@ -176,18 +280,12 @@ function Viewer({ images, start, onClose }: { images: ViewerImage[]; start: numb
       aria-label={image.alt || t("imageViewer.close")}
       className="nt-backdrop fixed inset-0 z-[100] bg-black/95 select-none"
       data-closing={closing || undefined}
-      onTouchStart={(e) => {
-        const p = e.touches[0];
-        touch.current = !full && e.touches.length === 1 && p ? { x: p.clientX, y: p.clientY } : null;
-      }}
-      onTouchEnd={(e) => {
-        const from = touch.current;
-        const p = e.changedTouches[0];
-        touch.current = null;
-        if (!from || !p || !many) return;
-        const dx = p.clientX - from.x;
-        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(p.clientY - from.y) * 1.5) go(dx < 0 ? 1 : -1);
-      }}
+      // Two fingers zoom the image, not the page behind.
+      style={{ touchAction: "none", ...(pull ? { backgroundColor: `rgb(0 0 0 / ${0.95 * Math.max(0.3, 1 - pull / 400)})` } : {}) }}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
+      onTouchCancel={onTouchEnd}
     >
       <div
         ref={scroller}
@@ -202,12 +300,24 @@ function Viewer({ images, start, onClose }: { images: ViewerImage[]; start: numb
           alt={image.alt}
           draggable={false}
           onLoad={measure}
-          onClick={() => bigger && setFull((f) => !f)}
+          // On touch screens, two fingers or a double tap zoom instead.
+          onClick={() => bigger && !touchScreen() && setFull((f) => !f)}
+          style={
+            zoomed || pull
+              ? {
+                  transform: `translate(${zoom.x}px, ${zoom.y + pull}px) scale(${zoom.scale})`,
+                  transition: settling ? "transform 200ms var(--nt-ease-out)" : undefined,
+                }
+              : settling
+                ? { transition: "transform 200ms var(--nt-ease-out)" }
+                : undefined
+          }
           title={bigger ? t(full ? "imageViewer.zoomOut" : "imageViewer.zoomIn") : undefined}
           className={
             full
               ? "m-auto block max-w-none cursor-zoom-out"
-              : `nt-dialog max-h-full max-w-full rounded-sm object-contain shadow-2xl ${bigger ? "cursor-zoom-in" : ""}`
+              : // Moved by a finger, it fades out where it is when closed, instead of sinking from the middle.
+                `${zoomed || pull ? "" : "nt-dialog"} max-h-full max-w-full rounded-sm object-contain shadow-2xl ${bigger ? "cursor-zoom-in" : ""}`
           }
         />
       </div>
@@ -254,3 +364,8 @@ function Viewer({ images, start, onClose }: { images: ViewerImage[]; start: numb
     </div>
   );
 }
+
+/** A touch gesture in the viewer, from where it started. */
+type Gesture =
+  | { kind: "pinch"; start: Zoom; dist: number; mid: ScreenPoint; centre: ScreenPoint }
+  | { kind: "pan" | "swipe"; start: Zoom; x: number; y: number; moved: boolean };
