@@ -79,8 +79,9 @@ them, for the members of the space: `GET /api/sync/:space/changes?since=…` and
 (`apps/server/src/routes/sync.ts`). Merging (`apps/server/src/sync.ts`) keeps the latest change of each field or cell,
 and merges the text of pages as the live editor does (Yjs), so that two people writing in the same page both keep
 what they wrote. A change is never sent back to where it came from. Files are uploaded before the push that adds
-them (`PUT /api/sync/:space/attachments/:id`) and downloaded from `/api/attachments/:id`. A push can only add, change
-or delete the pusher's own comments.
+them (`PUT /api/sync/:space/attachments/:id`) and downloaded from `/api/attachments/:id`; a file renamed on either side
+keeps the name given last, and is not sent again for it. A push can only add, change or delete the pusher's own
+comments.
 
 The people named by the changes come with them: the computer gets a disabled account, which can't sign in, for each
 author it doesn't know, and the account the space was linked with on the server is taken as the computer's own.

@@ -11,8 +11,8 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  *   last;
  * - columns and views are kept whole from the side that changed them last;
  * - a page, column or view deleted for good on one side is deleted on the other;
- * - attached files are added or deleted, never changed: the file itself is fetched apart (`fetchFile`, or uploaded
- *   before a push);
+ * - attached files are added, renamed or deleted: the file itself never changes, and is fetched apart (`fetchFile`, or
+ *   uploaded before a push); a name is kept from the side that renamed the file last;
  * - comment threads and comments are kept whole from the side that changed them last. On a server, a push can only
  *   add, change or delete its own comments.
  *
@@ -22,7 +22,7 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * Changes applied from a peer are recorded with its id as `origin`, so they aren't sent back to it.
  */
 import { randomBytes } from "node:crypto";
-import { hasRelationIdentityFilters } from "@whispmind/shared";
+import { hasRelationIdentityFilters, renamedFilename } from "@whispmind/shared";
 import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
 import * as Y from "yjs";
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
@@ -109,6 +109,8 @@ export interface SyncAttachment {
   size: number;
   createdBy: string | null;
   createdAt: number;
+  /** When the file was last renamed, 0 if never. Absent from peers older than renaming. */
+  syncClock?: number;
 }
 
 export interface SyncThread {
@@ -248,6 +250,7 @@ const toSyncAttachment = (r: typeof attachments.$inferSelect): SyncAttachment =>
   size: r.size,
   createdBy: r.createdBy,
   createdAt: r.createdAt.getTime(),
+  syncClock: r.syncClock,
 });
 
 const toSyncThread = (r: typeof commentThreads.$inferSelect): SyncThread => ({
@@ -574,7 +577,22 @@ export async function applyChanges(
           if (c.deleted) continue;
           if (c.entity === "attachment") {
             const a = c.data;
-            if (!filed.has(c.id) || !pageIn(tx, a.pageId)) continue;
+            if (a.id !== c.id || !pageIn(tx, a.pageId)) continue;
+            const row = tx
+              .select({ pageId: attachments.pageId, filename: attachments.filename, syncClock: attachments.syncClock })
+              .from(attachments)
+              .where(eq(attachments.id, c.id))
+              .get();
+            if (row) {
+              // Renamed there after any rename here: the name follows, its extension kept as for a rename made here.
+              const clock = a.syncClock ?? 0;
+              if (!dataDir || row.pageId !== a.pageId || clock <= row.syncClock) continue;
+              const filename = renamedFilename(row.filename, a.filename) ?? row.filename;
+              tx.update(attachments).set({ filename, syncClock: clock }).where(eq(attachments.id, c.id)).run();
+              if (filename !== row.filename) applied++;
+              continue;
+            }
+            if (!filed.has(c.id)) continue;
             tx.insert(attachments)
               .values({
                 id: a.id,
@@ -584,6 +602,7 @@ export async function applyChanges(
                 size: a.size,
                 createdBy: knownUser(db, a.createdBy),
                 createdAt: new Date(a.createdAt),
+                syncClock: a.syncClock ?? 0,
               })
               .onConflictDoNothing()
               .run();

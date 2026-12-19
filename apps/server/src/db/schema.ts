@@ -404,6 +404,8 @@ export const attachments = sqliteTable(
     textStatus: text("text_status", { enum: ["pending", "done", "unsupported", "failed"] })
       .notNull()
       .default("pending"),
+    // When the file was last renamed (sync: the name given last wins); 0 if never.
+    syncClock: integer("sync_clock").notNull().default(0),
   },
   (t) => [index("attachments_page_idx").on(t.pageId)],
 );

@@ -59,6 +59,8 @@ const attachment = z.object({
   size: z.number().int().nonnegative(),
   createdBy: id.nullable(),
   createdAt: ms,
+  // When it was last renamed. Absent from older peers.
+  syncClock: ms.optional(),
 });
 const thread = z.object({
   id,
