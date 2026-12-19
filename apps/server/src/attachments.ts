@@ -8,7 +8,7 @@ import { HttpError, notFound } from "./http.js";
 import type { Db } from "./db/index.js";
 import { eq } from "drizzle-orm";
 import { attachments, pages } from "./db/schema.js";
-import { appendContent, readContent, type ProseMirrorNode } from "./collab.js";
+import { appendContent, readContent, yDocToProsemirrorJSON, type Collab, type ProseMirrorNode } from "./collab.js";
 import { recordAgentVersion } from "./history.js";
 import { parseMarkdown } from "./markdown-in.js";
 import { assertUnlocked, assertUnlockedId } from "./locks.js";
@@ -346,11 +346,12 @@ export async function appendDocToPage(
 /** A page's attachments, oldest first. */
 /**
  * Pages whose cover, content or cells still use an attachment, trashed ones included (they can be restored), and
- * published pages whose mini-site shows it as its preview image (public_links.site_image).
+ * published pages whose mini-site shows it as its preview image (public_links.site_image). With `collab`, the pages
+ * being edited right now count as they are on screen: a block put in a moment ago is not in the stored content yet.
  * Saved versions in a page's history are not searched. At most `limit` are returned.
  */
-export function attachmentReferences(db: Db, id: string, limit = 20): { id: string; title: string; kind: string }[] {
-  return db.$client
+export function attachmentReferences(db: Db, id: string, limit = 20, collab: Collab | null = null): { id: string; title: string; kind: string }[] {
+  const found = db.$client
     .prepare(
       `SELECT id, title, kind FROM pages
        WHERE instr(coalesce(cover, ''), @id) > 0 OR instr(coalesce(content_json, ''), @id) > 0 OR instr(coalesce(props, ''), @id) > 0
@@ -358,6 +359,15 @@ export function attachmentReferences(db: Db, id: string, limit = 20): { id: stri
        LIMIT @limit`,
     )
     .all({ id, limit }) as { id: string; title: string; kind: string }[];
+  if (!collab) return found;
+  const known = new Set(found.map((p) => p.id));
+  for (const [pageId, doc] of collab.documents) {
+    if (found.length >= limit) break;
+    if (known.has(pageId) || !JSON.stringify(yDocToProsemirrorJSON(doc)).includes(id)) continue;
+    const page = db.select({ id: pages.id, title: pages.title, kind: pages.kind }).from(pages).where(eq(pages.id, pageId)).get();
+    if (page) found.push(page);
+  }
+  return found;
 }
 
 /**
