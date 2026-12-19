@@ -1309,9 +1309,27 @@ describe("MCP server", () => {
     const chart = await invoke("create_dashboard_widget", { pageId: page.id, blockId: randomUUID(), expectedRevision: layout.revision, config: { kind: "chart", databaseId: sales.id, chartType: "column", groupBy: col("Day"), measure: col("Amount") } });
     expect(chart.config).toMatchObject({ fn: "sum", period: "month", cumulative: false });
     layout = await invoke("list_dashboard_widgets", { pageId: page.id });
-    const tuned = await invoke("update_dashboard_widget", { pageId: page.id, blockId: chart.blockId, expectedRevision: layout.revision, config: { kind: "chart", fn: "average", period: "week", cumulative: true } });
-    expect(tuned.config).toMatchObject({ fn: "average", period: "week", cumulative: true, groupBy: col("Day") });
-    expect(await invoke("list_database_charts", { pageId: page.id })).toEqual([expect.objectContaining({ blockId: chart.blockId, fn: "average", period: "week", cumulative: true })]);
+    const tuned = await invoke("update_dashboard_widget", { pageId: page.id, blockId: chart.blockId, expectedRevision: layout.revision, config: { kind: "chart", fn: "sum", period: "week", cumulative: true } });
+    expect(tuned.config).toMatchObject({ fn: "sum", period: "week", cumulative: true, groupBy: col("Day") });
+    expect(await invoke("list_database_charts", { pageId: page.id })).toEqual([expect.objectContaining({ blockId: chart.blockId, fn: "sum", period: "week", cumulative: true })]);
+    // A running total applies to sums: another function with it is refused, in either order, and so is leaving a count for a property.
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+    expect((await call(client, "update_dashboard_widget", { pageId: page.id, blockId: chart.blockId, expectedRevision: layout.revision, config: { kind: "chart", fn: "max" } })).error).toBe(true);
+    const plain = await invoke("update_dashboard_widget", { pageId: page.id, blockId: chart.blockId, expectedRevision: layout.revision, config: { kind: "chart", fn: "average", cumulative: false } });
+    expect(plain.config).toMatchObject({ fn: "average", cumulative: false });
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+    expect((await call(client, "update_dashboard_widget", { pageId: page.id, blockId: chart.blockId, expectedRevision: layout.revision, config: { kind: "chart", cumulative: true } })).error).toBe(true);
+    const counted = await invoke("update_dashboard_widget", { pageId: page.id, blockId: chart.blockId, expectedRevision: layout.revision, config: { kind: "chart", measure: "count", cumulative: true } });
+    expect(counted.config).toMatchObject({ measure: "count", fn: "average", cumulative: true });
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+    expect((await call(client, "update_dashboard_widget", { pageId: page.id, blockId: chart.blockId, expectedRevision: layout.revision, config: { kind: "chart", measure: col("Amount") } })).error).toBe(true);
+    expect((await call(client, "append_database_chart", { pageId: page.id, databaseId: sales.id, measure: col("Amount"), fn: "min", cumulative: true })).error).toBe(true);
+    // A chart the editor saved that way (the box stays ticked when the function changes) still reads, and other settings still patch.
+    const saved = (await boris.get(`/api/pages/${page.id}/content`)).json().content;
+    await writeContent(app.collab, app.db, page.id, { ...saved, content: saved.content.map((n: { attrs?: Record<string, unknown> }) => n.attrs?.blockId === chart.blockId ? { ...n, attrs: { ...n.attrs, measure: col("Amount"), fn: "average", cumulative: true } } : n) });
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+    expect(layout.blocks.find((b: { blockId: string }) => b.blockId === chart.blockId)).toMatchObject({ valid: true, config: { fn: "average", cumulative: true } });
+    expect((await invoke("update_dashboard_widget", { pageId: page.id, blockId: chart.blockId, expectedRevision: layout.revision, config: { kind: "chart", chartTitle: "Synthetic average" } })).config).toMatchObject({ chartTitle: "Synthetic average", fn: "average", cumulative: true });
     layout = await invoke("list_dashboard_widgets", { pageId: page.id });
     for (const bad of [{ fn: "median" }, { period: "decade" }, { cumulative: "yes" }]) {
       expect((await call(client, "update_dashboard_widget", { pageId: page.id, blockId: chart.blockId, expectedRevision: layout.revision, config: { kind: "chart", ...bad } })).error).toBe(true);

@@ -75,7 +75,7 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
     for (const id of sourceIds(node)) source(userId, id);
   };
 
-  function validate(userId: string, config: WidgetConfig) {
+  function validate(userId: string, config: WidgetConfig, write = false) {
     if ("sources" in config) {
       // Check all permissions before examining any of the sources' configuration.
       for (const s of config.sources) source(userId, s.databaseId);
@@ -102,6 +102,8 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
       if (config.groupBy !== null && !props.some(p => p.id === config.groupBy && visualGroupProperty(p))) throw invalid("Unsupported chart grouping property.");
       if (config.measure !== "count" && !props.some(p => p.id === config.measure && visualNumericProperty(p))) throw invalid("Chart measure must be count or a numeric property.");
       if (config.hostRelation !== null && !props.some(p => p.id === config.hostRelation && hostRelationProperty(p))) throw invalid("hostRelation must be a relation property of the charted database.");
+      // Writes only: the editor keeps a running total ticked when the function changes, and such a chart is never refused when read.
+      if (write && config.cumulative && config.measure !== "count" && config.fn !== "sum") throw invalid("A running total applies to sums: use fn sum, or measure count.");
     } else if (config.kind === "stat") {
       const error = statMeasureError(props, config, "Stat calculation") ?? (config.ratio && statMeasureError(props, config.ratio, "Stat ratio"));
       if (error) throw invalid(error);
@@ -187,7 +189,7 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
     host(user.id, pageId, true);
     // Null is an explicit reset on patch, but legacy/create readback omits the optional mode.
     if (input.config.kind === "progressBar" && input.config.calculation === null) delete input.config.calculation;
-    validate(user.id, input.config);
+    validate(user.id, input.config, true);
     const node: ProseMirrorNode = {
       type: input.config.kind,
       attrs: { ...nativeAttrs(input.config), blockId: input.blockId, ...(input.config.kind === "calendarBlock" ? { id: randomUUID() } : {}) },
@@ -195,7 +197,7 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
     let inserted = false;
     await insertPageBlock(app.collab, db, pageId, node, (doc, verify) => {
       host(user.id, pageId, true);
-      validate(user.id, input.config);
+      validate(user.id, input.config, true);
       const blocks = pageBlocks(doc);
       const canAnchor = (block: BlockAddress) => visibleLayoutBlock(db, user.id, blocks, block);
       if (input.placement?.parentColumnId !== undefined && input.placement.expectedRevision !== undefined && input.placement.expectedRevision !== input.expectedRevision) throw invalid("Placement and page revisions differ.");
@@ -250,7 +252,7 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
       const dropHost = current.kind === "chart" && input.config.kind === "chart" && input.config.databaseId !== undefined &&
         input.config.databaseId !== current.databaseId && input.config.hostRelation === undefined;
       const next = parseBody(widgetConfig, { ...current, ...input.config, ...(dropHost ? { hostRelation: null } : {}) });
-      validate(user.id, next);
+      validate(user.id, next, "fn" in input.config || "cumulative" in input.config || "measure" in input.config);
       if (next.kind === "progressBar" && next.calculation === null) delete next.calculation;
       const previousFields: Record<string, unknown> = { ...current };
       const nextFields: Record<string, unknown> = { ...next };
