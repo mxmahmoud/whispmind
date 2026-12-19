@@ -200,6 +200,13 @@ describe("personal API tokens", () => {
       ["GET", "/api/admin/gallery"],
       ["POST", "/api/admin/fonts"],
       ["PUT", "/api/admin/fonts/default"],
+      // Plugins' routes are the app's own (an AI assistant's question, a calendar sync run with someone's account),
+      // with no token scope of their own: none is in a token's reach, whatever the plugin.
+      ["GET", "/api/plugins"],
+      ["GET", "/api/plugins/accounts"],
+      ["POST", "/api/plugins/assistant/ask"],
+      ["POST", "/api/plugins/google_calendar/syncs/x/run"],
+      ["GET", "/api/admin/plugins"],
     ]) {
       const res = await client.request(method!, url!, method === "GET" ? undefined : {});
       expect(res.statusCode, `${method} ${url}`).toBe(403);
