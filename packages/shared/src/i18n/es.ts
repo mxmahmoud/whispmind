@@ -2931,6 +2931,7 @@ export const es: Catalogue = {
   "view.defaultTable": "Tabla",
   "view.importDegraded": "No se pudieron reproducir algunos ajustes importados. Esta vista puede mostrar más filas autorizadas. Revisa los filtros y la ordenación.",
   "view.importLocallyModified": "Esta vista importada se modificó localmente. Revisa sus ajustes actuales; no se ha confirmado la equivalencia con el origen.",
+  "view.importMarkReviewed": "Marcar como revisada",
   "view.delete": "Eliminar la vista",
   "view.duplicate": "Duplicar la vista",
   "view.exportCsv": "Exportar esta vista como CSV",

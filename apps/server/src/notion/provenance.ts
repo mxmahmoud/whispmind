@@ -15,6 +15,10 @@ export type ImportUnitState =
   | { status: "pending"; baseline: string }
   | { status: "complete"; baseline: string; sourceRevision: string };
 
+/** A view's state may also record that an editor reviewed it. The flag never changes what a refresh import may
+ * overwrite: the baseline still decides that. A refresh that applies the source again writes a new state, without it. */
+export type ImportViewState = ImportUnitState & { reviewed?: true };
+
 /** Internal durable page binding. Its location is the one actually created by the importer.
  * Files are reserved before writing storage and marked complete with the attachment row. */
 export interface ImportFileState {

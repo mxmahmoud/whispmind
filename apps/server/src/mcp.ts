@@ -907,18 +907,20 @@ function buildServer(
     "update_database_view",
     {
       title: "Update database view",
-      description: "Updates a view's name, type or supported settings. Settings not supplied are preserved; arrays supplied replace their previous values.",
-      inputSchema: { databaseId: id("database"), viewId: id("view"), name: z.string().trim().min(1).max(100).optional(), type: z.enum(VIEW_TYPES).optional(), config: viewSettings.optional() },
+      description: "Updates a view's name, type or supported settings. Settings not supplied are preserved; arrays supplied replace their previous values. markImportReviewed: true confirms an imported view's current settings and clears its import warning.",
+      inputSchema: { databaseId: id("database"), viewId: id("view"), name: z.string().trim().min(1).max(100).optional(), type: z.enum(VIEW_TYPES).optional(), config: viewSettings.optional(),
+        markImportReviewed: z.literal(true).optional().describe("Confirms an imported view's current settings and clears its import warning; nothing happens for other views. Applied after the other settings.") },
       annotations: write,
     },
-    async ({ databaseId, viewId, name, type, config }) => {
+    async ({ databaseId, viewId, name, type, config, markImportReviewed }) => {
       const database = await readSchema(call, databaseId);
       const view = database.views.find(v => v.id === viewId);
       if (!view) throw new ApiError("View not found in this database.");
       if (name !== undefined && database.views.some(v => v.id !== viewId && v.name.toLowerCase() === name.toLowerCase())) throw new ApiError("A view with this name already exists.");
-      if (name === undefined && type === undefined && config === undefined) throw new ApiError("Supply a name, type or configuration.");
+      if (name === undefined && type === undefined && config === undefined && !markImportReviewed) throw new ApiError("Supply a name, type, configuration or markImportReviewed.");
       if (config) validateViewSettings(database, config);
       await call("PATCH", "/databases/" + encodeURIComponent(databaseId) + "/views/" + encodeURIComponent(viewId), {
+        ...(markImportReviewed ? { markImportReviewed } : {}),
         ...(name !== undefined ? { name } : {}),
         ...(type !== undefined ? { type } : {}),
         ...(config ? { configPatch: config } : {}),

@@ -119,6 +119,11 @@ export function DatabaseViews(props: ViewProps) {
       {(view?.importState === "degraded" || view?.importState === "locally_modified") && (
         <div role="alert" data-import-view-warning className="py-2 text-sm text-amber-700 dark:text-amber-300">
           {t(view.importState === "degraded" ? "view.importDegraded" : "view.importLocallyModified")}
+          {viewsEditable && online && actions && (
+            <button type="button" className="ml-2 underline" data-import-view-review onClick={() => actions.updateView.mutate({ viewId: view.id, markImportReviewed: true })}>
+              {t("view.importMarkReviewed")}
+            </button>
+          )}
         </div>
       )}
       {waiting ? (

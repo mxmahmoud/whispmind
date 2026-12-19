@@ -1,4 +1,4 @@
-import { describeImportedViews } from "../notion/view-diagnostics.js";
+import { describeImportedViews, markImportedViewReviewed } from "../notion/view-diagnostics.js";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { FastifyPluginAsync } from "fastify";
@@ -237,7 +237,7 @@ export const linkedDatabaseViewRoutes: FastifyPluginAsync = async (app) => {
     const views = owned(databaseId, owner);
     const view = views.find(v => v.id === id);
     if (!view) throw notFound();
-    if (name === undefined && type === undefined && config === undefined) throw invalid("Supply a name, type or configuration.");
+    if (name === undefined && type === undefined && config === undefined && !input.markImportReviewed) throw invalid("Supply a name, type, configuration or markImportReviewed.");
     if (name !== undefined) checkName(views, name, id);
     const merged = { ...(config ? mergeViewConfig(view.config, config) : view.config) };
     parseBody(viewConfigSchema, merged);
@@ -246,6 +246,7 @@ export const linkedDatabaseViewRoutes: FastifyPluginAsync = async (app) => {
     validateBodyPreview(type ?? view.type, config?.bodyPreview);
     validateRowLimit(type ?? view.type, config?.rowLimit);
     db.update(databaseViews).set({ ...(name !== undefined ? { name } : {}), ...(type !== undefined ? { type } : {}), config: merged }).where(eq(databaseViews.id, id)).run();
+    if (input.markImportReviewed) markImportedViewReviewed(db, id);
     return projected(user.id, databaseId, owned(databaseId, owner)).find(v => v.id === id)!;
   });
 };

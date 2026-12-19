@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { blob, index, type AnySQLiteColumn, integer, primaryKey, sqliteTable, sqliteView, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect } from "@whispmind/shared";
 
-import type { ImportPageProvenance, ImportUnitState } from "../notion/provenance.js";
+import type { ImportPageProvenance, ImportUnitState, ImportViewState } from "../notion/provenance.js";
 import type { ViewConversionIssue } from "../notion/view-convert.js";
 
 const createdAt = () =>
@@ -643,7 +643,7 @@ export const notionViewLinks = sqliteTable(
     databaseId: text("database_id").notNull(),
     ownerPageId: text("owner_page_id"),
     ownerBlockId: text("owner_block_id"),
-    provenance: text("provenance", { mode: "json" }).$type<ImportUnitState>().notNull(),
+    provenance: text("provenance", { mode: "json" }).$type<ImportViewState>().notNull(),
     diagnostics: text("diagnostics", { mode: "json" }).$type<ViewConversionIssue[]>().notNull(),
   },
   (t) => [

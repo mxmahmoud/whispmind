@@ -544,6 +544,8 @@ export const updateViewInput = z.object({
   config: viewConfigSchema.optional(),
   configPatch: viewConfigSchema.strict().optional(),
   position: z.number().int().min(0).optional(),
+  /** Confirms an imported view's current settings, which clears its import warning. Ignored for other views. */
+  markImportReviewed: z.literal(true).optional(),
 }).refine(input => !(input.config !== undefined && input.configPatch !== undefined), "Supply config or configPatch, not both.");
 
 /** Where a linked view is: the page showing the database, and its block's `linkId` there. */

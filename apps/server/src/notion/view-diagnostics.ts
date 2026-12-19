@@ -16,8 +16,20 @@ function matches(view: NativeView, link: Link | null | undefined) {
 /** A non-sensitive projection only. No source IDs, operands or provenance leave the server here. */
 export function importedViewState(view: NativeView, link: Link | null | undefined): DatabaseViewInfo["importState"] {
   if (!link || !matches(view, link)) return undefined;
+  if (link.provenance.reviewed) return "converted";
   if (link.provenance.status !== "complete" || link.provenance.baseline !== viewFingerprint(view)) return "locally_modified";
   return link.diagnostics.length ? "degraded" : "converted";
+}
+
+/** An editor confirms the view's current settings: its warning stops. The stored baseline and diagnostics stay as they
+ * are, so a refresh import still refuses to overwrite a view that differs from what it recorded. Nothing happens for a
+ * view that was never imported. */
+export function markImportedViewReviewed(db: DbLike, viewId: string) {
+  const view = db.select().from(databaseViews).where(eq(databaseViews.id, viewId)).get();
+  if (!view) return;
+  const link = db.select().from(notionViewLinks).where(eq(notionViewLinks.viewId, view.id)).get();
+  if (!link || !matches(view, link) || link.provenance.reviewed) return;
+  db.update(notionViewLinks).set({ provenance: { ...link.provenance, reviewed: true } }).where(eq(notionViewLinks.viewId, view.id)).run();
 }
 
 /** Recheck property and option existence before disclosing even sanitized condition evidence. */

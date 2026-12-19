@@ -1,4 +1,4 @@
-import { describeImportedViews } from "../notion/view-diagnostics.js";
+import { describeImportedViews, markImportedViewReviewed } from "../notion/view-diagnostics.js";
 import { parseSliceRequest, sliceLinkedView } from "../view-slice.js";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -1356,15 +1356,15 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (input.configPatch !== undefined) validateRowLimit(input.type ?? view.type, input.configPatch.rowLimit);
     else if (input.config !== undefined && input.config.rowLimit !== view.config.rowLimit) validateRowLimit(input.type ?? view.type, input.config.rowLimit);
     if (config !== undefined) validateIdentityConfig(db, properties, config, canReadAs(db, user.id));
-    db.update(databaseViews)
-      .set({
-        ...(input.name ? { name: input.name } : {}),
-        ...(input.type ? { type: input.type } : {}),
-        ...(config !== undefined ? { config } : {}),
-        ...(input.position !== undefined ? { position: input.position } : {}),
-      })
-      .where(eq(databaseViews.id, view.id))
-      .run();
+    const changes = {
+      ...(input.name ? { name: input.name } : {}),
+      ...(input.type ? { type: input.type } : {}),
+      ...(config !== undefined ? { config } : {}),
+      ...(input.position !== undefined ? { position: input.position } : {}),
+    };
+    if (Object.keys(changes).length) db.update(databaseViews).set(changes).where(eq(databaseViews.id, view.id)).run();
+    // After the other settings: what is confirmed is the view as this request leaves it.
+    if (input.markImportReviewed) markImportedViewReviewed(db, view.id);
     return { ok: true };
   });
 
