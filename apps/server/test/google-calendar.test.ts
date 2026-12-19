@@ -522,6 +522,12 @@ describe("google calendar plugin", () => {
     expect(g.calls.length - before).toBe(4);
     expect(Date.parse(limited.retryAt) - Date.now()).toBeGreaterThan(60_000);
     expect(limited.lastTry > limited.lastSync).toBe(true);
+    // Meanwhile, someone else who can see the database can't make it ask Google again; its owner can (below).
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    expect((await boris.put(`/api/pages/${db}/shares`, { userId: await alice.id(), role: "viewer" })).statusCode).toBeLessThan(300);
+    const quiet = g.calls.length;
+    expect((await alice.post(`/api/plugins/google_calendar/syncs/${sync.id}/run`)).json().sync).toMatchObject({ mine: false, retryAt: limited.retryAt });
+    expect(g.calls.length).toBe(quiet);
     // Google says how long to wait: when that is long, it isn't asked again right away.
     g.calm();
     g.fail(100, 503, { retryAfter: "1800" });

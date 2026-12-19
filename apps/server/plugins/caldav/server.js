@@ -427,7 +427,9 @@ export function activate(whispmind) {
   whispmind.route("POST", "/syncs/:id/run", async ({ user, params }) => {
     const s = findSync(params.id);
     if (!canView(user.id, s)) throw fail(404, "not_found", "noSync");
-    await run(s);
+    // While the server refuses the owner's login, only they make it sign in again: the others who can see the database
+    // can't have the refused password sent again (servers may lock the account, or the address it signs in from).
+    if (s.userId === user.id || !(refused(s) || (s.retryAt && s.retryAt > Date.now()))) await run(s);
     return { sync: describe(s, user.id) };
   });
 

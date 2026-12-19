@@ -89,7 +89,8 @@ calendar can be synced together only once.
   up gets a **Connect to Google again** button in the block; once connected, the sync goes on where it stopped.
 - **Google is busy or limits the number of requests**: each request is tried again a few times, after a longer wait
   each time. If that isn't enough the sync stops, says so, and starts again on its own later: after 2 minutes, then
-  4, 8… up to an hour, or as long as Google asks. **Sync now** tries at once.
+  4, 8… up to an hour, or as long as Google asks. **Sync now** tries at once when the person who set up the sync
+  presses it; for the others who can see the database, it waits too (the button is hidden meanwhile).
 - **The calendar or the database no longer exists**, or the person who set up the sync can no longer open it: the
   block says so. Stop the sync, or give the access back.
 - The sync's and Google's errors are shown in the language of whoever reads them.

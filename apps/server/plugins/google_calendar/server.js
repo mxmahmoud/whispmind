@@ -490,6 +490,10 @@ export function activate(whispmind) {
     if (!s) throw fail(404, "not_found", "noSync");
     return s;
   };
+  /** The owner's Google account is no longer connected: they have to connect it again. */
+  const revoked = (s) => typeof s.error === "object" && s.error?.key === "revoked";
+  /** Paused after failures, or waiting for its owner to connect their Google account again. */
+  const waits = (s) => (!!s.retryAt && s.retryAt > Date.now()) || revoked(s);
   /** A sync's error in the reader's language (older ones were kept as text). */
   const errorText = (error) => (!error ? null : typeof error === "string" ? error : text(error.key, error.vars));
   /** The first row or event that failed, with why, in the reader's language when the reason is the plugin's or Google's. */
@@ -512,7 +516,7 @@ export function activate(whispmind) {
     result: s.result ? { ...s.result, problem: problemText(s.result.problem) } : null,
     error: errorText(s.error),
     // The owner's Google account has to be connected again (they get a button for it).
-    reconnect: typeof s.error === "object" && s.error?.key === "revoked",
+    reconnect: revoked(s),
     // While it fails for a reason that passes on its own, it is tried less and less often.
     retryAt: s.retryAt && s.retryAt > Date.now() ? new Date(s.retryAt).toISOString() : null,
     events: Object.keys(s.links).length,
@@ -584,7 +588,9 @@ export function activate(whispmind) {
   whispmind.route("POST", "/syncs/:id/run", async ({ user, params }) => {
     const s = findSync(params.id);
     if (!canView(user.id, s)) throw fail(404, "not_found", "noSync");
-    await run(s);
+    // While it is paused or waits for its owner, only they make it try at once: the others who can see the database
+    // can't have Google asked again with the owner's account (and the OAuth client's quota).
+    if (s.userId === user.id || !waits(s)) await run(s);
     return { sync: describe(s, user.id) };
   });
 
@@ -913,7 +919,7 @@ export function activate(whispmind) {
       if (stopped) return;
       // Paused after failures, or waiting for its owner to connect their Google account again.
       if (s.retryAt && s.retryAt > Date.now()) continue;
-      if (typeof s.error === "object" && s.error?.key === "revoked" && !accountOf(s.userId)) continue;
+      if (revoked(s) && !accountOf(s.userId)) continue;
       await run(s);
     }
   });

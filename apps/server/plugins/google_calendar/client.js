@@ -619,16 +619,18 @@ export function activate(whispmind) {
         h(
           "div",
           { className: "gc-row" },
-          h(
-            Button,
-            {
-              type: "button",
-              variant: "ghost",
-              disabled: busy,
-              onClick: () => act(async () => setSync((await whispmind.api(`/syncs/${syncId}/run`, { method: "POST" })).sync)),
-            },
-            T.syncNow,
-          ),
+          // While the sync is paused or waits for its owner, only they can make it try at once.
+          (sync.mine || !(sync.reconnect || sync.retryAt)) &&
+            h(
+              Button,
+              {
+                type: "button",
+                variant: "ghost",
+                disabled: busy,
+                onClick: () => act(async () => setSync((await whispmind.api(`/syncs/${syncId}/run`, { method: "POST" })).sync)),
+              },
+              T.syncNow,
+            ),
           sync.mine &&
             h(
               Button,
