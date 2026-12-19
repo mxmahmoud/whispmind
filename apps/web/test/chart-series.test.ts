@@ -28,4 +28,24 @@ describe("chart functions and running total", () => {
     expect(values({ fn: "average", cumulative: true })).toEqual([5, 6, -3]);
     expect(chartGroups(rows, undefined, keys, false, "auto", { fn: "max" })!.groups.map((g) => g.value)).toEqual([2, 2, 1]);
   });
+
+  // 15 groups ("g01".."g15", in axis order), 2 rows each: values 10 and 30, so each group sums 40, averages 20 and ranges 10 to 30.
+  describe("folding beyond 12 groups", () => {
+    const many = Array.from({ length: 15 }, (_, i) => [row(`a${i}`, `g${String(i + 1).padStart(2, "0")}`, 10), row(`b${i}`, `g${String(i + 1).padStart(2, "0")}`, 30)]).flat();
+    const keys2 = (r: DatabaseRow): VisualRowKeys => {
+      const g = r.values.g as string;
+      return [{ key: g, label: g, order: Number(g.slice(1)) }];
+    };
+    const fold = (options: Parameters<typeof chartGroups>[5]) => {
+      const groups = chartGroups(many, amount, keys2, false, "auto", options)!.groups;
+      return { count: groups.length, last: groups.at(-1)!.value };
+    };
+    it("sums the folded groups", () => expect(fold({})).toEqual({ count: 12, last: 40 * 4 }));
+    it("keeps an average an average (rows weighted)", () => expect(fold({ fn: "average" })).toEqual({ count: 12, last: 20 }));
+    it("keeps the smallest and the largest of the folded groups", () => {
+      expect(fold({ fn: "min" })).toEqual({ count: 12, last: 10 });
+      expect(fold({ fn: "max" })).toEqual({ count: 12, last: 30 });
+    });
+    it("gives the folded group the running total reached at its last group", () => expect(fold({ cumulative: true })).toEqual({ count: 12, last: 40 * 15 }));
+  });
 });
