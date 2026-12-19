@@ -584,16 +584,18 @@ export function activate(whispmind) {
         h(
           "div",
           { className: "cd-row" },
-          h(
-            Button,
-            {
-              type: "button",
-              variant: "ghost",
-              disabled: busy,
-              onClick: runNow,
-            },
-            T.syncNow,
-          ),
+          // While the server refuses the owner's login, only they can make it sign in again.
+          (sync.mine || !(sync.reconnect || sync.retryAt)) &&
+            h(
+              Button,
+              {
+                type: "button",
+                variant: "ghost",
+                disabled: busy,
+                onClick: runNow,
+              },
+              T.syncNow,
+            ),
           sync.mine &&
             h(
               Button,

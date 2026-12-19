@@ -386,6 +386,13 @@ describe("caldav plugin", () => {
     const status = (await boris.get("/api/plugins/caldav/status")).json();
     expect(status).toMatchObject({ connected: true, serverUrl: `${cal.url}/`, username: cal.username });
     expect(JSON.stringify(status)).not.toContain(cal.password);
+    // Alice, who can see the database, can't make it sign in again with the refused password; its owner can.
+    expect((await boris.put(`/api/pages/${db}/shares`, { userId: await alice.id(), role: "viewer" })).statusCode).toBeLessThan(300);
+    const quiet = cal.calls.length;
+    expect((await alice.post(`/api/plugins/caldav/syncs/${sync.id}/run`)).json().sync).toMatchObject({ reconnect: true, mine: false, error: failed.error });
+    expect(cal.calls.length).toBe(quiet);
+    expect(await runSync(sync.id)).toMatchObject({ reconnect: true, mine: true });
+    expect(cal.calls.slice(quiet).some((c) => c.startsWith("PROPFIND"))).toBe(true);
     // Connected again with the new password: the same sync goes on.
     await addRow("Coiffeur", { start: "2026-11-09" });
     expect((await boris.post("/api/plugins/caldav/account", { username: cal.username, password: "changed" })).statusCode).toBe(200);

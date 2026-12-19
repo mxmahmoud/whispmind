@@ -73,7 +73,8 @@ The sync works with the rights of the person who set it up: they must be able to
   again after 15 minutes, then 1 hour, 6 hours, then once a day, and the block says when. The person who set it up
   gets a **Connect again** button in the block: once they typed the new password, the sync goes on where it stopped.
   When the server accepts the login again on its own (it was down for a moment), the next try goes through, and the
-  account's other syncs go on at the next minute. **Sync now** tries at once.
+  account's other syncs go on at the next minute. **Sync now** tries at once when the person who set up the sync
+  presses it; for the others who can see the database, it waits too (the button is hidden meanwhile).
 - **The server can't be reached**, **the calendar or the database no longer exists**, or the person who set up the
   sync can no longer edit the database: the block says so, and the sync tries again at the next minute.
 - The sync's errors are shown in the language of whoever reads them.
