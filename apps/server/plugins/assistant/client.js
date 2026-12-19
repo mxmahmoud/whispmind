@@ -391,7 +391,8 @@ const CSS = `
 .ai-source { display: flex; gap: 6px; align-items: baseline; color: inherit; text-decoration: none; border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
 .ai-source:hover { background: rgba(128,128,128,.12); }
 .ai-source .ai-cite { flex: none; }
-.ai-source span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-source span:not(.ai-cite) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-source .ai-source-in { flex: none; max-width: 45%; color: #737373; font-size: 12px; }
 .ai-chat-foot { border-top: 1px solid rgba(128,128,128,.2); padding: 8px 12px 10px; }
 .ai-chat-form { display: flex; gap: 6px; align-items: flex-end; }
 .ai-chat-form textarea { flex: 1; resize: none; max-height: 140px; min-height: 38px; }
@@ -894,6 +895,8 @@ export async function activate(whispmind) {
                         { key: x.id, className: "ai-source", href: `/page/${x.id}`, onClick: (e) => openPage(e, x.id) },
                         h("span", { className: "ai-cite" }, x.n),
                         h("span", null, `${x.icon && !/^(https?:|\/)/.test(x.icon) ? `${x.icon} ` : ""}${x.title || "…"}`),
+                        // The database a row is in, the page a sub-page is under: tells apart pages of the same name.
+                        x.in && h("span", { className: "ai-source-in" }, x.in),
                       ),
                     ),
                   ),

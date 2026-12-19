@@ -20,6 +20,19 @@ const MAX_CHUNKS = 60;
 /** Passages sent with a question, and their total length at most. */
 export const MAX_SOURCES_CHUNKS = 10;
 export const MAX_CONTEXT = 14_000;
+/**
+ * A passage found by words is kept when it scores at least this share of the best one the person may read; by
+ * meaning, the closest passage is always somewhat close, so only those nearly as close as it are kept.
+ */
+const FLOOR = 0.2;
+const NEAR = 0.8;
+/** Passages kept from each search (by words, by meaning) before they are merged. */
+const PER_LIST = 80;
+/**
+ * Pages whose rights are checked for one question, at most, best passages first: as in the search, those further
+ * down are left out, so that a question on a word found everywhere doesn't check every page.
+ */
+const MAX_CHECKED = 1000;
 /** Passages embedded per request. */
 const BATCH = 32;
 const FORMAT = 1;
@@ -66,15 +79,77 @@ export function chunkText(text) {
   return chunks;
 }
 
-/** Words of a text for the search by words: lower case, without accents, a plural "s" dropped. */
-export function words(text) {
+/** The words of a text, lower case and without accents. */
+function tokens(text) {
   return String(text ?? "")
     .toLowerCase()
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length > 1 && w.length < 40)
-    .map((w) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w));
+    .filter((w) => w.length > 1 && w.length < 40);
+}
+
+/** A word without its plural "s". */
+const singular = (w) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w);
+
+/** Words of a text for the search by words: lower case, without accents, a plural "s" dropped. */
+export function words(text) {
+  return tokens(text).map(singular);
+}
+
+/**
+ * Words that say nothing about what a question is about (articles, prepositions, pronouns, auxiliaries, question
+ * words) in the app's five languages: a passage isn't found for holding "the", "dans" or "quando". Words that also
+ * name something, in their language or another of the five ("car", "war", "hat", "son", "été", "may", "ai", "mes",
+ * "ans"…), are left out of the list. They are compared before a plural "s" is dropped: "mais" (but) stays apart from
+ * "mai" (May), "dans" (in) from "Dan".
+ */
+const STOP_WORDS = new Set(
+  tokens(
+    [
+      // English
+      "the an and or but of to in on at for from by with about as into is are was were be been being am do does did",
+      "have has had this that these those it its they them their there here what which who whom whose when where why how",
+      "can could should would will shall might must not if then than so such you we me my your yours our ours his her",
+      "hers us theirs any some",
+      // French
+      "le la les un une des du de au aux et ou mais donc ni en dans sur sous pour par avec sans chez vers entre depuis",
+      "est sont était étaient être suis ont avait avons avez ce cet cette ces ça cela ceci il elle ils elles on nous vous",
+      "je tu te se moi toi lui eux leur leurs mon ma ta tes sa ses notre nos votre vos que qu qui quoi dont où quand",
+      "lorsque pourquoi combien comme quel quelle quels quelles lequel laquelle lesquels lesquelles ne pas très aussi si",
+      // German
+      "der die das den dem ein eine einen einem einer eines und oder aber doch denn von vom zu zum zur im ins am auf aus",
+      "bei beim mit nach unter für durch gegen ohne seit vor während wegen zwischen um ist sind sein bist seid gewesen",
+      "haben hatte hatten wird werden wurde wurden kann können soll sollen muss müssen dies diese dieser dieses diesem",
+      "diesen er sie wir ihr ich du mich dich sich mir dir uns euch mein dein unser was wer wen wem wo wann wie warum",
+      "wieso welche welcher welches welchen nicht kein keine keines auch noch nur schon als dass ob wenn",
+      // Spanish
+      "el los las una unos unas pero del al en con sin por para sobre desde hasta hacia según tras es eran ser sido",
+      "estar está están estaba fue fueron ha han hay había este esta estos estas ese esa esos esas esto eso lo yo él",
+      "ella ellos ellas nosotros vosotros usted ustedes mi mis tus su sus nuestro nuestra nuestros nuestras qué quien",
+      "quién quienes cual cuál cuales cuándo cuando dónde donde cómo como cuánto cuanto cuánta cuántos cuántas porque",
+      "sí también más muy ya",
+      // Italian
+      "gli uno ma di per fra dello della dei degli delle allo alla agli alle da dal dallo dalla dai dagli dalle nel",
+      "nello nella nei negli nelle sul sullo sulla sui sugli sulle coi tra sono siamo erano essere ho hai hanno abbiamo",
+      "avete aveva questo questa questi queste quello quella quelli quelle ci ti vi li io lei noi voi loro mio tuo tua",
+      "suo sua nostro che chi cui cosa qual quale quali quando perché quanto quanti quanta non anche più molto già",
+    ].join(" "),
+  ),
+);
+
+/** The words of a question that say what it is about; all of them when it has no other. */
+export function searchTerms(question) {
+  const all = tokens(question);
+  const telling = all.filter((w) => !STOP_WORDS.has(w));
+  return [...new Set((telling.length ? telling : all).map(singular))];
+}
+
+/** A date as the model reads it: 2027-03-04 (the server's day). */
+function day(ms) {
+  const d = new Date(Number(ms));
+  if (!Number.isFinite(d.getTime()) || d.getTime() <= 0) return "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 const toBase64 = (vector) => Buffer.from(new Float32Array(vector).buffer).toString("base64");
@@ -157,7 +232,7 @@ export function createKnowledge(whispmind, cfg) {
   const file = path.join(whispmind.dataDir, "knowledge.json");
   // What the vectors were computed with: another service or model starts them again.
   const signature = cfg ? `${cfg.service}:${cfg.model}:${cfg.base}` : "";
-  /** pageId → { title, icon, kind, workspaceId, updatedAt, hash, chunks: [{ text, words: Map, length, vector? }] } */
+  /** pageId → { title, icon, kind, workspaceId, parentId, updatedAt, hash, chunks: [{ text, words: Map, length, vector? }] } */
   const pages = new Map();
   let cursor = null;
   let lastFull = 0;
@@ -172,6 +247,8 @@ export function createKnowledge(whispmind, cfg) {
       lastFull = saved.lastFull ?? 0;
       const sameVectors = saved.signature === signature;
       for (const [id, p] of Object.entries(saved.pages ?? {})) {
+        // An index written before pages knew where they are: every page is read again at the first round.
+        if (p.parentId === undefined) lastFull = 0;
         pages.set(id, {
           ...p,
           chunks: p.chunks.map((c) => ({ ...counted(c.text, p.title), vector: sameVectors && c.vector ? fromBase64(c.vector) : null })),
@@ -183,7 +260,8 @@ export function createKnowledge(whispmind, cfg) {
   }
 
   function counted(text, title) {
-    const list = words(`${title}\n${text}`);
+    // The title counts twice: a page is first of all about what it is called.
+    const list = words(`${title}\n${title}\n${text}`);
     const map = new Map();
     for (const w of list) map.set(w, (map.get(w) ?? 0) + 1);
     return { text, words: map, length: list.length };
@@ -198,6 +276,7 @@ export function createKnowledge(whispmind, cfg) {
         icon: p.icon,
         kind: p.kind,
         workspaceId: p.workspaceId,
+        parentId: p.parentId ?? null,
         updatedAt: p.updatedAt,
         hash: p.hash,
         chunks: p.chunks.map((c) => ({ text: c.text, ...(c.vector ? { vector: toBase64(c.vector) } : {}) })),
@@ -219,8 +298,10 @@ export function createKnowledge(whispmind, cfg) {
     const hash = createHash("sha1").update(`${page.title}\n${text}`).digest("base64");
     const known = pages.get(page.id);
     if (known && known.hash === hash) {
+      if (known.parentId !== (page.parentId ?? null)) dirty = true;
       known.updatedAt = page.updatedAt;
       known.icon = page.icon;
+      known.parentId = page.parentId ?? null;
       return;
     }
     const chunks = chunkText(text);
@@ -231,6 +312,7 @@ export function createKnowledge(whispmind, cfg) {
       icon: page.icon ?? null,
       kind: page.kind,
       workspaceId: page.workspaceId,
+      parentId: page.parentId ?? null,
       updatedAt: page.updatedAt,
       hash,
       chunks: chunks.map((c) => ({ ...counted(c, page.title), vector: null })),
@@ -325,9 +407,17 @@ export function createKnowledge(whispmind, cfg) {
     return { pages: pages.size, chunks, vectors, meaning: !!cfg, ready: !cfg || vectors >= chunks, error };
   }
 
-  /** Passages by words (BM25), best first: [{ id, chunk, score }]. */
-  function byWords(question, max) {
-    const terms = [...new Set(words(question))];
+  /** When a page was last changed. */
+  const changedAt = (id) => Number(pages.get(id)?.updatedAt) || 0;
+  /** Best first; between two passages as good, the page changed last first. */
+  const better = (a, b) => b.score - a.score || changedAt(b.id) - changedAt(a.id);
+
+  /**
+   * Passages by words (BM25), best first: [{ id, chunk, score }], of every page (the rights are checked by `search`).
+   * Only the words that say what the question is about count.
+   */
+  function byWords(question) {
+    const terms = searchTerms(question);
     if (!terms.length) return [];
     let total = 0;
     let count = 0;
@@ -354,34 +444,60 @@ export function createKnowledge(whispmind, cfg) {
         if (score > 0) found.push({ id, chunk: c, score });
       }
     }
-    return found.sort((a, b) => b.score - a.score).slice(0, max);
+    return found.sort(better);
   }
 
-  /** Passages by meaning, closest first. */
-  async function byMeaning(question, max) {
+  /** Passages by meaning, closest first, of every page (the rights are checked by `search`). */
+  async function byMeaning(question) {
     if (!cfg) return [];
     const [q] = await embed(whispmind, cfg, [question.slice(0, 4000)], "query");
     const found = [];
     for (const [id, p] of pages) for (const c of p.chunks) if (c.vector) found.push({ id, chunk: c, score: dot(q, c.vector) });
-    found.sort((a, b) => b.score - a.score);
-    // The closest passage is always somewhat close: only those nearly as close as it are kept.
-    const best = found[0]?.score ?? 0;
-    return found.filter((f) => f.score >= best * 0.8).slice(0, max);
+    return found.sort(better);
+  }
+
+  /**
+   * The first passages of a list that the person may read, without those far behind the best of them (below `share`
+   * of its score): what the pages they may not read hold changes nothing in what they get.
+   */
+  function kept(found, share, readable) {
+    const out = [];
+    let least = 0;
+    for (const hit of found) {
+      if (!readable(hit.id)) continue;
+      if (!out.length) least = hit.score * share;
+      else if (hit.score < least) break;
+      out.push(hit);
+      if (out.length >= PER_LIST) break;
+    }
+    return out;
   }
 
   /**
    * The passages to answer a question with, from pages the user may read: both lists merged by rank (reciprocal rank
-   * fusion), a few per page. Returns { sources: [{ n, id, title, icon }], passages: [{ n, text }], meaningError }.
+   * fusion), between two as good the page changed last first, a few per page. Returns
+   * { sources: [{ n, id, title, icon, kind, in? }], passages: [{ n, title, in, updated, text }], meaningError }:
+   * `in` is the title of the database or page it belongs to, given only when the user may read that one too.
    */
   async function search(userId, question) {
-    const lists = [byWords(question, 80)];
+    let closest = [];
     let meaningError = null;
     try {
-      const m = await byMeaning(question, 80);
-      if (m.length) lists.push(m);
+      closest = await byMeaning(question);
     } catch (e) {
       meaningError = e instanceof Error ? e.message : String(e);
     }
+    // Only what the person may read, checked now (rights change without the page being written), and before any
+    // passage is left out for being far behind the best one.
+    const may = new Map();
+    const readable = (id) => {
+      if (!may.has(id)) {
+        if (may.size >= MAX_CHECKED) return false;
+        may.set(id, pages.has(id) && whispmind.pages.readable(userId, [id]).length > 0);
+      }
+      return may.get(id);
+    };
+    const lists = [kept(byWords(question), FLOOR, readable), kept(closest, NEAR, readable)];
     const scores = new Map();
     for (const list of lists) {
       list.forEach((hit, rank) => {
@@ -390,14 +506,11 @@ export function createKnowledge(whispmind, cfg) {
         scores.set(hit.chunk, s);
       });
     }
-    const ranked = [...scores.values()].sort((a, b) => b.score - a.score);
-    // Only what the person may read, checked now (rights change without the page being written).
-    const allowed = new Set(whispmind.pages.readable(userId, [...new Set(ranked.map((r) => r.id))]));
+    const ranked = [...scores.values()].sort(better);
     const perPage = new Map();
     const chosen = [];
     let length = 0;
     for (const r of ranked) {
-      if (!allowed.has(r.id) || !pages.has(r.id)) continue;
       const n = perPage.get(r.id) ?? 0;
       if (n >= 3) continue;
       const text = r.chunk.text || "";
@@ -407,13 +520,18 @@ export function createKnowledge(whispmind, cfg) {
       length += text.length;
       if (chosen.length >= MAX_SOURCES_CHUNKS) break;
     }
+    // Where each page is (a row's database, a page's parent): said only to those who may read that one as well.
+    const parents = [...new Set(chosen.map((r) => pages.get(r.id).parentId).filter((id) => id && pages.has(id)))];
+    const knownParents = new Set(parents.length ? whispmind.pages.readable(userId, parents) : []);
+    const where = (p) => (p.parentId && knownParents.has(p.parentId) ? pages.get(p.parentId)?.title?.trim() || "" : "");
     const numbers = new Map();
     const sources = [];
     for (const r of chosen) {
       if (numbers.has(r.id)) continue;
       const p = pages.get(r.id);
       numbers.set(r.id, sources.length + 1);
-      sources.push({ n: sources.length + 1, id: r.id, title: p.title, icon: p.icon ?? null, kind: p.kind });
+      const parent = where(p);
+      sources.push({ n: sources.length + 1, id: r.id, title: p.title, icon: p.icon ?? null, kind: p.kind, ...(parent ? { in: parent } : {}) });
     }
     // The passages of a page together, in the page's order.
     const passages = sources.map((s) => {
@@ -424,7 +542,7 @@ export function createKnowledge(whispmind, cfg) {
         .map((c) => c.text)
         .filter(Boolean)
         .join("\n[…]\n");
-      return { n: s.n, title: s.title, text };
+      return { n: s.n, title: s.title, in: s.in ?? "", updated: day(p.updatedAt), text };
     });
     return { sources, passages, meaningError };
   }
