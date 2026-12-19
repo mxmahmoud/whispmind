@@ -1,15 +1,31 @@
 # Changelog
 
-Whispmind continues the history of [Nootion](https://github.com/btronquo/Nootion): the entries up to 6.1.0 are
-Nootion's releases, kept as they were written, which is why they name Nootion; a paragraph at the top of 6.1.0 and of
+Whispmind continues [Nootion](https://github.com/btronquo/Nootion). Its first release, 6.1.0, holds Nootion's releases
+up to 6.1.0 and Whispmind's own changes; the sections before it are Nootion's releases, which is why they name Nootion.
+They are kept as they were written, but for a few entries of 3.6.0 and earlier. A paragraph at the top of 6.1.0 and of
 5.0.1 says what Whispmind holds of them and gives the names it uses instead. Issue numbers such as (#81) refer to
-Nootion's issue tracker.
-[docs/project/PROVENANCE.md](docs/project/PROVENANCE.md) records where Whispmind's code comes from.
+Nootion's issue tracker. [docs/project/PROVENANCE.md](docs/project/PROVENANCE.md) records where Whispmind's code comes
+from.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and version numbers follow
-[Semantic Versioning](https://semver.org/).
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers follow Nootion's, which use
+[Semantic Versioning](https://semver.org/): a release carries the number of Nootion's latest release it holds; one with
+only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
+patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
+
+## [6.1.0] - 2026-12-19
+
+Whispmind 6.1.0 is the first release of Whispmind, which continues Nootion under a new name, joined with the work of the
+borotj fork. It holds Nootion's releases up to 6.1.0 together with changes of its own, which come first below. Nootion's
+notes for its 6.1.0 follow under a heading of their own, and the notes of 6.0.1 and earlier releases are Nootion's, kept
+as Nootion wrote them but for a few entries of 3.6.0 and earlier: where they name Nootion, read Whispmind (the demo page
+is "Discover Whispmind"). An entry of Whispmind's that names a release, such as "(6.0.0)", changes what that release
+brought. The Android app of 6.0.0 is published with a release once the project's signing key is set up. Deleting
+attached files (6.1.0) differs: guests can't delete files, API tokens keep
+`DELETE /api/pages/:id/attachments/:attachmentId` and the MCP tool `delete_attachment` instead of **Delete file**, and
+administrators can turn off the deletion of unused files. Issue numbers such as (#112) are those of Nootion's issue
+tracker.
 
 ### Added
 
@@ -92,9 +108,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   dashboard widget tools and `append_database_chart`. A value block showing a row that went to the trash, or that can't
   be read, is listed as invalid and can be pointed at another row.
 - MCP: `update_page` sets how the properties of a database row are listed when it is opened as a page
-  (`propertiesDisplay`: shown, collapsed, hidden, or null for each reader's own choice), and `read_page` returns it;
-  `create_database_property` and `update_database_property` take `config.pageVisibility` (always, hideEmpty, hide) for
-  any type but the title.
+  (`propertiesDisplay`: `shown`, `collapsed`, `hidden`, or `null` for each reader's own choice), and `read_page` returns
+  it; `create_database_property` and `update_database_property` take `config.pageVisibility` (`always`, `hideEmpty`,
+  `hide`) for any type but the title.
 - Google Calendar: choose the sync direction (both ways, Google → Whispmind only, which works with read-only calendars,
   or Whispmind → Google only), and optional text columns for the events' location and description.
 - Google Calendar and CalDAV: the sync block shows what the last sync changed, how many rows or events could not be
@@ -350,17 +366,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - AI assistant: an answer the model declines after it has begun is dropped instead of kept in part, and an answer the
   service paused, or a failure reported by Mistral, is shown as such instead of as a finished answer.
 
-## [6.1.0] - 2026-12-18
+### Nootion's notes for 6.1.0 (2026-12-18), as written
 
-Whispmind 6.1.0 holds Nootion's releases 6.0.0, 6.0.1 and 6.1.0, whose notes are kept as Nootion wrote them. Where
-they name Nootion, read Whispmind: the demo page is "Discover Whispmind". The Android app (6.0.0) is published with
-a release once the project's signing key is set up, and 6.0.1's build of the Docker image on one machine per platform
-also scans each platform's image before it is pushed. Deleting attached files (6.1.0) is included, with differences:
-guests can't delete files, API tokens keep `DELETE /api/pages/:id/attachments/:attachmentId` and the MCP tool
-`delete_attachment` instead of **Delete file**, and administrators can turn off the deletion of unused files. Issue
-numbers such as (#112) are those of Nootion's issue tracker.
-
-### Added
+#### Added
 
 - Rename a PDF from its preview (#112): a pencil next to its name, in the block and in the full-screen view, renames
   the file (the name it downloads under) and the title of the blocks that show it, in every page you can edit. A
@@ -378,7 +386,7 @@ numbers such as (#112) are those of Nootion's issue tracker.
   `.wav` files are now served inline, by parts, instead of downloading. Sounds already in file blocks play there too.
   Imports turn audio blocks from other tools, `<audio>` tags and sounds linked alone on their line into audio blocks.
 
-### Fixed
+#### Fixed
 
 - Phones and tablets: tapping a link in an editable page opens it (#110), as a click does on a computer: a page of the
   site in the app, another site in a new tab, an attached file in its viewer. Before, the tap put the caret in the
@@ -452,10 +460,10 @@ numbers such as (#112) are those of Nootion's issue tracker.
 
 ## [5.0.1] - 2026-12-14
 
-Whispmind 5.0.1 holds Nootion's releases 5.0.0 and 5.0.1, whose notes are kept as Nootion wrote them. Where they name
-Nootion, read Whispmind: templates are exported as `.whispmind-template.json` files, themes as `.whispmind-theme.json`
-files, and the desktop app's menu is Whispmind › Open plugins folder. Issue numbers such as (#96) are those of
-Nootion's issue tracker.
+Whispmind holds Nootion's releases 5.0.0 and 5.0.1, whose notes are kept as Nootion wrote them. Where they name Nootion,
+read Whispmind: templates are exported as `.whispmind-template.json` files, themes as `.whispmind-theme.json` files, and
+the desktop app's menu is Whispmind › Open plugins folder. Issue numbers such as (#96) are those of Nootion's issue
+tracker.
 
 ### Fixed
 

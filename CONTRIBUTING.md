@@ -60,6 +60,29 @@ You can also work without Docker (Node.js 26 and the pnpm version in `package.js
 - We may ask for changes, split a large PR, or decline a change that does not fit the project. That is
   never personal.
 
+## Releases
+
+Whispmind follows the version numbers of the original project it continues (see
+[PROVENANCE.md](docs/project/PROVENANCE.md)):
+
+- A release carries the number of the original's latest release it holds, and includes Whispmind's own changes
+  since its previous release. The first, 6.1.0, holds the original's releases up to its 6.1.0.
+- A release with only Whispmind's own changes, between two of the original's releases, takes the next patch
+  number: 6.1.1 after 6.1.0, then 6.1.2.
+- Whispmind returns to the original's numbers with the original's next release that is higher than its own
+  latest: after a Whispmind 6.1.2, the original's 6.2.0 comes as Whispmind 6.2.0.
+- A release that holds a release of the original whose number Whispmind already used takes the next free patch
+  number instead: after a Whispmind 6.1.1 with only its own changes, the original's 6.1.1 comes in Whispmind 6.1.2;
+  the original's 6.1.3 then comes as Whispmind 6.1.3.
+
+Changes are described under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md). At a release they become its
+section: a paragraph on what it holds of the original and what Whispmind does differently, Whispmind's own
+`### Added`, `### Changed` and `### Fixed`, then the original's notes for each of the original's releases it brings
+that the changelog does not have yet, newest first, word for word, each under a `###` heading that names it, with
+their sections one level down (`#### Added`). The "What's new" window relies on this layout
+([changelog/README.md](changelog/README.md)). A maintainer then pushes the tag (`v6.1.0`): the Release
+workflow publishes the Docker image, and the Desktop workflow attaches the installers to a draft GitHub release.
+
 ## Code style
 
 - TypeScript, formatted with Prettier (`pnpm format`), linted with ESLint.

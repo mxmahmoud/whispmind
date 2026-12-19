@@ -8,8 +8,26 @@ import { isNewer, parseVersion } from "./updates.js";
 const MAX_RELEASES = 10;
 
 /**
- * The releases of a Keep a Changelog file: each "## [x.y.z] - date" section, newest first, with its Markdown.
- * "Unreleased" and anything that isn't a version are left out.
+ * Whispmind's first release. The sections of CHANGELOG.md before it are the original project's releases. From it on,
+ * a section is a release of Whispmind: Whispmind's own notes, under Keep a Changelog's headings, then the original's
+ * notes for each of its releases that the section brings, newest first, each under a heading of another name (see
+ * ownNotes).
+ */
+export const FIRST_RELEASE = "6.1.0";
+
+/**
+ * Added to the version recorded as seen ("6.1.0+whispmind"): a build mark, which comparing versions ignores. A version
+ * recorded without it comes from the original project, whose data folders Whispmind opens as they are: that reader
+ * saw the original's notes up to that version, and none of Whispmind's own.
+ */
+export const SEEN_MARK = "+whispmind";
+
+/** Keep a Changelog's section headings ("### Added"). Any other heading opens a part of its own. */
+const SECTIONS = new Set(["added", "changed", "deprecated", "removed", "fixed", "security"]);
+
+/**
+ * The releases of a Keep a Changelog file: each "## [x.y.z] - date" section, newest first, with its Markdown, its
+ * deeper headings ("###", "####") included. "Unreleased" and anything that isn't a version are left out.
  */
 export function parseChangelog(text: string): ReleaseNotes[] {
   const releases: ReleaseNotes[] = [];
@@ -75,8 +93,11 @@ export function changelog(locale?: string): ReleaseNotes[] {
 }
 
 /**
- * The outline of a release's notes: its "### Added" headings, and under each (and before the first) its paragraphs
- * and its entries, in order. Wrapped lines, the lines of an entry after its first and nested lists don't count.
+ * The outline of a release's notes: its headings, and under each (and before the first) its paragraphs and its
+ * entries, in order. A heading is noted by its depth ("#" for "###", "##" for a "####" nested in it) and its name when
+ * it is one of Keep a Changelog's ("# added"), which stay in English; another heading, which a translation words in
+ * its own language (the one over the original's notes in a release), by its depth only ("# *"). Wrapped lines, the
+ * lines of an entry after its first and nested lists don't count.
  */
 export function notesOutline(markdown: string): string[] {
   const outline: string[] = [];
@@ -86,8 +107,10 @@ export function notesOutline(markdown: string): string[] {
       blank = true;
       continue;
     }
-    if (line.startsWith("### ")) {
-      outline.push(`# ${line.slice(4).trim().toLowerCase()}`);
+    const heading = /^(#{3,})\s+(.*)/.exec(line);
+    if (heading) {
+      const name = heading[2]!.trim().toLowerCase();
+      outline.push(`${"#".repeat(heading[1]!.length - 2)} ${SECTIONS.has(name) ? name : "*"}`);
       blank = true;
       continue;
     }
@@ -96,6 +119,20 @@ export function notesOutline(markdown: string): string[] {
     blank = false;
   }
   return outline;
+}
+
+/**
+ * Whispmind's own notes in a release: what comes before its first "###" heading that isn't one of Keep a Changelog's,
+ * the heading over the notes of the first of the original's releases it brings (their sections nested in it,
+ * "#### Added"). The whole notes when there is no such heading; "" when nothing comes before it.
+ */
+export function ownNotes(markdown: string): string {
+  const lines = markdown.replace(/\r/g, "").split("\n");
+  const end = lines.findIndex((line) => {
+    const heading = /^###\s+(.*)/.exec(line);
+    return !!heading && !SECTIONS.has(heading[1]!.trim().toLowerCase());
+  });
+  return (end < 0 ? lines : lines.slice(0, end)).join("\n").trim();
 }
 
 /**
@@ -114,10 +151,22 @@ export function translatedReleases(english: ReleaseNotes[], translated: ReleaseN
 
 /**
  * The releases to show someone who last saw `seen` and now runs `current`: those newer than `seen`, up to `current`.
- * Never seen anything (an account from before this feature): only the current release.
+ * Never seen anything (an account from before this feature): only the current release. A `seen` recorded by the
+ * original project (without SEEN_MARK) also brings Whispmind's own notes of the releases up to it, from FIRST_RELEASE
+ * on: whoever read the original's 6.1.0 there still gets what Whispmind's 6.1.0 adds, without the original's notes.
  */
 export function releasesSince(all: ReleaseNotes[], seen: string | null, current: string): ReleaseNotes[] {
-  return all
-    .filter((r) => !isNewer(r.version, current) && (seen ? isNewer(r.version, seen) : r.version === current))
-    .slice(0, MAX_RELEASES);
+  const fromOriginal = !!seen && !seen.endsWith(SEEN_MARK) && !!parseVersion(seen);
+  const shown: ReleaseNotes[] = [];
+  for (const r of all) {
+    if (isNewer(r.version, current)) continue;
+    if (!seen) {
+      if (r.version === current) shown.push(r);
+    } else if (isNewer(r.version, seen)) shown.push(r);
+    else if (fromOriginal && !isNewer(FIRST_RELEASE, r.version)) {
+      const own = ownNotes(r.markdown);
+      if (own) shown.push({ ...r, markdown: own });
+    }
+  }
+  return shown.slice(0, MAX_RELEASES);
 }

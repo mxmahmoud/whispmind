@@ -170,7 +170,8 @@ People stay signed in, and settings and files carry over. What changes: the upda
 `UPDATE_CHECK_URL` is set (see [Environment variables](#environment-variables)), the Openverse cover search is off
 until an administrator turns it on in Administration › Cover images, and so is the weather widget (Administration ›
 Security; see [Outside services](#outside-services)). Template, theme and database files exported by Nootion still
-import.
+import. "What's new" then shows each person, once, the notes they haven't read: Whispmind's own changes, and
+Nootion's releases after the last one they saw.
 
 **With Docker Compose.** Whispmind's [`docker-compose.yml`](../docker-compose.yml) names the service `whispmind` and
 the volume `whispmind-data`, where Nootion's said `nootion` and `nootion-data`. Docker puts the project's name, the
