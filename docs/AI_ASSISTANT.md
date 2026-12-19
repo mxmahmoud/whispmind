@@ -153,10 +153,11 @@ copy the budget here".
 
 ## When the service refuses
 
-The chat and the panel say what happened, in your language: the key was refused, the service's quota or rate limit
-is reached (also when its account has no credit left), the model isn't known to the service, or it is overloaded or
-unavailable. The service's own words (which
-may name an account or a machine) are added for administrators only.
+The chat and the panel say what happened, in your language: the model can't be reached, the key was refused, the
+service's quota or rate limit is reached (also when its account has no credit left), the model isn't known to the
+service, or it is overloaded or unavailable. The service's own words (which may name an account or a machine), and
+why the model can't be reached (which may give an address and a port of your network), are added for administrators
+only.
 
 For an outside assistant that reads and writes pages by itself, see the MCP server: [MCP.md](MCP.md).
 
