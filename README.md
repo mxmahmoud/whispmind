@@ -306,9 +306,9 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   - "Embeds" (`/embed`: YouTube, Vimeo, Spotify, Google Maps, Figma, link previews);
   - "Nextcloud": each person connects their account, then copies files into pages and "File" columns, or links to
     them ([docs/NEXTCLOUD.md](docs/NEXTCLOUD.md));
-  - "Google Calendar": syncs a database with a Google calendar, both ways, with the administrator's OAuth client or
-    each person's own ([docs/GOOGLE_CALENDAR.md](docs/GOOGLE_CALENDAR.md));
-  - "CalDAV calendar": the same, both ways, with a calendar of any CalDAV server (Radicale, Nextcloud, Baïkal,
+  - "Google Calendar": syncs a database with a Google calendar, both ways or only one, with the administrator's OAuth
+    client or each person's own ([docs/GOOGLE_CALENDAR.md](docs/GOOGLE_CALENDAR.md));
+  - "CalDAV calendar": syncs a database both ways with a calendar of any CalDAV server (Radicale, Nextcloud, Baïkal,
     iCloud, Fastmail…), on your network or not ([docs/CALDAV.md](docs/CALDAV.md));
   - "Ratings": a column of one to five stars;
   - "Test management (QA)": test cases, runs and results kept in ordinary databases, over several products at once

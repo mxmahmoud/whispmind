@@ -1,30 +1,54 @@
 // "google_calendar" plugin, server side: each person connects their Google account (OAuth), then syncs a database's
-// date column with one of their calendars, both ways. Every minute: changes made in Google are read (incremental
-// sync), then rows that changed in Whispmind are sent to Google. When both sides changed, the latest change wins.
+// date column with one of their calendars: both ways, or only from Google, or only to Google. Every minute: changes
+// made in Google are read (incremental sync), then rows that changed in Whispmind are sent to Google. When both sides
+// changed, the latest change wins. One row or event that can't be synced is reported and doesn't stop the others.
 import fs from "node:fs";
 import path from "node:path";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
-// Overridable for tests.
-const AUTH_URL = process.env.GOOGLE_AUTH_URL ?? "https://accounts.google.com/o/oauth2/v2/auth";
-const OAUTH_URL = process.env.GOOGLE_OAUTH_URL ?? "https://oauth2.googleapis.com";
-const API_URL = process.env.GOOGLE_API_URL ?? "https://www.googleapis.com";
 const SCOPES = ["openid", "email", "https://www.googleapis.com/auth/calendar.calendarlist.readonly", "https://www.googleapis.com/auth/calendar.events"];
 const TIMEOUT_MS = 20000;
 const EVERY_MS = 60 * 1000;
+/** How much of an answer is read: a page of 250 events is far below. */
+const MAX_BYTES = 20 * 1024 * 1024;
+/** Tries of one request when Google is busy, limits the rate or can't be reached. */
+const TRIES = 4;
+/** The longest wait between two tries of a request; when Google asks for more, the sync stops and starts again later. */
+const MAX_WAIT_MS = 30 * 1000;
+/** The longest pause of a sync that keeps failing. */
+const MAX_PAUSE_MS = 60 * 60 * 1000;
+/** Events whose import failed, read again at the next sync. */
+const MAX_RETRY = 500;
+const DIRECTIONS = ["both", "import", "export"];
+/** The longest title of a row: a longer event title is cut. */
+const TITLE_MAX = 500;
+const DESCRIPTION_MAX = 8000;
+const LOCATION_MAX = 1000;
+/** Why Google answers 403 when it only wants fewer requests. */
+const RATE_REASONS = new Set(["rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded"]);
 
-const TEXTS = {
+export const TEXTS = {
   en: {
     notConfigured: "The administrator hasn't set up Google Calendar yet (Administration › Plugins).",
     notConnected: "Connect your Google account first.",
     expired: "The connection to Google took too long or was refused: start again.",
     google: "Google answered: {error}",
     unreachable: "Google can't be reached: {error}",
+    rateLimited: "Google is limiting requests for now: the sync will start again on its own later.",
     noSync: "This sync no longer exists.",
     notOwner: "Only {name}, who set up this sync, can change it.",
     notDate: "Choose a date column.",
+    notText: "Choose text columns for the location and the description, not the same one twice.",
+    badDirection: "Choose which way to sync.",
     needEditor: "You need to be able to edit the database.",
+    ownerNeedsEditor: "{name}, who set up this sync, can no longer edit the database.",
+    databaseGone: "The database of this sync no longer exists, or {name} can no longer open it.",
+    columnGone: "The date column of this sync no longer exists.",
+    calendarGone: "This Google calendar no longer exists, or {name} can no longer open it.",
+    readOnlyCalendar: "This calendar can only be read: choose “Google → Whispmind”, or another calendar.",
+    alreadySynced: "{name} already syncs this column with this calendar.",
     revoked: "{name}'s Google account is no longer connected: they have to connect it again.",
+    failed: "The sync failed: {error}",
     link: "Open in Whispmind",
     adminClient: "The administrator has set up Google Calendar: everyone uses their OAuth client.",
     badClient: "Paste the client ID and the client secret of a Google OAuth client.",
@@ -35,18 +59,111 @@ const TEXTS = {
     expired: "La connexion à Google a pris trop de temps ou a été refusée : recommencez.",
     google: "Google a répondu : {error}",
     unreachable: "Impossible de joindre Google : {error}",
+    rateLimited: "Google limite les demandes pour l'instant : la synchronisation reprendra d'elle-même plus tard.",
     noSync: "Cette synchronisation n'existe plus.",
     notOwner: "Seul(e) {name}, qui a mis en place cette synchronisation, peut la modifier.",
     notDate: "Choisissez une colonne de type date.",
+    notText: "Choisissez des colonnes de type texte pour le lieu et la description, pas deux fois la même.",
+    badDirection: "Choisissez le sens de la synchronisation.",
     needEditor: "Il faut pouvoir modifier la base de données.",
+    ownerNeedsEditor: "{name}, qui a mis en place cette synchronisation, ne peut plus modifier la base de données.",
+    databaseGone: "La base de données de cette synchronisation n'existe plus, ou {name} ne peut plus l'ouvrir.",
+    columnGone: "La colonne date de cette synchronisation n'existe plus.",
+    calendarGone: "Cet agenda Google n'existe plus, ou {name} ne peut plus l'ouvrir.",
+    readOnlyCalendar: "Cet agenda est en lecture seule : choisissez « Google → Whispmind », ou un autre agenda.",
+    alreadySynced: "{name} synchronise déjà cette colonne avec cet agenda.",
     revoked: "Le compte Google de {name} n'est plus connecté : il faut le reconnecter.",
+    failed: "La synchronisation a échoué : {error}",
     link: "Ouvrir dans Whispmind",
     adminClient: "L'administrateur a configuré Google Agenda : tout le monde utilise son client OAuth.",
     badClient: "Collez l'ID client et le code secret d'un client OAuth Google.",
   },
+  de: {
+    notConfigured: "Der Administrator hat Google Kalender noch nicht eingerichtet (Administration › Plugins).",
+    notConnected: "Verbinde zuerst dein Google-Konto.",
+    expired: "Die Verbindung zu Google hat zu lange gedauert oder wurde abgelehnt: Fang noch einmal an.",
+    google: "Google hat geantwortet: {error}",
+    unreachable: "Google ist nicht erreichbar: {error}",
+    rateLimited: "Google begrenzt gerade die Anfragen: Die Synchronisierung läuft später von selbst weiter.",
+    noSync: "Diese Synchronisierung gibt es nicht mehr.",
+    notOwner: "Nur {name} hat diese Synchronisierung eingerichtet und kann sie ändern.",
+    notDate: "Wähle eine Datumsspalte.",
+    notText: "Wähle Textspalten für Ort und Beschreibung, nicht zweimal dieselbe.",
+    badDirection: "Wähle die Richtung der Synchronisierung.",
+    needEditor: "Du musst die Datenbank bearbeiten dürfen.",
+    ownerNeedsEditor: "{name} hat diese Synchronisierung eingerichtet und darf die Datenbank nicht mehr bearbeiten.",
+    databaseGone: "Die Datenbank dieser Synchronisierung gibt es nicht mehr, oder {name} kann sie nicht mehr öffnen.",
+    columnGone: "Die Datumsspalte dieser Synchronisierung gibt es nicht mehr.",
+    calendarGone: "Diesen Google-Kalender gibt es nicht mehr, oder {name} kann ihn nicht mehr öffnen.",
+    readOnlyCalendar: "Dieser Kalender kann nur gelesen werden: Wähle „Google → Whispmind“ oder einen anderen Kalender.",
+    alreadySynced: "{name} synchronisiert diese Spalte bereits mit diesem Kalender.",
+    revoked: "Das Google-Konto von {name} ist nicht mehr verbunden: Es muss neu verbunden werden.",
+    failed: "Die Synchronisierung ist fehlgeschlagen: {error}",
+    link: "In Whispmind öffnen",
+    adminClient: "Der Administrator hat Google Kalender eingerichtet: Alle nutzen dessen OAuth-Client.",
+    badClient: "Füge die Client-ID und den Clientschlüssel eines Google-OAuth-Clients ein.",
+  },
+  es: {
+    notConfigured: "El administrador aún no ha configurado Google Calendar (Administración › Plugins).",
+    notConnected: "Conecta primero tu cuenta de Google.",
+    expired: "La conexión con Google tardó demasiado o fue rechazada: empieza de nuevo.",
+    google: "Google respondió: {error}",
+    unreachable: "No se puede contactar con Google: {error}",
+    rateLimited: "Google está limitando las solicitudes por ahora: la sincronización se reanudará sola más tarde.",
+    noSync: "Esta sincronización ya no existe.",
+    notOwner: "Solo {name}, que configuró esta sincronización, puede cambiarla.",
+    notDate: "Elige una columna de fecha.",
+    notText: "Elige columnas de texto para el lugar y la descripción, no la misma dos veces.",
+    badDirection: "Elige el sentido de la sincronización.",
+    needEditor: "Necesitas poder editar la base de datos.",
+    ownerNeedsEditor: "{name}, que configuró esta sincronización, ya no puede editar la base de datos.",
+    databaseGone: "La base de datos de esta sincronización ya no existe, o {name} ya no puede abrirla.",
+    columnGone: "La columna de fecha de esta sincronización ya no existe.",
+    calendarGone: "Este calendario de Google ya no existe, o {name} ya no puede abrirlo.",
+    readOnlyCalendar: "Este calendario es de solo lectura: elige «Google → Whispmind» u otro calendario.",
+    alreadySynced: "{name} ya sincroniza esta columna con este calendario.",
+    revoked: "La cuenta de Google de {name} ya no está conectada: hay que volver a conectarla.",
+    failed: "La sincronización falló: {error}",
+    link: "Abrir en Whispmind",
+    adminClient: "El administrador ha configurado Google Calendar: todos usan su cliente OAuth.",
+    badClient: "Pega el ID de cliente y el secreto de cliente de un cliente OAuth de Google.",
+  },
+  it: {
+    notConfigured: "L'amministratore non ha ancora configurato Google Calendar (Amministrazione › Plugin).",
+    notConnected: "Collega prima il tuo account Google.",
+    expired: "La connessione a Google ha richiesto troppo tempo o è stata rifiutata: ricomincia.",
+    google: "Google ha risposto: {error}",
+    unreachable: "Impossibile raggiungere Google: {error}",
+    rateLimited: "Google sta limitando le richieste per ora: la sincronizzazione riprenderà da sola più tardi.",
+    noSync: "Questa sincronizzazione non esiste più.",
+    notOwner: "Solo {name}, che ha impostato questa sincronizzazione, può modificarla.",
+    notDate: "Scegli una colonna di tipo data.",
+    notText: "Scegli colonne di testo per il luogo e la descrizione, non due volte la stessa.",
+    badDirection: "Scegli il verso della sincronizzazione.",
+    needEditor: "Devi poter modificare il database.",
+    ownerNeedsEditor: "{name}, che ha impostato questa sincronizzazione, non può più modificare il database.",
+    databaseGone: "Il database di questa sincronizzazione non esiste più, o {name} non può più aprirlo.",
+    columnGone: "La colonna data di questa sincronizzazione non esiste più.",
+    calendarGone: "Questo calendario Google non esiste più, o {name} non può più aprirlo.",
+    readOnlyCalendar: "Questo calendario è di sola lettura: scegli «Google → Whispmind» o un altro calendario.",
+    alreadySynced: "{name} sincronizza già questa colonna con questo calendario.",
+    revoked: "L'account Google di {name} non è più collegato: va collegato di nuovo.",
+    failed: "La sincronizzazione non è riuscita: {error}",
+    link: "Apri in Whispmind",
+    adminClient: "L'amministratore ha configurato Google Calendar: tutti usano il suo client OAuth.",
+    badClient: "Incolla l'ID client e il client secret di un client OAuth di Google.",
+  },
 };
 
 export function activate(whispmind) {
+  // Overridable for tests: only then may the requests reach the server's own network.
+  const AUTH_URL = process.env.GOOGLE_AUTH_URL ?? "https://accounts.google.com/o/oauth2/v2/auth";
+  const OAUTH_URL = process.env.GOOGLE_OAUTH_URL ?? "https://oauth2.googleapis.com";
+  const API_URL = process.env.GOOGLE_API_URL ?? "https://www.googleapis.com";
+  const localOrigins = new Set([process.env.GOOGLE_OAUTH_URL, process.env.GOOGLE_API_URL].filter(Boolean).map((u) => new URL(u).origin));
+  /** The first wait before a request is tried again; each next one is twice as long. */
+  const backoffMs = Number(process.env.GOOGLE_BACKOFF_MS ?? 1000);
+
   // The administrator's OAuth client; without one, each person can use their own.
   const adminClient = { clientId: String(whispmind.settings.clientId ?? "").trim(), clientSecret: String(whispmind.settings.clientSecret ?? "").trim() };
   const adminConfigured = !!adminClient.clientId && !!adminClient.clientSecret;
@@ -64,15 +181,20 @@ export function activate(whispmind) {
   };
   const redirectUri = `${whispmind.appUrl}/api/plugins/google_calendar/oauth/callback`;
   const lang = () => TEXTS[whispmind.locale()] ?? TEXTS.en;
-  const text = (key, vars = {}) => lang()[key].replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
-  const fail = (status, code, key, vars) => new whispmind.HttpError(status, code, text(key, vars));
+  const text = (key, vars = {}) => (lang()[key] ?? TEXTS.en[key] ?? "{error}").replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
+  /** An error in the user's language; its key and values are kept, to write it again in another reader's language. */
+  const fail = (status, code, key, vars = {}) => Object.assign(new whispmind.HttpError(status, code, text(key, vars)), { textKey: key, vars });
+  /** Marks an error that ends the whole sync (the other rows and events would fail the same way). */
+  const ending = (err, more = {}) => Object.assign(err, { stop: true }, more);
   /** OAuth requests waiting for Google's answer, by state. */
   const pending = new Map();
+  /** Set when the plugin stops: what still runs then gives up, and no longer writes the syncs' file. */
+  let stopped = false;
 
   // --- Syncs, kept in a file of the plugin's folder ------------------------------------------------
 
   const file = path.join(whispmind.dataDir, "syncs.json");
-  /** @type {Record<string, Sync>} */
+  /** @type {Record<string, any>} */
   let syncs = {};
   try {
     syncs = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -80,22 +202,45 @@ export function activate(whispmind) {
     syncs = {};
   }
   const save = () => {
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify(syncs));
-    fs.renameSync(`${file}.tmp`, file);
+    if (stopped) return;
+    try {
+      fs.writeFileSync(`${file}.tmp`, JSON.stringify(syncs));
+      fs.renameSync(`${file}.tmp`, file);
+    } catch (e) {
+      whispmind.log.error(`syncs not saved: ${e?.message ?? e}`);
+    }
   };
 
   // --- Google ------------------------------------------------------------------------------------
 
-  async function call(url, init = {}) {
+  /** A request to Google: { status, ok, headers, data }. Network errors come as errors in the user's language. */
+  async function call(url, { method = "GET", headers = {}, body } = {}) {
+    let res;
     try {
-      return await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      res = await whispmind.net.request(url, {
+        method,
+        headers: { accept: "application/json", ...headers },
+        body,
+        timeoutMs: TIMEOUT_MS,
+        maxBytes: MAX_BYTES,
+        allowPrivate: (u) => localOrigins.has(u.origin),
+      });
     } catch (e) {
-      throw fail(502, "google_unreachable", "unreachable", { error: e?.cause?.code ?? e?.message ?? String(e) });
+      throw ending(fail(502, "google_unreachable", "unreachable", { error: e?.code ?? e?.message ?? String(e) }), { temporary: true });
     }
+    let data = null;
+    if (res.body.length) {
+      try {
+        data = JSON.parse(res.body.toString("utf8"));
+      } catch {
+        if (res.ok) throw ending(fail(502, "google_error", "google", { error: `HTTP ${res.status}` }), { temporary: true });
+      }
+    }
+    return { status: res.status, ok: res.ok, headers: res.headers, data };
   }
 
-  async function googleError(res) {
-    const data = await res.json().catch(() => null);
+  function googleError(res) {
+    const data = res.data;
     const error = data?.error?.message ?? data?.error_description ?? data?.error ?? `HTTP ${res.status}`;
     return fail(502, "google_error", "google", { error: typeof error === "string" ? error : JSON.stringify(error) });
   }
@@ -106,48 +251,84 @@ export function activate(whispmind) {
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: client.clientId, client_secret: client.clientSecret, ...params }).toString(),
     });
-    if (!res.ok) {
-      const err = await googleError(res);
-      err.revoked = res.status === 400 || res.status === 401;
-      throw err;
-    }
-    return res.json();
+    // "invalid_grant": this refresh token is over (access removed in the Google account, password changed, 7 days of an
+    // app "in testing"…). Anything else (a wrong client secret, Google busy) says nothing about the account.
+    if (!res.ok) throw ending(googleError(res), { revoked: res.data?.error === "invalid_grant", temporary: res.status >= 500 || res.status === 429 });
+    return res.data ?? {};
   }
 
   /** A valid access token for the user, refreshed when it is about to expire. */
   async function accessToken(userId) {
     const acc = accountOf(userId);
-    if (!acc) throw fail(409, "google_not_connected", "notConnected");
+    if (!acc) throw ending(fail(409, "google_not_connected", "notConnected"));
     if (acc.accessToken && acc.expiresAt > Date.now() + 60_000) return acc.accessToken;
     let data;
     try {
       data = await tokenRequest(clientFor(userId), { grant_type: "refresh_token", refresh_token: acc.refreshToken });
     } catch (e) {
-      // Access was removed in the Google account: forget it (their own OAuth client stays).
+      // Access was removed in the Google account: forget it (their own OAuth client and their syncs stay).
       if (e.revoked) forgetAccount(userId);
-      throw e.revoked ? fail(409, "google_not_connected", "notConnected") : e;
+      throw e.revoked ? ending(fail(409, "google_not_connected", "notConnected")) : e;
     }
+    if (!data.access_token) throw ending(fail(502, "google_error", "google", { error: "no access token" }));
     const next = { ...acc, accessToken: data.access_token, expiresAt: Date.now() + Number(data.expires_in ?? 3600) * 1000 };
     whispmind.userSecrets.set(userId, next);
     return next.accessToken;
   }
 
-  /** Calls Google Calendar's API as the user. 404 and 410 come back as null. */
-  async function google(userId, method, apiPath, body, retried = false) {
-    const res = await call(`${API_URL}/calendar/v3${apiPath}`, {
-      method,
-      headers: { authorization: `Bearer ${await accessToken(userId)}`, ...(body ? { "content-type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    if (res.status === 401 && !retried) {
-      // The access token was refused before it expired (access removed?): get a new one, or learn it's over.
-      const acc = whispmind.userSecrets.get(userId);
-      if (acc) whispmind.userSecrets.set(userId, { ...acc, accessToken: null, expiresAt: 0 });
-      return google(userId, method, apiPath, body, true);
+  /** How long Google asks to wait (Retry-After: seconds, or a date), in milliseconds; null when it doesn't say. */
+  const askedWait = (headers) => retryAfterMs(headers?.["retry-after"], Date.now());
+
+  /**
+   * Calls Google Calendar's API as the user: { status, data }, for an answer that worked and for 404, 409 and 410,
+   * which mean something to whoever asked. A refused access token is renewed once. When Google is busy (5xx), limits
+   * the rate (429, 403 with a rate reason) or can't be reached, the request is tried again, each time after a longer
+   * wait; in the end the error ends the sync, which starts again later.
+   */
+  async function googleRaw(userId, method, apiPath, body) {
+    let renewed = false;
+    for (let attempt = 0; ; attempt++) {
+      if (stopped) throw ending(fail(502, "google_unreachable", "unreachable", { error: "stopped" }));
+      let res = null;
+      let error = null;
+      try {
+        res = await call(`${API_URL}/calendar/v3${apiPath}`, {
+          method,
+          headers: { authorization: `Bearer ${await accessToken(userId)}`, ...(body ? { "content-type": "application/json" } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+      } catch (e) {
+        if (!e?.temporary) throw e;
+        error = e;
+      }
+      if (res?.status === 401 && !renewed) {
+        // The access token was refused before it expired (access removed?): get a new one, or learn it's over.
+        renewed = true;
+        const acc = whispmind.userSecrets.get(userId);
+        if (acc) whispmind.userSecrets.set(userId, { ...acc, accessToken: null, expiresAt: 0 });
+        continue;
+      }
+      const limited = !!res && (res.status === 429 || (res.status === 403 && RATE_REASONS.has(reasonOf(res.data))));
+      if (res && !limited && res.status < 500) {
+        if (res.ok || res.status === 404 || res.status === 409 || res.status === 410) return res;
+        throw res.status === 401 ? ending(googleError(res)) : googleError(res);
+      }
+      const asked = res ? askedWait(res.headers) : null;
+      const delay = asked ?? backoffMs * 2 ** attempt * (1 + Math.random() / 4);
+      if (attempt + 1 >= TRIES || delay > MAX_WAIT_MS) {
+        const err = error ?? (limited ? fail(502, "google_rate_limited", "rateLimited") : googleError(res));
+        throw ending(err, { temporary: true, retryAfterMs: asked });
+      }
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
+  }
+
+  /** As googleRaw, giving the answer's content: null for 404 and 410 (the event or calendar is gone). */
+  async function google(userId, method, apiPath, body) {
+    const res = await googleRaw(userId, method, apiPath, body);
     if (res.status === 404 || res.status === 410) return null;
-    if (!res.ok) throw await googleError(res);
-    return res.status === 204 ? {} : res.json();
+    if (res.status === 409) throw googleError(res);
+    return res.data ?? {};
   }
 
   // --- Account ---------------------------------------------------------------------------------
@@ -228,6 +409,12 @@ export function activate(whispmind) {
       expiresAt: Date.now() + Number(data.expires_in ?? 3600) * 1000,
       email: emailOf(data.id_token),
     });
+    // Their syncs that had stopped (access removed in the Google account) start again, without waiting.
+    for (const s of Object.values(syncs)) {
+      if (s.userId !== user.id || !s.error) continue;
+      s.retryAt = null;
+      void run(s);
+    }
     const sep = p.back.includes("?") ? "&" : "?";
     return whispmind.redirect(`${p.back}${sep}google=connected`);
   });
@@ -261,7 +448,9 @@ export function activate(whispmind) {
     disconnect,
   });
 
-  /** Calendars the user can add events to. */
+  const writable = (calendar) => calendar?.accessRole === "owner" || calendar?.accessRole === "writer";
+
+  /** Calendars whose events the user can read; `writable` tells those they can add events to. */
   whispmind.route("GET", "/calendars", async ({ user }) => {
     const items = [];
     let pageToken = "";
@@ -269,7 +458,7 @@ export function activate(whispmind) {
       const data = await google(
         user.id,
         "GET",
-        `/users/me/calendarList?minAccessRole=writer&maxResults=250${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`,
+        `/users/me/calendarList?minAccessRole=reader&maxResults=250${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`,
       );
       items.push(...(data?.items ?? []));
       pageToken = data?.nextPageToken ?? "";
@@ -282,6 +471,7 @@ export function activate(whispmind) {
           color: c.backgroundColor ?? null,
           timeZone: c.timeZone ?? "UTC",
           primary: !!c.primary,
+          writable: writable(c),
         }))
         .sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name)),
     };
@@ -290,21 +480,37 @@ export function activate(whispmind) {
   // --- Syncs -----------------------------------------------------------------------------------
 
   const canView = (userId, s) => !!whispmind.pages.role(userId, s.databaseId);
+  const canEdit = (role) => role === "editor" || role === "full";
   const findSync = (id) => {
     const s = syncs[id];
     if (!s) throw fail(404, "not_found", "noSync");
     return s;
   };
+  /** A sync's error in the reader's language (older ones were kept as text). */
+  const errorText = (error) => (!error ? null : typeof error === "string" ? error : text(error.key, error.vars));
+  /** The first row or event that failed, with why, in the reader's language when the reason is the plugin's or Google's. */
+  const problemText = (p) => (!p ? null : `${p.title ? `${p.title}: ` : ""}${p.key ? text(p.key, p.vars) : (p.message ?? "")}`);
   const describe = (s, userId) => ({
     id: s.id,
     databaseId: s.databaseId,
     databaseTitle: s.databaseTitle,
     propertyName: s.propertyName,
+    locationName: s.locationPropertyId ? (s.locationName ?? null) : null,
+    descriptionName: s.descriptionPropertyId ? (s.descriptionName ?? null) : null,
     calendarName: s.calendarName,
+    direction: s.direction ?? "both",
     ownerName: s.ownerName,
     mine: s.userId === userId,
     lastSync: s.lastSync,
-    error: s.error,
+    // The last time it was tried, which is later than `lastSync` while it fails.
+    lastTry: s.lastTry ?? s.lastSync,
+    // What the last finished sync did: rows changed from Google, events changed from Whispmind, and what failed.
+    result: s.result ? { ...s.result, problem: problemText(s.result.problem) } : null,
+    error: errorText(s.error),
+    // The owner's Google account has to be connected again (they get a button for it).
+    reconnect: typeof s.error === "object" && s.error?.key === "revoked",
+    // While it fails for a reason that passes on its own, it is tried less and less often.
+    retryAt: s.retryAt && s.retryAt > Date.now() ? new Date(s.retryAt).toISOString() : null,
     events: Object.keys(s.links).length,
   });
 
@@ -313,12 +519,28 @@ export function activate(whispmind) {
     const databaseId = String(body?.databaseId ?? "");
     const propertyId = String(body?.propertyId ?? "");
     const calendarId = String(body?.calendarId ?? "");
+    const direction = body?.direction === undefined || body?.direction === null ? "both" : String(body.direction);
+    if (!DIRECTIONS.includes(direction)) throw fail(400, "bad_direction", "badDirection");
+    const locationPropertyId = body?.locationPropertyId ? String(body.locationPropertyId) : null;
+    const descriptionPropertyId = body?.descriptionPropertyId ? String(body.descriptionPropertyId) : null;
     const { database } = await whispmind.request(user.id, "GET", `/databases/${encodeURIComponent(databaseId)}`);
-    if (database.role !== "editor" && database.role !== "full") throw fail(403, "forbidden", "needEditor");
+    if (!canEdit(database.role)) throw fail(403, "forbidden", "needEditor");
     const prop = database.properties.find((p) => p.id === propertyId);
     if (prop?.type !== "date") throw fail(400, "bad_property", "notDate");
+    const textProp = (id) => {
+      const p = id ? database.properties.find((x) => x.id === id) : null;
+      if (id && p?.type !== "text") throw fail(400, "bad_property", "notText");
+      return p ?? null;
+    };
+    const location = textProp(locationPropertyId);
+    const description = textProp(descriptionPropertyId);
+    if (location && location.id === description?.id) throw fail(400, "bad_property", "notText");
+    // Two syncs of the same column with the same calendar would each import the other's events.
+    const twin = Object.values(syncs).find((x) => x.databaseId === databaseId && x.propertyId === propertyId && x.calendarId === calendarId);
+    if (twin) throw fail(409, "google_already_synced", "alreadySynced", { name: twin.ownerName });
     const calendar = await google(user.id, "GET", `/users/me/calendarList/${encodeURIComponent(calendarId)}`);
-    if (!calendar) throw fail(404, "not_found", "noSync");
+    if (!calendar) throw fail(404, "not_found", "calendarGone", { name: user.name });
+    if (direction !== "import" && !writable(calendar)) throw fail(400, "google_read_only", "readOnlyCalendar");
     const s = {
       id: randomUUID(),
       userId: user.id,
@@ -327,12 +549,20 @@ export function activate(whispmind) {
       databaseTitle: database.title,
       propertyId,
       propertyName: prop.name,
+      locationPropertyId: location?.id ?? null,
+      locationName: location?.name ?? null,
+      descriptionPropertyId: description?.id ?? null,
+      descriptionName: description?.name ?? null,
       calendarId,
       calendarName: calendar.summaryOverride ?? calendar.summary ?? calendarId,
       timeZone: calendar.timeZone ?? "UTC",
+      direction,
       syncToken: null,
       lastSync: null,
+      lastTry: null,
+      result: null,
       error: null,
+      retry: [],
       links: {},
     };
     syncs[s.id] = s;
@@ -368,13 +598,31 @@ export function activate(whispmind) {
   /** Runs a sync, once at a time; errors are kept on the sync, to be shown. */
   function run(s) {
     if (!running.has(s.id)) {
+      s.lastTry = new Date().toISOString();
       running.set(
         s.id,
         syncOnce(s)
-          .then(() => (s.error = null))
+          .then(() => {
+            s.error = null;
+            s.failures = 0;
+            s.retryAt = null;
+          })
           .catch((e) => {
-            s.error = e?.code === "google_not_connected" ? text("revoked", { name: s.ownerName }) : (e?.message ?? String(e));
-            whispmind.log.warn(`sync ${s.id}: ${s.error}`);
+            const before = JSON.stringify(s.error ?? null);
+            s.error =
+              e?.code === "google_not_connected"
+                ? { key: "revoked", vars: { name: s.ownerName } }
+                : e?.textKey
+                  ? { key: e.textKey, vars: e.vars ?? {} }
+                  : { key: "failed", vars: { error: e?.message ?? String(e) } };
+            if (e?.temporary) {
+              // Google is busy or limits the rate: scheduled syncs wait longer each time (2, 4, 8… minutes).
+              s.failures = (s.failures ?? 0) + 1;
+              s.retryAt = Date.now() + Math.min(MAX_PAUSE_MS, Math.max(e.retryAfterMs ?? 0, EVERY_MS * 2 ** Math.min(s.failures, 10)));
+            } else {
+              s.retryAt = null;
+            }
+            if (JSON.stringify(s.error) !== before) whispmind.log.warn(`sync ${s.id}: ${e?.message ?? e}`);
           })
           .finally(() => {
             running.delete(s.id);
@@ -385,49 +633,105 @@ export function activate(whispmind) {
     return running.get(s.id);
   }
 
+  /**
+   * What changed in Google since last time (everything the first time, and again when Google no longer knows the
+   * sync token): { items, full, nextSyncToken }.
+   */
+  async function listChanges(s, cal) {
+    let full = !s.syncToken;
+    for (;;) {
+      const items = [];
+      let pageToken = "";
+      let expired = false;
+      for (let page = 0; page < 1000; page++) {
+        const params = new URLSearchParams({ maxResults: "250" });
+        if (!full) params.set("syncToken", s.syncToken);
+        if (pageToken) params.set("pageToken", pageToken);
+        const res = await googleRaw(s.userId, "GET", `${cal}?${params}`);
+        if (res.status === 410 && !full) {
+          // The sync token expired: read everything again.
+          expired = true;
+          break;
+        }
+        if (res.status === 404) throw ending(fail(409, "google_calendar_gone", "calendarGone", { name: s.ownerName }));
+        if (!res.ok) throw ending(googleError(res));
+        items.push(...(res.data?.items ?? []));
+        pageToken = res.data?.nextPageToken ?? "";
+        if (!pageToken) return { items, full, nextSyncToken: res.data?.nextSyncToken ?? null };
+      }
+      if (!expired) throw ending(fail(502, "google_error", "google", { error: "too many pages" }));
+      full = true;
+    }
+  }
+
   async function syncOnce(s) {
     const tz = s.timeZone;
+    const direction = s.direction ?? "both";
     const cal = `/calendars/${encodeURIComponent(s.calendarId)}/events`;
-    const { database } = await whispmind.request(s.userId, "GET", `/databases/${encodeURIComponent(s.databaseId)}`);
+    let database;
+    try {
+      ({ database } = await whispmind.request(s.userId, "GET", `/databases/${encodeURIComponent(s.databaseId)}`));
+    } catch (e) {
+      if (e?.statusCode !== 403 && e?.statusCode !== 404) throw e;
+      throw fail(409, "google_database_gone", "databaseGone", { name: s.ownerName });
+    }
+    if (direction !== "export" && !canEdit(database.role)) throw fail(403, "forbidden", "ownerNeedsEditor", { name: s.ownerName });
     const prop = database.properties.find((p) => p.id === s.propertyId);
-    if (prop?.type !== "date") throw fail(400, "bad_property", "notDate");
+    if (prop?.type !== "date") throw fail(409, "bad_property", "columnGone");
+    // A location or description column that is gone, or no longer text, is left out.
+    const textColumn = (id) => {
+      const p = id ? database.properties.find((x) => x.id === id) : null;
+      return p?.type === "text" ? p : null;
+    };
+    const locationProp = textColumn(s.locationPropertyId);
+    const descriptionProp = textColumn(s.descriptionPropertyId);
+    const fields = { location: !!locationProp, description: !!descriptionProp };
     s.databaseTitle = database.title;
     s.propertyName = prop.name;
+    if (locationProp) s.locationName = locationProp.name;
+    if (descriptionProp) s.descriptionName = descriptionProp.name;
     const rows = new Map(database.rows.map((r) => [r.id, r]));
     const rowState = (r) => {
       const v = r.values[s.propertyId];
-      return v?.start ? state(r.title ?? "", v.start, v.end ?? null) : null;
+      if (!v?.start) return null;
+      return state(r.title ?? "", localTime(v.start, tz), v.end ? localTime(v.end, tz) : null, {
+        location: locationProp ? oneLine(r.values[locationProp.id]).slice(0, LOCATION_MAX) : "",
+        description: descriptionProp ? plainText(r.values[descriptionProp.id]).slice(0, DESCRIPTION_MAX).trim() : "",
+      });
     };
+    /** What a row gets from an event. */
+    const rowInput = (remote) => ({
+      title: remote.title,
+      values: {
+        [s.propertyId]: { start: remote.start, end: remote.end },
+        ...(locationProp ? { [locationProp.id]: remote.location || null } : {}),
+        ...(descriptionProp ? { [descriptionProp.id]: remote.description || null } : {}),
+      },
+    });
     const byEvent = new Map(Object.entries(s.links).map(([rowId, l]) => [l.eventId, rowId]));
-
-    // 1. What changed in Google since last time (everything, the first time).
-    const changed = [];
-    let pageToken = "";
-    let nextSyncToken = null;
-    for (;;) {
-      const params = new URLSearchParams({ maxResults: "250" });
-      if (s.syncToken) params.set("syncToken", s.syncToken);
-      if (pageToken) params.set("pageToken", pageToken);
-      const data = await google(s.userId, "GET", `${cal}?${params}`);
-      if (!data) {
-        // The sync token expired: read everything again.
-        if (!s.syncToken) throw fail(404, "not_found", "noSync");
-        s.syncToken = null;
-        changed.length = 0;
-        pageToken = "";
-        continue;
+    const result = { received: 0, sent: 0, failed: 0, problem: null };
+    /** One row or event that couldn't be synced: counted, and the sync goes on with the others. */
+    const problem = (e, title) => {
+      if (e?.stop) throw e;
+      result.failed++;
+      result.problem ??= {
+        title: String(title ?? "").slice(0, 200),
+        ...(e?.textKey ? { key: e.textKey, vars: e.vars ?? {} } : { message: String(e?.message ?? e).slice(0, 500) }),
+      };
+    };
+    /** Sends a row to the trash (when it is still there) and forgets its event. */
+    const dropRow = async (rowId) => {
+      if (rows.has(rowId)) {
+        await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows/delete`, { ids: [rowId] });
+        result.received++;
       }
-      changed.push(...(data.items ?? []));
-      pageToken = data.nextPageToken ?? "";
-      if (!pageToken) {
-        nextSyncToken = data.nextSyncToken ?? null;
-        break;
-      }
-    }
+      rows.delete(rowId);
+      const link = s.links[rowId];
+      delete s.links[rowId];
+      if (link) byEvent.delete(link.eventId);
+    };
 
-    for (const e of changed) {
-      // Changed occurrences of a repeating event are left alone: the repeating event is one row.
-      if (e.recurringEventId) continue;
+    async function applyEvent(e) {
       let rowId = byEvent.get(e.id) ?? null;
       // The `nootionRow` tag is kept from Nootion for compatibility: events already in people's Google calendars carry
       // it. Never rename it (here and where it is written below).
@@ -440,88 +744,247 @@ export function activate(whispmind) {
       }
       const row = rowId ? rows.get(rowId) : null;
       if (e.status === "cancelled") {
-        if (rowId) {
-          if (row) await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows/delete`, { ids: [rowId] });
-          rows.delete(rowId);
-          delete s.links[rowId];
-          byEvent.delete(e.id);
-        }
-        continue;
+        if (rowId) await dropRow(rowId);
+        return;
       }
-      const remote = eventState(e, tz);
-      if (!remote) continue;
+      const remote = eventState(e, tz, { ...fields, appUrl: whispmind.appUrl });
+      if (!remote) return;
       if (row) {
         const link = s.links[rowId];
         const local = rowState(row);
-        if (same(remote, link.pushed)) continue; // our own change, coming back
-        // Changed on both sides: the latest one wins (Whispmind's is sent below).
-        if (!same(local, link.pushed) && new Date(row.updatedAt) > new Date(e.updated ?? 0)) continue;
-        const res = await whispmind.request(s.userId, "PATCH", `/databases/${s.databaseId}/rows/${rowId}`, {
-          title: remote.title,
-          values: { [s.propertyId]: { start: remote.start, end: remote.end } },
-        });
+        if (same(remote, link.pushed)) return; // our own change, coming back
+        // Changed on both sides: the latest one wins (Whispmind's is sent below). When only Google is read, it wins.
+        if (direction === "both" && !same(local, link.pushed) && new Date(row.updatedAt) > new Date(e.updated ?? 0)) return;
+        const res = await whispmind.request(s.userId, "PATCH", `/databases/${s.databaseId}/rows/${rowId}`, rowInput(remote));
         rows.set(rowId, res.row);
         link.pushed = remote;
+        result.received++;
       } else if (!rowId) {
-        const res = await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows`, {
-          title: remote.title,
-          values: { [s.propertyId]: { start: remote.start, end: remote.end } },
-          templateId: null,
-        });
+        const res = await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows`, { ...rowInput(remote), templateId: null });
         rows.set(res.row.id, res.row);
         s.links[res.row.id] = { eventId: e.id, pushed: remote };
         byEvent.set(e.id, res.row.id);
-        // Tags the event, to find its row again (`nootionRow`: kept for compatibility, never rename).
-        await google(s.userId, "PATCH", `${cal}/${encodeURIComponent(e.id)}`, { extendedProperties: { private: { nootionRow: res.row.id } } });
+        result.received++;
+        if (direction !== "both") return;
+        // Tags the event, to find its row again (`nootionRow`: kept for compatibility, never rename). Some events
+        // (birthdays…) refuse it: their row is found by the link alone.
+        await google(s.userId, "PATCH", `${cal}/${encodeURIComponent(e.id)}`, { extendedProperties: { private: { nootionRow: res.row.id } } }).catch((err) => {
+          if (err?.stop) throw err;
+        });
       }
     }
-    if (nextSyncToken) s.syncToken = nextSyncToken;
 
-    // 2. Rows that changed in Whispmind.
-    for (const [rowId, row] of rows) {
-      const local = rowState(row);
-      const link = s.links[rowId];
-      if (!local) {
-        if (link) {
-          await google(s.userId, "DELETE", `${cal}/${encodeURIComponent(link.eventId)}`);
-          delete s.links[rowId];
+    // 1. What changed in Google since last time (everything, the first time). Not imported when rows are only sent.
+    if (direction !== "export") {
+      const { items, full, nextSyncToken } = await listChanges(s, cal);
+      const changed = new Map(items.map((e) => [e.id, e]));
+      const failed = [];
+      // Events whose import failed last time are read again (all of them are, when everything is). One that can't be
+      // read is counted like one that can't be imported, and read again next time.
+      for (const id of full ? [] : (s.retry ?? [])) {
+        if (changed.has(id)) continue;
+        try {
+          changed.set(id, (await google(s.userId, "GET", `${cal}/${encodeURIComponent(id)}`)) ?? { id, status: "cancelled" });
+        } catch (err) {
+          problem(err);
+          failed.push(id);
         }
-        continue;
       }
-      if (link && same(local, link.pushed)) continue;
-      const event = {
-        summary: local.title,
-        ...toGoogle(local, tz),
-        extendedProperties: { private: { nootionRow: rowId } }, // kept from Nootion for compatibility: never rename
+      const present = new Set();
+      for (const e of changed.values()) {
+        // Changed occurrences of a repeating event are left alone: the repeating event is one row.
+        if (e.recurringEventId) continue;
+        if (e.status !== "cancelled") present.add(e.id);
+        try {
+          await applyEvent(e);
+        } catch (err) {
+          problem(err, e.summary);
+          failed.push(e.id);
+        }
+      }
+      if (full) {
+        // Everything was read again: an event that is no longer there was deleted in Google meanwhile.
+        for (const [rowId, link] of Object.entries(s.links)) {
+          if (present.has(link.eventId)) continue;
+          try {
+            await dropRow(rowId);
+          } catch (err) {
+            problem(err, rows.get(rowId)?.title);
+          }
+        }
+      }
+      s.retry = failed.slice(0, MAX_RETRY);
+      if (nextSyncToken) s.syncToken = nextSyncToken;
+    } else if (!s.found) {
+      // Rows are only sent: the calendar is read once, to find the events an earlier sync made for these rows
+      // (nothing is imported).
+      const { items } = await listChanges({ ...s, syncToken: null }, cal);
+      for (const e of items) {
+        const tagged = e.extendedProperties?.private?.nootionRow;
+        if (e.recurringEventId || e.status === "cancelled" || !tagged || !rows.has(tagged) || s.links[tagged] || byEvent.has(e.id)) continue;
+        s.links[tagged] = { eventId: e.id, pushed: eventState(e, tz, { ...fields, appUrl: whispmind.appUrl }) };
+        byEvent.set(e.id, tagged);
+      }
+      s.found = true;
+    }
+
+    // 2. Rows that changed in Whispmind. Not sent when Google is only read.
+    if (direction !== "import") {
+      const remove = async (rowId, link) => {
+        await google(s.userId, "DELETE", `${cal}/${encodeURIComponent(link.eventId)}`);
+        delete s.links[rowId];
+        result.sent++;
       };
-      let saved = link ? await google(s.userId, "PATCH", `${cal}/${encodeURIComponent(link.eventId)}`, { ...event, status: "confirmed" }) : null;
-      if (!saved) saved = await google(s.userId, "POST", cal, { ...event, description: `${lang().link} : ${whispmind.appUrl}/page/${rowId}` });
-      s.links[rowId] = { eventId: saved.id, pushed: local };
+      for (const [rowId, row] of rows) {
+        try {
+          const local = rowState(row);
+          const link = s.links[rowId];
+          if (!local) {
+            if (link) await remove(rowId, link);
+            continue;
+          }
+          if (link && same(local, link.pushed)) continue;
+          const linkLine = `${lang().link} : ${whispmind.appUrl}/page/${rowId}`;
+          const event = {
+            summary: local.title,
+            ...toGoogle(local, tz),
+            ...(fields.location ? { location: local.location ?? "" } : {}),
+            ...(fields.description ? { description: [local.description, linkLine].filter(Boolean).join("\n\n") } : {}),
+            extendedProperties: { private: { nootionRow: rowId } }, // kept from Nootion for compatibility: never rename
+          };
+          let saved = link ? await google(s.userId, "PATCH", `${cal}/${encodeURIComponent(link.eventId)}`, { ...event, status: "confirmed" }) : null;
+          if (!saved) {
+            // A new event gets an id made from its row: sent twice (an answer that was lost), it is made once.
+            const id = eventIdFor(rowId, s.propertyId);
+            const fresh = { description: linkLine, ...event };
+            const made = await googleRaw(s.userId, "POST", cal, { ...fresh, id });
+            if (made.status === 404 || made.status === 410) throw ending(fail(409, "google_calendar_gone", "calendarGone", { name: s.ownerName }));
+            // 409: already made, or made then deleted in Google (its id can't be used twice): the same event again.
+            saved =
+              made.status === 409
+                ? ((await google(s.userId, "PATCH", `${cal}/${id}`, { ...fresh, status: "confirmed" })) ?? (await google(s.userId, "POST", cal, fresh)))
+                : made.data;
+          }
+          if (!saved?.id) throw fail(502, "google_error", "google", { error: "no event" });
+          s.links[rowId] = { eventId: saved.id, pushed: local };
+          result.sent++;
+        } catch (err) {
+          problem(err, row.title);
+        }
+      }
+      // Rows gone from the database (in the trash, or moved away).
+      for (const [rowId, link] of Object.entries(s.links)) {
+        if (rows.has(rowId)) continue;
+        try {
+          await remove(rowId, link);
+        } catch (err) {
+          problem(err);
+        }
+      }
     }
-    // Rows gone from the database (in the trash, or moved away).
-    for (const [rowId, link] of Object.entries(s.links)) {
-      if (rows.has(rowId)) continue;
-      await google(s.userId, "DELETE", `${cal}/${encodeURIComponent(link.eventId)}`);
-      delete s.links[rowId];
-    }
+    s.result = result;
     s.lastSync = new Date().toISOString();
   }
 
   whispmind.every(EVERY_MS, async () => {
-    for (const s of Object.values(syncs)) await run(s);
+    for (const s of Object.values(syncs)) {
+      if (stopped) return;
+      // Paused after failures, or waiting for its owner to connect their Google account again.
+      if (s.retryAt && s.retryAt > Date.now()) continue;
+      if (typeof s.error === "object" && s.error?.key === "revoked" && !accountOf(s.userId)) continue;
+      await run(s);
+    }
   });
 
-  return () => pending.clear();
+  return () => {
+    stopped = true;
+    pending.clear();
+  };
 }
 
-/** A row or event as compared between both sides: an end equal to the default one (1 hour, or the same day) is none. */
-export function state(title, start, end) {
+/** Why Google refused a request ("rateLimitExceeded", "forbidden"…). */
+function reasonOf(data) {
+  return data?.error?.errors?.[0]?.reason ?? data?.error?.status ?? "";
+}
+
+/** A Retry-After header (seconds, or a date) in milliseconds from `now`; null when there is none or it can't be read. */
+export function retryAfterMs(value, now) {
+  if (value === undefined || value === null || value === "") return null;
+  const text = String(Array.isArray(value) ? value[0] : value).trim();
+  if (/^\d+$/.test(text)) return Number(text) * 1000;
+  const at = Date.parse(text);
+  return Number.isNaN(at) ? null : Math.max(0, at - now);
+}
+
+/** The id of the event made for a row: the same each time, in the characters Google accepts (base32hex). */
+export function eventIdFor(rowId, propertyId) {
+  return createHash("sha256").update(`${rowId}:${propertyId}`).digest("hex").slice(0, 40);
+}
+
+/** A text on one line, as locations are. */
+export function oneLine(value) {
+  return String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const HTML_TAG = /<\/?(?:br|p|div|span|b|i|u|em|strong|a|ul|ol|li|h[1-6]|html-blob)(?:\s[^<>]*)?\/?>/i;
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/**
+ * A description as plain text: Google's own editor writes HTML (<br>, <b>, <a>…), which becomes line breaks and text;
+ * a text without such tags is kept as written.
+ */
+export function plainText(value) {
+  let s = String(value ?? "").replace(/\r\n?/g, "\n");
+  if (HTML_TAG.test(s)) {
+    s = s
+      .replace(/<br\s*\/?>\n?/gi, "\n")
+      .replace(/<\/(?:p|div|li|h[1-6])>\n?/gi, "\n")
+      .replace(new RegExp(HTML_TAG.source, "gi"), "")
+      .replace(/&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,7})|#x([0-9a-f]{1,6}));/gi, (all, name, dec, hex) => {
+        if (name) return ENTITIES[name.toLowerCase()];
+        const code = dec ? Number(dec) : parseInt(hex, 16);
+        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+      });
+  }
+  return tidy(s);
+}
+
+/** A text without spaces at the end of its lines, more than one empty line in a row, or empty lines around it. */
+function tidy(text) {
+  return text
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * A row or event as compared between both sides: an end equal to the default one (1 hour, or the same day) is none.
+ * The location and the description are there only when they are synced and not empty.
+ */
+export function state(title, start, end, extra = {}) {
   let e = end && end !== start ? end : null;
   if (e && start.includes("T") && e === addMinutes(start, 60)) e = null;
-  return { title: title.trim(), start, end: e };
+  return {
+    title: title.trim(),
+    start,
+    end: e,
+    ...(extra.location ? { location: extra.location } : {}),
+    ...(extra.description ? { description: extra.description } : {}),
+  };
 }
 
-const same = (a, b) => !!a && !!b && a.title === b.title && a.start === b.start && a.end === b.end;
+const same = (a, b) =>
+  !!a &&
+  !!b &&
+  a.title === b.title &&
+  a.start === b.start &&
+  a.end === b.end &&
+  (a.location ?? "") === (b.location ?? "") &&
+  (a.description ?? "") === (b.description ?? "");
 
 /** "2026-11-02" + n days. */
 export function addDays(date, n) {
@@ -532,7 +995,7 @@ export function addDays(date, n) {
 
 /** "2026-11-02T09:30" + n minutes, as wall-clock time. */
 export function addMinutes(dateTime, n) {
-  const d = new Date(`${dateTime}:00Z`);
+  const d = new Date(`${dateTime.slice(0, 16)}:00Z`);
   d.setUTCMinutes(d.getUTCMinutes() + n);
   return d.toISOString().slice(0, 16);
 }
@@ -547,14 +1010,64 @@ export function wallClock(instant, timeZone) {
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
 
-/** A Google event's title and dates as Whispmind stores them (the end of an all-day event is the last day). */
-export function eventState(e, timeZone) {
+/** Wall-clock time in a time zone ("2026-11-02T09:30") as an instant (ms). */
+export function zonedToUtc(wall, timeZone) {
+  const asUtc = Date.parse(`${wall}:00Z`);
+  let guess = asUtc;
+  // Two rounds settle the offset, daylight saving changes included.
+  for (let i = 0; i < 2; i++) guess = asUtc - (Date.parse(`${wallClock(guess, timeZone)}:00Z`) - guess);
+  return guess;
+}
+
+/** Whether a date-time names an instant: it ends with "Z" or an offset. */
+const INSTANT = /(?:Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * A row's date as the sync compares it: a day ("2026-11-02") or a wall-clock time to the minute ("2026-11-02T09:30").
+ * A time written with seconds is cut; one written as an instant (with "Z" or an offset, as the API accepts) is told
+ * in the calendar's time zone.
+ */
+export function localTime(value, timeZone) {
+  const v = String(value);
+  if (v.length <= 10) return v;
+  if (INSTANT.test(v)) return wallClock(v, timeZone);
+  return v.slice(0, 16);
+}
+
+/**
+ * The start or end of a timed Google event as wall-clock time in the calendar's time zone. Google writes it as an
+ * instant; written without an offset, it is a wall-clock time in the event's own time zone (the calendar's, if none).
+ */
+function eventTime(when, timeZone) {
+  const value = String(when.dateTime);
+  if (INSTANT.test(value)) return wallClock(value, timeZone);
+  const zone = when.timeZone || timeZone;
+  return zone === timeZone ? value.slice(0, 16) : wallClock(zonedToUtc(value.slice(0, 16), zone), timeZone);
+}
+
+/**
+ * A Google event's title and dates as Whispmind stores them (the end of an all-day event is the last day), with its
+ * location and description when `fields` asks for them.
+ */
+export function eventState(e, timeZone, fields = {}) {
+  const extra = {};
+  if (fields.location) extra.location = oneLine(e.location).slice(0, LOCATION_MAX);
+  if (fields.description) {
+    // The link back to its row, which the sync writes in the events it makes, is not part of the text.
+    const row = e.extendedProperties?.private?.nootionRow;
+    const link = fields.appUrl && row ? `${fields.appUrl}/page/${row}` : null;
+    const lines = plainText(e.description).split("\n");
+    extra.description = tidy((link ? lines.filter((line) => !line.includes(link)) : lines).join("\n"))
+      .slice(0, DESCRIPTION_MAX)
+      .trim();
+  }
+  const title = String(e.summary ?? "").slice(0, TITLE_MAX);
   if (e.start?.date) {
     const last = e.end?.date ? addDays(e.end.date, -1) : null;
-    return state(e.summary ?? "", e.start.date, last && last > e.start.date ? last : null);
+    return state(title, e.start.date, last && last > e.start.date ? last : null, extra);
   }
   if (e.start?.dateTime) {
-    return state(e.summary ?? "", wallClock(e.start.dateTime, timeZone), e.end?.dateTime ? wallClock(e.end.dateTime, timeZone) : null);
+    return state(title, eventTime(e.start, timeZone), e.end?.dateTime ? eventTime(e.end, timeZone) : null, extra);
   }
   return null;
 }

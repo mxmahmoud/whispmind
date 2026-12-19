@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { startFakeGoogle, type FakeGoogle } from "./google-fake.js";
+// @ts-expect-error: the plugin is plain JavaScript
+import { TEXTS as SERVER_TEXTS, eventIdFor, eventState, localTime, plainText, retryAfterMs } from "../plugins/google_calendar/server.js";
+// @ts-expect-error: the plugin is plain JavaScript
+import { TEXTS as CLIENT_TEXTS } from "../plugins/google_calendar/client.js";
 
 let app: FastifyInstance;
 let g: FakeGoogle;
@@ -16,6 +20,8 @@ beforeEach(async () => {
   process.env.GOOGLE_AUTH_URL = `${g.url}/auth`;
   process.env.GOOGLE_OAUTH_URL = g.url;
   process.env.GOOGLE_API_URL = g.url;
+  // The waits between two tries of a request, kept short.
+  process.env.GOOGLE_BACKOFF_MS = "1";
   app = await makeApp();
   boris = await setupAdmin(app);
   team = (await boris.post("/api/workspaces", { name: "Maison" })).json().workspace.id;
@@ -30,6 +36,7 @@ afterEach(async () => {
   delete process.env.GOOGLE_AUTH_URL;
   delete process.env.GOOGLE_OAUTH_URL;
   delete process.env.GOOGLE_API_URL;
+  delete process.env.GOOGLE_BACKOFF_MS;
 });
 
 async function connect(c: Client) {
@@ -56,6 +63,18 @@ const rows = async () =>
   );
 const live = () => [...g.events.values()].filter((e) => e.status === "confirmed");
 const eventNamed = (summary: string) => live().find((e) => e.summary === summary);
+const EVENTS = `/calendar/v3/calendars/${encodeURIComponent(CAL)}/events`;
+/** Requests that changed something in Google's calendar since the call numbered `from`. */
+const written = (from = 0) => g.calls.slice(from).filter((c) => c.includes("/calendar/v3/") && !c.startsWith("GET"));
+const runSync = async (id: string) => (await boris.post(`/api/plugins/google_calendar/syncs/${id}/run`)).json().sync;
+const startSync = async (more: Record<string, unknown> = {}) => {
+  const res = await boris.post("/api/plugins/google_calendar/syncs", { databaseId: db, propertyId: due, calendarId: CAL, ...more });
+  expect(res.statusCode, res.body).toBe(200);
+  return res.json().sync;
+};
+const textColumn = async (name: string) => (await boris.post(`/api/databases/${db}/properties`, { name, type: "text", config: {} })).json().property.id as string;
+const rowNamed = async (title: string) =>
+  ((await boris.get(`/api/databases/${db}`)).json().database.rows as { id: string; title: string; values: Record<string, unknown> }[]).find((r) => r.title === title);
 
 describe("google calendar plugin", () => {
   it("connects each person's Google account with OAuth", async () => {
@@ -70,7 +89,7 @@ describe("google calendar plugin", () => {
     const stored = app.db.$client.prepare("select value from plugin_user_data where plugin_id = 'google_calendar'").all() as { value: string }[];
     expect(stored[0]!.value).not.toContain("refresh-1");
     expect((await boris.get("/api/plugins/google_calendar/calendars")).json().calendars).toEqual([
-      { id: CAL, name: "Famille", color: "#7986cb", timeZone: "Europe/Paris", primary: false },
+      { id: CAL, name: "Famille", color: "#7986cb", timeZone: "Europe/Paris", primary: false, writable: true },
     ]);
 
     // A state that isn't theirs, or used twice, is refused.
@@ -130,11 +149,12 @@ describe("google calendar plugin", () => {
       "Anniversaire Léa": { start: "2026-11-10", end: null },
     });
 
-    // Nothing changed: nothing is written.
+    // Nothing changed: nothing is written, in Google or in the database.
     const before = g.calls.length;
     const again = await boris.post(`/api/plugins/google_calendar/syncs/${sync.id}/run`);
-    expect(again.json().sync.error).toBeNull();
+    expect(again.json().sync).toMatchObject({ error: null, result: { received: 0, sent: 0, failed: 0, problem: null } });
     expect(g.calls.slice(before).filter((c) => !c.startsWith("GET"))).toEqual([]);
+    expect((await rows()).Dentiste).toEqual({ start: "2026-11-05T09:30", end: null });
 
     // Changes in Google: an event moved (with a time zone offset), one deleted, one added.
     g.put({
@@ -193,11 +213,307 @@ describe("google calendar plugin", () => {
     expect(live()).toHaveLength(1);
     expect(Object.keys(await rows())).toEqual(["Dentiste"]);
 
-    // Access removed in the Google account: the sync says so.
+    // An event deleted in Google while the token was no longer known isn't listed any more: its row goes to the trash.
+    const piano = await addRow("Piano", { start: "2026-11-08" });
+    await runSync(sync.id);
+    expect(live()).toHaveLength(2);
+    g.events.delete(eventNamed("Piano")!.id);
+    const again = JSON.parse(fs.readFileSync(file, "utf8"));
+    again[sync.id].syncToken = "expired";
+    fs.writeFileSync(file, JSON.stringify(again));
+    await boris.patch("/api/admin/plugins/google_calendar", { enabled: true });
+    expect(await runSync(sync.id)).toMatchObject({ error: null, events: 1 });
+    expect(Object.keys(await rows())).toEqual(["Dentiste"]);
+    expect(piano).toBeTruthy();
+    expect(JSON.stringify((await boris.get(`/api/workspaces/${team}/trash`)).json())).toContain("Piano");
+    expect(live()).toHaveLength(1);
+
+    // Access removed in the Google account: the sync says so, stays, and its owner is asked to connect again.
     g.revoked.push("refresh-1");
     await boris.patch("/api/admin/plugins/google_calendar", { enabled: true });
     const failed = (await boris.post(`/api/plugins/google_calendar/syncs/${sync.id}/run`)).json().sync;
     expect(failed.error).toBe("Le compte Google de Boris n'est plus connecté : il faut le reconnecter.");
+    expect(failed).toMatchObject({ reconnect: true, mine: true, retryAt: null });
+    expect((await boris.get("/api/plugins/google_calendar/status")).json()).toMatchObject({ configured: true, connected: false });
+    // Nothing is asked of Google while the account is not connected.
+    const quiet = g.calls.length;
+    expect((await runSync(sync.id)).reconnect).toBe(true);
+    expect(g.calls.length).toBe(quiet);
+
+    // Connected again: the same sync goes on, with what changed meanwhile.
+    g.revoked.length = 0;
+    await addRow("Coiffeur", { start: "2026-11-09" });
+    await connect(boris);
+    expect(await runSync(sync.id)).toMatchObject({ error: null, reconnect: false, events: 2 });
+    expect(
+      live()
+        .map((e) => e.summary)
+        .sort(),
+    ).toEqual(["Coiffeur", "Dentiste"]);
+
+    // A refused OAuth client says nothing about the account: it stays connected, and the error is Google's.
+    g.tokenError = { status: 401, error: "invalid_client" };
+    g.fail(1, 401);
+    const refused = await runSync(sync.id);
+    expect(refused).toMatchObject({ error: "Google a répondu : invalid_client", reconnect: false });
+    expect((await boris.get("/api/plugins/google_calendar/status")).json().connected).toBe(true);
+    g.tokenError = null;
+    expect((await runSync(sync.id)).error).toBeNull();
+
+    // The calendar deleted in Google, or no longer shared.
+    g.gone = true;
+    expect((await runSync(sync.id)).error).toBe("Cet agenda Google n'existe plus, ou Boris ne peut plus l'ouvrir.");
+    g.gone = false;
+    expect((await runSync(sync.id)).error).toBeNull();
+  });
+
+  it("reads a long calendar page after page, and writes a row's instant in the calendar's time zone", async () => {
+    await connect(boris);
+    for (let i = 1; i <= 7; i++) g.put({ id: `e${i}`, summary: `Événement ${i}`, start: { date: `2026-11-0${i}` }, end: { date: `2026-11-0${i + 1}` } });
+    g.pageSize = 3;
+    // A date written through the API as an instant, with seconds: 08:30 UTC is 09:30 in Paris.
+    await addRow("Appel", { start: "2026-11-05T08:30:00Z", end: "2026-11-05T09:00:00.000+00:00" });
+    const sync = await startSync();
+    expect(sync).toMatchObject({ error: null, events: 8, result: { received: 7, sent: 1, failed: 0, problem: null } });
+    expect(g.calls.filter((c) => c === `GET ${EVENTS}`)).toHaveLength(3);
+    expect(eventNamed("Appel")).toMatchObject({
+      start: { dateTime: "2026-11-05T09:30:00", timeZone: "Europe/Paris" },
+      end: { dateTime: "2026-11-05T10:00:00", timeZone: "Europe/Paris" },
+    });
+    // Changes are read page after page too, and nothing is written twice.
+    for (let i = 1; i <= 4; i++) g.put({ id: `e${i}`, summary: `Changé ${i}` });
+    const before = g.calls.length;
+    expect(await runSync(sync.id)).toMatchObject({ error: null, result: { received: 4, sent: 0, failed: 0 } });
+    expect(written(before)).toEqual([]);
+    expect(Object.keys(await rows()).filter((t) => t.startsWith("Changé"))).toHaveLength(4);
+    // The row keeps its date as it was written.
+    expect((await rowNamed("Appel"))!.values[due]).toMatchObject({ start: "2026-11-05T08:30:00Z" });
+  });
+
+  it("syncs one way only when asked: to Google, or from Google", async () => {
+    await connect(boris);
+    await addRow("Dentiste", { start: "2026-11-05T09:30" });
+    g.put({ id: "bday", summary: "Anniversaire Léa", start: { date: "2026-11-10" }, end: { date: "2026-11-11" } });
+    expect((await boris.post("/api/plugins/google_calendar/syncs", { databaseId: db, propertyId: due, calendarId: CAL, direction: "sideways" })).statusCode).toBe(400);
+
+    // To Google only: rows become events, and the calendar's other events are not imported. The calendar is read
+    // once, to find the events an earlier sync made for these rows: they are not made again.
+    const old = await addRow("Ancien", { start: "2026-11-03" });
+    g.put({ id: "old", summary: "Ancien", start: { date: "2026-11-03" }, end: { date: "2026-11-04" }, extendedProperties: { private: { nootionRow: old } } });
+    const out = await startSync({ direction: "export" });
+    expect(out).toMatchObject({ direction: "export", error: null, events: 2, result: { received: 0, sent: 1 } });
+    expect(written()).toEqual([`POST ${EVENTS}`]);
+    expect(Object.keys(await rows()).sort()).toEqual(["Ancien", "Dentiste"]);
+    // A change made to the event in Google isn't read; the row's next change is sent.
+    g.put({ id: eventNamed("Dentiste")!.id, summary: "Dentiste (changé dans Google)" });
+    await runSync(out.id);
+    expect(g.calls.filter((c) => c === `GET ${EVENTS}`)).toHaveLength(1);
+    expect(Object.keys(await rows()).sort()).toEqual(["Ancien", "Dentiste"]);
+    await boris.patch(`/api/databases/${db}/rows/${(await rowNamed("Dentiste"))!.id}`, { title: "Dentiste 10 h", values: { [due]: { start: "2026-11-05T10:00" } } });
+    await runSync(out.id);
+    expect(eventNamed("Dentiste 10 h")).toMatchObject({ start: { dateTime: "2026-11-05T10:00:00", timeZone: "Europe/Paris" } });
+    // The same column and calendar can't be synced twice.
+    const twice = await boris.post("/api/plugins/google_calendar/syncs", { databaseId: db, propertyId: due, calendarId: CAL, direction: "import" });
+    expect(twice.statusCode).toBe(409);
+    expect(twice.json().message).toBe("Boris synchronise déjà cette colonne avec cet agenda.");
+    expect((await boris.request("DELETE", `/api/plugins/google_calendar/syncs/${out.id}`)).statusCode).toBe(200);
+
+    // From Google only: events become rows, and nothing is ever written in the calendar.
+    const before = g.calls.length;
+    const read = await startSync({ direction: "import" });
+    expect(read).toMatchObject({ direction: "import", error: null, events: 3 });
+    expect(Object.keys(await rows()).sort()).toEqual(["Ancien", "Anniversaire Léa", "Dentiste 10 h"]);
+    await addRow("Courses", { start: "2026-11-07" });
+    await boris.patch(`/api/databases/${db}/rows/${(await rowNamed("Anniversaire Léa"))!.id}`, { title: "Renommé dans Whispmind" });
+    await runSync(read.id);
+    expect(written(before)).toEqual([]);
+    expect(eventNamed("Courses")).toBeUndefined();
+    // When the event changes, Google's version replaces the row's, whichever changed last.
+    g.put({ id: "bday", summary: "Anniversaire de Léa", start: { date: "2026-11-11" }, end: { date: "2026-11-12" } });
+    await runSync(read.id);
+    expect((await rows())["Anniversaire de Léa"]).toEqual({ start: "2026-11-11", end: null });
+    expect(written(before)).toEqual([]);
+    expect((await boris.request("DELETE", `/api/plugins/google_calendar/syncs/${read.id}`)).statusCode).toBe(200);
+
+    // A calendar that can only be read is listed as such, and can only be read.
+    g.calendars.push({ id: "feries", summary: "Jours fériés", timeZone: "Europe/Paris", accessRole: "reader" });
+    expect((await boris.get("/api/plugins/google_calendar/calendars")).json().calendars.map((c: { name: string; writable: boolean }) => [c.name, c.writable])).toEqual([
+      ["Famille", true],
+      ["Jours fériés", false],
+    ]);
+    const refused = await boris.post("/api/plugins/google_calendar/syncs", { databaseId: db, propertyId: due, calendarId: "feries" });
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json()).toMatchObject({ error: "google_read_only" });
+  });
+
+  it("syncs the location and the description with text columns", async () => {
+    await connect(boris);
+    const place = await textColumn("Lieu");
+    const notes = await textColumn("Notes");
+    const dentist = (await boris.post(`/api/databases/${db}/rows`, { title: "Dentiste", values: { [due]: { start: "2026-11-05T09:30" }, [place]: "Cabinet  du Dr Martin ", [notes]: "Apporter la carte\r\net l'ordonnance" }, templateId: null })).json().row.id;
+    // Google's own editor writes descriptions as HTML.
+    g.put({
+      id: "meeting",
+      summary: "Réunion",
+      location: "Salle A",
+      description: "Ordre du jour :<br>1. Budget &amp; planning<br><b>2.</b> Divers",
+      start: { dateTime: "2026-11-12T18:00:00+01:00" },
+      end: { dateTime: "2026-11-12T19:00:00+01:00" },
+    });
+    // Only text columns, and not the same one twice.
+    for (const bad of [{ locationPropertyId: due }, { locationPropertyId: place, descriptionPropertyId: place }]) {
+      expect((await boris.post("/api/plugins/google_calendar/syncs", { databaseId: db, propertyId: due, calendarId: CAL, ...bad })).statusCode).toBe(400);
+    }
+    const sync = await startSync({ locationPropertyId: place, descriptionPropertyId: notes });
+    expect(sync).toMatchObject({ error: null, locationName: "Lieu", descriptionName: "Notes", events: 2 });
+    expect(eventNamed("Dentiste")).toMatchObject({
+      location: "Cabinet du Dr Martin",
+      description: `Apporter la carte\net l'ordonnance\n\nOuvrir dans Whispmind : http://localhost:3000/page/${dentist}`,
+    });
+    expect((await rowNamed("Réunion"))!.values).toMatchObject({ [place]: "Salle A", [notes]: "Ordre du jour :\n1. Budget & planning\n2. Divers" });
+
+    // Nothing more to do: the events as Google gives them back are the rows as they are.
+    const before = g.calls.length;
+    expect(await runSync(sync.id)).toMatchObject({ error: null, result: { received: 0, sent: 0, failed: 0 } });
+    expect(written(before)).toEqual([]);
+    expect((await rowNamed("Dentiste"))!.values[notes]).toBe("Apporter la carte\r\net l'ordonnance");
+
+    // Changed in Google: the row follows, without the link back to it.
+    g.put({ id: eventNamed("Dentiste")!.id, location: "Nouveau cabinet", description: `Apporter la radio\n\nOuvrir dans Whispmind : http://localhost:3000/page/${dentist}` });
+    await runSync(sync.id);
+    expect((await rowNamed("Dentiste"))!.values).toMatchObject({ [place]: "Nouveau cabinet", [notes]: "Apporter la radio" });
+    // Changed in Whispmind: the event follows, and keeps its link.
+    await boris.patch(`/api/databases/${db}/rows/${dentist}`, { values: { [place]: null, [notes]: "Rien à apporter" } });
+    await runSync(sync.id);
+    const event = eventNamed("Dentiste")!;
+    expect(event.location).toBe("");
+    expect(event.description).toBe(`Rien à apporter\n\nOuvrir dans Whispmind : http://localhost:3000/page/${dentist}`);
+    const n = g.calls.length;
+    await runSync(sync.id);
+    expect(written(n)).toEqual([]);
+  });
+
+  it("goes on when one event or row can't be synced, says which, and tries it again", async () => {
+    await connect(boris);
+    const place = await textColumn("Lieu");
+    // Two rows can't have the same place.
+    expect((await boris.put(`/api/databases/${db}/unique-constraints`, { constraints: [{ propertyIds: [place] }] })).statusCode).toBe(200);
+    g.put({ id: "a", summary: "Atelier", location: "Salle A", start: { date: "2026-11-10" }, end: { date: "2026-11-11" } });
+    g.put({ id: "b", summary: "Bilan", location: "Salle A", start: { date: "2026-11-11" }, end: { date: "2026-11-12" } });
+    g.put({ id: "c", summary: "Conseil", location: "Salle C", start: { date: "2026-11-12" }, end: { date: "2026-11-13" } });
+    const sync = await startSync({ locationPropertyId: place });
+    // The second one is refused by the database; the third one is still imported.
+    expect(sync).toMatchObject({ error: null, events: 2, result: { received: 2, failed: 1 } });
+    expect(sync.result.problem).toContain("Bilan");
+    expect(Object.keys(await rows()).sort()).toEqual(["Atelier", "Conseil"]);
+    // It is read again at the next sync, on its own. When Google refuses to give it, the sync goes on all the same
+    // and it is asked again next time.
+    g.fail(1, 403, { reason: "forbidden", match: (c) => c === `GET ${EVENTS}/b` });
+    expect(await runSync(sync.id)).toMatchObject({ error: null, events: 2, result: { received: 0, failed: 1, problem: "Google a répondu : forbidden" } });
+    // Once it can be imported, it is.
+    g.events.get("b")!.location = "Salle B";
+    const before = g.calls.length;
+    expect(await runSync(sync.id)).toMatchObject({ error: null, events: 3, result: { received: 1, failed: 0, problem: null } });
+    expect(g.calls.slice(before)).toContain(`GET ${EVENTS}/b`);
+    expect(Object.keys(await rows()).sort()).toEqual(["Atelier", "Bilan", "Conseil"]);
+
+    // Google refuses the change of one event: the other rows are sent, and that one again next time.
+    const ids = Object.fromEntries(await Promise.all(["Atelier", "Conseil"].map(async (t) => [t, (await rowNamed(t))!.id])));
+    await boris.patch(`/api/databases/${db}/rows/${ids.Atelier}`, { title: "Atelier bois" });
+    await boris.patch(`/api/databases/${db}/rows/${ids.Conseil}`, { title: "Conseil d'école" });
+    g.fail(1, 403, { reason: "forbiddenForNonOrganizer", match: (c) => c === `PATCH ${EVENTS}/a` });
+    const partly = await runSync(sync.id);
+    expect(partly).toMatchObject({ error: null, result: { sent: 1, failed: 1 } });
+    expect(partly.result.problem).toBe("Atelier bois: Google a répondu : forbiddenForNonOrganizer");
+    expect(g.events.get("c")!.summary).toBe("Conseil d'école");
+    expect(g.events.get("a")!.summary).toBe("Atelier");
+    expect(await runSync(sync.id)).toMatchObject({ error: null, result: { sent: 1, failed: 0 } });
+    expect(g.events.get("a")!.summary).toBe("Atelier bois");
+  });
+
+  it("tries again when Google is busy or limits the rate, then waits longer, and never makes an event twice", async () => {
+    await connect(boris);
+    await addRow("Dentiste", { start: "2026-11-05T09:30" });
+    // Busy twice while listing, rate limited twice while creating: the sync still goes through.
+    g.fail(2, 503, { match: (c) => c === `GET ${EVENTS}` });
+    g.fail(2, 403, { reason: "rateLimitExceeded", match: (c) => c === `POST ${EVENTS}` });
+    const sync = await startSync();
+    expect(sync).toMatchObject({ error: null, events: 1, retryAt: null });
+    expect(g.calls.filter((c) => c === `GET ${EVENTS}`)).toHaveLength(3);
+    expect(g.calls.filter((c) => c === `POST ${EVENTS}`)).toHaveLength(3);
+    expect(live()).toHaveLength(1);
+
+    // The answer to a creation is lost: asked again, Google says the event is there, and it is not made twice.
+    const piano = await addRow("Piano", { start: "2026-11-08" });
+    g.drop((c) => c === `POST ${EVENTS}`);
+    expect(await runSync(sync.id)).toMatchObject({ error: null, events: 2 });
+    expect(live().map((e) => e.summary).sort()).toEqual(["Dentiste", "Piano"]);
+    expect(eventNamed("Piano")!.id).toBe(eventIdFor(piano, due));
+    expect(eventNamed("Piano")!.id).toMatch(/^[0-9a-f]{40}$/);
+    // Deleted in Google, its row goes to the trash; restored, the row gets the same event back.
+    g.remove(eventNamed("Piano")!.id);
+    await runSync(sync.id);
+    expect(Object.keys(await rows())).toEqual(["Dentiste"]);
+    expect((await boris.post(`/api/pages/${piano}/restore`)).statusCode).toBe(200);
+    expect(await runSync(sync.id)).toMatchObject({ error: null, events: 2 });
+    expect(live().map((e) => e.id)).toContain(eventIdFor(piano, due));
+    expect(live()).toHaveLength(2);
+
+    // Google keeps limiting the rate: after a few tries the sync stops, says so, and is left alone for a while.
+    g.fail(100, 429);
+    const before = g.calls.length;
+    const limited = await runSync(sync.id);
+    expect(limited.error).toBe("Google limite les demandes pour l'instant : la synchronisation reprendra d'elle-même plus tard.");
+    expect(g.calls.length - before).toBe(4);
+    expect(Date.parse(limited.retryAt) - Date.now()).toBeGreaterThan(60_000);
+    expect(limited.lastTry > limited.lastSync).toBe(true);
+    // Google says how long to wait: when that is long, it isn't asked again right away.
+    g.calm();
+    g.fail(100, 503, { retryAfter: "1800" });
+    const at = g.calls.length;
+    const asked = await runSync(sync.id);
+    expect(g.calls.length - at).toBe(1);
+    expect(Date.parse(asked.retryAt) - Date.now()).toBeGreaterThan(25 * 60_000);
+  });
+
+  it("writes its texts in every language, and reads dates, descriptions and waits as said", () => {
+    for (const texts of [SERVER_TEXTS, CLIENT_TEXTS] as Record<string, Record<string, string>>[]) {
+      expect(Object.keys(texts).sort()).toEqual(["de", "en", "es", "fr", "it"]);
+      for (const lang of Object.keys(texts)) {
+        expect(Object.keys(texts[lang]!).sort(), lang).toEqual(Object.keys(texts.en!).sort());
+        for (const [key, text] of Object.entries(texts[lang]!)) {
+          // The same values to fill in, in every language.
+          expect((text.match(/\{\w+\}/g) ?? []).sort(), `${lang}.${key}`).toEqual((texts.en![key]!.match(/\{\w+\}/g) ?? []).sort());
+        }
+      }
+    }
+    expect(localTime("2026-11-05", "Europe/Paris")).toBe("2026-11-05");
+    expect(localTime("2026-11-05T09:30", "Europe/Paris")).toBe("2026-11-05T09:30");
+    expect(localTime("2026-11-05T09:30:45", "Europe/Paris")).toBe("2026-11-05T09:30");
+    expect(localTime("2026-11-05T23:30:00Z", "Europe/Paris")).toBe("2026-11-06T00:30");
+    expect(localTime("2026-07-01T09:30:00-04:00", "Europe/Paris")).toBe("2026-07-01T15:30");
+    // An all-day event keeps its days whatever the time zone; a timed one is told in the calendar's.
+    for (const tz of ["Pacific/Auckland", "America/Los_Angeles", "UTC"]) {
+      expect(eventState({ summary: "Férié", start: { date: "2026-11-01" }, end: { date: "2026-11-03" } }, tz)).toEqual({ title: "Férié", start: "2026-11-01", end: "2026-11-02" });
+    }
+    expect(eventState({ summary: "Tard", start: { dateTime: "2026-11-01T23:30:00Z" }, end: { dateTime: "2026-11-02T01:00:00Z" } }, "Pacific/Auckland")).toEqual({
+      title: "Tard",
+      start: "2026-11-02T12:30",
+      end: "2026-11-02T14:00",
+    });
+    // Written without an offset, a time is a wall-clock time in the event's own time zone (the calendar's, if none).
+    expect(eventState({ summary: "Ici", start: { dateTime: "2026-11-05T09:30:00", timeZone: "Europe/Paris" } }, "Europe/Paris")!.start).toBe("2026-11-05T09:30");
+    expect(eventState({ summary: "Ici", start: { dateTime: "2026-11-05T09:30:00" } }, "Europe/Paris")!.start).toBe("2026-11-05T09:30");
+    expect(eventState({ summary: "Là-bas", start: { dateTime: "2026-07-01T09:30:00", timeZone: "America/New_York" } }, "Europe/Paris")!.start).toBe("2026-07-01T15:30");
+    expect(eventState({ summary: "x".repeat(600), start: { date: "2026-11-01" } }, "UTC")!.title).toHaveLength(500);
+    expect(plainText("<p>Un</p><p>Deux &lt;3</p><ul><li>a</li><li>b &#233;</li></ul>")).toBe("Un\nDeux <3\na\nb é");
+    // A text that only looks like HTML is kept as written.
+    expect(plainText("si x<y et y>z, alors &amp; reste")).toBe("si x<y et y>z, alors &amp; reste");
+    expect(plainText("  a  \n\n\n\nb\n")).toBe("a\n\nb");
+    expect(retryAfterMs("120", 0)).toBe(120_000);
+    expect(retryAfterMs("Wed, 21 Oct 2026 07:28:30 GMT", Date.parse("2026-10-21T07:28:00Z"))).toBe(30_000);
+    expect(retryAfterMs(undefined, 0)).toBeNull();
+    expect(retryAfterMs("bientôt", 0)).toBeNull();
   });
 
   it("only shows a sync to people who can see the database, and only its owner stops it", async () => {
