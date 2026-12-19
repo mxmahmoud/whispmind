@@ -59,9 +59,16 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
   installing it another way (its release binaries, checked against pinned checksums, for example).
 - **TypeScript 7.** typescript-eslint supports TypeScript up to 6.0 only (peer range `<6.1.0`, still so in
   8.76.0): TypeScript stays on 6.0 until it supports 7.
-- **reqwest 0.13 in the desktop app.** Tauri uses reqwest 0.13 while the app's own requests use 0.12, so both
-  are built. 0.13 changes the TLS setup (aws-lc-rs and the system's certificate verifier, or a crypto provider
-  the app installs itself): a change of its own, tested on Windows, macOS and Linux.
+- **reqwest 0.13 in the desktop app.** Tauri uses reqwest 0.13 while the app's own requests (checking a server's
+  address, starting the local server) use 0.12, so both are built. 0.12 checks certificates against the roots it
+  ships (Mozilla's, `webpki-roots`) on every system. 0.13 checks them with the system's own verifier
+  (`rustls-platform-verifier`) unless the app gives it its own roots, and on Android that verifier stops the app
+  (the release build aborts on a panic) unless the app first hands it the Android context through JNI and its
+  Gradle project includes the verifier's Kotlin part, which the generated project lacks. Moving means: that set-up
+  on Android, or roots of the app's own there; a crypto provider (aws-lc-rs, or ring installed by the app); about a
+  dozen crates new to Cargo.lock (the verifier and what it uses on each system); and tests on Windows, macOS, Linux
+  and Android. Until then Dependabot proposes no minor or major reqwest update, while patches, security fixes for
+  Tauri's reqwest 0.13 among them, still come (`.github/dependabot.yml`).
 - **Notion importer comparison test.** `notion-fidelity-comparison.test.ts` compares with a commit of the
   original project's history, which this repository cannot contain, so it is skipped. Recorded fixtures of
   the expected result would make it run again.
