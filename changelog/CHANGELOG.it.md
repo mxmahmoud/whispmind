@@ -71,10 +71,10 @@ inutilizzati. I numeri come (#112) sono quelli del tracker delle segnalazioni di
 - I file che niente mostra da 7 giorni vengono eliminati da soli: il server controlla un minuto dopo l'avvio, poi ogni 6
   ore, senza bloccare il server sui database grandi. Le versioni delle pagine, il cestino, i modelli, i blocchi
   sincronizzati, i commenti, le evidenziazioni dei PDF, le chiavi di importazione, i mini-siti e i dati dei plugin
-  contano come usi. Non viene eliminato nulla mentre si scrive un backup o un'esportazione, né negli spazi che l'app
-  desktop mantiene sincronizzati con un server. Gli amministratori possono disattivarlo in Amministrazione › Sicurezza.
-  La migrazione 0076 aggiunge la tabella dei file inutilizzati (una cartella dei dati della 6.1.0 del progetto
-  originale, dove è la 0063, la contiene già).
+  contano come usi. Vale anche per i file caricati tramite l'API o MCP e mai inseriti in una pagina. Non viene eliminato
+  nulla mentre si scrive un backup o un'esportazione, né negli spazi che l'app desktop mantiene sincronizzati con un
+  server. Gli amministratori possono disattivarlo in Amministrazione › Sicurezza. La migrazione 0076 aggiunge la tabella
+  dei file inutilizzati (una cartella dei dati della 6.1.0 del progetto originale, dove è la 0063, la contiene già).
 - Strumento MCP `upsert_database_rows`: crea o aggiorna fino a 100 righe abbinate su un vincolo di unicità del database,
   indicando per ogni riga `created`, `updated`, `unchanged` (nulla scritto) o `rejected`, quindi ripetere un'esecuzione
   non comporta rischi. Ogni riga viene scritta a nome della persona, attraverso le normali route delle righe e i loro

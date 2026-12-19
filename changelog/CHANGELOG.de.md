@@ -76,9 +76,10 @@ Nootion.
 - Dateien, die seit 7 Tagen nirgends mehr angezeigt werden, werden von selbst gelöscht: Der Server sieht eine Minute
   nach dem Start nach, dann alle 6 Stunden, ohne den Server bei großen Datenbanken aufzuhalten. Seitenversionen, der
   Papierkorb, Vorlagen, synchronisierte Blöcke, Kommentare, PDF-Markierungen, Importschlüssel, Mini-Websites und die
-  Daten von Plugins zählen als Verwendung. Nichts wird gelöscht, während eine Sicherung oder ein Export geschrieben
-  wird, und auch nicht in Bereichen, die die Desktop-App mit einem Server synchron hält. Administratoren können das
-  unter Administration › Sicherheit ausschalten. Migration 0076 fügt die Tabelle der unbenutzten Dateien hinzu (ein
+  Daten von Plugins zählen als Verwendung. Das gilt auch für Dateien, die über die API oder MCP hochgeladen und nie in
+  eine Seite gesetzt wurden. Nichts wird gelöscht, während eine Sicherung oder ein Export geschrieben wird, und auch
+  nicht in Bereichen, die die Desktop-App mit einem Server synchron hält. Administratoren können das unter
+  Administration › Sicherheit ausschalten. Migration 0076 fügt die Tabelle der unbenutzten Dateien hinzu (ein
   Datenordner aus Version 6.1.0 des ursprünglichen Projekts, wo sie 0063 ist, hat sie schon).
 - MCP-Werkzeug `upsert_database_rows`: legt bis zu 100 Zeilen an oder ändert sie, zugeordnet über eine
   Eindeutigkeitsregel der Datenbank, und meldet pro Zeile `created`, `updated`, `unchanged` (nichts geschrieben) oder

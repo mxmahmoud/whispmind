@@ -75,10 +75,11 @@ tels que (#112) sont ceux du suivi des tickets de Nootion.
 - Les fichiers que plus rien n'a affichés depuis 7 jours sont supprimés d'eux-mêmes : le serveur cherche une minute
   après son démarrage, puis toutes les 6 heures, sans bloquer le serveur sur les grandes bases. Les versions des pages,
   la corbeille, les modèles, les blocs synchronisés, les commentaires, les surlignages de PDF, les clés d'import, les
-  mini-sites et les données des plugins comptent comme des usages. Rien n'est supprimé pendant l'écriture d'une
-  sauvegarde ou d'un export, ni dans les espaces que l'application de bureau garde synchronisés avec un serveur. Les
-  administrateurs peuvent le désactiver dans Administration › Sécurité. La migration 0076 ajoute la table des fichiers
-  inutilisés (un dossier de données de la 6.1.0 du projet d'origine, où elle porte le numéro 0063, l'a déjà).
+  mini-sites et les données des plugins comptent comme des usages. Cela vaut aussi pour les fichiers envoyés par l'API
+  ou le MCP et jamais placés dans une page. Rien n'est supprimé pendant l'écriture d'une sauvegarde ou d'un export, ni
+  dans les espaces que l'application de bureau garde synchronisés avec un serveur. Les administrateurs peuvent le
+  désactiver dans Administration › Sécurité. La migration 0076 ajoute la table des fichiers inutilisés (un dossier de
+  données de la 6.1.0 du projet d'origine, où elle porte le numéro 0063, l'a déjà).
 - Outil MCP `upsert_database_rows` : crée ou met à jour jusqu'à 100 lignes retrouvées par une contrainte d'unicité de la
   base, en indiquant `created`, `updated`, `unchanged` (rien d'écrit) ou `rejected` pour chaque ligne, si bien que
   relancer une exécution est sans risque. Chaque ligne est écrite au nom de la personne, par les routes ordinaires des

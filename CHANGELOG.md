@@ -73,10 +73,11 @@ tracker.
   activity log.
 - Files that nothing has shown for 7 days are deleted on their own: the server looks a minute after it starts, then
   every 6 hours, without holding up the server on large databases. Page versions, the trash, templates, synced blocks,
-  comments, PDF highlights, import keys, mini-sites and plugins' data count as uses. Nothing is deleted while a backup
-  or an export is being written, nor in spaces the desktop app keeps in sync with a server. Administrators can turn it
-  off in Administration › Security. Migration 0076 adds the table of unused files (a data folder of the original
-  project's 6.1.0, where it is 0063, already has it).
+  comments, PDF highlights, import keys, mini-sites and plugins' data count as uses. This also goes for files uploaded
+  through the API or MCP and never placed in a page. Nothing is deleted while a backup or an export is being written,
+  nor in spaces the desktop app keeps in sync with a server. Administrators can turn it off in
+  Administration › Security. Migration 0076 adds the table of unused files (a data folder of the original project's
+  6.1.0, where it is 0063, already has it).
 - MCP tool `upsert_database_rows`: creates or updates up to 100 rows matched on a unique constraint of the database,
   reporting `created`, `updated`, `unchanged` (nothing written) or `rejected` per row, so repeating a run is safe.
   Each row is written as the person, through the ordinary row routes and their checks (rights, locked rows, unique
