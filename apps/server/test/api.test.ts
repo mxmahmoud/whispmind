@@ -206,8 +206,22 @@ describe("personal API tokens", () => {
         expect(res.json().error).toBe("token_not_allowed");
       }
     }
-    // The signed-in editor still manages the form.
-    expect((await boris.get(`/api/databases/${database.id}/form`)).statusCode).toBe(200);
+    // Nothing was made, and the signed-in editor still manages the form.
+    const before = await boris.get(`/api/databases/${database.id}/form`);
+    expect(before.statusCode).toBe(200);
+    expect(before.json().form).toBeNull();
+    const made = (await boris.put(`/api/databases/${database.id}/form`, {})).json().form;
+    expect(made.token).toBeTruthy();
+    // Once it exists, a token neither reads its address nor closes or removes it.
+    const { client } = await makeToken([personal], false);
+    expect((await client.get(`/api/databases/${database.id}/form`)).json()).not.toHaveProperty("form");
+    expect((await client.put(`/api/databases/${database.id}/form`, { accepting: false })).statusCode).toBe(403);
+    expect((await client.request("DELETE", `/api/databases/${database.id}/form`)).statusCode).toBe(403);
+    expect((await boris.get(`/api/databases/${database.id}/form`)).json().form).toMatchObject({ token: made.token, accepting: true });
+    // The form's own address is for people's browsers: a request that carries a token is refused there too.
+    const filled = await client.post(`/api/database-forms/${made.token}`, { answers: {} });
+    expect(filled.statusCode).toBe(403);
+    expect(filled.json().error).toBe("token_not_allowed");
   });
 
   it("stay within their spaces", async () => {
