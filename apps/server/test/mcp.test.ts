@@ -1289,6 +1289,86 @@ describe("MCP server", () => {
     ]));
   });
 
+  it("drives the chart function, period and running total and the value block through the widget tools", async () => {
+    const client = await connect(await token([personal], false));
+    const read = await connect(await token([personal], true));
+    const invoke = async (name: string, args: Record<string, unknown>) => {
+      const result = await call(client, name, args);
+      expect(result.error, result.text).toBe(false);
+      return result.json();
+    };
+    const sales = await invoke("create_database", { spaceId: personal, title: "Synthetic sales", columns: [{ name: "Day", type: "date" }, { name: "Amount", type: "number" }, { name: "Note", type: "text" }] });
+    const other = await invoke("create_database", { spaceId: personal, title: "Synthetic other", columns: [] });
+    const col = (name: string) => sales.columns.find((c: { name: string }) => c.name === name).id;
+    const row = await invoke("add_database_row", { databaseId: sales.id, values: { Amount: 3 } });
+    const foreign = await invoke("add_database_row", { databaseId: other.id, values: {} });
+    const page = await invoke("create_page", { spaceId: personal, title: "Synthetic value page", content: "Intro" });
+    let layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+
+    // Chart options: defaults keep the previous behavior, then each is set and refused when invalid.
+    const chart = await invoke("create_dashboard_widget", { pageId: page.id, blockId: randomUUID(), expectedRevision: layout.revision, config: { kind: "chart", databaseId: sales.id, chartType: "column", groupBy: col("Day"), measure: col("Amount") } });
+    expect(chart.config).toMatchObject({ fn: "sum", period: "month", cumulative: false });
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+    const tuned = await invoke("update_dashboard_widget", { pageId: page.id, blockId: chart.blockId, expectedRevision: layout.revision, config: { kind: "chart", fn: "average", period: "week", cumulative: true } });
+    expect(tuned.config).toMatchObject({ fn: "average", period: "week", cumulative: true, groupBy: col("Day") });
+    expect(await invoke("list_database_charts", { pageId: page.id })).toEqual([expect.objectContaining({ blockId: chart.blockId, fn: "average", period: "week", cumulative: true })]);
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+    for (const bad of [{ fn: "median" }, { period: "decade" }, { cumulative: "yes" }]) {
+      expect((await call(client, "update_dashboard_widget", { pageId: page.id, blockId: chart.blockId, expectedRevision: layout.revision, config: { kind: "chart", ...bad } })).error).toBe(true);
+    }
+    const appended = await invoke("append_database_chart", { pageId: page.id, databaseId: sales.id, kind: "line", groupBy: col("Day"), measure: col("Amount"), fn: "max", period: "quarter" });
+    expect(appended).toMatchObject({ fn: "max", period: "quarter", cumulative: false });
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+
+    // Value block: aggregate with a trend curve and thresholds, then the row mode.
+    const created = await invoke("create_dashboard_widget", { pageId: page.id, blockId: randomUUID(), expectedRevision: layout.revision, config: { kind: "metric", databaseId: sales.id, property: col("Amount"), fn: "sum", label: "Synthetic total", size: "l", dateProp: col("Day"), period: "quarter", rules: [{ op: "gte", value: "10", color: "green" }] } });
+    expect(created.config).toMatchObject({ kind: "metric", mode: "aggregate", property: col("Amount"), fn: "sum", size: "l", color: "blue", cumulative: false, invertTrend: false, period: "quarter", rowId: null });
+    const stored = (await boris.get(`/api/pages/${page.id}/content`)).json().content.content.find((n: { attrs?: { blockId?: string } }) => n.attrs?.blockId === created.blockId);
+    expect(stored).toMatchObject({ type: "metric", attrs: { mode: "aggregate", databaseId: sales.id, property: col("Amount"), fn: "sum", dateProp: col("Day") } });
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+    const patched = await invoke("update_dashboard_widget", { pageId: page.id, blockId: created.blockId, expectedRevision: layout.revision, config: { kind: "metric", cumulative: true, invertTrend: true, icon: "📈", color: "orange" } });
+    expect(patched.config).toMatchObject({ cumulative: true, invertTrend: true, icon: "📈", color: "orange", label: "Synthetic total", rules: [{ op: "gte", value: "10", color: "green" }] });
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+    const asRow = await invoke("update_dashboard_widget", { pageId: page.id, blockId: created.blockId, expectedRevision: layout.revision, config: { kind: "metric", mode: "row", rowId: row.id, property: col("Amount"), dateProp: null } });
+    expect(asRow.config).toMatchObject({ mode: "row", rowId: row.id, property: col("Amount") });
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+    const refused: Record<string, unknown>[] = [
+      { mode: "aggregate", rowId: row.id },
+      { mode: "row", rowId: foreign.id },
+      { mode: "row", rowId: randomUUID() },
+      { mode: "row", rowId: null },
+      { mode: "row", property: null },
+      { mode: "aggregate", rowId: null, fn: "sum", property: col("Note") },
+      { mode: "aggregate", rowId: null, fn: "sum", property: null },
+      { mode: "aggregate", rowId: null, dateProp: col("Amount") },
+      { size: "xl" },
+      { rules: [{ op: "contains", value: "x", color: "green" }] },
+    ];
+    for (const bad of refused) {
+      expect((await call(client, "update_dashboard_widget", { pageId: page.id, blockId: created.blockId, expectedRevision: layout.revision, config: { kind: "metric", ...bad } })).error, JSON.stringify(bad)).toBe(true);
+    }
+    expect((await call(client, "update_dashboard_widget", { pageId: page.id, blockId: created.blockId, expectedRevision: layout.revision, config: { kind: "stat", label: "x" } })).error).toBe(true);
+    // Nothing of the refused patches was written.
+    expect((await invoke("list_dashboard_widgets", { pageId: page.id })).revision).toBe(layout.revision);
+
+    // A read-only token lists the block and cannot change it.
+    const listed = (await call(read, "list_dashboard_widgets", { pageId: page.id })).json();
+    expect(listed.blocks.find((b: { blockId: string }) => b.blockId === created.blockId)).toMatchObject({ kind: "metric", config: { mode: "row", rowId: row.id } });
+    const names = (await read.listTools()).tools.map((t: { name: string }) => t.name);
+    expect(names).not.toContain("update_dashboard_widget");
+
+    // A token for another space sees neither the block nor its row, and cannot point a block of its own at that row.
+    const elsewhere = (await boris.post("/api/workspaces", { name: "Synthetic elsewhere" })).json().workspace;
+    const outsider = await connect(await token([elsewhere.id], false));
+    expect((await call(outsider, "list_dashboard_widgets", { pageId: page.id })).error).toBe(true);
+    const theirs = (await call(outsider, "create_database", { spaceId: elsewhere.id, title: "Synthetic theirs", columns: [{ name: "Amount", type: "number" }] })).json();
+    const theirPage = (await call(outsider, "create_page", { spaceId: elsewhere.id, title: "Synthetic their page" })).json();
+    const theirLayout = (await call(outsider, "list_dashboard_widgets", { pageId: theirPage.id })).json();
+    const stolen = await call(outsider, "create_dashboard_widget", { pageId: theirPage.id, blockId: randomUUID(), expectedRevision: theirLayout.revision, config: { kind: "metric", databaseId: theirs.id, mode: "row", rowId: row.id, property: theirs.columns[0].id } });
+    expect(stolen.error).toBe(true);
+    expect((await call(outsider, "create_dashboard_widget", { pageId: theirPage.id, blockId: randomUUID(), expectedRevision: theirLayout.revision, config: { kind: "metric", databaseId: sales.id } })).error).toBe(true);
+  });
+
   it("accepts plain attachment IDs for a file cell and refuses IDs of another page", async () => {
     const client = await connect(await token([personal], false));
     const db = (await call(client, "create_database", { spaceId: personal, title: "Synthetic files", columns: [{ name: "Files", type: "file" }] })).json();
