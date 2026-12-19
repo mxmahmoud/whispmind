@@ -189,9 +189,9 @@ tracker.
   and the development tool drizzle-kit gets esbuild 0.25 instead of 0.18; their exceptions in osv-scanner.toml are gone.
 - The server image is built on Node 26.15.0 (was 26.13.1), the version CI tests on, with pnpm 11.29.1. The images name
   that Node release in their tags, and a test keeps the desktop app's Node on the same release.
-- Release images are built for each platform (amd64, arm64) on a runner of that kind, scanned for known
-  vulnerabilities before they are pushed, and joined under the version's tags by a job that runs no project code,
-  with their signed build provenance and SBOM as before.
+- Release images are built for each platform (amd64, arm64) on a runner of that kind with a BuildKit pinned by digest,
+  scanned for known vulnerabilities before they are pushed, and joined under the version's tags by a job that runs no
+  project code, with their signed build provenance and SBOM as before.
 - The project uses pnpm 11 (11.29.1). Its settings (the install-script allowlist, the version overrides, the 7-day
   release age) are in `pnpm-workspace.yaml`. An install stops when a dependency has an install script that isn't
   allowed, every install checks each lockfile entry against the 7-day release age, and installs never fall back to a

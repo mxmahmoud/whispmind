@@ -90,8 +90,11 @@ a new Gradle version needs its checksums, from [gradle.org](https://gradle.org/r
   OSV-Scanner as in CI, then pushes it by digest only, without a tag, with BuildKit's provenance and SBOM. A last
   job, outside that environment, starts only once both approved jobs have succeeded and runs no project code: it
   joins the two platforms under the version's tags and signs the build provenance of the joined image
-  (`actions/attest-build-provenance`). Verify that an image was built by the release workflow, from a release tag,
-  on GitHub's runners:
+  (`actions/attest-build-provenance`). It starts no builder: `docker buildx imagetools` works against the registry.
+  The BuildKit image the platform jobs build in (`moby/buildkit`, in `.github/workflows/release.yml`) is pinned by
+  digest, like the base images; Dependabot doesn't follow it, so a maintainer moves it by hand, to a release public
+  for at least 7 days. Verify that an image was built by the release workflow, from a release tag, on GitHub's
+  runners:
 
   ```bash
   gh attestation verify oci://ghcr.io/mxmahmoud/whispmind:<tag> --repo mxmahmoud/whispmind \
