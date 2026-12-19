@@ -248,7 +248,14 @@ export function chartGroups(
   const maxGroups = Math.min(Math.max(Math.trunc(others.maxGroups) || CHART_OTHERS_DEFAULT, CHART_OTHERS_MIN), CHART_OTHERS_MAX);
   if (others.enabled && list.length > maxGroups) {
     const rest = list.slice(maxGroups - 1);
-    const value = rest.reduce((sum, group) => sum + group.value, 0);
+    // The folded group is worth what the function says over its groups: their sum, minimum or maximum, their average
+    // weighted by rows, or (a running total) the total reached at the last of them on the axis.
+    const value =
+      fn === "min" ? Math.min(...rest.map(group => group.value))
+      : fn === "max" ? Math.max(...rest.map(group => group.value))
+      : fn === "average" ? rest.reduce((sum, group) => sum + group.value * (counts.get(group.key) ?? 1), 0) / rest.reduce((sum, group) => sum + (counts.get(group.key) ?? 1), 0)
+      : options.cumulative ? [...rest].sort((a, b) => (a.key === NONE_GROUP ? 1 : 0) - (b.key === NONE_GROUP ? 1 : 0) || compareAxis(a, b)).at(-1)!.value
+      : rest.reduce((sum, group) => sum + group.value, 0);
     if (!Number.isFinite(value)) return null;
     list = [...list.slice(0, maxGroups - 1), { key: "other", label: others.label, value }];
   }
