@@ -1024,7 +1024,7 @@ function buildServer(
     {
       title: "Set row covers in bulk",
       description:
-        "Sets the page cover of up to 100 existing rows of one database, each from an image already attached to that row (`attachmentId`: PNG, JPEG, GIF, WebP or AVIF) or from an http/https address (`url`). An address is downloaded on the server and attached to the row first, exactly as import_images_from_urls does it (same administrator switch, host list, default ports, public addresses only, image types read from the bytes, size limit, time and byte budgets shared with other callers); while image imports are off, `url` items are refused with image_imports_off and `attachmentId` items still work. `coverPosition` (0 top to 100 bottom) chooses the part shown; default 50 when the cover changes. `operationKey` (1–64 characters) names the intent on a row as for import_images_from_urls: retrying an item with the same key never downloads twice, and the same key with another url is refused (operation_key_conflict). Each row once per call. Each item uses your rights on its row: a locked, trashed or template row, a row of another database or one you cannot edit is refused for that item only. Statuses: applied, replayed (the row already had this cover and position), rejected, failed, not_attempted (retryable). A replaced cover keeps its file (delete_attachment removes it). One call at a time per token, shared with import_images_from_urls.",
+        "Sets the page cover of up to 100 existing rows of one database, each from an image already attached to that row (`attachmentId`: PNG, JPEG, GIF, WebP or AVIF) or from an http/https address (`url`). An address is downloaded on the server and attached to the row first, exactly as import_images_from_urls does it (same administrator switch, host list, default ports, public addresses only, image types read from the bytes, size limit, time and byte budgets shared with other callers); while image imports are off, `url` items are refused with image_imports_off and `attachmentId` items still work. `coverPosition` (0 top to 100 bottom) chooses the part shown; default 50 when the cover changes. `operationKey` (1–64 characters) names the intent on a row as for import_images_from_urls: retrying an item with the same key never downloads twice, and the same key with another url is refused (operation_key_conflict). Each row once per call. Each item uses your rights on its row: a locked, trashed or template row, a row of another database or one you cannot edit is refused for that item only. Statuses: applied, replayed (the row already had this cover and position), rejected, failed, not_attempted (retryable). A replaced cover keeps its file among the row's files (delete_attachment removes it; unused files are deleted on their own 7 days later, unless an administrator turned that off). One call at a time per token, shared with import_images_from_urls.",
       inputSchema: {
         databaseId: bulkId,
         items: z
@@ -1054,7 +1054,7 @@ function buildServer(
     {
       title: "Delete an attachment",
       description:
-        "Deletes a file attached to a page or database row, for good. Refused while any page still uses it (as its cover, in its content or in a file cell, trashed pages included): the error names them. Saved page versions are not checked. A locked page refuses it.",
+        "Deletes a file attached to a page or database row, for good. Refused while anything still uses it: a page (its cover or icon, its content, a file cell, trashed pages included), a mini-site, a template, a comment…; the error names the pages you can see. Saved page versions are not checked. A locked page refuses it, and so does a space the desktop app keeps in sync with a server. At most 30 calls a minute.",
       inputSchema: { pageId: id("page or row"), attachmentId: id("attachment") },
       annotations: { ...write, destructiveHint: true },
     },
@@ -1112,7 +1112,7 @@ function buildServer(
     {
       title: "Update a page",
       description:
-        "Changes a page's title, icon, cover or font. A cover is an image attachment of this page (upload it first with upload_attachment or create_upload_url) or a built-in gradient; null removes it and keeps the file (delete_attachment deletes it).",
+        "Changes a page's title, icon, cover or font. A cover is an image attachment of this page (upload it first with upload_attachment or create_upload_url) or a built-in gradient; null removes it and keeps the file among the page's files (delete_attachment deletes it; unused files are deleted on their own 7 days later, unless an administrator turned that off).",
       inputSchema: {
         pageId: id("page"),
         title: z.string().max(500).optional(),

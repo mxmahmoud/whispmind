@@ -7,11 +7,12 @@ const ROW = "default";
 
 /**
  * What an unreadable settings row stands for: the defaults, except that the server fetches no more addresses than the
- * administrator allowed. Image imports stay off, and webhooks stay off unless the row plainly has them on (or is silent).
+ * administrator allowed and deletes no file on its own. Image imports and the deletion of unused files stay off, and
+ * webhooks stay off unless the row plainly has them on (or is silent).
  */
 function unreadable(stored: unknown): InstanceSettings {
   const webhooks = stored && typeof stored === "object" && "webhooks" in stored ? (stored as { webhooks: unknown }).webhooks === true : true;
-  return { ...DEFAULT_INSTANCE_SETTINGS, imageImports: false, webhooks };
+  return { ...DEFAULT_INSTANCE_SETTINGS, imageImports: false, deleteUnusedFiles: false, webhooks };
 }
 
 /** The server-wide choices of administrators; the defaults until they change one. */

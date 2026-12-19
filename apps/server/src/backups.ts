@@ -10,7 +10,7 @@ import { backupScheduleInput, nextOccurrence, t, type BackupSchedule, type Backu
 import { decodeComponent, HttpError } from "./http.js";
 import { backupSchedules } from "./db/schema.js";
 import { decryptSecret, encryptSecret, secretKey } from "./secrets.js";
-import { fileStore } from "./files.js";
+import { fileRemovalsSettled, fileStore, holdFileRemovals } from "./files.js";
 
 const ROW = "default";
 /**
@@ -26,11 +26,27 @@ const byDate = (a: string, b: string) => a.replace(COPY, "$1").localeCompare(b.r
  * unzipping into the data folder. `cleanup` removes the database copy once the zip is written.
  */
 export async function fullBackupZip(app: FastifyInstance) {
+  // No stored file is removed between the copy of the database and the copy of the files: the sweep of unused files
+  // deletes none, and the files of attachments deleted meanwhile stay until the zip is written (files.ts).
+  const release = holdFileRemovals();
+  try {
+    return await backupZip(app, release);
+  } catch (err) {
+    release();
+    throw err;
+  }
+}
+
+async function backupZip(app: FastifyInstance, release: () => void) {
+  // A removal that started before the hold ends before the files are listed.
+  await fileRemovalsSettled();
   await app.collab.flushPendingStores();
   const dataDir = app.config.dataDir;
   const snapshot = path.join(dataDir, `.backup-${randomBytes(6).toString("hex")}.db`);
   await app.db.$client.backup(snapshot);
   const zip = new yazl.ZipFile();
+  // A file that can't be read when its turn comes (removed by hand meanwhile) fails the backup, rather than the server.
+  zip.on("error", (err: Error) => (zip.outputStream as Readable).destroy(err));
   // The database file keeps its name from Nootion (compatibility with existing data folders and backups).
   zip.addFile(snapshot, "nootion.db");
   const addDir = (dir: string, prefix: string) => {
@@ -60,8 +76,11 @@ export async function fullBackupZip(app: FastifyInstance) {
   // The keys devices receive reminders with: without them, each device would have to turn notifications on again.
   if (fs.existsSync(path.join(dataDir, "vapid.json"))) zip.addFile(path.join(dataDir, "vapid.json"), "vapid.json");
   zip.end();
-  const cleanup = () => fs.rm(snapshot, { force: true }, () => {});
-  zip.outputStream.on("end", cleanup).on("error", cleanup);
+  const cleanup = () => {
+    release();
+    fs.rm(snapshot, { force: true }, () => {});
+  };
+  zip.outputStream.on("end", cleanup).on("error", cleanup).on("close", release);
   return { stream: zip.outputStream as Readable, cleanup };
 }
 

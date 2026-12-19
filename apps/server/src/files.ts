@@ -68,14 +68,91 @@ export async function holdFiles<T>(ids: string[], fn: () => Promise<T>): Promise
   }
 }
 
-/** Wraps the writing calls of a store so that the cleaner never takes a file being written. */
+// Backups and exports being written: while one reads the attached files, the sweep of unused files deletes none, and
+// the stored files of deleted attachments stay until the last of them ends.
+const readers = new Set<symbol>();
+/** Most a backup or an export may hold the sweep back, in case its stream is never closed. */
+const READ_HOLD_MAX_MS = 6 * 3_600_000;
+
+/**
+ * Keeps the sweep of unused files (attachment-uses.ts) from deleting any file, and the stored files of attachments
+ * deleted meanwhile from being removed (removeStoredFile), until the returned function is called (or for 6 hours at
+ * most): for a backup or an export that copies files some time after it read their rows.
+ */
+export function holdFileRemovals(): () => void {
+  const key = Symbol("reader");
+  readers.add(key);
+  const done = () => {
+    clearTimeout(timer);
+    if (readers.delete(key)) removePutOff();
+  };
+  const timer = setTimeout(done, READ_HOLD_MAX_MS);
+  timer.unref?.();
+  return done;
+}
+
+/** Holds the sweep back until `stream` ends, fails or is closed. */
+export function holdFileRemovalsWhile(stream: NodeJS.ReadableStream): void {
+  const done = holdFileRemovals();
+  for (const event of ["end", "error", "close"]) stream.once(event, done);
+}
+
+/** A backup or an export is reading attached files. */
+export const fileRemovalsHeld = () => readers.size > 0;
+
+// The stored files of attachments deleted while a backup or an export read the files, by id: removed once none does.
+const putOff = new Map<string, { store: FileStore; gone: () => boolean }>();
+// Removals under way: a backup waits for them before it lists the files (fileRemovalsSettled).
+const removing = new Set<Promise<void>>();
+
+function removeNow(store: FileStore, id: string): Promise<void> {
+  const done: Promise<void> = store.remove(id).finally(() => removing.delete(done));
+  removing.add(done);
+  return done;
+}
+
+function removePutOff() {
+  if (readers.size) return;
+  for (const [id, { store, gone }] of putOff) {
+    putOff.delete(id);
+    let still: boolean;
+    try {
+      still = gone();
+    } catch {
+      // The database is closed (the server stopping): the orphan cleaner removes the file at the next start.
+      continue;
+    }
+    if (still && !busy.has(id)) void removeNow(store, id).catch(() => undefined);
+  }
+}
+
+/**
+ * Removes the stored file of an attachment whose row was deleted. While a backup or an export reads the files, it is
+ * removed once the last of them ends, if `gone()` still says that its row is gone (a sync may bring it back). A file
+ * being written again under its id (a sync, an import) is left to the orphan cleaner.
+ */
+export async function removeStoredFile(store: FileStore, id: string, gone: () => boolean): Promise<void> {
+  if (busy.has(id)) return;
+  if (readers.size) {
+    putOff.set(id, { store, gone });
+    return;
+  }
+  await removeNow(store, id);
+}
+
+/** Waits for the removals under way (removeStoredFile) to end: those that started before a backup held them back. */
+export async function fileRemovalsSettled(): Promise<void> {
+  await Promise.allSettled([...removing]);
+}
+
+/** Wraps the writing calls of a store so that the cleaner never takes a file being written (nor the sweep one copied). */
 function guarded(store: FileStore): FileStore {
   const putFile = store.putFile.bind(store);
   const putBuffer = store.putBuffer.bind(store);
   const copy = store.copy.bind(store);
   store.putFile = (id, file, type) => holdFiles([id], () => putFile(id, file, type));
   store.putBuffer = (id, data, type) => holdFiles([id], () => putBuffer(id, data, type));
-  store.copy = (from, to) => holdFiles([to], () => copy(from, to));
+  store.copy = (from, to) => holdFiles([from, to], () => copy(from, to));
   return store;
 }
 
