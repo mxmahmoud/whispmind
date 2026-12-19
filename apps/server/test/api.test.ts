@@ -138,14 +138,30 @@ describe("personal API tokens", () => {
     expect((await client.get("/api/icons")).statusCode).toBe(200);
 
     // The inbox lives in the personal space: only a token that reaches it reads or fills it.
+    const inbox = (await boris.get("/api/inbox")).json().pageId;
     expect((await client.get("/api/inbox")).statusCode).toBe(404);
     expect((await client.post("/api/inbox", { text: "Idée" })).statusCode).toBe(404);
+    // Refused, it made no second inbox in the space it can't reach: the one there is still the inbox.
+    expect((await boris.get("/api/inbox")).json().pageId).toBe(inbox);
+    const pagesOf = (await boris.get(`/api/workspaces/${personal}/pages`)).json().pages as { id: string; kind: string; parentId: string | null }[];
+    expect(pagesOf.filter((p) => p.kind === "page" && p.parentId === null).map((p) => p.id)).toEqual([inbox]);
     const home = (await makeToken([personal], false)).client;
     expect((await home.post("/api/inbox", { text: "Idée" })).statusCode).toBe(200);
     expect((await home.get("/api/inbox")).json().items).toHaveLength(1);
     const reader = (await makeToken([personal], true)).client;
     expect((await reader.get("/api/inbox")).statusCode).toBe(200);
     expect((await reader.post("/api/inbox", { text: "x" })).json().error).toBe("token_read_only");
+
+    // Moved to another space, it is still the inbox: a token that doesn't reach that space is refused, and no second
+    // inbox is made in the personal space; one that reaches it finds it there.
+    expect((await boris.post(`/api/pages/${inbox}/move`, { parentId: null, workspaceId: team })).statusCode).toBe(200);
+    expect((await home.get("/api/inbox")).statusCode).toBe(404);
+    expect((await home.post("/api/inbox", { text: "Ailleurs" })).statusCode).toBe(404);
+    expect((await reader.get("/api/inbox")).statusCode).toBe(404);
+    const personalPages = (await boris.get(`/api/workspaces/${personal}/pages`)).json().pages as { kind: string; parentId: string | null }[];
+    expect(personalPages.filter((p) => p.kind === "page" && p.parentId === null)).toEqual([]);
+    expect((await boris.get("/api/inbox")).json()).toMatchObject({ pageId: inbox, items: [expect.objectContaining({ title: "Idée" })] });
+    expect((await client.get("/api/inbox")).json().pageId).toBe(inbox);
   });
 
   it("refuse unknown, expired tokens and disabled users", async () => {

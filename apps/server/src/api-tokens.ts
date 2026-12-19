@@ -18,11 +18,19 @@ export interface TokenScope {
 }
 
 // The scope of the token the current request was made with; nothing for the app's own requests.
-const storage = new AsyncLocalStorage<TokenScope>();
+const storage = new AsyncLocalStorage<TokenScope | undefined>();
 
 /** Runs `fn` with the permission checks limited to a token's scope. */
 export function withTokenScope<T>(scope: TokenScope | null, fn: () => T): T {
   return scope ? storage.run(scope, fn) : fn();
+}
+
+/**
+ * Runs `fn` with the user's own rights, whatever token the request was made with. Only to learn whether something of
+ * theirs exists out of the token's reach (so as not to make a second one), never to read or change it.
+ */
+export function withoutTokenScope<T>(fn: () => T): T {
+  return storage.run(undefined, fn);
 }
 
 export const currentTokenScope = (): TokenScope | undefined => storage.getStore();

@@ -6,14 +6,18 @@ import { pages, users, workspaceMembers, workspaces } from "./db/schema.js";
 import { linkChildPage, writeContent, type Collab } from "./collab.js";
 import { parseMarkdown } from "./markdown-in.js";
 import { getPageRole } from "./permissions.js";
+import { currentTokenScope, scopeAllows, withoutTokenScope } from "./api-tokens.js";
+import { notFound } from "./http.js";
 import { nextPosition, toSummary } from "./pages.js";
 
 const TITLE_MAX = 200;
 
 /** Id of the user's inbox, created (or created again, if it was deleted) at the top of their personal workspace. */
 export function ensureInbox(db: Db, userId: string): string {
-  const user = db.select({ inboxPageId: users.inboxPageId }).from(users).where(eq(users.id, userId)).get();
-  if (user?.inboxPageId && getPageRole(db, userId, user.inboxPageId)) return user.inboxPageId;
+  const recorded = db.select({ inboxPageId: users.inboxPageId }).from(users).where(eq(users.id, userId)).get()?.inboxPageId;
+  const reached = () => (recorded && getPageRole(db, userId, recorded) ? recorded : null);
+  const existing = reached();
+  if (existing) return existing;
   const personal = db
     .select({ id: workspaces.id })
     .from(workspaces)
@@ -21,6 +25,9 @@ export function ensureInbox(db: Db, userId: string): string {
     .where(and(eq(workspaceMembers.userId, userId), eq(workspaces.kind, "personal")))
     .get();
   if (!personal) throw new Error("No personal workspace");
+  // A token limited to other spaces doesn't see the inbox: it gets no second one made in a space it can't reach. Nor
+  // when the inbox was moved to a space the token doesn't reach: it is still the user's inbox.
+  if (!scopeAllows(personal.id) || (currentTokenScope() && withoutTokenScope(reached))) throw notFound();
   const id = randomUUID();
   db.transaction((tx) => {
     tx.insert(pages)
