@@ -264,6 +264,25 @@ describe("public link", () => {
   it("a made-up token gives nothing", async () => {
     expect((await anon.get("/api/public/nimportequoi")).statusCode).toBe(404);
   });
+
+  it("publishes database widgets without their database, view or row", async () => {
+    const page = await boris.createPage(await boris.personalWorkspace(), "Synthetic dashboard");
+    const source = { databaseId: "synthetic-db", viewId: "synthetic-view" };
+    const widgets = [
+      { type: "metric", attrs: { ...source, mode: "row", rowId: "synthetic-row", property: "synthetic-prop", label: "Synthetic value" } },
+      { type: "metric", attrs: { ...source, mode: "aggregate", rowId: null, property: null, fn: "count_all" } },
+      { type: "stat", attrs: { ...source, calc: "count_all", propertyId: null, label: "Synthetic tile" } },
+      { type: "chart", attrs: { ...source, kind: "bar", measure: "count" } },
+    ];
+    expect((await boris.put(`/api/pages/${page}/content`, { content: { type: "doc", content: widgets } })).statusCode).toBe(200);
+    const link = (await boris.put(`/api/pages/${page}/public-link`, {})).json().link;
+    const published = (await anon.get(`/api/public/${link.token}/pages/${page}`)).json().page.content.content as { type: string; attrs: Record<string, unknown> }[];
+    expect(published.map((n) => n.type)).toEqual(["metric", "metric", "stat", "chart"]);
+    for (const n of published) expect(n.attrs).toMatchObject({ databaseId: null, viewId: null });
+    expect(published[0]!.attrs).toMatchObject({ rowId: null, label: "Synthetic value" });
+    expect(published[2]!.attrs).toMatchObject({ label: "Synthetic tile" });
+    expect(JSON.stringify(published)).not.toMatch(/synthetic-(db|view|row)/);
+  });
 });
 
 describe("page options", () => {

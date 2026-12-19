@@ -435,6 +435,28 @@ their own.
 
 The REST API (`GET /api/search`) and the MCP server's search take the same filters: see [API.md](API.md).
 
+## Value block: one figure of a database
+
+The Value block (`/value`) shows one figure of a database, large, for a dashboard or a KPI. In its settings (the gear
+that shows on the tile), choose the database, then one of two modes:
+
+- **Calculation**: a calculation over the rows of a view, the same ones as a table's footer (number of rows, sum,
+  average, median, minimum, maximum, % checked…). The view's filters apply, so "open invoices" is a view of the
+  database with that filter.
+- **One row**: the value of one property of one row, a formula or a rollup included.
+
+Each tile has a label, an icon, three sizes and a color. **Color by value** sets the color by thresholds, for example
+red below 0 and green from 1,000: the first rule met applies, and text values work with = and ≠.
+
+With a date column, a calculation also draws a small curve under the figure, one point per day, week, month, quarter
+or year, and the change since the previous period, in green or red. Tick **Running total** for a balance rather than a
+total per period, and **A fall is good news** for expenses or open tickets. Tiles follow the database as rows change.
+
+A page shared by a public link shows no value tile, like the other database widgets.
+
+Charts take the same settings for their groups: the sum, average, minimum or maximum of the measured column, dates
+grouped by day, week, month, quarter or year, and a running total for bars, columns and lines.
+
 ## Printing and saving as PDF
 
 Choose **Print / Save as PDF** in the page menu (**…** at the top right), or press **Ctrl+P** (⌘P). Only the page is

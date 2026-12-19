@@ -162,7 +162,15 @@ export interface VisualGroup extends VisualGroupKey { value: number }
 /** What a row is grouped under: its keys, an empty value (`computed`: a formula or rollup gave no result), or null when unavailable. */
 export type VisualRowKeys = VisualGroupKey[] | { empty: true; computed: boolean } | null;
 
+/** How the rows of a group make its value when a column is measured (without one: the number of rows). */
+export const chartFunctions = ["sum", "average", "min", "max"] as const;
+export type ChartFunction = (typeof chartFunctions)[number];
+
 export interface ChartGroupOptions {
+  /** Default `sum`. Ignored without a measured column. */
+  fn?: ChartFunction;
+  /** Each group adds up those before it, in axis order (a balance rather than a total per period). Sum only. */
+  cumulative?: boolean;
   emptyValues?: ChartEmptyValues;
   /** The group of rows without a value, when they are grouped. */
   emptyKey?: VisualGroupKey;
@@ -185,7 +193,10 @@ export function chartGroups(
   const mode = options.emptyValues ?? "unavailable";
   const emptyKey = options.emptyKey ?? { key: "", label: "", order: 1e9 };
   const others = options.others ?? { enabled: true, maxGroups: CHART_OTHERS_DEFAULT, label: "Others" };
+  const fn = measure ? (options.fn ?? "sum") : "sum";
   const map = new Map<string, VisualGroup>();
+  // Rows counted per group, for an average.
+  const counts = new Map<string, number>();
   let leftOut = 0;
   for (const row of rows) {
     let keys = keysOf(row);
@@ -209,13 +220,21 @@ export function chartGroups(
     }
     for (const key of keys) {
       const id = "group:" + key.key;
+      const seen = counts.get(id) ?? 0;
       const group = map.get(id) ?? { ...key, key: id, value: 0 };
-      group.value += n;
+      group.value = fn === "min" ? (seen ? Math.min(group.value, n) : n) : fn === "max" ? (seen ? Math.max(group.value, n) : n) : group.value + n;
       if (!Number.isFinite(group.value)) return null;
+      counts.set(id, seen + 1);
       map.set(id, group);
     }
   }
   let list = [...map.values()];
+  if (fn === "average") for (const group of list) group.value /= counts.get(group.key) ?? 1;
+  if (options.cumulative && fn === "sum") {
+    let sum = 0;
+    for (const group of [...list].sort((a, b) => (a.key === NONE_GROUP ? 1 : 0) - (b.key === NONE_GROUP ? 1 : 0) || compareAxis(a, b))) group.value = sum += group.value;
+    if (!Number.isFinite(sum)) return null;
+  }
   // Distinct keys can display alike (number 0 and text "0"): only those labels name their type.
   const shown = new Map<string, number>();
   for (const group of list) shown.set(group.label, (shown.get(group.label) ?? 0) + 1);

@@ -95,7 +95,9 @@ export const DEMO_TEXTS: Partial<Record<Locale, Record<string, string>>> = {
     "A database is a table whose rows are pages. The same database shows as a table, board, calendar, timeline, gallery or list: switch views with the tabs.":
       "Eine Datenbank ist eine Tabelle, deren Zeilen Seiten sind. Dieselbe Datenbank wird als Tabelle, Kanban, Kalender, Zeitleiste, Galerie oder Liste angezeigt: Wechsle die Ansicht mit den Reitern.",
     "Live blocks, for a dashboard or a home page.": "Lebendige Blöcke für ein Dashboard oder eine Startseite.",
+    "Planned hours": "Geplante Stunden",
     "Projects done": "Erledigte Projekte",
+    "Redesign budget": "Budget des Relaunchs",
     Launch: "Launch",
     "Read 20 minutes": "20 Minuten lesen",
   },
@@ -188,7 +190,9 @@ export const DEMO_TEXTS: Partial<Record<Locale, Record<string, string>>> = {
     "A database is a table whose rows are pages. The same database shows as a table, board, calendar, timeline, gallery or list: switch views with the tabs.":
       "Una base de datos es una tabla cuyas filas son páginas. La misma base se muestra como tabla, kanban, calendario, cronología, galería o lista: cambia de vista con las pestañas.",
     "Live blocks, for a dashboard or a home page.": "Bloques vivos, para un panel o una página de inicio.",
+    "Planned hours": "Horas previstas",
     "Projects done": "Proyectos terminados",
+    "Redesign budget": "Presupuesto del rediseño",
     Launch: "Lanzamiento",
     "Read 20 minutes": "Leer 20 minutos",
   },
@@ -281,7 +285,9 @@ export const DEMO_TEXTS: Partial<Record<Locale, Record<string, string>>> = {
     "A database is a table whose rows are pages. The same database shows as a table, board, calendar, timeline, gallery or list: switch views with the tabs.":
       "Un database è una tabella le cui righe sono pagine. Lo stesso database si mostra come tabella, kanban, calendario, cronologia, galleria o elenco: cambia vista con le schede.",
     "Live blocks, for a dashboard or a home page.": "Blocchi vivi, per una dashboard o una home page.",
+    "Planned hours": "Ore previste",
     "Projects done": "Progetti completati",
+    "Redesign budget": "Budget del restyling",
     Launch: "Lancio",
     "Read 20 minutes": "Leggere 20 minuti",
   },
