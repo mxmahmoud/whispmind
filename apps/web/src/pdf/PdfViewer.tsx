@@ -30,6 +30,7 @@ import {
   type PdfHighlightColor,
 } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { leaveEditor } from "../lib/focus";
 import { useClosing, Button, CancelButton, ErrorText, Modal } from "../components/ui";
 import { Popover } from "../database/Popover";
 import { PagePicker } from "../buttons/ButtonEditor";
@@ -225,6 +226,9 @@ export function PdfViewer({
       await navigator.clipboard?.writeText(plain).catch(() => {});
     }
   };
+
+  // The page behind is not edited while the viewer is open: its block loses the caret, and the phone its keyboard.
+  useEffect(() => leaveEditor(), []);
 
   // Escape closes, unless a menu or a dialog is open (they close first).
   useEffect(() => {
