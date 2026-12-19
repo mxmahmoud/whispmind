@@ -309,6 +309,21 @@ describe("caldav plugin", () => {
     await runSync(sync.id);
     await runSync(sync.id);
     expect(writes(n)).toEqual([]);
+
+    // An event changed in the calendar that can't be brought into its row (the row is locked) is read again; deleted
+    // meanwhile, it still sends its row to the trash.
+    const bilan = await idOf("Bilan annuel");
+    const bilanFile = (await cal.events()).find((e) => masterEvent(e.ics).summary === "Bilan annuel")!.name;
+    expect((await boris.patch(`/api/pages/${bilan}`, { locked: true })).statusCode).toBe(200);
+    await cal.put(bilanFile, ics("bilan", ["SUMMARY:Bilan reporté", "DTSTART;VALUE=DATE:20261112"]));
+    const refused = await runSync(sync.id);
+    expect(refused).toMatchObject({ error: null, result: { received: 0, failed: 1 } });
+    expect(refused.result.problem).toContain("Bilan reporté");
+    await cal.remove(bilanFile);
+    expect((await boris.patch(`/api/pages/${bilan}`, { locked: false })).statusCode).toBe(200);
+    expect(await runSync(sync.id)).toMatchObject({ error: null, events: 2, result: { received: 1, failed: 0 } });
+    expect(Object.keys(await rows()).sort()).toEqual(["Appel", "Atelier bois"]);
+    expect(JSON.stringify((await boris.get(`/api/workspaces/${team}/trash`)).json())).toContain("Bilan annuel");
   });
 
   it("shows errors on the sync, only shows it to people who can see the database, and only its owner stops it", async () => {

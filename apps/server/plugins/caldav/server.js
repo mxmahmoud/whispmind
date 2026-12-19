@@ -15,6 +15,8 @@ const MAX_BYTES = 50 * 1024 * 1024;
 const BATCH = 50;
 /** The longest title of a row: a longer event title is cut. */
 const TITLE_MAX = 500;
+/** Kept instead of the ETag of an event whose import failed: no server gives it, so the event is read again. */
+const RETRY_ETAG = "!retry";
 
 /** A path segment from the server decoded, or as written when its escapes are malformed. */
 function decodeSegment(s) {
@@ -570,8 +572,9 @@ export function activate(whispmind) {
           s.etags[href] = etag;
         } catch (err) {
           problem(err, e?.summary);
-          // Read again next time.
-          delete s.etags[href];
+          // Read again next time: a mark that is no ETag. The address stays known, so that the event being deleted
+          // meanwhile still sends its row to the trash.
+          s.etags[href] = RETRY_ETAG;
           reread = true;
         }
       }
