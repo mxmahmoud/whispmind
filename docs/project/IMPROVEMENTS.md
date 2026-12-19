@@ -46,16 +46,19 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 ## Dependencies and build
 
 - **dompurify override.** `pnpm-workspace.yaml` asks for dompurify 3.5.1 or a later 3.x, to keep old
-  advisories out. Mermaid now brings a fixed version itself; the override can go once no dependency asks for
-  an older one.
+  advisories out. Mermaid, its only user, accepts dompurify 3.4.17 and later (12.4.1, the latest 12.x), which
+  still lets in releases with advisories fixed in 3.4.18 and 3.5.0. Without the override the lockfile would stay
+  as it is (3.5.1): it only keeps a later resolution from going lower. It can go once mermaid asks for 3.5 or
+  later; mermaid 13 splits into packages of its own, to look at when the web app moves to it.
 - **esbuild override.** `pnpm-workspace.yaml` gives the loader that drizzle-kit still uses
-  (`@esbuild-kit/core-utils`, deprecated) esbuild 0.25 instead of 0.18, which has an advisory. The override can
-  go once drizzle-kit no longer depends on that loader.
+  (`@esbuild-kit/core-utils`, deprecated) esbuild 0.25 instead of 0.18, which has an advisory. drizzle-kit 0.31.11,
+  its latest release, still depends on that loader; the 1.0 release candidates no longer do. The override can go
+  with the move to drizzle-kit 1.0.
 - **pnpm 12.** The project uses pnpm 11. pnpm 12 is a native program, one package per platform, put in place by
   an install script, while the images install pnpm with npm and install scripts turned off. Moving to it means
   installing it another way (its release binaries, checked against pinned checksums, for example).
-- **TypeScript 7.** typescript-eslint supports TypeScript up to 6.0 only (peer range `<6.1.0`): TypeScript
-  stays on 6.0 until it supports 7.
+- **TypeScript 7.** typescript-eslint supports TypeScript up to 6.0 only (peer range `<6.1.0`, still so in
+  8.76.0): TypeScript stays on 6.0 until it supports 7.
 - **reqwest 0.13 in the desktop app.** Tauri uses reqwest 0.13 while the app's own requests use 0.12, so both
   are built. 0.13 changes the TLS setup (aws-lc-rs and the system's certificate verifier, or a crypto provider
   the app installs itself): a change of its own, tested on Windows, macOS and Linux.
