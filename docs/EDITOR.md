@@ -554,6 +554,9 @@ with me**, which is their home. They have no personal space and no shared spaces
 graph; in the people lists (sharing, mentions, person columns) they only see the people the page is shared with, and
 they can't make API tokens, connect apps, import, nor share or publish a page. With **Can edit** they write in the
 page and add subpages to it. Several pages can be shared with the same guest, from each page's share window.
+Plugin blocks work for them as for anyone with the same access (maps, embeds, test runs, and the AI assistant when an
+administrator lets guests use it); the plugins that connect a person's own account elsewhere (Google Calendar,
+CalDAV, Nextcloud) are for members only.
 
 Administrators see guests apart, in **Administration › Guests**, with the pages each one sees. **Make a member**
 gives the person a personal space and lets them be added to spaces; the pages shared with them stay shared. The same

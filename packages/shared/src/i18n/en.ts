@@ -694,6 +694,7 @@ export const en = {
   "error.guestForbidden": "Guests can't do this: only the pages shared with them are open to them.",
   "error.guestNoGroup": "A guest can't be in a group: make them a member first.",
   "error.guestNoSpace": "A guest can't be added to a space: share pages with them, or ask an administrator to make them a member.",
+  "error.guestPluginForbidden": "Guests can't use the “{plugin}” plugin.",
   "error.guestRole": "A guest can't manage a page: “Can edit” at most.",
   "error.guestsOff": "Guests are turned off on this server.",
   "error.logoFormat": "Unsupported format (PNG, JPEG, WebP, GIF or SVG).",

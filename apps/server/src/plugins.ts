@@ -29,6 +29,7 @@ import type { Db } from "./db/index.js";
 import { attachments, pluginUserData, plugins } from "./db/schema.js";
 import { fileStore, streamToTemp } from "./files.js";
 import { HttpError, notFound, unauthorized } from "./http.js";
+import { guestPluginForbidden, isGuest } from "./guests.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
 import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
@@ -812,57 +813,85 @@ export class PluginManager {
     return { file, contentType };
   }
 
-  /** Serves /api/plugins/<id>/<path> from the plugin's routes. */
-  async handle(id: string, rest: string, req: FastifyRequest, reply: FastifyReply) {
-    const p = this.installed.get(id);
-    if (!p?.runtime) throw notFound();
+  /** The route of a running plugin that serves a request to /api/plugins/<id>/<rest>, with its parameters. */
+  private findRoute(p: Installed, method: string, rest: string): { route: Route; params: Record<string, string> } | null {
+    if (!p.runtime) return null;
     let parts: string[];
     try {
       parts = rest.split("?")[0]!.split("/").filter(Boolean).map(decodeURIComponent);
     } catch {
-      throw notFound(); // an address with a malformed escape ("%ZZ") matches no route
+      return null; // an address with a malformed escape ("%ZZ") matches no route
     }
     for (const route of p.runtime.routes) {
-      if (route.method !== req.method || route.parts.length !== parts.length) continue;
+      if (route.method !== method || route.parts.length !== parts.length) continue;
       const params: Record<string, string> = {};
       const ok = route.parts.every((seg, i) => (seg.startsWith(":") ? ((params[seg.slice(1)] = parts[i]!), true) : seg === parts[i]));
-      if (!ok) continue;
-      if (!route.public && !req.user) throw unauthorized();
-      const u = req.user;
-      const result = await route.handler({
-        user: u ? { id: u.id, name: u.name, email: u.email, role: u.role } : null,
-        params,
-        query: (req.query ?? {}) as Record<string, string>,
-        body: req.body,
-        headers: req.headers,
-      });
-      if (result instanceof PluginRedirect) return reply.redirect(result.url);
-      if (result instanceof PluginStream) {
-        const stream = result.data;
-        // The browser left (closed the panel, stopped): the plugin stops too (and its request to another service).
-        reply.raw.on("close", () => {
-          if (!stream.destroyed) stream.destroy();
-        });
-        stream.on("error", (e) => this.opts.log.warn(`Plugin ${id}: stream: ${e instanceof Error ? e.message : e}`));
-        return reply
-          .header("content-type", result.contentType)
-          .header("cache-control", "no-store")
-          .header("x-accel-buffering", "no")
-          .header("x-content-type-options", "nosniff")
-          .send(stream);
-      }
-      if (result instanceof PluginBinary) {
-        const inline = INLINE_PLUGIN_TYPES.has(result.contentType);
-        return reply
-          .header("content-type", inline ? result.contentType : "application/octet-stream")
-          .header("content-disposition", inline ? "inline" : "attachment")
-          .header("x-content-type-options", "nosniff")
-          .header("content-security-policy", "default-src 'none'; sandbox")
-          .header("cache-control", "private, max-age=3600")
-          .send(result.data);
-      }
-      return reply.send(result ?? { ok: true });
+      if (ok) return { route, params };
     }
-    throw notFound();
+    return null;
+  }
+
+  /**
+   * Guests may only use the routes of plugins whose manifest says `"guests": true` (the plugin's own checks still apply
+   * then), and public routes, open to everyone.
+   */
+  private refusesGuests(p: Installed, route: Route): boolean {
+    return !p.manifest.guests && !route.public;
+  }
+
+  /**
+   * For a guest's request to a plugin's own routes (/api/plugins/<id>/<rest>), before its body is read: the plugin's
+   * name when it is refused, else null. handle() checks again when it runs the route: the plugin may have been turned
+   * on, restarted or replaced in between.
+   */
+  guestRefusal(id: string, method: string, rest: string): string | null {
+    const p = this.installed.get(id);
+    const found = p && this.findRoute(p, method, rest);
+    return p && found && this.refusesGuests(p, found.route) ? localized(p.manifest.name) : null;
+  }
+
+  /** Serves /api/plugins/<id>/<path> from the plugin's routes. */
+  async handle(id: string, rest: string, req: FastifyRequest, reply: FastifyReply) {
+    const p = this.installed.get(id);
+    const found = p && this.findRoute(p, req.method, rest);
+    if (!p || !found) throw notFound();
+    const { route, params } = found;
+    if (!route.public && !req.user) throw unauthorized();
+    // The plugin as it is now, the request's body read: guestRefusal() saw it before, perhaps off or restarting.
+    if (isGuest(req.user) && this.refusesGuests(p, route)) throw guestPluginForbidden(localized(p.manifest.name));
+    const u = req.user;
+    const result = await route.handler({
+      user: u ? { id: u.id, name: u.name, email: u.email, role: u.role } : null,
+      params,
+      query: (req.query ?? {}) as Record<string, string>,
+      body: req.body,
+      headers: req.headers,
+    });
+    if (result instanceof PluginRedirect) return reply.redirect(result.url);
+    if (result instanceof PluginStream) {
+      const stream = result.data;
+      // The browser left (closed the panel, stopped): the plugin stops too (and its request to another service).
+      reply.raw.on("close", () => {
+        if (!stream.destroyed) stream.destroy();
+      });
+      stream.on("error", (e) => this.opts.log.warn(`Plugin ${id}: stream: ${e instanceof Error ? e.message : e}`));
+      return reply
+        .header("content-type", result.contentType)
+        .header("cache-control", "no-store")
+        .header("x-accel-buffering", "no")
+        .header("x-content-type-options", "nosniff")
+        .send(stream);
+    }
+    if (result instanceof PluginBinary) {
+      const inline = INLINE_PLUGIN_TYPES.has(result.contentType);
+      return reply
+        .header("content-type", inline ? result.contentType : "application/octet-stream")
+        .header("content-disposition", inline ? "inline" : "attachment")
+        .header("x-content-type-options", "nosniff")
+        .header("content-security-policy", "default-src 'none'; sandbox")
+        .header("cache-control", "private, max-age=3600")
+        .send(result.data);
+    }
+    return reply.send(result ?? { ok: true });
   }
 }

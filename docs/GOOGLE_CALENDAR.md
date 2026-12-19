@@ -49,6 +49,8 @@ secret in the block, which also shows the redirect URI to authorize. That client
 
 ## Syncing a database (everyone)
 
+Everyone but guests: people invited from outside on a page can't use the plugin.
+
 1. In any page, type `/google calendar` (`/google agenda` in French).
 2. **Connect to Google**: Google asks which account to use and to allow Whispmind to see your calendars and manage
    their events. Each person connects their own account; the access is stored encrypted (with `APP_SECRET`).

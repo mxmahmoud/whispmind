@@ -70,7 +70,11 @@ Three things sit beside it:
 - **Guests** (`guests.ts`) are accounts with the role `guest`, invited on a page: no personal space, never in a
   space, so `permissions.ts` gives them only the pages shared with them. What they may not do besides (tokens,
   looking people up, sharing, home page and inbox…) is one list of routes, refused in a hook of `app.ts` for every
-  request; `guests.test.ts` covers it. Their directory is limited to the people of those pages.
+  request; `guests.test.ts` covers it. The same hook refuses them plugins' own routes, unless the plugin's manifest
+  says `"guests": true` or the route is public (`PluginManager.guestRefusal`), and `PluginManager.handle` checks again
+  when it runs the route, as the plugin may have been turned on or restarted meanwhile; `plugin-guests.test.ts`
+  covers it.
+  Their directory is limited to the people of those pages.
 - **The activity log** (`audit.ts`, table `audit_events`) is written by the routes concerned, after the change, with
   one call to `audit()`: who (name and address copied, so that a line outlives the account), the action (the list is
   `AUDIT_CATEGORIES` in `packages/shared/src/audit.ts`), the target and small facts, never page content nor secret

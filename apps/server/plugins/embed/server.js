@@ -6,7 +6,7 @@ const cache = new Map();
 export function activate(whispmind) {
   const allowPrivate = whispmind.settings.allowPrivateNetworks === true;
 
-  whispmind.route("GET", "/preview", async ({ query }) => {
+  whispmind.route("GET", "/preview", async ({ query, user }) => {
     const url = parseUrl(query.url);
     if (!url)
       throw new whispmind.HttpError(
@@ -14,11 +14,15 @@ export function activate(whispmind) {
         "bad_url",
         whispmind.locale() === "fr" ? "Adresse invalide (http ou https uniquement)." : "Invalid address (http or https only).",
       );
-    const hit = cache.get(url.href);
+    // Guests, people from outside, never make the server read the local network.
+    const local = allowPrivate && user?.role !== "guest";
+    // What was read on the local network is only given to those who may read it.
+    const key = `${local ? "local" : "public"} ${url.href}`;
+    const hit = cache.get(key);
     if (hit && Date.now() - hit.at < 60 * 60 * 1000) return hit.data;
-    const data = await preview(whispmind, url, allowPrivate);
+    const data = await preview(whispmind, url, local);
     if (cache.size > 500) cache.clear();
-    cache.set(url.href, { at: Date.now(), data });
+    cache.set(key, { at: Date.now(), data });
     return data;
   });
 
