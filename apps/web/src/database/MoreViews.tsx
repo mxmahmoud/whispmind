@@ -24,6 +24,7 @@ import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
 import { ROWS_BATCH, ShowMoreRows, useShownRows } from "./progressive";
 import { plainClick, useOpenRow } from "../components/RowPeek";
+import { markNewPage } from "../lib/newPage";
 import { RowBody, hasBody, useRowBodies } from "./RowBodies";
 import { FormatBadge, formatAttrs, useRowFormat, useRowFormats } from "./formatting";
 
@@ -105,6 +106,7 @@ export function useAddRow({ actions, ctx, view, rowHref }: Pick<MoreViewProps, "
   return async (values: Record<string, unknown> = {}) => {
     if (!actions) return;
     const { row } = await actions.addRow.mutateAsync({ ...initialValues(ctx, view.config), ...values } as Parameters<typeof actions.addRow.mutateAsync>[0]);
+    markNewPage(row.id);
     openRow(rowHref(row));
   };
 }

@@ -10,6 +10,7 @@ import { countLine, limitGroups, ShowMoreRows, useShownRows } from "./progressiv
 import { CalcSummary } from "./CalcSummary";
 import { useOpenRow } from "../components/RowPeek";
 import { showAlert } from "../lib/confirm";
+import { markNewPage } from "../lib/newPage";
 
 /**
  * Table view on phones: one card per row with its filled-in properties. A tap opens the row,
@@ -52,6 +53,7 @@ export function RowCards({
   async function addRow(group?: { prop: DatabaseProperty; key: string }) {
     try {
       const { row } = await actions!.addRow.mutateAsync(initialValues(ctx, view?.config ?? {}, group));
+      markNewPage(row.id);
       openRow(rowHref(row));
     } catch (e) {
       void showAlert(e instanceof Error ? e.message : String(e));

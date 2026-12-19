@@ -554,6 +554,7 @@ describe("additive bulk receipt migration", () => {
       "users ADD pdf_preview integer DEFAULT true NOT NULL",
       "pages ADD properties_display text",
       "users ADD page_properties text DEFAULT 'shown' NOT NULL",
+      "users ADD name_new_pages integer DEFAULT true NOT NULL",
     ];
     for (const column of seedColumns) previous.$client.exec(`ALTER TABLE ${column}`);
     const legacyApp = await buildApp({ db: previous, config, bulkLifecycle: null });
