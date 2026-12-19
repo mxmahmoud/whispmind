@@ -8,6 +8,7 @@ import { atLeast, type DatabaseData, type ViewOwner } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
+import { keepEditorUnfocused } from "../lib/mobile";
 import { DatabaseTable, DatabaseViews } from "./DatabaseTable";
 import { dbKey, useDatabase, useDatabaseList } from "./hooks";
 import { t } from "@whispmind/shared";
@@ -61,7 +62,11 @@ export function DatabaseBlockView({ node, extension, editor, updateAttributes }:
  * database under the pointer and select the block.
  */
 function InnerDrags({ children }: { children: ReactNode }) {
-  return <div onDragStart={(e) => e.stopPropagation()}>{children}</div>;
+  return (
+    <div onDragStart={(e) => e.stopPropagation()} onMouseDown={keepEditorUnfocused}>
+      {children}
+    </div>
+  );
 }
 
 function Heading({ title, to }: { title: string; to?: string }) {
