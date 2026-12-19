@@ -1,7 +1,8 @@
 // "google_calendar" plugin, server side: each person connects their Google account (OAuth), then syncs a database's
 // date column with one of their calendars: both ways, or only from Google, or only to Google. Every minute: changes
-// made in Google are read (incremental sync), then rows that changed in Whispmind are sent to Google. When both sides
-// changed, the latest change wins. One row or event that can't be synced is reported and doesn't stop the others.
+// made in Google are read (incremental sync), then rows that changed in Whispmind are sent to Google. Only the fields
+// that changed are written on either side; when both sides changed the same field, the latest change wins. One row or
+// event that can't be synced is reported and doesn't stop the others.
 import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -22,8 +23,11 @@ const MAX_RETRY = 500;
 const DIRECTIONS = ["both", "import", "export"];
 /** The longest title of a row: a longer event title is cut. */
 const TITLE_MAX = 500;
+/** How much of a description is sent to Google and compared, below the length Google keeps. */
 const DESCRIPTION_MAX = 8000;
 const LOCATION_MAX = 1000;
+/** The longest text a text column holds: a description brought from Google is only cut there. */
+const TEXT_MAX = 20000;
 /** Why Google answers 403 when it only wants fewer requests. */
 const RATE_REASONS = new Set(["rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded"]);
 
@@ -699,13 +703,16 @@ export function activate(whispmind) {
         description: descriptionProp ? plainText(r.values[descriptionProp.id]).slice(0, DESCRIPTION_MAX).trim() : "",
       });
     };
-    /** What a row gets from an event. */
-    const rowInput = (remote) => ({
-      title: remote.title,
+    /**
+     * What a row gets from an event: the fields `take` names ("title", "dates", "location", "description"). The
+     * description is the event's whole text, only cut at the column's limit (the compared copy is shorter).
+     */
+    const rowInput = (e, remote, take) => ({
+      ...(take("title") ? { title: remote.title } : {}),
       values: {
-        [s.propertyId]: { start: remote.start, end: remote.end },
-        ...(locationProp ? { [locationProp.id]: remote.location || null } : {}),
-        ...(descriptionProp ? { [descriptionProp.id]: remote.description || null } : {}),
+        ...(take("dates") ? { [s.propertyId]: { start: remote.start, end: remote.end } } : {}),
+        ...(locationProp && take("location") ? { [locationProp.id]: remote.location || null } : {}),
+        ...(descriptionProp && take("description") ? { [descriptionProp.id]: eventDescription(e, whispmind.appUrl).slice(0, TEXT_MAX) || null } : {}),
       },
     });
     const byEvent = new Map(Object.entries(s.links).map(([rowId, l]) => [l.eventId, rowId]));
@@ -754,16 +761,23 @@ export function activate(whispmind) {
       if (!remote) return;
       if (row) {
         const link = s.links[rowId];
+        const before = link.pushed;
+        if (same(remote, before)) return; // our own change, coming back
+        // Only the fields that changed in Google are written in the row: the others keep the row's text as it is
+        // (its line breaks, a description longer than what is sent to Google). A field the row changed too, later,
+        // keeps the row's version, which is sent below; when only Google is read, Google's always wins.
         const local = rowState(row);
-        if (same(remote, link.pushed)) return; // our own change, coming back
-        // Changed on both sides: the latest one wins (Whispmind's is sent below). When only Google is read, it wins.
-        if (direction === "both" && !same(local, link.pushed) && new Date(row.updatedAt) > new Date(e.updated ?? 0)) return;
-        const res = await whispmind.request(s.userId, "PATCH", `/databases/${s.databaseId}/rows/${rowId}`, rowInput(remote));
-        rows.set(rowId, res.row);
+        const rowWins = direction === "both" && new Date(row.updatedAt) > new Date(e.updated ?? 0);
+        const input = rowInput(e, remote, (f) => differs(remote, before, f) && !(rowWins && differs(local, before, f)));
+        if (input.title !== undefined || Object.keys(input.values).length) {
+          const res = await whispmind.request(s.userId, "PATCH", `/databases/${s.databaseId}/rows/${rowId}`, input);
+          rows.set(rowId, res.row);
+          result.received++;
+        }
+        // What Google holds now: a field the row kept differs from it, and is sent below.
         link.pushed = remote;
-        result.received++;
       } else if (!rowId) {
-        const res = await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows`, { ...rowInput(remote), templateId: null });
+        const res = await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows`, { ...rowInput(e, remote, () => true), templateId: null });
         rows.set(res.row.id, res.row);
         s.links[res.row.id] = { eventId: e.id, pushed: remote };
         byEvent.set(e.id, res.row.id);
@@ -848,18 +862,23 @@ export function activate(whispmind) {
           }
           if (link && same(local, link.pushed)) continue;
           const linkLine = `${lang().link} : ${whispmind.appUrl}/page/${rowId}`;
+          const location = fields.location ? { location: local.location ?? "" } : {};
+          const description = { description: fields.description ? [local.description, linkLine].filter(Boolean).join("\n\n") : linkLine };
+          const before = link?.pushed ?? null;
           const event = {
             summary: local.title,
             ...toGoogle(local, tz),
-            ...(fields.location ? { location: local.location ?? "" } : {}),
-            ...(fields.description ? { description: [local.description, linkLine].filter(Boolean).join("\n\n") } : {}),
+            // The location and the description are only sent when they changed in Whispmind: a new title or date
+            // leaves Google's text as it is, with the formatting and links written in Google's editor.
+            ...(fields.location && differs(local, before, "location") ? location : {}),
+            ...(fields.description && differs(local, before, "description") ? description : {}),
             extendedProperties: { private: { nootionRow: rowId } }, // kept from Nootion for compatibility: never rename
           };
           let saved = link ? await google(s.userId, "PATCH", `${cal}/${encodeURIComponent(link.eventId)}`, { ...event, status: "confirmed" }) : null;
           if (!saved) {
             // A new event gets an id made from its row: sent twice (an answer that was lost), it is made once.
             const id = eventIdFor(rowId, s.propertyId);
-            const fresh = { description: linkLine, ...event };
+            const fresh = { ...event, ...location, ...description };
             const made = await googleRaw(s.userId, "POST", cal, { ...fresh, id });
             if (made.status === 404 || made.status === 410) throw ending(fail(409, "google_calendar_gone", "calendarGone", { name: s.ownerName }));
             // 409: already made, or made then deleted in Google (its id can't be used twice): the same event again.
@@ -932,26 +951,48 @@ export function oneLine(value) {
 }
 
 const HTML_TAG = /<\/?(?:br|p|div|span|b|i|u|em|strong|a|ul|ol|li|h[1-6]|html-blob)(?:\s[^<>]*)?\/?>/i;
+/** A link written by Google's editor: its address (in double or single quotes) and its text. */
+const LINK = /<a\s(?:[^<>]*?\s)?href\s*=\s*(?:"([^"]*)"|'([^']*)')[^<>]*>([\s\S]{0,2000}?)<\/a\s*>/gi;
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+const decodeEntities = (text) =>
+  text.replace(/&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,7})|#x([0-9a-f]{1,6}));/gi, (all, name, dec, hex) => {
+    if (name) return ENTITIES[name.toLowerCase()];
+    const code = dec ? Number(dec) : parseInt(hex, 16);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  });
 
 /**
  * A description as plain text: Google's own editor writes HTML (<br>, <b>, <a>…), which becomes line breaks and text;
- * a text without such tags is kept as written.
+ * a link keeps its address, in brackets after its text unless the text already shows it. A text without such tags is
+ * kept as written.
  */
 export function plainText(value) {
   let s = String(value ?? "").replace(/\r\n?/g, "\n");
   if (HTML_TAG.test(s)) {
     s = s
+      .replace(LINK, (all, double, single, inner) => {
+        const raw = double ?? single ?? "";
+        const href = decodeEntities(raw).trim();
+        const shown = decodeEntities(inner.replace(new RegExp(HTML_TAG.source, "gi"), "")).trim();
+        if (!/^(?:https?|mailto):/i.test(href) || shown.includes("://") || /^www\./i.test(shown) || shown === href.replace(/^mailto:/i, "")) return inner;
+        // The address is left as written in the HTML: its entities are read with the rest of the text, below.
+        return shown ? `${inner} (${raw.trim()})` : raw.trim();
+      })
       .replace(/<br\s*\/?>\n?/gi, "\n")
       .replace(/<\/(?:p|div|li|h[1-6])>\n?/gi, "\n")
-      .replace(new RegExp(HTML_TAG.source, "gi"), "")
-      .replace(/&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,7})|#x([0-9a-f]{1,6}));/gi, (all, name, dec, hex) => {
-        if (name) return ENTITIES[name.toLowerCase()];
-        const code = dec ? Number(dec) : parseInt(hex, 16);
-        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
-      });
+      .replace(new RegExp(HTML_TAG.source, "gi"), "");
+    s = decodeEntities(s);
   }
   return tidy(s);
+}
+
+/** An event's description as plain text, without the link back to its row that the sync writes in the events it makes. */
+export function eventDescription(e, appUrl) {
+  const row = e.extendedProperties?.private?.nootionRow;
+  const link = appUrl && row ? `${appUrl}/page/${row}` : null;
+  const lines = plainText(e.description).split("\n");
+  return tidy((link ? lines.filter((line) => !line.includes(link)) : lines).join("\n"));
 }
 
 /** A text without spaces at the end of its lines, more than one empty line in a row, or empty lines around it. */
@@ -988,6 +1029,10 @@ const same = (a, b) =>
   a.end === b.end &&
   (a.location ?? "") === (b.location ?? "") &&
   (a.description ?? "") === (b.description ?? "");
+
+/** Whether one field ("title", "dates", "location", "description") differs between two states; always, when one is missing. */
+const differs = (a, b, field) =>
+  !a || !b || (field === "dates" ? a.start !== b.start || a.end !== b.end : (a[field] ?? "") !== (b[field] ?? ""));
 
 /** "2026-11-02" + n days. */
 export function addDays(date, n) {
@@ -1055,15 +1100,7 @@ function eventTime(when, timeZone) {
 export function eventState(e, timeZone, fields = {}) {
   const extra = {};
   if (fields.location) extra.location = oneLine(e.location).slice(0, LOCATION_MAX);
-  if (fields.description) {
-    // The link back to its row, which the sync writes in the events it makes, is not part of the text.
-    const row = e.extendedProperties?.private?.nootionRow;
-    const link = fields.appUrl && row ? `${fields.appUrl}/page/${row}` : null;
-    const lines = plainText(e.description).split("\n");
-    extra.description = tidy((link ? lines.filter((line) => !line.includes(link)) : lines).join("\n"))
-      .slice(0, DESCRIPTION_MAX)
-      .trim();
-  }
+  if (fields.description) extra.description = eventDescription(e, fields.appUrl).slice(0, DESCRIPTION_MAX).trim();
   const title = String(e.summary ?? "").slice(0, TITLE_MAX);
   if (e.start?.date) {
     const last = e.end?.date ? addDays(e.end.date, -1) : null;
