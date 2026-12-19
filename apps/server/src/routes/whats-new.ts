@@ -29,7 +29,7 @@ export const whatsNewRoutes: FastifyPluginAsync = async (app) => {
       markSeen(user.id, current);
       return { version: "", releases: [] };
     }
-    const releases = releasesSince(changelog(), user.seenVersion, current);
+    const releases = releasesSince(changelog(user.locale), user.seenVersion, current);
     return { version: releases.length ? current : "", releases };
   });
 
