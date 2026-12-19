@@ -72,12 +72,13 @@
         "it": "Chiave API"
       },
       "type": "password",
+      "tiedTo": ["provider", "address"],
       "help": {
-        "en": "Kept encrypted on the server and never shown again. Not needed for Ollama.",
-        "fr": "Gardée chiffrée sur le serveur et jamais réaffichée. Inutile pour Ollama.",
-        "de": "Verschlüsselt auf dem Server gespeichert und nie wieder angezeigt. Für Ollama nicht nötig.",
-        "es": "Se guarda cifrada en el servidor y no se vuelve a mostrar. No hace falta para Ollama.",
-        "it": "Conservata cifrata sul server e mai più mostrata. Non serve per Ollama."
+        "en": "Kept encrypted on the server and never shown again. Changing the service or the address of the model deletes it. Not needed for Ollama.",
+        "fr": "Gardée chiffrée sur le serveur et jamais réaffichée. Changer de service ou d'adresse du modèle l'efface. Inutile pour Ollama.",
+        "de": "Verschlüsselt auf dem Server gespeichert und nie wieder angezeigt. Wird gelöscht, wenn du den Dienst oder die Adresse des Modells änderst. Für Ollama nicht nötig.",
+        "es": "Se guarda cifrada en el servidor y no se vuelve a mostrar. Cambiar el servicio o la dirección del modelo la borra. No hace falta para Ollama.",
+        "it": "Conservata cifrata sul server e mai più mostrata. Cambiare il servizio o l'indirizzo del modello la cancella. Non serve per Ollama."
       }
     },
     {
@@ -278,12 +279,13 @@
         "it": "Chiave API della ricerca per significato"
       },
       "type": "password",
+      "tiedTo": ["embeddings", "embeddingAddress", "provider", "address"],
       "help": {
-        "en": "Empty: the key above when it is the same service. Not needed for Ollama.",
-        "fr": "Vide : la clé ci-dessus quand c'est le même service. Inutile pour Ollama.",
-        "de": "Leer: der Schlüssel oben, wenn es derselbe Dienst ist. Für Ollama nicht nötig.",
-        "es": "Vacío: la clave de arriba si es el mismo servicio. No hace falta para Ollama.",
-        "it": "Vuoto: la chiave sopra se è lo stesso servizio. Non serve per Ollama."
+        "en": "Empty: the key above, when it is the same service at the same address. Changing the service or the address of the search by meaning, or those of the model (with the same service and no address of its own, this key goes to the model's address), deletes it. Not needed for Ollama.",
+        "fr": "Vide : la clé ci-dessus, quand c'est le même service à la même adresse. Changer de service ou d'adresse de la recherche par le sens, ou ceux du modèle (avec le même service et sans adresse à elle, cette clé va à l'adresse du modèle), l'efface. Inutile pour Ollama.",
+        "de": "Leer: der Schlüssel oben, wenn es derselbe Dienst unter derselben Adresse ist. Wird gelöscht, wenn du den Dienst oder die Adresse der Suche nach Bedeutung oder die des Modells änderst (beim selben Dienst ohne eigene Adresse geht dieser Schlüssel an die Adresse des Modells). Für Ollama nicht nötig.",
+        "es": "Vacío: la clave de arriba, si es el mismo servicio en la misma dirección. Cambiar el servicio o la dirección de la búsqueda por significado, o los del modelo (con el mismo servicio y sin dirección propia, esta clave va a la dirección del modelo), la borra. No hace falta para Ollama.",
+        "it": "Vuoto: la chiave sopra, se è lo stesso servizio allo stesso indirizzo. Cambiare il servizio o l'indirizzo della ricerca per significato, o quelli del modello (con lo stesso servizio e senza un indirizzo proprio, questa chiave va all'indirizzo del modello), la cancella. Non serve per Ollama."
       }
     }
   ]

@@ -31,7 +31,7 @@ beforeEach(async () => {
     req.on("end", () => {
       const body = raw ? JSON.parse(raw) : null;
       received.push({ url: req.url ?? "", headers: req.headers, body });
-      if (req.url === "/v1/embeddings") {
+      if (req.url?.endsWith("/v1/embeddings")) {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ data: body.input.map((t: string, index: number) => ({ index, embedding: vectorOf(t) })) }));
         return;
@@ -326,6 +326,40 @@ describe("AI assistant: questions on everything one can read", () => {
     expect((await boris.get(`${A}/info`)).json().workspace).toBeNull();
     const res = await boris.post(`${A}/ask`, { messages: [{ role: "user", content: "budget" }] });
     expect(res.statusCode).toBe(404);
+  });
+
+  it("sends the model's key for the search by meaning only to the model's own address", async () => {
+    // The same service at another address: the model's key doesn't go there.
+    await enable({ provider: "openai", address: `${base}/v1`, apiKey: "sk-local", embeddings: "openai", embeddingAddress: `${base}/proxy/v1` });
+    const ws = await boris.personalWorkspace();
+    setText(await boris.createPage(ws, "Maison"), "Le couvreur remplace les tuiles en mars.");
+    await waitFor(async () => (await boris.get(`${A}/info`)).json().workspace.ready === true);
+    const proxied = () => received.filter((r) => r.url === "/proxy/v1/embeddings");
+    expect(proxied().length).toBeGreaterThan(0);
+    expect(proxied().every((r) => r.headers.authorization === undefined)).toBe(true);
+    expect(received.some((r) => r.url === "/v1/embeddings")).toBe(false);
+
+    // Its own key does.
+    await enable({ embeddingKey: "sk-proxy" });
+    expect((await ask(boris, "When will the roof be repaired?")).status).toBe(200);
+    expect(proxied().pop()!.headers.authorization).toBe("Bearer sk-proxy");
+  });
+
+  it("doesn't send the key of the search by meaning to a new address of the model", async () => {
+    // The same service and no address of its own: the search by meaning goes to the model's address, with its own key.
+    await enable({ provider: "openai", address: `${base}/v1`, embeddings: "openai", embeddingKey: "sk-embed" });
+    const ws = await boris.personalWorkspace();
+    setText(await boris.createPage(ws, "Maison"), "Le couvreur remplace les tuiles en mars.");
+    await waitFor(async () => (await boris.get(`${A}/info`)).json().workspace.ready === true);
+    const at = (url: string) => received.filter((r) => r.url === url);
+    expect(at("/v1/embeddings").pop()!.headers.authorization).toBe("Bearer sk-embed");
+
+    // The model moves: the key typed for the first address doesn't follow it there.
+    const moved = await enable({ address: `${base}/moved/v1` });
+    expect(moved.json().dropped).toEqual(["embeddingKey"]);
+    expect((await ask(boris, "When will the roof be repaired?")).status).toBe(200);
+    expect(at("/moved/v1/embeddings").length).toBeGreaterThan(0);
+    expect(at("/moved/v1/embeddings").every((r) => r.headers.authorization === undefined)).toBe(true);
   });
 
   it("checks the question, the guests and the daily limit before searching", async () => {

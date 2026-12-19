@@ -2056,6 +2056,7 @@ export const fr: Messages = {
   "plugins.installing": "Installation…",
   "plugins.noMatch": "Aucun plugin ne correspond à « {query} ».",
   "plugins.none": "Aucun plugin installé.",
+  "plugins.passwordDropped": "« {setting} » a changé : l'enregistrement efface le contenu gardé de « {secret} », saisi pour l'ancienne valeur. Saisissez-le à nouveau pour continuer à l'utiliser.",
   "plugins.passwordKept": "enregistré ; laissez vide pour le garder",
   "plugins.rescan": "Rechercher de nouveaux plugins",
   "plugins.rescanDone": "Dossier des plugins relu : {added} ajouté(s), {updated} mis à jour, {removed} retiré(s).",

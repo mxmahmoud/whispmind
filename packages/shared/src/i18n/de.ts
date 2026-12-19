@@ -2059,6 +2059,7 @@ export const de: Catalogue = {
   "plugins.installing": "Wird installiert…",
   "plugins.noMatch": "Kein Plugin passt zu „{query}“.",
   "plugins.none": "Kein Plugin installiert.",
+  "plugins.passwordDropped": "„{setting}“ wurde geändert: Beim Speichern wird der gespeicherte Inhalt von „{secret}“ gelöscht, da er für den vorherigen Wert eingegeben wurde. Gib ihn erneut ein, um ihn weiter zu nutzen.",
   "plugins.passwordKept": "gespeichert; leer lassen, um es zu behalten",
   "plugins.rescan": "Nach neuen Plugins suchen",
   "plugins.rescanDone": "Plugin-Ordner neu gelesen: {added} hinzugefügt, {updated} aktualisiert, {removed} entfernt.",

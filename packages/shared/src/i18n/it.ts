@@ -2053,6 +2053,7 @@ export const it: Catalogue = {
   "plugins.installing": "Installazione…",
   "plugins.noMatch": "Nessun plugin corrisponde a «{query}».",
   "plugins.none": "Nessun plugin installato.",
+  "plugins.passwordDropped": "«{setting}» è cambiato: salvando si cancella il contenuto salvato di «{secret}», inserito per il valore precedente. Inseriscilo di nuovo per continuare a usarlo.",
   "plugins.passwordKept": "salvata; lascia vuoto per mantenerla",
   "plugins.rescan": "Cerca nuovi plugin",
   "plugins.rescanDone": "Cartella dei plugin riletta: {added} aggiunti, {updated} aggiornati, {removed} rimossi.",

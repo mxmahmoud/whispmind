@@ -2052,6 +2052,7 @@ export const es: Catalogue = {
   "plugins.installing": "Instalando…",
   "plugins.noMatch": "Ningún plugin coincide con «{query}».",
   "plugins.none": "Ningún plugin instalado.",
+  "plugins.passwordDropped": "«{setting}» ha cambiado: al guardar se borra el contenido guardado de «{secret}», escrito para el valor anterior. Escríbelo de nuevo para seguir usándolo.",
   "plugins.passwordKept": "guardada; déjalo vacío para conservarla",
   "plugins.rescan": "Buscar nuevos plugins",
   "plugins.rescanDone": "Carpeta de plugins releída: {added} añadido(s), {updated} actualizado(s), {removed} quitado(s).",
