@@ -69,4 +69,4 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 ## Platforms
 
 - **Signed desktop installers** for Windows and macOS, and an opt-in desktop updater.
-- **Android and iOS** builds from the Tauri shell ([PLATFORMS.md](PLATFORMS.md)).
+- **iOS** build from the Tauri shell, as the Android app is built ([PLATFORMS.md](PLATFORMS.md)).
