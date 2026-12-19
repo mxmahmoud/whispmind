@@ -7,20 +7,20 @@
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0543"
-ignoreUntil = 2027-03-31
+effectiveUntil = 2027-03-31
 reason = "chrono is marked unmaintained (no vulnerability); it comes through serde_with, a dependency of Tauri's build utilities."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0371"
-ignoreUntil = 2027-03-31
+effectiveUntil = 2027-03-31
 reason = "zbus_names is marked unmaintained (no vulnerability); D-Bus support of Tauri's Linux dependencies."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0370"
-ignoreUntil = 2027-03-31
+effectiveUntil = 2027-03-31
 reason = "zvariant is marked unmaintained (no vulnerability); D-Bus support of Tauri's Linux dependencies."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0372"
-ignoreUntil = 2027-03-31
+effectiveUntil = 2027-03-31
 reason = "zvariant_derive is marked unmaintained (no vulnerability); D-Bus support of Tauri's Linux dependencies."
