@@ -23,6 +23,8 @@ In **Administration › Plugins › AI assistant**:
 | API key | The service's key, kept encrypted on the server (with `APP_SECRET`) and never shown again. Changing the service or the address of the model deletes it, unless a new key is typed in the same save. Not needed for Ollama. |
 | Model | Empty for the default: `claude-opus-5-5` (Anthropic), `gpt-5-mini` (OpenAI), `mistral-small-latest` (Mistral), `llama3.2` (Ollama). Any model of the service can be typed. |
 | Address of the model | Ollama: its address, `http://localhost:11434` when empty (in Docker, the address of the machine running Ollama, e.g. `http://192.168.1.20:11434` or `http://host.docker.internal:11434`). OpenAI: the address of a compatible server (`http://192.168.1.20:1234/v1`), empty for OpenAI itself. |
+| Longest answer (tokens) | What the model may write for one answer, its reasoning included. 0 for the default: 64,000 with Anthropic, 16,000 with Ollama (which sets no limit of its own); OpenAI, Mistral and a server compatible with OpenAI's API keep their model's own limit unless a number is given. A service refuses a number higher than its model can write (4,096 for OpenAI's `gpt-4-turbo`), and a reasoning model counts its thinking in it. Sent as `max_tokens` (Anthropic, Mistral, a compatible server), `max_completion_tokens` (OpenAI) or `num_predict` (Ollama). |
+| Longest time for an answer (seconds) | 300 by default, between 10 and 3,600, from the request to the last word: past it, the answer stops where it is, and says so. Raise it for a slow model on your network. |
 | Requests per person per day | 0 for no limit. The count starts again at midnight, server time, and survives a restart. A request is counted when it is sent, and given back when the service didn't take it or when nothing was found to ask about. Whatever this limit, one person can make at most 20 requests a minute. |
 | Guests may use it too | Off by default: only members, not people invited from outside on a page. |
 | Questions on everything one can read | On by default: adds **Everything** to the chat (see below). Off, the chat is about the open page only. |
@@ -131,10 +133,10 @@ people editing the page at the same time see nothing until the answer is accepte
   service's own address only; the address of the model is the one address allowed on your local network.
 - With Anthropic, requests follow version `2026-10-21` of its API. `claude-opus-5-5` and other recent models answer
   at a low effort (short writing tasks). When the model thinks before answering, its thinking isn't shown and counts
-  in the most it may write for one answer (64,000 tokens). When `claude-opus-5-5`, `claude-opus-5`,
-  `claude-sonnet-5-5`, `claude-fable-5-2` or `claude-fable-5-1` declines a request, the service may hand it to another
-  model instead of stopping, and the answer goes on. When the request is declined all the same, the panel and the
-  chat say so and drop what was written of the answer.
+  in the longest answer of the settings. When `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5`,
+  `claude-fable-5-2` or `claude-fable-5-1` declines a request, the service may hand it to another model instead of
+  stopping, and the answer goes on. When the request is declined all the same, the panel and the chat say so and drop
+  what was written of the answer.
 - The service's prompt caching isn't used: the system texts sent with each request are short, and hold the tag drawn
   for that request (see below).
 - Usage is counted per person and per day, never the texts. The service's own rules about the data it receives
@@ -163,7 +165,12 @@ The chat and the panel say what happened, in your language: the model can't be r
 service's quota or rate limit is reached (also when its account has no credit left), the model isn't known to the
 service, or it is overloaded or unavailable. The service's own words (which may name an account or a machine), and
 why the model can't be reached (which may give an address and a port of your network), are added for administrators
-only. An answer the service ended before its end (too long, or stopped) says so too.
+only.
+
+An answer that is too long or takes too long is stopped where it is, and says so: at the longest answer and the
+longest time of the settings (the service stops at the first, the server at the second), and at 200,000 characters
+whatever the service does, the most an answer put in a page may hold. An answer the service ended before its end for
+another reason says so too.
 
 For an outside assistant that reads and writes pages by itself, see the MCP server: [MCP.md](MCP.md).
 

@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -14,6 +14,8 @@ import {
   events,
   fenced,
   instructions,
+  limits,
+  MAX_ANSWER,
   PER_MINUTE,
   withoutImages,
   // @ts-expect-error plain JavaScript plugin
@@ -38,19 +40,20 @@ const openAiChunks = (parts: string[], finish = "stop") => [
 
 /** A request to Anthropic, as the plugin writes it. */
 const question = [{ role: "user", content: "Bonjour" }];
-const claude = (model: string) =>
-  buildRequest({ provider: "anthropic", base: "https://api.anthropic.com/v1/messages", apiKey: "sk-ant", model }, "System", question);
+const claude = (model: string, tokens = 0) =>
+  buildRequest({ provider: "anthropic", base: "https://api.anthropic.com/v1/messages", custom: "", apiKey: "sk-ant", model, tokens }, "System", question);
 /** The words of an answer's ends, and the answer read from a service's stream. */
 const late = {
   declined: `${DROP_MARK}declined`,
   cut: "cut",
+  slow: "slow",
   unfinished: "unfinished",
   broken: (d: string) => `broken: ${d}`,
   failed: (d: string) => `failed: ${d}`,
 };
-const readAnswer = async (stream: Readable, format = "openai") => {
+const readAnswer = async (stream: Readable, format = "openai", deadline = Date.now() + 60_000) => {
   const out: string[] = [];
-  for await (const piece of answer(stream, format, late, "")) out.push(piece);
+  for await (const piece of answer(stream, format, late, "", deadline)) out.push(piece);
   return out;
 };
 const lines = (list: string[]) => Readable.from(list.map((l) => Buffer.from(l)));
@@ -501,6 +504,69 @@ describe("AI assistant plugin", () => {
       },
     });
     expect(await readAnswer(broken)).toEqual([`${ERROR_MARK}broken: socket hang up`]);
+  });
+
+  it("asks each service for an answer of a bounded length", async () => {
+    // With Anthropic, the administrator's number, up to the most a Claude model writes.
+    expect(claude("claude-opus-5-5", 4000).payload.max_tokens).toBe(4000);
+    expect(claude("claude-opus-5-5", 500_000).payload.max_tokens).toBe(128_000);
+
+    const other = (provider: string, custom: string, tokens = 0) =>
+      buildRequest({ provider, base: custom || "https://api.example/v1", custom, apiKey: "k", model: "m", tokens }, "System", question);
+    // OpenAI, Mistral and a compatible server keep their model's own limit (a number higher than it can write is
+    // refused), unless the administrator gave a number.
+    expect(other("openai", "").payload).toEqual({ model: "m", stream: true, messages: [{ role: "system", content: "System" }, ...question] });
+    expect(other("openai", "", 2000).payload).toMatchObject({ max_completion_tokens: 2000 });
+    expect(other("openai", "", 2000).payload).not.toHaveProperty("max_tokens");
+    expect(other("openai", "").headers.authorization).toBe("Bearer k");
+    const lan = "http://192.168.1.20:1234/v1";
+    expect(other("openai", lan).url).toBe(`${lan}/chat/completions`);
+    expect(other("openai", lan).payload).not.toHaveProperty("max_tokens");
+    expect(other("openai", lan).payload).not.toHaveProperty("max_completion_tokens");
+    expect(other("openai", lan, 3000).payload).toMatchObject({ max_tokens: 3000 });
+    expect(other("openai", lan, 3000).payload).not.toHaveProperty("max_completion_tokens");
+    expect(other("mistral", "").payload).not.toHaveProperty("max_tokens");
+    expect(other("mistral", "", 900).payload).toMatchObject({ max_tokens: 900 });
+    // Ollama, which sets no limit of its own, gets one.
+    const ollama = other("ollama", "http://nas.local:11434");
+    expect(ollama.url).toBe("http://nas.local:11434/api/chat");
+    expect(ollama.payload.options).toEqual({ num_predict: 16_000 });
+    expect(other("ollama", "http://nas.local:11434", 700).payload.options).toEqual({ num_predict: 700 });
+
+    // The settings: 0 for the default number of tokens; the time between 10 s and an hour, 5 minutes by default.
+    expect(limits({})).toEqual({ tokens: 0, ms: 300_000 });
+    expect(limits({ maxTokens: 2500.7, maxSeconds: 90 })).toEqual({ tokens: 2500, ms: 90_000 });
+    expect(limits({ maxTokens: -5, maxSeconds: 2 })).toEqual({ tokens: 0, ms: 10_000 });
+    expect(limits({ maxTokens: "x", maxSeconds: 0 })).toEqual({ tokens: 0, ms: 300_000 });
+    expect(limits({ maxSeconds: 100_000 })).toEqual({ tokens: 0, ms: 3_600_000 });
+
+    // Through the plugin: the settings reach the request.
+    await enable({ provider: "openai", address: base, maxTokens: 1500, maxSeconds: 60 });
+    expect((await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page })).statusCode).toBe(200);
+    expect(received[0]!.body.max_tokens).toBe(1500);
+    await enable({ provider: "ollama", address: base, maxTokens: 0 });
+    reply = (_req, res) => {
+      res.writeHead(200, { "content-type": "application/x-ndjson" });
+      res.end(JSON.stringify({ message: { content: "Fin" }, done: true, done_reason: "stop" }) + "\n");
+    };
+    expect((await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page })).body).toBe("Fin");
+    expect(received[1]!.body.options).toEqual({ num_predict: 16_000 });
+  });
+
+  it("stops an answer that goes on too long, or for too long, whatever the service does", async () => {
+    // A service that doesn't stop writing: cut at what a page can take.
+    const piece = "a".repeat(10_000);
+    const endless = lines(Array.from({ length: 30 }, () => sse(piece)));
+    expect((await readAnswer(endless)).join("")).toBe(`${"a".repeat(MAX_ANSWER)}${ERROR_MARK}cut`);
+    expect(endless.destroyed).toBe(true);
+
+    // A service that stops answering: the deadline ends it, without waiting for the idle timeout.
+    const silent = new PassThrough();
+    silent.write(sse("Début"));
+    const started = Date.now();
+    expect(await readAnswer(silent, "openai", Date.now() + 200)).toEqual(["Début", `${ERROR_MARK}slow`]);
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(silent.destroyed).toBe(true);
   });
 
   it("reads the stream of each kind of service", async () => {
