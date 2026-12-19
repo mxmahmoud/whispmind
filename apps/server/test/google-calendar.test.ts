@@ -461,10 +461,20 @@ describe("google calendar plugin", () => {
     expect(sync).toMatchObject({ error: null, events: 2, result: { received: 2, failed: 1 } });
     expect(sync.result.problem).toContain("Bilan");
     expect(Object.keys(await rows()).sort()).toEqual(["Atelier", "Conseil"]);
-    // It is read again at the next sync, on its own. When Google refuses to give it, the sync goes on all the same
-    // and it is asked again next time.
+    // It waits for its turn to be read again (in 2 minutes, then longer each time): another person's "Sync now" leaves
+    // it for later, and still counts it.
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    expect((await boris.put(`/api/pages/${db}/shares`, { userId: await alice.id(), role: "viewer" })).statusCode).toBeLessThan(300);
+    const aliceRun = async () => (await alice.post(`/api/plugins/google_calendar/syncs/${sync.id}/run`)).json().sync;
+    let n = g.calls.length;
+    const later = await aliceRun();
+    expect(later).toMatchObject({ error: null, events: 2, result: { received: 0, failed: 1 } });
+    expect(later.result.problem).toContain("Bilan");
+    expect(g.calls.slice(n)).not.toContain(`GET ${EVENTS}/b`);
+    // Its owner's "Sync now" reads it again on its own, at once. When Google refuses to give it, the sync goes on all
+    // the same and it is asked again next time.
     g.fail(1, 403, { reason: "forbidden", match: (c) => c === `GET ${EVENTS}/b` });
-    expect(await runSync(sync.id)).toMatchObject({ error: null, events: 2, result: { received: 0, failed: 1, problem: "Google a répondu : forbidden" } });
+    expect(await runSync(sync.id)).toMatchObject({ error: null, events: 2, result: { received: 0, failed: 1, problem: "Bilan: Google a répondu : forbidden" } });
     // Once it can be imported, it is.
     g.events.get("b")!.location = "Salle B";
     const before = g.calls.length;
@@ -482,8 +492,50 @@ describe("google calendar plugin", () => {
     expect(partly.result.problem).toBe("Atelier bois: Google a répondu : forbiddenForNonOrganizer");
     expect(g.events.get("c")!.summary).toBe("Conseil d'école");
     expect(g.events.get("a")!.summary).toBe("Atelier");
-    expect(await runSync(sync.id)).toMatchObject({ error: null, result: { sent: 1, failed: 0 } });
-    expect(g.events.get("a")!.summary).toBe("Atelier bois");
+    // Another person's "Sync now" doesn't send it again before its turn…
+    n = g.calls.length;
+    expect(await aliceRun()).toMatchObject({ error: null, result: { sent: 0, failed: 1, problem: partly.result.problem } });
+    expect(written(n)).toEqual([]);
+    // …unless the row changes again…
+    g.fail(1, 403, { reason: "forbiddenForNonOrganizer", match: (c) => c === `PATCH ${EVENTS}/a` });
+    await boris.patch(`/api/databases/${db}/rows/${ids.Atelier}`, { title: "Atelier en bois" });
+    expect(await aliceRun()).toMatchObject({ error: null, result: { sent: 0, failed: 1 } });
+    expect(written(n)).toEqual([`PATCH ${EVENTS}/a`]);
+    // …and its owner's sends it at once.
+    expect(await runSync(sync.id)).toMatchObject({ error: null, result: { sent: 1, failed: 0, problem: null } });
+    expect(g.events.get("a")!.summary).toBe("Atelier en bois");
+  });
+
+  it("reads events whose import failed again later and later, a few in one sync", async () => {
+    await connect(boris);
+    const place = await textColumn("Lieu");
+    expect((await boris.put(`/api/databases/${db}/unique-constraints`, { constraints: [{ propertyIds: [place] }] })).statusCode).toBe(200);
+    // 26 events in the same room: the first one is imported, the database refuses the others.
+    for (let i = 1; i <= 26; i++) g.put({ id: `e${i}`, summary: `Cours ${i}`, location: "Salle A", start: { date: "2026-11-10" }, end: { date: "2026-11-11" } });
+    const sync = await startSync({ locationPropertyId: place });
+    expect(sync).toMatchObject({ error: null, events: 1, result: { received: 1, failed: 25 } });
+    const file = `${(app as unknown as { config: { dataDir: string } }).config.dataDir}/plugin-data/google_calendar/syncs.json`;
+    const fs = await import("node:fs");
+    const retry = () => JSON.parse(fs.readFileSync(file, "utf8"))[sync.id].retry as { id: string; failures: number; nextAt: number }[];
+    expect(retry()).toHaveLength(25);
+    for (const r of retry()) {
+      expect(r.failures).toBe(1);
+      expect(r.nextAt - Date.now()).toBeGreaterThan(60_000);
+      expect(r.nextAt - Date.now()).toBeLessThanOrEqual(2 * 60_000);
+    }
+    // Its owner's "Sync now" reads them again at once, 20 at most; each one that fails again waits twice as long.
+    const reads = (from: number) => g.calls.slice(from).filter((c) => /^GET .*\/events\/e\d+$/.test(c)).length;
+    let n = g.calls.length;
+    expect(await runSync(sync.id)).toMatchObject({ error: null, result: { received: 0, failed: 25 } });
+    expect(reads(n)).toBe(20);
+    const twice = retry().filter((r) => r.failures === 2);
+    expect(twice).toHaveLength(20);
+    for (const r of twice) expect(r.nextAt - Date.now()).toBeGreaterThan(3 * 60_000);
+    // The next time, those that waited longest come first.
+    n = g.calls.length;
+    expect(await runSync(sync.id)).toMatchObject({ error: null, result: { failed: 25 } });
+    expect(reads(n)).toBe(20);
+    expect(retry().filter((r) => r.failures === 1)).toHaveLength(0);
   });
 
   it("tries again when Google is busy or limits the rate, then waits longer, and never makes an event twice", async () => {

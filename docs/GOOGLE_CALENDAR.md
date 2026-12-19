@@ -82,8 +82,10 @@ calendar can be synced together only once.
 ### When something goes wrong
 
 - **One row or event can't be synced** (the database refuses a value, Google refuses a change to an event you don't
-  own…): the others are synced all the same. The block says how many failed and why for the first one; they are
-  tried again at each sync.
+  own…): the others are synced all the same. The block says how many failed and why for the first one. Each is tried
+  again after 2 minutes, then 4, 8… up to 6 hours, and at once when it changes (at most 20 events are read again in
+  one sync, so that many failures don't use up Google's quota). **Sync now**, pressed by the person who set up the
+  sync, tries them at once.
 - **Access was removed in the Google account** (in Google's security settings, after a password change, or after 7
   days for an app "in testing"): the sync stays, says so, and asks nothing of Google meanwhile. The person who set it
   up gets a **Connect to Google again** button in the block; once connected, the sync goes on where it stopped.

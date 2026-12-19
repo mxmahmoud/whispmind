@@ -18,8 +18,12 @@ const TRIES = 4;
 const MAX_WAIT_MS = 30 * 1000;
 /** The longest pause of a sync that keeps failing. */
 const MAX_PAUSE_MS = 60 * 60 * 1000;
-/** Events whose import failed, read again at the next sync. */
+/** Events whose import failed, kept to be read again. */
 const MAX_RETRY = 500;
+/** The most events read again one by one in one sync. */
+const RETRY_READS = 20;
+/** The longest wait before an event or a row that keeps failing is tried again. */
+const MAX_ITEM_PAUSE_MS = 6 * 60 * 60 * 1000;
 const DIRECTIONS = ["both", "import", "export"];
 /** The longest title of a row: a longer event title is cut. */
 const TITLE_MAX = 500;
@@ -28,6 +32,10 @@ const DESCRIPTION_MAX = 8000;
 const LOCATION_MAX = 1000;
 /** The longest text a text column holds: a description brought from Google is only cut there. */
 const TEXT_MAX = 20000;
+/** The state kept for a row gone from the database whose event couldn't be deleted. */
+const GONE = "gone";
+/** How long an event or a row that failed `n` times in a row waits before it is tried again: 2, 4, 8… minutes. */
+const itemPause = (n) => Math.min(MAX_ITEM_PAUSE_MS, EVERY_MS * 2 ** Math.min(n, 12));
 /** Why Google answers 403 when it only wants fewer requests. */
 const RATE_REASONS = new Set(["rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded"]);
 
@@ -589,8 +597,10 @@ export function activate(whispmind) {
     const s = findSync(params.id);
     if (!canView(user.id, s)) throw fail(404, "not_found", "noSync");
     // While it is paused or waits for its owner, only they make it try at once: the others who can see the database
-    // can't have Google asked again with the owner's account (and the OAuth client's quota).
-    if (s.userId === user.id || !waits(s)) await run(s);
+    // can't have Google asked again with the owner's account (and the OAuth client's quota). Rows and events that
+    // keep failing are tried at once for them only too.
+    const mine = s.userId === user.id;
+    if (mine || !waits(s)) await run(s, { force: mine });
     return { sync: describe(s, user.id) };
   });
 
@@ -605,13 +615,16 @@ export function activate(whispmind) {
   // --- Syncing ----------------------------------------------------------------------------------
 
   const running = new Map();
-  /** Runs a sync, once at a time; errors are kept on the sync, to be shown. */
-  function run(s) {
+  /**
+   * Runs a sync, once at a time; errors are kept on the sync, to be shown. `force`: rows and events that keep failing
+   * are tried at once, without waiting for their turn.
+   */
+  function run(s, { force = false } = {}) {
     if (!running.has(s.id)) {
       s.lastTry = new Date().toISOString();
       running.set(
         s.id,
-        syncOnce(s)
+        syncOnce(s, force)
           .then(() => {
             s.error = null;
             s.failures = 0;
@@ -674,7 +687,8 @@ export function activate(whispmind) {
     }
   }
 
-  async function syncOnce(s) {
+  async function syncOnce(s, force) {
+    const now = Date.now();
     const tz = s.timeZone;
     const direction = s.direction ?? "both";
     const cal = `/calendars/${encodeURIComponent(s.calendarId)}/events`;
@@ -723,14 +737,21 @@ export function activate(whispmind) {
     });
     const byEvent = new Map(Object.entries(s.links).map(([rowId, l]) => [l.eventId, rowId]));
     const result = { received: 0, sent: 0, failed: 0, problem: null };
-    /** One row or event that couldn't be synced: counted, and the sync goes on with the others. */
+    /** One row or event that couldn't be synced: counted, and the sync goes on with the others. Gives why, to keep. */
     const problem = (e, title) => {
       if (e?.stop) throw e;
-      result.failed++;
-      result.problem ??= {
+      const p = {
         title: String(title ?? "").slice(0, 200),
         ...(e?.textKey ? { key: e.textKey, vars: e.vars ?? {} } : { message: String(e?.message ?? e).slice(0, 500) }),
       };
+      result.failed++;
+      result.problem ??= p;
+      return p;
+    };
+    /** One row or event that failed before and waits for its turn to be tried again: counted, with why it failed. */
+    const waiting = (p) => {
+      result.failed++;
+      result.problem ??= p ?? null;
     };
     /** Sends a row to the trash (when it is still there) and forgets its event. */
     const dropRow = async (rowId) => {
@@ -801,16 +822,33 @@ export function activate(whispmind) {
     if (direction !== "export") {
       const { items, full, nextSyncToken } = await listChanges(s, cal);
       const changed = new Map(items.map((e) => [e.id, e]));
-      const failed = [];
-      // Events whose import failed last time are read again (all of them are, when everything is). One that can't be
-      // read is counted like one that can't be imported, and read again next time.
-      for (const id of full ? [] : (s.retry ?? [])) {
-        if (changed.has(id)) continue;
+      // Events whose import failed are read again on their own, each after a pause that grows every time it fails
+      // again (2, 4, 8… minutes, up to 6 hours; no pause when the owner presses "Sync now"), and at most RETRY_READS
+      // of them in one sync, those that waited longest first: a calendar full of events the database refuses doesn't
+      // use up Google's quota. One that changes in Google comes with the others and is tried at once, as all of them
+      // are when everything is read again. One that can't be read is counted like one that can't be imported.
+      const earlier = (Array.isArray(s.retry) ? s.retry : [])
+        .map((r) => (typeof r === "string" ? { id: r, failures: 0, nextAt: 0 } : r))
+        .filter((r) => typeof r?.id === "string");
+      const failures = new Map(earlier.map((r) => [r.id, r.failures ?? 0]));
+      const retry = [];
+      const failed = (id, p) => {
+        const n = (failures.get(id) ?? 0) + 1;
+        retry.push({ id, failures: n, nextAt: now + itemPause(n), problem: p });
+      };
+      let reads = 0;
+      for (const r of full ? [] : earlier.sort((a, b) => (a.nextAt ?? 0) - (b.nextAt ?? 0))) {
+        if (changed.has(r.id)) continue;
+        if ((!force && (r.nextAt ?? 0) > now) || reads >= RETRY_READS) {
+          retry.push(r);
+          waiting(r.problem);
+          continue;
+        }
+        reads++;
         try {
-          changed.set(id, (await google(s.userId, "GET", `${cal}/${encodeURIComponent(id)}`)) ?? { id, status: "cancelled" });
+          changed.set(r.id, (await google(s.userId, "GET", `${cal}/${encodeURIComponent(r.id)}`)) ?? { id: r.id, status: "cancelled" });
         } catch (err) {
-          problem(err);
-          failed.push(id);
+          failed(r.id, problem(err, r.problem?.title));
         }
       }
       const present = new Set();
@@ -821,8 +859,7 @@ export function activate(whispmind) {
         try {
           await applyEvent(e);
         } catch (err) {
-          problem(err, e.summary);
-          failed.push(e.id);
+          failed(e.id, problem(err, e.summary));
         }
       }
       if (full) {
@@ -836,7 +873,7 @@ export function activate(whispmind) {
           }
         }
       }
-      s.retry = failed.slice(0, MAX_RETRY);
+      s.retry = retry.slice(0, MAX_RETRY);
       if (nextSyncToken) s.syncToken = nextSyncToken;
     } else if (!s.found) {
       // Rows are only sent: the calendar is read once, to find the events an earlier sync made for these rows
@@ -858,57 +895,80 @@ export function activate(whispmind) {
         delete s.links[rowId];
         result.sent++;
       };
+      /** Writes a row's event, made or changed. */
+      const send = async (rowId, local, link) => {
+        const linkLine = `${lang().link} : ${whispmind.appUrl}/page/${rowId}`;
+        const location = fields.location ? { location: local.location ?? "" } : {};
+        const description = { description: fields.description ? [local.description, linkLine].filter(Boolean).join("\n\n") : linkLine };
+        const before = link?.pushed ?? null;
+        const event = {
+          summary: local.title,
+          ...toGoogle(local, tz),
+          // The location and the description are only sent when they changed in Whispmind: a new title or date
+          // leaves Google's text as it is, with the formatting and links written in Google's editor.
+          ...(fields.location && differs(local, before, "location") ? location : {}),
+          ...(fields.description && differs(local, before, "description") ? description : {}),
+          extendedProperties: { private: { nootionRow: rowId } }, // kept from Nootion for compatibility: never rename
+        };
+        let saved = link ? await google(s.userId, "PATCH", `${cal}/${encodeURIComponent(link.eventId)}`, { ...event, status: "confirmed" }) : null;
+        if (!saved) {
+          // A new event gets an id made from its row: sent twice (an answer that was lost), it is made once.
+          const id = eventIdFor(rowId, s.propertyId);
+          const fresh = { ...event, ...location, ...description };
+          const made = await googleRaw(s.userId, "POST", cal, { ...fresh, id });
+          if (made.status === 404 || made.status === 410) throw ending(fail(409, "google_calendar_gone", "calendarGone", { name: s.ownerName }));
+          // 409: already made, or made then deleted in Google (its id can't be used twice): the same event again.
+          saved =
+            made.status === 409
+              ? ((await google(s.userId, "PATCH", `${cal}/${id}`, { ...fresh, status: "confirmed" })) ?? (await google(s.userId, "POST", cal, fresh)))
+              : made.data;
+        }
+        if (!saved?.id) throw fail(502, "google_error", "google", { error: "no event" });
+        s.links[rowId] = { eventId: saved.id, pushed: local };
+        result.sent++;
+      };
+      // A row Google refused (an event the account may not change…) isn't sent again every minute: it waits for its
+      // turn as the events above do, unless it changes again or its owner presses "Sync now".
+      const held = s.held && typeof s.held === "object" ? s.held : {};
+      const onHold = (rowId, state) => {
+        const h = held[rowId];
+        if (!h || force || (h.nextAt ?? 0) <= now || JSON.stringify(h.state ?? null) !== JSON.stringify(state ?? null)) return false;
+        waiting(h.problem);
+        return true;
+      };
+      const hold = (rowId, state, p) => {
+        const n = (held[rowId]?.failures ?? 0) + 1;
+        held[rowId] = { state: state ?? null, failures: n, nextAt: now + itemPause(n), problem: p };
+      };
       for (const [rowId, row] of rows) {
+        const local = rowState(row);
+        const link = s.links[rowId];
+        // Nothing to write: as sent last time, or without a date nor an event.
+        if (local ? link && same(local, link.pushed) : !link) {
+          delete held[rowId];
+          continue;
+        }
+        if (onHold(rowId, local)) continue;
         try {
-          const local = rowState(row);
-          const link = s.links[rowId];
-          if (!local) {
-            if (link) await remove(rowId, link);
-            continue;
-          }
-          if (link && same(local, link.pushed)) continue;
-          const linkLine = `${lang().link} : ${whispmind.appUrl}/page/${rowId}`;
-          const location = fields.location ? { location: local.location ?? "" } : {};
-          const description = { description: fields.description ? [local.description, linkLine].filter(Boolean).join("\n\n") : linkLine };
-          const before = link?.pushed ?? null;
-          const event = {
-            summary: local.title,
-            ...toGoogle(local, tz),
-            // The location and the description are only sent when they changed in Whispmind: a new title or date
-            // leaves Google's text as it is, with the formatting and links written in Google's editor.
-            ...(fields.location && differs(local, before, "location") ? location : {}),
-            ...(fields.description && differs(local, before, "description") ? description : {}),
-            extendedProperties: { private: { nootionRow: rowId } }, // kept from Nootion for compatibility: never rename
-          };
-          let saved = link ? await google(s.userId, "PATCH", `${cal}/${encodeURIComponent(link.eventId)}`, { ...event, status: "confirmed" }) : null;
-          if (!saved) {
-            // A new event gets an id made from its row: sent twice (an answer that was lost), it is made once.
-            const id = eventIdFor(rowId, s.propertyId);
-            const fresh = { ...event, ...location, ...description };
-            const made = await googleRaw(s.userId, "POST", cal, { ...fresh, id });
-            if (made.status === 404 || made.status === 410) throw ending(fail(409, "google_calendar_gone", "calendarGone", { name: s.ownerName }));
-            // 409: already made, or made then deleted in Google (its id can't be used twice): the same event again.
-            saved =
-              made.status === 409
-                ? ((await google(s.userId, "PATCH", `${cal}/${id}`, { ...fresh, status: "confirmed" })) ?? (await google(s.userId, "POST", cal, fresh)))
-                : made.data;
-          }
-          if (!saved?.id) throw fail(502, "google_error", "google", { error: "no event" });
-          s.links[rowId] = { eventId: saved.id, pushed: local };
-          result.sent++;
+          if (local) await send(rowId, local, link);
+          else await remove(rowId, link);
+          delete held[rowId];
         } catch (err) {
-          problem(err, row.title);
+          hold(rowId, local, problem(err, row.title));
         }
       }
       // Rows gone from the database (in the trash, or moved away).
       for (const [rowId, link] of Object.entries(s.links)) {
-        if (rows.has(rowId)) continue;
+        if (rows.has(rowId) || onHold(rowId, GONE)) continue;
         try {
           await remove(rowId, link);
+          delete held[rowId];
         } catch (err) {
-          problem(err);
+          hold(rowId, GONE, problem(err));
         }
       }
+      for (const rowId of Object.keys(held)) if (!rows.has(rowId) && !s.links[rowId]) delete held[rowId];
+      s.held = held;
     }
     s.result = result;
     s.lastSync = new Date().toISOString();
