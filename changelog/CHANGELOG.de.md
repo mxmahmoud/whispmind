@@ -3,6 +3,113 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [6.1.0] - 2026-12-18
+
+Whispmind 6.1.0 enthält die Nootion-Versionen 6.0.0, 6.0.1 und 6.1.0, deren Hinweise so bleiben, wie Nootion sie
+geschrieben hat. Wo sie Nootion nennen, lies Whispmind: Die Demoseite heißt „Whispmind entdecken“. Nicht übernommen
+sind die Android-App (6.0.0) und der Bau des Docker-Images auf je einer Maschine pro Plattform aus 6.0.1; das Image
+von Whispmind wird wie bisher gebaut. Das Löschen angehängter Dateien (6.1.0) geht hier anders:
+`DELETE /api/pages/:id/attachments/:attachmentId` und das MCP-Werkzeug `delete_attachment` löschen eine Datei, die
+keine Seite mehr verwendet, aber Blöcke und Dateien-Zellen haben kein **Datei löschen**, und Dateien, die nichts mehr
+anzeigt, werden nicht nach 7 Tagen von selbst gelöscht. Nummern wie (#112) sind die der Issue-Verwaltung von Nootion.
+
+### Added
+
+- Ein PDF in seiner Vorschau umbenennen (#112): Ein Stift neben seinem Namen, im Block und im Vollbild, benennt die
+  Datei um (den Namen, unter dem sie heruntergeladen wird) und den Titel der Blöcke, die sie zeigen, in allen Seiten,
+  die Sie bearbeiten dürfen. Ein Block mit eigenem Titel behält ihn. Enter speichert, Escape bricht ab; ein leerer Name
+  wird abgelehnt, die Dateiendung bleibt.
+- Angehängte Dateien löschen (#115): **Datei löschen** im Menü eines Bild-, Video-, Audio-, PDF- oder Datei-Blocks und
+  eine Schaltfläche neben jeder Datei einer Dateien-Zelle entfernen die Datei nach einer Bestätigung vom Server,
+  zusammen mit dem Block (bzw. aus der Zelle). Das wird abgelehnt, solange eine andere Seite, ein Titelbild, eine
+  Vorlage… die Datei noch zeigt: Die Meldung sagt, wo. Dateien, die nichts mehr zeigt (gelöschte Blöcke, geleerte
+  Zellen, abgelegte, aber nie platzierte Bilder), werden nach 7 Tagen von selbst gelöscht, außer eine ältere Version
+  einer Seite zeigt sie noch.
+- Audio-Block (#116): `/audio` oder ein hochgeladener, abgelegter oder eingefügter Ton wird in der Seite abgespielt,
+  mit Wiedergabe/Pause, Fortschrittsleiste, Zeit, Lautstärke, einer Geschwindigkeitstaste (1× bis 2×) und einer
+  Download-Schaltfläche. MP3, M4A, WAV, OGG, Opus, AAC und FLAC. Töne, die schon in Datei-Blöcken liegen, spielen dort
+  ebenfalls; Importe aus anderen Werkzeugen, `<audio>`-Tags und allein auf ihrer Zeile verlinkte Töne werden zu
+  Audio-Blöcken.
+
+### Fixed
+
+- Smartphones und Tablets: Ein Tippen auf einen Link in einer bearbeitbaren Seite öffnet ihn (#110), wie ein Klick am
+  Computer (eine Seite der Website in der App, eine andere Website in einem neuen Tab, eine angehängte Datei in ihrem
+  Betrachter). Vorher setzte das Tippen den Cursor in den Link und öffnete die Tastatur. Langes Drücken setzt weiterhin
+  den Cursor, um den Link zu bearbeiten.
+- Bildbetrachter auf Touchscreens (#108): Zwei Finger zoomen das Bild (bis 6×) statt der ganzen Seite, ein Finger
+  verschiebt es im Zoom, doppeltes Tippen zoomt auf die Stelle oder zurück, und Wischen nach unten schließt den
+  Betrachter. Ein Tippen auf ein Bild öffnet es (auf einer bearbeitbaren Seite wählt das erste Tippen es aus, das
+  zweite öffnet es).
+- Bilder öffnen sich auch auf gesperrten Seiten im Vollbild (#109): Ein Klick konnte nichts öffnen.
+- PDF-Vorschau auf dem Smartphone (#114): Zwei Finger zoomen die Seiten (50 % bis 300 %) um die gezoomte Stelle, und die
+  Zoom-Schaltflächen − und + werden auf kleinen Bildschirmen angezeigt.
+- Ein PDF oder Bild im Vollbild zu öffnen nimmt den Cursor aus der Seite (#111): Die Tastatur des Smartphones bleibt
+  nicht mehr über der Vorschau, und Tippen ändert nicht mehr die Seite dahinter (auch in Safari, Firefox und der
+  macOS-App).
+- Links auf angehängte Dateien (`/api/attachments/…`) öffnen sich wie der Block der Datei (#113): ein PDF im Betrachter,
+  ein Bild im Bildbetrachter, andere Dateien werden heruntergeladen. Vorher schickten sie die App zur Startseite und
+  machten „Zurück“ unbrauchbar (vor allem in der installierten App) oder öffneten aus der Desktop-App die Anmeldeseite
+  des Browsers.
+- Ein hochgeladenes Seitensymbol in einem Link auf die Seite steht wieder auf Höhe des Textes (#106).
+
+## [6.0.1] - 2026-12-16
+
+### Fixed
+
+- Docker-Image: Das Image von 6.0.0 wurde nie veröffentlicht, weil sein Build bei der Emulation von arm64 abstürzte.
+  Jede Plattform wird jetzt auf einer Maschine ihrer Art gebaut, und 6.0.1 bringt das Image für amd64 und arm64.
+
+## [6.0.0] - 2026-12-16
+
+### Added
+
+- Wert-Block für Dashboards und Kennzahlen (#97): „/value“ zeigt eine Zahl aus einer Datenbank, groß. Entweder eine
+  Berechnung über die Zeilen einer Ansicht (Anzahl, Summe, Durchschnitt, Median, Min, Max, % angehakt…, wie in der
+  Fußzeile einer Tabelle) oder der Wert einer Eigenschaft einer Zeile (auch Formel oder Rollup). Jede Kachel hat eine
+  Beschriftung, ein Symbol, drei Größen, eine Farbe und Farben nach Schwellenwert (z. B. rot unter 0, grün ab 1.000).
+  Mit einer Datumsspalte zeichnet sie eine kleine Kurve pro Tag, Woche, Monat, Quartal oder Jahr (auf Wunsch kumuliert,
+  für einen Saldo) und die Veränderung zur vorigen Periode, in Grün oder Rot (ein Rückgang kann eine gute Nachricht
+  sein). Die Kacheln aktualisieren sich live. Die Demoseite und die Vorlage „Budget“ zeigen einige.
+- Die Demoseite („Nootion entdecken“) gibt es jetzt auch auf Deutsch, Spanisch und Italienisch.
+- Diagramme: Durchschnitt, Minimum oder Maximum einer Spalte neben der Summe, Datumswerte gruppiert nach Tag, Woche,
+  Monat, Quartal oder Jahr, eine kumulierte Summe für Linien und Säulen und ein eigener Titel.
+- Eine Seite gleich beim Erstellen benennen (#93): Eine neue Seite öffnet sich mit dem Cursor im Titel, der Text
+  markiert, aus der Seitenleiste, der Befehlspalette, der Vorlagengalerie oder einer neuen Datenbankzeile; auch der
+  Befehl „/page“ öffnet die Unterseite, die er anlegt. Eine persönliche Einstellung, standardmäßig an, unter Mein
+  Konto › Darstellung und in der Einführungstour.
+- Datenbankseiten: Eigenschaften einer als Seite geöffneten Zeile ausblenden (#98). Jede Eigenschaft kann auf *Immer
+  anzeigen*, *Ausblenden, wenn leer* oder *Immer ausblenden* stehen, über ihren Namen auf der Seite oder das Menü ihrer
+  Spalte; ausgeblendete landen unter „N weitere Eigenschaften“. Mein Konto › Darstellung und die Einführungstour
+  wählen, wie Eigenschaften erscheinen (sichtbar, eingeklappt oder ausgeblendet), und die Seite einer Zeile kann über
+  ihr ⋯-Menü für alle wählen. Öffentliche Seiten folgen denselben Einstellungen.
+- Datenbanken: Das Menü „Eigenschaften“ jeder Ansicht fügt eine Eigenschaft hinzu und öffnet die Einstellungen jeder
+  Eigenschaft (umbenennen, Typ, Optionen, löschen). Auf Telefonen, wo eine Tabelle als Karten ohne Kopfzeile erscheint,
+  ging das bisher gar nicht.
+- Blöcke in eine Unterseite ziehen: Ein Block oder mehrere markierte Blöcke, an ihrem Griff auf den Link einer
+  Unterseite (oder einer beliebigen Seite) gezogen, wandern ans Ende dieser Seite. Strg+Z holt sie zurück. Eine Seite,
+  die sie nicht aufnehmen kann (keine Bearbeitungsrechte, gesperrt, eine Datenbank), lässt sie an ihrem Platz und
+  sagt, warum.
+- Nextcloud-Videos im Video-Block: Einen öffentlichen Nextcloud-Freigabelink einfügen, und das Video wird direkt aus
+  Nextcloud abgespielt, für alle, die die Seite öffnen, auch auf öffentlichen Seiten, mit jedem Nextcloud-Server. Mit
+  aktiviertem Nextcloud-Plugin wählt dessen Schaltfläche in einem leeren Video-Block ein Video aus und kopiert es in
+  die Seite. Für Plugins: `registerFileSource` erhält jetzt `accept` („video/“ in einem Video-Block).
+- Eine Android-App für Googlebooks (Intel und Arm), veröffentlicht mit den Installern für Windows, macOS und Linux:
+  Sie verbindet sich wie die Desktop-App mit Nootion-Servern, merkt sich mehrere und öffnet den letzten wieder.
+- Das Fenster mit den Neuigkeiten nach einem Update erscheint jetzt in Ihrer Sprache (Deutsch, Französisch, Spanisch oder
+  Italienisch), nicht mehr nur auf Englisch. Ältere, nie übersetzte Versionen bleiben auf Englisch.
+- Mein Konto › Diagnose: die letzten 20 Starts der App auf diesem Gerät (geöffnet, neu geladen, zurück nach dem
+  Entladen im Hintergrund), mit der angezeigten Seite und der letzten Geste davor. Bleibt nur auf dem Gerät; eine
+  Schaltfläche kopiert die Liste, um sie einem Fehlerbericht beizufügen.
+
+### Fixed
+
+- Telefone: „Zum Aktualisieren ziehen“ lädt die App nicht mehr neu, wenn ein Finger beim Tippen oben in der
+  Seitenleiste oder auf einer Seite leicht nach unten rutscht (#95).
+- macOS-Desktop-App: Bestätigungen (eine Spalte, eine Ansicht, Zeilen, einen Kommentar löschen…) öffnen sich jetzt in
+  einem eigenen Dialog der App. Das macOS-Fenster zeigte gar keinen Dialog an und wertete das als „Abbrechen“, sodass
+  die Aktion nie ausgeführt wurde (#103).
+
 ## [5.0.1] - 2026-12-14
 
 Whispmind 5.0.1 enthält die Nootion-Versionen 5.0.0 und 5.0.1, deren Hinweise so bleiben, wie Nootion sie geschrieben

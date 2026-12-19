@@ -13,7 +13,7 @@ import commit is the original project unchanged; the second merges the fork's ch
 contradictory changes were resolved is recorded in [MERGE-DECISIONS.md](MERGE-DECISIONS.md). Everything
 after that is Whispmind's own work (renaming, CI, fixes, features), visible in the git history, except the
 changes ported later from these sources, listed below. How far each source has been reviewed is kept in
-[upstreams.json](upstreams.json). Whispmind follows the original project's version numbers: it is at 5.0.1, the
+[upstreams.json](upstreams.json). Whispmind follows the original project's version numbers: it is at 6.1.0, the
 original's latest release it contains.
 
 | Source | Upstream commits | What was ported |

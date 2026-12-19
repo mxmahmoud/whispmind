@@ -1,8 +1,9 @@
 # Changelog
 
-Whispmind continues the history of [Nootion](https://github.com/btronquo/Nootion): the entries up to 5.0.1 are
-Nootion's releases, kept as they were written, which is why they name Nootion; a paragraph at the top of 5.0.1 gives
-the names Whispmind uses instead. Issue numbers such as (#81) refer to Nootion's issue tracker.
+Whispmind continues the history of [Nootion](https://github.com/btronquo/Nootion): the entries up to 6.1.0 are
+Nootion's releases, kept as they were written, which is why they name Nootion; a paragraph at the top of 6.1.0 and of
+5.0.1 says what Whispmind holds of them and gives the names it uses instead. Issue numbers such as (#81) refer to
+Nootion's issue tracker.
 [docs/project/PROVENANCE.md](docs/project/PROVENANCE.md) records where Whispmind's code comes from.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and version numbers follow
@@ -30,9 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Administrators can turn webhooks off in Administration › Security ("Let buttons and automations call webhooks", on by
   default). Off, the server calls no address: a button, automation or public form that reaches a webhook step stops
   there with an error saying webhooks are off, which an automation's runs record, and the button editor says so.
-- Moving blocks to another page: one block, or the selected blocks, dragged by their handle onto a link to a page
-  (a subpage's entry, for one) go to the end of that page, before its empty last line, and leave this one. They
-  stay where they were when that page can't take them (no right to edit it, locked, a database). The API takes
+- Moving blocks to another page (6.0.0): they go before that page's empty last line, and the API takes
   `"beforeBlankLine": true` on `POST /api/pages/:id/content` to add there too. See docs/EDITOR.md.
 - Measures in `aggregate_database` and `POST /api/databases/:id/query`: `measures` (up to 5 column calculations, such
   as sum, average, min, max or the count of empty cells) gives each group its results, and the answer a total over the
@@ -50,11 +49,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   Each row is written as the person, through the ordinary row routes and their checks (rights, locked rows, unique
   constraints); trashed rows are never matched. The read half is `POST /api/databases/:id/rows/match`, which writes
   nothing.
-- My account › Diagnostics: the app's last 20 starts on this device (opened, reloaded, back after being unloaded in
-  the background), with the page shown and the last gesture just before. Kept on the device only, and forgotten at
-  sign-out; a button copies it, with the browser's user agent, to attach to a bug report. Pages and links are noted by
-  their path in the app, without the token of a public link, form, invitation or calendar feed; a link elsewhere only
-  as an external link.
+- My account › Diagnostics (6.0.0): the list of the app's last starts is forgotten at sign-out, its copy adds the
+  browser's user agent, and pages and links are noted by their path in the app, without the token of a public link,
+  form, invitation or calendar feed; a link elsewhere only as an external link.
 
 ### Changed
 
@@ -64,7 +61,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - A saved SMTP or WebDAV password is kept only while the server address and account stay the same: changing either
   asks for the password again, so that it is never sent to a server it wasn't typed for.
 - Nootion is now Whispmind, with a new logo: in the interface, e-mails, the installed app, the desktop app and the
-  documentation. Upgrading keeps everything: a Nootion data folder (up to 5.0.1) or one of the borotj fork opens as it
+  documentation. Upgrading keeps everything: a Nootion data folder (up to 6.1.0) or one of the borotj fork opens as it
   is, and its database file keeps its name, `nootion.db`. Keep `APP_SECRET`, the `FILES_S3_*` settings and the backup
   destination as they are; see "Upgrading from Nootion" in docs/DEPLOYMENT.md.
 - Names kept in browsers move over by themselves: people stay signed in, and what the browser remembers (theme, tabs,
@@ -154,17 +151,114 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - A file added at the end of a page on upload (`?insert=true`, or an upload address made with `insertIntoPage`) is
   also named without the Arabic letter mark and without line or paragraph separators, as it already was without
   control characters and the other direction marks: they could reorder the name or break its line.
-- Phones: pull to refresh no longer reloads the app when a finger moves down a little while tapping at the top of the
-  sidebar or of a page.
-- macOS desktop app: confirmations (delete a database column, a view, rows, a comment, a space…), error messages (a
-  change, an upload or a move that failed) and the editor toolbar's question for a link's address now open in dialogs
-  of the app's own. The macOS window showed none of them: it took a confirmation as "Cancel", so the action never
-  happened, an error went unseen, and no link was added. Enter confirms, and Escape or a click beside the dialog
+- macOS desktop app: besides the confirmations of 6.0.0, error messages (a change, an upload or a move that failed)
+  and the editor toolbar's question for a link's address open in dialogs of the app's own. The macOS window showed
+  neither: an error went unseen, and no link was added. Enter confirms, and Escape or a click beside the dialog
   cancels; the menu it was asked from stays open until the answer. Error messages arriving together show one after
   the other, the same one once. A link's address follows the rule of link cells: https:// is added when no scheme is
   written, and anything but a web, email or phone address is refused with a message. The bundled plugins ask in these
   dialogs too (disconnecting CalDAV or Google Calendar, stopping a sync, changing the Google client, starting another
   test run), and other plugins can with `ui.confirm`, `ui.alert` and `ui.prompt` (docs/PLUGINS.md).
+
+## [6.1.0] - 2026-12-18
+
+Whispmind 6.1.0 holds Nootion's releases 6.0.0, 6.0.1 and 6.1.0, whose notes are kept as Nootion wrote them. Where
+they name Nootion, read Whispmind: the demo page is "Discover Whispmind". Not included: the Android app (6.0.0) and
+6.0.1's build of the Docker image on one machine per platform; Whispmind's image is built as before. Deleting
+attached files (6.1.0) works differently here: `DELETE /api/pages/:id/attachments/:attachmentId` and the MCP tool
+`delete_attachment` delete a file that no page uses any more, but blocks and file cells have no **Delete file**, and
+files that nothing shows are not deleted on their own after 7 days. Issue numbers such as (#112) are those of
+Nootion's issue tracker.
+
+### Added
+
+- Rename a PDF from its preview (#112): a pencil next to its name, in the block and in the full-screen view, renames
+  the file (the name it downloads under) and the title of the blocks that show it, in every page you can edit. A
+  block given a title of its own keeps it. Enter saves, Escape cancels; an empty name is refused and the extension
+  stays. Scripts can do it too: `PATCH /api/attachments/:id` with `{ "filename" }`.
+- Delete attached files (#115): **Delete file** in the menu of an image, video, audio, PDF or file block, and a button next
+  to each file of a file cell, remove the file from the server along with the block (or from the cell), after a
+  confirmation. Refused while another page, a cover, a template… still shows the file: the message says where. Files
+  nothing shows any more (deleted blocks, emptied cells, images dropped before they were placed) are deleted on
+  their own after 7 days, unless an older version of a page still shows them. Scripts can do it too:
+  `DELETE /api/attachments/:id`.
+- Audio block (#116): `/audio`, or a sound uploaded, dropped or pasted in a page, plays in the page with play/pause,
+  seek, time, volume and a speed button (1× to 2×), plus a download button. MP3, M4A, WAV, OGG, Opus, AAC and FLAC,
+  whatever name the browser gives them; a sound sent without a type is recognized by its extension. `.m4a` and
+  `.wav` files are now served inline, by parts, instead of downloading. Sounds already in file blocks play there too.
+  Imports turn audio blocks from other tools, `<audio>` tags and sounds linked alone on their line into audio blocks.
+
+### Fixed
+
+- Phones and tablets: tapping a link in an editable page opens it (#110), as a click does on a computer: a page of the
+  site in the app, another site in a new tab, an attached file in its viewer. Before, the tap put the caret in the
+  link and opened the keyboard. A long press still puts the caret in the link to edit it.
+- Image viewer on touch screens (#108): two fingers zoom the image (up to 6×) instead of the whole page, one finger
+  moves it once zoomed, a double tap zooms on that spot or back out, and a swipe down closes the viewer. A tap on an
+  image opens it (on an editable page, a first tap selects it and a second one opens it).
+- Images open full screen on locked pages too (#109): a click on an image of a locked page could open nothing.
+- PDF preview on phones (#114): two fingers zoom the pages (50 % to 300 %) around the pinched spot, and the zoom − and +
+  buttons are shown on small screens.
+- Opening a PDF or an image full screen takes the caret out of the page (#111): the phone's keyboard no longer stays
+  over the preview, and typing no longer writes into the page behind it (Safari, Firefox and the macOS app too).
+- Links to attached files (`/api/attachments/…`) open like the file's block (#113): a PDF in the viewer, an image in
+  the image viewer, other files downloaded. Before, they sent the app back to the home page and broke Back (in the
+  installed app especially), or opened the browser's sign-in page from the desktop app.
+- An uploaded page icon in an inline link to a page is aligned with the text again (#106).
+
+## [6.0.1] - 2026-12-16
+
+### Fixed
+
+- Docker image: the 6.0.0 image was never published, because its build crashed while emulating arm64. Each platform
+  is now built on a machine of its own kind, and 6.0.1 brings the image for both amd64 and arm64.
+
+## [6.0.0] - 2026-12-16
+
+### Added
+
+- Value block for dashboards and KPIs (#97): "/value" shows one figure of a database, large. Either a calculation over
+  the rows of a view (count, sum, average, median, min, max, % checked…, the same as a table's footer) or the value of
+  one row's property (a formula or a rollup included). Each tile has a label, an icon, three sizes, a color, and
+  colors by threshold (e.g. red below 0, green from 1,000). With a date column it draws a small curve per day, week,
+  month, quarter or year (as a running total if wanted, for a balance) and the change since the previous period, in
+  green or red (a fall can be good news). Tiles update live as rows change. The demo page and the Budget template show
+  some.
+- The demo page ("Discover Nootion") is now written in German, Spanish and Italian too, not only French and English.
+- Charts: average, minimum or maximum of a column besides the sum, dates grouped by day, week, month, quarter or year,
+  a running total for lines and columns, and a title of their own.
+- Name a page as soon as it's created (#93): a new page opens with the cursor in its title, its text selected (a
+  template's title, for one), from the sidebar, the command palette, the template gallery or a database's new row; the
+  "/page" command opens the subpage it makes too. A personal setting, on by default, in My account > Appearance and
+  in the guided tour.
+- Database pages: hide the properties of a row opened as a page (#98). Each property can be set to *Always show*,
+  *Hide when empty* or *Always hide*, from its name on the page or from its column menu; hidden ones go under
+  "N more properties". My account > Appearance and the guided tour choose how properties show (shown, folded or
+  hidden), and a row's page can choose for everyone from its ⋯ menu. Public pages follow the same choices.
+- Databases: the Properties menu of every view adds a property and opens each property's settings (rename, type,
+  options, delete). Phones, where a table shows as cards without a header, had no way to do it.
+- Drag blocks into a subpage: one block, or several selected ones, dragged by their handle onto the link of a
+  subpage (or of any page) in the editor move to the end of that page. Ctrl+Z brings them back. A page that can't take
+  them (no right to edit it, locked, a database) leaves them where they were and says why.
+- Nextcloud videos in video blocks: paste a Nextcloud public share link and the video plays straight from Nextcloud,
+  for everyone who opens the page, public pages included, with any Nextcloud server. With the Nextcloud plugin on, its
+  button in an empty video block picks a video and copies it into the page. For plugins, `registerFileSource` now
+  receives `accept` ("video/" in a video block).
+- An Android app for Googlebooks (Intel and Arm), published with the Windows, macOS and Linux installers: it connects
+  to Nootion servers like the desktop app, keeps several of them and reopens the last one.
+- The "What's new" window shown after an update is now in your language (French, German, Spanish or Italian), not only
+  in English. Older releases that were never translated stay in English.
+- My account > Diagnostics: the app's last 20 starts on this device (opened, reloaded, back after being unloaded in
+  the background), with the page shown and the last gesture just before. Kept on the device only; a button copies it
+  to attach to a bug report.
+
+### Fixed
+
+- Phones: pull to refresh no longer reloads the app when a finger moves down a little while tapping at the top of the
+  sidebar or of a page (#95).
+- macOS desktop app: confirmations (delete a database column, a view, rows, a comment…) now open in a dialog of
+  the app's own. The macOS window showed no dialog at all and took it as a "Cancel", so the action never happened
+  (#103).
 
 ## [5.0.1] - 2026-12-14
 
