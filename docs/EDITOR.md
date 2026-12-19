@@ -451,8 +451,10 @@ Each tile has a label, an icon, three sizes and a color. **Color by value** sets
 red below 0 and green from 1,000: the first rule met applies, and text values work with = and ≠.
 
 With a date column, a calculation also draws a small curve under the figure, one point per day, week, month, quarter
-or year, and the change since the previous period, in green or red. Tick **Running total** for a balance rather than a
-total per period, and **A fall is good news** for expenses or open tickets. Tiles follow the database as rows change.
+or year, and the change since the previous period, in green or red. Each point is computed as the figure is: divided
+by the same calculation over the rows of its period, in the same format. Tick **Running total** for a balance rather
+than a total per period, and **A fall is good news** for expenses or open tickets. Tiles follow the database as rows
+change.
 
 A calculation uses all the rows the view's filters keep (a row limit only changes what a table draws). The tile shows
 a dash, not 0, when the view has no row or a ratio's divisor is 0, and says that the value is unavailable, instead of

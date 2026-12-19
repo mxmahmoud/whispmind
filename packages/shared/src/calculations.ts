@@ -26,6 +26,8 @@ export const CALC_FUNCTIONS = [
   "percent_unchecked",
 ] as const;
 export type CalcFunction = (typeof CALC_FUNCTIONS)[number];
+/** Calculations whose result is a percentage, from 0 to 100. */
+export const PERCENT_CALCS: readonly CalcFunction[] = ["percent_empty", "percent_not_empty", "percent_checked", "percent_unchecked"];
 
 /** Name of a calculation, in the current language. */
 export function calcLabel(fn: CalcFunction): string {

@@ -1,6 +1,7 @@
 import { calcFunctionsFor, computeCalc, type CalcFunction, type CalcResult } from "./calculations.js";
 import type { CellValue, DatabaseProperty, DatabaseRow, DateValue, OptionColor, PropertyType, RollupValue } from "./databases.js";
 import type { FormulaResult } from "./formula.js";
+import { STAT_CALCS, statTileValue, type StatCalc, type StatMeasure } from "./statTiles.js";
 import { columnCalcInput } from "./viewSlices.js";
 
 /**
@@ -139,6 +140,8 @@ export interface MetricPoint {
  * How the value moved: the rows grouped by period of a date column, the calculation made for each period (or, when
  * `cumulative`, over every row up to the end of it: a balance rather than a monthly total). Periods without rows are
  * filled in, so that the curve keeps its time scale; only the last `limit` are kept. Rows without a date are left out.
+ * With a `ratio`, each point is the calculation divided by that one over the same rows, as the figure is; a period
+ * without rows, or whose divisor is 0, has no point.
  */
 export function metricSeries(
   src: MetricSource,
@@ -147,7 +150,7 @@ export function metricSeries(
   fn: CalcFunction,
   dateId: string,
   period: MetricPeriod,
-  opts: { cumulative?: boolean; limit?: number; now?: Date } = {},
+  opts: { cumulative?: boolean; limit?: number; now?: Date; ratio?: StatMeasure | null } = {},
 ): MetricPoint[] {
   const dateProp = src.properties.find((p) => p.id === dateId);
   if (!dateProp) return [];
@@ -176,15 +179,24 @@ export function metricSeries(
   const all: string[] = [];
   for (let k = first; k <= last && all.length < 5000; k = nextPeriod(k, period)) all.push(k);
   const shown = all.slice(-limit);
-  const num = (r: CalcResult | null) => (r && r.kind !== "date" ? r.value : null);
+  // A divisor applies to the calculations a stat tile offers, as on the figure (not to dates).
+  const ratio = opts.ratio && (STAT_CALCS as readonly string[]).includes(fn) ? opts.ratio : null;
+  const calc = (list: DatabaseRow[]): number | null => {
+    if (!ratio) {
+      const r = metricCalc(src, list, propId, fn);
+      return r && r.kind !== "date" ? r.value : null;
+    }
+    const v = statTileValue(src, list, { calc: fn as StatCalc, propertyId: propId }, ratio);
+    return v.kind === "ratio" ? v.value : null;
+  };
   if (!opts.cumulative) {
     return shown
       .map((key) => {
         const bucket = byKey.get(key);
-        // A period without rows counts as nothing for a count or a sum, and is skipped for an average or a minimum.
+        // A period without rows counts as nothing for a count or a sum, and is skipped for an average, a minimum or a ratio.
         const value = bucket
-          ? num(metricCalc(src, bucket, propId, fn))
-          : ["count_all", "sum", "count_values", "count_not_empty", "checked"].includes(fn)
+          ? calc(bucket)
+          : !ratio && ["count_all", "sum", "count_values", "count_not_empty", "checked"].includes(fn)
             ? 0
             : null;
         return { key, value: value ?? NaN };
@@ -200,7 +212,7 @@ export function metricSeries(
   const upTo = [...before];
   for (const key of shown) {
     upTo.push(...(byKey.get(key) ?? []));
-    const value = num(metricCalc(src, upTo, propId, fn));
+    const value = calc(upTo);
     if (value !== null) points.push({ key, value });
   }
   return points;

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   calcFunctionsFor,
   metricCalc,
+  metricSeries,
+  metricTrend,
   statFormats,
   statTileValue,
   STAT_CALCS,
@@ -12,7 +14,7 @@ import {
   applyView,
   type StatMeasure,
 } from "@whispmind/shared";
-import { aggregateShown, shownCalc, shownText, statText } from "../src/editor/widgets/statValue";
+import { aggregateSeries, aggregateShown, shownCalc, shownText, statText } from "../src/editor/widgets/statValue";
 
 const prop = (id: string, type: DatabaseProperty["type"], config: DatabaseProperty["config"] = {}): DatabaseProperty => ({ id, name: id, type, config, position: 0 });
 const properties = [
@@ -100,5 +102,71 @@ describe("Value block parity with the Stat tile", () => {
     // The rows both blocks read come from applyView, which never applies a view's row limit.
     const limited = applyView({ ...data, rows: many, me: null } as never, { rowLimit: 10 } as never);
     expect(limited).toHaveLength(40);
+  });
+});
+
+describe("the Value block's curve", () => {
+  const dated = {
+    title: "Synthetic dated",
+    properties: [prop("hours", "number"), prop("done", "checkbox"), prop("day", "date")],
+    rows: [
+      row("1", { hours: 4, done: true, day: { start: "2026-01-05" } }),
+      row("2", { hours: 6, done: false, day: { start: "2026-01-20" } }),
+      row("3", { hours: 9, done: true, day: { start: "2026-03-02" } }),
+      row("4", { hours: 3, done: true, day: { start: "2026-03-10" } }),
+    ],
+    rollupTargets: {},
+    people: {},
+  } as unknown as DatabaseData;
+  const now = new Date(2026, 2, 20);
+  const curve = (property: string | null, fn: StatMeasure["calc"], ratio: StatMeasure | null, format: StatFormat, cumulative = false) =>
+    aggregateSeries(dated, dated.rows, { property, fn, ratio, format }, { dateProp: "day", period: "month", cumulative, now });
+  const perRow = { calc: "count_all", propertyId: null } as StatMeasure;
+
+  it("divides each period as the figure is divided", () => {
+    // Hours per task each month, not the hours of the month; a month without tasks has no point rather than 0.
+    expect(curve("hours", "sum", perRow, "auto")).toEqual([
+      { key: "2026-01", value: 5 },
+      { key: "2026-03", value: 6 },
+    ]);
+    expect(metricTrend(curve("hours", "sum", perRow, "auto"), "2026-03")!.value).toBeCloseTo(20);
+    // A running ratio: everything up to the end of each month.
+    expect(curve("hours", "sum", perRow, "auto", true).map((p) => p.value)).toEqual([5, 5, 5.5]);
+    // Without a divisor, the calculation of each period as before.
+    expect(curve("hours", "sum", null, "auto")).toEqual(metricSeries(dated, dated.rows, "hours", "sum", "day", "month", { now, limit: 12 }));
+  });
+
+  it("reads in the figure's units, so that its labels read like the figure", () => {
+    // Share of tasks checked, as a percentage: 50 then 100.
+    expect(curve("done", "checked", perRow, "percent").map((p) => p.value)).toEqual([50, 100]);
+    // A percent calculation shown as a number: 0.5 then 1.
+    expect(curve("done", "percent_checked", null, "number").map((p) => p.value)).toEqual([0.5, 1]);
+    // A sum shown as a percentage: scaled as the figure is.
+    expect(curve("hours", "sum", null, "percent").map((p) => p.value)).toEqual([1000, 0, 1200]);
+  });
+
+  it("ends, as a running total over dated rows, on the figure", () => {
+    let compared = 0;
+    for (const p of dated.properties) {
+      for (const calc of STAT_CALCS) {
+        if (!calcFunctionsFor(p.type).includes(calc)) continue;
+        for (const format of statFormats) {
+          for (const ratio of [null, perRow]) {
+            const settings = { property: p.id, fn: calc, ratio, format };
+            const shown = aggregateShown(dated, dated.rows, settings) ?? shownCalc(metricCalc(dated, dated.rows, p.id, calc), p, dated);
+            const last = curve(p.id, calc, ratio, format, true).at(-1);
+            const label = `${p.id} ${calc} ${format} ${ratio ? "ratio" : ""}`;
+            if (shown.number === null) {
+              expect(last, label).toBeUndefined();
+              continue;
+            }
+            expect(last!.value, label).toBeCloseTo(shown.number, 9);
+            expect(shown.format!(last!.value), label).toBe(shownText(shown));
+            compared++;
+          }
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(60);
   });
 });

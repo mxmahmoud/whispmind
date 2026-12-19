@@ -106,6 +106,23 @@ describe("value block", () => {
     expect(metricSeries(src, rows, "amount", "sum", "missing", "month")).toEqual([]);
   });
 
+  it("divides each period by a second calculation over its rows", () => {
+    const now = new Date(2026, 2, 20);
+    const perRow = { calc: "count_all" as const, propertyId: null };
+    // The average amount per row of each month; a month without rows has no point rather than 0.
+    expect(metricSeries(src, rows, "amount", "sum", "day", "month", { now, ratio: perRow })).toEqual([
+      { key: "2026-01", value: 30 },
+      { key: "2026-03", value: 250 },
+    ]);
+    expect(metricSeries(src, rows, "amount", "sum", "day", "month", { now, ratio: perRow, cumulative: true }).map((p) => p.value)).toEqual([30, 30, 310 / 3]);
+    // A month whose divisor is 0 (no unchecked row in March) has no point either.
+    expect(metricSeries(src, rows, null, "count_all", "day", "month", { now, ratio: { calc: "unchecked", propertyId: "paid" } })).toEqual([
+      { key: "2026-01", value: 2 },
+    ]);
+    // Date calculations are not divided, as on the figure.
+    expect(metricSeries(src, rows, "day", "date_range", "day", "month", { now, ratio: perRow }).map((p) => p.value)).toEqual([15, 0]);
+  });
+
   it("gives the change since the previous period", () => {
     const pts = (...v: number[]) => v.map((value, i) => ({ key: `k${i}`, value }));
     expect(metricTrend(pts(100, 102.3))!.value).toBeCloseTo(2.3);

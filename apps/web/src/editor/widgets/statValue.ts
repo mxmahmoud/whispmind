@@ -1,6 +1,8 @@
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import {
+  metricSeries,
   numberFormat,
+  PERCENT_CALCS,
   statFormats,
   statTileValue,
   STAT_CALCS,
@@ -9,6 +11,8 @@ import {
   type DatabaseProperty,
   type DatabaseRow,
   type CalcFunction,
+  type MetricPeriod,
+  type MetricPoint,
   type StatCalc,
   type StatFormat,
   type StatMeasure,
@@ -50,10 +54,10 @@ export interface Shown {
 
 /**
  * What a value tile draws: its number in its format (`n`, the number it glides through when the data changes, by
- * default its own), else its text. The number in its format must read as the text.
+ * default its own), else its text (a dash, a date). The number in its format must read as the text.
  */
 export function shownText(shown: Shown, n: number | null = shown.number): string {
-  return n !== null && shown.format ? shown.format(n) : shown.text;
+  return shown.number !== null && n !== null && shown.format ? shown.format(n) : shown.text;
 }
 
 export interface AggregateSettings {
@@ -65,32 +69,69 @@ export interface AggregateSettings {
 
 const dash: Shown = { text: "—", number: null, format: null };
 
+/** The calculation of an aggregate Value block: without a property, the number of rows. */
+const calcOf = (a: AggregateSettings) => (a.property ? a.fn : "count_all") as CalcFunction;
+const isStatCalc = (calc: CalcFunction): calc is StatCalc => (STAT_CALCS as readonly string[]).includes(calc);
+
+/**
+ * A calculation's value, or a ratio, as a figure that reads like a Stat tile shows it. A percent calculation (without a
+ * divisor) gives 0 to 100; the figure is a percentage when chosen, or by default for such a calculation. Thresholds, the
+ * animation and the curve read the number as shown, which the figure's format writes as its text: 25 for 25 %, and 0.5
+ * for a percent calculation of 50 shown as a number.
+ */
+function shownUnits(a: AggregateSettings) {
+  const fromPercent = a.ratio === null && PERCENT_CALCS.includes(calcOf(a));
+  const asPercent = a.format === "percent" || (a.format === "auto" && fromPercent);
+  return {
+    number: (raw: number) => (fromPercent === asPercent ? raw : asPercent ? raw * 100 : raw / 100),
+    format: asPercent
+      ? (x: number) => numberFormat({ style: "percent", maximumFractionDigits: 1 }).format(x / 100)
+      : (x: number) => numberFormat({ maximumFractionDigits: 2 }).format(x),
+  };
+}
+
 /**
  * The figure of an aggregate Value block when it must read like a Stat tile: a ratio of two calculations, a chosen number
  * format, or no row to compute over (a dash, never a misleading 0). Null for a calculation a Stat tile does not offer
  * (earliest, latest, date range) and for a plain figure in the property's own format, which keep the block's own display.
  */
 export function aggregateShown(data: DatabaseData, rows: DatabaseRow[], a: AggregateSettings): Shown | null {
-  const calc = (a.property ? a.fn : "count_all") as CalcFunction;
-  if (!(STAT_CALCS as readonly string[]).includes(calc)) return null;
+  const calc = calcOf(a);
+  if (!isStatCalc(calc)) return null;
   const plain = a.ratio === null && a.format === "auto";
   if (plain && rows.length > 0) return null;
-  const measure: StatMeasure = { calc: calc as StatCalc, propertyId: a.property };
-  const value = statTileValue(data, rows, measure, a.ratio);
-  if (value.kind === "empty") return dash;
+  const value = statTileValue(data, rows, { calc, propertyId: a.property }, a.ratio);
+  const units = shownUnits(a);
+  // A divisor of 0 over all the rows can still leave periods of the curve to label in the figure's format.
+  if (value.kind === "empty") return { ...dash, format: units.format };
   if (value.kind === "unavailable") return { ...dash, unavailable: true };
-  const text = statText(value, a.format, data, a.property);
   const raw = value.kind === "ratio" ? value.value : value.result.value;
-  // A percent calculation gives 0 to 100; the figure is a percentage when chosen, or by default for such a calculation.
-  const fromPercent = value.kind === "value" && value.result.kind === "percent";
-  const asPercent = a.format === "percent" || (a.format === "auto" && fromPercent);
-  // Thresholds and the animation read the number as shown, which its format writes as the text: 25 for 25 %, and 0.5
-  // for a percent calculation of 50 shown as a number.
-  const number = fromPercent === asPercent ? raw : asPercent ? raw * 100 : raw / 100;
-  const format = asPercent
-    ? (x: number) => numberFormat({ style: "percent", maximumFractionDigits: 1 }).format(x / 100)
-    : (x: number) => numberFormat({ maximumFractionDigits: 2 }).format(x);
-  return { text, number, format };
+  return { text: statText(value, a.format, data, a.property), number: units.number(raw), format: units.format };
+}
+
+/**
+ * The curve under an aggregate Value block, in the figure's units: each period is computed as the figure is (divided by
+ * the same calculation, then as a percentage or a number when chosen), so that the points, their labels and the change
+ * since the previous period read like the figure.
+ */
+export function aggregateSeries(
+  data: DatabaseData,
+  rows: DatabaseRow[],
+  a: AggregateSettings,
+  curve: { dateProp: string; period: MetricPeriod; cumulative: boolean; now?: Date },
+): MetricPoint[] {
+  const calc = calcOf(a);
+  const points = metricSeries(data, rows, a.property, calc, curve.dateProp, curve.period, {
+    cumulative: curve.cumulative,
+    limit: 12,
+    now: curve.now,
+    ratio: isStatCalc(calc) ? a.ratio : null,
+  });
+  // A calculation a Stat tile does not offer keeps the block's own display, as its figure does (a plain figure's units
+  // are the calculation's own as well).
+  if (!isStatCalc(calc)) return points;
+  const units = shownUnits(a);
+  return points.map((p) => ({ key: p.key, value: units.number(p.value) }));
 }
 
 /** A calculation of the Value block in its own display: the property's format, a rollup's target for rollups. */
