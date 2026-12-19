@@ -16,6 +16,7 @@ vi.mock("../src/editor/DateMentionView", () => ({ DateMentionView: () => null })
 vi.mock("../src/editor/ButtonBlockView", () => ({ ButtonBlockView: () => null }));
 vi.mock("../src/editor/DrawingBlockView", () => ({ DrawingBlockView: () => null }));
 vi.mock("../src/editor/VideoBlockView", () => ({ VideoBlockView: () => null }));
+vi.mock("../src/editor/AudioBlockView", () => ({ AudioBlockView: () => null, AudioPlayer: () => null }));
 vi.mock("../src/pdf/PdfBlockView", () => ({ FileBlockView: () => null }));
 vi.mock("../src/editor/TableOfContentsView", () => ({ TableOfContentsView: () => null }));
 vi.mock("../src/editor/HomeWidgets", () => ({ DatabaseRowsView: () => null, FavoritesListView: () => null, RecentPagesView: () => null, UpcomingEventsView: () => null }));

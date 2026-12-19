@@ -308,6 +308,21 @@ colour, copies it as a quote to paste anywhere, or deletes it.
   start a comment thread on one. The page's comments still tell them which file and page a thread is about (see
   [API.md](API.md#files)).
 
+## Audio block
+
+`/audio` adds an audio block: **Upload an audio file** (or a cloud drive's button, when a plugin offers one) puts a
+sound in it, and it plays in the page: play/pause, seek, time and volume from the browser's player, the **1×** button
+for the speed (1.25×, 1.5×, 1.75×, 2×, 0.75×, then back to 1×), and a button to download the file. A sound dropped,
+pasted or uploaded in a page lands in an audio block, as an image or a video does; sounds already in a file block play
+there too. A file picked from a cloud drive that is not a sound goes under the block as an ordinary file.
+
+Formats: MP3, M4A (AAC), WAV, OGG, Opus, AAC and FLAC, whatever name the browser gives them (`audio/x-m4a`,
+`audio/x-wav`…). A sound sent without a type, or kept without one from before, is recognized by the end of its name.
+They are served inline, by parts (Range), so that a long recording starts at once and can be played from any point.
+Imports turn audio blocks of other tools, `<audio>` tags and sounds linked alone on their line (Markdown) into audio
+blocks; the Markdown export writes them back as a link to the file (`[🎧 name](file)`). Public pages and mini-sites
+play the sound through their link.
+
 ## Locking a page or a database
 
 A reference page (a procedure, a contract, a checklist used by everyone) can be changed by accident. Lock it: in the

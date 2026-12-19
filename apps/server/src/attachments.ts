@@ -30,10 +30,57 @@ const INLINE_TYPES = new Set([
   "application/pdf",
   "video/mp4",
   "video/webm",
+  // Sounds, under every name isPlayableAudio takes ("audio/mp4", "audio/x-m4a" or "audio/m4a" for ".m4a", four names
+  // for ".wav"…), so that audio blocks play them instead of downloading them.
   "audio/mpeg",
+  "audio/mp3",
   "audio/ogg",
+  "audio/opus",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/m4a",
+  "audio/aac",
+  "audio/x-aac",
+  "audio/wav",
+  "audio/x-wav",
+  "audio/wave",
+  "audio/vnd.wave",
+  "audio/webm",
+  "audio/flac",
+  "audio/x-flac",
   "text/plain",
 ]);
+
+/** Sound files by the end of their name, for those a browser sends without a type ("application/octet-stream"). */
+const AUDIO_EXTENSIONS: Record<string, string> = {
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  wav: "audio/wav",
+  weba: "audio/webm",
+  flac: "audio/flac",
+};
+
+/** The type an uploaded file is kept under: the browser's, or a sound's own when the browser gave none. */
+export function uploadedMimeType(mimeType: string | undefined, filename: string): string {
+  const given = (mimeType ?? "").trim();
+  if (given && given !== "application/octet-stream") return given;
+  const ext = /\.([a-z0-9]+)$/i.exec(filename)?.[1]?.toLowerCase();
+  return (ext && Object.hasOwn(AUDIO_EXTENSIONS, ext) && AUDIO_EXTENSIONS[ext]) || "application/octet-stream";
+}
+
+/**
+ * The type a file is shown under by the browser, or null when it is only ever downloaded. Read as isPlayableAudio
+ * reads it (in lower case, without parameters such as "; codecs=opus"); a file kept without a type, as sounds were
+ * before uploads got one from their name, is served under the type its name tells, when that is a sound's.
+ */
+export function inlineType(file: Pick<AttachmentRow, "mimeType" | "filename">): string | null {
+  const type = uploadedMimeType(file.mimeType.toLowerCase().split(";")[0], file.filename);
+  return INLINE_TYPES.has(type) ? type : null;
+}
 
 /**
  * Sends an attached file. A `range` header ("bytes=0-1023") gets that part only, so that videos can be played from
@@ -51,8 +98,9 @@ export async function sendAttachment(
   { redirect = true }: { redirect?: boolean } = {},
 ) {
   const store = fileStore(dataDir);
-  const inline = !forceDownload && INLINE_TYPES.has(a.mimeType);
-  const contentType = inline ? a.mimeType : "application/octet-stream";
+  const shown = forceDownload ? null : inlineType(a);
+  const inline = !!shown;
+  const contentType = shown ?? "application/octet-stream";
   const signed = redirect ? store.signedUrl(a.id, { filename: a.filename, contentType, inline }) : null;
   if (signed) return reply.header("cache-control", "private, no-store").redirect(signed, 302);
   let part: ReturnType<typeof byteRange> = null;
@@ -245,9 +293,9 @@ export async function storeAttachment(
     await fs.promises.rm(tmp.file, { force: true });
     throw tooLarge();
   }
-  const mimeType = file.mimetype || "application/octet-stream";
-  const size = await store.putFile(id, tmp.file, mimeType);
   const filename = (file.filename || "file").replace(/[\\/\r\n]/g, "_").slice(0, 255);
+  const mimeType = uploadedMimeType(file.mimetype, filename);
+  const size = await store.putFile(id, tmp.file, mimeType);
   const row = app.db.insert(attachments).values({ id, pageId, filename, mimeType, size, createdBy: userId }).returning().get();
   app.extractor.wake();
   if (insert) {
