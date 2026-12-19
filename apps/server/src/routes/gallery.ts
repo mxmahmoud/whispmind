@@ -21,7 +21,7 @@ import { HttpError, notFound, parseBody, requireAdmin, requireUser } from "../ht
 import { CAN_CREATE_ROOT_PAGES, getPageRole, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { nextPosition, pageMeta, sortPages, toSummary } from "../pages.js";
 import { getInstanceSettings } from "../settings.js";
-import { copyTree } from "../templates.js";
+import { assertBlankPage, copyTree } from "../templates.js";
 import { builtinCategory, builtinTemplate, isBuiltinTemplate } from "../gallery-builtins.js";
 import { templateContents, templateToFile, useTemplateFile } from "../gallery.js";
 import { assertUnlocked } from "../locks.js";
@@ -154,6 +154,7 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
       if (page.kind !== "page" || page.template) throw new HttpError(400, "bad_template", t("error.badTemplate"));
       if (chain.some((c) => c.id === input.id)) throw new HttpError(400, "bad_template", t("error.badTemplate"));
       assertUnlocked(page);
+      assertBlankPage(app.collab, db, page.id);
       target = { workspaceId: page.workspaceId, parentId: page.id, position: 0 };
       into = { pageId: page.id, title: page.title, icon: page.icon, cover: page.cover };
     } else {

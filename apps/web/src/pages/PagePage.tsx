@@ -39,6 +39,7 @@ import {
   type PropertiesDisplay,
 } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { showAlert } from "../lib/confirm";
 import { sendOrQueue } from "../lib/offline";
 import { keys, usePage, useRefreshPages, useWorkspacePages } from "../lib/queries";
 import { useRegisterActions } from "../lib/actions";
@@ -786,6 +787,9 @@ function TemplatePicker({ page }: { page: PageDetail }) {
     try {
       await api(`/pages/${page.id}/apply-template`, { method: "POST", body: { templateId } });
       await Promise.all([qc.invalidateQueries({ queryKey: keys.page(page.id) }), refresh()]);
+    } catch (e) {
+      // Someone wrote in the page meanwhile, or it was locked: it is left as it is.
+      void showAlert(e instanceof Error ? e.message : String(e));
     } finally {
       setApplying(null);
     }

@@ -1138,6 +1138,7 @@ export const it: Catalogue = {
   "error.badCurrentPassword": "Password attuale errata.",
   "error.badOrigin": "Origine della richiesta rifiutata.",
   "error.badTemplate": "Questo modello non può essere usato qui.",
+  "error.pageNotEmpty": "Questa pagina ha già dei contenuti: un modello riempie solo una pagina vuota.",
   "error.badToken": "Token API sconosciuto o scaduto.",
   "error.cannotComment": "Non puoi commentare questa pagina.",
   "error.computedProperty": "La colonna «{name}» viene calcolata automaticamente.",

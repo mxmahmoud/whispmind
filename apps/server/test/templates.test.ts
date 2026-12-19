@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { attachments, databaseProperties, databaseViews, pages } from "../src/db/schema.js";
 import type { ProseMirrorNode } from "../src/collab.js";
+import { isBlankContent } from "../src/templates.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -142,6 +143,45 @@ describe("page templates", () => {
     expect(copied.rows[0].values[newDone.id]).toBe(false);
     // The original is untouched.
     expect((await boris.get(`/api/databases/${tasks.id}`)).json().database.rows).toHaveLength(1);
+  });
+
+  it("fill only a page that shows nothing yet, as the app offers it", async () => {
+    const ws = await boris.personalWorkspace();
+    const tpl = await boris.createPage(ws, "Modèle");
+    setContent(tpl, [{ type: "paragraph", content: [{ type: "text", text: "Du modèle" }] }]);
+    await boris.patch(`/api/pages/${tpl}`, { template: true });
+    const kept = [{ type: "paragraph", content: [{ type: "text", text: "Mes notes" }] }];
+    const written = await boris.createPage(ws, "Écrite");
+    setContent(written, kept);
+    const res = await boris.post(`/api/pages/${written}/apply-template`, { templateId: tpl });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toBe("page_not_empty");
+    expect(content(written).content).toEqual(kept);
+    // A divider shows no text and still counts.
+    const divided = await boris.createPage(ws, "Séparée");
+    setContent(divided, [{ type: "paragraph" }, { type: "horizontalRule" }]);
+    expect((await boris.post(`/api/pages/${divided}/apply-template`, { templateId: tpl })).statusCode).toBe(409);
+    // Empty lines, an empty heading or an empty list are nothing yet.
+    const blank = await boris.createPage(ws, "");
+    setContent(blank, [{ type: "heading", attrs: { level: 1 } }, { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph" }] }] }, { type: "paragraph" }]);
+    expect((await boris.post(`/api/pages/${blank}/apply-template`, { templateId: tpl })).statusCode).toBe(200);
+    expect(JSON.stringify(content(blank))).toContain("Du modèle");
+  });
+
+  it("judge a page empty as the app's editor does", () => {
+    const text = (s: string): ProseMirrorNode => ({ type: "text", text: s });
+    const doc = (...content: ProseMirrorNode[]): ProseMirrorNode => ({ type: "doc", content });
+    expect(isBlankContent({ type: "doc" })).toBe(true);
+    expect(isBlankContent(doc())).toBe(true);
+    expect(isBlankContent(doc({ type: "paragraph" }, { type: "codeBlock" }, { type: "taskList", content: [{ type: "taskItem", attrs: { checked: true }, content: [{ type: "paragraph" }] }] }))).toBe(true);
+    for (const node of [
+      { type: "paragraph", content: [text("x")] },
+      { type: "paragraph", content: [{ type: "hardBreak" }] },
+      { type: "paragraph", content: [{ type: "pageLink", attrs: { pageId: "p" } }] },
+      { type: "image", attrs: { src: "/api/attachments/a" } },
+      { type: "databaseBlock", attrs: { pageId: "d" } },
+      { type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [{ type: "paragraph", content: [text("1")] }] }] }] },
+    ]) expect(isBlankContent(doc({ type: "paragraph" }, node)), JSON.stringify(node)).toBe(false);
   });
 
   it("refuses rows, a page inside the template, and templates the user can't read", async () => {

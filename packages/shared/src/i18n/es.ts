@@ -1138,6 +1138,7 @@ export const es: Catalogue = {
   "error.badCurrentPassword": "Contraseña actual incorrecta.",
   "error.badOrigin": "Origen de la petición rechazado.",
   "error.badTemplate": "Esta plantilla no se puede usar aquí.",
+  "error.pageNotEmpty": "Esta página ya tiene contenido: una plantilla solo rellena una página vacía.",
   "error.badToken": "Token de API desconocido o caducado.",
   "error.cannotComment": "No puedes comentar esta página.",
   "error.computedProperty": "La columna «{name}» se calcula automáticamente.",
