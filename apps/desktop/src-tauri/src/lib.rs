@@ -2,7 +2,7 @@
 //!
 //! The window first shows a small built-in page (`launcher/`) to pick or add a Whispmind server, then loads that
 //! server's own web app: the interface, offline mode and updates all come from the server, as in a browser.
-//! Pages loaded from a server get no access to the app's commands (see `capabilities/default.json`).
+//! Pages loaded from a server get no access to the app's commands (see `capabilities/default.json` and `build.rs`).
 //! "On this computer" runs that same server in the background, with its data in the app's folder (`local.rs`).
 //! The Android build has no menu bar and no local server: it only connects to Whispmind servers.
 

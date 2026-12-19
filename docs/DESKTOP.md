@@ -46,6 +46,7 @@ apps/desktop/
     src/profiles.rs   The saved servers (profiles.json in the app's config folder).
     src/probe.rs      Checking an address before saving it.
     src/menu.rs       The menu bar.
+    build.rs          The app's commands, each with a permission of its own.
     capabilities/     What the picker may call.
     tauri.conf.json   Name, identifier, icons, installers. The version is read from apps/desktop/package.json.
     tauri.android.conf.json   What differs in the Android build.
@@ -99,8 +100,10 @@ token on both sides and keeps the space, as it is, on the computer.
 dependencies and the web app in `local-server/`, and Node in `src-tauri/binaries/`: the release the Docker images use
 (their tags name it, and `apps/server/test/node-version.test.ts` fails when the script names another), checked against
 the checksums written in the script, copied from Node's signed list. It runs by itself before `tauri build` and
-`tauri dev`. **Pages from a server get no access to the app**: Tauri only lets the built-in picker call the app's
-commands (`capabilities/default.json` lists local pages only), and a page from a server that tries is refused. A
+`tauri dev`. **Pages from a server get no access to the app**: the app's commands are listed in `build.rs`, so that
+Tauri refuses each one to a page that no capability allows it to, and the only capability, `capabilities/default.json`,
+allows them to the built-in picker alone: to the app's own local pages, in its window, and nothing beyond these
+commands. A page from a server, loaded in that same window, matches no capability, and its calls are refused. A
 Whispmind server, or a page pretending to be one, can't read the list of servers or open anything on the computer.
 
 Saved servers live in `profiles.json`, in `%APPDATA%\app.whispmind.desktop` (Windows),

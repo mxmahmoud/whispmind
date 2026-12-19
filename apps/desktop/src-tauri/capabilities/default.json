@@ -1,8 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "launcher",
-  "description": "What the built-in server picker may call. Pages loaded from a Whispmind server get no access to the app.",
+  "description": "What the built-in server picker may call: the app's own commands (listed in build.rs), and nothing else. It applies to the app's local pages only, so pages loaded from a Whispmind server, in the same window, match no capability and can call nothing.",
   "windows": ["main"],
   "local": true,
-  "permissions": ["core:default"]
+  "permissions": [
+    "allow-launcher-state",
+    "allow-check-server",
+    "allow-add-server",
+    "allow-remove-server",
+    "allow-open-server",
+    "allow-open-local"
+  ]
 }

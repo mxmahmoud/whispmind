@@ -70,3 +70,9 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 
 - **Signed desktop installers** for Windows and macOS, and an opt-in desktop updater.
 - **iOS** build from the Tauri shell, as the Android app is built ([PLATFORMS.md](PLATFORMS.md)).
+- **Links that open a new tab in the desktop app.** The opener plugin's script, which Tauri adds to every page,
+  sends a click on such a link (`target="_blank"`) to the plugin's `open_url` command, which no page is allowed to
+  call: the click does nothing, while links the web app opens itself (`window.open`) reach the browser through the
+  window's `on_new_window`. Turning the script off (`tauri_plugin_opener::Builder::new().open_js_links_on_click(false)`)
+  would send both through `on_new_window` on Windows, macOS and Linux; Android has no new windows and would open such
+  links in the app's own window. To be tried in the app on each system.
