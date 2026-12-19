@@ -16,7 +16,8 @@ it("builds and type-checks the server for the Node major of the images and the d
   expect(desktop).toMatch(/^\d+$/);
   expect(target).toBe(desktop);
   expect(types).toBe(desktop);
-  expect(desktopBuild).toHaveLength(1);
+  // One setup per job of the Desktop workflow that runs Node (the installers, the Android app): all on that major.
+  expect(desktopBuild.length).toBeGreaterThan(0);
   for (const major of desktopBuild) expect(major).toBe(desktop);
 });
 
