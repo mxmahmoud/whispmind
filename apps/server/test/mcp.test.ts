@@ -1328,8 +1328,17 @@ describe("MCP server", () => {
     layout = await invoke("list_dashboard_widgets", { pageId: page.id });
     const patched = await invoke("update_dashboard_widget", { pageId: page.id, blockId: created.blockId, expectedRevision: layout.revision, config: { kind: "metric", cumulative: true, invertTrend: true, icon: "📈", color: "orange" } });
     expect(patched.config).toMatchObject({ cumulative: true, invertTrend: true, icon: "📈", color: "orange", label: "Synthetic total", rules: [{ op: "gte", value: "10", color: "green" }] });
+    // Ratio and format, as on the stat tile.
     layout = await invoke("list_dashboard_widgets", { pageId: page.id });
-    const asRow = await invoke("update_dashboard_widget", { pageId: page.id, blockId: created.blockId, expectedRevision: layout.revision, config: { kind: "metric", mode: "row", rowId: row.id, property: col("Amount"), dateProp: null } });
+    const ratioed = await invoke("update_dashboard_widget", { pageId: page.id, blockId: created.blockId, expectedRevision: layout.revision, config: { kind: "metric", property: col("Amount"), fn: "sum", ratio: { calc: "count_all", propertyId: null }, format: "number" } });
+    expect(ratioed.config).toMatchObject({ ratio: { calc: "count_all", propertyId: null }, format: "number" });
+    layout = await invoke("list_dashboard_widgets", { pageId: page.id });
+    for (const bad of [{ ratio: { calc: "sum", propertyId: col("Note") } }, { ratio: { calc: "earliest", propertyId: col("Day") } }, { ratio: { calc: "sum", propertyId: "missing" } }, { format: "currency" }, { fn: "earliest", property: col("Day") }]) {
+      expect((await call(client, "update_dashboard_widget", { pageId: page.id, blockId: created.blockId, expectedRevision: layout.revision, config: { kind: "metric", ...bad } })).error, JSON.stringify(bad)).toBe(true);
+    }
+    // In row mode a divisor or a format left over is refused rather than silently kept.
+    expect((await call(client, "update_dashboard_widget", { pageId: page.id, blockId: created.blockId, expectedRevision: layout.revision, config: { kind: "metric", mode: "row", rowId: row.id, property: col("Amount"), dateProp: null } })).error).toBe(true);
+    const asRow = await invoke("update_dashboard_widget", { pageId: page.id, blockId: created.blockId, expectedRevision: layout.revision, config: { kind: "metric", mode: "row", rowId: row.id, property: col("Amount"), dateProp: null, ratio: null, format: "auto" } });
     expect(asRow.config).toMatchObject({ mode: "row", rowId: row.id, property: col("Amount") });
     layout = await invoke("list_dashboard_widgets", { pageId: page.id });
     const refused: Record<string, unknown>[] = [
@@ -1338,6 +1347,7 @@ describe("MCP server", () => {
       { mode: "row", rowId: randomUUID() },
       { mode: "row", rowId: null },
       { mode: "row", property: null },
+      { mode: "row", rowId: row.id, property: col("Amount"), dateProp: null, ratio: { calc: "count_all", propertyId: null }, format: "auto" },
       { mode: "aggregate", rowId: null, fn: "sum", property: col("Note") },
       { mode: "aggregate", rowId: null, fn: "sum", property: null },
       { mode: "aggregate", rowId: null, dateProp: col("Amount") },

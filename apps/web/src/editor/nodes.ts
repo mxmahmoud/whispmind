@@ -429,6 +429,8 @@ export const Metric = widget("metric", MetricView, {
   period: "month",
   cumulative: false,
   invertTrend: false,
+  ratio: null,
+  format: "auto",
 });
 export const ProgressBar = widget("progressBar", ProgressView, {
   mode: "year",

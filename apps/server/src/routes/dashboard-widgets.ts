@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { FastifyPluginAsync } from "fastify";
 import { eq } from "drizzle-orm";
-import { atLeast, calcFunctionsFor, calendarDateProp, hostRelationProperty, isComputedVisualProperty, visualNumericProperty, visualGroupProperty, type DatabaseProperty } from "@whispmind/shared";
+import { atLeast, calcFunctionsFor, STAT_CALCS, calendarDateProp, hostRelationProperty, isComputedVisualProperty, visualNumericProperty, visualGroupProperty, type DatabaseProperty } from "@whispmind/shared";
 import { pages } from "../db/schema.js";
 import { canReadAs, listProperties, listViews, validateIdentityConfig } from "../databases.js";
 import { readContent, insertPageBlock, updatePageBlockAttributes, type ProseMirrorNode } from "../collab.js";
@@ -24,7 +24,7 @@ export const fields: Record<WidgetKind, string[]> = {
   progressBar: ["databaseId", "viewId", "checkbox", "calculation", "label"],
   chart: ["databaseId", "viewId", "chartType", "groupBy", "measure", "hostRelation", "chartTitle", "sort", "valueLabels", "valueAxis", "fromZero", "textSize", "chartHeight", "color", "grid", "emptyValues", "others", "othersMaxGroups", "othersLabel", "fn", "period", "cumulative"],
   stat: ["databaseId", "viewId", "calc", "propertyId", "ratio", "label", "format"],
-  metric: ["databaseId", "viewId", "mode", "rowId", "property", "fn", "label", "icon", "size", "color", "rules", "dateProp", "period", "cumulative", "invertTrend"],
+  metric: ["databaseId", "viewId", "mode", "rowId", "property", "fn", "label", "icon", "size", "color", "rules", "dateProp", "period", "cumulative", "invertTrend", "ratio", "format"],
   calendarBlock: ["sources", "mode"],
   upcomingEvents: ["sources", "days"],
   quoteOfDay: ["databaseId", "viewId", "authorProp"],
@@ -108,12 +108,14 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
     } else if (config.kind === "metric") {
       if (config.mode === "aggregate") {
         if (config.rowId !== null) throw invalid("rowId applies to the row mode only.");
-        const error = statMeasureError(props, { calc: config.fn, propertyId: config.property }, "Value calculation");
+        const error = statMeasureError(props, { calc: config.fn, propertyId: config.property }, "Value calculation") ?? (config.ratio && statMeasureError(props, config.ratio, "Value ratio"));
         if (error) throw invalid(error);
+        if (config.ratio && !(STAT_CALCS as readonly string[]).includes(config.fn)) throw invalid("Value ratio: earliest, latest and date range cannot be divided.");
         if (config.dateProp !== null && !props.some(p => p.id === config.dateProp && metricDateTypes.includes(p.type))) throw invalid("dateProp must be a date, created time or last edited time property.");
       } else {
         if (config.property === null || !props.some(p => p.id === config.property)) throw invalid("Row mode needs the property to show.");
         if (config.dateProp !== null) throw invalid("dateProp applies to the aggregate mode only.");
+        if (config.ratio !== null || config.format !== "auto") throw invalid("ratio and format apply to the aggregate mode only.");
         if (config.rowId === null) throw invalid("Row mode needs rowId.");
         // The row is read with the caller's rights, like the database: a row they cannot read is not found.
         const access = requirePageRole(db, userId, config.rowId, "viewer");

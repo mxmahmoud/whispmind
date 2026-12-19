@@ -1,0 +1,91 @@
+import {
+  numberFormat,
+  statTileValue,
+  STAT_CALCS,
+  type CalcResult,
+  type DatabaseData,
+  type DatabaseProperty,
+  type DatabaseRow,
+  type CalcFunction,
+  type StatCalc,
+  type StatFormat,
+  type StatMeasure,
+  type StatTileValue,
+} from "@whispmind/shared";
+import { formatCalc, numberFormatOf } from "../../database/format";
+
+/** Whether a stored setting is a calculation and its property (a tile's own, or the one it is divided by). */
+export const isStatMeasure = (v: unknown): v is StatMeasure =>
+  !!v && typeof v === "object" && (STAT_CALCS as readonly string[]).includes((v as StatMeasure).calc) &&
+  ((v as StatMeasure).propertyId === null || typeof (v as StatMeasure).propertyId === "string");
+
+/** Property whose number format a calculation's result takes (a rollup's target for rollups). */
+export function formatProp(data: DatabaseData, propertyId: string | null): DatabaseProperty | null {
+  const prop = propertyId === null ? undefined : data.properties.find((p) => p.id === propertyId);
+  const target = prop?.type === "rollup" ? (data.rollupTargets[prop.id] ?? null) : prop;
+  return target ? numberFormatOf(target) : null;
+}
+
+/** The tile's text: the calculation in its column's format, or as a number or a percentage when chosen. */
+export function statText(value: StatTileValue, format: StatFormat, data: DatabaseData, propertyId: string | null): string {
+  if (value.kind === "empty" || value.kind === "unavailable") return "—";
+  const n = value.kind === "ratio" ? value.value : value.result.kind === "percent" ? value.result.value / 100 : value.result.value;
+  if (format === "percent" || (format === "auto" && value.kind === "value" && value.result.kind === "percent")) {
+    return numberFormat({ style: "percent", maximumFractionDigits: 1 }).format(n);
+  }
+  if (format === "number" || value.kind === "ratio") return numberFormat({ maximumFractionDigits: 2 }).format(n);
+  return formatCalc(value.result as CalcResult, formatProp(data, propertyId));
+}
+
+/** What a value tile shows: the text, and the number behind it when there is one (for thresholds and the animation). */
+export interface Shown {
+  text: string;
+  number: number | null;
+  format: ((n: number) => string) | null;
+  /** The figure cannot be computed (missing property, ratio of an unavailable figure): shown as a dash, flagged. */
+  unavailable?: boolean;
+}
+
+export interface AggregateSettings {
+  property: string | null;
+  fn: CalcFunction;
+  ratio: StatMeasure | null;
+  format: StatFormat;
+}
+
+const dash: Shown = { text: "—", number: null, format: null };
+
+/**
+ * The figure of an aggregate Value block when it must read like a Stat tile: a ratio of two calculations, a chosen number
+ * format, or no row to compute over (a dash, never a misleading 0). Null for a calculation a Stat tile does not offer
+ * (earliest, latest, date range) and for a plain figure in the property's own format, which keep the block's own display.
+ */
+export function aggregateShown(data: DatabaseData, rows: DatabaseRow[], a: AggregateSettings): Shown | null {
+  const calc = (a.property ? a.fn : "count_all") as CalcFunction;
+  if (!(STAT_CALCS as readonly string[]).includes(calc)) return null;
+  const plain = a.ratio === null && a.format === "auto";
+  if (plain && rows.length > 0) return null;
+  const measure: StatMeasure = { calc: calc as StatCalc, propertyId: a.property };
+  const value = statTileValue(data, rows, measure, a.ratio);
+  if (value.kind === "empty") return dash;
+  if (value.kind === "unavailable") return { ...dash, unavailable: true };
+  const text = statText(value, a.format, data, a.property);
+  const raw = value.kind === "ratio" ? value.value : value.result.value;
+  const percent = a.format === "percent" || (a.format === "auto" && value.kind === "value" && value.result.kind === "percent");
+  const n = value.kind === "value" && value.result.kind === "percent" ? raw / 100 : raw;
+  // Thresholds and the curve read the number as shown: 25 for 25 %.
+  if (percent) {
+    const asPercent = (x: number) => numberFormat({ style: "percent", maximumFractionDigits: 1 }).format(x / 100);
+    return { text, number: n * 100, format: asPercent };
+  }
+  return { text, number: raw, format: (x: number) => numberFormat({ maximumFractionDigits: 2 }).format(x) };
+}
+
+/** A calculation of the Value block in its own display: the property's format, a rollup's target for rollups. */
+export function shownCalc(result: CalcResult | null, prop: DatabaseProperty | null, data: DatabaseData): Shown {
+  if (!result) return { text: "–", number: null, format: null };
+  const fmtProp = prop?.type === "rollup" ? (data.rollupTargets[prop.id] ?? null) : prop;
+  const format = (n: number) => formatCalc({ ...result, value: n } as CalcResult, fmtProp);
+  if (result.kind === "date") return { text: formatCalc(result, fmtProp), number: null, format: null };
+  return { text: format(result.value), number: result.value, format };
+}

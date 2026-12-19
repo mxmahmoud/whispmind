@@ -7,6 +7,7 @@ import {
   calcLabel,
   cellNumber,
   currentPeriodKey,
+  isComputedVisualProperty,
   METRIC_OPERATORS,
   METRIC_PERIODS,
   metricCalc,
@@ -16,6 +17,9 @@ import {
   metricTrend,
   numberFormat,
   OPTION_COLORS,
+  statFormats,
+  type StatFormat,
+  type StatMeasure,
   t,
   type CalcFunction,
   type CalcResult,
@@ -32,9 +36,11 @@ import {
 import { pageTitle } from "../../lib/tree";
 import { pageIcon } from "../../lib/icons";
 import { IconPanel, remember } from "../../components/IconPicker";
-import { colorLabel, formatCalc, formatNumber, formatValue, numberFormatOf } from "../../database/format";
+import { colorLabel, formatNumber, formatValue, numberFormatOf } from "../../database/format";
 import { isPublic, tool } from "../HomeWidgets";
 import { DatabaseFields, Field, OPTION_HEX, field, periodLabel, useSettings, useViewRows } from "./shared";
+import { MeasureFields } from "./MeasureFields";
+import { aggregateShown, isStatMeasure, shownCalc, type Shown } from "./statValue";
 
 type Mode = "aggregate" | "row";
 type Size = "s" | "m" | "l";
@@ -58,6 +64,10 @@ export interface MetricAttrs {
   cumulative: boolean;
   /** A fall is good news (expenses, open tickets): the trend shows green when it goes down. */
   invertTrend: boolean;
+  /** Aggregate: a second calculation over the same rows that the first is divided by (as the Stat tile's ratio). */
+  ratio?: StatMeasure | null;
+  /** Aggregate: how the figure reads; auto keeps the property's own format. */
+  format?: StatFormat;
 }
 
 const SIZES: Record<Size, { value: string; spark: number; pad: string }> = {
@@ -67,21 +77,6 @@ const SIZES: Record<Size, { value: string; spark: number; pad: string }> = {
 };
 const DATE_TYPES = ["date", "created_time", "last_edited_time"];
 const NUMERIC = ["number", "currency", "percent"];
-
-/** What a tile shows: the text, and the number behind it when there is one (for the rules and the animation). */
-interface Shown {
-  text: string;
-  number: number | null;
-  format: ((n: number) => string) | null;
-}
-
-function shownCalc(result: CalcResult | null, prop: DatabaseProperty | null, data: DatabaseData): Shown {
-  if (!result) return { text: "–", number: null, format: null };
-  const fmtProp = prop?.type === "rollup" ? (data.rollupTargets[prop.id] ?? null) : prop;
-  const format = (n: number) => formatCalc({ ...result, value: n } as CalcResult, fmtProp);
-  if (result.kind === "date") return { text: formatCalc(result, fmtProp), number: null, format: null };
-  return { text: format(result.value), number: result.value, format };
-}
 
 function shownCell(prop: DatabaseProperty, row: DatabaseRow, data: DatabaseData): Shown {
   const value: CellValue = prop.type === "title" ? row.title : (row.values[prop.id] ?? null);
@@ -193,28 +188,43 @@ export function MetricView({ node, updateAttributes, editor, extension }: NodeVi
   const editable = editor.isEditable && !isPublic(extension);
   const settings = useSettings();
   const [iconAnchor, setIconAnchor] = useState<HTMLElement | null>(null);
-  const { db, data, rows } = useViewRows(isPublic(extension) ? null : a.databaseId, a.viewId);
+  const { db, data, rows, invalidView, identityUnavailable, calculationReady, hasComputedFilters, computedFilterUnavailable } = useViewRows(isPublic(extension) ? null : a.databaseId, a.viewId);
   const prop = data?.properties.find((p) => p.id === a.property) ?? null;
   const row = a.mode === "row" ? data?.rows.find((r) => r.id === a.rowId) : undefined;
+  const ratio = isStatMeasure(a.ratio) ? a.ratio : null;
+  const format: StatFormat = (statFormats as readonly string[]).includes(a.format as string) ? (a.format as StatFormat) : "auto";
+  // Same safeguards as the Stat tile: never a figure computed from a view that is missing, cannot be evaluated or is not ready,
+  // nor the number of rows in place of a calculation whose property is gone.
+  const computed = hasComputedFilters || [a.property, ratio?.propertyId].some((id) => { const p = data?.properties.find((x) => x.id === id); return !!p && isComputedVisualProperty(p); });
+  const guard: "invalid" | "loading" | "unavailable" | null =
+    a.mode !== "aggregate" || !a.databaseId ? null
+    : invalidView ? "invalid"
+    : !data || (computed && !calculationReady && db.isFetching) ? "loading"
+    : computedFilterUnavailable || (a.property != null && !prop) ? "unavailable"
+    : null;
 
   const shown: Shown | null = useMemo(() => {
-    if (!data) return null;
+    if (!data || guard === "loading" || guard === "invalid") return null;
     if (a.mode === "row") return row && prop ? shownCell(prop, row, data) : null;
-    return shownCalc(metricCalc(data, rows, prop?.id ?? null, prop ? a.fn : "count_all"), prop, data);
-  }, [data, rows, row, prop, a.mode, a.fn]);
+    if (guard === "unavailable") return { text: "—", number: null, format: null, unavailable: true };
+    return (
+      aggregateShown(data, rows, { property: prop?.id ?? null, fn: a.fn, ratio, format }) ??
+      shownCalc(metricCalc(data, rows, prop?.id ?? null, prop ? a.fn : "count_all"), prop, data)
+    );
+  }, [data, rows, row, prop, a.mode, a.fn, ratio, format, guard]);
 
   const points = useMemo(
     () =>
-      data && a.mode === "aggregate" && a.dateProp
+      data && a.mode === "aggregate" && a.dateProp && !guard
         ? metricSeries(data, rows, prop?.id ?? null, prop ? a.fn : "count_all", a.dateProp, a.period, { cumulative: a.cumulative, limit: 12 })
         : [],
-    [data, rows, prop, a.mode, a.fn, a.dateProp, a.period, a.cumulative],
+    [data, rows, prop, a.mode, a.fn, a.dateProp, a.period, a.cumulative, guard],
   );
   const trend = metricTrend(points, currentPeriodKey(a.period));
   const glide = useGlide(shown?.number ?? null);
   if (isPublic(extension)) return <NodeViewWrapper />;
 
-  const ruleColor = shown ? metricRuleColor(a.rules, shown.number, shown.text) : null;
+  const ruleColor = shown && !shown.unavailable ? metricRuleColor(a.rules, shown.number, shown.text) : null;
   const accent = OPTION_HEX[a.color] ?? OPTION_HEX.blue!;
   const size = SIZES[a.size] ?? SIZES.m;
   const text = shown ? (glide !== null && shown.format ? shown.format(glide) : shown.text) : "";
@@ -245,6 +255,12 @@ export function MetricView({ node, updateAttributes, editor, extension }: NodeVi
       </div>
     );
   else if (db.isError) body = <p className="text-sm text-neutral-500">🔒 {t("database.private")}</p>;
+  else if (guard === "invalid")
+    body = (
+      <p role="alert" data-widget-invalid-view className="text-sm text-neutral-500">
+        {identityUnavailable ? t("filter.identityUnavailable") : `${t("widget.view")}: ${t("error.notFound")}`}
+      </p>
+    );
   else if (data && a.mode === "row" && (!row || !prop))
     body = (
       <button className="text-left text-sm text-neutral-500 hover:underline" disabled={!editable} onClick={(e) => settings.open(e.currentTarget)}>
@@ -261,9 +277,11 @@ export function MetricView({ node, updateAttributes, editor, extension }: NodeVi
             style={ruleColor ? { color: OPTION_HEX[ruleColor] } : undefined}
             data-metric-value={shown?.number ?? shown?.text ?? ""}
             data-metric-color={ruleColor ?? undefined}
-            title={shown?.text}
+            data-widget-value-unavailable={shown?.unavailable ? "" : undefined}
+            role={shown?.unavailable ? "alert" : undefined}
+            title={shown?.unavailable ? t("widget.valueUnavailable") : shown?.text}
           >
-            {data ? text : <span className="inline-block h-[1em] w-24 animate-pulse rounded bg-neutral-100 align-middle dark:bg-neutral-800" />}
+            {data && guard !== "loading" ? text : <span className="inline-block h-[1em] w-24 animate-pulse rounded bg-neutral-100 align-middle dark:bg-neutral-800" />}
           </div>
           {trend !== null && (
             <div
@@ -347,6 +365,7 @@ function MetricSettings({
   const [query, setQuery] = useState("");
   const props = (data?.properties ?? []).filter((p) => p.type !== "button");
   const prop = props.find((p) => p.id === a.property) ?? null;
+  const ratio = isStatMeasure(a.ratio) ? a.ratio : null;
   const fns = data ? metricFunctionsFor(data, prop) : [];
   const dates = props.filter((p) => DATE_TYPES.includes(p.type));
   const found = (data?.rows ?? []).filter((r) => !query || pageTitle(r.title).toLowerCase().includes(query.toLowerCase())).slice(0, 200);
@@ -355,7 +374,7 @@ function MetricSettings({
     <>
       <div className="grid grid-cols-2 gap-1">
         {(["aggregate", "row"] as Mode[]).map((m) => (
-          <button key={m} className={choice(a.mode === m)} onClick={() => update({ mode: m, property: null, fn: m === "row" ? a.fn : "count_all" })}>
+          <button key={m} className={choice(a.mode === m)} onClick={() => update({ mode: m, property: null, fn: m === "row" ? a.fn : "count_all", ratio: null })}>
             {t(`widget.metric_${m}` as MessageKey)}
           </button>
         ))}
@@ -363,7 +382,7 @@ function MetricSettings({
       <DatabaseFields
         databaseId={a.databaseId}
         viewId={a.viewId}
-        onChange={(x) => update(x.databaseId ? { ...x, rowId: null, property: null, fn: "count_all", dateProp: null } : x)}
+        onChange={(x) => update(x.databaseId ? { ...x, rowId: null, property: null, fn: "count_all", dateProp: null, ratio: null } : x)}
       />
       {data && a.mode === "row" && (
         <Field label={t("widget.metricRow")}>
@@ -418,7 +437,25 @@ function MetricSettings({
           </select>
         </Field>
       )}
-      {data && a.mode === "aggregate" && <p className="text-xs text-neutral-400">{t("widget.viewHelp")}</p>}
+      {data && a.mode === "aggregate" && (
+        <>
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={!!ratio} onChange={(e) => update({ ratio: e.target.checked ? { calc: "count_all", propertyId: null } : null })} />
+            {t("widget.statRatio")}
+          </label>
+          {ratio && <MeasureFields data={data} measure={ratio} onChange={(m) => update({ ratio: m })} />}
+          <Field label={t("widget.statFormat")}>
+            <select className={field} value={a.format ?? "auto"} onChange={(e) => update({ format: e.target.value as StatFormat })}>
+              {statFormats.map((f) => (
+                <option key={f} value={f}>
+                  {t(`widget.statFormat_${f}`)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <p className="text-xs text-neutral-400">{t("widget.viewHelp")}</p>
+        </>
+      )}
 
       <div className="flex items-end gap-2">
         <button
