@@ -138,17 +138,25 @@ describe("personal API tokens", () => {
     expect((await client.get("/api/icons")).statusCode).toBe(200);
 
     // The inbox lives in the personal space: only a token that reaches it reads or fills it.
+    const home = (await makeToken([personal], false)).client;
+    const reader = (await makeToken([personal], true)).client;
+    const topPages = async () => {
+      const all = (await boris.get(`/api/workspaces/${personal}/pages`)).json().pages as { id: string; kind: string; parentId: string | null }[];
+      return all.filter((p) => p.kind === "page" && p.parentId === null).map((p) => p.id);
+    };
+    // Reading with a token makes nothing: an account without an inbox yet answers no_inbox, read-only token or not.
+    expect((await reader.get("/api/inbox")).json().error).toBe("no_inbox");
+    expect((await home.get("/api/inbox")).json().error).toBe("no_inbox");
+    expect((await client.get("/api/inbox")).json().error).toBe("not_found");
+    expect(await topPages()).toEqual([]);
     const inbox = (await boris.get("/api/inbox")).json().pageId;
     expect((await client.get("/api/inbox")).statusCode).toBe(404);
     expect((await client.post("/api/inbox", { text: "Idée" })).statusCode).toBe(404);
     // Refused, it made no second inbox in the space it can't reach: the one there is still the inbox.
     expect((await boris.get("/api/inbox")).json().pageId).toBe(inbox);
-    const pagesOf = (await boris.get(`/api/workspaces/${personal}/pages`)).json().pages as { id: string; kind: string; parentId: string | null }[];
-    expect(pagesOf.filter((p) => p.kind === "page" && p.parentId === null).map((p) => p.id)).toEqual([inbox]);
-    const home = (await makeToken([personal], false)).client;
+    expect(await topPages()).toEqual([inbox]);
     expect((await home.post("/api/inbox", { text: "Idée" })).statusCode).toBe(200);
     expect((await home.get("/api/inbox")).json().items).toHaveLength(1);
-    const reader = (await makeToken([personal], true)).client;
     expect((await reader.get("/api/inbox")).statusCode).toBe(200);
     expect((await reader.post("/api/inbox", { text: "x" })).json().error).toBe("token_read_only");
 

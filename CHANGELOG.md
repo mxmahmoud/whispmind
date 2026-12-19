@@ -251,7 +251,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - On phones and tablets, tapping a card, a row or an event of a database or calendar block inside a page no longer puts
   the focus in the page's editor (the keyboard opened and text got selected behind the panel the tap opens).
 - A token that cannot see your inbox or journal (limited to other spaces, or not reaching the space you moved it to) no
-  longer makes a second one in your personal space.
+  longer makes a second one in your personal space. Reading the inbox with a token, read-only ones included, no longer
+  makes it on an account that has none yet: `GET /api/inbox` answers `404 no_inbox`, as `GET /api/journal` does.
 - Applying a template, from a page or from the gallery, also through the API, now refuses a page that already shows
   content instead of replacing it.
 - scripts/maintainers/upstream-watch.sh reads and writes docs/project/upstreams.json as UTF-8 on every platform: on

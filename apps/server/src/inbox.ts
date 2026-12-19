@@ -12,12 +12,18 @@ import { nextPosition, toSummary } from "./pages.js";
 
 const TITLE_MAX = 200;
 
-/** Id of the user's inbox, created (or created again, if it was deleted) at the top of their personal workspace. */
-export function ensureInbox(db: Db, userId: string): string {
-  const recorded = db.select({ inboxPageId: users.inboxPageId }).from(users).where(eq(users.id, userId)).get()?.inboxPageId;
-  const reached = () => (recorded && getPageRole(db, userId, recorded) ? recorded : null);
-  const existing = reached();
-  if (existing) return existing;
+/** Id of the user's inbox, if it exists and the request reaches it. */
+export function findInbox(db: Db, userId: string): string | null {
+  const user = db.select({ inboxPageId: users.inboxPageId }).from(users).where(eq(users.id, userId)).get();
+  return user?.inboxPageId && getPageRole(db, userId, user.inboxPageId) ? user.inboxPageId : null;
+}
+
+/**
+ * The personal space, where a new inbox goes. A token that doesn't see the inbox is refused (404) here, before a second
+ * inbox could be made: one limited to other spaces, or one that doesn't reach the space the inbox was moved to (it is
+ * still the user's inbox).
+ */
+export function inboxSpace(db: Db, userId: string): string {
   const personal = db
     .select({ id: workspaces.id })
     .from(workspaces)
@@ -25,13 +31,19 @@ export function ensureInbox(db: Db, userId: string): string {
     .where(and(eq(workspaceMembers.userId, userId), eq(workspaces.kind, "personal")))
     .get();
   if (!personal) throw new Error("No personal workspace");
-  // A token limited to other spaces doesn't see the inbox: it gets no second one made in a space it can't reach. Nor
-  // when the inbox was moved to a space the token doesn't reach: it is still the user's inbox.
-  if (!scopeAllows(personal.id) || (currentTokenScope() && withoutTokenScope(reached))) throw notFound();
+  if (!scopeAllows(personal.id) || (currentTokenScope() && withoutTokenScope(() => findInbox(db, userId)))) throw notFound();
+  return personal.id;
+}
+
+/** Id of the user's inbox, created (or created again, if it was deleted) at the top of their personal workspace. */
+export function ensureInbox(db: Db, userId: string): string {
+  const existing = findInbox(db, userId);
+  if (existing) return existing;
+  const workspaceId = inboxSpace(db, userId);
   const id = randomUUID();
   db.transaction((tx) => {
     tx.insert(pages)
-      .values({ id, workspaceId: personal.id, parentId: null, title: t("inbox.title"), icon: "📥", position: -1, createdBy: userId })
+      .values({ id, workspaceId, parentId: null, title: t("inbox.title"), icon: "📥", position: -1, createdBy: userId })
       .run();
     tx.update(users).set({ inboxPageId: id }).where(eq(users.id, userId)).run();
   });

@@ -1,7 +1,8 @@
 import type { FastifyPluginAsync } from "fastify";
-import { captureInput } from "@whispmind/shared";
-import { parseBody, requireUser } from "../http.js";
-import { capture, ensureInbox, inboxItems } from "../inbox.js";
+import { captureInput, t } from "@whispmind/shared";
+import { HttpError, parseBody, requireUser } from "../http.js";
+import { currentTokenScope } from "../api-tokens.js";
+import { capture, ensureInbox, findInbox, inboxItems, inboxSpace } from "../inbox.js";
 import { requirePageRole } from "../permissions.js";
 
 /** Each user's inbox: quick notes, filed later. */
@@ -16,7 +17,13 @@ export const inboxRoutes: FastifyPluginAsync = async (app) => {
   };
 
   app.get("/inbox", async (req) => {
-    const pageId = inboxOf(requireUser(req).id, "viewer");
+    const user = requireUser(req);
+    // Reading with a token makes nothing: it only looks at an inbox that exists (the first note sent makes it).
+    if (currentTokenScope() && !findInbox(db, user.id)) {
+      inboxSpace(db, user.id);
+      throw new HttpError(404, "no_inbox", t("error.notFound"));
+    }
+    const pageId = inboxOf(user.id, "viewer");
     return { pageId, items: inboxItems(db, pageId) };
   });
 
