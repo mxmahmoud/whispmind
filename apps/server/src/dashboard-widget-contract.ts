@@ -38,7 +38,7 @@ export const chartDisplay = {
   othersLabel: z.string().max(CHART_OTHERS_LABEL_MAX).describe("Name of the folded group; empty for the default (\"Others\" in the reader's language)."),
   fn: z.enum(chartFunctions).describe("How the rows of a group make its value when a numeric property is measured: sum (default), average, min or max. Ignored when measuring count."),
   period: z.enum(METRIC_PERIODS).describe("When grouping by a date: one group per day, week, month (default), quarter or year."),
-  cumulative: z.boolean().describe("Running total along the axis, for bar, column and line charts measuring a sum or a count (default false). Ignored otherwise."),
+  cumulative: z.boolean().describe("Running total along the axis, for bar, column and line charts measuring a sum or a count (default false). Refused with fn average, min or max on a property; ignored on a donut."),
 };
 export const chartDisplayConfig = {
   chartTitle: chartDisplay.chartTitle.default(chartDisplayDefaults.chartTitle),

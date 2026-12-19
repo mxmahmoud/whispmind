@@ -867,6 +867,7 @@ function buildServer(
       if (attrs.groupBy && !database.properties.some(p => p.id === attrs.groupBy && visualGroupProperty(p))) throw new ApiError("Unsupported chart grouping property.");
       if (attrs.measure !== "count" && !database.properties.some(p => p.id === attrs.measure && visualNumericProperty(p))) throw new ApiError("Chart measure must be count or a numeric property.");
       if (attrs.hostRelation && !database.properties.some(p => p.id === attrs.hostRelation && hostRelationProperty(p))) throw new ApiError("hostRelation must be a relation property of the charted database.");
+      if (attrs.cumulative && attrs.measure !== "count" && attrs.fn !== "sum") throw new ApiError("A running total applies to sums: use fn sum, or measure count.");
       const blockId = randomUUID();
       await call("POST", "/pages/" + encodeURIComponent(pageId) + "/content", { content: { type: "doc", content: [{ type: "chart", attrs: { ...attrs, blockId } }] } });
       return json({ pageId, blockId, ...attrs });
