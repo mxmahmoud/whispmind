@@ -90,9 +90,10 @@ How the passages are found:
   passages of about 1,200 characters. It is built in the background when the plugin starts, follows each change
   within seconds, and stays in the plugin's folder (`/data/plugin-data/assistant/knowledge.json`). A question is
   looked for by the words that say what it is about: articles, prepositions, pronouns and question words ("the",
-  "what", "dans", "combien", "welche", "quando"…) don't count, in the app's five languages, a page's title counts
-  twice, and passages far behind the best one you may read are left out. Between two passages as good, the page
-  changed last comes first.
+  "what", "dans", "combien", "welche", "quando"…) don't count, in the app's five languages, unless they name
+  something (written in capitals in a question that isn't, "IT", "the US", or right after an article, "le but",
+  "the will"); a page's title counts twice, and passages far behind the best one you may read are left out. Between
+  two passages as good, the page changed last comes first.
 - **By meaning**, when a service is chosen in **Search by meaning**: each passage also gets a vector of its meaning
   (embeddings), so that "When will the roof be repaired?" finds "the roofer replaces the tiles in March". Ollama keeps
   everything on your network (`ollama pull nomic-embed-text`, or `bge-m3` for many languages); with a service outside
