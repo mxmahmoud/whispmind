@@ -2338,7 +2338,7 @@ export const fr: Messages = {
   "relation.unavailable": "une base inaccessible",
   "relation.which": "Relier à quelle base ?",
   "remind.confirmRemove": "Supprimer ce rappel ?",
-  "remind.existing": "Ce rappel figure aussi dans les automatisations.",
+  "remind.existing": "Ce rappel figure aussi dans Automatisations.",
   "remind.help": "Prévient des personnes avant l'arrivée de la date de la colonne {column}. Cela crée une automatisation ordinaire, que vous pouvez aussi modifier dans Automatisations.",
   "remind.name": "Rappel : {column}",
   "remind.notice": "Rappel : {title}",
