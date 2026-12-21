@@ -492,12 +492,6 @@ export function createKnowledge(whispmind, cfg) {
     return found.sort(better);
   }
 
-  /** Whether a page is `root` or under it, at any depth. */
-  function isUnder(id, root) {
-    for (let at = id, depth = 0; at && depth < 100; at = pages.get(at)?.parentId, depth++) if (at === root) return true;
-    return false;
-  }
-
   /**
    * The first passages of a list that the person may read, without those far behind the best of them (below `share`
    * of its score): what the pages they may not read hold changes nothing in what they get.
@@ -520,7 +514,7 @@ export function createKnowledge(whispmind, cfg) {
    * fusion), between two as good the page changed last first, a few per page. Returns
    * { sources: [{ n, id, title, icon, kind, in? }], passages: [{ n, title, in, updated, text }], meaningError }:
    * `in` is the title of the database or page it belongs to, given only when the user may read that one too. `within`
-   * keeps to a page and what is under it; `signal` stops the search by meaning.
+   * keeps to a page and what is under it now; `signal` stops the search by meaning.
    */
   async function search(userId, question, { within, signal } = {}) {
     let closest = [];
@@ -533,8 +527,10 @@ export function createKnowledge(whispmind, cfg) {
     // Only what the person may read, checked now (rights change without the page being written), and before any
     // passage is left out for being far behind the best one.
     const may = new Map();
+    // Where the pages are is asked now too: a page moved doesn't count as changed, the index hears of it an hour late.
+    const scope = within ? new Set(whispmind.pages.within(within)) : null;
     const readable = (id) => {
-      if (within && !isUnder(id, within)) return false;
+      if (scope && !scope.has(id)) return false;
       if (!may.has(id)) {
         if (may.size >= MAX_CHECKED) return false;
         may.set(id, pages.has(id) && whispmind.pages.readable(userId, [id]).length > 0);

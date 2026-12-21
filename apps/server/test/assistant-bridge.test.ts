@@ -401,6 +401,35 @@ describe("AI assistant: the service it gives to AI runs", () => {
     }
   });
 
+  it("keeps to where the pages are now, also just after one was moved", async () => {
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Voyage");
+    const folder = await boris.createPage(ws, "Bagages", root);
+    const inside = await boris.createPage(ws, "Valise", folder);
+    const outside = await boris.createPage(ws, "Cave");
+    for (const id of [inside, outside]) app.db.update(pages).set({ contentText: "Un zygomatique.", updatedAt: new Date() }).where(eq(pages.id, id)).run();
+    const service = await enable();
+    const found = async (pageId?: string) =>
+      (await service.retrieve!({ userId: borisId, query: "zygomatique", pageId, source: "workspace" })).passages.map((p) => p.id).sort();
+    const move = async (id: string, parentId: string | null) => {
+      const res = await boris.post(`/api/pages/${id}/move`, { parentId, index: 0 });
+      expect(res.statusCode, res.body).toBe(200);
+    };
+    expect(await found(root)).toEqual([inside]);
+
+    // One out, one in: a move doesn't change the date of a page.
+    await move(inside, null);
+    await move(outside, folder);
+    expect(await found(root)).toEqual([outside]);
+    expect(await found(folder)).toEqual([outside]);
+    // What is under a page moves with it.
+    await move(folder, null);
+    expect(await found(root)).toEqual([]);
+    await move(folder, inside);
+    expect(await found(inside)).toEqual([inside, outside].sort());
+    expect(await found()).toEqual([inside, outside].sort());
+  });
+
   it("stops a search by meaning when it is told to", async () => {
     const page = await boris.createPage(await boris.personalWorkspace(), "Notes");
     app.db.update(pages).set({ contentText: "Un zygomatique.", updatedAt: new Date() }).where(eq(pages.id, page)).run();

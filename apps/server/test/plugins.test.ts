@@ -201,6 +201,40 @@ describe("plugin column types", () => {
   });
 });
 
+describe("the pages under a page, for a plugin", () => {
+  it("are those there now, at any depth, databases and rows included, without the trash", async () => {
+    const dir = path.join(dataDir, "plugins", "scope");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id: "scope", name: "scope", version: "1.0.0", server: "server.js" }));
+    fs.writeFileSync(
+      path.join(dir, "server.js"),
+      `export function activate(w) { w.route("POST", "/within", ({ body }) => ({ ids: w.pages.within(body.id) })); }`,
+    );
+    await app.plugins.rescan();
+    await boris.patch("/api/admin/plugins/scope", { enabled: true });
+    const within = async (id: unknown) => (await boris.post("/api/plugins/scope/within", { id })).json().ids.sort();
+
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Root");
+    const child = await boris.createPage(ws, "Child", root);
+    const other = await boris.createPage(ws, "Other");
+    const db = (await boris.post("/api/databases", { workspaceId: ws, parentId: child, title: "Table" })).json().database.id as string;
+    const row = (await boris.post(`/api/databases/${db}/rows`, { title: "Row" })).json().row.id as string;
+    expect(await within(root)).toEqual([root, child, db, row].sort());
+    expect(await within(row)).toEqual([row]);
+
+    expect((await boris.post(`/api/pages/${child}/move`, { parentId: other })).statusCode).toBe(200);
+    expect(await within(root)).toEqual([root]);
+    expect(await within(other)).toEqual([other, child, db, row].sort());
+
+    // In the trash with all that is under it, though only the page itself is marked.
+    await boris.delete(`/api/pages/${child}`);
+    expect(await within(other)).toEqual([other]);
+    for (const gone of [child, db, row]) expect(await within(gone)).toEqual([]);
+    for (const unknown of ["no-such-page", 42, null]) expect(await within(unknown)).toEqual([]);
+  });
+});
+
 describe("a plugin's AI service", () => {
   /** What each test plugin does when it starts, and the object it was given (the last one, if it started again). */
   const given: Record<string, ServerPluginApi> = {};

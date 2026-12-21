@@ -31,7 +31,7 @@ import { attachments, pluginUserData, plugins } from "./db/schema.js";
 import { fileStore, streamToTemp } from "./files.js";
 import { HttpError, notFound, unauthorized } from "./http.js";
 import { guestPluginForbidden, isGuest } from "./guests.js";
-import { getPageRole, requirePageRole } from "./permissions.js";
+import { getChain, getPageRole, isTrashed, requirePageRole } from "./permissions.js";
 import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { t, type AiRunView } from "@whispmind/shared";
@@ -40,6 +40,23 @@ import { aiFence, type AiFence } from "./ai-fence.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
 import type { AiProvider, AiRunStart } from "./ai-types.js";
 import { currentTokenScope } from "./api-tokens.js";
+
+/** A page and all that is under it, out of the trash (see ServerPluginApi.pages.within). */
+function pagesWithin(db: Db, pageId: string): string[] {
+  if (typeof pageId !== "string") return [];
+  const chain = getChain(db, pageId);
+  if (!chain.length || isTrashed(chain)) return [];
+  const rows = db.$client
+    .prepare(
+      `WITH RECURSIVE sub(id, depth) AS (
+         SELECT id, 0 FROM pages WHERE id = ?
+         UNION ALL
+         SELECT p.id, sub.depth + 1 FROM pages p JOIN sub ON p.parent_id = sub.id WHERE p.deleted_at IS NULL AND sub.depth < 1000
+       ) SELECT id FROM sub`,
+    )
+    .all(pageId) as { id: string }[];
+  return rows.map((r) => r.id);
+}
 
 /** Pages changed after a point, with their text, for a plugin's own index (see ServerPluginApi.content). */
 function changedContent(db: Db, after: { updatedAt: number; id: string } | null, limit: number): PluginContentPage[] {
@@ -151,6 +168,11 @@ export interface ServerPluginApi {
     role: (userId: string, pageId: string) => PageRole | null;
     /** Those of the pages given that the user may read (out of the trash), in the same order. */
     readable: (userId: string, pageIds: string[]) => string[];
+    /**
+     * The page given and everything under it at any depth, databases and their rows included, as it is now: without what
+     * is in the trash, and nothing when the page is there itself, or gone. Says nothing of who may read them (see `readable`).
+     */
+    within: (pageId: string) => string[];
     /**
      * Whether a page, database or row is still there, in the trash or not: false once it is deleted for good. Says
      * nothing of who may read it (see `role` and `readable`), so that what a plugin keeps about a page can wait for it
@@ -781,6 +803,7 @@ export class PluginManager {
             return roles.get(pageId)!;
           });
         },
+        within: (pageId) => pagesWithin(this.db, pageId),
         exists: (pageId) => typeof pageId === "string" && !!this.db.$client.prepare(`SELECT 1 FROM pages WHERE id = ?`).get(pageId),
       },
       content: {
