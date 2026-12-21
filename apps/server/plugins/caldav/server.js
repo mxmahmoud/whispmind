@@ -130,7 +130,7 @@ export const TEXTS = {
     feedRefused: "Die Kalenderadresse hat mit einem Fehler geantwortet ({status}).",
     feedUnreachable: "Die Kalenderadresse ist nicht erreichbar: {error}",
     feedAddressGone: "Die Adresse dieses Kalenders ist nicht mehr gespeichert. Beende diese Synchronisierung und richte sie neu ein.",
-    tooManyFeeds: "Du kannst höchstens {n} Kalenderadressen verfolgen. Beende zuerst eine.",
+    tooManyFeeds: "Du kannst höchstens {n} Kalenderadressen folgen. Beende zuerst eine.",
   },
   es: {
     notConnected: "Conecta primero tu cuenta CalDAV.",

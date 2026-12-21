@@ -112,7 +112,7 @@ export const TEXTS = {
     feedStart: "Suivre",
     feedReading: "Lecture de l'agenda…",
     feedSynced: "{database} ⇠ {calendar}",
-    feedDetails: 'Colonne « {column} » · {events} événements · {timeZone} · lecture seule · mis en place par {owner} · {address}',
+    feedDetails: 'Colonne « {column} » · {events} événements · {timeZone} · lecture seule · mise en place par {owner} · {address}',
     feedResult: "{received} modifiés depuis l'agenda",
     feedUnchanged: "Agenda inchangé",
     feedConfirmStop: "Arrêter de suivre cet agenda ? Les lignes déjà créées restent dans la base de données.",
