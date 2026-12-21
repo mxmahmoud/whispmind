@@ -7,6 +7,7 @@ import type { SelectionPanel } from "../editor/selectionPanel";
 import type { JSONContent } from "@tiptap/core";
 import { Button, Modal } from "../components/ui";
 import { Markdown } from "../components/Markdown";
+import { aiUi } from "../ai";
 import { askConfirm, askText, showAlert } from "../lib/confirm";
 import type { UploadedFile } from "../editor/upload";
 
@@ -199,6 +200,12 @@ export interface ClientPluginApi {
      * that is not a source and it stays text); `onExternalLink(url)` replaces the question and the new tab.
      */
     Markdown: typeof Markdown;
+    /**
+     * AI runs ("Work in steps"): RunOffer, RunCard, ProposalList, EffortPicker, RunMode, StepsButton, the hooks
+     * useAiInfo and useRun, and helpers (see ai/index.ts). Starting a run is the job of the plugin's server part
+     * (`whispmind.ai.runs.start`).
+     */
+    ai: typeof aiUi;
   };
 }
 
@@ -303,7 +310,7 @@ async function loadClient(p: ClientPluginInfo) {
     registerFileSource: (source) => {
       sources.set(p.id, source);
     },
-    ui: { Modal, Button, showDialog, confirm: askConfirm, alert: showAlert, prompt: askText, Markdown },
+    ui: { Modal, Button, showDialog, confirm: askConfirm, alert: showAlert, prompt: askText, Markdown, ai: aiUi },
   };
   try {
     const mod = await import(/* @vite-ignore */ p.clientUrl!);

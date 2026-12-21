@@ -1,0 +1,355 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+import type { AiRunProposalView, AiRunStepView, AiRunView, DatabaseProperty } from "@whispmind/shared";
+
+// The shared UI components read the page's branding tag when they load.
+vi.hoisted(() => {
+  const g = globalThis as Record<string, unknown>;
+  g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
+  g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+});
+
+import type { AiProposalPreview } from "../src/ai/api";
+import { appliesAtOnce, ProposalItem, ProposalPreviewBody } from "../src/ai/ProposalList";
+import { watchRuns, WATCH_GAP_MS } from "../src/ai/hooks";
+import { RunCard, RunTimeline } from "../src/ai/RunCard";
+import { aiRunKey } from "../src/lib/live";
+import { announcement, answerResult, elapsedMs, formatElapsed, headline, runActivity, runState, sourceHref, stepState } from "../src/ai/runState";
+
+const NOW = Date.parse("2030-01-01T12:00:00.000Z");
+const ago = (ms: number) => new Date(NOW - ms).toISOString();
+
+const step = (seq: number, kind: string, status: AiRunStepView["status"], over: Partial<AiRunStepView> = {}): AiRunStepView => ({
+  seq,
+  kind,
+  label: "",
+  status,
+  shown: null,
+  calls: 0,
+  durationMs: status === "done" ? 10_000 : null,
+  error: null,
+  startedAt: status === "pending" ? null : ago(5_000),
+  finishedAt: null,
+  ...over,
+});
+
+const run = (over: Partial<AiRunView> = {}): AiRunView => ({
+  id: "r1",
+  origin: "chat",
+  originId: "c1",
+  recipe: "answer",
+  status: "running",
+  error: null,
+  stepIndex: 1,
+  steps: 3,
+  calls: 1,
+  maxCalls: 12,
+  effort: "high",
+  cancelRequested: false,
+  notBefore: null,
+  createdAt: ago(60_000),
+  startedAt: ago(50_000),
+  finishedAt: null,
+  seenAt: null,
+  stepList: [step(0, "plan", "done"), step(1, "draft", "running"), step(2, "check", "pending")],
+  result: null,
+  live: null,
+  maxMs: 40 * 60_000,
+  ...over,
+});
+
+describe("what a run's card shows, from what the server says", () => {
+  it("counts the step under way and the time worked, not the time since it was asked", () => {
+    const state = runState(run(), NOW);
+    expect([state.current, state.total, state.open, state.canStop, state.canRetry]).toEqual([2, 3, true, true, false]);
+    expect(state.elapsedMs).toBe(15_000);
+    expect(state.activeSeq).toBe(1);
+    expect(state.activity).toEqual({ kind: "working" });
+    expect(headline(state)).toBe("Working in steps · 2 of 3 · 0:15");
+    // A device whose clock runs ahead never shows more than the run may take.
+    expect(elapsedMs(run({ maxMs: 12_000 }), NOW + 3600_000)).toBe(12_000);
+    // A clock behind the server's counts nothing rather than less than nothing.
+    expect(elapsedMs(run(), NOW - 60_000)).toBe(10_000);
+  });
+
+  it("says whether the model thinks or writes", () => {
+    expect(runState(run({ live: { phase: "thinking", chars: 0, tail: "" } }), NOW).activity).toEqual({ kind: "thinking" });
+    expect(runState(run({ live: { phase: "writing", chars: 1240, tail: "x" } }), NOW).activity).toEqual({ kind: "writing", chars: 1240 });
+  });
+
+  it("maps every status", () => {
+    const waiting = runState(run({ status: "waiting", error: "rate_limited", stepList: [step(0, "plan", "done"), step(1, "draft", "pending")] }), NOW);
+    expect([waiting.current, waiting.activeSeq, waiting.activity, waiting.waitingKey]).toEqual([2, 1, null, "ai.runError.rate_limited"]);
+    expect(headline(waiting)).toBe("Waiting to go on…");
+
+    const queued = runState(run({ status: "queued", stepList: [step(0, "plan", "pending")] }), NOW);
+    expect([queued.current, queued.activeSeq, queued.canStop]).toEqual([1, null, true]);
+    expect(headline(queued)).toBe("Waiting for its turn…");
+
+    const stopping = runState(run({ cancelRequested: true }), NOW);
+    expect([stopping.stopping, stopping.canStop, headline(stopping)]).toEqual([true, false, "Stopping…"]);
+
+    const delivering = runState(run({ status: "delivering" }), NOW);
+    expect([delivering.open, delivering.canStop]).toEqual([true, false]);
+
+    const done = runState(run({ status: "done", stepList: [step(0, "plan", "done"), step(1, "draft", "done"), step(2, "search_web", "skipped")] }), NOW);
+    expect([done.open, done.current, done.total, done.canRetry, done.errorKey, done.activeSeq]).toEqual([false, 3, 3, false, null, null]);
+    expect(headline(done)).toBe("Worked in 3 steps · 0:20");
+
+    const failed = runState(run({ status: "failed", error: "key" }), NOW);
+    expect([failed.canRetry, failed.canStop, failed.errorKey]).toEqual([true, false, "ai.runError.key"]);
+    expect(runState(run({ status: "cancelled", error: "cancelled" }), NOW).errorKey).toBe("ai.runError.cancelled");
+    expect(runState(run({ status: "expired", error: "time_limit" }), NOW).errorKey).toBe("ai.runError.time_limit");
+    // A code of a newer server still reads as something.
+    expect(runState(run({ status: "failed", error: "new_thing" }), NOW).errorKey).toBe("ai.runError.error");
+  });
+
+  it("marks a step that was under way when the run ended as not active", () => {
+    const failed = run({ status: "failed" });
+    expect(stepState(step(1, "draft", "failed"), failed, null)).toBe("failed");
+    expect(stepState(step(2, "check", "pending"), failed, 2)).toBe("pending");
+    expect(stepState(step(1, "draft", "running"), run(), 1)).toBe("active");
+  });
+
+  it("writes times, and tells a screen reader of steps, not of seconds", () => {
+    expect([formatElapsed(0), formatElapsed(102_000), formatElapsed(3_723_000), formatElapsed(-5)]).toEqual(["0:00", "1:42", "1:02:03", "0:00"]);
+    const at = (now: number) => announcement(run(), runState(run(), now));
+    expect(at(NOW)).toBe("Step 2 of 3: Writing");
+    expect(at(NOW + 30_000)).toBe(at(NOW));
+    const done = run({ status: "done" });
+    expect(announcement(done, runState(done, NOW))).toBe("The answer is ready.");
+    const failed = run({ status: "failed", error: "key" });
+    expect(announcement(failed, runState(failed, NOW))).toContain("refused the key");
+  });
+
+  it("reads the result of a question, and only of one", () => {
+    expect(answerResult(null)).toBeNull();
+    expect(answerResult({ output: { kind: "text", text: "x" } })).toBeNull();
+    expect(answerResult({ text: "A [1]", sources: [{ n: 1, type: "web", title: "T", cited: true }, null], notices: ["cut", "nonsense"], web: true, proposals: 2 })).toEqual({
+      text: "A [1]",
+      sources: [{ n: 1, type: "web", title: "T", cited: true }],
+      notices: ["cut"],
+      web: true,
+      proposals: 2,
+    });
+  });
+
+  it("opens only pages of this server and web addresses", () => {
+    const source = { n: 1, title: "T", cited: true };
+    expect(sourceHref({ ...source, type: "page", id: "abc-1" })).toEqual({ kind: "page", href: "/page/abc-1" });
+    expect(sourceHref({ ...source, type: "page", id: "../admin" })).toBeNull();
+    expect(sourceHref({ ...source, type: "web", url: "https://example.org/a" })).toEqual({ kind: "web", href: "https://example.org/a" });
+    expect(sourceHref({ ...source, type: "web", url: "javascript:alert(1)" })).toBeNull();
+    expect(sourceHref({ ...source, type: "help", id: "s1" })).toBeNull();
+  });
+
+  it("says whether there is something to show a dot for", () => {
+    expect(runActivity([], [])).toEqual({ working: false, unseen: false });
+    expect(runActivity([{ status: "queued" }], [{ status: "done", seenAt: null }])).toEqual({ working: true, unseen: true });
+    expect(runActivity([], [{ status: "done", seenAt: ago(0) }])).toEqual({ working: false, unseen: false });
+  });
+});
+
+const card = (view: AiRunView, over: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(RunTimeline, { run: view, now: NOW, onStop: () => {}, onRetry: () => {}, ...over }));
+const count = (html: string, part: string) => html.split(part).length - 1;
+
+describe("the card of a run", () => {
+  it("lists the steps under a label, each with words beside its icon, and one live region", () => {
+    const html = card(run({ live: { phase: "writing", chars: 1240, tail: "<b>secret</b>" } }));
+    expect(count(html, "aria-live=")).toBe(1);
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toMatch(/<ol id="[^"]+" aria-label="Steps"/);
+    expect(count(html, "<li")).toBe(3);
+    expect(html).toContain(": done</span>");
+    expect(html).toContain(": under way</span>");
+    expect(html).toContain('aria-current="step"');
+    expect(html).toContain("Writing… 1,240 characters");
+    expect(html).toContain(">Stop</button>");
+    // The text being written is the model's, unchecked: it is only counted.
+    expect(html).not.toContain("secret");
+    // On a phone only the step under way shows until opened.
+    expect(count(html, 'class="max-md:hidden"')).toBe(2);
+  });
+
+  it("folds its steps once over, and draws the answer with its sources and notices", () => {
+    const html = card(
+      run({
+        status: "done",
+        stepList: [step(0, "plan", "done"), step(1, "draft", "done")],
+        result: {
+          text: "See [1] and [7]. <img src=x onerror=alert(1)>",
+          sources: [
+            { n: 1, type: "page", id: "p9", title: "Notes", cited: true },
+            { n: 2, type: "web", url: "https://example.org/x", title: "Elsewhere", cited: false },
+          ],
+          notices: ["instructions_in_sources"],
+          web: true,
+          proposals: 0,
+        },
+      }),
+    );
+    expect(html).toMatch(/<ol id="[^"]+" aria-label="Steps" hidden=""/);
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain(">Stop</button>");
+    expect(html).toContain('aria-label="Source 1: Notes"');
+    expect(html).toContain("[7]");
+    expect(html).not.toContain("<img");
+    expect(html).toContain("Also read (1)");
+    expect(html).toContain("instructions meant for an AI");
+  });
+
+  it("offers to try again after a failure, and shows what a step found as plain text", () => {
+    const html = card(
+      run({
+        status: "failed",
+        error: "down",
+        stepList: [
+          step(0, "plan", "done", { shown: { questions: [{ text: "<script>x</script>", source: "web", query: "q" }], outline: [] } }),
+          step(1, "draft", "failed"),
+        ],
+      }),
+    );
+    expect(html).toContain(">Try again</button>");
+    expect(html).toContain("overloaded or unavailable");
+    expect(html).toContain("&lt;script&gt;x&lt;/script&gt; (web)");
+    expect(html).not.toContain("<script>");
+    expect(card(run())).not.toContain(">Try again</button>");
+  });
+});
+
+const column = (id: string, name: string, type: DatabaseProperty["type"] = "text"): DatabaseProperty => ({ id, name, type, config: {}, position: 0 });
+const proposal: AiRunProposalView = {
+  id: "p1",
+  seq: 0,
+  tool: "update_database_row",
+  targetId: "row1",
+  summary: "<b>Tidy</b> the row",
+  status: "open",
+  appliedRef: null,
+  error: null,
+  createdAt: ago(0),
+  decidedAt: null,
+};
+const preview = (over: Partial<AiProposalPreview> = {}): AiProposalPreview => ({
+  proposal,
+  place: { kind: "row", id: "row1", title: "Roof", icon: null },
+  changes: [
+    {
+      kind: "cells",
+      cells: [
+        { property: column("a", "Note"), current: "Keep the receipt", proposed: null, effect: "clear" },
+        { property: column("b", "Paid", "checkbox"), current: true, proposed: false, effect: "replace" },
+        { property: column("c", "Who"), current: null, proposed: "Someone", effect: "fill" },
+      ],
+    },
+  ],
+  overwrites: 2,
+  web: true,
+  problem: null,
+  revision: "abc",
+  ...over,
+});
+
+describe("suggested changes", () => {
+  it("shows a value that would be lost beside what takes its place", () => {
+    const html = renderToStaticMarkup(createElement(ProposalPreviewBody, { preview: preview() }));
+    expect(html).toContain("2 values that are there now would be lost.");
+    expect(html).toContain("<del>Keep the receipt</del>");
+    expect(html).toContain('data-effect="clear"');
+    expect(html).toContain("will be emptied");
+    expect(html).toContain("will be replaced");
+    expect(html).toContain(">empty</td>");
+    // An unticked box is a value, not an empty cell.
+    expect(html).toContain("<del>Yes</del>");
+    expect(html).toContain(">No</td>");
+    expect(html).toContain("Based on web content");
+  });
+
+  it("is applied from the list only when nothing is lost and nothing stands in the way", () => {
+    expect(appliesAtOnce(preview())).toBe(false);
+    expect(appliesAtOnce(preview({ overwrites: 0 }))).toBe(false);
+    expect(appliesAtOnce(preview({ overwrites: 0, changes: [{ kind: "append", end: "", markdown: "x" }] }))).toBe(true);
+    expect(appliesAtOnce(preview({ overwrites: 0, changes: [], problem: "Locked" }))).toBe(false);
+  });
+
+  it("lists a change with its buttons while open, and what became of it after", () => {
+    const item = (over: Partial<AiRunProposalView>) =>
+      renderToStaticMarkup(createElement(ProposalItem, { proposal: { ...proposal, ...over }, busy: false, error: null, onPreview: () => {}, onApply: () => {}, onDismiss: () => {} }));
+    const open = item({});
+    expect(open).toContain("Change a row");
+    expect(open).toContain("&lt;b&gt;Tidy&lt;/b&gt; the row");
+    for (const label of ["Preview", "Apply", "Dismiss"]) expect(open).toContain(`>${label}</button>`);
+    const applied = item({ status: "applied", appliedRef: "row1" });
+    expect(applied).toContain("Applied");
+    expect(applied).toContain('href="/page/row1"');
+    expect(applied).not.toContain(">Apply</button>");
+    expect(item({ status: "failed", error: "No longer allowed." })).toContain("No longer allowed.");
+    expect(item({ tool: "something_new" })).toContain(">Change<");
+  });
+});
+
+describe("a run as a message of the conversation", () => {
+  const message = (data: unknown) => {
+    const client = new QueryClient();
+    if (data !== undefined) client.setQueryData(aiRunKey("r1"), data);
+    return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(RunCard, { runId: "r1" })));
+  };
+
+  it("draws the run it reads, with its suggested changes, and says when it is gone", () => {
+    expect(message(undefined)).toContain("Loading…");
+    expect(message(null)).toContain("This run isn&#x27;t here any more.");
+    const done = run({ status: "done", stepList: [step(0, "propose", "done")], result: { text: "Done.", sources: [], notices: [], web: true, proposals: 1 } });
+    const html = message({ run: done, proposals: [proposal] });
+    expect(html).toContain("Suggested changes (1)");
+    expect(html).toContain("Based on web content");
+    expect(html).toContain(">Preview</button>");
+  });
+});
+
+describe("the dot of the round button", () => {
+  it("is told of changes only, and reads no more often than it must during a run", async () => {
+    vi.useFakeTimers({ now: NOW });
+    const events = new EventTarget();
+    vi.stubGlobal("window", { addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events), setTimeout, clearTimeout });
+    Object.assign(document, { addEventListener: () => {}, removeEventListener: () => {}, visibilityState: "visible" });
+    let open = [{ status: "running" }];
+    let unseen: { status: string; seenAt: null }[] = [];
+    const fetched = vi.fn(async (path: string) => Response.json({ runs: path.includes("open=1") ? open : unseen }));
+    vi.stubGlobal("fetch", fetched);
+    const told: unknown[] = [];
+    const stop = watchRuns((activity) => told.push(activity));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(told).toEqual([{ working: true, unseen: false }]);
+    expect(fetched).toHaveBeenCalledTimes(2);
+
+    // Events every second while it works: one read each gap, and nothing said while nothing changes.
+    for (let i = 0; i < 6; i++) {
+      events.dispatchEvent(new Event("whispmind:ai-run"));
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    expect(fetched.mock.calls.length).toBeLessThanOrEqual(2 + 2 * Math.ceil(6_000 / WATCH_GAP_MS));
+    expect(told).toHaveLength(1);
+
+    open = [];
+    unseen = [{ status: "done", seenAt: null }];
+    events.dispatchEvent(new Event("whispmind:ai-run"));
+    await vi.advanceTimersByTimeAsync(WATCH_GAP_MS);
+    expect(told.at(-1)).toEqual({ working: false, unseen: true });
+
+    // Looked at: the card says so, and the dot goes.
+    unseen = [];
+    events.dispatchEvent(new Event("whispmind:ai-seen"));
+    await vi.advanceTimersByTimeAsync(WATCH_GAP_MS);
+    expect(told.at(-1)).toEqual({ working: false, unseen: false });
+
+    const reads = fetched.mock.calls.length;
+    stop();
+    events.dispatchEvent(new Event("whispmind:ai-run"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetched).toHaveBeenCalledTimes(reads);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+});
