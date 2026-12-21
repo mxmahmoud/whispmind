@@ -30,7 +30,6 @@ const MAX_PAGES = 12;
 const MAX_DATABASES = 6;
 const MAX_SPACES = 8;
 const MAX_COLUMNS = 40;
-const MAX_OPTIONS = 40;
 const MAX_TITLE = 300;
 const MAX_TEXT_CELL = 5_000;
 const MAX_MARKDOWN = 20_000;
@@ -88,8 +87,9 @@ export const fold = (text: string) =>
 
 /**
  * What the suggested changes of a run may be about, with the person's rights now: the pages it found (`pageIds`, the
- * one being read first) that they may edit and that aren't locked; databases: those found, those the request names, then the ones changed
- * last; the spaces they may add pages to; the ready-made templates. Only the request and what the server found decide.
+ * one being read first) that they may edit and that aren't locked; the databases of the rows among them, for their
+ * columns, and those new rows may go to (the one being read, those the request names, those found, then the ones changed
+ * last); the spaces they may add pages to; the ready-made templates. Only the request and what the server found decide.
  */
 export function changeTargets(
   db: Db,
@@ -110,7 +110,11 @@ export function changeTargets(
   const out: ChangeTarget[] = [];
   const wants = (...names: ChangeTool[]) => names.some((name) => tools.includes(name));
   const ref = (letter: string, kind: ChangeTarget["kind"]) => `${letter}${out.filter((t) => t.kind === kind).length + 1}`;
-  const databases: string[] = [];
+  /** The databases found, those of the rows found included, and among them the one being read. */
+  const found: string[] = [];
+  let reading: string | null = null;
+  /** The databases of the rows listed: without their columns, no change to these rows can be written. */
+  const needed = new Set<string>();
 
   const ids = [...new Set(opts.pageIds)].slice(0, 100);
   const rows = ids.length
@@ -134,12 +138,12 @@ export function changeTargets(
   for (const id of ids) {
     const page = byId.get(id);
     if (!page || page.template || page.kind === "block" || !isEditor(db, userId, id)) continue;
-    if (page.kind === "database") databases.push(id);
-    else if (listed >= MAX_PAGES) continue;
-    else if (page.kind === "row") {
-      if (!page.parentId) continue;
-      databases.push(page.parentId);
-      if (page.locked || !wants("append_to_page", "update_database_row", "create_page")) continue;
+    const database = page.kind === "database" ? id : page.kind === "row" ? page.parentId : null;
+    if (database) found.push(database);
+    if (id === opts.current) reading = database;
+    if (page.kind === "database" || listed >= MAX_PAGES) continue;
+    if (page.kind === "row") {
+      if (!page.parentId || page.locked || !wants("append_to_page", "update_database_row", "create_page")) continue;
       out.push({
         ref: ref("R", "row"),
         kind: "row",
@@ -148,8 +152,9 @@ export function changeTargets(
         spaceId: page.spaceId,
         current: id === opts.current,
         databaseId: page.parentId,
-        cells: (page.cells ?? "").slice(0, 500),
+        cells: (page.cells ?? "").slice(0, EXTENTS[0].cells),
       });
+      if (wants("update_database_row")) needed.add(page.parentId);
       listed++;
     } else if (!page.locked && wants("append_to_page", "create_page")) {
       out.push({ ref: ref("P", "page"), kind: "page", id, title: page.title, spaceId: page.spaceId, current: id === opts.current });
@@ -158,25 +163,30 @@ export function changeTargets(
   }
 
   if (wants("add_database_row", "update_database_row")) {
-    // Rows found bring their database (its columns are needed to change them); new rows may go elsewhere too.
-    const found = new Set(databases);
+    const places: string[] = [];
     if (wants("add_database_row")) {
-      const asked = ` ${fold(opts.request)} `;
+      const asked = fold(opts.request);
       const known = db
         .select({ id: pages.id, title: pages.title })
         .from(pages)
         .where(and(eq(pages.kind, "database"), eq(pages.template, false), isNull(pages.deletedAt)))
         .orderBy(desc(pages.updatedAt))
         .all();
-      const named = known.filter((d) => fold(d.title).length >= 3 && asked.includes(fold(d.title)));
-      for (const d of [...named, ...known.slice(0, DATABASES_SEEN)]) {
-        if (found.size >= MAX_DATABASES) break;
-        if (!found.has(d.id) && isEditor(db, userId, d.id)) found.add(d.id);
-      }
+      // The longest name first: a request about "Garden tasks" may hold the names "Tasks" and "Den" too.
+      const named = known
+        .map((d) => ({ id: d.id, name: fold(d.title) }))
+        .filter((d) => d.name.length >= 3 && asked.includes(d.name))
+        .sort((a, b) => b.name.length - a.name.length);
+      places.push(...(reading ? [reading] : []), ...named.map((d) => d.id), ...found, ...known.slice(0, DATABASES_SEEN).map((d) => d.id));
     }
-    for (const id of found) {
+    const chosen = new Set<string>();
+    for (const id of [...places, ...needed]) {
+      if (chosen.has(id) || (chosen.size >= MAX_DATABASES && !needed.has(id)) || !isEditor(db, userId, id)) continue;
+      chosen.add(id);
+    }
+    for (const id of chosen) {
       const page = db.select({ title: pages.title, template: pages.template }).from(pages).where(eq(pages.id, id)).get();
-      if (!page || page.template || !isEditor(db, userId, id)) continue;
+      if (!page || page.template) continue;
       const columns = listProperties(db, id)
         .filter((p) => canFill(p.type))
         .slice(0, MAX_COLUMNS)
@@ -208,32 +218,87 @@ export function changeTargets(
   return out;
 }
 
+/** How much a model is told of what it may change, in characters and options. */
+interface Extent {
+  cells: number;
+  options: number;
+  about: number;
+}
+/** All of it, then less and less: the cells of rows are shortened first. */
+const EXTENTS: readonly [Extent, ...Extent[]] = [
+  { cells: 500, options: 40, about: 300 },
+  { cells: 150, options: 40, about: 300 },
+  { cells: 150, options: 12, about: 100 },
+  { cells: 80, options: 4, about: 50 },
+];
+
 /** The columns as a model reads them: "Status (status: To do, Doing, Done)". */
-export function describeColumns(columns: readonly FillColumn[]): string {
+export function describeColumns(columns: readonly FillColumn[], most = EXTENTS[0].options): string {
   return columns
     .map((c) => {
-      const options = c.options?.slice(0, MAX_OPTIONS).map((o) => o.name);
+      const options = c.options?.slice(0, most).map((o) => o.name);
+      if (options && c.options!.length > most) options.push("…");
       return `- ${c.name} (${c.type}${options ? `: ${options.length ? options.join(", ") : "no option"}` : ""})`;
     })
     .join("\n");
 }
 
-/** The list of targets as a model reads it, each between the tag of the request (their titles are other people's text). */
-export function describeTargets(targets: readonly ChangeTarget[], fence: AiFence, tag: string): string {
-  return targets
-    .map((t) => {
-      const text =
-        t.kind === "database"
-          ? `Columns:\n${describeColumns(t.columns)}`
-          : t.kind === "row"
-            ? `A row of ${targets.find((d) => d.kind === "database" && d.id === t.databaseId)?.ref ?? "a database"}. ${t.cells}`
-            : t.kind === "template"
-              ? t.about
-              : "";
-      const open = "current" in t && t.current ? "the page they are reading" : null;
-      return fence.block(tag, text, { ref: t.ref, kind: t.kind, title: t.title || "Untitled", open });
-    })
-    .join("\n");
+/** One target as a model reads it; a row names its database when that is `listed` too. */
+function describeTarget(t: ChangeTarget, listed: readonly ChangeTarget[], fence: AiFence, tag: string, extent: Extent): string {
+  const text =
+    t.kind === "database"
+      ? `Columns:\n${describeColumns(t.columns, extent.options)}`
+      : t.kind === "row"
+        ? `A row of ${listed.find((d) => d.kind === "database" && d.id === t.databaseId)?.ref ?? "a database"}. ${t.cells.slice(0, extent.cells)}`
+        : t.kind === "template"
+          ? t.about.slice(0, extent.about)
+          : "";
+  const open = "current" in t && t.current ? "the page they are reading" : null;
+  return fence.block(tag, text, { ref: t.ref, kind: t.kind, title: oneLine(t.title, MAX_TITLE) || "Untitled", open });
+}
+
+/**
+ * The targets in the order they are given room: spaces and templates, which are short and without which no page can be
+ * made, the page being read, then databases, pages and rows in turn. A row brings its database: its columns are needed.
+ */
+function byNeed(targets: readonly ChangeTarget[]): ChangeTarget[] {
+  const kinds = (["database", "page", "row"] as const).map((kind) => targets.filter((t) => t.kind === kind));
+  const inTurn: ChangeTarget[] = [];
+  for (let i = 0; kinds.some((list) => i < list.length); i++) {
+    for (const list of kinds) {
+      const t = list[i];
+      if (!t) continue;
+      inTurn.push(t);
+      if (t.kind === "row") inTurn.push(...targets.filter((d) => d.kind === "database" && d.id === t.databaseId));
+    }
+  }
+  return [
+    ...new Set([...targets.filter((t) => t.kind === "space" || t.kind === "template"), ...targets.filter((t) => "current" in t && t.current), ...inTurn]),
+  ];
+}
+
+/**
+ * The list of targets as a model reads it, each between the tag of the request (their titles are other people's text),
+ * and the targets it holds. When it is longer than `room` characters, less is said of each; when even that is too long,
+ * the targets that don't fit are left out, not all those after them.
+ */
+export function describeTargets(targets: readonly ChangeTarget[], fence: AiFence, tag: string, room: number): { text: string; listed: ChangeTarget[] } {
+  let listed: ChangeTarget[] = [];
+  let text = "";
+  for (const extent of EXTENTS) {
+    const fit = new Set<ChangeTarget>();
+    let used = 0;
+    for (const t of byNeed(targets)) {
+      const length = describeTarget(t, [], fence, tag, extent).length + 1;
+      if (used + length > room) continue;
+      used += length;
+      fit.add(t);
+    }
+    listed = targets.filter((t) => fit.has(t));
+    text = listed.map((t) => describeTarget(t, listed, fence, tag, extent)).join("\n");
+    if (listed.length === targets.length) break;
+  }
+  return { text, listed };
 }
 
 const DATE = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/;
@@ -412,7 +477,9 @@ export function describeTools(tools: readonly ChangeTool[]): string {
       '- create_page: a new page in a space (S…) or under a page (P… or R…). {"in":"S1","title":"…","icon":"an emoji, or leave it out","markdown":"the content"}',
     append_to_page: '- append_to_page: text added at the end of a page or a row. {"page":"P1","markdown":"…"}',
     add_database_row: `- add_database_row: 1 to ${MAX_CHANGE_ROWS} new rows in one database. {"database":"D1","rows":[{"values":{"Column name":"value"},"markdown":"content of the row's page, or leave it out"}]}`,
-    update_database_row: '- update_database_row: cells of a row that exists. {"row":"R1","values":{"Column name":"value"}}',
+    update_database_row:
+      '- update_database_row: cells of a row that exists, only the columns to change. {"row":"R1","values":{"Column name":"value"}}. ' +
+      "null empties a cell: write it only when the request asks to remove what is in it.",
     use_template: '- use_template: a new page from a ready-made template. {"template":"T1","in":"S1"}',
   };
   return tools.map((tool) => forms[tool]).join("\n");
@@ -422,7 +489,7 @@ export function describeTools(tools: readonly ChangeTool[]): string {
 export const VALUES_HELP =
   'Values: text; a number without its unit; a date as "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM"; true or false for a checkbox; one of the ' +
   "listed options for a select or a status, a list of them for a multi_select; for a url, the number of the source it comes from. " +
-  "Leave a column out when you don't know its value.";
+  "Leave a column out when you don't know its value: don't write null for it.";
 
 /** The settings the templates offered depend on. */
 export const templatesOn = (settings: AiStepContext["settings"]) => settings.templateGallery && settings.builtinTemplates;

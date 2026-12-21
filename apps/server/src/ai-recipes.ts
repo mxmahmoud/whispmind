@@ -1125,12 +1125,10 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
     `${VALUES_HELP}\n` +
     "summary: one short sentence that says what the change does. Texts are Markdown, complete and ready to use, in the language of the " +
     `request (${languageOf(ctx)} when it isn't clear), without reference numbers, links or images.${MATERIAL(tag)}`;
-  const list = describeTargets(targets, ctx.fence, tag);
   const end = `Today's date: ${today()}.\n\nTheir request:\n${req.question}`;
   const room = roomFor(ctx, system, end);
-  // At most half of the room for the list; the first targets matter most.
-  const half = Math.floor(room / 2);
-  const known = list.length <= half ? list : describeTargets(shorter(targets, ctx, tag, half), ctx.fence, tag);
+  const known = describeTargets(targets, ctx.fence, tag, Math.floor(room / 2));
+  if (!known.listed.length) return none;
   const sources = sourcesOf(ctx.steps).filter((s) => s.url);
   const given = material(
     ctx,
@@ -1139,24 +1137,12 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
       { text: finalText(ctx.steps), attributes: { kind: "the answer given" } },
       ...(sources.length ? [{ text: sources.map((s) => `[${s.n}] ${s.title}`).join("\n"), attributes: { kind: "web sources of the answer" } }] : []),
     ],
-    room - known.length,
+    room - known.text.length,
   );
-  const changes = await askObject(ctx, { system, user: `${known}\n\n${given}\n\n${end}` }, changesSchema);
+  const changes = await askObject(ctx, { system, user: `${known.text}\n\n${given}\n\n${end}` }, changesSchema);
   if (!changes) return none;
-  const kept: Suggested = { targets, changes };
+  const kept: Suggested = { targets: known.listed, changes };
   return { output: { count: changes.length }, detail: JSON.stringify(kept) };
-}
-
-/** The first targets that fit in `room` characters once described. */
-function shorter(targets: ChangeTarget[], ctx: AiStepContext, tag: string, room: number): ChangeTarget[] {
-  const out: ChangeTarget[] = [];
-  let used = 0;
-  for (const target of targets) {
-    used += describeTargets([target], ctx.fence, tag).length + 1;
-    if (used > room) break;
-    out.push(target);
-  }
-  return out;
 }
 
 /** What the server that applies suggestions adds to their check (its tools' own schemas): the draft to keep, or null. */

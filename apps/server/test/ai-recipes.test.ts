@@ -868,6 +868,83 @@ describe("suggested changes", () => {
     expect(fake.of("propose")).toHaveLength(0);
   });
 
+  it("are about the database the request names, whatever else was found", async () => {
+    const named = await newDatabase("Tasks", [["Note", "text"]]);
+    const others = [];
+    for (let i = 0; i < 8; i++) {
+      const { id, ids } = await newDatabase(`Other ${i}`, []);
+      others.push({ id: await newRow(id, { [ids.title!]: `Row ${i}` }), title: `Row ${i}`, text: "x" });
+    }
+    fake.state.workspace = others;
+    fake.replies.plan = [plan(undefined, { changes: ["add_database_row"] })];
+    fake.replies.propose = [
+      JSON.stringify({ proposals: [{ tool: "add_database_row", arguments: { database: "D1", rows: [{ values: { Note: "Plant" } }] } }] }),
+    ];
+    const databases = () =>
+      [
+        ...fake
+          .of("propose")
+          .at(-1)!
+          .text.matchAll(/ref="(D\d+)" kind="database" title="([^"]*)"/g),
+      ].map((m) => m[2]);
+    const { view } = await answer({ question: "Add a row to Tasks for planting", proposals: true });
+    expect(databases()).toEqual(["Tasks", "Other 0", "Other 1", "Other 2", "Other 3", "Other 4"]);
+    expect(proposalsOf(view.id)).toMatchObject([{ targetId: named.id }]);
+
+    // The one being read comes first. The databases of rows that may be changed are all there, with their columns.
+    fake.replies.plan = [plan(undefined, { changes: ["add_database_row", "update_database_row"] })];
+    await answer({ question: "Add a row to Tasks for planting", proposals: true, page: { id: others[7]!.id } });
+    expect(databases()).toEqual(["Other 7", "Tasks", ...[0, 1, 2, 3, 4, 5, 6].map((i) => `Other ${i}`)]);
+    fake.replies.plan = [plan(undefined, { changes: ["update_database_row"] })];
+    await answer({ question: "Change the rows of Tasks", proposals: true });
+    expect(databases()).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((i) => `Other ${i}`));
+    // Emptying a cell is told as such.
+    expect(fake.of("propose").at(-1)!.system).toContain("null empties a cell: write it only when the request asks");
+  });
+
+  it("have room for the places they need beside a database with many columns", async () => {
+    fake.state.info = { ...fake.state.info, provider: "ollama" };
+    const options = Array.from({ length: 60 }, (_, i) => ({ id: `o${i}`, name: `Option number ${i} ${"n".repeat(80)}` }));
+    const big = await newDatabase(
+      "Big",
+      Array.from({ length: 30 }, (_, i) => [`Column ${i} ${"c".repeat(60)}`, "select", { options }]),
+    );
+    const small = await newDatabase("Small", [
+      ["Note", "text"],
+      ["State", "select", { options: options.slice(0, 5) }],
+    ]);
+    const rows = [await newRow(big.id, { [big.ids.title!]: "In big" })];
+    for (let i = 0; i < 11; i++) rows.push(await newRow(small.id, { [small.ids.title!]: `Small ${i}`, [small.ids.Note!]: `${"w".repeat(900)}` }));
+    fake.state.workspace = rows.map((id) => ({ id, title: "Row", text: "x" }));
+    fake.replies.plan = [plan(undefined, { changes: ["create_page", "add_database_row", "update_database_row", "use_template"] })];
+    fake.replies.propose = [
+      JSON.stringify({
+        proposals: [
+          { tool: "update_database_row", arguments: { row: "R12", values: { Note: "Short" } } },
+          { tool: "create_page", arguments: { in: "S1", title: "Beds" } },
+          { tool: "use_template", arguments: { template: "T1", in: "S1" } },
+        ],
+      }),
+    ];
+    const { view } = await answer({ question: "Tidy up", proposals: true });
+    const asked = fake.of("propose")[0]!.text;
+    expect(asked).toContain('kind="space"');
+    expect(asked).toContain('kind="template"');
+    expect(asked).toContain('kind="database" title="Small"');
+    expect(asked).toContain("- Note (text)");
+    // Its columns alone are longer than the room: it is left out, and what comes after it isn't.
+    expect(asked).not.toContain('kind="database" title="Big"');
+    expect([...asked.matchAll(/kind="row"/g)]).toHaveLength(12);
+    expect(asked).toContain('ref="R1" kind="row" title="In big">\nA row of a database.');
+    expect(asked).toContain('ref="R2" kind="row" title="Small 0">\nA row of D');
+    expect(asked.length).toBeLessThan(17_000);
+    expect(proposalsOf(view.id).map((p) => [p.tool, p.targetId])).toEqual([
+      ["update_database_row", rows[11]],
+      ["create_page", space],
+      ["use_template", space],
+    ]);
+  });
+
   it("are checked as well by what applies them, when the server gives it", async () => {
     await app.aiRuns.stop();
     const checked: string[] = [];
