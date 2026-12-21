@@ -312,3 +312,21 @@ are not reachable with API tokens):
 
 Without `chatId`, `/chat` and `/ask` work as before; the head of an answer of `/ask` also lists the help sections used
 (`help`). `GET /info` also gives `chats` (`{ keep, max, maxMessages, days }`) and `help` (whether the help is on).
+
+### Fence and cleaner for assistant runs
+
+Two core modules prepare the assistant runs to come; nothing but their tests uses them yet. `ai-fence.ts` is the
+plugin's fence moved to the core: text from pages, web results and rows is given to the model as untrusted data,
+between tags with a code drawn at random for each request, and instructions found in that text are not followed.
+`ai-sanitize.ts` cleans text written by a model before it is kept:
+
+- Images are removed and their alternative text stays.
+- A link stays a link only when it leads to an address the run gathered (a search result or a page it read) or to a
+  page of this workspace it retrieved. Any other link becomes its text.
+- A url cell accepts only an address the run gathered.
+- HTML that could load or open something is removed. Tags are read the way a browser reads them, because the text may
+  leave the app, for example in a webhook. A tag left unfinished at the end of the text gets a space after its "<", so
+  that text added after it cannot complete it.
+- In document blocks, images, embeds and plugin blocks become their text, and any other block attribute that holds an
+  address is removed.
+- An address written as plain text stays plain text. The chat opens it only after asking.

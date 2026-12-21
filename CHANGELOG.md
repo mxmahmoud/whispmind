@@ -183,6 +183,21 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   and `use_template` reports how many automations it added and paused.
 - "Use as my start page" (or "Back to my personal home") and "Remind me about this page…" are also in the page header's
   menu and in the command palette. Templates are no longer offered as a start page.
+- Groundwork for assistant runs: database tables for runs, their steps and the changes they propose (migration 0079).
+  Nothing uses them yet.
+- Groundwork for assistant runs: a page reader on the server. It reads only public http(s) addresses on the default
+  ports, never the local network (also after each of at most 3 redirections), within the allowed and refused domains;
+  an IP address in those lists counts however it is typed. It reads 300 KB and 10 seconds at most, HTML and plain text
+  only, in time in proportion to the page's size whatever its markup, and returns at most 8,000 characters of the
+  visible text, without scripts, hidden parts, images, addresses or invisible characters. The server reads 2 pages at a
+  time. Nothing uses it yet.
+- Groundwork for assistant runs: one core fence for the text of pages, web results and rows given to a model (the
+  assistant's own, with a tag drawn at random for each request that a text can't close), and a cleaner for text a model
+  writes. The cleaner removes images and keeps their text, keeps a link only when it leads to an address the run
+  gathered or to a page it retrieved, accepts in a url cell only a gathered address, and removes HTML that could load
+  or open something, read as a browser reads it. In document blocks, plugin blocks (such as embeds) become their text,
+  and any other block attribute that holds an address is removed. The assistant keeps its own fence for now, and
+  nothing uses the cleaner yet.
 
 ### Changed
 
