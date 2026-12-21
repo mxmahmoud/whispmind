@@ -3,7 +3,8 @@
 // request.
 //
 // The levels a service knows were checked against each one's documentation: Anthropic's effort and thinking per model,
-// OpenAI's reasoning_effort (whose values depend on the model), DeepSeek's thinking and reasoning_effort, Ollama's think.
+// OpenAI's reasoning_effort (whose values depend on the model), DeepSeek's thinking and reasoning_effort, Ollama's think
+// (on or off, or the levels of the models that have them).
 // A level a service lacks becomes the nearest one below; a service or model not listed gets nothing, and a server
 // that refuses these fields all the same is asked again without them (see server.js).
 
@@ -42,6 +43,12 @@ const OPENAI_FAMILIES = [
   { test: /^gpt-6(?:\.\d+)?(?:-[a-z]+)?(?:-\d{4}-\d{2}-\d{2})?$/, values: ["low", "medium", "high", "xhigh"] },
 ];
 const NOT_REASONING = /-(?:chat|search|audio|realtime|transcribe|tts|codex|pro)(?:-|$)/;
+
+/**
+ * Ollama models whose think takes a level ("low", "medium", "high") rather than on or off: GPT-OSS, whose thinking
+ * can't be turned off (gpt-oss:20b, gpt-oss-safeguard:120b, a copy under a namespace…).
+ */
+const OLLAMA_LEVELS = /(?:^|\/)gpt-oss(?:[-:]|$)/i;
 
 const openAiFamily = (model) => (NOT_REASONING.test(model) ? null : (OPENAI_FAMILIES.find((f) => f.test.test(model)) ?? null));
 
@@ -89,7 +96,8 @@ export function effectiveLevel(dialect, model, level) {
   if (!dialect || !Object.hasOwn(RANK, level)) return "default";
   switch (dialect) {
     case "anthropic":
-      // Recent Claude models always think: "off" is the lowest effort, never a thinking turned off (which they refuse).
+      // "off" is the lowest effort: thinking is never turned off in so many words, which some models refuse (others
+      // only at the highest efforts). Opus 4.6 to 4.8 and Sonnet 4.6 don't think at it anyway (see effortFields).
       if (level === "off") return "low";
       return level === "max" && HIGH_AT_MOST.test(model) ? "high" : level;
     case "openai": {
@@ -103,6 +111,8 @@ export function effectiveLevel(dialect, model, level) {
       return level === "medium" ? "high" : level;
     case "compatible":
       return level === "off" ? "low" : level === "max" ? "high" : level;
+    case "ollama":
+      return OLLAMA_LEVELS.test(model) ? (level === "off" ? "low" : level === "max" ? "high" : level) : level;
     default:
       return level;
   }
@@ -130,7 +140,7 @@ export function effortFields(dialect, model, level) {
     case "compatible":
       return { reasoning_effort: at };
     case "ollama":
-      return { think: RANK[at] >= RANK.medium };
+      return { think: OLLAMA_LEVELS.test(model) ? at : RANK[at] >= RANK.medium };
     default:
       return {};
   }

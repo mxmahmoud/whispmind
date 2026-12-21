@@ -277,6 +277,18 @@ describe("AI assistant: effort per use", () => {
       think: true,
       options: { num_predict: 16_000 },
     });
+    // GPT-OSS takes levels instead (and can't stop thinking): from low to high.
+    const levels = {
+      default: {},
+      off: { think: "low" },
+      low: { think: "low" },
+      medium: { think: "medium" },
+      high: { think: "high" },
+      max: { think: "high" },
+    };
+    for (const model of ["gpt-oss:20b", "gpt-oss", "gpt-oss-safeguard:120b", "someone/gpt-oss:120b-cloud"])
+      expect(table("ollama", model, { custom: "http://nas.local:11434" }), model).toEqual(levels);
+    expect(sent("ollama", "my-gpt-oss-tune", "off", { custom: "http://nas.local:11434" })).toEqual({ think: false });
 
     // Mistral: nothing at any level.
     expect(table("mistral", "mistral-large-latest")).toEqual(Object.fromEntries(LEVELS.map((l) => [l, {}])));
@@ -321,6 +333,8 @@ describe("AI assistant: effort per use", () => {
     // Opus 4.5 has no level above high; Ollama only on and off; a compatible server stops at high.
     expect(choices(dialectOf({ provider: "anthropic", model: "claude-opus-4-5" }), "claude-opus-4-5", "max")).toEqual(["default", "fast", "thorough"]);
     expect(choices(dialectOf({ provider: "ollama", model: "qwen3" }), "qwen3", "max")).toEqual(["default", "fast", "thorough"]);
+    expect(choices(dialectOf({ provider: "ollama", model: "gpt-oss:20b" }), "gpt-oss:20b", "max")).toEqual(["default", "fast", "thorough"]);
+    expect(choices(dialectOf({ provider: "ollama", model: "gpt-oss:20b" }), "gpt-oss:20b", "medium")).toEqual(["default", "fast", "thorough"]);
     const compatible = dialectOf({ provider: "openai", custom: "http://192.168.1.20:1234/v1", model: "qwen3", style: "openai" });
     expect(compatible).toBe("compatible");
     expect(choices(compatible, "qwen3", "max")).toEqual(["default", "fast", "thorough"]);
@@ -548,6 +562,14 @@ describe("AI assistant: effort per use", () => {
     expect(limited.json()).toMatchObject({ error: "provider_rate_limited", details: { kind: "rate_limited", retryAfter: 7 } });
     status(429, "You exceeded your current quota, please check your plan and billing details.");
     expect((await run()).json()).toMatchObject({ error: "provider_quota", details: { kind: "quota_exhausted" } });
+    // A rate limit that links to the billing page is still a rate limit, with its time to wait.
+    const groq = [
+      "Rate limit reached for model `llama-3.3-70b-versatile` in organization `org_x` service tier `on_demand` on tokens per minute (TPM):",
+      "Limit 6000, Used 5000, Requested 1500. Please try again in 3.67s.",
+      "Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing",
+    ].join(" ");
+    status(429, groq, { "retry-after": "4" });
+    expect((await run()).json()).toMatchObject({ error: "provider_rate_limited", details: { kind: "rate_limited", retryAfter: 4 } });
     status(402, "Payment required");
     expect((await run()).json()).toMatchObject({ error: "provider_quota", details: { kind: "quota_exhausted" } });
     status(401, "Bad key");
@@ -571,6 +593,15 @@ describe("AI assistant: effort per use", () => {
       retryAfterMs: 12_000,
     });
     expect(errorKind(429, "")).toEqual({ kind: "rate_limited", code: "provider_rate_limited", text: "rateLimited" });
+    // A 429 is a spent quota only when it says so plainly; "billing" alone, or a quota with a time to wait, is a limit.
+    expect(errorKind(429, "Too many requests. Upgrade at https://console.example/settings/billing")?.kind).toBe("rate_limited");
+    expect(errorKind(429, "You exceeded your current quota", { "retry-after": "20" })?.kind).toBe("rate_limited");
+    expect(errorKind(429, "You exceeded your current quota")?.kind).toBe("quota_exhausted");
+    expect(errorKind(429, JSON.stringify({ error: { code: "insufficient_quota" } }), { "retry-after": "20" })?.kind).toBe("quota_exhausted");
+    expect(errorKind(429, "Your credit balance is too low")?.kind).toBe("quota_exhausted");
+    // Other statuses keep a billing error as a spent credit.
+    expect(errorKind(403, "Billing is not enabled for this project")?.kind).toBe("quota_exhausted");
+    expect(errorKind(400, "Quota exceeded for this month")?.kind).toBe("quota_exhausted");
     expect(errorKind(400, "nothing known")).toBeNull();
     expect(retryAfterMs("Mon, 21 Dec 2026 10:01:30 GMT", now)).toBe(90_000);
     expect(retryAfterMs("1.5", now)).toBe(1500);

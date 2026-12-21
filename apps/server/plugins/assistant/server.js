@@ -909,7 +909,14 @@ export function closing(generator, stream) {
  * How services say that the account's credit or quota is spent, whatever the status: Anthropic answers 400 "Your
  * credit balance is too low", OpenAI 429 "insufficient_quota", others 402 or 403 with a billing error.
  */
-const SPENT = /billing|credit balance|insufficient[_ ](?:quota|credits?|balance|funds)|exceeded your current quota|quota[_ ]exceeded|out of credits?/i;
+const SPENT = /credit balance|insufficient[_ ](?:quota|credits?|balance|funds)|out of credits?/i;
+/** A quota exceeded: spent when the service gives no time to wait, else a limit for the moment. */
+const QUOTA = /exceeded your current quota|quota[_ ]exceeded/i;
+/**
+ * A billing error, said with a status other than 429: a rate limit may link to the billing page all the same (Groq's
+ * "Need more tokens? Upgrade… at …/settings/billing").
+ */
+const BILLING = /billing/i;
 
 /**
  * What a refusal of the service means for the person asking, by its status, what it said (`raw`) and its headers:
@@ -920,9 +927,12 @@ const SPENT = /billing|credit balance|insufficient[_ ](?:quota|credits?|balance|
 export function errorKind(status, raw = "", headers = {}) {
   const wait = retryAfterMs(headers?.["retry-after"]);
   const later = wait ? { retryAfterMs: wait } : {};
+  const spent = { kind: "quota_exhausted", code: "provider_quota", text: "quota" };
   if (status === 401) return { kind: "key", code: "provider_key", text: "keyRefused" };
-  if (status === 402 || (status >= 400 && status < 500 && SPENT.test(raw))) return { kind: "quota_exhausted", code: "provider_quota", text: "quota" };
-  if (status === 429) return { kind: "rate_limited", code: "provider_rate_limited", text: "rateLimited", ...later };
+  if (status === 402 || (status >= 400 && status < 500 && SPENT.test(raw))) return spent;
+  // A 429 is a rate limit unless it says a quota is spent and gives no time to wait.
+  if (status === 429) return !wait && QUOTA.test(raw) ? spent : { kind: "rate_limited", code: "provider_rate_limited", text: "rateLimited", ...later };
+  if (status >= 400 && status < 500 && (QUOTA.test(raw) || BILLING.test(raw))) return spent;
   if (status === 403) return { kind: "key", code: "provider_key", text: "keyRefused" };
   if (status === 404) return { kind: "model", code: "provider_model", text: "noModel" };
   if (status >= 500) return { kind: "down", code: "provider_down", text: "down", ...later };
