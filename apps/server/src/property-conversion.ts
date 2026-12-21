@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
-import { FILTER_OPERATORS_BY_KIND, normalizeOptions, t, type CellValue, type DatabaseFormConfig, type DatabaseProperty, type FilterKind, type FormCondition, type FormQuestion, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
-import { databaseForms, databaseProperties, databaseViews, pages, propertySnapshots } from "./db/schema.js";
-import type { Db } from "./db/index.js";
+import { FILTER_OPERATORS_BY_KIND, normalizeOptions, renameTemplateReference, t, type CellValue, type DatabaseFormConfig, type DatabaseProperty, type FilterKind, type FormCondition, type FormQuestion, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
+import { automations, databaseForms, databaseProperties, databaseViews, pages, propertySnapshots } from "./db/schema.js";
+import type { Db, DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";
 import { listProperties, listRowPages, parseNumber, valueToText } from "./databases.js";
 import { propertyDependents, type PropertyDependent } from "./property-guard.js";
@@ -169,6 +169,35 @@ export function planConversion(rows: { id: string; value: CellValue }[], from: D
     rows: values.size,
     policy,
   };
+}
+
+// --- Renaming a column ---------------------------------------------------------------------------------------
+
+/**
+ * After a column of a database is renamed, the {{= formula}} parts of the steps that run on its rows name it by its new
+ * name: those of the database's automations and of its button columns (formula columns are rewritten by the rename
+ * itself). Who an automation runs as, and when it was last changed, stay as they are.
+ */
+export function renameStepReferences(db: DbLike, databaseId: string, oldName: string, newName: string): void {
+  const rewrite = (value: unknown): unknown =>
+    typeof value === "string"
+      ? renameTemplateReference(value, oldName, newName)
+      : Array.isArray(value)
+        ? value.map(rewrite)
+        : value && typeof value === "object"
+          ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rewrite(v)]))
+          : value;
+  const changed = (before: unknown, after: unknown) => JSON.stringify(before) !== JSON.stringify(after);
+  for (const a of db.select({ id: automations.id, steps: automations.steps }).from(automations).where(eq(automations.databaseId, databaseId)).all()) {
+    const steps = rewrite(a.steps);
+    if (changed(a.steps, steps)) db.update(automations).set({ steps }).where(eq(automations.id, a.id)).run();
+  }
+  for (const p of db.select().from(databaseProperties).where(and(eq(databaseProperties.databaseId, databaseId), eq(databaseProperties.type, "button"))).all()) {
+    const config = p.config as PropertyConfig;
+    if (!config.button) continue;
+    const button = { ...config.button, steps: rewrite(config.button.steps) as typeof config.button.steps };
+    if (changed(config.button, button)) db.update(databaseProperties).set({ config: { ...config, button } }).where(eq(databaseProperties.id, p.id)).run();
+  }
 }
 
 // --- What a property is used by ----------------------------------------------------------------------------

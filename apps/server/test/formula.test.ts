@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FormulaError, evaluateFormula, formulaReferences, makeDate, parseFormula, renameFormulaReference, toFormulaResult, type FValue } from "@whispmind/shared";
+import { FormulaError, evaluateFormula, formulaReferences, makeDate, parseFormula, renameFormulaReference, renameTemplateReference, toFormulaResult, type FValue } from "@whispmind/shared";
 import { setLocaleResolver } from "@whispmind/shared";
 
 // These tests check French messages and formats.
@@ -79,5 +79,15 @@ describe("formulas", () => {
     expect(formulaReferences(parseFormula(renamed))).toEqual(["Y", "F"]);
     // Text the formula reader cannot read is left as it is.
     expect(renameFormulaReference('prop("HT") + "open', "HT", "Y")).toBe('prop("HT") + "open');
+  });
+
+  it("follows a rename in the {{= formula}} parts of a step's text, and only there", () => {
+    const text = 'Échéance {{= dateAdd(prop("Due"), 1, "months")}}, {{=prop("Due")}} ; prop("Due") {{row.Due}} {{ = prop("Dues") }}';
+    expect(renameTemplateReference(text, "Due", 'Date "limite"')).toBe(
+      'Échéance {{= dateAdd(prop("Date \\"limite\\""), 1, "months")}}, {{=prop("Date \\"limite\\"")}} ; prop("Due") {{row.Due}} {{ = prop("Dues") }}',
+    );
+    expect(renameTemplateReference(text, "Other", "Y")).toBe(text);
+    // A name with braces can't be written in a step's formula: the text stays as it is.
+    expect(renameTemplateReference(text, "Due", "Due {x}")).toBe(text);
   });
 });

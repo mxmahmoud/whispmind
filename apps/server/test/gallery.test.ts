@@ -1027,6 +1027,38 @@ describe("the planning hub", () => {
     expect(automationsOf([tell.databaseId]).find((a) => a.id === tell.id)!.enabled).toBe(true);
   });
 
+  it("keeps making the next payment once the Due column is renamed", async () => {
+    const hub = await useHub();
+    const due = column(hub.payments, text("hub.due"));
+    const nextMonthly = () => automationsOf([hub.payments]).find((a) => a.name === text("hub.autoNextMonthly"))!;
+    const before = nextMonthly();
+    const renamed = await alice.patch(`/api/databases/${hub.payments}/properties/${due.id}`, { name: "Date limite" });
+    expect(renamed.statusCode, renamed.body).toBe(200);
+    // The formula of its steps names the new name; who it runs as and when it was changed stay as they were.
+    const after = nextMonthly();
+    expect(JSON.stringify(after.steps)).toContain('prop(\\"Date limite\\")');
+    expect(JSON.stringify(after.steps)).not.toContain(text("hub.due"));
+    expect([after.createdBy, after.updatedAt]).toEqual([before.createdBy, before.updatedAt]);
+
+    const status = column(hub.payments, text("common.status"));
+    const repeats = column(hub.payments, text("hub.repeats"));
+    const option = (c: typeof status, name: string) => c.config.options!.find((o) => o.name === name)!.id;
+    const row = await addRow(alice, hub.payments, {
+      [titleOf(hub.payments)]: "Loyer test",
+      [due.id]: { start: "2030-03-31", end: null },
+      [repeats.id]: option(repeats, text("hub.monthly")),
+    });
+    expect((await alice.patch(`/api/databases/${hub.payments}/rows/${row.id}`, { values: { [status.id]: option(status, text("hub.paid")) } })).statusCode).toBe(200);
+    await app.automations.idle();
+    const rows = ((await alice.post(`/api/databases/${hub.payments}/query`, {})).json().rows as { id: string; title: string; values: Record<string, unknown> }[]).filter(
+      (r) => r.title === "Loyer test",
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.id !== row.id)!.values[due.id]).toMatchObject({ start: "2030-04-30" });
+    // No failure was reported.
+    expect((await alice.get("/api/comments/notifications")).json().notifications).toEqual([]);
+  });
+
   it("writes the automations it adds in the activity log, as the person using it or copying it", async () => {
     const logged = () => app.db.select().from(auditEvents).where(eq(auditEvents.action, "automation.created")).all();
     const hub = await useHub();

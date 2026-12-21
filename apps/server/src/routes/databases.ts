@@ -113,7 +113,7 @@ import { checkRoleLinks, keepOneParent, roleTwin, setStructure, shiftDependents 
 import { recordActivity } from "../api-tokens.js";
 import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
 import { assertRemovable, removalGuard } from "../property-guard.js";
-import { applyConversion, dryRunConversion, findOption, mergeOptions, restoreSnapshot } from "../property-conversion.js";
+import { applyConversion, dryRunConversion, findOption, mergeOptions, renameStepReferences, restoreSnapshot } from "../property-conversion.js";
 import { assertNotConstrained, assertUnique, assertUniqueAfterImport, findRowsByKey, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
 import { receiptContract } from "../bulk-lifecycle.js";
 import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
@@ -855,6 +855,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           const expression = renameFormulaReference(f.config.expression, prop.name, input.name);
           if (expression !== f.config.expression) tx.update(databaseProperties).set({ config: { ...f.config, expression } }).where(eq(databaseProperties.id, f.id)).run();
         }
+        // So do the {{= formula}} parts of the steps of its automations and button columns.
+        renameStepReferences(tx, req.params.id, prop.name, input.name);
       }
       if (input.position !== undefined) set.position = input.position;
 

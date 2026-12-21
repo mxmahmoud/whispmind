@@ -798,7 +798,7 @@ function hub(L: Text, currency: string) {
   );
   // The next payment of a repeating one: the same name, amount and category, the due day a month, a quarter or a year later.
   // Without a due day there is nothing to count from, so such a payment creates none (and no failure is reported).
-  // The formula names the Due column, so renaming that column means editing these automations (the Getting started page says so).
+  // The formula names the Due column by its name: renaming the column rewrites it (renameStepReferences).
   const next = (name: string, repeats: Option, months: number) =>
     payments.automation(
       name,
