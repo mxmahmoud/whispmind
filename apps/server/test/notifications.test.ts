@@ -1,0 +1,222 @@
+import { randomUUID } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { and, eq, ne } from "drizzle-orm";
+import { pageMentions } from "../src/db/schema.js";
+import { addNotification, NOTICE_BODY_MAX, NOTICE_LIMIT, NOTICE_TITLE_MAX } from "../src/notifications.js";
+import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
+
+let app: FastifyInstance;
+let boris: Client;
+let alice: Client;
+let eve: Client;
+let borisId: string;
+let aliceId: string;
+let eveId: string;
+let ws: string;
+let page: string;
+let pushes: { endpoint: string; payload: Record<string, string> }[];
+let mails: { to: string; subject: string; text: string }[];
+
+const SMTP = { provider: "smtp", from: "Whispmind <whispmind@example.com>", smtp: { host: "smtp.example.com", port: 587, security: "starttls", user: "whispmind", password: "s3cret" } };
+
+beforeEach(async () => {
+  pushes = [];
+  mails = [];
+  app = await makeApp(undefined, {}, {
+    pushSender: async (sub, payload) => void pushes.push({ endpoint: sub.endpoint, payload: JSON.parse(payload) }),
+    mailSender: async (m) => void mails.push(m),
+  });
+  boris = await setupAdmin(app);
+  alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password", locale: "en" });
+  eve = await inviteUser(app, boris, { name: "Eve", email: "eve@example.com", password: "eve-password" });
+  borisId = await boris.id();
+  aliceId = await alice.id();
+  eveId = await eve.id();
+  ws = await boris.personalWorkspace();
+  page = await boris.createPage(ws, "Budget");
+  await boris.put(`/api/pages/${page}/shares`, { userId: aliceId, role: "viewer" });
+  await alice.post("/api/reminders/push-subscriptions", { endpoint: "https://push.example.com/alice", keys: { p256dh: "k", auth: "a" } });
+});
+
+afterEach(async () => {
+  await app.close();
+});
+
+const feed = async (c: Client) => (await c.get("/api/comments/notifications")).json().notifications as Record<string, unknown>[];
+const notices = (userId: string) =>
+  app.db
+    .select()
+    .from(pageMentions)
+    .where(and(eq(pageMentions.userId, userId), ne(pageMentions.kind, "mention")))
+    .all();
+
+describe("notices in the notification feed", () => {
+  it("adds a notice, and a newer one with the same key replaces it, unread again", async () => {
+    const id = await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a1", kind: "automation", title: "Rent is due", body: "In 3 days", actorId: borisId });
+    expect(id).toBeTruthy();
+    let list = await feed(alice);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id, kind: "automation", pageId: page, pageTitle: "Budget", threadId: null, actorName: "Boris", title: "Rent is due", excerpt: "In 3 days", read: false });
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0]!.payload).toEqual({ title: "Rent is due", body: "In 3 days\nBudget", url: `/page/${page}`, tag: id });
+
+    await alice.post("/api/comments/notifications/read", { ids: [id] });
+    expect((await feed(alice))[0]!.read).toBe(true);
+
+    // Same key: the same entry, with the newer text, unread and on top again.
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a2", kind: "automation", title: "Another" });
+    const again = await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a1", kind: "automation", title: "Rent is due tomorrow" });
+    expect(again).toBe(id);
+    list = await feed(alice);
+    expect(list).toHaveLength(2);
+    expect(list[0]).toMatchObject({ id, title: "Rent is due tomorrow", excerpt: "", read: false, actorName: "Someone" });
+    // No text: the page names it on the device.
+    expect(pushes.at(-1)!.payload).toEqual({ title: "Rent is due tomorrow", body: "Budget", url: `/page/${page}`, tag: id });
+    expect(notices(aliceId)).toHaveLength(2);
+
+    // The same key on another page, or for someone else, is another notice.
+    const other = await boris.createPage(ws, "Other");
+    await boris.put(`/api/pages/${other}/shares`, { userId: aliceId, role: "viewer" });
+    await addNotification(app, { userId: aliceId, pageId: other, key: "automation:a1", kind: "automation", title: "Elsewhere" });
+    await addNotification(app, { userId: borisId, pageId: page, key: "automation:a1", kind: "automation", title: "For Boris" });
+    expect(await feed(alice)).toHaveLength(3);
+    expect((await feed(boris)).map((n) => n.title)).toEqual(["For Boris"]);
+  });
+
+  it("writes nothing for someone who can't read the page, a disabled account or a page in the trash", async () => {
+    // Eve can't read the page.
+    expect(await addNotification(app, { userId: eveId, pageId: page, key: "automation:a1", kind: "automation", title: "Secret" })).toBeNull();
+    expect(await addNotification(app, { userId: randomUUID(), pageId: page, key: "automation:a1", kind: "automation", title: "Nobody" })).toBeNull();
+    expect(await addNotification(app, { userId: aliceId, pageId: randomUUID(), key: "automation:a1", kind: "automation", title: "No page" })).toBeNull();
+    expect(await feed(eve)).toEqual([]);
+    expect(notices(eveId)).toEqual([]);
+
+    await boris.patch(`/api/admin/users/${aliceId}`, { disabled: true });
+    expect(await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a1", kind: "automation", title: "Disabled" })).toBeNull();
+    await boris.patch(`/api/admin/users/${aliceId}`, { disabled: false });
+
+    await boris.delete(`/api/pages/${page}`);
+    expect(await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a1", kind: "automation", title: "Trashed" })).toBeNull();
+    expect(await addNotification(app, { userId: borisId, pageId: page, key: "automation:a1", kind: "automation", title: "Trashed" })).toBeNull();
+    expect(notices(aliceId)).toEqual([]);
+    expect(notices(borisId)).toEqual([]);
+    expect(pushes).toEqual([]);
+  });
+
+  it("follows the rights of a row's database, and is hidden again once the page can't be read", async () => {
+    const db = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "Payments" })).json().database.id as string;
+    const row = (await boris.post(`/api/databases/${db}/rows`, { title: "Rent", values: {} })).json().row.id as string;
+    expect(await addNotification(app, { userId: aliceId, pageId: row, key: "automation:a1", kind: "automation", title: "Rent" })).toBeNull();
+    await boris.put(`/api/pages/${db}/shares`, { userId: aliceId, role: "viewer" });
+    expect(await addNotification(app, { userId: aliceId, pageId: row, key: "automation:a1", kind: "automation", title: "Rent" })).toBeTruthy();
+    expect((await feed(alice)).map((n) => n.pageId)).toEqual([row]);
+    await boris.delete(`/api/pages/${db}/shares/${aliceId}`);
+    expect(await feed(alice)).toEqual([]);
+  });
+
+  it("lists mentions and notices of each kind, the latest first", async () => {
+    await boris.put(`/api/pages/${page}/content`, {
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "See " }, { type: "userMention", attrs: { id: "m1", userId: aliceId, name: "Alice" } }] }] },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a1", kind: "automation", title: "From an automation" });
+    await new Promise((r) => setTimeout(r, 5));
+    await addNotification(app, { userId: aliceId, pageId: page, key: "auto-paused:a1", kind: "system", title: (locale) => `Paused (${locale})`, body: (locale) => `Text in ${locale}` });
+    const list = await feed(alice);
+    expect(list.map((n) => [n.kind, n.title])).toEqual([
+      ["system", "Paused (en)"],
+      ["automation", "From an automation"],
+      ["page_mention", null],
+    ]);
+    expect(list[0]!.excerpt).toBe("Text in en");
+    // The badge counts them all; marking all read covers notices too.
+    expect(list.filter((n) => !n.read)).toHaveLength(3);
+    await alice.post("/api/comments/notifications/read", {});
+    expect((await feed(alice)).every((n) => n.read)).toBe(true);
+  });
+
+  it("cleans and cuts the texts, and refuses a key that could be a mention's", async () => {
+    const id = await addNotification(app, {
+      userId: aliceId,
+      pageId: page,
+      key: "automation:a1",
+      kind: "automation",
+      title: `  Two\nlines\u0007 ${"x".repeat(300)}`,
+      body: `First\r\nsecond\u0000\n${"y".repeat(2000)}`,
+      actorId: randomUUID(),
+    });
+    const [n] = await feed(alice);
+    expect(n!.id).toBe(id);
+    expect((n!.title as string).startsWith("Two lines x")).toBe(true);
+    expect((n!.title as string).length).toBe(NOTICE_TITLE_MAX);
+    expect((n!.excerpt as string).startsWith("First\nsecond\ny")).toBe(true);
+    expect((n!.excerpt as string).length).toBe(NOTICE_BODY_MAX);
+    // An unknown person is no actor.
+    expect(n!.actorName).toBe("Someone");
+
+    // Without a title, the page's name.
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a2", kind: "automation", title: " \n " });
+    expect((await feed(alice))[0]!.title).toBe("Budget");
+
+    for (const key of ["m1", "", ":x", "automation:", "automation:a\nb", `automation:${"z".repeat(201)}`])
+      await expect(addNotification(app, { userId: aliceId, pageId: page, key, kind: "automation", title: "Bad" })).rejects.toThrow();
+  });
+
+  it("drops read notices older than 90 days and keeps at most 500 per person, never mentions", async () => {
+    const day = 24 * 3600_000;
+    const now = Date.now();
+    const seed = (key: string, kind: "mention" | "automation", ageDays: number, read: boolean) =>
+      app.db
+        .insert(pageMentions)
+        .values({ id: randomUUID(), pageId: page, mentionId: key, userId: aliceId, kind, title: kind === "mention" ? null : key, excerpt: "", readAt: read ? new Date(now - ageDays * day) : null, createdAt: new Date(now - ageDays * day) })
+        .run();
+    seed("old-mention", "mention", 400, true);
+    seed("automation:old-read", "automation", 91, true);
+    seed("automation:old-unread", "automation", 91, false);
+    seed("automation:recent-read", "automation", 10, true);
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:new", kind: "automation", title: "New" });
+    expect(notices(aliceId).map((n) => n.mentionId).sort()).toEqual(["automation:new", "automation:old-unread", "automation:recent-read"]);
+    expect(app.db.select().from(pageMentions).where(eq(pageMentions.mentionId, "old-mention")).get()).toBeTruthy();
+
+    // Up to the limit, then the oldest go.
+    for (let i = 0; i < NOTICE_LIMIT - 3; i++) seed(`automation:bulk-${i}`, "automation", 5 + i / 1000, false);
+    expect(notices(aliceId)).toHaveLength(NOTICE_LIMIT);
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:newest", kind: "automation", title: "Newest" });
+    const kept = notices(aliceId).map((n) => n.mentionId);
+    expect(kept).toHaveLength(NOTICE_LIMIT);
+    expect(kept).toContain("automation:newest");
+    expect(kept).toContain("automation:new");
+    expect(kept).not.toContain("automation:old-unread");
+    expect(app.db.select().from(pageMentions).where(eq(pageMentions.mentionId, "old-mention")).get()).toBeTruthy();
+    // Someone else's notices are not counted.
+    await addNotification(app, { userId: borisId, pageId: page, key: "automation:b1", kind: "automation", title: "Boris" });
+    expect(notices(borisId)).toHaveLength(1);
+    expect(notices(aliceId)).toHaveLength(NOTICE_LIMIT);
+  });
+
+  it("e-mails notices as their own kind, on until turned off", async () => {
+    await boris.put("/api/admin/mail", SMTP);
+    expect((await alice.get("/api/account/email")).json().prefs).toMatchObject({ notifications: true, mentions: true });
+
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a1", kind: "automation", title: "Rent is due", body: "In 3 days" });
+    await app.mailer.idle();
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({ to: "alice@example.com", subject: "Rent is due" });
+    expect(mails[0]!.text).toContain("In 3 days\nBudget");
+    expect(mails[0]!.text).toContain(`http://localhost:3000/page/${page}`);
+
+    // Mentions off: notices still come; notices off: they don't, though they still reach the feed and the devices.
+    await alice.put("/api/account/email", { mentions: false });
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a2", kind: "automation", title: "Second" });
+    await app.mailer.idle();
+    expect(mails).toHaveLength(2);
+    expect((await alice.put("/api/account/email", { notifications: false })).json().prefs).toMatchObject({ notifications: false, mentions: false, reminders: true });
+    const pushed = pushes.length;
+    await addNotification(app, { userId: aliceId, pageId: page, key: "auto-paused:x", kind: "system", title: "Third" });
+    await app.mailer.idle();
+    expect(mails).toHaveLength(2);
+    expect(pushes).toHaveLength(pushed + 1);
+    expect((await feed(alice))[0]).toMatchObject({ kind: "system", title: "Third" });
+  });
+});
