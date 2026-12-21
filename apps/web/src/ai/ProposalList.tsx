@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
-import { t, type AiRunProposalView, type CellValue, type MessageKey } from "@whispmind/shared";
+import { t, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type CellValue, type MessageKey } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 import { formatValue } from "../database/format";
 import { ApiError } from "../lib/api";
 import { aiRunKey } from "../lib/live";
-import { aiRunsApi, type AiProposalCell, type AiProposalChange, type AiProposalPreview } from "./api";
+import { aiRunsApi } from "./api";
 import { goToPage } from "./links";
 import { Sheet } from "./Sheet";
 

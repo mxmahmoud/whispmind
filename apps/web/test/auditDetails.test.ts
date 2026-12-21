@@ -33,4 +33,14 @@ describe("the details of an AI run in the activity log", () => {
     expect(auditDetails(line("ai.run_finished", { via: "chat", status: "failed", error: "unheard_of", calls: 0 }))[1]).toBe(t("ai.runError.error"));
     expect(auditDetails(line("ai.run_stopped", { via: "chat", member: "Alice" }))).toEqual([t("audit.via.chat"), t("audit.detail.member", { value: "Alice" })]);
   });
+
+  it("say what an applied suggestion did, and how many rows it added", () => {
+    expect(auditDetails(line("ai.proposal_applied", { tool: "create_page" }))).toEqual([t("ai.changes.tool.create_page")]);
+    expect(auditDetails(line("ai.proposal_applied", { tool: "add_database_row", rows: 3 }))).toEqual([
+      t("ai.changes.tool.add_database_row"),
+      t("gallery.rows", { count: 3 }),
+    ]);
+    // A tool a newer server knows.
+    expect(auditDetails(line("ai.proposal_applied", { tool: "unheard_of" }))).toEqual([t("ai.changes.tool.other")]);
+  });
 });

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import type { AiRunProposalView, AiRunStepView, AiRunView, DatabaseProperty } from "@whispmind/shared";
+import type { AiProposalPreview, AiRunProposalView, AiRunStepView, AiRunView, DatabaseProperty } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load.
 vi.hoisted(() => {
@@ -11,7 +11,6 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 
-import type { AiProposalPreview } from "../src/ai/api";
 import { appliesAtOnce, giveFocusBack, ProposalItem, ProposalPreviewBody } from "../src/ai/ProposalList";
 import { watchRuns, WATCH_GAP_MS } from "../src/ai/hooks";
 import { RunCard, RunTimeline } from "../src/ai/RunCard";

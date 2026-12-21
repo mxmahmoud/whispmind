@@ -1,5 +1,5 @@
 /** The routes of AI runs (apps/server/src/routes/ai.ts). Runs are not started here: the assistant's chat does that. */
-import type { AiInfo, AiRunPreview, AiRunProposalView, AiRunSummary, AiRunView, CellValue, DatabaseProperty, GalleryTemplate, Locale } from "@whispmind/shared";
+import type { AiInfo, AiProposalPreview, AiRunPreview, AiRunProposalView, AiRunSummary, AiRunView, Locale } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 
 /** What POST /api/ai/runs/preview takes for a question of the chat. */
@@ -19,40 +19,6 @@ export interface AnswerPreviewInput {
 export interface RunAnswer {
   run: AiRunView;
   proposals: AiRunProposalView[];
-}
-
-/**
- * What a suggested change would write, beside what is there now (GET …/proposals/:pid/preview, served by
- * apps/server/src/routes/ai-proposals.ts). `replace` and `clear` lose what a cell holds now.
- */
-export type AiCellEffect = "fill" | "replace" | "clear" | "same";
-
-export interface AiProposalCell {
-  property: DatabaseProperty;
-  current: CellValue;
-  proposed: CellValue;
-  effect: AiCellEffect;
-}
-
-export type AiProposalChange =
-  | { kind: "page"; title: string; icon: string | null; markdown: string }
-  /** `end`: the last lines the page has now, as plain text. */
-  | { kind: "append"; end: string; markdown: string }
-  | { kind: "row"; cells: AiProposalCell[]; markdown: string }
-  | { kind: "cells"; cells: AiProposalCell[] }
-  | { kind: "template"; name: string; description: string; icon: string | null; contents: GalleryTemplate["contents"]; automations: number };
-
-export interface AiProposalPreview {
-  proposal: AiRunProposalView;
-  place: { kind: "space" | "page" | "row" | "database"; id: string; title: string; icon: string | null } | null;
-  changes: AiProposalChange[];
-  /** Cells whose current value would be lost. */
-  overwrites: number;
-  web: boolean;
-  /** Why it can't be applied as things are, to show as is; null when it can. */
-  problem: string | null;
-  /** What was looked at, sent back when applying. */
-  revision: string;
 }
 
 const id = encodeURIComponent;

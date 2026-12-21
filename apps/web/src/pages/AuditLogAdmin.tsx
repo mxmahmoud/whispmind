@@ -83,6 +83,13 @@ export function auditDetails(e: AuditEvent): string[] {
   // How an AI run ended, unless it is done, and the requests it made to the model.
   if (e.action === "ai.run_finished" && d.error) out.push(t(aiRunErrorKey(String(d.error))));
   if (e.action === "ai.run_finished" && typeof d.calls === "number") out.push(t("audit.detail.modelCalls", { count: d.calls }));
+  // What a suggested change did, and the rows it added when there were several.
+  if (e.action === "ai.proposal_applied" && d.tool) {
+    const key = `ai.changes.tool.${String(d.tool)}` as MessageKey;
+    const text = t(key);
+    out.push(text === key || !text ? t("ai.changes.tool.other") : text);
+    if (typeof d.rows === "number") out.push(t("gallery.rows", { count: d.rows }));
+  }
   if (e.action === "auth.login_failed" && d.email) out.push(t("audit.detail.email", { value: String(d.email) }));
   if (d.with) out.push(t("audit.detail.with", { value: String(d.with) }));
   if (d.member) out.push(t("audit.detail.member", { value: String(d.member) }));
