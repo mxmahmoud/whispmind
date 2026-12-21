@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  BellPlus,
   ChevronRight,
   Copy,
   CornerUpRight,
@@ -9,6 +10,7 @@ import {
   FilePlus,
   Globe,
   History,
+  Home,
   LayoutGrid,
   LayoutTemplate,
   Link2,
@@ -44,6 +46,7 @@ import { sendOrQueue } from "../lib/offline";
 import { keys, usePage, useRefreshPages, useWorkspacePages } from "../lib/queries";
 import { useRegisterActions } from "../lib/actions";
 import { usePageActions } from "../lib/pageActions";
+import { useStartPage } from "../lib/home";
 import { MoveDialog } from "../components/PageMenu";
 import { pageRoleLabel } from "../lib/labels";
 import { blockHostLocation, pageTitle } from "../lib/tree";
@@ -51,6 +54,7 @@ import { Button } from "../components/ui";
 import { ShareDialog } from "../components/ShareDialog";
 import { EditedAt } from "../components/EditedAt";
 import { HistoryDialog } from "../components/HistoryDialog";
+import { ReminderDialog } from "../components/ReminderDialog";
 import { PrintDialog } from "../components/PrintDialog";
 import { Backlinks } from "../components/Backlinks";
 import { IconPicker } from "../components/IconPicker";
@@ -115,8 +119,10 @@ function PageView({ page }: { page: PageDetail }) {
   const [title, setTitle] = useState(page.title);
   const [sharing, setSharing] = useState(false);
   const [history, setHistory] = useState(false);
+  const [reminding, setReminding] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
+  const start = useStartPage(page);
   const localGraph = useLocalGraph().enabled;
   const [moving, setMoving] = useState(false);
   const qc = useQueryClient();
@@ -217,6 +223,7 @@ function PageView({ page }: { page: PageDetail }) {
     hasComments,
     share: () => setSharing(true),
     history: () => setHistory(true),
+    remind: () => setReminding(true),
     comments: () => setCommentsOpen(true),
     fullWidth: (on) => save({ fullWidth: on }),
     move: () => setMoving(true),
@@ -477,6 +484,30 @@ function PageView({ page }: { page: PageDetail }) {
               <Waypoints size={15} className="text-neutral-500" /> {t("graph.local")}
             </Link>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              setMenu(null);
+              setReminding(true);
+            }}
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            data-remind-page
+          >
+            <BellPlus size={15} className="text-neutral-500" /> {t("reminders.aboutPageMenu")}
+          </button>
+          {start.available && !page.home && (
+            <button
+              type="button"
+              onClick={() => {
+                setMenu(null);
+                void (start.isStart ? start.backToPersonal : start.useAsStart)().catch((e: Error) => showAlert(e.message));
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              data-start-page
+            >
+              <Home size={15} className="text-neutral-500" /> {start.isStart ? t("home.backToPersonal") : t("home.useAsStart")}
+            </button>
+          )}
         </Popover>
       )}
       {hasComments && commentsOpen && (
@@ -506,6 +537,7 @@ function PageView({ page }: { page: PageDetail }) {
       )}
       {sharing && <ShareDialog page={page} onClose={() => setSharing(false)} />}
       {history && <HistoryDialog page={page} onClose={() => setHistory(false)} />}
+      {reminding && <ReminderDialog pageId={page.id} onClose={() => setReminding(false)} />}
       {moving && <PageMove page={page} onClose={() => setMoving(false)} />}
       {printing && <PrintDialog onClose={() => setPrinting(false)} />}
     </div>
@@ -528,12 +560,14 @@ function usePalette(
     hasComments: boolean;
     share: () => void;
     history: () => void;
+    remind: () => void;
     comments: () => void;
     fullWidth: (on: boolean) => Promise<unknown>;
     move: () => void;
     print: () => void;
   },
 ) {
+  const start = useStartPage(page);
   const actions = usePageActions(page);
   const refresh = useRefreshPages();
   const navigate = useNavigate();
@@ -598,6 +632,23 @@ function usePalette(
       icon: <History size={16} />,
       when: () => page.kind !== "database",
       run: ui.history,
+    },
+    {
+      id: "page:remind",
+      title: () => t("reminders.aboutPageMenu"),
+      keywords: () => "reminder remind rappel",
+      section: "page",
+      icon: <BellPlus size={16} />,
+      run: ui.remind,
+    },
+    {
+      id: "page:start",
+      title: () => (start.isStart ? t("home.backToPersonal") : t("home.useAsStart")),
+      keywords: () => `${t("home.title")} start`,
+      section: "page",
+      icon: <Home size={16} />,
+      when: () => start.available && !page.home,
+      run: () => (start.isStart ? start.backToPersonal() : start.useAsStart()),
     },
     {
       id: "page:lock",
