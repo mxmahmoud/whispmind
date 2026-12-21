@@ -7,6 +7,11 @@ const blockKey = z.string().min(1).max(100);
 const revision = z.string().min(1).max(64);
 const nullableKey = key.nullable();
 const limit = z.union([z.literal(3), z.literal(5), z.literal(10), z.literal(20)]);
+/** Extra columns of a rows widget after the title. */
+export const ROWS_COLUMNS_MAX = 3;
+const rowColumns = z.array(key).max(ROWS_COLUMNS_MAX)
+  .refine(ids => new Set(ids).size === ids.length, "Each column can be listed once.")
+  .describe(`Extra columns shown after each row's title: up to ${ROWS_COLUMNS_MAX} property ids of the source database, in this order (the title property and button columns are not offered). Empty for the title alone.`);
 const days = z.union([z.literal(7), z.literal(14), z.literal(30), z.literal(90)]);
 const chartType = z.enum(["bar", "column", "line", "donut"]);
 const mode = z.enum(["month", "week"]);
@@ -105,7 +110,7 @@ export const widgetKinds = ["databaseRows", "progressBar", "chart", "stat", "met
 export type WidgetKind = (typeof widgetKinds)[number];
 
 // Defaults are native editor defaults, never used for a supplied invalid value.
-const rowsConfig = z.object({ kind: z.literal("databaseRows"), ...database, viewId: nullableKey.default(null), limit: limit.default(5) }).strict();
+const rowsConfig = z.object({ kind: z.literal("databaseRows"), ...database, viewId: nullableKey.default(null), limit: limit.default(5), properties: rowColumns.default([]) }).strict();
 const progressConfig = z.object({ kind: z.literal("progressBar"), ...database, viewId: nullableKey.default(null), checkbox: nullableKey.default(null), calculation, label: label.default("") }).strict();
 const chartConfig = z.object({ kind: z.literal("chart"), ...database, viewId: nullableKey.default(null), chartType: chartType.default("bar"), groupBy: nullableKey.default(null), measure: measure.default("count"), hostRelation: hostRelation.default(null), ...chartDisplayConfig }).strict();
 const statConfig = z.object({ kind: z.literal("stat"), ...database, viewId: nullableKey.default(null), calc: statCalc.default("count_all"), propertyId: statProperty.default(null), ratio: statRatio.default(null), label: statLabel.default(""), format: statFormat.default("auto") }).strict();
@@ -121,7 +126,7 @@ export type WidgetConfig = z.infer<typeof widgetConfig>;
 // Deliberately no default-bearing schemas in a patch: omitted means unchanged.
 const dbPatch = { databaseId: key.optional(), viewId: nullableKey.optional() };
 const widgetPatch = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("databaseRows"), ...dbPatch, limit: limit.optional() }).strict(),
+  z.object({ kind: z.literal("databaseRows"), ...dbPatch, limit: limit.optional(), properties: rowColumns.optional() }).strict(),
   z.object({ kind: z.literal("progressBar"), ...dbPatch, checkbox: nullableKey.optional(), calculation, label: label.optional() }).strict(),
   z.object({ kind: z.literal("chart"), ...dbPatch, chartType: chartType.optional(), groupBy: nullableKey.optional(), measure: measure.optional(), hostRelation: hostRelation.optional(), ...chartDisplayPatch }).strict(),
   z.object({ kind: z.literal("stat"), ...dbPatch, calc: statCalc.optional(), propertyId: statProperty.optional(), ratio: statRatio.optional(), label: statLabel.optional(), format: statFormat.optional() }).strict(),

@@ -20,7 +20,7 @@ const authorTypes = ["text", "select", "status"];
 const metricDateTypes = ["date", "created_time", "last_edited_time"];
 /** The fields of each kind of widget: everything a patch may name besides the kind. */
 export const fields: Record<WidgetKind, string[]> = {
-  databaseRows: ["databaseId", "viewId", "limit"],
+  databaseRows: ["databaseId", "viewId", "limit", "properties"],
   progressBar: ["databaseId", "viewId", "checkbox", "calculation", "label"],
   chart: ["databaseId", "viewId", "chartType", "groupBy", "measure", "hostRelation", "chartTitle", "sort", "valueLabels", "valueAxis", "fromZero", "textSize", "chartHeight", "color", "grid", "emptyValues", "others", "othersMaxGroups", "othersLabel", "fn", "period", "cumulative"],
   stat: ["databaseId", "viewId", "calc", "propertyId", "ratio", "label", "format"],
@@ -125,7 +125,10 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
     const props = listProperties(db, config.databaseId);
     if (view) validateIdentityConfig(db, props, view.config, canReadAs(db, userId));
     const matches = (id: string, types: string[]) => props.some(p => p.id === id && types.includes(p.type));
-    if (config.kind === "progressBar") {
+    if (config.kind === "databaseRows") {
+      // The title is always shown and a button column is an action, not a value: neither is a column of the list.
+      if (!config.properties.every(id => props.some(p => p.id === id && p.type !== "title" && p.type !== "button"))) throw invalid("Each column must be a property of the source database, other than its title and button columns.");
+    } else if (config.kind === "progressBar") {
       if (config.calculation) {
         if (config.checkbox !== null || !props.some(p => p.id === config.calculation!.propertyId && visualNumericProperty(p))) throw invalid("A calculated progress property and explicit unit are required, without a checkbox.");
       } else if (config.checkbox !== null ? !matches(config.checkbox, ["checkbox"]) : !props.some(p => p.type === "checkbox")) throw invalid("A checkbox property is required.");
@@ -322,7 +325,10 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
       // A chart restricted to rows linked to its page names a relation of the previous database: drop it with the database.
       const dropHost = current.kind === "chart" && input.config.kind === "chart" && input.config.databaseId !== undefined &&
         input.config.databaseId !== current.databaseId && input.config.hostRelation === undefined;
-      const next = parseBody(widgetConfig, { ...current, ...input.config, ...(dropHost ? { hostRelation: null } : {}) });
+      // The extra columns of a rows widget are properties of its database: another database starts without them.
+      const dropColumns = current.kind === "databaseRows" && input.config.kind === "databaseRows" && input.config.databaseId !== undefined &&
+        input.config.databaseId !== current.databaseId && input.config.properties === undefined && current.properties.length > 0;
+      const next = parseBody(widgetConfig, { ...current, ...input.config, ...(dropHost ? { hostRelation: null } : {}), ...(dropColumns ? { properties: [] } : {}) });
       validate(user.id, next, "fn" in input.config || "cumulative" in input.config || "measure" in input.config);
       if (next.kind === "progressBar" && next.calculation === null) delete next.calculation;
       const previousFields: Record<string, unknown> = { ...current };
@@ -336,6 +342,7 @@ export const dashboardWidgetRoutes: FastifyPluginAsync = async (app) => {
         } else attrs[nativeKey(key)] = nextFields[key];
       }
       if (dropHost && current.kind === "chart" && current.hostRelation !== null) attrs.hostRelation = null;
+      if (dropColumns) attrs.properties = [];
       if (input.legacyPath) attrs.blockId = input.blockId;
       changed = Object.keys(attrs).length > 0;
       return changed ? { path: block.path, attrs } : null;
