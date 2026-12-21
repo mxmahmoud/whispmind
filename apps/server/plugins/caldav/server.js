@@ -17,6 +17,8 @@ const TIMEOUT_MS = 20000;
 const EVERY_MS = 60 * 1000;
 /** How often a calendar address is fetched again. */
 const FEED_EVERY_MS = 15 * 60 * 1000;
+/** A long import saves the links of its rows after this many new rows. */
+const FEED_SAVE_EVERY = 25;
 /** The biggest calendar file that is read. A bigger one is refused, never read in part. */
 const FEED_MAX_BYTES = 2 * 1024 * 1024;
 /** Redirections followed when fetching a calendar address. */
@@ -409,13 +411,14 @@ export function activate(whispmind) {
     return { connected: false };
   });
 
-  // Listed in "My account › Connected services": the account, or only the hosts of the calendar addresses followed.
+  // Listed in "My account › Connected services": the account and the hosts of the calendar addresses followed. Both
+  // are shown because disconnecting from there forgets both.
   whispmind.connectedAccount({
     describe: (userId) => {
       const acc = accountOf(userId);
-      if (acc) return describeAccount(acc);
       const hosts = [...new Set(Object.values(feedsOf(userId)).map((address) => hostOf(address)))];
-      return hosts.length ? `.ics · ${hosts.join(", ")}` : null;
+      const feeds = hosts.length ? `.ics · ${hosts.join(", ")}` : null;
+      return acc ? [describeAccount(acc), feeds].filter(Boolean).join(" · ") : feeds;
     },
     disconnect: disconnectAll,
   });
@@ -461,6 +464,8 @@ export function activate(whispmind) {
     events: Object.keys(s.links).length,
     // A calendar address: only its masked form (the host) is ever sent.
     kind: s.kind === "feed" ? "feed" : "caldav",
+    // A first read still putting events into rows (a big calendar takes a while).
+    running: running.has(s.id),
     address: s.kind === "feed" ? (s.address ?? null) : null,
   });
 
@@ -547,16 +552,14 @@ export function activate(whispmind) {
       error: null,
       links: {},
     };
+    // The address is fetched and checked now, so that one that doesn't work is told at once and nothing is kept of it.
+    // The rows are made in the background: a big calendar would outlast the patience of a browser or a proxy, and a
+    // second try would then follow the same address twice.
+    const first = await fetchFeed(s, address);
     keepSecrets(user.id, { ...secretsOf(user.id), feeds: { ...feedsOf(user.id), [s.id]: address } });
-    try {
-      // The first read is made now, so that an address that doesn't work is told at once and nothing is kept of it.
-      await syncFeed(s);
-    } catch (e) {
-      forgetFeed(s);
-      throw e;
-    }
     syncs[s.id] = s;
     save();
+    void run(s, first);
     return { sync: describe(s, user.id) };
   });
 
@@ -589,12 +592,12 @@ export function activate(whispmind) {
   // --- Syncing ----------------------------------------------------------------------------------
 
   const running = new Map();
-  /** Runs a sync, once at a time; errors are kept on the sync, to be shown. */
-  function run(s) {
+  /** Runs a sync, once at a time; errors are kept on the sync, to be shown. `first`: a calendar address already read. */
+  function run(s, first) {
     if (!running.has(s.id)) {
       running.set(
         s.id,
-        syncOnce(s)
+        syncOnce(s, first)
           .then(() => {
             s.error = null;
             s.retryAt = null;
@@ -656,8 +659,8 @@ export function activate(whispmind) {
     return database;
   }
 
-  async function syncOnce(s) {
-    if (s.kind === "feed") return syncFeed(s);
+  async function syncOnce(s, first) {
+    if (s.kind === "feed") return syncFeed(s, first);
     const acc = accountOf(s.userId);
     if (!acc || `${acc.serverUrl} ${acc.username}` !== s.account) throw fail(409, "caldav_not_connected", "notConnected");
     const tz = s.timeZone;
@@ -904,14 +907,22 @@ export function activate(whispmind) {
     return { text, etag, hash };
   }
 
-  /** Brings a calendar address's events into the database: new and changed ones into rows, removed ones to the trash. */
-  async function syncFeed(s) {
+  /**
+   * Brings a calendar address's events into the database: new and changed ones into rows, removed ones to the trash.
+   * `first`: what the address gave when it was set up (it is not fetched again).
+   */
+  async function syncFeed(s, first) {
     s.lastTry = Date.now();
-    const address = feedsOf(s.userId)[s.id];
-    if (!address) throw fail(409, "caldav_feed_gone", "feedAddressGone");
-    const database = await loadTarget(s);
-    const tz = s.timeZone;
-    const got = await fetchFeed(s, address);
+    let got = first;
+    if (!got) {
+      const address = feedsOf(s.userId)[s.id];
+      if (!address) throw fail(409, "caldav_feed_gone", "feedAddressGone");
+      // Cheap checks first: the database itself (all its rows) is read only when the calendar has changed.
+      const role = whispmind.pages.role(s.userId, s.databaseId);
+      if (!role) throw fail(409, "caldav_database_gone", "databaseGone", { name: s.ownerName });
+      if (role !== "editor" && role !== "full") throw fail(403, "forbidden", "ownerNeedsEditor", { name: s.ownerName });
+      got = await fetchFeed(s, address);
+    }
     const result = { received: 0, sent: 0, failed: 0, problem: null };
     if (got.unchanged) {
       if (got.etag) s.feedEtag = got.etag;
@@ -919,6 +930,8 @@ export function activate(whispmind) {
       s.lastSync = new Date().toISOString();
       return;
     }
+    const database = await loadTarget(s);
+    const tz = s.timeZone;
     const rows = new Map(database.rows.map((r) => [r.id, r]));
     const byKey = new Map(Object.entries(s.links).map(([rowId, l]) => [l.href, rowId]));
     const events = new Map();
@@ -932,7 +945,10 @@ export function activate(whispmind) {
       };
     };
 
+    let made = 0;
     for (const [key, e] of events) {
+      // Stopped while its first rows are being made: no more rows.
+      if (stopped || !syncs[s.id]) return;
       try {
         const remote = eventState(e, tz);
         if (!remote) continue; // no date that can be read
@@ -950,6 +966,8 @@ export function activate(whispmind) {
           const res = await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows`, { title: remote.title, values, templateId: null });
           s.links[res.row.id] = { href: key, pushed: remote };
           byKey.set(key, res.row.id);
+          // A long first import is saved now and then, so that a restart in its middle doesn't lose the links of its rows.
+          if (++made % FEED_SAVE_EVERY === 0 && syncs[s.id]) save();
         }
         result.received++;
       } catch (err) {

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -424,8 +425,18 @@ describe("caldav calendar by address (.ics)", () => {
     const res = await boris.patch("/api/admin/plugins/caldav", { enabled: true, values: { allowPrivate: true } });
     expect(res.statusCode, res.body).toBe(200);
   };
-  const follow = (extra: Record<string, unknown> = {}) =>
-    boris.post("/api/plugins/caldav/feeds", { url: feed.feedUrl, databaseId: db, propertyId: due, timeZone: TZ, ...extra });
+  /** The answer of a request to follow an address; the rows are made in the background, so a good one is waited for. */
+  const follow = async (extra: Record<string, unknown> = {}) => {
+    const res = await boris.post("/api/plugins/caldav/feeds", { url: feed.feedUrl, databaseId: db, propertyId: due, timeZone: TZ, ...extra });
+    if (res.statusCode !== 200) return res;
+    let sync = res.json().sync;
+    for (let i = 0; i < 100 && sync.running; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      sync = (await boris.get(`/api/plugins/caldav/syncs/${sync.id}`)).json().sync;
+    }
+    expect(sync.running).toBe(false);
+    return { statusCode: 200, body: res.body, json: () => ({ sync }) } as unknown as typeof res;
+  };
   /** What the plugin keeps for people, as stored (encrypted). */
   const stored = () => app.db.$client.prepare("select value from plugin_user_data where plugin_id = 'caldav'").all();
   const host = () => new URL(feed.url).host;
@@ -512,6 +523,28 @@ describe("caldav calendar by address (.ics)", () => {
     feed.fail(null);
     expect(await runSync(sync.id)).toMatchObject({ error: null });
     expect(Object.keys(await rows())).toHaveLength(4);
+  });
+
+  it("answers once the address is checked and makes the rows in the background", async () => {
+    await allowFeeds();
+    feed.set(calendar(["UID:a", "SUMMARY:Réunion", "DTSTART:20261105T083000Z"], ["UID:b", "SUMMARY:Dentiste", "DTSTART;VALUE=DATE:20261109"]));
+    const res = await boris.post("/api/plugins/caldav/feeds", { url: feed.feedUrl, databaseId: db, propertyId: due, timeZone: TZ });
+    expect(res.statusCode, res.body).toBe(200);
+    // The sync and its address are kept already, and the answer doesn't wait for the rows.
+    const sync = res.json().sync;
+    expect(sync).toMatchObject({ kind: "feed", running: true, error: null });
+    expect(stored()).toHaveLength(1);
+    let now = sync;
+    for (let i = 0; i < 100 && now.running; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      now = (await boris.get(`/api/plugins/caldav/syncs/${sync.id}`)).json().sync;
+    }
+    expect(now).toMatchObject({ running: false, events: 2, error: null, result: { received: 2, failed: 0 } });
+    expect(Object.keys(await rows()).sort()).toEqual(["Dentiste", "Réunion"]);
+    // The address was read once, and the next read finds nothing new (no second row for an event).
+    expect(feed.requests).toHaveLength(1);
+    expect((await runSync(sync.id)).result).toMatchObject({ unchanged: true });
+    expect(Object.keys(await rows())).toHaveLength(2);
   });
 
   it("answers without reading again when nothing changed, also from servers that give no ETag", async () => {
@@ -628,7 +661,8 @@ describe("caldav calendar by address (.ics)", () => {
     expect(connected.statusCode, connected.body).toBe(200);
     const calSync = (await boris.post("/api/plugins/caldav/syncs", { databaseId: db, propertyId: due, calendarId: cal.calendarUrl, timeZone: TZ })).json().sync;
     expect(calSync).toMatchObject({ kind: "caldav", address: null, error: null });
-    expect((await boris.get("/api/plugins/accounts")).json().accounts[0].account).toBe(`boris · ${new URL(cal.url).host}`);
+    // Both are listed, as disconnecting there forgets both.
+    expect((await boris.get("/api/plugins/accounts")).json().accounts[0].account).toBe(`boris · ${new URL(cal.url).host} · .ics · ${host()}`);
 
     expect((await boris.request("DELETE", "/api/plugins/caldav/account")).statusCode).toBe(200);
     expect((await boris.get(`/api/plugins/caldav/syncs/${calSync.id}`)).statusCode).toBe(404);
@@ -637,6 +671,14 @@ describe("caldav calendar by address (.ics)", () => {
     // Connecting an account again keeps the addresses too.
     expect((await boris.post("/api/plugins/caldav/account", { username: cal.username, password: cal.password })).statusCode).toBe(200);
     expect(await runSync(feedSync.id)).toMatchObject({ error: null });
+  });
+
+  it("has every text the browser side uses", () => {
+    const source = readFileSync(new URL("../plugins/caldav/client.js", import.meta.url), "utf8");
+    const used = new Set([...source.matchAll(/\bT\.(\w+)/g)].map((m) => m[1]!));
+    expect(used.size).toBeGreaterThan(30);
+    const missing = [...used].filter((key) => !(key in (CLIENT_TEXTS as Record<string, Record<string, string>>).en!));
+    expect(missing).toEqual([]);
   });
 
   it("reads calendar addresses and the events of a calendar file", () => {

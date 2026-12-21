@@ -45,7 +45,21 @@ export const TEXTS = {
     minutesAgo: "{n} min ago",
     hoursAgo: "{n} h ago",
     tip: "Tip: a calendar made for this keeps your other events out of the database.",
-   },
+    tabAccount: "CalDAV account",
+    tabAddress: "Calendar address (read only)",
+    feedIntro: "Follow a calendar by its address (an .ics link, for example the secret address a calendar offers for sharing). Its events appear in a database, and nothing is written back to the calendar.",
+    feedAddress: "Calendar address",
+    feedAddressHelp: "Keep it secret: anyone who has this address can read the calendar. It is stored encrypted and never shown again.",
+    feedName: "Name (optional)",
+    feedTip: "The address is read again every 15 minutes. An event removed from the calendar sends its row to the trash.",
+    feedStart: "Follow",
+    feedReading: "Reading the calendar…",
+    feedSynced: "{database} ⇠ {calendar}",
+    feedDetails: 'Column "{column}" · {events} events · {timeZone} · read only · set up by {owner} · {address}',
+    feedResult: "{received} changed from the calendar",
+    feedUnchanged: "Calendar unchanged",
+    feedConfirmStop: "Stop following this calendar? The rows already made stay in the database.",
+  },
   fr: {
     title: "Agenda CalDAV",
     intro:
@@ -88,7 +102,21 @@ export const TEXTS = {
     minutesAgo: "il y a {n} min",
     hoursAgo: "il y a {n} h",
     tip: "Astuce : un agenda créé pour l'occasion évite d'importer tous vos autres événements dans la base.",
-   },
+    tabAccount: "Compte CalDAV",
+    tabAddress: "Adresse d'agenda (lecture seule)",
+    feedIntro: "Suivez un agenda par son adresse (un lien .ics, par exemple l'adresse secrète qu'un agenda propose pour le partage). Ses événements apparaissent dans une base de données, et rien n'est écrit dans l'agenda.",
+    feedAddress: "Adresse de l'agenda",
+    feedAddressHelp: "Gardez-la secrète : toute personne qui a cette adresse peut lire l'agenda. Elle est conservée chiffrée et n'est plus jamais affichée.",
+    feedName: "Nom (facultatif)",
+    feedTip: "L'adresse est relue toutes les 15 minutes. Un événement retiré de l'agenda envoie sa ligne à la corbeille.",
+    feedStart: "Suivre",
+    feedReading: "Lecture de l'agenda…",
+    feedSynced: "{database} ⇠ {calendar}",
+    feedDetails: 'Colonne « {column} » · {events} événements · {timeZone} · lecture seule · mis en place par {owner} · {address}',
+    feedResult: "{received} modifiés depuis l'agenda",
+    feedUnchanged: "Agenda inchangé",
+    feedConfirmStop: "Arrêter de suivre cet agenda ? Les lignes déjà créées restent dans la base de données.",
+  },
   de: {
     title: "CalDAV-Kalender",
     intro:
@@ -131,7 +159,21 @@ export const TEXTS = {
     minutesAgo: "vor {n} Min.",
     hoursAgo: "vor {n} Std.",
     tip: "Tipp: Ein eigens dafür angelegter Kalender hält deine anderen Termine aus der Datenbank heraus.",
-   },
+    tabAccount: "CalDAV-Konto",
+    tabAddress: "Kalenderadresse (nur lesen)",
+    feedIntro: "Folge einem Kalender über seine Adresse (ein .ics-Link, zum Beispiel die geheime Adresse, die ein Kalender zum Teilen anbietet). Seine Termine erscheinen in einer Datenbank, und es wird nichts in den Kalender zurückgeschrieben.",
+    feedAddress: "Kalenderadresse",
+    feedAddressHelp: "Halte sie geheim: Jeder, der diese Adresse hat, kann den Kalender lesen. Sie wird verschlüsselt gespeichert und nie wieder angezeigt.",
+    feedName: "Name (optional)",
+    feedTip: "Die Adresse wird alle 15 Minuten neu gelesen. Ein Termin, der aus dem Kalender entfernt wird, schickt seine Zeile in den Papierkorb.",
+    feedStart: "Folgen",
+    feedReading: "Kalender wird gelesen…",
+    feedSynced: "{database} ⇠ {calendar}",
+    feedDetails: 'Spalte „{column}“ · {events} Termine · {timeZone} · nur lesen · eingerichtet von {owner} · {address}',
+    feedResult: "{received} aus dem Kalender geändert",
+    feedUnchanged: "Kalender unverändert",
+    feedConfirmStop: "Diesem Kalender nicht mehr folgen? Die bereits angelegten Zeilen bleiben in der Datenbank.",
+  },
   es: {
     title: "Calendario CalDAV",
     intro:
@@ -174,7 +216,21 @@ export const TEXTS = {
     minutesAgo: "hace {n} min",
     hoursAgo: "hace {n} h",
     tip: "Consejo: un calendario creado para esto mantiene tus otros eventos fuera de la base de datos.",
-   },
+    tabAccount: "Cuenta CalDAV",
+    tabAddress: "Dirección de calendario (solo lectura)",
+    feedIntro: "Sigue un calendario por su dirección (un enlace .ics, por ejemplo la dirección secreta que un calendario ofrece para compartirlo). Sus eventos aparecen en una base de datos y no se escribe nada en el calendario.",
+    feedAddress: "Dirección del calendario",
+    feedAddressHelp: "Mantenla en secreto: quien tenga esta dirección puede leer el calendario. Se guarda cifrada y no se vuelve a mostrar.",
+    feedName: "Nombre (opcional)",
+    feedTip: "La dirección se vuelve a leer cada 15 minutos. Un evento que se quita del calendario envía su fila a la papelera.",
+    feedStart: "Seguir",
+    feedReading: "Leyendo el calendario…",
+    feedSynced: "{database} ⇠ {calendar}",
+    feedDetails: 'Columna «{column}» · {events} eventos · {timeZone} · solo lectura · configurado por {owner} · {address}',
+    feedResult: "{received} cambiados desde el calendario",
+    feedUnchanged: "Calendario sin cambios",
+    feedConfirmStop: "¿Dejar de seguir este calendario? Las filas ya creadas se quedan en la base de datos.",
+  },
   it: {
     title: "Calendario CalDAV",
     intro:
@@ -217,7 +273,21 @@ export const TEXTS = {
     minutesAgo: "{n} min fa",
     hoursAgo: "{n} h fa",
     tip: "Suggerimento: un calendario creato apposta tiene gli altri tuoi eventi fuori dal database.",
-   },
+    tabAccount: "Account CalDAV",
+    tabAddress: "Indirizzo del calendario (sola lettura)",
+    feedIntro: "Segui un calendario tramite il suo indirizzo (un link .ics, per esempio l'indirizzo segreto che un calendario offre per la condivisione). I suoi eventi compaiono in un database e nulla viene scritto nel calendario.",
+    feedAddress: "Indirizzo del calendario",
+    feedAddressHelp: "Tienilo segreto: chiunque abbia questo indirizzo può leggere il calendario. Viene conservato cifrato e non viene più mostrato.",
+    feedName: "Nome (facoltativo)",
+    feedTip: "L'indirizzo viene riletto ogni 15 minuti. Un evento rimosso dal calendario manda la sua riga nel cestino.",
+    feedStart: "Segui",
+    feedReading: "Lettura del calendario…",
+    feedSynced: "{database} ⇠ {calendar}",
+    feedDetails: 'Colonna "{column}" · {events} eventi · {timeZone} · sola lettura · configurato da {owner} · {address}',
+    feedResult: "{received} modificati dal calendario",
+    feedUnchanged: "Calendario invariato",
+    feedConfirmStop: "Smettere di seguire questo calendario? Le righe già create restano nel database.",
+  },
 };
 
 const CSS = `
@@ -627,9 +697,10 @@ export function activate(whispmind) {
         .catch((e) => (e?.status === 404 ? setGone(true) : setError(message(e))));
     useEffect(() => {
       void load();
-      const timer = setInterval(load, 30000);
+      // Faster while the first rows of a calendar address are being made.
+      const timer = setInterval(load, sync?.running ? 3000 : 30000);
       return () => clearInterval(timer);
-    }, [syncId]);
+    }, [syncId, !!sync?.running]);
 
     async function act(fn) {
       setBusy(true);
@@ -657,7 +728,7 @@ export function activate(whispmind) {
     const feed = sync.kind === "feed";
     const result = sync.result;
     const last = [
-      sync.lastSync ? fmt(T.lastSync, { when: ago(sync.lastSync) }) : T.never,
+      sync.running ? T.feedReading : sync.lastSync ? fmt(T.lastSync, { when: ago(sync.lastSync) }) : T.never,
       sync.lastSync && result && (result.received || result.sent)
         ? feed
           ? fmt(T.feedResult, { received: result.received })
