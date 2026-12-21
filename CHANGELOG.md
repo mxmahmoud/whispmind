@@ -184,20 +184,33 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - "Use as my start page" (or "Back to my personal home") and "Remind me about this page…" are also in the page header's
   menu and in the command palette. Templates are no longer offered as a start page.
 - Groundwork for assistant runs: database tables for runs, their steps and the changes they propose (migration 0079).
-  Nothing uses them yet.
 - Groundwork for assistant runs: a page reader on the server. It reads only public http(s) addresses on the default
   ports, never the local network (also after each of at most 3 redirections), within the allowed and refused domains;
   an IP address in those lists counts however it is typed. It reads 300 KB and 10 seconds at most, HTML and plain text
   only, in time in proportion to the page's size whatever its markup, and returns at most 8,000 characters of the
   visible text, without scripts, hidden parts, images, addresses or invisible characters. The server reads 2 pages at a
-  time. Nothing uses it yet.
+  time. No run reads the web yet.
 - Groundwork for assistant runs: one core fence for the text of pages, web results and rows given to a model (the
   assistant's own, with a tag drawn at random for each request that a text can't close), and a cleaner for text a model
   writes. The cleaner removes images and keeps their text, keeps a link only when it leads to an address the run
   gathered or to a page it retrieved, accepts in a url cell only a gathered address, and removes HTML that could load
   or open something, read as a browser reads it. In document blocks, plugin blocks (such as embeds) become their text,
-  and any other block attribute that holds an address is removed. The assistant keeps its own fence for now, and
-  nothing uses the cleaner yet.
+  and any other block attribute that holds an address is removed. The assistant keeps its own fence for now.
+- Groundwork for assistant runs: an engine that works through a run's steps in the background. No feature starts runs
+  yet. A run goes on with its next step after a restart, fails after three interruptions, and never hands its result
+  over twice. It keeps to its model calls, its working time and the text a call may send, and starts keep to the limits
+  per person, conversation and automation, also after runs are deleted. When the service is busy, a step is tried again
+  twice; when it refuses one of several calls made at once, the others are stopped. While the assistant plugin
+  restarts, runs wait for it for up to ten minutes. A run ends when its owner's account is disabled or may no longer
+  have runs. Each automation keeps its last 20 finished runs.
+- Groundwork for assistant runs: server settings, with every switch off by default: runs from the chat, AI automations,
+  runs for guests and reading the web, with allowed and refused domains (an entry that isn't a domain is refused). They
+  also set the runs a day per person and per automation author (10 each), the model calls (12) and minutes of work (20)
+  of a run, the runs (1) and calls (2) at work at once, and the days what a run read is kept (7). Turning runs off
+  stops those under way at once. Settings that can't be read keep every AI switch off. They have no screen yet
+  (docs/AI_ASSISTANT.md).
+- Groundwork for assistant runs: the live events channel tells only a run's owner that it moved on, at most once a
+  second for each run, and the web app then reloads it.
 
 ### Changed
 

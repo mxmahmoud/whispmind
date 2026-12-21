@@ -315,7 +315,7 @@ Without `chatId`, `/chat` and `/ask` work as before; the head of an answer of `/
 
 ### Fence and cleaner for assistant runs
 
-Two core modules prepare the assistant runs to come; nothing but their tests uses them yet. `ai-fence.ts` is the
+Two core modules serve the AI runs to come (see [below](#settings-and-limits-of-ai-runs)). `ai-fence.ts` is the
 plugin's fence moved to the core: text from pages, web results and rows is given to the model as untrusted data,
 between tags with a code drawn at random for each request, and instructions found in that text are not followed.
 `ai-sanitize.ts` cleans text written by a model before it is kept:
@@ -330,3 +330,39 @@ between tags with a code drawn at random for each request, and instructions foun
 - In document blocks, images, embeds and plugin blocks become their text, and any other block attribute that holds an
   address is removed.
 - An address written as plain text stays plain text. The chat opens it only after asking.
+
+### Settings and limits of AI runs
+
+AI runs will let the assistant work through a longer request in the background, in steps. The engine and its settings
+are in place, but nothing starts runs yet (see [ARCHITECTURE.md](ARCHITECTURE.md#ai-runs)). The settings have no screen
+yet either: a signed-in administrator reads and changes them with `GET` and `PUT /api/admin/settings` (settings left out
+of a `PUT` keep their value). Every switch is off by default, and settings that can't be read keep them off. Changes
+hold as soon as they are saved, but a run keeps the call, time and parallel call limits it started with.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `aiRuns` | off | Runs may be started. Turning it off stops the runs under way at once and cancels those that wait. |
+| `aiAutomations` | off | Automations may start runs (`aiRuns` must be on too). Turning it off does the same to their runs only. |
+| `aiRunGuests` | off | Guests may start runs from the chat, if the assistant plugin lets guests use it. They never start runs of automations, and their runs never read the web. |
+| `aiWeb` | off | Runs may read public web pages. |
+| `aiWebAllow`, `aiWebDeny` | empty | Domains runs may read (empty: any public site) and never read; a refused domain always wins. At most 200 entries each, of 300 characters at most: a domain, `*.domain`, an IP address or a URL. An entry that isn't one is refused on save. |
+| `aiRunsPerDay` | 10 | Runs a person may start from the chat in 24 hours (1 to 1000). |
+| `aiAutomationsPerDay` | 10 | Runs the automations of one person may start in 24 hours (1 to 1000). |
+| `aiRunCalls` | 12 | Model calls of a run (3 to 40). |
+| `aiRunMinutes` | 20 | Minutes a run may work (1 to 60). A higher effort gives more: 1.5 times at Medium, twice at High, 4 times at Maximum, never more than 60 minutes. The time a run waits doesn't count. |
+| `aiRunsParallel` | 1 | Runs at work at once on the server (1 to 3). |
+| `aiCallsParallel` | 2 | Model calls a run makes at once (1 to 4; always 1 with Ollama). |
+| `aiRunKeepDays` | 7 | Days what the steps of a finished run read is kept (1 to 365). It is then cleared, also while runs are off; the results stay. |
+
+Other limits are fixed:
+
+- From the chat, a person may start 6 runs an hour and have 2 not over at once, one per conversation.
+- An automation may start 20 runs in 24 hours, a minute apart at least. Its last 20 finished runs are kept.
+- Deleting runs doesn't give any of these back.
+- A run isn't started once the person's requests of the day are used up. Each model call is one request, whatever its
+  effort.
+- A step the service was too busy for is tried again twice, after 5 and 30 seconds or the time the service asks for. If
+  it asks for more than 2 minutes, the run fails.
+- A run whose turn comes more than 24 hours after it was asked for expires, whether it had started or not.
+- A run ends before its next step or model call when its owner's account is disabled, or becomes a guest where guests
+  may not have runs.
