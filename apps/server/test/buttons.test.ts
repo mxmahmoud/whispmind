@@ -118,14 +118,14 @@ describe("buttons", () => {
     const hook = `http://127.0.0.1:${(server.address() as AddressInfo).port}/hook`;
     try {
       // The test server is on this machine: an administrator has to allow the local network first.
-      expect((await boris.get("/api/buttons/webhook-policy")).json()).toEqual({ enabled: true, privateNetworks: false });
+      expect((await boris.get("/api/buttons/webhook-policy")).json()).toEqual({ enabled: true, privateNetworks: false, weather: false });
       const blocked = await pageWithButton({ steps: [{ type: "webhook", url: hook }] }, "Bloqué");
       const refused = await run(boris, { source: { kind: "block", pageId: blocked, blockId: "btn-1" } });
       expect(refused.statusCode).toBe(400);
       expect(refused.json().message).toContain("réseau local");
       expect(received).toHaveLength(0);
       expect((await boris.put("/api/admin/settings", { webhookPrivateNetworks: true })).json().settings).toMatchObject({ webhookPrivateNetworks: true, allowGuests: true });
-      expect((await boris.get("/api/buttons/webhook-policy")).json()).toEqual({ enabled: true, privateNetworks: true });
+      expect((await boris.get("/api/buttons/webhook-policy")).json()).toEqual({ enabled: true, privateNetworks: true, weather: false });
 
       const notes = await boris.createPage(team, "Notes");
       const button = (
@@ -232,7 +232,7 @@ describe("buttons", () => {
 
       // Off: the editors are told, and nothing calls the address.
       expect((await settings({ webhooks: false })).json().settings).toMatchObject({ webhooks: false, webhookPrivateNetworks: true });
-      expect((await boris.get("/api/buttons/webhook-policy")).json()).toEqual({ enabled: false, privateNetworks: true });
+      expect((await boris.get("/api/buttons/webhook-policy")).json()).toEqual({ enabled: false, privateNetworks: true, weather: false });
       const clicked = await click();
       expect(clicked.statusCode).toBe(403);
       expect(clicked.json().error).toBe("webhooks_off");

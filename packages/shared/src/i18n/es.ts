@@ -402,6 +402,7 @@ export const es: Catalogue = {
   "automation.only": "Solo si",
   "automation.onlyHelp": "Todas deben cumplirse; si no, los pasos no se ejecutan.",
   "automation.onlyNone": "Sin condiciones: los pasos se ejecutan siempre.",
+  "automation.optionGone": "una opción eliminada",
   "automation.origin.agent": "Aplicaciones y agentes",
   "automation.origin.form": "Formularios",
   "automation.origin.integration": "Servicios conectados",

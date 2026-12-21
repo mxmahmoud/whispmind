@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Pause, Loader2, Pencil, Play, Plus, Trash2, Zap } from "lucide-react";
 import {
-  CHANGE_ORIGINS,
   DATE_OFFSET_UNITS,
   DATE_TRIGGER_TIME,
   intlLocale,
@@ -40,6 +39,8 @@ import {
   liveRun,
   offsetChoice,
   offsetMax,
+  optionOf,
+  originChoices,
   originsOf,
   runStateKey,
   starterDraft,
@@ -369,7 +370,7 @@ function AutomationEditor({ data, automation, draft, onDone }: { data: DatabaseD
           <fieldset className="space-y-1" data-automation-origins>
             <legend className="mb-1 text-sm font-medium">{t("automation.by")}</legend>
             <div className="flex flex-wrap gap-1">
-              {CHANGE_ORIGINS.map((origin) => {
+              {originChoices(trigger).map((origin) => {
                 const on = originsOf(trigger).includes(origin);
                 return (
                   <button
@@ -457,6 +458,8 @@ function AutomationEditor({ data, automation, draft, onDone }: { data: DatabaseD
   );
 }
 
+const GONE = "__gone__";
+
 /** The value a column must take; empty for any change. Options are kept by id, so renaming one changes nothing. */
 function TargetValue({
   prop,
@@ -480,10 +483,17 @@ function TargetValue({
     );
   if (options.length) {
     // Older automations saved the option's name: it selects that option until another is chosen.
-    const chosen = options.find((o) => o.id === value) ?? options.find((o) => o.name === value);
+    const chosen = value ? optionOf(prop, value) : undefined;
+    // A deleted option stays saved until another is chosen: it is shown as what it is, not as "any value".
+    const gone = !!value && !chosen;
     return (
-      <Select className="py-2" value={chosen?.id ?? ""} onChange={(e) => onChange(e.target.value || null)} aria-label={t("automation.to")}>
+      <Select className="py-2" value={gone ? GONE : (chosen?.id ?? "")} onChange={(e) => onChange(e.target.value || null)} aria-label={t("automation.to")}>
         <option value="">{t("automation.anyValue")}</option>
+        {gone && (
+          <option value={GONE} disabled>
+            {t("automation.becomes", { value: t("automation.optionGone") })}
+          </option>
+        )}
         {options.map((o) => (
           <option key={o.id} value={o.id}>
             {t("automation.becomes", { value: o.name })}

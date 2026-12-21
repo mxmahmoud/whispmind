@@ -398,6 +398,7 @@ export const en = {
   "automation.only": "Only if",
   "automation.onlyHelp": "All of these must hold, or the steps do not run.",
   "automation.onlyNone": "No conditions: the steps always run.",
+  "automation.optionGone": "an option that was deleted",
   "automation.origin.agent": "Apps and agents",
   "automation.origin.form": "Forms",
   "automation.origin.integration": "Connected services",

@@ -33,7 +33,9 @@ import {
   offsetMax,
   offsetText,
   optionName,
+  originChoices,
   originsOf,
+  REMOVING_ORIGINS,
   runStateKey,
   starterDraft,
   takesOver,
@@ -166,7 +168,10 @@ describe("fresh triggers", () => {
 
   it("keep who may set off a row trigger when the person moves to another row trigger, and only then", () => {
     const forms: RowTrigger = { type: "row_added", from: ["form"] };
-    expect(defaultTrigger("row_removed", properties, forms)).toEqual({ type: "row_removed", from: ["form"] });
+    // A form never removes a row: moving to "a row is removed" keeps only the origins that can.
+    expect(defaultTrigger("row_removed", properties, forms)).toEqual({ type: "row_removed" });
+    expect(defaultTrigger("row_removed", properties, { type: "row_added", from: ["person", "form"] })).toEqual({ type: "row_removed", from: ["person"] });
+    expect(defaultTrigger("row_removed", properties, { type: "row_added", from: ["person", "agent"] })).toEqual({ type: "row_removed", from: ["person", "agent"] });
     expect(defaultTrigger("property_changed", properties, forms)).toMatchObject({ from: ["form"] });
     expect(defaultTrigger("date_reached", properties, forms)).not.toHaveProperty("from");
     expect(defaultTrigger("row_added", properties, schedule)).toEqual({ type: "row_added" });
@@ -197,10 +202,46 @@ describe("changes made by", () => {
   });
 });
 
+describe("changes made by a removed row", () => {
+  const removed: RowTrigger = { type: "row_removed" };
+
+  it("offers only the origins that can remove a row", () => {
+    expect(REMOVING_ORIGINS).toEqual(["person", "integration", "agent"]);
+    expect(originChoices(removed)).toEqual(REMOVING_ORIGINS);
+    expect(originChoices(rowAdded)).toEqual(["person", "form", "integration", "agent", "schedule"]);
+    expect(originChoices({ type: "property_changed", propertyId: "p_status", to: null })).toHaveLength(5);
+    expect(originsOf(removed)).toEqual(["person", "integration", "agent"]);
+  });
+
+  it("names none while all of them count, and names the rest once one is switched off", () => {
+    const withoutAgents = toggleOrigin(removed, "agent");
+    expect(withoutAgents).toEqual({ type: "row_removed", from: ["person", "integration"] });
+    expect(automationTriggerSchema.safeParse(withoutAgents).success).toBe(true);
+    expect(toggleOrigin(withoutAgents, "agent")).toEqual(removed);
+    // Origins that can't remove a row are ignored.
+    expect(withOrigins(removed, ["form", "schedule"])).toEqual(removed);
+    expect(withOrigins(removed, ["person", "form"])).toEqual({ type: "row_removed", from: ["person"] });
+  });
+
+  it("says only what was asked for, and nothing when all that can remove a row count", () => {
+    expect(whenText(removed, properties)).toBe(t("automation.when.row_removed"));
+    expect(whenText({ type: "row_removed", from: ["person", "integration", "agent"] }, properties)).toBe(t("automation.when.row_removed"));
+    expect(whenText({ type: "row_removed", from: ["person"] }, properties)).toBe(t("automation.when.by", { when: t("automation.when.row_removed"), who: t("automation.origin.person") }));
+    // Saved through the API with an origin that never removes rows: the summary still names it.
+    expect(whenText({ type: "row_removed", from: ["form"] }, properties)).toBe(t("automation.when.by", { when: t("automation.when.row_removed"), who: t("automation.origin.form") }));
+  });
+});
+
 describe("what a trigger says", () => {
   it("names the option by its name when the trigger holds its id, and by what was saved otherwise", () => {
     expect(optionName(status, "o_done")).toBe("Done");
-    expect(optionName(status, "Paid")).toBe("Paid");
+    // A name saved by an older automation counts the way the server reads it: without case or outer spaces.
+    expect(optionName(status, " done ")).toBe("Done");
+    // The option was deleted: no name to give, and never its id.
+    expect(optionName(status, "o_gone")).toBe(t("automation.optionGone"));
+    expect(whenText({ type: "property_changed", propertyId: "p_status", to: "o_gone" }, properties)).toBe(t("automation.when.becomes", { column: "Status", value: t("automation.optionGone") }));
+    // A column without options holds free text: shown as written.
+    expect(optionName(prop("p_note", "Note", "text"), "Paid")).toBe("Paid");
     expect(optionName(undefined, "o_done")).toBe("o_done");
     expect(whenText({ type: "property_changed", propertyId: "p_status", to: "o_done" }, properties)).toBe(t("automation.when.becomes", { column: "Status", value: "Done" }));
     expect(whenText({ type: "property_changed", propertyId: "p_status", to: null }, properties)).toBe(t("automation.when.changes", { column: "Status" }));

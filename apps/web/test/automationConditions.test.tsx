@@ -13,14 +13,39 @@ vi.hoisted(() => {
 const prop = (id: string, name: string, type: DatabaseProperty["type"]): DatabaseProperty => ({ id, name, type, config: {}, position: 0 });
 const data = { id: "db1", properties: [prop("p_title", "Name", "title"), prop("p_sum", "Total", "formula")], rows: [], related: {}, people: {} } as unknown as DatabaseData;
 
-const render = (trigger: Parameters<typeof ConditionsEditor>[0]["trigger"], conditions: Parameters<typeof ConditionsEditor>[0]["conditions"]) =>
-  renderToStaticMarkup(
-    <QueryClientProvider client={new QueryClient()}>
+/** What the server tells the editor about its settings (routes/settings.ts); null: not known yet. */
+const policy = (weather: boolean) => ({ enabled: true, privateNetworks: false, weather });
+
+const render = (
+  trigger: Parameters<typeof ConditionsEditor>[0]["trigger"],
+  conditions: Parameters<typeof ConditionsEditor>[0]["conditions"],
+  server: ReturnType<typeof policy> | null = policy(true),
+) => {
+  const client = new QueryClient();
+  if (server) client.setQueryData(["webhook-policy"], server);
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
       <ConditionsEditor data={data} trigger={trigger} conditions={conditions} onChange={() => {}} />
     </QueryClientProvider>,
   );
+};
 
 describe("the Only if block", () => {
+  it("offers a weather condition only while the server has the weather turned on", () => {
+    expect(render({ type: "row_added" }, [], policy(true))).toContain("data-add-weather-condition");
+    expect(render({ type: "row_added" }, [], policy(false))).not.toContain("data-add-weather-condition");
+    // Not known yet (the answer is on its way): not offered either.
+    const unknown = render({ type: "row_added" }, [], null);
+    expect(unknown).not.toContain("data-add-weather-condition");
+    expect(unknown).toContain("data-add-row-condition");
+  });
+
+  it("keeps showing a weather condition that is already there when the weather is turned off", () => {
+    const html = render({ type: "row_added" }, [{ ...newWeatherCondition(), place: { name: "Lyon", latitude: 45.76, longitude: 4.84 } }], policy(false));
+    expect(html).toContain('data-automation-condition="weather"');
+    expect(html).not.toContain("data-add-weather-condition");
+  });
+
   it("says the steps always run while there is no condition, and offers both kinds", () => {
     const html = render({ type: "row_added" }, []);
     expect(html).toContain(t("automation.onlyNone"));

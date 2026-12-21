@@ -402,6 +402,7 @@ export const it: Catalogue = {
   "automation.only": "Solo se",
   "automation.onlyHelp": "Devono valere tutte, altrimenti i passaggi non vengono eseguiti.",
   "automation.onlyNone": "Nessuna condizione: i passaggi vengono eseguiti sempre.",
+  "automation.optionGone": "un'opzione eliminata",
   "automation.origin.agent": "App e agenti",
   "automation.origin.form": "Moduli",
   "automation.origin.integration": "Servizi collegati",

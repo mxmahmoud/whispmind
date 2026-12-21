@@ -33,6 +33,16 @@ import {
 const field =
   "rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
 
+/** Whether the server has the weather turned on (an administrator's choice): without it no weather condition can be added. */
+function useWeatherOn(): boolean {
+  const policy = useQuery({
+    queryKey: ["webhook-policy"],
+    queryFn: () => api<{ weather?: boolean }>("/buttons/webhook-policy"),
+    staleTime: 60_000,
+  });
+  return policy.data?.weather === true;
+}
+
 /** "Only if": up to five conditions that must all hold before the steps run. */
 export function ConditionsEditor({
   data,
@@ -45,6 +55,7 @@ export function ConditionsEditor({
   conditions: AutomationCondition[];
   onChange: (conditions: AutomationCondition[]) => void;
 }) {
+  const weatherOn = useWeatherOn();
   // A schedule has no row to test.
   const hasRow = trigger.type !== "schedule";
   const fresh = hasRow ? newRowCondition(data) : null;
@@ -75,9 +86,11 @@ export function ConditionsEditor({
             <Plus size={14} /> {t("automation.addRowCondition")}
           </button>
         )}
-        <button type="button" className={button} disabled={!canAddCondition(shown)} onClick={() => onChange([...shown, newWeatherCondition()])} data-add-weather-condition>
-          <CloudSun size={14} /> {t("automation.addWeatherCondition")}
-        </button>
+        {weatherOn && (
+          <button type="button" className={button} disabled={!canAddCondition(shown)} onClick={() => onChange([...shown, newWeatherCondition()])} data-add-weather-condition>
+            <CloudSun size={14} /> {t("automation.addWeatherCondition")}
+          </button>
+        )}
         {!canAddCondition(shown) && <span className="text-xs text-neutral-500">{t("automation.conditionsFull", { count: AUTOMATION_CONDITIONS_MAX })}</span>}
       </div>
     </section>

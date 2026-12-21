@@ -402,6 +402,7 @@ export const fr: Messages = {
   "automation.only": "Seulement si",
   "automation.onlyHelp": "Toutes doivent être vraies, sinon les étapes ne s'exécutent pas.",
   "automation.onlyNone": "Aucune condition : les étapes s'exécutent toujours.",
+  "automation.optionGone": "une option supprimée",
   "automation.origin.agent": "Applications et agents",
   "automation.origin.form": "Formulaires",
   "automation.origin.integration": "Services connectés",

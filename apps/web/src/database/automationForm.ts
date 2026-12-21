@@ -59,7 +59,9 @@ export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().tim
 export function defaultTrigger(type: TriggerType, properties: DatabaseProperty[], previous?: AutomationTrigger, now = new Date(), zone = browserTimeZone()): AutomationTrigger {
   const from = previous && isRowTrigger(previous) ? previous.from : undefined;
   const origins = from ? { from } : {};
-  if (type === "row_added" || type === "row_removed") return { type, ...origins };
+  // Only some origins can remove a row: the others are dropped when a trigger becomes "a row is removed".
+  if (type === "row_removed") return withOrigins({ type, ...origins }, originsOf({ type, ...origins }));
+  if (type === "row_added") return { type, ...origins };
   if (type === "schedule")
     return {
       type,
@@ -133,14 +135,28 @@ export const ORIGIN_LABELS: Record<ChangeOrigin, MessageKey> = {
   schedule: "automation.origin.schedule",
 };
 
-/** The origins a row trigger counts: all of them when it names none. */
-export const originsOf = (trigger: RowTrigger): ChangeOrigin[] => (trigger.from?.length ? CHANGE_ORIGINS.filter((o) => trigger.from!.includes(o)) : [...CHANGE_ORIGINS]);
+/**
+ * The origins that can make a trigger fire. Rows are removed by people, by API tokens and AI clients (agent) and by
+ * integrations only: forms add rows, schedules make them, and neither removes any (the removal routes in
+ * routes/pages.ts and routes/databases.ts are the only places that set row_removed off).
+ */
+export const REMOVING_ORIGINS: readonly ChangeOrigin[] = ["person", "integration", "agent"];
 
-/** The trigger counting only these origins (at least one); all of them is the same as naming none. */
+/** The origins to offer for a trigger: all of them, or for a removed row only those that can remove one. */
+export const originChoices = (trigger: AutomationTrigger): readonly ChangeOrigin[] => (trigger.type === "row_removed" ? REMOVING_ORIGINS : CHANGE_ORIGINS);
+
+/** The origins a row trigger counts: all it can have when it names none. */
+export const originsOf = (trigger: RowTrigger): ChangeOrigin[] => {
+  const choices = originChoices(trigger);
+  return trigger.from?.length ? choices.filter((o) => trigger.from!.includes(o)) : [...choices];
+};
+
+/** The trigger counting only these origins (at least one); all of its choices is the same as naming none. */
 export function withOrigins(trigger: RowTrigger, origins: readonly ChangeOrigin[]): RowTrigger {
-  const chosen = CHANGE_ORIGINS.filter((o) => origins.includes(o));
+  const choices = originChoices(trigger);
+  const chosen = choices.filter((o) => origins.includes(o));
   const next = { ...trigger };
-  if (chosen.length === 0 || chosen.length === CHANGE_ORIGINS.length) delete next.from;
+  if (chosen.length === 0 || chosen.length === choices.length) delete next.from;
   else next.from = chosen;
   return next;
 }
@@ -154,9 +170,23 @@ export function toggleOrigin(trigger: RowTrigger, origin: ChangeOrigin): RowTrig
 
 /* ---------- What a trigger says ---------- */
 
-/** The name an option goes by: automations saved `to` by name, newer ones by id (which survives a rename). */
+/**
+ * The option a saved `to` stands for: automations saved it by name, newer ones (and the API) by id, which survives a
+ * rename. A name counts the way the server reads it (automations.ts): ignoring case and outer spaces. An id is tried first.
+ */
+export function optionOf(prop: DatabaseProperty | undefined, value: string) {
+  const options = prop?.config.options ?? [];
+  const wanted = value.trim().toLowerCase();
+  return options.find((o) => o.id === value) ?? options.find((o) => o.name.trim().toLowerCase() === wanted);
+}
+
+/**
+ * What a saved `to` is shown as: the option's name, never its id. For a column with options, a value that matches
+ * none of them (the option was deleted) has no name to give, and says so. Other columns show the text as written.
+ */
 export function optionName(prop: DatabaseProperty | undefined, value: string): string {
-  return prop?.config.options?.find((o) => o.id === value)?.name ?? value;
+  if (!prop?.config.options?.length) return value;
+  return optionOf(prop, value)?.name ?? t("automation.optionGone");
 }
 
 /** "When a row is added", "2 days before the date in Due arrives (People, Forms only)"… A schedule is told by its caller. */
@@ -176,8 +206,12 @@ export function whenText(trigger: AutomationTrigger, properties: DatabasePropert
     const name = prop?.name ?? "?";
     when = trigger.to ? t("automation.when.becomes", { column: name, value: optionName(prop, trigger.to) }) : t("automation.when.changes", { column: name });
   }
-  if (!isRowTrigger(trigger) || !trigger.from?.length || trigger.from.length === CHANGE_ORIGINS.length) return when;
-  return t("automation.when.by", { when, who: originsOf(trigger).map((o) => t(ORIGIN_LABELS[o])).join(", ") });
+  if (!isRowTrigger(trigger) || !trigger.from?.length) return when;
+  const counted = originsOf(trigger);
+  if (counted.length === originChoices(trigger).length) return when;
+  // Origins that can't set this trigger off (saved through the API) still say what was asked for.
+  const who = counted.length ? counted : CHANGE_ORIGINS.filter((o) => trigger.from!.includes(o));
+  return t("automation.when.by", { when, who: who.map((o) => t(ORIGIN_LABELS[o])).join(", ") });
 }
 
 /* ---------- Time zone ---------- */
