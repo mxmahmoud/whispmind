@@ -1372,6 +1372,7 @@ export const it: Catalogue = {
   "error.unknownColumnName": 'Colonna sconosciuta "{name}".',
   "error.badCalculation": "Questo calcolo non è disponibile per questa colonna.",
   "databaseImport.badFile": "Questa non è un'esportazione di database Whispmind.",
+  "databaseImport.badSettings": "Le impostazioni della proprietà «{name}» non sono valide.",
   "databaseImport.tooLarge": "Questa esportazione è troppo grande per essere importata.",
   "databaseImport.oneTitle": "L'esportazione deve avere esattamente una proprietà titolo.",
   "databaseImport.duplicateIds": "L'esportazione ripete un id di proprietà o di riga.",

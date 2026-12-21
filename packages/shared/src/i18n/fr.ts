@@ -1373,6 +1373,7 @@ export const fr: Messages = {
   "error.unknownColumnName": "Colonne « {name} » inconnue.",
   "error.badCalculation": "Ce calcul n'est pas disponible pour cette colonne.",
   "databaseImport.badFile": "Ce n'est pas un export de base de données Whispmind.",
+  "databaseImport.badSettings": "Les réglages de la propriété « {name} » ne sont pas valides.",
   "databaseImport.tooLarge": "Cet export est trop volumineux pour être importé.",
   "databaseImport.oneTitle": "L'export doit avoir exactement une propriété titre.",
   "databaseImport.duplicateIds": "L'export répète un identifiant de propriété ou de ligne.",

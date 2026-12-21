@@ -1362,6 +1362,7 @@ export const en = {
   "error.unknownColumnName": 'Unknown column "{name}".',
   "error.badCalculation": "This calculation is not available for this column.",
   "databaseImport.badFile": "This is not a Whispmind database export.",
+  "databaseImport.badSettings": "The settings of the property “{name}” are not valid.",
   "databaseImport.tooLarge": "This export is too large to import.",
   "databaseImport.oneTitle": "The export must have exactly one title property.",
   "databaseImport.duplicateIds": "The export repeats a property or row id.",

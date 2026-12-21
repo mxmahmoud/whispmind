@@ -1375,6 +1375,7 @@ export const de: Catalogue = {
   "error.unknownColumnName": 'Unbekannte Spalte "{name}".',
   "error.badCalculation": "Diese Berechnung ist für diese Spalte nicht verfügbar.",
   "databaseImport.badFile": "Das ist kein Whispmind-Datenbankexport.",
+  "databaseImport.badSettings": "Die Einstellungen der Eigenschaft „{name}“ sind ungültig.",
   "databaseImport.tooLarge": "Dieser Export ist zu groß zum Importieren.",
   "databaseImport.oneTitle": "Der Export muss genau eine Titel-Eigenschaft haben.",
   "databaseImport.duplicateIds": "Der Export wiederholt eine Eigenschafts- oder Zeilen-ID.",

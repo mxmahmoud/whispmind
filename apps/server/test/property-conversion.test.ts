@@ -312,6 +312,47 @@ describe("property type conversion", () => {
   });
 });
 
+describe("a converted column's default value", () => {
+  it("follows the conversion as the cells do, and goes when it no longer fits", async () => {
+    const { database, property, read, convert } = await setup();
+    const db = await database("Synthetic defaults");
+    const options = [{ id: "a", name: "Alpha", color: "red" }, { id: "b", name: "Beta", color: "blue" }];
+    const color = await property(db.id, "Color", "text", { default: " rouge " });
+    const size = await property(db.id, "Size", "text", { default: "large" });
+    const kind = await property(db.id, "Kind", "select", { options, default: "b" });
+    const many = await property(db.id, "Many", "multi_select", { options, default: ["b", "a"] });
+    const count = await property(db.id, "Count", "number", { default: 3 });
+    const kept = await property(db.id, "Kept", "text", { default: "teal" });
+    const cleared = await property(db.id, "Cleared", "text", { default: "violet" });
+    const defaultOf = async (id: string) => {
+      const prop = (await read(db.id)).properties.find((p) => p.id === id)!;
+      const value = (prop.config as Cell).default;
+      return typeof value === "string" && prop.config.options ? prop.config.options.find((o) => o.id === value)?.name : value;
+    };
+    const converted = async (prop: { id: string }, body: Cell) => {
+      const res = await convert(db.id, prop.id, body);
+      expect(res.statusCode, res.body).toBe(200);
+    };
+
+    await converted(color, { type: "select", mapping: MAPPING });
+    expect(await defaultOf(color.id)).toBe("Red");
+    // A text that isn't a number: no default left.
+    await converted(size, { type: "number", unmatched: "clear", confirm: true });
+    expect(await defaultOf(size.id)).toBeUndefined();
+    await converted(kind, { type: "text" });
+    expect(await defaultOf(kind.id)).toBe("Beta");
+    await converted(many, { type: "select" });
+    expect(await defaultOf(many.id)).toBe("Beta");
+    await converted(count, { type: "text" });
+    expect(await defaultOf(count.id)).toBe("3");
+    // A text no row holds is kept as an option for the default, as for a form's condition; cleared otherwise.
+    await converted(kept, { type: "select" });
+    expect(await defaultOf(kept.id)).toBe("teal");
+    await converted(cleared, { type: "select", unmatched: "clear" });
+    expect(await defaultOf(cleared.id)).toBeUndefined();
+  });
+});
+
 describe("merging select options", () => {
   it("moves every cell to the target, drops the merged options and follows the views", async () => {
     const { c, database, property, row, read } = await setup();
@@ -339,6 +380,23 @@ describe("merging select options", () => {
 
     expect((await c.post(`/api/databases/${db.id}/properties/${state.id}/merge-options`, { from: ["a"], into: "a" })).statusCode).toBe(400);
     expect((await c.post(`/api/databases/${db.id}/properties/${state.id}/merge-options`, { from: ["nope"], into: "a" })).statusCode).toBe(400);
+  });
+
+  it("moves a default that names a merged option to the target", async () => {
+    const { c, database, property, read } = await setup();
+    const db = await database("Synthetic defaults");
+    const options = [{ id: "a", name: "Alpha", color: "red" }, { id: "b", name: "Beta", color: "blue" }, { id: "c", name: "Gamma", color: "green" }];
+    const state = await property(db.id, "State", "select", { options, default: "b" });
+    const tags = await property(db.id, "Tags", "multi_select", { options, default: ["a", "b", "c"] });
+    const other = await property(db.id, "Other", "select", { options, default: "c" });
+    const defaultOf = async (id: string) => ((await read(db.id)).properties.find((p) => p.id === id)!.config as Cell).default;
+    for (const prop of [state, tags, other]) expect((await c.post(`/api/databases/${db.id}/properties/${prop.id}/merge-options`, { from: ["b"], into: "a" })).statusCode).toBe(200);
+    expect(await defaultOf(state.id)).toBe("a");
+    expect(await defaultOf(tags.id)).toEqual(["a", "c"]);
+    expect(await defaultOf(other.id)).toBe("c");
+    // A new row gets the target.
+    const added = (await c.post(`/api/databases/${db.id}/rows`, { values: {} })).json().row;
+    expect([added.values[state.id], added.values[tags.id]]).toEqual(["a", ["a", "c"]]);
   });
 
   it("moves the form questions asked on a merged option to the target", async () => {
