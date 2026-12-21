@@ -34,8 +34,12 @@ import { guestPluginForbidden, isGuest } from "./guests.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
 import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
-import { t } from "@whispmind/shared";
+import { t, type AiRunView } from "@whispmind/shared";
 import { unpackPluginArchive } from "./plugin-install.js";
+import { aiFence, type AiFence } from "./ai-fence.js";
+import { aiRunsOf, type AiRuns } from "./ai-runs.js";
+import type { AiProvider, AiRunStart } from "./ai-types.js";
+import { currentTokenScope } from "./api-tokens.js";
 
 /** Pages changed after a point, with their text, for a plugin's own index (see ServerPluginApi.content). */
 function changedContent(db: Db, after: { updatedAt: number; id: string } | null, limit: number): PluginContentPage[] {
@@ -223,6 +227,45 @@ export interface ServerPluginApi {
    * ("ada@gmail.com"), or null when they haven't connected one; `disconnect` forgets (and revokes) it.
    */
   connectedAccount: (spec: { describe: (userId: string) => string | null; disconnect: (userId: string) => unknown }) => void;
+  /** For a plugin that brings an AI service (the AI assistant): AI runs use it, and it can start them for a person. */
+  ai: PluginAi;
+}
+
+/** What starts a run from a plugin: the conversation it is for (`originId`), the message (`originKey`), the request. */
+export type PluginAiRunStart = Omit<AiRunStart, "origin">;
+
+/** The AI side of the plugin API (ServerPluginApi.ai). */
+export interface PluginAi {
+  /**
+   * Makes the plugin's service the one AI runs use (see AiProvider in ai-types.ts), once the plugin has started. There
+   * is one at a time: the last one given takes the place of the one before, even another plugin's, and none is left
+   * once its plugin stops. The model calls under way of a service replaced or stopped are aborted (their `signal`), and
+   * their runs wait for the next one. The key of the service stays in the plugin: nothing the provider gives back or
+   * throws may hold it.
+   */
+  provide: (provider: AiProvider) => void;
+  /**
+   * Keeps text that isn't the person's request (a page, a passage, a web page) apart from it: `tag(name)` makes a tag for
+   * one request, `block(tag, text, { title })` gives the text between <tag title="…"> and </tag>, `wrap(text, tag)` only
+   * the text, which can't close the tag, and `attr(value)` a value for one of its attributes.
+   */
+  fence: AiFence;
+  /** The person's runs that come from a conversation. Those of automations are out of a plugin's reach. */
+  runs: {
+    /**
+     * Starts a run for a person, with their rights and limits, and gives it at once: it works on its own. The same
+     * `originId` and `originKey` give the same run (`created` false). Throws an HttpError when it can't start: 404 with
+     * runs off, 403 for a guest who may not or a request made with an API token, 409 (`ai_unavailable`, `ai_run_busy`),
+     * 429 (`ai_run_limit`, `ai_daily_limit`), 400 for a request that can't be used.
+     */
+    start: (userId: string, input: PluginAiRunStart) => Promise<{ id: string; created: boolean }>;
+    /** The run with its steps and, once done, its result; null when it isn't theirs, or is gone. */
+    get: (userId: string, id: string) => AiRunView | null;
+    /** Stops a run; false when it isn't theirs or is over. */
+    cancel: (userId: string, id: string) => boolean;
+    /** Deletes one run, those of a conversation, or all of the person's (stopped first); how many. */
+    delete: (userId: string, by: { id: string } | { originId: string } | { all: true }) => number;
+  };
 }
 
 /** A page as `content.changed` gives it. */
@@ -489,6 +532,47 @@ function pluginRecords(db: Db, pluginId: string, pluginName: () => string): Plug
   };
 }
 
+// --- AI runs (ServerPluginApi.ai) ------------------------------------------------------------------
+
+/** Checks what a plugin gives as its AI service: plain JavaScript may give anything. */
+function checkProvider(provider: AiProvider): AiProvider {
+  const given = (provider ?? {}) as unknown as Record<string, unknown>;
+  for (const name of ["info", "budget", "complete"]) if (typeof given[name] !== "function") throw new TypeError(`ai.provide: the service needs ${name}()`);
+  for (const name of ["retrieve", "search"]) {
+    if (given[name] !== undefined && typeof given[name] !== "function") throw new TypeError(`ai.provide: ${name} must be a function`);
+  }
+  return provider;
+}
+
+/** The runs a plugin can start and follow: those of conversations only. */
+function pluginRuns(db: Db): PluginAi["runs"] {
+  const engine = (): AiRuns => {
+    const runs = aiRunsOf(db);
+    if (!runs) throw new HttpError(409, "ai_unavailable", t("error.aiUnavailable"));
+    return runs;
+  };
+  const get = (userId: string, id: string) => {
+    const run = engine().get(userId, id);
+    return run?.origin === "chat" ? run : null;
+  };
+  return {
+    start: async (userId, input) => {
+      // Scripts and apps have their own model: they don't start runs of this one.
+      if (currentTokenScope()) throw new HttpError(403, "token_not_allowed", t("error.tokenNotAllowed"));
+      return engine().start(userId, { ...input, origin: "chat" });
+    },
+    get,
+    cancel: (userId, id) => !!get(userId, id) && engine().cancel(userId, id),
+    delete: (userId, by) => {
+      const { id, originId, all } = (by ?? {}) as { id?: unknown; originId?: unknown; all?: unknown };
+      if (typeof id === "string" && id) return engine().delete(userId, { origin: "chat", id });
+      if (typeof originId === "string" && originId) return engine().delete(userId, { origin: "chat", originId });
+      if (all === true) return engine().delete(userId, { origin: "chat" });
+      throw new TypeError("ai.runs.delete needs { id }, { originId } or { all: true }");
+    },
+  };
+}
+
 /** Types a plugin route may send to be shown in the browser; anything else is downloaded. */
 const INLINE_PLUGIN_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]);
 
@@ -504,6 +588,10 @@ interface Runtime {
   timers: NodeJS.Timeout[];
   formulas: { info: PluginFormulaFunction; remove: () => void }[];
   account?: { describe: (userId: string) => string | null; disconnect: (userId: string) => unknown };
+  /** Its AI service, handed to the runs once the plugin has started, and what takes it back. */
+  ai?: AiProvider;
+  withdrawAi?: () => void;
+  started?: boolean;
   deactivate?: () => unknown;
 }
 
@@ -732,6 +820,14 @@ export class PluginManager {
       connectedAccount: (spec) => {
         runtime.account = spec;
       },
+      ai: {
+        provide: (provider) => {
+          runtime.ai = checkProvider(provider);
+          this.provideAi(p, runtime);
+        },
+        fence: aiFence,
+        runs: pluginRuns(this.db),
+      },
     };
     try {
       fs.mkdirSync(dataDir, { recursive: true });
@@ -741,6 +837,8 @@ export class PluginManager {
       if (typeof activate !== "function") throw new Error("the server code must export an activate(whispmind) function");
       const result = await activate(api);
       runtime.deactivate = typeof mod.deactivate === "function" ? mod.deactivate : typeof result === "function" ? result : undefined;
+      runtime.started = true;
+      this.provideAi(p, runtime);
     } catch (e) {
       p.error = e instanceof Error ? e.message : String(e);
       log.error(`Plugin ${id}: failed to start: ${p.error}`);
@@ -749,10 +847,21 @@ export class PluginManager {
     }
   }
 
+  /**
+   * Hands a plugin's AI service to the runs. Not before the plugin has started (runs that waited for a service go on at
+   * once, and would use one half set up), nor once it has stopped (it would stay with nothing to take it back).
+   */
+  private provideAi(p: Installed, runtime: Runtime) {
+    if (!runtime.ai || !runtime.started || p.runtime !== runtime) return;
+    runtime.withdrawAi = aiRunsOf(this.db)?.provide(runtime.ai);
+  }
+
   private async deactivate(p: Installed) {
     const r = p.runtime;
     if (!r) return;
     p.runtime = null;
+    // First, so that the runs stop their calls and wait for the next service, instead of failing with this one.
+    r.withdrawAi?.();
     for (const t of r.timers) clearInterval(t);
     for (const f of r.formulas) f.remove();
     try {

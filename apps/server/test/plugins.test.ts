@@ -3,6 +3,12 @@ import http from "node:http";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { aiFence } from "../src/ai-fence.js";
+import { createAiRuns, type AiRuns } from "../src/ai-runs.js";
+import type { AiCompleteRequest, AiProvider, AiRecipe } from "../src/ai-types.js";
+import { withTokenScope } from "../src/api-tokens.js";
+import { aiRuns } from "../src/db/schema.js";
+import type { ServerPluginApi } from "../src/plugins.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 const DEMO_SERVER = `
@@ -192,5 +198,222 @@ describe("plugin column types", () => {
     expect((await boris.patch(`/api/databases/${db}/properties/${prop.id}`, { type: "text" })).statusCode).toBe(400);
     const q = (await boris.post(`/api/databases/${db}/query`, { filter: { propertyId: prop.id, operator: "is", value: "5" } })).json();
     expect(q.rows.map((r: { title: string }) => r.title)).toEqual(["Alien"]);
+  });
+});
+
+describe("a plugin's AI service", () => {
+  /** What each test plugin does when it starts, and the object it was given (the last one, if it started again). */
+  const given: Record<string, ServerPluginApi> = {};
+  const starting: Record<string, (w: ServerPluginApi) => unknown> = {};
+  const SERVER = `export function activate(w) { return globalThis.__wmAiPlugins(w); }`;
+
+  /** A service that answers with its name; its calls can be held until they are told to stop. */
+  function service(name: string) {
+    const calls: AiCompleteRequest[] = [];
+    const state = { held: false };
+    const provider: AiProvider = {
+      info: () => ({ available: true, provider: name, model: "m", service: name, guests: false, efforts: ["default"], search: false }),
+      budget: () => ({ limit: 0, used: 0 }),
+      complete: (req) => {
+        calls.push(req);
+        if (!state.held) return Promise.resolve({ text: `From ${name}`, ended: "ok" });
+        return new Promise((_resolve, reject) => req.signal.addEventListener("abort", () => reject(req.signal.reason), { once: true }));
+      },
+    };
+    return { provider, calls, state };
+  }
+
+  /** One step, one call. */
+  const recipe: AiRecipe = {
+    request: (input) => ({ question: String((input as { question?: unknown }).question) }),
+    steps: () => [{ kind: "draft" }],
+    estimate: () => ({ minCalls: 1, maxCalls: 1 }),
+    run: async (ctx) => ({
+      output: { text: (await ctx.call({ system: "S", messages: [{ role: "user", content: String(ctx.run.input.request.question) }] })).text },
+    }),
+    result: (steps) => steps[0]!.output,
+  };
+
+  let engine: AiRuns;
+  let aliceId = "";
+  let borisId = "";
+
+  const setOn = async (id: string, enabled = true) => {
+    const res = await boris.patch(`/api/admin/plugins/${id}`, { enabled });
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json().plugin as { enabled: boolean; error: string | null };
+  };
+  const until = async (check: () => boolean) => {
+    for (const end = Date.now() + 5000; !check(); await new Promise((r) => setTimeout(r, 5))) if (Date.now() > end) throw new Error("Timed out");
+  };
+
+  beforeEach(async () => {
+    for (const all of [given, starting]) for (const id of Object.keys(all)) delete all[id];
+    (globalThis as { __wmAiPlugins?: unknown }).__wmAiPlugins = (w: ServerPluginApi) => {
+      given[w.id] = w;
+      return starting[w.id]?.(w);
+    };
+    for (const id of ["alpha", "beta"]) {
+      const dir = path.join(dataDir, "plugins", id);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id, name: id, version: "1.0.0", server: "server.js" }));
+      fs.writeFileSync(path.join(dir, "server.js"), SERVER);
+    }
+    await app.plugins.rescan();
+    // The test's engine, with its recipe, works on the runs instead of the server's.
+    await app.aiRuns.stop();
+    engine = createAiRuns(app, { recipes: { answer: recipe, task: recipe } });
+    expect((await boris.put("/api/admin/settings", { aiRuns: true, aiAutomations: true })).statusCode).toBe(200);
+    aliceId = await alice.id();
+    borisId = await boris.id();
+  });
+  afterEach(async () => {
+    await engine.stop();
+    delete (globalThis as { __wmAiPlugins?: unknown }).__wmAiPlugins;
+  });
+
+  it("is used by the runs once the plugin has started, one at a time, until it stops", async () => {
+    const [a, b] = [service("a"), service("b")];
+    let start = () => {};
+    starting.alpha = async (w) => {
+      w.ai.provide(a.provider);
+      await new Promise<void>((resolve) => (start = resolve));
+    };
+    starting.beta = (w) => w.ai.provide(b.provider);
+    expect(engine.provider()).toBeNull();
+
+    // Not while it is starting: a run would use a service half set up.
+    const on = setOn("alpha");
+    await until(() => !!given.alpha);
+    expect(engine.provider()).toBeNull();
+    await new Promise((r) => setTimeout(r, 20));
+    start();
+    await on;
+    expect(engine.provider()).toBe(a.provider);
+
+    // The last one given takes its place, and leaves none when its plugin stops.
+    await setOn("beta");
+    expect(engine.provider()).toBe(b.provider);
+    await setOn("alpha", false);
+    expect(engine.provider()).toBe(b.provider);
+    await setOn("beta", false);
+    expect(engine.provider()).toBeNull();
+    // A plugin that has stopped can't give one any more.
+    given.beta!.ai.provide(b.provider);
+    expect(engine.provider()).toBeNull();
+
+    // A running plugin may give one later, and another in its place.
+    starting.beta = () => {};
+    await setOn("beta");
+    expect(engine.provider()).toBeNull();
+    given.beta!.ai.provide(b.provider);
+    expect(engine.provider()).toBe(b.provider);
+    given.beta!.ai.provide(a.provider);
+    expect(engine.provider()).toBe(a.provider);
+    await setOn("beta", false);
+    expect(engine.provider()).toBeNull();
+  });
+
+  it("isn't taken from a plugin that fails to start, nor when it lacks what the runs need", async () => {
+    const a = service("a");
+    starting.alpha = (w) => {
+      w.ai.provide(a.provider);
+      throw new Error("no luck");
+    };
+    expect(await setOn("alpha")).toMatchObject({ error: "no luck" });
+    expect(engine.provider()).toBeNull();
+
+    starting.beta = () => {};
+    await setOn("beta");
+    const { provide } = given.beta!.ai;
+    const { info, budget, complete } = a.provider;
+    for (const wrong of [null, undefined, {}, { info, budget }, { info, complete }, { budget, complete }, { info, budget, complete, search: "yes" }]) {
+      expect(() => provide(wrong as unknown as AiProvider)).toThrow(TypeError);
+    }
+    expect(engine.provider()).toBeNull();
+  });
+
+  it("stops the calls of a service whose plugin restarts, and the run goes on with the next one", async () => {
+    const services = [service("first"), service("second")];
+    services[0]!.state.held = true;
+    let n = 0;
+    starting.alpha = (w) => w.ai.provide(services[n++]!.provider);
+    await setOn("alpha");
+    const { id } = await given.alpha!.ai.runs.start(aliceId, { originId: "chat-1", recipe: "answer", request: { question: "Q" } });
+    await until(() => services[0]!.calls.length === 1);
+    expect(services[0]!.calls[0]!.signal.aborted).toBe(false);
+
+    // Any change of its settings restarts it.
+    await setOn("alpha");
+    expect(services[0]!.calls[0]!.signal.aborted).toBe(true);
+    await engine.idle();
+    await until(() => given.alpha!.ai.runs.get(aliceId, id)?.status === "done");
+    expect(given.alpha!.ai.runs.get(aliceId, id)).toMatchObject({ result: { text: "From second" }, calls: 2, error: null });
+    expect(services.map((s) => s.calls.length)).toEqual([1, 1]);
+  });
+
+  it("starts, follows, stops and deletes the runs of a person's conversations, and no others", async () => {
+    const a = service("a");
+    a.state.held = true;
+    starting.alpha = (w) => w.ai.provide(a.provider);
+    await setOn("alpha");
+    const { runs, fence } = given.alpha!.ai;
+    expect(fence).toBe(aiFence);
+    const input = { originId: "chat-1", originKey: "message-1", recipe: "answer" as const, request: { question: "Q" } };
+
+    // The origin is always a conversation, whatever is asked; the same message gives the same run.
+    const { id, created } = await runs.start(aliceId, { ...input, origin: "automation" } as typeof input);
+    expect(created).toBe(true);
+    expect(await runs.start(aliceId, input)).toEqual({ id, created: false });
+    expect(runs.get(aliceId, id)).toMatchObject({ id, origin: "chat", originId: "chat-1" });
+    await expect(runs.start(aliceId, { ...input, originKey: "message-2" })).rejects.toMatchObject({ statusCode: 409, code: "ai_run_busy" });
+    await expect(runs.start(aliceId, { ...input, recipe: "nope" as "answer", originKey: null })).rejects.toMatchObject({ statusCode: 400 });
+
+    // Nobody else's.
+    expect(runs.get(borisId, id)).toBeNull();
+    expect(runs.cancel(borisId, id)).toBe(false);
+    expect(runs.delete(borisId, { id })).toBe(0);
+
+    // Never with an API token (a script, an MCP client).
+    const scope = { tokenId: "t", name: "Script", workspaceIds: [], readOnly: false };
+    await expect(withTokenScope(scope, () => runs.start(aliceId, { ...input, originId: "chat-2" }))).rejects.toMatchObject({
+      statusCode: 403,
+      code: "token_not_allowed",
+    });
+
+    // The run of an automation is out of reach.
+    const automation = { userId: aliceId, origin: "automation" as const, originId: "auto-1", recipe: "task", input: {} };
+    app.db
+      .insert(aiRuns)
+      .values({ ...automation, id: "auto-run", status: "queued", notBefore: new Date(Date.now() + 3600_000) })
+      .run();
+    expect(runs.get(aliceId, "auto-run")).toBeNull();
+    expect(runs.cancel(aliceId, "auto-run")).toBe(false);
+    expect(runs.delete(aliceId, { id: "auto-run" })).toBe(0);
+    expect(runs.delete(aliceId, { originId: "auto-1" })).toBe(0);
+
+    await until(() => a.calls.length === 1);
+    expect(runs.cancel(aliceId, id)).toBe(true);
+    await engine.idle();
+    expect(runs.get(aliceId, id)).toMatchObject({ status: "cancelled" });
+    expect(runs.cancel(aliceId, id)).toBe(false);
+
+    // Deleting says what to delete: nothing by mistake.
+    for (const by of [{}, null, { id: undefined }, { originId: "" }, { all: "yes" }] as unknown[]) {
+      expect(() => runs.delete(aliceId, by as { all: true })).toThrow(TypeError);
+    }
+    a.state.held = false;
+    await runs.start(aliceId, { ...input, originId: "chat-2" });
+    await engine.idle();
+    expect(runs.delete(aliceId, { originId: "chat-1" })).toBe(1);
+    expect(runs.get(aliceId, id)).toBeNull();
+    expect(runs.delete(aliceId, { all: true })).toBe(1);
+    expect(engine.list(aliceId).map((r) => r.id)).toEqual(["auto-run"]);
+
+    // Runs off: none starts.
+    await boris.put("/api/admin/settings", { aiRuns: false });
+    await expect(runs.start(aliceId, { ...input, originId: "chat-3" })).rejects.toMatchObject({ statusCode: 404 });
+    await engine.stop();
+    await expect(runs.start(aliceId, { ...input, originId: "chat-3" })).rejects.toMatchObject({ statusCode: 409, code: "ai_unavailable" });
   });
 });
