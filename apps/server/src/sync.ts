@@ -14,7 +14,8 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * - attached files are added, renamed or deleted: the file itself never changes, and is fetched apart (`fetchFile`, or
  *   uploaded before a push); a name is kept from the side that renamed the file last;
  * - comment threads and comments are kept whole from the side that changed them last. On a server, a push can only
- *   add, change or delete its own comments.
+ *   add, change or delete its own comments;
+ * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton).
  *
  * People are sent along with the changes that name them (`users`): the desktop app creates a disabled account for
  * each one it doesn't know, so that comments keep their author.
@@ -22,7 +23,7 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * Changes applied from a peer are recorded with its id as `origin`, so they aren't sent back to it.
  */
 import { randomBytes } from "node:crypto";
-import { hasRelationIdentityFilters, renamedFilename } from "@whispmind/shared";
+import { hasRelationIdentityFilters, renamedFilename, type ButtonStep } from "@whispmind/shared";
 import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
 import * as Y from "yjs";
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
@@ -421,6 +422,30 @@ function knownUser(db: Db, id: string | null): string | null {
   return db.select({ id: users.id }).from(users).where(eq(users.id, id)).get() ? id : null;
 }
 
+/** A value as JSON with the keys of its objects in order, to compare two steps whatever order their keys were written in. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,
+  );
+
+/**
+ * A column's settings as pushed to a server, without the button steps that notify people it adds or changes; those the
+ * column already has here stay. Steps that notify people are set up in the app by a member (checkNotifySteps refuses
+ * them with an API token), and a push is made with a token: the desktop app's, but any token that may write in the
+ * space can push. A notify step added on the computer therefore stays there: it is set up in the web app.
+ */
+function pushedButton(config: Record<string, unknown>, stored: unknown): Record<string, unknown> {
+  const stepsOf = (c: unknown): Partial<ButtonStep>[] | null => {
+    const steps = (c as { button?: { steps?: unknown } } | null | undefined)?.button?.steps;
+    return Array.isArray(steps) ? (steps as Partial<ButtonStep>[]) : null;
+  };
+  const steps = stepsOf(config);
+  if (!steps?.some((s) => s?.type === "notify")) return config;
+  const known = new Set((stepsOf(stored) ?? []).filter((s) => s?.type === "notify").map(canonical));
+  const kept = steps.filter((s) => s?.type !== "notify" || known.has(canonical(s)));
+  return kept.length === steps.length ? config : { ...config, button: { ...(config.button as object), steps: kept } };
+}
+
 /** Merges the incoming fields and cells into the page as it is here. Returns the fields to write, or null if nothing changes. */
 export function mergePage(
   local: SyncPage,
@@ -747,7 +772,8 @@ export async function applyChanges(
             }
             // Historically the HTTP push stripped linked owner fields. Preserve that path for legacy
             // views; identity views retain their exact verified owner tuple.
-            const values = { databaseId: col.databaseId, name: col.name, type: col.type, config: col.config, position: col.position, syncClock: col.syncClock };
+            const config = opts.pusher && c.entity === "property" ? pushedButton(col.config, row?.databaseId === col.databaseId ? row.config : null) : col.config;
+            const values = { databaseId: col.databaseId, name: col.name, type: col.type, config, position: col.position, syncClock: col.syncClock };
             // A linked view's views need its page, in this space (pages come first in a batch).
             const owner =
               c.entity === "view" && (!opts.pusher || identity) && col.ownerPageId && col.ownerBlockId

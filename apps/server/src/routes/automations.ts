@@ -5,6 +5,7 @@ import {
   atLeast,
   automationInput,
   automationTriggerSchema,
+  buttonStepSchema,
   filterGroupLeaves,
   isActiveFilter,
   isRelationIdentityOperator,
@@ -112,18 +113,18 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
   }
 
   /** What the steps need of the database, and who may set them up. */
-  function checkSteps(req: FastifyRequest, user: UserRow, databaseId: string, input: Input) {
-    checkNotifySteps(req, user, input.steps);
-    checkNotifyColumns(listProperties(db, databaseId), input.steps);
+  function checkSteps(req: FastifyRequest, user: UserRow, databaseId: string, steps: readonly ButtonStep[]) {
+    checkNotifySteps(req, user, steps);
+    checkNotifyColumns(listProperties(db, databaseId), steps);
   }
 
   /**
    * An automation runs later as whoever saved it, with all their rights. Saved with an API token, its steps may
    * therefore only name databases, pages and templates the token reaches: a token never sets up work outside its spaces.
    */
-  function checkTargets(req: FastifyRequest, userId: string, input: Input) {
+  function checkTargets(req: FastifyRequest, userId: string, steps: readonly ButtonStep[]) {
     if (!req.tokenScope) return;
-    for (const step of input.steps) {
+    for (const step of steps) {
       const targets =
         step.type === "add_row"
           ? [step.databaseId]
@@ -160,8 +161,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     const input = parseBody(automationInput, req.body);
     checkTrigger(database.id, input);
     checkConditions(database.id, input);
-    checkSteps(req, user, database.id, input);
-    checkTargets(req, user.id, input);
+    checkSteps(req, user, database.id, input.steps);
+    checkTargets(req, user.id, input.steps);
     const row = db
       .insert(automations)
       .values({
@@ -207,8 +208,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     if (!kept) checkConditions(current.databaseId, input);
     else if (input.trigger.type === "schedule" && input.conditions?.some((c) => c.type === "row"))
       throw new HttpError(400, "bad_condition", t("automation.conditionNoRow"));
-    checkSteps(req, user, current.databaseId, input);
-    checkTargets(req, user.id, input);
+    checkSteps(req, user, current.databaseId, input.steps);
+    checkTargets(req, user.id, input.steps);
     const row = db
       .update(automations)
       .set({
@@ -231,11 +232,22 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     return { automation: toAutomation(db, row!) };
   });
 
-  // Pausing doesn't change who it runs as; turning it on again clears why Whispmind paused it.
+  // Pausing doesn't change who it runs as; turning it on again clears why Whispmind paused it. Turning one on is held to
+  // the rules of saving it: steps that notify people are turned on by a member in the app, never by a guest nor with an
+  // API token (which get such automations paused from a template or a copy), and a token only turns on steps that stay
+  // within its spaces.
   app.post<{ Params: { id: string } }>("/automations/:id/enabled", async (req) => {
     const user = requireUser(req);
     const current = own(user.id, req.params.id);
     const { enabled } = parseBody(automationInput.pick({ enabled: true }).required(), req.body);
+    if (enabled && !current.enabled) {
+      // Who may turn them on is read from the step types as stored; what they name, from the steps that can be read.
+      const stored = Array.isArray(current.steps) ? (current.steps as ButtonStep[]) : [];
+      checkNotifySteps(req, user, stored);
+      const steps = stored.filter((s) => buttonStepSchema.safeParse(s).success);
+      checkSteps(req, user, current.databaseId, steps);
+      checkTargets(req, user.id, steps);
+    }
     const row = db
       .update(automations)
       .set({ enabled, ...(enabled ? { pausedReason: null } : {}) })

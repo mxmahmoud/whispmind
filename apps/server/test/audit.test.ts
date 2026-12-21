@@ -197,6 +197,8 @@ describe("automation lines", () => {
       }
       expect(new Set(labels).size).toBe(labels.length);
       expect(tIn(locale, "audit.category.automations").startsWith("audit.")).toBe(false);
+      // Where an automation that came with a template or a copy was added.
+      for (const via of ["audit.via.template", "audit.via.copy"] as const) expect(tIn(locale, via).startsWith("audit.")).toBe(false);
     }
   });
 

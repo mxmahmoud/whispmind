@@ -40,7 +40,7 @@ import { fileStore, holdFiles } from "./files.js";
 import { encodeContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { listDescendants } from "./pages.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
-import { renewBlockIds } from "./templates.js";
+import { auditBroughtAutomations, keepsNotifySteps, renewBlockIds, withoutNotifySteps } from "./templates.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { getPageRole } from "./permissions.js";
 import { HttpError } from "./http.js";
@@ -291,7 +291,8 @@ export interface UsedTemplate {
 
 /**
  * Makes pages from a template file: a new page, or, with `into`, fills that existing empty page with the template's
- * content and puts its subpages under it. Its automations run as the person using it.
+ * content and puts its subpages under it. Its automations run as the person using it, and are written in the activity
+ * log. Used by a guest or with a token, its button columns come without their notify steps (keepsNotifySteps).
  */
 export async function useTemplateFile(
   db: Db,
@@ -320,6 +321,9 @@ export async function useTemplateFile(
   const canRead = canReadAs(db, target.userId);
   const today = new Date();
   const added: TemplateAutomationsAdded = { added: 0, paused: 0 };
+  const made: { id: string; name: string; databaseId: string }[] = [];
+  // Button columns that notify people come without those steps for a guest or with a token, as in a copy.
+  const keepNotify = keepsNotifySteps(db, target.userId);
 
   const writeRows = () =>
     db.transaction((tx) => {
@@ -363,7 +367,7 @@ export async function useTemplateFile(
           .run();
       }
       for (const prop of file.properties) {
-        const config = remap(prop.config);
+        const config = keepNotify ? remap(prop.config) : withoutNotifySteps(remap(prop.config));
         // A rollup's filter never names a particular row (the properties route refuses it): one a file brings goes.
         if (prop.type === "rollup" && config.rollupFilter) {
           config.rollupFilter = pruneFilterNode(config.rollupFilter, (f) => !isRelationIdentityOperator(f.operator));
@@ -426,6 +430,7 @@ export async function useTemplateFile(
           trigger = { ...trigger, timeZone, startDate, endDate };
         }
         const enabled = !!target.keepEnabled && a.enabled;
+        made.push({ id: newId(a.id), name: a.name, databaseId: newId(a.databaseId) });
         tx.insert(automations)
           .values({
             id: newId(a.id),
@@ -470,6 +475,7 @@ export async function useTemplateFile(
   );
   // The page being filled may be open in an editor: its content goes through the live document.
   if (into && rootContent) await writeContent(collab, db, into.pageId, rootContent);
+  auditBroughtAutomations(db, target.userId, made, "template");
   return { pageId: newId(file.root), automations: added };
 }
 

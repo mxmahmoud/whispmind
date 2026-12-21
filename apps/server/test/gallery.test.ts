@@ -16,7 +16,7 @@ import {
   type TemplateFile,
   type TemplateFileAutomation,
 } from "@whispmind/shared";
-import { automationRuns, automations, databaseProperties, databaseViews, pages, serverTemplates } from "../src/db/schema.js";
+import { auditEvents, automationRuns, automations, databaseProperties, databaseViews, pages, serverTemplates } from "../src/db/schema.js";
 import { builtinTemplate } from "../src/gallery-builtins.js";
 import { BUILTIN_TEXT } from "../src/gallery-builtins-text.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -434,6 +434,31 @@ class TokenClient extends Client {
   request(method: string, url: string, body?: unknown, headers: Record<string, string> = {}) {
     return super.request(method, url, body, { authorization: `Bearer ${this.token}`, ...headers });
   }
+}
+
+/** A personal token of this person, for their personal space, as a client. */
+async function tokenOf(c: Client): Promise<TokenClient> {
+  const res = await c.post("/api/tokens", { name: "Script", workspaceIds: [await c.personalWorkspace()], readOnly: false, expiresInDays: null });
+  expect(res.statusCode, res.body).toBe(200);
+  return new TokenClient(app, res.json().token);
+}
+
+/** A guest Boris invites to edit a page of a shared space, signed in. */
+async function inviteGuest(pageId: string): Promise<Client> {
+  const res = await boris.post(`/api/pages/${pageId}/guests`, { email: "gina@dehors.fr", role: "editor" });
+  expect(res.statusCode, res.body).toBe(200);
+  const gina = new Client(app);
+  const accepted = await gina.post(`/api/invitations/${res.json().url.split("/invite/")[1]}/accept`, { name: "Gina", email: "gina@dehors.fr", password: "gina-password", locale: "fr" });
+  expect(accepted.statusCode, accepted.body).toBe(200);
+  expect(accepted.json().user.role).toBe("guest");
+  return gina;
+}
+
+/** An empty page of a new shared space of Boris's, which a guest is invited to edit. */
+async function guestPage(): Promise<{ page: string; gina: Client }> {
+  const team = (await boris.post("/api/workspaces", { name: "Équipe" })).json().workspace.id as string;
+  const page = await boris.createPage(team, "Pour Gina");
+  return { page, gina: await inviteGuest(page) };
 }
 
 const automationsOf = (databaseIds: string[]) =>
@@ -958,5 +983,127 @@ describe("the planning hub", () => {
     const file = (await boris.get("/api/gallery/builtin:hub/file")).json() as TemplateFile;
     expect(file.name).toBe(text("hub.name"));
     expect(file.automations).toHaveLength(11);
+  });
+
+  const notifies = (a: { steps: unknown }) => (a.steps as ButtonStep[]).some((s) => s.type === "notify");
+  const enable = (c: Client, id: string, enabled = true) => c.post(`/api/automations/${id}/enabled`, { enabled });
+
+  it("has its automations that notify people turned on by a member in the app, never with a token", async () => {
+    const token = await tokenOf(alice);
+    const res = await token.post("/api/gallery/use", { id: "builtin:hub", workspaceId: await alice.personalWorkspace(), timeZone: "UTC" });
+    expect(res.statusCode, res.body).toBe(200);
+    const made = automationsOf(databasesUnder(res.json().pageId).map((d) => d.id));
+    const tell = made.find((a) => a.name === text("hub.autoAssigned"))!;
+    const stamp = made.find((a) => a.name === text("hub.autoStamp"))!;
+    expect([notifies(tell), notifies(stamp)]).toEqual([true, false]);
+    const refused = await enable(token, tell.id);
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json().error).toBe("notify_token");
+    expect(automationsOf([tell.databaseId]).find((a) => a.id === tell.id)!.enabled).toBe(false);
+    // One that tells nobody may be turned on with it.
+    expect((await enable(token, stamp.id)).statusCode).toBe(200);
+    // Alice may, in the app; the token may pause it again, not turn it back on.
+    expect((await enable(alice, tell.id)).statusCode).toBe(200);
+    expect((await enable(token, tell.id, false)).statusCode).toBe(200);
+    expect((await enable(token, tell.id)).statusCode).toBe(403);
+    expect(automationsOf([tell.databaseId]).find((a) => a.id === tell.id)!.enabled).toBe(false);
+  });
+
+  it("has its automations that notify people turned on by a member, never by a guest", async () => {
+    const { page: shared, gina } = await guestPage();
+    const res = await gina.post("/api/gallery/use", { id: "builtin:hub", pageId: shared, timeZone: "UTC" });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().automations).toEqual({ added: 11, paused: 11 });
+    const made = automationsOf(databasesUnder(shared).map((d) => d.id));
+    const tell = made.find((a) => a.name === text("hub.autoDayBefore"))!;
+    const stamp = made.find((a) => a.name === text("hub.autoStamp"))!;
+    expect([notifies(tell), notifies(stamp)]).toEqual([true, false]);
+    const refused = await enable(gina, tell.id);
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json().error).toBe("guest_forbidden");
+    expect((await enable(gina, stamp.id)).statusCode).toBe(200);
+    // Boris, a member who may edit it, may.
+    expect((await enable(boris, tell.id)).statusCode).toBe(200);
+    expect(automationsOf([tell.databaseId]).find((a) => a.id === tell.id)!.enabled).toBe(true);
+  });
+
+  it("writes the automations it adds in the activity log, as the person using it or copying it", async () => {
+    const logged = () => app.db.select().from(auditEvents).where(eq(auditEvents.action, "automation.created")).all();
+    const hub = await useHub();
+    const aliceId = await alice.id();
+    const made = automationsOf(Object.values(hub.databases));
+    const used = logged();
+    expect(used.map((l) => l.targetId).sort()).toEqual(made.map((a) => a.id).sort());
+    for (const line of used) {
+      const a = made.find((x) => x.id === line.targetId)!;
+      expect(line).toMatchObject({ actorId: aliceId, targetType: "automation", targetLabel: a.name, details: { database: a.databaseId, via: "template" } });
+    }
+    // A copy of the page: written as such.
+    const copy = (await alice.post(`/api/pages/${hub.root}/duplicate`)).json().page.id as string;
+    const copied = logged().filter((l) => !used.some((u) => u.id === l.id));
+    expect(copied.map((l) => l.targetId).sort()).toEqual(automationsOf(databasesUnder(copy).map((d) => d.id)).map((a) => a.id).sort());
+    for (const line of copied) expect(line).toMatchObject({ actorId: aliceId, details: { via: "copy" } });
+    // With a token, the line names it.
+    const token = await tokenOf(alice);
+    expect((await token.post("/api/gallery/use", { id: "builtin:hub", workspaceId: await alice.personalWorkspace() })).statusCode).toBe(200);
+    const scripted = logged().filter((l) => !used.some((u) => u.id === l.id) && !copied.some((c) => c.id === l.id));
+    expect(scripted).toHaveLength(11);
+    for (const line of scripted) expect(line).toMatchObject({ actorId: aliceId, details: { via: "template", token: "Script" } });
+  });
+});
+
+describe("button columns in templates and copies", () => {
+  /** A template page of Boris's with a database whose button column stamps the row and tells whoever clicks it. */
+  async function buttonTemplate() {
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Modèle à bouton");
+    expect((await boris.patch(`/api/pages/${root}`, { template: true })).statusCode).toBe(200);
+    const d = (await boris.post("/api/databases", { workspaceId: ws, parentId: root, title: "Demandes" })).json().database;
+    const note = (await boris.post(`/api/databases/${d.id}/properties`, { name: "Note", type: "text" })).json().property.id as string;
+    const button = await boris.post(`/api/databases/${d.id}/properties`, {
+      name: "Signaler",
+      type: "button",
+      config: { button: { label: "Signaler", steps: [{ type: "update_row", values: { [note]: "vu" } }, { type: "notify", to: [{ kind: "runner" }], title: "Signalé" }] } },
+    });
+    expect(button.statusCode, button.body).toBe(200);
+    return { ws, root };
+  }
+  /** The step types of the button column of the database under a page. */
+  const buttonSteps = (pageId: string) => {
+    const [database] = databasesUnder(pageId);
+    const prop = app.db.select().from(databaseProperties).where(eq(databaseProperties.databaseId, database!.id)).all().find((p) => p.type === "button")!;
+    return (prop.config as PropertyConfig).button!.steps.map((s) => s.type);
+  };
+
+  it("come without their notify steps when copied with a token, and with them for a member in the app", async () => {
+    const { ws, root } = await buttonTemplate();
+    const token = await tokenOf(boris);
+    const inApp = await boris.post("/api/gallery/use", { id: root, workspaceId: ws });
+    expect(inApp.statusCode, inApp.body).toBe(200);
+    expect(buttonSteps(inApp.json().pageId)).toEqual(["update_row", "notify"]);
+    const byToken = await token.post("/api/gallery/use", { id: root, workspaceId: ws });
+    expect(byToken.statusCode, byToken.body).toBe(200);
+    expect(buttonSteps(byToken.json().pageId)).toEqual(["update_row"]);
+    const blank = await boris.createPage(ws, "");
+    expect((await token.post(`/api/pages/${blank}/apply-template`, { templateId: root })).statusCode).toBe(200);
+    expect(buttonSteps(blank)).toEqual(["update_row"]);
+    // The template itself keeps them.
+    expect(buttonSteps(root)).toEqual(["update_row", "notify"]);
+  });
+
+  it("come without their notify steps from a template of the server used with a token or by a guest", async () => {
+    const { ws, root } = await buttonTemplate();
+    const published = await boris.post("/api/admin/gallery/publish", { pageId: root });
+    expect(published.statusCode, published.body).toBe(200);
+    const id = published.json().template.id as string;
+    const inApp = await boris.post("/api/gallery/use", { id, workspaceId: ws });
+    expect(buttonSteps(inApp.json().pageId)).toEqual(["update_row", "notify"]);
+    const byToken = await (await tokenOf(boris)).post("/api/gallery/use", { id, workspaceId: ws });
+    expect(byToken.statusCode, byToken.body).toBe(200);
+    expect(buttonSteps(byToken.json().pageId)).toEqual(["update_row"]);
+    const { page, gina } = await guestPage();
+    const byGuest = await gina.post("/api/gallery/use", { id, pageId: page });
+    expect(byGuest.statusCode, byGuest.body).toBe(200);
+    expect(buttonSteps(page)).toEqual(["update_row"]);
   });
 });

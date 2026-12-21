@@ -3,7 +3,7 @@ import { asc, eq, inArray, or } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
 import type { Db } from "./db/index.js";
-import { attachments, automations, databaseProperties, databaseViews, pages } from "./db/schema.js";
+import { attachments, automations, databaseProperties, databaseViews, pages, users } from "./db/schema.js";
 import { fileStore, holdFiles } from "./files.js";
 import { encodeContent, readContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { listDescendants } from "./pages.js";
@@ -21,6 +21,9 @@ import {
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { getPageRole } from "./permissions.js";
 import { HttpError } from "./http.js";
+import { currentTokenScope } from "./api-tokens.js";
+import { isGuest } from "./guests.js";
+import { audit, automationTarget } from "./audit.js";
 
 export interface CopyTarget {
   workspaceId: string;
@@ -75,6 +78,37 @@ function stepTargets(step: ButtonStep): string[] {
 }
 
 /**
+ * Whether what a copy or a template brings may keep the steps of its button columns that notify people. Such steps are
+ * set up by members in the app (checkNotifySteps refuses them to a guest and to an API token), and a copy is no way
+ * around that: made by a guest, or with a token (an agent, a script), button columns come without them.
+ */
+export function keepsNotifySteps(db: Db, userId: string): boolean {
+  if (currentTokenScope()) return false;
+  const user = db.select({ role: users.role }).from(users).where(eq(users.id, userId)).get();
+  return !!user && !isGuest(user);
+}
+
+/** A column's settings without the notify steps of its button; any other column's as they are. */
+export function withoutNotifySteps<T extends object>(config: T): T {
+  const button = (config as { button?: { steps?: unknown } }).button;
+  if (!button || !Array.isArray(button.steps)) return config;
+  const steps = (button.steps as unknown[]).filter((s) => (s as { type?: unknown } | null)?.type !== "notify");
+  return steps.length === button.steps.length ? config : { ...config, button: { ...button, steps } };
+}
+
+/**
+ * Writes "automation created" in the activity log for each automation a template or a copy brought (`via`), as the
+ * person who used it or copied it, and with the token's name when it was done with one, as for one saved by hand.
+ */
+export function auditBroughtAutomations(db: Db, userId: string, made: readonly { id: string; name: string; databaseId: string }[], via: "template" | "copy"): void {
+  if (!made.length) return;
+  const actor = db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.id, userId)).get() ?? null;
+  const token = currentTokenScope()?.name;
+  for (const a of made)
+    audit(db, null, { action: "automation.created", actor, target: automationTarget(a), details: { database: a.databaseId, via, ...(token ? { token } : {}) } });
+}
+
+/**
  * Copies a page with everything under it: subpages, databases (columns, views, rows, row templates, automations),
  * content and attached files. Every id inside the copy (pages, columns, views, files) is replaced by the new one,
  * wherever it appears: links between pages, cells, view settings, file links, automations. Links to pages outside the
@@ -83,7 +117,8 @@ function stepTargets(step: ButtonStep): string[] {
  * The automations of the copied databases are added paused, and run as the person copying once turned on. They come
  * as they are for someone who may edit the original database; for anyone else, only as a template file they make
  * would carry them (readerAutomation: no webhooks or links to open, no notify steps, no weather). One whose steps
- * write to a page outside the copy that the person can't read (or a token can't reach) stays behind.
+ * write to a page outside the copy that the person can't read (or a token can't reach) stays behind. Each is written in
+ * the activity log. Button columns lose their notify steps when copied by a guest or with a token (keepsNotifySteps).
  *
  * With `into`, the root's content goes into that existing page (applying a template), and its subpages under it.
  * Returns the id of the copy's root.
@@ -143,6 +178,7 @@ export async function copyTreeCounted(
     )
     .all();
   const canRead = canReadAs(db, target.userId);
+  const keepNotify = keepsNotifySteps(db, target.userId);
   const checkOriginalIdentity = () => {
     for (const v of views) {
       if ((v.ownerPageId && !ids.has(v.ownerPageId)) || !hasRelationIdentityFilters(v.config)) continue;
@@ -181,6 +217,7 @@ export async function copyTreeCounted(
   const store = fileStore(dataDir);
   const copied = new Set<string>();
   const newFileIds = files.map((f) => ids.get(f.id)!);
+  const made: { id: string; name: string; databaseId: string }[] = [];
   const writeRows = () => {
     db.transaction((tx) => {
       checkOriginalIdentity();
@@ -225,7 +262,7 @@ export async function copyTreeCounted(
           .run();
       }
       for (const prop of props) {
-        const config = { ...(prop.config as Record<string, unknown>) };
+        const config = keepNotify ? { ...(prop.config as Record<string, unknown>) } : withoutNotifySteps({ ...(prop.config as Record<string, unknown>) });
         // A two-way relation to a database left out of the copy stays one-way.
         if (typeof config.twinPropertyId === "string" && !ids.has(config.twinPropertyId)) config.twinPropertyId = null;
         tx.insert(databaseProperties)
@@ -263,10 +300,13 @@ export async function copyTreeCounted(
           .run();
       }
       for (const a of carried) {
+        const id = randomUUID();
+        const databaseId = ids.get(a.databaseId)!;
+        made.push({ id, name: a.name, databaseId });
         tx.insert(automations)
           .values({
-            id: randomUUID(),
-            databaseId: ids.get(a.databaseId)!,
+            id,
+            databaseId,
             name: a.name,
             enabled: false,
             trigger: remap(a.trigger),
@@ -319,5 +359,7 @@ export async function copyTreeCounted(
 
   // The page being filled may be open in an editor: its content goes through the live document.
   for (const [pageId, content] of contents) await writeContent(collab, db, pageId, content);
+  // From a template (a template page, or one filling a page), or a copy of an ordinary page.
+  auditBroughtAutomations(db, target.userId, made, root.template || into ? "template" : "copy");
   return { pageId: ids.get(sourceId)!, automations: carried.length };
 }

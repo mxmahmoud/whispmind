@@ -198,6 +198,35 @@ describe("sync between a server and the desktop app", () => {
     await vi.waitFor(async () => expect(await stored()).toBe(false));
   });
 
+  it("never takes from a push a button step that notifies people, and keeps the ones the server has", async () => {
+    const d = (await onServer.post("/api/databases", { workspaceId: ws, parentId: null, title: "Demandes" })).json().database;
+    const note = (await onServer.post(`/api/databases/${d.id}/properties`, { name: "Note", type: "text" })).json().property.id as string;
+    const stamp = { type: "update_row", values: { [note]: "vu" } };
+    const tellMe = { type: "notify", to: [{ kind: "runner" }], title: "Vu" };
+    const tellAgain = { type: "notify", to: [{ kind: "runner" }], title: "Encore" };
+    const made = await onServer.post(`/api/databases/${d.id}/properties`, { name: "Signaler", type: "button", config: { button: { label: "Signaler", steps: [stamp, tellMe] } } });
+    expect(made.statusCode, made.body).toBe(200);
+    const button = made.json().property.id as string;
+    await sync();
+
+    // On the computer: the column renamed and given another notify step, and a new button column that notifies.
+    type Column = { id: string; name: string; config: { button: { steps: { type: string; title?: string }[] } } };
+    const columns = async (client: Client) => (await client.get(`/api/databases/${d.id}`)).json().database.properties as Column[];
+    const there = (await columns(onLocal)).find((p) => p.id === button)!;
+    const changed = { ...there.config, button: { ...there.config.button, steps: [...there.config.button.steps, tellAgain] } };
+    expect((await onLocal.patch(`/api/databases/${d.id}/properties/${button}`, { name: "Signaler vite", config: changed })).statusCode).toBe(200);
+    const added = await onLocal.post(`/api/databases/${d.id}/properties`, { name: "Prévenir", type: "button", config: { button: { label: "Prévenir", steps: [tellAgain, stamp] } } });
+    expect(added.statusCode, added.body).toBe(200);
+    await sync();
+
+    // The server takes the rest of the changes, and keeps only the notify step it had.
+    const here = await columns(onServer);
+    const steps = (id: string) => here.find((p) => p.id === id)!.config.button.steps.map((s) => s.title ?? s.type);
+    expect(here.find((p) => p.id === button)!.name).toBe("Signaler vite");
+    expect(steps(button)).toEqual(["update_row", "Vu"]);
+    expect(steps(added.json().property.id)).toEqual(["update_row"]);
+  });
+
   it("takes a file only under an attachment id", async () => {
     const put = (id: string) => onServer.request("PUT", `/api/sync/${ws}/attachments/${id}`, Buffer.from("x"), { "content-type": "application/octet-stream" });
     expect((await put("..%2F..%2Fnootion.db")).statusCode).toBe(400);
