@@ -1223,6 +1223,8 @@ export const de: Catalogue = {
   "error.notionTokenRefused": "Notion hat dieses Secret abgelehnt. Prüfe, ob es vollständig und aus der richtigen Integration kopiert wurde.",
   "error.notionUnreachable": "Notion ist vom Server aus nicht erreichbar. Prüfe seinen Internetzugang.",
   "error.personalWorkspace": "Der persönliche Bereich kann nicht geteilt oder geändert werden.",
+  "error.pluginRecordTooLarge": "Zu groß, um vom Plugin „{plugin}“ gespeichert zu werden (max. {max} MB).",
+  "error.pluginStorageFull": "Das Plugin „{plugin}“ kann für dein Konto nichts mehr speichern: Lösche einen Teil dessen, was es gespeichert hat, und versuche es erneut.",
   "error.pluginType": "Dieser Spaltentyp stammt aus einem Plugin, das ausgeschaltet oder nicht installiert ist.",
   "error.relationTarget": "Wähle die zu verknüpfende Datenbank.",
   "error.rollupProperty": "Wähle eine Eigenschaft der verknüpften Datenbank (keine Verknüpfung).",

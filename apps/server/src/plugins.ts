@@ -147,6 +147,12 @@ export interface ServerPluginApi {
     role: (userId: string, pageId: string) => PageRole | null;
     /** Those of the pages given that the user may read (out of the trash), in the same order. */
     readable: (userId: string, pageIds: string[]) => string[];
+    /**
+     * Whether a page, database or row is still there, in the trash or not: false once it is deleted for good. Says
+     * nothing of who may read it (see `role` and `readable`), so that what a plugin keeps about a page can wait for it
+     * to come back from the trash, and be deleted once it can't.
+     */
+    exists: (pageId: string) => boolean;
   };
   /**
    * The text of every page, to build an index of one's own (the AI assistant's questions on everything one can read).
@@ -171,6 +177,14 @@ export interface ServerPluginApi {
     set: (userId: string, value: unknown) => void;
     delete: (userId: string) => void;
   };
+  /**
+   * Small JSON records the plugin keeps for each user (a chat, and its messages under it), in the database. Each plugin
+   * only sees its own. Stored as plain JSON, like page content: keep secrets in `userSecrets`. Deleted with the user;
+   * kept when the plugin is turned off or uninstalled, as its settings are. At most RECORD_MAX_BYTES a record, and
+   * RECORDS_MAX records and RECORDS_MAX_BYTES per user: past them, `put` throws an HttpError (413 `record_too_large`,
+   * 409 `plugin_storage_full`) and keeps nothing. Check `usage` before work whose result must not be lost.
+   */
+  records: PluginRecords;
   /** Attaches a file to a page, as if the user had uploaded it (they must be able to edit the page). */
   attachments: {
     create: (input: {
@@ -223,6 +237,256 @@ export interface PluginContentPage {
   updatedAt: number;
   /** The page's text (blocks separated by blank lines), and for a row its values ("Status: Done · Owner: Ada"). */
   text: string;
+}
+
+// --- Records plugins keep for each user (ServerPluginApi.records) ----------------------------------
+
+/** Largest record, in bytes of its JSON. */
+export const RECORD_MAX_BYTES = 1024 * 1024;
+/** Records a plugin may keep for one user. */
+export const RECORDS_MAX = 20_000;
+/** Bytes of JSON a plugin may keep for one user, all its records together. */
+export const RECORDS_MAX_BYTES = 20 * 1024 * 1024;
+/** Longest title of a record, in characters: a longer one is cut. */
+export const RECORD_TITLE_MAX = 200;
+/** Most records one `list` returns. */
+export const RECORDS_LIST_MAX = 1000;
+const RECORDS_LIST_DEFAULT = 100;
+
+/** A record, as `records` gives it back. */
+export interface PluginRecord<T = unknown> {
+  kind: string;
+  id: string;
+  /** The record it belongs to (the chat of a message), or null. */
+  parent: string | null;
+  title: string;
+  data: T;
+  /** Bytes of `data` as stored (JSON), counted in the limits. */
+  size: number;
+  /** Milliseconds since 1970. Kept when the record is replaced. */
+  createdAt: number;
+  /** Milliseconds since 1970. */
+  updatedAt: number;
+}
+
+/** What a plugin keeps for one user, and the limits. */
+export interface PluginRecordUsage {
+  records: number;
+  bytes: number;
+  maxRecords: number;
+  maxBytes: number;
+  maxRecordBytes: number;
+}
+
+/**
+ * A plugin's records, by user and kind. `kind` names the sort of record (1 to 64 letters, digits, "_", ".", ":" or
+ * "-"); `id` and `parent` are any text of 1 to 200 characters without control characters. A wrong argument throws a
+ * TypeError.
+ */
+export interface PluginRecords {
+  /**
+   * The user's records of a kind, newest first, at most `limit` (100 by default, 1,000 at most): all of them, or those
+   * under `parent` (null: those under none). `before`: the id of a record of this kind, to read on with the ones made
+   * before it (none if it is gone).
+   */
+  list: <T = unknown>(userId: string, kind: string, opts?: { parent?: string | null; limit?: number; before?: string }) => PluginRecord<T>[];
+  get: <T = unknown>(userId: string, kind: string, id: string) => PluginRecord<T> | null;
+  /**
+   * Keeps `data` (any JSON value) as a record, in place of the one of that kind and id if there is one. `title` and
+   * `parent` left out stay as they were (none, for a new record). Returns the record as kept.
+   */
+  put: <T = unknown>(userId: string, kind: string, id: string, data: T, opts?: { title?: string; parent?: string | null }) => PluginRecord<T>;
+  /** Deletes a record; whether there was one. The records under it stay: see `deleteWhere`. */
+  delete: (userId: string, kind: string, id: string) => boolean;
+  /** Deletes the user's records of a kind under `parent` (null: those under none); how many. */
+  deleteWhere: (userId: string, kind: string, where: { parent: string | null }) => number;
+  /** Deletes every record of the user, or those of one kind; how many. */
+  clear: (userId: string, kind?: string) => number;
+  /** How many records of a kind the user has: all of them, or those under `parent` (null: under none). */
+  count: (userId: string, kind: string, opts?: { parent?: string | null }) => number;
+  /** What the user's records take, all kinds together, and the limits. */
+  usage: (userId: string) => PluginRecordUsage;
+  /** The users who have records, for a clean-up that goes through them all (an age limit…). */
+  users: () => string[];
+}
+
+const RECORD_KIND = /^[A-Za-z0-9][\w.:-]{0,63}$/;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
+function recordUser(userId: unknown): string {
+  if (typeof userId !== "string" || !userId) throw new TypeError("records: a user id is needed");
+  return userId;
+}
+
+function recordKind(kind: unknown): string {
+  if (typeof kind !== "string" || !RECORD_KIND.test(kind)) {
+    throw new TypeError(`records: invalid kind ${JSON.stringify(kind)} (1 to 64 letters, digits, "_", ".", ":" or "-")`);
+  }
+  return kind;
+}
+
+function recordKey(value: unknown, what: string): string {
+  if (typeof value !== "string" || !value || value.length > 200 || CONTROL_CHARS.test(value)) {
+    throw new TypeError(`records: invalid ${what} (1 to 200 characters, without control characters)`);
+  }
+  return value;
+}
+
+/** A `parent` option: undefined (any), null (none) or a record's id. */
+function recordParent(parent: unknown): string | null | undefined {
+  return parent === undefined || parent === null ? parent : recordKey(parent, "parent");
+}
+
+function recordTitle(title: unknown): string {
+  if (typeof title !== "string") throw new TypeError("records: a title is text");
+  if (title.length <= RECORD_TITLE_MAX) return title;
+  const cut = title.slice(0, RECORD_TITLE_MAX);
+  // Not half of a character written with two code units (an emoji…).
+  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+interface RecordRow {
+  kind: string;
+  id: string;
+  parent: string | null;
+  title: string;
+  data: string;
+  size: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+const RECORD_COLUMNS = `kind, id, parent, title, data, size, created_at AS createdAt, updated_at AS updatedAt`;
+
+// `any`: the data is whatever the plugin kept, typed by the caller of list, get or put.
+const toRecord = (r: RecordRow): PluginRecord<any> => ({
+  kind: r.kind,
+  id: r.id,
+  parent: r.parent,
+  title: r.title,
+  data: JSON.parse(r.data),
+  size: r.size,
+  createdAt: Number(r.createdAt),
+  updatedAt: Number(r.updatedAt),
+});
+
+/**
+ * The records of one plugin (plugin_records). Listed by when they were made, then by the order they were written in
+ * (rowid, which replacing a record keeps), so that records made in the same millisecond keep their order. The limits
+ * are checked in the transaction that writes, against what the user already has.
+ */
+function pluginRecords(db: Db, pluginId: string, pluginName: () => string): PluginRecords {
+  const sql = db.$client;
+  const totals = (userId: string) =>
+    sql
+      .prepare(`SELECT count(*) AS records, coalesce(sum(size), 0) AS bytes FROM plugin_records WHERE plugin_id = ? AND user_id = ?`)
+      .get(pluginId, userId) as {
+      records: number;
+      bytes: number;
+    };
+  const full = (limit: "records" | "bytes") =>
+    new HttpError(409, "plugin_storage_full", t("error.pluginStorageFull", { plugin: pluginName() }), {
+      limit,
+      maxRecords: RECORDS_MAX,
+      maxBytes: RECORDS_MAX_BYTES,
+    });
+  /** The records of a kind, under a parent when one is given (null: under none). */
+  const scope = (userId: string, kind: string, parent: string | null | undefined) => {
+    const where = ["plugin_id = ?", "user_id = ?", "kind = ?"];
+    const args: unknown[] = [pluginId, recordUser(userId), recordKind(kind)];
+    if (parent !== undefined) {
+      where.push("parent IS ?");
+      args.push(parent);
+    }
+    return { where, args };
+  };
+  const write = sql.transaction(
+    (userId: string, kind: string, id: string, json: string, size: number, title: string | undefined, parent: string | null | undefined) => {
+      if (!sql.prepare(`SELECT 1 FROM users WHERE id = ?`).get(userId)) throw new Error("records: unknown user");
+      const old = sql.prepare(`SELECT size FROM plugin_records WHERE plugin_id = ? AND user_id = ? AND kind = ? AND id = ?`).get(pluginId, userId, kind, id) as
+        { size: number } | undefined;
+      const now = totals(userId);
+      if (!old && now.records + 1 > RECORDS_MAX) throw full("records");
+      // A record that doesn't grow is always kept: it frees room or takes none more.
+      if (size > (old?.size ?? 0) && now.bytes - (old?.size ?? 0) + size > RECORDS_MAX_BYTES) throw full("bytes");
+      const at = Date.now();
+      const set = ["data = excluded.data", "size = excluded.size", "updated_at = excluded.updated_at"];
+      if (title !== undefined) set.push("title = excluded.title");
+      if (parent !== undefined) set.push("parent = excluded.parent");
+      return sql
+        .prepare(
+          `INSERT INTO plugin_records (plugin_id, user_id, kind, id, parent, title, data, size, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (plugin_id, user_id, kind, id) DO UPDATE SET ${set.join(", ")}
+           RETURNING ${RECORD_COLUMNS}`,
+        )
+        .get(pluginId, userId, kind, id, parent ?? null, title ?? "", json, size, at, at) as RecordRow;
+    },
+  );
+  return {
+    list: (userId, kind, opts = {}) => {
+      const { where, args } = scope(userId, kind, recordParent(opts.parent));
+      if (opts.before !== undefined) {
+        const from = sql
+          .prepare(`SELECT created_at AS createdAt, rowid AS rid FROM plugin_records WHERE plugin_id = ? AND user_id = ? AND kind = ? AND id = ?`)
+          .get(pluginId, userId, kind, recordKey(opts.before, "before")) as { createdAt: number; rid: number } | undefined;
+        if (!from) return [];
+        where.push("(created_at < ? OR (created_at = ? AND rowid < ?))");
+        args.push(from.createdAt, from.createdAt, from.rid);
+      }
+      const n = Number(opts.limit ?? RECORDS_LIST_DEFAULT);
+      const limit = Number.isNaN(n) ? RECORDS_LIST_DEFAULT : Math.min(RECORDS_LIST_MAX, Math.max(1, Math.floor(n)));
+      const rows = sql
+        .prepare(`SELECT ${RECORD_COLUMNS} FROM plugin_records WHERE ${where.join(" AND ")} ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+        .all(...args, limit) as RecordRow[];
+      return rows.map((r) => toRecord(r));
+    },
+    get: (userId, kind, id) => {
+      const row = sql
+        .prepare(`SELECT ${RECORD_COLUMNS} FROM plugin_records WHERE plugin_id = ? AND user_id = ? AND kind = ? AND id = ?`)
+        .get(pluginId, recordUser(userId), recordKind(kind), recordKey(id, "id")) as RecordRow | undefined;
+      return row ? toRecord(row) : null;
+    },
+    put: (userId, kind, id, data, opts = {}) => {
+      const user = recordUser(userId);
+      const k = recordKind(kind);
+      const key = recordKey(id, "id");
+      const parent = recordParent(opts.parent);
+      const title = opts.title === undefined ? undefined : recordTitle(opts.title);
+      const json = JSON.stringify(data) as string | undefined;
+      if (json === undefined) throw new TypeError("records: data must be a JSON value");
+      const size = Buffer.byteLength(json, "utf8");
+      if (size > RECORD_MAX_BYTES) {
+        throw new HttpError(413, "record_too_large", t("error.pluginRecordTooLarge", { plugin: pluginName(), max: RECORD_MAX_BYTES / 1024 / 1024 }), {
+          maxRecordBytes: RECORD_MAX_BYTES,
+        });
+      }
+      return toRecord(write(user, k, key, json, size, title, parent));
+    },
+    delete: (userId, kind, id) =>
+      sql
+        .prepare(`DELETE FROM plugin_records WHERE plugin_id = ? AND user_id = ? AND kind = ? AND id = ?`)
+        .run(pluginId, recordUser(userId), recordKind(kind), recordKey(id, "id")).changes > 0,
+    deleteWhere: (userId, kind, where) => {
+      if (!where || typeof where !== "object" || !("parent" in where)) throw new TypeError("records: deleteWhere needs { parent }");
+      const { where: cond, args } = scope(userId, kind, recordParent(where.parent));
+      return sql.prepare(`DELETE FROM plugin_records WHERE ${cond.join(" AND ")}`).run(...args).changes;
+    },
+    clear: (userId, kind) => {
+      const user = recordUser(userId);
+      if (kind === undefined) return sql.prepare(`DELETE FROM plugin_records WHERE plugin_id = ? AND user_id = ?`).run(pluginId, user).changes;
+      return sql.prepare(`DELETE FROM plugin_records WHERE plugin_id = ? AND user_id = ? AND kind = ?`).run(pluginId, user, recordKind(kind)).changes;
+    },
+    count: (userId, kind, opts = {}) => {
+      const { where, args } = scope(userId, kind, recordParent(opts.parent));
+      return (sql.prepare(`SELECT count(*) AS n FROM plugin_records WHERE ${where.join(" AND ")}`).get(...args) as { n: number }).n;
+    },
+    usage: (userId) => ({ ...totals(recordUser(userId)), maxRecords: RECORDS_MAX, maxBytes: RECORDS_MAX_BYTES, maxRecordBytes: RECORD_MAX_BYTES }),
+    users: () =>
+      (sql.prepare(`SELECT DISTINCT user_id AS userId FROM plugin_records WHERE plugin_id = ? ORDER BY user_id`).all(pluginId) as { userId: string }[]).map(
+        (r) => r.userId,
+      ),
+  };
 }
 
 /** Types a plugin route may send to be shown in the browser; anything else is downloaded. */
@@ -429,6 +693,7 @@ export class PluginManager {
             return roles.get(pageId)!;
           });
         },
+        exists: (pageId) => typeof pageId === "string" && !!this.db.$client.prepare(`SELECT 1 FROM pages WHERE id = ?`).get(pageId),
       },
       content: {
         changed: (after, limit = 200) => changedContent(this.db, after, limit),
@@ -449,6 +714,7 @@ export class PluginManager {
             .run();
         },
       },
+      records: pluginRecords(this.db, id, () => localized(p.manifest.name)),
       attachments: { create: (input) => this.createAttachment(input) },
       binary: (data, contentType) => new PluginBinary(data, contentType),
       redirect: (url) => new PluginRedirect(url),

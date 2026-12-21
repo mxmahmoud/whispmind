@@ -1221,6 +1221,8 @@ export const it: Catalogue = {
   "error.notionTokenRefused": "Notion ha rifiutato questo secret. Verifica che sia stato copiato per intero, dall'integrazione giusta.",
   "error.notionUnreachable": "Impossibile raggiungere Notion dal server. Verifica il suo accesso a Internet.",
   "error.personalWorkspace": "Lo spazio personale non può essere condiviso né modificato.",
+  "error.pluginRecordTooLarge": "Troppo grande perché il plugin «{plugin}» lo conservi (max {max} MB).",
+  "error.pluginStorageFull": "Il plugin «{plugin}» non può conservare altro per il tuo account: elimina una parte di ciò che conserva, poi riprova.",
   "error.pluginType": "Questo tipo di colonna proviene da un plugin disattivato o non installato.",
   "error.relationTarget": "Scegli il database da collegare.",
   "error.rollupProperty": "Scegli una proprietà del database collegato (non una relazione).",

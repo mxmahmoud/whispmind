@@ -1222,6 +1222,8 @@ export const fr: Messages = {
   "error.notionTokenRefused": "Notion a refusé ce secret. Vérifiez qu'il a été copié en entier, depuis la bonne intégration.",
   "error.notionUnreachable": "Impossible de joindre Notion depuis le serveur. Vérifiez son accès à Internet.",
   "error.personalWorkspace": "L'espace personnel ne peut pas être partagé ni modifié.",
+  "error.pluginRecordTooLarge": "Trop volumineux pour être conservé par le plugin « {plugin} » (max {max} Mo).",
+  "error.pluginStorageFull": "Le plugin « {plugin} » ne peut plus rien conserver pour votre compte : supprimez une partie de ce qu'il conserve, puis réessayez.",
   "error.pluginType": "Ce type de colonne vient d'un plugin désactivé ou absent.",
   "error.relationTarget": "Choisissez la base à relier.",
   "error.rollupProperty": "Choisissez une propriété de la base liée (hors relation).",

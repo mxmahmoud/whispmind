@@ -1212,6 +1212,8 @@ export const en = {
   "error.notionTokenRefused": "Notion refused this secret. Check that it was copied whole, from the right integration.",
   "error.notionUnreachable": "Couldn't reach Notion from the server. Check its Internet access.",
   "error.personalWorkspace": "The personal space can't be shared or changed.",
+  "error.pluginRecordTooLarge": "Too large for the “{plugin}” plugin to keep (max {max} MB).",
+  "error.pluginStorageFull": "The “{plugin}” plugin can't keep more for your account: delete some of what it keeps, then try again.",
   "error.pluginType": "This column type comes from a plugin that is off or not installed.",
   "error.relationTarget": "Choose the database to relate to.",
   "error.rollupProperty": "Choose a property of the related database (not a relation).",
