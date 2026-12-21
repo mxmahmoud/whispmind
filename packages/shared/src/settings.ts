@@ -94,7 +94,7 @@ export const instanceSettingsInput = z.object({
   aiRunsParallel: z.number().int().min(1).max(3).default(1),
   /** Model calls one run makes at the same time (one at a time with Ollama, whatever this says). */
   aiCallsParallel: z.number().int().min(1).max(4).default(2),
-  /** Days the long texts of finished runs (what their steps read and noted) are kept; their answers stay. */
+  /** Days the long texts of finished runs (what they were given to read, what their steps read and noted) are kept; their answers stay. */
   aiRunKeepDays: z.number().int().min(1).max(365).default(7),
 });
 export type InstanceSettings = z.infer<typeof instanceSettingsInput>;

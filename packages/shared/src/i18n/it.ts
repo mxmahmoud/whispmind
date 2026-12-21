@@ -502,7 +502,7 @@ export const it: Catalogue = {
   "automation.aiKnown": { one: "{count} proposta è stata tralasciata: è già nel database.", other: "{count} proposte sono state tralasciate: sono già nel database." },
   "automation.aiNames": "Ogni valore ricavato dal passaggio IA deve avere un nome proprio, senza parentesi graffe.",
   "automation.aiNothing": "L'IA non ha trovato nulla da aggiungere.",
-  "automation.aiOff": "I passaggi IA sono disattivati su questo server. Un amministratore può consentire le esecuzioni IA e l'IA nelle automazioni.",
+  "automation.aiOff": "I passaggi IA sono disattivati su questo server. Un amministratore può consentire le esecuzioni di IA e l'IA nelle automazioni.",
   "automation.aiToken": "Un passaggio IA non si può configurare con un token API, né da un'app o da un plugin: configuralo in Whispmind.",
   "automation.aiUrlColumn": "L'indirizzo che il passaggio IA legge deve venire da una colonna URL di questo database.",
   "automation.aiVariables":

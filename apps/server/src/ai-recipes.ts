@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   AI_RUN_DEPTHS,
   AI_RUN_NOTICES,
+  AI_STEP_INSTRUCTIONS_MAX,
   AI_TASK_DEPTHS,
   atLeast,
   dayIn,
@@ -129,14 +130,21 @@ const columnSchema = z.object({
     .optional(),
 });
 const taskRequest = z.object({
-  /** The author's text. Nothing of a row or a form is ever put in it: that goes in `data`. */
-  instructions: z.string().trim().min(1).max(5_000),
+  /**
+   * The author's text. Nothing of a row or a form is ever put in it: that goes in `data`. It was saved with
+   * AI_STEP_INSTRUCTIONS_MAX characters at most, and is longer once {{today}} and {{now}} are filled in.
+   */
+  instructions: z
+    .string()
+    .trim()
+    .min(1)
+    .max(3 * AI_STEP_INSTRUCTIONS_MAX),
   /** What the automation gives to work on (the row, rows of a view): untrusted text. */
   data: z
     .array(z.object({ title: z.string().max(300).default(""), text: z.string().max(50_000) }))
     .max(5)
     .default([]),
-  /** The address in the url column the author chose, for a row that didn't come from a form. */
+  /** The address in the url column the author chose, unless a public form fills in that column. */
   rowUrl: z.string().max(2048).nullable().default(null),
   /** Whether to look in the pages the author may read. */
   workspace: z.boolean().default(false),

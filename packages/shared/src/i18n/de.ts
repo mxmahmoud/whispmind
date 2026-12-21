@@ -503,7 +503,7 @@ export const de: Catalogue = {
   "automation.aiKnown": { one: "{count} Vorschlag wurde ausgelassen: Er steht schon in der Datenbank.", other: "{count} Vorschläge wurden ausgelassen: Sie stehen schon in der Datenbank." },
   "automation.aiNames": "Jeder Wert, den der KI-Schritt ermittelt, braucht einen eigenen Namen ohne geschweifte Klammern.",
   "automation.aiNothing": "Die KI hat nichts zum Hinzufügen gefunden.",
-  "automation.aiOff": "KI-Schritte sind auf diesem Server ausgeschaltet. Ein Administrator kann KI-Läufe und KI in Automationen erlauben.",
+  "automation.aiOff": "KI-Schritte sind auf diesem Server ausgeschaltet. Ein Administrator kann KI-Ausführungen und KI in Automationen erlauben.",
   "automation.aiToken": "Ein KI-Schritt kann nicht mit einem API-Token, von einer App oder von einem Plugin eingerichtet werden: Richte ihn in Whispmind ein.",
   "automation.aiUrlColumn": "Die Adresse, die der KI-Schritt liest, muss aus einer URL-Spalte dieser Datenbank kommen.",
   "automation.aiVariables":

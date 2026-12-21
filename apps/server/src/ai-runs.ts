@@ -384,20 +384,32 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     prune(null);
   }
 
+  /**
+   * What an automation gave its run to read (rows, their pages, an address), kept with the request of the recipe `task`.
+   * A request always has `data`, until it is cleared.
+   */
+  const givenToRead = sql`${aiRuns.recipe} = 'task' AND json_type(${aiRuns.input}, '$.request.data') IS NOT NULL`;
+
   /** When the next long texts (what finished runs read and noted) are to be cleared, or null when none are left. */
   function nextClear(settings: InstanceSettings): number | null {
     const oldest = db
       .select({ at: min(aiRuns.finishedAt) })
       .from(aiRuns)
-      .where(and(isNotNull(aiRuns.finishedAt), sql`EXISTS (SELECT 1 FROM ai_run_steps s WHERE s.run_id = ${aiRuns.id} AND s.detail IS NOT NULL)`))
+      .where(
+        and(isNotNull(aiRuns.finishedAt), or(sql`EXISTS (SELECT 1 FROM ai_run_steps s WHERE s.run_id = ${aiRuns.id} AND s.detail IS NOT NULL)`, givenToRead)),
+      )
       .get()?.at;
     return oldest ? oldest.getTime() + settings.aiRunKeepDays * DAY : null;
   }
 
-  /** Clears what the runs finished `aiRunKeepDays` ago or before read and noted. */
+  /** Clears what the runs finished `aiRunKeepDays` ago or before were given, read and noted. */
   function clearDetails(settings: InstanceSettings, now: number) {
     try {
       const cutoff = new Date(now - settings.aiRunKeepDays * DAY);
+      db.update(aiRuns)
+        .set({ input: sql`json_remove(${aiRuns.input}, '$.request.data', '$.request.rowUrl')` })
+        .where(and(isNotNull(aiRuns.finishedAt), lte(aiRuns.finishedAt, cutoff), givenToRead))
+        .run();
       db.update(aiRunSteps)
         .set({ detail: null })
         .where(

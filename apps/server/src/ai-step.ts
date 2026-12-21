@@ -21,7 +21,7 @@ import {
 } from "@whispmind/shared";
 import { canFill, type FillColumn } from "./ai-changes.js";
 import { scopeOfSources } from "./ai-recipes.js";
-import { createSanitizer, type SanitizeScope } from "./ai-sanitize.js";
+import { createSanitizer, endsInTag, type SanitizeScope } from "./ai-sanitize.js";
 import { webDomain } from "./ai-web.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { canReadAs, collectPeople, enrichRows, listProperties } from "./databases.js";
@@ -187,7 +187,7 @@ export interface AiStepInput {
   /** The row that set the automation off, as it is now, or as it was before it was removed. */
   row: DatabaseRow | null;
   removed: boolean;
-  /** Whether the address in the row may be read: never one that somebody typed in a public form. */
+  /** Whether the address in the row may be read: not while a public form fills in its column. */
   mayReadUrl: () => boolean;
   /** The time the automation runs at, "2026-11-18T09:00" in its time zone. */
   now: string;
@@ -338,44 +338,60 @@ export function aiUrlCell(text: string, vars: Record<string, string>, scope: San
   return createSanitizer(scope).url(fillTemplate(text, vars)) ?? aiAddress(text, vars);
 }
 
-/** Whether a variable at `at` is inside an address of the author's text: of a link, or of anything else (an image, a tag). */
-function addressAt(text: string, at: number): "link" | "other" | null {
-  const line = text.slice(at ? text.lastIndexOf("\n", at - 1) + 1 : 0, at);
-  const open = line.lastIndexOf("](");
+/** A link or an image that ends before a text does. */
+const CLOSED_LINK = /!?\[[^[\]]*\]\([^()]*\)/g;
+/** A link definition that a text ends in: its address may be on the next line. */
+const OPEN_DEFINITION = /(?:^|\n)[ \t>]*\[(?:\\[\s\S]|[^[\]\\]){1,999}\]:[ \t]*\n?[^\n]*$/;
+
+/**
+ * Whether what comes after a text would be inside an address begun in it: a link's, or anything else's (an image, a
+ * tag, a link definition). An address may go on after a line break, but not after an empty line.
+ */
+function addressAfter(before: string): "link" | "other" | null {
+  const text = before.split(/\n\s*\n/).at(-1)!;
+  const open = text.lastIndexOf("](");
   if (open >= 0) {
     let depth = 1;
-    for (const c of line.slice(open + 2)) {
+    for (const c of text.slice(open + 2)) {
       if (c === "(") depth++;
       else if (c === ")" && --depth === 0) break;
     }
-    if (depth > 0) return line.includes("![") ? "other" : "link";
+    if (depth > 0) return text.slice(0, open).replace(CLOSED_LINK, "").includes("![") ? "other" : "link";
   }
-  return /<[a-z/!][^<>]*$/i.test(line) || /^\s*\[[^\]]+\]:/.test(line) ? "other" : null;
+  return endsInTag(text) || OPEN_DEFINITION.test(text) ? "other" : null;
 }
 
 /**
  * Markdown written with the AI's values. Each was made safe on its own; here, one put inside an address (a link or an
  * image the author began) is only a part of it, unless the run gathered that address and it is a link's. Should the
- * whole still hold more links, images or tags than the author's text does, it is made safe as a whole.
+ * whole still hold more links, images or tags than the author's text does, or should one of the row's values begin an
+ * address that the AI's would go on with, it is made safe as a whole.
  */
 export function aiMarkdown(text: string, vars: Record<string, string>, scope: SanitizeScope): string {
   const sanitizer = createSanitizer(scope);
+  const withoutAi = aiAs(vars, () => "");
+  // The text up to the variable read, with the other values in it.
+  let before = "";
+  let read = 0;
+  let begunByValue = false;
   const placed = text.replace(VARIABLE, (all: string, name: string, at: number) => {
-    const place = isAi(name) ? addressAt(text, at) : null;
-    if (!place) return all;
+    if (!isAi(name)) return all;
+    before += fillTemplate(text.slice(read, at), withoutAi);
+    read = at;
+    const place = addressAfter(text.slice(0, at));
+    const filledPlace = addressAfter(before);
+    if (!place) {
+      if (filledPlace) begunByValue = true;
+      return all;
+    }
     const value = fillTemplate(all, vars).trim();
-    const gathered = place === "link" ? sanitizer.url(value) : null;
+    const gathered = place === "link" && filledPlace !== "other" ? sanitizer.url(value) : null;
     return gathered ? gathered.replace(/[(){}<>\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`) : inAddress(value);
   });
   const filled = fillTemplate(placed, vars);
   const whole = createSanitizer(scope);
   const safe = whole.text(filled);
   const own = createSanitizer(scope);
-  own.text(
-    fillTemplate(
-      placed,
-      aiAs(vars, () => ""),
-    ),
-  );
-  return (["images", "links", "html"] as const).some((kind) => whole.removed[kind] > own.removed[kind]) ? safe : filled;
+  own.text(fillTemplate(placed, withoutAi));
+  return begunByValue || (["images", "links", "html"] as const).some((kind) => whole.removed[kind] > own.removed[kind]) ? safe : filled;
 }

@@ -7,6 +7,7 @@ import {
   AI_RUN_LIMITS,
   AI_RUN_NOTICES,
   AI_RUN_STEP_KINDS,
+  AI_STEP_INSTRUCTIONS_MAX,
   aiNoticeKey,
   aiStepKey,
   t,
@@ -1290,7 +1291,7 @@ describe("an automation's instructions", () => {
     for (const request of [
       {},
       { instructions: " " },
-      { instructions: "x".repeat(5_001) },
+      { instructions: "x".repeat(3 * AI_STEP_INSTRUCTIONS_MAX + 1) },
       { instructions: "x", domains: ["not a domain"] },
       { instructions: "x", output: { kind: "fields", fields: [] } },
       { instructions: "x", output: { kind: "rows", max: 11, columns: [{ id: "c", name: "C", type: "text" }] } },

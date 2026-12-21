@@ -847,6 +847,32 @@ describe("AI runs", () => {
     expect(engine.state().timerAt).toBeNull();
   });
 
+  it("clears what an automation gave a run to read as well", async () => {
+    const DAY = 24 * 3600_000;
+    const input = (request: Record<string, unknown>) => ({
+      request,
+      effort: "default",
+      locale: "fr",
+      guest: false,
+      web: false,
+      limits: { calls: 12, ms: 20 * 60_000, charsPerCall: 60_000, callsParallel: 2 },
+    });
+    const originId = await newAutomation();
+    const task = { instructions: "Sum up.", data: [{ title: "Row", text: "Private words" }], rowUrl: "https://example.org/", web: true };
+    const run = (finishedAt: Date | null, status: "done" | "failed" | "waiting" = "done") =>
+      insertRun(borisId, { origin: "automation", originId, recipe: "task", status, input: input(task), finishedAt, notBefore: finishedAt ? null : new Date(Date.now() + DAY) });
+    const now = Date.now();
+    const old = run(new Date(now - 8 * DAY));
+    const failed = run(new Date(now - 7 * DAY - 1000), "failed");
+    const recent = run(new Date(now - 6 * DAY));
+    const open = run(null, "waiting");
+    engine.wake();
+    for (const id of [old, failed]) expect(row(id).input).toEqual(input({ instructions: "Sum up.", web: true }));
+    for (const id of [recent, open]) expect(row(id).input).toEqual(input(task));
+    // The next one has its time, without any step that kept something.
+    expect(engine.state().timerAt).toBe(row(recent).finishedAt!.getTime() + 7 * DAY);
+  });
+
   it("arms no timer while nothing waits, and none with runs off", async () => {
     engine.wake();
     expect(engine.state()).toMatchObject({ active: [], timerAt: null, provider: true });

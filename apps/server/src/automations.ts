@@ -682,17 +682,15 @@ export function createAutomations(app: FastifyInstance) {
       if (!page) return "nothing";
       row = toRow(page, listProperties(db, a.databaseId));
     }
-    const trigger = automationTriggerSchema.safeParse(a.trigger);
     const request = await aiStepRequest(db, step, {
       author,
       call: caller(app, runnerOf(author).headers),
       databaseId: a.databaseId,
       row,
       removed: !!opts.removed,
-      // Never an address that somebody typed in a public form. Where a row came from is known only as it is added.
-      mayReadUrl: () =>
-        opts.origin !== "form" &&
-        ((!!opts.origin && trigger.success && trigger.data.type === "row_added") || !publicFormFills(app, a.databaseId, step.sources.rowUrl!)),
+      // Never an address that somebody typed in a public form. A row keeps no trace of where its values came from (someone
+      // may add a copy of an answer): while a form fills in the column, no address in it is read.
+      mayReadUrl: () => opts.origin !== "form" && !publicFormFills(app, a.databaseId, step.sources.rowUrl!),
       now: zonedMinute(opts.at, zoneOf(a)),
     });
     // Before it starts: it may end at once.

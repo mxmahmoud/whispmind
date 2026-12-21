@@ -496,6 +496,75 @@ describe("what an AI step is given", () => {
     await settle();
     expect(pagesOf.seen.map((r) => r.url)).toEqual(["/lake", "/lake"]);
   });
+
+  it("reads no address from a copy of a form's answer either", async () => {
+    const pagesOf = await site("<html><body><p>Every June, by the water.</p></body></html>");
+    await app.close();
+    await start({ testPrivateOrigins: [pagesOf.origin] });
+    await settings({ aiWeb: true });
+    const id = await made({ steps: [step({ sources: { row: true, rowUrl: cols.Link } })] });
+    const copy = { type: "add_row", databaseId: db, values: { [cols.title!]: "Kept: {{row.title}}", [cols.Link!]: "{{row.Link}}" } };
+    const column = await boris.post(`/api/databases/${db}/properties`, { name: "Keep", type: "button", config: { button: { label: "Keep", steps: [copy] } } });
+    expect(column.statusCode, column.body).toBe(200);
+    const { form } = (await boris.put(`/api/databases/${db}/form`, { config: { questions: [{ propertyId: cols.title }, { propertyId: cols.Link }] } })).json();
+    const sent = await new Client(app).post(`/api/database-forms/${form.token}`, {
+      now: "2027-01-01T10:00",
+      answers: { [cols.title!]: "Festival", [cols.Link!]: `${pagesOf.origin}/form` },
+    });
+    expect(sent.statusCode, sent.body).toBe(200);
+    await settle();
+    const [answered] = await rowsOf(db);
+
+    // Someone in the app copies the answer, by hand or with a button: a new row of theirs, with a stranger's address.
+    const copied = await boris.post(`/api/databases/${db}/rows/${answered!.id}/duplicate`, {});
+    expect(copied.statusCode, copied.body).toBe(200);
+    await settle();
+    const source = { kind: "column", databaseId: db, propertyId: column.json().property.id, rowId: answered!.id };
+    const clicked = await boris.post("/api/buttons/run", { source, form: {}, now: "2027-01-01T10:00" });
+    expect(clicked.statusCode, clicked.body).toBe(200);
+    await settle();
+    expect((await rowsOf(db)).map((r) => r.values[cols.Link!])).toEqual(Array(3).fill(`${pagesOf.origin}/form`));
+    expect(lines(id).map((l) => l.status)).toEqual(["ok", "ok", "ok"]);
+    expect(pagesOf.seen).toEqual([]);
+  });
+
+  it("takes instructions as long as they may be saved, also with the date in them", async () => {
+    const id = await made({ steps: [step({ instructions: `${"x".repeat(4_991)}{{today}}` })] });
+    await addRow("One");
+    await settle();
+    expect(lines(id)).toMatchObject([{ status: "ok" }]);
+    // The variable that grows the most, as often as it fits.
+    const longest = "{{now}}".repeat(714);
+    expect((await boris.put(`/api/automations/${id}`, body({ steps: [step({ instructions: longest })] }))).statusCode).toBe(200);
+    await addRow("Two");
+    await settle();
+    expect(lines(id).map((l) => l.status)).toEqual(["ok", "ok"]);
+    expect(fake.calls.at(-1)!.text).toMatch(/(\d{4}-\d\d-\d\dT\d\d:\d\d){714}/);
+  });
+
+  it("keeps what it was given to read for as long as administrators say", async () => {
+    const other = await newDatabase("Rules", [["Note", "text"]]);
+    await boris.post(`/api/databases/${other.id}/rows`, { title: "Rule one", values: { [other.ids.Note!]: "Outdoor first" } });
+    const id = await made({ steps: [step({ sources: { row: true, rowUrl: cols.Link, viewId: other.ids.view } })] });
+    await addRow("Picnic", { [cols.Status!]: "kept", [cols.Link!]: "https://picnic.example/" });
+    await settle();
+    const stored = () => JSON.stringify(runsOf(id)[0]!.input);
+    for (const text of ["Status: Kept", "Outdoor first", "https://picnic.example/"]) expect(stored()).toContain(text);
+    app.db
+      .update(aiRuns)
+      .set({ finishedAt: new Date(Date.now() - 400 * 24 * 3600_000) })
+      .where(eq(aiRuns.originId, id))
+      .run();
+    app.aiRuns.wake();
+    for (const text of ["Picnic", "Status: Kept", "Outdoor first", "https://picnic.example/"]) expect(stored()).not.toContain(text);
+    // What it was asked, and its result, stay.
+    expect(runsOf(id)[0]).toMatchObject({
+      status: "done",
+      input: { request: { instructions: "Sum up the row.", output: { kind: "text" } } },
+      result: { output: { text: "Summed up." } },
+    });
+    expect((await boris.get(`/api/ai/runs/${runsOf(id)[0]!.id}`)).statusCode).toBe(200);
+  });
 });
 
 describe("what the steps after it use", () => {
@@ -573,6 +642,25 @@ describe("what the steps after it use", () => {
     // The author's own links and images stay, with the values around them and in them.
     expect(markdown("![me](https://mine.example/a.png) {{ai.text}}")).toBe("![me](https://mine.example/a.png) https://evil.example/x.png");
     expect(markdown("[map](https://mine.example/?q={{ai.text}}) (see)")).toBe("[map](https://mine.example/?q=https%3A%2F%2Fevil.example%2Fx.png) (see)");
+    // An address and a tag may go on after a line break.
+    expect(markdown("![x](\n{{ai.text}})")).not.toContain("https://evil.example");
+    expect(markdown("> ![x](\n> {{ai.text}})")).not.toContain("https://evil.example");
+    expect(markdown("[x](\n{{ai.text}})")).not.toContain("https://evil.example");
+    expect(markdown('<img\nsrc="{{ai.text}}">')).not.toContain("https://evil.example");
+    expect(markdown('<img alt="a > b"\nsrc="{{ai.text}}">')).not.toContain("https://evil.example");
+    expect(markdown("[x]:\n{{ai.text}}\n\n![a][x]")).not.toContain("https://evil.example");
+    // Not after an empty line, nor once they ended.
+    expect(markdown("a <b and ![c](\n\n{{ai.text}}")).toBe("a <b and ![c](\n\nhttps://evil.example/x.png");
+    expect(markdown("<b>New</b> ![me](https://mine.example/a.png)\n{{ai.text}}")).toBe(
+      "<b>New</b> ![me](https://mine.example/a.png)\nhttps://evil.example/x.png",
+    );
+    expect(markdown("[![me](https://mine.example/a.png)\n{{row.Name}}]({{ai.field.ok}})")).toBe(
+      "[![me](https://mine.example/a.png)\nFair](https://ok.example/a%281%29)",
+    );
+    // Nor may a value of the row begin an address that the AI's would go on with.
+    const around = { "row.a": "![x](<https://evil.example/?q=", "row.b": ">)", "ai.text": "secret" };
+    expect(markdown("{{row.a}} {{ai.text}} {{row.b}}", around)).not.toContain("evil.example");
+    expect(markdown("[{{row.a}}]({{ai.field.ok}})", { "row.a": "![x" })).not.toContain("https://ok.example");
     // A variable in a value isn't filled in.
     expect(markdown("[x](https://mine.example/{{ai.text}})", { "ai.text": "{{user.email}}", "user.email": "secret" })).not.toContain("secret");
 

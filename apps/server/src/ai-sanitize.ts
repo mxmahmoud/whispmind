@@ -373,6 +373,16 @@ function htmlTag(s: string, at: number, limit: number): HtmlTag {
   }
 }
 
+/** Whether the text ends inside an HTML tag: what is put after it would be a part of that tag. */
+export function endsInTag(text: string): boolean {
+  for (let at = text.indexOf("<"); at >= 0; ) {
+    const tag = htmlTag(text, at, MAX_TAG);
+    if (tag === "open" || tag === "long") return true;
+    at = text.indexOf("<", tag === "none" ? at + 1 : tag.end);
+  }
+  return false;
+}
+
 /** Whether a tag could load or open an address, or run something. */
 function riskyTag(name: string, attributes: string[]): boolean {
   if (!ELEMENT_NAME.test(name)) return attributes.some((a) => RISKY_ON_ANY_ELEMENT.test(a));

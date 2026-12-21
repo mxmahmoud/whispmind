@@ -502,7 +502,7 @@ export const fr: Messages = {
   "automation.aiKnown": { one: "{count} proposition a été laissée de côté : elle est déjà dans la base.", other: "{count} propositions ont été laissées de côté : elles sont déjà dans la base." },
   "automation.aiNames": "Chaque valeur que l'étape d'IA détermine doit avoir son propre nom, sans accolades.",
   "automation.aiNothing": "L'IA n'a rien trouvé à ajouter.",
-  "automation.aiOff": "Les étapes d'IA sont désactivées sur ce serveur. Un administrateur peut autoriser les travaux d'IA, et l'IA dans les automatisations.",
+  "automation.aiOff": "Les étapes d'IA sont désactivées sur ce serveur. Un administrateur peut autoriser les exécutions d'IA, et l'IA dans les automatisations.",
   "automation.aiToken": "Une étape d'IA ne peut pas être créée avec un jeton d'API, ni par une application ou une extension : créez-la dans Whispmind.",
   "automation.aiUrlColumn": "L'adresse que lit l'étape d'IA doit venir d'une colonne URL de cette base.",
   "automation.aiVariables":
