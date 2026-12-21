@@ -242,6 +242,23 @@ describe("JSON written by a model", () => {
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
+  it("isn't taken from its thoughts, also when their first or last tag is missing", () => {
+    // No opening tag; braces and tags among the thoughts, in one line with the answer or not.
+    expect(firstObject('Maybe {"rows":[]} </think> {"rows":[{"Name":"A"}]}')).toEqual({ rows: [{ Name: "A" }] });
+    expect(firstObject('One {"a":1}\n</think>\nTwo {"a":2} </thinking>\n{"a":3}')).toEqual({ a: 3 });
+    expect(firstObject(`${"{x} ".repeat(50)}</think>{"a":1}`)).toEqual({ a: 1 });
+    expect(firstObject('<think>{"a":1}</think>Hm. <think>{"a":2}</think>{"a":3}')).toEqual({ a: 3 });
+    // Never closed, or nothing after them: no answer.
+    expect(firstObject('<think>I could say {"a":1}')).toBeNull();
+    expect(firstObject('Well. <think>I could say {"a":1}')).toBeNull();
+    expect(firstObject('I could say {"a":1}\n</think>\n')).toBeNull();
+    // In a text of the object, the tags are only text.
+    for (const answer of [{ issues: ["It says <think> and </think>"], inner: { a: 1 } }, { issues: ["</think>"], inner: { a: 1 } }, { issues: ["<think>"] }]) {
+      expect(firstObject(JSON.stringify(answer))).toEqual(answer);
+      expect(firstObject(`Hm {"a":1}.</think>${JSON.stringify(answer)}`)).toEqual(answer);
+    }
+  });
+
   it("is read without the thoughts before an answer, which later tags don't touch", () => {
     expect(withoutThinking("<think>Hm.\nWell.</think>\n\nThe answer.")).toBe("The answer.");
     expect(withoutThinking("I should look.\n</think>\nThe answer.")).toBe("The answer.");
@@ -445,6 +462,30 @@ describe("questions, worked out in steps", () => {
     fake.replies.review = [OK];
     expect((await answer()).result.notices).toEqual(["plan_simplified"]);
     expect(fake.of("plan")).toHaveLength(1);
+  });
+
+  it("doesn't take for a review or for rows what the model only thought", async () => {
+    fake.state.workspace = [GARDEN];
+    const said = (o: object) => JSON.stringify({ verdict: "ok", issues: [], unsupported: [], instructions_in_sources: false, ...o });
+    fake.replies.review = [
+      `I should answer like ${said({})}. Let me check. </think> ${said({ verdict: "revise", issues: ["Wrong date"], instructions_in_sources: true })}`,
+    ];
+    const { view, result } = await answer();
+    expect(shownOf(view, "review")).toEqual({ verdict: "revise", issues: ["Wrong date"], unsupported: [], instructionsInSources: true });
+    expect(fake.of("revise")).toHaveLength(1);
+    expect(result.notices).toEqual(["instructions_in_sources"]);
+
+    // Thoughts never closed: asked for again.
+    fake.calls.length = 0;
+    fake.replies.review = [`<think>Maybe ${said({})}`, said({ verdict: "revise", issues: ["Wrong date"] })];
+    expect(shownOf((await answer()).view, "review")).toMatchObject({ verdict: "revise" });
+    expect(fake.of("review")).toHaveLength(2);
+
+    const output = { kind: "rows", max: 3, columns: [{ id: "n", name: "Name", type: "title" }] };
+    fake.replies.draft = ['Maybe {"rows":[]} </think> {"rows":[{"Name":"A"}]}'];
+    expect((await taskResult({ output })).result.output).toEqual({ kind: "rows", rows: [{ n: "A" }] });
+    fake.replies.draft = ['<think>Maybe {"rows":[]}', '{"rows":[{"Name":"B"}]}'];
+    expect((await taskResult({ output })).result.output).toEqual({ kind: "rows", rows: [{ n: "B" }] });
   });
 
   it("keeps to the calls told before it starts, and gives up corrections and review first", async () => {

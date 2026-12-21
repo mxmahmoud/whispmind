@@ -6,12 +6,13 @@ import type { z } from "zod";
  */
 
 /** What a model thought, written into its answer by services that don't keep it apart. */
-const THOUGHTS = /<(think|thinking)>[\s\S]*?<\/\1>/gi;
 const THOUGHTS_FIRST = /^\s*<(think|thinking)>[\s\S]*?<\/\1>/i;
 /** Thoughts never closed: the answer stopped before it began. */
 const ONLY_THOUGHTS = /^\s*<think(?:ing)?>/i;
 /** Thoughts whose opening tag the service left out: the closing one stands alone on its line. */
 const END_OF_THOUGHTS = /^[ \t]*<\/think(?:ing)?>[ \t]*$/im;
+const OPENING = /<think(?:ing)?>/gi;
+const CLOSING = /<\/think(?:ing)?>/gi;
 
 /**
  * An answer without the thoughts written before it. Later in the text the tags stay: they may be what the answer is
@@ -44,20 +45,42 @@ function objectEnd(text: string, start: number): number {
 
 /** How many "{" are tried as the start of the object, so that a long text without one is read a bounded number of times. */
 const MAX_STARTS = 20;
+/** How many closing tags of thoughts the object is looked for after, the last ones. */
+const MAX_CLOSINGS = 10;
 
-/** The first JSON object in a model's answer, or null. */
-export function firstObject(answer: string): Record<string, unknown> | null {
-  const text = answer.replace(THOUGHTS, " ");
-  let at = text.indexOf("{");
-  for (let tries = 0; at >= 0 && tries < MAX_STARTS; tries++) {
+/**
+ * The first JSON object of the text after `from`; null when there is none, or when the model only thought it: a tag that
+ * opens thoughts comes before it, or one that closes them after it (`closed`: where the last one is). A tag within the
+ * object is part of one of its texts.
+ */
+function objectFrom(text: string, from: number, closed: number): Record<string, unknown> | null {
+  OPENING.lastIndex = from;
+  const opened = OPENING.exec(text)?.index ?? text.length;
+  let at = text.indexOf("{", from);
+  for (let tries = 0; at >= 0 && at < opened && tries < MAX_STARTS; tries++) {
     const end = objectEnd(text, at);
     if (end > 0) {
       try {
         const value: unknown = JSON.parse(text.slice(at, end));
-        if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
+        if (value && typeof value === "object" && !Array.isArray(value)) return closed < end ? (value as Record<string, unknown>) : null;
       } catch {}
     }
     at = text.indexOf("{", at + 1);
+  }
+  return null;
+}
+
+/**
+ * The first JSON object in a model's answer, or null. Models often try out the form asked for while they think: an
+ * object among their thoughts is never the answer, also when the tag before the thoughts or the one after them is missing.
+ */
+export function firstObject(answer: string): Record<string, unknown> | null {
+  const closings = [...answer.matchAll(CLOSING)];
+  const closed = closings.at(-1)?.index ?? -1;
+  const starts = [0, ...closings.slice(-MAX_CLOSINGS).map((m) => m.index + m[0].length)];
+  for (const from of starts) {
+    const found = objectFrom(answer, from, closed);
+    if (found) return found;
   }
   return null;
 }
