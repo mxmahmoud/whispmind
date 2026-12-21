@@ -87,6 +87,16 @@ them (`PUT /api/sync/:space/attachments/:id`) and downloaded from `/api/attachme
 keeps the name given last, and is not sent again for it. A push can only add, change or delete the pusher's own
 comments.
 
+On a server, a push never adds or changes a button column's steps that notify people, as an API token can't. A pushed
+notify step that the server's column has, unchanged, is kept where the push puts it. One that differs, because it was
+changed or added on the computer, gives way to the server's own next notify step in that place, or is left out when
+there is none. So a notify step changed on the computer keeps the server's version, and one added there stays only on
+the computer until it is set up in the web app. A notify step removed on the computer is removed on the server.
+
+Automations are not synced, but a column renamed on either side is renamed in the steps of the other side's automations
+and button columns when the change arrives (see [Renaming a column](BUTTONS.md#renaming-a-column)). A push never moves a
+column or a view to another database: a change that names one of another database is ignored.
+
 The people named by the changes come with them: the computer gets a disabled account, which can't sign in, for each
 author it doesn't know, and the account the space was linked with on the server is taken as the computer's own.
 

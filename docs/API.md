@@ -36,6 +36,20 @@ A token can't change your account, other tokens, sharing or public links (a data
 delete pages for good (the trash keeps what it deletes), use the plugins' routes (`/api/plugins/…`, the AI assistant
 included), or use the administration. It can delete an attachment no page uses any more; that one is gone for good.
 
+### API tokens and steps that notify people
+
+Requests made with an API token can't set up anything that notifies people:
+
+- Saving or changing an automation or button column with a `notify` step is refused (`notify_token`), and so is
+  turning such an automation on (`POST /api/automations/:id/enabled` with `enabled: true`). Pausing is allowed.
+- `POST /api/gallery/use`, `POST /api/pages/:id/apply-template`, row duplication, rows from a template and
+  `POST /api/databases/import` create button columns without their `notify` steps. The automations they bring are
+  paused. Guests get the same treatment.
+- A sync push (`POST /api/sync/:space/push`) never adds or changes a button column's `notify` steps on the server: a
+  pushed notify step that differs from the server's is replaced by the server's own, in its place, or left out. Notify
+  steps the push no longer has are removed. A push never moves a column or a view to another database. See
+  [Sync](DESKTOP.md#sync).
+
 ## Requests and errors
 
 Send the token in the `Authorization` header, and JSON bodies with `Content-Type: application/json`:
@@ -347,7 +361,7 @@ databases, pages and templates in the token's spaces: anything else is answered 
 | `GET /api/databases/:id/automations` | The database's automations, each with its latest `runs` (5 by default, `?runs=20` for all kept), and `pausedReason` (`errors` or `null`); each run has `at`, `rowId`, `rowTitle`, `error` (null when it went well), `status` (`queued` while it waits its turn, `running` while its steps run, `waiting`, then `ok`, `error` or `skipped`), `reason` (for a skipped run: `nothing` when nothing was left to run, `conditions`, `weather_unavailable`, `busy` when too many runs were waiting, or `loop_guard` when it already ran six times on the row in the past hour), `note` (null except for a run that went well but differently, for example people not notified because of the hourly limit) and `durationMs` (null for runs from before it was recorded, and for runs a restart cut off). `pausedReason` is `errors` after five failed runs in a row. Readers of the database may list them, with webhook addresses and bodies hidden and notify steps given as `{ "type": "notify", "to": [], "title": "" }`; changing them needs the "editor" role. |
 | `POST /api/databases/:id/automations` | Creates one: `{ "name"?, "enabled"?, "trigger", "steps", "conditions"?, "timeZone"? }`. |
 | `PUT /api/automations/:id` | Replaces it (same body). Saving it with `"enabled": true` clears `pausedReason`. |
-| `POST /api/automations/:id/enabled` | Pauses or resumes it: `{ "enabled": false }`. Turning it on clears `pausedReason`. |
+| `POST /api/automations/:id/enabled` | Pauses or resumes it: `{ "enabled": false }`. Turning it on clears `pausedReason`, and checks the steps as saving does (see the saving rules below). |
 | `POST /api/automations/:id/run` | Runs a scheduled automation once, now, as the person it runs as; its schedule is not changed, and it runs even while turned off. Only that person or an administrator may ask, and they must be able to edit the database: 403 `not_author`, 400 `not_scheduled` for other triggers, 404 for people who can't edit the database. Answers `{ "automation" }` when the run is done, or after 2 seconds; the run is then in the run log as `queued` or `running`. 6 a minute; not with API tokens. |
 | `DELETE /api/automations/:id` | Deletes it. |
 
@@ -362,7 +376,8 @@ Other fields of an automation (see [BUTTONS.md](BUTTONS.md#automations) for what
 
 - `trigger.from` (`row_added`, `property_changed`, `row_removed`): any of `person`, `form`, `integration`, `agent`,
   `schedule`. Left out means all. Changes made with a token count as `agent`, and those made by a plugin (such as a
-  calendar sync) as `integration`.
+  calendar sync) as `integration`. Rows are only removed by `person`, `integration` and `agent`, so the app offers
+  just those for `row_removed`.
 - `trigger.offset` (`date_reached`): `{ "n", "unit" }` with unit `minutes`, `hours`, `days` or `weeks`, up to 366 days
   in total. `trigger.time` (`HH:MM`) is the time of day for dates without a time (default `09:00`).
 - `conditions`: up to 5. `{ "type": "row", "filter" }` takes a view filter group; relation identity operators are
@@ -388,7 +403,9 @@ Saving rules:
 
 - A `notify` step can't be saved with a token (403 `notify_token`): not in `POST` or `PUT`, nor in a button column's
   settings (`POST /api/databases/:id/properties`, `PATCH /api/databases/:id/properties/:propId`). Guests get 403
-  `guest_forbidden`. Pausing or resuming (`POST /api/automations/:id/enabled`) stays allowed.
+  `guest_forbidden`. Pausing (`POST /api/automations/:id/enabled` with `enabled: false`) stays allowed; turning on an
+  automation with a `notify` step gets the same answers, and with a token its steps must stay within the token's
+  spaces, as when it is saved.
 - A `people` target must name a person column of the database (400 `bad_step`).
 - On a schedule, `update_row`, `append_page` without a `pageId`, and `notify` with a `people` target are refused (400
   `bad_step`).

@@ -134,5 +134,17 @@ zone for an automation, and the rule's time zone for a recurring template. When 
 away from the date in UTC, the server's day counts.
 
 A column that must stay unique can't have a default value, and a column with one can't be made unique. Removing the
-option a default names removes it from the default. Changing a column's type removes its default value; set it again
-afterwards.
+option a default names removes it from the default.
+
+### Conversions, merges and imports
+
+A column's default value follows changes to the column:
+
+- **Merging options**: a default naming a merged option now names the target option.
+- **Converting the column type**: the default is converted the way the cells are (select to text gives the option's
+  name, select to multi-select gives a one-item list, multi-select to select keeps the first option, number to text
+  gives the text, text to number reads the number, text to select picks the matching option, created as for a cell). A
+  default that no longer fits is removed. Restoring the conversion brings the old default back.
+- **Importing an export**: column settings are read as the app saves them. Unknown settings are left out, settings
+  that can't be read block the import ("The settings of the property … are not valid."), and a default the column
+  can't take, or one on a column in a unique constraint, is dropped.

@@ -177,6 +177,12 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   someone, the payment date stamped when a payment is marked paid, the next payment of a monthly, quarterly or yearly
   payment, and a planned idea added to the appointments come on when it is used in the app; the weekly review is added
   paused. The sample rows name nobody, so using the template notifies no one (docs/EDITOR.md).
+- The activity log records the automations a template or a copy adds, noting where they came from and the API token
+  used, if any.
+- The MCP tools `create_database_property` and `update_database_property` can set or remove a column's default value,
+  and `use_template` reports how many automations it added and paused.
+- "Use as my start page" (or "Back to my personal home") and "Remind me about this page…" are also in the page header's
+  menu and in the command palette. Templates are no longer offered as a start page.
 
 ### Changed
 
@@ -224,6 +230,11 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - AI assistant: the answers of the selection panel use the same formatted text as the chat.
 - `GET /api/home` also returns `personalPageId` and `custom`, and `PUT /api/home` sets or clears the start page (native
   session).
+- Automations: a trigger on a removed row offers only the changes made by people, connected services, and apps and
+  agents under "Changes made by"; forms and schedules never remove rows.
+- "Add a weather condition" shows in the automations window only while an administrator has the weather turned on.
+  Weather conditions already saved stay visible and can be changed. Signed-in people learn only whether the weather is
+  on (`GET /api/buttons/webhook-policy` also answers `weather`).
 
 ### Fixed
 
@@ -236,6 +247,15 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - A page with a custom icon no longer shows the icon's id in the title of its reminder notifications.
 - Dates and schedules of automations no longer go off early or twice when the server's clock is behind; they wait until
   it is right, for 30 minutes at most, and the server logs it.
+- Renaming a column now updates the steps of the database's automations and button columns: `prop()` in their
+  `{{= formula}}` parts and `{{row.<column name>}}` variables follow the new name, also when the rename comes through
+  the desktop sync. A Planning hub's next payment keeps being made after its Due column is renamed (docs/BUTTONS.md).
+- Merging select options moves a default value that named a merged option to the target option, and converting a
+  column carries its default value along, or drops one that no longer fits.
+- Importing a database export reads column settings as the app saves them: unknown settings are left out, unreadable
+  ones block the import, and a default value the column doesn't take, or one on a unique column, is dropped.
+- Automation summaries and the choice of a target value show an option's name; an option deleted since is described
+  as such instead of showing its internal id.
 
 ### Security
 
@@ -248,6 +268,14 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   name a page, column, database or person outside the file is refused. Someone who copies a page or exports it as a
   template file but can't edit its database gets its automations cleaned the same way, and without notify steps, which
   the automations list hides from them.
+- Turning an automation on is now checked like saving it: one whose steps notify people is turned on by a member in
+  the app, never by a guest or with an API token, and with a token only when its steps stay within the token's spaces.
+- Templates, copies and database imports made by a guest or with an API token bring button columns without their steps
+  that notify people.
+- A desktop sync push no longer adds or changes, on the server, button steps that notify people. A notify step changed
+  on the computer keeps the server's version, in its place, instead of being removed.
+- A desktop sync push can no longer move a column or a view of a database in another space into the pushed space; such a
+  change is ignored.
 
 ## [6.1.0] - 2026-12-19
 

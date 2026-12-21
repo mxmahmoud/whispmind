@@ -62,6 +62,11 @@ in their account.
 - It can't be saved with an API token, in an automation or in a button column: a script or an agent never decides on
   its own whom the server notifies. A button written into a page's content with a token can hold the step. It runs
   only when someone signed in clicks it, as that person.
+- An automation with a notify step is turned on only by a member signed in to the app. A guest is refused
+  (`guest_forbidden`), and so is an API token or MCP client (`notify_token`); both can still pause it. Turning an
+  automation on with a token also requires its steps to stay within the token's spaces, as when it is saved.
+- A sync push from the desktop app never adds or changes a button column's notify steps on the server (see
+  [Sync](DESKTOP.md#sync)).
 - People who can't edit the database see that an automation has a notify step, but not whom it tells or what.
 
 On a schedule there is no row, so a schedule can tell chosen people or its author, not the people of a column.
@@ -97,6 +102,22 @@ becomes Done" with the steps:
 - set **Status** back to `To do`.
 
 A formula that fails stops the steps with its message, listed in the automation's runs.
+
+### Renaming a column
+
+When a column is renamed, the steps of the database's automations and button columns follow the new name, as formula
+columns do: `prop("Due")` in a `{{= ...}}` formula becomes `prop("New name")`, and `{{row.Due}}` becomes
+`{{row.New name}}` (matched as it is read: case and spaces around it don't count). Who an automation runs as and when
+it was last changed stay the same. A rename that arrives by sync, from the desktop app or from the server, is followed
+the same way.
+
+- When the new name can't be read in `{{row.…}}` (it holds a brace, starts or ends with a space, or is the name of
+  another column or of `row.id`, `row.title` or `row.url`), the variable becomes `{{row.<column id>}}`, which keeps
+  working after later renames.
+- `{{row.<old name>}}` stays as it is when another column of the database has that name too. `{{row.id}}`,
+  `{{row.title}}` and `{{row.url}}` always read the row itself and never change.
+- A new name with a brace can't appear in `prop("…")`: those formula parts are left as they are and have to be edited.
+- `{{row.<column id>}}` needs no change. Other mentions of a column's name in a step's text are not rewritten.
 
 ## Automations
 
@@ -149,6 +170,10 @@ its person columns. A formula step (`{{= }}`) can't read it. The row is in the t
 "Change the row" and "Add to a page" without a chosen page are refused. Its notices lead to the database, one entry
 per row. Restoring a row from the trash sets nothing off, and removing it again runs the automation again.
 
+Rows are removed by people, by connected services (integrations) and by apps and agents using an API token. Forms and
+schedules only add or change rows, so **Changes made by** offers just those three for this trigger. Removals made by an
+automation never set off another automation.
+
 ### Who made the change
 
 Triggers that watch rows (a row added, a column changed, a row removed) can be limited to changes made by:
@@ -171,7 +196,10 @@ An automation can hold up to five conditions. All of them must hold for its step
   used on a schedule, which has no row.
 - **Weather conditions** check the forecast at a place for today or one of the next four days: rain, snow, storm, wet,
   dry, or a high above or below a temperature, or a low below one (in °C). They need the weather turned on by an
-  administrator. People who can only read the database see that an automation checks the weather, but not where.
+  administrator (**Administration › Security**): **Add a weather condition** shows only while it is on. Weather
+  conditions already saved stay visible and can be changed after the weather is turned off; the automation is then
+  skipped with "weather unavailable". People who can only read the database see that an automation checks the weather,
+  but not where.
 
 When a row change does not meet the conditions, nothing is logged. A date, a schedule or "Run now" that does not meet
 them logs a skipped run. If the forecast cannot be read, or the weather was turned off, the run is skipped with
@@ -187,7 +215,7 @@ schedule, and other automations use the server's. Formulas (`{{= today()}}`) sti
 
 The window of an automation has three parts. **When** sets the trigger: for a date, how long before it and the time of
 day for dates without a time; for triggers that watch rows, **Changes made by** people, forms, connected services, apps
-and agents, or recurring templates (all of them by default). **Only if** holds the conditions: a row condition is
+and agents, or recurring templates (all of them by default; only the first three for a removed row). **Only if** holds the conditions: a row condition is
 written like a view filter, and a weather condition finds its place by name through the server. **Do** lists the steps.
 **Time zone** offers the server's time zone, the device's, or the one already saved; a new automation starts in the time
 zone of the device that creates it.
@@ -238,6 +266,10 @@ can't read.
 
 Template files and the gallery's templates carry automations the same way (see [Template
 gallery](EDITOR.md#template-gallery)). Only a ready-made template used in the app keeps its automations on.
+
+Copies, templates and database imports made by a guest or with an API token bring button columns without their notify
+steps. Each automation a template or a copy brings is written in the activity log as "Automation created", marked
+"from a template" or "in a copy", with the API token's name when one was used.
 
 ## Forms
 

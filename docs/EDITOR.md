@@ -149,13 +149,13 @@ have no journal.
 
 ## Reminders
 
-Besides dates in pages ("@remind tomorrow 9am"), you can add reminders yourself. Open **Notifications** and choose
-**New reminder**, or use **Remind me about this page…** in a page's menu in the sidebar. Choose when with the quick
-choices (in 1 hour, tomorrow at 9:00, next week at 9:00) or **Pick a date and time…**. A reminder without a page puts a
-note with its text in your inbox. The reminders you added can be changed and deleted, and the text of one that is
-already due can be changed without picking a new time; a reminder that comes from a date in a page follows that date,
-so you change it there. Guests have no inbox, so they don't get **New reminder**: they add a reminder from a page they
-can open, or from the feed.
+Besides dates in pages ("@remind tomorrow 9am"), you can add reminders yourself. Open **Notifications** and choose **New
+reminder**, or use **Remind me about this page…** in a page's menu in the sidebar, in the **⋯** menu at the top of the
+page, or in the command palette. Choose when with the quick choices (in 1 hour, tomorrow at 9:00, next week at 9:00) or
+**Pick a date and time…**. A reminder without a page puts a note with its text in your inbox. The reminders you added
+can be changed and deleted, and the text of one that is already due can be changed without picking a new time; a
+reminder that comes from a date in a page follows that date, so you change it there. Guests have no inbox, so they don't
+get **New reminder**: they add a reminder from a page they can open, or from the feed.
 
 Quick capture (Ctrl+Alt+N) has an optional **Remind me** time too: the note goes to your inbox and a reminder about it
 is added.
@@ -170,10 +170,11 @@ reminder about its page.
 ## Start page
 
 Your home page is the page of widgets that opens when you start Whispmind. You can open another page or a database
-instead: open the menu of the page in the sidebar (right click, or the "..." button) and choose **Use as my start
-page**. To go back, open the menu of the same page and choose **Back to my personal home**. If the page is moved to the
-trash, becomes a template or you lose access to it, your personal home opens instead; the choice is kept and applies
-again once the page is back. Guests have no start page.
+instead: open the menu of the page in the sidebar (right click, or the "..." button), or the **⋯** menu at the top of
+the open page, and choose **Use as my start page** (also in the command palette). To go back, choose **Back to my
+personal home** in the same places. Templates can't be a start page. If the page is moved to the trash, becomes a
+template or you lose access to it, your personal home opens instead; the choice is kept and applies again once the page
+is back. Guests have no start page.
 
 ## Template gallery
 
@@ -522,7 +523,8 @@ The graph only shows the pages and rows you can open. The [API](API.md) gives th
 - Typing finds pages (see below) and, above them, the **actions** whose name matches: new page or database (in the
   open page's space or another one), quick capture, add a subpage, go to Home, Notifications, Tasks, All pages, Graph,
   Trash, My account or Administration, change the theme or the language, and the open page's own actions (share,
-  favorite, comments, history, full width, duplicate, move to, copy link, export, print).
+  favorite, comments, history, full width, duplicate, move to, copy link, export, print, remind me about this page, use
+  as my start page).
 - Start with **>** to list actions only.
 - **↑ ↓** choose, **Enter** opens the page or runs the action, **Esc** closes.
 
