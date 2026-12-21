@@ -255,7 +255,7 @@ describe("automation queue", () => {
       await engine.idle();
       expect(lines(cut)).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ id: "cut-short", status: "error", error: expect.stringMatching(/server stopped/) }),
+          expect.objectContaining({ id: "cut-short", status: "error", error: expect.stringMatching(/serveur s'est arrêté/) }),
           expect.objectContaining({ id: "on-hold", status: "waiting" }),
         ]),
       );
@@ -268,11 +268,33 @@ describe("automation queue", () => {
       expect(rows.map((r) => r.values[note])).toContain("maintenant");
       expect(rows.map((r) => r.values[note])).not.toContain("jamais");
       const runs = (await listed(cut)).runs;
-      expect(runs.find((r) => r.status === "error")).toMatchObject({ error: expect.stringMatching(/server stopped/), reason: null });
+      expect(runs.find((r) => r.status === "error")).toMatchObject({ error: expect.stringMatching(/serveur s'est arrêté/), reason: null });
       expect(runs.find((r) => r.status === "waiting")).toMatchObject({ error: null, note: null, reason: null });
     } finally {
       await engine.stop();
     }
+  });
+
+  it("logs a run a restart cut off in its author's language, whoever's change sets off the recovery", async () => {
+    const row = await addRow("Coupée");
+    const cut = await made({
+      trigger: { type: "property_changed", propertyId: statut, to: null },
+      steps: [{ type: "update_row", values: { [note]: "reprise" } }],
+    });
+    app.db.insert(automationRuns).values({ id: "cut-short", automationId: cut, rowId: row, status: "running" }).run();
+    const lena = await inviteUser(app, boris, { name: "Lena", email: "lena@example.com", password: "lena-password", locale: "de" });
+    await boris.put(`/api/pages/${db}/shares`, { userId: await lena.id(), role: "editor" });
+
+    // Her change is the first run this process logs: the recovery runs in her request, in German.
+    expect((await lena.patch(`/api/databases/${db}/rows/${row}`, { values: { [statut]: "b" } })).statusCode).toBe(200);
+    await settle();
+    expect(lines(cut)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "cut-short", status: "error", error: expect.stringMatching(/serveur s'est arrêté/) }),
+        expect.objectContaining({ rowId: row, status: "ok" }),
+      ]),
+    );
+    expect(await values(row)).toMatchObject({ [note]: "reprise" });
   });
 
   it("pauses an automation after five failures in a row, counts no skips, and tells its author", async () => {
@@ -396,6 +418,42 @@ describe("automation queue", () => {
     await boris.patch(`/api/databases/${db}/rows/${row}`, { values: { [statut]: "a" } });
     await settle();
     expect(statuses(row)).toEqual([...Array<string>(LOOP_RUNS + 1).fill("ok"), "skipped:loop_guard"]);
+  });
+
+  it("stops loops on many rows at once, as a sync that rewrites them all would set off", async () => {
+    const watcher = await made({
+      trigger: { type: "property_changed", propertyId: statut, to: null },
+      steps: [{ type: "update_row", values: { [note]: "vu" } }],
+    });
+    // More rows than the latest runs kept hold LOOP_RUNS runs of each.
+    const rows: string[] = [];
+    for (let i = 0; i < 5; i++) rows.push(await addRow(`Synchronisée ${i}`));
+    for (let i = 0; i <= LOOP_RUNS; i++)
+      for (const row of rows) {
+        await boris.patch(`/api/databases/${db}/rows/${row}`, { values: { [statut]: i % 2 ? "a" : "b" } });
+        await settle();
+      }
+    const statuses = (id: string) =>
+      lines(watcher)
+        .filter((l) => l.rowId === id)
+        .map((l) => `${l.status}${l.status === "skipped" ? `:${l.error}` : ""}`)
+        .sort();
+    for (const row of rows) expect(statuses(row)).toEqual([...Array<string>(LOOP_RUNS).fill("ok"), "skipped:loop_guard"]);
+
+    // An hour later, the runs kept for the guard go at the daily clean-up (the automation hasn't run since), but for
+    // the latest; then it runs on those rows again.
+    app.db
+      .update(automationRuns)
+      .set({ createdAt: new Date(Date.now() - 61 * 60_000) })
+      .where(eq(automationRuns.automationId, watcher))
+      .run();
+    await app.automations.tick(new Date());
+    expect(lines(watcher)).toHaveLength(20);
+    const before = new Set(lines(watcher).map((l) => l.id));
+    await boris.patch(`/api/databases/${db}/rows/${rows[0]}`, { values: { [statut]: "a" } });
+    await settle();
+    expect(lines(watcher).filter((l) => !before.has(l.id))).toEqual([expect.objectContaining({ rowId: rows[0], status: "ok" })]);
+    expect(lines(watcher)).toHaveLength(20);
   });
 
   it("reads a date automation's rows again only after a change, when a time it waits for comes, or now and then", async () => {
@@ -546,13 +604,21 @@ describe("automation queue", () => {
         { id: "old-waiting", automationId: added, rowId: row, status: "waiting", createdAt: old },
       ])
       .run();
-    for (let i = 0; i < 21; i++) {
-      await addRow(`Ligne ${i}`);
-      await settle();
-    }
-    const kept = lines(added);
-    expect(kept.map((l) => l.id)).toEqual(expect.arrayContaining(["recent-date", "old-waiting"]));
-    expect(kept.map((l) => l.id)).not.toContain("old-date");
+    // Runs from more than an hour ago: the loop guard no longer counts them.
+    const earlier = Date.now() - 2 * 3600_000;
+    app.db
+      .insert(automationRuns)
+      .values(
+        Array.from({ length: 21 }, (_, i) => ({ id: `earlier-${i}`, automationId: added, rowId: row, status: "ok", createdAt: new Date(earlier + i * 1000) })),
+      )
+      .run();
+    await addRow("Nouvelle");
+    await settle();
+    const kept = lines(added).map((l) => l.id);
+    expect(kept).toEqual(expect.arrayContaining(["recent-date", "old-waiting", "earlier-20", "earlier-2"]));
+    expect(kept).not.toContain("old-date");
+    expect(kept).not.toContain("earlier-1");
+    expect(kept).not.toContain("earlier-0");
     // The latest twenty, the date's run and the one still waiting.
     expect(kept).toHaveLength(22);
   });

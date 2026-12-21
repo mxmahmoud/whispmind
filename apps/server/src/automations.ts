@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, notInArray, or, sql } from "drizzle-orm";
 import {
   atLeast,
   AUTOMATION_PAUSED_REASONS,
@@ -12,6 +12,7 @@ import {
   dateRunKey,
   dateTriggerTimes,
   dateTriggerWindow,
+  DEFAULT_LOCALE,
   filterGroupLeaves,
   isActiveFilter,
   isLocale,
@@ -21,7 +22,6 @@ import {
   matchesNode,
   nextScheduledRun,
   readConditions,
-  t,
   tIn,
   weatherHolds,
   zonedMinute,
@@ -99,6 +99,8 @@ const CLOCK_SLACK = 10 * 60_000;
 const CLOCK_DOUBT_MAX = 30 * 60_000;
 /** A run in these states is still to come or under way: never pruned, never counted as done. */
 const PENDING: readonly string[] = ["queued", "running", "waiting"] satisfies AutomationRunStatus[];
+/** The runs the loop guard counts (skips don't): kept for an hour, even past the latest ones, so that it can count them. */
+const LOOP_COUNTED: readonly string[] = ["ok", "error", "running", "waiting"] satisfies AutomationRunStatus[];
 
 type AutomationRow = typeof automations.$inferSelect;
 type RunLine = typeof automationRuns.$inferSelect;
@@ -503,11 +505,7 @@ export function createAutomations(app: FastifyInstance) {
     // The error column holds the error, else why it was skipped, else a good run's note.
     const logged = db
       .update(automationRuns)
-      .set(
-        cut
-          ? { status, error: t("automation.runInterrupted"), durationMs: null }
-          : { status, error: error ?? reason ?? note, durationMs: Date.now() - started },
-      )
+      .set(cut ? { status, error: interrupted(a.id), durationMs: null } : { status, error: error ?? reason ?? note, durationMs: Date.now() - started })
       .where(eq(automationRuns.id, lineId))
       .run();
     // Not when its line went with the automation, deleted meanwhile.
@@ -526,7 +524,7 @@ export function createAutomations(app: FastifyInstance) {
           eq(automationRuns.automationId, automationId),
           eq(automationRuns.rowId, rowId),
           gte(automationRuns.createdAt, new Date(Date.now() - HOUR)),
-          inArray(automationRuns.status, ["ok", "error", "running", "waiting"]),
+          inArray(automationRuns.status, [...LOOP_COUNTED]),
         ),
       )
       .get();
@@ -606,6 +604,20 @@ export function createAutomations(app: FastifyInstance) {
     );
   }
 
+  /**
+   * What a run a stop cut off says, in its author's language, as its steps' errors are: not in that of whoever's request
+   * happens to set off the recovery after a restart.
+   */
+  function interrupted(automationId: string): string {
+    const author = db
+      .select({ locale: users.locale })
+      .from(automations)
+      .innerJoin(users, eq(users.id, automations.createdBy))
+      .where(eq(automations.id, automationId))
+      .get();
+    return tIn(author && isLocale(author.locale) ? author.locale : DEFAULT_LOCALE, "automation.runInterrupted");
+  }
+
   /** Tells an automation's author something about it, in their feed (and by push and e-mail), in their language. */
   function tellAuthor(a: AutomationRow, source: string, title: (locale: Locale) => string, body: (locale: Locale) => string) {
     track(
@@ -616,31 +628,50 @@ export function createAutomations(app: FastifyInstance) {
   }
 
   /**
-   * Keeps an automation's latest runs, and its dates' runs (so a date doesn't go off again) for KEPT_DAYS. Runs still to
-   * come or under way stay.
+   * Keeps an automation's latest runs, its dates' runs (so a date doesn't go off again) for KEPT_DAYS, and for an hour
+   * the runs the loop guard counts: when many rows loop at once (a sync that rewrites them all), the latest runs alone
+   * would hold too few of each row's for it to stop them. Runs still to come or under way stay.
    */
   function prune(automationId: string) {
-    const cutoff = Date.now() - KEPT_DAYS * DAY;
-    const old = db
-      .select({ id: automationRuns.id, key: automationRuns.key, status: automationRuns.status, createdAt: automationRuns.createdAt })
+    const now = Date.now();
+    const latest = db
+      .select({ id: automationRuns.id })
       .from(automationRuns)
       .where(eq(automationRuns.automationId, automationId))
       .orderBy(desc(automationRuns.createdAt))
+      .limit(KEPT_RUNS)
       .all()
-      .filter((r, i) => !PENDING.includes(r.status ?? "") && ((i >= KEPT_RUNS && (!r.key || r.key.startsWith("schedule:"))) || r.createdAt.getTime() < cutoff));
-    if (old.length)
-      db.delete(automationRuns)
-        .where(
-          inArray(
-            automationRuns.id,
-            old.map((r) => r.id),
+      .map((r) => r.id);
+    db.delete(automationRuns)
+      .where(
+        and(
+          eq(automationRuns.automationId, automationId),
+          or(isNull(automationRuns.status), notInArray(automationRuns.status, [...PENDING])),
+          or(
+            lt(automationRuns.createdAt, new Date(now - KEPT_DAYS * DAY)),
+            and(
+              // Past the latest: runs without a key (a change, "Run now") and a schedule's past times.
+              or(isNull(automationRuns.key), like(automationRuns.key, "schedule:%")),
+              latest.length ? notInArray(automationRuns.id, latest) : undefined,
+              // But for those the loop guard counts (loops).
+              or(
+                isNull(automationRuns.rowId),
+                isNull(automationRuns.status),
+                notInArray(automationRuns.status, [...LOOP_COUNTED]),
+                lt(automationRuns.createdAt, new Date(now - HOUR)),
+              ),
+            ),
           ),
-        )
-        .run();
+        ),
+      )
+      .run();
   }
 
   let swept = 0;
-  /** Once a day, runs logged more than KEPT_DAYS ago go, also those of automations that no longer run. */
+  /**
+   * Once a day, runs logged more than KEPT_DAYS ago go, also those of automations that no longer run; and the runs the
+   * loop guard no longer needs, of automations that haven't run since.
+   */
   function sweep() {
     const now = Date.now();
     if (now - swept < DAY) return;
@@ -650,6 +681,13 @@ export function createAutomations(app: FastifyInstance) {
         and(lt(automationRuns.createdAt, new Date(now - KEPT_DAYS * DAY)), or(isNull(automationRuns.status), notInArray(automationRuns.status, [...PENDING]))),
       )
       .run();
+    const crowded = db
+      .select({ id: automationRuns.automationId })
+      .from(automationRuns)
+      .groupBy(automationRuns.automationId)
+      .having(sql`count(*) > ${KEPT_RUNS}`)
+      .all();
+    for (const { id } of crowded) prune(id);
   }
 
   /**
@@ -799,10 +837,16 @@ export function createAutomations(app: FastifyInstance) {
    */
   function recover() {
     if (stale) return;
-    db.update(automationRuns)
-      .set({ status: "error", error: t("automation.runInterrupted") })
+    const cut = db
+      .select({ id: automationRuns.id, automationId: automationRuns.automationId })
+      .from(automationRuns)
       .where(eq(automationRuns.status, "running"))
-      .run();
+      .all();
+    for (const line of cut)
+      db.update(automationRuns)
+        .set({ status: "error", error: interrupted(line.automationId) })
+        .where(eq(automationRuns.id, line.id))
+        .run();
     stale = db.select().from(automationRuns).where(eq(automationRuns.status, "queued")).orderBy(asc(automationRuns.createdAt)).all();
   }
 
