@@ -409,7 +409,18 @@ at least the "commenter" role.
 
 People mentioned, and the others taking part in a thread when it gets a reply, receive a notification (in the
 app's Notifications, and on their devices when they turned notifications on). Notifications themselves
-(`/api/comments/notifications`) are read in the app only: a token doesn't reach them, as they cover every space.
+(`/api/comments/notifications`) are read in the app only: a token doesn't reach them, as they cover every space. Each
+entry has a `kind`: `mention` and `reply` for comments, `page_mention` for a mention in a page, and `automation` or
+`system` for a notice about a page, which also carries a `title`.
+
+Reminders belong to each person and need a native session; a token doesn't reach them. `GET /api/reminders` lists
+those not done yet, soonest first. Each one has `source` (`mention` for a date in a page, `custom` for one the person
+added), `snoozedUntil` and `due`. `POST /api/reminders` `{ "text", "date", "remindAt", "pageId"? }` adds one about a
+page you can read; without `pageId` it adds a note with the text to your inbox and the reminder is about that note
+(guests must give a page). You can have 500 not done yet and add 30 a minute. `PATCH` and `DELETE /api/reminders/:id`
+change or delete a reminder you added; a reminder set on a date in a page answers `409 reminder_follows_page`, so
+change the date in the page instead. `POST /api/reminders/:id/snooze` `{ "until" }` puts any reminder off until a time
+in the future, at most a year ahead, even one that was sent or done. `POST /api/reminders/:id/dismiss` marks it done.
 
 ## Search
 

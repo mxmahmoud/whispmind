@@ -433,8 +433,8 @@ Whispmind sends nothing by e-mail until an administrator sets it up in **Adminis
 - **Resend**: an API key with the right to send, and the sender's domain verified in Resend.
 
 "Send a test e-mail" checks the settings. The password or key is stored encrypted with `APP_SECRET`. Once set up,
-reminders, mentions and replies are also e-mailed (each user can turn them off in My account), invitations with an
-address are sent to it, and the sign-in page offers "Forgot your password?".
+reminders, mentions, replies and the notifications of automations are also e-mailed (each user can turn each kind off
+in My account), invitations with an address are sent to it, and the sign-in page offers "Forgot your password?".
 
 ## Installing the app on a phone or computer
 
@@ -467,12 +467,28 @@ Pages and databases already opened on a device stay available without network, i
 
 ### Notifications
 
-Reminders set on dates in pages ("@remind tomorrow 9am") show as notifications. While Whispmind is open, the app shows
-them itself. To receive them with the app closed, open **Reminders** in the sidebar on each device and choose *Get
-notifications on this device*. This uses Web Push, which also needs **HTTPS**; on iPhone and iPad, Whispmind must first
-be added to the home screen (iOS 16.4 or later). The server makes its push keys on first use and keeps them in
-`/data/vapid.json` (part of the backup): if that file is lost, each device has to turn notifications on again.
-The server must be able to reach the browsers' push services (Google, Mozilla, Apple) over HTTPS.
+Reminders set on dates in pages ("@remind tomorrow 9am"), and those a person adds about a page, show as notifications.
+While Whispmind is open, the app shows them itself. To receive them with the app closed, open **Reminders** in the
+sidebar on each device and choose *Get notifications on this device*. This uses Web Push, which also needs **HTTPS**;
+on iPhone and iPad, Whispmind must first be added to the home screen (iOS 16.4 or later). The server makes its push
+keys on first use and keeps them in `/data/vapid.json` (part of the backup): if that file is lost, each device has to
+turn notifications on again. The server must be able to reach the browsers' push services (Google, Mozilla, Apple)
+over HTTPS.
+
+Reminders that come due while the server is stopped are sent when it starts again. Those more than a day late are not
+sent one by one: each person gets one notification naming them (and one e-mail, if they receive reminders by e-mail),
+and they stay in the list as due. A device that does not take a notification is tried again three times within ten
+minutes; the e-mail is sent only once.
+
+Keep the host's clock right (NTP). If the clock is more than ten minutes behind the last reminder sent, reminders wait
+until it is right, for half an hour at most, and the server logs a warning. This can happen on a small board without a
+clock battery, which starts with an old time until it reaches a time server. If the clock is still behind after half an
+hour, the server takes the stored time to be the wrong one (a reminder sent while the clock was ahead): it sets that
+time back to the current time, logs a second warning and sends reminders again, so the next start does not wait.
+
+Notifications from automations and buttons, and notices about your own automations, reach the same devices. They are
+listed with mentions under **Notifications**. A newer notice about the same row replaces the older one. Read notices go
+after 90 days, and at most 500 are kept per person.
 
 ## Importing from files
 

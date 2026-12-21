@@ -23,9 +23,14 @@ In **Administration › Plugins › AI assistant**:
 | API key | The service's key, kept encrypted on the server (with `APP_SECRET`) and never shown again. Changing the service or the address of the model deletes it, unless a new key is typed in the same save. Not needed for Ollama. |
 | Model | Empty for the default: `claude-opus-5-5` (Anthropic), `gpt-5-mini` (OpenAI), `mistral-small-latest` (Mistral), `llama3.2` (Ollama). Any model of the service can be typed. |
 | Address of the model | Ollama: its address, `http://localhost:11434` when empty (in Docker, the address of the machine running Ollama, e.g. `http://192.168.1.20:11434` or `http://host.docker.internal:11434`). OpenAI: the address of a compatible server (`http://192.168.1.20:1234/v1`), empty for OpenAI itself. |
-| Longest answer (tokens) | What the model may write for one answer, its reasoning included. 0 for the default: 64,000 with Anthropic, 16,000 with Ollama (which sets no limit of its own); OpenAI, Mistral and a server compatible with OpenAI's API keep their model's own limit unless a number is given. A service refuses a number higher than its model can write (4,096 for OpenAI's `gpt-4-turbo`), and a reasoning model counts its thinking in it. Sent as `max_tokens` (Anthropic, Mistral, a compatible server), `max_completion_tokens` (OpenAI) or `num_predict` (Ollama). |
-| Longest time for an answer (seconds) | 300 by default, between 10 and 3,600, from the request to the last word: past it, the answer stops where it is, and says so. Raise it for a slow model on your network. |
+| Longest answer (tokens) | What the model may write for one answer, its reasoning included. 0 for the default: 64,000 with Anthropic (128,000 at the effort Maximum, for the Claude models that can write it), 16,000 with Ollama (which sets no limit of its own); OpenAI, Mistral and a server compatible with OpenAI's API keep their model's own limit unless a number is given. A service refuses a number higher than its model can write (4,096 for OpenAI's `gpt-4-turbo`), and a reasoning model counts its thinking in it. Sent as `max_tokens` (Anthropic, Mistral, a compatible server), `max_completion_tokens` (OpenAI) or `num_predict` (Ollama). |
+| Longest time for an answer (seconds) | 300 by default, between 10 and 3,600, from the request to the last word: past it, the answer stops where it is, and says so. Raise it for a slow model on your network. A higher effort gets more: 1.5 times at Medium, twice at High, 4 times at Maximum, an hour at most. |
+| Thinking effort: selection menu | How much the model thinks before it answers an entry of the menu of a selection. **Service default** (the default) sends nothing: the service decides. **Off** turns thinking off where the service has such a value, else asks for the least (with Claude, the effort Low: thinking is never turned off in so many words, as some models refuse it). Then **Low**, **Medium**, **High**, **Maximum**. With Claude, choose **Low** to keep the speed of earlier versions. See [Thinking effort](#thinking-effort). |
+| Thinking effort: chat | The same, for the chat about a page or about everything. In a conversation, people may choose another level (see below); guests always get this one. |
+| Highest effort a person may choose | High by default. A choice above it is lowered to it. |
+| How a compatible server is told the effort | For "OpenAI, or a compatible server". **Automatic** (the default): OpenAI's own reasoning models and `api.deepseek.com` get their own words, other servers nothing. **OpenAI** sends `reasoning_effort` (low, medium, high), **DeepSeek** sends `thinking` and `reasoning_effort`, **Nothing** sends nothing, even to OpenAI. |
 | Requests per person per day | 0 for no limit. The count starts again at midnight, server time, and survives a restart. A request is counted when it is sent, and given back when the service didn't take it or when nothing was found to ask about. Whatever this limit, one person can make at most 20 requests a minute. |
+| Requests per day for the whole server | 0 for no limit. Everyone and every use together; the count starts again at midnight, server time. When both limits are set, the one per person is checked first. |
 | Guests may use it too | Off by default: only members, not people invited from outside on a page. |
 | Questions on everything one can read | On by default: adds **Everything** to the chat (see below). Off, the chat is about the open page only. |
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
@@ -43,6 +48,34 @@ Services whose API follows OpenAI's work with **OpenAI, or a compatible server**
 | LM Studio (on your network) | `http://192.168.1.20:1234/v1` | the model loaded |
 
 Changing a setting takes effect at once; pages already open pick up the menu's new note when reloaded.
+
+### Thinking effort
+
+A higher effort lets the model think longer: better answers to hard questions, but slower and at a higher cost. Each
+level is sent in the words of the service, and only where the service knows it:
+
+| Service | Service default | Off | Low | Medium | High | Maximum |
+|---|---|---|---|---|---|---|
+| Anthropic, recent models (Claude 5 family, Opus 4.6–4.8, Sonnet 4.6, Opus 4.5) | nothing | effort `low` (thinking is never turned off in so many words: some models refuse it) | `low` | `medium` | `high` | `max` (`high` on Opus 4.5) |
+| Anthropic, Opus 4.6–4.8 and Sonnet 4.6, in addition | | no thinking | no thinking | + adaptive thinking | + adaptive thinking | + adaptive thinking |
+| Anthropic, older models (Haiku 4.5…) | nothing | nothing | nothing | nothing | nothing | nothing |
+| OpenAI's reasoning models (o3, o4-mini, gpt-5…) | nothing | the least the model takes | `low` | `medium` | `high` | the most the model takes |
+| DeepSeek (`api.deepseek.com`, or the style DeepSeek) | nothing | thinking off | `low` | `high` | `high` | `max` |
+| A compatible server with the style OpenAI | nothing | `low` | `low` | `medium` | `high` | `high` |
+| Ollama, GPT-OSS models (they always think) | nothing | think `low` | think `low` | think `medium` | think `high` | think `high` |
+| Ollama, other models | nothing | think off | think off | think on | think on | think on |
+| Mistral AI, other models and servers | nothing | nothing | nothing | nothing | nothing | nothing |
+
+At Maximum, with no number for the longest answer, Claude models that can write 128,000 tokens are allowed to; with
+DeepSeek, no limit is sent unless one is given.
+
+In a conversation, people can choose **Fast** (Low), **Thorough** (High) or **Maximum**, lowered to the highest effort
+allowed; only the choices that change what is sent are offered, and none when the service is told nothing. Guests
+always get the administrator's level. Whatever the effort, a request counts as one.
+
+When a service or model refuses the effort (HTTP 400 naming it), or the larger limit of the highest effort, the
+request is sent once more without it and the refusal is remembered for that address and model until the settings
+change; that level is then no longer offered.
 
 ## Using it
 
@@ -131,9 +164,9 @@ people editing the page at the same time see nothing until the answer is accepte
   "to the model at nas.local:11434" for a local one.
 - Requests go from the server, not from the browser: the key never reaches the browser. The server reaches the
   service's own address only; the address of the model is the one address allowed on your local network.
-- With Anthropic, requests follow version `2026-10-21` of its API. `claude-opus-5-5` and other recent models answer
-  at a low effort (short writing tasks). When the model thinks before answering, its thinking isn't shown and counts
-  in the longest answer of the settings. When `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5`,
+- With Anthropic, requests follow version `2026-10-21` of its API. The effort is the one chosen for the use (see
+  [Thinking effort](#thinking-effort)); with **Service default**, none is sent and the model uses its own. When the
+  model thinks before answering, its thinking isn't shown and counts in the longest answer of the settings. When `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5`,
   `claude-fable-5-2` or `claude-fable-5-1` declines a request, the service may hand it to another model instead of
   stopping, and the answer goes on. When the request is declined all the same, the panel and the chat say so and drop
   what was written of the answer.
@@ -167,10 +200,16 @@ copy the budget here".
 ## When the service refuses
 
 The chat and the panel say what happened, in your language: the model can't be reached, the key was refused, the
-service's quota or rate limit is reached (also when its account has no credit left), the model isn't known to the
-service, or it is overloaded or unavailable. The service's own words (which may name an account or a machine), and
-why the model can't be reached (which may give an address and a port of your network), are added for administrators
-only.
+service takes no more requests for the moment (its rate limit: try again shortly), the service's account has no credit
+or quota left (an administrator has to check it with the service; waiting won't help), the model isn't known to the
+service, or it is overloaded or unavailable. When the service says how long to wait, the answer says it too. A refusal
+with HTTP 429 counts as a spent quota only when the service says so plainly (no credit left, `insufficient_quota`, or a
+quota exceeded with no time to wait); a rate limit that merely links to the service's billing page stays a rate limit.
+The service's own words (which may name an account or a machine), and why the model can't be reached (which may give an
+address and a port of your network), are added for administrators only.
+
+The server's own limits are told apart: the requests of the day for one person, the requests of the day for the whole
+server, and more than 20 requests in a minute from one person.
 
 An answer that is too long or takes too long is stopped where it is, and says so: at the longest answer and the
 longest time of the settings (the service stops at the first, the server at the second), and at 200,000 characters
@@ -185,3 +224,11 @@ The plugin is built on hooks that any plugin can use: entries in the menu of a s
 passage (`registerSelectionMenu`), a round button at the bottom right of pages opening a panel beside them
 (`registerPagePanel`), and routes that send their answer as it is written (`whispmind.stream`, read with
 `whispmind.fetch`). See [PLUGINS.md](PLUGINS.md#entries-in-the-menu-of-a-selection).
+
+The routes `/run`, `/chat` and `/ask` take an optional `effort` in their body: `default`, `fast`, `thorough` or
+`max` (anything else, and anything from a guest, is ignored). `GET /info` tells the browser `service` (the provider's
+id), `effort` (the level each use really gets: `quick`, `chat`, `runs`), `efforts` (what a person may choose;
+`["default"]` alone means no menu) and `thinking` (whether the service is told the effort). Errors come back as
+`{ error, message, details }`; `details.kind` is one of `rate_limited`, `quota_exhausted`, `daily_limit` (with
+`scope`: `person` or `server`), `too_fast`, `key`, `model`, `down` or `refused`, with `retryAfter` in seconds when it is
+known.

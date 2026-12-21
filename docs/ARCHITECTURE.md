@@ -111,7 +111,7 @@ No queue: timers in the server process, each reading what is due from the databa
 | --- | --- |
 | Automations (a row added, a column changed, a date reached) | `automations.ts`, steps shared with buttons in `buttons.ts` |
 | Recurring templates | `recurrences.ts` |
-| Reminders, notifications, e-mails | `reminders.ts`, `mail.ts` |
+| Reminders, notifications, e-mails | `reminders.ts`, `notifications.ts`, `mentions.ts`, `mail.ts` |
 | Text of attached files (PDF, OCR) for search | `extract.ts` |
 | Automatic backups | `backups.ts` |
 | Old lines of the activity log, expired sessions | `audit.ts`, `auth/sessions.ts` (hourly, from `index.ts`) |

@@ -17,8 +17,7 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 ### Added
 
 - AI assistant: while the model thinks before its first word, the selection panel and the chat show "Thinking…" with
-  the time waited (screen readers hear "Thinking…" once). What the model thinks is never shown or kept. The plugin goes
-  to version 1.5.0.
+  the time waited (screen readers hear "Thinking…" once). What the model thinks is never shown or kept.
 - CalDAV calendar: a calendar can be followed by its address (an .ics link, such as the secret address many calendars
   offer for sharing), read only, into a database's date column, with no CalDAV account. The address is read every 15
   minutes: new and changed events become rows, and an event removed from the calendar, or cancelled, sends its row to
@@ -35,6 +34,32 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   and can be set to appear on every screen of the app, databases included (docs/PLUGINS.md).
 - Migration 0077 adds the database columns that custom reminders, notices from automations, automation conditions,
   time zones and pausing, and a start page of one's choice will use. Nothing changes for existing data.
+- AI assistant: a thinking effort for each use ("Thinking effort: selection menu", "Thinking effort: chat"), from
+  "Service default" (nothing sent, the service decides) through Off, Low, Medium and High to Maximum. Each service is
+  told in its own terms: Claude's effort and adaptive thinking, the reasoning_effort of OpenAI's reasoning models,
+  DeepSeek's thinking, a compatible server's reasoning_effort when "How a compatible server is told the effort" says
+  so, and Ollama's think (a level for GPT-OSS models). A level a service lacks becomes the nearest one below. In a
+  conversation, people may choose Fast, Thorough or Maximum, up to the "Highest effort a person may choose" (High by
+  default). Guests always get the administrator's level. A heavier effort still counts as one request. The plugin
+  goes to version 1.6.0 (docs/AI_ASSISTANT.md).
+- AI assistant: "Requests per day for the whole server", a limit for everyone and every use together next to the one
+  per person (0: no limit).
+- Reminders no longer need a date in a page. A person can add one about any page they can read (viewer is enough), or,
+  without a page, about a new note put in their inbox; guests choose a page shared with them. Each person can have 500
+  such reminders not done yet. Any reminder, including one set on a date, can be put off until later, up to a year
+  ahead: saving the page keeps it put off, and a new date in the page ends it. The server routes come first (`POST`,
+  `PATCH`, `DELETE /api/reminders`, `POST /api/reminders/:id/snooze`); the buttons on the Reminders page follow.
+- When the server's clock is more than ten minutes behind the last reminder sent, reminders wait until it is right,
+  for half an hour at most, and the server logs it. If the clock is still behind after half an hour, the time stored
+  is taken to be the wrong one and set back, so the next start does not wait again. This can happen on a small board
+  without a clock battery that starts with an old time.
+- The notification feed can hold notices about a page or row, sent by automations, by buttons and by Whispmind itself,
+  beside mentions and replies. A newer notice about the same thing replaces the older one and shows as unread again.
+  Read notices are removed after 90 days, and at most 500 are kept per person.
+- A new e-mail choice in My account, "Notifications from automations and buttons, and notices about your automations".
+  It is on by default, also for existing accounts.
+- Migration 0078 adds a store where plugins can keep small records per person, grouped by kind and parent. Deleting an
+  account removes its records.
 
 ### Changed
 
@@ -45,6 +70,21 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Pointing a Database rows block at another database clears its extra columns, which belong to the previous database.
 - CalDAV calendar: the setting "Allow servers on the local network" also decides whether people may follow calendar
   addresses on the local network or over plain `http://`, even when the administrator fixed a CalDAV server.
+- AI assistant: Claude is no longer asked for a low effort on every request. "Service default" leaves the effort to
+  the model, which can be slower and cost more. To keep the speed of earlier versions for the selection menu, choose
+  Low under "Thinking effort: selection menu".
+- AI assistant: at a higher effort an answer may take longer: 1.5 times the longest time at Medium, twice at High, 4
+  times at Maximum, an hour at most. A service that stays silent while its model thinks is waited for longer (5
+  minutes at High, 10 at Maximum). At Maximum, Claude models that can write 128,000 tokens are allowed to.
+- AI assistant: a service's rate limit and a spent quota or credit now get different messages, and the refusal says
+  how long to wait when the service gives that. A rate limit that only links to the service's billing page, or that
+  gives a time to wait, is told as a rate limit. A service or model that refuses the effort is asked once more without
+  it, and from then on until the settings change.
+- Reminders that came due more than a day earlier while the server was stopped are no longer dropped without a word.
+  Each person gets one notification that names them (and one e-mail, if they receive reminders by e-mail), and they
+  stay listed as due. A reminder whose time was moved to more than a day ago is only listed.
+- When a device does not take a notification (for example, its push service is briefly unreachable), it is tried again
+  three times within ten minutes, that device alone. The e-mail is still sent once.
 
 ### Fixed
 
@@ -52,6 +92,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   first word, the server sends a short mark every 10 seconds. It recognises Anthropic's thinking, the
   `reasoning_content` of DeepSeek and other compatible servers, and Ollama's thinking; a service that sends nothing
   while it thinks gets the marks too.
+- AI assistant: answers of Mistral's reasoning models, which arrive in pieces, are read correctly instead of being
+  lost.
+- A page with a custom icon no longer shows the icon's id in the title of its reminder notifications.
 
 ## [6.1.0] - 2026-12-19
 
