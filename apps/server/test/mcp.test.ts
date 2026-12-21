@@ -7,7 +7,7 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { readContent, writeContent } from "../src/collab.js";
 import { englishErrorsHeader } from "../src/i18n.js";
 import * as Y from "yjs";
-import { aggregateVisualGroups, METRIC_LABEL_MAX, METRIC_RULE_VALUE_MAX, METRIC_RULES_MAX, metricFnChange, metricModeChange, visualProgress, type DatabaseData } from "@whispmind/shared";
+import { aggregateVisualGroups, METRIC_LABEL_MAX, METRIC_RULE_VALUE_MAX, METRIC_RULES_MAX, metricFnChange, metricModeChange, tIn, visualProgress, type DatabaseData } from "@whispmind/shared";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -2769,6 +2769,38 @@ describe("MCP server", () => {
       await reader.close();
       await outside.close();
     }
+  });
+
+  it("sets the conditions and the time zone of an automation, keeping them on a change that leaves them out", async () => {
+    const client = await connect(await token([personal], false));
+    const invoke = async (name: string, args: Record<string, unknown>) => {
+      const result = await call(client, name, args);
+      expect(result.error, result.text).toBe(false);
+      return result.json();
+    };
+    const tasks = await invoke("create_database", { spaceId: personal, title: "Synthetic tasks", columns: [{ name: "Note", type: "text" }, { name: "Due", type: "date" }] });
+    const id = (name: string) => tasks.columns.find((c: { name: string }) => c.name === name)!.id;
+    const conditions = [{ type: "row", filter: { mode: "and", children: [{ propertyId: id("Note"), operator: "is_not_empty" }] } }];
+    const trigger = { type: "date_reached", propertyId: id("Due"), offset: { n: 1, unit: "days" }, time: "08:00" };
+    const steps = [{ type: "update_row", values: { [id("Note")]: "Due tomorrow" } }];
+    const { automation } = await invoke("create_database_automation", { databaseId: tasks.id, trigger, steps, conditions, timeZone: "Europe/Paris" });
+    expect(automation).toMatchObject({ trigger, conditions, timeZone: "Europe/Paris" });
+
+    const target = { databaseId: tasks.id, automationId: automation.id };
+    expect((await invoke("update_database_automation", { ...target, name: "Renamed" })).automation).toMatchObject({ name: "Renamed", trigger, conditions, timeZone: "Europe/Paris" });
+    expect((await invoke("update_database_automation", { ...target, enabled: false })).automation).toMatchObject({ enabled: false, conditions, timeZone: "Europe/Paris" });
+    expect((await invoke("update_database_automation", { ...target, conditions: [], timeZone: null })).automation).toMatchObject({ name: "Renamed", conditions: [], timeZone: null });
+
+    // A time zone that doesn't exist, and a condition on a row where there is none, are refused as in the app, in the
+    // person's language (only the texts of error.* are given to agents in English).
+    const zone = await call(client, "update_database_automation", { ...target, timeZone: "Nowhere/City" });
+    expect([zone.error, zone.text]).toEqual([true, expect.stringContaining(tIn("fr", "recurrence.badTimeZone"))]);
+    const daily = { type: "schedule", frequency: "daily", timeZone: "Europe/Paris", startDate: "2030-01-01" };
+    const scheduled = (more: object) => call(client, "create_database_automation", { databaseId: tasks.id, trigger: daily, steps: [{ type: "add_row", databaseId: tasks.id, values: {} }], ...more });
+    const noRow = await scheduled({ conditions });
+    expect([noRow.error, noRow.text]).toEqual([true, expect.stringContaining(tIn("fr", "automation.conditionNoRow"))]);
+    expect((await scheduled({})).error).toBe(false);
+    await client.close();
   });
 
   it("reports API errors to the agent", async () => {

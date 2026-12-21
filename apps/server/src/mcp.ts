@@ -4,7 +4,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES } from "@whispmind/shared";
+import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
 import { withCallerSignal } from "./internal.js";
 import { getInstanceSettings } from "./settings.js";
@@ -153,6 +153,22 @@ const includeRowRevision = z.boolean().optional().describe("Return an opaque rev
  * downloads images for import_images_from_urls only once an administrator has turned image imports on.)
  */
 const automationStep = z.discriminatedUnion("type", [buttonStepSchema.options[0], buttonStepSchema.options[1], buttonStepSchema.options[2]]);
+
+/** What an automation may have besides its trigger and steps. */
+const automationOptions = {
+  conditions: automationConditionsSchema
+    .optional()
+    .describe(
+      "Only if (at most 5, all must hold): `row`, a view-style filter group the row must match (property IDs; not on a schedule), or `weather`, the forecast at a place for a day (refused while administrators keep the weather off). On an update, left out keeps those saved and [] removes them.",
+    ),
+  timeZone: z
+    .string()
+    .min(1)
+    .max(64)
+    .nullable()
+    .optional()
+    .describe("The IANA time zone (Europe/Paris) of {{today}}, {{now}}, relative dates in conditions and date triggers; null for the server's. On an update, left out keeps the one saved."),
+};
 
 /** An automation as an agent reads it: webhook addresses (and bodies) can hold secrets, so they are not shown. */
 function automationAnswer(a: Automation) {
@@ -1402,13 +1418,14 @@ function buildServer(
     "create_database_automation",
     {
       title: "Create a database automation",
-      description: "Creates an automation that runs steps when a row is added (`row_added`), a column changes (`property_changed`, optionally `to` a value), a date arrives (`date_reached`) or on a schedule (`schedule`: daily, weekly or monthly, at a time, in a time zone, from a start date, optionally until an end date; a missed run is caught up within 24 h, and each due time runs once). Steps: `add_row` (values by property id), `update_row` (the row that set it off; not on a schedule) and `create_page`. Values may hold {{today}}, {{now}}, {{row.<column name>}} and {{= formula}}; on a schedule, {{calc.<viewId>.<propertyId>.<function>}} is a calculation over that view's filtered rows (sum, average, median, min, max, count_values, count_unique, count_empty, count_not_empty, percent_empty, percent_not_empty, checked, unchecked, percent_checked, percent_unchecked, earliest, latest, date_range; {{calc.<viewId>.count_all}} counts rows), empty when the view has no rows, e.g. a monthly row of totals into a history database. It runs later as you (the token's user) with your rights; steps may only name databases, pages and templates your token reaches. Webhook and open-link steps cannot be written here, nor steps that notify people (notify) or add to a page (append_page): those are set up in the app.",
+      description: "Creates an automation that runs steps when a row is added (`row_added`) or removed (`row_removed`: moved to the trash; steps read its last values and can't change it), a column changes (`property_changed`, optionally `to` a value), a date arrives (`date_reached`, optionally an `offset` of minutes, hours, days or weeks before it, and the `time` a day without one counts at, 09:00 by default) or on a schedule (`schedule`: daily, weekly or monthly, at a time, in a time zone, from a start date, optionally until an end date; a missed run is caught up within 24 h, and each due time runs once). The three triggers about a row's change take `from`, to count only changes made by a person, a form, an integration, an agent (yours) or a schedule. `conditions` narrow down when it runs. Steps: `add_row` (values by property id), `update_row` (the row that set it off; not on a schedule) and `create_page`. Values may hold {{today}}, {{now}}, {{row.<column name>}} and {{= formula}}; on a schedule, {{calc.<viewId>.<propertyId>.<function>}} is a calculation over that view's filtered rows (sum, average, median, min, max, count_values, count_unique, count_empty, count_not_empty, percent_empty, percent_not_empty, checked, unchecked, percent_checked, percent_unchecked, earliest, latest, date_range; {{calc.<viewId>.count_all}} counts rows), empty when the view has no rows, e.g. a monthly row of totals into a history database. It runs later as you (the token's user) with your rights; steps may only name databases, pages and templates your token reaches. Webhook and open-link steps cannot be written here, nor steps that notify people (notify) or add to a page (append_page): those are set up in the app.",
       inputSchema: {
         databaseId: id("database"),
         name: z.string().max(100).optional(),
         enabled: z.boolean().optional().describe("Default true."),
         trigger: automationTriggerSchema,
         steps: z.array(automationStep).min(1).max(20),
+        ...automationOptions,
       },
       annotations: write,
     },
@@ -1419,7 +1436,7 @@ function buildServer(
     "update_database_automation",
     {
       title: "Update a database automation",
-      description: "Changes an automation: its name, trigger or steps (what you leave out stays as it is; `steps` replaces all the steps), or only `enabled` to pause or resume it, which keeps who it runs as. Any other change makes it run as you from now on. Webhook steps set up in the app stay as they are unless you replace `steps`; you cannot write one. Steps that notify people (notify) and add to a page (append_page) are set up in the app only: an automation that notifies people can be paused here, but turning it on, or any change that keeps those steps, is refused (notify_token), as for one a template brought paused.",
+      description: "Changes an automation: its name, trigger, steps, conditions or time zone (what you leave out stays as it is; `steps` replaces all the steps), or only `enabled` to pause or resume it, which keeps who it runs as. Any other change makes it run as you from now on. Webhook steps set up in the app stay as they are unless you replace `steps`; you cannot write one. Steps that notify people (notify) and add to a page (append_page) are set up in the app only: an automation that notifies people can be paused here, but turning it on, or any change that keeps those steps, is refused (notify_token), as for one a template brought paused.",
       inputSchema: {
         databaseId: id("database"),
         automationId: id("automation"),
@@ -1427,6 +1444,7 @@ function buildServer(
         enabled: z.boolean().optional(),
         trigger: automationTriggerSchema.optional(),
         steps: z.array(automationStep).min(1).max(20).optional(),
+        ...automationOptions,
       },
       annotations: { ...write, idempotentHint: true },
     },
@@ -1443,6 +1461,9 @@ function buildServer(
             enabled: changes.enabled ?? current.enabled,
             trigger: changes.trigger ?? current.trigger,
             steps: changes.steps ?? current.steps,
+            // Left out, the server keeps those saved.
+            conditions: changes.conditions,
+            timeZone: changes.timeZone,
           });
       return json({ automation: automationAnswer(answer.automation) });
     },
