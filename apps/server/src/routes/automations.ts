@@ -22,9 +22,22 @@ import { CONDITION_REFUSED_TYPES, SHOWN_RUNS, toAutomation } from "../automation
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { getInstanceSettings } from "../settings.js";
 import { importCaller } from "../image-import.js";
+import { audit, automationTarget, changedKeys } from "../audit.js";
 import type { UserRow } from "../users.js";
 
 type Input = ReturnType<typeof automationInput.parse>;
+type AutomationRow = typeof automations.$inferSelect;
+
+/** What a person sets of an automation, for the activity log's "changed: …" (the keys only, never the values). */
+const settings = (a: AutomationRow) => ({
+  name: a.name,
+  enabled: a.enabled,
+  trigger: a.trigger,
+  conditions: a.conditions ?? [],
+  steps: a.steps,
+  timeZone: a.timeZone,
+  runsAs: a.createdBy,
+});
 
 /** A step that reads or changes the current row, which a schedule doesn't have. */
 const needsRow = (s: ButtonStep) =>
@@ -164,6 +177,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       })
       .returning()
       .get();
+    audit(db, req, { action: "automation.created", target: automationTarget(row), details: { database: database.id } });
     return { automation: toAutomation(db, row) };
   });
 
@@ -204,12 +218,16 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
         steps: input.steps,
         conditions: kept ? current.conditions : input.conditions?.length ? input.conditions : null,
         timeZone: input.timeZone ?? null,
+        // Saved turned on, it is no longer paused by Whispmind either.
+        pausedReason: input.enabled ? null : current.pausedReason,
         createdBy: user.id,
         updatedAt: new Date(),
       })
       .where(eq(automations.id, current.id))
       .returning()
       .get();
+    const keys = changedKeys(settings(current), settings(row!));
+    if (keys.length) audit(db, req, { action: "automation.changed", target: automationTarget(row!), details: { database: current.databaseId, keys } });
     return { automation: toAutomation(db, row!) };
   });
 
@@ -224,6 +242,12 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       .where(eq(automations.id, current.id))
       .returning()
       .get();
+    if (enabled !== current.enabled)
+      audit(db, req, {
+        action: enabled ? "automation.enabled" : "automation.disabled",
+        target: automationTarget(row!),
+        details: { database: current.databaseId },
+      });
     return { automation: toAutomation(db, row!) };
   });
 
@@ -248,6 +272,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const current = own(user.id, req.params.id);
     db.delete(automations).where(eq(automations.id, current.id)).run();
+    audit(db, req, { action: "automation.deleted", target: automationTarget(current), details: { database: current.databaseId } });
     return { ok: true };
   });
 };
