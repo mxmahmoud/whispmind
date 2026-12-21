@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronsLeft, ChevronsRight, Maximize2, Minimize2, X } from "lucide-react";
 import { t } from "@whispmind/shared";
 import { pagePanels } from "./registry";
-import { availablePanels, panelContext, type HostPage } from "./panelHost";
+import { anchoredPage, availablePanels, panelContext, type HostPage } from "./panelHost";
 import { escapeStep, initialSize, restingSize, saveSize, savedSize, toggleFull, toggleWide, type PanelSizeState } from "./panelSize";
 
 type Panels = ReturnType<typeof pagePanels>;
@@ -26,20 +26,36 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), texta
  * Round buttons at the bottom right of the screen, one per plugin page panel (the AI assistant's chat…), and the panel
  * the open one shows beside the page: a column on wide screens, a sheet over the page on phones. Panels that are
  * `resizable` can grow wider, or fill the window (then it is a dialog, which keeps the focus to itself).
+ *
+ * They sit above a row opened in a peek (same layer, later in the page) and are marked `data-peek-keep`, so a click on
+ * them or in the panel does not close the peek. A panel that is about one page stays open when a row is opened over
+ * that page; it closes when the page it was opened beside is gone.
  */
-export function PagePanels({ all, host, touch }: { all: Panels; host: HostPage | null; touch: boolean }) {
+export function PagePanels({ all, host, pages, touch }: { all: Panels; host: HostPage | null; pages: HostPage[]; touch: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
+  // The page it was opened beside (null if there was none).
+  const [anchor, setAnchor] = useState<string | null>(null);
   const [size, setSize] = useState<PanelSizeState>(() => initialSize(undefined));
   const aside = useRef<HTMLElement>(null);
   const allNow = useRef(all);
   allNow.current = all;
+  const pagesNow = useRef({ pages, anchor });
+  pagesNow.current = { pages, anchor };
 
-  const panels = availablePanels(all, host);
+  // A panel that is about one page stays beside it when a row is opened over it (it is still that page's panel); one
+  // that follows the person from page to page is beside the page on top.
+  const bound = open && !keeps(all, open) ? anchoredPage(pages, anchor) : null;
+  const view = bound ?? host;
+  const panels = availablePanels(all, view);
   const current = panels.find((p) => p.id === open);
 
-  // Another page: the panel closes (what it said was about the page left), unless it isn't about one page.
-  const pageId = host?.pageId ?? null;
-  useEffect(() => setOpen((id) => (keeps(allNow.current, id) ? id : null)), [pageId]);
+  // The page it is about is gone (another page was opened, or the row it was opened beside closed): the panel closes,
+  // because what it said was about that page, unless it isn't about one page.
+  const pageIds = pages.map((p) => p.pageId).join("\n");
+  useEffect(
+    () => setOpen((id) => (keeps(allNow.current, id) || anchoredPage(pagesNow.current.pages, pagesNow.current.anchor) ? id : null)),
+    [pageIds],
+  );
   // A panel that stays open is hidden while no page is there (the next one is loading); it goes if none comes.
   const shown = !!current;
   useEffect(() => {
@@ -50,6 +66,7 @@ export function PagePanels({ all, host, touch }: { all: Panels; host: HostPage |
 
   const openPanel = (id: string) => {
     setSize(initialSize(savedSize(id)));
+    setAnchor(host?.pageId ?? null);
     setOpen(id);
   };
   /** Closes it; when the person did (a click, Escape), the focus goes back to the round button it came from. */
@@ -88,12 +105,12 @@ export function PagePanels({ all, host, touch }: { all: Panels; host: HostPage |
   const hidden = touch && !!host?.canEdit && host.typing;
   if (!panels.length) return null;
 
-  const ctx = current ? panelContext(current.panel.scope, host, () => closePanel()) : null;
+  const ctx = current ? panelContext(current.panel.scope, view, () => closePanel()) : null;
 
   return (
     <>
       {!current && !hidden && (
-        <div className="fixed right-5 bottom-5 z-30 flex flex-col gap-2 pb-[env(safe-area-inset-bottom)] print:hidden">
+        <div data-peek-keep className="fixed right-5 bottom-5 z-40 flex flex-col gap-2 pb-[env(safe-area-inset-bottom)] print:hidden">
           {panels.map(({ id, panel }) => {
             const news = panel.badge?.() ?? false;
             const label = news ? t("panel.news", { label: panel.label }) : panel.label;
@@ -116,7 +133,7 @@ export function PagePanels({ all, host, touch }: { all: Panels; host: HostPage |
       )}
       {current && ctx && (
         <>
-          {full && <div aria-hidden="true" className="fixed inset-0 z-40 bg-black/40 print:hidden" onMouseDown={() => escape()} />}
+          {full && <div aria-hidden="true" data-peek-keep className="fixed inset-0 z-40 bg-black/40 print:hidden" onMouseDown={() => escape()} />}
           <aside
             ref={aside}
             // In full size it is a dialog: the rest of the page is out of reach, and Tab stays inside.
@@ -145,6 +162,7 @@ export function PagePanels({ all, host, touch }: { all: Panels; host: HostPage |
               }
             }}
             data-panel-size={size.size}
+            data-peek-keep
             className={`nt-dialog fixed z-40 flex flex-col overflow-hidden border-neutral-200 bg-white shadow-2xl outline-none dark:border-neutral-700 dark:bg-neutral-900 print:hidden ${BOX[size.size]}`}
           >
             <div className="flex items-center gap-1 border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-800">

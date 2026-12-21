@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { onPagePanelsChange, pagePanels, pagePanelsVersion } from "./registry";
 import { PagePanels } from "./PagePanels";
-import { publishHostPage, useHostPage, type HostPage } from "./panelHost";
+import { publishHostPage, useHostPage, useHostPages, type HostPage } from "./panelHost";
 import { insertIntoPage } from "../editor/selectionPanel";
 
 /**
@@ -14,7 +14,8 @@ export function PanelHost({ touch }: { touch: boolean }) {
   // The list is read again when a plugin registers a panel, turns on or off, or asks for it (its badge changed).
   useSyncExternalStore(onPagePanelsChange, pagePanelsVersion, pagePanelsVersion);
   const host = useHostPage();
-  return <PagePanels all={pagePanels()} host={host} touch={touch} />;
+  const pages = useHostPages();
+  return <PagePanels all={pagePanels()} host={host} pages={pages} touch={touch} />;
 }
 
 /** Publishes a page for as long as the component using this is on screen; changes are passed on, not re-published. */

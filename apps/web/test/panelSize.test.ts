@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { escapeStep, initialSize, restingSize, saveSize, savedSize, toggleFull, toggleWide } from "../src/plugins/panelSize";
-import { availablePanels, currentHostPage, panelContext, publishHostPage, type HostPage } from "../src/plugins/panelHost";
+import { anchoredPage, availablePanels, currentHostPage, hostPageById, hostPages, panelContext, publishHostPage, type HostPage } from "../src/plugins/panelHost";
 
 const memory = () => {
   const data = new Map<string, string>();
@@ -155,5 +155,54 @@ describe("the page the panels belong to", () => {
     handle.update({ ...currentHostPage()!, title: "Two" });
     expect(ctx.title()).toBe("Two");
     handle.remove();
+  });
+});
+
+describe("a row opened over a page", () => {
+  it("keeps the page on the stack, so a panel beside it knows it is still there", () => {
+    const main = publishHostPage(page({ pageId: "main", title: "Main" }));
+    const row = publishHostPage(page({ pageId: "row", title: "Row" }));
+    expect(hostPages().map((p) => p.pageId)).toEqual(["main", "row"]);
+    // The panel was opened beside the page: the row on top does not take it away.
+    expect(anchoredPage(hostPages(), "main")?.title).toBe("Main");
+    expect(anchoredPage(hostPages(), "row")?.title).toBe("Row");
+    // The row goes: a panel opened beside it has nothing left to belong to, the one beside the page still has.
+    row.remove();
+    expect(anchoredPage(hostPages(), "row")).toBeNull();
+    expect(anchoredPage(hostPages(), "main")?.pageId).toBe("main");
+    main.remove();
+    expect(anchoredPage(hostPages(), "main")).toBeNull();
+    expect(hostPages()).toEqual([]);
+  });
+
+  it("belongs to no page when it was opened with none, and the page that replaced it is not its page", () => {
+    expect(anchoredPage([page({ pageId: "x" })], null)).toBeNull();
+    const a = publishHostPage(page({ pageId: "a" }));
+    a.remove();
+    const b = publishHostPage(page({ pageId: "b" }));
+    expect(anchoredPage(hostPages(), "a")).toBeNull();
+    b.remove();
+  });
+
+  it("gives a panel the title of the page it is beside, not of the row on top", () => {
+    const main = publishHostPage(page({ pageId: "main", title: "Main" }));
+    const ctx = panelContext(undefined, currentHostPage(), () => {});
+    const row = publishHostPage(page({ pageId: "row", title: "Row" }));
+    expect(ctx.title()).toBe("Main");
+    main.update(page({ pageId: "main", title: "Main, renamed" }));
+    expect(ctx.title()).toBe("Main, renamed");
+    expect(hostPageById("row")?.title).toBe("Row");
+    row.remove();
+    main.remove();
+  });
+
+  it("changes the list when a page below the top changes, so a screen reading it draws again", () => {
+    const main = publishHostPage(page({ pageId: "main", title: "Main" }));
+    const row = publishHostPage(page({ pageId: "row" }));
+    const before = hostPages();
+    main.update(page({ pageId: "main", title: "Other" }));
+    expect(hostPages()).not.toBe(before);
+    row.remove();
+    main.remove();
   });
 });

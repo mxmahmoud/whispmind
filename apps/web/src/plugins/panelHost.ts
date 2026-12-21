@@ -25,12 +25,20 @@ interface Entry {
 const stack: Entry[] = [];
 const listeners = new Set<() => void>();
 let top: HostPage | null = null;
+// Every page on the stack, the latest last. A new array whenever anything on the stack changed.
+let all: HostPage[] = [];
 
 function changed() {
-  const next = stack.length ? stack[stack.length - 1]!.page : null;
-  if (next === top) return;
-  top = next;
+  all = stack.map((e) => e.page);
+  top = all.length ? all[all.length - 1]! : null;
   for (const l of listeners) l();
+}
+
+/** The latest page with this id in the list. */
+function lastWith(pages: HostPage[], pageId: string | null): HostPage | null {
+  if (!pageId) return null;
+  for (let i = pages.length - 1; i >= 0; i--) if (pages[i]!.pageId === pageId) return pages[i]!;
+  return null;
 }
 
 const same = (a: HostPage, b: HostPage) => (Object.keys(a) as (keyof HostPage)[]).every((k) => a[k] === b[k]);
@@ -58,6 +66,18 @@ export function publishHostPage(page: HostPage): { update: (page: HostPage) => v
 /** The page to attach panels to now, or null on screens that show none. */
 export const currentHostPage = (): HostPage | null => top;
 
+/** Every page on screen, a row opened over a page after it. */
+export const hostPages = (): HostPage[] => all;
+
+/** The page with this id on screen, as it is now. */
+export const hostPageById = (pageId: string): HostPage | null => lastWith(all, pageId);
+
+/**
+ * The page a panel that was opened beside `anchor` still belongs to: that page, for as long as it is on screen, even
+ * when a row is opened over it. Null once it has gone, and for a panel that was opened with no page.
+ */
+export const anchoredPage = (pages: HostPage[], anchor: string | null): HostPage | null => lastWith(pages, anchor);
+
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);
@@ -65,6 +85,9 @@ const subscribe = (l: () => void) => {
 
 /** The page on screen, now and when it changes. */
 export const useHostPage = (): HostPage | null => useSyncExternalStore(subscribe, currentHostPage, currentHostPage);
+
+/** Every page on screen, now and when it changes. */
+export const useHostPages = (): HostPage[] => useSyncExternalStore(subscribe, hostPages, hostPages);
 
 /**
  * The panels a screen shows: those of the whole app everywhere, and the others (as before) only beside a page with
@@ -76,7 +99,8 @@ export function availablePanels<T extends { panel: { scope?: "page" | "app" } }>
 
 /** What `render` of a panel receives for the page on screen (`host` is null on a screen with no page). */
 export function panelContext(scope: "page" | "app" | undefined, host: HostPage | null, close: () => void) {
-  const title = () => currentHostPage()?.title ?? "";
+  // The title as it is now, of the page this panel is beside (a row opened over it has its own).
+  const title = () => (host ? (hostPageById(host.pageId)?.title ?? host.title) : (currentHostPage()?.title ?? ""));
   if (scope === "app") {
     return {
       pageId: host?.pageId ?? null,
