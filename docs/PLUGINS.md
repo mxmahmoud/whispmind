@@ -326,12 +326,27 @@ text (a paragraph per blank line) or editor blocks as JSON (for instance from `w
 
 ### A button at the bottom right of pages
 
-`whispmind.registerPagePanel({ label, icon, visible, render })` adds a round button at the bottom right of pages (one
-per plugin), which opens a panel beside the page (over it on a phone); Escape or its ✕ closes it. `render(ctx)`
-draws its content, with `ctx.pageId`, `ctx.title()` and `ctx.text()` (the page as plain text, as it is now),
-`ctx.canEdit`, `ctx.insert(content)` (below the cursor, or at the end of the page; plain text or editor blocks) and
-`ctx.close()`. The panel closes when another page is opened, unless `keepOpen()` returns true (a chat about every
-page, which follows the person from page to page: `render` is then called with the new page).
+`whispmind.registerPagePanel({ label, icon, visible, keepOpen, resizable, badge, scope, render })` adds a round button
+at the bottom right of the screen (one per plugin), which opens a panel beside the page (over it on a phone); Escape or
+its ✕ closes it. The app draws the buttons once for the whole app; the plugin only describes the panel. The buttons and
+the panel stay above a row opened in a side peek, and using them does not close the peek.
+
+- `render(ctx)` draws its content, with `ctx.pageId`, `ctx.title()` and `ctx.text()` (the page as plain text, as it
+  is now), `ctx.canEdit`, `ctx.insert(content)` (below the cursor, or at the end of the page; plain text or editor
+  blocks) and `ctx.close()`.
+- By default the panel is shown beside pages that have text. It closes when another page is opened, unless
+  `keepOpen()` returns true (a chat about every page, which follows the person from page to page: `render` is then
+  called with the new page). A row opened in a peek over the page does not close a panel that was opened beside that
+  page; the panel closes when that page is left.
+- `scope: "app"` shows the panel on every screen, databases and screens with no page included. `ctx.pageId`,
+  `ctx.text` and `ctx.insert` are then `null` where there is nothing to read or write (on a database `ctx.pageId` is
+  set, while `ctx.text` and `ctx.insert` are `null`), and `ctx.title()` is empty with no page. Check before calling
+  them.
+- `resizable: true` adds two buttons to the panel's header: wider (about 720 px, full height) and full size (over the
+  whole window, as a dialog that keeps the focus). Escape leaves full size first, then closes the panel. The size is
+  remembered per panel, on the device. On a phone only full size is offered.
+- `badge()` is read to show a dot on the round button, for something that waits for the person. `visible()` and
+  `badge()` are not watched: `registerPagePanel` returns `{ refresh }`, to call when what they read has changed.
 
 To read a route that returns `whispmind.stream(…)` as it arrives, `whispmind.fetch(path, { method, body, signal })` gives
 the `Response` (it throws, like `whispmind.api`, when the route answers with an error); pass an `AbortController`'s
@@ -357,6 +372,16 @@ dark themes included):
   returns a promise of the text typed, or `null` when it is cancelled. Use it instead of the browser's `prompt()`,
   which the macOS desktop app never shows: there it answers `null` at once. `type: "url"` gives phones the keyboard
   for addresses.
+- `ui.Markdown`: a component that draws text written in Markdown, `{ text, cite, onExternalLink, className }`, with
+  the app's own look (light and dark): `h(whispmind.ui.Markdown, { text })`. It understands headings, paragraphs (line
+  breaks are kept), nested bullet, numbered and to-do lists, quotes, fenced code (with a copy button), pipe tables (in
+  a scroller), rules, bold, italics, strikethrough, inline code and links. It is made for text a program wrote: it
+  draws React elements, never HTML, so nothing in the text can run. HTML is shown as text; an image is drawn as a link
+  with its label, never loaded; only `http`, `https`, `mailto` and page links (`/page/<id>`) are followed, any other
+  address stays text; a link to another site shows its host and, once clicked, asks in the app's own dialog (naming
+  the whole address) before it opens in a new tab. `cite(n, key)` draws a citation such as `[2]` or `[1, 3]` (return
+  nothing for a number that is not a source, and it stays text); `onExternalLink(url)` replaces the question and the
+  new tab, if the plugin wants to handle it itself.
 
 Only one question (`ui.confirm`, `ui.prompt`) is asked at a time: asked while another one is waiting for its answer,
 it answers `false` or `null` at once. An alert shown meanwhile waits until the question is answered, and a question

@@ -19,6 +19,32 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - AI assistant: while the model thinks before its first word, the selection panel and the chat show "Thinking…" with
   the time waited (screen readers hear "Thinking…" once). What the model thinks is never shown or kept. The plugin goes
   to version 1.5.0.
+- CalDAV calendar: a calendar can be followed by its address (an .ics link, such as the secret address many calendars
+  offer for sharing), read only, into a database's date column, with no CalDAV account. The address is read every 15
+  minutes: new and changed events become rows, and an event removed from the calendar, or cancelled, sends its row to
+  the trash. The address is kept encrypted and never shown again, and the first import of a big calendar runs in the
+  background. The plugin goes to version 1.2.0 (docs/CALDAV.md).
+- The Database rows block can show up to three extra columns (a due date or an owner, for example) after each row's
+  title, read only; choose them in the block's settings. The dashboard widget tools and API take them as a
+  `properties` list.
+- Plugins can draw Markdown with `whispmind.ui.Markdown`: headings, nested lists and to-do lists, quotes, code with a
+  copy button, tables, bold, italics, strikethrough and links. Raw HTML is shown as text, images become labelled links,
+  only web, e-mail and page links are followed, and a link to another site shows its host and asks before it opens.
+- Plugin panels (the round buttons at the bottom right) can be made wider or full size. Escape steps back one size,
+  then closes the panel, and the size is remembered per panel on the device. A panel can also show a dot on its button,
+  and can be set to appear on every screen of the app, databases included (docs/PLUGINS.md).
+- Migration 0077 adds the database columns that custom reminders, notices from automations, automation conditions,
+  time zones and pausing, and a start page of one's choice will use. Nothing changes for existing data.
+
+### Changed
+
+- Plugin panels now live in the app shell instead of in each page, so there is one set of round buttons for the whole
+  app. They stay usable while a row is open in a side peek, and using them no longer closes the peek; a panel opened
+  beside a page stays open when a row is opened over that page. Other panels behave as before: beside pages with text,
+  closing when another page is opened unless the plugin keeps them open.
+- Pointing a Database rows block at another database clears its extra columns, which belong to the previous database.
+- CalDAV calendar: the setting "Allow servers on the local network" also decides whether people may follow calendar
+  addresses on the local network or over plain `http://`, even when the administrator fixed a CalDAV server.
 
 ### Fixed
 

@@ -524,6 +524,15 @@ label), and becomes one when its settings are opened.
 Charts take the same settings for their groups: the sum, average, minimum or maximum of the measured column, dates
 grouped by day, week, month, quarter or year, and a running total for bars, columns and lines.
 
+## Database rows block
+
+The **Database rows** block lists the first rows of a database view, for example your open to-dos on a home page.
+Besides each row's title (and a checkbox column, which you can tick from the block), it can show up to three more
+properties after each title, in the order you choose: open the block's settings, then use **Add a column** under
+**Extra columns**. Values are shown read-only; click a row to open it and edit. The title and button columns can't be
+chosen. If a chosen property is deleted from the database, the block leaves that column out. Pointing the block at
+another database clears the extra columns.
+
 ## Printing and saving as PDF
 
 Choose **Print / Save as PDF** in the page menu (**…** at the top right), or press **Ctrl+P** (⌘P). Only the page is
