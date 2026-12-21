@@ -28,6 +28,8 @@ export const users = sqliteTable(
     locale: text("locale").notNull().default("en"),
     // The user's home page (a page of their personal workspace), created on first visit.
     homePageId: text("home_page_id"),
+    // The page or database the person chose to open instead of their personal home; null for the personal home.
+    startPageId: text("start_page_id").references((): AnySQLiteColumn => pages.id, { onDelete: "set null" }),
     // The page quick notes land in (in their personal workspace), created on first capture.
     inboxPageId: text("inbox_page_id"),
     // The page daily notes live under (in their personal workspace), created on the first one (see journal.ts).
@@ -719,7 +721,10 @@ export const pageSnapshots = sqliteTable(
   (t) => [index("page_snapshots_page_idx").on(t.pageId, t.createdAt)],
 );
 
-/** Reminders set on dates written in pages: one per date and per page, for the user who set it. */
+/**
+ * Reminders: the ones set on dates written in pages (one per date and per page, for the user who set it), and the ones a
+ * person adds themselves.
+ */
 export const reminders = sqliteTable(
   "reminders",
   {
@@ -727,11 +732,15 @@ export const reminders = sqliteTable(
     pageId: text("page_id")
       .notNull()
       .references(() => pages.id, { onDelete: "cascade" }),
-    // The date's id in the page content.
+    // The date's id in the page content; "custom:<uuid>" for a reminder the person added.
     mentionId: text("mention_id").notNull(),
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    // "mention": made from a date in the page, kept in step with it; "custom": added by the person, left alone by that sync.
+    source: text("source", { enum: ["mention", "custom"] })
+      .notNull()
+      .default("mention"),
     // The date as written: "2026-11-15" or "2026-11-15T09:00".
     date: text("date").notNull(),
     remindAt: integer("remind_at", { mode: "timestamp_ms" }).notNull(),
@@ -741,9 +750,18 @@ export const reminders = sqliteTable(
     notifiedAt: integer("notified_at", { mode: "timestamp_ms" }),
     // Marked as done by the user.
     dismissedAt: integer("dismissed_at", { mode: "timestamp_ms" }),
+    // "Later": the reminder is not due before this time; null when it was not postponed.
+    snoozedUntil: integer("snoozed_until", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("reminders_mention_unique").on(t.pageId, t.mentionId), index("reminders_user_idx").on(t.userId, t.remindAt)],
+  (t) => [
+    uniqueIndex("reminders_mention_unique").on(t.pageId, t.mentionId),
+    index("reminders_user_idx").on(t.userId, t.remindAt),
+    // What the tick looks through: reminders that were neither sent nor dismissed.
+    index("reminders_pending_idx")
+      .on(t.remindAt)
+      .where(sql`${t.notifiedAt} IS NULL AND ${t.dismissedAt} IS NULL`),
+  ],
 );
 
 /** Devices that receive notifications (Web Push), one per browser or installed app. */
@@ -981,11 +999,19 @@ export const automations = sqliteTable(
     enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
     trigger: text("trigger", { mode: "json" }).notNull(),
     steps: text("steps", { mode: "json" }).notNull(),
+    // "Only if": up to five checks that must all hold before the steps run; null for none.
+    conditions: text("conditions", { mode: "json" }),
+    // Why the server turned it off ("errors" after repeated failures); null while nothing did.
+    pausedReason: text("paused_reason"),
+    // The IANA time zone its dates and times are read in; null for the server's.
+    timeZone: text("time_zone"),
     // The steps run as this person, with their rights.
     createdBy: text("created_by")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
+    // When it was last changed; null for one never changed after it was made.
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
   },
   (t) => [index("automations_database_idx").on(t.databaseId)],
 );
@@ -1025,7 +1051,10 @@ export const recurrences = sqliteTable("recurrences", {
   createdAt: createdAt(),
 });
 
-/** People mentioned in page content ("@Name"): one row per mention, which is also their notification. */
+/**
+ * The notification feed: one row per "@Name" mention in page content, and one per notice from an automation or the
+ * system, each with its read state.
+ */
 export const pageMentions = sqliteTable(
   "page_mentions",
   {
@@ -1033,13 +1062,18 @@ export const pageMentions = sqliteTable(
     pageId: text("page_id")
       .notNull()
       .references(() => pages.id, { onDelete: "cascade" }),
-    // The id of the mention in the content.
+    // The id of the mention in the content; for the other kinds, the key that lets a newer notice replace an older one.
     mentionId: text("mention_id").notNull(),
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     actorId: text("actor_id").references(() => users.id, { onDelete: "set null" }),
-    // The line it is on, as it was written.
+    kind: text("kind", { enum: ["mention", "automation", "system"] })
+      .notNull()
+      .default("mention"),
+    // The heading of a notice that is not a mention; null for a mention.
+    title: text("title"),
+    // The line it is on, as it was written (for the other kinds, the text of the notice).
     excerpt: text("excerpt").notNull().default(""),
     readAt: integer("read_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
