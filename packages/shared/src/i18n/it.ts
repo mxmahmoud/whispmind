@@ -354,7 +354,7 @@ export const it: Catalogue = {
   "automation.skipped": "Niente da eseguire.",
   "automation.skip.budget": "Saltata: il budget dell'IA è esaurito.",
   "automation.skip.busy": "Saltata: c'erano troppe esecuzioni in attesa.",
-  "automation.skip.conditions": "Saltata: le condizioni non valevano.",
+  "automation.skip.conditions": "Saltata: le condizioni non erano soddisfatte.",
   "automation.skip.loop_guard": "Saltata: è già stata eseguita troppe volte per questa riga.",
   "automation.skip.provider_unavailable": "Saltata: il servizio di IA non era disponibile.",
   "automation.skip.weather_unavailable": "Saltata: non era disponibile nessuna previsione.",
