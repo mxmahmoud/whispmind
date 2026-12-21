@@ -69,7 +69,7 @@ const TEXTS = {
     historyHere: "About this page",
     historyOther: "Other conversations",
     historyEmpty: "No saved conversations yet.",
-    historyOff: "Conversations aren't saved on this server any more. You can still delete the ones that are left.",
+    historyOff: "Conversations aren't saved on this server any more. You can still read and delete the ones that are left.",
     historyNone: "Conversations aren't saved on this server.",
     historyDays: "Conversations with no new message for {days} days are deleted.",
     back: "Back",
@@ -96,6 +96,7 @@ const TEXTS = {
     gotIt: "Got it",
     noScope: "Open a page with text to ask about it. Questions about everything aren't turned on.",
     notKept: "This conversation is not saved: it is lost when the app is closed.",
+    readOnly: "Conversations are not saved on this server any more: you can read this one, but not continue it.",
     chatFull: "This conversation is full ({max} messages). Start a new conversation to go on.",
     busyNote: "An answer is still being written in this conversation…",
     helpFrom: "From the help of the app: {titles}",
@@ -167,7 +168,7 @@ const TEXTS = {
     historyHere: "Sur cette page",
     historyOther: "Autres conversations",
     historyEmpty: "Aucune conversation enregistrée pour l'instant.",
-    historyOff: "Les conversations ne sont plus enregistrées sur ce serveur. Vous pouvez encore supprimer celles qui restent.",
+    historyOff: "Les conversations ne sont plus enregistrées sur ce serveur. Vous pouvez encore lire et supprimer celles qui restent.",
     historyNone: "Les conversations ne sont pas enregistrées sur ce serveur.",
     historyDays: "Les conversations sans nouveau message depuis {days} jours sont supprimées.",
     back: "Retour",
@@ -194,6 +195,7 @@ const TEXTS = {
     gotIt: "Compris",
     noScope: "Ouvrez une page avec du texte pour poser une question à son sujet. Les questions sur tout l'espace ne sont pas activées.",
     notKept: "Cette conversation n'est pas enregistrée : elle est perdue à la fermeture de l'application.",
+    readOnly: "Les conversations ne sont plus enregistrées sur ce serveur : vous pouvez lire celle-ci, mais pas la poursuivre.",
     chatFull: "Cette conversation est pleine ({max} messages). Commencez une nouvelle conversation pour continuer.",
     busyNote: "Une réponse est encore en cours d'écriture dans cette conversation…",
     helpFrom: "Tiré de l'aide de l'application : {titles}",
@@ -265,7 +267,7 @@ const TEXTS = {
     historyHere: "Zu dieser Seite",
     historyOther: "Weitere Unterhaltungen",
     historyEmpty: "Noch keine gespeicherten Unterhaltungen.",
-    historyOff: "Unterhaltungen werden auf diesem Server nicht mehr gespeichert. Die vorhandenen kannst du noch löschen.",
+    historyOff: "Unterhaltungen werden auf diesem Server nicht mehr gespeichert. Die vorhandenen kannst du noch lesen und löschen.",
     historyNone: "Unterhaltungen werden auf diesem Server nicht gespeichert.",
     historyDays: "Unterhaltungen ohne neue Nachricht seit {days} Tagen werden gelöscht.",
     back: "Zurück",
@@ -292,6 +294,7 @@ const TEXTS = {
     gotIt: "Verstanden",
     noScope: "Öffne eine Seite mit Text, um etwas dazu zu fragen. Fragen zu allem sind nicht eingeschaltet.",
     notKept: "Diese Unterhaltung wird nicht gespeichert: Sie geht verloren, wenn die App geschlossen wird.",
+    readOnly: "Unterhaltungen werden auf diesem Server nicht mehr gespeichert: Du kannst diese lesen, aber nicht fortsetzen.",
     chatFull: "Diese Unterhaltung ist voll ({max} Nachrichten). Beginne eine neue Unterhaltung, um weiterzumachen.",
     busyNote: "In dieser Unterhaltung wird noch eine Antwort geschrieben…",
     helpFrom: "Aus der Hilfe der App: {titles}",
@@ -363,7 +366,7 @@ const TEXTS = {
     historyHere: "Sobre esta página",
     historyOther: "Otras conversaciones",
     historyEmpty: "Aún no hay conversaciones guardadas.",
-    historyOff: "Las conversaciones ya no se guardan en este servidor. Aún puede eliminar las que quedan.",
+    historyOff: "Las conversaciones ya no se guardan en este servidor. Aún puede leer y eliminar las que quedan.",
     historyNone: "Las conversaciones no se guardan en este servidor.",
     historyDays: "Las conversaciones sin mensajes nuevos desde hace {days} días se eliminan.",
     back: "Volver",
@@ -390,6 +393,7 @@ const TEXTS = {
     gotIt: "Entendido",
     noScope: "Abra una página con texto para preguntar sobre ella. Las preguntas sobre todo no están activadas.",
     notKept: "Esta conversación no se guarda: se pierde al cerrar la aplicación.",
+    readOnly: "Las conversaciones ya no se guardan en este servidor: puede leer esta, pero no continuarla.",
     chatFull: "Esta conversación está llena ({max} mensajes). Empiece una conversación nueva para continuar.",
     busyNote: "Todavía se está escribiendo una respuesta en esta conversación…",
     helpFrom: "De la ayuda de la aplicación: {titles}",
@@ -461,7 +465,7 @@ const TEXTS = {
     historyHere: "Su questa pagina",
     historyOther: "Altre conversazioni",
     historyEmpty: "Ancora nessuna conversazione salvata.",
-    historyOff: "Le conversazioni non vengono più salvate su questo server. Puoi ancora eliminare quelle rimaste.",
+    historyOff: "Le conversazioni non vengono più salvate su questo server. Puoi ancora leggere ed eliminare quelle rimaste.",
     historyNone: "Le conversazioni non vengono salvate su questo server.",
     historyDays: "Le conversazioni senza nuovi messaggi da {days} giorni vengono eliminate.",
     back: "Indietro",
@@ -488,6 +492,7 @@ const TEXTS = {
     gotIt: "Capito",
     noScope: "Apri una pagina con del testo per fare una domanda su di essa. Le domande su tutto non sono attivate.",
     notKept: "Questa conversazione non viene salvata: va persa alla chiusura dell'app.",
+    readOnly: "Le conversazioni non vengono più salvate su questo server: puoi leggere questa, ma non continuarla.",
     chatFull: "Questa conversazione è piena ({max} messaggi). Inizia una nuova conversazione per continuare.",
     busyNote: "In questa conversazione si sta ancora scrivendo una risposta…",
     helpFrom: "Dalla guida dell'app: {titles}",
@@ -702,6 +707,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   };
   /** Whether no question fits in the conversation any more. */
   const isFull = (S) => S.full || (keeping() && !!S.chatId && S.messages.length + 2 > maxMessages());
+  /** A conversation kept earlier, still readable now that the administrator no longer keeps conversations. */
+  const isReadOnly = (S) => !keeping() && !!S.chatId;
 
   /** A new, empty conversation in place of the one of the key (what is being written in the old one is kept). */
   function fresh(key) {
@@ -714,9 +721,25 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     return S;
   }
 
-  /** Opens a conversation kept on the server in a session, in place of what it had. */
+  /**
+   * Opens a conversation kept on the server in a session, in place of what it had. A conversation that this chat is
+   * writing an answer in (or loading, or watching) is not read again: its session, with its Stop, is the one shown.
+   */
   async function open(key, scope, pageId, id) {
     const old = sessions.get(key);
+    if (old && !old.dead && old.chatId === id && (old.running || old.loading || old.busy)) return old;
+    // The same conversation, being written in under another key: its session moves to this key.
+    for (const [k, other] of sessions) {
+      if (k === key || other.dead || other.chatId !== id || !other.running) continue;
+      sessions.delete(k);
+      other.key = key;
+      other.scope = scope;
+      other.pageId = scope === "page" ? pageId : null;
+      if (old) retire(old);
+      sessions.set(key, other);
+      bump();
+      return other;
+    }
     if (old) retire(old);
     const S = blank(key, scope, pageId);
     sessions.set(key, S);
@@ -779,7 +802,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    */
   async function send(S, question, data = {}) {
     const q = String(question ?? "").trim();
-    if (!q || S.running || S.loading || S.busy || isFull(S)) return { ok: false };
+    if (!q || S.running || S.loading || S.busy || isFull(S) || isReadOnly(S)) return { ok: false };
     S.notice = null;
     S.running = true;
     bump();
@@ -790,7 +813,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       S.running = false;
       S.controller = null;
       bump();
-      void refresh();
+      // The usage count and the index state of /info come with the answer: draw again once they are known.
+      void Promise.resolve(refresh())
+        .catch(() => {})
+        .then(bump);
       onEnd(S);
       return result;
     };
@@ -919,6 +945,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     session,
     peek: (key) => sessions.get(key) ?? null,
     isFull,
+    isReadOnly,
     send,
     open,
     fresh,
@@ -1396,8 +1423,9 @@ export async function activate(whispmind) {
     } catch {
       // Kept until the app is reloaded.
     }
-    if (next === "all") void refresh();
     engine.touch();
+    // The state of the index comes with /info: draw again when it has answered.
+    if (next === "all") void Promise.resolve(refresh()).then(engine.touch);
   };
 
   /** One message of the conversation. */
@@ -1507,7 +1535,8 @@ export async function activate(whispmind) {
     };
     const row = (c) => {
       const where = c.scope === "all" ? T.scopeAll : c.pageTitle || T.untitledPage;
-      const openable = state.keep && (c.scope === "page" || canAll);
+      // Conversations kept before the administrator turned keeping off can still be read.
+      const openable = c.scope === "page" || canAll;
       return h(
         "li",
         { key: c.id, className: "ai-hrow" },
@@ -1566,14 +1595,6 @@ export async function activate(whispmind) {
       }
     });
 
-    React.useEffect(() => {
-      onScreen++;
-      if (unseen) {
-        unseen = false;
-        panelHandle?.refresh();
-      }
-      return () => void onScreen--;
-    }, []);
     // The newest text is in view, unless the reader has scrolled up to read.
     React.useEffect(() => {
       if (stick.current) list.current?.scrollTo({ top: list.current.scrollHeight });
@@ -1583,7 +1604,8 @@ export async function activate(whispmind) {
     }, [view, S]);
 
     const full = engine.isFull(S);
-    const blocked = !info?.configured || S.running || S.loading || S.busy || full;
+    const readOnly = engine.isReadOnly(S);
+    const blocked = !info?.configured || S.running || S.loading || S.busy || full || readOnly;
     const ask = async (question) => {
       const q = question.trim();
       if (!q || blocked) return;
@@ -1647,7 +1669,7 @@ export async function activate(whispmind) {
       where +
       (info?.configured && info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "") +
       (info?.configured && info.thinking ? ` ${fill(T.effortNote, { level })}` : "") +
-      (info?.configured && !info.chats?.keep && S.messages.length ? ` ${T.notKept}` : "");
+      (info?.configured && !info.chats?.keep && !S.chatId && S.messages.length ? ` ${T.notKept}` : "");
 
     const started = S.messages.length > 0 || S.loading;
     const startOver = () => {
@@ -1743,6 +1765,13 @@ export async function activate(whispmind) {
             h("span", null, fill(T.chatFull, { max: (info?.chats?.maxMessages ?? 200).toLocaleString(whispmind.locale) })),
             h("button", { type: "button", className: "ai-btn ai-primary", onClick: startOver }, T.newChat),
           ),
+        readOnly &&
+          h(
+            "div",
+            { className: "ai-notice", role: "note" },
+            h("span", null, T.readOnly),
+            h("button", { type: "button", className: "ai-btn ai-primary", onClick: startOver }, T.newChat),
+          ),
         S.notice &&
           h(
             "div",
@@ -1790,6 +1819,15 @@ export async function activate(whispmind) {
 
   function Panel({ ctx }) {
     useEngine();
+    // The chat is on screen: an answer that came while it was closed is seen now, also where there is nothing to ask about.
+    React.useEffect(() => {
+      onScreen++;
+      if (unseen) {
+        unseen = false;
+        panelHandle?.refresh();
+      }
+      return () => void onScreen--;
+    }, []);
     const canPage = !!ctx.pageId && !!ctx.text;
     const canAll = !!info?.workspace;
     const about = canPage && canAll ? scope : canPage ? "page" : canAll ? "all" : null;

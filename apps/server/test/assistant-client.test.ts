@@ -30,7 +30,7 @@ interface Call {
 }
 
 /** An engine over fakes: the routes it calls are recorded, and `routes` answers them. */
-function engineWith(opts: { info?: any; api?: (path: string, init: any) => any; stream?: (path: string, init: any) => any } = {}) {
+function engineWith(opts: { info?: any; api?: (path: string, init: any) => any; stream?: (path: string, init: any) => any; refresh?: () => any } = {}) {
   const calls: Call[] = [];
   const streams: Call[] = [];
   const ended: any[] = [];
@@ -47,6 +47,7 @@ function engineWith(opts: { info?: any; api?: (path: string, init: any) => any; 
       return opts.stream(path, init);
     },
     info: () => opts.info ?? KEPT_INFO,
+    ...(opts.refresh ? { refresh: opts.refresh } : {}),
     texts: { empty: "No answer." },
     onEnd: (S: any) => ended.push(S),
     remember: (v: string) => remembered.push(v),
@@ -502,6 +503,103 @@ describe("the conversations opened, changed and deleted", () => {
     c.chatId = "c3";
     engine.retitle("c3", "New name");
     expect(c.title).toBe("New name");
+  });
+
+  it("keeps the session, its stream and its Stop when a conversation being written in is opened again", async () => {
+    const { engine, calls } = engineWith({
+      api: (path) => (path === "/chats" ? { chat: { id: "c1", title: "" } } : { chat: { id: "c1", title: "Q", effort: "default", busy: false }, messages: [] }),
+      stream: (_path, init) => ({
+        body: new ReadableStream({
+          start(c) {
+            c.enqueue(enc.encode(`${head({ chat: { id: "c1", title: "Q" }, sources: [], help: [] })}Half`));
+            init.signal.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
+          },
+        }),
+      }),
+    });
+    const S = engine.session("page:p1", "page", "p1");
+    const sending = engine.send(S, "Q", { title: "T", text: "B" });
+    for (let i = 0; i < 20 && !S.messages[1]?.content; i++) await new Promise((r) => setTimeout(r, 5));
+    const controller = S.controller;
+    expect(S.running).toBe(true);
+    const before = calls.length;
+    // Opened again from the history (the same key, or the history of another screen): nothing is read, nothing replaced.
+    expect(await engine.open("page:p1", "page", "p1", "c1")).toBe(S);
+    expect(calls.length).toBe(before);
+    expect(engine.peek("page:p1")).toBe(S);
+    expect(S).toMatchObject({ running: true, busy: false, dead: false, controller });
+    // It can still be stopped from there.
+    engine.stop(engine.peek("page:p1"));
+    expect(await sending).toEqual({ ok: true });
+    expect(S.running).toBe(false);
+    // Once it is not being written in, opening reads it again, in a new session.
+    const again = await engine.open("page:p1", "page", "p1", "c1");
+    expect(again).not.toBe(S);
+    expect(S.dead).toBe(true);
+  });
+
+  it("moves a conversation being written in to the key it is opened under", async () => {
+    const { engine, calls } = engineWith({
+      api: () => ({ chat: { id: "c1", title: "" } }),
+      stream: (_path, init) => ({
+        body: new ReadableStream({
+          start(c) {
+            c.enqueue(enc.encode(`${head({ chat: { id: "c1", title: "Q" }, sources: [], help: [] })}Half`));
+            init.signal.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
+          },
+        }),
+      }),
+    });
+    const S = engine.session("page:p1", "page", "p1");
+    const sending = engine.send(S, "Q", { title: "T", text: "B" });
+    for (let i = 0; i < 20 && !S.messages[1]?.content; i++) await new Promise((r) => setTimeout(r, 5));
+    const before = calls.length;
+    expect(await engine.open("page:p2", "page", "p2", "c1")).toBe(S);
+    expect(calls.length).toBe(before);
+    expect(engine.peek("page:p1")).toBeNull();
+    expect(engine.peek("page:p2")).toBe(S);
+    expect(S).toMatchObject({ key: "page:p2", pageId: "p2", running: true });
+    engine.stop(S);
+    await sending;
+  });
+
+  it("shows a conversation kept earlier but does not continue it once conversations are not kept", async () => {
+    const info = { chats: { keep: false, max: 500, maxMessages: 200, days: 0 }, efforts: ["default"] };
+    const { engine, streams } = engineWith({
+      info,
+      api: () => ({ chat: { id: "c7", title: "Plan", effort: "default", busy: false }, messages: [{ id: "m1", role: "user", content: "Q" }, { id: "m2", role: "assistant", content: "A" }] }),
+      stream: () => answer("Fine."),
+    });
+    const S = await engine.open("all", "all", null, "c7");
+    expect(S.messages).toHaveLength(2);
+    expect(S.notice).toBeNull();
+    expect(engine.isReadOnly(S)).toBe(true);
+    expect(await engine.send(S, "More", {})).toEqual({ ok: false });
+    expect(streams).toHaveLength(0);
+    expect(S.messages).toHaveLength(2);
+    // A new conversation is not read-only: without kept conversations it is the one of the stateless path.
+    const fresh = engine.fresh("all")!;
+    expect(engine.isReadOnly(fresh)).toBe(false);
+    expect(engine.isReadOnly(S)).toBe(true);
+  });
+
+  it("draws again when /info has answered, after an answer", async () => {
+    let usage = 0;
+    const { engine } = engineWith({
+      api: () => ({ chat: { id: "c1", title: "" } }),
+      stream: () => answer(head({ chat: { id: "c1", title: "Q" }, sources: [], help: [] }), "A"),
+      refresh: async () => {
+        await new Promise((r) => setTimeout(r, 5));
+        usage++;
+      },
+    });
+    let seen = -1;
+    engine.subscribe(() => void (seen = usage));
+    await engine.send(engine.session("page:p1", "page", "p1"), "Q", { title: "T", text: "B" });
+    expect(usage).toBe(0);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(usage).toBe(1);
+    expect(seen).toBe(1);
   });
 
   it("tells those who look when something changes", async () => {
