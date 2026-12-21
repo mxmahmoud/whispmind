@@ -99,7 +99,7 @@ export const templateFileAutomationSchema = automationInput.extend({
 });
 export type TemplateFileAutomation = z.infer<typeof templateFileAutomationSchema>;
 
-/** What portableAutomation reads and gives back of an automation. */
+/** What portableAutomation and readerAutomation read and give back of an automation. */
 interface AutomationParts {
   steps: ButtonStep[];
   conditions: AutomationCondition[];
@@ -124,6 +124,17 @@ export function portableAutomation<T extends AutomationParts>(a: T): T | null {
     steps.push(step);
   }
   return steps.length ? { ...a, steps } : null;
+}
+
+/**
+ * An automation as someone who can't edit its database may take it along, in a copy or a template file: what
+ * portableAutomation keeps, without notify steps, as the automations list doesn't show them whom a notify step tells,
+ * and what. Null when nothing is left to run.
+ */
+export function readerAutomation<T extends AutomationParts>(a: T): T | null {
+  const portable = portableAutomation(a);
+  const steps = portable?.steps.filter((step) => step.type !== "notify") ?? [];
+  return portable && steps.length ? { ...portable, steps } : null;
 }
 
 /** A step that reads or changes the current row, which a schedule doesn't have (as the automations route checks). */
@@ -157,6 +168,7 @@ export function templateAutomationProblem(file: TemplateParts, a: Pick<TemplateF
   if (trigger.type === "property_changed" && !columns.has(trigger.propertyId)) return "Automation outside the file";
   if (trigger.type === "date_reached" && columns.get(trigger.propertyId) !== "date") return "Automation outside the file";
   if (trigger.type === "schedule" && !isTimeZone(trigger.timeZone)) return "Bad time zone";
+  if (trigger.type === "schedule" && trigger.endDate && trigger.endDate < trigger.startDate) return "Bad end date";
   if (a.timeZone !== null && !isTimeZone(a.timeZone)) return "Bad time zone";
 
   for (const step of a.steps) {

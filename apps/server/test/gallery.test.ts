@@ -471,7 +471,7 @@ async function automatedTemplate(c: Client) {
     name: "Prévenir",
     trigger: { type: "property_changed", propertyId: status, to: done },
     conditions: [notDone],
-    steps: [{ type: "notify", to: [{ kind: "people", propertyId: t.owner }, { kind: "users", userIds: [alice] }], title: "Tâche {{row.title}}" }],
+    steps: [{ type: "notify", to: [{ kind: "people", propertyId: t.owner }, { kind: "users", userIds: [alice] }], title: "Tâche {{row.title}}", body: "Merci de vérifier" }],
   });
   const eve = await add({
     name: "La veille",
@@ -481,7 +481,7 @@ async function automatedTemplate(c: Client) {
   const monday = await add({
     name: "Chaque lundi",
     enabled: false,
-    trigger: { type: "schedule", frequency: "weekly", weekdays: [1], time: "08:00", timeZone: "Europe/Paris", startDate: "2026-01-05" },
+    trigger: { type: "schedule", frequency: "weekly", weekdays: [1], time: "08:00", timeZone: "Europe/Paris", startDate: "2026-01-05", endDate: "2026-03-30" },
     steps: [{ type: "add_row", databaseId: log.id, values: { [log.properties[0].id]: "Revue" } }],
   });
   const stamp = await add({ name: "Lien et statut", trigger: { type: "row_added" }, steps: [{ type: "open", url: "/page/x" }, { type: "update_row", values: { [status]: "À faire" } }] });
@@ -513,7 +513,9 @@ describe("automations in templates", () => {
     expect(carried.map((a) => a.name)).toEqual(["Prévenir", "La veille", "Chaque lundi", "Lien et statut"]);
     const byName = (name: string) => carried.find((a) => a.name === name)!;
     // People named go, the column stays; the link to open goes, the change stays.
-    expect(byName("Prévenir").steps).toEqual([{ type: "notify", to: [{ kind: "people", propertyId: t.owner, fallback: "none" }], title: "Tâche {{row.title}}" }]);
+    expect(byName("Prévenir").steps).toEqual([
+      { type: "notify", to: [{ kind: "people", propertyId: t.owner, fallback: "none" }], title: "Tâche {{row.title}}", body: "Merci de vérifier" },
+    ]);
     expect(byName("Prévenir")).toMatchObject({ databaseId: t.database, enabled: true, trigger: { type: "property_changed", propertyId: t.status, to: t.done } });
     expect(byName("Lien et statut").steps.map((s) => s.type)).toEqual(["update_row"]);
     expect(byName("Chaque lundi").enabled).toBe(false);
@@ -544,9 +546,11 @@ describe("automations in templates", () => {
     const eve = made.find((a) => a.name === "La veille")!;
     expect(eve.trigger).toMatchObject({ propertyId: column("Échéance"), offset: { n: 1, unit: "days" } });
     expect((eve.steps as ButtonStep[])[0]).toMatchObject({ type: "add_row", databaseId: log.id });
-    // A schedule starts the day the template is used, in the time zone given.
+    // A schedule starts the day the template is used, in the time zone given, and keeps its length (12 weeks).
     const monday = made.find((a) => a.name === "Chaque lundi")!.trigger as AutomationTrigger;
-    expect(monday).toMatchObject({ type: "schedule", timeZone: "America/New_York", startDate: dayIn(new Date(), "America/New_York") });
+    const start = dayIn(new Date(), "America/New_York");
+    const end = new Date(Date.parse(`${start}T00:00:00Z`) + 84 * 86_400_000).toISOString().slice(0, 10);
+    expect(monday).toMatchObject({ type: "schedule", timeZone: "America/New_York", startDate: start, endDate: end });
 
     // Exported again, they come back the same.
     const again = (await alice.get(`/api/gallery/${root}/file`)).json() as TemplateFile;
@@ -578,14 +582,16 @@ describe("automations in templates", () => {
     expect(await status(step({ type: "open", url: "/page/x" }))).toBe(400);
     expect(await status(step({ type: "notify", to: [{ kind: "users", userIds: [t.alice] }], title: "" }))).toBe(400);
     expect(await status({ ...tell, id: randomUUID(), conditions: [{ type: "weather", place: { name: "Town", latitude: 1, longitude: 2 }, day: 0, is: "rain" }] })).toBe(400);
-    // What the app refuses when an automation is saved: a schedule has no row to change.
+    // What the app refuses when an automation is saved: a schedule has no row to change, nor ends before it starts.
     expect(await status({ ...eve, id: randomUUID(), trigger: { type: "schedule", frequency: "daily", time: "08:00", timeZone: "UTC", startDate: "2026-01-01" }, steps: tell.steps })).toBe(400);
+    const monday = file.automations!.find((a) => a.name === "Chaque lundi")!;
+    expect(await status({ ...monday, id: randomUUID(), trigger: { ...monday.trigger, endDate: "2025-12-31" } })).toBe(400);
     // Ids are unique in the whole file.
     expect(await status({ ...tell, id: t.root })).toBe(400);
     expect(await status({ ...tell, id: randomUUID() })).toBe(200);
   });
 
-  it("come along paused when a page is copied, and only as a file carries them for someone who can't edit the original", async () => {
+  it("come along paused when a page is copied, and without what is hidden from someone who can't edit the original", async () => {
     const t = await automatedTemplate(boris);
     const borisId = await boris.id();
     // Boris may edit the original: everything comes, paused, with him as its author.
@@ -599,17 +605,25 @@ describe("automations in templates", () => {
     // The original ones are unchanged.
     expect(automationsOf([t.database]).filter((a) => a.enabled)).toHaveLength(6);
 
-    // Alice only reads the template: no webhook, nobody named, no weather, nothing written where she can't read.
+    // Alice only reads the template: no webhook, no notify step (the automations list hides whom it tells, and what),
+    // no weather, nothing written where she can't read; neither in a copy nor in a template file.
     expect((await boris.put(`/api/pages/${t.root}/shares`, { userId: t.alice, role: "viewer" })).statusCode).toBe(200);
+    const shown = (await alice.get(`/api/databases/${t.database}/automations`)).json().automations as { name: string; steps: ButtonStep[] }[];
+    expect(shown.find((a) => a.name === "Prévenir")!.steps).toEqual([{ type: "notify", to: [], title: "" }]);
+    const hidden = [t.outside, "example.org", "Town", '"users"', '"notify"', "Tâche {{row.title}}", "Merci de vérifier"];
     const ws = await alice.personalWorkspace();
     const used = await alice.post("/api/gallery/use", { id: t.root, workspaceId: ws });
     expect(used.statusCode, used.body).toBe(200);
-    expect(used.json().automations).toEqual({ added: 4, paused: 4 });
+    expect(used.json().automations).toEqual({ added: 3, paused: 3 });
     const hers = automationsOf(databasesUnder(used.json().pageId).map((d) => d.id));
-    expect(hers.map((a) => a.name).sort()).toEqual(["Chaque lundi", "La veille", "Lien et statut", "Prévenir"]);
+    expect(hers.map((a) => a.name).sort()).toEqual(["Chaque lundi", "La veille", "Lien et statut"]);
     for (const a of hers) expect(a).toMatchObject({ enabled: false, createdBy: t.alice });
-    const json = JSON.stringify(hers);
-    for (const gone of [t.outside, "example.org", "Town", '"users"']) expect(json).not.toContain(gone);
+    for (const gone of hidden) expect(JSON.stringify(hers)).not.toContain(gone);
+    const file = (await alice.get(`/api/gallery/${t.root}/file`)).json() as TemplateFile;
+    expect(file.automations!.map((a) => a.name)).toEqual(["La veille", "Chaque lundi", "Lien et statut"]);
+    for (const gone of hidden) expect(JSON.stringify(file)).not.toContain(gone);
+    // Boris may edit it: his file tells.
+    expect(JSON.stringify((await boris.get(`/api/gallery/${t.root}/file`)).json())).toContain("Merci de vérifier");
   });
 
   it("keep their state only for a ready-made template used in the app, unless asked for paused", async () => {

@@ -12,8 +12,8 @@ import {
   automationTriggerSchema,
   buttonStepSchema,
   hasRelationIdentityFilters,
-  portableAutomation,
   readConditions,
+  readerAutomation,
   t,
   viewConfigSchema,
   type ButtonStep,
@@ -81,9 +81,9 @@ function stepTargets(step: ButtonStep): string[] {
  * copy are kept.
  *
  * The automations of the copied databases are added paused, and run as the person copying once turned on. They come
- * as they are for someone who may edit the original database; for anyone else, only as a template file would carry
- * them (portableAutomation: no webhooks, no people chosen by name, no weather). One whose steps write to a page outside
- * the copy that the person can't read (or a token can't reach) stays behind.
+ * as they are for someone who may edit the original database; for anyone else, only as a template file they make
+ * would carry them (readerAutomation: no webhooks or links to open, no notify steps, no weather). One whose steps
+ * write to a page outside the copy that the person can't read (or a token can't reach) stays behind.
  *
  * With `into`, the root's content goes into that existing page (applying a template), and its subpages under it.
  * Returns the id of the copy's root.
@@ -165,7 +165,7 @@ export async function copyTreeCounted(
       const conditions = readConditions(a.conditions);
       if (!trigger.success || !steps.success || !conditions) return null;
       const read = { ...a, trigger: trigger.data, steps: steps.data, conditions };
-      const kept = atLeast(getPageRole(db, target.userId, a.databaseId), "editor") ? read : portableAutomation(read);
+      const kept = atLeast(getPageRole(db, target.userId, a.databaseId), "editor") ? read : readerAutomation(read);
       if (!kept || kept.steps.some((s) => stepTargets(s).some((id) => !ids.has(id) && !getPageRole(db, target.userId, id)))) return null;
       return kept;
     })

@@ -3,9 +3,11 @@ import { asc, eq, inArray } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
 import {
+  atLeast,
   automationTriggerSchema,
   buttonStepSchema,
   dayIn,
+  daysBetween,
   filterGroupLeaves,
   hasRelationIdentityFilters,
   isFilterGroup,
@@ -14,6 +16,8 @@ import {
   portableAutomation,
   pruneFilterGroup,
   readConditions,
+  readerAutomation,
+  shiftDate,
   t,
   TEMPLATE_AUTOMATIONS_MAX,
   TEMPLATE_FILE_FORMAT,
@@ -38,6 +42,7 @@ import { listDescendants } from "./pages.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 import { renewBlockIds } from "./templates.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
+import { getPageRole } from "./permissions.js";
 import { HttpError } from "./http.js";
 
 /*
@@ -47,7 +52,8 @@ import { HttpError } from "./http.js";
  * views, file links), as copyTree does.
  * The ready-made templates (gallery-builtins.ts) and the server's templates (server_templates) are kept in this form.
  * The automations of its databases travel too, without what only makes sense on the server they come from (see
- * portableAutomation), and are added paused unless a ready-made template is used in the app.
+ * portableAutomation, and readerAutomation for someone who can't edit the database), and are added paused unless a
+ * ready-made template is used in the app.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -101,7 +107,8 @@ function fileAutomation(a: typeof automations.$inferSelect): TemplateFileAutomat
  * Makes a template file from a page and everything under it, as `userId` sees it. What would not mean anything on
  * another server is left out: people in cells, relations to databases outside the page, the server's own fonts, and
  * in automations webhooks, links to open, people chosen by name and weather conditions (portableAutomation); an
- * automation that names anything else outside the page goes.
+ * automation that names anything else outside the page goes. Of a database `userId` can't edit, automations come
+ * without their notify steps too (readerAutomation), as the automations list hides them from that person.
  * Like copyTree, it doesn't carry the databases' unique constraints (a lossless copy of one database is its export).
  */
 export async function templateToFile(
@@ -249,10 +256,11 @@ export async function templateToFile(
   const saved = databases.length
     ? db.select().from(automations).where(inArray(automations.databaseId, databases)).orderBy(asc(automations.createdAt)).all()
     : [];
+  const editor = new Map(databases.map((id) => [id, atLeast(getPageRole(db, userId, id), "editor")]));
   const carried: TemplateFileAutomation[] = [];
   for (const row of saved) {
     const read = fileAutomation(row);
-    const a = read && portableAutomation(read);
+    const a = read && (editor.get(row.databaseId) ? portableAutomation(read) : readerAutomation(read));
     if (a && !templateAutomationProblem(file, a)) carried.push(a);
   }
   if (carried.length) file.automations = carried.slice(0, TEMPLATE_AUTOMATIONS_MAX);
@@ -409,11 +417,13 @@ export async function useTemplateFile(
       }
       for (const a of fileAutomations) {
         let trigger = remap(a.trigger);
-        // A schedule starts the day the template is used, in the time zone of the person using it when known.
+        // A schedule starts the day the template is used, in the time zone of the person using it when known. One
+        // with a last day keeps its length: the last day moves as much as the first.
         if (trigger.type === "schedule") {
           const timeZone = target.timeZone ?? trigger.timeZone;
           const startDate = dayIn(today, timeZone);
-          trigger = { ...trigger, timeZone, startDate, endDate: trigger.endDate && trigger.endDate >= startDate ? trigger.endDate : null };
+          const endDate = trigger.endDate && shiftDate(trigger.endDate, daysBetween(trigger.startDate, startDate));
+          trigger = { ...trigger, timeZone, startDate, endDate };
         }
         const enabled = !!target.keepEnabled && a.enabled;
         tx.insert(automations)
