@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Download, KeyRound, LogIn, Search, Settings, Share2, Trash2, UserCog, type LucideIcon } from "lucide-react";
+import { Download, KeyRound, LogIn, Search, Settings, Share2, Trash2, UserCog, Zap, type LucideIcon } from "lucide-react";
 import {
   AUDIT_CATEGORIES,
   AUDIT_RETENTION_CHOICES,
@@ -27,6 +27,7 @@ const ICONS: Record<AuditCategory, LucideIcon> = {
   account: KeyRound,
   users: UserCog,
   sharing: Share2,
+  automations: Zap,
   content: Trash2,
   export: Download,
   settings: Settings,

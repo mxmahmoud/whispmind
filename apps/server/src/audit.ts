@@ -13,7 +13,7 @@ export interface AuditEntry {
   action: AuditAction;
   /** Who did it; the signed-in person by default. `null` for someone unknown (a failed sign-in). */
   actor?: Person | null;
-  target?: { type: "page" | "workspace" | "user" | "group" | "invitation" | "token" | "settings" | "form"; id?: string | null; label?: string | null };
+  target?: { type: "page" | "workspace" | "user" | "group" | "invitation" | "token" | "settings" | "form" | "automation"; id?: string | null; label?: string | null };
   /** Small facts about the change (a role, the settings changed): never page content. */
   details?: Record<string, unknown>;
 }
@@ -88,6 +88,12 @@ export function personTarget(db: Db, userId: string): { type: "user"; id: string
   const u = db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, userId)).get();
   return { type: "user", id: userId, label: u ? `${u.name} <${u.email}>` : null };
 }
+
+/**
+ * An automation, as the log names it: its id and its name (not its steps). The database it belongs to goes into the
+ * line's details as `database`, with the page's id.
+ */
+export const automationTarget = (a: { id: string; name: string }) => ({ type: "automation" as const, id: a.id, label: a.name || null });
 
 /** A part of the settings, as the log names it ("server" for Administration › Security). */
 export const settingsTarget = (section: "server" | "mail" | "sso" | "backups" | "plugins" | "covers" | "fonts" | "templates", id?: string) => ({
