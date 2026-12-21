@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { API_TOKEN_PREFIX, atLeast, type AgentAction, type AgentActivity, type ApiToken, type CreateApiTokenInput } from "@whispmind/shared";
 import type { Db, DbLike } from "./db/index.js";
 import { agentActivity, apiTokens, pages, users } from "./db/schema.js";
@@ -218,6 +218,9 @@ export function agentAction(method: string, route: string | undefined): AgentAct
   return ACTIONS[`${method} ${route}`] ?? (route.startsWith("/api/databases/") ? "database.update" : null);
 }
 
+/** Latest first, as they were recorded: not by date, which goes back when the server's clock is corrected. */
+const latestActivity = desc(sql`${agentActivity}.rowid`);
+
 /** Keeps the last 1000 changes made with a user's tokens. */
 export function recordActivity(db: DbLike, entry: { userId: string; agent: string; action: AgentAction; pageId: string | null }) {
   db.insert(agentActivity).values({ id: randomUUID(), ...entry }).run();
@@ -225,7 +228,7 @@ export function recordActivity(db: DbLike, entry: { userId: string; agent: strin
     .select({ id: agentActivity.id })
     .from(agentActivity)
     .where(eq(agentActivity.userId, entry.userId))
-    .orderBy(desc(agentActivity.createdAt))
+    .orderBy(latestActivity)
     .limit(1000)
     .offset(1000)
     .all();
@@ -236,7 +239,7 @@ export function recordActivity(db: DbLike, entry: { userId: string; agent: strin
 }
 
 export function listActivity(db: Db, userId: string, limit = 100): AgentActivity[] {
-  const rows = db.select().from(agentActivity).where(eq(agentActivity.userId, userId)).orderBy(desc(agentActivity.createdAt)).limit(limit).all();
+  const rows = db.select().from(agentActivity).where(eq(agentActivity.userId, userId)).orderBy(latestActivity).limit(limit).all();
   const ids = [...new Set(rows.flatMap((r) => (r.pageId ? [r.pageId] : [])))];
   const found = new Map(
     ids.length
