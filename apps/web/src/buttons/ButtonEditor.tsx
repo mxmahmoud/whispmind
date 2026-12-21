@@ -6,6 +6,7 @@ import {
   BUTTON_VARIABLES,
   COMPUTED_TYPES,
   FORM_FIELD_TYPES,
+  NO_AI_SOURCES,
   NOTIFY_BODY_MAX,
   NOTIFY_RECIPIENTS_MAX,
   NOTIFY_TARGETS_MAX,
@@ -88,6 +89,7 @@ function TemplateInput({
   return multiline ? <textarea rows={3} {...props} /> : <input {...props} />;
 }
 
+/** The steps offered: not the AI step, which only automations have. */
 const STEP_TYPES: ButtonStepType[] = ["add_row", "update_row", "create_page", "append_page", "notify", "open", "webhook"];
 
 /** The person columns of a database: a notify step tells the people they hold. */
@@ -117,6 +119,8 @@ function newStep(type: ButtonStepType, rowDb: DatabaseData | null, automation: b
       return { type, url: "" };
     case "webhook":
       return { type, url: "" };
+    case "ai":
+      return { type, instructions: "", sources: NO_AI_SOURCES, depth: "quick", output: { kind: "text" } };
   }
 }
 
@@ -619,6 +623,8 @@ function StepEditor({
           )}
         </div>
       );
+    case "ai":
+      return null;
   }
 }
 

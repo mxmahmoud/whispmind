@@ -285,6 +285,12 @@ export const automationInput = z.object({
 export type AutomationInput = z.input<typeof automationInput>;
 
 /**
+ * POST /api/automations/:id/run: runs a scheduled automation now, or, with `runId`, does a run that failed or was
+ * skipped again, whatever set it off, on the same row.
+ */
+export const runAutomationInput = z.object({ runId: z.string().min(1).max(64).optional() });
+
+/**
  * ok, error, skipped (it ran to nothing: see `reason`), queued (waiting its turn), running, waiting (on work done
  * apart, such as an AI step).
  */
@@ -293,9 +299,19 @@ export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number];
 
 /**
  * Why a run was skipped. None counts as a failure: nothing left to run (only links to open), the conditions didn't
- * hold, no forecast, too much waiting work, no AI service, a spent budget, or too many runs for one row.
+ * hold, no forecast, too much waiting work, no AI service, a spent budget, too many runs for one row, or the automation
+ * was changed or turned off while its AI step was at work.
  */
-export const AUTOMATION_SKIP_REASONS = ["nothing", "conditions", "weather_unavailable", "busy", "provider_unavailable", "budget", "loop_guard"] as const;
+export const AUTOMATION_SKIP_REASONS = [
+  "nothing",
+  "conditions",
+  "weather_unavailable",
+  "busy",
+  "provider_unavailable",
+  "budget",
+  "loop_guard",
+  "changed",
+] as const;
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number];
 
 /** Why an automation was paused by Whispmind rather than by a person: repeated errors. */
@@ -303,6 +319,12 @@ export const AUTOMATION_PAUSED_REASONS = ["errors"] as const;
 export type AutomationPausedReason = (typeof AUTOMATION_PAUSED_REASONS)[number];
 
 export interface AutomationRun {
+  id: string;
+  /**
+   * The AI run its AI step started, for the person it works for only (GET /api/ai/runs/:id); null for anyone else,
+   * without such a step, or once that run was deleted.
+   */
+  aiRunId: string | null;
   at: string;
   rowId: string | null;
   rowTitle: string;

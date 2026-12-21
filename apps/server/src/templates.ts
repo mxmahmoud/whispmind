@@ -74,6 +74,7 @@ function stepTargets(step: ButtonStep): string[] {
   if (step.type === "add_row") return [step.databaseId];
   if (step.type === "create_page") return [step.parentId, step.templateId].filter((id): id is string => !!id);
   if (step.type === "append_page") return step.pageId ? [step.pageId] : [];
+  if (step.type === "ai") return step.output.kind === "rows" ? [step.output.databaseId] : [];
   return [];
 }
 

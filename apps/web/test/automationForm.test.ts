@@ -74,6 +74,8 @@ const schedule = defaultTrigger("schedule", properties, undefined, new Date(2026
 const notify: ButtonStep = { type: "notify", to: [{ kind: "runner" }], title: "" };
 const toPeople: ButtonStep = { type: "notify", to: [{ kind: "people", propertyId: "p_owner", fallback: "none" }], title: "" };
 const run = (over: Partial<AutomationRun> = {}): AutomationRun => ({
+  id: "r1",
+  aiRunId: null,
   at: "2026-11-02T08:00:00.000Z",
   rowId: null,
   rowTitle: "",

@@ -1,6 +1,7 @@
 import { eq, inArray, or } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
+  aiNoticeKey,
   buttonConfigSchema,
   calcVariables,
   cellFromText,
@@ -28,7 +29,7 @@ import {
   type RunButtonResult,
 } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
-import { databaseViews, pages, users } from "./db/schema.js";
+import { databaseForms, databaseViews, pages, publicForms, users } from "./db/schema.js";
 import { readContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { canReadAs, evaluateExpression, listProperties, getRowPage, toRow } from "./databases.js";
 import { getPageMeta } from "./pages.js";
@@ -41,6 +42,9 @@ import { outboundRequest, PrivateAddressError, type OutboundResponse } from "./n
 import { getInstanceSettings } from "./settings.js";
 import { addNotification } from "./notifications.js";
 import { guestForbidden, isGuest } from "./guests.js";
+import { addAiRows } from "./ai-rows.js";
+import { aiAddress, aiMarkdown, aiUrlCell, aiVariables, holdsAi, type AiOutcome } from "./ai-step.js";
+import { sanitizeText } from "./ai-sanitize.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WEBHOOK_TIMEOUT_MS = 10_000;
@@ -57,6 +61,26 @@ export function findButtonBlock(collab: Collab, db: Db, pageId: string, blockId:
   if (!found) return null;
   const parsed = buttonConfigSchema.safeParse(found);
   return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Whether people without an account may choose what a column holds: the database's public form asks for it, or a
+ * button's public form writes an answer in it. Rows don't say whether a form made them, so an automation that must not
+ * trust such a value asks this of the column.
+ */
+export function publicFormFills(app: FastifyInstance, databaseId: string, propertyId: string): boolean {
+  const { db } = app;
+  const form = db.select({ config: databaseForms.config }).from(databaseForms).where(eq(databaseForms.databaseId, databaseId)).get();
+  if (form?.config.questions?.some((q) => q.propertyId === propertyId)) return true;
+  return db
+    .select({ pageId: publicForms.pageId, blockId: publicForms.blockId })
+    .from(publicForms)
+    .all()
+    .some(({ pageId, blockId }) =>
+      findButtonBlock(app.collab, db, pageId, blockId)?.steps.some(
+        (s) => s.type === "add_row" && s.databaseId === databaseId && /\{\{\s*form\./i.test(s.values[propertyId] ?? ""),
+      ),
+    );
 }
 
 /** Where a button was clicked: its page (or row), and the row when there is one. */
@@ -81,6 +105,8 @@ export interface ButtonContext {
   actor?: string | null;
   /** More variables for the steps, e.g. an automation's {{weather.summary}}; the others win over them. */
   vars?: Record<string, string>;
+  /** What the automation's AI step worked out, for that step and those after it. Its run ended before the steps start. */
+  ai?: AiOutcome;
 }
 
 /** A notice key from an id: on one line and not too long (see notifications.ts). */
@@ -254,7 +280,7 @@ function countTold(app: FastifyInstance, userId: string, now: number) {
 }
 
 /** Calls the API as the runner, with the same checks as their own requests. */
-function caller(app: FastifyInstance, auth: Record<string, string>): Call {
+export function caller(app: FastifyInstance, auth: Record<string, string>): Call {
   return async (method, url, body) => {
     const res = await app.inject({
       method,
@@ -345,6 +371,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       }
     });
   const fill = (text: string) => fillTemplate(formulas(text), vars);
+  /** A text written into a page as Markdown. */
+  const markdown = (text: string) => (ctx.ai && holdsAi(text) ? aiMarkdown(formulas(text), vars, ctx.ai.scope) : fill(text));
   const created = (id: string, title: string) => {
     result.created.push({ id, title });
     Object.assign(vars, { "created.id": id, "created.title": title, "created.url": `${base}/page/${id}` });
@@ -357,6 +385,12 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     for (const [key, text] of Object.entries(values)) {
       const prop = properties.find((p) => p.id === key);
       if (!prop) continue;
+      if (ctx.ai && prop.type === "url" && holdsAi(text)) {
+        // An address the AI's run didn't gather, on a server the author didn't write, stays out.
+        const address = aiUrlCell(formulas(text), vars, ctx.ai.scope);
+        if (address) out[key] = address;
+        continue;
+      }
       let value = cellFromText(prop.type, fill(text), { now, userId: anonymous ? "" : user.id, order: user.locale === "en" ? "mdy" : "dmy" });
       if (value === undefined) continue;
       // "me" is nobody for an answer without an account.
@@ -387,19 +421,47 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     }
   };
 
+  const addRow = async (databaseId: string, values: Record<string, unknown>, content = "") => {
+    // The day of the click, or in the automation's time zone: the columns' default dates count from it.
+    const today = input.now.slice(0, 10);
+    const { row } = await call<{ row: { id: string; title: string } }>("POST", `/databases/${databaseId}/rows`, {
+      values,
+      ...(content.trim() ? { markdown: content } : {}),
+      ...(isCalendarDay(today) ? { today } : {}),
+    });
+    created(row.id, row.title);
+    return row;
+  };
+
   const run = async (step: ButtonStep) => {
     await calculations(step);
     switch (step.type) {
+      case "ai": {
+        const { ai } = ctx;
+        // Only the automation engine has one work, before the steps; its result is of the kind the step asks for.
+        if (!ai || ai.result.output.kind !== step.output.kind) throw new HttpError(400, "bad_step", t("ai.runError.delivery_failed"));
+        for (const notice of ai.result.notices) note(t(aiNoticeKey(notice)));
+        if (step.output.kind === "rows" && ai.result.output.kind === "rows") {
+          const { databaseId } = step.output;
+          const { added, known } = await addAiRows(db, {
+            output: step.output,
+            rows: ai.result.output.rows,
+            // The author's own values, before the AI's variables exist: they can't be put in them.
+            values: cells(databaseId, step.output.values),
+            scope: ai.scope,
+            add: (values) => addRow(databaseId, values),
+          });
+          Object.assign(vars, aiVariables(ai), {
+            "ai.count": String(added.length),
+            "ai.text": sanitizeText(added.flatMap((row) => (row.title ? [`- ${row.title}`] : [])).join("\n"), ai.scope),
+          });
+          if (known) note(t("automation.aiKnown", { count: known }));
+          else if (!added.length) note(t("automation.aiNothing"));
+        } else Object.assign(vars, aiVariables(ai));
+        return;
+      }
       case "add_row": {
-        const content = step.content ? fill(step.content) : "";
-        // The day of the click, or in the automation's time zone: the columns' default dates count from it.
-        const today = input.now.slice(0, 10);
-        const { row } = await call<{ row: { id: string; title: string } }>("POST", `/databases/${step.databaseId}/rows`, {
-          values: cells(step.databaseId, step.values),
-          ...(content.trim() ? { markdown: content } : {}),
-          ...(isCalendarDay(today) ? { today } : {}),
-        });
-        created(row.id, row.title);
+        const row = await addRow(step.databaseId, cells(step.databaseId, step.values), step.content ? markdown(step.content) : "");
         if (step.open) result.open = `/page/${row.id}`;
         return;
       }
@@ -416,7 +478,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         const title = fill(step.title).trim().slice(0, 500);
         const { page: made } = await call<{ page: { id: string; title: string } }>("POST", "/pages", { workspaceId: parent.workspaceId, parentId, title });
         if (step.templateId) await call("POST", `/pages/${made.id}/apply-template`, { templateId: step.templateId });
-        const content = step.content ? fill(step.content) : "";
+        const content = step.content ? markdown(step.content) : "";
         if (content.trim()) await call("POST", `/pages/${made.id}/content`, { markdown: content });
         const final = db.select({ title: pages.title }).from(pages).where(eq(pages.id, made.id)).get();
         created(made.id, final?.title ?? title);
@@ -432,7 +494,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       case "webhook": {
         // Administrators can turn webhooks off: nothing of the step is even read.
         if (!getInstanceSettings(db).webhooks) throw new HttpError(403, "webhooks_off", t("button.webhooksOff"));
-        const url = fill(step.url).trim();
+        // What an AI worked out is only ever a part of the address: it never chooses the server called.
+        const url = ctx.ai && holdsAi(step.url) ? (aiAddress(formulas(step.url), vars) ?? "") : fill(step.url).trim();
         if (!/^https?:\/\/\S+$/i.test(url)) throw new HttpError(400, "bad_url", t("button.badUrl"));
         // Someone without an account never chooses the server called: the host is the one the author wrote.
         if (anonymous && hostOf(url) !== hostOf(fillTemplate(step.url, {}).trim())) throw new HttpError(400, "bad_url", t("button.badUrl"));
@@ -517,7 +580,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         return;
       }
       case "append_page": {
-        const content = fill(step.content);
+        const content = markdown(step.content);
         if (!content.trim()) return;
         // As the runner, who must be able to edit the page: the current page or row when none is chosen.
         await call("POST", `/pages/${encodeURIComponent(step.pageId ?? ctx.pageId)}/content`, { markdown: content });

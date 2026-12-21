@@ -4,7 +4,7 @@ import { coverSchema, iconSchema, titleSchema, DESCRIPTION_MAX } from "./pages.j
 import { PEOPLE_TYPES, PROPERTY_TYPES, propertyConfigSchema, viewConfigSchema, type PropertyType } from "./databases.js";
 import { filterGroupLeaves, VIEW_TYPES } from "./views.js";
 import { automationConditionsSchema, automationInput, isTimeZone, type AutomationCondition, type AutomationTrigger } from "./automations.js";
-import type { ButtonStep } from "./buttons.js";
+import { aiStepProblem, usesAi, type ButtonStep } from "./buttons.js";
 
 // The template gallery: ready-made templates that come with Whispmind, templates administrators share with the whole
 // server, and template files (.whispmind-template.json) to carry a template from one server to another.
@@ -129,17 +129,22 @@ export function portableAutomation<T extends AutomationParts>(a: T): T | null {
 /**
  * An automation as someone who can't edit its database may take it along, in a copy or a template file: what
  * portableAutomation keeps, without notify steps, as the automations list doesn't show them whom a notify step tells,
- * and what. Null when nothing is left to run.
+ * and what. Null when nothing is left to run, or with an AI step, whose instructions the list doesn't show them either.
  */
 export function readerAutomation<T extends AutomationParts>(a: T): T | null {
   const portable = portableAutomation(a);
+  // Nor does the list show them an AI step's instructions, and the steps after it make no sense without it.
+  if (usesAi(portable?.steps)) return null;
   const steps = portable?.steps.filter((step) => step.type !== "notify") ?? [];
   return portable && steps.length ? { ...portable, steps } : null;
 }
 
 /** A step that reads or changes the current row, which a schedule doesn't have (as the automations route checks). */
 const stepNeedsRow = (s: ButtonStep) =>
-  s.type === "update_row" || (s.type === "append_page" && !s.pageId) || (s.type === "notify" && s.to.some((target) => target.kind === "people"));
+  s.type === "update_row" ||
+  (s.type === "append_page" && !s.pageId) ||
+  (s.type === "notify" && s.to.some((target) => target.kind === "people")) ||
+  (s.type === "ai" && (s.sources.row || !!s.sources.rowUrl));
 
 const UUIDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
@@ -171,7 +176,17 @@ export function templateAutomationProblem(file: TemplateParts, a: Pick<TemplateF
   if (trigger.type === "schedule" && trigger.endDate && trigger.endDate < trigger.startDate) return "Bad end date";
   if (a.timeZone !== null && !isTimeZone(a.timeZone)) return "Bad time zone";
 
+  if (aiStepProblem(a.steps)) return "Bad AI step";
   for (const step of a.steps) {
+    if (step.type === "ai") {
+      const { sources, output } = step;
+      if (sources.rowUrl && columns.get(sources.rowUrl) !== "url") return "Automation outside the file";
+      if (sources.viewId && !file.views.some((v) => v.id === sources.viewId)) return "Automation outside the file";
+      if (output.kind === "rows") {
+        const target = columnsOf(output.databaseId);
+        if (pages.get(output.databaseId)?.kind !== "database" || Object.keys(output.values).some((key) => !target.has(key))) return "Automation outside the file";
+      }
+    }
     if (step.type === "webhook" || step.type === "open" || (step.type === "notify" && step.to.some((target) => target.kind === "users")))
       return "Automation step not allowed in a file";
     if (trigger.type === "schedule" && stepNeedsRow(step)) return "Automation step needs a row";

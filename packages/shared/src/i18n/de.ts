@@ -497,6 +497,18 @@ export const de: Catalogue = {
   "auth.passwordTooShort": "Das Passwort muss mindestens 8 Zeichen lang sein",
   "automation.addRowCondition": "Zeilenbedingung hinzufügen",
   "automation.addWeatherCondition": "Wetterbedingung hinzufügen",
+  "automation.aiColumn":
+    "Der KI-Schritt braucht eine Spalte, die er ausfüllen kann (Text, Zahl, Datum, Auswahl, Kontrollkästchen, Adresse …) und für die du keinen eigenen Wert angegeben hast.",
+  "automation.aiFirst": "Eine Automation hat höchstens einen KI-Schritt, und er kommt zuerst.",
+  "automation.aiKnown": { one: "{count} Vorschlag wurde ausgelassen: Er steht schon in der Datenbank.", other: "{count} Vorschläge wurden ausgelassen: Sie stehen schon in der Datenbank." },
+  "automation.aiNames": "Jeder Wert, den der KI-Schritt ermittelt, braucht einen eigenen Namen ohne geschweifte Klammern.",
+  "automation.aiNothing": "Die KI hat nichts zum Hinzufügen gefunden.",
+  "automation.aiOff": "KI-Schritte sind auf diesem Server ausgeschaltet. Ein Administrator kann KI-Läufe und KI in Automationen erlauben.",
+  "automation.aiToken": "Ein KI-Schritt kann nicht mit einem API-Token, von einer App oder von einem Plugin eingerichtet werden: Richte ihn in Whispmind ein.",
+  "automation.aiUrlColumn": "Die Adresse, die der KI-Schritt liest, muss aus einer URL-Spalte dieser Datenbank kommen.",
+  "automation.aiVariables":
+    "Die Anweisungen eines KI-Schritts können nur {{today}} und {{now}} verwenden. Für die Werte der Zeile lass den Schritt die Zeile lesen.",
+  "automation.aiView": "Die Ansicht, die der KI-Schritt liest, gibt es nicht mehr, oder du kannst sie nicht öffnen.",
   "automation.anyValue": "auf einen beliebigen Wert",
   "automation.badCondition":
     "Eine Bedingung braucht eine Spalte dieser Datenbank mit eigenen Werten (keine Formel, kein Rollup, keine Verknüpfung) und einen Vergleichswert.",
@@ -530,6 +542,7 @@ export const de: Catalogue = {
   "automation.skipped": "Nichts auszuführen.",
   "automation.skip.budget": "Übersprungen: Das KI-Budget ist aufgebraucht.",
   "automation.skip.busy": "Übersprungen: Zu viele Ausführungen warteten.",
+  "automation.skip.changed": "Übersprungen: Die Automation wurde geändert oder ausgeschaltet, während die KI arbeitete.",
   "automation.skip.conditions": "Übersprungen: Die Bedingungen trafen nicht zu.",
   "automation.skip.loop_guard": "Übersprungen: Sie lief für diese Zeile schon zu oft.",
   "automation.skip.provider_unavailable": "Übersprungen: Der KI-Dienst war nicht erreichbar.",
@@ -588,6 +601,8 @@ export const de: Catalogue = {
   "automation.removedHelp": "Die Zeile liegt im Papierkorb: Die Schritte können ihre Werte mit {{row.<column>}} lesen, aber nicht ändern.",
   "automation.removedNoChange":
     "Eine entfernte Zeile kann nicht geändert werden: Benachrichtige stattdessen Personen, füge eine Zeile hinzu oder erstelle eine Seite.",
+  "automation.runAgainRow": "Die Zeile dieser Ausführung gibt es nicht mehr.",
+  "automation.runAgainState": "Nur eine fehlgeschlagene oder übersprungene Ausführung kann wiederholt werden.",
   "automation.runInterrupted": "Der Server wurde während dieser Ausführung beendet, und sie wurde nicht wiederholt. Prüfe, ob ihre Schritte erledigt wurden.",
   "automation.runNow": "Jetzt ausführen",
   "automation.runNowAuthor": "Nur die Person, in deren Namen diese Automation läuft, oder ein Administrator kann sie jetzt ausführen.",
@@ -805,6 +820,7 @@ export const de: Catalogue = {
   "button.searchPage": "Seite suchen…",
   "button.settings": "Button-Einstellungen",
   "button.step.add_row": "Zeile zu einer Datenbank hinzufügen",
+  "button.step.ai": "Die KI fragen",
   "button.step.append_page": "An eine Seite anfügen",
   "button.step.create_page": "Seite erstellen",
   "button.step.notify": "Personen benachrichtigen",

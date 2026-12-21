@@ -496,6 +496,18 @@ export const it: Catalogue = {
   "auth.passwordTooShort": "La password deve contenere almeno 8 caratteri",
   "automation.addRowCondition": "Aggiungi una condizione sulla riga",
   "automation.addWeatherCondition": "Aggiungi una condizione meteo",
+  "automation.aiColumn":
+    "Il passaggio IA ha bisogno di una colonna che possa compilare (testo, numero, data, scelta, casella, indirizzo…) e a cui non hai dato un valore tuo.",
+  "automation.aiFirst": "Un'automazione ha al massimo un passaggio IA, e viene per primo.",
+  "automation.aiKnown": { one: "{count} proposta è stata tralasciata: è già nel database.", other: "{count} proposte sono state tralasciate: sono già nel database." },
+  "automation.aiNames": "Ogni valore ricavato dal passaggio IA deve avere un nome proprio, senza parentesi graffe.",
+  "automation.aiNothing": "L'IA non ha trovato nulla da aggiungere.",
+  "automation.aiOff": "I passaggi IA sono disattivati su questo server. Un amministratore può consentire le esecuzioni IA e l'IA nelle automazioni.",
+  "automation.aiToken": "Un passaggio IA non si può configurare con un token API, né da un'app o da un plugin: configuralo in Whispmind.",
+  "automation.aiUrlColumn": "L'indirizzo che il passaggio IA legge deve venire da una colonna URL di questo database.",
+  "automation.aiVariables":
+    "Le istruzioni di un passaggio IA possono usare solo {{today}} e {{now}}. Per i valori della riga, fai leggere la riga al passaggio.",
+  "automation.aiView": "La vista che il passaggio IA legge non esiste più, o non puoi aprirla.",
   "automation.anyValue": "a un valore qualsiasi",
   "automation.badCondition":
     "Una condizione richiede una colonna di questo database con valori propri (non una formula, un rollup o una relazione) e un valore da confrontare.",
@@ -529,6 +541,7 @@ export const it: Catalogue = {
   "automation.skipped": "Niente da eseguire.",
   "automation.skip.budget": "Saltata: il budget dell'IA è esaurito.",
   "automation.skip.busy": "Saltata: c'erano troppe esecuzioni in attesa.",
+  "automation.skip.changed": "Saltata: l'automazione è stata modificata o disattivata mentre l'IA lavorava.",
   "automation.skip.conditions": "Saltata: le condizioni non erano soddisfatte.",
   "automation.skip.loop_guard": "Saltata: è già stata eseguita troppe volte per questa riga.",
   "automation.skip.provider_unavailable": "Saltata: il servizio di IA non era disponibile.",
@@ -586,6 +599,8 @@ export const it: Catalogue = {
   "automation.removeCondition": "Rimuovi la condizione",
   "automation.removedHelp": "La riga è nel cestino: i passaggi possono leggerne i valori con {{row.<column>}}, ma non modificarla.",
   "automation.removedNoChange": "Una riga rimossa non si può cambiare: avvisa invece delle persone, aggiungi una riga o crea una pagina.",
+  "automation.runAgainRow": "La riga di questa esecuzione non esiste più.",
+  "automation.runAgainState": "Si può ripetere solo un'esecuzione non riuscita o saltata.",
   "automation.runInterrupted":
     "Il server si è fermato durante questa esecuzione, che non è stata ripetuta. Controlla se i suoi passaggi sono stati completati.",
   "automation.runNow": "Esegui ora",
@@ -804,6 +819,7 @@ export const it: Catalogue = {
   "button.searchPage": "Cerca una pagina…",
   "button.settings": "Impostazioni del pulsante",
   "button.step.add_row": "Aggiungi una riga a un database",
+  "button.step.ai": "Chiedi all'IA",
   "button.step.append_page": "Aggiungi a una pagina",
   "button.step.create_page": "Crea una pagina",
   "button.step.notify": "Avvisa persone",

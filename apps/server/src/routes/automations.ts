@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import {
   atLeast,
   automationInput,
@@ -11,16 +11,18 @@ import {
   isRelationIdentityOperator,
   isTimeZone,
   readConditions,
+  runAutomationInput,
   t,
   type AutomationCondition,
   type ButtonStep,
 } from "@whispmind/shared";
-import { automations } from "../db/schema.js";
+import { automationRuns, automations } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { listProperties } from "../databases.js";
 import { CONDITION_REFUSED_TYPES, SHOWN_RUNS, toAutomation } from "../automations.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
+import { aiReadsRow, checkAiStep, HIDDEN_AI_STEP } from "../ai-step.js";
 import { getInstanceSettings } from "../settings.js";
 import { importCaller } from "../image-import.js";
 import { audit, automationTarget, changedKeys } from "../audit.js";
@@ -42,10 +44,17 @@ const settings = (a: AutomationRow) => ({
 
 /** A step that reads or changes the current row, which a schedule doesn't have. */
 const needsRow = (s: ButtonStep) =>
-  s.type === "update_row" || (s.type === "append_page" && !s.pageId) || (s.type === "notify" && s.to.some((target) => target.kind === "people"));
+  s.type === "update_row" ||
+  (s.type === "append_page" && !s.pageId) ||
+  (s.type === "notify" && s.to.some((target) => target.kind === "people")) ||
+  aiReadsRow(s);
 
-/** A step as someone who can't edit the database sees it: only its type, for those that can hold secrets or name people. */
+/**
+ * A step as someone who can't edit the database sees it: only its type, for those that can hold secrets or name people,
+ * and for the AI step, whose instructions are its author's.
+ */
 function hidden(step: ButtonStep): ButtonStep {
+  if (step.type === "ai") return HIDDEN_AI_STEP;
   if (step.type === "webhook") return { type: "webhook", url: "" };
   if (step.type === "notify") return { type: "notify", to: [], title: "" };
   return step;
@@ -116,6 +125,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
   function checkSteps(req: FastifyRequest, user: UserRow, databaseId: string, steps: readonly ButtonStep[]) {
     checkNotifySteps(req, user, steps);
     checkNotifyColumns(listProperties(db, databaseId), steps);
+    checkAiStep(req, user, databaseId, steps);
   }
 
   /**
@@ -149,7 +159,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     const list = db.select().from(automations).where(eq(automations.databaseId, database.id)).orderBy(asc(automations.createdAt)).all();
     return {
       automations: list.map((a) => {
-        const automation = toAutomation(db, a, runs);
+        const automation = toAutomation(db, a, user.id, runs);
         return editor ? automation : { ...automation, steps: automation.steps.map(hidden), conditions: automation.conditions.map(hiddenCondition) };
       }),
     };
@@ -179,7 +189,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       .returning()
       .get();
     audit(db, req, { action: "automation.created", target: automationTarget(row), details: { database: database.id } });
-    return { automation: toAutomation(db, row) };
+    return { automation: toAutomation(db, row, user.id) };
   });
 
   function own(userId: string, id: string) {
@@ -229,13 +239,15 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       .get();
     const keys = changedKeys(settings(current), settings(row!));
     if (keys.length) audit(db, req, { action: "automation.changed", target: automationTarget(row!), details: { database: current.databaseId, keys } });
-    return { automation: toAutomation(db, row!) };
+    // What its AI step still works on answers the automation as it was.
+    if (keys.some((key) => ["trigger", "steps", "runsAs"].includes(key)) || (current.enabled && !row!.enabled)) app.automations.abandon(current.id);
+    return { automation: toAutomation(db, row!, user.id) };
   });
 
   // Pausing doesn't change who it runs as; turning it on again clears why Whispmind paused it. Turning one on is held to
-  // the rules of saving it: steps that notify people are turned on by a member in the app, never by a guest nor with an
-  // API token (which get such automations paused from a template or a copy), and a token only turns on steps that stay
-  // within its spaces.
+  // the rules of saving it: steps that notify people, and AI steps, are turned on by a member in the app, never by a
+  // guest nor with an API token (which get such automations paused from a template or a copy), and a token only turns on
+  // steps that stay within its spaces.
   app.post<{ Params: { id: string } }>("/automations/:id/enabled", async (req) => {
     const user = requireUser(req);
     const current = own(user.id, req.params.id);
@@ -260,11 +272,13 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
         target: automationTarget(row!),
         details: { database: current.databaseId },
       });
-    return { automation: toAutomation(db, row!) };
+    if (current.enabled && !enabled) app.automations.abandon(current.id);
+    return { automation: toAutomation(db, row!, user.id) };
   });
 
   // "Run now": a scheduled automation runs once at once, as the person it runs as, which only they or an administrator
-  // may ask. Its schedule is unchanged. Not open to API tokens (api-tokens.ts).
+  // may ask. Its schedule is unchanged. "Run again" (`runId`): the same for one of its runs that failed or was skipped,
+  // whatever the trigger, on that run's row. Not open to API tokens (api-tokens.ts).
   app.post<{ Params: { id: string } }>(
     "/automations/:id/run",
     { config: { rateLimit: { max: 6, timeWindow: "1 minute", keyGenerator: importCaller } } },
@@ -272,11 +286,23 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       const user = requireUser(req);
       const current = own(user.id, req.params.id);
       if (current.createdBy !== user.id && user.role !== "admin") throw new HttpError(403, "not_author", t("automation.runNowAuthor"));
-      const trigger = automationTriggerSchema.safeParse(current.trigger);
-      if (!trigger.success || trigger.data.type !== "schedule") throw new HttpError(400, "not_scheduled", t("automation.runNowSchedule"));
-      await app.automations.runNow(current);
+      const { runId } = parseBody(runAutomationInput, req.body ?? {});
+      if (runId) {
+        const line = db
+          .select()
+          .from(automationRuns)
+          .where(and(eq(automationRuns.id, runId), eq(automationRuns.automationId, current.id)))
+          .get();
+        if (!line) throw notFound();
+        if (line.status !== "error" && line.status !== "skipped") throw new HttpError(400, "not_failed", t("automation.runAgainState"));
+        if (!(await app.automations.runAgain(current, line))) throw new HttpError(400, "row_gone", t("automation.runAgainRow"));
+      } else {
+        const trigger = automationTriggerSchema.safeParse(current.trigger);
+        if (!trigger.success || trigger.data.type !== "schedule") throw new HttpError(400, "not_scheduled", t("automation.runNowSchedule"));
+        await app.automations.runNow(current);
+      }
       const row = db.select().from(automations).where(eq(automations.id, current.id)).get();
-      return { automation: toAutomation(db, row ?? current) };
+      return { automation: toAutomation(db, row ?? current, user.id) };
     },
   );
 
@@ -284,6 +310,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const current = own(user.id, req.params.id);
     db.delete(automations).where(eq(automations.id, current.id)).run();
+    // With the AI runs of its AI step: those not over are stopped.
+    app.aiRuns.forget("automation", current.id);
     audit(db, req, { action: "automation.deleted", target: automationTarget(current), details: { database: current.databaseId } });
     return { ok: true };
   });

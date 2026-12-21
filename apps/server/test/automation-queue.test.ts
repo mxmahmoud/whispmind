@@ -4,7 +4,7 @@ import { asc, eq, like } from "drizzle-orm";
 import { dateRunKey, type WeatherForecast } from "@whispmind/shared";
 import { createAutomations, LOOP_RUNS, PAUSE_AFTER, SCAN_MAX, SLOW_WAITING_MAX } from "../src/automations.js";
 import { listRowPages } from "../src/databases.js";
-import { auditEvents, automationRuns, automations } from "../src/db/schema.js";
+import { aiRuns, auditEvents, automationRuns, automations } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 // Counts how often the minute check reads a database's rows (see "reads a date automation's rows again…").
@@ -213,7 +213,7 @@ describe("automation queue", () => {
     expect((await values(d))[note]).toBe("échue");
   });
 
-  it("logs runs a restart cut off as failed, runs those still queued, and leaves those waiting", async () => {
+  it("logs runs a restart cut off as failed, runs those still queued, and ends those waiting for an AI run that is gone", async () => {
     const r1 = await addRow("Changée");
     const start = `${day}T08:00`;
     const r2 = await addRow("Datée", { [echeance]: { start, end: null } });
@@ -256,7 +256,7 @@ describe("automation queue", () => {
       expect(lines(cut)).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ id: "cut-short", status: "error", error: expect.stringMatching(/serveur s'est arrêté/) }),
-          expect.objectContaining({ id: "on-hold", status: "waiting" }),
+          expect.objectContaining({ id: "on-hold", status: "error", error: expect.stringMatching(/serveur s'est arrêté/) }),
         ]),
       );
       expect(await values(r1)).toMatchObject({ [note]: "relancée" });
@@ -269,7 +269,6 @@ describe("automation queue", () => {
       expect(rows.map((r) => r.values[note])).not.toContain("jamais");
       const runs = (await listed(cut)).runs;
       expect(runs.find((r) => r.status === "error")).toMatchObject({ error: expect.stringMatching(/serveur s'est arrêté/), reason: null });
-      expect(runs.find((r) => r.status === "waiting")).toMatchObject({ error: null, note: null, reason: null });
     } finally {
       await engine.stop();
     }
@@ -603,6 +602,11 @@ describe("automation queue", () => {
         { id: "recent-date", automationId: added, rowId: row, key: `${row}:2021-01-01`, status: "ok", createdAt: recent },
         { id: "old-waiting", automationId: added, rowId: row, status: "waiting", createdAt: old },
       ])
+      .run();
+    // The AI run it waits for isn't over.
+    app.db
+      .insert(aiRuns)
+      .values({ id: "ai-run", userId: borisId, origin: "automation", originId: added, originKey: "old-waiting", recipe: "task", input: {} })
       .run();
     // Runs from more than an hour ago: the loop guard no longer counts them.
     const earlier = Date.now() - 2 * 3600_000;

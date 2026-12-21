@@ -305,6 +305,8 @@ export async function buildApp(opts: {
   const aiRunner = createAiRuns(app, { recipes: createAiRecipes({ checkChange: proposalCheck() }) });
   app.decorate("aiRuns", aiRunner);
   watchAiRuns(app);
+  // Before a service lets the runs of the last stop go on (pluginManager.start).
+  automationRunner.follow(aiRunner, new Promise((resolve) => app.addHook("onReady", async () => resolve())));
   app.addHook("onReady", async () => aiRunner.wake());
   app.addHook("onClose", async () => aiRunner.stop());
 

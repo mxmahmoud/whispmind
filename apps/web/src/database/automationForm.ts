@@ -317,6 +317,7 @@ const SKIP_TEXTS: Record<AutomationSkipReason, MessageKey> = {
   provider_unavailable: "automation.skip.provider_unavailable",
   budget: "automation.skip.budget",
   loop_guard: "automation.skip.loop_guard",
+  changed: "automation.skip.changed",
 };
 
 /** What a run's state adds to its line: where it stands, or why it was skipped. Null for a run that went through or failed. */
