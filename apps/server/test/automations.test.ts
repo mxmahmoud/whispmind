@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { dateRunKey, dateTriggerTimes, dateTriggerWindow, dayIn, zonedInstant, type WeatherForecast } from "@whispmind/shared";
+import { dateRunKey, dateTriggerTimes, dateTriggerWindow, dayIn, zonedInstant, type ChangeOrigin, type WeatherForecast } from "@whispmind/shared";
+import { removedRow } from "../src/automations.js";
 import { automationRuns, automations } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -633,5 +634,46 @@ describe("automation triggers, conditions and time zones", () => {
     const removed = await automation({ trigger: { type: "row_removed", from: ["integration"] }, steps: [{ type: "add_row", databaseId: db, values: {} }] });
     expect(removed.statusCode, removed.body).toBe(200);
     expect(removed.json().automation.trigger).toEqual({ type: "row_removed", from: ["integration"] });
+  });
+
+  it("reads a removed row as it was, for its conditions, {{row.*}} and the people of its columns, and never writes into it", async () => {
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    const aliceId = await alice.id();
+    await boris.put(`/api/pages/${db}/shares`, { userId: aliceId, role: "viewer" });
+    const qui = (await boris.post(`/api/databases/${db}/properties`, { name: "Qui", type: "person", config: {} })).json().property.id as string;
+    const id = await made({
+      trigger: { type: "row_removed", from: ["person"] },
+      conditions: [{ type: "row", filter: { mode: "and", children: [{ propertyId: statut, operator: "is", value: "b" }] } }],
+      steps: [
+        { type: "add_row", databaseId: db, values: { [note]: `{{row.title}} : {{row.Statut}} ({{row.${statut}}})` } },
+        { type: "notify", to: [{ kind: "people", propertyId: qui }], title: "{{row.title}} retirée" },
+      ],
+    });
+    const borisId = await boris.id();
+    // As the routes that move rows to the trash report it: the row is taken first, then trashed.
+    const remove = async (rowId: string, origin: ChangeOrigin = "person") => {
+      const row = removedRow(app.db, db, rowId)!;
+      expect((await boris.post(`/api/databases/${db}/rows/delete`, { ids: [rowId] })).statusCode).toBe(200);
+      await app.automations.rowRemoved({ databaseId: db, rowId, row, origin, actorId: borisId, pluginId: null });
+      await settle();
+    };
+    const paid = await addRow("Facture payée", { [statut]: "b", [qui]: [aliceId] });
+    await remove(await addRow("Facture due", { [statut]: "a", [qui]: [aliceId] }));
+    await remove(await addRow("Synchronisée", { [statut]: "b", [qui]: [aliceId] }), "integration");
+    await remove(paid);
+    // Only the paid row removed by a person meets them; the steps read it as it was.
+    expect((await rows()).map((r) => r.values[note])).toEqual(["Facture payée : Payé (Payé)"]);
+    expect(await runsOf(id)).toMatchObject([{ rowId: paid, status: "ok", reason: null }]);
+    // The notice leads to the database, as the row is in the trash.
+    const told = ((await alice.get("/api/comments/notifications")).json().notifications as { kind: string; pageId: string; title: string }[]).filter(
+      (n) => n.kind === "automation",
+    );
+    expect(told).toMatchObject([{ pageId: db, title: "Facture payée retirée" }]);
+
+    // Nothing writes into it: neither a change of the row nor text added to it.
+    const into = await automation({ trigger: { type: "row_removed" }, steps: [{ type: "append_page", content: "Retirée" }] });
+    expect(into.json().error).toBe("bad_step");
+    const elsewhere = await automation({ trigger: { type: "row_removed" }, steps: [{ type: "append_page", pageId: db, content: "{{row.title}}" }] });
+    expect(elsewhere.statusCode, elsewhere.body).toBe(200);
   });
 });

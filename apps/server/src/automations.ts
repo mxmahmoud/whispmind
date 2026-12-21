@@ -157,6 +157,12 @@ export function rowSnapshot(db: Db, databaseId: string, rowId: string): Record<s
   return page ? toRow(page, listProperties(db, databaseId)).values : null;
 }
 
+/** A row as it is, kept before it goes to the trash: what rowRemoved reads. Null for no such row in the database. */
+export function removedRow(db: Db, databaseId: string, rowId: string): DatabaseRow | null {
+  const page = getRowPage(db, databaseId, rowId);
+  return page ? toRow(page, listProperties(db, databaseId)) : null;
+}
+
 /** A row as it was before a change, and after, and where the change came from (origin.ts). */
 export interface RowChange extends Origin {
   databaseId: string;
@@ -164,6 +170,13 @@ export interface RowChange extends Origin {
   /** Values by column id; null for a new row. */
   before: Record<string, unknown> | null;
   after: Record<string, unknown>;
+}
+
+/** A row moved to the trash, as it was just before (removedRow), and where the change came from. */
+export interface RowRemoval extends Origin {
+  databaseId: string;
+  rowId: string;
+  row: DatabaseRow;
 }
 
 /** What sets a run apart. */
@@ -174,6 +187,8 @@ interface RunOptions {
   at?: Date;
   /** A row change's run leaves no line in the log when its conditions don't hold. */
   quiet?: boolean;
+  /** A removed row, as it was: its conditions and steps read it, as the row itself is in the trash. */
+  removed?: DatabaseRow;
 }
 
 /** Whether the steps may run, with the variables the conditions offer them; or why not. */
@@ -228,12 +243,16 @@ export function createAutomations(app: FastifyInstance) {
   const { db } = app;
   let queue: Promise<void> = Promise.resolve();
 
-  /** Whether a row matches row conditions, read in the automation's time zone, with "me" for its author. */
-  function rowMatches(databaseId: string, rowId: string, conditions: RowCondition[], me: string, zone: string, at: Date): boolean {
+  /**
+   * Whether a row (or a removed row as it was) matches row conditions, read in the automation's time zone, with "me"
+   * for its author.
+   */
+  function rowMatches(databaseId: string, rowId: string, conditions: RowCondition[], me: string, zone: string, at: Date, removed?: DatabaseRow): boolean {
     const properties = listProperties(db, databaseId);
-    const page = getRowPage(db, databaseId, rowId);
-    if (!page) return false;
-    const row = zonedRow(toRow(page, properties), properties, zone);
+    const page = removed ? undefined : getRowPage(db, databaseId, rowId);
+    const current = removed ?? (page ? toRow(page, properties) : null);
+    if (!current) return false;
+    const row = zonedRow(current, properties, zone);
     const ctx: ViewContext = { properties, rows: [row], people: {}, related: {}, rollupTargets: {}, me };
     const now = wallDate(at, zone);
     return conditions.every((c) => {
@@ -262,12 +281,12 @@ export function createAutomations(app: FastifyInstance) {
    * Checks an automation's conditions before its steps: the row's first (no request needed), then the forecast,
    * which administrators may have turned off since, and which may not answer.
    */
-  async function checkConditions(a: AutomationRow, rowId: string | null, author: UserRow, zone: string, at: Date): Promise<Verdict> {
+  async function checkConditions(a: AutomationRow, rowId: string | null, author: UserRow, zone: string, at: Date, removed?: DatabaseRow): Promise<Verdict> {
     const conditions = readConditions(a.conditions);
     // Saved conditions that can't be read any more never hold.
     if (!conditions) return { skip: "conditions" };
     const rows = conditions.filter((c): c is RowCondition => c.type === "row");
-    if (rows.length && (!rowId || !rowMatches(a.databaseId, rowId, rows, author.id, zone, at))) return { skip: "conditions" };
+    if (rows.length && (!rowId || !rowMatches(a.databaseId, rowId, rows, author.id, zone, at, removed))) return { skip: "conditions" };
     let vars: Record<string, string> | null = null;
     for (const c of conditions) {
       if (c.type !== "weather") continue;
@@ -304,7 +323,7 @@ export function createAutomations(app: FastifyInstance) {
       const trigger = automationTriggerSchema.safeParse(a.trigger);
       const zone = automationZone(a, trigger.success ? trigger.data : null);
       const at = opts.at ?? new Date();
-      const verdict = await checkConditions(a, rowId, author, zone, at);
+      const verdict = await checkConditions(a, rowId, author, zone, at, opts.removed);
       if (verdict.skip) {
         // A change that doesn't meet them leaves no trace; a date, a schedule or "Run now" says why nothing ran.
         if (verdict.skip === "conditions" && !key && opts.quiet) return;
@@ -321,18 +340,20 @@ export function createAutomations(app: FastifyInstance) {
         // Nothing left to run (only links to open): logged as skipped, not as a success.
         if (!steps.length) reason = "nothing";
         else {
+          // A removed row is in the trash: its notices lead to the database.
+          const pageId = rowId && !opts.removed ? rowId : a.databaseId;
           const result = await runButton(
             app,
             runner,
             {
               config: { label: a.name, color: "default", steps, form: null },
-              pageId: rowId ?? a.databaseId,
-              row: rowId ? { databaseId: a.databaseId, id: rowId } : null,
+              pageId,
+              row: rowId ? { databaseId: a.databaseId, id: rowId, ...(opts.removed ? { removed: opts.removed } : {}) } : null,
               source: `automation:${a.id}`,
               actor: opts.actor ?? null,
               vars: verdict.vars,
             },
-            { source: { kind: "block", pageId: rowId ?? a.databaseId, blockId: "" }, form: {}, now: zonedMinute(at, zone) },
+            { source: { kind: "block", pageId, blockId: "" }, form: {}, now: zonedMinute(at, zone) },
           );
           note = result.notes?.join(" ") || null;
         }
@@ -417,6 +438,23 @@ export function createAutomations(app: FastifyInstance) {
     await Promise.race([done, new Promise((resolve) => setTimeout(resolve, wait).unref())]);
   }
 
+  /**
+   * Reports a row moved to the trash by someone (not by an automation), with the row as it was: "when a row is
+   * removed" automations read it, and can't change it. Resolves as rowChanged does.
+   */
+  async function rowRemoved(removal: RowRemoval, wait = 2000) {
+    const list = enabledFor(removal.databaseId).filter((a) => {
+      const trigger = automationTriggerSchema.safeParse(a.trigger);
+      return trigger.success && trigger.data.type === "row_removed" && (!trigger.data.from || trigger.data.from.includes(removal.origin));
+    });
+    if (!list.length) return;
+    const actor = changedByPerson(removal);
+    const done = (queue = queue.then(async () => {
+      for (const a of list) await run(a, removal.rowId, null, { actor, quiet: true, removed: removal.row });
+    }));
+    await Promise.race([done, new Promise((resolve) => setTimeout(resolve, wait).unref())]);
+  }
+
   /** "Run now": a scheduled automation's steps, once, without a key (the schedule's own runs are unchanged). */
   async function runNow(a: AutomationRow, wait = 2000) {
     const done = (queue = queue.then(() => run(a, null, null, { at: new Date() })));
@@ -481,6 +519,7 @@ export function createAutomations(app: FastifyInstance) {
 
   return {
     rowChanged,
+    rowRemoved,
     runNow,
     tick,
     /** Resolves once the runs set off so far are done (for tests). */

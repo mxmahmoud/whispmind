@@ -57,8 +57,10 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     if (input.timeZone && !isTimeZone(input.timeZone)) throw new HttpError(400, "bad_time_zone", t("recurrence.badTimeZone"));
     if (input.trigger.type === "row_added") return;
     if (input.trigger.type === "row_removed") {
-      // The row is in the trash: it can be read (its values as they were), not changed.
-      if (input.steps.some((s) => s.type === "update_row")) throw new HttpError(400, "bad_step", t("automation.removedNoChange"));
+      // The row is in the trash: its values as they were can be read (automations.ts, rowRemoved), it can't be changed
+      // or written into.
+      if (input.steps.some((s) => s.type === "update_row" || (s.type === "append_page" && !s.pageId)))
+        throw new HttpError(400, "bad_step", t("automation.removedNoChange"));
       return;
     }
     if (input.trigger.type === "schedule") {

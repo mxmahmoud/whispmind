@@ -20,6 +20,7 @@ import {
   type ChangeOrigin,
   type ButtonStep,
   type DatabaseProperty,
+  type DatabaseRow,
   type FormField,
   type FormulaResult,
   type RunButtonInput,
@@ -61,7 +62,11 @@ export function findButtonBlock(collab: Collab, db: Db, pageId: string, blockId:
 export interface ButtonContext {
   config: ButtonConfig;
   pageId: string;
-  row: { databaseId: string; id: string } | null;
+  /**
+   * The row, if any. `removed`: a row gone to the trash, as it was just before (automations.ts, rowRemoved). Its values
+   * are read from there, since the row itself no longer is; {{= }} formulas can't read it, and steps can't change it.
+   */
+  row: { databaseId: string; id: string; removed?: DatabaseRow } | null;
   /**
    * Names the notices its notify steps send, "<source>:<id>" (`button:<block or column id>`, `automation:<id>`): a
    * person has one entry per page and source, which a newer notice replaces. Absent: `button:<page id>`.
@@ -288,13 +293,19 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     vars[`form.${field.label}`] = form[field.label]!;
   }
   let rowValues: Record<string, string> = {};
+  /** The row as it is now, or as it was before it was removed. */
+  const readRow = (properties: DatabaseProperty[]): DatabaseRow | null => {
+    if (!ctx.row) return null;
+    if (ctx.row.removed) return ctx.row.removed;
+    const rowPage = getRowPage(db, ctx.row.databaseId, ctx.row.id);
+    return rowPage ? toRow(rowPage, properties) : null;
+  };
   // The row's values, read again after a step changed it.
   const loadRow = () => {
     if (!ctx.row) return;
     const properties = listProperties(db, ctx.row.databaseId);
-    const rowPage = getRowPage(db, ctx.row.databaseId, ctx.row.id);
-    if (rowPage) {
-      const row = toRow(rowPage, properties);
+    const row = readRow(properties);
+    if (row) {
       const people = properties.filter((p) => PEOPLE_TYPES.includes(p.type)).flatMap((p) => (row.values[p.id] as string[] | null) ?? []);
       const names = new Map(
         people.length
@@ -469,8 +480,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             const properties = listProperties(db, ctx.row.databaseId);
             const prop = properties.find((p) => p.id === target.propertyId);
             if (!prop || !PEOPLE_TYPES.includes(prop.type)) throw new HttpError(400, "bad_step", t("button.notifyNoColumn"));
-            const rowPage = getRowPage(db, ctx.row.databaseId, ctx.row.id);
-            const people = rowPage ? ((toRow(rowPage, properties).values[prop.id] as string[] | null) ?? []) : [];
+            const people = (readRow(properties)?.values[prop.id] as string[] | null | undefined) ?? [];
             people.forEach((id) => recipients.add(id));
             if (!people.length && target.fallback === "runner") recipients.add(user.id);
           }
