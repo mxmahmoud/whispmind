@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import { REMINDER_TEXT_MAX, t, type Reminder } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useRefreshPages } from "../lib/queries";
-import { fromInputValue, laterPresets, reminderBody, remindersKey, toInputValue, whenError, type LaterKey } from "../lib/reminders";
+import { fromInputValue, laterPresets, reminderBody, reminderChange, remindersKey, timeKept, toInputValue, whenError, type LaterKey } from "../lib/reminders";
 import { Popover } from "../database/Popover";
 import { Button, CancelButton, Modal } from "./ui";
 
@@ -26,7 +26,6 @@ export function WhenPicker({ value, onChange, clearable }: { value: string; onCh
       <input
         type="datetime-local"
         value={value}
-        min={toInputValue(new Date())}
         aria-label={t("reminders.pickDate")}
         className={`${inputClass} max-w-[13.5rem] flex-none py-1`}
         onChange={(e) => onChange(e.target.value)}
@@ -64,17 +63,15 @@ export function ReminderDialog({ pageId, reminder, onClose }: { pageId?: string;
     if (saving) return;
     const at = fromInputValue(when);
     // A time already set is kept as it is, even when it has passed.
-    const kept = !!reminder && toInputValue(new Date(reminder.remindAt)) === when;
+    const kept = !!reminder && timeKept(reminder, when);
     const problem = kept ? null : whenError(at);
     if (problem || !at) return setError(problem);
     if (needsText && !text.trim()) return setError(t("reminders.textNeeded"));
     setSaving(true);
     setError(null);
     try {
-      const body = reminderBody(at, text, pageId);
-      if (reminder)
-        await api(`/reminders/${reminder.id}`, { method: "PATCH", body: { text: body.text, ...(kept ? {} : { date: body.date, remindAt: body.remindAt }) } });
-      else await api("/reminders", { method: "POST", body });
+      if (reminder) await api(`/reminders/${reminder.id}`, { method: "PATCH", body: reminderChange(reminder, at, when, text) });
+      else await api("/reminders", { method: "POST", body: reminderBody(at, text, pageId) });
       // A note of its own was made in the inbox.
       if (!reminder && !pageId) await refreshPages();
       await qc.invalidateQueries({ queryKey: remindersKey });
@@ -174,7 +171,6 @@ export function LaterMenu({
               type="datetime-local"
               autoFocus
               value={when}
-              min={toInputValue(new Date())}
               aria-label={t("reminders.pickDate")}
               className={inputClass}
               onChange={(e) => setWhen(e.target.value)}

@@ -39,11 +39,31 @@ export function toInputValue(at: Date): string {
   return `${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())}T${p(at.getHours())}:${p(at.getMinutes())}`;
 }
 
-/** The time in a "datetime-local" field; null while it is empty or not a real date and time. */
+/**
+ * The time in a "datetime-local" field; null while it is empty or not a real date and time. A local time that does not
+ * exist on this device (the hour skipped when the clocks go forward) is read as the time just after it, as the browser does.
+ */
 export function fromInputValue(value: string): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!m) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
+  // The parts are checked on their own, in UTC, where no hour is ever skipped.
+  const check = new Date(Date.UTC(y, mo - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d || h > 23 || mi > 59) return null;
   const at = dateFromString(value);
-  return Number.isNaN(at.getTime()) || toInputValue(at) !== value ? null : at;
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
+/** Whether `when` (the value of the time field) is still the time the reminder already has. */
+export const timeKept = (reminder: Pick<Reminder, "remindAt">, when: string) => toInputValue(new Date(reminder.remindAt)) === when;
+
+/**
+ * The body of `PATCH /api/reminders/:id` for one of the person's own reminders. The time is only sent when it was changed:
+ * one already set is kept as it is, even when it has passed, so that the text alone can be changed.
+ */
+export function reminderChange(reminder: Pick<Reminder, "remindAt">, at: Date, when: string, text: string): { text: string; date?: string; remindAt?: string } {
+  const body = reminderBody(at, text);
+  return timeKept(reminder, when) ? { text: body.text } : { text: body.text, date: body.date, remindAt: body.remindAt };
 }
 
 export type LaterKey = "hour" | "tomorrow" | "nextWeek";

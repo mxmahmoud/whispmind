@@ -7,6 +7,7 @@ import { commentNotificationsKey, useCommentNotifications } from "../comments/qu
 import { api } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 import { disablePush, enablePush, formatMentionDate, goesOffAt, pushState, reminderBody, remindersKey, useReminders, type PushState } from "../lib/reminders";
+import { useSession } from "../lib/session";
 import { Button } from "../components/ui";
 import { LaterMenu, ReminderDialog } from "../components/ReminderDialog";
 import { showAlert } from "../lib/confirm";
@@ -14,7 +15,57 @@ import { showAlert } from "../lib/confirm";
 const formatWhen = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
 
 /** What a feed entry stands for as a reminder: the notice's heading, else the start of its text. */
-const entryText = (n: CommentNotification) => (n.title || n.excerpt).replace(/\s+/g, " ").trim().slice(0, REMINDER_TEXT_MAX);
+export const entryText = (n: Pick<CommentNotification, "title" | "excerpt">) => (n.title || n.excerpt).replace(/\s+/g, " ").trim().slice(0, REMINDER_TEXT_MAX);
+
+/** The body of "Remind me later" on a feed entry: a reminder about its page, named by the entry. */
+export const feedReminderBody = (n: Pick<CommentNotification, "title" | "excerpt" | "pageId">, at: Date) => reminderBody(at, entryText(n), n.pageId);
+
+/** One entry of the feed: a mention or reply, or a notice from an automation, a button or Whispmind itself. */
+export function FeedEntry({ n, onOpen, onRemindLater }: { n: CommentNotification; onOpen?: () => void; onRemindLater?: (anchor: HTMLElement) => void }) {
+  const fresh = !n.read || (n as { wasUnread?: boolean }).wasUnread;
+  // A notice from an automation or from Whispmind itself, not a person's mention or reply.
+  const notice = n.kind === "automation" || n.kind === "system";
+  return (
+    <li className={`flex items-start text-sm transition-colors ${fresh ? "bg-blue-50/50 dark:bg-blue-950/20" : ""}`} data-comment-notification={n.id}>
+      <Link
+        to={n.threadId ? `/page/${n.pageId}?comment=${n.threadId}` : `/page/${n.pageId}`}
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2"
+      >
+        {notice ? (
+          <Bell size={16} className="mt-0.5 shrink-0 text-blue-600" />
+        ) : n.kind !== "reply" ? (
+          <AtSign size={16} className="mt-0.5 shrink-0 text-blue-600" />
+        ) : (
+          <MessageSquare size={16} className="mt-0.5 shrink-0 text-neutral-400" />
+        )}
+        <span className="min-w-0 flex-1">
+          <span className={`block ${notice ? "truncate font-medium" : ""}`}>
+            {notice
+              ? n.title
+              : t(n.kind === "page_mention" ? "mentions.mentionedYou" : n.kind === "mention" ? "comments.mentionedYou" : "comments.repliedToYou", {
+                  name: n.actorName,
+                })}
+          </span>
+          <span className={`block text-neutral-600 dark:text-neutral-300 ${notice ? "line-clamp-3 whitespace-pre-line" : "truncate"}`}>{n.excerpt}</span>
+          <span className="block truncate text-xs text-neutral-500">
+            {n.pageIcon ?? "📄"} {pageTitle(n.pageTitle)} · {formatWhen(n.createdAt)}
+          </span>
+        </span>
+      </Link>
+      <button
+        type="button"
+        className="m-1.5 shrink-0 rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+        title={t("reminders.remindLater")}
+        aria-label={t("reminders.remindLater")}
+        data-remind-later={n.id}
+        onClick={(e) => onRemindLater?.(e.currentTarget)}
+      >
+        <BellPlus size={14} />
+      </button>
+    </li>
+  );
+}
 
 /**
  * The feed: mentions and replies in comments, mentions in pages, and notices from automations, buttons and
@@ -48,61 +99,18 @@ function CommentNotifications() {
         className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800"
         data-comment-notifications
       >
-        {list.slice(0, 20).map((n) => {
-          const fresh = !n.read || (n as { wasUnread?: boolean }).wasUnread;
-          // A notice from an automation or from Whispmind itself, not a person's mention or reply.
-          const notice = n.kind === "automation" || n.kind === "system";
-          return (
-            <li
-              key={n.id}
-              className={`flex items-start text-sm transition-colors ${fresh ? "bg-blue-50/50 dark:bg-blue-950/20" : ""}`}
-              data-comment-notification={n.id}
-            >
-              <Link
-                to={n.threadId ? `/page/${n.pageId}?comment=${n.threadId}` : `/page/${n.pageId}`}
-                onClick={() => {
-                  if (n.read) return;
-                  qc.setQueryData<CommentNotification[]>(commentNotificationsKey, (old) => old?.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
-                  void api("/comments/notifications/read", { method: "POST", body: { ids: [n.id] } });
-                }}
-                className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2"
-              >
-                {notice ? (
-                  <Bell size={16} className="mt-0.5 shrink-0 text-blue-600" />
-                ) : n.kind !== "reply" ? (
-                  <AtSign size={16} className="mt-0.5 shrink-0 text-blue-600" />
-                ) : (
-                  <MessageSquare size={16} className="mt-0.5 shrink-0 text-neutral-400" />
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className={`block ${notice ? "truncate font-medium" : ""}`}>
-                    {notice
-                      ? n.title
-                      : t(n.kind === "page_mention" ? "mentions.mentionedYou" : n.kind === "mention" ? "comments.mentionedYou" : "comments.repliedToYou", {
-                          name: n.actorName,
-                        })}
-                  </span>
-                  <span className={`block text-neutral-600 dark:text-neutral-300 ${notice ? "line-clamp-3 whitespace-pre-line" : "truncate"}`}>
-                    {n.excerpt}
-                  </span>
-                  <span className="block truncate text-xs text-neutral-500">
-                    {n.pageIcon ?? "📄"} {pageTitle(n.pageTitle)} · {formatWhen(n.createdAt)}
-                  </span>
-                </span>
-              </Link>
-              <button
-                type="button"
-                className="m-1.5 shrink-0 rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                title={t("reminders.remindLater")}
-                aria-label={t("reminders.remindLater")}
-                data-remind-later={n.id}
-                onClick={(e) => setLater({ entry: n, anchor: e.currentTarget })}
-              >
-                <BellPlus size={14} />
-              </button>
-            </li>
-          );
-        })}
+        {list.slice(0, 20).map((n) => (
+          <FeedEntry
+            key={n.id}
+            n={n}
+            onOpen={() => {
+              if (n.read) return;
+              qc.setQueryData<CommentNotification[]>(commentNotificationsKey, (old) => old?.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+              void api("/comments/notifications/read", { method: "POST", body: { ids: [n.id] } });
+            }}
+            onRemindLater={(anchor) => setLater({ entry: n, anchor })}
+          />
+        ))}
       </ul>
       {later && (
         <LaterMenu
@@ -110,7 +118,7 @@ function CommentNotifications() {
           limited={false}
           onClose={() => setLater(null)}
           onPick={async (at) => {
-            await api("/reminders", { method: "POST", body: reminderBody(at, entryText(later.entry), later.entry.pageId) });
+            await api("/reminders", { method: "POST", body: feedReminderBody(later.entry, at) });
             await qc.invalidateQueries({ queryKey: remindersKey });
           }}
         />
@@ -119,11 +127,27 @@ function CommentNotifications() {
   );
 }
 
+/** The heading, with the button for a reminder of one's own. A guest has no inbox: their reminders are about a page, which the page menu and the feed offer. */
+export function RemindersHeader({ guest, onNew }: { guest: boolean; onNew: () => void }) {
+  return (
+    <div className="mb-4 flex items-center gap-3">
+      <h1 className="min-w-0 flex-1 text-2xl font-bold">{t("reminders.title")}</h1>
+      {!guest && (
+        <Button onClick={onNew} data-new-reminder>
+          <Plus size={14} /> {t("reminders.new")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 type Edit = { kind: "new" } | { kind: "edit"; reminder: Reminder };
 
 /** The user's reminders: the ones due now, then the ones to come. */
 export function RemindersPage() {
   const reminders = useReminders();
+  // A guest cannot add a reminder without a page (the server refuses it).
+  const guest = useSession().user?.role === "guest";
   const qc = useQueryClient();
   const [dialog, setDialog] = useState<Edit | null>(null);
   const [later, setLater] = useState<{ reminder: Reminder; anchor: HTMLElement } | null>(null);
@@ -149,12 +173,7 @@ export function RemindersPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-12">
-      <div className="mb-4 flex items-center gap-3">
-        <h1 className="min-w-0 flex-1 text-2xl font-bold">{t("reminders.title")}</h1>
-        <Button onClick={() => setDialog({ kind: "new" })} data-new-reminder>
-          <Plus size={14} /> {t("reminders.new")}
-        </Button>
-      </div>
+      <RemindersHeader guest={guest} onNew={() => setDialog({ kind: "new" })} />
       <PushSwitch />
       <CommentNotifications />
       {reminders.isSuccess && list.length === 0 && <p className="text-neutral-500">{t("reminders.empty")}</p>}
