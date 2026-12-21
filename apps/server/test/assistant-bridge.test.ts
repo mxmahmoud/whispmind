@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { t } from "@whispmind/shared";
@@ -10,7 +10,7 @@ import { providerErrorOf, type AiCompleteRequest, type AiProgress, type AiProvid
 import { pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 // @ts-expect-error plain JavaScript plugin
-import { RUN_PER_MINUTE } from "../plugins/assistant/server.js";
+import { FIRST_MS, RUN_PER_MINUTE } from "../plugins/assistant/server.js";
 
 /** The AI service the assistant plugin gives to AI runs: what it says of itself, its model calls, its passages. */
 
@@ -340,6 +340,46 @@ describe("AI assistant: the service it gives to AI runs", () => {
     const asked = received.length;
     expect(await refusal(service.complete(request({ deadlineMs: Date.now() - 1 })))).toMatchObject({ kind: "timeout" });
     expect(received).toHaveLength(asked);
+  });
+
+  it("gives a model on one's own server minutes to begin its answer, and the chat one", async () => {
+    let begun = (_res: http.ServerResponse) => {};
+    /** The next request to reach the service, which says nothing by itself. */
+    const nextRequest = () => new Promise<http.ServerResponse>((r) => (begun = r));
+    const service = await enable({ provider: "ollama", address: base, apiKey: null, effortMax: "high" });
+    const page = await boris.createPage(await boris.personalWorkspace(), "Notes");
+    reply = (res) => begun(res);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const long = () => request({ deadlineMs: Date.now() + 3_600_000 });
+      // The model is loaded and reads the request: nothing comes for nearly two minutes, then the answer.
+      let reached = nextRequest();
+      const slow = service.complete(long());
+      const res = await reached;
+      await vi.advanceTimersByTimeAsync(119_000);
+      res.writeHead(200, { "content-type": "application/x-ndjson" });
+      res.end(`${JSON.stringify({ message: { content: "At last." }, done: false })}\n${JSON.stringify({ message: { content: "" }, done: true, done_reason: "stop" })}\n`);
+      expect(await slow).toEqual({ text: "At last.", ended: "ok" });
+      expect(service.budget(borisId).used).toBe(1);
+
+      // Two minutes without a word: too slow, not out of reach, and not counted.
+      reached = nextRequest();
+      const never = refusal(service.complete(long()));
+      await reached;
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(await never).toMatchObject({ kind: "timeout" });
+      expect(service.budget(borisId).used).toBe(1);
+
+      // The menu and the chat, where someone waits, give up after a minute.
+      reached = nextRequest();
+      const menu = boris.post(`${A}/run`, { action: "improve", text: "Un mot.", pageId: page });
+      await reached;
+      await vi.advanceTimersByTimeAsync(FIRST_MS);
+      expect((await menu).json()).toMatchObject({ error: "unreachable", details: { kind: "timeout" } });
+    } finally {
+      vi.useRealTimers();
+    }
+    await until(() => cutOff === 2);
   });
 
   it("finds passages among the pages the person may read, of one page and what is under it, and in the help", async () => {

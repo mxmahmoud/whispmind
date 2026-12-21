@@ -359,6 +359,9 @@ export function limits(settings) {
   return { tokens, ms: (seconds > 0 ? Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, seconds)) : DEFAULT_SECONDS) * 1000 };
 }
 
+/** The time the service has to begin its answer (ms); in a run, a model on a server of one's own has longer. */
+export const FIRST_MS = 60_000;
+
 /** Calls of work in steps one person may make in a minute, counted apart from the PER_MINUTE of the menu and chat. */
 export const RUN_PER_MINUTE = 30;
 
@@ -446,6 +449,8 @@ export function activate(whispmind) {
   const custom =
     typeof s.address === "string" && s.address.trim() && (providerId === "ollama" || providerId === "openai") ? s.address.trim().replace(/\/+$/, "") : "";
   const base = custom || provider.url;
+  /** The model is where the administrator said (a server of one's own, maybe on the local network), not at a known service. */
+  const ownServer = providerId === "ollama" || !!custom;
   const limit = Math.max(0, Math.floor(Number(s.dailyLimit) || 0));
   const limitAll = Math.max(0, Math.floor(Number(s.dailyLimitAll) || 0));
   const { tokens, ms: longest } = limits(s);
@@ -585,7 +590,7 @@ export function activate(whispmind) {
     service: providerId,
     model,
     host,
-    local: providerId === "ollama" || !!custom,
+    local: ownServer,
     limit,
     used: budget.used(user.id),
     // The effort of each use when nobody chooses (the administrator's, as the service takes it), and what a person may
@@ -892,7 +897,9 @@ export function activate(whispmind) {
     try {
       let format;
       try {
-        ({ stream, format } = await open(system, messages, { role: "member" }, { level, idleMs, signal }));
+        // A model on a server of one's own is loaded, then reads all it was sent, before a word of its answer: with the
+        // long requests of a run, that may take minutes. The call ends at its own time all the same.
+        ({ stream, format } = await open(system, messages, { role: "member" }, { level, firstMs: ownServer ? idleMs : FIRST_MS, idleMs, signal }));
       } catch (e) {
         if (!signal.aborted) giveBack();
         throw e;
@@ -983,7 +990,7 @@ export function activate(whispmind) {
     // service whose model thinks without a word.
     const { ms, idleMs } = timeLimits(longest, usedLevel(level));
     const deadline = Date.now() + ms;
-    const { stream, format } = await open(system, messages, user, { level, ms, idleMs });
+    const { stream, format } = await open(system, messages, user, { level, firstMs: Math.min(FIRST_MS, ms), idleMs });
     return closing(answer(stream, format, late, head, deadline), stream);
   }
 
@@ -1000,10 +1007,10 @@ export function activate(whispmind) {
    * Sends the request and gives the service's stream, with the format to read it in; throws a readable error of a known
    * kind when the service can't be reached or refuses it. A refusal that names the fields of the effort is asked again
    * once without them, one that names the larger limit of the highest effort once with the usual one; both are
-   * remembered. The service has a minute to begin its answer, or `ms` when that is less; `signal` stops the request and
-   * the stream.
+   * remembered. The service has `firstMs` to begin its answer (else the error is of the kind "timeout"); `signal` stops
+   * the request and the stream.
    */
-  async function open(system, messages, user, { level, ms = Infinity, idleMs, signal }) {
+  async function open(system, messages, user, { level, firstMs, idleMs, signal }) {
     const { admin, detailed } = wording(user);
     let plain = refused(effortFields(dialect, model, level));
     let capped = refusedTokens.has(`${base} ${model}`);
@@ -1016,14 +1023,15 @@ export function activate(whispmind) {
           method: "POST",
           headers,
           body: JSON.stringify(payload),
-          allowPrivate: providerId === "ollama" || !!custom,
-          timeoutMs: Math.min(60_000, ms),
+          allowPrivate: ownServer,
+          timeoutMs: firstMs,
           idleMs,
           stream: true,
           signal,
         });
       } catch (e) {
-        throw typed(502, "unreachable", detailed(text("unreachable"), e instanceof Error ? e.message : String(e)), "down");
+        const why = e instanceof Error ? e.message : String(e);
+        throw typed(502, "unreachable", detailed(text("unreachable"), why), why === "timeout" ? "timeout" : "down");
       }
       if (res.ok) break;
       const raw = await readAll(res.stream, 64 * 1024);
