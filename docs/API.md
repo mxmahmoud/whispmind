@@ -34,7 +34,8 @@ Page versions written with a token are marked with its name in the page's histor
 
 A token can't change your account, other tokens, sharing or public links (a database's public form is one),
 delete pages for good (the trash keeps what it deletes), use the plugins' routes (`/api/plugins/…`, the AI assistant
-included), or use the administration. It can delete an attachment no page uses any more; that one is gone for good.
+included), start or read AI runs, or use the administration. It can delete an attachment no page uses any more; that
+one is gone for good.
 
 ### API tokens and steps that notify people
 

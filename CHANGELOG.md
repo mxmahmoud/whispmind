@@ -189,13 +189,13 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   an IP address in those lists counts however it is typed. It reads 300 KB and 10 seconds at most, HTML and plain text
   only, in time in proportion to the page's size whatever its markup, and returns at most 8,000 characters of the
   visible text, without scripts, hidden parts, images, addresses or invisible characters. The server reads 2 pages at a
-  time. No run reads the web yet.
+  time.
 - Groundwork for assistant runs: one core fence for the text of pages, web results and rows given to a model (the
-  assistant's own, with a tag drawn at random for each request that a text can't close), and a cleaner for text a model
-  writes. The cleaner removes images and keeps their text, keeps a link only when it leads to an address the run
-  gathered or to a page it retrieved, accepts in a url cell only a gathered address, and removes HTML that could load
-  or open something, read as a browser reads it. In document blocks, plugin blocks (such as embeds) become their text,
-  and any other block attribute that holds an address is removed. The assistant keeps its own fence for now.
+  assistant plugin uses it too, with a tag drawn at random for each request that a text can't close), and a cleaner for
+  text a model writes. The cleaner removes images and keeps their text, keeps a link only when it leads to an address
+  the run gathered or to a page it retrieved, accepts in a url cell only a gathered address, and removes HTML that could
+  load or open something, read as a browser reads it. In document blocks, plugin blocks (such as embeds) become their
+  text, and any other block attribute that holds an address is removed.
 - Groundwork for assistant runs: an engine that works through a run's steps in the background. No feature starts runs
   yet. A run goes on with its next step after a restart, fails after three interruptions, and never hands its result
   over twice. It keeps to its model calls, its working time and the text a call may send, and starts keep to the limits
@@ -211,6 +211,34 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   (docs/AI_ASSISTANT.md).
 - Groundwork for assistant runs: the live events channel tells only a run's owner that it moved on, at most once a
   second for each run, and the web app then reloads it.
+- Groundwork for assistant runs: the assistant plugin gives runs its model, its search in the pages a person may read
+  (all of them, or one page and what is under it at that moment) and the built-in help. Each model call counts as one
+  request of the person's day and of the server's, at most 30 a minute per person, and is given back when the service
+  refuses it. With Ollama or a server of your own, a call may wait at least two minutes for its answer to begin.
+- Groundwork for assistant runs: a run plans what to find out, searches the pages, the help and, if allowed, the web,
+  writes a text with numbered sources, reviews and corrects it, and checks its links and references. An automation's
+  instructions can be worked out the same way into a text, typed values or rows for the columns of a database. The
+  result says what its reader should know, for example that it was not reviewed, that nothing was found, that a long
+  page was only read in part, or that a source holds instructions meant for an AI. A run always works with its owner's
+  own rights.
+- Groundwork for assistant runs: a run can suggest changes (a new page, text added to a page, new or changed rows, a
+  ready-made template), only where the person may make them. Nothing is changed by the run itself.
+- Groundwork for assistant runs: routes under `/api/ai` with which a person sees what they may start and how much they
+  have left, previews a run before it starts, and reads, stops and deletes their own runs. Administrators can list
+  everyone's runs under `/api/admin/ai`, without any of their text, and stop them. All of them answer 404 while AI runs
+  are turned off, and API tokens can't use them (docs/AI_ASSISTANT.md).
+- Groundwork for assistant runs: the owner of a run from the chat gets a notification on their devices when it is over,
+  only while no Whispmind tab of theirs is open. It doesn't show the question or the answer, and no e-mail is sent.
+- Activity log: a new "AI runs" filter shows when a run started and ended, whose it is, whether it came from the chat or
+  from an automation, how it ended, its model calls and the time it worked, and which administrator stopped it. What was
+  asked or answered is never logged.
+- AI assistant: administrators can set a thinking effort for AI runs ("Thinking effort: AI runs"), apart from the
+  selection menu's and the chat's. The plugin goes to version 1.9.0 (docs/AI_ASSISTANT.md).
+- Plugins can provide the AI service that runs use (`whispmind.ai.provide`), start, follow, stop and delete the runs of
+  a person's conversations (`whispmind.ai.runs`), and keep untrusted text apart from a request (`whispmind.ai.fence`). A
+  request made with an API token can't start runs (docs/PLUGINS.md).
+- Plugins can ask for a page and everything under it as they are at that moment, with `whispmind.pages.within`, and end
+  a request of `whispmind.net.request` while it is under way, with its `signal` option (docs/PLUGINS.md).
 
 ### Changed
 
@@ -263,6 +291,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - "Add a weather condition" shows in the automations window only while an administrator has the weather turned on.
   Weather conditions already saved stay visible and can be changed. Signed-in people learn only whether the weather is
   on (`GET /api/buttons/webhook-policy` also answers `weather`).
+- AI assistant: when the service takes more than a minute to begin its answer, the error's `details.kind` is now
+  `timeout` instead of `down`. The message is the same.
 
 ### Fixed
 
@@ -304,6 +334,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   on the computer keeps the server's version, in its place, instead of being removed.
 - A desktop sync push can no longer move a column or a view of a database in another space into the pushed space; such a
   change is ignored.
+- What an AI run reads can't choose what it searches for or which pages its suggested changes are about. Images, and
+  links to addresses the run didn't gather, are removed from what it writes.
 
 ## [6.1.0] - 2026-12-19
 

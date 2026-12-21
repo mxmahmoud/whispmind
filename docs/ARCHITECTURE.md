@@ -111,7 +111,7 @@ loses nothing.
 | What | Where |
 | --- | --- |
 | Automations (a row added, a column changed, a date reached) | `automations.ts`, steps shared with buttons in `buttons.ts` |
-| AI runs (nothing starts them yet) | `ai-runs.ts`, see [AI runs](#ai-runs) |
+| AI runs (no feature starts them yet) | `ai-runs.ts`, see [AI runs](#ai-runs) |
 | Recurring templates | `recurrences.ts` |
 | Reminders, notifications, e-mails | `reminders.ts`, `notifications.ts`, `mentions.ts`, `mail.ts` |
 | Text of attached files (PDF, OCR) for search | `extract.ts` |
@@ -125,8 +125,10 @@ recurring template's as the person who last saved it. Always with their rights a
 ### AI runs
 
 An AI run is a model's work on a request in several steps, on the server. `ai-runs.ts` is the engine: `app.aiRuns`
-reaches it, and so does `aiRunsOf(db)` for code without `app`, such as the plugin manager. No route, plugin or
-automation starts runs yet, no AI service is registered with the engine, and the two recipes are stand-ins of one step.
+reaches it, and so does `aiRunsOf(db)` for code without `app`, such as the plugin manager. The assistant plugin
+registers its AI service with the engine through `whispmind.ai.provide`, and a plugin can start runs for a person's
+conversations with `whispmind.ai.runs` (`plugins.ts`). No feature starts runs yet: the routes of `routes/ai.ts` only
+preview, read, stop and delete them.
 
 - **Runs and steps.** A run is a recipe's list of steps (`ai-recipes.ts`; the types are in `ai-types.ts`), stored in
   `ai_runs`, `ai_run_steps` and `ai_run_proposals`. It keeps a copy of what it started with: the request, the effort,
@@ -139,8 +141,33 @@ automation starts runs yet, no AI service is registered with the engine, and the
   allowed to have runs. Each call counts against the run's limit; a refusal of the service gives it back. Once the
   service refuses a call, the step's other calls are not sent any more. Calls still open when a step ends are stopped
   and waited for, 3 seconds at most.
+- **The service.** The plugin manager hands a plugin's service to the engine once the plugin has started, and takes it
+  back before anything else when the plugin stops. A change of its settings restarts the plugin: the calls under way are
+  stopped, and their runs wait up to ten minutes and go on with the new service. On a normal stop of the server the
+  plugins stop first, so runs under way wait for the service and go on at the next start.
 - **Web.** Whether a step may use the web is worked out again when it starts (`ctx.run.input.web`), and the step itself
   has to check it.
+- **Recipes.** `ai-recipes.ts` holds the two recipes. `answer`, for a question in the chat: plan, passages of the pages,
+  of the help and of the web, notes on each sub-question (thorough only), draft, review, corrections, suggested changes,
+  check. `task`, for an automation's instructions: web searches to make, pages and web pages, draft (a text, values or
+  rows), review and corrections (checked only), check. The server decides every step and models get no tools. The plan
+  and the web searches are made from the person's or the author's own words, before anything is read.
+- **What a step keeps.** `output` holds titles, addresses and counts, shown in the timeline through the recipe's
+  `shown()`. The texts read or written are the step's `detail`, which later steps can use and which is cleared after
+  `aiRunKeepDays`.
+- **Long pages.** A question about the page being read gets the whole page when a call has room for it. When it doesn't,
+  the call gets the beginning of the page and the best passages found in it, up to half of its room, and the result
+  holds the notice `page_in_part`. A page that may be too long is searched for every question of the plan.
+- **JSON answers.** Models are asked for JSON in words, without a feature of their service (`ai-json.ts`). An object
+  among a model's thoughts is never taken for its answer, also when the service left out the tag before or after them.
+  An answer that can't be read is asked for once more if a call can be spared. Without a plan, the request is worked on
+  as one question; without a review, the draft is kept. The result then holds a notice (`AI_RUN_NOTICES`). A run whose
+  model gives nothing to use fails with `bad_answer`.
+- **Suggested changes.** `ai-changes.ts` lists what the person may change under short names (P1, D2). Databases come in
+  this order: the one being read, those the request names, those found, then the last changed. A list too long for the
+  service says less of each entry before any is left out. The model answers with these names, never with an id, and the
+  server turns its answer into the arguments of one of five tools. The person's rights are read when the list is made
+  and again in the last step.
 - **Statuses.** `queued`, `running`, `waiting` (to try a step again, or for the AI service; `not_before` holds the
   time), `delivering` (the result is handed over, once), then `done`, `failed`, `cancelled` or `expired`, with a code
   of `AI_RUN_ERRORS` for the last three.
@@ -152,30 +179,34 @@ automation starts runs yet, no AI service is registered with the engine, and the
   run still holds what it read. Runs from the chat go before those of automations, the oldest first.
 - **Progress.** The phase and the last 4,000 characters being written are kept in memory only. The owner's tabs get an
   `ai_run` live event with the run's id, at most once a second for each run, and read the run again.
+- **Routes, log and notices.** `routes/ai.ts` holds the routes of a person's own runs (`/api/ai`) and those of
+  administrators (`/api/admin/ai`), which give no text of a run. `ai-run-log.ts` listens to the engine (`app.aiRuns.on`)
+  and writes the lines of the activity log and the push that tells an owner without an open tab that a run from the chat
+  is over. A run deleted before it was over is reported to the listeners as cancelled.
 
 The settings and limits are listed in [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs).
 
 ## Requests the server makes
 
 Webhooks, link previews, covers copied from a link and image imports fetch addresses that people type. They all go
-through `net.ts` (`outboundRequest`), which refuses the server itself, its local network and cloud metadata
-addresses, checks the address at the moment the connection is made (so a name can't change its answer in between)
-and every redirection; a caller can add its own rule for each address (`acceptUrl`). The administrator can turn
-webhooks off, or allow them to the local network (Administration › Security); the switch is read in the webhook
-step itself (`buttons.ts`), the one path buttons, automations and public forms share. Image imports
-(`image-import.ts`, also behind row covers set from an address in bulk) are off until an administrator turns them on
-there, optionally for a list of hosts; they also keep to ports 80 and 443, and share 4 download slots across the
-server. Pages read for AI runs (`ai-web.ts`; no step reads any yet) go through the same function with stricter rules. Only
-addresses a search service returned or the url column an automation's author chose are to be read, never one a model
-wrote. They must be on ports 80 or 443, with no user name or password. At most 3 redirections are followed, and each
-is checked again against the local network and the allowed and refused domains (a refused domain always wins; an IP
-address in these lists matches however it is typed). A page is read for at most 300 KB and 10 seconds, HTML and plain
-text only, and comes back as at most 8,000 characters of the text a visitor sees, without scripts, styles, hidden
-elements, images, link addresses or invisible characters. Turning a page into text runs on the server's main thread,
-so it is kept to time in proportion to the page's size whatever its markup: elements left open keep their content as
-in a browser, and comments never closed are read as text without being searched again. That text is still untrusted
-and is fenced before a model reads it. The whole server reads 2 pages at a time. Only tests may let a stand-in server
-on the local network through, for covers, image imports, the weather and pages read for AI runs
+through `net.ts` (`outboundRequest`), which refuses the server itself, its local network and cloud metadata addresses,
+checks the address at the moment the connection is made (so a name can't change its answer in between) and every
+redirection; a caller can add its own rule for each address (`acceptUrl`). The administrator can turn webhooks off, or
+allow them to the local network (Administration › Security); the switch is read in the webhook step itself
+(`buttons.ts`), the one path buttons, automations and public forms share. Image imports (`image-import.ts`, also behind
+row covers set from an address in bulk) are off until an administrator turns them on there, optionally for a list of
+hosts; they also keep to ports 80 and 443, and share 4 download slots across the server. Pages read for AI runs
+(`ai-web.ts`, used by the `read_web` step) go through the same function with stricter rules. Only addresses a search
+service returned, or the one in the url column an automation's author chose, are read, never one a model wrote; an
+automation's own list of domains holds for both. They must be on ports 80 or 443, with no user name or password. At most
+3 redirections are followed, and each is checked again against the local network and the allowed and refused domains (a
+refused domain always wins; an IP address in these lists matches however it is typed). A page is read for at most 300 KB
+and 10 seconds, HTML and plain text only, and comes back as at most 8,000 characters of the text a visitor sees, without
+scripts, styles, hidden elements, images, link addresses or invisible characters. Turning a page into text runs on the
+server's main thread, so it is kept to time in proportion to the page's size whatever its markup: elements left open
+keep their content as in a browser, and comments never closed are read as text without being searched again. That text
+is still untrusted and is fenced before a model reads it. The whole server reads 2 pages at a time. Only tests may let a
+stand-in server on the local network through, for covers, image imports, the weather and pages read for AI runs
 (`testPrivateOrigins` in `buildApp`, which `index.ts` never sets). Plugins get the same function as
 `whispmind.net.request`. Requests to services the administrator set up (SMTP, WebDAV backups, the single sign-on
 provider) aren't restricted.
@@ -212,7 +243,7 @@ have unit tests in the same folder (`formula.test.ts`, `views.test.ts`…). `pnp
 | a table or a column of the schema | `apps/server/src/db/schema.ts`, then generate the migration |
 | a request's shape | `packages/shared/src/*.ts` (the zod schema), then the route |
 | a button or automation step | `packages/shared/src/buttons.ts`, `apps/server/src/buttons.ts` |
-| what an AI run does, step by step | `apps/server/src/ai-recipes.ts`, `apps/server/src/ai-types.ts` |
+| what an AI run does, step by step | `apps/server/src/ai-recipes.ts`, `apps/server/src/ai-changes.ts` (suggested changes), `apps/server/src/ai-types.ts` |
 | an editor block | `apps/web/src/editor/` |
 | a database view or cell | `apps/web/src/database/`, `packages/shared/src/views.ts` |
 | the instance's options | `packages/shared/src/settings.ts`, `apps/server/src/settings.ts` |

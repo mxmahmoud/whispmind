@@ -27,6 +27,7 @@ In **Administration › Plugins › AI assistant**:
 | Longest time for an answer (seconds) | 300 by default, between 10 and 3,600, from the request to the last word: past it, the answer stops where it is, and says so. Raise it for a slow model on your network. A higher effort gets more: 1.5 times at Medium, twice at High, 4 times at Maximum, an hour at most. |
 | Thinking effort: selection menu | How much the model thinks before it answers an entry of the menu of a selection. **Service default** (the default) sends nothing: the service decides. **Off** turns thinking off where the service has such a value, else asks for the least (with Claude, the effort Low: thinking is never turned off in so many words, as some models refuse it). Then **Low**, **Medium**, **High**, **Maximum**. With Claude, choose **Low** to keep the speed of earlier versions. See [Thinking effort](#thinking-effort). |
 | Thinking effort: chat | The same, for the chat about a page or about everything. In a conversation, people may choose another level (see below); guests always get this one. |
+| Thinking effort: AI runs | The same, for AI runs, which work on a request in several steps. A run started at another effort is lowered to the highest effort a person may choose, or to this setting when it is higher. |
 | Highest effort a person may choose | High by default. A choice above it is lowered to it. |
 | How a compatible server is told the effort | For "OpenAI, or a compatible server". **Automatic** (the default): OpenAI's own reasoning models and `api.deepseek.com` get their own words, other servers nothing. **OpenAI** sends `reasoning_effort` (low, medium, high), **DeepSeek** sends `thinking` and `reasoning_effort`, **Nothing** sends nothing, even to OpenAI. |
 | Requests per person per day | 0 for no limit. The count starts again at midnight, server time, and survives a restart. A request is counted when it is sent, and given back when the service didn't take it or when nothing was found to ask about. Whatever this limit, one person can make at most 20 requests a minute. |
@@ -293,8 +294,8 @@ The routes `/run`, `/chat` and `/ask` take an optional `effort` in their body: `
 id), `effort` (the level each use really gets: `quick`, `chat`, `runs`), `efforts` (what a person may choose;
 `["default"]` alone means no menu) and `thinking` (whether the service is told the effort). Errors come back as
 `{ error, message, details }`; `details.kind` is one of `rate_limited`, `quota_exhausted`, `daily_limit` (with
-`scope`: `person` or `server`), `too_fast`, `key`, `model`, `down` or `refused`, with `retryAfter` in seconds when it is
-known.
+`scope`: `person` or `server`), `too_fast`, `key`, `model`, `down`, `timeout` (the service took more than a minute to
+begin its answer) or `refused`, with `retryAfter` in seconds when it is known.
 
 Conversations kept on the server have their own routes under `/api/plugins/assistant` (session only; plugin routes
 are not reachable with API tokens):
@@ -315,10 +316,11 @@ Without `chatId`, `/chat` and `/ask` work as before; the head of an answer of `/
 
 ### Fence and cleaner for assistant runs
 
-Two core modules serve the AI runs to come (see [below](#settings-and-limits-of-ai-runs)). `ai-fence.ts` is the
-plugin's fence moved to the core: text from pages, web results and rows is given to the model as untrusted data,
-between tags with a code drawn at random for each request, and instructions found in that text are not followed.
-`ai-sanitize.ts` cleans text written by a model before it is kept:
+Two core modules serve the AI runs (see [below](#settings-and-limits-of-ai-runs)). `ai-fence.ts` is the one fence of the
+app: the plugin uses it too, through `whispmind.ai.fence`, for the selection menu, the chat and the questions on
+everything. Text from pages, web results and rows is given to the model as untrusted data, between tags with a code
+drawn at random for each request, and the model is told not to follow instructions found in that text. `ai-sanitize.ts`
+cleans text written by a model before it is kept:
 
 - Images are removed and their alternative text stays.
 - A link stays a link only when it leads to an address the run gathered (a search result or a page it read) or to a
@@ -330,6 +332,10 @@ between tags with a code drawn at random for each request, and instructions foun
 - In document blocks, images, embeds and plugin blocks become their text, and any other block attribute that holds an
   address is removed.
 - An address written as plain text stays plain text. The chat opens it only after asking.
+
+References such as [2] stay only when the run has a source with that number. The text is cleaned again after references
+are taken out, because removing one can join the text around it into a link or a tag. Texts for a cell or a notice hold
+no references.
 
 ### Settings and limits of AI runs
 
@@ -359,10 +365,72 @@ Other limits are fixed:
 - From the chat, a person may start 6 runs an hour and have 2 not over at once, one per conversation.
 - An automation may start 20 runs in 24 hours, a minute apart at least. Its last 20 finished runs are kept.
 - Deleting runs doesn't give any of these back.
-- A run isn't started once the person's requests of the day are used up. Each model call is one request, whatever its
-  effort.
+- A run isn't started once the person's requests of the day, or those of the whole server, are used up; the message says
+  which. Each model call is one request, whatever its effort, and is given back when the service refuses it. A call
+  stopped on the way counts.
+- One person's runs make at most 30 model calls a minute, counted apart from the menu and the chat.
+- The service has a minute to begin its answer to a call. With Ollama, or an address of your own, it has two minutes, 5
+  at High and 10 at Maximum: a local model is loaded and reads the whole request first. The call ends at its own longest
+  time all the same.
 - A step the service was too busy for is tried again twice, after 5 and 30 seconds or the time the service asks for. If
   it asks for more than 2 minutes, the run fails.
 - A run whose turn comes more than 24 hours after it was asked for expires, whether it had started or not.
 - A run ends before its next step or model call when its owner's account is disabled, or becomes a guest where guests
   may not have runs.
+
+How many model calls a run makes is known before it starts, and never goes over `aiRunCalls`:
+
+| Run | Fewest | Most |
+| --- | --- | --- |
+| Question, standard | 3 | 5 |
+| Question, thorough | 3 | 11 |
+| Question with suggested changes | the same | 1 more |
+| Automation, quick | 1 | 1 |
+| Automation, checked | 2 | 4 |
+| Automation, quick, with a web search | 2 | 3 |
+| Automation, checked, with a web search | 3 | 5 |
+
+A quick automation that gives values or rows may take one call more when its first answer can't be read. When calls run
+short, the corrections go first, then the review, and the result says so.
+
+A model call is given at most 16,000 characters of material with Ollama, whose models often run with a small context.
+With the other services it gets what is left of 60,000 characters for the whole call. A page being read that is longer
+than that is given in part, with the passages found in it, and the result says so.
+
+### Routes of AI runs
+
+The web app uses these routes with the person's session; API tokens can't. While `aiRuns` is off, all of them answer
+404. No route starts a run.
+
+| Route | Who | What it does |
+| --- | --- | --- |
+| `GET /api/ai/info` | members; guests with `aiRunGuests` | Whether a service is available, the efforts to choose from, whether runs may read the web and through which host, the limits, and what is left for the day and the hour. `budget.scope` says whose requests of the day are counted: `person`, or `server` once everyone's are used up. |
+| `POST /api/ai/runs/preview` | the same | The steps a run would take, its model calls and its time at most. The model isn't asked and nothing is stored. |
+| `GET /api/ai/runs` | the owner | Their runs, latest first (`origin`, `originId`, `open`, `unseen`, `limit` up to 200). |
+| `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests. Reading a finished run marks it seen. |
+| `POST /api/ai/runs/:id/cancel` | the owner | Stops a run that isn't over. |
+| `DELETE /api/ai/runs/:id`, `DELETE /api/ai/runs` | the owner | Deletes a run, or all of them (`origin` and `originId` narrow it), with their answers. A run at work is stopped first. |
+| `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or automation, status, model calls and time worked. No text of the run (`open`, `limit`). |
+| `POST /api/admin/ai/runs/:id/cancel` | administrators | Stops anyone's run. The activity log names the administrator. |
+
+Someone else's run is answered with 404, to administrators too. A guest keeps access to their own earlier runs when
+`aiRunGuests` is turned off.
+
+When a run from the chat ends by itself (answered, with changes suggested, or failed), its owner gets a notification on
+their devices, only while they have no Whispmind tab open. It shows nothing of the question or the answer, and no e-mail
+is sent. Runs of automations send none.
+
+### The service the plugin gives to AI runs
+
+The plugin registers its service with `whispmind.ai.provide` when it starts:
+
+- `info()` says which service and model are set up, whether guests may use them and which efforts people may choose. It
+  never holds the key.
+- `budget(userId)` gives the person's requests of the day (`scope`: `person`), or everyone's once those of the whole
+  server are used up (`scope`: `server`).
+- `complete(request)` asks the model and resolves with its whole answer and how it ended: `ok`, `cut` (at a limit of
+  length or time) or `declined`. It ends when the run is stopped, when the plugin stops, or when its time is up. Errors
+  carry a kind (`key`, `model`, `refused`, `rate_limited`, `quota_exhausted`, `down`, `timeout`, `daily_limit`,
+  `too_fast`), never the service's own words.
+- `retrieve(request)` finds passages in the pages the person may read, or in one page and what is under it at that
+  moment, and in the built-in help. It finds nothing in a source the administrator turned off.

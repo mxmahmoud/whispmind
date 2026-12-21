@@ -328,6 +328,10 @@ To report a vulnerability, see [SECURITY.md](../SECURITY.md).
   turned on, turned off or deleted, and those Whispmind paused after five failures in a row (without a person). The
   line's target is the automation (its name); the database it belongs to is in the line's details. Single runs are not
   logged here, but in the run log of each automation.
+- **AI runs**: runs of the assistant started and ended, with the person they work for, whether they came from the chat
+  or from an automation (then its name is the line's target), how they ended, and their number of model calls; the time
+  they worked is in the line's details, in the CSV. A run stopped by an administrator has a line of its own that names
+  the administrator. What was asked, read or answered is never logged.
 
 Each line has the person (their name is kept after their account is deleted), what the action was about (a page's
 title, a person, a space), a few facts (the role given, the settings changed) and the visitor's address (see
