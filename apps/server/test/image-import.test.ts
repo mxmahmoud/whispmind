@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -461,6 +461,24 @@ describe("importing images from addresses", () => {
     expect(f.host.hits).toHaveLength(4);
     // Retried, they go through.
     expect((await f.sendAs(one, [six[4], six[5], slow("g")])).json().summary).toEqual({ attached: 3 });
+  });
+
+  it("keeps its time budget when the server's clock is set back meanwhile", async () => {
+    const f = await fixture();
+    const row = await f.row();
+    setImportBudgetsForTests(f.app, { startMs: 300 });
+    const call = f.send(["a", "b", "c", "d", "e"].map((key) => ({ rowId: row, url: `${f.host.origin}/slow/${key}.png`, operationKey: key })));
+    await f.host.waitFor(4);
+    const real = Date.now;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real() - 10_000);
+    try {
+      await pause(320);
+      f.host.open();
+      expect(codes(await call)).toEqual(["attached", "attached", "attached", "attached", "time_budget_exhausted"]);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(f.host.hits).toHaveLength(4);
   });
 
   it("shares four download slots between all callers", async () => {

@@ -130,7 +130,7 @@ function failureOf(err: unknown): Outcome {
   return { status: "failed", code: "internal_error", retryable: false };
 }
 
-/** Downloads running on the whole server. A waiter gives up at its deadline. */
+/** Downloads running on the whole server. A waiter gives up at its deadline, a time of `performance.now()`. */
 class Slots {
   private free: number;
   private readonly waiting: ((got: boolean) => void)[] = [];
@@ -153,7 +153,7 @@ class Slots {
           if (i >= 0) this.waiting.splice(i, 1);
           resolve(false);
         },
-        Math.max(0, deadline - Date.now()),
+        Math.max(0, deadline - performance.now()),
       );
       this.waiting.push(waiter);
     });
@@ -231,8 +231,8 @@ function importCall(app: FastifyInstance, req: FastifyRequest, opts: { userId: s
   const store = fileStore(app.config.dataDir);
   const hosts = getInstanceSettings(db).imageImportHosts;
   const maxBytes = Math.min(app.config.maxUploadMb, 25) * 1024 * 1024;
-  const started = Date.now();
-  const deadline = started + budgets.startMs;
+  // Measured with the clock that only moves forward: setting the server's time neither stretches nor cuts a call's time.
+  const deadline = performance.now() + budgets.startMs;
   /** Bytes this call has received, or may still receive for the items running. */
   let reserved = 0;
   /** Rows that received a file, for the token's activity. */
@@ -400,7 +400,7 @@ function importCall(app: FastifyInstance, req: FastifyRequest, opts: { userId: s
         const index = next++;
         if (index >= items.length) return;
         const item = items[index]!;
-        if (stopped() || Date.now() >= deadline) {
+        if (stopped() || performance.now() >= deadline) {
           results[index] = { index, rowId: item.rowId, status: "not_attempted", code: stopped() ? "stopped" : "time_budget_exhausted", retryable: true };
           continue;
         }
