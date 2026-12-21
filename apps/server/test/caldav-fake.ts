@@ -275,3 +275,71 @@ async function startFake(): Promise<Backend> {
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
+
+// --- A calendar address (.ics) ---------------------------------------------------------------------
+
+/**
+ * A server of one calendar file, as calendars that are shared by address give: the file's path holds a secret, answers
+ * carry an ETag (unless turned off) and honour If-None-Match, and a few other paths answer in ways the plugin must handle.
+ */
+export interface IcsServer {
+  /** The server's root address. */
+  url: string;
+  /** The address of the calendar: its path is a secret. */
+  feedUrl: string;
+  /** The secret part of the address. */
+  secret: string;
+  /** Requests received: [{ method, path, ifNoneMatch }]. */
+  requests: { method: string; path: string; ifNoneMatch: string | null }[];
+  /** Changes the calendar's file. */
+  set: (ics: string) => void;
+  /** Answers every request for the calendar with this status (null: back to normal). */
+  fail: (status: number | null) => void;
+  /** Whether answers carry an ETag (they do by default). */
+  etags: (on: boolean) => void;
+  close: () => Promise<void>;
+}
+
+export async function startIcs(): Promise<IcsServer> {
+  const secret = "s3cret-token-4f9a";
+  let body = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n";
+  let version = 1;
+  let failing: number | null = null;
+  let etags = true;
+  const requests: IcsServer["requests"] = [];
+  const server = http.createServer((req, res) => {
+    const p = decodeURIComponent((req.url ?? "").split("?")[0]!);
+    const ifNoneMatch = typeof req.headers["if-none-match"] === "string" ? req.headers["if-none-match"] : null;
+    requests.push({ method: req.method ?? "", path: p, ifNoneMatch });
+    const send = (status: number, text = "", headers: Record<string, string> = {}) => {
+      res.writeHead(status, { "content-type": "text/plain", ...headers });
+      res.end(text);
+    };
+    if (p === "/moved.ics") return send(302, "", { location: `/cal/${secret}.ics` });
+    if (p === "/page.html") return send(200, "<html><body>Sign in</body></html>", { "content-type": "text/html" });
+    // More than the plugin reads (2 MB), still shaped like a calendar.
+    if (p === "/big.ics") return send(200, `BEGIN:VCALENDAR\r\n${"X-FILLER:0123456789012345678901234567890123456789\r\n".repeat(50_000)}END:VCALENDAR\r\n`, { "content-type": "text/calendar" });
+    // A file cut short: it has no end.
+    if (p === "/cut.ics") return send(200, "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cut\r\nSUMMARY:Cut\r\n", { "content-type": "text/calendar" });
+    if (p !== `/cal/${secret}.ics`) return send(404);
+    if (failing) return send(failing);
+    const etag = `"v${version}"`;
+    if (etags && ifNoneMatch === etag) return send(304, "", { etag });
+    send(200, body, { "content-type": "text/calendar; charset=utf-8", ...(etags ? { etag } : {}) });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return {
+    url,
+    feedUrl: `${url}/cal/${secret}.ics`,
+    secret,
+    requests,
+    set: (ics) => {
+      body = ics;
+      version++;
+    },
+    fail: (status) => void (failing = status),
+    etags: (on) => void (etags = on),
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}

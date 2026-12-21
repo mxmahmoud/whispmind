@@ -3,12 +3,28 @@
 // events changed in the calendar are read (the calendar's ctag or sync-token says whether anything changed, each
 // event's ETag says which), then rows that changed in Whispmind are written as iCalendar events. When both sides
 // changed, the latest change wins. One row or event that can't be synced is reported and doesn't stop the others.
+//
+// A second kind of sync needs no account: a calendar address (an .ics link, as many calendars give for sharing). It is
+// read only, from the calendar into one database and one date column: the address is fetched every 15 minutes, new
+// and changed events are written into rows, and an event that disappears from the calendar sends its row to the trash.
+// The address is a secret (anyone who has it can read the calendar): it is kept encrypted with the person's other
+// secrets and never sent back to the browser.
 import fs from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 const TIMEOUT_MS = 20000;
 const EVERY_MS = 60 * 1000;
+/** How often a calendar address is fetched again. */
+const FEED_EVERY_MS = 15 * 60 * 1000;
+/** The biggest calendar file that is read. A bigger one is refused, never read in part. */
+const FEED_MAX_BYTES = 2 * 1024 * 1024;
+/** Redirections followed when fetching a calendar address. */
+const FEED_REDIRECTS = 3;
+/** Calendar addresses one person can follow. */
+const FEED_MAX_PER_USER = 20;
+/** The longest calendar address accepted. */
+const FEED_URL_MAX = 2000;
 /** How much of an answer is read: a calendar of a few thousand events. */
 const MAX_BYTES = 50 * 1024 * 1024;
 /** Events fetched per calendar-multiget request. */
@@ -50,6 +66,13 @@ export const TEXTS = {
     revoked: "The CalDAV server refuses {name}'s login: they have to connect their account again.",
     failed: "The sync failed: {error}",
     link: "Open in Whispmind",
+    badFeedUrl: "Type the address of the calendar, starting with https:// or webcal://.",
+    feedNotCalendar: "This address doesn't give a calendar (an .ics file).",
+    feedTooBig: "This calendar file is too big (more than 2 MB).",
+    feedRefused: "The calendar address answered with an error ({status}).",
+    feedUnreachable: "The calendar address can't be reached: {error}",
+    feedAddressGone: "The address of this calendar is no longer stored. Stop this sync and set it up again.",
+    tooManyFeeds: "You can follow at most {n} calendar addresses. Stop one first.",
   },
   fr: {
     notConnected: "Connectez d'abord votre compte CalDAV.",
@@ -71,6 +94,13 @@ export const TEXTS = {
     revoked: "Le serveur CalDAV refuse la connexion de {name} : il faut reconnecter le compte.",
     failed: "La synchronisation a échoué : {error}",
     link: "Ouvrir dans Whispmind",
+    badFeedUrl: "Indiquez l'adresse de l'agenda, qui commence par https:// ou webcal://.",
+    feedNotCalendar: "Cette adresse ne donne pas un agenda (un fichier .ics).",
+    feedTooBig: "Ce fichier d'agenda est trop gros (plus de 2 Mo).",
+    feedRefused: "L'adresse de l'agenda a répondu par une erreur ({status}).",
+    feedUnreachable: "Impossible de joindre l'adresse de l'agenda : {error}",
+    feedAddressGone: "L'adresse de cet agenda n'est plus conservée. Arrêtez cette synchronisation et mettez-la en place de nouveau.",
+    tooManyFeeds: "Vous pouvez suivre au plus {n} adresses d'agenda. Arrêtez-en une d'abord.",
   },
   de: {
     notConnected: "Verbinde zuerst dein CalDAV-Konto.",
@@ -92,6 +122,13 @@ export const TEXTS = {
     revoked: "Der CalDAV-Server lehnt die Anmeldung von {name} ab: Das Konto muss neu verbunden werden.",
     failed: "Die Synchronisierung ist fehlgeschlagen: {error}",
     link: "In Whispmind öffnen",
+    badFeedUrl: "Gib die Adresse des Kalenders ein, beginnend mit https:// oder webcal://.",
+    feedNotCalendar: "Diese Adresse liefert keinen Kalender (keine .ics-Datei).",
+    feedTooBig: "Diese Kalenderdatei ist zu groß (mehr als 2 MB).",
+    feedRefused: "Die Kalenderadresse hat mit einem Fehler geantwortet ({status}).",
+    feedUnreachable: "Die Kalenderadresse ist nicht erreichbar: {error}",
+    feedAddressGone: "Die Adresse dieses Kalenders ist nicht mehr gespeichert. Beende diese Synchronisierung und richte sie neu ein.",
+    tooManyFeeds: "Du kannst höchstens {n} Kalenderadressen verfolgen. Beende zuerst eine.",
   },
   es: {
     notConnected: "Conecta primero tu cuenta CalDAV.",
@@ -113,6 +150,13 @@ export const TEXTS = {
     revoked: "El servidor CalDAV rechaza el inicio de sesión de {name}: hay que volver a conectar la cuenta.",
     failed: "La sincronización falló: {error}",
     link: "Abrir en Whispmind",
+    badFeedUrl: "Escribe la dirección del calendario, que empiece por https:// o webcal://.",
+    feedNotCalendar: "Esta dirección no devuelve un calendario (un archivo .ics).",
+    feedTooBig: "Este archivo de calendario es demasiado grande (más de 2 MB).",
+    feedRefused: "La dirección del calendario respondió con un error ({status}).",
+    feedUnreachable: "No se puede contactar con la dirección del calendario: {error}",
+    feedAddressGone: "La dirección de este calendario ya no está guardada. Detén esta sincronización y configúrala de nuevo.",
+    tooManyFeeds: "Puedes seguir como máximo {n} direcciones de calendario. Detén una primero.",
   },
   it: {
     notConnected: "Collega prima il tuo account CalDAV.",
@@ -134,6 +178,13 @@ export const TEXTS = {
     revoked: "Il server CalDAV rifiuta l'accesso di {name}: l'account va collegato di nuovo.",
     failed: "La sincronizzazione non è riuscita: {error}",
     link: "Apri in Whispmind",
+    badFeedUrl: "Inserisci l'indirizzo del calendario, che inizi con https:// o webcal://.",
+    feedNotCalendar: "Questo indirizzo non restituisce un calendario (un file .ics).",
+    feedTooBig: "Questo file di calendario è troppo grande (più di 2 MB).",
+    feedRefused: "L'indirizzo del calendario ha risposto con un errore ({status}).",
+    feedUnreachable: "Impossibile raggiungere l'indirizzo del calendario: {error}",
+    feedAddressGone: "L'indirizzo di questo calendario non è più conservato. Ferma questa sincronizzazione e impostala di nuovo.",
+    tooManyFeeds: "Puoi seguire al massimo {n} indirizzi di calendario. Ferma prima uno.",
   },
 };
 
@@ -141,6 +192,9 @@ export function activate(whispmind) {
   // The administrator's server, used by everyone; without one, each person types theirs.
   const fixedUrl = cleanUrl(whispmind.settings.url);
   const allowPrivate = !!fixedUrl || !!whispmind.settings.allowPrivate;
+  // Calendar addresses are typed by people even when the administrator fixed the CalDAV server: the local network is
+  // open to them only when the administrator allowed it for typed addresses (and only then is plain http accepted).
+  const allowPrivateFeeds = !!whispmind.settings.allowPrivate;
   const lang = () => TEXTS[whispmind.locale()] ?? TEXTS.en;
   const text = (key, vars = {}) => (lang()[key] ?? TEXTS.en[key] ?? "{error}").replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
   /** An error in the user's language; its key and values are kept, to write it again in another reader's language. */
@@ -150,10 +204,24 @@ export function activate(whispmind) {
   /** Set when the plugin stops: what still runs then gives up, and no longer writes the syncs' file. */
   let stopped = false;
 
+  // What the plugin keeps secret for a person: their CalDAV account (server, user name, password) and the calendar
+  // addresses they follow, as { ...account, feeds: { [syncId]: address } }. Either part may be missing.
+  const secretsOf = (userId) => {
+    const value = whispmind.userSecrets.get(userId);
+    return value && typeof value === "object" ? value : {};
+  };
+  const feedsOf = (userId) => secretsOf(userId).feeds ?? {};
+  /** Keeps a person's secrets, or forgets them when none is left. */
+  const keepSecrets = (userId, { feeds, ...account }) => {
+    const left = Object.keys(feeds ?? {}).length ? { ...account, feeds } : account;
+    if (Object.keys(left).length) whispmind.userSecrets.set(userId, left);
+    else whispmind.userSecrets.delete(userId);
+  };
+
   /** The user's account, when connected to the server they may use now. */
   const accountOf = (userId) => {
-    const acc = whispmind.userSecrets.get(userId);
-    if (!acc?.homeUrl) return null;
+    const acc = secretsOf(userId);
+    if (!acc.homeUrl) return null;
     if (fixedUrl && acc.serverUrl !== fixedUrl) return null;
     return acc;
   };
@@ -290,6 +358,7 @@ export function activate(whispmind) {
       username: acc?.username ?? null,
       fixedUrl,
       allowPrivate,
+      allowPrivateFeeds,
     };
   });
 
@@ -307,22 +376,32 @@ export function activate(whispmind) {
       throw e.login ? fail(400, "caldav_bad_login", "badLogin") : e;
     }
     // Another account than before: the syncs made with the old one stop.
-    const before = whispmind.userSecrets.get(user.id);
-    if (before && (before.serverUrl !== serverUrl || before.username !== username)) dropSyncsOf(user.id);
-    whispmind.userSecrets.set(user.id, acc);
+    const before = secretsOf(user.id);
+    if (before.homeUrl && (before.serverUrl !== serverUrl || before.username !== username)) dropSyncsOf(user.id);
+    keepSecrets(user.id, { ...acc, feeds: feedsOf(user.id) });
     // The same account connected again (a new password): its syncs that had stopped start again, without waiting.
-    for (const s of Object.values(syncs)) if (s.userId === user.id && s.error) void run(s);
+    for (const s of Object.values(syncs)) if (s.userId === user.id && s.kind !== "feed" && s.error) void run(s);
     return { connected: true, account: describeAccount(acc) };
   });
 
+  /** Stops a person's CalDAV syncs (the calendar addresses they follow go on). */
   function dropSyncsOf(userId) {
-    for (const s of Object.values(syncs)) if (s.userId === userId) delete syncs[s.id];
+    for (const s of Object.values(syncs)) if (s.userId === userId && s.kind !== "feed") delete syncs[s.id];
     save();
   }
 
+  /** Forgets a person's CalDAV account and stops its syncs; the calendar addresses they follow stay. */
   function disconnect(userId) {
-    whispmind.userSecrets.delete(userId);
+    const { feeds } = secretsOf(userId);
+    keepSecrets(userId, { feeds });
     dropSyncsOf(userId);
+  }
+
+  /** Forgets everything the plugin keeps for a person: the account, the calendar addresses, and all their syncs. */
+  function disconnectAll(userId) {
+    whispmind.userSecrets.delete(userId);
+    for (const s of Object.values(syncs)) if (s.userId === userId) delete syncs[s.id];
+    save();
   }
 
   whispmind.route("DELETE", "/account", ({ user }) => {
@@ -330,13 +409,15 @@ export function activate(whispmind) {
     return { connected: false };
   });
 
-  // Listed in "My account › Connected services".
+  // Listed in "My account › Connected services": the account, or only the hosts of the calendar addresses followed.
   whispmind.connectedAccount({
     describe: (userId) => {
       const acc = accountOf(userId);
-      return acc ? describeAccount(acc) : null;
+      if (acc) return describeAccount(acc);
+      const hosts = [...new Set(Object.values(feedsOf(userId)).map((address) => hostOf(address)))];
+      return hosts.length ? `.ics · ${hosts.join(", ")}` : null;
     },
-    disconnect,
+    disconnect: disconnectAll,
   });
 
   const needAccount = (userId) => {
@@ -378,6 +459,9 @@ export function activate(whispmind) {
     // After a refused login, when scheduled syncs try to sign in again.
     retryAt: s.retryAt && s.retryAt > Date.now() ? new Date(s.retryAt).toISOString() : null,
     events: Object.keys(s.links).length,
+    // A calendar address: only its masked form (the host) is ever sent.
+    kind: s.kind === "feed" ? "feed" : "caldav",
+    address: s.kind === "feed" ? (s.address ?? null) : null,
   });
 
   whispmind.route("POST", "/syncs", async ({ user, body }) => {
@@ -418,6 +502,64 @@ export function activate(whispmind) {
     return { sync: describe(s, user.id) };
   });
 
+  /** Forgets the address of a calendar that is no longer followed. */
+  function forgetFeed(s) {
+    if (s.kind !== "feed") return;
+    const secrets = secretsOf(s.userId);
+    if (!secrets.feeds || !(s.id in secrets.feeds)) return;
+    const feeds = { ...secrets.feeds };
+    delete feeds[s.id];
+    keepSecrets(s.userId, { ...secrets, feeds });
+  }
+
+  // Follows a calendar address, read only, into a database's date column.
+  whispmind.route("POST", "/feeds", async ({ user, body }) => {
+    const address = cleanFeedUrl(body?.url, allowPrivateFeeds);
+    if (!address) throw fail(400, "caldav_bad_url", "badFeedUrl");
+    const databaseId = String(body?.databaseId ?? "");
+    const propertyId = String(body?.propertyId ?? "");
+    const timeZone = String(body?.timeZone ?? "");
+    if (!validTimeZone(timeZone)) throw fail(400, "bad_time_zone", "badTimeZone");
+    const followed = Object.values(syncs).filter((x) => x.userId === user.id && x.kind === "feed").length;
+    if (followed >= FEED_MAX_PER_USER) throw fail(400, "caldav_too_many", "tooManyFeeds", { n: FEED_MAX_PER_USER });
+    const { database } = await whispmind.request(user.id, "GET", `/databases/${encodeURIComponent(databaseId)}`);
+    if (database.role !== "editor" && database.role !== "full") throw fail(403, "forbidden", "needEditor");
+    const prop = database.properties.find((p) => p.id === propertyId);
+    if (prop?.type !== "date") throw fail(400, "bad_property", "notDate");
+    const s = {
+      id: randomUUID(),
+      kind: "feed",
+      userId: user.id,
+      ownerName: user.name,
+      databaseId,
+      databaseTitle: database.title,
+      propertyId,
+      propertyName: prop.name,
+      // What people see of the address: its name (typed, or the host), never the address itself.
+      calendarName: String(body?.name ?? "").trim().slice(0, 100) || hostOf(address),
+      address: maskedFeedUrl(address),
+      timeZone,
+      feedEtag: null,
+      feedHash: null,
+      feedRetry: false,
+      lastTry: 0,
+      lastSync: null,
+      error: null,
+      links: {},
+    };
+    keepSecrets(user.id, { ...secretsOf(user.id), feeds: { ...feedsOf(user.id), [s.id]: address } });
+    try {
+      // The first read is made now, so that an address that doesn't work is told at once and nothing is kept of it.
+      await syncFeed(s);
+    } catch (e) {
+      forgetFeed(s);
+      throw e;
+    }
+    syncs[s.id] = s;
+    save();
+    return { sync: describe(s, user.id) };
+  });
+
   whispmind.route("GET", "/syncs/:id", ({ user, params }) => {
     const s = findSync(params.id);
     if (!canView(user.id, s)) throw fail(404, "not_found", "noSync");
@@ -429,7 +571,9 @@ export function activate(whispmind) {
     if (!canView(user.id, s)) throw fail(404, "not_found", "noSync");
     // While the server refuses the owner's login, only they make it sign in again: the others who can see the database
     // can't have the refused password sent again (servers may lock the account, or the address it signs in from).
-    if (s.userId === user.id || !(refused(s) || (s.retryAt && s.retryAt > Date.now()))) await run(s);
+    // A calendar address is fetched for its owner only (anyone could otherwise press the button again and again).
+    const allowed = s.kind === "feed" ? s.userId === user.id : s.userId === user.id || !(refused(s) || (s.retryAt && s.retryAt > Date.now()));
+    if (allowed) await run(s);
     return { sync: describe(s, user.id) };
   });
 
@@ -437,6 +581,7 @@ export function activate(whispmind) {
     const s = findSync(params.id);
     if (s.userId !== user.id && user.role !== "admin") throw fail(403, "forbidden", "notOwner", { name: s.ownerName });
     delete syncs[s.id];
+    forgetFeed(s);
     save();
     return { ok: true };
   });
@@ -494,10 +639,8 @@ export function activate(whispmind) {
     return running.get(s.id);
   }
 
-  async function syncOnce(s) {
-    const acc = accountOf(s.userId);
-    if (!acc || `${acc.serverUrl} ${acc.username}` !== s.account) throw fail(409, "caldav_not_connected", "notConnected");
-    const tz = s.timeZone;
+  /** The sync's database, as its owner sees it now; throws when they can no longer edit it or its date column is gone. */
+  async function loadTarget(s) {
     let database;
     try {
       ({ database } = await whispmind.request(s.userId, "GET", `/databases/${encodeURIComponent(s.databaseId)}`));
@@ -510,6 +653,15 @@ export function activate(whispmind) {
     if (prop?.type !== "date") throw fail(409, "bad_property", "columnGone");
     s.databaseTitle = database.title;
     s.propertyName = prop.name;
+    return database;
+  }
+
+  async function syncOnce(s) {
+    if (s.kind === "feed") return syncFeed(s);
+    const acc = accountOf(s.userId);
+    if (!acc || `${acc.serverUrl} ${acc.username}` !== s.account) throw fail(409, "caldav_not_connected", "notConnected");
+    const tz = s.timeZone;
+    const database = await loadTarget(s);
     const rows = new Map(database.rows.map((r) => [r.id, r]));
     const rowState = (r) => {
       const v = r.values[s.propertyId];
@@ -707,6 +859,127 @@ export function activate(whispmind) {
     s.lastSync = new Date().toISOString();
   }
 
+  // --- Calendar addresses (.ics), read only ------------------------------------------------------------
+
+  /**
+   * Fetches a calendar address: { unchanged: true } when the server says nothing changed (304) or the file is the same
+   * as last time, else { text, etag, hash }. Errors never contain the address, which is a secret.
+   */
+  async function fetchFeed(s, address) {
+    const hide = (message) => String(message).split(address).join("…").slice(0, 200);
+    // Sent only when the last read went well, so that rows that failed are read again.
+    const conditional = s.feedEtag && !s.feedRetry;
+    let res;
+    try {
+      res = await whispmind.net.request(address, {
+        method: "GET",
+        headers: {
+          accept: "text/calendar, text/plain;q=0.5, */*;q=0.1",
+          "user-agent": "Whispmind",
+          ...(conditional ? { "if-none-match": s.feedEtag } : {}),
+        },
+        timeoutMs: TIMEOUT_MS,
+        maxRedirects: FEED_REDIRECTS,
+        // One more than allowed: a file that fills it is too big, and is never read in part.
+        maxBytes: FEED_MAX_BYTES + 1,
+        allowPrivate: allowPrivateFeeds,
+        // A redirection never leads from https to plain http (unless the local network is allowed anyway).
+        acceptUrl: (url) => url.protocol === "https:" || allowPrivateFeeds,
+      });
+    } catch (e) {
+      if (e?.message === "local network address refused") throw fail(400, "caldav_private", "private");
+      if (e?.message === "address not allowed") throw fail(400, "caldav_bad_url", "badFeedUrl");
+      throw fail(502, "caldav_unreachable", "feedUnreachable", { error: hide(e?.code ?? e?.message ?? e) });
+    }
+    if (res.status === 304 && conditional) return { unchanged: true };
+    if (res.status < 200 || res.status >= 300) throw fail(502, "caldav_refused", "feedRefused", { status: res.status });
+    if (res.interrupted) throw fail(502, "caldav_unreachable", "feedUnreachable", { error: "interrupted" });
+    if (res.body.length > FEED_MAX_BYTES) throw fail(400, "caldav_too_big", "feedTooBig");
+    const text = res.body.toString("utf8").replace(/^\uFEFF/, "");
+    // A whole calendar: an error page, or a file cut short, would otherwise look like a calendar without events.
+    if (!/^\s*BEGIN:VCALENDAR/i.test(text) || !/END:VCALENDAR\s*$/i.test(text)) throw fail(400, "caldav_not_calendar", "feedNotCalendar");
+    const hash = createHash("sha256").update(res.body).digest("hex");
+    const etag = typeof res.headers.etag === "string" ? res.headers.etag : null;
+    if (hash === s.feedHash && !s.feedRetry) return { unchanged: true, etag };
+    return { text, etag, hash };
+  }
+
+  /** Brings a calendar address's events into the database: new and changed ones into rows, removed ones to the trash. */
+  async function syncFeed(s) {
+    s.lastTry = Date.now();
+    const address = feedsOf(s.userId)[s.id];
+    if (!address) throw fail(409, "caldav_feed_gone", "feedAddressGone");
+    const database = await loadTarget(s);
+    const tz = s.timeZone;
+    const got = await fetchFeed(s, address);
+    const result = { received: 0, sent: 0, failed: 0, problem: null };
+    if (got.unchanged) {
+      if (got.etag) s.feedEtag = got.etag;
+      s.result = { ...result, unchanged: true };
+      s.lastSync = new Date().toISOString();
+      return;
+    }
+    const rows = new Map(database.rows.map((r) => [r.id, r]));
+    const byKey = new Map(Object.entries(s.links).map(([rowId, l]) => [l.href, rowId]));
+    const events = new Map();
+    // A cancelled event counts as removed.
+    for (const e of masterEvents(got.text)) if (!/^CANCELLED$/i.test(e.status ?? "") && !events.has(feedKey(e))) events.set(feedKey(e), e);
+    const problem = (err, title) => {
+      result.failed++;
+      result.problem ??= {
+        title: String(title ?? "").slice(0, 200),
+        ...(err?.textKey ? { key: err.textKey, vars: err.vars ?? {} } : { message: String(err?.message ?? err).slice(0, 500) }),
+      };
+    };
+
+    for (const [key, e] of events) {
+      try {
+        const remote = eventState(e, tz);
+        if (!remote) continue; // no date that can be read
+        const rowId = byKey.get(key);
+        const values = { [s.propertyId]: { start: remote.start, end: remote.end } };
+        if (rowId) {
+          // A row someone deleted here is not brought back while its event stays in the calendar.
+          if (!rows.has(rowId)) continue;
+          const link = s.links[rowId];
+          // Rows follow their event when it changes; a change made to the row alone stays until then.
+          if (same(remote, link.pushed)) continue;
+          await whispmind.request(s.userId, "PATCH", `/databases/${s.databaseId}/rows/${rowId}`, { title: remote.title, values });
+          link.pushed = remote;
+        } else {
+          const res = await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows`, { title: remote.title, values, templateId: null });
+          s.links[res.row.id] = { href: key, pushed: remote };
+          byKey.set(key, res.row.id);
+        }
+        result.received++;
+      } catch (err) {
+        problem(err, e.summary);
+      }
+    }
+
+    // Events gone from the calendar: their rows go to the trash (from where they can be restored).
+    for (const [rowId, link] of Object.entries(s.links)) {
+      if (events.has(link.href)) continue;
+      if (rows.has(rowId)) {
+        try {
+          await whispmind.request(s.userId, "POST", `/databases/${s.databaseId}/rows/delete`, { ids: [rowId] });
+          result.received++;
+        } catch (err) {
+          problem(err, rows.get(rowId)?.title);
+          continue; // tried again next time
+        }
+      }
+      delete s.links[rowId];
+    }
+
+    // What failed is read again next time, even if the calendar file doesn't change.
+    s.feedRetry = result.failed > 0;
+    s.feedEtag = got.etag;
+    s.feedHash = got.hash;
+    s.result = result;
+    s.lastSync = new Date().toISOString();
+  }
+
   /** calendar-multiget: the events at these addresses, with their ETags. */
   async function multiget(acc, calendarUrl, hrefs) {
     const body =
@@ -723,9 +996,14 @@ export function activate(whispmind) {
   whispmind.every(EVERY_MS, async () => {
     for (const s of Object.values(syncs)) {
       if (stopped) return;
-      // The server refused the owner's login: it isn't asked again every minute, but after a pause that grows each
-      // time, or as soon as they connect again or press "Sync now".
-      if (s.retryAt && s.retryAt > Date.now()) continue;
+      // A calendar address is read every 15 minutes (a failed read included), or when its owner presses "Sync now".
+      if (s.kind === "feed") {
+        if (Date.now() - (s.lastTry ?? 0) < FEED_EVERY_MS) continue;
+      } else if (s.retryAt && s.retryAt > Date.now()) {
+        // The server refused the owner's login: it isn't asked again every minute, but after a pause that grows each
+        // time, or as soon as they connect again or press "Sync now".
+        continue;
+      }
       await run(s);
     }
   });
@@ -821,6 +1099,45 @@ export function cleanUrl(raw) {
   }
 }
 
+/**
+ * A typed calendar address: https only (webcal:// is https), unless the local network is allowed, which also allows
+ * http. No user name or password in it, and not longer than FEED_URL_MAX. Null when it can't be used.
+ */
+export function cleanFeedUrl(raw, allowHttp = false) {
+  let s = String(raw ?? "").trim();
+  if (!s || s.length > FEED_URL_MAX) return null;
+  s = s.replace(/^webcals?:\/\//i, "https://");
+  if (!/^[a-z][\w+.-]*:\/\//i.test(s)) s = `https://${s}`;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "https:" && !(allowHttp && u.protocol === "http:")) return null;
+    if (u.username || u.password || !u.hostname) return null;
+    u.hash = "";
+    return u.href;
+  } catch {
+    return null;
+  }
+}
+
+/** The host of an address ("" when it isn't one). */
+function hostOf(address) {
+  try {
+    return new URL(address).host;
+  } catch {
+    return "";
+  }
+}
+
+/** An address as it is shown: its host only, because the rest of it is the secret. */
+function maskedFeedUrl(address) {
+  try {
+    const u = new URL(address);
+    return `${u.protocol}//${u.host}/…`;
+  } catch {
+    return "…";
+  }
+}
+
 // --- iCalendar (RFC 5545) -------------------------------------------------------------------------
 
 /** Content lines of an iCalendar text, unfolded: [{ name, params, value, raw }]. */
@@ -853,8 +1170,8 @@ export function parseLines(ics) {
 const unescapeText = (s) => s.replace(/\\([\\;,nN])/g, (_, c) => (c === "n" || c === "N" ? "\n" : c));
 const escapeText = (s) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\r?\n/g, "\\n");
 
-/** The main event of an iCalendar object (not a changed occurrence of a repeating one), or null. */
-export function masterEvent(ics) {
+/** The main events of an iCalendar object (not the changed occurrences of repeating ones), one per UID. */
+export function masterEvents(ics) {
   const lines = parseLines(ics);
   let depth = 0;
   let current = null;
@@ -873,8 +1190,16 @@ export function masterEvent(ics) {
       current.props[l.name] = l;
     }
   }
-  const p = found.find((e) => !e["RECURRENCE-ID"]);
-  if (!p) return null;
+  return found.filter((e) => !e["RECURRENCE-ID"]).map(eventOf);
+}
+
+/** The main event of an iCalendar object (not a changed occurrence of a repeating one), or null. */
+export function masterEvent(ics) {
+  return masterEvents(ics)[0] ?? null;
+}
+
+/** An event's properties as the plugin reads them. */
+function eventOf(p) {
   const modified = p["LAST-MODIFIED"] ?? p.DTSTAMP;
   return {
     uid: p.UID?.value ?? null,
@@ -882,11 +1207,17 @@ export function masterEvent(ics) {
     start: p.DTSTART ?? null,
     end: p.DTEND ?? null,
     duration: p.DURATION?.value ?? null,
+    status: p.STATUS?.value ?? null,
     // Kept from Nootion for compatibility: the property that links an event to its row, already written into
     // people's calendars. Never rename it.
     nootionRow: p["X-NOOTION-ROW"]?.value ?? null,
     modified: modified ? parseInstant(modified.value) : null,
   };
+}
+
+/** What identifies an event of a calendar address between two reads: its UID (events without one: their title and start). */
+export function feedKey(e) {
+  return e.uid ? `uid:${e.uid}` : `none:${createHash("sha1").update(`${e.summary}\n${e.start?.value ?? ""}`).digest("hex")}`;
 }
 
 /** 20261105T093000Z as a Date (null when it isn't a UTC date and time). */

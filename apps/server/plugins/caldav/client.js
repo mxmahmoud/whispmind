@@ -1,6 +1,6 @@
 // "caldav" plugin, browser side: the "/caldav" block connects a CalDAV account, sets up a sync, then shows how it is
 // going (when it last ran and what that changed, what failed, and a form to connect again when the server refuses the
-// login).
+// login). A calendar can also be followed by its address (an .ics link, read only), which needs no account.
 
 export const TEXTS = {
   en: {
@@ -45,7 +45,7 @@ export const TEXTS = {
     minutesAgo: "{n} min ago",
     hoursAgo: "{n} h ago",
     tip: "Tip: a calendar made for this keeps your other events out of the database.",
-  },
+   },
   fr: {
     title: "Agenda CalDAV",
     intro:
@@ -88,7 +88,7 @@ export const TEXTS = {
     minutesAgo: "il y a {n} min",
     hoursAgo: "il y a {n} h",
     tip: "Astuce : un agenda créé pour l'occasion évite d'importer tous vos autres événements dans la base.",
-  },
+   },
   de: {
     title: "CalDAV-Kalender",
     intro:
@@ -131,7 +131,7 @@ export const TEXTS = {
     minutesAgo: "vor {n} Min.",
     hoursAgo: "vor {n} Std.",
     tip: "Tipp: Ein eigens dafür angelegter Kalender hält deine anderen Termine aus der Datenbank heraus.",
-  },
+   },
   es: {
     title: "Calendario CalDAV",
     intro:
@@ -174,7 +174,7 @@ export const TEXTS = {
     minutesAgo: "hace {n} min",
     hoursAgo: "hace {n} h",
     tip: "Consejo: un calendario creado para esto mantiene tus otros eventos fuera de la base de datos.",
-  },
+   },
   it: {
     title: "Calendario CalDAV",
     intro:
@@ -217,7 +217,7 @@ export const TEXTS = {
     minutesAgo: "{n} min fa",
     hoursAgo: "{n} h fa",
     tip: "Suggerimento: un calendario creato apposta tiene gli altri tuoi eventi fuori dal database.",
-  },
+   },
 };
 
 const CSS = `
@@ -281,6 +281,60 @@ export function activate(whispmind) {
   }
 
   const Head =({ children }) => h("div", { className: "cd-head" }, h("span", null, "🗓️"), children);
+
+  /** Every time zone the browser knows, with the one chosen first. */
+  function zoneList(current) {
+    let list = [];
+    try {
+      list = Intl.supportedValuesOf("timeZone");
+    } catch {
+      list = [];
+    }
+    return [...new Set([current, "UTC", ...list])].sort().map((z) => ({ id: z, name: z.replace(/_/g, " ") }));
+  }
+
+  /** A labelled drop-down list of { id, name } (null while the options load). */
+  function select(label, value, onChange, options, extra = {}) {
+    return h(
+      "label",
+      null,
+      label,
+      h(
+        "select",
+        { className: "cd-input", value, onChange: (e) => onChange(e.target.value), "aria-label": label, ...extra },
+        h("option", { value: "" }, options === null ? T.loading : T.choose),
+        ...(options ?? []).map((o) => h("option", { key: o.id, value: o.id }, o.name)),
+      ),
+    );
+  }
+
+  /** Choosing a database and, among its date columns, one. Loads the databases once `active`. */
+  function useDatabaseChoice(active, setError) {
+    const [databases, setDatabases] = useState(null);
+    const [databaseId, setDatabaseId] = useState("");
+    const [columns, setColumns] = useState(null);
+    const [propertyId, setPropertyId] = useState("");
+    useEffect(() => {
+      if (!active) return;
+      getJson("/api/databases")
+        .then((d) => setDatabases(d.databases))
+        .catch((e) => setError(message(e)));
+    }, [active]);
+    useEffect(() => {
+      setColumns(null);
+      setPropertyId("");
+      if (!databaseId) return;
+      getJson(`/api/databases/${encodeURIComponent(databaseId)}`)
+        .then((d) => {
+          const dates = d.database.properties.filter((p) => p.type === "date");
+          setColumns(dates);
+          if (dates.length === 1) setPropertyId(dates[0].id);
+        })
+        .catch((e) => setError(message(e)));
+    }, [databaseId]);
+    const databaseOptions = databases && databases.map((d) => ({ id: d.id, name: `${d.icon ? `${d.icon} ` : ""}${d.title || "—"}` }));
+    return { databaseOptions, databaseId, setDatabaseId, columns, propertyId, setPropertyId };
+  }
 
   /**
    * The account's login: the server's address (unless the administrator set it), user name and password. `again`: the
@@ -351,29 +405,18 @@ export function activate(whispmind) {
   }
 
   /** Choosing the database, its date column, the calendar and the time zone. */
-  function Setup({ onCreated }) {
+  function AccountSetup({ onCreated, tabs }) {
     const [status, setStatus] = useState(null);
-    const [databases, setDatabases] = useState(null);
     const [calendars, setCalendars] = useState(null);
-    const [databaseId, setDatabaseId] = useState("");
-    const [columns, setColumns] = useState(null);
-    const [propertyId, setPropertyId] = useState("");
     const [calendarId, setCalendarId] = useState("");
     const [timeZone, setTimeZone] = useState(browserZone);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
+    const { databaseOptions, databaseId, setDatabaseId, columns, propertyId, setPropertyId } = useDatabaseChoice(!!status?.connected, setError);
     // The server refuses the account's login (a password changed): it is connected again first.
     const [refused, setRefused] = useState(false);
     const [round, setRound] = useState(0);
-    const zones = useMemo(() => {
-      let list = [];
-      try {
-        list = Intl.supportedValuesOf("timeZone");
-      } catch {
-        list = [];
-      }
-      return [...new Set([timeZone, "UTC", ...list])].sort().map((z) => ({ id: z, name: z.replace(/_/g, " ") }));
-    }, []);
+    const zones = useMemo(() => zoneList(timeZone), []);
 
     const loadStatus = () =>
       whispmind
@@ -384,9 +427,6 @@ export function activate(whispmind) {
 
     useEffect(() => {
       if (!status?.connected) return;
-      getJson("/api/databases")
-        .then((d) => setDatabases(d.databases))
-        .catch((e) => setError(message(e)));
       whispmind
         .api("/calendars")
         .then((d) => {
@@ -395,19 +435,6 @@ export function activate(whispmind) {
         })
         .catch((e) => (e?.code === "caldav_not_connected" ? setRefused(true) : setError(message(e))));
     }, [status?.connected, round]);
-
-    useEffect(() => {
-      setColumns(null);
-      setPropertyId("");
-      if (!databaseId) return;
-      getJson(`/api/databases/${encodeURIComponent(databaseId)}`)
-        .then((d) => {
-          const dates = d.database.properties.filter((p) => p.type === "date");
-          setColumns(dates);
-          if (dates.length === 1) setPropertyId(dates[0].id);
-        })
-        .catch((e) => setError(message(e)));
-    }, [databaseId]);
 
     /** A calendar that says its time zone sets it. */
     function pickCalendar(c) {
@@ -447,18 +474,6 @@ export function activate(whispmind) {
         },
       });
     else {
-      const select = (label, value, onChange, options, extra = {}) =>
-        h(
-          "label",
-          null,
-          label,
-          h(
-            "select",
-            { className: "cd-input", value, onChange: (e) => onChange(e.target.value), "aria-label": label, ...extra },
-            h("option", { value: "" }, options === null ? T.loading : T.choose),
-            ...(options ?? []).map((o) => h("option", { key: o.id, value: o.id }, o.name)),
-          ),
-        );
       body = h(
         "div",
         null,
@@ -466,12 +481,7 @@ export function activate(whispmind) {
         h(
           "div",
           { className: "cd-grid" },
-          select(
-            T.database,
-            databaseId,
-            setDatabaseId,
-            databases && databases.map((d) => ({ id: d.id, name: `${d.icon ? `${d.icon} ` : ""}${d.title || "—"}` })),
-          ),
+          select(T.database, databaseId, setDatabaseId, databaseOptions),
           select(T.dateColumn, propertyId, setPropertyId, databaseId ? columns : [], { disabled: !databaseId }),
           select(T.calendar, calendarId, (id) => pickCalendar(calendars?.find((c) => c.id === id)), calendars),
           select(T.timeZone, timeZone, setTimeZone, zones),
@@ -496,9 +506,109 @@ export function activate(whispmind) {
       "div",
       { className: "cd-box", "data-caldav-setup": "" },
       h(Head, null, T.title),
+      tabs,
       body,
       error && status && h("div", { className: "cd-error" }, error),
     );
+  }
+
+  /** Following a calendar by its address (an .ics link): read only, no account. */
+  function FeedSetup({ onCreated, tabs }) {
+    const [url, setUrl] = useState("");
+    const [name, setName] = useState("");
+    const [timeZone, setTimeZone] = useState(browserZone);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState(null);
+    const { databaseOptions, databaseId, setDatabaseId, columns, propertyId, setPropertyId } = useDatabaseChoice(true, setError);
+    const zones = useMemo(() => zoneList(timeZone), []);
+
+    async function start(e) {
+      e.preventDefault();
+      setBusy(true);
+      setError(null);
+      try {
+        const { sync } = await whispmind.api("/feeds", { method: "POST", body: { url, name, databaseId, propertyId, timeZone } });
+        onCreated(sync.id);
+      } catch (err) {
+        setError(message(err));
+        setBusy(false);
+      }
+    }
+
+    return h(
+      "form",
+      { className: "cd-box", onSubmit: start, "data-caldav-setup": "", "data-caldav-feed-setup": "" },
+      h(Head, null, T.title),
+      tabs,
+      h("p", { style: { margin: "8px 0 0", opacity: 0.85 } }, T.feedIntro),
+      h(
+        "div",
+        { className: "cd-grid" },
+        h(
+          "label",
+          { className: "cd-wide" },
+          T.feedAddress,
+          // Masked while typed: the address is a secret.
+          h("input", {
+            className: "cd-input",
+            type: "password",
+            value: url,
+            required: true,
+            autoComplete: "off",
+            spellCheck: false,
+            placeholder: "https://",
+            onChange: (e) => setUrl(e.target.value),
+          }),
+          h("span", { className: "cd-sub" }, T.feedAddressHelp),
+        ),
+        h(
+          "label",
+          null,
+          T.feedName,
+          h("input", { className: "cd-input", value: name, maxLength: 100, autoComplete: "off", onChange: (e) => setName(e.target.value) }),
+        ),
+        select(T.database, databaseId, setDatabaseId, databaseOptions),
+        select(T.dateColumn, propertyId, setPropertyId, databaseId ? columns : [], { disabled: !databaseId }),
+        select(T.timeZone, timeZone, setTimeZone, zones),
+      ),
+      databaseId && columns?.length === 0 && h("div", { className: "cd-error" }, T.noDateColumn),
+      h("div", { className: "cd-sub" }, T.feedTip),
+      h(
+        "div",
+        { className: "cd-row" },
+        h(Button, { type: "submit", disabled: busy || !url.trim() || !databaseId || !propertyId || !timeZone, "data-caldav-start": "" }, busy ? T.starting : T.feedStart),
+      ),
+      error && h("div", { className: "cd-error" }, error),
+    );
+  }
+
+  /** Setting up a sync: with a CalDAV account (both ways) or from a calendar address (read only). */
+  function Setup({ onCreated }) {
+    const [mode, setMode] = useState("account");
+    const tabs = h(
+      "div",
+      { className: "cd-row", role: "tablist" },
+      [
+        ["account", T.tabAccount],
+        ["address", T.tabAddress],
+      ].map(([id, label]) =>
+        h(
+          "button",
+          {
+            key: id,
+            type: "button",
+            role: "tab",
+            "aria-selected": mode === id,
+            className: "cd-link",
+            style: { fontWeight: mode === id ? 600 : 400, textDecoration: mode === id ? "underline" : "none" },
+            onClick: () => setMode(id),
+            "data-caldav-mode": id,
+          },
+          label,
+        ),
+      ),
+    );
+    return mode === "address" ? h(FeedSetup, { onCreated, tabs }) : h(AccountSetup, { onCreated, tabs });
   }
 
   /** A running sync: what it links, when it last ran and what that did, and its error if any. */
@@ -544,21 +654,33 @@ export function activate(whispmind) {
     }
     if (!sync) return h("div", { className: "cd-box" }, h(Head, null, T.title), h("p", { className: "cd-sub" }, error ?? T.loading));
     const runNow = () => act(async () => setSync((await whispmind.api(`/syncs/${syncId}/run`, { method: "POST" })).sync));
+    const feed = sync.kind === "feed";
     const result = sync.result;
     const last = [
       sync.lastSync ? fmt(T.lastSync, { when: ago(sync.lastSync) }) : T.never,
-      sync.lastSync && result && (result.received || result.sent) ? fmt(T.result, { received: result.received, sent: result.sent }) : null,
+      sync.lastSync && result && (result.received || result.sent)
+        ? feed
+          ? fmt(T.feedResult, { received: result.received })
+          : fmt(T.result, { received: result.received, sent: result.sent })
+        : null,
+      feed && sync.lastSync && result?.unchanged ? T.feedUnchanged : null,
       // After a refused login, scheduled syncs wait before signing in again.
       sync.error && sync.retryAt ? fmt(T.nextTry, { time: at(sync.retryAt) }) : null,
     ];
     return h(
       "div",
       { className: "cd-box", "data-caldav-sync": "" },
-      h(Head, null, fmt(T.synced, { database: sync.databaseTitle || "—", calendar: sync.calendarName })),
+      h(Head, null, fmt(feed ? T.feedSynced : T.synced, { database: sync.databaseTitle || "—", calendar: sync.calendarName })),
       h(
         "div",
         { className: "cd-sub", style: { marginTop: 4 } },
-        fmt(T.details, { column: sync.propertyName, events: sync.events, timeZone: sync.timeZone.replace(/_/g, " "), owner: sync.ownerName }),
+        fmt(feed ? T.feedDetails : T.details, {
+          column: sync.propertyName,
+          events: sync.events,
+          timeZone: sync.timeZone.replace(/_/g, " "),
+          owner: sync.ownerName,
+          address: sync.address ?? "",
+        }),
       ),
       h("div", { className: "cd-sub", "data-caldav-last": "" }, last.filter(Boolean).join(" · ")),
       !sync.error && result?.failed > 0 && h("div", { className: "cd-error", "data-caldav-failed": "" }, fmt(T.failed, { n: result.failed, problem: result.problem ?? "" })),
@@ -585,7 +707,8 @@ export function activate(whispmind) {
           "div",
           { className: "cd-row" },
           // While the server refuses the owner's login, only they can make it sign in again.
-          (sync.mine || !(sync.reconnect || sync.retryAt)) &&
+          // (A calendar address is read again by its owner only.)
+          (feed ? sync.mine : sync.mine || !(sync.reconnect || sync.retryAt)) &&
             h(
               Button,
               {
@@ -604,7 +727,7 @@ export function activate(whispmind) {
                 variant: "ghost",
                 disabled: busy,
                 onClick: async () =>
-                  (await whispmind.ui.confirm(T.confirmStop, { danger: true })) &&
+                  (await whispmind.ui.confirm(feed ? T.feedConfirmStop : T.confirmStop, { danger: true })) &&
                   act(async () => {
                     await whispmind.api(`/syncs/${syncId}`, { method: "DELETE" });
                     onGone();
