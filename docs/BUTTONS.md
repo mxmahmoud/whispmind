@@ -55,6 +55,7 @@ in their account.
 - Nobody is told about their own change or click. A row added by a public form, by a script or an agent with an API
   token, or by a connected service is no one's own change, so the automation's author is told.
 - Each button or automation keeps one entry per page and person. The next notice replaces it and comes back unread.
+  Notices about removed rows lead to the database and keep one entry per row.
 - A person gets at most 30 such notices an hour, and one step tells at most 20 people. Those held back are noted in
   the automation's run, which still counts as a success.
 - Public forms never run this step. Guests can't set it up, and a guest's click on such a button tells nobody.
@@ -100,8 +101,8 @@ A formula that fails stops the steps with its message, listed in the automation'
 ## Automations
 
 A database's **automations** run the same steps by themselves: when a row is added, when a column changes, when a
-date arrives, or **on a schedule** (every N days, weeks on some days, or months on a day, at a time in a time zone,
-from a day and until an optional last one). Steps on a schedule act on no row: they add rows, create pages, add text
+row is removed, when a date arrives, or **on a schedule** (every N days, weeks on some days, months on a day, quarterly
+or yearly, at a time in a time zone, from a day and until an optional last one). Steps on a schedule act on no row: they add rows, create pages, add text
 to a chosen page, notify chosen people or the automation's author, or call webhooks, and may use formulas such as
 `{{= dateAdd(today(), 1, "weeks")}}`. A time missed while the server was off
 still runs once, within a day.
@@ -123,9 +124,34 @@ A new automation never goes off for times that had already passed when it was sa
 an offset doesn't go off for times more than ten minutes before the change either, so a new offset sends nothing for
 windows that are already open. Without an offset, changing an automation makes no difference to which dates go off.
 
+### Remind before a date
+
+Open the menu of a date column and choose **Remind before…**. Choose who is told (you, or the people in a Person
+column of the row, with the choice of telling you when that column is empty), how long before the date (on the day, 1
+or 2 days, 1 week, or another time), the time of day, and optionally conditions under **Only if**. Saving creates a
+normal automation named "Reminder: <column>" that runs as you. It appears under **Automations** like any other, where
+you can change it further.
+
+Opening **Remind before…** again shows your own reminder for that column, so you can change or remove it. Reminders
+made by other people, and automations with other steps, stay in the Automations window; **Remind before…** then
+starts a separate reminder of your own next to them, so several people can each have a reminder on the same column.
+Guests can't set up reminders.
+
+### When a row is removed
+
+"When a row is removed" runs once for each row moved to the trash: rows removed from a view (one or many at once),
+a row moved to the trash from its page, and a row a calendar sync removes because its event was deleted or cancelled.
+Trashing a whole database, a page or a row template sets nothing off, and neither does a row that is already in the
+trash.
+
+The steps and conditions read the row as it was just before: `{{row.*}}` variables, row conditions and the people of
+its person columns. A formula step (`{{= }}`) can't read it. The row is in the trash, so the automation can't change it:
+"Change the row" and "Add to a page" without a chosen page are refused. Its notices lead to the database, one entry
+per row. Restoring a row from the trash sets nothing off, and removing it again runs the automation again.
+
 ### Who made the change
 
-Triggers that watch rows (a row added, a column changed) can be limited to changes made by:
+Triggers that watch rows (a row added, a column changed, a row removed) can be limited to changes made by:
 
 - **people** in the app;
 - **forms**: a database form or a button's public form;

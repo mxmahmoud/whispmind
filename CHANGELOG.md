@@ -86,12 +86,25 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Automations: a "date reached" trigger can go off minutes, hours, days or weeks before a date, up to a year, at a
   chosen time of day for dates without a time (09:00 by default). Days and weeks follow the calendar of the automation's
   time zone, so a change of summer time keeps the time of day (docs/BUTTONS.md).
+- "Remind before…" in the menu of a date column. A short form (who is told, how long before, time of day, only if)
+  sets up an ordinary automation that tells people before the date arrives, and the same form changes or removes your
+  own reminder on that column. Guests can't set up reminders.
+- Quarterly and Yearly in the repeat dialog of templates and in the schedule of automations. They are stored as
+  monthly repeats every 3 or 12 months, so the API is unchanged; in a month too short for the day, the last day is
+  used.
 - Automations can hold up to five "only if" conditions that must all hold: filters over the row (with "me" meaning the
   person the automation runs as), and the weather forecast at a place for today or one of the next four days (rain,
   snow, storm, wet, dry, or a temperature above or below a value). Weather conditions need the weather turned on by an
   administrator.
 - Automations that watch rows can be limited to changes made by people, forms, connected services (plugins), agents (API
   tokens and MCP) or schedules.
+- Automations can run when a row is removed. Removing rows from a database (one or many at once) or moving a row to the
+  trash as a page sets off "When a row is removed" automations on each row. They read the row as it was (their
+  conditions, {{row.*}} variables and the people of its person columns) and can't change it. Their notices lead to the
+  database, one entry per row. The request answers once their runs are done, or after 2 seconds.
+- A calendar sync that moves a row to the trash, for example for an event cancelled in Google Calendar, counts as a
+  connected service's removal. A "When a row is removed" automation can therefore tell the row's people about a
+  cancelled appointment, and can be limited to removals by people, connected services or agents.
 - An automation can have its own time zone for {{today}}, {{now}}, relative dates in its conditions and the days of its
   date triggers.
 - Steps of automations can read {{row.<column id>}}, which keeps working after a column is renamed, and, with a weather
@@ -158,6 +171,12 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   many automations a template comes with.
 - `POST /api/gallery/use` takes `timeZone` and `automations: "paused"` and answers `automations: { added, paused }`.
   `POST /api/gallery/import` takes a `timeZone` form field and answers the same count.
+- A "Planning hub" ready-made template, listed under Work and under Personal, in all five languages: tasks, payments,
+  appointments, and ideas and events, with a dashboard and a "Getting started" page. Its reminders (the day before a
+  deadline, before and on a payment's due day, an hour before an appointment), a notice when a task is given to
+  someone, the payment date stamped when a payment is marked paid, the next payment of a monthly, quarterly or yearly
+  payment, and a planned idea added to the appointments come on when it is used in the app; the weekly review is added
+  paused. The sample rows name nobody, so using the template notifies no one (docs/EDITOR.md).
 
 ### Changed
 

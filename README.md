@@ -200,7 +200,7 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 - Daily notes (optional, off by default; Ctrl+Alt+J, or ⌃⌥J on a Mac): one page per day under *Journal* in your
   personal space, made from the template you choose, with the previous and next notes and a calendar to go to any day.
 - Template gallery: ready-made templates in your language (project tracking, CRM, meeting notes, wiki, journal,
-  reading list, budget), templates shared with the whole server by administrators, and template files
+  reading list, budget, planning hub), templates shared with the whole server by administrators, and template files
   (`.whispmind-template.json`) to carry a template from one server to another.
 - Page history: versions kept automatically with their authors, changes highlighted, any version restored, or only
   one block of it (a deleted paragraph, or the older wording of a changed one). See
@@ -275,8 +275,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 
 ### Automation
 
-- Database automations: when a row is added, a column changes or a date arrives, run steps on the row (e.g. "Status
-  set to Paid → fill in the payment date"), or on a schedule (every day, week or month), with the last runs, their duration
+- Database automations: when a row is added, a column changes, a row is removed or a date arrives, run steps on the
+  row (e.g. "Status set to Paid → fill in the payment date"), or on a schedule (every day, week, month, quarter or year), with the last runs, their duration
   and their errors listed, also manageable by AI agents through MCP (no webhook steps), e.g. a monthly row of a view's totals into a history database with `{{calc.<view>.<column>.sum}}`. Steps can hold formulas (`{{= dateAdd(prop("Due"), 1, "weeks")}}`).
 - Buttons with automations and forms: add a row, change the current row, create a page from a template, add text to
   a page, notify people, open a link, call a webhook, after an optional form that can also be opened by a public link. See [docs/BUTTONS.md](docs/BUTTONS.md).

@@ -187,8 +187,10 @@ The gallery shows three kinds of templates, filtered on the left and found by th
   task), *CRM* (contacts and deals through the stages of a sale, with amounts and follow-up dates), *Meeting notes*
   (one page per meeting, with an agenda, decisions and action items), *Wiki* (a home page, a guide for newcomers, a
   glossary and articles by category), *Journal* (an entry per day, with a mood and a few prompts), *Reading list*
-  (books, articles and podcasts on a shelf, with ratings and notes) and *Budget* (income and expenses by category, with
-  totals and charts). Each one comes with a few example rows, to see how it works and delete afterwards.
+  (books, articles and podcasts on a shelf, with ratings and notes), *Budget* (income and expenses by category, with
+  totals and charts) and *Planning hub* (tasks, payments, appointments, and ideas and events, with reminders; see
+  below). Each one comes with a few example rows, to see how it works and delete afterwards. A template made for teams
+  and households alike is listed under Work and under Personal.
 - **This server**: the templates administrators shared with everyone, whatever spaces they are in.
 - **Your spaces**: the template pages you can read (mark a page as a template in its menu).
 
@@ -202,6 +204,34 @@ turn it on in the database's automations. Only a ready-made template used in the
 with. A template used through an API token, or asked for with `automations: "paused"`, is added paused too. Their times
 and schedules follow your browser's time zone. A schedule starts on the day you use the template, and one with a last
 day keeps its length.
+
+### Planning hub
+
+*Planning hub* is a ready-made template for a team or a household. It makes a dashboard and four linked databases:
+Tasks, Payments, Appointments, and Ideas and events.
+
+- The dashboard shows what is due soon, what is coming up in the next 14 days, key figures (open and overdue tasks,
+  open payments, payments due in 30 days) and the open payments by category.
+- Columns that name a person (Assignee, Responsible, With) start with the person who adds the row. The sample rows
+  name nobody, so using the template notifies no one.
+- Reminders come on when you use the template in the app. They tell the people named in a row: the day before a task's
+  deadline, three days before a payment is due and on the due day, and one hour before an appointment. A person who
+  changes a row is not told about their own change.
+- Other automations: tell a person when a task is given to them (not when a task is created with the person already
+  set); stamp "Paid on" when a payment is marked Paid; create the next payment of a monthly, quarterly or yearly
+  payment when it is marked Paid; add a planned idea to Appointments.
+- The next payment is counted from the previous due day, so a due day late in the month can move earlier after a
+  shorter month (31 January, 28 February, 28 March). It goes to the person who used the template, since the
+  Responsible column starts with the person who adds a row. A repeating payment with no due day creates no next
+  payment.
+- The "Create the next payment" automations name the Due column of Payments. If you rename that column, edit those
+  three automations as well.
+- "Every Monday, add the weekly review" is added paused. Check it, then turn it on in the Tasks automations.
+- Used with an API token, from an imported file or a server template, all automations are added paused (the gallery
+  says how many).
+- Rename the databases, columns and options to suit you and delete the sample rows. The "Getting started" page explains
+  reminders on devices, calendar sync (`/google calendar`, or `/caldav` to follow a calendar by its address) and the AI
+  assistant.
 
 ### Template files
 

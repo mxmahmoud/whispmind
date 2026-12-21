@@ -72,7 +72,7 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 | `POST /api/pages` | Creates a page: `{ "workspaceId", "parentId": null, "title", "icon"?, "markdown"? }` (or `content`, see below). A subpage gets a link at the end of its parent, unless `"linkInParent": false`. |
 | `PATCH /api/pages/:id` | Changes `title`, `icon`, `cover` (`https://…` image, `/api/attachments/:id` image of this page (PNG, JPEG, GIF, WebP or AVIF), or `gradient:<name>`) and its `coverCredit`, `coverPosition`, `fullWidth`, `locked`. While a page is locked, changes to its content, title, icon or cover (and, for a database, to its columns, views and templates) answer `423 Locked`. `font` (`sans`, `serif`, `mono`, `null` for the server's default, or the id of a font listed by `GET /api/fonts`) is taken too, locked or not; a font id the server does not have answers `400 bad_font`. So is `propertiesDisplay`, for a database row: how its properties are listed for everyone who opens it (`shown`, `collapsed`, `hidden`, or `null` for each reader's own choice); another page answers `400 not_a_row`. |
 | `POST /api/pages/:id/move` | Moves it: `{ "parentId": "…" or null, "index"?, "workspaceId"? }`. A line holding only a link to it moves with it, from the old parent to the end of the new one. With `workspaceId`, it goes to another space with all its subpages (owners and editors of both spaces only; `parentId` must then be a page of that space, or null). |
-| `DELETE /api/pages/:id` | Moves it to the trash, with its subpages. |
+| `DELETE /api/pages/:id` | Moves it to the trash, with its subpages. For a database row, automations that run when a row is removed run on it, as it was; the answer comes once they are done, or after 2 seconds. |
 | `POST /api/pages/:id/restore` | Takes it out of the trash. |
 | `GET /api/pages/:id/backlinks` | Pages that link to it. |
 | `GET /api/pages/all` | Every page and database you can read, with its space, `path`, author and dates. |
@@ -156,7 +156,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `PATCH /api/databases/:id/rows/:rowId` | Changes cells: `{ "values": { … }, "icon"? }` (cells not named stay as they are; `null` empties one; an omitted `icon` keeps the row's icon, `null` clears it; a value is taken as on creation). |
 | `POST /api/databases/:id/rows/:rowId/duplicate` | Copies a row (cells, content, subpages, files) right after it. |
 | `POST /api/databases/:id/rows/:rowId/move` | Changes the manual order of the rows: `{ "after": rowId \| null }` (`null`: first). Views without a sort show this order. |
-| `POST /api/databases/:id/rows/delete` | Moves rows to the trash: `{ "ids": [ … ] }`. |
+| `POST /api/databases/:id/rows/delete` | Moves rows to the trash: `{ "ids": [ … ] }`. Automations that run when a row is removed run on each row, as it was; the answer comes once they are done, or after 2 seconds. |
 | `POST /api/databases/:id/image-imports` | Copies images from addresses into existing rows: `{ "items": [{ "rowId", "url", "propertyId"?, "name"?, "operationKey" }] }` (1–100). Off until an administrator turns on the `imageImports` setting (Administration › Security; otherwise 403 `image_imports_off`). Each item runs with the caller's rights on its row and is reported on its own; see [MCP.md](MCP.md) (`import_images_from_urls`) for the rules, codes and replay. One call at a time and 20 calls a minute per token, or per person in the app (not per client address); refused to guests. |
 | `POST /api/databases/:id/cover-imports` | Sets the covers of existing rows: `{ "items": [{ "rowId", "attachmentId" \| "url", "name"?, "coverPosition"?, "operationKey" }] }` (1–100, each row once, otherwise 400 `duplicate_row`). An `attachmentId` is an image attached to that row; a `url` is downloaded as `image-imports` does it, and refused per item with `image_imports_off` while image imports are off. Each item runs with the caller's rights on its row and is reported on its own; see [MCP.md](MCP.md) (`set_page_covers`) for the rules and codes. One call at a time per token or person, shared with `image-imports`, and 20 calls a minute; refused to guests. |
 | `POST /api/databases/:id/properties` | Adds a column: `{ "name", "type", "config" }`. `PATCH`/`DELETE …/properties/:propId` change or remove one. |
@@ -352,13 +352,17 @@ databases, pages and templates in the token's spaces: anything else is answered 
 | `DELETE /api/automations/:id` | Deletes it. |
 
 Triggers: `{ "type": "row_added" }`, `{ "type": "property_changed", "propertyId", "to": "Paid" or null }` (`to`: an
-option's name or id, `"true"`/`"false"` for a checkbox, or a text; null for any change), and
-`{ "type": "date_reached", "propertyId" }` (a date column: at its time, or at 9:00 for a day).
+option's name or id, `"true"`/`"false"` for a checkbox, or a text; null for any change),
+`{ "type": "date_reached", "propertyId" }` (a date column: at its time, or at 9:00 for a day), and
+`{ "type": "row_removed" }` (a row moved to the trash with `POST /api/databases/:id/rows/delete` or
+`DELETE /api/pages/:id`; its steps read the row as it was, and `update_row` or `append_page` without `pageId` are
+refused with 400 `bad_step`).
 
 Other fields of an automation (see [BUTTONS.md](BUTTONS.md#automations) for what they do):
 
-- `trigger.from` (`row_added`, `property_changed`): any of `person`, `form`, `integration`, `agent`, `schedule`. Left
-  out means all. Changes made with a token count as `agent`.
+- `trigger.from` (`row_added`, `property_changed`, `row_removed`): any of `person`, `form`, `integration`, `agent`,
+  `schedule`. Left out means all. Changes made with a token count as `agent`, and those made by a plugin (such as a
+  calendar sync) as `integration`.
 - `trigger.offset` (`date_reached`): `{ "n", "unit" }` with unit `minutes`, `hours`, `days` or `weeks`, up to 366 days
   in total. `trigger.time` (`HH:MM`) is the time of day for dates without a time (default `09:00`).
 - `conditions`: up to 5. `{ "type": "row", "filter" }` takes a view filter group; relation identity operators are
@@ -428,6 +432,8 @@ template's title and the day ("Weekly review — 2 Nov 2026").
 The body: `{ "frequency": "daily" | "weekly" | "monthly", "interval": 1, "weekdays": [1, 4], "monthDay": 1,
 "time": "08:00", "timeZone": "Europe/Paris", "startDate": "2026-11-02", "parentId", "dateProperty", "enabled" }`.
 `weekdays` (0 = Sunday) is for weekly schedules, `monthDay` for monthly ones (the last day of shorter months).
+The app's Quarterly and Yearly choices are monthly schedules with an `interval` of 3 or 12, counted from the month of
+`startDate`; Yearly takes the day of `startDate` as `monthDay`.
 A page template needs `parentId`, the page the new pages go in; a row template can give `dateProperty`, a date
 column that gets the day of each run.
 
