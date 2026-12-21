@@ -31,23 +31,22 @@ Columns and select options are named by their names. Changes show at once to peo
 Prefer append_to_page to add to a page and replace_page_section to change one part; replace_page_content rewrites all of it.`;
 
 /** An error to show the agent: what the API answered. */
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(message: string, readonly status?: number, readonly code?: string, readonly retryAfterSeconds?: number) { super(message); }
 }
 
 /** `signal`: the tool call's, for a route that stops starting work when the agent goes away (internal.ts). */
-type Call = <T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
+export type Call = <T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 
-/** Calls the API as the token's user: the same checks, limits and logs as any request made with the token. */
-function apiCaller(app: FastifyInstance, req: FastifyRequest): Call {
+/** Calls the API in this process, with headers that say for whom; a refusal throws ApiError with the API's own words. */
+export function apiCaller(app: FastifyInstance, headers: Record<string, string>): Call {
   return async (method, url, body, signal) => {
     const res = await withCallerSignal(signal, (caller) =>
       app.inject({
         method,
         url: `/api${url}`,
         headers: {
-          authorization: req.headers.authorization!,
-          ...englishErrorsHeader,
+          ...headers,
           ...caller,
           ...(body === undefined ? {} : { "content-type": "application/json" }),
         },
@@ -346,13 +345,25 @@ const chartSettings = z.object({
   ...chartDisplayConfig,
 }).strict();
 
-/** The tools a token gets: reading always, writing unless it is read-only; image imports only while they are on. */
+/** A tool of the server, as it can be called without the MCP protocol. */
+export interface CollectedTool {
+  /** Its arguments; any other is refused. */
+  schema: z.ZodObject<z.ZodRawShape>;
+  /** Makes its requests; a refusal throws ApiError. */
+  run(args: Record<string, unknown>): Promise<CallToolResult>;
+}
+
+/**
+ * The tools a token gets: reading always, writing unless it is read-only; image imports only while they are on.
+ * `collect` is given each tool as it is added (collectTools).
+ */
 function buildServer(
   call: Call,
   scope: TokenScope,
   transfer: ReturnType<typeof attachmentTransfer>,
   shouldStop: () => boolean,
   features: { imageImports: boolean },
+  collect?: (name: string, tool: CollectedTool) => void,
 ): McpServer {
   const server = new McpServer({ name: "whispmind", version: VERSION }, { instructions: INSTRUCTIONS });
   const read: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
@@ -362,7 +373,8 @@ function buildServer(
     config: { title: string; description: string; inputSchema: A; annotations: ToolAnnotations },
     run: (args: z.infer<z.ZodObject<A>>, signal?: AbortSignal) => Promise<CallToolResult>,
     strict = false,
-  ) =>
+  ) => {
+    collect?.(name, { schema: z.object(config.inputSchema).strict(), run: (args) => run(args as z.infer<z.ZodObject<A>>) });
     server.registerTool(name, { ...config, inputSchema: strict ? z.object(config.inputSchema).strict() : config.inputSchema }, (async (args: z.infer<z.ZodObject<A>>, extra?: { signal?: AbortSignal }) => {
       try {
         return await run(args, extra?.signal);
@@ -371,6 +383,7 @@ function buildServer(
         throw err;
       }
     }) as never);
+  };
 
   tool(
     "search",
@@ -811,7 +824,11 @@ function buildServer(
     async ({ templateId, spaceId, pageId }) => {
       if (!!spaceId === !!pageId) throw new ApiError("Give exactly one of spaceId (a new page) or pageId (an empty page to fill).");
       // The request refuses to fill a page that shows anything (a widget or an image too), a template or a locked page.
-      const made = await call<{ pageId: string; automations: { added: number; paused: number } }>("POST", "/gallery/use", { id: templateId, ...(spaceId ? { workspaceId: spaceId } : { pageId }) });
+      const made = await call<{ pageId: string; automations: { added: number; paused: number } }>("POST", "/gallery/use", {
+        id: templateId,
+        automations: "paused",
+        ...(spaceId ? { workspaceId: spaceId } : { pageId }),
+      });
       return json({ pageId: made.pageId, created: !!spaceId, automations: made.automations });
     },
   );
@@ -1725,6 +1742,30 @@ function buildServer(
 }
 
 /**
+ * Some of the writing tools, to call them without the MCP protocol: a change the AI assistant suggested is a call of
+ * one of them kept for later (ai-proposals.ts). `call` decides for whom: the routes behind the tools check that
+ * person's rights. The scope of a token doesn't come into it, so the names given are the only bound on what can be
+ * called; tools that send or fetch files refuse.
+ */
+export function collectTools(call: Call, names: readonly string[]): ReadonlyMap<string, CollectedTool> {
+  const found = new Map<string, CollectedTool>();
+  const noFiles = async (): Promise<never> => {
+    throw new ApiError("Files can't be sent or read here.");
+  };
+  buildServer(
+    call,
+    { tokenId: "", name: "", workspaceIds: [], readOnly: false },
+    { upload: noFiles, download: noFiles },
+    () => false,
+    { imageImports: false },
+    (name, tool) => {
+      if (names.includes(name)) found.set(name, tool);
+    },
+  );
+  return found;
+}
+
+/**
  * The MCP server (Streamable HTTP, without sessions), for AI agents such as Claude: each request is answered on its
  * own, with the tools of the token it carries. Tokens are personal API tokens, or tokens given to an app with OAuth.
  */
@@ -1755,7 +1796,9 @@ export const mcpRoutes: FastifyPluginAsync = async (app) => {
         .header("www-authenticate", `Bearer resource_metadata="${metadata}"${bearer ? ', error="invalid_token"' : ""}`)
         .send(rpcError(-32001, "Unauthorized"));
     }
-    const server = buildServer(apiCaller(app, req), found.scope, attachmentTransfer(app, req), () => reply.raw.destroyed || req.raw.aborted, {
+    // As the token's user: the same checks, limits and logs as any request made with the token.
+    const call = apiCaller(app, { authorization: req.headers.authorization!, ...englishErrorsHeader });
+    const server = buildServer(call, found.scope, attachmentTransfer(app, req), () => reply.raw.destroyed || req.raw.aborted, {
       imageImports: getInstanceSettings(app.db).imageImports,
     });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });

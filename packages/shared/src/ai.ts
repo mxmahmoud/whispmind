@@ -1,3 +1,5 @@
+import type { CellValue, DatabaseProperty } from "./databases.js";
+import type { GalleryTemplate } from "./gallery.js";
 import type { MessageKey } from "./i18n/types.js";
 
 /**
@@ -346,12 +348,61 @@ export interface AiRunProposalView {
   /** One line, written by the model: to show as plain text only. */
   summary: string;
   status: AiProposalStatus;
-  /** What applying it made (the id of the new page…). */
+  /** What applying it made or changed: the id of a page, a row or, for several rows, their database (all open at /page/:id). */
   appliedRef: string | null;
+  /** Why it couldn't be applied, or not wholly: a sentence in its owner's language, to show as is. */
   error: string | null;
   createdAt: string;
   /** When it was applied or dismissed, or failed. */
   decidedAt: string | null;
+}
+
+/**
+ * What a suggested change does to a cell: `fill` (it is empty now), `replace` (what it holds now is lost), `clear` (it
+ * is emptied) or `same` (nothing). `replace` and `clear` must stand out where the change is shown.
+ */
+export const AI_CELL_EFFECTS = ["fill", "replace", "clear", "same"] as const;
+export type AiCellEffect = (typeof AI_CELL_EFFECTS)[number];
+
+/** A cell of a suggested change: what it holds now beside what it would hold (null: empty). */
+export interface AiProposalCell {
+  property: DatabaseProperty;
+  current: CellValue;
+  proposed: CellValue;
+  effect: AiCellEffect;
+}
+
+/** One thing a suggested change writes. Its Markdown is a model's, made safe: no image, links only to what the run read. */
+export type AiProposalChange =
+  /** A new page. */
+  | { kind: "page"; title: string; icon: string | null; markdown: string }
+  /** Text added at the end of a page; `end`: the last lines the page has now, as plain text. */
+  | { kind: "append"; end: string; markdown: string }
+  /** A new row; every cell is a `fill`. */
+  | { kind: "row"; cells: AiProposalCell[]; markdown: string }
+  /** Cells of a row that exists. */
+  | { kind: "cells"; cells: AiProposalCell[] }
+  /** A page made from a ready-made template, its automations paused. */
+  | { kind: "template"; name: string; description: string; icon: string | null; contents: GalleryTemplate["contents"]; automations: number };
+
+/** GET /api/ai/runs/:id/proposals/:pid/preview: what a suggested change would write, beside what is there now. */
+export interface AiProposalPreview {
+  proposal: AiRunProposalView;
+  /** Where it goes: the space or page something is added to, the row or the database changed; null when out of reach. */
+  place: { kind: "space" | "page" | "row" | "database"; id: string; title: string; icon: string | null } | null;
+  /** One, or one per row to add; may be none when it can't be applied any more (`problem` says why). */
+  changes: AiProposalChange[];
+  /** Cells whose current value would be lost (`replace` and `clear`). Not 0: say so beside the button that applies it. */
+  overwrites: number;
+  /** The run read web pages: to label the change as based on content of the web. */
+  web: boolean;
+  /** Why it can't be applied as things are (rights, a lock, columns that changed), to show as is; null when it can. */
+  problem: string | null;
+  /**
+   * What was looked at, to send back when applying ({ "revision": … }): applying is refused when it changed meanwhile,
+   * and, for a change that overwrites something, when nothing was looked at.
+   */
+  revision: string;
 }
 
 /** GET /api/ai/info: whether the person may start a run now, with what, and how much they have left. */

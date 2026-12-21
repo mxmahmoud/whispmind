@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 
@@ -11,6 +12,25 @@ export const ACT_AS_HEADER = "x-whispmind-act-as";
  * "integration:<plugin id>". Read only along with the secret above.
  */
 export const ORIGIN_HEADER = "x-whispmind-origin";
+
+/**
+ * Set on a change that the AI assistant suggested and its reader applied (ai-proposals.ts), so that the logs name the
+ * assistant, as they name the app behind an API token. Read only along with the secret above.
+ */
+export const AGENT_HEADER = "x-whispmind-agent";
+export const ASSISTANT_AGENT = "assistant";
+
+/** Whether the server itself makes this request, in its own process. */
+export const isInternal = (headers: IncomingHttpHeaders): boolean => headers[INTERNAL_HEADER] === INTERNAL_SECRET;
+
+// The agent whose change a request makes for its user, as the logs name it, or null (an API token's: api-tokens.ts).
+const agents = new AsyncLocalStorage<string | null>();
+/**
+ * Runs `fn` as the work of this agent (null: of none). Said for every request: one the server makes while it answers
+ * another (an automation's step) doesn't take over the agent of the first.
+ */
+export const withAgent = <T>(name: string | null, fn: () => T): T => agents.run(name, fn);
+export const currentAgent = (): string | null => agents.getStore() ?? null;
 
 /**
  * In-process calls made for someone who may go away meanwhile (an agent's MCP tool call): the caller's AbortSignal is

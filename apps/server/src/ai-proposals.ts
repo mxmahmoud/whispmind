@@ -1,0 +1,347 @@
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import type { FastifyInstance } from "fastify";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import {
+  atLeast,
+  currentLocale,
+  DEFAULT_LOCALE,
+  hasOptions,
+  isLocale,
+  t,
+  tIn,
+  valueSchema,
+  type AiCellEffect,
+  type AiProposalCell,
+  type AiProposalPreview,
+  type AiRunProposalView,
+  type AiRunSource,
+  type CellValue,
+  type DatabaseProperty,
+  type DateValue,
+} from "@whispmind/shared";
+import { canFill, CHANGE_TOOLS, isChangeTool, MAX_CHANGE_ROWS, type ChangeTool } from "./ai-changes.js";
+import { scopeOfSources, type ChangeCheck } from "./ai-recipes.js";
+import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
+import { prosemirrorToText, readContent } from "./collab.js";
+import { listProperties, toRow } from "./databases.js";
+import type { Db } from "./db/index.js";
+import { aiRunProposals, aiRuns, pages, users, workspaces } from "./db/schema.js";
+import { templateContents } from "./gallery.js";
+import { builtinTemplate, isBuiltinTemplate } from "./gallery-builtins.js";
+import { HttpError, notFound } from "./http.js";
+import { ACT_AS_HEADER, AGENT_HEADER, ASSISTANT_AGENT, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
+import { lockedError } from "./locks.js";
+import { ApiError, apiCaller, collectTools, type CollectedTool } from "./mcp.js";
+import { originHeader } from "./origin.js";
+import { CAN_CREATE_ROOT_PAGES, getWorkspaceRole, requirePageRole } from "./permissions.js";
+import { getInstanceSettings } from "./settings.js";
+
+/**
+ * Changes an AI run suggested (rows of ai_run_proposals): what its owner looks at, and what applying one does. The
+ * routes are routes/ai-proposals.ts; how a model comes to suggest something is ai-changes.ts.
+ *
+ * A suggestion is a call of a writing tool of the MCP server (mcp.ts), kept for later:
+ * - only the tools of CHANGE_TOOLS, whatever a stored row says. The call isn't bound by a token's scope, so this list
+ *   is the only gate: nothing here shares, deletes or administers anything;
+ * - its arguments are checked with the tool's own schema when it is made and again when it is applied;
+ * - its texts are cleaned when it is made and again when it is applied, with the sources of the run (ai-sanitize.ts);
+ * - it is made by the owner's own request, one at a time. The engine only gets `proposalCheck`, whose tools can't make
+ *   a request;
+ * - the route behind the tool decides: it checks the owner's rights as they are then, as for any request of theirs.
+ */
+
+const id = z.string().min(1).max(200);
+const markdown = z.string().min(1).optional();
+const values = z.record(id, z.unknown()).refine((v) => Object.keys(v).length > 0);
+
+/** The arguments as they are kept (ai-changes.ts makes them): those of the tool, but for the rows, which go together. */
+const KEPT = {
+  create_page: z.strictObject({ spaceId: id, parentId: id.optional(), title: z.string().min(1), icon: z.string().optional(), markdown }),
+  append_to_page: z.strictObject({ pageId: id, markdown: z.string().min(1) }),
+  add_database_row: z.strictObject({ databaseId: id, rows: z.array(z.strictObject({ values, markdown })).min(1).max(MAX_CHANGE_ROWS) }),
+  update_database_row: z.strictObject({ databaseId: id, rowId: id, values }),
+  // Only a ready-made template, and only as a new page.
+  use_template: z.strictObject({ templateId: z.string().refine((v) => v.startsWith("builtin:") && isBuiltinTemplate(v.slice(8))), spaceId: id }),
+} satisfies Record<ChangeTool, z.ZodType>;
+
+type Change = { [T in ChangeTool]: { tool: T; args: z.infer<(typeof KEPT)[T]> } }[ChangeTool];
+
+/** The calls a change is made of: one, or one for each row to add. */
+const callsOf = (change: Change): Record<string, unknown>[] =>
+  change.tool === "add_database_row" ? change.args.rows.map((row) => ({ databaseId: change.args.databaseId, ...row })) : [change.args];
+
+/** The tools with nobody to act for: they say whether arguments are theirs, and make no request. */
+let checkers: ReadonlyMap<string, CollectedTool> | null = null;
+function checker(tool: ChangeTool): CollectedTool {
+  checkers ??= collectTools(async () => {
+    throw new Error("A suggested change is applied by its owner only");
+  }, CHANGE_TOOLS);
+  const found = checkers.get(tool);
+  if (!found) throw new Error(`The MCP server has no tool ${tool}`);
+  return found;
+}
+
+const fits = (change: Change) => callsOf(change).every((args) => checker(change.tool).schema.safeParse(args).success);
+
+/** A stored or new suggestion as a change, or null when it isn't one: another tool, arguments that aren't the tool's. */
+function changeFrom(tool: string, args: unknown): Change | null {
+  if (!isChangeTool(tool)) return null;
+  const parsed = KEPT[tool].safeParse(args);
+  if (!parsed.success) return null;
+  const change = { tool, args: parsed.data } as Change;
+  return fits(change) ? change : null;
+}
+
+/** For the last step of a run (ai-recipes.ts): keeps a suggestion only when it is a call of a tool of the list. */
+export const proposalCheck = (): ChangeCheck => (_userId, draft) => (changeFrom(draft.tool, draft.arguments) ? draft : null);
+
+/** What of a run its suggestions depend on. */
+export interface ProposalRun {
+  sources: readonly Pick<AiRunSource, "type" | "id" | "url">[];
+  web: boolean;
+}
+
+/** What a suggestion comes to as things are now. */
+export interface CurrentChange extends Pick<AiProposalPreview, "place" | "changes" | "overwrites" | "problem" | "revision"> {
+  /** The change with its texts cleaned again; null when it can't be made any more. */
+  change: Change | null;
+}
+
+const outdated = () => new HttpError(409, "proposal_outdated", t("error.aiProposalOutdated"));
+const noRights = () => new HttpError(403, "forbidden", t("error.aiProposalRights"));
+
+const isEmpty = (value: CellValue) => value === null || value === undefined || value === "" || value === false || (Array.isArray(value) && !value.length);
+
+/** What a cell loses or gains. An unticked box counts as empty: ticking it takes nothing away. */
+function effectOf(property: DatabaseProperty, current: CellValue, proposed: CellValue): AiCellEffect {
+  // A date without an end is stored with or without the word for it.
+  const plain = (v: CellValue) => (property.type === "date" && v ? [(v as DateValue).start, (v as DateValue).end ?? null] : v);
+  if ((isEmpty(current) && isEmpty(proposed)) || isDeepStrictEqual(plain(current), plain(proposed))) return "same";
+  if (isEmpty(current)) return "fill";
+  return proposed === null ? "clear" : "replace";
+}
+
+/**
+ * The cells of a suggestion against the columns as they are now, in their order, cleaned again. A column that is gone or
+ * takes other values since (another type, an option removed) refuses the whole change: nothing is left out unsaid.
+ */
+function cellsNow(properties: readonly DatabaseProperty[], kept: Record<string, unknown>, sanitizer: AiSanitizer): [DatabaseProperty, CellValue][] {
+  const known = properties.filter((p) => p.id in kept);
+  if (known.length !== Object.keys(kept).length) throw outdated();
+  return known.map((p) => {
+    const value = kept[p.id];
+    if (!canFill(p.type)) throw outdated();
+    if (value === null) return [p, null];
+    // Options are ids of the column, not a text; a url must be one the run gathered, also in a column made one since.
+    const clean = hasOptions(p.type) ? value : sanitizer.cell(p.type, value);
+    const parsed = valueSchema(p.type).safeParse(clean);
+    if (clean === null || !parsed.success) throw outdated();
+    if (hasOptions(p.type) && [parsed.data].flat().some((v) => !p.config.options?.some((o) => o.id === v))) throw outdated();
+    return [p, parsed.data];
+  });
+}
+
+/** The last lines of a page, to show where a text would be added. */
+const lastLines = (text: string) => text.trimEnd().split("\n").slice(-4).join("\n").slice(-400);
+
+/**
+ * What a suggestion would do now, for its owner to look at before applying it, and to apply: the place, what it writes
+ * beside what is there, and why it can't be made, if so. It shows nothing the person can't read (any more). Rights and
+ * locks are looked at here to say so in time and in plain words; the route that makes the change checks them itself.
+ */
+export function currentChange(app: FastifyInstance, userId: string, run: ProposalRun, kept: { tool: string; arguments: unknown }): CurrentChange {
+  const { db } = app;
+  const sanitizer = createSanitizer(scopeOfSources(run.sources, app.config.appUrl));
+  const clean = (text: string | undefined) => (text === undefined ? "" : sanitizer.text(text).trim());
+  const out: CurrentChange = { place: null, changes: [], overwrites: 0, problem: null, revision: "", change: null };
+  /** What the change rests on besides its own arguments (columns, the values it replaces): a difference asks for another look. */
+  let seen: unknown = null;
+
+  /** A page they can read (404 otherwise); `refuse` is thrown after what they may see of it was shown. */
+  function pageAt(pageId: string, opts: { locks: boolean }) {
+    const { page, role } = requirePageRole(db, userId, pageId, "viewer");
+    const kind = page.kind === "database" || page.kind === "row" ? page.kind : "page";
+    out.place = { kind, id: page.id, title: page.title, icon: page.icon };
+    const refuse = !atLeast(role, "editor") ? noRights() : opts.locks && page.locked ? lockedError(page.kind) : null;
+    return { page, refuse };
+  }
+  function spaceAt(spaceId: string) {
+    const role = getWorkspaceRole(db, userId, spaceId);
+    const space = role && db.select({ name: workspaces.name, kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, spaceId)).get();
+    if (!space) throw notFound();
+    out.place = { kind: "space", id: spaceId, title: space.kind === "personal" ? t("workspace.personal") : space.name, icon: null };
+    if (!CAN_CREATE_ROOT_PAGES.includes(role)) throw noRights();
+  }
+  function cellsShown(cells: [DatabaseProperty, CellValue][], current: Record<string, CellValue>): AiProposalCell[] {
+    return cells.map(([property, proposed]) => {
+      const held = current[property.id] ?? null;
+      return { property, current: held, proposed, effect: effectOf(property, held, proposed) };
+    });
+  }
+  const columns = (cells: [DatabaseProperty, CellValue][]) => cells.map(([p]) => [p.id, p.name, p.type]);
+
+  /** Fills `out`, and gives the change to make. */
+  function look(change: Change): Change {
+    switch (change.tool) {
+      case "create_page": {
+        const { args } = change;
+        const body = clean(args.markdown);
+        const title = clean(args.title).replace(/\s+/g, " ");
+        const made = { spaceId: args.spaceId, ...(args.parentId ? { parentId: args.parentId } : {}), title, ...(args.icon ? { icon: args.icon } : {}) };
+        out.changes = [{ kind: "page", title, icon: args.icon ?? null, markdown: body }];
+        if (args.parentId) {
+          const { page, refuse } = pageAt(args.parentId, { locks: false });
+          if (refuse) throw refuse;
+          // Moved to another space, where other people would read what is added to it.
+          if (page.workspaceId !== args.spaceId || page.kind === "database") throw outdated();
+        } else spaceAt(args.spaceId);
+        return { tool: "create_page", args: { ...made, ...(body ? { markdown: body } : {}) } };
+      }
+      case "append_to_page": {
+        const { page, refuse } = pageAt(change.args.pageId, { locks: true });
+        if (page.kind === "database") throw outdated();
+        const body = clean(change.args.markdown);
+        out.changes = [{ kind: "append", end: lastLines(prosemirrorToText(readContent(app.collab, db, page.id))), markdown: body }];
+        if (refuse) throw refuse;
+        return { tool: "append_to_page", args: { pageId: page.id, markdown: body } };
+      }
+      case "add_database_row": {
+        const { page, refuse } = pageAt(change.args.databaseId, { locks: false });
+        if (page.kind !== "database") throw outdated();
+        const properties = listProperties(db, page.id);
+        const rows = change.args.rows.map((row) => ({ cells: cellsNow(properties, row.values, sanitizer), markdown: clean(row.markdown) }));
+        out.changes = rows.map((row) => ({ kind: "row", cells: cellsShown(row.cells, {}), markdown: row.markdown }));
+        seen = rows.map((row) => columns(row.cells));
+        if (refuse) throw refuse;
+        const made = rows.map((row) => ({ values: Object.fromEntries(row.cells.map(([p, v]) => [p.id, v])), ...(row.markdown ? { markdown: row.markdown } : {}) }));
+        return { tool: "add_database_row", args: { databaseId: page.id, rows: made } };
+      }
+      case "update_database_row": {
+        const { page, refuse } = pageAt(change.args.rowId, { locks: true });
+        if (page.kind !== "row" || page.template || page.parentId !== change.args.databaseId) throw outdated();
+        const properties = listProperties(db, page.parentId);
+        const cells = cellsNow(properties, change.args.values, sanitizer);
+        const row = toRow(db.select().from(pages).where(eq(pages.id, page.id)).get()!, properties);
+        const shown = cellsShown(cells, row.values);
+        out.changes = [{ kind: "cells", cells: shown }];
+        out.overwrites = shown.filter((c) => c.effect === "replace" || c.effect === "clear").length;
+        seen = [columns(cells), shown.map((c) => c.current)];
+        if (refuse) throw refuse;
+        return { tool: "update_database_row", args: { databaseId: page.parentId, rowId: page.id, values: Object.fromEntries(cells.map(([p, v]) => [p.id, v])) } };
+      }
+      case "use_template": {
+        const key = change.args.templateId.slice(8);
+        if (!isBuiltinTemplate(key)) throw outdated();
+        const file = builtinTemplate(key, currentLocale());
+        const { name, description, icon } = file;
+        out.changes = [{ kind: "template", name, description, icon, contents: templateContents(file), automations: file.automations?.length ?? 0 }];
+        spaceAt(change.args.spaceId);
+        const settings = getInstanceSettings(db);
+        if (!settings.templateGallery || !settings.builtinTemplates) throw new HttpError(403, "gallery_off", t("gallery.off"));
+        return change;
+      }
+    }
+  }
+
+  try {
+    const change = changeFrom(kept.tool, kept.arguments);
+    if (!change) throw outdated();
+    const made = look(change);
+    if (!fits(made)) throw outdated();
+    out.change = made;
+  } catch (err) {
+    if (!(err instanceof HttpError)) throw err;
+    out.problem = err.message;
+  }
+  out.revision = createHash("sha256")
+    .update(JSON.stringify([kept.tool, out.change?.args ?? null, seen]))
+    .digest("base64url")
+    .slice(0, 22);
+  return out;
+}
+
+/** The tools of the list, making their requests as this person, with the assistant named in the logs. */
+export function proposalTools(app: FastifyInstance, userId: string): ReadonlyMap<string, CollectedTool> {
+  const headers = {
+    [ACT_AS_HEADER]: userId,
+    [INTERNAL_HEADER]: INTERNAL_SECRET,
+    [AGENT_HEADER]: ASSISTANT_AGENT,
+    // As changes made with an API token: automations may tell them apart from those people make themselves.
+    ...originHeader("agent"),
+  };
+  return collectTools(apiCaller(app, headers), CHANGE_TOOLS);
+}
+
+/** What applying a change came to: how many of its calls were made, what they made, and why it stopped, if so. */
+export interface AppliedChange {
+  done: number;
+  total: number;
+  ref: string | null;
+  error: string | null;
+}
+
+/** The id a tool answers with, when it made something. */
+function madeId(content: { type: string; text?: unknown }[]): string | null {
+  const answer = JSON.parse(String(content[0]?.text ?? "{}")) as { id?: unknown; pageId?: unknown };
+  const made = answer.id ?? answer.pageId;
+  return typeof made === "string" ? made : null;
+}
+
+/** Makes a change for its owner, whose rights the routes check. Stops at the first refusal; what was made stays. */
+export async function applyChange(app: FastifyInstance, userId: string, change: Change): Promise<AppliedChange> {
+  const tool = proposalTools(app, userId).get(change.tool)!;
+  const calls = callsOf(change);
+  const made: (string | null)[] = [];
+  let error: string | null = null;
+  for (const args of calls) {
+    try {
+      made.push(madeId((await tool.run(args)).content));
+    } catch (err) {
+      if (!(err instanceof ApiError)) app.log.error({ err, tool: change.tool }, "A suggested change couldn't be applied");
+      error = err instanceof ApiError ? err.message : t("error.internal");
+      break;
+    }
+  }
+  const { args } = change;
+  const about = "rowId" in args ? args.rowId : "pageId" in args ? args.pageId : "databaseId" in args ? args.databaseId : null;
+  // One row or page made: that one; several rows: their database.
+  const ref = !made.length ? null : calls.length === 1 && made[0] ? made[0] : about;
+  return { done: made.length, total: calls.length, ref, error };
+}
+
+/** A suggestion as its owner sees it in the run. */
+export const proposalView = (p: typeof aiRunProposals.$inferSelect): AiRunProposalView => ({
+  id: p.id,
+  seq: p.seq,
+  tool: p.tool,
+  targetId: p.targetId,
+  summary: p.summary,
+  status: p.status,
+  appliedRef: p.appliedRef,
+  error: p.error,
+  createdAt: p.createdAt.toISOString(),
+  decidedAt: p.decidedAt?.toISOString() ?? null,
+});
+
+/**
+ * At start: a change being applied when the server stopped is given up, and says so. It isn't made again: part of it
+ * may be there.
+ */
+export function failInterrupted(db: Db) {
+  const cut = db
+    .select({ id: aiRunProposals.id, locale: users.locale })
+    .from(aiRunProposals)
+    .innerJoin(aiRuns, eq(aiRuns.id, aiRunProposals.runId))
+    .innerJoin(users, eq(users.id, aiRuns.userId))
+    .where(eq(aiRunProposals.status, "applying"))
+    .all();
+  for (const p of cut) {
+    const locale = isLocale(p.locale) ? p.locale : DEFAULT_LOCALE;
+    db.update(aiRunProposals)
+      .set({ status: "failed", error: tIn(locale, "error.aiProposalInterrupted"), decidedAt: new Date() })
+      .where(eq(aiRunProposals.id, p.id))
+      .run();
+  }
+}
