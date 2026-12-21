@@ -6,6 +6,7 @@ import path from "node:path";
 import { createKnowledge, EMBEDDERS, MAX_SOURCES_CHUNKS } from "./knowledge.js";
 import { createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
 import { loadHelp } from "./help.js";
+import { createSearch } from "./web.js";
 import {
   chosenLevel,
   choices,
@@ -498,6 +499,11 @@ export function activate(whispmind) {
   // Questions about the app itself: its help, searched apart from the pages, and the list of its features.
   const help = s.appHelp !== false ? loadHelp(undefined, (m) => whispmind.log.warn(m)) : null;
 
+  // The search service of AI runs, when the administrator chose one (the core decides who may use it, and when).
+  const web = createSearch(s, whispmind.net);
+  if (web?.problem) whispmind.log.warn(`web search: ${web.problem}`);
+  const canSearch = !!web && !web.problem;
+
   const text = (key, vars = {}) => {
     const all = TEXTS[whispmind.locale()] ?? TEXTS.en;
     return (all[key] ?? TEXTS.en[key]).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
@@ -610,6 +616,8 @@ export function activate(whispmind) {
           // Claude answered the menu of a selection at a low effort before this setting: once, administrators are
           // told that Low keeps that speed.
           ...(dialect === "anthropic" && efforts.quick === "default" ? { effortHint: true } : {}),
+          // The search service of AI runs: whether it can be used, and what is wrong with it or with the last search.
+          web: web ? { service: web.service, host: web.host, ready: canSearch, error: web.problem ?? web.error } : null,
         }
       : {}),
     workspace: knowledge
@@ -834,7 +842,7 @@ export function activate(whispmind) {
 
   // --- Work in steps (AI runs, on the server): what it needs of the service. Its key stays here. ---
 
-  /** The calls of work in steps under way, to stop them with the plugin. */
+  /** The model calls and web searches of work in steps under way, to stop them with the plugin. */
   const calls = new Set();
 
   /** What the service is and does. */
@@ -846,8 +854,8 @@ export function activate(whispmind) {
     guests: allowGuests,
     efforts: choices(dialect, model, efforts.most, refused),
     runEffort: usedLevel(efforts.run),
-    search: false,
-    searchHost: null,
+    search: canSearch,
+    searchHost: canSearch ? web.host : null,
   });
 
   /** The requests of the day: the person's or, once they are used up, everyone's (no run can start then either). */
@@ -960,9 +968,22 @@ export function activate(whispmind) {
     return { sources: found.sources, passages: found.passages.map((p, i) => ({ id: found.sources[i].id, ...p })) };
   }
 
-  whispmind.ai.provide({ info: providerInfo, budget: dayOf, complete, retrieve });
+  /** Searches the web with the administrator's service (see web.js): { results: [{ url, title, snippet }] }. */
+  async function search({ query, max, language, signal }) {
+    const call = new AbortController();
+    calls.add(call);
+    try {
+      return await web.search({ query, max, language, signal: AbortSignal.any([signal, call.signal]) });
+    } finally {
+      calls.delete(call);
+    }
+  }
 
-  // The index is saved when the plugin stops (its settings changed, the server stops), and the calls of runs end.
+  // Without a search service, there is no `search`: the plan of a run isn't offered the web.
+  whispmind.ai.provide({ info: providerInfo, budget: dayOf, complete, retrieve, ...(canSearch ? { search } : {}) });
+
+  // The index is saved when the plugin stops (its settings changed, the server stops), and the calls and searches of
+  // runs end.
   const stop = () => {
     clearTimeout(firstSweep);
     for (const call of calls) call.abort(typed(503, "provider_stopped", text("down"), "down"));

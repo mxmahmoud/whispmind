@@ -97,6 +97,8 @@ export interface AiSearchRequest {
   userId: string;
   query: string;
   max: number;
+  /** The language the person reads ("de"): the results are wanted in it where the service can tell. */
+  language?: string;
   signal: AbortSignal;
 }
 

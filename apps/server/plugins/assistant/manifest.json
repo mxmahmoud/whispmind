@@ -7,7 +7,7 @@
     "es": "Asistente de IA",
     "it": "Assistente IA"
   },
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": {
     "en": "Summarise, translate, improve or continue a passage, or ask a question about it, from the menu of a selection. With your own key (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). A ✨ button at the bottom right of pages opens a chat about the page, or about everything you can read, with the pages cited. Nothing is sent without a click, and the menu says where the text goes.",
     "fr": "Résumer, traduire, améliorer ou continuer un passage, ou poser une question à son sujet, depuis le menu d'une sélection. Avec votre propre clé (Anthropic, OpenAI, Mistral) ou un modèle de votre réseau (Ollama). Un bouton ✨ en bas à droite des pages ouvre un chat sur la page, ou sur tout ce que vous pouvez lire, en citant les pages. Rien n'est envoyé sans un clic, et le menu dit où part le texte.",
@@ -715,6 +715,107 @@
         "de": "Ein: Der Chat beantwortet auch Fragen zu Whispmind selbst („Wie lege ich eine Erinnerung an?“). Eine kurze Liste der Funktionen der App geht mit jeder Frage mit, dazu die passenden Teile der eingebauten Hilfe. Sie beschreiben die App, nicht die Seiten von irgendjemandem.",
         "es": "Activado: el chat también responde a preguntas sobre el propio Whispmind («¿Cómo añado un recordatorio?»). Con cada pregunta se envía una breve lista de las funciones de la aplicación, con las partes de la ayuda integrada que le corresponden. Describen la aplicación, no las páginas de nadie.",
         "it": "Attivato: la chat risponde anche alle domande su Whispmind stesso («Come aggiungo un promemoria?»). Con ogni domanda viene inviato un breve elenco delle funzioni dell'app, con le parti della guida integrata che le corrispondono. Descrivono l'app, non le pagine di qualcuno."
+      }
+    },
+    {
+      "key": "webService",
+      "label": {
+        "en": "Web search",
+        "fr": "Recherche sur le web",
+        "de": "Websuche",
+        "es": "Búsqueda en la web",
+        "it": "Ricerca sul web"
+      },
+      "type": "select",
+      "default": "none",
+      "help": {
+        "en": "The service AI runs search the web with, once administrators allow web search for them and the person asks for it. It is sent a few search words made from the request, never the text of a page; the server then reads the pages found itself. Guests never search the web. Check the terms of the service: a run keeps the titles and addresses found.",
+        "fr": "Le service avec lequel les exécutions d'IA cherchent sur le web, une fois la recherche permise par les administrateurs et demandée par la personne. Il reçoit quelques mots de recherche tirés de la demande, jamais le texte d'une page ; le serveur lit ensuite lui-même les pages trouvées. Les invités ne cherchent jamais sur le web. Vérifiez les conditions du service : une exécution garde les titres et adresses trouvés.",
+        "de": "Der Dienst, mit dem KI-Ausführungen das Web durchsuchen, sobald Administratoren es erlauben und die Person es wünscht. Er bekommt ein paar Suchwörter, die aus der Anfrage gebildet werden, nie den Text einer Seite; die gefundenen Seiten liest der Server dann selbst. Gäste durchsuchen nie das Web. Prüfe die Bedingungen des Dienstes: Eine Ausführung behält die gefundenen Titel und Adressen.",
+        "es": "El servicio con el que las ejecuciones de IA buscan en la web, cuando los administradores lo permiten y la persona lo pide. Recibe unas pocas palabras de búsqueda sacadas de la solicitud, nunca el texto de una página; después, el propio servidor lee las páginas encontradas. Los invitados nunca buscan en la web. Compruebe las condiciones del servicio: una ejecución conserva los títulos y las direcciones encontrados.",
+        "it": "Il servizio con cui le esecuzioni di IA cercano sul web, una volta che gli amministratori lo consentono e la persona lo chiede. Riceve poche parole di ricerca ricavate dalla richiesta, mai il testo di una pagina; poi è il server a leggere le pagine trovate. Gli ospiti non cercano mai sul web. Verificare le condizioni del servizio: un'esecuzione conserva i titoli e gli indirizzi trovati."
+      },
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "en": "None",
+            "fr": "Aucun",
+            "de": "Keiner",
+            "es": "Ninguno",
+            "it": "Nessuno"
+          }
+        },
+        {
+          "value": "searx",
+          "label": {
+            "en": "SearXNG, or a compatible server",
+            "fr": "SearXNG, ou un serveur compatible",
+            "de": "SearXNG oder ein kompatibler Server",
+            "es": "SearXNG, o un servidor compatible",
+            "it": "SearXNG, o un server compatibile"
+          }
+        },
+        {
+          "value": "brave",
+          "label": "Brave Search"
+        }
+      ]
+    },
+    {
+      "key": "webAddress",
+      "label": {
+        "en": "Address of the web search",
+        "fr": "Adresse de la recherche sur le web",
+        "de": "Adresse der Websuche",
+        "es": "Dirección de la búsqueda en la web",
+        "it": "Indirizzo della ricerca sul web"
+      },
+      "type": "text",
+      "help": {
+        "en": "SearXNG: its address (https://search.example.org). It must be allowed to answer in JSON: “json” in the list search.formats of its settings.yml. Not used for Brave Search.",
+        "fr": "SearXNG : son adresse (https://search.example.org). Il doit pouvoir répondre en JSON : « json » dans la liste search.formats de son settings.yml. Inutile pour Brave Search.",
+        "de": "SearXNG: seine Adresse (https://search.example.org). Er muss in JSON antworten dürfen: „json“ in der Liste search.formats seiner settings.yml. Für Brave Search nicht nötig.",
+        "es": "SearXNG: su dirección (https://search.example.org). Debe poder responder en JSON: «json» en la lista search.formats de su settings.yml. No hace falta para Brave Search.",
+        "it": "SearXNG: il suo indirizzo (https://search.example.org). Deve poter rispondere in JSON: «json» nell'elenco search.formats del suo settings.yml. Non serve per Brave Search."
+      }
+    },
+    {
+      "key": "webAllowPrivate",
+      "label": {
+        "en": "The web search may be on the local network",
+        "fr": "La recherche sur le web peut être sur le réseau local",
+        "de": "Die Websuche darf im lokalen Netzwerk liegen",
+        "es": "La búsqueda en la web puede estar en la red local",
+        "it": "La ricerca sul web può trovarsi nella rete locale"
+      },
+      "type": "boolean",
+      "default": false,
+      "help": {
+        "en": "On: the address above may be this server or its local network (http://192.168.1.20:8080). It holds for this address only: pages on the local network are never read, even when a search finds them.",
+        "fr": "Activé : l'adresse ci-dessus peut être ce serveur ou son réseau local (http://192.168.1.20:8080). Cela ne vaut que pour cette adresse : les pages du réseau local ne sont jamais lues, même si une recherche les trouve.",
+        "de": "Ein: Die Adresse oben darf dieser Server oder sein lokales Netzwerk sein (http://192.168.1.20:8080). Das gilt nur für diese Adresse: Seiten im lokalen Netzwerk werden nie gelesen, auch wenn eine Suche sie findet.",
+        "es": "Activado: la dirección de arriba puede ser este servidor o su red local (http://192.168.1.20:8080). Solo vale para esta dirección: las páginas de la red local nunca se leen, aunque una búsqueda las encuentre.",
+        "it": "Attivato: l'indirizzo sopra può essere questo server o la sua rete locale (http://192.168.1.20:8080). Vale solo per questo indirizzo: le pagine della rete locale non vengono mai lette, anche se una ricerca le trova."
+      }
+    },
+    {
+      "key": "webKey",
+      "label": {
+        "en": "API key for the web search",
+        "fr": "Clé d'API de la recherche sur le web",
+        "de": "API-Schlüssel der Websuche",
+        "es": "Clave de API de la búsqueda en la web",
+        "it": "Chiave API della ricerca sul web"
+      },
+      "type": "password",
+      "tiedTo": ["webService", "webAddress"],
+      "help": {
+        "en": "Brave Search: the key of your account there. SearXNG: empty, unless its address asks for a key (sent as a bearer token). Kept encrypted on the server and never shown again. Changing the service or the address of the web search deletes it.",
+        "fr": "Brave Search : la clé de votre compte. SearXNG : vide, sauf si son adresse demande une clé (envoyée comme jeton « Bearer »). Gardée chiffrée sur le serveur et jamais réaffichée. Changer de service ou d'adresse de la recherche sur le web l'efface.",
+        "de": "Brave Search: der Schlüssel deines Kontos dort. SearXNG: leer, außer seine Adresse verlangt einen Schlüssel (als Bearer-Token gesendet). Verschlüsselt auf dem Server gespeichert und nie wieder angezeigt. Wird gelöscht, wenn du den Dienst oder die Adresse der Websuche änderst.",
+        "es": "Brave Search: la clave de su cuenta. SearXNG: vacío, salvo que su dirección pida una clave (se envía como token «Bearer»). Se guarda cifrada en el servidor y no se vuelve a mostrar. Cambiar el servicio o la dirección de la búsqueda en la web la borra.",
+        "it": "Brave Search: la chiave del proprio account. SearXNG: vuoto, a meno che il suo indirizzo non chieda una chiave (inviata come token «Bearer»). Conservata cifrata sul server e mai più mostrata. Cambiare il servizio o l'indirizzo della ricerca sul web la cancella."
       }
     },
     {

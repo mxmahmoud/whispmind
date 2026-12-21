@@ -669,6 +669,8 @@ const rulesOf = (ctx: AiStepContext, only: readonly string[] = []): WebHostRules
 async function searchWeb(ctx: AiStepContext, questions: Question[], wanted: boolean, only: readonly string[] = []): Promise<AiStepResult> {
   if (!webOn(ctx, wanted)) return { output: { searches: [], notices: ["web_off"] }, skipped: true };
   const rules = rulesOf(ctx, only);
+  // Results outside the allowed domains are left out: more are asked for where there are such lists.
+  const max = [rules.allow, rules.deny, rules.only].some((list) => list?.length) ? 4 * WEB_GATHER.resultsPerQuestion : WEB_GATHER.resultsPerQuestion;
   const searches: WebSearch[] = [];
   const snippets: Record<string, string> = {};
   for (const q of questions.filter((one) => one.source === "web")) {
@@ -678,7 +680,7 @@ async function searchWeb(ctx: AiStepContext, questions: Question[], wanted: bool
     searches.push(one);
     for (let tries = 0; ; tries++) {
       try {
-        const found = await ctx.provider.search!({ userId: ctx.run.userId, query, max: WEB_GATHER.resultsPerQuestion, signal: ctx.signal });
+        const found = await ctx.provider.search!({ userId: ctx.run.userId, query, max, language: ctx.run.input.locale, signal: ctx.signal });
         for (const r of found.results) {
           const url = typeof r?.url === "string" ? webAddress(r.url) : null;
           if (!url || !webHostAllowed(rules, url) || one.results.some((known) => known.url === url.href)) continue;
