@@ -1616,7 +1616,7 @@ export const de: Catalogue = {
   "history.title": "Seitenverlauf",
   "history.unchanged": { one: "{count} unveränderte Zeile", other: "{count} unveränderte Zeilen" },
   "home.afternoon": "Guten Tag, {name}",
-  "home.backToPersonal": "Zurück zu meiner persönlichen Startseite",
+  "home.backToPersonal": "Zurück zu meinem persönlichen Start",
   "home.evening": "Guten Abend, {name}",
   "home.hello": "Hallo {name}",
   "home.hint":
