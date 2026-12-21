@@ -552,6 +552,45 @@ describe("MCP server", () => {
     expect(loop.text).toContain("Project totals");
   });
 
+  it("sets and removes a property's default value, with the checks of the app", async () => {
+    const client = await connect(await token([personal], false));
+    const invoke = async (name: string, args: Record<string, unknown>) => {
+      const result = await call(client, name, args);
+      expect(result.error, result.text).toBe(false);
+      return result.json();
+    };
+    const db = await invoke("create_database", { spaceId: personal, title: "Requests", columns: [{ name: "Code", type: "text" }] });
+    const options = [{ id: "new", name: "New", color: "gray" }, { id: "done", name: "Done", color: "green" }];
+    const stage = await invoke("create_database_property", { databaseId: db.id, name: "Stage", type: "select", config: { options, default: "new" } });
+    expect(stage.config.default).toBe("new");
+    const owner = await invoke("create_database_property", { databaseId: db.id, name: "Owner", type: "person", config: { default: { kind: "creator" } } });
+    const due = await invoke("create_database_property", { databaseId: db.id, name: "Due", type: "date", config: { default: { kind: "today", plusDays: 7 } } });
+    // A new row without those values gets them.
+    const row = await invoke("add_database_row", { databaseId: db.id, values: { Code: "A-1" } });
+    const rows = (await boris.get(`/api/databases/${db.id}`)).json().database.rows as { id: string; values: Record<string, unknown> }[];
+    const values = rows.find((r) => r.id === row.id)!.values;
+    expect(values[stage.id]).toBe("new");
+    expect(values[owner.id]).toEqual([await boris.id()]);
+    expect(values[due.id]).toMatchObject({ start: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+
+    // Changed, and removed with null; the other settings stay.
+    expect((await invoke("update_database_property", { databaseId: db.id, propertyId: stage.id, config: { default: "done" } })).config).toMatchObject({ options, default: "done" });
+    const cleared = await invoke("update_database_property", { databaseId: db.id, propertyId: stage.id, config: { default: null } });
+    expect(cleared.config.default ?? null).toBeNull();
+    expect(cleared.config.options).toHaveLength(2);
+
+    // What the app refuses: a default that doesn't fit, one on a type that has none, and one on a unique property.
+    const refused = async (args: Record<string, unknown>) => (await call(client, "update_database_property", { databaseId: db.id, ...args })).error;
+    expect(await refused({ propertyId: stage.id, config: { default: "unknown" } })).toBe(true);
+    expect(await refused({ propertyId: owner.id, config: { default: "someone" } })).toBe(true);
+    const code = (await invoke("get_database_schema", { databaseId: db.id })).properties.find((p: { name: string }) => p.name === "Code");
+    await invoke("set_database_unique_constraints", { databaseId: db.id, constraints: [{ propertyIds: [code.id] }] });
+    expect(await refused({ propertyId: code.id, config: { default: "X-1" } })).toBe(true);
+    const formula = await invoke("create_database_property", { databaseId: db.id, name: "Twice", type: "formula", config: { expression: 'prop("Code")' } });
+    expect(await refused({ propertyId: formula.id, config: { default: "x" } })).toBe(true);
+    expect((await invoke("get_database_schema", { databaseId: db.id })).properties.find((p: { id: string }) => p.id === code.id).config).not.toHaveProperty("default");
+  });
+
   it("converts a property with a mapping, restores it and merges select options", async () => {
     const client = await connect(await token([personal], false));
     const invoke = async (name: string, args: Record<string, unknown>) => {
@@ -2698,7 +2737,7 @@ describe("MCP server", () => {
       const blank = await boris.createPage(personal, "Blank");
       const filled = await call(writer, "use_template", { templateId: mine, pageId: blank });
       expect(filled.error, filled.text).toBe(false);
-      expect(filled.json()).toEqual({ pageId: blank, created: false });
+      expect(filled.json()).toEqual({ pageId: blank, created: false, automations: { added: 0, paused: 0 } });
 
       // A page with content is refused, text or not: nothing is overwritten.
       const written = await boris.createPage(personal, "Written");

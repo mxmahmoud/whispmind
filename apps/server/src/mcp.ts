@@ -4,7 +4,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationTriggerSchema, buttonStepSchema, type Automation } from "@whispmind/shared";
+import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
 import { withCallerSignal } from "./internal.js";
 import { getInstanceSettings } from "./settings.js";
@@ -195,6 +195,9 @@ const schemaConfig = propertyConfigSchema.pick({
   expression: true, formulaFormat: true,
 }).extend({
   pageVisibility: propertyVisibilitySchema.optional().describe("Any type but the title: where the property shows when a row of the database is opened as a page, for every row: always (default), hideEmpty (only when it has a value) or hide (always under \"N more properties\")."),
+  default: propertyConfigSchema.shape.default.describe(
+    "text, number, currency, percent, select, multi_select, status, checkbox, url, email, phone, person, date: what a new row holds when it is added without a value for the property. A value as the cells hold it (an option ID for a select or a status, a list of option IDs for a multi-select, true/false for a checkbox); {\"kind\":\"creator\"} for a person (whoever adds the row); {\"kind\":\"today\",\"plusDays\":0-365} for a date. null removes it. Refused when it doesn't fit the property, and on a property in a unique constraint.",
+  ),
   // Keep native validation at runtime without exporting Unicode property escapes to MCP clients.
   prefix: z.string().trim()
     .refine((value) => propertyConfigSchema.shape.prefix.safeParse(value).success, "Invalid unique ID prefix.")
@@ -207,6 +210,8 @@ const configKeys: Partial<Record<PropertyType, readonly string[]>> = {
   relation: ["databaseId"], rollup: ["relationPropertyId", "targetPropertyId", "rollupFunction", "rollupFilter", "rollupDateProperty"],
   formula: ["expression", "formulaFormat", "currency", "decimals"],
 };
+/** The settings a type takes here: its own, and a default value for the types that have one (checked by the server, as in the app). */
+const allowedKeys = (type: PropertyType): readonly string[] => [...(configKeys[type] ?? []), ...(DEFAULT_VALUE_TYPES.includes(type) ? ["default"] : [])];
 
 /**
  * Checks the settings asked for a property and returns them merged with those it has (`config`). Where it shows on
@@ -218,7 +223,7 @@ function validateSchemaConfig(type: PropertyType, config: PropertyConfig, existi
   const { pageVisibility, ...typed } = config;
   const asked = Object.keys(typed).length > 0;
   if (pageVisibility !== undefined && type === "title") throw new ApiError("The title is the page's own title, not one of the properties listed on it.");
-  if (Object.keys(typed).some((key) => !(configKeys[type] ?? []).includes(key))) throw new ApiError("Unsupported setting for this property type.");
+  if (Object.keys(typed).some((key) => !allowedKeys(type).includes(key))) throw new ApiError("Unsupported setting for this property type.");
   if (existing && type === "relation" && asked) throw new ApiError("Relation targets and reciprocal columns are fixed at creation.");
   const merged = { ...existing?.config, ...typed };
   // An update that asks for no other settings leaves them as stored, complete or not: the app makes a rollup or a
@@ -779,7 +784,7 @@ function buildServer(
     {
       title: "Use a template",
       description:
-        "Starts a page from a template listed by list_templates. Give `spaceId` to make a new page at the top of that space, or `pageId` to fill an existing page that is still empty (no content, not locked, not itself a template); a page that already has content is refused, so nothing is overwritten. Returns the page's id.",
+        "Starts a page from a template listed by list_templates. Give `spaceId` to make a new page at the top of that space, or `pageId` to fill an existing page that is still empty (no content, not locked, not itself a template); a page that already has content is refused, so nothing is overwritten. The automations its databases bring come paused (they run as you once turned on: with update_database_automation, or in the app for those that notify people), and its button properties come without steps that notify people. Returns the page's id and how many automations were added and paused.",
       inputSchema: {
         templateId: z.string().min(1).max(100).describe("A template's id, from list_templates."),
         spaceId: z.string().min(1).max(100).optional().describe("A space (see list_spaces): makes a new page at its top."),
@@ -790,8 +795,8 @@ function buildServer(
     async ({ templateId, spaceId, pageId }) => {
       if (!!spaceId === !!pageId) throw new ApiError("Give exactly one of spaceId (a new page) or pageId (an empty page to fill).");
       // The request refuses to fill a page that shows anything (a widget or an image too), a template or a locked page.
-      const made = await call<{ pageId: string }>("POST", "/gallery/use", { id: templateId, ...(spaceId ? { workspaceId: spaceId } : { pageId }) });
-      return json({ pageId: made.pageId, created: !!spaceId });
+      const made = await call<{ pageId: string; automations: { added: number; paused: number } }>("POST", "/gallery/use", { id: templateId, ...(spaceId ? { workspaceId: spaceId } : { pageId }) });
+      return json({ pageId: made.pageId, created: !!spaceId, automations: made.automations });
     },
   );
 
@@ -1292,7 +1297,7 @@ function buildServer(
     "create_database_property",
     {
       title: "Create database property",
-      description: "Creates a typed property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. config.pageVisibility (any type) sets where it shows when a row is opened as a page. Do not blindly retry creation.",
+      description: "Creates a typed property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. config.pageVisibility (any type) sets where it shows when a row is opened as a page. config.default sets what a new row holds when it is added without a value for it (see its description). Do not blindly retry creation.",
       inputSchema: { databaseId: id("database"), name: z.string().trim().min(1).max(100), type: z.enum(schemaPropertyTypes), config: schemaConfig.optional(), twoWay: z.boolean().optional() },
       annotations: write,
     },
@@ -1313,7 +1318,7 @@ function buildServer(
     "update_database_property",
     {
       title: "Update database property",
-      description: "Renames a property or changes supported settings without changing its type or retargeting relations. Options keep their IDs: rename one by changing its name; omit one to remove it. Removing options that rows use is refused while a formula or rollup reads the property, and otherwise needs confirm: true (those cells are cleared). config.pageVisibility changes where it shows when a row is opened as a page (any type but the title, a relation included) and keeps its other settings as stored. Use property IDs from get_database_schema.",
+      description: "Renames a property or changes supported settings without changing its type or retargeting relations. Options keep their IDs: rename one by changing its name; omit one to remove it. Removing options that rows use is refused while a formula or rollup reads the property, and otherwise needs confirm: true (those cells are cleared). config.pageVisibility changes where it shows when a row is opened as a page (any type but the title, a relation included) and keeps its other settings as stored. config.default changes what a new row holds when it is added without a value for it; null removes it. Use property IDs from get_database_schema.",
       inputSchema: { databaseId: id("database"), propertyId: id("property"), name: z.string().trim().min(1).max(100).optional(), config: schemaConfig.optional(), confirm: z.boolean().optional().describe("Allow removing options that rows still use; their cells are cleared. Default false.") },
       annotations: write,
     },
@@ -1397,7 +1402,7 @@ function buildServer(
     "create_database_automation",
     {
       title: "Create a database automation",
-      description: "Creates an automation that runs steps when a row is added (`row_added`), a column changes (`property_changed`, optionally `to` a value), a date arrives (`date_reached`) or on a schedule (`schedule`: daily, weekly or monthly, at a time, in a time zone, from a start date, optionally until an end date; a missed run is caught up within 24 h, and each due time runs once). Steps: `add_row` (values by property id), `update_row` (the row that set it off; not on a schedule) and `create_page`. Values may hold {{today}}, {{now}}, {{row.<column name>}} and {{= formula}}; on a schedule, {{calc.<viewId>.<propertyId>.<function>}} is a calculation over that view's filtered rows (sum, average, median, min, max, count_values, count_unique, count_empty, count_not_empty, percent_empty, percent_not_empty, checked, unchecked, percent_checked, percent_unchecked, earliest, latest, date_range; {{calc.<viewId>.count_all}} counts rows), empty when the view has no rows, e.g. a monthly row of totals into a history database. It runs later as you (the token's user) with your rights; steps may only name databases, pages and templates your token reaches. Webhook and open-link steps cannot be written here.",
+      description: "Creates an automation that runs steps when a row is added (`row_added`), a column changes (`property_changed`, optionally `to` a value), a date arrives (`date_reached`) or on a schedule (`schedule`: daily, weekly or monthly, at a time, in a time zone, from a start date, optionally until an end date; a missed run is caught up within 24 h, and each due time runs once). Steps: `add_row` (values by property id), `update_row` (the row that set it off; not on a schedule) and `create_page`. Values may hold {{today}}, {{now}}, {{row.<column name>}} and {{= formula}}; on a schedule, {{calc.<viewId>.<propertyId>.<function>}} is a calculation over that view's filtered rows (sum, average, median, min, max, count_values, count_unique, count_empty, count_not_empty, percent_empty, percent_not_empty, checked, unchecked, percent_checked, percent_unchecked, earliest, latest, date_range; {{calc.<viewId>.count_all}} counts rows), empty when the view has no rows, e.g. a monthly row of totals into a history database. It runs later as you (the token's user) with your rights; steps may only name databases, pages and templates your token reaches. Webhook and open-link steps cannot be written here, nor steps that notify people (notify) or add to a page (append_page): those are set up in the app.",
       inputSchema: {
         databaseId: id("database"),
         name: z.string().max(100).optional(),
@@ -1414,7 +1419,7 @@ function buildServer(
     "update_database_automation",
     {
       title: "Update a database automation",
-      description: "Changes an automation: its name, trigger or steps (what you leave out stays as it is; `steps` replaces all the steps), or only `enabled` to pause or resume it, which keeps who it runs as. Any other change makes it run as you from now on. Webhook steps set up in the app stay as they are unless you replace `steps`; you cannot write one.",
+      description: "Changes an automation: its name, trigger or steps (what you leave out stays as it is; `steps` replaces all the steps), or only `enabled` to pause or resume it, which keeps who it runs as. Any other change makes it run as you from now on. Webhook steps set up in the app stay as they are unless you replace `steps`; you cannot write one. Steps that notify people (notify) and add to a page (append_page) are set up in the app only: an automation that notifies people can be paused here, but turning it on, or any change that keeps those steps, is refused (notify_token), as for one a template brought paused.",
       inputSchema: {
         databaseId: id("database"),
         automationId: id("automation"),
