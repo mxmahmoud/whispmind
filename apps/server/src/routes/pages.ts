@@ -57,7 +57,7 @@ import { currentTokenScope } from "../api-tokens.js";
 import { assertUnique } from "../unique-constraints.js";
 import { editContent, hasLinkLine, yDocToProsemirrorJSON, linkChildPage, unlinkChildPage, readContent, writeContent, type ProseMirrorNode } from "../collab.js";
 import { toMarkdown } from "../markdown.js";
-import { fromAutomation, rowSnapshot } from "../automations.js";
+import { fromAutomation, removedRows, rowSnapshot } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { checkContent, parseMarkdown } from "../markdown-in.js";
 import { assertUnlocked, lockedError } from "../locks.js";
@@ -477,8 +477,13 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const { page } = requirePageRole(db, user.id, req.params.id, "full");
     if (homePageOf(db, user.id) === req.params.id) throw new HttpError(400, "home_page", t("error.homePage"));
+    // A database's row, as it is, for automations that run when a row is removed: read before it goes.
+    const origin = changeOrigin(req);
+    const database = page.kind === "row" && !fromAutomation(req) ? page.parentId : null;
+    const [removed] = database ? removedRows(db, database, [page.id], origin.origin) : [];
     db.update(pages).set({ deletedAt: new Date(), deletedBy: user.id }).where(eq(pages.id, req.params.id)).run();
     audit(db, req, { action: "page.trashed", target: pageTarget(page) });
+    if (database && removed) await app.automations.rowRemoved({ databaseId: database, rowId: page.id, row: removed, ...origin });
     return { ok: true };
   });
 

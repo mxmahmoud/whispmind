@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { dateRunKey, dateTriggerTimes, dateTriggerWindow, dayIn, zonedInstant, type ChangeOrigin, type WeatherForecast } from "@whispmind/shared";
 import { removedRow } from "../src/automations.js";
-import { automationRuns, automations } from "../src/db/schema.js";
+import { automationRuns, automations, pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -650,10 +650,11 @@ describe("automation triggers, conditions and time zones", () => {
       ],
     });
     const borisId = await boris.id();
-    // As the routes that move rows to the trash report it: the row is taken first, then trashed.
+    // As the routes that move rows to the trash report it (automation-removed.test.ts): the row is taken first, then
+    // trashed, here with any origin.
     const remove = async (rowId: string, origin: ChangeOrigin = "person") => {
       const row = removedRow(app.db, db, rowId)!;
-      expect((await boris.post(`/api/databases/${db}/rows/delete`, { ids: [rowId] })).statusCode).toBe(200);
+      app.db.update(pages).set({ deletedAt: new Date(), deletedBy: borisId }).where(eq(pages.id, rowId)).run();
       await app.automations.rowRemoved({ databaseId: db, rowId, row, origin, actorId: borisId, pluginId: null });
       await settle();
     };

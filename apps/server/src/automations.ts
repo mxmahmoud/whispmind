@@ -31,6 +31,7 @@ import {
   type AutomationSkipReason,
   type AutomationTrigger,
   type ButtonStep,
+  type ChangeOrigin,
   type DatabaseProperty,
   type DatabaseRow,
   type DateOffset,
@@ -197,6 +198,33 @@ export function rowSnapshot(db: Db, databaseId: string, rowId: string): Record<s
 export function removedRow(db: Db, databaseId: string, rowId: string): DatabaseRow | null {
   const page = getRowPage(db, databaseId, rowId);
   return page ? toRow(page, listProperties(db, databaseId)) : null;
+}
+
+/** The automations of a database that are on and run when one of its rows is removed, by where the removal came from. */
+function removalAutomations(db: Db, databaseId: string, origin: ChangeOrigin): AutomationRow[] {
+  return db
+    .select()
+    .from(automations)
+    .where(and(eq(automations.databaseId, databaseId), eq(automations.enabled, true)))
+    .all()
+    .filter((a) => {
+      const trigger = automationTriggerSchema.safeParse(a.trigger);
+      return trigger.success && trigger.data.type === "row_removed" && (!trigger.data.from || trigger.data.from.includes(origin));
+    });
+}
+
+/**
+ * Rows about to go to the trash, as they are: what rowsRemoved reads. They are read only when an automation of the
+ * database waits for rows removed this way, so that removing many rows costs nothing more otherwise. An id named
+ * twice counts once; a row template, or no live row of the database, gives nothing.
+ */
+export function removedRows(db: Db, databaseId: string, rowIds: readonly string[], origin: ChangeOrigin): DatabaseRow[] {
+  if (!removalAutomations(db, databaseId, origin).length) return [];
+  const properties = listProperties(db, databaseId);
+  return [...new Set(rowIds)].flatMap((id) => {
+    const page = getRowPage(db, databaseId, id);
+    return page ? [toRow(page, properties)] : [];
+  });
 }
 
 /** A row as it was before a change, and after, and where the change came from (origin.ts). */
@@ -486,7 +514,9 @@ export function createAutomations(app: FastifyInstance) {
               config: { label: a.name, color: "default", steps, form: null },
               pageId,
               row: rowId ? { databaseId: a.databaseId, id: rowId, ...(opts.removed ? { removed: opts.removed } : {}) } : null,
-              source: `automation:${a.id}`,
+              // Notices about removed rows all lead to the database: named by the row too, each keeps its own entry in
+              // the feed instead of replacing the one about the row removed before.
+              source: opts.removed && rowId ? `automation:${a.id}:${rowId}` : `automation:${a.id}`,
               actor: opts.actor ?? null,
               vars: verdict.vars,
             },
@@ -783,21 +813,28 @@ export function createAutomations(app: FastifyInstance) {
   }
 
   /**
-   * Reports a row moved to the trash by someone (not by an automation), with the row as it was: "when a row is
-   * removed" automations read it, and can't change it. Resolves as rowChanged does.
+   * Reports rows moved to the trash by someone (not by an automation), each as it was (removedRows): "when a row is
+   * removed" automations read it, and can't change it. Resolves when the automations they set off are done, or after
+   * `wait` ms, as rowChanged does: once for all the rows, however many were removed at once.
    */
-  async function rowRemoved(removal: RowRemoval, wait = 2000) {
-    const list = enabledFor(removal.databaseId).filter((a) => {
-      const trigger = automationTriggerSchema.safeParse(a.trigger);
-      return trigger.success && trigger.data.type === "row_removed" && (!trigger.data.from || trigger.data.from.includes(removal.origin));
-    });
-    if (!list.length) return;
-    const actor = changedByPerson(removal);
-    await waitFor(
-      list.map((a) => setOff(a, removal.rowId, { actor, quiet: true, removed: removal.row })),
-      wait,
-    );
+  async function rowsRemoved(removals: readonly RowRemoval[], wait = 2000) {
+    const runs: Promise<void>[] = [];
+    // Removed together, rows come from one database, the same way: its automations are read once.
+    const lists = new Map<string, AutomationRow[]>();
+    for (const removal of removals) {
+      const key = `${removal.databaseId}:${removal.origin}`;
+      let list = lists.get(key);
+      if (!list) lists.set(key, (list = removalAutomations(db, removal.databaseId, removal.origin)));
+      if (!list.length) continue;
+      // As for a change: a notify step leaves out the person who removed the row, only when they did it in the app.
+      const actor = changedByPerson(removal);
+      for (const a of list) runs.push(setOff(a, removal.rowId, { actor, quiet: true, removed: removal.row }));
+    }
+    if (runs.length) await waitFor(runs, wait);
   }
+
+  /** Reports one row moved to the trash, as rowsRemoved does. */
+  const rowRemoved = (removal: RowRemoval, wait = 2000) => rowsRemoved([removal], wait);
 
   /** "Run now": a scheduled automation's steps, once, without a key (the schedule's own runs are unchanged), even while off. */
   async function runNow(a: AutomationRow, wait = 2000) {
@@ -1032,7 +1069,7 @@ export function createAutomations(app: FastifyInstance) {
     await Promise.race([Promise.allSettled([...pending]), new Promise((resolve) => setTimeout(resolve, 5000).unref())]);
   }
 
-  return { rowChanged, rowRemoved, runNow, tick, idle, stop };
+  return { rowChanged, rowRemoved, rowsRemoved, runNow, tick, idle, stop };
 }
 
 export type Automations = ReturnType<typeof createAutomations>;

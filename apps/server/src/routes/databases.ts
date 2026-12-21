@@ -105,7 +105,7 @@ import type { Db, DbLike } from "../db/index.js";
 import { databaseCsv, databaseJson, safeName } from "../export.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
 import { t } from "@whispmind/shared";
-import { fromAutomation, rowSnapshot, serverTimeZone } from "../automations.js";
+import { fromAutomation, removedRows, rowSnapshot, serverTimeZone } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { assertUnlocked } from "../locks.js";
@@ -1428,10 +1428,15 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const { ids } = parseBody(z.object({ ids: z.array(z.string()).min(1).max(1000) }), req.body);
     for (const id of ids) requireRow(db, user.id, req.params.id, id, "editor");
+    // The rows as they are, for automations that run when a row is removed: read before they go (an automation's own
+    // removals set nothing off).
+    const origin = changeOrigin(req);
+    const removed = fromAutomation(req) ? [] : removedRows(db, req.params.id, ids, origin.origin);
     db.update(pages)
       .set({ deletedAt: new Date(), deletedBy: user.id })
       .where(and(inArray(pages.id, ids), eq(pages.parentId, req.params.id)))
       .run();
+    if (removed.length) await app.automations.rowsRemoved(removed.map((row) => ({ databaseId: req.params.id, rowId: row.id, row, ...origin })));
     return { ok: true };
   });
 
