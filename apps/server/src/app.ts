@@ -54,6 +54,7 @@ import { commentRoutes } from "./routes/comments.js";
 import { syncedBlockRoutes } from "./routes/synced-blocks.js";
 import { automationRoutes } from "./routes/automations.js";
 import { createAutomations, type Automations } from "./automations.js";
+import { createAiRuns, type AiRuns } from "./ai-runs.js";
 import { createRecurrences, type Recurrences } from "./recurrences.js";
 import { recurrenceRoutes } from "./routes/recurrences.js";
 import { createBackups, type Backups } from "./backups.js";
@@ -114,6 +115,8 @@ declare module "fastify" {
     extractor: Extractor;
     notifier: Notifier;
     automations: Automations;
+    /** AI runs: a model's work in steps on the server (ai-runs.ts). */
+    aiRuns: AiRuns;
     recurrences: Recurrences;
     backups: Backups;
     mailer: Mailer;
@@ -288,6 +291,11 @@ export async function buildApp(opts: {
   const liveEvents = createLiveEvents(opts.db);
   app.decorate("liveEvents", liveEvents);
   app.addHook("preClose", async () => liveEvents.stop());
+  // AI runs: queued work of a model in steps, which goes on without the tab (after a restart too).
+  const aiRunner = createAiRuns(app);
+  app.decorate("aiRuns", aiRunner);
+  app.addHook("onReady", async () => aiRunner.wake());
+  app.addHook("onClose", async () => aiRunner.stop());
 
   await app.register(cookie, { secret: opts.config.appSecret });
   await app.register(rateLimit, { global: false });
