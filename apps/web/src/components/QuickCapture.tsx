@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
+import { Bell, Check } from "lucide-react";
 import { t, type CaptureInput, type PageSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useRefreshPages } from "../lib/queries";
+import { fromInputValue, reminderBody, remindersKey, whenError } from "../lib/reminders";
+import { WhenPicker } from "./ReminderDialog";
 import { Button, CancelButton, Modal } from "./ui";
 
 export const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
@@ -41,18 +43,36 @@ export function QuickCaptureDialog({ onClose }: { onClose: () => void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<PageSummary | null>(null);
+  // When to be reminded of the note (a field of type datetime-local); empty for no reminder.
+  const [remind, setRemind] = useState("");
+  const [reminded, setReminded] = useState(false);
+  const qc = useQueryClient();
   const box = useRef<HTMLTextAreaElement>(null);
 
   async function submit() {
     if (!text.trim() || saving) return;
+    const at = remind ? fromInputValue(remind) : null;
+    const problem = remind ? whenError(at) : null;
+    if (problem) return setError(problem);
     setSaving(true);
     setError(null);
+    let note: PageSummary | null = null;
     try {
-      setAdded(await capture({ text }));
+      note = await capture({ text });
+      setAdded(note);
+      setReminded(false);
       setText("");
+      setRemind("");
       box.current?.focus();
+      // The reminder is about the note: it is named by the note's title, so it has no text of its own.
+      if (at) {
+        await api("/reminders", { method: "POST", body: reminderBody(at, "", note.id) });
+        await qc.invalidateQueries({ queryKey: remindersKey });
+        setReminded(true);
+      }
     } catch (e) {
-      setError(t("inbox.failed", { error: e instanceof Error ? e.message : String(e) }));
+      // The note may be in the inbox even if the reminder was not made.
+      setError(t(note ? "inbox.reminderFailed" : "inbox.failed", { error: e instanceof Error ? e.message : String(e) }));
     } finally {
       setSaving(false);
     }
@@ -84,13 +104,19 @@ export function QuickCaptureDialog({ onClose }: { onClose: () => void }) {
           }}
         />
         <p className="mt-1 text-xs text-neutral-500">{t("inbox.hint")}</p>
+        <div className="mt-3" data-capture-remind>
+          <div className="mb-1 flex items-center gap-1.5 text-sm font-medium text-neutral-700 dark:text-neutral-300">
+            <Bell size={14} /> {t("inbox.remind")}
+          </div>
+          <WhenPicker value={remind} onChange={setRemind} clearable />
+        </div>
         {error && <p className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
         <div className="mt-4 flex items-center justify-between gap-2">
           <span className="min-w-0 text-sm text-neutral-500" aria-live="polite">
             {added && (
               <span key={added.id} className="nt-pop flex items-center gap-1.5" data-capture-added>
                 <Check size={14} className="shrink-0 text-green-600" />
-                <span className="truncate">{t("inbox.added")}</span>
+                <span className="truncate">{t(reminded ? "inbox.addedWithReminder" : "inbox.added")}</span>
                 <Link to={`/page/${added.id}`} onClick={onClose} className="shrink-0 underline">
                   {t("inbox.open")}
                 </Link>
