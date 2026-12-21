@@ -7,7 +7,7 @@
     "es": "Asistente de IA",
     "it": "Assistente IA"
   },
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": {
     "en": "Summarise, translate, improve or continue a passage, or ask a question about it, from the menu of a selection. With your own key (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). A ✨ button at the bottom right of pages opens a chat about the page, or about everything you can read, with the pages cited. Nothing is sent without a click, and the menu says where the text goes.",
     "fr": "Résumer, traduire, améliorer ou continuer un passage, ou poser une question à son sujet, depuis le menu d'une sélection. Avec votre propre clé (Anthropic, OpenAI, Mistral) ou un modèle de votre réseau (Ollama). Un bouton ✨ en bas à droite des pages ouvre un chat sur la page, ou sur tout ce que vous pouvez lire, en citant les pages. Rien n'est envoyé sans un clic, et le menu dit où part le texte.",

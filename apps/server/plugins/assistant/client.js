@@ -1,5 +1,7 @@
 // "assistant" plugin, browser side: entries in the menu of a selection (summarise, translate, improve, continue, ask),
-// and a panel under the passage where the answer is written as it comes, to accept, insert below or discard.
+// a panel under the passage where the answer is written as it comes, to accept, insert below or discard, and the chat of
+// the round button: conversations about a page or about everything, kept on the server with a history to open, rename and
+// delete, answers written as Markdown, and a choice of thinking effort.
 
 const TEXTS = {
   en: {
@@ -62,6 +64,43 @@ const TEXTS = {
     a1: "Which tasks are still open?",
     a2: "What was decided at the last meetings?",
     a3: "Which pages talk about the budget?",
+    history: "History",
+    historyTitle: "Conversations",
+    historyHere: "About this page",
+    historyOther: "Other conversations",
+    historyEmpty: "No saved conversations yet.",
+    historyOff: "Conversations aren't saved on this server any more. You can still delete the ones that are left.",
+    historyNone: "Conversations aren't saved on this server.",
+    historyDays: "Conversations with no new message for {days} days are deleted.",
+    back: "Back",
+    rename: "Rename",
+    renamePrompt: "Name of the conversation",
+    delete: "Delete",
+    deleteConfirm: "Delete this conversation and its answers?",
+    deleteAll: "Delete all",
+    deleteAllConfirm: "Delete all your conversations with the assistant, about every page? This can't be undone.",
+    untitled: "Untitled conversation",
+    untitledPage: "Untitled page",
+    effortLabel: "Effort",
+    effortDefault: "Standard",
+    effortFast: "Fast",
+    effortThorough: "Thorough",
+    effortMax: "Maximum",
+    effortNote: "Effort: {level}",
+    levelOff: "Off",
+    levelLow: "Low",
+    levelMedium: "Medium",
+    levelHigh: "High",
+    levelMax: "Maximum",
+    effortHint: "The selection menu (summarise, translate…) now uses the thinking effort the model chooses itself. For the quicker answers it gave before, set “Thinking effort: selection menu” to Low in the plugin's settings.",
+    gotIt: "Got it",
+    noScope: "Open a page with text to ask about it. Questions about everything aren't turned on.",
+    notKept: "This conversation is not saved: it is lost when the app is closed.",
+    chatFull: "This conversation is full ({max} messages). Start a new conversation to go on.",
+    busyNote: "An answer is still being written in this conversation…",
+    helpFrom: "From the help of the app: {titles}",
+    gone: "No longer available to you",
+    loading: "Loading…",
   },
   fr: {
     menu: "IA",
@@ -123,6 +162,43 @@ const TEXTS = {
     a1: "Quelles tâches sont encore ouvertes ?",
     a2: "Qu'a-t-on décidé aux dernières réunions ?",
     a3: "Quelles pages parlent du budget ?",
+    history: "Historique",
+    historyTitle: "Conversations",
+    historyHere: "Sur cette page",
+    historyOther: "Autres conversations",
+    historyEmpty: "Aucune conversation enregistrée pour l'instant.",
+    historyOff: "Les conversations ne sont plus enregistrées sur ce serveur. Vous pouvez encore supprimer celles qui restent.",
+    historyNone: "Les conversations ne sont pas enregistrées sur ce serveur.",
+    historyDays: "Les conversations sans nouveau message depuis {days} jours sont supprimées.",
+    back: "Retour",
+    rename: "Renommer",
+    renamePrompt: "Nom de la conversation",
+    delete: "Supprimer",
+    deleteConfirm: "Supprimer cette conversation et ses réponses ?",
+    deleteAll: "Tout supprimer",
+    deleteAllConfirm: "Supprimer toutes vos conversations avec l'assistant, sur toutes les pages ? Cette action est irréversible.",
+    untitled: "Conversation sans titre",
+    untitledPage: "Page sans titre",
+    effortLabel: "Effort",
+    effortDefault: "Standard",
+    effortFast: "Rapide",
+    effortThorough: "Approfondi",
+    effortMax: "Maximum",
+    effortNote: "Effort : {level}",
+    levelOff: "Désactivé",
+    levelLow: "Faible",
+    levelMedium: "Moyen",
+    levelHigh: "Élevé",
+    levelMax: "Maximum",
+    effortHint: "Le menu de la sélection (résumer, traduire…) utilise désormais l'effort de réflexion que le modèle choisit lui-même. Pour retrouver les réponses plus rapides d'avant, réglez « Effort de réflexion : menu de la sélection » sur Faible dans les réglages du plugin.",
+    gotIt: "Compris",
+    noScope: "Ouvrez une page avec du texte pour poser une question à son sujet. Les questions sur tout l'espace ne sont pas activées.",
+    notKept: "Cette conversation n'est pas enregistrée : elle est perdue à la fermeture de l'application.",
+    chatFull: "Cette conversation est pleine ({max} messages). Commencez une nouvelle conversation pour continuer.",
+    busyNote: "Une réponse est encore en cours d'écriture dans cette conversation…",
+    helpFrom: "Tiré de l'aide de l'application : {titles}",
+    gone: "Vous n'y avez plus accès",
+    loading: "Chargement…",
   },
   de: {
     menu: "KI",
@@ -184,6 +260,43 @@ const TEXTS = {
     a1: "Welche Aufgaben sind noch offen?",
     a2: "Was wurde in den letzten Besprechungen entschieden?",
     a3: "Welche Seiten handeln vom Budget?",
+    history: "Verlauf",
+    historyTitle: "Unterhaltungen",
+    historyHere: "Zu dieser Seite",
+    historyOther: "Weitere Unterhaltungen",
+    historyEmpty: "Noch keine gespeicherten Unterhaltungen.",
+    historyOff: "Unterhaltungen werden auf diesem Server nicht mehr gespeichert. Die vorhandenen kannst du noch löschen.",
+    historyNone: "Unterhaltungen werden auf diesem Server nicht gespeichert.",
+    historyDays: "Unterhaltungen ohne neue Nachricht seit {days} Tagen werden gelöscht.",
+    back: "Zurück",
+    rename: "Umbenennen",
+    renamePrompt: "Name der Unterhaltung",
+    delete: "Löschen",
+    deleteConfirm: "Diese Unterhaltung und ihre Antworten löschen?",
+    deleteAll: "Alle löschen",
+    deleteAllConfirm: "Alle deine Unterhaltungen mit dem Assistenten zu allen Seiten löschen? Das lässt sich nicht rückgängig machen.",
+    untitled: "Unterhaltung ohne Titel",
+    untitledPage: "Seite ohne Titel",
+    effortLabel: "Aufwand",
+    effortDefault: "Standard",
+    effortFast: "Schnell",
+    effortThorough: "Gründlich",
+    effortMax: "Maximal",
+    effortNote: "Aufwand: {level}",
+    levelOff: "Aus",
+    levelLow: "Niedrig",
+    levelMedium: "Mittel",
+    levelHigh: "Hoch",
+    levelMax: "Maximal",
+    effortHint: "Das Menü der Auswahl (Zusammenfassen, Übersetzen…) nutzt jetzt den Denkaufwand, den das Modell selbst wählt. Für die früheren, schnelleren Antworten stelle in den Einstellungen des Plugins „Denkaufwand: Menü der Auswahl“ auf Niedrig.",
+    gotIt: "Verstanden",
+    noScope: "Öffne eine Seite mit Text, um etwas dazu zu fragen. Fragen zu allem sind nicht eingeschaltet.",
+    notKept: "Diese Unterhaltung wird nicht gespeichert: Sie geht verloren, wenn die App geschlossen wird.",
+    chatFull: "Diese Unterhaltung ist voll ({max} Nachrichten). Beginne eine neue Unterhaltung, um weiterzumachen.",
+    busyNote: "In dieser Unterhaltung wird noch eine Antwort geschrieben…",
+    helpFrom: "Aus der Hilfe der App: {titles}",
+    gone: "Für dich nicht mehr verfügbar",
+    loading: "Lädt…",
   },
   es: {
     menu: "IA",
@@ -245,6 +358,43 @@ const TEXTS = {
     a1: "¿Qué tareas siguen abiertas?",
     a2: "¿Qué se decidió en las últimas reuniones?",
     a3: "¿Qué páginas hablan del presupuesto?",
+    history: "Historial",
+    historyTitle: "Conversaciones",
+    historyHere: "Sobre esta página",
+    historyOther: "Otras conversaciones",
+    historyEmpty: "Aún no hay conversaciones guardadas.",
+    historyOff: "Las conversaciones ya no se guardan en este servidor. Aún puede eliminar las que quedan.",
+    historyNone: "Las conversaciones no se guardan en este servidor.",
+    historyDays: "Las conversaciones sin mensajes nuevos desde hace {days} días se eliminan.",
+    back: "Volver",
+    rename: "Renombrar",
+    renamePrompt: "Nombre de la conversación",
+    delete: "Eliminar",
+    deleteConfirm: "¿Eliminar esta conversación y sus respuestas?",
+    deleteAll: "Eliminar todas",
+    deleteAllConfirm: "¿Eliminar todas sus conversaciones con el asistente, de todas las páginas? No se puede deshacer.",
+    untitled: "Conversación sin título",
+    untitledPage: "Página sin título",
+    effortLabel: "Esfuerzo",
+    effortDefault: "Estándar",
+    effortFast: "Rápido",
+    effortThorough: "A fondo",
+    effortMax: "Máximo",
+    effortNote: "Esfuerzo: {level}",
+    levelOff: "Desactivado",
+    levelLow: "Bajo",
+    levelMedium: "Medio",
+    levelHigh: "Alto",
+    levelMax: "Máximo",
+    effortHint: "El menú de la selección (resumir, traducir…) usa ahora el esfuerzo de razonamiento que elige el propio modelo. Para recuperar las respuestas más rápidas de antes, ponga «Esfuerzo de razonamiento: menú de la selección» en Bajo en los ajustes del plugin.",
+    gotIt: "Entendido",
+    noScope: "Abra una página con texto para preguntar sobre ella. Las preguntas sobre todo no están activadas.",
+    notKept: "Esta conversación no se guarda: se pierde al cerrar la aplicación.",
+    chatFull: "Esta conversación está llena ({max} mensajes). Empiece una conversación nueva para continuar.",
+    busyNote: "Todavía se está escribiendo una respuesta en esta conversación…",
+    helpFrom: "De la ayuda de la aplicación: {titles}",
+    gone: "Ya no está disponible para usted",
+    loading: "Cargando…",
   },
   it: {
     menu: "IA",
@@ -306,6 +456,43 @@ const TEXTS = {
     a1: "Quali attività sono ancora aperte?",
     a2: "Cosa si è deciso nelle ultime riunioni?",
     a3: "Quali pagine parlano del budget?",
+    history: "Cronologia",
+    historyTitle: "Conversazioni",
+    historyHere: "Su questa pagina",
+    historyOther: "Altre conversazioni",
+    historyEmpty: "Ancora nessuna conversazione salvata.",
+    historyOff: "Le conversazioni non vengono più salvate su questo server. Puoi ancora eliminare quelle rimaste.",
+    historyNone: "Le conversazioni non vengono salvate su questo server.",
+    historyDays: "Le conversazioni senza nuovi messaggi da {days} giorni vengono eliminate.",
+    back: "Indietro",
+    rename: "Rinomina",
+    renamePrompt: "Nome della conversazione",
+    delete: "Elimina",
+    deleteConfirm: "Eliminare questa conversazione e le sue risposte?",
+    deleteAll: "Elimina tutte",
+    deleteAllConfirm: "Eliminare tutte le tue conversazioni con l'assistente, su tutte le pagine? Non si può annullare.",
+    untitled: "Conversazione senza titolo",
+    untitledPage: "Pagina senza titolo",
+    effortLabel: "Impegno",
+    effortDefault: "Standard",
+    effortFast: "Veloce",
+    effortThorough: "Approfondito",
+    effortMax: "Massimo",
+    effortNote: "Impegno: {level}",
+    levelOff: "Disattivato",
+    levelLow: "Basso",
+    levelMedium: "Medio",
+    levelHigh: "Alto",
+    levelMax: "Massimo",
+    effortHint: "Il menu della selezione (riassumi, traduci…) usa ora l'impegno di ragionamento scelto dal modello stesso. Per riavere le risposte più veloci di prima, imposta «Impegno di ragionamento: menu della selezione» su Basso nelle impostazioni del plugin.",
+    gotIt: "Capito",
+    noScope: "Apri una pagina con del testo per fare una domanda su di essa. Le domande su tutto non sono attivate.",
+    notKept: "Questa conversazione non viene salvata: va persa alla chiusura dell'app.",
+    chatFull: "Questa conversazione è piena ({max} messaggi). Inizia una nuova conversazione per continuare.",
+    busyNote: "In questa conversazione si sta ancora scrivendo una risposta…",
+    helpFrom: "Dalla guida dell'app: {titles}",
+    gone: "Non più disponibile per te",
+    loading: "Caricamento…",
   },
 };
 
@@ -330,26 +517,31 @@ export const ended = (sent) => {
 };
 /** Longest page sent with a question (characters), as the server allows. */
 const MAX_PAGE = 30000;
-/** Conversations, per page, while the app is open; and the one about everything, kept from page to page. */
-const chats = new Map();
-let everything = [];
 /** Starts an answer about everything: the pages cited, as JSON on one line. */
 const SOURCES_MARK = "\u0002";
 /**
- * What the chat shows of what the server sent so far: with `withSources` (a question on everything), the pages cited
- * first, on a line of their own (null until that line is whole), then the answer as `ended` reads it.
+ * What the chat shows of what the server sent so far: with `withSources` (a question on everything, or in a conversation
+ * kept on the server), the head first, on a line of its own (null until that line is whole): the pages cited (`sources`),
+ * the sections of the app's help cited (`help`) and the conversation as it is now (`chat`); then the answer as `ended`
+ * reads it.
  */
 export const chatAnswer = (raw, withSources) => {
   if (!withSources || !raw.startsWith(SOURCES_MARK)) return ended(raw);
   const nl = raw.indexOf("\n");
   if (nl < 0) return null;
-  let sources;
+  let head;
   try {
-    sources = JSON.parse(raw.slice(1, nl)).sources ?? [];
+    head = JSON.parse(raw.slice(1, nl));
   } catch {
-    sources = [];
+    head = {};
   }
-  return { ...ended(raw.slice(nl + 1)), sources };
+  if (!head || typeof head !== "object") head = {};
+  return {
+    ...ended(raw.slice(nl + 1)),
+    sources: Array.isArray(head.sources) ? head.sources : [],
+    ...(Array.isArray(head.help) ? { help: head.help } : {}),
+    ...(head.chat && typeof head.chat === "object" ? { chat: head.chat } : {}),
+  };
 };
 /** A time waited, as 0:42. */
 const clock = (ms) => {
@@ -358,6 +550,9 @@ const clock = (ms) => {
 };
 const SCOPE = "whispmind-assistant-scope";
 const LAST_LANGUAGE = "whispmind-assistant-language";
+/** The effort last chosen for a conversation, and whether the administrator has dismissed the note on the effort setting. */
+const EFFORT = "whispmind-assistant-effort";
+const HINT = "whispmind-assistant-effort-hint";
 /** The same keys as saved under the product's former name (Nootion): moved once to the keys above. */
 const LEGACY_KEYS = [
   ["nootion-assistant-scope", SCOPE],
@@ -378,20 +573,396 @@ function migrateStorage() {
   }
 }
 
+/** What the chat of the round button holds, by what a person may ask about: effort values it knows. */
+const KNOWN_EFFORTS = ["default", "fast", "thorough", "max"];
+/** How long after a stop a question may find its conversation still busy (the server keeps the stopped answer first), ms. */
+const SETTLE = 8000;
+/** How often a conversation another tab, or an earlier visit, is writing an answer in is looked at again, ms. */
+const WATCH_EVERY = 3000;
+
+/** One of the efforts the person may choose now (what the server offers), else the standard one. */
+export const effortValue = (offered, wanted) => (Array.isArray(offered) && KNOWN_EFFORTS.includes(wanted) && offered.includes(wanted) ? wanted : "default");
+
+/** What went wrong, from an error of the server, in the words the chat acts on. */
+export const failureKind = (error) => {
+  switch (error?.code) {
+    case "chat_busy":
+      return "busy";
+    case "chat_full":
+      return "full";
+    case "chat_storage_full":
+      return "storage";
+    case "too_many_chats":
+      return "tooMany";
+    case "not_enabled":
+      return "off";
+    case "not_found":
+    case "wrong_scope":
+      return "gone";
+    case "not_configured":
+      return "setup";
+    default:
+      return "error";
+  }
+};
+/** Failures after which nothing of the question is kept on the server. */
+const NOTHING_KEPT = new Set(["busy", "full", "storage", "tooMany", "off", "gone", "setup"]);
+const noticeOf = (error) => ({ kind: failureKind(error), text: error instanceof Error ? error.message : String(error) });
+
+/** The messages of a conversation as the chat shows them. */
+export const mapMessages = (list) =>
+  (Array.isArray(list) ? list : [])
+    .filter((m) => m && (m.role === "user" || m.role === "assistant"))
+    .map((m) => ({
+      ...(typeof m.id === "string" ? { id: m.id } : {}),
+      role: m.role,
+      content: typeof m.content === "string" ? m.content : "",
+      ...(Array.isArray(m.sources) && m.sources.length ? { sources: m.sources } : {}),
+      ...(Array.isArray(m.help) && m.help.length ? { help: m.help } : {}),
+      ...(typeof m.error === "string" && m.error ? { error: m.error } : {}),
+      ...(m.stopped ? { stopped: true } : {}),
+    }));
+
+/**
+ * The conversations of the history in two groups, the most recent first: those about what the chat shows now (this page,
+ * or everything), then the others. One nothing was written in (a failed first question) is left out, unless it is open.
+ */
+export function groupChats(list, { scope, pageId, current = null }) {
+  const sorted = (Array.isArray(list) ? list : [])
+    .filter((c) => c && (c.count > 0 || c.id === current))
+    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  const here = sorted.filter((c) => (scope === "all" ? c.scope === "all" : c.scope === "page" && c.pageId === pageId));
+  return { here, others: sorted.filter((c) => !here.includes(c)) };
+}
+
+/** A time, short: the hour for today, the day for this year, the day and year before. */
+export function whenText(at, now, locale) {
+  const date = new Date(at);
+  const today = new Date(now);
+  try {
+    if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+    const sameYear = date.getFullYear() === today.getFullYear();
+    return date.toLocaleDateString(locale, sameYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The conversations of the chat, apart from the screen that shows them: one "session" for what is being asked about
+ * (a page, or everything), each with the messages on show, the conversation kept on the server for it (`chatId`) when
+ * conversations are kept, and the answer being written. A session goes on writing when the chat is closed.
+ *
+ * `api(path, init)` and `stream(path, init)` call the plugin's routes (the second hands the answer over as it comes);
+ * `info()` is what /info said; `onEnd(session)` is called when an answer is over; `texts.empty` says the model gave
+ * no answer; `remember(effort)` keeps the effort chosen; `wait(ms)` is for tests.
+ */
+export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, effort = "default", remember = () => {}, wait }) {
+  const pause = wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const sessions = new Map();
+  const listeners = new Set();
+  let version = 0;
+  let lastEffort = effort;
+  const bump = () => {
+    version++;
+    for (const l of [...listeners]) l();
+  };
+  const keeping = () => info()?.chats?.keep === true;
+  const maxMessages = () => info()?.chats?.maxMessages ?? 200;
+
+  const blank = (key, scope, pageId) => ({
+    key,
+    scope,
+    pageId: scope === "page" ? pageId : null,
+    chatId: null,
+    title: "",
+    effort: effortValue(info()?.efforts, lastEffort),
+    messages: [],
+    running: false,
+    loading: false,
+    // Another window, or an earlier visit, is still writing an answer in the conversation.
+    busy: false,
+    // The server refused a question for want of room in the conversation.
+    full: false,
+    notice: null,
+    controller: null,
+    settleUntil: 0,
+    dead: false,
+    timer: null,
+  });
+  const retire = (S) => {
+    S.dead = true;
+    clearTimeout(S.timer);
+  };
+  /** The session of a key, made when it is new. */
+  const session = (key, scope, pageId) => {
+    let S = sessions.get(key);
+    if (!S) sessions.set(key, (S = blank(key, scope, pageId)));
+    return S;
+  };
+  /** Whether no question fits in the conversation any more. */
+  const isFull = (S) => S.full || (keeping() && !!S.chatId && S.messages.length + 2 > maxMessages());
+
+  /** A new, empty conversation in place of the one of the key (what is being written in the old one is kept). */
+  function fresh(key) {
+    const old = sessions.get(key);
+    if (!old) return null;
+    retire(old);
+    const S = blank(key, old.scope, old.pageId);
+    sessions.set(key, S);
+    bump();
+    return S;
+  }
+
+  /** Opens a conversation kept on the server in a session, in place of what it had. */
+  async function open(key, scope, pageId, id) {
+    const old = sessions.get(key);
+    if (old) retire(old);
+    const S = blank(key, scope, pageId);
+    sessions.set(key, S);
+    S.loading = true;
+    bump();
+    try {
+      const r = await api(`/chats/${encodeURIComponent(id)}`);
+      S.chatId = r.chat.id;
+      S.title = r.chat.title || "";
+      S.effort = effortValue(info()?.efforts, r.chat.effort);
+      S.messages = mapMessages(r.messages);
+      S.busy = !!r.chat.busy;
+      if (S.busy) watch(S, 0);
+    } catch (e) {
+      S.notice = noticeOf(e);
+    } finally {
+      S.loading = false;
+      bump();
+    }
+    return S;
+  }
+
+  /** Looks again, now and then, until nobody is writing an answer in the conversation. */
+  function watch(S, tries) {
+    clearTimeout(S.timer);
+    if (S.dead || tries > 400) return;
+    S.timer = setTimeout(async () => {
+      if (S.dead || !S.chatId) return;
+      try {
+        const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
+        if (S.dead) return;
+        S.messages = mapMessages(r.messages);
+        S.title = r.chat.title || S.title;
+        S.busy = !!r.chat.busy;
+        bump();
+        if (S.busy) watch(S, tries + 1);
+        else onEnd(S);
+      } catch (e) {
+        S.busy = false;
+        S.notice = noticeOf(e);
+        bump();
+      }
+    }, WATCH_EVERY);
+  }
+
+  /** What a request for this session carries, in a kept conversation or not. */
+  function bodyOf(S, question, data, history, kept) {
+    if (kept) {
+      return { chatId: S.chatId, question, effort: S.effort, ...(S.scope === "page" ? { title: data.title ?? "", text: data.text ?? "" } : {}) };
+    }
+    const messages = history.map(({ role, content }) => ({ role, content }));
+    return S.scope === "all"
+      ? { messages, effort: S.effort }
+      : { pageId: S.pageId, title: data.title ?? "", text: data.text ?? "", messages, effort: S.effort };
+  }
+
+  /**
+   * Asks a question in the session: `data` is the page's { title, text } for a question about a page. Resolves
+   * { ok } and, when the question was refused and left no trace, `restore` (put it back in the text box).
+   */
+  async function send(S, question, data = {}) {
+    const q = String(question ?? "").trim();
+    if (!q || S.running || S.loading || S.busy || isFull(S)) return { ok: false };
+    S.notice = null;
+    S.running = true;
+    bump();
+    const kept = keeping();
+    const before = S.messages;
+    let created = false;
+    const finish = (result) => {
+      S.running = false;
+      S.controller = null;
+      bump();
+      void refresh();
+      onEnd(S);
+      return result;
+    };
+    const fail = (e) => {
+      S.notice = noticeOf(e);
+      if (S.notice.kind === "full") S.full = true;
+      return finish({ ok: false, restore: true });
+    };
+    if (kept && !S.chatId) {
+      try {
+        const body = { scope: S.scope, effort: S.effort, ...(S.scope === "page" ? { pageId: S.pageId, pageTitle: data.title ?? "" } : {}) };
+        const { chat } = await api("/chats", { method: "POST", body });
+        S.chatId = chat.id;
+        S.title = chat.title || "";
+        created = true;
+      } catch (e) {
+        return fail(e);
+      }
+    }
+    const c = new AbortController();
+    S.controller = c;
+    // What the model is given again when conversations are not kept: the questions that were answered (one asked again
+    // after an error or a stop is sent once).
+    const unanswered = (m) => m?.role === "assistant" && (m.error || !m.content.trim());
+    const history = [...before.filter((m, i) => !unanswered(m) && !unanswered(before[i + 1])), { role: "user", content: q }];
+    S.messages = [...before, { role: "user", content: q }, { role: "assistant", content: "", pending: true }];
+    bump();
+    const patch = (fields) => {
+      const last = S.messages.length - 1;
+      S.messages = S.messages.map((m, i) => (i === last ? { ...m, ...fields } : m));
+      bump();
+    };
+    const withHead = kept || S.scope === "all";
+    const sent = Date.now();
+    try {
+      const path = S.scope === "all" ? "/ask" : "/chat";
+      const body = bodyOf(S, q, data, history, kept);
+      let res;
+      for (let tries = 0; ; tries++) {
+        try {
+          res = await stream(path, { method: "POST", body, signal: c.signal });
+          break;
+        } catch (e) {
+          // Just after a stop, the server may still be keeping the answer that was stopped: ask again in a moment.
+          if (e?.code === "chat_busy" && Date.now() < S.settleUntil && tries < 16 && !c.signal.aborted) {
+            await pause(500);
+            if (!c.signal.aborted) continue;
+          }
+          throw e;
+        }
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let raw = "";
+      const show = (now) => {
+        if (now.chat?.title) S.title = now.chat.title;
+        patch({
+          content: now.text,
+          ...(now.sources?.length ? { sources: now.sources } : {}),
+          ...(now.help?.length ? { help: now.help } : {}),
+          ...(now.thinking ? { thinking: sent } : {}),
+        });
+      };
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        raw += decoder.decode(value, { stream: true });
+        const now = chatAnswer(raw, withHead);
+        if (now) show(now);
+      }
+      raw += decoder.decode();
+      const end = chatAnswer(raw, withHead) ?? { text: "", error: null };
+      if (end.chat?.title) S.title = end.chat.title;
+      patch({
+        content: end.text,
+        ...(end.sources?.length ? { sources: end.sources } : {}),
+        ...(end.help?.length ? { help: end.help } : {}),
+        pending: false,
+        thinking: 0,
+        error: end.error ?? (end.text.trim() ? null : texts.empty),
+      });
+      return finish({ ok: true });
+    } catch (e) {
+      if (c.signal.aborted) {
+        S.settleUntil = Date.now() + SETTLE;
+        patch({ pending: false, thinking: 0, error: null, stopped: true });
+        return finish({ ok: true });
+      }
+      // Whether the server kept the question (and the error as its answer) is read from the server.
+      if (S.chatId && !NOTHING_KEPT.has(failureKind(e))) {
+        try {
+          const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
+          if (r.messages.length > before.length) {
+            S.messages = mapMessages(r.messages);
+            S.title = r.chat.title || S.title;
+            return finish({ ok: true });
+          }
+        } catch {
+          // Not reachable: the error is shown as the answer.
+          patch({ pending: false, thinking: 0, error: e instanceof Error ? e.message : String(e) });
+          return finish({ ok: true });
+        }
+      }
+      S.messages = failureKind(e) === "gone" ? [] : before;
+      if (failureKind(e) === "gone") {
+        S.chatId = null;
+        S.title = "";
+      } else if (created && S.chatId) {
+        // A conversation made for this question, which nothing was kept of: not left empty in the history.
+        const id = S.chatId;
+        S.chatId = null;
+        S.title = "";
+        void api(`/chats/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+      }
+      return fail(e);
+    }
+  }
+
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    version: () => version,
+    touch: bump,
+    session,
+    peek: (key) => sessions.get(key) ?? null,
+    isFull,
+    send,
+    open,
+    fresh,
+    stop: (S) => S.controller?.abort(),
+    /** Another effort for the next questions; kept with the conversation when it is kept on the server. */
+    async setEffort(S, value) {
+      if (!KNOWN_EFFORTS.includes(value)) return;
+      S.effort = value;
+      lastEffort = value;
+      remember(value);
+      bump();
+      if (!S.chatId) return;
+      try {
+        await api(`/chats/${encodeURIComponent(S.chatId)}`, { method: "PATCH", body: { effort: value } });
+      } catch (e) {
+        S.notice = noticeOf(e);
+        bump();
+      }
+    },
+    /** A conversation was renamed. */
+    retitle(id, title) {
+      for (const S of sessions.values()) if (S.chatId === id) S.title = title;
+      bump();
+    },
+    /** Conversations were deleted (`ids`, or all of them with null): those on show start again, empty. */
+    forget(ids) {
+      for (const [key, S] of [...sessions]) {
+        if (!S.chatId || (ids && !ids.has(S.chatId))) continue;
+        S.controller?.abort();
+        retire(S);
+        sessions.set(key, blank(key, S.scope, S.pageId));
+      }
+      bump();
+    },
+  };
+}
+
 const CSS = `
 .ai-panel { outline: none; }
 .ai-head { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 6px; }
 .ai-head .ai-state { font-weight: 400; color: #737373; font-size: 12px; }
 .ai-state .ai-clock { font-variant-numeric: tabular-nums; }
 .ai-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.ai-answer p, .ai-answer ul, .ai-answer ol, .ai-answer blockquote { margin: 0 0 6px; }
-.ai-answer ul { list-style: disc; padding-left: 22px; }
-.ai-answer ol { list-style: decimal; padding-left: 22px; }
-.ai-answer blockquote { border-left: 3px solid rgba(128,128,128,.4); padding-left: 10px; }
-.ai-answer code { font-size: .9em; background: rgba(128,128,128,.15); border-radius: 4px; padding: 0 4px; }
-.ai-answer .ai-h { font-weight: 600; }
 .ai-answer { word-break: break-word; max-height: 50vh; overflow: auto; font-size: 15px; line-height: 1.6; }
-.ai-answer:empty::before { content: "…"; color: #a3a3a3; }
 .ai-error { color: #b91c1c; margin: 4px 0; }
 .dark .ai-error { color: #f87171; }
 .ai-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -409,7 +980,8 @@ const CSS = `
 .ai-cursor { display: inline-block; width: 7px; height: 1em; vertical-align: text-bottom; background: #8b5cf6; animation: ai-blink 1s steps(1) infinite; margin-left: 1px; }
 @media (max-width: 640px) { .ai-btn { padding: 8px 12px; font-size: 14px; } .ai-answer { font-size: 16px; } }
 .ai-chat { display: flex; flex-direction: column; height: 100%; font-size: 14px; }
-.ai-chat-list { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.ai-chat-list { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; }
+.ai-chat-inner { display: flex; flex-direction: column; gap: 10px; max-width: 860px; margin: 0 auto; }
 .ai-msg-user { align-self: flex-end; max-width: 85%; background: #7c3aed; color: #fff; border-radius: 14px 14px 4px 14px; padding: 6px 11px; white-space: pre-wrap; word-break: break-word; }
 .ai-msg-bot { align-self: flex-start; max-width: 100%; }
 .ai-msg-bot .ai-answer { font-size: 14px; max-height: none; overflow: visible; }
@@ -438,64 +1010,33 @@ const CSS = `
 .ai-source span:not(.ai-cite) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-source .ai-source-in { flex: none; max-width: 45%; color: #737373; font-size: 12px; }
 .ai-chat-foot { border-top: 1px solid rgba(128,128,128,.2); padding: 8px 12px 10px; }
+.ai-chat-foot > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+.ai-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid rgba(128,128,128,.2); }
+.ai-bar-title { flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13px; }
+.ai-select { border: 1px solid rgba(128,128,128,.35); border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 13px; background: transparent; color: inherit; max-width: 130px; }
+.ai-select option { color: #171717; }
+.ai-small { font-size: 12px; padding: 2px 8px; }
+.ai-notice { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: rgba(185,28,28,.08); color: #b91c1c; font-size: 13px; }
+.dark .ai-notice { color: #f87171; }
+.ai-notice.ai-hint { margin: 8px 12px 0; background: rgba(124,58,237,.08); color: inherit; }
+.ai-history { display: flex; flex-direction: column; height: 100%; }
+.ai-panel-wrap .ai-history { min-height: 0; flex: 1; }
+.ai-hbody { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px; }
+.ai-hhead { font-size: 12px; font-weight: 600; color: #737373; margin: 10px 0 4px; }
+.ai-hlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ai-hrow { display: flex; gap: 4px; align-items: center; }
+.ai-hmain { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; border-radius: 6px; padding: 5px 6px; cursor: pointer; }
+.ai-hmain:hover:not(:disabled) { background: rgba(128,128,128,.12); }
+.ai-hmain:disabled { opacity: .6; cursor: default; }
+.ai-htitle { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.ai-hsub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #737373; }
+.ai-help-from { margin-top: 4px; font-size: 12px; color: #737373; }
+.ai-cite.ai-gone, .ai-source-gone { opacity: .6; cursor: default; }
 .ai-chat-form { display: flex; gap: 6px; align-items: flex-end; }
 .ai-chat-form textarea { flex: 1; resize: none; max-height: 140px; min-height: 38px; }
 .ai-chat-foot .ai-note { margin-top: 6px; }
-@media (max-width: 640px) { .ai-chat { font-size: 16px; } .ai-chat-form textarea { font-size: 16px; } }
+@media (max-width: 640px) { .ai-chat { font-size: 16px; } .ai-chat-form textarea { font-size: 16px; } .ai-select { font-size: 14px; } }
 `;
-
-/**
- * A light preview of the Markdown being written: headings, lists, quotes, bold, italics, code. Built as React elements
- * (never as HTML), so nothing the model writes can run in the page. The page gets real blocks once accepted.
- */
-function preview(h, text, cite) {
-  const inline = (s, key) => {
-    const out = [];
-    const re = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\s][^*]*\*|_[^_\s][^_]*_|\[\d{1,2}(?:\s*,\s*\d{1,2})*\])/g;
-    let last = 0;
-    let m;
-    let i = 0;
-    while ((m = re.exec(s))) {
-      if (m.index > last) out.push(s.slice(last, m.index));
-      const t = m[0];
-      const k = `${key}-${i++}`;
-      if (t.startsWith("[")) {
-        // A page cited by its number ([2], or [1, 3]): a link to it when it is among the sources.
-        const numbers = t.slice(1, -1).split(/\s*,\s*/);
-        const links = cite ? numbers.map((n, j) => cite(Number(n), `${k}-${j}`)) : [];
-        if (links.length && links.every(Boolean)) out.push(...links);
-        else out.push(t);
-      } else if (t.startsWith("**") || t.startsWith("__")) out.push(h("strong", { key: k }, t.slice(2, -2)));
-      else if (t.startsWith("`")) out.push(h("code", { key: k }, t.slice(1, -1)));
-      else out.push(h("em", { key: k }, t.slice(1, -1)));
-      last = m.index + t.length;
-    }
-    if (last < s.length) out.push(s.slice(last));
-    return out;
-  };
-  const blocks = [];
-  let list = null;
-  const flush = () => {
-    if (list) blocks.push(h(list.ordered ? "ol" : "ul", { key: `l${blocks.length}` }, list.items));
-    list = null;
-  };
-  text.split("\n").forEach((line, n) => {
-    const item = /^\s*(?:([-*+])|(\d+)[.)])\s+(.*)$/.exec(line);
-    if (item) {
-      const ordered = !item[1];
-      if (!list || list.ordered !== ordered) (flush(), (list = { ordered, items: [] }));
-      list.items.push(h("li", { key: n }, inline(item[3], n)));
-      return;
-    }
-    flush();
-    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
-    if (heading) blocks.push(h("p", { key: n, className: "ai-h" }, inline(heading[2], n)));
-    else if (/^>\s?/.test(line)) blocks.push(h("blockquote", { key: n }, inline(line.replace(/^>\s?/, ""), n)));
-    else if (line.trim()) blocks.push(h("p", { key: n }, inline(line, n)));
-  });
-  flush();
-  return blocks;
-}
 
 const fill = (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
 
@@ -719,7 +1260,7 @@ export async function activate(whispmind) {
       const answerBox = h(
         "div",
         { className: "ai-answer", "aria-live": "polite" },
-        preview(h, answer),
+        answer && h(whispmind.ui.Markdown, { text: answer }),
         phase === "running" && h("span", { className: "ai-cursor", "aria-hidden": true }),
       );
       const ok = phase === "done" && answer.trim() && !busy;
@@ -766,15 +1307,21 @@ export async function activate(whispmind) {
     );
   }
 
-  /** Opens a page of the app without reloading it (the router follows the history). */
-  const openPage = (e, id) => {
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
+  /** Goes to a page of the app without reloading it (the router follows the history). */
+  const goTo = (id) => {
     window.history.pushState(null, "", `/page/${id}`);
     window.dispatchEvent(new PopStateEvent("popstate"));
   };
+  /** Opens a page of the app without reloading it, for a click on a link (other clicks keep their usual meaning). */
+  const openPage = (e, id) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    goTo(id);
+  };
   const citeLink = (source, key, label) =>
-    h("a", { key, className: "ai-cite", href: `/page/${source.id}`, title: source.title || "…", onClick: (e) => openPage(e, source.id) }, label ?? source.n);
+    source.gone
+      ? h("span", { key, className: "ai-cite ai-gone", title: T.gone }, label ?? source.n)
+      : h("a", { key, className: "ai-cite", href: `/page/${source.id}`, title: source.title || "…", onClick: (e) => openPage(e, source.id) }, label ?? source.n);
 
   /** The pages an answer cites, in order (all those sent when it cites none). */
   const cited = (m) => {
@@ -790,192 +1337,420 @@ export async function activate(whispmind) {
     sources?.length
       ? text.replace(/\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g, (all, list) => {
           const found = list.split(/\s*,\s*/).map((n) => sources.find((x) => x.n === Number(n)));
-          if (!found.every(Boolean)) return all;
+          if (!found.every((x) => x && !x.gone)) return all;
           return found.map((x) => `[${(x.title || "…").replace(/[[\]]/g, "")}](${window.location.origin}/page/${x.id})`).join(", ");
         })
       : text;
 
+  const EFFORT_NAMES = { default: T.effortDefault, fast: T.effortFast, thorough: T.effortThorough, max: T.effortMax };
+  const LEVEL_NAMES = { default: T.effortDefault, off: T.levelOff, low: T.levelLow, medium: T.levelMedium, high: T.levelHigh, max: T.levelMax };
+
+  // What the chat is about when it can be about a page or about everything (remembered, and kept from page to page).
+  let scope = "page";
+  try {
+    if (localStorage.getItem(SCOPE) === "all") scope = "all";
+  } catch {
+    // No storage: the page.
+  }
+  /** Chat views on screen, whether an answer finished while the chat was closed, and until when it follows a page change. */
+  let onScreen = 0;
+  let unseen = false;
+  let followUntil = 0;
+  /** What the chat was about when it was last drawn (page, all or null): the panel stays open from page to page for "all". */
+  let lastAbout = null;
+  let panelHandle = null;
+
+  const engine = createEngine({
+    api: (path, init) => whispmind.api(path, init),
+    stream: (path, init) => whispmind.fetch(path, init),
+    info: () => info,
+    refresh,
+    texts: { empty: T.empty },
+    effort: (() => {
+      try {
+        return localStorage.getItem(EFFORT) ?? "default";
+      } catch {
+        return "default";
+      }
+    })(),
+    remember: (value) => {
+      try {
+        localStorage.setItem(EFFORT, value);
+      } catch {
+        // Kept until the app is reloaded.
+      }
+    },
+    // An answer that came while the chat was closed: a dot on the round button until it is opened.
+    onEnd: () => {
+      if (onScreen || unseen) return;
+      unseen = true;
+      panelHandle?.refresh();
+    },
+  });
+  const useEngine = () => React.useSyncExternalStore(engine.subscribe, engine.version, engine.version);
+
+  const setScope = (next) => {
+    scope = next;
+    try {
+      localStorage.setItem(SCOPE, next);
+    } catch {
+      // Kept until the app is reloaded.
+    }
+    if (next === "all") void refresh();
+    engine.touch();
+  };
+
+  /** One message of the conversation. */
+  function Message({ m, index, last, ctx, onRetry, copied, tools }) {
+    if (m.role === "user") return h("div", { className: "ai-msg-user", "aria-label": T.you }, m.content);
+    const sources = m.pending ? [] : cited(m);
+    return h(
+      "div",
+      { className: "ai-msg-bot" },
+      m.pending && m.thinking && !m.content && h("div", { className: "ai-state" }, h(Thinking, { since: m.thinking })),
+      (m.content || m.pending) &&
+        h(
+          "div",
+          { className: "ai-answer" },
+          h(whispmind.ui.Markdown, {
+            text: m.content,
+            cite: (n, key) => {
+              const source = m.sources?.find((x) => x.n === n);
+              return source ? citeLink(source, key) : null;
+            },
+          }),
+          m.pending && h("span", { className: "ai-cursor", "aria-hidden": true }),
+        ),
+      sources.length > 0 &&
+        h(
+          "div",
+          { className: "ai-sources" },
+          h("div", { className: "ai-sources-title" }, T.sources),
+          sources.map((x, j) =>
+            x.gone
+              ? h(
+                  "span",
+                  { key: `${x.n}-${j}`, className: "ai-source ai-source-gone", title: T.gone },
+                  h("span", { className: "ai-cite ai-gone" }, x.n),
+                  h("span", null, x.title || "…"),
+                )
+              : h(
+                  "a",
+                  { key: x.id, className: "ai-source", href: `/page/${x.id}`, onClick: (e) => openPage(e, x.id) },
+                  h("span", { className: "ai-cite" }, x.n),
+                  h("span", null, `${x.icon && !/^(https?:|\/)/.test(x.icon) ? `${x.icon} ` : ""}${x.title || "…"}`),
+                  // The database a row is in, the page a sub-page is under: tells apart pages of the same name.
+                  x.in && h("span", { className: "ai-source-in" }, x.in),
+                ),
+          ),
+        ),
+      !m.pending && m.help?.length > 0 && h("div", { className: "ai-help-from" }, fill(T.helpFrom, { titles: m.help.map((x) => x.title).join(", ") })),
+      m.stopped && h("div", { className: "ai-state" }, T.stopped),
+      m.error && h("div", { className: "ai-error", role: "alert" }, m.error),
+      !m.pending &&
+        h(
+          "div",
+          { className: "ai-msg-tools" },
+          m.content.trim() && ctx.canEdit && ctx.insert && h("button", { type: "button", className: "ai-btn", onClick: () => tools.insert(m) }, T.insertPage),
+          m.content.trim() && h("button", { type: "button", className: "ai-btn", onClick: () => tools.copy(m, index) }, copied === index ? T.copied : T.copy),
+          last && m.error && h("button", { type: "button", className: "ai-btn", onClick: onRetry }, T.retry),
+        ),
+    );
+  }
+
+  /** What the person has said about the conversations: renamed, deleted, one opened. */
+  function History({ S, about, canAll, onBack, onOpen }) {
+    const [state, setState] = React.useState({ loading: true, list: [], error: null, keep: !!info?.chats?.keep });
+    React.useEffect(() => {
+      let alive = true;
+      whispmind
+        .api("/chats")
+        .then((r) => alive && setState({ loading: false, list: r.chats, error: null, keep: r.keep }))
+        .catch((e) => alive && setState({ loading: false, list: [], error: e instanceof Error ? e.message : String(e), keep: false }));
+      return () => {
+        alive = false;
+      };
+    }, []);
+    const { here, others } = groupChats(state.list, { scope: about, pageId: S.pageId, current: S.chatId });
+    const inList = (fn) => setState((s) => ({ ...s, list: fn(s.list) }));
+    const problem = (e) => whispmind.ui.alert(e instanceof Error ? e.message : String(e));
+    const rename = async (c) => {
+      const name = await whispmind.ui.prompt(T.renamePrompt, { initial: c.title, confirmLabel: T.rename });
+      if (name === null || !name.trim()) return;
+      try {
+        const r = await whispmind.api(`/chats/${encodeURIComponent(c.id)}`, { method: "PATCH", body: { title: name.trim() } });
+        inList((list) => list.map((x) => (x.id === c.id ? r.chat : x)));
+        engine.retitle(c.id, r.chat.title);
+      } catch (e) {
+        await problem(e);
+      }
+    };
+    const remove = async (c) => {
+      if (!(await whispmind.ui.confirm(T.deleteConfirm, { confirmLabel: T.delete, danger: true }))) return;
+      try {
+        await whispmind.api(`/chats/${encodeURIComponent(c.id)}`, { method: "DELETE" });
+        inList((list) => list.filter((x) => x.id !== c.id));
+        engine.forget(new Set([c.id]));
+      } catch (e) {
+        await problem(e);
+      }
+    };
+    const removeAll = async () => {
+      if (!(await whispmind.ui.confirm(T.deleteAllConfirm, { confirmLabel: T.deleteAll, danger: true }))) return;
+      try {
+        await whispmind.api("/chats", { method: "DELETE" });
+        inList(() => []);
+        engine.forget(null);
+      } catch (e) {
+        await problem(e);
+      }
+    };
+    const row = (c) => {
+      const where = c.scope === "all" ? T.scopeAll : c.pageTitle || T.untitledPage;
+      const openable = state.keep && (c.scope === "page" || canAll);
+      return h(
+        "li",
+        { key: c.id, className: "ai-hrow" },
+        h(
+          "button",
+          { type: "button", className: "ai-hmain", disabled: !openable, onClick: () => onOpen(c) },
+          h("span", { className: "ai-htitle" }, c.title || T.untitled),
+          h("span", { className: "ai-hsub" }, [where, whenText(c.updatedAt, Date.now(), whispmind.locale), c.busy ? T.writing : ""].filter(Boolean).join(" · ")),
+        ),
+        h("button", { type: "button", className: "ai-btn ai-small", "aria-label": `${T.rename}: ${c.title || T.untitled}`, onClick: () => rename(c) }, T.rename),
+        h("button", { type: "button", className: "ai-btn ai-small", "aria-label": `${T.delete}: ${c.title || T.untitled}`, onClick: () => remove(c) }, T.delete),
+      );
+    };
+    const group = (title, list) => list.length > 0 && h("section", { key: title, className: "ai-hgroup" }, h("h3", { className: "ai-hhead" }, title), h("ul", { className: "ai-hlist" }, list.map(row)));
+    return h(
+      "div",
+      { className: "ai-history", role: "region", "aria-label": T.historyTitle },
+      h(
+        "div",
+        { className: "ai-bar" },
+        h("button", { type: "button", className: "ai-btn", onClick: onBack }, T.back),
+        h("span", { className: "ai-bar-title" }, T.historyTitle),
+        state.list.length > 0 && h("button", { type: "button", className: "ai-btn", onClick: removeAll }, T.deleteAll),
+      ),
+      h(
+        "div",
+        { className: "ai-hbody" },
+        state.loading && h("div", { className: "ai-hello", role: "status" }, T.loading),
+        state.error && h("div", { className: "ai-error", role: "alert" }, state.error),
+        !state.loading && !state.error && !state.keep && h("div", { className: "ai-hello" }, state.list.length ? T.historyOff : T.historyNone),
+        !state.loading && !state.error && state.keep && !state.list.length && h("div", { className: "ai-hello" }, T.historyEmpty),
+        group(about === "all" ? T.scopeAll : T.historyHere, here),
+        group(T.historyOther, others),
+        info?.chats?.days > 0 && state.keep && h("div", { className: "ai-note" }, fill(T.historyDays, { days: info.chats.days })),
+      ),
+    );
+  }
+
   /**
-   * The chat of the round button: questions about the page open (answers to insert in it), or, with `everything`,
-   * about all the pages one can read, the pages cited under each answer.
+   * The chat of the round button: questions about the page open (answers to insert in it), or, with `about` "all", about
+   * all the pages one can read, the pages cited under each answer. `S` is the conversation (see createEngine).
    */
-  function Chat({ ctx, everything: all }) {
-    const [messages, setMessages] = React.useState(() => (all ? everything : (chats.get(ctx.pageId) ?? [])));
+  function Chat({ S, ctx, about, canAll, onOpenChat }) {
+    useEngine();
     const [draft, setDraft] = React.useState("");
-    const [running, setRunning] = React.useState(false);
     const [copied, setCopied] = React.useState(-1);
-    const controller = React.useRef(null);
+    const [view, setView] = React.useState("chat");
     const list = React.useRef(null);
     const box = React.useRef(null);
+    const stick = React.useRef(true);
+    const [hint, setHint] = React.useState(() => {
+      try {
+        return localStorage.getItem(HINT) === null;
+      } catch {
+        return true;
+      }
+    });
 
     React.useEffect(() => {
-      if (all) everything = messages;
-      else chats.set(ctx.pageId, messages);
-      list.current?.scrollTo({ top: list.current.scrollHeight });
-    }, [messages]);
-    React.useEffect(() => {
-      box.current?.focus({ preventScroll: true });
-      return () => controller.current?.abort();
+      onScreen++;
+      if (unseen) {
+        unseen = false;
+        panelHandle?.refresh();
+      }
+      return () => void onScreen--;
     }, []);
+    // The newest text is in view, unless the reader has scrolled up to read.
+    React.useEffect(() => {
+      if (stick.current) list.current?.scrollTo({ top: list.current.scrollHeight });
+    });
+    React.useEffect(() => {
+      if (view === "chat") box.current?.focus({ preventScroll: true });
+    }, [view, S]);
 
-    const pageText = () => ctx.text();
+    const full = engine.isFull(S);
+    const blocked = !info?.configured || S.running || S.loading || S.busy || full;
     const ask = async (question) => {
       const q = question.trim();
-      if (!q || running) return;
-      const history = [...messages.filter((m) => !m.error), { role: "user", content: q }];
-      setMessages([...messages, { role: "user", content: q }, { role: "assistant", content: "", pending: true }]);
+      if (!q || blocked) return;
       setDraft("");
-      setRunning(true);
-      const sent = Date.now();
-      const c = new AbortController();
-      controller.current = c;
-      const update = (patch) =>
-        setMessages((all) => {
-          const next = all.slice();
-          next[next.length - 1] = { ...next[next.length - 1], ...patch };
-          return next;
-        });
-      try {
-        const res = all
-          ? await whispmind.fetch("/ask", { method: "POST", signal: c.signal, body: { messages: history.map(({ role, content }) => ({ role, content })) } })
-          : await whispmind.fetch("/chat", {
-              method: "POST",
-              signal: c.signal,
-              body: {
-                pageId: ctx.pageId,
-                title: ctx.title(),
-                text: pageText().slice(0, MAX_PAGE),
-                messages: history.map(({ role, content }) => ({ role, content })),
-              },
-            });
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let raw = "";
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          raw += decoder.decode(value, { stream: true });
-          const now = chatAnswer(raw, all);
-          if (now) update({ content: now.text, ...(now.sources ? { sources: now.sources } : {}), ...(now.thinking ? { thinking: sent } : {}) });
+      stick.current = true;
+      if (box.current) box.current.style.height = "auto";
+      const result = await engine.send(S, q, about === "page" ? { title: ctx.title(), text: (ctx.text?.() ?? "").slice(0, MAX_PAGE) } : {});
+      if (result.restore) setDraft((now) => now || q);
+    };
+    const retry = () => {
+      const q = [...S.messages].reverse().find((m) => m.role === "user")?.content;
+      if (q) void ask(q);
+    };
+    const tools = {
+      insert: async (m) => {
+        let content = withLinks(m.content, m.sources).trim();
+        try {
+          const res = await whispmind.api("/content", { method: "POST", body: { text: content } });
+          if (Array.isArray(res.content) && res.content.length) content = res.content;
+        } catch {
+          // Plain text then.
         }
-        raw += decoder.decode();
-        const end = chatAnswer(raw, all) ?? { text: "", error: null };
-        update({
-          content: end.text,
-          ...(end.sources ? { sources: end.sources } : {}),
-          pending: false,
-          thinking: 0,
-          error: end.error ?? (end.text.trim() ? null : T.empty),
-        });
-      } catch (e) {
-        if (c.signal.aborted) update({ pending: false, thinking: 0, error: null, stopped: true });
-        else update({ pending: false, thinking: 0, error: e instanceof Error ? e.message : String(e) });
-      } finally {
-        if (controller.current === c) controller.current = null;
-        setRunning(false);
-        void refresh();
-      }
-    };
-    const insert = async (text, sources) => {
-      let content = withLinks(text, sources).trim();
-      try {
-        const res = await whispmind.api("/content", { method: "POST", body: { text: content } });
-        if (Array.isArray(res.content) && res.content.length) content = res.content;
-      } catch {
-        // Plain text then.
-      }
-      ctx.insert(content);
-    };
-    const copy = async (text, i) => {
-      try {
-        await navigator.clipboard.writeText(text);
-        setCopied(i);
-        setTimeout(() => setCopied(-1), 1500);
-      } catch {
-        // No clipboard here.
-      }
+        ctx.insert?.(content);
+      },
+      copy: async (m, i) => {
+        try {
+          await navigator.clipboard.writeText(m.content);
+          setCopied(i);
+          setTimeout(() => setCopied(-1), 1500);
+        } catch {
+          // No clipboard here.
+        }
+      },
     };
 
+    if (view === "history") {
+      return h(History, {
+        S,
+        about,
+        canAll,
+        onBack: () => setView("chat"),
+        onOpen: (c) => {
+          setView("chat");
+          onOpenChat(c);
+        },
+      });
+    }
+
+    const efforts = Array.isArray(info?.efforts) ? info.efforts.filter((e) => EFFORT_NAMES[e]) : [];
+    const level = S.effort !== "default" ? EFFORT_NAMES[S.effort] : LEVEL_NAMES[info?.effort?.chat] ?? T.effortDefault;
     const ws = info?.workspace;
-    const note = !info?.configured
+    const where = !info?.configured
       ? T.notConfigured
-      : all
+      : about === "all"
         ? fill(info.local ? T.askSentLocal : T.askSent, { name: info.provider, host: info.host, model: info.model }) +
           (ws ? ` ${fill(!ws.meaning ? T.indexWords : ws.ready ? T.indexMeaning : T.indexing, { n: ws.pages.toLocaleString(whispmind.locale) })}` : "") +
-          (ws?.error ? ` ${fill(T.indexError, { error: ws.error })}` : "") +
-          (info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "")
+          (ws?.error ? ` ${fill(T.indexError, { error: ws.error })}` : "")
         : fill(info.local ? T.chatSentLocal : T.chatSent, { name: info.provider, host: info.host, model: info.model }) +
-          (info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "") +
-          (pageText().length > MAX_PAGE ? ` ${fill(T.chatCut, { max: MAX_PAGE.toLocaleString(whispmind.locale) })}` : "");
+          ((ctx.text?.() ?? "").length > MAX_PAGE ? ` ${fill(T.chatCut, { max: MAX_PAGE.toLocaleString(whispmind.locale) })}` : "");
+    const note =
+      where +
+      (info?.configured && info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "") +
+      (info?.configured && info.thinking ? ` ${fill(T.effortNote, { level })}` : "") +
+      (info?.configured && !info.chats?.keep && S.messages.length ? ` ${T.notKept}` : "");
 
+    const started = S.messages.length > 0 || S.loading;
+    const startOver = () => {
+      engine.fresh(S.key);
+      setDraft("");
+    };
     return h(
       "div",
       { className: "ai-chat", "data-assistant-chat": "" },
       h(
         "div",
-        { className: "ai-chat-list", ref: list, "aria-live": "polite" },
-        !messages.length &&
+        { className: "ai-bar" },
+        h("span", { className: "ai-bar-title", title: S.title }, S.title || ""),
+        efforts.length > 1 &&
           h(
-            React.Fragment,
-            null,
-            h("div", { className: "ai-hello" }, all ? T.askHello : T.chatHello),
+            "select",
+            {
+              className: "ai-select",
+              "aria-label": T.effortLabel,
+              title: T.effortLabel,
+              value: S.effort,
+              onChange: (e) => void engine.setEffort(S, e.target.value),
+            },
+            efforts.map((e) => h("option", { key: e, value: e }, EFFORT_NAMES[e])),
+          ),
+        h("button", { type: "button", className: "ai-btn", "data-assistant-history": "", onClick: () => setView("history") }, T.history),
+        h("button", { type: "button", className: "ai-btn", "data-assistant-new": "", disabled: S.running || (!S.messages.length && !S.chatId), onClick: startOver }, T.newChat),
+      ),
+      info?.effortHint &&
+        hint &&
+        h(
+          "div",
+          { className: "ai-notice ai-hint", role: "note" },
+          h("span", null, T.effortHint),
+          h(
+            "button",
+            {
+              type: "button",
+              className: "ai-btn",
+              onClick: () => {
+                setHint(false);
+                try {
+                  localStorage.setItem(HINT, "1");
+                } catch {
+                  // Shown again after a reload: no matter.
+                }
+              },
+            },
+            T.gotIt,
+          ),
+        ),
+      h(
+        "div",
+        {
+          className: "ai-chat-list",
+          ref: list,
+          "aria-live": "polite",
+          onScroll: (e) => {
+            const el = e.currentTarget;
+            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          },
+        },
+        h(
+          "div",
+          { className: "ai-chat-inner" },
+          !started &&
             h(
-              "div",
-              { className: "ai-chips" },
-              (all ? [T.a1, T.a2, T.a3] : [T.s1, T.s2, T.s3, T.s4]).map((s) =>
-                h("button", { key: s, type: "button", className: "ai-chip", onClick: () => ask(s) }, s),
+              React.Fragment,
+              null,
+              h("div", { className: "ai-hello" }, about === "all" ? T.askHello : T.chatHello),
+              h(
+                "div",
+                { className: "ai-chips" },
+                (about === "all" ? [T.a1, T.a2, T.a3] : [T.s1, T.s2, T.s3, T.s4]).map((s) =>
+                  h("button", { key: s, type: "button", className: "ai-chip", disabled: blocked, onClick: () => ask(s) }, s),
+                ),
               ),
             ),
+          S.loading && h("div", { className: "ai-hello", role: "status" }, T.loading),
+          S.messages.map((m, i) =>
+            h(Message, { key: m.id ?? i, m, index: i, last: i === S.messages.length - 1, ctx, onRetry: retry, copied, tools }),
           ),
-        messages.map((m, i) =>
-          m.role === "user"
-            ? h("div", { key: i, className: "ai-msg-user", "aria-label": T.you }, m.content)
-            : h(
-                "div",
-                { key: i, className: "ai-msg-bot" },
-                m.pending && m.thinking && !m.content && h("div", { className: "ai-state" }, h(Thinking, { since: m.thinking })),
-                h(
-                  "div",
-                  { className: "ai-answer" },
-                  preview(h, m.content, (n, key) => {
-                    const source = m.sources?.find((x) => x.n === n);
-                    return source ? citeLink(source, key) : null;
-                  }),
-                  m.pending && h("span", { className: "ai-cursor", "aria-hidden": true }),
-                ),
-                !m.pending &&
-                  cited(m).length > 0 &&
-                  h(
-                    "div",
-                    { className: "ai-sources" },
-                    h("div", { className: "ai-sources-title" }, T.sources),
-                    cited(m).map((x) =>
-                      h(
-                        "a",
-                        { key: x.id, className: "ai-source", href: `/page/${x.id}`, onClick: (e) => openPage(e, x.id) },
-                        h("span", { className: "ai-cite" }, x.n),
-                        h("span", null, `${x.icon && !/^(https?:|\/)/.test(x.icon) ? `${x.icon} ` : ""}${x.title || "…"}`),
-                        // The database a row is in, the page a sub-page is under: tells apart pages of the same name.
-                        x.in && h("span", { className: "ai-source-in" }, x.in),
-                      ),
-                    ),
-                  ),
-                m.stopped && h("div", { className: "ai-state" }, T.stopped),
-                m.error && h("div", { className: "ai-error", role: "alert" }, m.error),
-                !m.pending &&
-                  m.content.trim() &&
-                  h(
-                    "div",
-                    { className: "ai-msg-tools" },
-                    ctx.canEdit && h("button", { type: "button", className: "ai-btn", onClick: () => insert(m.content, m.sources) }, T.insertPage),
-                    h("button", { type: "button", className: "ai-btn", onClick: () => copy(m.content, i) }, copied === i ? T.copied : T.copy),
-                  ),
-              ),
+          S.busy && h("div", { className: "ai-state", role: "status" }, T.busyNote),
         ),
       ),
       h(
         "div",
         { className: "ai-chat-foot" },
+        full &&
+          h(
+            "div",
+            { className: "ai-notice", role: "alert" },
+            h("span", null, fill(T.chatFull, { max: (info?.chats?.maxMessages ?? 200).toLocaleString(whispmind.locale) })),
+            h("button", { type: "button", className: "ai-btn ai-primary", onClick: startOver }, T.newChat),
+          ),
+        S.notice &&
+          h(
+            "div",
+            { className: "ai-notice", role: "alert" },
+            h("span", null, S.notice.text),
+            (S.notice.kind === "gone" || S.notice.kind === "off") && h("button", { type: "button", className: "ai-btn", onClick: startOver }, T.newChat),
+            (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => setView("history") }, T.history),
+          ),
         h(
           "form",
           {
@@ -990,8 +1765,8 @@ export async function activate(whispmind) {
             className: "ai-input",
             rows: 1,
             value: draft,
-            placeholder: all ? T.askHint : T.chatHint,
-            "aria-label": all ? T.askHint : T.chatHint,
+            placeholder: about === "all" ? T.askHint : T.chatHint,
+            "aria-label": about === "all" ? T.askHint : T.chatHint,
             onChange: (e) => {
               setDraft(e.target.value);
               e.target.style.height = "auto";
@@ -1004,69 +1779,69 @@ export async function activate(whispmind) {
               }
             },
           }),
-          running
-            ? h("button", { type: "button", className: "ai-btn", onClick: () => controller.current?.abort() }, T.stop)
-            : h("button", { type: "submit", className: "ai-btn ai-primary", disabled: !draft.trim() || !info?.configured }, T.send),
+          S.running
+            ? h("button", { type: "button", className: "ai-btn", onClick: () => engine.stop(S) }, T.stop)
+            : h("button", { type: "submit", className: "ai-btn ai-primary", disabled: !draft.trim() || blocked }, T.send),
         ),
-        h(
-          "div",
-          { className: "ai-note" },
-          h("span", null, note),
-          messages.length > 0 &&
-            !running &&
-            h("button", { type: "button", className: "ai-btn", style: { fontSize: 12, padding: "1px 8px" }, onClick: () => setMessages([]) }, T.newChat),
-        ),
+        h("div", { className: "ai-note" }, h("span", null, note)),
       ),
     );
   }
 
-  // What the chat is about: the page open, or everything (remembered, and kept open from page to page).
-  let scope = "page";
-  try {
-    if (localStorage.getItem(SCOPE) === "all") scope = "all";
-  } catch {
-    // No storage: the page.
-  }
-  const asksAll = () => scope === "all" && !!info?.workspace;
-
   function Panel({ ctx }) {
-    const [, redraw] = React.useState(0);
-    const choose = (next) => {
-      scope = next;
-      try {
-        localStorage.setItem(SCOPE, next);
-      } catch {
-        // Kept until the app is reloaded.
+    useEngine();
+    const canPage = !!ctx.pageId && !!ctx.text;
+    const canAll = !!info?.workspace;
+    const about = canPage && canAll ? scope : canPage ? "page" : canAll ? "all" : null;
+    lastAbout = about;
+    if (!about) return h("div", { className: "ai-hello", style: { padding: 14 } }, T.noScope);
+    const key = about === "all" ? "all" : `page:${ctx.pageId}`;
+    const S = engine.session(key, about, ctx.pageId);
+    /** Opens a conversation of the history: here, or on its own page, which the person is taken to. */
+    const openChat = (c) => {
+      if (c.scope === "all") {
+        void engine.open("all", "all", null, c.id);
+        setScope("all");
+        return;
       }
-      redraw((n) => n + 1);
-      if (next === "all") void refresh().then(() => redraw((n) => n + 1));
+      void engine.open(`page:${c.pageId}`, "page", c.pageId, c.id);
+      setScope("page");
+      if (c.pageId !== ctx.pageId || !canPage) {
+        // The chat goes with the person: it stays open on the other page, which shows the conversation.
+        followUntil = Date.now() + 5000;
+        goTo(c.pageId);
+      }
     };
-    const all = asksAll();
-    if (!info?.workspace) return h(Chat, { key: ctx.pageId, ctx });
     return h(
       "div",
       { className: "ai-panel-wrap" },
-      h(
-        "div",
-        { className: "ai-scope" },
-        h("span", null, T.scopeLabel),
+      canPage &&
+        canAll &&
         h(
           "div",
-          { className: "ai-scope-tabs", role: "group", "aria-label": T.scopeLabel },
-          h("button", { type: "button", "aria-pressed": String(!all), onClick: () => choose("page") }, T.scopePage),
-          h("button", { type: "button", "aria-pressed": String(all), "data-assistant-scope": "all", onClick: () => choose("all") }, T.scopeAll),
+          { className: "ai-scope" },
+          h("span", null, T.scopeLabel),
+          h(
+            "div",
+            { className: "ai-scope-tabs", role: "group", "aria-label": T.scopeLabel },
+            h("button", { type: "button", "aria-pressed": String(about === "page"), onClick: () => setScope("page") }, T.scopePage),
+            h("button", { type: "button", "aria-pressed": String(about === "all"), "data-assistant-scope": "all", onClick: () => setScope("all") }, T.scopeAll),
+          ),
         ),
-      ),
-      all ? h(Chat, { key: "all", ctx, everything: true }) : h(Chat, { key: ctx.pageId, ctx }),
+      h(Chat, { key, S, ctx, about, canAll, onOpenChat: openChat }),
     );
   }
 
-  whispmind.registerPagePanel({
+  panelHandle = whispmind.registerPagePanel({
     label: T.chat,
     icon: "✨",
+    scope: "app",
+    resizable: true,
     visible: () => !!info?.available,
-    // Questions on everything go on while one opens the pages cited.
-    keepOpen: asksAll,
+    // An answer that came while the chat was closed.
+    badge: () => unseen,
+    // Questions on everything go on while one opens the pages cited, and a conversation chosen in the history goes to its page.
+    keepOpen: () => lastAbout === "all" || Date.now() < followUntil,
     render: (ctx) => h(Panel, { ctx }),
   });
 
