@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useOpenRow } from "../components/RowPeek";
 import { useQueryClient } from "@tanstack/react-query";
 import { FilePlus2, Pencil, Plus, Star, Trash2 } from "lucide-react";
-import { t, type DatabaseData, type DatabaseRow, type RowTemplate } from "@whispmind/shared";
+import { localDay, t, type DatabaseData, type DatabaseRow, type RowTemplate } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { dbKey } from "./hooks";
 import { Popover } from "./Popover";
@@ -24,7 +24,7 @@ export function TemplatesMenu({ data, anchor, onClose }: { data: DatabaseData; a
 
   const addRow = async (templateId: string | null) => {
     onClose();
-    const { row } = await api<{ row: DatabaseRow }>(`/databases/${data.id}/rows`, { method: "POST", body: { values: {}, templateId } });
+    const { row } = await api<{ row: DatabaseRow }>(`/databases/${data.id}/rows`, { method: "POST", body: { values: {}, templateId, today: localDay(new Date()) } });
     await refresh();
     markNewPage(row.id);
     openRow(`/page/${row.id}`);

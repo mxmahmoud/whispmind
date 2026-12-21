@@ -10,6 +10,7 @@ import {
   calendarDateProp,
   calendarSources,
   daysBetween,
+  localDay,
   OPTION_COLORS,
   t,
   type CalendarFeed,
@@ -97,7 +98,7 @@ export function CalendarBlockView({ node, updateAttributes, editor, extension }:
     const prop = calendarDateProp(data.properties, source.propertyId)!;
     const { row } = await api<{ row: DatabaseRow }>(`/databases/${data.id}/rows`, {
       method: "POST",
-      body: { values: { [prop.id]: { start: day, end: null } } },
+      body: { values: { [prop.id]: { start: day, end: null } }, today: localDay(new Date()) },
     });
     await qc.invalidateQueries({ queryKey: dbKey(data.id) });
     markNewPage(row.id);

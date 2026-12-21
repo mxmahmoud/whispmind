@@ -32,6 +32,11 @@ import {
   type FilterGroup,
   type MessageKey,
   type RollupFunction,
+  columnDefault,
+  DEFAULT_DAYS_MAX,
+  DEFAULT_VALUE_TYPES,
+  type CellValue,
+  type ColumnDefault,
 } from "@whispmind/shared";
 import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, type SaveTree } from "./Filters";
 import { colorLabel, CURRENCIES, OPTION_CLASSES, typeLabel } from "./format";
@@ -41,6 +46,7 @@ import { ButtonEditor } from "../buttons/ButtonEditor";
 import { newOption, statusGroupLabel } from "./OptionPicker";
 import { askConfirm } from "../lib/confirm";
 import { visibilityLabel } from "./propertyVisibility";
+import { Cell } from "./Cell";
 
 /** Settings of a column: name, type, type options, hide, delete. */
 export function PropertyMenu({
@@ -189,6 +195,7 @@ export function PropertyMenu({
         </label>
       )}
       {hasOptions(prop.type) && <OptionsEditor prop={prop} onChange={onChangeConfig} />}
+      {DEFAULT_VALUE_TYPES.includes(prop.type) && <DefaultValue prop={prop} onChange={onChangeConfig} field={field} />}
       {prop.type !== "title" && (
         <label className="block">
           <span className="mb-0.5 block text-xs text-neutral-500">{t("rowProps.visibility.title")}</span>
@@ -315,6 +322,99 @@ function OptionsEditor({ prop, onChange }: { prop: DatabaseProperty; onChange: (
           : options.map(row)}
         {!status && !options.length && <p className="px-1 text-xs text-neutral-500">{t("option.help")}</p>}
       </div>
+    </div>
+  );
+}
+
+/**
+ * "Default value": what new rows hold in the column when neither the request nor their template gives one. Edited like
+ * one of its cells; a person column offers the person who adds the row, a date column a day counted from the day it is
+ * added.
+ */
+function DefaultValue({ prop, onChange, field }: { prop: DatabaseProperty; onChange: (config: PropertyConfig) => void; field: string }) {
+  const current = columnDefault(prop);
+  const set = (value: ColumnDefault | null) => {
+    const { default: _old, ...rest } = prop.config;
+    onChange(value === null ? rest : { ...rest, default: value });
+  };
+  const title = <span className="mb-0.5 block text-xs text-neutral-500">{t("property.default")}</span>;
+  const help = <span className="mt-0.5 block text-xs text-neutral-500">{t("property.defaultHelp")}</span>;
+  if (prop.type === "person") {
+    return (
+      <label className="block" data-default-value>
+        {title}
+        <select className={field} value={current ? "creator" : ""} onChange={(e) => set(e.target.value ? { kind: "creator" } : null)}>
+          <option value="">{t("property.defaultNone")}</option>
+          <option value="creator">{t("property.defaultCreator")}</option>
+        </select>
+        {help}
+      </label>
+    );
+  }
+  if (prop.type === "date") {
+    const rule = current && typeof current === "object" && !Array.isArray(current) && current.kind === "today" ? current : null;
+    const mode = !rule ? "" : rule.plusDays === 0 ? "today" : "later";
+    return (
+      <div data-default-value>
+        <label className="block">
+          {title}
+          <select
+            className={field}
+            value={mode}
+            onChange={(e) => set(e.target.value === "" ? null : { kind: "today", plusDays: e.target.value === "today" ? 0 : 1 })}
+          >
+            <option value="">{t("property.defaultNone")}</option>
+            <option value="today">{t("property.defaultToday")}</option>
+            <option value="later">{t("property.defaultInDays")}</option>
+          </select>
+        </label>
+        {rule && mode === "later" && (
+          <label className="mt-1 flex items-center gap-2 text-xs text-neutral-500">
+            <input
+              key={rule.plusDays}
+              type="number"
+              min={0}
+              max={DEFAULT_DAYS_MAX}
+              defaultValue={rule.plusDays}
+              onBlur={(e) => {
+                const days = Number(e.target.value);
+                if (Number.isInteger(days) && days >= 0 && days <= DEFAULT_DAYS_MAX) {
+                  if (days !== rule.plusDays) set({ kind: "today", plusDays: days });
+                } else e.target.value = String(rule.plusDays);
+              }}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              className={`${field} w-20`}
+            />
+            {t("property.defaultDays")}
+          </label>
+        )}
+        {help}
+      </div>
+    );
+  }
+  return (
+    <div data-default-value>
+      {title}
+      <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1 rounded border border-neutral-200 dark:border-neutral-700">
+          <Cell
+            prop={prop}
+            value={current as CellValue}
+            rowId=""
+            people={{}}
+            editable
+            variant="panel"
+            // An unticked box is no default: new rows are unticked anyway.
+            onChange={(value) => set(value === null || value === false ? null : (value as ColumnDefault))}
+          />
+        </div>
+        {current !== null && (
+          <button type="button" title={t("property.defaultClear")} aria-label={t("property.defaultClear")} className="text-neutral-400 hover:text-red-600" onClick={() => set(null)}>
+            <X size={14} />
+          </button>
+        )}
+      </div>
+      {help}
     </div>
   );
 }
