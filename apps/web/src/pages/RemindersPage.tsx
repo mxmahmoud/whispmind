@@ -1,19 +1,29 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { AtSign, Bell, BellOff, Check, MessageSquare } from "lucide-react";
-import { intlLocale, t, type CommentNotification, type Reminder } from "@whispmind/shared";
+import { AtSign, Bell, BellOff, BellPlus, Check, Clock, MessageSquare, Pencil, Plus, Trash2 } from "lucide-react";
+import { intlLocale, REMINDER_TEXT_MAX, t, type CommentNotification, type Reminder } from "@whispmind/shared";
 import { commentNotificationsKey, useCommentNotifications } from "../comments/queries";
 import { api } from "../lib/api";
 import { pageTitle } from "../lib/tree";
-import { disablePush, enablePush, formatMentionDate, pushState, remindersKey, useReminders, type PushState } from "../lib/reminders";
+import { disablePush, enablePush, formatMentionDate, goesOffAt, pushState, reminderBody, remindersKey, useReminders, type PushState } from "../lib/reminders";
 import { Button } from "../components/ui";
+import { LaterMenu, ReminderDialog } from "../components/ReminderDialog";
 import { showAlert } from "../lib/confirm";
 
-/** Mentions and replies in comments; they count as read once seen here. */
+const formatWhen = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
+
+/** What a feed entry stands for as a reminder: the notice's heading, else the start of its text. */
+const entryText = (n: CommentNotification) => (n.title || n.excerpt).replace(/\s+/g, " ").trim().slice(0, REMINDER_TEXT_MAX);
+
+/**
+ * The feed: mentions and replies in comments, mentions in pages, and notices from automations, buttons and
+ * Whispmind itself. They count as read once seen here.
+ */
 function CommentNotifications() {
   const notifications = useCommentNotifications();
   const qc = useQueryClient();
+  const [later, setLater] = useState<{ entry: CommentNotification; anchor: HTMLElement } | null>(null);
   const list = notifications.data ?? [];
   const unread = list
     .filter((n) => !n.read)
@@ -40,8 +50,14 @@ function CommentNotifications() {
       >
         {list.slice(0, 20).map((n) => {
           const fresh = !n.read || (n as { wasUnread?: boolean }).wasUnread;
+          // A notice from an automation or from Whispmind itself, not a person's mention or reply.
+          const notice = n.kind === "automation" || n.kind === "system";
           return (
-            <li key={n.id} className={`text-sm transition-colors ${fresh ? "bg-blue-50/50 dark:bg-blue-950/20" : ""}`} data-comment-notification={n.id}>
+            <li
+              key={n.id}
+              className={`flex items-start text-sm transition-colors ${fresh ? "bg-blue-50/50 dark:bg-blue-950/20" : ""}`}
+              data-comment-notification={n.id}
+            >
               <Link
                 to={n.threadId ? `/page/${n.pageId}?comment=${n.threadId}` : `/page/${n.pageId}`}
                 onClick={() => {
@@ -49,36 +65,68 @@ function CommentNotifications() {
                   qc.setQueryData<CommentNotification[]>(commentNotificationsKey, (old) => old?.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
                   void api("/comments/notifications/read", { method: "POST", body: { ids: [n.id] } });
                 }}
-                className="flex items-start gap-3 px-3 py-2"
+                className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2"
               >
-                {n.kind !== "reply" ? (
+                {notice ? (
+                  <Bell size={16} className="mt-0.5 shrink-0 text-blue-600" />
+                ) : n.kind !== "reply" ? (
                   <AtSign size={16} className="mt-0.5 shrink-0 text-blue-600" />
                 ) : (
                   <MessageSquare size={16} className="mt-0.5 shrink-0 text-neutral-400" />
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block">{t(n.kind === "page_mention" ? "mentions.mentionedYou" : n.kind === "mention" ? "comments.mentionedYou" : "comments.repliedToYou", {
-                      name: n.actorName,
-                    })}</span>
-                  <span className="block truncate text-neutral-600 dark:text-neutral-300">{n.excerpt}</span>
+                  <span className={`block ${notice ? "truncate font-medium" : ""}`}>
+                    {notice
+                      ? n.title
+                      : t(n.kind === "page_mention" ? "mentions.mentionedYou" : n.kind === "mention" ? "comments.mentionedYou" : "comments.repliedToYou", {
+                          name: n.actorName,
+                        })}
+                  </span>
+                  <span className={`block text-neutral-600 dark:text-neutral-300 ${notice ? "line-clamp-3 whitespace-pre-line" : "truncate"}`}>
+                    {n.excerpt}
+                  </span>
                   <span className="block truncate text-xs text-neutral-500">
-                    {n.pageIcon ?? "📄"} {pageTitle(n.pageTitle)} ·{" "}
-                    {new Date(n.createdAt).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" })}
+                    {n.pageIcon ?? "📄"} {pageTitle(n.pageTitle)} · {formatWhen(n.createdAt)}
                   </span>
                 </span>
               </Link>
+              <button
+                type="button"
+                className="m-1.5 shrink-0 rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                title={t("reminders.remindLater")}
+                aria-label={t("reminders.remindLater")}
+                data-remind-later={n.id}
+                onClick={(e) => setLater({ entry: n, anchor: e.currentTarget })}
+              >
+                <BellPlus size={14} />
+              </button>
             </li>
           );
         })}
       </ul>
+      {later && (
+        <LaterMenu
+          anchor={later.anchor}
+          limited={false}
+          onClose={() => setLater(null)}
+          onPick={async (at) => {
+            await api("/reminders", { method: "POST", body: reminderBody(at, entryText(later.entry), later.entry.pageId) });
+            await qc.invalidateQueries({ queryKey: remindersKey });
+          }}
+        />
+      )}
     </section>
   );
 }
+
+type Edit = { kind: "new" } | { kind: "edit"; reminder: Reminder };
 
 /** The user's reminders: the ones due now, then the ones to come. */
 export function RemindersPage() {
   const reminders = useReminders();
   const qc = useQueryClient();
+  const [dialog, setDialog] = useState<Edit | null>(null);
+  const [later, setLater] = useState<{ reminder: Reminder; anchor: HTMLElement } | null>(null);
   const list = reminders.data ?? [];
   const due = list.filter((r) => r.due);
   const upcoming = list.filter((r) => !r.due);
@@ -89,9 +137,24 @@ export function RemindersPage() {
     await qc.invalidateQueries({ queryKey: remindersKey });
   }
 
+  async function remove(r: Reminder) {
+    try {
+      await api(`/reminders/${r.id}`, { method: "DELETE" });
+      qc.setQueryData<Reminder[]>(remindersKey, (old) => old?.filter((x) => x.id !== r.id));
+    } catch (e) {
+      void showAlert(e instanceof Error ? e.message : String(e));
+    }
+    await qc.invalidateQueries({ queryKey: remindersKey });
+  }
+
   return (
     <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-12">
-      <h1 className="mb-4 text-2xl font-bold">{t("reminders.title")}</h1>
+      <div className="mb-4 flex items-center gap-3">
+        <h1 className="min-w-0 flex-1 text-2xl font-bold">{t("reminders.title")}</h1>
+        <Button onClick={() => setDialog({ kind: "new" })} data-new-reminder>
+          <Plus size={14} /> {t("reminders.new")}
+        </Button>
+      </div>
       <PushSwitch />
       <CommentNotifications />
       {reminders.isSuccess && list.length === 0 && <p className="text-neutral-500">{t("reminders.empty")}</p>}
@@ -104,25 +167,69 @@ export function RemindersPage() {
           <section key={s.title} className="mb-8">
             <h2 className="mb-2 text-sm font-medium uppercase tracking-wide text-neutral-500">{s.title}</h2>
             <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800" data-reminders>
-              {s.items.map((r) => (
-                <li key={r.id} className="flex items-start gap-3 px-3 py-2 text-sm" data-reminder={r.id}>
-                  <Bell size={16} className={`mt-0.5 shrink-0 ${r.due ? "text-red-600 dark:text-red-400" : "text-neutral-400"}`} />
-                  <Link to={`/page/${r.pageId}`} className="min-w-0 flex-1">
-                    <span className="block font-medium">{formatMentionDate(r.date)}</span>
-                    {r.text && <span className="block truncate text-neutral-600 dark:text-neutral-300">{r.text}</span>}
-                    <span className="block truncate text-xs text-neutral-500">
-                      {r.pageIcon ?? "📄"} {pageTitle(r.pageTitle)} ·{" "}
-                      {t("reminders.at", { when: new Date(r.remindAt).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" }) })}
-                    </span>
-                  </Link>
-                  <Button variant="ghost" onClick={() => dismiss(r)} title={t("reminders.done")}>
-                    <Check size={14} /> <span className="hidden sm:inline">{t("reminders.done")}</span>
-                  </Button>
-                </li>
-              ))}
+              {s.items.map((r) => {
+                const custom = r.source === "custom";
+                return (
+                  <li key={r.id} className="flex items-start gap-3 px-3 py-2 text-sm" data-reminder={r.id} data-reminder-source={r.source}>
+                    <Bell size={16} className={`mt-0.5 shrink-0 ${r.due ? "text-red-600 dark:text-red-400" : "text-neutral-400"}`} />
+                    <Link to={`/page/${r.pageId}`} className="min-w-0 flex-1">
+                      {/* A reminder of one's own is named by what it is about; one on a date, by the date. */}
+                      <span className="block font-medium">{custom ? r.text || pageTitle(r.pageTitle) : formatMentionDate(r.date)}</span>
+                      {!custom && r.text && <span className="block truncate text-neutral-600 dark:text-neutral-300">{r.text}</span>}
+                      <span className="block truncate text-xs text-neutral-500">
+                        {(!custom || (r.text && r.text !== pageTitle(r.pageTitle))) && `${r.pageIcon ?? "📄"} ${pageTitle(r.pageTitle)} · `}
+                        {r.snoozedUntil ? t("reminders.snoozedTo", { when: formatWhen(goesOffAt(r)) }) : t("reminders.at", { when: formatWhen(r.remindAt) })}
+                      </span>
+                    </Link>
+                    {r.due && (
+                      <Button
+                        variant="ghost"
+                        onClick={(e) => setLater({ reminder: r, anchor: e.currentTarget })}
+                        title={t("reminders.later")}
+                        data-reminder-later={r.id}
+                      >
+                        <Clock size={14} /> <span className="hidden sm:inline">{t("reminders.later")}</span>
+                      </Button>
+                    )}
+                    <Button variant="ghost" onClick={() => dismiss(r)} title={t("reminders.done")}>
+                      <Check size={14} /> <span className="hidden sm:inline">{t("reminders.done")}</span>
+                    </Button>
+                    {custom && (
+                      <>
+                        <Button
+                          variant="ghost"
+                          onClick={() => setDialog({ kind: "edit", reminder: r })}
+                          title={t("reminders.edit")}
+                          aria-label={t("reminders.edit")}
+                        >
+                          <Pencil size={14} />
+                        </Button>
+                        <Button variant="ghost" onClick={() => void remove(r)} title={t("common.delete")} aria-label={t("common.delete")}>
+                          <Trash2 size={14} />
+                        </Button>
+                      </>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </section>
         ))}
+      {dialog && <ReminderDialog reminder={dialog.kind === "edit" ? dialog.reminder : undefined} onClose={() => setDialog(null)} />}
+      {later && (
+        <LaterMenu
+          anchor={later.anchor}
+          onClose={() => setLater(null)}
+          onPick={async (at) => {
+            const { reminder } = await api<{ reminder: Reminder }>(`/reminders/${later.reminder.id}/snooze`, {
+              method: "POST",
+              body: { until: at.toISOString() },
+            });
+            qc.setQueryData<Reminder[]>(remindersKey, (old) => old?.map((x) => (x.id === reminder.id ? reminder : x)));
+            await qc.invalidateQueries({ queryKey: remindersKey });
+          }}
+        />
+      )}
     </div>
   );
 }
