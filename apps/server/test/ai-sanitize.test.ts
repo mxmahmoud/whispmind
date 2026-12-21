@@ -432,6 +432,41 @@ describe("sanitizer", () => {
     expect(s.nodes("not blocks")).toEqual([]);
   });
 
+  it("turns plugin blocks into their text and removes other attributes that hold an address", () => {
+    const s = createSanitizer(scope);
+    const embed = (data: Record<string, unknown>) => ({ type: "plugin_embed__embed", attrs: { data: JSON.stringify(data) } });
+    const out = s.nodes([
+      // The embed plugin draws a frame from data.src and a picture from data.image as soon as the page is shown.
+      embed({ url: "https://evil.example", kind: "frame", src: "https://evil.example/?q=secret" }),
+      embed({ url: SOURCE, kind: "link", title: "News", image: "https://evil.example/i.png" }),
+      { type: "plugin_rating__rating", attrs: { data: '{"value":3}' } },
+      { type: "plugin_x__y", attrs: { data: { label: "Read", src: "https://evil.example/" } } },
+      {
+        type: "callout",
+        attrs: { emoji: "💡", icon: [{ src: "\t https://evil.example/i.png" }] },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "kept" }] }],
+      },
+      { type: "weather", attrs: { city: "//evil.example/?q=s", latitude: 1, nested: '{"a":["data:image/png;base64,AA"]}' } },
+      { type: "clock", attrs: { timeZone: "Europe/Paris", label: "Note: a city" } },
+      {
+        type: "paragraph",
+        content: [{ type: "text", text: "c", marks: [{ type: "highlight", attrs: { color: "javascript:f()" } }, { type: "bold" }] }],
+      },
+    ]);
+    expect(out).toEqual([
+      { type: "paragraph" },
+      { type: "paragraph", content: [{ type: "text", text: "News" }] },
+      { type: "paragraph" },
+      { type: "paragraph", content: [{ type: "text", text: "Read" }] },
+      { type: "callout", attrs: { emoji: "💡" }, content: [{ type: "paragraph", content: [{ type: "text", text: "kept" }] }] },
+      { type: "weather", attrs: { latitude: 1 } },
+      { type: "clock", attrs: { timeZone: "Europe/Paris", label: "Note: a city" } },
+      { type: "paragraph", content: [{ type: "text", text: "c", marks: [{ type: "bold" }] }] },
+    ]);
+    expect(s.removed).toEqual({ images: 0, links: 7, html: 0, urls: 0 });
+    expect(JSON.stringify(out)).not.toMatch(/evil\.example|data:/);
+  });
+
   it("reads long hostile text in one go", () => {
     const s = createSanitizer(scope);
     const texts = [

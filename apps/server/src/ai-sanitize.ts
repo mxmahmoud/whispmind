@@ -14,6 +14,8 @@ import type { ProseMirrorNode } from "./collab.js";
  * - HTML that could load or open something (<img>, <a href>, a style, a script) is removed. No reader of the app draws
  *   HTML, but the text may leave the app (a webhook, an export), so tags are read as a browser reads them, also after
  *   a backslash, and a tag that the text ends in gets a space after its "<" (text put after it can't finish it).
+ * - In document blocks: images, embeds and plugin blocks become their text, and any other attribute that holds an
+ *   address is removed.
  *
  * Several readers take the text as Markdown (the server's for pages, the app's for the chat, others outside), and they
  * don't agree on every corner. So after the link and image syntax has been rewritten, the result is checked again
@@ -56,7 +58,10 @@ export interface AiSanitizer {
   url(value: unknown): string | null;
   /** A cell value by the type of its column: url cells by the rule above, every text in the others by text(). */
   cell(type: string, value: unknown): unknown;
-  /** ProseMirror nodes (blocks of a document): no image or other embed, links only to allowed addresses. */
+  /**
+   * ProseMirror nodes (blocks of a document): no image, other embed or plugin block (each becomes its text), links only
+   * to allowed addresses, no other attribute or mark that holds an address.
+   */
   nodes(nodes: unknown): ProseMirrorNode[];
   /** Every text of a JSON value (the arguments of a suggested change), at any depth. url cells need cell(). */
   value(value: unknown): unknown;
@@ -392,6 +397,57 @@ const INLINE_PARENTS = new Set(["paragraph", "heading", "detailsSummary", "codeB
 const EMBEDS = new Set(["image", "imageCarousel", "video", "audio", "fileAttachment", "buttonBlock"]);
 const ADDRESS_ATTRIBUTES = ["src", "url", "href", "poster", "srcset"];
 const LABEL_ATTRIBUTES = ["alt", "name", "title", "label", "caption"];
+/**
+ * A plugin's block ("plugin_<plugin>__<block>"). It keeps its settings as JSON in attrs.data, and the plugin's code in
+ * the browser draws whatever they name: a frame or a picture from an address (the embed plugin does). So it is never
+ * kept, whatever its data holds.
+ */
+const isPluginBlock = (type: string) => type.startsWith("plugin_");
+/** What starts an address a block could load or open: a scheme with "//", "//" (or "\\"), or a scheme without "//". */
+const ADDRESS_LIKE = /^(?:[a-z][a-z0-9+.-]*:[\\/]{2}|[\\/]{2}|(?:https?|ftp|wss?|file|data|blob|filesystem|javascript|vbscript|mailto|tel|sms):)/i;
+/** How deep a block's attributes are looked into (a deeper value counts as holding an address). */
+const MAX_ATTRIBUTE_DEPTH = 8;
+
+/**
+ * Whether a value of a block's attributes holds an address, at any depth, also as JSON in a string. A browser drops
+ * tabs and line breaks from an address and spaces and control characters around it, so they are dropped here too.
+ */
+function holdsAddress(value: unknown, depth = 0): boolean {
+  if (typeof value === "string") {
+    const v = value.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020]+/, "");
+    if (ADDRESS_LIKE.test(v)) return true;
+    if (v.startsWith("{") || v.startsWith("[")) {
+      if (depth >= MAX_ATTRIBUTE_DEPTH) return true;
+      try {
+        return holdsAddress(JSON.parse(v), depth + 1);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+  if (!value || typeof value !== "object") return false;
+  if (depth >= MAX_ATTRIBUTE_DEPTH) return true;
+  for (const v of Array.isArray(value) ? value : Object.values(value)) if (holdsAddress(v, depth + 1)) return true;
+  return false;
+}
+
+/** A plugin block's data (JSON in a string, or already read): an object, or an empty one. */
+function pluginData(data: unknown): Record<string, unknown> {
+  let value = data;
+  if (typeof data === "string") {
+    try {
+      value = JSON.parse(data);
+    } catch {
+      return {};
+    }
+  }
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+/** The text that stands for a removed block: the first of its label attributes that has some. */
+const labelOf = (attrs: Record<string, unknown>) =>
+  LABEL_ATTRIBUTES.map((key) => attrs[key]).find((v): v is string => typeof v === "string" && v.trim() !== "")?.trim() ?? "";
 
 interface Context {
   s: string;
@@ -775,31 +831,35 @@ class Sanitizer implements AiSanitizer {
       const node = item as ProseMirrorNode;
       if (node.type === "text") {
         const marks = Array.isArray(node.marks) ? node.marks : [];
-        const kept = marks.filter((m) => m?.type !== "link" || this.allows(String(m.attrs?.href ?? "")));
+        const kept = marks.filter((m) => (m?.type === "link" ? this.allows(String(m.attrs?.href ?? "")) : !holdsAddress(m?.attrs)));
         if (kept.length < marks.length) this.counts.links++;
         const { marks: _, ...rest } = node;
         out.push(kept.length ? { ...rest, marks: kept } : rest);
         continue;
       }
       const attrs = node.attrs && typeof node.attrs === "object" ? node.attrs : {};
+      if (isPluginBlock(node.type)) {
+        this.counts.links++;
+        replace(labelOf(pluginData(attrs.data)));
+        continue;
+      }
       if (EMBEDS.has(node.type) || ADDRESS_ATTRIBUTES.some((key) => typeof attrs[key] === "string" && attrs[key])) {
         if (node.type === "image" || node.type === "imageCarousel") this.counts.images++;
         else this.counts.links++;
-        const label = LABEL_ATTRIBUTES.map((key) => attrs[key]).find((v): v is string => typeof v === "string" && v.trim() !== "");
-        replace(label?.trim() ?? "");
+        replace(labelOf(attrs));
         continue;
       }
-      if (node.type === "pageLink") {
-        const id = attrs.pageId;
-        if (typeof id === "string" && this.pages.has(id)) out.push(node);
-        else {
-          this.counts.links++;
-          replace(typeof attrs.title === "string" ? attrs.title.trim() : "");
-        }
+      if (node.type === "pageLink" && !(typeof attrs.pageId === "string" && this.pages.has(attrs.pageId))) {
+        this.counts.links++;
+        replace(typeof attrs.title === "string" ? attrs.title.trim() : "");
         continue;
       }
       if (depth >= MAX_NODE_DEPTH) continue;
-      out.push(Array.isArray(node.content) ? { ...node, content: this.walk(node.content, INLINE_PARENTS.has(node.type), depth + 1) } : node);
+      // Any other attribute that holds an address goes (a block of a later version could draw it).
+      const risky = node.attrs ? Object.keys(attrs).filter((key) => holdsAddress(attrs[key])) : [];
+      if (risky.length) this.counts.links++;
+      const safe: ProseMirrorNode = risky.length ? { ...node, attrs: Object.fromEntries(Object.entries(attrs).filter(([key]) => !risky.includes(key))) } : node;
+      out.push(Array.isArray(node.content) ? { ...safe, content: this.walk(node.content, INLINE_PARENTS.has(node.type), depth + 1) } : safe);
     }
     return out;
   }
