@@ -292,7 +292,7 @@ export function templateFileName(name: string) {
 }
 
 /** The ready-made templates that come with Whispmind. */
-export const BUILTIN_TEMPLATES = ["project", "crm", "meeting", "wiki", "journal", "reading", "budget"] as const;
+export const BUILTIN_TEMPLATES = ["project", "crm", "meeting", "wiki", "journal", "reading", "budget", "hub"] as const;
 export type BuiltinTemplate = (typeof BUILTIN_TEMPLATES)[number];
 
 export type GallerySource = "builtin" | "server" | "space";
@@ -305,8 +305,8 @@ export interface GalleryTemplate {
   name: string;
   description: string;
   icon: string | null;
-  /** Ready-made ones only: work or personal. */
-  category: "work" | "personal" | null;
+  /** Ready-made ones only: work, personal, or both (it suits a team and a household alike). */
+  category: "work" | "personal" | "both" | null;
   /** What it holds: subpages and databases (with how many rows), at its first level. */
   contents: { kind: "page" | "database"; title: string; icon: string | null; rows?: number }[];
   /** Ready-made and server templates: how many automations come with it. */

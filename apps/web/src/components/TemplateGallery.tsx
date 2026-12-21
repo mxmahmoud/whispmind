@@ -56,7 +56,7 @@ export function TemplateGalleryHost() {
 type Filter = "all" | "work" | "personal" | "server" | "space";
 const FILTERS: Filter[] = ["all", "work", "personal", "server", "space"];
 const matches = (tpl: GalleryTemplate, f: Filter) =>
-  f === "all" || (f === "server" ? tpl.source === "server" : f === "space" ? tpl.source === "space" : tpl.source === "builtin" && tpl.category === f);
+  f === "all" || (f === "server" ? tpl.source === "server" : f === "space" ? tpl.source === "space" : tpl.source === "builtin" && (tpl.category === f || tpl.category === "both"));
 const canAddPages = (w: WorkspaceSummary) => w.role === "owner" || w.role === "editor";
 /** The browser's time zone: the one of the automations a template brings, and the day their schedules start. */
 const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
