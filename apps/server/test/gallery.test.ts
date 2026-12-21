@@ -913,6 +913,23 @@ describe("the planning hub", () => {
     expect(next.values[paidOn] ?? null).toBeNull();
   });
 
+  it("creates no next payment, and reports no failure, when a repeating payment has no due day", async () => {
+    const hub = await useHub();
+    const status = column(hub.payments, text("common.status"));
+    const repeats = column(hub.payments, text("hub.repeats"));
+    const option = (c: typeof status, name: string) => c.config.options!.find((o) => o.name === name)!.id;
+    const before = ((await alice.post(`/api/databases/${hub.payments}/query`, {})).json().rows as unknown[]).length;
+    const row = await addRow(alice, hub.payments, { [titleOf(hub.payments)]: "Sans date", [repeats.id]: option(repeats, text("hub.monthly")) });
+    expect((await alice.patch(`/api/databases/${hub.payments}/rows/${row.id}`, { values: { [status.id]: option(status, text("hub.paid")) } })).statusCode).toBe(200);
+    await app.automations.idle();
+    const after = ((await alice.post(`/api/databases/${hub.payments}/query`, {})).json().rows as unknown[]).length;
+    expect(after).toBe(before + 1);
+    expect(await told(alice)).toEqual([]);
+    const next = automationsOf([hub.payments]).filter((a) => a.name === text("hub.autoNextMonthly"));
+    expect(next).toHaveLength(1);
+    expect(next[0].enabled).toBe(true);
+  });
+
   it("adds an idea that becomes planned to the appointments", async () => {
     const hub = await useHub();
     const status = column(hub.ideas, text("common.status"));

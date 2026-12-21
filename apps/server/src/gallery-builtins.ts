@@ -797,6 +797,8 @@ function hub(L: Text, currency: string) {
     [{ type: "update_row", values: { [pPaidOn]: "{{today}}" } }],
   );
   // The next payment of a repeating one: the same name, amount and category, the due day a month, a quarter or a year later.
+  // Without a due day there is nothing to count from, so such a payment creates none (and no failure is reported).
+  // The formula names the Due column, so renaming that column means editing these automations (the Getting started page says so).
   const next = (name: string, repeats: Option, months: number) =>
     payments.automation(
       name,
@@ -816,7 +818,7 @@ function hub(L: Text, currency: string) {
           open: false,
         },
       ],
-      { conditions: [{ type: "row", filter: { mode: "and", children: [{ propertyId: pRepeats, operator: "is", value: repeats.id }] } }] },
+      { conditions: [{ type: "row", filter: { mode: "and", children: [{ propertyId: pRepeats, operator: "is", value: repeats.id }, { propertyId: pDue, operator: "is_not_empty" }] } }] },
     );
   next(L("hub.autoNextMonthly"), monthly, 1);
   next(L("hub.autoNextQuarterly"), quarterly, 3);
