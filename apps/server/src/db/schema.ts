@@ -1069,6 +1069,120 @@ export const automationRuns = sqliteTable(
   (t) => [index("automation_runs_idx").on(t.automationId, t.createdAt), uniqueIndex("automation_runs_key_unique").on(t.automationId, t.key)],
 );
 
+/**
+ * One run of the assistant that works through a task in steps (see ai-runs.ts): a chat question or
+ * an automation's "ai" step. It runs with the rights and the daily budget of `userId`.
+ * The next two tables hold the steps it took and the changes it proposes.
+ */
+export const aiRuns = sqliteTable(
+  "ai_runs",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // Where the run came from: a chat message, or an automation. `originId` is the conversation or
+    // the automation (not a foreign key: a conversation is a plugin record, and the engine prunes both).
+    origin: text("origin", { enum: ["chat", "automation"] }).notNull(),
+    originId: text("origin_id").notNull(),
+    // Chat: the message; automation: the key that the run claimed, so a repeated start finds the same run.
+    originKey: text("origin_key"),
+    // "answer" or "task" (see ai-recipes.ts).
+    recipe: text("recipe").notNull(),
+    // What was asked, as a snapshot: the request, its scope, the depth, web and proposal choices, the effort and the limits.
+    input: text("input", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    status: text("status", { enum: ["queued", "running", "waiting", "delivering", "done", "failed", "cancelled", "expired"] })
+      .notNull()
+      .default("queued"),
+    // The step that comes next, and how often the run was started again after a restart.
+    stepIndex: integer("step_index").notNull().default(0),
+    attempts: integer("attempts").notNull().default(0),
+    // Model calls made, and the characters sent to and received from the model.
+    calls: integer("calls").notNull().default(0),
+    charsIn: integer("chars_in").notNull().default(0),
+    charsOut: integer("chars_out").notNull().default(0),
+    result: text("result", { mode: "json" }).$type<unknown>(),
+    error: text("error"),
+    cancelRequested: integer("cancel_requested", { mode: "boolean" }).notNull().default(false),
+    // A run that waits to try again is not picked up before this time.
+    notBefore: integer("not_before", { mode: "timestamp_ms" }),
+    // When the owner first looked at the finished run.
+    seenAt: integer("seen_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [
+    // One run per claim key: starting the same automation run twice finds the first one.
+    uniqueIndex("ai_runs_origin_key_unique")
+      .on(t.origin, t.originId, t.originKey)
+      .where(sql`${t.originKey} IS NOT NULL`),
+    // The limits per person and day, and the number of open runs per person.
+    index("ai_runs_user_idx").on(t.userId, t.createdAt),
+    // What the worker looks through: the runs in one state, by the time they are due.
+    index("ai_runs_status_idx").on(t.status, t.notBefore),
+    // The runs of one chat or one automation, newest first.
+    index("ai_runs_origin_idx").on(t.origin, t.originId, t.createdAt),
+  ],
+);
+
+/** A step of a run: what it did, what it produced and how long it took. Removed with the run. */
+export const aiRunSteps = sqliteTable(
+  "ai_run_steps",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => aiRuns.id, { onDelete: "cascade" }),
+    // The position in the run, from 0.
+    seq: integer("seq").notNull(),
+    kind: text("kind").notNull(),
+    label: text("label").notNull().default(""),
+    status: text("status", { enum: ["pending", "running", "done", "failed", "skipped"] })
+      .notNull()
+      .default("pending"),
+    // What the step produced, for the next steps.
+    output: text("output", { mode: "json" }).$type<unknown>(),
+    // The long text behind it (what was read, the model's notes); cleared after the retention time.
+    detail: text("detail"),
+    calls: integer("calls").notNull().default(0),
+    durationMs: integer("duration_ms"),
+    error: text("error"),
+    createdAt: createdAt(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [uniqueIndex("ai_run_steps_seq_unique").on(t.runId, t.seq)],
+);
+
+/** A change that a run suggests and that only the owner can apply. Removed with the run. */
+export const aiRunProposals = sqliteTable(
+  "ai_run_proposals",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => aiRuns.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    // The tool that makes the change (for example "create_page") and the page, row or database it is about.
+    tool: text("tool").notNull(),
+    targetId: text("target_id"),
+    arguments: text("arguments", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    // One line for the person to read.
+    summary: text("summary").notNull().default(""),
+    status: text("status", { enum: ["open", "applying", "applied", "dismissed", "failed"] })
+      .notNull()
+      .default("open"),
+    // What applying made, for example the id of the new page.
+    appliedRef: text("applied_ref"),
+    error: text("error"),
+    createdAt: createdAt(),
+    // When it was applied, dismissed or failed.
+    decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [uniqueIndex("ai_run_proposals_seq_unique").on(t.runId, t.seq)],
+);
+
 /** A template that makes a new page or row on a schedule (see recurrences.ts). */
 export const recurrences = sqliteTable("recurrences", {
   templateId: text("template_id")
