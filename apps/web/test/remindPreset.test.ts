@@ -149,9 +149,14 @@ describe("yearly and quarterly", () => {
     expect(recurrenceText(rule({ interval: 3 }))).toBe(t("recurrence.summary.monthly", { every: t("recurrence.every.quarterly"), day: 15, time: "08:00" }));
     const yearly = recurrenceText(rule({ interval: 12, startDate: "2026-02-10", monthDay: 31 }));
     expect(yearly).toContain(t("recurrence.every.yearly"));
-    // A short month: the last day of February, not the start of March.
-    expect(yearly).toContain("29");
-    expect(yearly).not.toContain("31");
+    // A day that February has only in some years: the last day of the month, whichever it is that year.
+    expect(yearly).toBe(t("recurrence.summary.yearlyLastFebruary", { every: t("recurrence.every.yearly"), time: "08:00" }));
+    // A 30-day month with the 31st: its last day.
+    const april = recurrenceText(rule({ interval: 12, startDate: "2026-04-10", monthDay: 31 }));
+    expect(april).toContain("30");
+    expect(april).not.toContain("31");
+    // A day every year has is named as it is.
+    expect(recurrenceText(rule({ interval: 12, startDate: "2026-02-10", monthDay: 28 }))).toContain("28");
     expect(recurrenceText(rule({ interval: 2 }))).toContain(t("recurrence.every.monthly", { count: 2 }));
   });
 
@@ -174,9 +179,15 @@ describe("the reminder of a date column", () => {
     const mine = saved();
     expect(isReminder(mine, due)).toBe(true);
     expect(isReminder(mine, other)).toBe(false);
-    expect(reminderOf([saved({ id: "x", trigger: { type: "row_added" } }), mine], due)).toBe(mine);
-    expect(reminderOf([mine], other)).toBeNull();
-    expect(reminderOf(undefined, due)).toBeNull();
+    expect(reminderOf([saved({ id: "x", trigger: { type: "row_added" } }), mine], due, "u1")).toBe(mine);
+    expect(reminderOf([mine], other, "u1")).toBeNull();
+    expect(reminderOf(undefined, due, "u1")).toBeNull();
+    expect(reminderOf([mine], due, undefined)).toBeNull();
+    // Someone else's reminder ("tell me" means them) is not the one to edit; a new one starts instead.
+    const theirs = saved({ id: "t1", createdBy: "u2", createdByName: "Alex" });
+    expect(reminderOf([theirs], due, "u1")).toBeNull();
+    expect(reminderOf([theirs, mine], due, "u1")).toBe(mine);
+    expect(reminderOf([theirs], due, "u2")).toBe(theirs);
     expect(automationsKey("db1")).toEqual(["automations", "db1"]);
   });
 

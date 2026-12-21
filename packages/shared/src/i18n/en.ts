@@ -2294,6 +2294,7 @@ export const en = {
   "recurrence.summary.monthly": "{every} on day {day} at {time}",
   "recurrence.summary.weekly": "{every} on {days} at {time}",
   "recurrence.summary.yearly": "{every} on {date} at {time}",
+  "recurrence.summary.yearlyLastFebruary": "{every} on the last day of February at {time}",
   "recurrence.time": "At",
   "recurrence.timeZone": "Time zone: {zone}",
   "recurrence.title": "Repeat this template",

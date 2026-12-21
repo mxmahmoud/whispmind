@@ -55,6 +55,7 @@ export function PropertyMenu({
   prop,
   properties,
   databaseId,
+  data,
   onRename,
   onChangeType,
   onChangeConfig,
@@ -66,6 +67,8 @@ export function PropertyMenu({
   /** Every column of the database (rollups pick one of its relations). */
   properties: DatabaseProperty[];
   databaseId: string;
+  /** The database the column is in, as the caller already has it (the reminder dialog needs its id and columns only). */
+  data: DatabaseData;
   onRename: (name: string) => void;
   onChangeType: (type: PropertyType) => void;
   onChangeConfig: (config: PropertyConfig) => void;
@@ -77,7 +80,6 @@ export function PropertyMenu({
   const [name, setName] = useState(prop.name);
   const [buttonEditor, setButtonEditor] = useState(false);
   const [reminder, setReminder] = useState(false);
-  const database = useDatabase(databaseId);
   const { user } = useSession();
   const commitName = () => name.trim() && name.trim() !== prop.name && onRename(name.trim());
   const isNumeric = prop.type === "number" || prop.type === "currency" || prop.type === "percent" || prop.type === "formula";
@@ -202,12 +204,12 @@ export function PropertyMenu({
       {hasOptions(prop.type) && <OptionsEditor prop={prop} onChange={onChangeConfig} />}
       {DEFAULT_VALUE_TYPES.includes(prop.type) && <DefaultValue prop={prop} onChange={onChangeConfig} field={field} />}
       {/* Guests can't set up steps that tell people. */}
-      {prop.type === "date" && user && user.role !== "guest" && database.data && (
+      {prop.type === "date" && user && user.role !== "guest" && (
         <>
           <button type="button" className={`${field} flex items-center gap-2 text-left hover:bg-neutral-50 dark:hover:bg-neutral-800`} onClick={() => setReminder(true)} data-remind-before>
             <BellRing size={14} /> {t("property.remind")}
           </button>
-          {reminder && <RemindPreset data={database.data} column={prop} onClose={() => setReminder(false)} />}
+          {reminder && <RemindPreset data={data} column={prop} onClose={() => setReminder(false)} />}
         </>
       )}
       {prop.type !== "title" && (

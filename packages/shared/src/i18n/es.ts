@@ -2310,6 +2310,7 @@ export const es: Catalogue = {
   "recurrence.summary.monthly": "{every} el día {day} a las {time}",
   "recurrence.summary.weekly": "{every} los {days} a las {time}",
   "recurrence.summary.yearly": "{every} el {date} a las {time}",
+  "recurrence.summary.yearlyLastFebruary": "{every} el último día de febrero a las {time}",
   "recurrence.time": "A las",
   "recurrence.timeZone": "Zona horaria: {zone}",
   "recurrence.title": "Repetir esta plantilla",

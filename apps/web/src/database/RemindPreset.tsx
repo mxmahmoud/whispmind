@@ -26,6 +26,7 @@ const small = "rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm
  * shows the one made before so it can be changed or removed. It is listed under Automations like any other.
  */
 export function RemindPreset({ data, column, onClose }: { data: DatabaseData; column: DatabaseProperty; onClose: () => void }) {
+  const { user } = useSession();
   const list = useQuery({
     queryKey: automationsKey(data.id),
     queryFn: async () => (await api<{ automations: Automation[] }>(`/databases/${data.id}/automations`)).automations,
@@ -34,7 +35,7 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
   return (
     <Modal title={t("remind.title")} onClose={onClose} closeRef={closeRef}>
       {list.isSuccess ? (
-        <ReminderForm data={data} column={column} existing={reminderOf(list.data, column)} onClose={onClose} closeRef={closeRef} />
+        <ReminderForm data={data} column={column} existing={reminderOf(list.data, column, user?.id)} onClose={onClose} closeRef={closeRef} />
       ) : (
         <p className="text-sm text-neutral-500">{list.isError ? (list.error instanceof Error ? list.error.message : String(list.error)) : t("common.loading")}</p>
       )}

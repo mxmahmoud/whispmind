@@ -2312,6 +2312,7 @@ export const it: Catalogue = {
   "recurrence.summary.monthly": "{every} il giorno {day} alle {time}",
   "recurrence.summary.weekly": "{every} il {days} alle {time}",
   "recurrence.summary.yearly": "{every} il {date} alle {time}",
+  "recurrence.summary.yearlyLastFebruary": "{every} l'ultimo giorno di febbraio alle {time}",
   "recurrence.time": "Alle",
   "recurrence.timeZone": "Fuso orario: {zone}",
   "recurrence.title": "Ripeti questo modello",

@@ -52,9 +52,12 @@ export function isReminder(a: Pick<Automation, "trigger" | "steps">, column: Pic
   return a.trigger.type === "date_reached" && a.trigger.propertyId === column.id && presetStep(a) !== null;
 }
 
-/** The reminder of a column among a database's automations (the first one, when there are several); null when there is none. */
-export const reminderOf = (list: readonly Automation[] | undefined, column: Pick<DatabaseProperty, "id">): Automation | null =>
-  list?.find((a) => isReminder(a, column)) ?? null;
+/**
+ * The reminder of a column that belongs to this person (the first one, when there are several); null when there is none.
+ * A reminder made by someone else is not shown: "tell me" means that other person, and saving would change who is told.
+ */
+export const reminderOf = (list: readonly Automation[] | undefined, column: Pick<DatabaseProperty, "id">, userId: string | undefined): Automation | null =>
+  (userId && list?.find((a) => a.createdBy === userId && isReminder(a, column))) || null;
 
 /** The form a reminder starts as: the one saved, or a new one telling me the day before. */
 export function remindForm(automation: Automation | null, properties: readonly DatabaseProperty[]): RemindForm {

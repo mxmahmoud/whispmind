@@ -29,10 +29,12 @@ export function recurrenceText(rule: RecurrenceRule): string {
   const every = t(`recurrence.every.${choice === "quarterly" || choice === "yearly" ? choice : rule.frequency}`, { count: rule.interval });
   if (rule.frequency === "daily") return t("recurrence.summary.daily", { every, time: rule.time });
   if (choice === "yearly") {
-    // The month is the one of the start date; a short month has its last day.
+    // The month is the one of the start date. A short month has its last day; for February that is the 28th or the 29th.
     const month = monthOf(rule.startDate) ?? 1;
-    const day = Math.min(rule.monthDay, new Date(Date.UTC(2024, month, 0)).getUTCDate());
-    const date = new Date(Date.UTC(2024, month - 1, day)).toLocaleDateString(intlLocale(), { day: "numeric", month: "long", timeZone: "UTC" });
+    if (month === 2 && rule.monthDay >= 29) return t("recurrence.summary.yearlyLastFebruary", { every, time: rule.time });
+    // 2023 is not a leap year, so no day is read as one that exists only in some years.
+    const day = Math.min(rule.monthDay, new Date(Date.UTC(2023, month, 0)).getUTCDate());
+    const date = new Date(Date.UTC(2023, month - 1, day)).toLocaleDateString(intlLocale(), { day: "numeric", month: "long", timeZone: "UTC" });
     return t("recurrence.summary.yearly", { every, date, time: rule.time });
   }
   if (rule.frequency === "monthly") return t("recurrence.summary.monthly", { every, day: rule.monthDay, time: rule.time });

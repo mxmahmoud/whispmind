@@ -2314,6 +2314,7 @@ export const fr: Messages = {
   "recurrence.summary.monthly": "{every}, le {day} à {time}",
   "recurrence.summary.weekly": "{every}, le {days} à {time}",
   "recurrence.summary.yearly": "{every}, le {date} à {time}",
+  "recurrence.summary.yearlyLastFebruary": "{every}, le dernier jour de février à {time}",
   "recurrence.time": "À",
   "recurrence.timeZone": "Fuseau horaire : {zone}",
   "recurrence.title": "Répéter ce modèle",

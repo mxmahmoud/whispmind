@@ -2317,6 +2317,7 @@ export const de: Catalogue = {
   "recurrence.summary.monthly": "{every} am {day}. um {time}",
   "recurrence.summary.weekly": "{every} am {days} um {time}",
   "recurrence.summary.yearly": "{every} am {date} um {time}",
+  "recurrence.summary.yearlyLastFebruary": "{every} am letzten Tag im Februar um {time}",
   "recurrence.time": "Um",
   "recurrence.timeZone": "Zeitzone: {zone}",
   "recurrence.title": "Diese Vorlage wiederholen",
