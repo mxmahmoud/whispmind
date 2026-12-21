@@ -74,7 +74,8 @@ export const users = sqliteTable(
     recoveryCodes: text("recovery_codes", { mode: "json" }).$type<string[]>().notNull().default([]),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("users_email_unique").on(t.email)],
+  // The start page is looked up when a page is deleted (ON DELETE SET NULL): the index spares a scan of every account.
+  (t) => [uniqueIndex("users_email_unique").on(t.email), index("users_start_page_idx").on(t.startPageId)],
 );
 
 /** A password checked, waiting for the second factor: the cookie that finishes the sign-in. */

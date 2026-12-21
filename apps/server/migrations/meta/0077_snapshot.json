@@ -6096,6 +6096,13 @@
             "email"
           ],
           "isUnique": true
+        },
+        "users_start_page_idx": {
+          "name": "users_start_page_idx",
+          "columns": [
+            "start_page_id"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {
