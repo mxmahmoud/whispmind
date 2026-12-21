@@ -398,6 +398,261 @@ describe("buttons", () => {
   });
 });
 
+describe("notify and append_page steps", () => {
+  type Notice = { kind: string; pageId: string; title: string | null; excerpt: string; actorName: string; read: boolean };
+  const notices = async (c: Client) =>
+    ((await c.get("/api/comments/notifications")).json().notifications as Notice[]).filter((n) => n.kind === "automation");
+  const automation = (body: Record<string, unknown>) => boris.post(`/api/databases/${db}/automations`, { name: "Prévenir", ...body });
+  const addRow = async (c: Client, values: Record<string, unknown>) => {
+    const res = await c.post(`/api/databases/${db}/rows`, { values });
+    expect(res.statusCode, res.body).toBe(200);
+    await app.automations.idle();
+    return res.json().row as { id: string };
+  };
+  const schedule = { type: "schedule", frequency: "weekly", interval: 1, weekdays: [1], time: "08:00", timeZone: "Europe/Paris", startDate: "2026-11-02", endDate: null };
+  const member = async (name: string, role: "editor" | "viewer" | null) => {
+    const c = await inviteUser(app, boris, { name, email: `${name.toLowerCase()}@example.com`, password: `${name.toLowerCase()}-password` });
+    if (role) await boris.put(`/api/workspaces/${team}/members`, { userId: await c.id(), role });
+    return { c, id: await c.id() };
+  };
+  const tokenClient = async (readOnly = false) => {
+    const token = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [team], readOnly, expiresInDays: null })).json().token as string;
+    return (method: string, url: string, body?: unknown) => new Client(app).request(method, url, body, { authorization: `Bearer ${token}` });
+  };
+
+  it("tell the people of a row's column, or the runner when it is empty, never whoever made the change, and only those who can read it", async () => {
+    const alice = await member("Alice", "editor");
+    const eve = await member("Eve", null);
+    const borisId = await boris.id();
+    const made = await automation({
+      trigger: { type: "row_added" },
+      steps: [{ type: "notify", to: [{ kind: "people", propertyId: col.Qui, fallback: "runner" }], title: "Nouvelle dépense : {{row.Nom}}", body: "Montant : {{row.Montant}} €" }],
+    });
+    expect(made.statusCode, made.body).toBe(200);
+
+    // Alice adds a row naming nobody: the automation's author is told instead.
+    await addRow(alice.c, { [col.Nom!]: "Loyer", [col.Montant!]: 700 });
+    expect(await notices(boris)).toMatchObject([{ title: "Nouvelle dépense : Loyer", excerpt: "Montant : 700 €", actorName: "Alice", read: false }]);
+
+    // Naming Boris, Alice and Eve: Alice made the change herself and Eve can't read the row, so only Boris is told.
+    const courses = await addRow(alice.c, { [col.Nom!]: "Courses", [col.Qui!]: [borisId, alice.id, eve.id] });
+    expect((await notices(boris)).map((n) => [n.title, n.pageId])).toEqual([
+      ["Nouvelle dépense : Courses", courses.id],
+      ["Nouvelle dépense : Loyer", expect.any(String)],
+    ]);
+    expect(await notices(alice.c)).toEqual([]);
+    expect(await notices(eve.c)).toEqual([]);
+
+    // With no fallback, a row naming nobody tells nobody.
+    const id = made.json().automation.id as string;
+    const steps = [{ type: "notify", to: [{ kind: "people", propertyId: col.Qui, fallback: "none" }], title: "{{row.Nom}}" }];
+    expect((await boris.put(`/api/automations/${id}`, { name: "Prévenir", trigger: { type: "row_added" }, steps })).statusCode).toBe(200);
+    await addRow(alice.c, { [col.Nom!]: "Personne" });
+    expect(await notices(boris)).toHaveLength(2);
+
+    // Only a column of people can be named.
+    const wrong = await automation({ trigger: { type: "row_added" }, steps: [{ type: "notify", to: [{ kind: "people", propertyId: col.Montant }], title: "x" }] });
+    expect(wrong.statusCode).toBe(400);
+    expect(wrong.json().error).toBe("bad_step");
+
+    // Someone who can't edit the database sees that a step notifies, not whom or what.
+    await boris.put(`/api/workspaces/${team}/members`, { userId: alice.id, role: "viewer" });
+    const seen = (await alice.c.get(`/api/databases/${db}/automations`)).json().automations[0].steps;
+    expect(seen).toEqual([{ type: "notify", to: [], title: "" }]);
+  });
+
+  it("from a button: one entry per row and button, unread again on each click, never for the person clicking", async () => {
+    const alice = await member("Alice", "editor");
+    const borisId = await boris.id();
+    const button = (
+      await boris.post(`/api/databases/${db}/properties`, {
+        name: "Relancer",
+        type: "button",
+        config: { button: { label: "Relancer", steps: [{ type: "notify", to: [{ kind: "people", propertyId: col.Qui }], title: "{{user}} relance {{row.Nom}}" }] } },
+      })
+    ).json().property;
+    const row = await addRow(boris, { [col.Nom!]: "Assurance", [col.Qui!]: [borisId, alice.id] });
+    const click = (c: Client) => run(c, { source: { kind: "column", databaseId: db, propertyId: button.id, rowId: row.id } });
+
+    expect((await click(alice.c)).statusCode).toBe(200);
+    expect(await notices(alice.c)).toEqual([]);
+    const [first] = await notices(boris);
+    expect(first).toMatchObject({ title: "Alice relance Assurance", pageId: row.id, actorName: "Alice", read: false });
+
+    await boris.post("/api/comments/notifications/read", {});
+    expect((await click(alice.c)).statusCode).toBe(200);
+    const again = await notices(boris);
+    expect(again).toHaveLength(1);
+    expect(again[0]).toMatchObject({ read: false });
+
+    // Boris clicks: Alice is told, not him.
+    expect((await click(boris)).statusCode).toBe(200);
+    expect(await notices(alice.c)).toMatchObject([{ title: "Boris relance Assurance", actorName: "Boris" }]);
+    expect(await notices(boris)).toHaveLength(1);
+  });
+
+  it("skip only a person's own change: a form's answer and an API token's change tell the author", async () => {
+    const made = await automation({ trigger: { type: "row_added" }, steps: [{ type: "notify", to: [{ kind: "runner" }], title: "Ajoutée : {{row.Nom}}" }] });
+    expect(made.statusCode, made.body).toBe(200);
+
+    // Boris adds a row himself: the automation is his, and he knows.
+    await addRow(boris, { [col.Nom!]: "À la main" });
+    expect(await notices(boris)).toEqual([]);
+
+    // A public form's answer adds a row as the link's author: he is told.
+    const form = await pageWithButton(
+      { form: { title: "Idée", fields: [{ id: "f1", label: "Idée", type: "text", required: true }] }, steps: [{ type: "add_row", databaseId: db, values: { [col.Nom!]: "{{form.Idée}}" } }] },
+      "Idées",
+    );
+    const { link } = (await boris.put("/api/buttons/public-link", { pageId: form, blockId: "btn-1" })).json();
+    expect((await new Client(app).post(`/api/forms/${link.token}`, { now: NOW, form: { f1: "Pique-nique" } })).statusCode).toBe(200);
+    await app.automations.idle();
+
+    // So does a row a script or an agent adds with his API token.
+    const api = await tokenClient();
+    const byToken = await api("POST", `/api/databases/${db}/rows`, { values: { [col.Nom!]: "Par script" } });
+    expect(byToken.statusCode, byToken.body).toBe(200);
+    await app.automations.idle();
+    expect((await notices(boris)).map((n) => n.title)).toEqual(["Ajoutée : Par script", "Ajoutée : Pique-nique"]);
+  });
+
+  it("don't run from a public form", async () => {
+    const alice = await member("Alice", "viewer");
+    const page = await pageWithButton(
+      {
+        form: { title: "Idée", fields: [{ id: "f1", label: "Idée", type: "text", required: true }] },
+        steps: [
+          { type: "add_row", databaseId: db, values: { [col.Nom!]: "{{form.Idée}}" } },
+          { type: "notify", to: [{ kind: "users", userIds: [alice.id] }], title: "Nouvelle idée : {{form.Idée}}" },
+        ],
+      },
+      "Idées",
+    );
+    const { link } = (await boris.put("/api/buttons/public-link", { pageId: page, blockId: "btn-1" })).json();
+    expect((await new Client(app).post(`/api/forms/${link.token}`, { now: NOW, form: { f1: "Cinéma" } })).statusCode).toBe(200);
+    expect((await boris.post(`/api/databases/${db}/query`, {})).json().rows.map((r: { title: string }) => r.title)).toEqual(["Cinéma"]);
+    expect(await notices(alice.c)).toEqual([]);
+
+    // Clicked by someone signed in, the same button tells her.
+    expect((await run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" }, form: { f1: "Musée" } })).statusCode).toBe(200);
+    expect(await notices(alice.c)).toMatchObject([{ title: "Nouvelle idée : Musée", pageId: page, actorName: "Boris" }]);
+  });
+
+  it("tell a person at most 30 times an hour, and note the others in the run", async () => {
+    const alice = await member("Alice", "viewer");
+    await automation({ trigger: { type: "row_added" }, steps: [{ type: "notify", to: [{ kind: "users", userIds: [alice.id] }], title: "{{row.Nom}}" }] });
+    for (let i = 1; i <= 31; i++) await addRow(boris, { [col.Nom!]: `Ligne ${i}` });
+    const list = await notices(alice.c);
+    expect(list).toHaveLength(30);
+    expect(list[0]!.title).toBe("Ligne 30");
+    const [latest, before] = (await boris.get(`/api/databases/${db}/automations`)).json().automations[0].runs;
+    expect(latest).toMatchObject({ status: "ok", error: null, note: expect.stringMatching(/^1 personne n'a pas été prévenue : au plus 30 notifications par heure/) });
+    expect(before).toMatchObject({ status: "ok", error: null, note: null });
+
+    // A button is held back too, and says so.
+    const page = await pageWithButton({ steps: [{ type: "notify", to: [{ kind: "users", userIds: [alice.id] }], title: "Encore" }] });
+    const res = await run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().notes).toEqual([expect.stringMatching(/au plus 30 notifications par heure/)]);
+    expect(await notices(alice.c)).toHaveLength(30);
+  });
+
+  it("can't be set up with an API token, nor by a guest", async () => {
+    const api = await tokenClient();
+    const notify = { type: "notify", to: [{ kind: "runner" }], title: "x" };
+    const refused = await api("POST", `/api/databases/${db}/automations`, { trigger: { type: "row_added" }, steps: [notify] });
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toMatchObject({ error: "notify_token", message: expect.stringContaining("jeton d'API") });
+    const plain = await api("POST", `/api/databases/${db}/automations`, { trigger: { type: "row_added" }, steps: [{ type: "update_row", values: {} }] });
+    expect(plain.statusCode, plain.body).toBe(200);
+    expect((await api("PUT", `/api/automations/${plain.json().automation.id}`, { trigger: { type: "row_added" }, steps: [notify] })).statusCode).toBe(403);
+    // One made in the app can't be rewritten with a token either; pausing it, which keeps who it runs as, can.
+    const inApp = (await automation({ trigger: { type: "row_added" }, steps: [notify] })).json().automation;
+    expect((await api("PUT", `/api/automations/${inApp.id}`, { name: "Renommée", trigger: inApp.trigger, steps: inApp.steps })).statusCode).toBe(403);
+    expect((await api("POST", `/api/automations/${inApp.id}/enabled`, { enabled: false })).statusCode).toBe(200);
+
+    // Button columns too.
+    const buttonColumn = (steps: unknown[]) => ({ name: "Bouton", type: "button", config: { button: { label: "Go", steps } } });
+    expect((await api("POST", `/api/databases/${db}/properties`, buttonColumn([notify]))).statusCode).toBe(403);
+    const column = await api("POST", `/api/databases/${db}/properties`, buttonColumn([{ type: "update_row", values: {} }]));
+    expect(column.statusCode, column.body).toBe(200);
+    const patched = await api("PATCH", `/api/databases/${db}/properties/${column.json().property.id}`, { config: buttonColumn([notify]).config });
+    expect(patched.statusCode).toBe(403);
+    expect((await api("PATCH", `/api/databases/${db}/properties/${column.json().property.id}`, { name: "Payer" })).statusCode).toBe(200);
+    expect((await boris.post(`/api/databases/${db}/properties`, buttonColumn([notify]))).statusCode).toBe(200);
+
+    // An append_page step names only pages the token reaches.
+    const elsewhere = await boris.createPage(await boris.personalWorkspace(), "Journal");
+    const outside = await api("POST", `/api/databases/${db}/automations`, { trigger: { type: "row_added" }, steps: [{ type: "append_page", pageId: elsewhere, content: "x" }] });
+    expect(outside.statusCode).toBe(404);
+
+    // A guest who may edit the database can set up other steps, not this one; one in a page tells nobody when they click it.
+    const page = await pageWithButton({ steps: [{ type: "notify", to: [{ kind: "users", userIds: [await boris.id()] }], title: "Clic" }] });
+    const invited = await boris.post(`/api/pages/${page}/guests`, { email: "gina@dehors.fr", role: "editor" });
+    expect(invited.statusCode, invited.body).toBe(200);
+    const gina = new Client(app);
+    const accepted = await gina.post(`/api/invitations/${invited.json().url.split("/invite/")[1]}/accept`, {
+      name: "Gina",
+      email: "gina@dehors.fr",
+      password: "gina-password",
+      locale: "fr",
+    });
+    expect(accepted.statusCode).toBe(200);
+    expect((await boris.put(`/api/pages/${db}/shares`, { userId: await gina.id(), role: "editor" })).statusCode).toBe(200);
+    const byGuest = await gina.post(`/api/databases/${db}/automations`, { trigger: { type: "row_added" }, steps: [notify] });
+    expect(byGuest.statusCode).toBe(403);
+    expect(byGuest.json().error).toBe("guest_forbidden");
+    expect((await gina.post(`/api/databases/${db}/automations`, { trigger: { type: "row_added" }, steps: [{ type: "update_row", values: {} }] })).statusCode).toBe(200);
+    const clicked = await run(gina, { source: { kind: "block", pageId: page, blockId: "btn-1" } });
+    expect(clicked.statusCode, clicked.body).toBe(200);
+    expect(clicked.json().notes).toEqual(["Les invités ne peuvent pas prévenir des personnes : personne n'a été prévenu."]);
+    expect(await notices(boris)).toEqual([]);
+  });
+
+  it("add to a page as the runner, who must be able to edit it", async () => {
+    const alice = await member("Alice", "viewer");
+    const journal = await boris.createPage(team, "Journal");
+    const page = await pageWithButton({
+      steps: [
+        { type: "append_page", pageId: journal, content: "- {{today}} : {{user}}" },
+        { type: "append_page", pageId: null, content: "Cliqué par {{user}}." },
+      ],
+    });
+    expect((await run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" } })).statusCode).toBe(200);
+    expect((await boris.get(`/api/pages/${journal}/content`)).json().markdown).toContain("- 2026-11-02 : Boris");
+    expect((await boris.get(`/api/pages/${page}/content`)).json().markdown).toContain("Cliqué par Boris.");
+
+    // Alice can only read: the step fails, and nothing is added.
+    const denied = await run(alice.c, { source: { kind: "block", pageId: page, blockId: "btn-1" } });
+    expect(denied.statusCode).toBe(404);
+    expect(denied.json().message).toMatch(/^Étape 1 : /);
+    expect((await boris.get(`/api/pages/${journal}/content`)).json().markdown).not.toContain("Alice");
+
+    // From an automation, null is the row that set it off.
+    await automation({ trigger: { type: "row_added" }, steps: [{ type: "append_page", pageId: null, content: "Ajoutée par l'automatisation." }] });
+    const row = await addRow(boris, { [col.Nom!]: "Avec une note" });
+    expect((await boris.get(`/api/pages/${row.id}/content`)).json().markdown).toContain("Ajoutée par l'automatisation.");
+
+    // A schedule has no row: neither its page nor its people can be named.
+    for (const step of [
+      { type: "append_page", pageId: null, content: "x" },
+      { type: "notify", to: [{ kind: "people", propertyId: col.Qui }], title: "x" },
+    ]) {
+      const res = await automation({ trigger: schedule, steps: [step] });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error).toBe("bad_step");
+    }
+    const chosen = await automation({
+      trigger: schedule,
+      steps: [
+        { type: "append_page", pageId: journal, content: "Revue de la semaine" },
+        { type: "notify", to: [{ kind: "runner" }], title: "Revue" },
+      ],
+    });
+    expect(chosen.statusCode, chosen.body).toBe(200);
+  });
+});
+
 describe("step text variables", () => {
   it("are filled by name, any case, spaces around them ignored", () => {
     expect(fillTemplate("{{ Today }}-{{page.title}}-{{}}-{{  }}-{{x}}-{{{x}}}", { today: "T", "page.title": "P", x: "X" })).toBe("T-P-{{}}--X-{X}");
