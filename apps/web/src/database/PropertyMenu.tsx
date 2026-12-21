@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { ArrowRightLeft, EyeOff, Plus, Trash2, X } from "lucide-react";
+import { ArrowRightLeft, BellRing, EyeOff, Plus, Trash2, X } from "lucide-react";
 import {
   buttonConfigSchema,
   emptyButtonConfig,
@@ -47,6 +47,8 @@ import { newOption, statusGroupLabel } from "./OptionPicker";
 import { askConfirm } from "../lib/confirm";
 import { visibilityLabel } from "./propertyVisibility";
 import { Cell } from "./Cell";
+import { RemindPreset } from "./RemindPreset";
+import { useSession } from "../lib/session";
 
 /** Settings of a column: name, type, type options, hide, delete. */
 export function PropertyMenu({
@@ -74,6 +76,9 @@ export function PropertyMenu({
 }) {
   const [name, setName] = useState(prop.name);
   const [buttonEditor, setButtonEditor] = useState(false);
+  const [reminder, setReminder] = useState(false);
+  const database = useDatabase(databaseId);
+  const { user } = useSession();
   const commitName = () => name.trim() && name.trim() !== prop.name && onRename(name.trim());
   const isNumeric = prop.type === "number" || prop.type === "currency" || prop.type === "percent" || prop.type === "formula";
   const isCurrency = prop.type === "currency" || (prop.type === "formula" && prop.config.formulaFormat === "currency");
@@ -196,6 +201,15 @@ export function PropertyMenu({
       )}
       {hasOptions(prop.type) && <OptionsEditor prop={prop} onChange={onChangeConfig} />}
       {DEFAULT_VALUE_TYPES.includes(prop.type) && <DefaultValue prop={prop} onChange={onChangeConfig} field={field} />}
+      {/* Guests can't set up steps that tell people. */}
+      {prop.type === "date" && user && user.role !== "guest" && database.data && (
+        <>
+          <button type="button" className={`${field} flex items-center gap-2 text-left hover:bg-neutral-50 dark:hover:bg-neutral-800`} onClick={() => setReminder(true)} data-remind-before>
+            <BellRing size={14} /> {t("property.remind")}
+          </button>
+          {reminder && <RemindPreset data={database.data} column={prop} onClose={() => setReminder(false)} />}
+        </>
+      )}
       {prop.type !== "title" && (
         <label className="block">
           <span className="mb-0.5 block text-xs text-neutral-500">{t("rowProps.visibility.title")}</span>

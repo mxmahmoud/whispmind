@@ -352,7 +352,7 @@ export interface Draft {
 }
 
 /** `{{row.<column>}}`, by the column's name unless the name would break the placeholder. */
-const rowVariable = (p: DatabaseProperty) => `{{row.${/[{}]/.test(p.name) ? p.id : p.name}}}`;
+export const rowVariable = (p: DatabaseProperty) => `{{row.${/[{}]/.test(p.name) ? p.id : p.name}}}`;
 
 /** An example to start from, ready to edit; null when the database lacks what it needs (a date column). */
 export function starterDraft(id: StarterId, data: Pick<DatabaseData, "properties">, now = new Date(), zone = browserTimeZone()): Draft | null {

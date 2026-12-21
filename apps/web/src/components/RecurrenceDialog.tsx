@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Repeat } from "lucide-react";
-import { intlLocale, t, type PageDetail, type Recurrence, type RecurrenceRule } from "@whispmind/shared";
+import { intlLocale, t, type MessageKey, type PageDetail, type Recurrence, type RecurrenceRule } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useDatabase } from "../database/hooks";
 import { PagePicker } from "../buttons/ButtonEditor";
 import { Button, CancelButton, Modal, Select } from "./ui";
+import { FREQUENCY_CHOICES, choicePatch, fixedInterval, frequencyChoice, monthOf, startPatch } from "./recurrenceChoice";
 
 export const recurrenceKey = (templateId: string) => ["recurrence", templateId] as const;
 
@@ -22,10 +23,18 @@ function weekdayName(day: number, width: "long" | "short") {
   return new Date(Date.UTC(2023, 0, 1 + day)).toLocaleDateString(intlLocale(), { weekday: width, timeZone: "UTC" });
 }
 
-/** "Every week on Monday and Thursday at 08:00". */
+/** "Every week on Monday and Thursday at 08:00", "Every year on 15 March at 08:00". */
 export function recurrenceText(rule: RecurrenceRule): string {
-  const every = t(`recurrence.every.${rule.frequency}`, { count: rule.interval });
+  const choice = frequencyChoice(rule);
+  const every = t(`recurrence.every.${choice === "quarterly" || choice === "yearly" ? choice : rule.frequency}`, { count: rule.interval });
   if (rule.frequency === "daily") return t("recurrence.summary.daily", { every, time: rule.time });
+  if (choice === "yearly") {
+    // The month is the one of the start date; a short month has its last day.
+    const month = monthOf(rule.startDate) ?? 1;
+    const day = Math.min(rule.monthDay, new Date(Date.UTC(2024, month, 0)).getUTCDate());
+    const date = new Date(Date.UTC(2024, month - 1, day)).toLocaleDateString(intlLocale(), { day: "numeric", month: "long", timeZone: "UTC" });
+    return t("recurrence.summary.yearly", { every, date, time: rule.time });
+  }
   if (rule.frequency === "monthly") return t("recurrence.summary.monthly", { every, day: rule.monthDay, time: rule.time });
   // Monday first.
   const days = [...rule.weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => weekdayName(d, "long"));
@@ -60,32 +69,37 @@ function scheduleField(label: string, control: React.ReactNode, help?: string) {
 export function ScheduleFields<R extends ScheduleRule>({ rule, set }: { rule: R; set: (patch: Partial<ScheduleRule>) => void }) {
   const input = fieldInput;
   const field = scheduleField;
+  // Quarterly and yearly are stored as monthly, every 3 or 12 months (see recurrenceChoice.ts).
+  const choice = frequencyChoice(rule);
   return (
     <>
       <div className="flex flex-wrap gap-4">
         {field(
           t("recurrence.frequency"),
-          <Select className="py-2" value={rule.frequency} onChange={(e) => set({ frequency: e.target.value as RecurrenceRule["frequency"] })} name="frequency">
-            <option value="daily">{t("recurrence.daily")}</option>
-            <option value="weekly">{t("recurrence.weekly")}</option>
-            <option value="monthly">{t("recurrence.monthly")}</option>
+          <Select className="py-2" value={choice} onChange={(e) => set(choicePatch(e.target.value as (typeof FREQUENCY_CHOICES)[number], rule))} name="frequency">
+            {FREQUENCY_CHOICES.map((c) => (
+              <option key={c} value={c}>
+                {t(`recurrence.${c}` as MessageKey)}
+              </option>
+            ))}
           </Select>,
         )}
-        {field(
-          t("recurrence.interval"),
-          <span className="flex items-center gap-2">
-            <input
-              type="number"
-              min={1}
-              max={52}
-              name="interval"
-              className={`${input} w-16`}
-              value={rule.interval}
-              onChange={(e) => set({ interval: Math.min(52, Math.max(1, Number(e.target.value) || 1)) })}
-            />
-            {t(`recurrence.unit.${rule.frequency}`, { count: rule.interval })}
-          </span>,
-        )}
+        {!fixedInterval(choice) &&
+          field(
+            t("recurrence.interval"),
+            <span className="flex items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                max={52}
+                name="interval"
+                className={`${input} w-16`}
+                value={rule.interval}
+                onChange={(e) => set({ interval: Math.min(52, Math.max(1, Number(e.target.value) || 1)) })}
+              />
+              {t(`recurrence.unit.${rule.frequency}`, { count: rule.interval })}
+            </span>,
+          )}
         {field(
           t("recurrence.time"),
           <input type="time" required name="time" className={input} value={rule.time} onChange={(e) => set({ time: e.target.value })} />,
@@ -117,6 +131,7 @@ export function ScheduleFields<R extends ScheduleRule>({ rule, set }: { rule: R;
           </div>,
         )}
       {rule.frequency === "monthly" &&
+        choice !== "yearly" &&
         field(
           t("recurrence.monthDay"),
           <input
@@ -132,8 +147,10 @@ export function ScheduleFields<R extends ScheduleRule>({ rule, set }: { rule: R;
         )}
       {field(
         t("recurrence.startDate"),
-        <input type="date" required name="startDate" className={input} value={rule.startDate} onChange={(e) => set({ startDate: e.target.value })} />,
-        t("recurrence.timeZone", { zone: rule.timeZone }),
+        <input type="date" required name="startDate" className={input} value={rule.startDate} onChange={(e) => set(startPatch(rule, e.target.value))} />,
+        [choice === "yearly" ? t("recurrence.yearlyHelp") : choice === "quarterly" ? t("recurrence.quarterlyHelp") : "", t("recurrence.timeZone", { zone: rule.timeZone })]
+          .filter(Boolean)
+          .join(" "),
       )}
     </>
   );
