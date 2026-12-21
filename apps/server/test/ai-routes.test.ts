@@ -535,9 +535,9 @@ describe("the notice that a run is over", () => {
     await app.mailer.idle();
     expect(pushes.map((p) => p.endpoint)).toEqual(Array(3).fill("https://push.example.com/alice"));
     expect(pushes.map((p) => p.payload)).toEqual([
-      { title: "Votre réponse est prête", body: "L'assistant a fini de traiter votre question.", url: "/", tag: "ai-run:chat-x" },
-      { title: "L'assistant suggère 2 modifications", body: "Votre réponse est prête. Rien ne change tant que vous n'appliquez rien.", url: "/", tag: "ai-run:chat-y" },
-      { title: "L'assistant n'a pas pu traiter votre question jusqu'au bout", body: tIn("fr", "ai.runError.quota_exhausted"), url: "/", tag: "ai-run:chat-z" },
+      { title: "Votre réponse est prête", body: "L'assistant IA a fini de traiter votre question.", url: "/", tag: "ai-run:chat-x" },
+      { title: "L'assistant IA suggère 2 modifications", body: "Votre réponse est prête. Rien ne change tant que vous n'appliquez rien.", url: "/", tag: "ai-run:chat-y" },
+      { title: "L'assistant IA n'a pas pu traiter votre question jusqu'au bout", body: tIn("fr", "ai.runError.quota_exhausted"), url: "/", tag: "ai-run:chat-z" },
     ]);
     expect(mails).toEqual([]);
   });
