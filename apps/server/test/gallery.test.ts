@@ -7,6 +7,7 @@ import {
   dayIn,
   LOCALES,
   parseTemplateFile,
+  type PropertyConfig,
   templateFileName,
   templateFileSchema,
   type AutomationTrigger,
@@ -15,7 +16,7 @@ import {
   type TemplateFile,
   type TemplateFileAutomation,
 } from "@whispmind/shared";
-import { automations, databaseProperties, databaseViews, pages, serverTemplates } from "../src/db/schema.js";
+import { automationRuns, automations, databaseProperties, databaseViews, pages, serverTemplates } from "../src/db/schema.js";
 import { builtinTemplate } from "../src/gallery-builtins.js";
 import { BUILTIN_TEXT } from "../src/gallery-builtins-text.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -694,5 +695,250 @@ describe("automations in templates", () => {
     await alice.patch(`/api/pages/${templatePage}`, { template: true });
     expect((await token.post(`/api/pages/${target}/apply-template`, { templateId: templatePage })).statusCode).toBe(200);
     expect(automationsOf(databasesUnder(target).map((d) => d.id)).map((a) => a.enabled)).toEqual([false, false]);
+  });
+});
+
+describe("the planning hub", () => {
+  const text = (key: keyof typeof BUILTIN_TEXT.en) => BUILTIN_TEXT.fr[key];
+  const columnsOf = (databaseId: string) =>
+    app.db.select().from(databaseProperties).where(eq(databaseProperties.databaseId, databaseId)).all() as (Omit<typeof databaseProperties.$inferSelect, "config"> & { config: PropertyConfig })[];
+  const column = (databaseId: string, name: string) => columnsOf(databaseId).find((p) => p.name === name)!;
+  const titleOf = (databaseId: string) => columnsOf(databaseId).find((p) => p.type === "title")!.id;
+  const told = async (c: Client) =>
+    ((await c.get("/api/comments/notifications")).json().notifications as { kind: string; title: string; pageId: string }[]).filter((n) => n.kind === "automation");
+
+  /** The hub as Alice uses it in the app: its root page, and its databases by their names. */
+  async function useHub(c: Client = alice) {
+    const res = await c.post("/api/gallery/use", { id: "builtin:hub", workspaceId: await c.personalWorkspace(), timeZone: "UTC" });
+    expect(res.statusCode, res.body).toBe(200);
+    const root = res.json().pageId as string;
+    const databases = Object.fromEntries(databasesUnder(root).map((d) => [d.title, d.id])) as Record<string, string>;
+    return { root, databases, tasks: databases[text("hub.tasks")]!, payments: databases[text("hub.payments")]!, appointments: databases[text("hub.appointments")]!, ideas: databases[text("hub.ideas")]! };
+  }
+  const addRow = async (c: Client, databaseId: string, values: Record<string, unknown>) => {
+    const res = await c.post(`/api/databases/${databaseId}/rows`, { values });
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json().row as { id: string; values: Record<string, unknown> };
+  };
+
+  it("is a ready-made template for teams and households, with a dashboard, its own reminders and no person named", () => {
+    const placeholders = (s: string) => (s.match(/\{\{[^}]*\}\}/g) ?? []).sort().join();
+    for (const locale of LOCALES) {
+      const file = builtinTemplate("hub", locale);
+      expect(file.pages.filter((p) => p.kind === "database")).toHaveLength(4);
+      expect(file.pages.find((p) => p.parentId === file.root && p.kind === "page")).toBeTruthy();
+      const list = file.automations ?? [];
+      expect(list).toHaveLength(11);
+      // Everything is on, but the weekly review, which waits to be checked.
+      expect(list.filter((a) => !a.enabled).map((a) => a.trigger.type)).toEqual(["schedule"]);
+      const people = new Set(file.properties.filter((p) => p.type === "person").map((p) => p.id));
+      for (const a of list) {
+        expect(a.timeZone).toBeNull();
+        for (const step of a.steps) {
+          expect(["webhook", "open"]).not.toContain(step.type);
+          if (step.type !== "notify") continue;
+          // Reminders tell the person of a column, and nobody when it is empty: never a person chosen by name.
+          expect(step.to).toHaveLength(1);
+          expect(step.to[0]).toMatchObject({ kind: "people", fallback: "none" });
+          expect(people.has((step.to[0] as { propertyId: string }).propertyId)).toBe(true);
+        }
+      }
+      // The sample rows name nobody, and the columns that name people start with the person adding a row.
+      for (const row of file.pages.filter((p) => p.kind === "row")) for (const id of people) expect(row.props?.[id]).toBeUndefined();
+      for (const id of people) expect(file.properties.find((p) => p.id === id)!.config.default).toEqual({ kind: "creator" });
+      // A default is an option of its column.
+      for (const prop of file.properties.filter((p) => p.config.options && p.config.default !== undefined))
+        expect(prop.config.options!.map((o) => o.id)).toContain(prop.config.default);
+      // No view, widget or automation names anything but ids of the file (the schema checks the automations too).
+      const ids = new Set([...file.pages, ...file.properties, ...file.views].map((x) => x.id));
+      for (const prop of file.properties) for (const o of prop.config.options ?? []) ids.add(o.id);
+      for (const view of file.views) for (const rule of view.config.formatRules ?? []) ids.add(rule.id);
+      const named = JSON.stringify([file.views, file.pages.map((p) => p.content)]).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g) ?? [];
+      for (const id of named) expect(ids.has(id), `${locale}: ${id}`).toBe(true);
+    }
+    // Every language keeps the variables of the texts, as the reminders read them.
+    for (const key of Object.keys(BUILTIN_TEXT.en).filter((k) => k.startsWith("hub.")) as (keyof typeof BUILTIN_TEXT.en)[])
+      for (const locale of LOCALES) expect(placeholders(BUILTIN_TEXT[locale][key]), `${locale} ${key}`).toBe(placeholders(BUILTIN_TEXT.en[key]));
+  });
+
+  it("is listed for work and for personal use alike", async () => {
+    const hub = (await list(alice)).templates.find((t) => t.id === "builtin:hub")!;
+    expect(hub).toMatchObject({ source: "builtin", category: "both", name: text("hub.name"), automations: 11 });
+    expect(hub.contents.map((c) => c.kind).sort()).toEqual(["database", "database", "database", "database", "page"]);
+  });
+
+  it("makes four databases and a dashboard whose blocks show their own views, with automations on but the weekly review", async () => {
+    const hub = await useHub();
+    expect(Object.keys(hub.databases).sort()).toEqual([text("hub.appointments"), text("hub.ideas"), text("hub.payments"), text("hub.tasks")].sort());
+    const made = automationsOf(Object.values(hub.databases));
+    expect(made).toHaveLength(11);
+    expect(made.filter((a) => !a.enabled).map((a) => a.name)).toEqual([text("hub.autoWeekly")]);
+    for (const a of made) expect(a).toMatchObject({ createdBy: await alice.id(), timeZone: "UTC" });
+    expect(made.find((a) => a.name === text("hub.autoWeekly"))!.trigger).toMatchObject({ timeZone: "UTC", startDate: dayIn(new Date(), "UTC") });
+    // Its dashboard blocks read the views and columns of the new databases.
+    const owned = new Map(app.db.select().from(databaseViews).all().map((v) => [v.id, v.databaseId]));
+    const blocks: { type: string; attrs: Record<string, unknown> }[] = [];
+    const walk = (node: { type?: string; attrs?: Record<string, unknown>; content?: unknown[] }) => {
+      if (["metric", "databaseRows", "chart", "upcomingEvents"].includes(node.type ?? "")) blocks.push(node as (typeof blocks)[number]);
+      for (const child of node.content ?? []) walk(child as typeof node);
+    };
+    walk(page(hub.root).contentJson as never);
+    expect(blocks.map((b) => b.type).sort()).toEqual(["chart", "databaseRows", "databaseRows", "databaseRows", "metric", "metric", "metric", "metric", "upcomingEvents"]);
+    const theirs = new Set(Object.values(hub.databases));
+    const properties = new Set(Object.values(hub.databases).flatMap((d) => columnsOf(d).map((p) => p.id)));
+    for (const block of blocks) {
+      if (block.type === "upcomingEvents") {
+        const sources = block.attrs.sources as { databaseId: string; propertyId: string }[];
+        expect(sources).toHaveLength(3);
+        for (const s of sources) expect(theirs.has(s.databaseId) && properties.has(s.propertyId)).toBe(true);
+        continue;
+      }
+      expect(theirs.has(block.attrs.databaseId as string)).toBe(true);
+      expect(owned.get(block.attrs.viewId as string)).toBe(block.attrs.databaseId);
+      for (const id of [...((block.attrs.properties as string[] | undefined) ?? []), block.attrs.property, block.attrs.groupBy, block.attrs.measure]) {
+        if (typeof id === "string" && id !== "count") expect(properties.has(id), `${block.type}: ${id}`).toBe(true);
+      }
+    }
+    // Every link of the dashboard leads to a page the hub made.
+    const links = JSON.stringify(page(hub.root).contentJson).match(/"pageId":"([^"]+)"/g) ?? [];
+    expect(links.length).toBeGreaterThanOrEqual(5);
+    for (const link of links) expect(page(link.slice(10, -1)).workspaceId).toBe(page(hub.root).workspaceId);
+  });
+
+  it("fills a new row with the usual start and the person adding it", async () => {
+    const hub = await useHub();
+    const aliceId = await alice.id();
+    const row = await addRow(alice, hub.tasks, { [titleOf(hub.tasks)]: "Écrire" });
+    const status = column(hub.tasks, text("common.status"));
+    const todo = status.config.options!.find((o) => o.name === text("hub.todo"))!.id;
+    expect(row.values[status.id]).toBe(todo);
+    expect(row.values[column(hub.tasks, text("hub.assignee")).id]).toEqual([aliceId]);
+    expect(row.values[column(hub.tasks, text("hub.priority")).id]).toBe(column(hub.tasks, text("hub.priority")).config.options!.find((o) => o.name === text("hub.medium"))!.id);
+    const payment = await addRow(alice, hub.payments, { [titleOf(hub.payments)]: "Loyer" });
+    expect(payment.values[column(hub.payments, text("hub.responsible")).id]).toEqual([aliceId]);
+    expect(payment.values[column(hub.payments, text("common.status")).id]).toBe(
+      column(hub.payments, text("common.status")).config.options!.find((o) => o.name === text("hub.open"))!.id,
+    );
+  });
+
+  it("tells nobody when it is used, nor for its sample rows, and reminds the person named in a row", async () => {
+    const hub = await useHub();
+    expect(await told(alice)).toEqual([]);
+    // The sample rows name no person: the reminders for their dates, the next days, tell nobody.
+    const reminders = automationsOf([hub.tasks, hub.payments, hub.appointments]).filter((a) => (a.trigger as AutomationTrigger).type === "date_reached");
+    expect(reminders).toHaveLength(4);
+    for (let days = 0; days <= 45; days++) await app.automations.tick(new Date(Date.now() + days * 86_400_000 + 3_600_000));
+    await app.automations.idle();
+    const ran = app.db.select().from(automationRuns).where(inArray(automationRuns.automationId, reminders.map((a) => a.id))).all();
+    expect(ran.length).toBeGreaterThan(0);
+    expect(await told(alice)).toEqual([]);
+
+    // A row with a person: the day before its deadline, that person is told.
+    const task = await addRow(alice, hub.tasks, {
+      [titleOf(hub.tasks)]: "Déclarer",
+      [column(hub.tasks, text("hub.deadline")).id]: { start: "2030-06-10", end: null },
+    });
+    await app.automations.tick(new Date("2030-06-09T08:00:00Z"));
+    expect(await told(alice)).toEqual([]);
+    await app.automations.tick(new Date("2030-06-09T09:05:00Z"));
+    await app.automations.idle();
+    expect(await told(alice)).toMatchObject([{ title: "Pour demain : Déclarer", pageId: task.id }]);
+
+    // A finished task is not reminded of.
+    const status = column(hub.tasks, text("common.status"));
+    await addRow(alice, hub.tasks, {
+      [titleOf(hub.tasks)]: "Classer",
+      [status.id]: status.config.options!.find((o) => o.name === text("hub.done"))!.id,
+      [column(hub.tasks, text("hub.deadline")).id]: { start: "2030-07-10", end: null },
+    });
+    await app.automations.tick(new Date("2030-07-09T09:05:00Z"));
+    await app.automations.idle();
+    expect((await told(alice)).map((n) => n.title)).toEqual(["Pour demain : Déclarer"]);
+  });
+
+  it("tells a person a task was given to them, but not the person who gave it to themselves", async () => {
+    const hub = await useHub();
+    const borisId = await boris.id();
+    expect((await alice.put(`/api/pages/${hub.tasks}/shares`, { userId: borisId, role: "editor" })).statusCode).toBe(200);
+    const assignee = column(hub.tasks, text("hub.assignee")).id;
+    const row = await addRow(alice, hub.tasks, { [titleOf(hub.tasks)]: "Réserver" });
+    expect((await alice.patch(`/api/databases/${hub.tasks}/rows/${row.id}`, { values: { [assignee]: [borisId] } })).statusCode).toBe(200);
+    await app.automations.idle();
+    expect(await told(boris)).toMatchObject([{ title: "Une tâche vous a été confiée : Réserver", pageId: row.id }]);
+    expect(await told(alice)).toEqual([]);
+    // Taking it back to themselves tells nobody.
+    expect((await alice.patch(`/api/databases/${hub.tasks}/rows/${row.id}`, { values: { [assignee]: [await alice.id()] } })).statusCode).toBe(200);
+    await app.automations.idle();
+    expect(await told(alice)).toEqual([]);
+  });
+
+  it("stamps the day a payment is paid, and makes the next one of a repeating payment", async () => {
+    const hub = await useHub();
+    const col = (name: string) => column(hub.payments, name);
+    const status = col(text("common.status"));
+    const option = (c: typeof status, name: string) => c.config.options!.find((o) => o.name === name)!.id;
+    const repeats = col(text("hub.repeats"));
+    const category = col(text("hub.category"));
+    const due = col(text("hub.due")).id;
+    const amount = col(text("hub.amount")).id;
+    const rowOf = async (id: string) => (await alice.get(`/api/databases/${hub.payments}/rows/${id}`)).json().row as { id: string; title: string; values: Record<string, unknown> };
+    const paidRows = async () => (await alice.post(`/api/databases/${hub.payments}/query`, {})).json().rows as { id: string; title: string; values: Record<string, unknown> }[];
+
+    const monthly = await addRow(alice, hub.payments, {
+      [titleOf(hub.payments)]: "Abonnement test",
+      [amount]: 100,
+      [due]: { start: "2030-01-31", end: null },
+      [repeats.id]: option(repeats, text("hub.monthly")),
+      [category.id]: option(category, text("hub.utilities")),
+    });
+    const single = await addRow(alice, hub.payments, { [titleOf(hub.payments)]: "Ponctuel test", [due]: { start: "2030-01-15", end: null } });
+    for (const row of [monthly, single]) {
+      expect((await alice.patch(`/api/databases/${hub.payments}/rows/${row.id}`, { values: { [status.id]: option(status, text("hub.paid")) } })).statusCode).toBe(200);
+    }
+    await app.automations.idle();
+    const rows = (await paidRows()).filter((r) => r.title.endsWith("test"));
+    expect(rows).toHaveLength(3);
+    const paidOn = col(text("hub.paidOn")).id;
+    for (const id of [monthly.id, single.id]) expect(((await rowOf(id)).values[paidOn] as { start: string }).start).toBe(dayIn(new Date(), "UTC"));
+    // One new row for the monthly payment only: a month later (the last day of a shorter month), open, the same amount and category.
+    const next = rows.find((r) => r.id !== monthly.id && r.id !== single.id)!;
+    expect(next.title).toBe("Abonnement test");
+    expect(next.values).toMatchObject({
+      [due]: { start: "2030-02-28" },
+      [amount]: 100,
+      [category.id]: option(category, text("hub.utilities")),
+      [repeats.id]: option(repeats, text("hub.monthly")),
+      [status.id]: option(status, text("hub.open")),
+    });
+    expect(next.values[paidOn] ?? null).toBeNull();
+  });
+
+  it("adds an idea that becomes planned to the appointments", async () => {
+    const hub = await useHub();
+    const status = column(hub.ideas, text("common.status"));
+    const planned = status.config.options!.find((o) => o.name === text("hub.planned"))!.id;
+    const idea = await addRow(alice, hub.ideas, {
+      [titleOf(hub.ideas)]: "Pique-nique",
+      [column(hub.ideas, text("hub.date")).id]: { start: "2030-05-04", end: null },
+      [column(hub.ideas, text("hub.place")).id]: "Au parc",
+    });
+    expect((await alice.patch(`/api/databases/${hub.ideas}/rows/${idea.id}`, { values: { [status.id]: planned } })).statusCode).toBe(200);
+    await app.automations.idle();
+    const rows = (await alice.post(`/api/databases/${hub.appointments}/query`, {})).json().rows as { title: string; values: Record<string, unknown> }[];
+    const made = rows.find((r) => r.title === "Pique-nique")!;
+    expect(made.values[column(hub.appointments, text("hub.when")).id]).toMatchObject({ start: "2030-05-04" });
+    expect(made.values[column(hub.appointments, text("hub.where")).id]).toBe("Au parc");
+  });
+
+  it("is added with every automation paused with a token", async () => {
+    const ws = await alice.personalWorkspace();
+    const made = await alice.post("/api/tokens", { name: "Script", workspaceIds: [ws], readOnly: false, expiresInDays: null });
+    const token = new TokenClient(app, made.json().token);
+    const res = await token.post("/api/gallery/use", { id: "builtin:hub", workspaceId: ws, timeZone: "UTC" });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().automations).toEqual({ added: 11, paused: 11 });
+    const file = (await boris.get("/api/gallery/builtin:hub/file")).json() as TemplateFile;
+    expect(file.name).toBe(text("hub.name"));
+    expect(file.automations).toHaveLength(11);
   });
 });
