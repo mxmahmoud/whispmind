@@ -531,8 +531,8 @@ export class PluginManager {
       log: FastifyBaseLogger;
       maxUploadMb: number;
       appUrl: string;
-      /** Calls the API in the process, as the given user. */
-      inject: (userId: string, method: Method, path: string, body?: unknown) => Promise<{ status: number; json: any }>;
+      /** Calls the API in the process, as the given user, for the given plugin (whose changes count as an integration's). */
+      inject: (userId: string, method: Method, path: string, body: unknown, pluginId: string) => Promise<{ status: number; json: any }>;
       /** Called after a plugin attached a file (to read its text for search). */
       onAttachment?: () => void;
       /** Lets administrators install and remove plugins from the interface (PLUGIN_INSTALL). */
@@ -725,7 +725,7 @@ export class PluginManager {
       net: { request: outboundRequest, isPrivateAddress },
       request: async (userId, method, apiPath, body) => {
         if (!apiPath.startsWith("/")) throw new Error('An API path starts with "/".');
-        const res = await this.opts.inject(userId, method, apiPath, body);
+        const res = await this.opts.inject(userId, method, apiPath, body, id);
         if (res.status >= 400) throw new HttpError(res.status, res.json?.error ?? "error", res.json?.message ?? `HTTP ${res.status}`);
         return res.json;
       },

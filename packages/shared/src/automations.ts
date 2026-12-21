@@ -1,19 +1,59 @@
 import { z } from "zod";
 import { buttonStepSchema } from "./buttons.js";
-import { dayIn, nextOccurrence, recurrenceInput } from "./recurrence.js";
+import { dayIn, nextOccurrence, recurrenceInput, zonedInstant } from "./recurrence.js";
+import { filterGroupLeaves, filterGroupSchema, isRelationIdentityOperator } from "./views.js";
 
 /**
  * Database automations: when something happens to a row, run steps, the same steps as buttons, on that row
  * ({{row.<column>}} and "change the current row" refer to it). They run as the person who set them up, and what they
  * change doesn't set off other automations.
  */
+
+/**
+ * Where a change to a row came from: a person in the app, a form's answer (a public form or a form button), an
+ * integration (a plugin, such as a calendar sync), an agent or a script (an API token), or a schedule (recurring
+ * templates).
+ */
+export const CHANGE_ORIGINS = ["person", "form", "integration", "agent", "schedule"] as const;
+export type ChangeOrigin = (typeof CHANGE_ORIGINS)[number];
+
+/** Row triggers may only count changes from some origins; absent, they count all. */
+const fromOrigins = z.array(z.enum(CHANGE_ORIGINS)).min(1).max(CHANGE_ORIGINS.length).optional();
+
+/** "N minutes, hours, days or weeks before" a date: at most a year (366 days). */
+export const DATE_OFFSET_UNITS = ["minutes", "hours", "days", "weeks"] as const;
+export type DateOffsetUnit = (typeof DATE_OFFSET_UNITS)[number];
+export const DATE_OFFSET_MAX_DAYS = 366;
+const UNIT_MINUTES: Record<DateOffsetUnit, number> = { minutes: 1, hours: 60, days: 1440, weeks: 10080 };
+export const dateOffsetSchema = z
+  .object({
+    n: z
+      .number()
+      .int()
+      .min(0)
+      .max(DATE_OFFSET_MAX_DAYS * 1440),
+    unit: z.enum(DATE_OFFSET_UNITS),
+  })
+  .refine((o) => o.n * UNIT_MINUTES[o.unit] <= DATE_OFFSET_MAX_DAYS * 1440, { message: "At most a year before the date." });
+export type DateOffset = z.infer<typeof dateOffsetSchema>;
+/** The time a day without one counts at, unless the trigger names another. */
+export const DATE_TRIGGER_TIME = "09:00";
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
 export const automationTriggerSchema = z.discriminatedUnion("type", [
   /** A row is added to the database. */
-  z.object({ type: z.literal("row_added") }),
-  /** A column's value changes; with `to`, only when it becomes that (an option's name, "true"/"false", a text). */
-  z.object({ type: z.literal("property_changed"), propertyId: z.string().min(1).max(64), to: z.string().max(500).nullable().default(null) }),
-  /** The date in a date column arrives: at its time, or at 9:00 for a day. */
-  z.object({ type: z.literal("date_reached"), propertyId: z.string().min(1).max(64) }),
+  z.object({ type: z.literal("row_added"), from: fromOrigins }),
+  /**
+   * A column's value changes; with `to`, only when it becomes that: an option's id (or, as older automations
+   * saved it, its name), "true"/"false", a text.
+   */
+  z.object({ type: z.literal("property_changed"), propertyId: z.string().min(1).max(64), to: z.string().max(500).nullable().default(null), from: fromOrigins }),
+  /**
+   * The date in a date column arrives: at its time, or at `time` (9:00 unless set) for a day; `offset` sets it off
+   * that long before. Days and weeks are counted on the calendar of the automation's time zone, so "1 day before"
+   * stays at the same time of day across a change of summer time.
+   */
+  z.object({ type: z.literal("date_reached"), propertyId: z.string().min(1).max(64), offset: dateOffsetSchema.optional(), time: hhmm.optional() }),
   /**
    * On a schedule, as recurring templates: every N days, weeks (on some days) or months (on a day), at a time, from
    * a day and until one. Its steps act on no row: they add rows, create pages or call webhooks.
@@ -27,10 +67,17 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
       .nullable()
       .default(null),
   }),
+  /** A row is removed (moved to the trash). Its values are those it had just before. */
+  z.object({ type: z.literal("row_removed"), from: fromOrigins }),
 ]);
 export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
-export const AUTOMATION_TRIGGERS = ["row_added", "property_changed", "date_reached", "schedule"] as const;
+export const AUTOMATION_TRIGGERS = ["row_added", "property_changed", "date_reached", "schedule", "row_removed"] as const;
 export type ScheduleTrigger = Extract<AutomationTrigger, { type: "schedule" }>;
+export type DateTrigger = Extract<AutomationTrigger, { type: "date_reached" }>;
+/** Triggers set off by a change to a row, which may filter on where the change came from. */
+export type RowTrigger = Extract<AutomationTrigger, { type: "row_added" | "property_changed" | "row_removed" }>;
+export const isRowTrigger = (trigger: AutomationTrigger): trigger is RowTrigger =>
+  trigger.type === "row_added" || trigger.type === "property_changed" || trigger.type === "row_removed";
 
 /** The next time a scheduled automation runs, strictly after `after`; null once past its last day. */
 export function nextScheduledRun(trigger: ScheduleTrigger, after: Date): Date | null {
@@ -39,27 +86,208 @@ export function nextScheduledRun(trigger: ScheduleTrigger, after: Date): Date | 
   return dayIn(at, trigger.timeZone) > trigger.endDate ? null : at;
 }
 
+/* ---------- Conditions ("only if") ---------- */
+
+/** What a weather condition asks of a day's forecast; the last three compare a temperature (°C) with `value`. */
+export const WEATHER_CONDITIONS = ["rain", "snow", "storm", "wet", "dry", "max_above", "max_below", "min_below"] as const;
+export type WeatherIs = (typeof WEATHER_CONDITIONS)[number];
+const TEMPERATURE_CONDITIONS: readonly WeatherIs[] = ["max_above", "max_below", "min_below"];
+/** Days ahead a weather condition may look at: today (0) and the next four. */
+export const WEATHER_DAYS_MAX = 4;
+export const AUTOMATION_CONDITIONS_MAX = 5;
+
+export const weatherPlaceSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+
+export const automationConditionSchema = z.discriminatedUnion("type", [
+  /**
+   * The row matches a filter, read as a view's filters read it, with "me" for the person the automation runs as.
+   * Only for triggers with a row; exact relation row conditions are not allowed.
+   */
+  z.object({ type: z.literal("row"), filter: filterGroupSchema }),
+  /** The forecast at a place for a day (0 = today there, up to 4 days ahead). Needs the weather turned on. */
+  z.object({
+    type: z.literal("weather"),
+    place: weatherPlaceSchema,
+    day: z.number().int().min(0).max(WEATHER_DAYS_MAX).default(0),
+    is: z.enum(WEATHER_CONDITIONS),
+    value: z.number().min(-90).max(90).nullable().optional(),
+  }),
+]);
+export type AutomationCondition = z.infer<typeof automationConditionSchema>;
+export type RowCondition = Extract<AutomationCondition, { type: "row" }>;
+export type WeatherCondition = Extract<AutomationCondition, { type: "weather" }>;
+
+/** At most five conditions, which must all hold. */
+export const automationConditionsSchema = z
+  .array(automationConditionSchema)
+  .max(AUTOMATION_CONDITIONS_MAX)
+  .superRefine((list, ctx) => {
+    for (const [i, c] of list.entries()) {
+      if (c.type === "row" && filterGroupLeaves(c.filter).some((f) => isRelationIdentityOperator(f.operator)))
+        ctx.addIssue({ code: "custom", path: [i, "filter"], message: "Conditions can't use exact relation row conditions." });
+      if (c.type === "weather" && TEMPERATURE_CONDITIONS.includes(c.is) && (c.value === null || c.value === undefined))
+        ctx.addIssue({ code: "custom", path: [i, "value"], message: "This weather condition needs a temperature." });
+    }
+  });
+
+/** Saved conditions, read defensively: a malformed list counts as one that never holds (see automations.ts). */
+export function readConditions(value: unknown): AutomationCondition[] | null {
+  if (value === null || value === undefined) return [];
+  const parsed = automationConditionsSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+/** WMO weather codes (as Open-Meteo gives them) by what a condition asks. */
+export function weatherKind(code: number): "rain" | "snow" | "storm" | "dry" {
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "rain";
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "snow";
+  if (code >= 95) return "storm";
+  return "dry";
+}
+
+/** Whether a day of the forecast is as a weather condition asks. */
+export function weatherHolds(condition: Pick<WeatherCondition, "is" | "value">, day: { weatherCode: number; max: number; min: number }): boolean {
+  const kind = weatherKind(day.weatherCode);
+  const value = condition.value ?? 0;
+  switch (condition.is) {
+    case "rain":
+    case "snow":
+    case "storm":
+      return kind === condition.is;
+    case "wet":
+      return kind !== "dry";
+    case "dry":
+      return kind === "dry";
+    case "max_above":
+      return day.max > value;
+    case "max_below":
+      return day.max < value;
+    case "min_below":
+      return day.min < value;
+  }
+}
+
+/* ---------- Time zones and date triggers ---------- */
+
+/** Whether the runtime knows this IANA time zone. */
+export function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The wall-clock minute of an instant in a time zone: "2026-11-02T08:30". */
+export function zonedMinute(at: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).formatToParts(at);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  return `${get("year")}-${get("month")}-${get("day")}T${String(Number(get("hour")) % 24).padStart(2, "0")}:${get("minute")}`;
+}
+
+const DATE_VALUE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+
+/**
+ * When a date trigger goes off for a cell's start: `at` is the date itself (its time, or the trigger's time of day for
+ * a day, as a wall-clock time in `timeZone`; a start written with an offset is that instant), `fireAt` is `offset`
+ * before it. Minutes and hours are taken off the instant; days and weeks off the calendar, at the same time of day.
+ * Null for a start that isn't a date.
+ */
+export function dateTriggerTimes(start: string, trigger: Pick<DateTrigger, "offset" | "time">, timeZone: string): { at: Date; fireAt: Date } | null {
+  const m = DATE_VALUE.exec(start);
+  if (!m) return null;
+  let y = Number(m[1]);
+  let mo = Number(m[2]);
+  let d = Number(m[3]);
+  let hh: number;
+  let mm: number;
+  let at: Date;
+  if (m[6]) {
+    // An instant: its wall clock in the zone gives the day to count back from.
+    at = new Date(start);
+    if (Number.isNaN(at.getTime())) return null;
+    const wall = zonedMinute(at, timeZone);
+    const part = (from: number, to: number) => Number(wall.slice(from, to));
+    [y, mo, d, hh, mm] = [part(0, 4), part(5, 7), part(8, 10), part(11, 13), part(14, 16)];
+  } else {
+    [hh, mm] = m[4] ? [Number(m[4]), Number(m[5])] : ((trigger.time ?? DATE_TRIGGER_TIME).split(":").map(Number) as [number, number]);
+    at = zonedInstant(y, mo, d, hh, mm, timeZone);
+    if (Number.isNaN(at.getTime())) return null;
+  }
+  const offset = trigger.offset;
+  if (!offset?.n) return { at, fireAt: at };
+  if (offset.unit === "minutes" || offset.unit === "hours") return { at, fireAt: new Date(at.getTime() - offset.n * UNIT_MINUTES[offset.unit] * 60_000) };
+  const day = new Date(Date.UTC(y, mo - 1, d - offset.n * (offset.unit === "weeks" ? 7 : 1)));
+  return { at, fireAt: zonedInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), hh, mm, timeZone) };
+}
+
+/**
+ * The key that makes a date trigger run once per row and date: "<row>:<start>" without an offset (as automations
+ * always stored it), "<row>:<start>@<n><m|h|d|w>" with one, so changing the offset sets it off again.
+ */
+export function dateRunKey(rowId: string, start: string, offset: DateOffset | undefined): string {
+  return offset?.n ? `${rowId}:${start}@${offset.n}${offset.unit[0]}` : `${rowId}:${start}`;
+}
+
+/* ---------- Saving and reading ---------- */
+
 export const automationInput = z.object({
   name: z.string().trim().max(100).default(""),
   enabled: z.boolean().default(true),
   trigger: automationTriggerSchema,
   steps: z.array(buttonStepSchema).min(1).max(20),
+  /** Only if: all must hold. A change that leaves them out keeps those saved; [] removes them. */
+  conditions: automationConditionsSchema.optional(),
+  /**
+   * The IANA time zone of {{today}}, {{now}}, relative dates in conditions and the days of date triggers, filled
+   * from the browser. Null for the server's own zone. A change that leaves it out keeps the one saved.
+   */
+  timeZone: z.string().min(1).max(64).nullable().optional(),
 });
 export type AutomationInput = z.input<typeof automationInput>;
 
-export const AUTOMATION_RUN_STATUSES = ["ok", "error", "skipped"] as const;
+/**
+ * ok, error, skipped (it ran to nothing: see `reason`), queued (waiting its turn), running, waiting (on work done
+ * apart, such as an AI step).
+ */
+export const AUTOMATION_RUN_STATUSES = ["ok", "error", "skipped", "queued", "running", "waiting"] as const;
 export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number];
+
+/**
+ * Why a run was skipped. None counts as a failure: nothing left to run (only links to open), the conditions didn't
+ * hold, no forecast, too much waiting work, no AI service, a spent budget, or too many runs for one row.
+ */
+export const AUTOMATION_SKIP_REASONS = ["nothing", "conditions", "weather_unavailable", "busy", "provider_unavailable", "budget", "loop_guard"] as const;
+export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number];
+
+/** Why an automation was paused by Whispmind rather than by a person: repeated errors. */
+export const AUTOMATION_PAUSED_REASONS = ["errors"] as const;
+export type AutomationPausedReason = (typeof AUTOMATION_PAUSED_REASONS)[number];
 
 export interface AutomationRun {
   at: string;
   rowId: string | null;
   rowTitle: string;
-  /** Null when it went well. */
+  /** Null unless it failed. */
   error: string | null;
   /** What went differently in a run that went well (e.g. people not notified, over the hourly limit); null otherwise. */
   note: string | null;
-  /** ok, error, or skipped (nothing was left to run). */
   status: AutomationRunStatus;
+  /** Why it was skipped; null unless skipped. */
+  reason: AutomationSkipReason | null;
   /** How long the steps took, in milliseconds; null for runs from before it was recorded. */
   durationMs: number | null;
 }
@@ -69,8 +297,15 @@ export interface Automation {
   databaseId: string;
   name: string;
   enabled: boolean;
+  /** Set when Whispmind paused it (repeated errors); turning it on again clears it. */
+  pausedReason: AutomationPausedReason | null;
   trigger: AutomationTrigger;
+  conditions: AutomationCondition[];
+  /** Null: the server's time zone. */
+  timeZone: string | null;
   steps: z.infer<typeof buttonStepSchema>[];
+  /** The person it runs as: whoever saved it last. */
+  createdBy: string;
   createdByName: string;
   /** The last runs, latest first. */
   runs: AutomationRun[];

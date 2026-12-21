@@ -3,6 +3,7 @@ import { eq, inArray, like } from "drizzle-orm";
 import { countFileBlocks, listAttachments, removeDeletedFile, renameFileBlocks, sendAttachment, storeAttachment, type AttachmentRow } from "../attachments.js";
 import { attachmentUses, removeFileBlocks, withoutFileCells, type AttachmentUses } from "../attachment-uses.js";
 import { fromAutomation, rowSnapshot, type RowChange } from "../automations.js";
+import { changeOrigin } from "../origin.js";
 import { attachments, pages } from "../db/schema.js";
 import { CONTENT_FIELD, editContent, readContent } from "../collab.js";
 import { importCaller } from "../image-import.js";
@@ -197,7 +198,7 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
             const before = database ? rowSnapshot(db, database, from.id) : null;
             db.update(pages).set({ props: kept.props, updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, from.id)).run();
             const after = database && before ? rowSnapshot(db, database, from.id) : null;
-            if (database && before && after) changedRow = { databaseId: database, rowId: from.id, before, after };
+            if (database && before && after) changedRow = { databaseId: database, rowId: from.id, before, after, ...changeOrigin(req) };
           }
         }
       }

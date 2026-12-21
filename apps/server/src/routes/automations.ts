@@ -1,14 +1,30 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { asc, eq } from "drizzle-orm";
-import { atLeast, automationInput, t, type ButtonStep } from "@whispmind/shared";
+import {
+  atLeast,
+  automationInput,
+  automationTriggerSchema,
+  filterGroupLeaves,
+  isActiveFilter,
+  isRelationIdentityOperator,
+  isTimeZone,
+  readConditions,
+  t,
+  type AutomationCondition,
+  type ButtonStep,
+} from "@whispmind/shared";
 import { automations } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { listProperties } from "../databases.js";
-import { SHOWN_RUNS, toAutomation } from "../automations.js";
+import { CONDITION_REFUSED_TYPES, SHOWN_RUNS, toAutomation } from "../automations.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
+import { getInstanceSettings } from "../settings.js";
+import { importCaller } from "../image-import.js";
 import type { UserRow } from "../users.js";
+
+type Input = ReturnType<typeof automationInput.parse>;
 
 /** A step that reads or changes the current row, which a schedule doesn't have. */
 const needsRow = (s: ButtonStep) =>
@@ -21,6 +37,11 @@ function hidden(step: ButtonStep): ButtonStep {
   return step;
 }
 
+/** A condition as someone who can't edit the database sees it: a weather condition without its place. */
+function hiddenCondition(condition: AutomationCondition): AutomationCondition {
+  return condition.type === "weather" ? { ...condition, place: { name: "", latitude: 0, longitude: 0 } } : condition;
+}
+
 /** A database's automations, set up by the people who may edit it. */
 export const automationRoutes: FastifyPluginAsync = async (app) => {
   const { db } = app;
@@ -31,17 +52,19 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     return page;
   }
 
-  /** The trigger's column must exist, with the right type. */
-  function checkTrigger(databaseId: string, input: ReturnType<typeof automationInput.parse>) {
+  /** The trigger's column must exist, with the right type; the time zone must be one the server knows. */
+  function checkTrigger(databaseId: string, input: Input) {
+    if (input.timeZone && !isTimeZone(input.timeZone)) throw new HttpError(400, "bad_time_zone", t("recurrence.badTimeZone"));
     if (input.trigger.type === "row_added") return;
+    if (input.trigger.type === "row_removed") {
+      // The row is in the trash: it can be read (its values as they were), not changed.
+      if (input.steps.some((s) => s.type === "update_row")) throw new HttpError(400, "bad_step", t("automation.removedNoChange"));
+      return;
+    }
     if (input.trigger.type === "schedule") {
       const trigger = input.trigger;
       if (trigger.frequency === "weekly" && !trigger.weekdays.length) throw new HttpError(400, "no_weekday", t("recurrence.noWeekday"));
-      try {
-        new Intl.DateTimeFormat("en", { timeZone: trigger.timeZone });
-      } catch {
-        throw new HttpError(400, "bad_time_zone", t("recurrence.badTimeZone"));
-      }
+      if (!isTimeZone(trigger.timeZone)) throw new HttpError(400, "bad_time_zone", t("recurrence.badTimeZone"));
       if (trigger.endDate && trigger.endDate < trigger.startDate) throw new HttpError(400, "bad_trigger", t("automation.badEndDate"));
       // No row to change or read: a schedule adds rows, creates pages, tells chosen people or calls webhooks.
       if (input.steps.some(needsRow)) throw new HttpError(400, "bad_step", t("automation.scheduleNoRow"));
@@ -51,8 +74,30 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     if (!prop || (input.trigger.type === "date_reached" && prop.type !== "date")) throw new HttpError(400, "bad_trigger", t("automation.badTrigger"));
   }
 
+  /**
+   * Row conditions name columns of the database that hold their value, with an operator and a value that fit them, and
+   * need a row (not on a schedule). Weather conditions need the weather turned on.
+   */
+  function checkConditions(databaseId: string, input: Input) {
+    const conditions = input.conditions ?? [];
+    if (conditions.some((c) => c.type === "row") && input.trigger.type === "schedule")
+      throw new HttpError(400, "bad_condition", t("automation.conditionNoRow"));
+    const properties = listProperties(db, databaseId);
+    for (const c of conditions) {
+      if (c.type === "weather") {
+        if (!getInstanceSettings(db).weather) throw new HttpError(400, "weather_off", t("widget.weatherOff"));
+        continue;
+      }
+      for (const f of filterGroupLeaves(c.filter)) {
+        const prop = properties.find((p) => p.id === f.propertyId);
+        if (!prop || CONDITION_REFUSED_TYPES.includes(prop.type) || isRelationIdentityOperator(f.operator) || !isActiveFilter(f, { properties, rows: [] }))
+          throw new HttpError(400, "bad_condition", t("automation.badCondition"));
+      }
+    }
+  }
+
   /** What the steps need of the database, and who may set them up. */
-  function checkSteps(req: FastifyRequest, user: UserRow, databaseId: string, input: ReturnType<typeof automationInput.parse>) {
+  function checkSteps(req: FastifyRequest, user: UserRow, databaseId: string, input: Input) {
     checkNotifySteps(req, user, input.steps);
     checkNotifyColumns(listProperties(db, databaseId), input.steps);
   }
@@ -61,7 +106,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
    * An automation runs later as whoever saved it, with all their rights. Saved with an API token, its steps may
    * therefore only name databases, pages and templates the token reaches: a token never sets up work outside its spaces.
    */
-  function checkTargets(req: FastifyRequest, userId: string, input: ReturnType<typeof automationInput.parse>) {
+  function checkTargets(req: FastifyRequest, userId: string, input: Input) {
     if (!req.tokenScope) return;
     for (const step of input.steps) {
       const targets =
@@ -77,7 +122,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
   }
 
   // Readers may list them (an agent with a read-only token reads the runs); only editors see a webhook's address and body,
-  // and whom a notify step tells, and what.
+  // whom a notify step tells, and what, and where a weather condition looks.
   app.get<{ Params: { id: string }; Querystring: { runs?: string } }>("/databases/:id/automations", async (req) => {
     const user = requireUser(req);
     const { page: database } = requirePageRole(db, user.id, req.params.id, "viewer");
@@ -89,7 +134,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     return {
       automations: list.map((a) => {
         const automation = toAutomation(db, a, runs);
-        return editor ? automation : { ...automation, steps: automation.steps.map(hidden) };
+        return editor ? automation : { ...automation, steps: automation.steps.map(hidden), conditions: automation.conditions.map(hiddenCondition) };
       }),
     };
   });
@@ -99,6 +144,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     const database = requireDatabase(user.id, req.params.id);
     const input = parseBody(automationInput, req.body);
     checkTrigger(database.id, input);
+    checkConditions(database.id, input);
     checkSteps(req, user, database.id, input);
     checkTargets(req, user.id, input);
     const row = db
@@ -110,6 +156,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
         enabled: input.enabled,
         trigger: input.trigger,
         steps: input.steps,
+        conditions: input.conditions?.length ? input.conditions : null,
+        timeZone: input.timeZone ?? null,
         createdBy: user.id,
       })
       .returning()
@@ -124,31 +172,75 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     return row;
   }
 
-  // Whoever changes an automation becomes the one it runs as.
+  // Whoever changes an automation becomes the one it runs as. Conditions and the time zone left out stay as they were
+  // (an older app or an agent that doesn't know them doesn't drop them). Dates already due when it changes don't set it
+  // off (automations.ts).
   app.put<{ Params: { id: string } }>("/automations/:id", async (req) => {
     const user = requireUser(req);
     const current = own(user.id, req.params.id);
-    const input = parseBody(automationInput, req.body);
+    const parsed = parseBody(automationInput, req.body);
+    const kept = parsed.conditions === undefined;
+    const input: Input = {
+      ...parsed,
+      conditions: kept ? (readConditions(current.conditions) ?? []) : parsed.conditions,
+      timeZone: parsed.timeZone === undefined ? current.timeZone : parsed.timeZone,
+    };
     checkTrigger(current.databaseId, input);
+    // New conditions are checked; kept ones were when saved (a column or the weather may be gone since, which makes
+    // them not hold), as long as the trigger still has a row for them.
+    if (!kept) checkConditions(current.databaseId, input);
+    else if (input.trigger.type === "schedule" && input.conditions?.some((c) => c.type === "row"))
+      throw new HttpError(400, "bad_condition", t("automation.conditionNoRow"));
     checkSteps(req, user, current.databaseId, input);
     checkTargets(req, user.id, input);
     const row = db
       .update(automations)
-      .set({ name: input.name, enabled: input.enabled, trigger: input.trigger, steps: input.steps, createdBy: user.id })
+      .set({
+        name: input.name,
+        enabled: input.enabled,
+        trigger: input.trigger,
+        steps: input.steps,
+        conditions: kept ? current.conditions : input.conditions?.length ? input.conditions : null,
+        timeZone: input.timeZone ?? null,
+        createdBy: user.id,
+        updatedAt: new Date(),
+      })
       .where(eq(automations.id, current.id))
       .returning()
       .get();
     return { automation: toAutomation(db, row!) };
   });
 
-  // Pausing doesn't change who it runs as.
+  // Pausing doesn't change who it runs as; turning it on again clears why Whispmind paused it.
   app.post<{ Params: { id: string } }>("/automations/:id/enabled", async (req) => {
     const user = requireUser(req);
     const current = own(user.id, req.params.id);
     const { enabled } = parseBody(automationInput.pick({ enabled: true }).required(), req.body);
-    const row = db.update(automations).set({ enabled }).where(eq(automations.id, current.id)).returning().get();
+    const row = db
+      .update(automations)
+      .set({ enabled, ...(enabled ? { pausedReason: null } : {}) })
+      .where(eq(automations.id, current.id))
+      .returning()
+      .get();
     return { automation: toAutomation(db, row!) };
   });
+
+  // "Run now": a scheduled automation runs once at once, as the person it runs as, which only they or an administrator
+  // may ask. Its schedule is unchanged. Not open to API tokens (api-tokens.ts).
+  app.post<{ Params: { id: string } }>(
+    "/automations/:id/run",
+    { config: { rateLimit: { max: 6, timeWindow: "1 minute", keyGenerator: importCaller } } },
+    async (req) => {
+      const user = requireUser(req);
+      const current = own(user.id, req.params.id);
+      if (current.createdBy !== user.id && user.role !== "admin") throw new HttpError(403, "not_author", t("automation.runNowAuthor"));
+      const trigger = automationTriggerSchema.safeParse(current.trigger);
+      if (!trigger.success || trigger.data.type !== "schedule") throw new HttpError(400, "not_scheduled", t("automation.runNowSchedule"));
+      await app.automations.runNow(current);
+      const row = db.select().from(automations).where(eq(automations.id, current.id)).get();
+      return { automation: toAutomation(db, row ?? current) };
+    },
+  );
 
   app.delete<{ Params: { id: string } }>("/automations/:id", async (req) => {
     const user = requireUser(req);

@@ -58,6 +58,7 @@ import { assertUnique } from "../unique-constraints.js";
 import { editContent, hasLinkLine, yDocToProsemirrorJSON, linkChildPage, unlinkChildPage, readContent, writeContent, type ProseMirrorNode } from "../collab.js";
 import { toMarkdown } from "../markdown.js";
 import { fromAutomation, rowSnapshot } from "../automations.js";
+import { changeOrigin } from "../origin.js";
 import { checkContent, parseMarkdown } from "../markdown-in.js";
 import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
@@ -419,7 +420,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     }
     if (rowBefore && current.parentId && !fromAutomation(req)) {
       const after = rowSnapshot(db, current.parentId, current.id);
-      if (after) await app.automations.rowChanged({ databaseId: current.parentId, rowId: current.id, before: rowBefore, after });
+      if (after) await app.automations.rowChanged({ databaseId: current.parentId, rowId: current.id, before: rowBefore, after, ...changeOrigin(req) });
     }
     return { page: toSummary(page) };
   });

@@ -6,6 +6,11 @@ import type { IncomingHttpHeaders } from "node:http";
 export const INTERNAL_SECRET = randomBytes(32).toString("hex");
 export const INTERNAL_HEADER = "x-whispmind-internal";
 export const ACT_AS_HEADER = "x-whispmind-act-as";
+/**
+ * Where a change the server makes for someone comes from (see origin.ts): "form", "schedule", "agent", "person" or
+ * "integration:<plugin id>". Read only along with the secret above.
+ */
+export const ORIGIN_HEADER = "x-whispmind-origin";
 
 /**
  * In-process calls made for someone who may go away meanwhile (an agent's MCP tool call): the caller's AbortSignal is

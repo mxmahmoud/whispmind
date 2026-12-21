@@ -16,6 +16,7 @@ const watchable = (p: DatabaseProperty) => !COMPUTED_TYPES.includes(p.type);
 /** "When a row is added", "When Status becomes Paid"… */
 function triggerText(trigger: AutomationTrigger, properties: DatabaseProperty[]): string {
   if (trigger.type === "row_added") return t("automation.when.row_added");
+  if (trigger.type === "row_removed") return t("automation.when.row_removed");
   if (trigger.type === "schedule") return recurrenceText({ ...trigger, parentId: null, dateProperty: null, enabled: true });
   const name = properties.find((p) => p.id === trigger.propertyId)?.name ?? "?";
   if (trigger.type === "date_reached") return t("automation.when.date_reached", { column: name });
@@ -122,7 +123,7 @@ function AutomationEditor({ data, automation, onDone }: { data: DatabaseData; au
     "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
 
   const setType = (type: AutomationTrigger["type"]) => {
-    if (type === "row_added") return setTrigger({ type });
+    if (type === "row_added" || type === "row_removed") return setTrigger({ type });
     if (type === "schedule") {
       const now = new Date();
       const pad = (n: number) => String(n).padStart(2, "0");

@@ -17,6 +17,7 @@ import {
   type CellValue,
   t,
   type ButtonConfig,
+  type ChangeOrigin,
   type ButtonStep,
   type DatabaseProperty,
   type FormField,
@@ -33,6 +34,7 @@ import { requirePageRole } from "./permissions.js";
 import { HttpError, notFound } from "./http.js";
 import type { UserRow } from "./users.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
+import { originHeader } from "./origin.js";
 import { outboundRequest, PrivateAddressError, type OutboundResponse } from "./net.js";
 import { getInstanceSettings } from "./settings.js";
 import { addNotification } from "./notifications.js";
@@ -71,6 +73,8 @@ export interface ButtonContext {
    * API token, an integration or a schedule.
    */
   actor?: string | null;
+  /** More variables for the steps, e.g. an automation's {{weather.summary}}; the others win over them. */
+  vars?: Record<string, string>;
 }
 
 /** A notice key from an id: on one line and not too long (see notifications.ts). */
@@ -180,9 +184,16 @@ export function requestRunner(req: FastifyRequest): Runner {
   return { user: req.user!, headers, anonymous: false };
 }
 
-/** A user the server acts as, with a secret only this process knows (see app.ts). */
-export function actingAs(user: UserRow, locale: string | undefined): Runner {
-  return { user, headers: { [ACT_AS_HEADER]: user.id, [INTERNAL_HEADER]: INTERNAL_SECRET, ...(locale ? { "accept-language": locale } : {}) }, anonymous: true };
+/**
+ * A user the server acts as, with a secret only this process knows (see app.ts). What it changes counts as coming from
+ * `origin` (origin.ts): a form's answer unless told otherwise, as public forms are what act this way.
+ */
+export function actingAs(user: UserRow, locale: string | undefined, origin: ChangeOrigin = "form"): Runner {
+  return {
+    user,
+    headers: { [ACT_AS_HEADER]: user.id, [INTERNAL_HEADER]: INTERNAL_SECRET, ...originHeader(origin), ...(locale ? { "accept-language": locale } : {}) },
+    anonymous: true,
+  };
 }
 
 /** Steps a public form runs: the others need someone signed in. */
@@ -262,6 +273,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
 
   // Variables offered to the steps.
   const vars: Record<string, string> = {
+    ...ctx.vars,
     today: input.now.slice(0, 10),
     now: input.now,
     user: anonymous ? "" : user.name,
@@ -297,6 +309,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       rowValues = Object.fromEntries(properties.map((p) => [p.name, cellText(p, row.values[p.id], names)]));
       Object.assign(vars, { "row.id": row.id, "row.title": row.title, "row.url": `${base}/page/${row.id}` });
       for (const [name, value] of Object.entries(rowValues)) vars[`row.${name}`] = value;
+      // {{row.<column id>}} too, which a column's new name doesn't break; a column named like another's id keeps its name.
+      const named = new Set(["row.id", "row.title", "row.url", ...properties.map((p) => `row.${p.name}`)].map((k) => k.toLowerCase()));
+      for (const p of properties) if (!named.has(`row.${p.id}`.toLowerCase())) vars[`row.${p.id}`] = cellText(p, row.values[p.id], names);
     }
   };
   loadRow();

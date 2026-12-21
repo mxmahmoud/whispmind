@@ -10,6 +10,7 @@ import { fileStore, keepFiles } from "./files.js";
 import { requirePageRole } from "./permissions.js";
 import { assertUnlocked } from "./locks.js";
 import { fromAutomation, rowSnapshot } from "./automations.js";
+import { changeOrigin } from "./origin.js";
 import { recordActivity } from "./api-tokens.js";
 import { getInstanceSettings } from "./settings.js";
 import { decodeComponent, HttpError, notFound } from "./http.js";
@@ -465,7 +466,7 @@ export async function importImages(
     call.changedRows.add(rowId);
     const after = before && rowSnapshot(db, databaseId, rowId);
     // Not awaited per item: they start now, and the call waits for them once, after its downloads.
-    if (before && after) call.automations.push(app.automations.rowChanged({ databaseId, rowId, before, after }).catch((err) => req.log.warn({ err }, "Automations after an image import failed")));
+    if (before && after) call.automations.push(app.automations.rowChanged({ databaseId, rowId, before, after, ...changeOrigin(req) }).catch((err) => req.log.warn({ err }, "Automations after an image import failed")));
   }
 
   async function run(item: ImageImportItem): Promise<Outcome> {

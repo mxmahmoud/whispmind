@@ -3,13 +3,40 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import {
   atLeast,
+  AUTOMATION_PAUSED_REASONS,
+  AUTOMATION_RUN_STATUSES,
+  AUTOMATION_SKIP_REASONS,
   automationTriggerSchema,
   buttonStepSchema,
-  DAY_REMINDER_HOUR,
+  dateRunKey,
+  dateTriggerTimes,
+  filterGroupLeaves,
+  isActiveFilter,
+  isLocale,
+  isRelationIdentityOperator,
+  isRowTrigger,
+  isTimeZone,
+  matchesNode,
   nextScheduledRun,
+  readConditions,
+  tIn,
+  weatherHolds,
+  zonedMinute,
   type Automation,
+  type AutomationPausedReason,
+  type AutomationRunStatus,
+  type AutomationSkipReason,
   type AutomationTrigger,
   type ButtonStep,
+  type DatabaseProperty,
+  type DatabaseRow,
+  type DateOffset,
+  type MessageKey,
+  type PropertyType,
+  type RowCondition,
+  type ViewContext,
+  type WeatherCondition,
+  type WeatherForecast,
 } from "@whispmind/shared";
 import { z } from "zod";
 import type { Db } from "./db/index.js";
@@ -18,6 +45,9 @@ import { listProperties, getRowPage, listRowPages, toRow } from "./databases.js"
 import { getPageRole } from "./permissions.js";
 import { actingAs, cellText, runButton } from "./buttons.js";
 import { INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
+import { changedByPerson, type Origin } from "./origin.js";
+import { getInstanceSettings } from "./settings.js";
+import type { UserRow } from "./users.js";
 
 /** Marks the API calls automations make: what they change doesn't set off automations again. */
 export const AUTOMATION_HEADER = "x-whispmind-automation";
@@ -33,19 +63,37 @@ const TOO_LATE = 24 * 3600_000;
 
 type AutomationRow = typeof automations.$inferSelect;
 
-const pad = (n: number) => String(n).padStart(2, "0");
-/** Now, in the server's time zone: "2026-11-02T08:30". */
-const localNow = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-
-/** When a date sets off "date reached": at its time, or at 9:00 for a day without one. */
-function dateMoment(date: string): Date {
-  const [y, m, d] = date.slice(0, 10).split("-").map(Number) as [number, number, number];
-  const [hh, mm] = date.includes("T") ? (date.slice(11, 16).split(":").map(Number) as [number, number]) : [DAY_REMINDER_HOUR, 0];
-  return new Date(y, m - 1, d, hh, mm);
+/** The server's own time zone (TZ, or the system's): the one of automations that name none. */
+export function serverTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }
+
+/**
+ * The time zone an automation reads its days and times in: its own; for a schedule that names none, the schedule's;
+ * else the server's.
+ */
+export function automationZone(a: Pick<AutomationRow, "timeZone">, trigger?: AutomationTrigger | null): string {
+  if (a.timeZone && isTimeZone(a.timeZone)) return a.timeZone;
+  if (trigger?.type === "schedule" && isTimeZone(trigger.timeZone)) return trigger.timeZone;
+  return serverTimeZone();
+}
+
+/**
+ * Column types a row condition can't read: their values come from formulas, other rows or nothing, which an automation
+ * doesn't compute for one row.
+ */
+export const CONDITION_REFUSED_TYPES: readonly PropertyType[] = ["formula", "rollup", "relation", "button"];
 
 /** How many of the latest runs the app shows; the API may ask for up to the number kept. */
 export const SHOWN_RUNS = 5;
+
+const STATUSES = new Set<string>(AUTOMATION_RUN_STATUSES);
+const REASONS = new Set<string>(AUTOMATION_SKIP_REASONS);
+
+/** A run's status as stored; runs from before the log held one are told apart by their error. */
+function runStatus(r: { status: string | null; error: string | null }): AutomationRunStatus {
+  return r.status && STATUSES.has(r.status) ? (r.status as AutomationRunStatus) : r.error ? "error" : "ok";
+}
 
 export function toAutomation(db: Db, a: AutomationRow, runLimit = SHOWN_RUNS): Automation {
   const runs = db
@@ -72,20 +120,28 @@ export function toAutomation(db: Db, a: AutomationRow, runLimit = SHOWN_RUNS): A
     databaseId: a.databaseId,
     name: a.name,
     enabled: a.enabled,
+    pausedReason: (AUTOMATION_PAUSED_REASONS as readonly string[]).includes(a.pausedReason ?? "") ? (a.pausedReason as AutomationPausedReason) : null,
     trigger: automationTriggerSchema.parse(a.trigger),
+    conditions: readConditions(a.conditions) ?? [],
+    timeZone: a.timeZone ?? null,
     steps: z.array(buttonStepSchema).parse(a.steps),
+    createdBy: a.createdBy,
     createdByName: author?.name ?? "?",
-    runs: runs.map((r) => ({
-      at: r.createdAt.toISOString(),
-      rowId: r.rowId,
-      rowTitle: (r.rowId && titles.get(r.rowId)) || "",
-      // A run that went well keeps its note in the same column (e.g. people not notified, over the hourly limit).
-      error: r.status === "ok" ? null : r.error,
-      note: r.status === "ok" ? r.error : null,
-      // Runs from before the log held a status: told apart by their error.
-      status: r.status === "skipped" || r.status === "ok" ? r.status : r.error ? "error" : "ok",
-      durationMs: r.durationMs,
-    })),
+    runs: runs.map((r) => {
+      const status = runStatus(r);
+      return {
+        at: r.createdAt.toISOString(),
+        rowId: r.rowId,
+        rowTitle: (r.rowId && titles.get(r.rowId)) || "",
+        // The error column also keeps a good run's note (e.g. people not notified, over the hourly limit) and why a
+        // run was skipped.
+        error: status === "error" ? r.error : null,
+        note: status === "ok" ? r.error : null,
+        reason: status === "skipped" ? (r.error && REASONS.has(r.error) ? (r.error as AutomationSkipReason) : "nothing") : null,
+        status,
+        durationMs: r.durationMs,
+      };
+    }),
   };
 }
 
@@ -95,24 +151,67 @@ export function rowSnapshot(db: Db, databaseId: string, rowId: string): Record<s
   return page ? toRow(page, listProperties(db, databaseId)).values : null;
 }
 
-/** A row as it was before a change, and after. */
-export interface RowChange {
+/** A row as it was before a change, and after, and where the change came from (origin.ts). */
+export interface RowChange extends Origin {
   databaseId: string;
   rowId: string;
   /** Values by column id; null for a new row. */
   before: Record<string, unknown> | null;
   after: Record<string, unknown>;
-  /**
-   * The person who made the change themselves, signed in to the app (see ownChange): a notify step doesn't tell them
-   * about it. Absent or null for a change made through an API token, a form, an integration or a schedule.
-   */
-  person?: string | null;
 }
 
-/** The person making this request themselves: signed in, not through an API token nor the server acting for them. */
-export function ownChange(req: FastifyRequest): string | null {
-  if (!req.user || req.tokenScope || req.headers[INTERNAL_HEADER] === INTERNAL_SECRET) return null;
-  return req.user.id;
+/** What sets a run apart. */
+interface RunOptions {
+  /** The person whose own change set it off: a notify step doesn't tell them about it. */
+  actor?: string | null;
+  /** The time it runs at, for {{today}}, {{now}} and relative dates in conditions: now, or the check's time. */
+  at?: Date;
+  /** A row change's run leaves no line in the log when its conditions don't hold. */
+  quiet?: boolean;
+}
+
+/** Whether the steps may run, with the variables the conditions offer them; or why not. */
+type Verdict = { skip: null; vars: Record<string, string> } | { skip: "conditions" | "weather_unavailable" };
+
+/** A wall-clock time as a local Date, so that filters (which read local days) read the days of `zone`. */
+function wallDate(at: Date, zone: string): Date {
+  const [y, m, d, hh, mm] = zonedMinute(at, zone).split(/[-T:]/).map(Number) as [number, number, number, number, number];
+  return new Date(y, m - 1, d, hh, mm);
+}
+
+/** Times written with an offset ("Z", "+02:00"), read as the wall-clock time they are in `zone`. */
+function inZone(value: string, zone: string): string {
+  if (!value.includes("T") || !/(Z|[+-]\d{2}:\d{2})$/.test(value)) return value;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? value : zonedMinute(d, zone);
+}
+
+/** A row's dates as the wall-clock times of `zone`, so that "is today" means today there. */
+function zonedRow(row: DatabaseRow, properties: DatabaseProperty[], zone: string): DatabaseRow {
+  const values = { ...row.values };
+  for (const p of properties) {
+    const v = values[p.id];
+    if ((p.type === "created_time" || p.type === "last_edited_time") && typeof v === "string") values[p.id] = inZone(v, zone);
+    if (p.type === "date" && v && typeof v === "object" && "start" in v) {
+      const date = v as { start: string; end?: string | null };
+      values[p.id] = { start: inZone(date.start, zone), end: date.end ? inZone(date.end, zone) : (date.end ?? null) };
+    }
+  }
+  return { ...row, values };
+}
+
+/** The label of a WMO weather code, as the weather widget shows it. */
+function weatherLabel(code: number): MessageKey {
+  if (code === 0) return "weather.clear";
+  if (code <= 2) return "weather.partly";
+  if (code === 3) return "weather.cloudy";
+  if (code <= 48) return "weather.fog";
+  if (code <= 57) return "weather.drizzle";
+  if (code <= 67) return "weather.rain";
+  if (code <= 77) return "weather.snow";
+  if (code <= 82) return "weather.showers";
+  if (code <= 86) return "weather.snow";
+  return "weather.storm";
 }
 
 /**
@@ -123,11 +222,65 @@ export function createAutomations(app: FastifyInstance) {
   const { db } = app;
   let queue: Promise<void> = Promise.resolve();
 
+  /** Whether a row matches row conditions, read in the automation's time zone, with "me" for its author. */
+  function rowMatches(databaseId: string, rowId: string, conditions: RowCondition[], me: string, zone: string, at: Date): boolean {
+    const properties = listProperties(db, databaseId);
+    const page = getRowPage(db, databaseId, rowId);
+    if (!page) return false;
+    const row = zonedRow(toRow(page, properties), properties, zone);
+    const ctx: ViewContext = { properties, rows: [row], people: {}, related: {}, rollupTargets: {}, me };
+    const now = wallDate(at, zone);
+    return conditions.every((c) => {
+      // A condition that can't be read any more (its column is gone or became computed) doesn't hold.
+      const readable = filterGroupLeaves(c.filter).every((f) => {
+        const prop = properties.find((p) => p.id === f.propertyId);
+        return !!prop && !CONDITION_REFUSED_TYPES.includes(prop.type) && !isRelationIdentityOperator(f.operator) && isActiveFilter(f, ctx);
+      });
+      return readable && matchesNode(row, c.filter, ctx, now);
+    });
+  }
+
+  /** The forecast's variables for the steps: {{weather.date}}, .summary, .max, .min (°C) and .place. */
+  function weatherVars(c: WeatherCondition, day: WeatherForecast["days"][number], author: UserRow) {
+    const locale = isLocale(author.locale) ? author.locale : "en";
+    return {
+      "weather.date": day.date,
+      "weather.summary": tIn(locale, weatherLabel(day.weatherCode)),
+      "weather.max": String(Math.round(day.max)),
+      "weather.min": String(Math.round(day.min)),
+      "weather.place": c.place.name,
+    };
+  }
+
   /**
-   * Runs an automation's steps on a row, or on none (on a schedule). `key` makes it run once for that key. `person`
-   * made the change that set it off themselves (see RowChange).
+   * Checks an automation's conditions before its steps: the row's first (no request needed), then the forecast,
+   * which administrators may have turned off since, and which may not answer.
    */
-  async function run(a: AutomationRow, rowId: string | null, key: string | null = null, person: string | null = null) {
+  async function checkConditions(a: AutomationRow, rowId: string | null, author: UserRow, zone: string, at: Date): Promise<Verdict> {
+    const conditions = readConditions(a.conditions);
+    // Saved conditions that can't be read any more never hold.
+    if (!conditions) return { skip: "conditions" };
+    const rows = conditions.filter((c): c is RowCondition => c.type === "row");
+    if (rows.length && (!rowId || !rowMatches(a.databaseId, rowId, rows, author.id, zone, at))) return { skip: "conditions" };
+    let vars: Record<string, string> | null = null;
+    for (const c of conditions) {
+      if (c.type !== "weather") continue;
+      if (!getInstanceSettings(db).weather) return { skip: "weather_unavailable" };
+      let day: WeatherForecast["days"][number] | undefined;
+      try {
+        day = (await app.weather.forecast(c.place.latitude, c.place.longitude)).days[c.day];
+      } catch {
+        return { skip: "weather_unavailable" };
+      }
+      if (!day) return { skip: "weather_unavailable" };
+      vars ??= weatherVars(c, day, author);
+      if (!weatherHolds(c, day)) return { skip: "conditions" };
+    }
+    return { skip: null, vars: vars ?? {} };
+  }
+
+  /** Runs an automation's steps on a row, or on none (on a schedule). `key` makes it run once for that key. */
+  async function run(a: AutomationRow, rowId: string | null, key: string | null = null, opts: RunOptions = {}) {
     const runId = randomUUID();
     if (key) {
       // Claimed first: a date sets an automation off only once, even if two checks overlap.
@@ -136,41 +289,54 @@ export function createAutomations(app: FastifyInstance) {
     }
     let error: string | null = null;
     let note: string | null = null;
-    let skipped = false;
+    let reason: AutomationSkipReason | null = null;
     const started = Date.now();
     try {
       const author = db.select().from(users).where(eq(users.id, a.createdBy)).get();
       if (!author || author.disabled) throw new Error("The person who set up this automation no longer has an account.");
       if (!atLeast(getPageRole(db, author.id, a.databaseId), "editor")) throw new Error(`${author.name} can no longer edit this database.`);
-      const runner = actingAs(author, author.locale);
-      runner.anonymous = false;
-      runner.headers[AUTOMATION_HEADER] = "1";
-      const steps = z
-        .array(buttonStepSchema)
-        .parse(a.steps)
-        .filter((s: ButtonStep) => s.type !== "open");
-      // Nothing left to run (only links to open): logged as skipped, not as a success.
-      skipped = !steps.length;
-      if (!skipped) {
-        const result = await runButton(
-          app,
-          runner,
-          {
-            config: { label: a.name, color: "default", steps, form: null },
-            pageId: rowId ?? a.databaseId,
-            row: rowId ? { databaseId: a.databaseId, id: rowId } : null,
-            source: `automation:${a.id}`,
-            actor: person,
-          },
-          { source: { kind: "block", pageId: rowId ?? a.databaseId, blockId: "" }, form: {}, now: localNow(new Date()) },
-        );
-        note = result.notes?.join(" ") || null;
+      const trigger = automationTriggerSchema.safeParse(a.trigger);
+      const zone = automationZone(a, trigger.success ? trigger.data : null);
+      const at = opts.at ?? new Date();
+      const verdict = await checkConditions(a, rowId, author, zone, at);
+      if (verdict.skip) {
+        // A change that doesn't meet them leaves no trace; a date, a schedule or "Run now" says why nothing ran.
+        if (verdict.skip === "conditions" && !key && opts.quiet) return;
+        reason = verdict.skip;
+      } else {
+        // What it changes sets nothing off (the automation header), so the origin its calls carry is never read.
+        const runner = actingAs(author, author.locale);
+        runner.anonymous = false;
+        runner.headers[AUTOMATION_HEADER] = "1";
+        const steps = z
+          .array(buttonStepSchema)
+          .parse(a.steps)
+          .filter((s: ButtonStep) => s.type !== "open");
+        // Nothing left to run (only links to open): logged as skipped, not as a success.
+        if (!steps.length) reason = "nothing";
+        else {
+          const result = await runButton(
+            app,
+            runner,
+            {
+              config: { label: a.name, color: "default", steps, form: null },
+              pageId: rowId ?? a.databaseId,
+              row: rowId ? { databaseId: a.databaseId, id: rowId } : null,
+              source: `automation:${a.id}`,
+              actor: opts.actor ?? null,
+              vars: verdict.vars,
+            },
+            { source: { kind: "block", pageId: rowId ?? a.databaseId, blockId: "" }, form: {}, now: zonedMinute(at, zone) },
+          );
+          note = result.notes?.join(" ") || null;
+        }
       }
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
       app.log.warn({ err, automation: a.id }, "An automation failed");
     }
-    const log = { error: error ?? note, durationMs: Date.now() - started, status: error ? "error" : skipped ? "skipped" : "ok" };
+    // The error column holds the error, else why it was skipped, else a good run's note.
+    const log = { error: error ?? reason ?? note, durationMs: Date.now() - started, status: error ? "error" : reason ? "skipped" : "ok" };
     if (key) db.update(automationRuns).set(log).where(eq(automationRuns.id, runId)).run();
     else
       db.insert(automationRuns)
@@ -203,7 +369,7 @@ export function createAutomations(app: FastifyInstance) {
       .where(and(eq(automations.databaseId, databaseId), eq(automations.enabled, true)))
       .all();
 
-  /** The automations a change sets off. */
+  /** The automations a change sets off: by trigger, and by where the change came from when the trigger says. */
   function matching(change: RowChange): AutomationRow[] {
     const list = enabledFor(change.databaseId);
     if (!list.length) return [];
@@ -212,6 +378,7 @@ export function createAutomations(app: FastifyInstance) {
       const trigger = automationTriggerSchema.safeParse(a.trigger);
       if (!trigger.success) return false;
       const tr: AutomationTrigger = trigger.data;
+      if (isRowTrigger(tr) && tr.from && !tr.from.includes(change.origin)) return false;
       if (tr.type === "row_added") return change.before === null;
       if (tr.type !== "property_changed" || change.before === null) return false;
       const before = change.before[tr.propertyId] ?? null;
@@ -219,7 +386,13 @@ export function createAutomations(app: FastifyInstance) {
       if (JSON.stringify(before) === JSON.stringify(after)) return false;
       if (tr.to === null) return true;
       const prop = properties.find((p) => p.id === tr.propertyId);
-      return !!prop && cellText(prop, after, new Map()).trim().toLowerCase() === tr.to.trim().toLowerCase();
+      if (!prop) return false;
+      // An option named by its id: the cell takes it (a multi-select gains it). Renaming the option changes nothing.
+      if (prop.config.options?.some((o) => o.id === tr.to)) {
+        if (prop.type === "multi_select") return Array.isArray(after) && after.includes(tr.to) && !(Array.isArray(before) && before.includes(tr.to));
+        if (prop.type === "select" || prop.type === "status") return after === tr.to;
+      }
+      return cellText(prop, after, new Map()).trim().toLowerCase() === tr.to.trim().toLowerCase();
     });
   }
 
@@ -230,35 +403,55 @@ export function createAutomations(app: FastifyInstance) {
   async function rowChanged(change: RowChange, wait = 2000) {
     const list = matching(change);
     if (!list.length) return;
+    // A notify step leaves out the person who made the change, only when they made it themselves in the app.
+    const actor = changedByPerson(change);
     const done = (queue = queue.then(async () => {
-      for (const a of list) await run(a, change.rowId, null, change.person ?? null);
+      for (const a of list) await run(a, change.rowId, null, { actor, quiet: true });
     }));
     await Promise.race([done, new Promise((resolve) => setTimeout(resolve, wait).unref())]);
   }
 
-  /** Sets off "date reached" automations whose date arrived, and scheduled ones whose time came. */
+  /** "Run now": a scheduled automation's steps, once, without a key (the schedule's own runs are unchanged). */
+  async function runNow(a: AutomationRow, wait = 2000) {
+    const done = (queue = queue.then(() => run(a, null, null, { at: new Date() })));
+    await Promise.race([done, new Promise((resolve) => setTimeout(resolve, wait).unref())]);
+  }
+
+  /**
+   * Whether a date trigger goes off now: once its time has come, never for a time from before the automation was made
+   * or last changed (no burst for what is already due when it is set up), and not too late: within a day for the date
+   * itself, before the date for a time ahead of it.
+   */
+  function due(times: { at: Date; fireAt: Date }, offset: DateOffset | undefined, now: Date, since: Date): boolean {
+    if (times.fireAt > now || times.fireAt < since) return false;
+    return offset?.n ? now <= times.at : now.getTime() - times.fireAt.getTime() <= TOO_LATE;
+  }
+
+  /** Sets off "date reached" automations whose date (or the time before it) arrived, and scheduled ones whose time came. */
   async function tick(now = new Date()) {
     const list = db.select().from(automations).where(eq(automations.enabled, true)).all();
     for (const a of list) {
       const trigger = automationTriggerSchema.safeParse(a.trigger);
-      if (trigger.success && trigger.data.type === "schedule") {
+      if (!trigger.success) continue;
+      const tr = trigger.data;
+      if (tr.type === "schedule") {
         // The last time it was due, unless before the automation existed or long gone (the server was off).
         const since = new Date(Math.max(now.getTime() - TOO_LATE, a.createdAt.getTime()));
-        const at = nextScheduledRun(trigger.data, new Date(since.getTime() - 1));
-        if (at && at <= now) await run(a, null, `schedule:${at.toISOString()}`);
+        const at = nextScheduledRun(tr, new Date(since.getTime() - 1));
+        if (at && at <= now) await run(a, null, `schedule:${at.toISOString()}`, { at: now });
         continue;
       }
-      if (!trigger.success || trigger.data.type !== "date_reached") continue;
-      const propertyId = trigger.data.propertyId;
+      if (tr.type !== "date_reached") continue;
       const properties = listProperties(db, a.databaseId);
-      if (!properties.some((p) => p.id === propertyId && p.type === "date")) continue;
+      if (!properties.some((p) => p.id === tr.propertyId && p.type === "date")) continue;
+      const zone = automationZone(a, tr);
+      const since = a.updatedAt ?? a.createdAt;
       for (const page of listRowPages(db, a.databaseId)) {
-        const value = toRow(page, properties).values[propertyId] as { start?: string } | null;
+        const value = toRow(page, properties).values[tr.propertyId] as { start?: string } | null;
         if (!value?.start) continue;
-        const at = dateMoment(value.start);
-        // Dates from before the automation existed, or long gone, don't count.
-        if (at > now || at < a.createdAt || now.getTime() - at.getTime() > TOO_LATE) continue;
-        await run(a, page.id, `${page.id}:${value.start}`);
+        const times = dateTriggerTimes(value.start, tr, zone);
+        if (!times || !due(times, tr.offset, now, since)) continue;
+        await run(a, page.id, dateRunKey(page.id, value.start, tr.offset), { at: now });
       }
     }
   }
@@ -275,6 +468,7 @@ export function createAutomations(app: FastifyInstance) {
 
   return {
     rowChanged,
+    runNow,
     tick,
     /** Resolves once the runs set off so far are done (for tests). */
     idle: () => queue,

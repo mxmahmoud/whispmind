@@ -305,11 +305,11 @@ export const publicDatabaseFormRoutes: FastifyPluginAsync = async (app) => {
     // Named in the language of the team that reads the database: its author's.
     const locale = isLocale(author.locale) ? author.locale : requestLocale(req);
     if (!titleProp || !isAnswered(values[titleProp.id])) body.title = withLocale(locale, () => t("dbForm.rowTitle", { date: input.now.replace("T", " ") }));
-    // The row is added as the form's author, with the same checks as their own requests.
+    // The row is added as the form's author, with the same checks as their own requests; automations see a form's answer.
     const res = await app.inject({
       method: "POST",
       url: `/api/databases/${row.databaseId}/rows`,
-      headers: { ...actingAs(author, req.headers["accept-language"]).headers, "content-type": "application/json" },
+      headers: { ...actingAs(author, req.headers["accept-language"], "form").headers, "content-type": "application/json" },
       payload: JSON.stringify(body),
     });
     if (res.statusCode >= 400) {

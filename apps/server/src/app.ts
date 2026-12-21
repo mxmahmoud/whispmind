@@ -89,6 +89,7 @@ import { mcpRoutes } from "./mcp.js";
 import { pageSectionRoutes } from "./routes/page-sections.js";
 import { pageBlockRoutes } from "./routes/page-blocks.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
+import { originHeader } from "./origin.js";
 import { publicLinks, users } from "./db/schema.js";
 import { eq } from "drizzle-orm";
 import { buttonRoutes, publicFormRoutes } from "./routes/buttons.js";
@@ -548,11 +549,17 @@ export async function buildApp(opts: {
     appUrl: opts.config.appUrl,
     onAttachment: () => extractor.wake(),
     allowInstall: opts.config.pluginInstall !== false,
-    inject: async (userId, method, apiPath, body) => {
+    // What a plugin changes counts as an integration's change (automations may tell it apart from a person's).
+    inject: async (userId, method, apiPath, body, pluginId) => {
       const res = await app.inject({
         method,
         url: `/api${apiPath}`,
-        headers: { [ACT_AS_HEADER]: userId, [INTERNAL_HEADER]: INTERNAL_SECRET, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        headers: {
+          [ACT_AS_HEADER]: userId,
+          [INTERNAL_HEADER]: INTERNAL_SECRET,
+          ...originHeader("integration", pluginId),
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
         ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
       });
       return { status: res.statusCode, json: res.body ? JSON.parse(res.body) : null };

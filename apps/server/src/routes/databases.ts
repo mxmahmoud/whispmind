@@ -101,7 +101,8 @@ import type { Db, DbLike } from "../db/index.js";
 import { databaseCsv, databaseJson, safeName } from "../export.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
 import { t } from "@whispmind/shared";
-import { fromAutomation, ownChange, rowSnapshot } from "../automations.js";
+import { fromAutomation, rowSnapshot } from "../automations.js";
+import { changeOrigin } from "../origin.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { assertUnlocked } from "../locks.js";
 import { checkRoleLinks, keepOneParent, roleTwin, setStructure, shiftDependents } from "../subitems.js";
@@ -1120,7 +1121,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       }
       if (!fromAutomation(req)) {
         const after = rowSnapshot(db, database.id, id);
-        if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, person: ownChange(req) });
+        if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, ...changeOrigin(req) });
       }
       if (key) {
         if (!receiptVisibility(user.id, database.id, id)) throw notFound();
@@ -1262,7 +1263,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       if (!applied) return bulkResponse({ status: "conflict", code: "stale_revision" });
       const after = rowSnapshot(db, req.params.id, req.params.rowId);
       if (snapshot && after && !fromAutomation(req))
-        await app.automations.rowChanged({ databaseId: req.params.id, rowId: req.params.rowId, before: snapshot, after, person: ownChange(req) });
+        await app.automations.rowChanged({ databaseId: req.params.id, rowId: req.params.rowId, before: snapshot, after, ...changeOrigin(req) });
       if (key) {
         if (!receiptVisibility(user.id, req.params.id, req.params.rowId)) throw notFound();
         const historicalRevision = rowRevision(db, req.params.id, req.params.rowId, listProperties(db, req.params.id));
@@ -1312,7 +1313,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     assignUniqueIds(db, database.id);
     if (!fromAutomation(req)) {
       const after = rowSnapshot(db, database.id, id);
-      if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, person: ownChange(req) });
+      if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, ...changeOrigin(req) });
     }
     return rowResponse(user.id, database.id, id);
   });
