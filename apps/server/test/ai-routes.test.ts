@@ -267,13 +267,16 @@ describe("what a person may start", () => {
       automations: false,
       limits: { calls: 9, minutes: 15 },
       usage: { perDay: 4, usedDay: 1, perHour: 6, usedHour: 1, open: 0, openMax: 2 },
-      budget: { limit: 50, used: 7 },
+      budget: { limit: 50, used: 7, scope: "person" },
     } satisfies AiInfo);
     // The web once administrators allow it and a search service is set.
     await settings({ aiWeb: true, aiAutomations: true });
     expect((await alice.get("/api/ai/info")).json()).toMatchObject({ web: true, searchHost: "search.example.org", automations: true });
     info = { ...info, search: false };
     expect((await alice.get("/api/ai/info")).json()).toMatchObject({ web: false, searchHost: null });
+    // Everyone's requests, once those of the whole server are used up.
+    app.aiRuns.provide({ ...provider, budget: () => ({ limit: 200, used: 200, scope: "server" }) });
+    expect((await alice.get("/api/ai/info")).json()).toMatchObject({ budget: { limit: 200, used: 200, scope: "server" } });
   });
 
   it("says that nothing can be started without a service that is set up", async () => {

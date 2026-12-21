@@ -374,8 +374,11 @@ export interface AiInfo {
   limits: { calls: number; minutes: number };
   /** Runs started and at work, and the most of each. */
   usage: AiRunUsage;
-  /** Their requests to the AI service today (chat, quick actions and runs together; limit 0: none), or null when unavailable. */
-  budget: { limit: number; used: number } | null;
+  /**
+   * Their requests to the AI service today (chat, quick actions and runs together; limit 0: none), or everyone's
+   * (`scope` "server") once those of the whole server are used up; null when unavailable.
+   */
+  budget: { limit: number; used: number; scope: "person" | "server" } | null;
 }
 
 /** POST /api/ai/runs/preview: what a run would do, for the consent shown before it starts. No model call is made for it. */

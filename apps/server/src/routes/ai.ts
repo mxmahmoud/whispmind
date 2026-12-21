@@ -13,7 +13,7 @@ import {
   type AiRunPreview,
   type AiRunProposalView,
 } from "@whispmind/shared";
-import type { AiProviderInfo } from "../ai-types.js";
+import type { AiProvider, AiProviderInfo } from "../ai-types.js";
 import { aiRunTarget, audit } from "../audit.js";
 import { aiRunProposals, aiRuns, aiRunSteps, users } from "../db/schema.js";
 import { guestForbidden, isGuest } from "../guests.js";
@@ -44,8 +44,8 @@ function requireStarter(app: FastifyInstance, req: FastifyRequest): UserRow {
   return user;
 }
 
-/** The AI service and the person's requests of the day; null when there is none, or none that lets this person in. */
-function serviceFor(app: FastifyInstance, user: UserRow): { info: AiProviderInfo; budget: { limit: number; used: number } } | null {
+/** The AI service and the requests of the day (the person's, or everyone's once those are used up); null when there is none, or none that lets this person in. */
+function serviceFor(app: FastifyInstance, user: UserRow): { info: AiProviderInfo; budget: ReturnType<AiProvider["budget"]> } | null {
   const service = app.aiRuns.provider();
   if (!service) return null;
   try {
@@ -113,7 +113,7 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
       automations: settings.aiAutomations && !isGuest(user),
       limits: { calls: settings.aiRunCalls, minutes: settings.aiRunMinutes },
       usage: app.aiRuns.usage(user.id),
-      budget: service ? { limit: service.budget.limit, used: service.budget.used } : null,
+      budget: service ? { limit: service.budget.limit, used: service.budget.used, scope: service.budget.scope ?? "person" } : null,
     };
   });
 
