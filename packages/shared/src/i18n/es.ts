@@ -475,7 +475,7 @@ export const es: Catalogue = {
   "button.noRowHint": "Solo para una columna de botón o un botón en la página de una fila.",
   "button.noTemplate": "Sin plantilla",
   "button.nothingToDo": "Este botón aún no hace nada.",
-  "button.notifyAddTarget": "Avisar a más personas",
+  "button.notifyAddTarget": "Añadir más personas a avisar",
   "button.notifyBody": "Texto (opcional)",
   "button.notifyCapped": { one: "{count} persona más no recibió el aviso: un paso avisa como máximo a {max} personas.", other: "{count} personas más no recibieron el aviso: un paso avisa como máximo a {max} personas." },
   "button.notifyColumnEmpty": "Si la columna está vacía:",

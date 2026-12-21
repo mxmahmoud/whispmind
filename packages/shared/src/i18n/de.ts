@@ -476,7 +476,7 @@ export const de: Catalogue = {
   "button.noRowHint": "Nur für eine Button-Spalte oder einen Button auf der Seite einer Zeile.",
   "button.noTemplate": "Keine Vorlage",
   "button.nothingToDo": "Dieser Button tut noch nichts.",
-  "button.notifyAddTarget": "Weitere Personen benachrichtigen",
+  "button.notifyAddTarget": "Weitere Personen hinzufügen",
   "button.notifyBody": "Text (optional)",
   "button.notifyCapped": { one: "{count} weitere Person wurde nicht benachrichtigt: Ein Schritt benachrichtigt höchstens {max} Personen.", other: "{count} weitere Personen wurden nicht benachrichtigt: Ein Schritt benachrichtigt höchstens {max} Personen." },
   "button.notifyColumnEmpty": "Wenn die Spalte leer ist:",

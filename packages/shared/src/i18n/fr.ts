@@ -475,7 +475,7 @@ export const fr: Messages = {
   "button.noRowHint": "Seulement pour une colonne bouton, ou un bouton dans la page d'une ligne.",
   "button.noTemplate": "Sans modèle",
   "button.nothingToDo": "Ce bouton ne fait encore rien.",
-  "button.notifyAddTarget": "Prévenir d'autres personnes",
+  "button.notifyAddTarget": "Ajouter d'autres personnes à prévenir",
   "button.notifyBody": "Texte (facultatif)",
   "button.notifyCapped": { one: "{count} personne de plus n'a pas été prévenue : une étape prévient au plus {max} personnes.", other: "{count} personnes de plus n'ont pas été prévenues : une étape prévient au plus {max} personnes." },
   "button.notifyColumnEmpty": "Si la colonne est vide :",

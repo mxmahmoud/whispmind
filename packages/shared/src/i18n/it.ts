@@ -475,7 +475,7 @@ export const it: Catalogue = {
   "button.noRowHint": "Solo per una colonna pulsante o un pulsante nella pagina di una riga.",
   "button.noTemplate": "Nessun modello",
   "button.nothingToDo": "Questo pulsante non fa ancora niente.",
-  "button.notifyAddTarget": "Avvisa altre persone",
+  "button.notifyAddTarget": "Aggiungi altre persone da avvisare",
   "button.notifyBody": "Testo (facoltativo)",
   "button.notifyCapped": { one: "{count} altra persona non è stata avvisata: un passaggio avvisa al massimo {max} persone.", other: "Altre {count} persone non sono state avvisate: un passaggio avvisa al massimo {max} persone." },
   "button.notifyColumnEmpty": "Se la colonna è vuota:",
