@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { generateVAPIDKeys, sendNotification } from "web-push";
 import { appName, atLeast, iconText, REMINDER_TEXT_MAX, tIn, type EmailKind, type Locale, type Reminder } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
@@ -85,8 +85,9 @@ export function syncReminders(db: Db, pageId: string, content: ProseMirrorNode |
           .values({ id: randomUUID(), pageId, source: "mention", ...f })
           .run();
       } else if (old.remindAt.getTime() !== f.remindAt.getTime() || old.userId !== f.userId) {
+        // It counts as set now: moved to a time long past, it was not missed (see the late summary).
         tx.update(reminders)
-          .set({ ...f, notifiedAt: null, dismissedAt: null, snoozedUntil: null })
+          .set({ ...f, notifiedAt: null, dismissedAt: null, snoozedUntil: null, createdAt: new Date() })
           .where(eq(reminders.id, old.id))
           .run();
       } else if (old.text !== f.text || old.date !== f.date) {
@@ -103,6 +104,15 @@ type ReminderRow = typeof reminders.$inferSelect;
 /** When a reminder goes off: its time, or the end of its "Later" when that is after. */
 export const goesOffAt = (r: Pick<ReminderRow, "remindAt" | "snoozedUntil">): number =>
   Math.max(r.remindAt.getTime(), r.snoozedUntil?.getTime() ?? 0);
+
+/** Reminders to send at this time: neither sent nor done (the partial index reminders_pending_idx), and not put off. */
+const pendingAt = (now: Date) =>
+  and(
+    lte(reminders.remindAt, now),
+    isNull(reminders.notifiedAt),
+    isNull(reminders.dismissedAt),
+    or(isNull(reminders.snoozedUntil), lte(reminders.snoozedUntil, now)),
+  );
 
 /** A reminder as its user sees it. */
 export function reminderOut(r: ReminderRow, page: { title: string; icon: string | null }, now = new Date()): Reminder {
@@ -161,7 +171,10 @@ const LATE_TAG = "late-reminders";
  * without a clock battery that starts with an old time until it reaches a time server.
  */
 const CLOCK_SLACK = 10 * 60_000;
-/** Reminders wait for the clock this long at most (on the process's own steady clock): past that, the stored time was the wrong one. */
+/**
+ * Reminders wait for the clock this long at most (on the process's own steady clock): past that, the stored time was
+ * the wrong one (sent while the clock was ahead), and it is set back to the clock's time so the next start doesn't wait.
+ */
 const CLOCK_DOUBT_MAX = 30 * 60_000;
 /** A push a device didn't take is tried again this long after the first failure, then dropped. */
 const RETRY_AFTER = [60_000, 4 * 60_000, 10 * 60_000] as const;
@@ -281,7 +294,16 @@ export function createNotifier(
         "The clock is behind the last reminder sent: reminders wait until it is right (30 minutes at most)",
       );
     }
-    return steady - doubtSince < CLOCK_DOUBT_MAX;
+    if (steady - doubtSince < CLOCK_DOUBT_MAX) return true;
+    // The times stored are the wrong ones: without this, every start would wait half an hour again.
+    db.update(reminders).set({ notifiedAt: now }).where(gt(reminders.notifiedAt, now)).run();
+    opts.log.warn(
+      { now: now.toISOString(), newest: new Date(newest).toISOString() },
+      "The clock stayed behind the last reminder sent for 30 minutes: reminders go on, and the later times stored are set to now",
+    );
+    newest = now.getTime();
+    doubtSince = null;
+    return false;
   }
 
   /** One notification for the reminders a person missed, naming the first ones. */
@@ -308,29 +330,30 @@ export function createNotifier(
     running = true;
     try {
       if (clockBehind(now)) return;
-      // Neither sent nor done (the partial index reminders_pending_idx), and not put off until later.
       const due = db
-        .select({ r: reminders, title: pages.title, icon: pages.icon })
+        .select({ id: reminders.id, title: pages.title, icon: pages.icon })
         .from(reminders)
         .innerJoin(pages, eq(pages.id, reminders.pageId))
-        .where(
-          and(
-            lte(reminders.remindAt, now),
-            isNull(reminders.notifiedAt),
-            isNull(reminders.dismissedAt),
-            or(isNull(reminders.snoozedUntil), lte(reminders.snoozedUntil, now)),
-          ),
-        )
+        .where(pendingAt(now))
         .orderBy(asc(reminders.remindAt))
         .all();
-      if (due.length) newest = Math.max(newest ?? 0, now.getTime());
       const missed = new Map<string, string[]>();
-      for (const { r, title, icon } of due) {
-        db.update(reminders).set({ notifiedAt: now }).where(eq(reminders.id, r.id)).run();
+      for (const { id, title, icon } of due) {
+        // Each one is taken anew, as it is now: while an earlier push waits on the network, this one may have been
+        // put off, done, moved to another time or deleted. Then it is left as it is.
+        const r = db
+          .update(reminders)
+          .set({ notifiedAt: now })
+          .where(and(eq(reminders.id, id), pendingAt(now)))
+          .returning()
+          .get();
+        if (!r) continue;
+        newest = Math.max(newest ?? 0, now.getTime());
         if (!atLeast(getPageRole(db, r.userId, r.pageId), "viewer")) continue;
         const at = goesOffAt(r);
         if (now.getTime() - at > TOO_LATE) {
-          // Missed if it existed before its time; one set on a time already long past is only listed.
+          // Missed if it was set before its time (createdAt moves when its time changes); one set on a time already
+          // long past is only listed.
           if (r.createdAt.getTime() <= at) {
             const labels = missed.get(r.userId) ?? [];
             labels.push(r.text || title || r.date.replace("T", " "));

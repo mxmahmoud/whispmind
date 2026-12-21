@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { CUSTOM_REMINDERS_MAX } from "@whispmind/shared";
 import { pushSubscriptions, reminders } from "../src/db/schema.js";
+import { createNotifier } from "../src/reminders.js";
 import { writeContent, type ProseMirrorNode } from "../src/collab.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -12,6 +13,8 @@ let borisId: string;
 let ws: string;
 const sent: { endpoint: string; payload: string }[] = [];
 let failWith: number | null = null;
+// While set, a push waits for it, as with a slow push service.
+let hold: Promise<void> | null = null;
 // Every try to reach a device, sent or not.
 let tries = 0;
 let mails: { to: string; subject: string; text: string }[] = [];
@@ -19,6 +22,7 @@ let mails: { to: string; subject: string; text: string }[] = [];
 beforeEach(async () => {
   sent.length = 0;
   failWith = null;
+  hold = null;
   tries = 0;
   mails = [];
   app = await makeApp(
@@ -27,6 +31,7 @@ beforeEach(async () => {
     {
       pushSender: async (sub, payload) => {
         tries++;
+        if (hold) await hold;
         if (failWith) throw Object.assign(new Error("push failed"), { statusCode: failWith });
         sent.push({ endpoint: sub.endpoint, payload });
       },
@@ -350,8 +355,14 @@ describe("delivery", () => {
     const page = await boris.createPage(ws, "Factures");
     const texts = ["Payer le loyer", "Appeler la banque", "Résilier l'abonnement", "Envoyer le dossier"];
     for (const [i, text] of texts.entries()) await custom(boris, page, text, new Date(Date.now() - (50 - i) * 3600_000));
+    const moved = (await custom(boris, page, "Relancer le client", soon)).json().reminder;
+    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Rendre les clés " }, mention("m", "2026-11-02", soon)]));
     // They were set before their time.
     app.db.update(reminders).set({ createdAt: new Date(Date.now() - 3 * 86400_000) }).run();
+    // Moved since to a time long past, by hand or in the page: not missed, only listed.
+    const longAgo = new Date(Date.now() - 2 * 86400_000).toISOString();
+    expect((await boris.patch(`/api/reminders/${moved.id}`, { remindAt: longAgo })).statusCode).toBe(200);
+    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Rendre les clés " }, mention("m", "2026-11-02", new Date(longAgo))]));
     // One set on a time already long past is only listed; one a few hours late is sent as usual.
     await custom(boris, page, "Déjà passé", new Date(Date.now() - 2 * 86400_000));
     await custom(boris, page, "Arroser les plantes", new Date(Date.now() - 3 * 3600_000));
@@ -370,8 +381,35 @@ describe("delivery", () => {
     expect(mails.map((m) => m.subject)).toEqual(["Factures", "4 rappels n'ont pas été envoyés à temps"]);
     // They stay listed, as due.
     const list = (await boris.get("/api/reminders")).json().reminders;
-    expect(list).toHaveLength(6);
+    expect(list).toHaveLength(8);
     expect(list.every((r: { due: boolean }) => r.due)).toBe(true);
+  });
+
+  it("leaves alone what changed while an earlier push waited on the network", async () => {
+    await boris.post("/api/reminders/push-subscriptions", SUB);
+    const page = await boris.createPage(ws, "Factures");
+    await custom(boris, page, "Payer le loyer", new Date(Date.now() - 3 * 60_000));
+    const putOff = (await custom(boris, page, "Appeler la banque", new Date(Date.now() - 2 * 60_000))).json().reminder;
+    const deleted = (await custom(boris, page, "Résilier l'abonnement", new Date(Date.now() - 90_000))).json().reminder;
+    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Envoyer le dossier " }, mention("m", "2026-11-02", past)]));
+    let release!: () => void;
+    hold = new Promise((resolve) => (release = resolve));
+    const ticking = app.notifier.tick();
+    await vi.waitFor(() => expect(tries).toBe(1));
+
+    // Meanwhile one is put off, one deleted, and the date in the page moves to a later time.
+    const until = new Date(Date.now() + 2 * 3600_000);
+    expect((await boris.post(`/api/reminders/${putOff.id}/snooze`, { until: until.toISOString() })).statusCode).toBe(200);
+    expect((await boris.delete(`/api/reminders/${deleted.id}`)).statusCode).toBe(200);
+    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Envoyer le dossier " }, mention("m", "2026-11-02", soon)]));
+    release();
+    await ticking;
+    expect(payloads().map((p) => p.body)).toEqual(["Payer le loyer"]);
+    expect(app.db.select().from(reminders).where(eq(reminders.id, putOff.id)).get()).toMatchObject({ notifiedAt: null, snoozedUntil: until });
+
+    // Each one goes off at its new time.
+    await app.notifier.tick(new Date(until.getTime() + 60_000));
+    expect(payloads().map((p) => p.body)).toEqual(["Payer le loyer", "Appeler la banque", "Envoyer le dossier"]);
   });
 
   it("tries a device again, that device alone, and never e-mails twice", async () => {
@@ -424,10 +462,10 @@ describe("delivery", () => {
     await app.notifier.tick(behind);
     await app.notifier.tick(behind);
     expect(sent).toHaveLength(1);
-    const said = () => warn.mock.calls.filter(([, msg]) => String(msg).includes("clock")).length;
-    expect(said()).toBe(1);
+    const said = (text: string) => warn.mock.calls.filter(([, msg]) => String(msg).includes(text)).length;
+    expect(said("reminders wait")).toBe(1);
 
-    // Not for ever: past half an hour, the time stored was the wrong one.
+    // Not for ever: past half an hour, the time stored was the wrong one, and it is set back.
     const steady = performance.now();
     const clock = vi.spyOn(performance, "now").mockReturnValue(steady + 31 * 60_000);
     try {
@@ -436,10 +474,11 @@ describe("delivery", () => {
       clock.mockRestore();
     }
     expect(payloads().map((p) => p.body)).toEqual(["Payer le loyer", "Appeler la banque"]);
-    expect(said()).toBe(1);
+    expect([said("reminders wait"), said("reminders go on")]).toEqual([1, 1]);
+    expect(app.db.select().from(reminders).all().map((r) => r.notifiedAt)).toEqual([behind, behind]);
   });
 
-  it("after a restart, waits for the clock to pass the last reminder sent", async () => {
+  it("after a restart, waits for the clock to pass the last reminder sent, but not again once it gave up", async () => {
     await boris.post("/api/reminders/push-subscriptions", SUB);
     const page = await boris.createPage(ws, "Factures");
     // Sent before the restart, by a clock that was then an hour ahead of this one.
@@ -450,5 +489,40 @@ describe("delivery", () => {
     expect(sent).toHaveLength(0);
     await app.notifier.tick(new Date(soon.getTime() - 5 * 60_000));
     expect(payloads().map((p) => p.body)).toEqual(["Payer le loyer"]);
+
+    // Sent by a clock that was a year ahead: past half an hour, that time is set back, and the next start doesn't wait.
+    app.db.update(reminders).set({ notifiedAt: new Date(Date.now() + 365 * 86400_000) }).where(eq(reminders.id, before.id)).run();
+    const start = () =>
+      createNotifier(app.db, {
+        dataDir: "",
+        appUrl: "http://localhost:3000",
+        log: app.log,
+        send: async (sub, payload) => void sent.push({ endpoint: sub.endpoint, payload }),
+      });
+    let notifier = start();
+    try {
+      await custom(boris, page, "Appeler la banque", past);
+      await notifier.tick();
+      expect(sent).toHaveLength(1);
+      const steady = performance.now();
+      const clock = vi.spyOn(performance, "now").mockReturnValue(steady + 31 * 60_000);
+      try {
+        await notifier.tick();
+      } finally {
+        clock.mockRestore();
+      }
+      expect(payloads().map((p) => p.body)).toEqual(["Payer le loyer", "Appeler la banque"]);
+    } finally {
+      notifier.stop();
+    }
+    expect(app.db.select().from(reminders).all().every((r) => r.notifiedAt && r.notifiedAt.getTime() <= Date.now())).toBe(true);
+    notifier = start();
+    try {
+      await custom(boris, page, "Envoyer le dossier", past);
+      await notifier.tick();
+      expect(payloads().map((p) => p.body)).toEqual(["Payer le loyer", "Appeler la banque", "Envoyer le dossier"]);
+    } finally {
+      notifier.stop();
+    }
   });
 });

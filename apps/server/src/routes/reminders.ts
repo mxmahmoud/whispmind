@@ -76,7 +76,8 @@ export const reminderRoutes: FastifyPluginAsync = async (app) => {
     if (r.source !== "custom") throw followsPage();
     const input = parseBody(reminderPatch, req.body);
     const remindAt = input.remindAt === undefined ? r.remindAt : new Date(input.remindAt);
-    // A new time starts again: sent, done and "Later" are forgotten.
+    // A new time starts again: sent, done and "Later" are forgotten, and it counts as set now (a time long past
+    // was not missed).
     const again = remindAt.getTime() !== r.remindAt.getTime();
     const row = db
       .update(reminders)
@@ -84,7 +85,7 @@ export const reminderRoutes: FastifyPluginAsync = async (app) => {
         text: input.text ?? r.text,
         date: input.date ?? r.date,
         remindAt,
-        ...(again ? { notifiedAt: null, dismissedAt: null, snoozedUntil: null } : {}),
+        ...(again ? { notifiedAt: null, dismissedAt: null, snoozedUntil: null, createdAt: new Date() } : {}),
       })
       .where(eq(reminders.id, r.id))
       .returning()
