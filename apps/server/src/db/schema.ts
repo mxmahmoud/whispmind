@@ -601,6 +601,39 @@ export const pluginUserData = sqliteTable(
   (t) => [primaryKey({ columns: [t.pluginId, t.userId] })],
 );
 
+/**
+ * What a plugin stores for one user, as small JSON records. One table serves every plugin, so a plugin needs no tables of its own.
+ * `kind` names the sort of record; `parent` groups records under another one (for example the messages of a chat).
+ * The limits on size and count are kept in code (plugins.ts), not here. Stored as plain JSON text, protected like page content.
+ */
+export const pluginRecords = sqliteTable(
+  "plugin_records",
+  {
+    pluginId: text("plugin_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    id: text("id").notNull(),
+    parent: text("parent"),
+    title: text("title").notNull().default(""),
+    /** The record, as JSON text. */
+    data: text("data").notNull(),
+    /** Bytes of `data`, kept for the per-user quota. */
+    size: integer("size").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch('subsec') * 1000)`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.pluginId, t.userId, t.kind, t.id] }),
+    index("plugin_records_list_idx").on(t.pluginId, t.userId, t.kind, t.parent, t.createdAt),
+    // Deleting an account removes its records: without this the cascade would scan the table.
+    index("plugin_records_user_idx").on(t.userId),
+  ],
+);
+
 /** Notion workspace imported into a Whispmind space: its integration token, for importing again. */
 export const notionConnections = sqliteTable("notion_connections", {
   workspaceId: text("workspace_id")

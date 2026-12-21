@@ -38,10 +38,10 @@ function databaseAt0076(): Database.Database {
   return sqlite;
 }
 
-it("is the next migration, after 0076", () => {
+it("is the migration right after 0076", () => {
   const journal = JSON.parse(fs.readFileSync(path.join(migrations, "meta/_journal.json"), "utf8"));
-  expect(journal.entries.map((entry: { tag: string }) => entry.tag).slice(-2)[0]).toBe("0076_unused_attachments");
-  expect(journal.entries[journal.entries.length - 1].tag).toBe(TAG);
+  const tags: string[] = journal.entries.map((entry: { tag: string }) => entry.tag);
+  expect(tags[tags.indexOf(TAG) - 1]).toBe("0076_unused_attachments");
 });
 
 it("adds the new columns, with their defaults, to an empty database", () => {
