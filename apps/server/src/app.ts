@@ -86,6 +86,7 @@ import { createNotifier, type Notifier, type PushSender } from "./reminders.js";
 import { reminderRoutes } from "./routes/reminders.js";
 import { apiTokenRoutes } from "./routes/api-tokens.js";
 import { auditRoutes } from "./routes/audit.js";
+import { aiAdminRoutes, aiRoutes } from "./routes/ai.js";
 import { oauthDiscoveryRoutes, oauthRoutes } from "./routes/oauth.js";
 import { mcpRoutes } from "./mcp.js";
 import { pageSectionRoutes } from "./routes/page-sections.js";
@@ -488,6 +489,7 @@ export async function buildApp(opts: {
   await app.register(groupAdminRoutes, { prefix: "/api/admin/groups" });
   await app.register(groupRoutes, { prefix: "/api/groups" });
   await app.register(auditRoutes, { prefix: "/api/admin/audit" });
+  await app.register(aiAdminRoutes, { prefix: "/api/admin/ai" });
   await app.register(invitationRoutes, { prefix: "/api/invitations" });
   await app.register(workspaceRoutes, { prefix: "/api/workspaces" });
   await app.register(pageRoutes, { prefix: "/api/pages" });
@@ -500,6 +502,7 @@ export async function buildApp(opts: {
   await app.register(commentRoutes, { prefix: "/api" });
   await app.register(syncedBlockRoutes, { prefix: "/api" });
   await app.register(automationRoutes, { prefix: "/api" });
+  await app.register(aiRoutes, { prefix: "/api/ai" });
   await app.register(recurrenceRoutes, { prefix: "/api/pages" });
   await app.register(backupRoutes, { prefix: "/api/admin/backups" });
   await app.register(mailRoutes, { prefix: "/api" });

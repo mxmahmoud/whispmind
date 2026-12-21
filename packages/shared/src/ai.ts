@@ -49,6 +49,19 @@ export function lowerEffort(level: AiEffortLevel): AiEffortLevel {
   return level === "max" ? "high" : level === "high" ? "medium" : level === "medium" ? "low" : level;
 }
 
+/** The efforts a person chooses by name in the assistant, as levels (the plugin's PRESETS, effort.js). */
+const AI_EFFORT_CHOICES: Readonly<Record<string, AiEffortLevel>> = { fast: "low", thorough: "high", max: "max" };
+
+/**
+ * The level of what a person chose ("fast", "thorough", "max", or a level): undefined for "default", nothing or
+ * anything unknown, which leaves it to the administrators' setting for runs.
+ */
+export function chosenEffort(choice: string | null | undefined): AiEffortLevel | undefined {
+  if (!choice || choice === "default") return undefined;
+  if (Object.hasOwn(AI_EFFORT_CHOICES, choice)) return AI_EFFORT_CHOICES[choice];
+  return isAiEffortLevel(choice) ? choice : undefined;
+}
+
 /** The fixed bounds of runs; the others are instance settings (`aiRunsPerDay`, `aiRunCalls`…). */
 export const AI_RUN_LIMITS = {
   /** Runs a person may start in an hour, from the chat. */
@@ -193,6 +206,81 @@ export interface AiRunView extends AiRunSummary {
   live: AiRunLive | null;
   /** The time it may work at most, in ms (its waits don't count): compare it with the sum of its steps' `durationMs`. */
   maxMs: number;
+}
+
+/** A change a run suggests, as its owner sees it in the run (what exactly it would write comes with its preview). */
+export interface AiRunProposalView {
+  id: string;
+  seq: number;
+  /** The kind of change: a tool name of the closed list (create_page, add_database_row…). */
+  tool: string;
+  /** The page, row or database it is about, if any. */
+  targetId: string | null;
+  /** One line, written by the model: to show as plain text only. */
+  summary: string;
+  status: AiProposalStatus;
+  /** What applying it made (the id of the new page…). */
+  appliedRef: string | null;
+  error: string | null;
+  createdAt: string;
+  /** When it was applied or dismissed, or failed. */
+  decidedAt: string | null;
+}
+
+/** GET /api/ai/info: whether the person may start a run now, with what, and how much they have left. */
+export interface AiInfo {
+  /** An AI service is set up, and lets this person in. False: nothing can be started; the lists below are empty. */
+  available: boolean;
+  /** Which kind of service answers (anthropic, openai, deepseek, ollama…); null when unavailable. */
+  service: string | null;
+  /** The efforts the person may choose, "default" (the administrators' setting) first. One: nothing to choose. */
+  efforts: string[];
+  /** The level runs use when nobody chooses. */
+  effort: AiEffortLevel;
+  /** Runs may search the web for them: administrators allow it, a search service is set, and they aren't a guest. */
+  web: boolean;
+  /** The host of the search service, for the consent; null without the web. */
+  searchHost: string | null;
+  /** Their automations may have an `ai` step. */
+  automations: boolean;
+  /** The bounds of one run: model calls, and minutes of work before the effort's factor (see aiRunMs). */
+  limits: { calls: number; minutes: number };
+  /** Runs started and at work, and the most of each. */
+  usage: AiRunUsage;
+  /** Their requests to the AI service today (chat, quick actions and runs together; limit 0: none), or null when unavailable. */
+  budget: { limit: number; used: number } | null;
+}
+
+/** POST /api/ai/runs/preview: what a run would do, for the consent shown before it starts. No model call is made for it. */
+export interface AiRunPreview {
+  recipe: AiRecipeName;
+  steps: { kind: string; label: string }[];
+  minCalls: number;
+  maxCalls: number;
+  maxMs: number;
+  effort: AiEffortLevel;
+  /** Whether administrators let this person's runs read the web (the request says whether it is wanted). */
+  web: boolean;
+  searchHost: string | null;
+  usage: AiRunUsage;
+}
+
+/** GET /api/admin/ai/runs: a run as administrators see it: whose, where from and how it goes; never its text. */
+export interface AiAdminRun {
+  id: string;
+  person: { id: string; name: string; email: string };
+  origin: AiRunOrigin;
+  status: AiRunStatus;
+  /** A code of AI_RUN_ERRORS (see aiRunErrorKey). */
+  error: string | null;
+  cancelRequested: boolean;
+  calls: number;
+  maxCalls: number;
+  /** The time it worked so far, in ms, without its waits. */
+  durationMs: number;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
 }
 
 /** What a person may still start, for the chat's offer and Administration. */
