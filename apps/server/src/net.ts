@@ -95,6 +95,8 @@ export interface OutboundOptions {
   idleMs?: number;
   /** Checked on the first address and on each redirection, before connecting: false refuses it (AddressNotAllowedError). */
   acceptUrl?: (url: URL) => boolean;
+  /** Aborted, it ends the request at any time: it rejects or, with `stream`, the answer being read ends with an error. */
+  signal?: AbortSignal;
 }
 
 export interface OutboundResponse {
@@ -139,6 +141,7 @@ function requestOnce(url: URL, opts: OutboundOptions, deadline: number, follow: 
         headers: { ...opts.headers, ...(opts.body === undefined ? {} : { "content-length": String(Buffer.byteLength(opts.body)) }) },
         lookup,
         agent: false,
+        signal: opts.signal,
       },
       (res) => {
         if (opts.stream) {
@@ -171,7 +174,7 @@ function requestOnce(url: URL, opts: OutboundOptions, deadline: number, follow: 
         });
         res.on("end", () => done());
         // Node ends an answer cut short (the connection closed before its length or last chunk) with an error.
-        res.on("error", (err) => (size ? done(true) : fail(err)));
+        res.on("error", (err) => (size && !opts.signal?.aborted ? done(true) : fail(err)));
       },
     );
     const fail = (err: Error) => {

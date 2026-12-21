@@ -141,4 +141,43 @@ describe("outbound requests", () => {
       server.close();
     }
   });
+
+  it("end when they are told to, before the answer, while it is read and as it is handed over", async () => {
+    let reached = () => {};
+    const closed: string[] = [];
+    const server = http.createServer((req, res) => {
+      const path = req.url!;
+      res.on("close", () => closed.push(path));
+      if (path !== "/silent") res.writeHead(200).write("x".repeat(100));
+      reached();
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      for (const path of ["/silent", "/read"]) {
+        const stop = new AbortController();
+        const arrived = new Promise<void>((r) => (reached = r));
+        const request = outboundRequest(`${origin}${path}`, { allowPrivate: true, maxBytes: 2000, timeoutMs: 20_000, signal: stop.signal });
+        const refused = expect(request, path).rejects.toThrow();
+        await arrived;
+        // The part of the body that came doesn't make it an answer.
+        await new Promise((r) => setTimeout(r, 50));
+        stop.abort();
+        await refused;
+      }
+      const stop = new AbortController();
+      const res = await outboundRequest(`${origin}/stream`, { allowPrivate: true, stream: true, signal: stop.signal });
+      const read = (async () => {
+        for await (const chunk of res.stream!) if (chunk.length) stop.abort();
+      })();
+      await expect(read).rejects.toThrow();
+      // Told so before: nothing is sent.
+      await expect(outboundRequest(`${origin}/never`, { allowPrivate: true, signal: stop.signal })).rejects.toThrow();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(closed).toEqual(["/silent", "/read", "/stream"]);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
 });
