@@ -77,10 +77,11 @@ Texts may hold variables between double braces, inserted by clicking them under 
 
 | Variable | Value |
 | --- | --- |
-| `{{today}}`, `{{now}}` | The date (and time) of the person clicking. |
+| `{{today}}`, `{{now}}` | The date (and time) of the person clicking; for an automation, in its [time zone](#time-zone). |
 | `{{user}}`, `{{user.email}}`, `{{me}}` | Their name, email, and id (for person columns). |
 | `{{page.title}}`, `{{page.url}}` | The page the button is in (for a button column: the row). |
-| `{{row.title}}`, `{{row.<column>}}`, `{{row.id}}` | The current row's values, by column name. |
+| `{{row.title}}`, `{{row.<column>}}`, `{{row.id}}` | The current row's values, by column name. `{{row.<column id>}}` reads a value by the column's id, which keeps working after the column is renamed. |
+| `{{weather.date}}`, `{{weather.summary}}`, `{{weather.max}}`, `{{weather.min}}`, `{{weather.place}}` | In an automation with a [weather condition](#only-if): the day of the first weather condition, its forecast (in the language of the person the automation runs as), the highest and lowest temperatures (rounded °C) and the place. |
 | `{{form.<field>}}` | An answer to the form, by field name. |
 | `{{created.title}}`, `{{created.url}}`, `{{created.id}}` | The last page or row a step created. |
 | `{{calc.<viewId>.<propertyId>.<function>}}` | A calculation (sum, average, count_values…) over the rows of a database view, filtered as the view is, as the person running it can read them; `{{calc.<viewId>.count_all}}` counts rows. Empty when the view has no rows. A view that no longer exists fails the step. Not for public forms. |
@@ -104,6 +105,61 @@ from a day and until an optional last one). Steps on a schedule act on no row: t
 to a chosen page, notify chosen people or the automation's author, or call webhooks, and may use formulas such as
 `{{= dateAdd(today(), 1, "weeks")}}`. A time missed while the server was off
 still runs once, within a day.
+
+### Before a date
+
+A "date reached" trigger can go off ahead of the date: a number of minutes, hours, days or weeks before it, up to a
+year. For a date without a time, choose the time of day (09:00 by default).
+
+Days and weeks are counted on the calendar, in the automation's time zone, at the same time of day. One day before 31
+October at 09:00 is 30 October at 09:00, even when summer time ends in between. Minutes and hours are counted on the
+clock.
+
+Each row and date sets an automation off once. Changing the offset makes it go off again for the new time. If the
+server was off when a time came, the automation still goes off before the date itself; a date without an offset still
+goes off within a day.
+
+A new automation never goes off for times that had already passed when it was saved. After a change, an automation with
+an offset doesn't go off for times more than ten minutes before the change either, so a new offset sends nothing for
+windows that are already open. Without an offset, changing an automation makes no difference to which dates go off.
+
+### Who made the change
+
+Triggers that watch rows (a row added, a column changed) can be limited to changes made by:
+
+- **people** in the app;
+- **forms**: a database form or a button's public form;
+- **integrations**: a plugin calling the API for someone;
+- **agents**: API tokens and MCP clients;
+- **schedules**: recurring row templates.
+
+Without a limit, any change counts. Changes made by an automation's own steps never set automations off. A notify step
+leaves out the person who made the change only when they made it themselves in the app.
+
+### Only if
+
+An automation can hold up to five conditions. All of them must hold for its steps to run.
+
+- **Row conditions** filter the row as a view filter does. "Me" is the person the automation runs as, and "today" is
+  today in the automation's time zone. They cannot use formula, rollup, relation or button columns, and they cannot be
+  used on a schedule, which has no row.
+- **Weather conditions** check the forecast at a place for today or one of the next four days: rain, snow, storm, wet,
+  dry, or a high above or below a temperature, or a low below one (in °C). They need the weather turned on by an
+  administrator. People who can only read the database see that an automation checks the weather, but not where.
+
+When a row change does not meet the conditions, nothing is logged. A date, a schedule or "Run now" that does not meet
+them logs a skipped run. If the forecast cannot be read, or the weather was turned off, the run is skipped with
+"weather unavailable". A skipped run is not a failure.
+
+### Time zone
+
+An automation can have its own time zone. It sets the day of `{{today}}`, the time of `{{now}}`, relative dates in row
+conditions ("today", "this week"), and the days of date triggers. Without one, a schedule uses the time zone of its
+schedule, and other automations use the server's. Formulas (`{{= today()}}`) still use the server's time zone.
+
+The automation window of a database doesn't offer offsets, conditions, change limits or time zones yet: they are set
+through the [API](API.md#automations). Saving an automation in the window keeps its conditions and time zone; choosing
+another trigger there drops the trigger's offset, time of day and change limit.
 
 ## Forms
 

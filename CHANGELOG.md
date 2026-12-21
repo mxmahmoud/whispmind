@@ -40,8 +40,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   DeepSeek's thinking, a compatible server's reasoning_effort when "How a compatible server is told the effort" says
   so, and Ollama's think (a level for GPT-OSS models). A level a service lacks becomes the nearest one below. In a
   conversation, people may choose Fast, Thorough or Maximum, up to the "Highest effort a person may choose" (High by
-  default). Guests always get the administrator's level. A heavier effort still counts as one request. The plugin
-  goes to version 1.6.0 (docs/AI_ASSISTANT.md).
+  default). Guests always get the administrator's level. A heavier effort still counts as one request
+  (docs/AI_ASSISTANT.md).
 - AI assistant: "Requests per day for the whole server", a limit for everyone and every use together next to the one
   per person (0: no limit).
 - Reminders no longer need a date in a page. A person can add one about any page they can read (viewer is enough), or,
@@ -83,6 +83,37 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   current page or row, with the rights of the person the steps run as.
 - A person gets at most 30 notices an hour from buttons and automations, and one step tells at most 20 people. Those
   held back are noted in the automation's run, which still counts as a success.
+- Automations: a "date reached" trigger can go off minutes, hours, days or weeks before a date, up to a year, at a
+  chosen time of day for dates without a time (09:00 by default). Days and weeks follow the calendar of the automation's
+  time zone, so a change of summer time keeps the time of day (docs/BUTTONS.md).
+- Automations can hold up to five "only if" conditions that must all hold: filters over the row (with "me" meaning the
+  person the automation runs as), and the weather forecast at a place for today or one of the next four days (rain,
+  snow, storm, wet, dry, or a temperature above or below a value). Weather conditions need the weather turned on by an
+  administrator.
+- Automations that watch rows can be limited to changes made by people, forms, connected services (plugins), agents (API
+  tokens and MCP) or schedules.
+- An automation can have its own time zone for {{today}}, {{now}}, relative dates in its conditions and the days of its
+  date triggers.
+- Steps of automations can read {{row.<column id>}}, which keeps working after a column is renamed, and, with a weather
+  condition, {{weather.date}}, {{weather.summary}}, {{weather.max}}, {{weather.min}} and {{weather.place}}.
+- Offsets, times of day, change origins, conditions and time zones of automations are set through the API for now
+  (`trigger.offset`, `trigger.time`, `trigger.from`, `conditions`, `timeZone`; docs/API.md).
+  `POST /api/automations/:id/run` runs a scheduled automation once, for the person it runs as or an administrator (6 a
+  minute; not with API tokens).
+- The activity log records changes to a database's automations (created, changed, turned on, turned off, deleted) under
+  a new "Automations" filter. Single runs stay in each automation's own run log.
+- Choose a page or a database as your start page: "Use as my start page" in a page's menu in the sidebar opens it
+  instead of your personal home, and "Back to my personal home" undoes it. If the page goes to the trash or you lose
+  access to it, your personal home opens until it is back.
+- AI assistant: it answers questions about Whispmind itself from a built-in help, in every language of the interface,
+  and cites it as Help. The help is the same for everyone and holds nothing of anyone's pages; the setting "Help about
+  the app" turns it off.
+- AI assistant: conversations about a page or about everything can be kept on the server, through new plugin routes
+  (`/api/plugins/assistant/chats`; `/chat` and `/ask` take a `chatId`), so that they can be picked up again on any
+  device. Only their author sees them. A question and its answer are kept when the answer ends, also when it is stopped.
+  A conversation about a page is hidden while its page can't be read and is deleted with the page. Administrators have
+  the settings "Keep conversations" and "Delete conversations after (days)". The plugin goes to version 1.7.0
+  (docs/AI_ASSISTANT.md).
 
 ### Changed
 
@@ -110,6 +141,13 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   three times within ten minutes, that device alone. The e-mail is still sent once.
 - Automations on a schedule refuse, when saved, the steps that need the current row: changing the row, adding to the
   row's page, and notifying the people of one of its columns.
+- An automation watching a select or status option matches the option by its id, so renaming the option keeps it
+  working.
+- A run skipped because its conditions did not hold, or because no forecast was available, is logged as skipped with its
+  reason and does not count as a failure. A row change whose conditions do not hold leaves no line in the log.
+- Changing an automation through the API keeps the conditions and the time zone the request leaves out.
+- `GET /api/home` also returns `personalPageId` and `custom`, and `PUT /api/home` sets or clears the start page (native
+  session).
 
 ### Fixed
 
@@ -126,6 +164,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Steps that notify people can't be set up with an API token or by a guest, in automations or in button columns. They
   never run from a public form, a guest's click on such a button tells nobody, and people who can't edit a database see
   only that such a step exists, not whom it tells or what.
+- The origin of a row change (a person, a form, a plugin, an agent or a schedule) is taken from an internal header only
+  when the request carries the server's own secret. Changes made with API tokens always count as an agent's.
 
 ## [6.1.0] - 2026-12-19
 

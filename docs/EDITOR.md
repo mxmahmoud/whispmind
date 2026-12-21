@@ -167,6 +167,14 @@ Notices sent by automations and buttons, and by Whispmind itself, appear in the 
 to mentions and replies, with a bell, a title, a text and their page. Each entry has **Remind me later**, which makes a
 reminder about its page.
 
+## Start page
+
+Your home page is the page of widgets that opens when you start Whispmind. You can open another page or a database
+instead: open the menu of the page in the sidebar (right click, or the "..." button) and choose **Use as my start
+page**. To go back, open the menu of the same page and choose **Back to my personal home**. If the page is moved to the
+trash, becomes a template or you lose access to it, your personal home opens instead; the choice is kept and applies
+again once the page is back. Guests have no start page.
+
 ## Template gallery
 
 A page can start from a template: on an empty page, *Start from a template* offers the template pages of your spaces

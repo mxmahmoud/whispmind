@@ -324,6 +324,9 @@ To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 - **Exports and backups**: pages and spaces exported, the full backup downloaded, a backup started by hand.
 - **Settings**: changes in Security, E-mail, SSO, automatic backups and plugins (the names of the settings changed,
   never the passwords or keys), SCIM tokens made or removed.
+- **Automations**: a database's automations created, changed, turned on, turned off or deleted. The line's target is
+  the automation (its name); the database it belongs to is in the line's details. Single runs are not logged here,
+  but in the run log of each automation.
 
 Each line has the person (their name is kept after their account is deleted), what the action was about (a page's
 title, a person, a space), a few facts (the role given, the settings changed) and the visitor's address (see

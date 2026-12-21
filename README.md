@@ -263,6 +263,7 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 
 - A personal home page with widgets: recently visited pages, your to-dos, favorites, upcoming events, the first rows of a
   database view (e.g. the open to-dos), arranged by each user.
+- A start page of your choice: any page or database you can read opens at start instead of the home page, if you wish.
 - Widgets for any page, from the "/" menu: charts of a database (bars, columns, line, donut), progress bars (of the
   year, of a goal, of the rows checked), countdown, Pomodoro timer, habit tracker, clock, weather, quote of the day and
   image carousel. Charts sum, average or take the minimum or maximum of a column, group dates by day, week, month,

@@ -33,6 +33,9 @@ In **Administration › Plugins › AI assistant**:
 | Requests per day for the whole server | 0 for no limit. Everyone and every use together; the count starts again at midnight, server time. When both limits are set, the one per person is checked first. |
 | Guests may use it too | Off by default: only members, not people invited from outside on a page. |
 | Questions on everything one can read | On by default: adds **Everything** to the chat (see below). Off, the chat is about the open page only. |
+| Help about the app | On by default: the chats also answer questions about Whispmind itself, from a short built-in help (sections in their own tag, cited as **Help**) and a list of the app's features of at most 1,500 characters sent with each question. Nothing of anyone's pages goes into the help. |
+| Keep conversations | On by default: conversations with the assistant can be kept on the server and picked up again (see [Conversations](#conversations)). Off: no new conversation is kept and none of those kept can be asked in; their authors can still read and delete them. |
+| Delete conversations after (days) | 0 (the default): conversations are kept until their author deletes them. Otherwise a conversation nothing was written in for so many days is deleted (checked every hour). |
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
 | Model, address and API key for the search by meaning | Empty for the defaults: `nomic-embed-text` (Ollama), `text-embedding-3-small` (OpenAI), `mistral-embed` (Mistral), `voyage-4` (Voyage); the address of the model above when it is the same service, and its key when it is also the same address. Its own key is deleted when the service or the address of the search by meaning changes, and also when those of the model change, since with the same service and no address of its own it goes to the model's address; unless a new one is typed in the same save. |
 
@@ -138,9 +141,9 @@ How the passages are found:
 - **Rights**: the pages are checked at each question, as for the search. A passage of a page you may not read (or no
   longer may, or that is in the trash) is never sent, and its title is never shown; the name of the database or page
   it belongs to is given only when you may read that one too. The passages you get are chosen among the pages you may
-  read (out of the 1,000 pages that match best): a page you may not read doesn't push one of yours out. Nothing is
-  kept from one question to the next on the server: the conversation is in your browser. When nothing is found, the
-  assistant says so without asking the model: searching by words only, that is the answer to a question about
+  read (out of the 1,000 pages that match best): a page you may not read doesn't push one of yours out. The chat in
+  the app keeps the conversation in your browser; see [Conversations](#conversations) for keeping it on the server.
+  When nothing is found, neither in the pages nor in the help, the assistant says so without asking the model: searching by words only, that is the answer to a question about
   something none of your pages hold; the search by meaning always finds the closest passages, and the model then says
   when they don't hold the answer.
 - **What the model is given**: each passage with its page's title, the database or page it belongs to and the day it
@@ -150,6 +153,34 @@ How the passages are found:
 Lists, headings, bold and links of the answer become real blocks of the page. Ctrl+Z takes back an insertion. Other
 people editing the page at the same time see nothing until the answer is accepted.
 
+### Questions about Whispmind
+
+With **Help about the app** on, the chats also answer questions about Whispmind itself ("How do I share a page?",
+"Comment ajouter un rappel ?"), in every language of the interface. The help is built in and the same for everyone: it
+never holds anything of anyone's pages. Up to three of its sections go with a question about the app, in their own tag,
+apart from the page or the passages found, and the answer cites them as **Help**. A short list of the app's features
+goes with every question, and the model is told not to claim what neither the list nor the help says.
+
+## Conversations
+
+Conversations can be kept on the server, as records of the assistant plugin in the database (one record for each
+conversation and one for each message). Only the person who had a conversation can see it; administrators get no screen
+for them. A conversation is about a page or about everything.
+
+- A question and its answer are kept as soon as the answer ends, also when it is stopped or the service fails (the
+  error is kept as the answer and is not sent to the model again).
+- The model gets the last 20 turns of the conversation with each new question.
+- One answer at a time in a conversation; at most 200 messages in one, and 500 conversations per person. When the
+  saved conversations take up all the room the plugin allows, some must be deleted to go on.
+- A conversation about a page is hidden while its author can't read the page (for example while it is in the trash),
+  comes back with it, and is deleted when the page is deleted for good. In a conversation about everything, pages the
+  author can no longer read keep their number and title, not their link.
+- Conversations are deleted with their author's account, when their author deletes them, or after the number of days
+  an administrator chose.
+
+When **Keep conversations** is off, nothing of a new conversation is kept on the server. The routes are listed under
+[For developers](#for-developers).
+
 ## What is sent, and where
 
 - Nothing leaves the server without a click on an entry of the menu (and, for a translation or a question, on
@@ -157,6 +188,8 @@ people editing the page at the same time see nothing until the answer is accepte
 - From the chat about everything, the passages found (14,000 characters at most), their pages' titles, where they are
   and the day they were last changed are sent with the question, and the conversation; with a service for the search
   by meaning, the text of every page is sent to it once to be indexed, and each question to be compared.
+- With **Help about the app** on, each chat question also carries a short list of the app's features and, when the
+  question is about the app, up to three sections of the built-in help (the same for everyone, never anyone's pages).
 - From the selection menu, only the selected passage is sent (30,000 characters at most), with the instruction of
   the entry chosen: not the rest of the page, its title or who wrote it. From the chat, the page's title and text
   (its first 30,000 characters, the chat says when it is cut) are sent with the conversation, at each question.
@@ -232,3 +265,20 @@ id), `effort` (the level each use really gets: `quick`, `chat`, `runs`), `effort
 `{ error, message, details }`; `details.kind` is one of `rate_limited`, `quota_exhausted`, `daily_limit` (with
 `scope`: `person` or `server`), `too_fast`, `key`, `model`, `down` or `refused`, with `retryAfter` in seconds when it is
 known.
+
+Conversations kept on the server have their own routes under `/api/plugins/assistant` (session only; plugin routes
+are not reachable with API tokens):
+
+- `GET /chats?scope=page|all&pageId=` → `{ chats: [{ id, scope, pageId, pageTitle, title, effort, count, createdAt,
+  updatedAt, busy }], keep, max, maxMessages }`, newest first.
+- `POST /chats { scope: "page"|"all", pageId?, pageTitle?, title?, effort? }` → `{ chat }`. A page conversation needs
+  read access to the page; "all" needs questions on everything turned on.
+- `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped? }] }`.
+- `PATCH /chats/:id { title?, effort? }` → `{ chat }`. Effort is one of `default`, `fast`, `thorough`, `max`.
+- `DELETE /chats/:id` → `{ ok: true }`; `DELETE /chats` → `{ deleted }` (hidden conversations too).
+- `POST /chat { chatId, question, title, text, effort? }` and `POST /ask { chatId, question, effort? }` ask in a kept
+  conversation. The answer starts with `\u0002` + JSON `{ chat, sources, help }` + a new line. Errors: 409
+  `chat_busy`, `chat_full`, `chat_storage_full`; 404 `not_enabled` when conversations aren't kept.
+
+Without `chatId`, `/chat` and `/ask` work as before; the head of an answer of `/ask` also lists the help sections used
+(`help`). `GET /info` also gives `chats` (`{ keep, max, maxMessages, days }`) and `help` (whether the help is on).

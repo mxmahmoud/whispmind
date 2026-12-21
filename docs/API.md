@@ -80,6 +80,7 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 | `GET /api/pages/:id/history` | Its versions; `GET /api/pages/:id/history/:versionId` reads one. |
 | `POST /api/pages/:id/history/:versionId/restore` | Restores an authorized version. |
 | `POST /api/pages/:id/history/:versionId/restore-block` (native session) | Puts one block of that version back, leaving the rest of the page as it is: `{ "path": [index] }` for a block at the top of the page, `[list, item]` for an item of a list. With `"replaces": { "versionId", "path" }` (the block it became in a later version), it takes that block's place when it is still in the page; otherwise it goes back next to the nearest block around it that is still there. Answers `{ "result": "inserted" \| "replaced" \| "already" }`. The page as it was before is kept in its history. |
+| `GET /api/home` (native session) | `{ pageId, personalPageId, custom }`: `pageId` is the page that opens at start, the page or database you chose while you can still open it, otherwise your personal home page (`personalPageId`, made on the first visit). `custom` is true when the chosen page is in effect. `PUT /api/home` with `{ "pageId": "<id>" }` chooses the page or database that opens at start, `{ "pageId": null }` goes back to the personal home. The page must be one you can read, out of the trash, a page or a database and not a template (404 if you can't read it, 400 `not_a_start_page` otherwise). Guests can't use these routes. |
 | `GET /api/inbox` | Your inbox (`pageId`, made on first use in your personal space) and the notes still in it (`items`, newest first). With a token, an account that has no inbox yet answers `404 no_inbox` instead of making it (`POST /api/inbox` makes it). |
 | `POST /api/inbox` | Needs a token that reaches your personal space, and the space your inbox is in if you moved it, like the request above. Drops a note in it: `{ "text", "title"?, "url"? }`. Without a title, the first line of the text is the title. Notes are subpages of the inbox: file one by moving it. |
 | `GET /api/journal?from=YYYY-MM-DD&to=YYYY-MM-DD` | Needs a token that reaches your personal space, and the space your journal is in if you moved it. Your daily notes between two days (`days`: `date`, `pageId`, `title`), the nearest ones before and after (`before`, `after`), the journal page (`pageId`, made on first use in your personal space) and the template new notes start from (`templateId`). With a token, an account that has no journal yet answers `404 no_journal` instead of making it (`POST /api/journal/day` makes it). |
@@ -341,15 +342,33 @@ databases, pages and templates in the token's spaces: anything else is answered 
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/databases/:id/automations` | The database's automations, each with its latest `runs` (5 by default, `?runs=20` for all kept): `at`, `rowId`, `rowTitle`, `error` (null when it went well), `status` (`ok`, `error` or `skipped` when nothing was left to run), `note` (null except for a run that went well but differently, for example people not notified because of the hourly limit) and `durationMs` (null for runs from before it was recorded). Readers of the database may list them, with webhook addresses and bodies hidden and notify steps given as `{ "type": "notify", "to": [], "title": "" }`; changing them needs the "editor" role. |
-| `POST /api/databases/:id/automations` | Creates one: `{ "name"?, "enabled"?, "trigger", "steps" }`. |
+| `GET /api/databases/:id/automations` | The database's automations, each with its latest `runs` (5 by default, `?runs=20` for all kept), and `pausedReason` (`errors` or `null`); each run has `at`, `rowId`, `rowTitle`, `error` (null when it went well), `status` (`ok`, `error` or `skipped`), `reason` (for a skipped run: `nothing` when nothing was left to run, `conditions` or `weather_unavailable`), `note` (null except for a run that went well but differently, for example people not notified because of the hourly limit) and `durationMs` (null for runs from before it was recorded). Readers of the database may list them, with webhook addresses and bodies hidden and notify steps given as `{ "type": "notify", "to": [], "title": "" }`; changing them needs the "editor" role. |
+| `POST /api/databases/:id/automations` | Creates one: `{ "name"?, "enabled"?, "trigger", "steps", "conditions"?, "timeZone"? }`. |
 | `PUT /api/automations/:id` | Replaces it (same body). |
-| `POST /api/automations/:id/enabled` | Pauses or resumes it: `{ "enabled": false }`. |
+| `POST /api/automations/:id/enabled` | Pauses or resumes it: `{ "enabled": false }`. Turning it on clears `pausedReason`. |
+| `POST /api/automations/:id/run` | Runs a scheduled automation once, now, as the person it runs as; its schedule is not changed, and it runs even while turned off. Only that person or an administrator may ask, and they must be able to edit the database: 403 `not_author`, 400 `not_scheduled` for other triggers, 404 for people who can't edit the database. Answers `{ "automation" }`. 6 a minute; not with API tokens. |
 | `DELETE /api/automations/:id` | Deletes it. |
 
 Triggers: `{ "type": "row_added" }`, `{ "type": "property_changed", "propertyId", "to": "Paid" or null }` (`to`: an
-option's name, `"true"`/`"false"` for a checkbox, or a text; null for any change), and
+option's name or id, `"true"`/`"false"` for a checkbox, or a text; null for any change), and
 `{ "type": "date_reached", "propertyId" }` (a date column: at its time, or at 9:00 for a day).
+
+Other fields of an automation (see [BUTTONS.md](BUTTONS.md#automations) for what they do):
+
+- `trigger.from` (`row_added`, `property_changed`): any of `person`, `form`, `integration`, `agent`, `schedule`. Left
+  out means all. Changes made with a token count as `agent`.
+- `trigger.offset` (`date_reached`): `{ "n", "unit" }` with unit `minutes`, `hours`, `days` or `weeks`, up to 366 days
+  in total. `trigger.time` (`HH:MM`) is the time of day for dates without a time (default `09:00`).
+- `conditions`: up to 5. `{ "type": "row", "filter" }` takes a view filter group; relation identity operators are
+  refused (400 `bad_condition`). `{ "type": "weather", "place": { "name", "latitude", "longitude" }, "day": 0-4, "is",
+  "value"? }`, where `is` is `rain`, `snow`, `storm`, `wet`, `dry`, `max_above`, `max_below` or `min_below`; the last
+  three need `value`. Weather conditions are refused with 400 `weather_off` while the weather is off. People who can't
+  edit the database don't get a weather condition's place.
+- `timeZone`: an IANA time zone or `null` (400 `bad_time_zone` if unknown).
+
+`PUT /api/automations/:id` keeps the saved `conditions` and `timeZone` when the request leaves them out.
+`conditions: []` removes the conditions; `timeZone: null` removes the automation's own time zone. `conditions: null` is
+refused (400).
 
 Two steps of buttons and automations deserve a word:
 
