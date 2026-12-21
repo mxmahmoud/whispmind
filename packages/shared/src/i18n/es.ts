@@ -1306,6 +1306,7 @@ export const es: Catalogue = {
   "error.addRowInstead": "Añade una fila a la base de datos en su lugar.",
   "error.aiAutomationRuns": "Esta automatización no puede lanzar más ejecuciones de IA por ahora.",
   "error.aiDailyLimit": "Tus solicitudes de IA de hoy están agotadas.",
+  "error.aiDailyLimitAll": "Las solicitudes de IA de hoy para todos están agotadas.",
   "error.aiRunBusy": "Ya hay una ejecución en curso en este chat: espera a que termine o detenla.",
   "error.aiRunsOpen": "Como máximo {max} ejecuciones pueden estar en marcha a la vez: espera a que termine una o detén una.",
   "error.aiRunsPerDay": "Como máximo se pueden lanzar {max} ejecuciones en 24 horas. Vuelve a intentarlo más tarde.",

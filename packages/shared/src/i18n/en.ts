@@ -1297,6 +1297,7 @@ export const en = {
   "error.addRowInstead": "Add a row to the database instead.",
   "error.aiAutomationRuns": "This automation can't start more AI runs for now.",
   "error.aiDailyLimit": "Your AI requests for today are used up.",
+  "error.aiDailyLimitAll": "Today's AI requests for everyone are used up.",
   "error.aiRunBusy": "A run is already at work in this conversation: wait for it to end, or stop it.",
   "error.aiRunsOpen": "At most {max} runs can work at the same time: wait for one to end, or stop it.",
   "error.aiRunsPerDay": "At most {max} runs can be started in 24 hours. Try again later.",

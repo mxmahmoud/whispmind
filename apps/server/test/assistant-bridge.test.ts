@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
+import { t } from "@whispmind/shared";
 import { UNTRUSTED } from "../src/ai-fence.js";
 import { aiRunsOf, createAiRuns, type AiRuns } from "../src/ai-runs.js";
 import { providerErrorOf, type AiCompleteRequest, type AiProgress, type AiProvider, type AiRecipe } from "../src/ai-types.js";
@@ -165,7 +166,7 @@ describe("AI assistant: the service it gives to AI runs", () => {
       ],
     });
     // The same count as the chat's, in both ways.
-    expect(service.budget(borisId)).toEqual({ limit: 5, used: 1 });
+    expect(service.budget(borisId)).toEqual({ limit: 5, used: 1, scope: "person" });
     expect((await boris.get(`${A}/info`)).json()).toMatchObject({ limit: 5, used: 1, usedAll: 1 });
   });
 
@@ -268,11 +269,11 @@ describe("AI assistant: the service it gives to AI runs", () => {
     const both = await Promise.allSettled([1, 2, 3].map(() => service.complete(request())));
     expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "fulfilled", "rejected"]);
     expect(await refusal(service.complete(request()))).toMatchObject({ kind: "daily_limit" });
-    expect(service.budget(borisId)).toEqual({ limit: 2, used: 2 });
-    expect(service.budget(aliceId)).toEqual({ limit: 2, used: 0 });
+    expect(service.budget(borisId)).toEqual({ limit: 2, used: 2, scope: "person" });
+    expect(service.budget(aliceId)).toEqual({ limit: 2, used: 0, scope: "person" });
     await service.complete(request({ userId: aliceId }));
     // Everyone's are used up: she has none left either, and no run would start.
-    expect(service.budget(aliceId)).toEqual({ limit: 3, used: 3 });
+    expect(service.budget(aliceId)).toEqual({ limit: 3, used: 3, scope: "server" });
     expect(await refusal(service.complete(request({ userId: aliceId })))).toMatchObject({ kind: "daily_limit" });
     expect(received).toHaveLength(3);
 
@@ -528,10 +529,16 @@ describe("AI runs with the AI assistant", () => {
     expect(JSON.stringify([stored, events, engine.get(borisId, id), engine.get(borisId, refused.id), engine.provider()!.info()])).not.toContain(KEY);
   });
 
-  it("don't start once the requests of the day are used up", async () => {
-    const service = await enable({ dailyLimitAll: 1 });
+  it("don't start once the requests of the day are used up, and say whose", async () => {
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "motdepasse-alice" });
+    const aliceId = await alice.id();
+    const start = (userId: string) => engine.start(userId, { origin: "chat", originId: "chat-1", recipe: "answer", request: { question: "Q" } });
+    const service = await enable({ dailyLimit: 1, dailyLimitAll: 2 });
     await service.complete(request());
-    const start = engine.start(borisId, { origin: "chat", originId: "chat-1", recipe: "answer", request: { question: "Q" } });
-    await expect(start).rejects.toMatchObject({ statusCode: 429, code: "ai_daily_limit" });
+    const refused = { statusCode: 429, code: "ai_daily_limit" };
+    await expect(start(borisId)).rejects.toMatchObject({ ...refused, message: t("error.aiDailyLimit"), details: { limit: 1, scope: "person" } });
+    await service.complete(request({ userId: aliceId }));
+    // Those of the whole server are gone: nobody is told that they used up their own.
+    await expect(start(aliceId)).rejects.toMatchObject({ ...refused, message: t("error.aiDailyLimitAll"), details: { limit: 2, scope: "server" } });
   });
 });

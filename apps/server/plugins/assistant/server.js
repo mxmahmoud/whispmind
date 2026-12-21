@@ -848,7 +848,7 @@ export function activate(whispmind) {
   /** The requests of the day: the person's or, once they are used up, everyone's (no run can start then either). */
   const dayOf = (userId) => {
     const all = budget.usedAll();
-    return limitAll && all >= limitAll ? { limit: limitAll, used: all } : { limit, used: budget.used(userId) };
+    return limitAll && all >= limitAll ? { limit: limitAll, used: all, scope: "server" } : { limit, used: budget.used(userId), scope: "person" };
   };
 
   /** The effort of a call: the one asked for, at most what a person may choose or, when higher, the setting for runs. */

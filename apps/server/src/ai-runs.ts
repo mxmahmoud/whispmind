@@ -1074,8 +1074,8 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
    * origin key of an existing run of theirs gives that run (`created` false), whatever the limits say now. Throws an
    * HttpError: 400 for a bad request, 404 with runs off (or AI automations, for an automation) or for an unknown or
    * disabled person, 403 guest_forbidden, 409 ai_unavailable (no AI service), 429 ai_run_limit (details.limit:
-   * per_day, per_hour, open, automation_day, cool_down) or ai_daily_limit (the person's requests of the day are used
-   * up), 409 ai_run_busy (the conversation has a run at work).
+   * per_day, per_hour, open, automation_day, cool_down) or ai_daily_limit (the requests of the day are used up:
+   * details.scope person or server, for everyone's), 409 ai_run_busy (the conversation has a run at work).
    */
   async function start(userId: string, raw: AiRunStart): Promise<{ id: string; created: boolean }> {
     if (stopped) throw new HttpError(409, "ai_unavailable", t("error.aiUnavailable"));
@@ -1101,7 +1101,11 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     const now = Date.now();
     checkLimits(userId, s.origin, s.originId, settings, now);
     const budget = service.budget(userId);
-    if (budget.limit > 0 && budget.used >= budget.limit) throw new HttpError(429, "ai_daily_limit", t("error.aiDailyLimit"), { limit: budget.limit });
+    if (budget.limit > 0 && budget.used >= budget.limit) {
+      const everyone = budget.scope === "server";
+      const message = t(everyone ? "error.aiDailyLimitAll" : "error.aiDailyLimit");
+      throw new HttpError(429, "ai_daily_limit", message, { limit: budget.limit, scope: everyone ? "server" : "person" });
+    }
     const id = randomUUID();
     const at = new Date(now);
     try {

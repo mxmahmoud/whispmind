@@ -278,7 +278,8 @@ export interface PluginAi {
      * Starts a run for a person, with their rights and limits, and gives it at once: it works on its own. The same
      * `originId` and `originKey` give the same run (`created` false). Throws an HttpError when it can't start: 404 with
      * runs off, 403 for a guest who may not or a request made with an API token, 409 (`ai_unavailable`, `ai_run_busy`),
-     * 429 (`ai_run_limit`, `ai_daily_limit`), 400 for a request that can't be used.
+     * 429 (`ai_run_limit`, or `ai_daily_limit` with `details.scope`: the person's requests of the day or the whole
+     * server's are used up), 400 for a request that can't be used.
      */
     start: (userId: string, input: PluginAiRunStart) => Promise<{ id: string; created: boolean }>;
     /** The run with its steps and, once done, its result; null when it isn't theirs, or is gone. */

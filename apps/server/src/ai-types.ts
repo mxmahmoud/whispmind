@@ -106,10 +106,10 @@ export interface AiSearchRequest {
 export interface AiProvider {
   info(): AiProviderInfo;
   /**
-   * The person's requests of the day: their limit (0: none) and how many they used; everyone's, once those of the whole
-   * server are used up.
+   * The person's requests of the day: their limit (0: none) and how many they used; everyone's (`scope` "server"), once
+   * those of the whole server are used up. No scope: the person's.
    */
-  budget(userId: string): { limit: number; used: number };
+  budget(userId: string): { limit: number; used: number; scope?: "person" | "server" };
   /** Asks the model. Throws an error with a `kind` (AiErrorKind) and maybe `retryAfterMs` when the service refuses. */
   complete(req: AiCompleteRequest): Promise<AiCompleteResult>;
   /** Passages of the pages the person may read, or of the app's help (rights checked for each page). */
