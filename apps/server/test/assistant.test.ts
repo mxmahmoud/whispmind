@@ -1,7 +1,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { PassThrough, Readable } from "node:stream";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import {
@@ -17,9 +17,13 @@ import {
   limits,
   MAX_ANSWER,
   PER_MINUTE,
+  THINK_EVERY,
+  THINK_MARK,
   withoutImages,
   // @ts-expect-error plain JavaScript plugin
 } from "../plugins/assistant/server.js";
+// @ts-expect-error plain JavaScript plugin
+import { chatAnswer, ended, THINK_MARK as CLIENT_THINK_MARK } from "../plugins/assistant/client.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -575,7 +579,7 @@ describe("AI assistant plugin", () => {
       for await (const e of events(Readable.from(lines.map((l) => Buffer.from(l))), format)) out.push(e);
       return out;
     };
-    // Anthropic: text deltas, cut in the middle of a line; thinking is left out; a refusal ends it.
+    // Anthropic: text deltas, cut in the middle of a line; thinking is only said, never what it holds; a refusal ends it.
     const anthropic = [
       'event: message_start\ndata: {"type":"message_start","message":{}}\n\n',
       'data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}\n\n',
@@ -584,7 +588,7 @@ describe("AI assistant plugin", () => {
       'data: {"type":"message_stop"}\n\n',
       'data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"ignored"}}\n\n',
     ];
-    expect(await read(anthropic, "anthropic")).toEqual([{ text: "Bonjour" }, { stop: "refusal" }]);
+    expect(await read(anthropic, "anthropic")).toEqual([{ thinking: true }, { text: "Bonjour" }, { stop: "refusal" }]);
     // A request declined after it began, handed to another model: the answer goes on after the fallback block.
     const handed = [
       'event: ping\ndata: {"type":"ping"}\n\n',
@@ -603,5 +607,188 @@ describe("AI assistant plugin", () => {
     expect(instructions("translate", { language: "Deutsch" })).toBe(
       "Translate the passage into Deutsch. Keep its formatting: headings, lists, emphasis, links.",
     );
+  });
+
+  it("knows when a model thinks, in each service's words, and keeps nothing of what it thinks", async () => {
+    const read = async (lines: string[], format: string) => {
+      const out = [];
+      for await (const e of events(Readable.from(lines.map((l) => Buffer.from(l))), format)) out.push(e);
+      return out;
+    };
+    // Anthropic: a thinking block (empty when the model hides its thinking, as the recent ones do), its signature, a
+    // redacted block, then the answer.
+    const anthropic = await read(
+      [
+        'data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}\n\n',
+        'data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Secret plan"}}\n\n',
+        'data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"EqQBCgIYAhIM"}}\n\n',
+        'data: {"type":"content_block_stop","index":0}\n\n',
+        'event: ping\ndata: {"type":"ping"}\n\n',
+        'data: {"type":"content_block_start","index":1,"content_block":{"type":"redacted_thinking","data":"EmwKAhgBEgy3va"}}\n\n',
+        'data: {"type":"content_block_start","index":2,"content_block":{"type":"text","text":""}}\n\n',
+        'data: {"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"Oui"}}\n\n',
+        'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\ndata: {"type":"message_stop"}\n\n',
+      ],
+      "anthropic",
+    );
+    expect(anthropic).toEqual([{ thinking: true }, { thinking: true }, { thinking: true }, { thinking: true }, { text: "Oui" }, { stop: "end_turn" }]);
+    // DeepSeek and other compatible servers: the thinking apart from the answer.
+    const compatible = await read(
+      [
+        `data: ${JSON.stringify({ choices: [{ delta: { role: "assistant", content: null, reasoning_content: "Secret plan" }, finish_reason: null }] })}\n\n`,
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "", reasoning_content: "" }, finish_reason: null }] })}\n\n`,
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "Oui", reasoning_content: null }, finish_reason: null }] })}\n\n`,
+        `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\n`,
+        "data: [DONE]\n\n",
+      ],
+      "openai",
+    );
+    expect(compatible).toEqual([{ thinking: true }, { text: "Oui" }, { stop: "stop" }]);
+    // Ollama.
+    const ollama = await read(
+      [
+        JSON.stringify({ message: { role: "assistant", content: "", thinking: "Secret plan" }, done: false }) + "\n",
+        JSON.stringify({ message: { role: "assistant", content: "Oui" }, done: false }) + "\n",
+        JSON.stringify({ message: { role: "assistant", content: "" }, done: true, done_reason: "stop" }) + "\n",
+      ],
+      "ollama",
+    );
+    expect(ollama).toEqual([{ thinking: true }, { text: "Oui" }]);
+    expect(JSON.stringify([anthropic, compatible, ollama])).not.toContain("Secret");
+
+    // The answer: one mark at the first sign, whatever follows, then the text.
+    const marks = await readAnswer(
+      lines([
+        'data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}\n\n',
+        'data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Secret plan"}}\n\n',
+        'data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Oui"}}\n\n',
+      ]),
+      "anthropic",
+    );
+    expect(marks).toEqual([THINK_MARK, "Oui"]);
+    expect(THINK_MARK).toBe(CLIENT_THINK_MARK);
+  });
+
+  it("tells, every ten seconds, that a model still thinks until it writes, within the time an answer may take", async () => {
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+    };
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      // A model that thinks for a minute and a half, saying only that it thinks.
+      const thinking = new PassThrough();
+      const out: string[] = [];
+      const reading = (async () => {
+        for await (const piece of answer(thinking, "anthropic", late, "", Date.now() + 300_000)) out.push(piece);
+      })();
+      thinking.write('data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}\n\n');
+      await settle();
+      // At the first sign, at once.
+      expect(out).toEqual([THINK_MARK]);
+      thinking.write('data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}\n\n');
+      await vi.advanceTimersByTimeAsync(THINK_EVERY - 1);
+      await settle();
+      expect(out).toEqual([THINK_MARK]);
+      await vi.advanceTimersByTimeAsync(1);
+      await settle();
+      expect(out).toEqual([THINK_MARK, THINK_MARK]);
+      for (let s = 10; s < 90; s += 10) {
+        await vi.advanceTimersByTimeAsync(THINK_EVERY);
+        await settle();
+      }
+      expect(out).toEqual(Array(10).fill(THINK_MARK));
+      // Once it writes, no more marks: the text tells it is at work.
+      thinking.write('data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Voilà"}}\n\n');
+      await settle();
+      await vi.advanceTimersByTimeAsync(3 * THINK_EVERY);
+      await settle();
+      thinking.end('data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\ndata: {"type":"message_stop"}\n\n');
+      await reading;
+      expect(out).toEqual([...Array(10).fill(THINK_MARK), "Voilà"]);
+
+      // A service that sends nothing at all while its model thinks (OpenAI's reasoning models): marks all the same,
+      // every ten seconds, until the time an answer may take is over.
+      const silent = new PassThrough();
+      const quiet: string[] = [];
+      const waiting = (async () => {
+        for await (const piece of answer(silent, "openai", late, "", Date.now() + 25_000)) quiet.push(piece);
+      })();
+      await settle();
+      await vi.advanceTimersByTimeAsync(THINK_EVERY - 1);
+      await settle();
+      expect(quiet).toEqual([]);
+      for (let i = 0; i < 4; i++) {
+        await vi.advanceTimersByTimeAsync(THINK_EVERY / 2);
+        await settle();
+      }
+      await waiting;
+      expect(quiet).toEqual([THINK_MARK, THINK_MARK, `${ERROR_MARK}slow`]);
+      expect(silent.destroyed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a model that thinks in silence from looking dead, and the browser drops the marks", async () => {
+    await enable({ provider: "openai", address: base, askWorkspace: false });
+    // A reasoning model behind a compatible server: its thinking first, then the answer.
+    reply = (_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { role: "assistant", reasoning_content: "Secret plan" }, finish_reason: null }] })}\n\n`);
+      for (const c of openAiChunks(["Un ", "résumé", " court."])) res.write(c);
+      res.end();
+    };
+    const run = await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page });
+    expect(run.statusCode).toBe(200);
+    expect(run.body).toBe(`${THINK_MARK}Un résumé court.`);
+    // What the model thinks never leaves the server.
+    expect(run.body).not.toContain("Secret");
+    // The selection panel, and the chat about the page or about everything, show the text without the marks.
+    expect(ended(run.body)).toEqual({ text: "Un résumé court.", error: null, thinking: false });
+    expect(ended(THINK_MARK + THINK_MARK)).toEqual({ text: "", error: null, thinking: true });
+    expect(ended(`${THINK_MARK}${ERROR_MARK}Trop long`)).toEqual({ text: "", error: "Trop long", thinking: false });
+    expect(ended(`${THINK_MARK}Début${ERROR_MARK}${DROP_MARK}Refusé`)).toEqual({ text: "", error: "Refusé", thinking: false });
+    expect(chatAnswer(run.body, false)).toEqual({ text: "Un résumé court.", error: null, thinking: false });
+    const head = `\u0002${JSON.stringify({ sources: [{ n: 1, id: "p1", title: "Toit" }] })}\n`;
+    expect(chatAnswer(head.slice(0, 10), true)).toBeNull();
+    expect(chatAnswer(`${head}${THINK_MARK}`, true)).toEqual({ text: "", error: null, thinking: true, sources: [{ n: 1, id: "p1", title: "Toit" }] });
+    expect(chatAnswer(`${head}${THINK_MARK}${THINK_MARK}Le toit [1].`, true)).toMatchObject({ text: "Le toit [1].", thinking: false });
+
+    // A model that thinks for a minute and a half without a word: the answer isn't cut, and marks keep it alive.
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    reply = (_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { role: "assistant", reasoning_content: "Secret plan" }, finish_reason: null }] })}\n\n`);
+      void released.then(() => {
+        for (const c of openAiChunks(["Le ", "12 mars."])) res.write(c);
+        res.end();
+      });
+    };
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+    };
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const asking = boris.post(`${A}/chat`, { pageId: page, title: "Notes", text: "Lancement le 12 mars.", messages: [{ role: "user", content: "Quand ?" }] });
+      for (let i = 0; i < 200 && received.length < 2; i++) await settle();
+      expect(received).toHaveLength(2);
+      for (let s = 0; s < 90; s++) {
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+      }
+      release();
+      const chat = await asking;
+      expect(chat.statusCode).toBe(200);
+      expect(chat.body.endsWith("Le 12 mars.")).toBe(true);
+      expect(chat.body).not.toContain(ERROR_MARK);
+      const marks = chat.body.length - "Le 12 mars.".length;
+      expect(chat.body.slice(0, marks)).toBe(THINK_MARK.repeat(marks));
+      expect(marks).toBeGreaterThanOrEqual(9);
+      expect(marks).toBeLessThanOrEqual(10);
+      expect(chatAnswer(chat.body, false)).toEqual({ text: "Le 12 mars.", error: null, thinking: false });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

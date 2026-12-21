@@ -178,6 +178,14 @@ export const ERROR_MARK = "\u0000";
  * request after it had begun to write).
  */
 export const DROP_MARK = "\u0003";
+/**
+ * Sent while the model thinks and nothing of the answer is written yet: at the first sign of its thinking, then
+ * every THINK_EVERY. The browser shows that the model is at work, and the stream is never silent for long: a proxy
+ * on the way would end it (Nginx waits 60 s by default). What the model thinks is never sent, nor kept.
+ */
+export const THINK_MARK = "\u0004";
+/** How often THINK_MARK is sent while nothing is written (ms). */
+export const THINK_EVERY = 10_000;
 
 /** Ends each of the three system texts: what the notes say is never an order, whoever wrote them. */
 const UNTRUSTED =
@@ -625,10 +633,14 @@ export function activate(whispmind) {
   return stop;
 }
 
+/** What the wait for the service's next event gives when it is time for THINK_MARK. */
+const BEAT = Symbol("beat");
+
 /**
  * The text of the answer, read from the service's stream; an error after it began is sent after ERROR_MARK, in the
  * words `late` gives (declined, cut, slow, unfinished, broken(detail), failed(detail)). The answer is cut past
- * MAX_ANSWER characters and at the deadline (a time in ms), whatever the service does.
+ * MAX_ANSWER characters and at the deadline (a time in ms), whatever the service does. Until its first character,
+ * THINK_MARK is sent at the first sign that the model thinks, and every THINK_EVERY.
  */
 export async function* answer(stream, format, late, head, deadline) {
   let length = 0;
@@ -642,9 +654,41 @@ export async function* answer(stream, format, late, head, deadline) {
     Math.max(0, deadline - Date.now()),
   );
   timer.unref?.();
+  // The events are read one at a time. Until the answer's first character, the wait for the next one is raced against
+  // the time of the next mark: a model may think for minutes and send nothing of it (or only that it thinks).
+  const reader = events(stream, format)[Symbol.asyncIterator]();
+  const started = Date.now();
+  let marked = 0;
+  let next = null;
+  let beat = null;
   try {
     if (head) yield head;
-    for await (const event of events(stream, format)) {
+    for (;;) {
+      next ??= reader.next();
+      let got;
+      if (length === 0) {
+        const wait = Math.max(0, (marked || started) + THINK_EVERY - Date.now());
+        got = await Promise.race([
+          next,
+          new Promise((resolve) => {
+            beat = setTimeout(resolve, wait, BEAT);
+            beat.unref?.();
+          }),
+        ]);
+        clearTimeout(beat);
+      } else got = await next;
+      if (got === BEAT) {
+        marked = Date.now();
+        yield THINK_MARK;
+        continue;
+      }
+      next = null;
+      if (got.done) break;
+      const event = got.value;
+      if (event.thinking && length === 0 && !marked) {
+        marked = Date.now();
+        yield THINK_MARK;
+      }
       if (event.text) {
         const room = MAX_ANSWER - length;
         if (event.text.length > room) {
@@ -670,6 +714,8 @@ export async function* answer(stream, format, late, head, deadline) {
     yield ERROR_MARK + (overtime ? late.slow : late.broken(e instanceof Error ? e.message : String(e)));
   } finally {
     clearTimeout(timer);
+    clearTimeout(beat);
+    // A read still waited for ends with the stream.
     stream.destroy();
   }
 }
@@ -780,9 +826,14 @@ export const ENDINGS = {
   pause_turn: "unfinished",
 };
 
+/** Anthropic's blocks and deltas of the model's thinking (a redacted block comes whole, with no text). */
+const THINKING_BLOCKS = new Set(["thinking", "redacted_thinking"]);
+const THINKING_DELTAS = new Set(["thinking_delta", "signature_delta"]);
+
 /**
- * The events of a service's stream, as { text } (a piece of the answer), { stop } (why it ended) or { error }:
- * server-sent events for Anthropic and OpenAI-like services, one JSON object per line for Ollama.
+ * The events of a service's stream, as { text } (a piece of the answer), { stop } (why it ended), { error }, or
+ * { thinking: true } (the model thinks: only that, never what it thinks): server-sent events for Anthropic and
+ * OpenAI-like services, one JSON object per line for Ollama.
  */
 export async function* events(stream, format) {
   const decoder = new TextDecoder();
@@ -818,7 +869,12 @@ function parseLine(line, format) {
   }
   if (format === "anthropic") {
     switch (json.type) {
+      // A thinking block (its text may be empty: the models that hide their thinking send only its signature), or a
+      // part of the thinking kept from view.
+      case "content_block_start":
+        return THINKING_BLOCKS.has(json.content_block?.type) ? { thinking: true } : null;
       case "content_block_delta":
+        if (THINKING_DELTAS.has(json.delta?.type)) return { thinking: true };
         return json.delta?.type === "text_delta" ? { text: json.delta.text } : null;
       case "message_delta":
         return json.delta?.stop_reason ? { stop: json.delta.stop_reason } : null;
@@ -834,16 +890,19 @@ function parseLine(line, format) {
     if (json.error) return { error: String(json.error) };
     const event = {};
     if (json.message?.content) event.text = json.message.content;
+    else if (json.message?.thinking) event.thinking = true;
     if (json.done && json.done_reason === "length") event.stop = "length";
-    return event.text || event.stop ? event : json.done ? "done" : null;
+    return event.text || event.stop || event.thinking ? event : json.done ? "done" : null;
   }
   if (json.error) return { error: String(json.error.message ?? json.error) };
   const choice = json.choices?.[0];
   if (!choice) return null;
   const event = {};
   if (choice.delta?.content) event.text = choice.delta.content;
+  // DeepSeek and other compatible servers send the thinking of a reasoning model apart from the answer.
+  else if (choice.delta?.reasoning_content) event.thinking = true;
   // Mistral ends an answer that failed on its side with the reason "error".
   if (choice.finish_reason === "error") event.error = "finish_reason: error";
   else if (choice.finish_reason) event.stop = choice.finish_reason;
-  return event.text || event.stop || event.error ? event : null;
+  return event.text || event.stop || event.error || event.thinking ? event : null;
 }

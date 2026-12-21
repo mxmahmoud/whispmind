@@ -21,6 +21,7 @@ const TEXTS = {
     send: "Send",
     sendTranslate: "Translate",
     writing: "Writing…",
+    thinking: "Thinking…",
     stop: "Stop",
     replace: "Replace",
     insertBelow: "Insert below",
@@ -81,6 +82,7 @@ const TEXTS = {
     send: "Envoyer",
     sendTranslate: "Traduire",
     writing: "Écriture…",
+    thinking: "Réflexion…",
     stop: "Arrêter",
     replace: "Remplacer",
     insertBelow: "Insérer en dessous",
@@ -141,6 +143,7 @@ const TEXTS = {
     send: "Senden",
     sendTranslate: "Übersetzen",
     writing: "Schreibt…",
+    thinking: "Denkt nach…",
     stop: "Stoppen",
     replace: "Ersetzen",
     insertBelow: "Darunter einfügen",
@@ -201,6 +204,7 @@ const TEXTS = {
     send: "Enviar",
     sendTranslate: "Traducir",
     writing: "Escribiendo…",
+    thinking: "Pensando…",
     stop: "Detener",
     replace: "Reemplazar",
     insertBelow: "Insertar debajo",
@@ -261,6 +265,7 @@ const TEXTS = {
     send: "Invia",
     sendTranslate: "Traduci",
     writing: "Scrittura…",
+    thinking: "Riflessione…",
     stop: "Interrompi",
     replace: "Sostituisci",
     insertBelow: "Inserisci sotto",
@@ -309,12 +314,19 @@ const LANGUAGES = ["en", "fr", "de", "es", "it", "pt", "nl", "pl", "sv", "da", "
 const ERROR_MARK = "\u0000";
 /** Right after ERROR_MARK: what came of the answer is dropped (the model declined after it had begun to write). */
 const DROP_MARK = "\u0003";
-/** The answer and the error that ended it, from what the server sent. */
-const ended = (body) => {
+/** Sent while the model thinks and nothing of the answer is written yet (at its first sign, then every 10 s). */
+export const THINK_MARK = "\u0004";
+/**
+ * The answer and the error that ended it, from what the server sent, without the marks of a model that thinks;
+ * `thinking` when one came and nothing is written yet.
+ */
+export const ended = (sent) => {
+  const marked = sent.includes(THINK_MARK);
+  const body = marked ? sent.split(THINK_MARK).join("") : sent;
   const cut = body.indexOf(ERROR_MARK);
-  if (cut < 0) return { text: body, error: null };
+  if (cut < 0) return { text: body, error: null, thinking: marked && !body };
   const error = body.slice(cut + 1);
-  return error.startsWith(DROP_MARK) ? { text: "", error: error.slice(1) } : { text: body.slice(0, cut), error };
+  return error.startsWith(DROP_MARK) ? { text: "", error: error.slice(1), thinking: false } : { text: body.slice(0, cut), error, thinking: false };
 };
 /** Longest page sent with a question (characters), as the server allows. */
 const MAX_PAGE = 30000;
@@ -323,6 +335,27 @@ const chats = new Map();
 let everything = [];
 /** Starts an answer about everything: the pages cited, as JSON on one line. */
 const SOURCES_MARK = "\u0002";
+/**
+ * What the chat shows of what the server sent so far: with `withSources` (a question on everything), the pages cited
+ * first, on a line of their own (null until that line is whole), then the answer as `ended` reads it.
+ */
+export const chatAnswer = (raw, withSources) => {
+  if (!withSources || !raw.startsWith(SOURCES_MARK)) return ended(raw);
+  const nl = raw.indexOf("\n");
+  if (nl < 0) return null;
+  let sources;
+  try {
+    sources = JSON.parse(raw.slice(1, nl)).sources ?? [];
+  } catch {
+    sources = [];
+  }
+  return { ...ended(raw.slice(nl + 1)), sources };
+};
+/** A time waited, as 0:42. */
+const clock = (ms) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
 const SCOPE = "whispmind-assistant-scope";
 const LAST_LANGUAGE = "whispmind-assistant-language";
 /** The same keys as saved under the product's former name (Nootion): moved once to the keys above. */
@@ -349,6 +382,8 @@ const CSS = `
 .ai-panel { outline: none; }
 .ai-head { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 6px; }
 .ai-head .ai-state { font-weight: 400; color: #737373; font-size: 12px; }
+.ai-state .ai-clock { font-variant-numeric: tabular-nums; }
+.ai-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .ai-answer p, .ai-answer ul, .ai-answer ol, .ai-answer blockquote { margin: 0 0 6px; }
 .ai-answer ul { list-style: disc; padding-left: 22px; }
 .ai-answer ol { list-style: decimal; padding-left: 22px; }
@@ -509,8 +544,11 @@ export async function activate(whispmind) {
     return shown(whispmind.locale === "en" ? "fr" : "en");
   };
 
-  /** Reads the streamed answer; calls onText with all the text so far, and returns { text, error }. */
-  async function stream(body, signal, onText) {
+  /**
+   * Reads the streamed answer; calls onText with all the text so far, onThinking while the model thinks and nothing
+   * is written yet, and returns { text, error }.
+   */
+  async function stream(body, signal, onText, onThinking) {
     const res = await whispmind.fetch("/run", { method: "POST", body, signal });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -519,10 +557,30 @@ export async function activate(whispmind) {
       const { value, done } = await reader.read();
       if (done) break;
       all += decoder.decode(value, { stream: true });
-      onText(ended(all).text);
+      const now = ended(all);
+      if (now.thinking) onThinking();
+      onText(now.text);
     }
     all += decoder.decode();
     return ended(all);
+  }
+
+  /**
+   * "Thinking… 0:42" (the time since the question was sent) while the model thinks and nothing is written yet. Screen
+   * readers are told "Thinking…" once, not each second.
+   */
+  function Thinking({ since }) {
+    const [now, setNow] = React.useState(() => Date.now());
+    React.useEffect(() => {
+      const tick = setInterval(() => setNow(Date.now()), 1000);
+      return () => clearInterval(tick);
+    }, []);
+    return h(
+      React.Fragment,
+      null,
+      h("span", { "aria-hidden": true }, `${T.thinking} `, h("span", { className: "ai-clock" }, clock(now - since))),
+      h("span", { className: "ai-sr" }, T.thinking),
+    );
   }
 
   function Suggestion({ ctx, panel, action }) {
@@ -532,6 +590,8 @@ export async function activate(whispmind) {
     const [answer, setAnswer] = React.useState("");
     const [error, setError] = React.useState(null);
     const [busy, setBusy] = React.useState(false);
+    // When the request was sent, once the model is known to think (0 otherwise).
+    const [thinking, setThinking] = React.useState(0);
     const controller = React.useRef(null);
     const root = React.useRef(null);
     const input = React.useRef(null);
@@ -544,8 +604,12 @@ export async function activate(whispmind) {
         setPhase("running");
         setAnswer("");
         setError(null);
+        setThinking(0);
+        const sent = Date.now();
         try {
-          const result = await stream({ action, text: ctx.text, pageId: ctx.pageId, ...extra }, c.signal, setAnswer);
+          const result = await stream({ action, text: ctx.text, pageId: ctx.pageId, ...extra }, c.signal, setAnswer, () =>
+            setThinking((since) => since || sent),
+          );
           if (c.signal.aborted) return;
           setAnswer(result.text);
           setError(result.error ?? (result.text.trim() ? null : T.empty));
@@ -609,7 +673,7 @@ export async function activate(whispmind) {
       { className: "ai-head" },
       h("span", { "aria-hidden": true }, "✨"),
       h("span", null, title),
-      phase === "running" && h("span", { className: "ai-state", role: "status" }, T.writing),
+      phase === "running" && h("span", { className: "ai-state", role: "status" }, thinking && !answer ? h(Thinking, { since: thinking }) : T.writing),
     );
 
     let bodyPart;
@@ -762,6 +826,7 @@ export async function activate(whispmind) {
       setMessages([...messages, { role: "user", content: q }, { role: "assistant", content: "", pending: true }]);
       setDraft("");
       setRunning(true);
+      const sent = Date.now();
       const c = new AbortController();
       controller.current = c;
       const update = (patch) =>
@@ -786,37 +851,25 @@ export async function activate(whispmind) {
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let raw = "";
-        let sources;
-        // The pages cited come first, on a line of their own.
-        const read = () => {
-          let body = raw;
-          if (all && body.startsWith(SOURCES_MARK)) {
-            const nl = body.indexOf("\n");
-            if (nl < 0) return null;
-            if (sources === undefined) {
-              try {
-                sources = JSON.parse(body.slice(1, nl)).sources ?? [];
-              } catch {
-                sources = [];
-              }
-            }
-            body = body.slice(nl + 1);
-          }
-          return ended(body);
-        };
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
           raw += decoder.decode(value, { stream: true });
-          const now = read();
-          if (now) update({ content: now.text, ...(sources ? { sources } : {}) });
+          const now = chatAnswer(raw, all);
+          if (now) update({ content: now.text, ...(now.sources ? { sources: now.sources } : {}), ...(now.thinking ? { thinking: sent } : {}) });
         }
         raw += decoder.decode();
-        const end = read() ?? { text: "", error: null };
-        update({ content: end.text, ...(sources ? { sources } : {}), pending: false, error: end.error ?? (end.text.trim() ? null : T.empty) });
+        const end = chatAnswer(raw, all) ?? { text: "", error: null };
+        update({
+          content: end.text,
+          ...(end.sources ? { sources: end.sources } : {}),
+          pending: false,
+          thinking: 0,
+          error: end.error ?? (end.text.trim() ? null : T.empty),
+        });
       } catch (e) {
-        if (c.signal.aborted) update({ pending: false, error: null, stopped: true });
-        else update({ pending: false, error: e instanceof Error ? e.message : String(e) });
+        if (c.signal.aborted) update({ pending: false, thinking: 0, error: null, stopped: true });
+        else update({ pending: false, thinking: 0, error: e instanceof Error ? e.message : String(e) });
       } finally {
         if (controller.current === c) controller.current = null;
         setRunning(false);
@@ -880,6 +933,7 @@ export async function activate(whispmind) {
             : h(
                 "div",
                 { key: i, className: "ai-msg-bot" },
+                m.pending && m.thinking && !m.content && h("div", { className: "ai-state" }, h(Thinking, { since: m.thinking })),
                 h(
                   "div",
                   { className: "ai-answer" },
