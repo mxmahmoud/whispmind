@@ -924,7 +924,8 @@ describe("the planning hub", () => {
     await app.automations.idle();
     const after = ((await alice.post(`/api/databases/${hub.payments}/query`, {})).json().rows as unknown[]).length;
     expect(after).toBe(before + 1);
-    expect(await told(alice)).toEqual([]);
+    // A failed run would tell its author (a notice of kind system), so no notice at all means no failure.
+    expect((await alice.get("/api/comments/notifications")).json().notifications).toEqual([]);
     const next = automationsOf([hub.payments]).filter((a) => a.name === text("hub.autoNextMonthly"));
     expect(next).toHaveLength(1);
     expect(next[0].enabled).toBe(true);
