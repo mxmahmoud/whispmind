@@ -1230,6 +1230,7 @@ export const it: Catalogue = {
   "error.notAPage": "Un database non ha un contenuto proprio: usa le sue righe.",
   "error.notFound": "Non trovato.",
   "error.notInTrash": "Questa pagina non è nel cestino.",
+  "error.notStartPage": "Solo una pagina o un database che puoi aprire, e che non è un modello, può essere la tua pagina iniziale.",
   "error.notYourComment": "Solo il suo autore può modificare questo commento.",
   "error.notionTokenMissing": "Incolla il secret della tua integrazione Notion.",
   "error.notionTokenRefused": "Notion ha rifiutato questo secret. Verifica che sia stato copiato per intero, dall'integrazione giusta.",
@@ -1611,6 +1612,7 @@ export const it: Catalogue = {
   "history.title": "Cronologia della pagina",
   "history.unchanged": { one: "{count} riga invariata", other: "{count} righe invariate" },
   "home.afternoon": "Buon pomeriggio, {name}",
+  "home.backToPersonal": "Torna alla mia home personale",
   "home.evening": "Buonasera, {name}",
   "home.hello": "Ciao {name}",
   "home.hint":
@@ -1619,6 +1621,7 @@ export const it: Catalogue = {
     "Crea una pagina con il <b>+</b> accanto al tuo spazio nella barra laterale. Trascina le pagine per riorganizzarle e condividile con il pulsante <b>Condividi</b>. Premi <b>Ctrl+K</b> per cercare.",
   "home.morning": "Buongiorno, {name}",
   "home.title": "Home",
+  "home.useAsStart": "Usa come mia pagina iniziale",
   "icon.add": "Aggiungi icona",
   "icon.change": "Cambia l'icona",
   "icon.confirmDelete": "Eliminare l'icona «{name}»? Le pagine che la usano non mostreranno nessuna icona.",

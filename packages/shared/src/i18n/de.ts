@@ -1233,6 +1233,7 @@ export const de: Catalogue = {
   "error.notAPage": "Eine Datenbank hat keinen eigenen Inhalt: Verwende ihre Zeilen.",
   "error.notFound": "Nicht gefunden.",
   "error.notInTrash": "Diese Seite ist nicht im Papierkorb.",
+  "error.notStartPage": "Nur eine Seite oder Datenbank, die du öffnen kannst und die keine Vorlage ist, kann deine Startseite sein.",
   "error.notYourComment": "Nur die Person, die ihn verfasst hat, kann diesen Kommentar ändern.",
   "error.notionTokenMissing": "Füge das Secret deiner Notion-Integration ein.",
   "error.notionTokenRefused": "Notion hat dieses Secret abgelehnt. Prüfe, ob es vollständig und aus der richtigen Integration kopiert wurde.",
@@ -1615,6 +1616,7 @@ export const de: Catalogue = {
   "history.title": "Seitenverlauf",
   "history.unchanged": { one: "{count} unveränderte Zeile", other: "{count} unveränderte Zeilen" },
   "home.afternoon": "Guten Tag, {name}",
+  "home.backToPersonal": "Zurück zu meiner persönlichen Startseite",
   "home.evening": "Guten Abend, {name}",
   "home.hello": "Hallo {name}",
   "home.hint":
@@ -1623,6 +1625,7 @@ export const de: Catalogue = {
     "Erstelle eine Seite mit dem <b>+</b> neben deinem Bereich in der Seitenleiste. Ziehe Seiten per Drag & Drop, um sie neu zu ordnen, und teile sie mit dem Button <b>Teilen</b>. Drücke <b>Strg+K</b> zum Suchen.",
   "home.morning": "Guten Morgen, {name}",
   "home.title": "Start",
+  "home.useAsStart": "Als meine Startseite verwenden",
   "icon.add": "Symbol hinzufügen",
   "icon.change": "Symbol ändern",
   "icon.confirmDelete": "Das Symbol „{name}“ löschen? Seiten, die es verwenden, zeigen dann kein Symbol.",

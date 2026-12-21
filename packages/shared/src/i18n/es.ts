@@ -1230,6 +1230,7 @@ export const es: Catalogue = {
   "error.notAPage": "Una base de datos no tiene contenido propio: usa sus filas.",
   "error.notFound": "No encontrado.",
   "error.notInTrash": "Esta página no está en la papelera.",
+  "error.notStartPage": "Solo una página o una base de datos que puedas abrir, y que no sea una plantilla, puede ser tu página de inicio.",
   "error.notYourComment": "Solo su autor puede cambiar este comentario.",
   "error.notionTokenMissing": "Pega el secreto de tu integración de Notion.",
   "error.notionTokenRefused": "Notion rechazó este secreto. Comprueba que se copió entero y de la integración correcta.",
@@ -1610,6 +1611,7 @@ export const es: Catalogue = {
   "history.title": "Historial de la página",
   "history.unchanged": { one: "{count} línea sin cambios", other: "{count} líneas sin cambios" },
   "home.afternoon": "Buenas tardes, {name}",
+  "home.backToPersonal": "Volver a mi inicio personal",
   "home.evening": "Buenas noches, {name}",
   "home.hello": "Hola, {name}",
   "home.hint":
@@ -1618,6 +1620,7 @@ export const es: Catalogue = {
     "Crea una página con el <b>+</b> junto a tu espacio en la barra lateral. Arrastra y suelta páginas para reorganizarlas y compártelas con el botón <b>Compartir</b>. Pulsa <b>Ctrl+K</b> para buscar.",
   "home.morning": "Buenos días, {name}",
   "home.title": "Inicio",
+  "home.useAsStart": "Usar como mi página de inicio",
   "icon.add": "Añadir icono",
   "icon.change": "Cambiar el icono",
   "icon.confirmDelete": "¿Eliminar el icono «{name}»? Las páginas que lo usan no mostrarán ningún icono.",

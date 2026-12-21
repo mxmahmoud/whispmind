@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { AppWindow, BellPlus, Copy, CornerUpRight, Database, ExternalLink, FileText, FileUp, Link2, Pencil, Star, Trash2, Waypoints } from "lucide-react";
+import { AppWindow, BellPlus, Copy, CornerUpRight, Database, ExternalLink, FileText, FileUp, Home, Link2, Pencil, Star, Trash2, Waypoints } from "lucide-react";
 import { localGraphPath, useLocalGraph } from "../lib/localGraph";
 import { useTabs } from "../lib/tabs";
 import { openInTab } from "./TabBar";
@@ -9,6 +9,7 @@ import { FileImportDialog } from "./FileImport";
 import { t, type PageSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { usePageActions } from "../lib/pageActions";
+import { useStartPage } from "../lib/home";
 import { useRefreshPages, useWorkspacePages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
@@ -65,6 +66,7 @@ export function PageMenu({
   const refresh = useRefreshPages();
   const actions = usePageActions(page);
   const { starred } = actions;
+  const start = useStartPage(page);
   const [moving, setMoving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [reminding, setReminding] = useState(false);
@@ -104,6 +106,11 @@ export function PageMenu({
         {localGraph && (
           <Item icon={<Waypoints size={15} />} onClick={run(() => navigate(localGraphPath(page.id)))}>
             {t("graph.local")}
+          </Item>
+        )}
+        {start.available && (
+          <Item icon={<Home size={15} />} onClick={run(start.isStart ? start.backToPersonal : start.useAsStart)}>
+            {start.isStart ? t("home.backToPersonal") : t("home.useAsStart")}
           </Item>
         )}
         {editable && (

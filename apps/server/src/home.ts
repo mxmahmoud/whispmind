@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, lt, notInArray } from "drizzle-orm";
 import * as Y from "yjs";
-import { t, type RecentPage } from "@whispmind/shared";
+import { atLeast, t, type RecentPage } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, pageVisits, users, workspaceMembers, workspaces } from "./db/schema.js";
 import { encodeContent, setProsemirrorJSON, type ProseMirrorNode } from "./collab.js";
@@ -57,6 +57,30 @@ export function ensureHomePage(db: Db, userId: string): string {
 
 export function homePageOf(db: Db, userId: string): string | null {
   return db.select({ homePageId: users.homePageId }).from(users).where(eq(users.id, userId)).get()?.homePageId ?? null;
+}
+
+/** Whether a person can choose this page to open at start: a page or a database they can read, out of the trash and not a template. */
+export function usableAsStart(db: Db, userId: string, pageId: string): boolean {
+  if (!atLeast(getPageRole(db, userId, pageId), "viewer")) return false;
+  const page = getPageMeta(db, pageId);
+  return !!page && (page.kind === "page" || page.kind === "database") && !page.template;
+}
+
+/**
+ * The page the person chose to open instead of their personal home, or null when they chose none or it can't be used
+ * any more (trashed, made a template, access taken away). The choice is kept in the second case, so that it works
+ * again once the page is back.
+ */
+export function startPageOf(db: Db, userId: string): string | null {
+  const id = db.select({ startPageId: users.startPageId }).from(users).where(eq(users.id, userId)).get()?.startPageId ?? null;
+  return id && usableAsStart(db, userId, id) ? id : null;
+}
+
+/** Chooses the page to open at start; null goes back to the personal home. The caller has checked the page with usableAsStart. */
+export function setStartPage(db: Db, userId: string, pageId: string | null) {
+  // The personal home is what "no choice" opens, so it is stored as no choice.
+  const chosen = pageId && pageId !== homePageOf(db, userId) ? pageId : null;
+  db.update(users).set({ startPageId: chosen }).where(eq(users.id, userId)).run();
 }
 
 /** How many visits are kept per user. */

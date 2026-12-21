@@ -1231,6 +1231,7 @@ export const fr: Messages = {
   "error.notAPage": "Une base n'a pas de contenu propre : utilisez ses lignes.",
   "error.notFound": "Ressource introuvable.",
   "error.notInTrash": "Cette page n'est pas dans la corbeille.",
+  "error.notStartPage": "Seule une page ou une base que vous pouvez ouvrir, et qui n'est pas un modèle, peut servir de page de démarrage.",
   "error.notYourComment": "Seul son auteur peut modifier ce commentaire.",
   "error.notionTokenMissing": "Collez le secret de votre intégration Notion.",
   "error.notionTokenRefused": "Notion a refusé ce secret. Vérifiez qu'il a été copié en entier, depuis la bonne intégration.",
@@ -1612,6 +1613,7 @@ export const fr: Messages = {
   "history.title": "Historique de la page",
   "history.unchanged": { one: "{count} ligne inchangée", other: "{count} lignes inchangées" },
   "home.afternoon": "Bon après-midi {name}",
+  "home.backToPersonal": "Retour à mon accueil personnel",
   "home.evening": "Bonsoir {name}",
   "home.hello": "Bonjour {name}",
   "home.hint":
@@ -1620,6 +1622,7 @@ export const fr: Messages = {
     "Créez une page avec le <b>+</b> à côté de votre espace dans la barre latérale. Glissez-déposez les pages pour les réorganiser, et partagez-les avec le bouton <b>Partager</b>. <b>Ctrl+K</b> pour rechercher.",
   "home.morning": "Bonjour {name}",
   "home.title": "Accueil",
+  "home.useAsStart": "Utiliser comme page de démarrage",
   "icon.add": "Ajouter une icône",
   "icon.change": "Changer l'icône",
   "icon.confirmDelete": "Supprimer l'icône « {name} » ? Les pages qui l'utilisent n'auront plus d'icône.",
