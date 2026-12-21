@@ -225,6 +225,22 @@ describe("safe page fetch", () => {
     expect(await s.fetcher().fetch(`${s.origin}/`, open)).toMatchObject({ text: "x".repeat(100), truncated: true });
   });
 
+  it("reads a page cut inside a character, or of bytes that aren't text, without delay", async () => {
+    const s = await site((req, res) => {
+      res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+      // The 300 KB end falls on the first byte of an "é".
+      if (req.url === "/split") return res.end(`x${"é".repeat(WEB_FETCH.maxBytes)}`);
+      // Bytes that are no UTF-8, then a letter just before the end.
+      res.end(Buffer.concat([Buffer.alloc(WEB_FETCH.maxBytes - 1, 0xff), Buffer.from("a".repeat(100))]));
+    });
+    const split = await s.fetcher({ maxChars: 10_000_000 }).fetch(`${s.origin}/split`, open);
+    expect(split.truncated).toBe(true);
+    expect(split.text).toBe(`x${"é".repeat((WEB_FETCH.maxBytes - 2) / 2)}`);
+    const started = performance.now();
+    expect(await s.fetcher().fetch(`${s.origin}/invalid`, open)).toMatchObject({ truncated: true });
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
   it("reads HTML and plain text only, as their encoding says", async () => {
     const s = await site((req, res) => {
       const send = (type: string | null, body: string | Buffer, more: Record<string, string> = {}) =>
@@ -446,5 +462,27 @@ describe("HTML to text", () => {
     expect(htmlToText(`${"<div>".repeat(50_000)}deep${"</div>".repeat(50_000)}`).text).toBe("deep");
     expect(htmlToText(`${"<b><i>".repeat(30_000)}unclosed`).text).toBe("unclosed");
     expect(htmlToText(`<p>a</p></div></span><<>>b<p`).text).toContain("a");
+    // A page read in part: the tag its end cuts off isn't text.
+    expect(htmlToText(`<p>Read in part</p><a hre`).text).toBe("Read in part");
+    expect(htmlToText(`<p>1 < 2</p>`).text).toBe("1 < 2");
+  });
+
+  it("reads markup made to slow a parser down in time in proportion to its size", () => {
+    // Each of these took seconds at 300 KB, holding up the whole server: elements never closed, and comments or
+    // CDATA sections never closed.
+    const fill = (unit: string) => unit.repeat(Math.floor(WEB_FETCH.maxBytes / unit.length));
+    for (const unit of ["<span>", "<!--", "<![CDATA[", "<a href=x>", "<div hidden>x", "<dl><dt><dd>", "<p><div>", "<pre>", "<b a=x/>", "<main>"]) {
+      const started = performance.now();
+      htmlToText(fill(unit));
+      expect(performance.now() - started, unit).toBeLessThan(1000);
+    }
+    // An element left open keeps what it holds: hidden text stays hidden.
+    expect(htmlToText("<div><p>Shown</p><div hidden>Secret, never closed").text).toBe("Shown");
+    // Closed comments are still left out.
+    const comments = htmlToText("<!-- note --><p>Shown</p><!-- open");
+    expect(comments.text).toContain("Shown");
+    expect(comments.text).not.toContain("note");
+    // Longer HTML than a fetch reads is cut, and says so.
+    expect(htmlToText(`<p>${"word ".repeat(WEB_FETCH.maxBytes)}</p>`, 10_000_000)).toMatchObject({ truncated: true });
   });
 });

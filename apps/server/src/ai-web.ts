@@ -411,13 +411,49 @@ class TextWriter {
   }
 }
 
+/** The most HTML read, in characters: as much as a fetch reads in bytes. */
+const MAX_HTML = WEB_FETCH.maxBytes;
+
+/**
+ * "<!--" and "<![CDATA[" that nothing after them closes, written as text, which is how the parser reads them anyway.
+ * It would look for the end of each one up to the end of the page, in time growing with the square of the page's
+ * size: a page made of them would hold up the whole server for seconds. Only those after the last "-->" (or "]]>")
+ * can be unclosed, so the rest of the page is left as it is.
+ */
+function unclosedAsText(html: string): string {
+  for (const [open, close] of [
+    ["<!--", "-->"],
+    ["<![CDATA[", "]]>"],
+  ] as const) {
+    const last = html.lastIndexOf(close);
+    const from = last < 0 ? 0 : last + close.length;
+    if (html.includes(open, from)) html = html.slice(0, from) + html.slice(from).replaceAll(open, `&lt;${open.slice(1)}`);
+  }
+  return html;
+}
+
 /**
  * A page's HTML as plain text, at most `maxChars` characters: its main part when it marks one, without what a visitor
  * doesn't see (scripts, styles, hidden elements), around the content (navigation, forms, a site's header and footer)
  * or can't read as text (images, media). Links keep their text, never their address. Throws on HTML it can't read.
+ *
+ * Pages come from anywhere, and the server answers nothing else while one is read: reading takes time in proportion to
+ * the page's size, whatever its markup (see "markup made to slow a parser down" in test/ai-web.test.ts).
  */
 export function htmlToText(html: string, maxChars: number = WEB_FETCH.maxChars): { title: string; text: string; truncated: boolean } {
-  const doc = parse(html, { comment: false, blockTextElements: BLOCK_TEXT });
+  const long = html.length > MAX_HTML;
+  let source = long ? html.slice(0, MAX_HTML) : html;
+  // A tag the page's end cuts off (a page read in part) isn't text: a browser leaves it out too.
+  const lastTag = source.lastIndexOf("<");
+  if (lastTag >= 0 && /^<\/?[a-z]/i.test(source.slice(lastTag, lastTag + 3)) && !source.includes(">", lastTag)) source = source.slice(0, lastTag);
+  const doc = parse(unclosedAsText(source), {
+    comment: false,
+    blockTextElements: BLOCK_TEXT,
+    // An element still open at the end of the page keeps what it holds, as in a browser: a hidden one stays hidden.
+    // Without this, the parser moves the content of each one up a level, in time growing with the square of their
+    // number.
+    parseNoneClosedTags: true,
+  });
   const { title, content } = landmarks(doc);
   const out = new TextWriter(maxChars);
   /** Inside <main> or an <article>: their header and footer are part of the content. */
@@ -486,7 +522,7 @@ export function htmlToText(html: string, maxChars: number = WEB_FETCH.maxChars):
     for (let i = item.childNodes.length - 1; i >= 0; i--) stack.push(item.childNodes[i]!);
   }
   const read = cutAtWord(out.finish(), maxChars);
-  return { title, text: read.text, truncated: read.cut || stack.length > 0 };
+  return { title, text: read.text, truncated: long || read.cut || stack.length > 0 };
 }
 
 /** Plain text as served, at most `maxChars` characters: visible characters only, at most one blank line in a row. */
@@ -530,9 +566,8 @@ function decode(body: Buffer, charset: string | null, html: boolean, cut: boolea
   } catch {
     decoder = new TextDecoder("utf-8");
   }
-  const text = decoder.decode(body);
-  // A character whose bytes were cut off at the end.
-  return cut ? text.replace(/\uFFFD+$/, "") : text;
+  // Read as the start of a longer text: a character whose bytes were cut off at the end is left out, not replaced.
+  return decoder.decode(body, { stream: cut });
 }
 
 /** Turns for the whole server: `take` waits for one (at most `waitMs`) and gives back the function that returns it. */
