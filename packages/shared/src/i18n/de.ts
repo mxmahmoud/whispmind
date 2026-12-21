@@ -403,7 +403,7 @@ export const de: Catalogue = {
   "automation.only": "Nur wenn",
   "automation.onlyHelp": "Alle müssen zutreffen, sonst laufen die Schritte nicht.",
   "automation.onlyNone": "Keine Bedingungen: Die Schritte laufen immer.",
-  "automation.optionGone": "eine gelöschte Option",
+  "automation.optionGone": "einer gelöschten Option",
   "automation.origin.agent": "Apps und Agenten",
   "automation.origin.form": "Formulare",
   "automation.origin.integration": "Verbundene Dienste",
