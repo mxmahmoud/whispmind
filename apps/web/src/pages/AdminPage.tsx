@@ -18,6 +18,7 @@ import {
   UserRound,
   Users,
   UsersRound,
+  Workflow,
 } from "lucide-react";
 import { t, type PublicUser, type MemberRole } from "@whispmind/shared";
 import { api } from "../lib/api";
@@ -29,6 +30,7 @@ import { MailAdmin } from "./MailAdmin";
 import { SsoAdmin } from "./SsoAdmin";
 import { SecurityAdmin } from "./SecurityAdmin";
 import { BrandingAdmin } from "./BrandingAdmin";
+import { AiAdmin } from "../admin/AiAdmin";
 import { CoverSearchAdmin } from "./CoverSearchAdmin";
 import { FontsAdmin } from "./FontsAdmin";
 import { GalleryAdmin } from "./GalleryAdmin";
@@ -58,6 +60,7 @@ const SECTIONS: NavSection[] = [
   { id: "templates", icon: LayoutTemplate, label: () => t("admin.nav.templates") },
   { id: "sites", icon: LayoutPanelLeft, label: () => t("admin.nav.sites") },
   { id: "forms", icon: ClipboardList, label: () => t("admin.nav.forms") },
+  { id: "ai", icon: Workflow, label: () => t("admin.nav.ai") },
   { id: "security", icon: ShieldCheck, label: () => t("admin.nav.security") },
   { id: "activity", icon: ScrollText, label: () => t("admin.nav.activity") },
   { id: "plugins", icon: Puzzle, label: () => t("admin.nav.plugins") },
@@ -255,6 +258,10 @@ export function AdminPage() {
 
           <SectionCard id="forms" prefix="admin-">
             <FormsAdmin />
+          </SectionCard>
+
+          <SectionCard id="ai" prefix="admin-">
+            <AiAdmin />
           </SectionCard>
 
           <SectionCard id="security" prefix="admin-">

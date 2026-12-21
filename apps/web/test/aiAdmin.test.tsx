@@ -1,0 +1,151 @@
+import { createElement, type FunctionComponent } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_INSTANCE_SETTINGS, instanceSettingsInput, type AiAdminRun, type AiRunSummary } from "@whispmind/shared";
+
+// The shared UI components read the page's branding tag when they load.
+vi.hoisted(() => {
+  const g = globalThis as Record<string, unknown>;
+  g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
+  g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+});
+
+import { AI_LIMIT_FIELDS, AI_SWITCHES, AI_WEB_LISTS, AiAdmin, limitBounds, limitPatch, listPatch } from "../src/admin/AiAdmin";
+import { AiActivity, canStopRun, runProblemText, runStatusText } from "../src/ai/AiActivity";
+
+function render<P extends object>(node: FunctionComponent<P>, props: P, data: [readonly unknown[], unknown][] = []) {
+  const client = new QueryClient();
+  for (const [key, value] of data) client.setQueryData(key, value);
+  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(node, props)));
+}
+
+const summary = (over: Partial<AiRunSummary>): AiRunSummary => ({
+  id: "r1",
+  origin: "chat",
+  originId: "c1",
+  recipe: "answer",
+  status: "done",
+  error: null,
+  stepIndex: 3,
+  steps: 3,
+  calls: 4,
+  maxCalls: 12,
+  effort: "high",
+  cancelRequested: false,
+  notBefore: null,
+  createdAt: "2030-01-01T10:00:00.000Z",
+  startedAt: "2030-01-01T10:00:00.000Z",
+  finishedAt: "2030-01-01T10:01:00.000Z",
+  seenAt: null,
+  ...over,
+});
+
+const adminRun = (over: Partial<AiAdminRun>): AiAdminRun => ({
+  id: "r1",
+  person: { id: "u1", name: "Sam", email: "sam@example.com" },
+  origin: "automation",
+  status: "running",
+  error: null,
+  cancelRequested: false,
+  calls: 2,
+  maxCalls: 12,
+  durationMs: 75_000,
+  createdAt: "2030-01-01T10:00:00.000Z",
+  startedAt: "2030-01-01T10:00:00.000Z",
+  finishedAt: null,
+  ...over,
+});
+
+const adminData = (aiRuns: boolean, service: unknown, runs: AiAdminRun[] = []): [readonly unknown[], unknown][] => [
+  [["admin", "settings"], { ...DEFAULT_INSTANCE_SETTINGS, aiRuns }],
+  [["admin", "ai", "service"], service],
+  [["admin", "ai", "runs"], runs],
+];
+
+const count = (html: string, part: string) => html.split(part).length - 1;
+
+describe("Administration › AI", () => {
+  const keys = [...AI_SWITCHES, ...AI_WEB_LISTS, ...AI_LIMIT_FIELDS].map((f) => f.key);
+
+  it("has a control for every AI setting of the server", () => {
+    const ai = Object.keys(instanceSettingsInput.shape).filter((k) => k.startsWith("ai"));
+    expect([...keys].sort()).toEqual(ai.sort());
+    const html = render(AiAdmin, {}, adminData(true, { configured: true, web: null }));
+    for (const key of keys) expect(count(html, `data-ai-setting="${key}"`), key).toBe(1);
+  });
+
+  it("takes the bounds of the limits from the settings", () => {
+    expect(limitBounds("aiRunCalls")).toEqual({ min: 3, max: 40 });
+    expect(limitBounds("aiRunsParallel")).toEqual({ min: 1, max: 3 });
+    for (const { key } of AI_LIMIT_FIELDS) {
+      const { min, max } = limitBounds(key);
+      expect(DEFAULT_INSTANCE_SETTINGS[key]).toBeGreaterThanOrEqual(min);
+      expect(DEFAULT_INSTANCE_SETTINGS[key]).toBeLessThanOrEqual(max);
+    }
+  });
+
+  it("saves only what was typed", () => {
+    expect(limitPatch({ aiRunCalls: "20", aiRunMinutes: " " })).toEqual({ aiRunCalls: 20 });
+    expect(listPatch({ aiWebDeny: "Example.org\n\n *.example.net , example.com" })).toEqual({
+      aiWebDeny: ["example.org", "*.example.net", "example.com"],
+    });
+    // Emptying a list is a change too.
+    expect(listPatch({ aiWebAllow: "" })).toEqual({ aiWebAllow: [] });
+    expect(listPatch({})).toEqual({});
+  });
+
+  it("warns when no run can start, and shows what is wrong with the search service", () => {
+    expect(render(AiAdmin, {}, adminData(true, null))).toContain("data-ai-no-service");
+    expect(render(AiAdmin, {}, adminData(true, { configured: false }))).toContain("data-ai-no-service");
+    const html = render(AiAdmin, {}, adminData(true, { configured: true, web: { service: "searx", host: "search.example.org", ready: false, error: "no address" } }));
+    expect(html).not.toContain("data-ai-no-service");
+    expect(html).toContain("search.example.org: no address");
+    // The plugin's page is where the service and the model are chosen.
+    expect(html).toContain("data-ai-plugin-link");
+  });
+
+  it("lists everyone's runs only while runs are on, with a stop for those that can be stopped", () => {
+    expect(render(AiAdmin, {}, adminData(false, null))).not.toContain("data-ai-admin-runs");
+    const runs = [
+      adminRun({ id: "a" }),
+      adminRun({ id: "b", status: "delivering" }),
+      adminRun({ id: "c", cancelRequested: true }),
+      adminRun({ id: "d", status: "failed", error: "call_limit" }),
+    ];
+    const html = render(AiAdmin, {}, adminData(true, { configured: true }, runs));
+    expect(count(html, "data-ai-admin-run=")).toBe(4);
+    expect(count(html, "data-ai-admin-stop")).toBe(1);
+    expect(html).toContain("sam@example.com");
+    expect(html).toContain("2 of 12");
+    expect(html).toContain("1:15");
+    expect(html).toContain("The run reached the most model calls a run may make.");
+  });
+});
+
+describe("My account › AI activity", () => {
+  it("lists one's runs, each to delete and those under way to stop", () => {
+    const runs = [summary({ id: "a" }), summary({ id: "b", status: "queued", effort: "default" }), summary({ id: "c", status: "failed", error: "timeout" })];
+    const html = render(AiActivity, { runs, usage: { perDay: 10, usedDay: 3, perHour: 6, usedHour: 1, open: 1, openMax: 2 } });
+    expect(count(html, "data-ai-activity-run=")).toBe(3);
+    expect(count(html, "data-ai-activity-delete=")).toBe(3);
+    expect(count(html, "data-ai-activity-stop")).toBe(1);
+    expect(count(html, "data-ai-activity-delete-all")).toBe(1);
+    expect(html).toContain("3 of 10");
+    expect(html).toContain("The AI service took too long to answer.");
+  });
+
+  it("says so when there are none", () => {
+    const html = render(AiActivity, { runs: [] });
+    expect(html).toContain("No AI runs yet.");
+    expect(html).not.toContain("data-ai-activity-delete-all");
+  });
+
+  it("words a run by its state", () => {
+    expect(runStatusText(summary({ status: "running", cancelRequested: true }))).toBe("Stopping…");
+    expect(runStatusText(summary({ status: "cancelled", cancelRequested: true }))).toBe("Stopped");
+    expect(runProblemText(summary({ status: "cancelled", error: "cancelled" }))).toBeNull();
+    expect(runProblemText(summary({ status: "waiting", error: "down" }))).toContain("unavailable");
+    expect(canStopRun(summary({ status: "delivering" }))).toBe(false);
+  });
+});

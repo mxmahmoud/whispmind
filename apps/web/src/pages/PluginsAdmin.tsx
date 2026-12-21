@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, CircleAlert, CircleCheck, FolderOpen, PackagePlus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { changedTies, t, type AdminPluginInfo, type PluginSetting } from "@whispmind/shared";
@@ -6,6 +6,7 @@ import { api, ApiError } from "../lib/api";
 import { pickFiles } from "../editor/upload";
 import { Button, ErrorText, Rich } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
+import { showAdminSection } from "../admin/AiAdmin";
 
 interface AdminPluginList {
   plugins: AdminPluginInfo[];
@@ -174,6 +175,14 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
             <PluginRow
               key={p.id}
               plugin={p}
+              // What AI runs may do is set on the Administration page (not in the setup assistant, which has no such section).
+              related={
+                manage && p.id === "assistant" ? (
+                  <a href="#ai" onClick={(e) => showAdminSection("ai", e)} className="text-blue-600 hover:underline" data-ai-settings-link>
+                    {t("ai.admin.fromPlugin")}
+                  </a>
+                ) : undefined
+              }
               pending={update.isPending || busy}
               onUpdate={(body) => update.mutateAsync({ id: p.id, ...body })}
               onUninstall={canInstall && !p.builtin ? () => void askConfirm(t("plugins.confirmUninstall", { name: p.name }), { danger: true }).then((ok) => ok && uninstall.mutate(p)) : undefined}
@@ -208,12 +217,15 @@ function PluginRow({
   pending,
   onUpdate,
   onUninstall,
+  related,
 }: {
   plugin: AdminPluginInfo;
   pending: boolean;
   onUpdate: (body: { enabled?: boolean; values?: Values }) => Promise<unknown>;
   /** Plugins added by the administrator can be removed. */
   onUninstall?: () => void;
+  /** Where else this plugin is set up. */
+  related?: ReactNode;
 }) {
   const panelId = useId();
   // A plugin that failed opens by itself, so the error is not missed.
@@ -268,6 +280,7 @@ function PluginRow({
           </a>
         )}
         {p.error && <p className="mt-2 text-sm text-red-600">{t("plugins.error", { error: p.error })}</p>}
+        {related && <p className="mt-2 text-sm">{related}</p>}
         {p.settings.length > 0 && (
           <form
             className="mt-3 space-y-3 rounded-md bg-neutral-50 p-3 dark:bg-neutral-900"
