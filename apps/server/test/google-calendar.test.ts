@@ -212,6 +212,45 @@ describe("google calendar plugin", () => {
     expect(live()).toHaveLength(3);
   });
 
+  it("sets off automations as a connected service's changes: rows of new events, and rows of cancelled events removed, once", async () => {
+    await connect(boris);
+    // A journal where each automation writes what set it off.
+    const journal = (await boris.post("/api/databases", { workspaceId: team, parentId: null, title: "Journal" })).json().database;
+    const journalTitle = (journal.properties as { id: string; type: string }[]).find((p) => p.type === "title")!.id;
+    const automation = async (trigger: Record<string, unknown>, text: string) => {
+      const res = await boris.post(`/api/databases/${db}/automations`, {
+        trigger,
+        steps: [{ type: "add_row", databaseId: journal.id, values: { [journalTitle]: text } }],
+      });
+      expect(res.statusCode, res.body).toBe(200);
+    };
+    await automation({ type: "row_added", from: ["integration"] }, "Ajouté par la synchro : {{row.title}}");
+    await automation({ type: "row_added", from: ["person"] }, "Ajouté : {{row.title}}");
+    await automation({ type: "row_removed", from: ["integration"] }, "Annulé dans Google : {{row.title}}");
+    await automation({ type: "row_removed", from: ["person"] }, "Retiré : {{row.title}}");
+    const logged = async () => {
+      await app.automations.idle();
+      return ((await boris.get(`/api/databases/${journal.id}`)).json().database.rows as { title: string }[]).map((r) => r.title);
+    };
+
+    const dentiste = await addRow("Dentiste", { start: "2026-11-05T09:30" });
+    g.put({ id: "bday", summary: "Anniversaire Léa", start: { date: "2026-11-10" }, end: { date: "2026-11-11" } });
+    const sync = await startSync();
+    expect(await logged()).toEqual(["Ajouté : Dentiste", "Ajouté par la synchro : Anniversaire Léa"]);
+
+    // Cancelled in Google: the sync moves its row to the trash, as a connected service's change.
+    g.remove("bday");
+    expect(await runSync(sync.id)).toMatchObject({ error: null, result: { received: 1, failed: 0 } });
+    expect((await logged()).slice(2)).toEqual(["Annulé dans Google : Anniversaire Léa"]);
+
+    // Removed in Whispmind: the sync deletes the event, which comes back from Google cancelled and sets nothing off again.
+    expect((await boris.post(`/api/databases/${db}/rows/delete`, { ids: [dentiste] })).statusCode).toBe(200);
+    expect(await runSync(sync.id)).toMatchObject({ error: null, events: 0 });
+    expect(await runSync(sync.id)).toMatchObject({ error: null, result: { received: 0, sent: 0, failed: 0 } });
+    expect(live()).toEqual([]);
+    expect((await logged()).slice(2)).toEqual(["Annulé dans Google : Anniversaire Léa", "Retiré : Dentiste"]);
+  });
+
   it("starts over when Google's sync token expires, and shows errors on the sync", async () => {
     await connect(boris);
     await addRow("Dentiste", { start: "2026-11-05T09:30" });
