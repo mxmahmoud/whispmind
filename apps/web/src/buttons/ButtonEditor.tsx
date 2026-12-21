@@ -6,6 +6,11 @@ import {
   BUTTON_VARIABLES,
   COMPUTED_TYPES,
   FORM_FIELD_TYPES,
+  NOTIFY_BODY_MAX,
+  NOTIFY_RECIPIENTS_MAX,
+  NOTIFY_TARGETS_MAX,
+  NOTIFY_TITLE_MAX,
+  PEOPLE_TYPES,
   t,
   type ButtonConfig,
   type ButtonStep,
@@ -15,8 +20,10 @@ import {
   type DatabaseSummary,
   type FormField,
   type MessageKey,
+  type NotifyTarget,
   type PageSummary,
   type PublicLinkProtectionInput,
+  type PublicUser,
   type SearchResult,
 } from "@whispmind/shared";
 import { api } from "../lib/api";
@@ -26,6 +33,8 @@ import { BUTTON_STYLES } from "./ButtonAction";
 import { copyText, randomId } from "../lib/browser";
 import { pageIcon } from "../lib/icons";
 import { LinkProtection } from "../components/LinkProtection";
+import { PersonChooser } from "../components/PersonChooser";
+import { useUserDirectory } from "../lib/queries";
 
 const inputClass =
   "w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
@@ -79,10 +88,25 @@ function TemplateInput({
   return multiline ? <textarea rows={3} {...props} /> : <input {...props} />;
 }
 
-const STEP_TYPES: ButtonStepType[] = ["add_row", "update_row", "create_page", "open", "webhook"];
+const STEP_TYPES: ButtonStepType[] = ["add_row", "update_row", "create_page", "append_page", "notify", "open", "webhook"];
 
-function newStep(type: ButtonStepType): ButtonStep {
+/** The person columns of a database: a notify step tells the people they hold. */
+const peopleColumns = (db: DatabaseData | null) => (db?.properties ?? []).filter((p) => PEOPLE_TYPES.includes(p.type));
+
+function newStep(type: ButtonStepType, rowDb: DatabaseData | null, automation: boolean): ButtonStep {
   switch (type) {
+    case "notify": {
+      // The row's people when there are some; else the automation's author, or people to choose for a button.
+      const column = peopleColumns(rowDb)[0];
+      const to: NotifyTarget = column
+        ? { kind: "people", propertyId: column.id, fallback: "none" }
+        : automation
+          ? { kind: "runner" }
+          : { kind: "users", userIds: [] };
+      return { type, to: [to], title: "" };
+    }
+    case "append_page":
+      return { type, pageId: null, content: "" };
     case "add_row":
       return { type, databaseId: "", values: {}, open: false };
     case "update_row":
@@ -125,6 +149,8 @@ export function ButtonEditor({
 }) {
   const [config, setConfig] = useState<ButtonConfig>(initial);
   const [adding, setAdding] = useState(false);
+  // Guests can't set up steps that notify people (the server refuses them too).
+  const guest = useQueryClient().getQueryData<PublicUser | null>(["me"])?.role === "guest";
   const target = useRef<((text: string) => void) | null>(null);
   const insertCtx = { focus: (f: (text: string) => void) => (target.current = f), insert: (text: string) => target.current?.(text) };
   const rowDb = useQuery({
@@ -257,20 +283,29 @@ export function ButtonEditor({
                         <Trash2 size={14} />
                       </IconButton>
                     </div>
-                    <StepEditor step={s} onChange={(ns) => setStep(i, ns)} rowDb={rowDb.data ?? null} pageId={pageId} />
+                    <StepEditor
+                      step={s}
+                      onChange={(ns) => setStep(i, ns)}
+                      rowDb={rowDb.data ?? null}
+                      pageId={pageId}
+                      inAutomation={!!automation}
+                      hasRow={!!rowDatabaseId}
+                    />
                   </li>
                 ))}
               </ol>
               {adding ? (
                 <div className="mt-2 flex flex-wrap gap-1" data-add-step>
-                  {STEP_TYPES.filter((type) => (type !== "update_row" || rowDatabaseId) && !(automation && type === "open")).map((type) => (
+                  {STEP_TYPES.filter(
+                    (type) => (type !== "update_row" || rowDatabaseId) && !(automation && type === "open") && !(guest && type === "notify"),
+                  ).map((type) => (
                     <Button
                       key={type}
                       type="button"
                       variant="ghost"
                       className="border border-neutral-200 dark:border-neutral-700"
                       onClick={() => {
-                        setConfig({ ...config, steps: [...config.steps, newStep(type)] });
+                        setConfig({ ...config, steps: [...config.steps, newStep(type, rowDb.data ?? null, !!automation)] });
                         setAdding(false);
                       }}
                     >
@@ -322,7 +357,7 @@ export function ButtonEditor({
               <Button type="button" variant="ghost" onClick={close}>
                 {t("common.cancel")}
               </Button>
-              <Button type="button" onClick={() => onSave(config)}>
+              <Button type="button" onClick={() => onSave(withoutEmptyTargets(config))}>
                 {t("common.save")}
               </Button>
             </div>
@@ -331,6 +366,14 @@ export function ButtonEditor({
       </div>
     </div>
   );
+}
+
+/** Chosen-people targets left without anyone are dropped when saving. */
+function withoutEmptyTargets(config: ButtonConfig): ButtonConfig {
+  return {
+    ...config,
+    steps: config.steps.map((s) => (s.type === "notify" ? { ...s, to: s.to.filter((target) => target.kind !== "users" || target.userIds.length > 0) } : s)),
+  };
 }
 
 /** Fields where variables make no sense: focusing them forgets the last text field. */
@@ -409,11 +452,17 @@ function StepEditor({
   onChange,
   rowDb,
   pageId,
+  inAutomation,
+  hasRow,
 }: {
   step: ButtonStep;
   onChange: (s: ButtonStep) => void;
   rowDb: DatabaseData | null;
   pageId: string | null;
+  /** Inside an automation, which runs as its author ("me"); a button runs as whoever clicks it. */
+  inAutomation: boolean;
+  /** The steps have a current row (a button column, a button in a row's page, an automation on rows). */
+  hasRow: boolean;
 }) {
   const databases = useDatabases();
   const templates = useQuery({ queryKey: ["page-templates"], queryFn: async () => (await api<{ pages: PageSummary[] }>("/pages/templates")).pages });
@@ -515,6 +564,41 @@ function StepEditor({
         </div>
       );
     }
+    case "notify":
+      return (
+        <div className="space-y-2">
+          <NotifyTargets step={step} onChange={onChange} rowDb={rowDb} inAutomation={inAutomation} />
+          {field(
+            t("button.notifyTitle"),
+            <TemplateInput label={t("button.notifyTitle")} value={step.title} onChange={(title) => onChange({ ...step, title: title.slice(0, NOTIFY_TITLE_MAX) })} />,
+          )}
+          {field(
+            t("button.notifyBody"),
+            <TemplateInput
+              multiline
+              label={t("button.notifyBody")}
+              value={step.body ?? ""}
+              onChange={(body) => onChange({ ...step, body: body.slice(0, NOTIFY_BODY_MAX) || undefined })}
+            />,
+          )}
+          <p className="text-xs text-neutral-500">{t("button.notifyHint")}</p>
+        </div>
+      );
+    case "append_page":
+      return (
+        <div className="space-y-2">
+          <TemplateFree>
+            {field(
+              t("button.appendTarget"),
+              <PagePicker value={step.pageId} emptyLabel={pageId || hasRow ? t("button.thisPage") : "—"} onChange={(id) => onChange({ ...step, pageId: id })} />,
+            )}
+          </TemplateFree>
+          {field(
+            t("button.appendContent"),
+            <TemplateInput multiline label={t("button.appendContent")} value={step.content} onChange={(content) => onChange({ ...step, content })} />,
+          )}
+        </div>
+      );
     case "webhook":
       return (
         <div className="space-y-2">
@@ -536,6 +620,127 @@ function StepEditor({
         </div>
       );
   }
+}
+
+type NotifyStep = Extract<ButtonStep, { type: "notify" }>;
+
+/**
+ * Who a notify step tells: the people in a column of the row, chosen people, or (in an automation) its author. A
+ * button runs as whoever clicks it, and nobody is told about their own click: "me" is offered in automations only.
+ */
+function NotifyTargets({
+  step,
+  onChange,
+  rowDb,
+  inAutomation,
+}: {
+  step: NotifyStep;
+  onChange: (s: ButtonStep) => void;
+  rowDb: DatabaseData | null;
+  inAutomation: boolean;
+}) {
+  const directory = useUserDirectory();
+  const columns = peopleColumns(rowDb);
+  const setTarget = (i: number, target: NotifyTarget) => onChange({ ...step, to: step.to.map((x, k) => (k === i ? target : x)) });
+  const ofKind = (kind: NotifyTarget["kind"]): NotifyTarget =>
+    kind === "people" ? { kind, propertyId: columns[0]?.id ?? "", fallback: "none" } : kind === "users" ? { kind, userIds: [] } : { kind };
+  const nameOf = (id: string) => directory.data?.find((u) => u.id === id)?.name ?? id.slice(0, 8);
+  return (
+    <TemplateFree>
+      <div className="space-y-2" data-notify-targets>
+        <span className="block text-xs text-neutral-500">{t("button.notifyTarget")}</span>
+        {step.to.map((target, i) => (
+          <div key={i} className="space-y-1.5 rounded-md bg-neutral-50 p-2 dark:bg-neutral-800/50" data-notify-target={target.kind}>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={target.kind}
+                aria-label={t("button.notifyTarget")}
+                onChange={(e) => setTarget(i, ofKind(e.target.value as NotifyTarget["kind"]))}
+              >
+                {(inAutomation || target.kind === "runner") && <option value="runner">{t("button.notifyRunner")}</option>}
+                <option value="people">{t("button.notifyPeople")}</option>
+                <option value="users">{t("button.notifyUsers")}</option>
+              </Select>
+              {target.kind === "people" &&
+                (columns.length ? (
+                  <Select
+                    value={target.propertyId}
+                    aria-label={t("automation.column")}
+                    onChange={(e) => setTarget(i, { ...target, propertyId: e.target.value })}
+                  >
+                    {!columns.some((c) => c.id === target.propertyId) && <option value={target.propertyId}>—</option>}
+                    {columns.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <span className="text-xs text-amber-700 dark:text-amber-400">{t(rowDb ? "button.notifyNoPeopleColumn" : "button.noRowHint")}</span>
+                ))}
+              <span className="flex-1" />
+              {step.to.length > 1 && (
+                <IconButton label={t("button.notifyRemoveTarget")} onClick={() => onChange({ ...step, to: step.to.filter((_, k) => k !== i) })}>
+                  <Trash2 size={14} />
+                </IconButton>
+              )}
+            </div>
+            {target.kind === "people" && inAutomation && (
+              <label className="flex flex-wrap items-center gap-2 text-xs text-neutral-600 dark:text-neutral-400">
+                {t("button.notifyColumnEmpty")}
+                <Select
+                  value={target.fallback}
+                  aria-label={t("button.notifyColumnEmpty")}
+                  onChange={(e) => setTarget(i, { ...target, fallback: e.target.value as "runner" | "none" })}
+                >
+                  <option value="none">{t("button.notifyFallbackNone")}</option>
+                  <option value="runner">{t("button.notifyFallbackRunner")}</option>
+                </Select>
+              </label>
+            )}
+            {target.kind === "users" && (
+              <div className="space-y-1.5">
+                {target.userIds.length > 0 && (
+                  <ul className="flex flex-wrap gap-1" data-notify-users>
+                    {target.userIds.map((id) => (
+                      <li key={id} className="flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-sm dark:bg-neutral-900">
+                        {nameOf(id)}
+                        <button
+                          type="button"
+                          className="text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+                          aria-label={t("button.clear")}
+                          title={t("button.clear")}
+                          onClick={() => setTarget(i, { ...target, userIds: target.userIds.filter((x) => x !== id) })}
+                        >
+                          ×
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {target.userIds.length < NOTIFY_RECIPIENTS_MAX && (
+                  <div className="flex">
+                    <PersonChooser
+                      candidates={directory.data ?? []}
+                      excluded={new Set(target.userIds)}
+                      value=""
+                      placeholder={t("button.notifyPickPerson")}
+                      onChange={(id) => id && setTarget(i, { ...target, userIds: [...target.userIds, id] })}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+        {step.to.length < NOTIFY_TARGETS_MAX && (
+          <Button type="button" variant="ghost" onClick={() => onChange({ ...step, to: [...step.to, ofKind(columns.length ? "people" : "users")] })}>
+            <Plus size={14} /> {t("button.notifyAddTarget")}
+          </Button>
+        )}
+      </div>
+    </TemplateFree>
+  );
 }
 
 const VALUE_HINTS: Partial<Record<DatabaseProperty["type"], MessageKey>> = {

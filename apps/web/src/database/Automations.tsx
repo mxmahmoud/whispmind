@@ -94,6 +94,7 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
                     {last.durationMs !== null && ` (${last.durationMs} ms)`}
                     {last.status === "skipped" && ` ${t("automation.skipped")}`}
                     {last.error && ` ${last.error}`}
+                    {last.note && ` ${last.note}`}
                   </span>
                 </p>
               )}

@@ -7,6 +7,9 @@ import {
   fillTemplate,
   FormulaError,
   FORMULA_TEMPLATE,
+  NOTIFY_PER_HOUR,
+  NOTIFY_RECIPIENTS_MAX,
+  notifiesPeople,
   parseCalcVariable,
   PEOPLE_TYPES,
   type CalcResult,
@@ -32,6 +35,8 @@ import type { UserRow } from "./users.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { outboundRequest, PrivateAddressError, type OutboundResponse } from "./net.js";
 import { getInstanceSettings } from "./settings.js";
+import { addNotification } from "./notifications.js";
+import { guestForbidden, isGuest } from "./guests.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WEBHOOK_TIMEOUT_MS = 10_000;
@@ -51,11 +56,25 @@ export function findButtonBlock(collab: Collab, db: Db, pageId: string, blockId:
 }
 
 /** Where a button was clicked: its page (or row), and the row when there is one. */
-interface ButtonContext {
+export interface ButtonContext {
   config: ButtonConfig;
   pageId: string;
   row: { databaseId: string; id: string } | null;
+  /**
+   * Names the notices its notify steps send, "<source>:<id>" (`button:<block or column id>`, `automation:<id>`): a
+   * person has one entry per page and source, which a newer notice replaces. Absent: `button:<page id>`.
+   */
+  source?: string;
+  /**
+   * The person whose own action set the steps off, if any: the click, or their change to a row that set off an
+   * automation. A notify step never tells them about it. Null when no person did it themselves: a form's answer, an
+   * API token, an integration or a schedule.
+   */
+  actor?: string | null;
 }
+
+/** A notice key from an id: on one line and not too long (see notifications.ts). */
+const noticeKey = (source: string, id: string) => `${source}:${id.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, "").slice(0, 200) || "-"}`;
 
 /** Finds the button clicked and checks the user may see it. */
 export function resolveButton(app: FastifyInstance, user: UserRow, source: RunButtonInput["source"]): ButtonContext {
@@ -64,13 +83,25 @@ export function resolveButton(app: FastifyInstance, user: UserRow, source: RunBu
     const { page } = requirePageRole(db, user.id, source.pageId, "viewer");
     const config = findButtonBlock(app.collab, db, page.id, source.blockId);
     if (!config) throw notFound();
-    return { config, pageId: page.id, row: page.kind === "row" && page.parentId ? { databaseId: page.parentId, id: page.id } : null };
+    return {
+      config,
+      pageId: page.id,
+      row: page.kind === "row" && page.parentId ? { databaseId: page.parentId, id: page.id } : null,
+      source: noticeKey("button", source.blockId),
+      actor: user.id,
+    };
   }
   const { page } = requirePageRole(db, user.id, source.rowId, "viewer");
   if (page.kind !== "row" || page.parentId !== source.databaseId) throw notFound();
   const prop = listProperties(db, source.databaseId).find((p) => p.id === source.propertyId);
   if (prop?.type !== "button") throw notFound();
-  return { config: buttonConfigSchema.parse(prop.config.button ?? {}), pageId: page.id, row: { databaseId: source.databaseId, id: page.id } };
+  return {
+    config: buttonConfigSchema.parse(prop.config.button ?? {}),
+    pageId: page.id,
+    row: { databaseId: source.databaseId, id: page.id },
+    source: noticeKey("button", source.propertyId),
+    actor: user.id,
+  };
 }
 
 /** A form answer as text, checked against its field. */
@@ -157,6 +188,54 @@ export function actingAs(user: UserRow, locale: string | undefined): Runner {
 /** Steps a public form runs: the others need someone signed in. */
 export const PUBLIC_STEPS: readonly ButtonStep["type"][] = ["add_row", "webhook"];
 
+/**
+ * Steps that notify people are set up by members, in the app: never by a guest, nor with an API token (a script or an
+ * agent doesn't decide on its own whom the server notifies). Checked for automations and button columns; a button in
+ * a page's content is not checked when saved, so a guest's click on one tells nobody (see runButton).
+ */
+export function checkNotifySteps(req: FastifyRequest, user: UserRow, steps: readonly ButtonStep[] | undefined) {
+  if (!notifiesPeople(steps)) return;
+  if (isGuest(user)) throw guestForbidden();
+  if (req.tokenScope) throw new HttpError(403, "notify_token", t("button.notifyToken"));
+}
+
+/** The people a notify step tells from a column: it must be a person column of the database. */
+export function checkNotifyColumns(properties: readonly DatabaseProperty[], steps: readonly ButtonStep[]) {
+  for (const step of steps) {
+    if (step.type !== "notify") continue;
+    for (const target of step.to) {
+      if (target.kind !== "people") continue;
+      const prop = properties.find((p) => p.id === target.propertyId);
+      if (!prop || !PEOPLE_TYPES.includes(prop.type)) throw new HttpError(400, "bad_step", t("button.notifyNoColumn"));
+    }
+  }
+}
+
+const HOUR = 3600_000;
+/**
+ * When steps told each person something over the past hour, per server (by its database: routes get their own Fastify
+ * instance), to hold back more than NOTIFY_PER_HOUR. Kept in memory: a restart forgets it.
+ */
+const toldAt = new WeakMap<Db, Map<string, number[]>>();
+
+/** The times this person was told something by a step in the past hour (the older ones are forgotten). */
+function toldLately(app: FastifyInstance, userId: string, now: number): number[] {
+  let byUser = toldAt.get(app.db);
+  if (!byUser) toldAt.set(app.db, (byUser = new Map()));
+  const recent = (byUser.get(userId) ?? []).filter((at) => now - at < HOUR);
+  if (recent.length) byUser.set(userId, recent);
+  else byUser.delete(userId);
+  return recent;
+}
+
+/** Counts a notice a step gave this person. */
+function countTold(app: FastifyInstance, userId: string, now: number) {
+  const byUser = toldAt.get(app.db)!;
+  byUser.set(userId, [...(byUser.get(userId) ?? []), now]);
+  // Forgets those told nothing for an hour, so the map stays as small as the number of people told lately.
+  if (byUser.size > 1000) for (const [id, times] of byUser) if (!times.some((at) => now - at < HOUR)) byUser.delete(id);
+}
+
 /** Calls the API as the runner, with the same checks as their own requests. */
 function caller(app: FastifyInstance, auth: Record<string, string>): Call {
   return async (method, url, body) => {
@@ -223,6 +302,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   loadRow();
 
   const result: RunButtonResult = { open: null, created: [] };
+  const note = (text: string) => (result.notes ??= []).push(text);
   /**
    * {{= formula}}: computed as a formula column of the current row would be, e.g. {{= dateAdd(prop("Due"), 1, "weeks")}}.
    * Someone without an account gets none: a formula reads the row's columns.
@@ -357,6 +437,61 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
           throw new HttpError(502, "webhook_failed", t("button.webhookFailed", { reason: anonymous ? "…" : (err as Error).message }));
         }
         if (!res.ok) throw new HttpError(502, "webhook_failed", t("button.webhookFailed", { reason: `HTTP ${res.status}` }));
+        return;
+      }
+      case "notify": {
+        // Guests can't set such a step up; one written into a page they edit doesn't tell anyone when they click it.
+        if (isGuest(user)) {
+          note(t("button.notifyGuest"));
+          return;
+        }
+        const recipients = new Set<string>();
+        for (const target of step.to) {
+          if (target.kind === "runner") recipients.add(user.id);
+          else if (target.kind === "users") target.userIds.forEach((id) => recipients.add(id));
+          else {
+            if (!ctx.row) throw new HttpError(400, "no_row", t("button.notifyNoRow"));
+            const properties = listProperties(db, ctx.row.databaseId);
+            const prop = properties.find((p) => p.id === target.propertyId);
+            if (!prop || !PEOPLE_TYPES.includes(prop.type)) throw new HttpError(400, "bad_step", t("button.notifyNoColumn"));
+            const rowPage = getRowPage(db, ctx.row.databaseId, ctx.row.id);
+            const people = rowPage ? ((toRow(rowPage, properties).values[prop.id] as string[] | null) ?? []) : [];
+            people.forEach((id) => recipients.add(id));
+            if (!people.length && target.fallback === "runner") recipients.add(user.id);
+          }
+        }
+        // Nobody is told about what they did themselves.
+        if (ctx.actor) recipients.delete(ctx.actor);
+        const list = [...recipients];
+        if (list.length > NOTIFY_RECIPIENTS_MAX) note(t("button.notifyCapped", { count: list.length - NOTIFY_RECIPIENTS_MAX, max: NOTIFY_RECIPIENTS_MAX }));
+        const title = fill(step.title);
+        const body = step.body ? fill(step.body) : "";
+        let held = 0;
+        for (const userId of list.slice(0, NOTIFY_RECIPIENTS_MAX)) {
+          if (toldLately(app, userId, Date.now()).length >= NOTIFY_PER_HOUR) {
+            held++;
+            continue;
+          }
+          // Each is told only if they may read the page (checked there), in the feed, on their devices and by e-mail.
+          const told = await addNotification(app, {
+            userId,
+            pageId: ctx.pageId,
+            key: ctx.source ?? noticeKey("button", ctx.pageId),
+            kind: "automation",
+            title,
+            body,
+            actorId: ctx.actor ?? user.id,
+          });
+          if (told) countTold(app, userId, Date.now());
+        }
+        if (held) note(t("button.notifyHeld", { count: held, max: NOTIFY_PER_HOUR }));
+        return;
+      }
+      case "append_page": {
+        const content = fill(step.content);
+        if (!content.trim()) return;
+        // As the runner, who must be able to edit the page: the current page or row when none is chosen.
+        await call("POST", `/pages/${encodeURIComponent(step.pageId ?? ctx.pageId)}/content`, { markdown: content });
         return;
       }
     }

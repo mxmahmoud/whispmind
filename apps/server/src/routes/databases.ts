@@ -101,7 +101,8 @@ import type { Db, DbLike } from "../db/index.js";
 import { databaseCsv, databaseJson, safeName } from "../export.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
 import { t } from "@whispmind/shared";
-import { fromAutomation, rowSnapshot } from "../automations.js";
+import { fromAutomation, ownChange, rowSnapshot } from "../automations.js";
+import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { assertUnlocked } from "../locks.js";
 import { checkRoleLinks, keepOneParent, roleTwin, setStructure, shiftDependents } from "../subitems.js";
 import { recordActivity } from "../api-tokens.js";
@@ -655,6 +656,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const input = parseBody(createPropertyInput, req.body);
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    // A button that notifies people: set up by members in the app only, from a person column of this database.
+    if (input.config.button) {
+      checkNotifySteps(req, user, input.config.button.steps);
+      checkNotifyColumns(listProperties(db, req.params.id), input.config.button.steps);
+    }
     const config: PropertyConfig = {
       ...defaultConfig(input.type),
       ...input.config,
@@ -724,6 +730,10 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const properties = listProperties(db, req.params.id);
     const prop = properties.find((p) => p.id === req.params.propId);
     if (!prop) throw notFound();
+    if (input.config?.button) {
+      checkNotifySteps(req, user, input.config.button.steps);
+      checkNotifyColumns(properties, input.config.button.steps);
+    }
     if (input.type && input.type !== prop.type && (prop.type === "title" || input.type === "title")) {
       throw new HttpError(400, "title_type", t("error.titleType"));
     }
@@ -1110,7 +1120,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       }
       if (!fromAutomation(req)) {
         const after = rowSnapshot(db, database.id, id);
-        if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after });
+        if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, person: ownChange(req) });
       }
       if (key) {
         if (!receiptVisibility(user.id, database.id, id)) throw notFound();
@@ -1251,7 +1261,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       });
       if (!applied) return bulkResponse({ status: "conflict", code: "stale_revision" });
       const after = rowSnapshot(db, req.params.id, req.params.rowId);
-      if (snapshot && after && !fromAutomation(req)) await app.automations.rowChanged({ databaseId: req.params.id, rowId: req.params.rowId, before: snapshot, after });
+      if (snapshot && after && !fromAutomation(req))
+        await app.automations.rowChanged({ databaseId: req.params.id, rowId: req.params.rowId, before: snapshot, after, person: ownChange(req) });
       if (key) {
         if (!receiptVisibility(user.id, req.params.id, req.params.rowId)) throw notFound();
         const historicalRevision = rowRevision(db, req.params.id, req.params.rowId, listProperties(db, req.params.id));
@@ -1301,7 +1312,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     assignUniqueIds(db, database.id);
     if (!fromAutomation(req)) {
       const after = rowSnapshot(db, database.id, id);
-      if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after });
+      if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, person: ownChange(req) });
     }
     return rowResponse(user.id, database.id, id);
   });

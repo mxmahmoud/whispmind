@@ -56,6 +56,8 @@ export interface AutomationRun {
   rowTitle: string;
   /** Null when it went well. */
   error: string | null;
+  /** What went differently in a run that went well (e.g. people not notified, over the hourly limit); null otherwise. */
+  note: string | null;
   /** ok, error, or skipped (nothing was left to run). */
   status: AutomationRunStatus;
   /** How long the steps took, in milliseconds; null for runs from before it was recorded. */

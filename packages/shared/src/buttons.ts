@@ -9,8 +9,30 @@ import { parseNaturalDate } from "./dates.js";
 /** Text that may hold variables. */
 const template = z.string().max(5000);
 
-export const BUTTON_STEP_TYPES = ["add_row", "update_row", "create_page", "open", "webhook"] as const;
+// New step types go at the end: the MCP server picks the ones it offers by their place (mcp.ts).
+export const BUTTON_STEP_TYPES = ["add_row", "update_row", "create_page", "open", "webhook", "notify", "append_page"] as const;
 export type ButtonStepType = (typeof BUTTON_STEP_TYPES)[number];
+
+/** A notify step tells at most this many people, from at most NOTIFY_TARGETS_MAX targets. */
+export const NOTIFY_RECIPIENTS_MAX = 20;
+export const NOTIFY_TARGETS_MAX = 3;
+/** Notices a person gets from steps in an hour, at most; more are held back and noted in the run. */
+export const NOTIFY_PER_HOUR = 30;
+export const NOTIFY_TITLE_MAX = 200;
+export const NOTIFY_BODY_MAX = 1000;
+
+/**
+ * Who a notify step tells:
+ * - `runner`: the person the steps run as (the author of an automation, or whoever clicks a button);
+ * - `people`: the people in a column of the current row; when it is empty, the runner (`fallback: "runner"`) or nobody;
+ * - `users`: people chosen by name.
+ */
+export const notifyTargetSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("runner") }),
+  z.object({ kind: z.literal("people"), propertyId: z.string().min(1).max(64), fallback: z.enum(["runner", "none"]).default("none") }),
+  z.object({ kind: z.literal("users"), userIds: z.array(z.string().min(1).max(64)).min(1).max(NOTIFY_RECIPIENTS_MAX) }),
+]);
+export type NotifyTarget = z.infer<typeof notifyTargetSchema>;
 
 export const buttonStepSchema = z.discriminatedUnion("type", [
   /** Adds a row to a database: cell values by column id, and optionally page content (Markdown). */
@@ -36,8 +58,26 @@ export const buttonStepSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("open"), url: template }),
   /** Sends a POST request with JSON: the given body, or the button's context (user, page, row, form). */
   z.object({ type: z.literal("webhook"), url: template, body: template.optional() }),
+  /**
+   * Tells people, in their notification feed, on their devices and by e-mail, about the current page or row. Each is
+   * told only if they can read it, and never about their own change. An empty title: the page's name.
+   */
+  z.object({
+    type: z.literal("notify"),
+    to: z.array(notifyTargetSchema).min(1).max(NOTIFY_TARGETS_MAX),
+    title: z.string().max(NOTIFY_TITLE_MAX).default(""),
+    body: z.string().max(NOTIFY_BODY_MAX).optional(),
+  }),
+  /** Adds text (Markdown) at the end of a page: the current page or row when pageId is null. */
+  z.object({ type: z.literal("append_page"), pageId: z.string().min(1).max(64).nullable().default(null), content: template }),
 ]);
 export type ButtonStep = z.infer<typeof buttonStepSchema>;
+
+/**
+ * Whether steps tell people something. Such steps can only be set up by members, in the app: not by guests, nor with
+ * an API token (a script or an agent never decides on its own whom the server notifies).
+ */
+export const notifiesPeople = (steps: readonly { type: string }[] | undefined): boolean => !!steps?.some((s) => s.type === "notify");
 
 export const FORM_FIELD_TYPES = ["text", "long_text", "number", "date", "select", "checkbox", "person"] as const;
 export type FormFieldType = (typeof FORM_FIELD_TYPES)[number];
@@ -93,6 +133,8 @@ export interface RunButtonResult {
   open: string | null;
   /** Pages and rows the steps made. */
   created: { id: string; title: string }[];
+  /** What went differently without failing (e.g. people not notified, over the hourly limit); absent when nothing did. */
+  notes?: string[];
 }
 
 /** The variables offered in steps, for the editor's suggestions. `row.` and `form.` are followed by a name. */

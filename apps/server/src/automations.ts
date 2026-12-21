@@ -79,9 +79,11 @@ export function toAutomation(db: Db, a: AutomationRow, runLimit = SHOWN_RUNS): A
       at: r.createdAt.toISOString(),
       rowId: r.rowId,
       rowTitle: (r.rowId && titles.get(r.rowId)) || "",
-      error: r.error,
+      // A run that went well keeps its note in the same column (e.g. people not notified, over the hourly limit).
+      error: r.status === "ok" ? null : r.error,
+      note: r.status === "ok" ? r.error : null,
       // Runs from before the log held a status: told apart by their error.
-      status: r.status === "skipped" ? "skipped" : r.error ? "error" : "ok",
+      status: r.status === "skipped" || r.status === "ok" ? r.status : r.error ? "error" : "ok",
       durationMs: r.durationMs,
     })),
   };
@@ -100,6 +102,17 @@ export interface RowChange {
   /** Values by column id; null for a new row. */
   before: Record<string, unknown> | null;
   after: Record<string, unknown>;
+  /**
+   * The person who made the change themselves, signed in to the app (see ownChange): a notify step doesn't tell them
+   * about it. Absent or null for a change made through an API token, a form, an integration or a schedule.
+   */
+  person?: string | null;
+}
+
+/** The person making this request themselves: signed in, not through an API token nor the server acting for them. */
+export function ownChange(req: FastifyRequest): string | null {
+  if (!req.user || req.tokenScope || req.headers[INTERNAL_HEADER] === INTERNAL_SECRET) return null;
+  return req.user.id;
 }
 
 /**
@@ -110,8 +123,11 @@ export function createAutomations(app: FastifyInstance) {
   const { db } = app;
   let queue: Promise<void> = Promise.resolve();
 
-  /** Runs an automation's steps on a row, or on none (on a schedule). `key` makes it run once for that key. */
-  async function run(a: AutomationRow, rowId: string | null, key: string | null = null) {
+  /**
+   * Runs an automation's steps on a row, or on none (on a schedule). `key` makes it run once for that key. `person`
+   * made the change that set it off themselves (see RowChange).
+   */
+  async function run(a: AutomationRow, rowId: string | null, key: string | null = null, person: string | null = null) {
     const runId = randomUUID();
     if (key) {
       // Claimed first: a date sets an automation off only once, even if two checks overlap.
@@ -119,6 +135,7 @@ export function createAutomations(app: FastifyInstance) {
       if (!claimed) return;
     }
     let error: string | null = null;
+    let note: string | null = null;
     let skipped = false;
     const started = Date.now();
     try {
@@ -134,22 +151,26 @@ export function createAutomations(app: FastifyInstance) {
         .filter((s: ButtonStep) => s.type !== "open");
       // Nothing left to run (only links to open): logged as skipped, not as a success.
       skipped = !steps.length;
-      if (!skipped)
-        await runButton(
+      if (!skipped) {
+        const result = await runButton(
           app,
           runner,
           {
             config: { label: a.name, color: "default", steps, form: null },
             pageId: rowId ?? a.databaseId,
             row: rowId ? { databaseId: a.databaseId, id: rowId } : null,
+            source: `automation:${a.id}`,
+            actor: person,
           },
           { source: { kind: "block", pageId: rowId ?? a.databaseId, blockId: "" }, form: {}, now: localNow(new Date()) },
         );
+        note = result.notes?.join(" ") || null;
+      }
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
       app.log.warn({ err, automation: a.id }, "An automation failed");
     }
-    const log = { error, durationMs: Date.now() - started, status: error ? "error" : skipped ? "skipped" : "ok" };
+    const log = { error: error ?? note, durationMs: Date.now() - started, status: error ? "error" : skipped ? "skipped" : "ok" };
     if (key) db.update(automationRuns).set(log).where(eq(automationRuns.id, runId)).run();
     else
       db.insert(automationRuns)
@@ -210,7 +231,7 @@ export function createAutomations(app: FastifyInstance) {
     const list = matching(change);
     if (!list.length) return;
     const done = (queue = queue.then(async () => {
-      for (const a of list) await run(a, change.rowId);
+      for (const a of list) await run(a, change.rowId, null, change.person ?? null);
     }));
     await Promise.race([done, new Promise((resolve) => setTimeout(resolve, wait).unref())]);
   }
