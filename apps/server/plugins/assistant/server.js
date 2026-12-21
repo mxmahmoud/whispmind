@@ -4,6 +4,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { createKnowledge, EMBEDDERS, MAX_SOURCES_CHUNKS } from "./knowledge.js";
+import {
+  chosenLevel,
+  choices,
+  dialectOf,
+  effectiveLevel,
+  effortFields,
+  effortSettings,
+  LONG_OUTPUT_MODELS,
+  NAMES_EFFORT,
+  NAMES_MAX_TOKENS,
+  timeLimits,
+} from "./effort.js";
 
 /** The services, their default address and model. */
 export const PROVIDERS = {
@@ -21,10 +33,11 @@ export const MAX_ANSWER = 200_000;
 
 /**
  * What a model may write for one answer (tokens) when the administrator gave no number: with Anthropic, which wants
- * one, room for its thinking and a long answer (every model its API serves writes at least 64,000, the most 128,000);
- * with Ollama, which sets none of its own, enough for a translation of the longest passage. OpenAI, Mistral and a
- * compatible server keep their model's own limit: any model may be typed, a service refuses a number higher than its
- * model can write (OpenAI's gpt-4-turbo writes 4,096), and a reasoning model counts its thinking in it.
+ * one, room for its thinking and a long answer (every model its API serves writes at least 64,000, the most 128,000,
+ * which those that can are given at the highest effort); with Ollama, which sets none of its own, enough for a
+ * translation of the longest passage. OpenAI, Mistral and a compatible server keep their model's own limit: any model
+ * may be typed, a service refuses a number higher than its model can write (OpenAI's gpt-4-turbo writes 4,096), and a
+ * reasoning model counts its thinking in it.
  */
 export const OLLAMA_TOKENS = 16_000;
 export const CLAUDE_TOKENS = 64_000;
@@ -36,8 +49,6 @@ const MAX_SECONDS = 3600;
 
 /** The version of Anthropic's API the requests are written for. */
 export const ANTHROPIC_VERSION = "2026-10-21";
-/** Claude models that take an effort ("low" is accepted by all of them). */
-const EFFORT_MODELS = /^claude-(?:(?:opus|sonnet|haiku|fable|mythos)-5|opus-4-[5-8]|sonnet-4-6)/;
 /** Claude models for which the service may hand a declined request to another model (Haiku 5.5 has none). */
 const FALLBACK_MODELS = /^claude-(opus-5-5|opus-5|sonnet-5-5|fable-5-[12])$/;
 
@@ -53,11 +64,13 @@ const TEXTS = {
     noQuestion: "Type a question.",
     noLanguage: "Choose a language.",
     limit: "You have used today's {n} requests. The count starts again at midnight.",
+    limitAll: "Today's {n} requests for everyone are used up. The count starts again at midnight.",
     slowDown: "Too many requests in a minute. Wait a moment, then try again.",
     unreachable: "The model can't be reached.",
     refused: "The service answered with an error: {detail}",
     keyRefused: "The service refused the key. An administrator has to check it in Administration › Plugins.",
-    quota: "The service's quota or rate limit is reached. Try again later.",
+    quota: "The service's account has no credit or quota left. An administrator has to check it with the service.",
+    rateLimited: "The service takes no more requests for the moment (its rate limit). Try again in a little while.",
     noModel: "The service doesn't know the model “{model}”. An administrator has to check the model and its address in Administration › Plugins.",
     down: "The service is overloaded or unavailable at the moment. Try again later.",
     declined: "The model declined to answer this request.",
@@ -78,11 +91,13 @@ const TEXTS = {
     noQuestion: "Tapez une question.",
     noLanguage: "Choisissez une langue.",
     limit: "Vous avez utilisé les {n} demandes du jour. Le compte repart à zéro à minuit.",
+    limitAll: "Les {n} demandes du jour pour tout le monde sont utilisées. Le compte repart à zéro à minuit.",
     slowDown: "Trop de demandes en une minute. Patientez un instant, puis réessayez.",
     unreachable: "Le modèle est injoignable.",
     refused: "Le service a répondu par une erreur : {detail}",
     keyRefused: "Le service a refusé la clé. Un administrateur doit la vérifier dans Administration › Plugins.",
-    quota: "Le quota ou la limite de débit du service est atteint. Réessayez plus tard.",
+    quota: "Le compte du service n'a plus de crédit ni de quota. Un administrateur doit le vérifier auprès du service.",
+    rateLimited: "Le service n'accepte plus de demandes pour le moment (sa limite de débit). Réessayez dans un instant.",
     noModel: "Le service ne connaît pas le modèle « {model} ». Un administrateur doit vérifier le modèle et son adresse dans Administration › Plugins.",
     down: "Le service est surchargé ou indisponible pour le moment. Réessayez plus tard.",
     declined: "Le modèle a refusé de répondre à cette demande.",
@@ -104,11 +119,13 @@ const TEXTS = {
     noQuestion: "Gib eine Frage ein.",
     noLanguage: "Wähle eine Sprache.",
     limit: "Du hast die {n} Anfragen von heute verbraucht. Die Zählung beginnt um Mitternacht neu.",
+    limitAll: "Die {n} Anfragen von heute für alle sind verbraucht. Die Zählung beginnt um Mitternacht neu.",
     slowDown: "Zu viele Anfragen in einer Minute. Warte einen Moment und versuche es dann erneut.",
     unreachable: "Das Modell ist nicht erreichbar.",
     refused: "Der Dienst hat mit einem Fehler geantwortet: {detail}",
     keyRefused: "Der Dienst hat den Schlüssel abgelehnt. Eine Administratorin oder ein Administrator muss ihn unter Administration › Plugins prüfen.",
-    quota: "Das Kontingent oder die Anfragegrenze des Dienstes ist erreicht. Versuche es später erneut.",
+    quota: "Das Konto des Dienstes hat kein Guthaben und kein Kontingent mehr. Eine Administratorin oder ein Administrator muss es beim Dienst prüfen.",
+    rateLimited: "Der Dienst nimmt gerade keine Anfragen mehr an (seine Anfragegrenze). Versuche es gleich noch einmal.",
     noModel:
       "Der Dienst kennt das Modell „{model}“ nicht. Eine Administratorin oder ein Administrator muss das Modell und seine Adresse unter Administration › Plugins prüfen.",
     down: "Der Dienst ist gerade überlastet oder nicht verfügbar. Versuche es später erneut.",
@@ -130,11 +147,13 @@ const TEXTS = {
     noQuestion: "Escriba una pregunta.",
     noLanguage: "Elija un idioma.",
     limit: "Ha usado las {n} solicitudes de hoy. La cuenta vuelve a cero a medianoche.",
+    limitAll: "Se han usado las {n} solicitudes de hoy para todos. La cuenta vuelve a cero a medianoche.",
     slowDown: "Demasiadas solicitudes en un minuto. Espere un momento y vuelva a intentarlo.",
     unreachable: "No se puede acceder al modelo.",
     refused: "El servicio respondió con un error: {detail}",
     keyRefused: "El servicio rechazó la clave. Un administrador debe comprobarla en Administración › Plugins.",
-    quota: "Se ha alcanzado la cuota o el límite de solicitudes del servicio. Vuelva a intentarlo más tarde.",
+    quota: "La cuenta del servicio no tiene crédito ni cuota. Un administrador debe comprobarla con el servicio.",
+    rateLimited: "El servicio no acepta más solicitudes por el momento (su límite de solicitudes). Vuelva a intentarlo dentro de un rato.",
     noModel: "El servicio no conoce el modelo «{model}». Un administrador debe comprobar el modelo y su dirección en Administración › Plugins.",
     down: "El servicio está sobrecargado o no está disponible en este momento. Vuelva a intentarlo más tarde.",
     declined: "El modelo se negó a responder a esta solicitud.",
@@ -155,11 +174,13 @@ const TEXTS = {
     noQuestion: "Scrivi una domanda.",
     noLanguage: "Scegli una lingua.",
     limit: "Hai usato le {n} richieste di oggi. Il conteggio riparte a mezzanotte.",
+    limitAll: "Le {n} richieste di oggi per tutti sono esaurite. Il conteggio riparte a mezzanotte.",
     slowDown: "Troppe richieste in un minuto. Attendi un momento, poi riprova.",
     unreachable: "Il modello non è raggiungibile.",
     refused: "Il servizio ha risposto con un errore: {detail}",
     keyRefused: "Il servizio ha rifiutato la chiave. Un amministratore deve controllarla in Amministrazione › Plugin.",
-    quota: "La quota o il limite di richieste del servizio è stato raggiunto. Riprova più tardi.",
+    quota: "L'account del servizio non ha più credito né quota. Un amministratore deve controllarlo presso il servizio.",
+    rateLimited: "Il servizio non accetta altre richieste per il momento (il suo limite di richieste). Riprova tra poco.",
     noModel: "Il servizio non conosce il modello «{model}». Un amministratore deve controllare il modello e il suo indirizzo in Amministrazione › Plugin.",
     down: "Il servizio è sovraccarico o non disponibile in questo momento. Riprova più tardi.",
     declined: "Il modello ha rifiutato di rispondere a questa richiesta.",
@@ -282,38 +303,53 @@ export function instructions(action, { language, question } = {}) {
 
 /**
  * The request asking the model: its address, headers and body. `service` is { provider, base, custom, apiKey, model,
- * tokens }: `custom` the address the administrator gave (a compatible server, a local Ollama), `tokens` the most the
- * model may write (0: the default).
+ * tokens, style }: `custom` the address the administrator gave (a compatible server, a local Ollama), `tokens` the
+ * most the model may write (0: the default), `style` how a compatible server is told the effort (see effort.js).
+ * `level` is the effort asked for ("default": nothing is sent, the service decides); `plain` leaves the effort out
+ * (the service refused it), `capped` keeps Claude's usual limit at the highest effort (the service refused the larger
+ * one). Also returns the fields of the effort that were sent (`effort`, null for none), and whether the limit was
+ * raised for the highest effort (`raised`).
  */
-export function buildRequest(service, system, messages) {
-  const { provider, base, custom, apiKey, model, tokens } = service;
+export function buildRequest(service, system, messages, { level = "default", plain = false, capped = false } = {}) {
+  const { provider, base, custom, apiKey, model, tokens, style } = service;
+  const dialect = dialectOf({ provider, custom, model, style });
+  const fields = plain ? {} : effortFields(dialect, model, level);
+  const effort = Object.keys(fields).length ? fields : null;
   const headers = { "content-type": "application/json", accept: "text/event-stream, application/x-ndjson, application/json" };
   if (provider === "anthropic") {
     headers["x-api-key"] = apiKey;
     headers["anthropic-version"] = ANTHROPIC_VERSION;
-    // The thinking is the model's own (always on with the recent ones) and counts in max_tokens.
-    const payload = { model, max_tokens: tokens ? Math.min(tokens, CLAUDE_MAX_TOKENS) : CLAUDE_TOKENS, system, messages, stream: true };
-    // Short writing tasks: a low effort answers sooner and costs less.
-    if (EFFORT_MODELS.test(model)) payload.output_config = { effort: "low" };
+    // The thinking is the model's own (always on with the recent ones) and counts in max_tokens: at the highest
+    // effort, the models that can write more are given room for it.
+    const raised = !tokens && !capped && !!effort && effectiveLevel(dialect, model, level) === "max" && LONG_OUTPUT_MODELS.test(model);
+    const payload = {
+      model,
+      max_tokens: tokens ? Math.min(tokens, CLAUDE_MAX_TOKENS) : raised ? CLAUDE_MAX_TOKENS : CLAUDE_TOKENS,
+      system,
+      messages,
+      stream: true,
+      ...fields,
+    };
     // When the model declines, the service may hand the request to another model instead of stopping.
     if (FALLBACK_MODELS.test(model)) {
       headers["anthropic-beta"] = "server-side-fallback-2026-07-01";
       payload.fallbacks = "default";
     }
-    return { url: base, headers, payload };
+    return { url: base, headers, payload, effort, raised };
   }
   const all = [{ role: "system", content: system }, ...messages];
   if (provider === "ollama") {
     // Ollama sets no limit of its own.
-    return { url: `${base}/api/chat`, headers, payload: { model, stream: true, messages: all, options: { num_predict: tokens || OLLAMA_TOKENS } } };
+    const payload = { model, stream: true, messages: all, options: { num_predict: tokens || OLLAMA_TOKENS }, ...fields };
+    return { url: `${base}/api/chat`, headers, payload, effort, raised: false };
   }
   if (apiKey) headers.authorization = `Bearer ${apiKey}`;
-  const payload = { model, stream: true, messages: all };
+  const payload = { model, stream: true, messages: all, ...fields };
   // Only the administrator's number: OpenAI's own models (its reasoning ones included) take max_completion_tokens,
-  // Mistral and compatible servers max_tokens.
+  // Mistral and compatible servers max_tokens. DeepSeek, too, keeps its own limit.
   if (tokens && provider === "openai" && !custom) payload.max_completion_tokens = tokens;
   else if (tokens) payload.max_tokens = tokens;
-  return { url: `${base}/chat/completions`, headers, payload };
+  return { url: `${base}/chat/completions`, headers, payload, effort, raised: false };
 }
 
 /** The administrator's limits: the most a model may write (tokens, 0 for the default) and the longest an answer takes (ms). */
@@ -321,6 +357,79 @@ export function limits(settings) {
   const tokens = Math.max(0, Math.floor(Number(settings?.maxTokens) || 0));
   const seconds = Math.floor(Number(settings?.maxSeconds) || 0);
   return { tokens, ms: (seconds > 0 ? Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, seconds)) : DEFAULT_SECONDS) * 1000 };
+}
+
+/** Calls of work in steps one person may make in a minute, counted apart from the PER_MINUTE of the menu and chat. */
+export const RUN_PER_MINUTE = 30;
+
+/** Today, in the server's time: the counts of the day start again at its midnight. */
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/**
+ * The requests of the day, per person and for the whole server, kept in `file` so that a restart doesn't give
+ * everyone a fresh count, and those of the last minute (in memory only). `limit` is the most per person and day,
+ * `limitAll` for everyone together (0: no limit). Every request counts one, whatever its effort.
+ *
+ * `reserve(userId, use)` counts a request before it is sent, so that two sent at once can't both take the last one of
+ * the day, and refuses those that come too fast: it returns { refused: "daily_limit", n, all } or { refused:
+ * "too_fast", retryAfterMs }, else { giveBack }, which gives the request back when the model wasn't asked. The calls of
+ * work in steps (`use` "run") count in the day like the others, with their own number per minute.
+ */
+export function createBudget({ file, limit = 0, limitAll = 0, warn = () => {} }) {
+  let usage = { day: "", counts: {}, all: 0 };
+  try {
+    const read = JSON.parse(fs.readFileSync(file, "utf8"));
+    const counts = read?.counts && typeof read.counts === "object" ? read.counts : {};
+    // A file written before the count for everyone: the people's counts added up.
+    const all = Number.isFinite(read?.all) ? read.all : Object.values(counts).reduce((sum, n) => sum + (Number(n) || 0), 0);
+    usage = { day: typeof read?.day === "string" ? read.day : "", counts, all };
+  } catch {
+    // No file yet.
+  }
+  const current = () => usage.day === today();
+  const used = (userId) => (current() ? (usage.counts[userId] ?? 0) : 0);
+  const usedAll = () => (current() ? usage.all : 0);
+  const count = (userId, n) => {
+    if (!current()) usage = { day: today(), counts: {}, all: 0 };
+    usage.counts[userId] = Math.max(0, (usage.counts[userId] ?? 0) + n);
+    usage.all = Math.max(0, usage.all + n);
+    try {
+      fs.writeFileSync(file, JSON.stringify(usage));
+    } catch (e) {
+      warn(`usage not saved: ${e instanceof Error ? e.message : e}`);
+    }
+  };
+  /** When each person asked in the last minute: from the menu and the chat, and for work in steps. */
+  const recent = { chat: new Map(), run: new Map() };
+  const reserve = (userId, use = "chat") => {
+    if (limit && used(userId) >= limit) return { refused: "daily_limit", n: limit, all: false };
+    if (limitAll && usedAll() >= limitAll) return { refused: "daily_limit", n: limitAll, all: true };
+    const kind = use === "run" ? "run" : "chat";
+    const now = Date.now();
+    const times = (recent[kind].get(userId) ?? []).filter((t) => now - t < 60_000);
+    if (times.length >= (kind === "run" ? RUN_PER_MINUTE : PER_MINUTE)) return { refused: "too_fast", retryAfterMs: Math.max(1000, 60_000 - (now - times[0])) };
+    times.push(now);
+    recent[kind].set(userId, times);
+    const day = today();
+    count(userId, 1);
+    let given = false;
+    return {
+      giveBack: () => {
+        if (given) return;
+        given = true;
+        if (usage.day === day) count(userId, -1);
+      },
+    };
+  };
+  /** Forgets those who asked nothing in the last minute. */
+  const sweep = () => {
+    const now = Date.now();
+    for (const times of Object.values(recent)) for (const [id, list] of times) if (!list.some((t) => now - t < 60_000)) times.delete(id);
+  };
+  return { reserve, used, usedAll, sweep };
 }
 
 export function activate(whispmind) {
@@ -333,7 +442,12 @@ export function activate(whispmind) {
     typeof s.address === "string" && s.address.trim() && (providerId === "ollama" || providerId === "openai") ? s.address.trim().replace(/\/+$/, "") : "";
   const base = custom || provider.url;
   const limit = Math.max(0, Math.floor(Number(s.dailyLimit) || 0));
+  const limitAll = Math.max(0, Math.floor(Number(s.dailyLimitAll) || 0));
   const { tokens, ms: longest } = limits(s);
+  // How much the model thinks, per use, and how it is told so.
+  const efforts = effortSettings(s);
+  const endpoint = { provider: providerId, base, custom, apiKey, model, tokens, style: efforts.style };
+  const dialect = dialectOf(endpoint);
   const allowGuests = s.allowGuests === true;
   const configured = provider.key ? !!apiKey || !!custom : true;
   let host = "";
@@ -376,57 +490,36 @@ export function activate(whispmind) {
     return (all[key] ?? TEXTS.en[key]).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
   };
   const fail = (status, code, key, vars) => new whispmind.HttpError(status, code, text(key, vars));
-
-  // Requests of the day, per person: kept in a file so that a restart doesn't give everyone a fresh count.
-  const usageFile = path.join(whispmind.dataDir, "usage.json");
-  let usage = { day: "", counts: {} };
-  try {
-    usage = JSON.parse(fs.readFileSync(usageFile, "utf8"));
-  } catch {
-    // No file yet.
-  }
-  const today = () => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  };
-  const used = (userId) => (usage.day === today() ? (usage.counts[userId] ?? 0) : 0);
-  const count = (userId, n = 1) => {
-    if (usage.day !== today()) usage = { day: today(), counts: {} };
-    usage.counts[userId] = Math.max(0, (usage.counts[userId] ?? 0) + n);
-    try {
-      fs.writeFileSync(usageFile, JSON.stringify(usage));
-    } catch (e) {
-      whispmind.log.warn(`usage not saved: ${e instanceof Error ? e.message : e}`);
-    }
-  };
-  /** When each person asked in the last minute (kept in memory only). */
-  const recent = new Map();
   /**
-   * Counts a request before it is sent, so that two sent at once can't both take the last one of the day, and
-   * refuses those that come too fast. Returns what gives the request of the day back when the model wasn't asked.
+   * An error of a known kind (`details.kind`: rate_limited, quota_exhausted, daily_limit, too_fast, key, model, down,
+   * refused), with the time to wait before trying again when it is known (`details.retryAfter`, seconds). The same
+   * are on the error itself (`kind`, `retryAfterMs`) for code that asks the model from the server.
    */
-  const reserve = (userId) => {
-    if (limit && used(userId) >= limit) throw fail(429, "daily_limit", "limit", { n: limit });
-    const now = Date.now();
-    const times = (recent.get(userId) ?? []).filter((t) => now - t < 60_000);
-    if (times.length >= PER_MINUTE) throw fail(429, "too_fast", "slowDown");
-    times.push(now);
-    recent.set(userId, times);
-    const day = today();
-    count(userId);
-    return () => {
-      if (usage.day === day) count(userId, -1);
-    };
+  const typed = (status, code, message, kind, waitMs = 0, more = {}) => {
+    const wait = waitMs > 0 ? { retryAfter: Math.ceil(waitMs / 1000) } : {};
+    const error = new whispmind.HttpError(status, code, message, { kind, ...wait, ...more });
+    error.kind = kind;
+    if (waitMs > 0) error.retryAfterMs = waitMs;
+    return error;
   };
-  whispmind.every(600_000, () => {
-    const now = Date.now();
-    for (const [id, times] of recent) if (!times.some((t) => now - t < 60_000)) recent.delete(id);
-  });
+
+  // Requests of the day, per person and for everyone (kept in a file), and of the last minute.
+  const budget = createBudget({ file: path.join(whispmind.dataDir, "usage.json"), limit, limitAll, warn: (m) => whispmind.log.warn(m) });
+  whispmind.every(600_000, () => budget.sweep());
+  /** Counts a request before it is sent; throws when the day's requests are used up or they come too fast. */
+  const reserve = (userId, use) => {
+    const r = budget.reserve(userId, use);
+    if (r.refused === "daily_limit") {
+      throw typed(429, "daily_limit", text(r.all ? "limitAll" : "limit", { n: r.n }), "daily_limit", 0, { scope: r.all ? "server" : "person" });
+    }
+    if (r.refused) throw typed(429, "too_fast", text("slowDown"), "too_fast", r.retryAfterMs);
+    return r.giveBack;
+  };
   /** Asks the model, the request counted before; a request the service didn't take isn't counted. */
-  const ask = async (user, system, messages) => {
-    const giveBack = reserve(user.id);
+  const ask = async (user, use, level, system, messages) => {
+    const giveBack = reserve(user.id, use);
     try {
-      return await send(system, messages, user);
+      return await send(system, messages, user, { level });
     } catch (e) {
       giveBack();
       throw e;
@@ -434,6 +527,19 @@ export function activate(whispmind) {
   };
 
   const allowed = (user) => user && (user.role !== "guest" || allowGuests);
+  /** The effort of a request: the administrator's for the use, or what the person chose (`effort` of the body). */
+  const levelOf = (user, use, body) => chosenLevel(efforts, use, body?.effort, { guest: user.role === "guest" });
+
+  /**
+   * The effort fields and larger limits a service refused (HTTP 400), for its address and model: they are left out
+   * from then on, until the plugin restarts (its settings changed).
+   */
+  const refusedEffort = new Set();
+  const refusedTokens = new Set();
+  const effortKey = (fields) => `${base} ${model} ${JSON.stringify(fields)}`;
+  const refused = (fields) => refusedEffort.has(effortKey(fields));
+  /** The level really used: "default" when nothing is sent, or what was sent was refused. */
+  const usedLevel = (level) => (refused(effortFields(dialect, model, level)) ? "default" : effectiveLevel(dialect, model, level));
 
   // What the menu shows before anything is sent: where the text goes.
   whispmind.route("GET", "/info", ({ user }) => {
@@ -445,11 +551,28 @@ export function activate(whispmind) {
     available: true,
     configured,
     provider: provider.name,
+    // Which service it is (anthropic, openai, mistral, ollama), whatever its address.
+    service: providerId,
     model,
     host,
     local: providerId === "ollama" || !!custom,
     limit,
-    used: used(user.id),
+    used: budget.used(user.id),
+    // The effort of each use when nobody chooses (the administrator's, as the service takes it), and what a person may
+    // choose for a conversation (guests: nothing). One choice: no menu.
+    effort: { quick: usedLevel(efforts.quick), chat: usedLevel(efforts.chat), runs: usedLevel(efforts.run) },
+    efforts: user.role === "guest" ? ["default"] : choices(dialect, model, efforts.most, refused),
+    // Whether the service is told how much to think (the model may think all the same).
+    thinking: !!dialect,
+    ...(user.role === "admin"
+      ? {
+          limitAll,
+          usedAll: budget.usedAll(),
+          // Claude answered the menu of a selection at a low effort before this setting: once, administrators are
+          // told that Low keeps that speed.
+          ...(dialect === "anthropic" && efforts.quick === "default" ? { effortHint: true } : {}),
+        }
+      : {}),
     workspace: knowledge
       ? (() => {
           const st = knowledge.status();
@@ -484,7 +607,7 @@ export function activate(whispmind) {
 
     const tag = tagFor("passage");
     const prompt = `<${tag}>\n${fenced(passage, tag)}\n</${tag}>\n\n${instructions(action, { language, question })}`;
-    return whispmind.stream(await ask(user, SYSTEM(tag), [{ role: "user", content: prompt }]));
+    return whispmind.stream(await ask(user, "quick", levelOf(user, "quick", b), SYSTEM(tag), [{ role: "user", content: prompt }]));
   });
 
   // The chat of the floating button: questions about the page being read, the page sent with the first one.
@@ -508,7 +631,7 @@ export function activate(whispmind) {
 
     const tag = tagFor("page");
     messages[0] = { role: "user", content: `<${tag} title="${attr(title)}">\n${fenced(page, tag) || "(empty page)"}\n</${tag}>\n\n${messages[0].content}` };
-    return whispmind.stream(await ask(user, CHAT_SYSTEM(tag), messages));
+    return whispmind.stream(await ask(user, "chat", levelOf(user, "chat", b), CHAT_SYSTEM(tag), messages));
   });
 
   // Questions on everything the person may read: the passages that answer it are found on the server, and only they
@@ -524,7 +647,8 @@ export function activate(whispmind) {
     while (messages.length && messages[0].role !== "user") messages.shift();
     if (!messages.length || messages[messages.length - 1].role !== "user") throw fail(400, "no_question", "noQuestion");
     if (!configured) throw fail(409, "not_configured", "notConfigured");
-    const giveBack = reserve(user.id);
+    const level = levelOf(user, "chat", b);
+    const giveBack = reserve(user.id, "chat");
 
     // A follow-up question ("and the second one?") is looked for with the one before it.
     const asked = messages.filter((m) => m.role === "user").map((m) => m.content);
@@ -564,7 +688,7 @@ export function activate(whispmind) {
     for (const m of messages) if (m.role === "assistant") m.content = withoutCitations(m.content);
     messages[messages.length - 1] = { role: "user", content: `${context}\n\nToday's date: ${today()}.\n\n${question}` };
     try {
-      return whispmind.stream(await send(ASK_SYSTEM(tag), messages, user, head));
+      return whispmind.stream(await send(ASK_SYSTEM(tag), messages, user, { head, level }));
     } catch (e) {
       giveBack();
       throw e;
@@ -582,10 +706,12 @@ export function activate(whispmind) {
   const stop = () => knowledge?.save();
 
   /**
-   * Starts the request; throws a readable error when the service refuses it, else returns the text as it comes
-   * (after `head`, when the answer starts with something of ours).
+   * Starts the request at the effort `level`; throws a readable error when the service refuses it, else returns the
+   * text as it comes (after `head`, when the answer starts with something of ours). A refusal that names the fields
+   * of the effort is asked again once without them, one that names the larger limit of the highest effort once with
+   * the usual one; both are remembered.
    */
-  async function send(system, messages, user, head = "") {
+  async function send(system, messages, user, { head = "", level = "default" } = {}) {
     // What only an administrator can act on (the service's own words, an address on the network) is said to
     // administrators only.
     const admin = user.role === "admin";
@@ -601,30 +727,49 @@ export function activate(whispmind) {
       broken: (detail) => detailed(unreachable, detail),
       failed: (detail) => (admin ? detail : down),
     };
-    // The answer is over at this time, whatever it is doing then.
-    const deadline = Date.now() + longest;
-    const { url, headers, payload } = buildRequest({ provider: providerId, base, custom, apiKey, model, tokens }, system, messages);
+    // The answer is over at this time, whatever it is doing then: longer at a higher effort, as is the silence of a
+    // service whose model thinks without a word.
+    const { ms, idleMs } = timeLimits(longest, usedLevel(level));
+    const deadline = Date.now() + ms;
+    let plain = refused(effortFields(dialect, model, level));
+    let capped = refusedTokens.has(`${base} ${model}`);
     let res;
-    try {
-      // Only the address the administrator configured may be on the local network (a model on a NAS…).
-      res = await whispmind.net.request(url, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(payload),
-        allowPrivate: providerId === "ollama" || !!custom,
-        timeoutMs: Math.min(60_000, longest),
-        idleMs: 120_000,
-        stream: true,
-      });
-    } catch (e) {
-      throw new whispmind.HttpError(502, "unreachable", late.broken(e instanceof Error ? e.message : String(e)));
-    }
-    if (!res.ok) {
+    for (;;) {
+      const { url, headers, payload, effort, raised } = buildRequest(endpoint, system, messages, { level, plain, capped });
+      try {
+        // Only the address the administrator configured may be on the local network (a model on a NAS…).
+        res = await whispmind.net.request(url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(payload),
+          allowPrivate: providerId === "ollama" || !!custom,
+          timeoutMs: Math.min(60_000, ms),
+          idleMs,
+          stream: true,
+        });
+      } catch (e) {
+        throw typed(502, "unreachable", late.broken(e instanceof Error ? e.message : String(e)), "down");
+      }
+      if (res.ok) break;
       const raw = await readAll(res.stream, 64 * 1024);
+      // A service or model that doesn't take these fields (an older model, a server that knows other words): asked
+      // again without them, and from then on.
+      if (res.status === 400 && effort && NAMES_EFFORT.test(raw)) {
+        refusedEffort.add(effortKey(effort));
+        whispmind.log.warn(`${host} refused the effort for ${model} (${JSON.stringify(effort)}): asked again without it`);
+        plain = true;
+        continue;
+      }
+      if (res.status === 400 && raised && NAMES_MAX_TOKENS.test(raw)) {
+        refusedTokens.add(`${base} ${model}`);
+        whispmind.log.warn(`${host} refused ${CLAUDE_MAX_TOKENS} tokens for ${model}: asked again with ${CLAUDE_TOKENS}`);
+        capped = true;
+        continue;
+      }
       const detail = errorDetail(raw, res.status);
-      const kind = errorKind(res.status, raw);
-      if (!kind) throw fail(502, "provider_error", "refused", { detail: admin ? detail : `HTTP ${res.status}` });
-      throw new whispmind.HttpError(502, kind.code, detailed(text(kind.text, { model }), detail));
+      const kind = errorKind(res.status, raw, res.headers);
+      if (!kind) throw typed(502, "provider_error", text("refused", { detail: admin ? detail : `HTTP ${res.status}` }), "refused");
+      throw typed(502, kind.code, detailed(text(kind.text, { model }), detail), kind.kind, kind.retryAfterMs);
     }
     const format = providerId === "anthropic" ? "anthropic" : providerId === "ollama" ? "ollama" : "openai";
     return closing(answer(res.stream, format, late, head, deadline), res.stream);
@@ -766,14 +911,34 @@ export function closing(generator, stream) {
  */
 const SPENT = /billing|credit balance|insufficient[_ ](?:quota|credits?|balance|funds)|exceeded your current quota|quota[_ ]exceeded|out of credits?/i;
 
-/** What a refusal of the service means for the person asking, by its status and what it said (`raw`); null for the others. */
-export function errorKind(status, raw = "") {
-  if (status === 401) return { code: "provider_key", text: "keyRefused" };
-  if (status === 402 || status === 429 || (status >= 400 && status < 500 && SPENT.test(raw))) return { code: "provider_quota", text: "quota" };
-  if (status === 403) return { code: "provider_key", text: "keyRefused" };
-  if (status === 404) return { code: "provider_model", text: "noModel" };
-  if (status >= 500) return { code: "provider_down", text: "down" };
+/**
+ * What a refusal of the service means for the person asking, by its status, what it said (`raw`) and its headers:
+ * { kind, code (of our answer), text (its key), retryAfterMs? }, or null for the others. The kinds: key (refused or not
+ * allowed), quota_exhausted (no credit or quota left: waiting won't help), rate_limited (too many requests for now),
+ * model (not known), down (overloaded or unavailable). The time to wait is given when the service says it.
+ */
+export function errorKind(status, raw = "", headers = {}) {
+  const wait = retryAfterMs(headers?.["retry-after"]);
+  const later = wait ? { retryAfterMs: wait } : {};
+  if (status === 401) return { kind: "key", code: "provider_key", text: "keyRefused" };
+  if (status === 402 || (status >= 400 && status < 500 && SPENT.test(raw))) return { kind: "quota_exhausted", code: "provider_quota", text: "quota" };
+  if (status === 429) return { kind: "rate_limited", code: "provider_rate_limited", text: "rateLimited", ...later };
+  if (status === 403) return { kind: "key", code: "provider_key", text: "keyRefused" };
+  if (status === 404) return { kind: "model", code: "provider_model", text: "noModel" };
+  if (status >= 500) return { kind: "down", code: "provider_down", text: "down", ...later };
   return null;
+}
+
+/** The longest wait a service may ask for that is passed on (ms). */
+const LONGEST_WAIT = 24 * 3_600_000;
+
+/** The wait a Retry-After header asks for (seconds, or a date), in ms; 0 when there is none or it can't be read. */
+export function retryAfterMs(value, now = Date.now()) {
+  const v = Array.isArray(value) ? value[0] : value;
+  if (typeof v !== "string" || !v.trim()) return 0;
+  const seconds = /^\d+(?:\.\d+)?$/.test(v.trim()) ? Number(v.trim()) : null;
+  const ms = seconds !== null ? seconds * 1000 : Date.parse(v) - now;
+  return Number.isFinite(ms) && ms > 0 ? Math.min(Math.round(ms), LONGEST_WAIT) : 0;
 }
 
 /**
@@ -898,7 +1063,14 @@ function parseLine(line, format) {
   const choice = json.choices?.[0];
   if (!choice) return null;
   const event = {};
-  if (choice.delta?.content) event.text = choice.delta.content;
+  const content = choice.delta?.content;
+  if (typeof content === "string" && content) event.text = content;
+  // Mistral's reasoning models send pieces: the thinking ({ type: "thinking" }), then the answer ({ type: "text" }).
+  else if (Array.isArray(content)) {
+    const text = content.map((c) => (c?.type === "text" && typeof c.text === "string" ? c.text : "")).join("");
+    if (text) event.text = text;
+    else if (content.some((c) => c?.type === "thinking")) event.thinking = true;
+  }
   // DeepSeek and other compatible servers send the thinking of a reasoning model apart from the answer.
   else if (choice.delta?.reasoning_content) event.thinking = true;
   // Mistral ends an answer that failed on its side with the reason "error".

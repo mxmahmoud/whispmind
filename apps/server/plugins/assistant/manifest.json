@@ -7,7 +7,7 @@
     "es": "Asistente de IA",
     "it": "Assistente IA"
   },
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": {
     "en": "Summarise, translate, improve or continue a passage, or ask a question about it, from the menu of a selection. With your own key (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). A ✨ button at the bottom right of pages opens a chat about the page, or about everything you can read, with the pages cited. Nothing is sent without a click, and the menu says where the text goes.",
     "fr": "Résumer, traduire, améliorer ou continuer un passage, ou poser une question à son sujet, depuis le menu d'une sélection. Avec votre propre clé (Anthropic, OpenAI, Mistral) ou un modèle de votre réseau (Ollama). Un bouton ✨ en bas à droite des pages ouvre un chat sur la page, ou sur tout ce que vous pouvez lire, en citant les pages. Rien n'est envoyé sans un clic, et le menu dit où part le texte.",
@@ -148,11 +148,283 @@
       "type": "number",
       "default": 300,
       "help": {
-        "en": "From the request to the last word: past it, the answer stops where it is, and says so. Between 10 and 3,600; raise it for a slow model on your network.",
-        "fr": "De la demande au dernier mot : au-delà, la réponse s'arrête où elle en est, et le dit. Entre 10 et 3 600 ; augmentez-la pour un modèle lent de votre réseau.",
-        "de": "Von der Anfrage bis zum letzten Wort: Danach endet die Antwort dort, wo sie ist, mit einem Hinweis. Zwischen 10 und 3.600; erhöhe sie für ein langsames Modell in deinem Netzwerk.",
-        "es": "De la solicitud a la última palabra: pasado ese tiempo, la respuesta se detiene donde está, y lo indica. Entre 10 y 3600; auméntela para un modelo lento de su red.",
-        "it": "Dalla richiesta all'ultima parola: oltre, la risposta si ferma dove si trova, e lo indica. Tra 10 e 3.600; aumentarla per un modello lento della propria rete."
+        "en": "From the request to the last word: past it, the answer stops where it is, and says so. Between 10 and 3,600; raise it for a slow model on your network. A higher effort gets more: 1.5 times at Medium, twice at High, 4 times at Maximum, an hour at most.",
+        "fr": "De la demande au dernier mot : au-delà, la réponse s'arrête où elle en est, et le dit. Entre 10 et 3 600 ; augmentez-la pour un modèle lent de votre réseau. Un effort plus élevé a plus de temps : 1,5 fois en Moyen, deux fois en Élevé, 4 fois en Maximum, une heure au plus.",
+        "de": "Von der Anfrage bis zum letzten Wort: Danach endet die Antwort dort, wo sie ist, mit einem Hinweis. Zwischen 10 und 3.600; erhöhe sie für ein langsames Modell in deinem Netzwerk. Ein höherer Aufwand bekommt mehr: das 1,5-Fache bei Mittel, das Doppelte bei Hoch, das 4-Fache bei Maximal, höchstens eine Stunde.",
+        "es": "De la solicitud a la última palabra: pasado ese tiempo, la respuesta se detiene donde está, y lo indica. Entre 10 y 3600; auméntela para un modelo lento de su red. Un esfuerzo más alto tiene más: 1,5 veces en Medio, el doble en Alto, 4 veces en Máximo, una hora como máximo.",
+        "it": "Dalla richiesta all'ultima parola: oltre, la risposta si ferma dove si trova, e lo indica. Tra 10 e 3.600; aumentarla per un modello lento della propria rete. Un impegno più alto ha di più: 1,5 volte con Medio, il doppio con Alto, 4 volte con Massimo, al massimo un'ora."
+      }
+    },
+    {
+      "key": "effortQuick",
+      "label": {
+        "en": "Thinking effort: selection menu",
+        "fr": "Effort de réflexion : menu de la sélection",
+        "de": "Denkaufwand: Menü der Auswahl",
+        "es": "Esfuerzo de razonamiento: menú de la selección",
+        "it": "Impegno di ragionamento: menu della selezione"
+      },
+      "type": "select",
+      "default": "default",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "en": "Service default",
+            "fr": "Par défaut du service",
+            "de": "Standard des Dienstes",
+            "es": "Predeterminado del servicio",
+            "it": "Predefinito del servizio"
+          }
+        },
+        {
+          "value": "off",
+          "label": {
+            "en": "Off",
+            "fr": "Désactivé",
+            "de": "Aus",
+            "es": "Desactivado",
+            "it": "Disattivato"
+          }
+        },
+        {
+          "value": "low",
+          "label": {
+            "en": "Low",
+            "fr": "Faible",
+            "de": "Niedrig",
+            "es": "Bajo",
+            "it": "Basso"
+          }
+        },
+        {
+          "value": "medium",
+          "label": {
+            "en": "Medium",
+            "fr": "Moyen",
+            "de": "Mittel",
+            "es": "Medio",
+            "it": "Medio"
+          }
+        },
+        {
+          "value": "high",
+          "label": {
+            "en": "High",
+            "fr": "Élevé",
+            "de": "Hoch",
+            "es": "Alto",
+            "it": "Alto"
+          }
+        },
+        {
+          "value": "max",
+          "label": {
+            "en": "Maximum",
+            "fr": "Maximum",
+            "de": "Maximal",
+            "es": "Máximo",
+            "it": "Massimo"
+          }
+        }
+      ],
+      "help": {
+        "en": "How much the model thinks before it answers an entry of the menu of a selection (summarise, translate…). Service default: nothing is sent, the service decides. Off: no thinking where the service allows it, else the least. A level the service lacks becomes the nearest one below. With Claude, choose Low to keep the speed of earlier versions.",
+        "fr": "Combien le modèle réfléchit avant de répondre à une entrée du menu d'une sélection (résumer, traduire…). Par défaut du service : rien n'est envoyé, le service décide. Désactivé : aucune réflexion là où le service le permet, sinon le moins possible. Un niveau que le service n'a pas devient le plus proche en dessous. Avec Claude, choisissez Faible pour garder la vitesse des versions précédentes.",
+        "de": "Wie viel das Modell nachdenkt, bevor es auf einen Eintrag im Menü einer Auswahl antwortet (zusammenfassen, übersetzen…). Standard des Dienstes: Es wird nichts gesendet, der Dienst entscheidet. Aus: kein Nachdenken, wo der Dienst es erlaubt, sonst so wenig wie möglich. Eine Stufe, die der Dienst nicht hat, wird zur nächstniedrigeren. Wähle mit Claude Niedrig, um die Geschwindigkeit früherer Versionen zu behalten.",
+        "es": "Cuánto piensa el modelo antes de responder a una entrada del menú de una selección (resumir, traducir…). Predeterminado del servicio: no se envía nada, el servicio decide. Desactivado: sin razonamiento donde el servicio lo permite, si no el mínimo. Un nivel que el servicio no tiene pasa al más cercano por debajo. Con Claude, elija Bajo para mantener la velocidad de las versiones anteriores.",
+        "it": "Quanto il modello ragiona prima di rispondere a una voce del menu di una selezione (riassumere, tradurre…). Predefinito del servizio: non viene inviato nulla, decide il servizio. Disattivato: nessun ragionamento dove il servizio lo consente, altrimenti il minimo. Un livello che il servizio non ha diventa il più vicino inferiore. Con Claude, scegliere Basso per mantenere la velocità delle versioni precedenti."
+      }
+    },
+    {
+      "key": "effortChat",
+      "label": {
+        "en": "Thinking effort: chat",
+        "fr": "Effort de réflexion : chat",
+        "de": "Denkaufwand: Chat",
+        "es": "Esfuerzo de razonamiento: chat",
+        "it": "Impegno di ragionamento: chat"
+      },
+      "type": "select",
+      "default": "default",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "en": "Service default",
+            "fr": "Par défaut du service",
+            "de": "Standard des Dienstes",
+            "es": "Predeterminado del servicio",
+            "it": "Predefinito del servizio"
+          }
+        },
+        {
+          "value": "off",
+          "label": {
+            "en": "Off",
+            "fr": "Désactivé",
+            "de": "Aus",
+            "es": "Desactivado",
+            "it": "Disattivato"
+          }
+        },
+        {
+          "value": "low",
+          "label": {
+            "en": "Low",
+            "fr": "Faible",
+            "de": "Niedrig",
+            "es": "Bajo",
+            "it": "Basso"
+          }
+        },
+        {
+          "value": "medium",
+          "label": {
+            "en": "Medium",
+            "fr": "Moyen",
+            "de": "Mittel",
+            "es": "Medio",
+            "it": "Medio"
+          }
+        },
+        {
+          "value": "high",
+          "label": {
+            "en": "High",
+            "fr": "Élevé",
+            "de": "Hoch",
+            "es": "Alto",
+            "it": "Alto"
+          }
+        },
+        {
+          "value": "max",
+          "label": {
+            "en": "Maximum",
+            "fr": "Maximum",
+            "de": "Maximal",
+            "es": "Máximo",
+            "it": "Massimo"
+          }
+        }
+      ],
+      "help": {
+        "en": "The same, for the chat about a page or about everything. In a conversation, a person may choose Fast (Low), Thorough (High) or Maximum, up to the highest effort allowed below; guests always get this one. A higher effort answers hard questions better, but slower and at a higher cost. It still counts as one request.",
+        "fr": "De même, pour le chat sur une page ou sur tout l'espace. Dans une conversation, chacun peut choisir Rapide (Faible), Approfondi (Élevé) ou Maximum, jusqu'à l'effort le plus élevé permis ci-dessous ; les invités ont toujours celui-ci. Un effort plus élevé répond mieux aux questions difficiles, mais plus lentement et plus cher. Il compte toujours pour une demande.",
+        "de": "Dasselbe für den Chat zu einer Seite oder zu allem. In einer Unterhaltung kann jede Person Schnell (Niedrig), Gründlich (Hoch) oder Maximal wählen, bis zum höchsten unten erlaubten Aufwand; Gäste bekommen immer diesen. Ein höherer Aufwand beantwortet schwere Fragen besser, aber langsamer und teurer. Er zählt trotzdem als eine Anfrage.",
+        "es": "Lo mismo, para el chat sobre una página o sobre todo. En una conversación, cada persona puede elegir Rápido (Bajo), A fondo (Alto) o Máximo, hasta el esfuerzo más alto permitido abajo; los invitados siempre tienen este. Un esfuerzo más alto responde mejor a preguntas difíciles, pero más despacio y con mayor coste. Sigue contando como una solicitud.",
+        "it": "Lo stesso, per la chat su una pagina o su tutto. In una conversazione ognuno può scegliere Veloce (Basso), Approfondito (Alto) o Massimo, fino all'impegno più alto consentito sotto; gli ospiti hanno sempre questo. Un impegno più alto risponde meglio alle domande difficili, ma più lentamente e a un costo maggiore. Conta comunque come una richiesta."
+      }
+    },
+    {
+      "key": "effortMax",
+      "label": {
+        "en": "Highest effort a person may choose",
+        "fr": "Effort le plus élevé qu'une personne peut choisir",
+        "de": "Höchster Aufwand, den eine Person wählen darf",
+        "es": "Esfuerzo más alto que una persona puede elegir",
+        "it": "Impegno più alto che una persona può scegliere"
+      },
+      "type": "select",
+      "default": "high",
+      "options": [
+        {
+          "value": "low",
+          "label": {
+            "en": "Low",
+            "fr": "Faible",
+            "de": "Niedrig",
+            "es": "Bajo",
+            "it": "Basso"
+          }
+        },
+        {
+          "value": "medium",
+          "label": {
+            "en": "Medium",
+            "fr": "Moyen",
+            "de": "Mittel",
+            "es": "Medio",
+            "it": "Medio"
+          }
+        },
+        {
+          "value": "high",
+          "label": {
+            "en": "High",
+            "fr": "Élevé",
+            "de": "Hoch",
+            "es": "Alto",
+            "it": "Alto"
+          }
+        },
+        {
+          "value": "max",
+          "label": {
+            "en": "Maximum",
+            "fr": "Maximum",
+            "de": "Maximal",
+            "es": "Máximo",
+            "it": "Massimo"
+          }
+        }
+      ],
+      "help": {
+        "en": "A choice above it is lowered to it. Fast is Low, Thorough is High, Maximum the highest level the service has.",
+        "fr": "Un choix au-dessus est ramené à celui-ci. Rapide correspond à Faible, Approfondi à Élevé, Maximum au niveau le plus haut du service.",
+        "de": "Eine höhere Wahl wird auf diesen gesenkt. Schnell entspricht Niedrig, Gründlich Hoch, Maximal der höchsten Stufe des Dienstes.",
+        "es": "Una elección por encima se reduce a este. Rápido corresponde a Bajo, A fondo a Alto, Máximo al nivel más alto del servicio.",
+        "it": "Una scelta superiore viene ridotta a questo. Veloce corrisponde a Basso, Approfondito ad Alto, Massimo al livello più alto del servizio."
+      }
+    },
+    {
+      "key": "effortStyle",
+      "label": {
+        "en": "How a compatible server is told the effort",
+        "fr": "Comment un serveur compatible reçoit l'effort",
+        "de": "Wie ein kompatibler Server den Aufwand erfährt",
+        "es": "Cómo recibe el esfuerzo un servidor compatible",
+        "it": "Come un server compatibile riceve l'impegno"
+      },
+      "type": "select",
+      "default": "auto",
+      "options": [
+        {
+          "value": "auto",
+          "label": {
+            "en": "Automatic",
+            "fr": "Automatique",
+            "de": "Automatisch",
+            "es": "Automático",
+            "it": "Automatico"
+          }
+        },
+        {
+          "value": "openai",
+          "label": "OpenAI (reasoning_effort)"
+        },
+        {
+          "value": "deepseek",
+          "label": "DeepSeek (thinking, reasoning_effort)"
+        },
+        {
+          "value": "none",
+          "label": {
+            "en": "Nothing",
+            "fr": "Rien",
+            "de": "Nichts",
+            "es": "Nada",
+            "it": "Niente"
+          }
+        }
+      ],
+      "help": {
+        "en": "For the service \"OpenAI, or a compatible server\". Automatic: OpenAI's own reasoning models and api.deepseek.com get their own words, other servers nothing. A server that refuses these fields is asked again without them.",
+        "fr": "Pour le service « OpenAI, ou un serveur compatible ». Automatique : les modèles de raisonnement d'OpenAI et api.deepseek.com reçoivent leurs propres termes, les autres serveurs rien. Un serveur qui refuse ces champs est interrogé de nouveau sans eux.",
+        "de": "Für den Dienst „OpenAI oder ein kompatibler Server“. Automatisch: Die Reasoning-Modelle von OpenAI und api.deepseek.com bekommen ihre eigenen Angaben, andere Server nichts. Ein Server, der diese Felder ablehnt, wird ohne sie erneut gefragt.",
+        "es": "Para el servicio «OpenAI, o un servidor compatible». Automático: los modelos de razonamiento de OpenAI y api.deepseek.com reciben sus propios términos, los demás servidores nada. A un servidor que rechaza estos campos se le pregunta de nuevo sin ellos.",
+        "it": "Per il servizio «OpenAI, o un server compatibile». Automatico: i modelli di ragionamento di OpenAI e api.deepseek.com ricevono i propri termini, gli altri server niente. Un server che rifiuta questi campi viene interrogato di nuovo senza di essi."
       }
     },
     {
@@ -172,6 +444,25 @@
         "de": "0: keine Grenze. Die Zählung beginnt um Mitternacht neu (Zeit des Servers).",
         "es": "0: sin límite. La cuenta vuelve a cero a medianoche (hora del servidor).",
         "it": "0: nessun limite. Il conteggio riparte a mezzanotte (ora del server)."
+      }
+    },
+    {
+      "key": "dailyLimitAll",
+      "label": {
+        "en": "Requests per day for the whole server",
+        "fr": "Demandes par jour pour tout le serveur",
+        "de": "Anfragen pro Tag für den ganzen Server",
+        "es": "Solicitudes por día para todo el servidor",
+        "it": "Richieste al giorno per tutto il server"
+      },
+      "type": "number",
+      "default": 0,
+      "help": {
+        "en": "Everyone and every use together. 0: no limit. The count starts again at midnight (time of the server).",
+        "fr": "Tout le monde et tous les usages ensemble. 0 : pas de limite. Le compte repart à zéro à minuit (heure du serveur).",
+        "de": "Alle Personen und alle Nutzungen zusammen. 0: keine Grenze. Die Zählung beginnt um Mitternacht neu (Zeit des Servers).",
+        "es": "Todas las personas y todos los usos juntos. 0: sin límite. La cuenta vuelve a cero a medianoche (hora del servidor).",
+        "it": "Tutte le persone e tutti gli usi insieme. 0: nessun limite. Il conteggio riparte a mezzanotte (ora del server)."
       }
     },
     {

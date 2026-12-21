@@ -216,8 +216,9 @@ describe("AI assistant plugin", () => {
     };
     status(429, "Rate limit reached for org-123");
     expect((await run(alice)).json()).toMatchObject({
-      error: "provider_quota",
-      message: "Le quota ou la limite de débit du service est atteint. Réessayez plus tard.",
+      error: "provider_rate_limited",
+      message: "Le service n'accepte plus de demandes pour le moment (sa limite de débit). Réessayez dans un instant.",
+      details: { kind: "rate_limited" },
     });
     status(404, "The model `gpt-5-mini` does not exist");
     expect((await run(alice)).json().message).toBe(
@@ -228,14 +229,15 @@ describe("AI assistant plugin", () => {
       error: "provider_down",
       message: "Le service est surchargé ou indisponible pour le moment. Réessayez plus tard.",
     });
-    // A spent credit is said as such, whatever the status the service gives it.
+    // A spent credit is said as such, whatever the status the service gives it: waiting won't help.
     status(400, "Your credit balance is too low (org-123)");
     expect((await run(alice)).json()).toMatchObject({
       error: "provider_quota",
-      message: "Le quota ou la limite de débit du service est atteint. Réessayez plus tard.",
+      message: "Le compte du service n'a plus de crédit ni de quota. Un administrateur doit le vérifier auprès du service.",
+      details: { kind: "quota_exhausted" },
     });
     expect((await run(boris)).json().message).toBe(
-      "Le quota ou la limite de débit du service est atteint. Réessayez plus tard. (Your credit balance is too low (org-123) (HTTP 400))",
+      "Le compte du service n'a plus de crédit ni de quota. Un administrateur doit le vérifier auprès du service. (Your credit balance is too low (org-123) (HTTP 400))",
     );
     status(400, "max_tokens: 9000 > 8192, the maximum for this model");
     expect((await run(alice)).json().message).toBe("Le service a répondu par une erreur : HTTP 400");
@@ -456,15 +458,14 @@ describe("AI assistant plugin", () => {
       "anthropic-version": "2026-10-21",
       "anthropic-beta": "server-side-fallback-2026-07-01",
     });
-    // Room for the model's thinking (always on, its own) and a long answer, at a low effort; no sampling setting,
-    // which this version of the API refuses.
+    // Room for the model's thinking (always on, its own) and a long answer, at the model's own effort unless another
+    // is chosen (see assistant-effort.test.ts); no sampling setting, which this version of the API refuses.
     expect(opus.payload).toEqual({
       model: "claude-opus-5-5",
       max_tokens: 64_000,
       system: "System",
       messages: question,
       stream: true,
-      output_config: { effort: "low" },
       fallbacks: "default",
     });
     expect(claude("claude-sonnet-5-5").payload.fallbacks).toBe("default");
@@ -473,11 +474,8 @@ describe("AI assistant plugin", () => {
     for (const model of ["claude-haiku-5-5", "claude-fable-5"]) {
       expect(claude(model).payload.fallbacks, model).toBeUndefined();
       expect(claude(model).headers["anthropic-beta"], model).toBeUndefined();
-      expect(claude(model).payload.output_config, model).toEqual({ effort: "low" });
+      expect(claude(model).payload.output_config, model).toBeUndefined();
     }
-    // Older models that take an effort take the low one too; Haiku 4.5 takes none.
-    for (const model of ["claude-opus-4-8", "claude-opus-4-5-20251101", "claude-sonnet-4-6"])
-      expect(claude(model).payload.output_config, model).toEqual({ effort: "low" });
     expect(claude("claude-haiku-4-5").payload.output_config).toBeUndefined();
     expect(claude("claude-haiku-4-5").payload.max_tokens).toBe(64_000);
   });
@@ -654,7 +652,30 @@ describe("AI assistant plugin", () => {
       "ollama",
     );
     expect(ollama).toEqual([{ thinking: true }, { text: "Oui" }]);
-    expect(JSON.stringify([anthropic, compatible, ollama])).not.toContain("Secret");
+    // Mistral's reasoning models: pieces of thinking, then a piece of the answer, then the answer as text.
+    const mistral = await read(
+      [
+        `data: ${JSON.stringify({ choices: [{ delta: { role: "assistant", content: [{ type: "thinking", thinking: [{ type: "text", text: "Secret plan" }] }] }, finish_reason: null }] })}\n\n`,
+        `data: ${JSON.stringify({
+          choices: [
+            {
+              delta: {
+                content: [
+                  { type: "thinking", thinking: [{ type: "text", text: "Secret." }] },
+                  { type: "text", text: "Oui" },
+                ],
+              },
+              finish_reason: null,
+            },
+          ],
+        })}\n\n`,
+        `data: ${JSON.stringify({ choices: [{ delta: { content: ", bien sûr." }, finish_reason: "stop" }] })}\n\n`,
+        "data: [DONE]\n\n",
+      ],
+      "openai",
+    );
+    expect(mistral).toEqual([{ thinking: true }, { text: "Oui" }, { text: ", bien sûr.", stop: "stop" }]);
+    expect(JSON.stringify([anthropic, compatible, ollama, mistral])).not.toContain("Secret");
 
     // The answer: one mark at the first sign, whatever follows, then the text.
     const marks = await readAnswer(
