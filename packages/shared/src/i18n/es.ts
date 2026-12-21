@@ -239,7 +239,7 @@ export const es: Catalogue = {
   "ai.changes.web": "Basado en contenido de la web: revísalo con especial cuidado.",
   "ai.consent.changes": "Sugerir cambios en mis páginas",
   "ai.consent.changesNote": "Nada cambia hasta que apliques una sugerencia.",
-  "ai.consent.dontAsk": "No volver a preguntar en esta conversación",
+  "ai.consent.dontAsk": "No volver a preguntar en este chat",
   "ai.consent.estimate": "Llamadas al modelo: {calls}. Como máximo {minutes} min de trabajo; la espera del servicio de IA no cuenta.",
   "ai.consent.reads": "Lo que puede leer",
   "ai.consent.readsAll": "Todas las páginas que puedes leer",
@@ -505,7 +505,7 @@ export const es: Catalogue = {
   "automation.aiNothing": "La IA no encontró nada que añadir.",
   "automation.aiOff":
     "Los pasos de IA están desactivados en este servidor. Un administrador puede permitir las ejecuciones de IA y la IA en las automatizaciones.",
-  "automation.aiToken": "Un paso de IA no se puede configurar con un token de API, ni desde una aplicación o un complemento: configúralo en Whispmind.",
+  "automation.aiToken": "Un paso de IA no se puede configurar con un token de API, ni desde una aplicación o un plugin: configúralo en Whispmind.",
   "automation.aiUrlColumn": "La dirección que lee el paso de IA tiene que venir de una columna URL de esta base de datos.",
   "automation.aiVariables":
     "Las instrucciones de un paso de IA solo pueden usar {{today}} y {{now}}. Para los valores de la fila, deja que el paso lea la fila.",

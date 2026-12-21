@@ -239,7 +239,7 @@ export const de: Catalogue = {
   "ai.changes.web": "Beruht auf Inhalten aus dem Web: Prüfe es besonders sorgfältig.",
   "ai.consent.changes": "Änderungen an meinen Seiten vorschlagen",
   "ai.consent.changesNote": "Nichts ändert sich, bevor du einen Vorschlag übernimmst.",
-  "ai.consent.dontAsk": "In dieser Unterhaltung nicht mehr fragen",
+  "ai.consent.dontAsk": "In diesem Chat nicht mehr fragen",
   "ai.consent.estimate": "Modellaufrufe: {calls}. Höchstens {minutes} Min. Arbeitszeit; Warten auf den KI-Dienst zählt nicht.",
   "ai.consent.reads": "Was gelesen werden darf",
   "ai.consent.readsAll": "Alle Seiten, die du lesen kannst",

@@ -238,7 +238,7 @@ export const it: Catalogue = {
   "ai.changes.web": "Basato su contenuti del web: controlla con particolare attenzione.",
   "ai.consent.changes": "Suggerisci modifiche alle mie pagine",
   "ai.consent.changesNote": "Nulla cambia finché non applichi un suggerimento.",
-  "ai.consent.dontAsk": "Non chiedere più in questa conversazione",
+  "ai.consent.dontAsk": "Non chiedere più in questa chat",
   "ai.consent.estimate": "Chiamate al modello: {calls}. Al massimo {minutes} min di lavoro; l'attesa del servizio di IA non conta.",
   "ai.consent.reads": "Cosa può leggere",
   "ai.consent.readsAll": "Tutte le pagine che puoi leggere",

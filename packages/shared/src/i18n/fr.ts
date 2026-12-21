@@ -238,7 +238,7 @@ export const fr: Messages = {
   "ai.changes.web": "Basé sur du contenu du web : vérifiez avec une attention particulière.",
   "ai.consent.changes": "Suggérer des modifications de mes pages",
   "ai.consent.changesNote": "Rien ne change tant que vous n'appliquez pas une suggestion.",
-  "ai.consent.dontAsk": "Ne plus demander dans cette conversation",
+  "ai.consent.dontAsk": "Ne plus demander dans cette discussion",
   "ai.consent.estimate": "Appels au modèle : {calls}. Au plus {minutes} min de travail ; l'attente du service d'IA ne compte pas.",
   "ai.consent.reads": "Ce qui peut être lu",
   "ai.consent.readsAll": "Toutes les pages que vous pouvez lire",
@@ -503,7 +503,7 @@ export const fr: Messages = {
   "automation.aiNames": "Chaque valeur que l'étape d'IA détermine doit avoir son propre nom, sans accolades.",
   "automation.aiNothing": "L'IA n'a rien trouvé à ajouter.",
   "automation.aiOff": "Les étapes d'IA sont désactivées sur ce serveur. Un administrateur peut autoriser les exécutions d'IA, et l'IA dans les automatisations.",
-  "automation.aiToken": "Une étape d'IA ne peut pas être créée avec un jeton d'API, ni par une application ou une extension : créez-la dans Whispmind.",
+  "automation.aiToken": "Une étape d'IA ne peut pas être créée avec un jeton d'API, ni par une application ou un plugin : créez-la dans Whispmind.",
   "automation.aiUrlColumn": "L'adresse que lit l'étape d'IA doit venir d'une colonne URL de cette base.",
   "automation.aiVariables":
     "Les instructions d'une étape d'IA ne peuvent utiliser que {{today}} et {{now}}. Pour les valeurs de la ligne, laissez l'étape lire la ligne.",
