@@ -1,13 +1,25 @@
 import { randomUUID } from "node:crypto";
-import { eq, inArray, or } from "drizzle-orm";
+import { asc, eq, inArray, or } from "drizzle-orm";
 import * as Y from "yjs";
+import { z } from "zod";
 import type { Db } from "./db/index.js";
-import { attachments, databaseProperties, databaseViews, pages } from "./db/schema.js";
+import { attachments, automations, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore, holdFiles } from "./files.js";
 import { encodeContent, readContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { listDescendants } from "./pages.js";
-import { hasRelationIdentityFilters, t, viewConfigSchema } from "@whispmind/shared";
+import {
+  atLeast,
+  automationTriggerSchema,
+  buttonStepSchema,
+  hasRelationIdentityFilters,
+  portableAutomation,
+  readConditions,
+  t,
+  viewConfigSchema,
+  type ButtonStep,
+} from "@whispmind/shared";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
+import { getPageRole } from "./permissions.js";
 import { HttpError } from "./http.js";
 
 export interface CopyTarget {
@@ -54,10 +66,24 @@ export function assertBlankPage(collab: Collab, db: Db, pageId: string): void {
   if (!isBlankContent(readContent(collab, db, pageId))) throw new HttpError(409, "page_not_empty", t("error.pageNotEmpty"));
 }
 
+/** The pages a step writes to or under, outside the current row: a database to add to, a parent, a template, a page. */
+function stepTargets(step: ButtonStep): string[] {
+  if (step.type === "add_row") return [step.databaseId];
+  if (step.type === "create_page") return [step.parentId, step.templateId].filter((id): id is string => !!id);
+  if (step.type === "append_page") return step.pageId ? [step.pageId] : [];
+  return [];
+}
+
 /**
- * Copies a page with everything under it: subpages, databases (columns, views, rows, row templates), content and
- * attached files. Every id inside the copy (pages, columns, views, files) is replaced by the new one, wherever it
- * appears: links between pages, cells, view settings, file links. Links to pages outside the copy are kept.
+ * Copies a page with everything under it: subpages, databases (columns, views, rows, row templates, automations),
+ * content and attached files. Every id inside the copy (pages, columns, views, files) is replaced by the new one,
+ * wherever it appears: links between pages, cells, view settings, file links, automations. Links to pages outside the
+ * copy are kept.
+ *
+ * The automations of the copied databases are added paused, and run as the person copying once turned on. They come
+ * as they are for someone who may edit the original database; for anyone else, only as a template file would carry
+ * them (portableAutomation: no webhooks, no people chosen by name, no weather). One whose steps write to a page outside
+ * the copy that the person can't read (or a token can't reach) stays behind.
  *
  * With `into`, the root's content goes into that existing page (applying a template), and its subpages under it.
  * Returns the id of the copy's root.
@@ -70,6 +96,18 @@ export async function copyTree(
   target: CopyTarget,
   into?: { pageId: string; title: string; icon: string | null; cover: string | null },
 ): Promise<string> {
+  return (await copyTreeCounted(db, collab, dataDir, sourceId, target, into)).pageId;
+}
+
+/** copyTree, telling also how many automations came with the copy (all of them paused). */
+export async function copyTreeCounted(
+  db: Db,
+  collab: Collab,
+  dataDir: string,
+  sourceId: string,
+  target: CopyTarget,
+  into?: { pageId: string; title: string; icon: string | null; cover: string | null },
+): Promise<{ pageId: string; automations: number }> {
   const root = db.select().from(pages).where(eq(pages.id, sourceId)).get();
   if (!root) throw new Error("Unknown page");
   const below = listDescendants(db, sourceId);
@@ -118,6 +156,20 @@ export async function copyTree(
   checkOriginalIdentity();
   const files = db.select().from(attachments).where(inArray(attachments.pageId, pageIds)).all();
   for (const x of [...props, ...views, ...files]) ids.set(x.id, randomUUID());
+
+  // The automations that come along, read before anything is written (see above).
+  const carried = (databases.length ? db.select().from(automations).where(inArray(automations.databaseId, databases)).orderBy(asc(automations.createdAt)).all() : [])
+    .map((a) => {
+      const trigger = automationTriggerSchema.safeParse(a.trigger);
+      const steps = z.array(buttonStepSchema).min(1).safeParse(a.steps);
+      const conditions = readConditions(a.conditions);
+      if (!trigger.success || !steps.success || !conditions) return null;
+      const read = { ...a, trigger: trigger.data, steps: steps.data, conditions };
+      const kept = atLeast(getPageRole(db, target.userId, a.databaseId), "editor") ? read : portableAutomation(read);
+      if (!kept || kept.steps.some((s) => stepTargets(s).some((id) => !ids.has(id) && !getPageRole(db, target.userId, id)))) return null;
+      return kept;
+    })
+    .filter((a) => a !== null);
 
   const pattern = new RegExp([...ids.keys()].map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
   const remap = <T>(value: T): T =>
@@ -210,6 +262,21 @@ export async function copyTree(
           })
           .run();
       }
+      for (const a of carried) {
+        tx.insert(automations)
+          .values({
+            id: randomUUID(),
+            databaseId: ids.get(a.databaseId)!,
+            name: a.name,
+            enabled: false,
+            trigger: remap(a.trigger),
+            steps: remap(a.steps),
+            conditions: a.conditions.length ? remap(a.conditions) : null,
+            timeZone: a.timeZone,
+            createdBy: target.userId,
+          })
+          .run();
+      }
       for (const f of files) {
         const id = ids.get(f.id)!;
         if (!copied.has(f.id)) continue;
@@ -252,5 +319,5 @@ export async function copyTree(
 
   // The page being filled may be open in an editor: its content goes through the live document.
   for (const [pageId, content] of contents) await writeContent(collab, db, pageId, content);
-  return ids.get(sourceId)!;
+  return { pageId: ids.get(sourceId)!, automations: carried.length };
 }
