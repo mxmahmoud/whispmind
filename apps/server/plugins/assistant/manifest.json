@@ -7,7 +7,7 @@
     "es": "Asistente de IA",
     "it": "Assistente IA"
   },
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": {
     "en": "Summarise, translate, improve or continue a passage, or ask a question about it, from the menu of a selection. With your own key (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). A ✨ button at the bottom right of pages opens a chat about the page, or about everything you can read, with the pages cited. Nothing is sent without a click, and the menu says where the text goes.",
     "fr": "Résumer, traduire, améliorer ou continuer un passage, ou poser une question à son sujet, depuis le menu d'une sélection. Avec votre propre clé (Anthropic, OpenAI, Mistral) ou un modèle de votre réseau (Ollama). Un bouton ✨ en bas à droite des pages ouvre un chat sur la page, ou sur tout ce que vous pouvez lire, en citant les pages. Rien n'est envoyé sans un clic, et le menu dit où part le texte.",
@@ -615,6 +615,63 @@
         "de": "Leer: der Schlüssel oben, wenn es derselbe Dienst unter derselben Adresse ist. Wird gelöscht, wenn du den Dienst oder die Adresse der Suche nach Bedeutung oder die des Modells änderst (beim selben Dienst ohne eigene Adresse geht dieser Schlüssel an die Adresse des Modells). Für Ollama nicht nötig.",
         "es": "Vacío: la clave de arriba, si es el mismo servicio en la misma dirección. Cambiar el servicio o la dirección de la búsqueda por significado, o los del modelo (con el mismo servicio y sin dirección propia, esta clave va a la dirección del modelo), la borra. No hace falta para Ollama.",
         "it": "Vuoto: la chiave sopra, se è lo stesso servizio allo stesso indirizzo. Cambiare il servizio o l'indirizzo della ricerca per significato, o quelli del modello (con lo stesso servizio e senza un indirizzo proprio, questa chiave va all'indirizzo del modello), la cancella. Non serve per Ollama."
+      }
+    },
+    {
+      "key": "appHelp",
+      "label": {
+        "en": "Help about Whispmind",
+        "fr": "Aide sur Whispmind",
+        "de": "Hilfe zu Whispmind",
+        "es": "Ayuda sobre Whispmind",
+        "it": "Guida a Whispmind"
+      },
+      "type": "boolean",
+      "default": true,
+      "help": {
+        "en": "On: the chat also answers questions about Whispmind itself (\"How do I add a reminder?\"). A short list of the app's features goes with each question, with the parts of the built-in help that match it. They describe the app, not anyone's pages.",
+        "fr": "Activé : le chat répond aussi aux questions sur Whispmind lui-même (« Comment ajouter un rappel ? »). Une courte liste des fonctions de l'application part avec chaque question, avec les parties de l'aide intégrée qui y répondent. Elles décrivent l'application, pas les pages de quiconque.",
+        "de": "Ein: Der Chat beantwortet auch Fragen zu Whispmind selbst („Wie lege ich eine Erinnerung an?“). Eine kurze Liste der Funktionen der App geht mit jeder Frage mit, dazu die passenden Teile der eingebauten Hilfe. Sie beschreiben die App, nicht die Seiten von irgendjemandem.",
+        "es": "Activado: el chat también responde a preguntas sobre el propio Whispmind («¿Cómo añado un recordatorio?»). Con cada pregunta se envía una breve lista de las funciones de la aplicación, con las partes de la ayuda integrada que le corresponden. Describen la aplicación, no las páginas de nadie.",
+        "it": "Attivato: la chat risponde anche alle domande su Whispmind stesso («Come aggiungo un promemoria?»). Con ogni domanda viene inviato un breve elenco delle funzioni dell'app, con le parti della guida integrata che le corrispondono. Descrivono l'app, non le pagine di qualcuno."
+      }
+    },
+    {
+      "key": "keepChats",
+      "label": {
+        "en": "Keep conversations",
+        "fr": "Conserver les conversations",
+        "de": "Unterhaltungen speichern",
+        "es": "Guardar las conversaciones",
+        "it": "Conservare le conversazioni"
+      },
+      "type": "boolean",
+      "default": true,
+      "help": {
+        "en": "On: each person's conversations with the chat are kept on the server, in Whispmind's database, until they delete them, and only they can read them. A conversation about a page is hidden while they can't read the page. Off: no new conversation is kept; those already kept stay readable to their authors, who can delete them.",
+        "fr": "Activé : les conversations de chacun avec le chat sont conservées sur le serveur, dans la base de données de Whispmind, jusqu'à ce que la personne les supprime, et elle seule peut les lire. Une conversation sur une page est masquée tant que la personne ne peut pas lire la page. Désactivé : aucune nouvelle conversation n'est conservée ; celles déjà conservées restent lisibles par leur auteur, qui peut les supprimer.",
+        "de": "Ein: Die Unterhaltungen jeder Person mit dem Chat werden auf dem Server in der Datenbank von Whispmind gespeichert, bis sie sie löscht, und nur sie kann sie lesen. Eine Unterhaltung zu einer Seite ist ausgeblendet, solange die Person die Seite nicht lesen darf. Aus: Neue Unterhaltungen werden nicht gespeichert; bereits gespeicherte kann die Person, die sie geführt hat, weiter lesen und löschen.",
+        "es": "Activado: las conversaciones de cada persona con el chat se guardan en el servidor, en la base de datos de Whispmind, hasta que las elimine, y solo ella puede leerlas. Una conversación sobre una página se oculta mientras la persona no pueda leer la página. Desactivado: no se guarda ninguna conversación nueva; las ya guardadas siguen siendo legibles para su autor, que puede eliminarlas.",
+        "it": "Attivato: le conversazioni di ciascuno con la chat vengono conservate sul server, nel database di Whispmind, finché la persona non le elimina, e solo lei può leggerle. Una conversazione su una pagina è nascosta finché la persona non può leggere la pagina. Disattivato: nessuna nuova conversazione viene conservata; quelle già conservate restano leggibili dal loro autore, che può eliminarle."
+      }
+    },
+    {
+      "key": "chatRetentionDays",
+      "label": {
+        "en": "Delete conversations after (days)",
+        "fr": "Supprimer les conversations après (jours)",
+        "de": "Unterhaltungen löschen nach (Tagen)",
+        "es": "Eliminar las conversaciones después de (días)",
+        "it": "Eliminare le conversazioni dopo (giorni)"
+      },
+      "type": "number",
+      "default": 0,
+      "help": {
+        "en": "0: a conversation is kept until its author deletes it. Otherwise, a conversation nothing was written in for this many days is deleted.",
+        "fr": "0 : une conversation est conservée jusqu'à ce que son auteur la supprime. Sinon, une conversation où rien n'a été écrit depuis ce nombre de jours est supprimée.",
+        "de": "0: Eine Unterhaltung bleibt, bis die Person, die sie geführt hat, sie löscht. Sonst wird eine Unterhaltung gelöscht, in der so viele Tage lang nichts geschrieben wurde.",
+        "es": "0: una conversación se guarda hasta que su autor la elimine. Si no, se elimina una conversación en la que no se ha escrito nada durante este número de días.",
+        "it": "0: una conversazione viene conservata finché il suo autore non la elimina. Altrimenti, viene eliminata una conversazione in cui non si è scritto nulla per questo numero di giorni."
       }
     }
   ]

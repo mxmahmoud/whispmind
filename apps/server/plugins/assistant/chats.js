@@ -1,0 +1,385 @@
+// "assistant" plugin: the conversations people keep with the assistant, on the server, in records of their own
+// (whispmind.records): a head for each conversation (kind "chat": what it is about, its title and effort) and one
+// record for each message under it (kind "msg"). Only their author reads them. A conversation about a page is hidden
+// while its author may not read the page (in the trash, no longer shared with them), comes back with it, and is deleted
+// once the page is deleted for good.
+import { randomUUID } from "node:crypto";
+
+/** Conversations one person may keep, and messages in one of them (questions and answers). */
+export const MAX_CHATS = 500;
+export const MAX_CHAT_MESSAGES = 200;
+/**
+ * Room that must be left in the person's records before a model is asked (bytes): an answer that has been written is
+ * never lost for want of room (an answer is 200,000 characters at most).
+ */
+export const ANSWER_ROOM = 1024 * 1024;
+/** What a person may choose for a conversation (effort.js PRESETS), and what a conversation is about. */
+export const CHAT_EFFORTS = ["default", "fast", "thorough", "max"];
+export const CHAT_SCOPES = ["page", "all"];
+/** Longest title made from a first question (characters), and longest title given. */
+const TITLE_LENGTH = 80;
+const TITLE_MAX = 200;
+const DAY = 86_400_000;
+/** The most days the administrator may keep conversations for (about ten years). */
+const MAX_RETENTION = 3650;
+/** Ids as made here (UUIDs): anything else in an address is no conversation. */
+const ID = /^[A-Za-z0-9-]{1,64}$/;
+
+const TEXTS = {
+  en: {
+    off: "Conversations aren't kept on this server.",
+    noChat: "This conversation doesn't exist, or you can no longer read its page.",
+    noPage: "You can't read this page.",
+    noAsk: "Questions on everything aren't turned on.",
+    busy: "An answer is still being written in this conversation. Wait for it to end, or stop it.",
+    full: "This conversation is full ({max} messages). Start a new conversation to go on.",
+    storageFull: "Your saved conversations take up all the room allowed. Delete some of them to go on.",
+    tooMany: "You have {max} conversations, the most allowed. Delete some to start a new one.",
+  },
+  fr: {
+    off: "Les conversations ne sont pas conservées sur ce serveur.",
+    noChat: "Cette conversation n'existe pas, ou vous ne pouvez plus lire sa page.",
+    noPage: "Vous ne pouvez pas lire cette page.",
+    noAsk: "Les questions sur tout l'espace ne sont pas activées.",
+    busy: "Une réponse est encore en cours d'écriture dans cette conversation. Attendez qu'elle se termine, ou arrêtez-la.",
+    full: "Cette conversation est pleine ({max} messages). Commencez une nouvelle conversation pour continuer.",
+    storageFull: "Vos conversations enregistrées occupent toute la place permise. Supprimez-en quelques-unes pour continuer.",
+    tooMany: "Vous avez {max} conversations, le maximum permis. Supprimez-en pour en commencer une nouvelle.",
+  },
+  de: {
+    off: "Unterhaltungen werden auf diesem Server nicht gespeichert.",
+    noChat: "Diese Unterhaltung gibt es nicht, oder du kannst ihre Seite nicht mehr lesen.",
+    noPage: "Du kannst diese Seite nicht lesen.",
+    noAsk: "Fragen zu allem sind nicht eingeschaltet.",
+    busy: "In dieser Unterhaltung wird noch eine Antwort geschrieben. Warte, bis sie fertig ist, oder halte sie an.",
+    full: "Diese Unterhaltung ist voll ({max} Nachrichten). Beginne eine neue Unterhaltung, um weiterzumachen.",
+    storageFull: "Deine gespeicherten Unterhaltungen belegen den ganzen erlaubten Platz. Lösche einige davon, um weiterzumachen.",
+    tooMany: "Du hast {max} Unterhaltungen, mehr sind nicht erlaubt. Lösche einige, um eine neue zu beginnen.",
+  },
+  es: {
+    off: "Las conversaciones no se guardan en este servidor.",
+    noChat: "Esta conversación no existe, o ya no puede leer su página.",
+    noPage: "No puede leer esta página.",
+    noAsk: "Las preguntas sobre todo no están activadas.",
+    busy: "Todavía se está escribiendo una respuesta en esta conversación. Espere a que termine, o deténgala.",
+    full: "Esta conversación está llena ({max} mensajes). Empiece una conversación nueva para continuar.",
+    storageFull: "Sus conversaciones guardadas ocupan todo el espacio permitido. Elimine algunas para continuar.",
+    tooMany: "Tiene {max} conversaciones, el máximo permitido. Elimine algunas para empezar una nueva.",
+  },
+  it: {
+    off: "Le conversazioni non vengono conservate su questo server.",
+    noChat: "Questa conversazione non esiste, o non puoi più leggere la sua pagina.",
+    noPage: "Non puoi leggere questa pagina.",
+    noAsk: "Le domande su tutto non sono attivate.",
+    busy: "In questa conversazione si sta ancora scrivendo una risposta. Attendi che finisca, o interrompila.",
+    full: "Questa conversazione è piena ({max} messaggi). Inizia una nuova conversazione per continuare.",
+    storageFull: "Le tue conversazioni salvate occupano tutto lo spazio consentito. Eliminane alcune per continuare.",
+    tooMany: "Hai {max} conversazioni, il massimo consentito. Eliminane alcune per iniziarne una nuova.",
+  },
+};
+
+/** A conversation's title, from its first question: its first line, at most TITLE_LENGTH characters. */
+export function chatTitle(question) {
+  const line = String(question ?? "")
+    .split("\n")
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .find(Boolean);
+  if (!line) return "";
+  if (line.length <= TITLE_LENGTH) return line;
+  const cut = line.slice(0, TITLE_LENGTH - 1);
+  // Not in the middle of a word, nor of a pair of UTF-16 units.
+  const space = cut.lastIndexOf(" ");
+  const kept = space > TITLE_LENGTH / 2 ? cut.slice(0, space) : cut.replace(/[\uD800-\uDBFF]$/, "");
+  return `${kept}…`;
+}
+
+/**
+ * The turns of a conversation the model is given again, from its messages in order: each question with its answer, left
+ * out when the answer failed or is empty (a question asked again after an error is then sent once).
+ */
+export function turns(messages) {
+  const out = [];
+  for (let i = 0; i < messages.length; i++) {
+    const question = messages[i];
+    const answer = messages[i + 1];
+    if (question?.role !== "user" || answer?.role !== "assistant") continue;
+    if (answer.error || typeof answer.content !== "string" || !answer.content.trim()) continue;
+    out.push({ role: "user", content: String(question.content ?? "") }, { role: "assistant", content: answer.content });
+    i++;
+  }
+  return out;
+}
+
+/** The days conversations are kept for (0: until their author deletes them). */
+export function retentionDays(value) {
+  const n = Math.floor(Number(value) || 0);
+  return n > 0 ? Math.min(MAX_RETENTION, n) : 0;
+}
+
+/**
+ * The conversations, and their routes under /chats. `keep`: new conversations are kept (when not, those already kept
+ * can still be read and deleted); `days`: conversations nothing was written in for so long are deleted (0: never);
+ * `everything`: questions on everything are turned on; `guard(user)` throws for those who may not use the assistant.
+ */
+export function createChats(whispmind, { keep = true, days = 0, everything = true, guard }) {
+  const { records, pages } = whispmind;
+  const text = (key, vars = {}) => {
+    const all = TEXTS[whispmind.locale()] ?? TEXTS.en;
+    return (all[key] ?? TEXTS.en[key]).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
+  };
+  const fail = (status, code, key, vars) => new whispmind.HttpError(status, code, text(key, vars));
+  const number = (n) => n.toLocaleString(whispmind.locale());
+  /** Conversations an answer is being written in, by person and conversation. */
+  const busy = new Set();
+  const lock = (userId, id) => `${userId} ${id}`;
+
+  /** A head as the browser gets it. */
+  const view = (userId, r) => ({
+    id: r.id,
+    scope: r.data?.scope === "page" ? "page" : "all",
+    pageId: r.data?.scope === "page" ? r.data.pageId : null,
+    pageTitle: r.data?.scope === "page" ? (r.data.pageTitle ?? "") : null,
+    title: r.title,
+    effort: CHAT_EFFORTS.includes(r.data?.effort) ? r.data.effort : "default",
+    count: Number(r.data?.count) || 0,
+    createdAt: r.createdAt,
+    updatedAt: Number(r.data?.lastAt) || r.createdAt,
+    busy: busy.has(lock(userId, r.id)),
+  });
+  const aboutPage = (r) => r.data?.scope === "page" && typeof r.data.pageId === "string";
+  /**
+   * Whether a conversation is to be deleted: its page is deleted for good, or, with an age limit, nothing was written in
+   * it for longer. One an answer is being written in waits for its end.
+   */
+  const outdated = (userId, r, now = Date.now()) =>
+    !busy.has(lock(userId, r.id)) &&
+    ((aboutPage(r) && !pages.exists(r.data.pageId)) || (days > 0 && now - (Number(r.data?.lastAt) || r.createdAt) > days * DAY));
+
+  /** Deletes a conversation and its messages; whether there was one. */
+  function remove(userId, id) {
+    const had = records.delete(userId, "chat", id);
+    records.deleteWhere(userId, "msg", { parent: id });
+    return had;
+  }
+
+  /** The heads of the person's conversations, those that are outdated deleted on the way. */
+  function heads(userId) {
+    const out = [];
+    for (const r of records.list(userId, "chat", { limit: 1000 })) {
+      if (outdated(userId, r)) remove(userId, r.id);
+      else out.push(r);
+    }
+    return out;
+  }
+
+  /** Those of the heads the person may see now: a conversation about a page, while they may read the page. */
+  function visible(userId, list) {
+    const ids = [...new Set(list.filter(aboutPage).map((r) => r.data.pageId))];
+    const readable = new Set(ids.length ? pages.readable(userId, ids) : []);
+    return list.filter((r) => !aboutPage(r) || readable.has(r.data.pageId));
+  }
+
+  /** A conversation of the person they may see, else a 404 (a hidden one is told apart from no other). */
+  function find(userId, id) {
+    const r = typeof id === "string" && ID.test(id) ? records.get(userId, "chat", id) : null;
+    if (!r) throw fail(404, "not_found", "noChat");
+    if (outdated(userId, r)) {
+      remove(userId, r.id);
+      throw fail(404, "not_found", "noChat");
+    }
+    if (!visible(userId, [r]).length) throw fail(404, "not_found", "noChat");
+    return r;
+  }
+
+  /** The messages of a conversation, in order: [{ id, role, content, at, … }]. */
+  function messages(userId, id) {
+    return records
+      .list(userId, "msg", { parent: id, limit: 1000 })
+      .reverse()
+      .map((r) => ({ id: r.id, ...(r.data && typeof r.data === "object" ? r.data : {}) }));
+  }
+
+  /** Pages cited by earlier answers that the person may no longer read: their number and title stay, not the link. */
+  function withReadableSources(userId, list) {
+    const ids = [...new Set(list.flatMap((m) => (Array.isArray(m.sources) ? m.sources.map((s) => s?.id).filter((x) => typeof x === "string") : [])))];
+    const readable = new Set(ids.length ? pages.readable(userId, ids) : []);
+    return list.map((m) =>
+      Array.isArray(m.sources)
+        ? { ...m, sources: m.sources.map((s) => (s && typeof s.id === "string" && !readable.has(s.id) ? { n: s.n, title: s.title, gone: true } : s)) }
+        : m,
+    );
+  }
+
+  /** Changes a head (read again, so that what changed in between stays). */
+  function change(userId, id, fn, title) {
+    const r = records.get(userId, "chat", id);
+    if (!r) return null;
+    return records.put(userId, "chat", id, fn({ ...r.data }), title === undefined ? {} : { title });
+  }
+
+  /**
+   * A conversation to ask in, of the `scope` the route answers (page, or everything): refused when conversations are
+   * not kept, when it is not the person's or they may not see it, and when it is about something else.
+   */
+  function open(userId, id, scope) {
+    if (!keep) throw fail(404, "not_enabled", "off");
+    const r = find(userId, id);
+    if (view(userId, r).scope !== scope)
+      throw new whispmind.HttpError(400, "wrong_scope", `This conversation is about ${r.data?.scope === "page" ? "a page" : "everything"}.`);
+    return r;
+  }
+
+  /**
+   * Whether a question may be asked in the conversation now: no answer is being written in it, it has room for the
+   * question and its answer, and the person's records have room for the longest answer. Changes nothing.
+   */
+  function check(userId, chat) {
+    if (busy.has(lock(userId, chat.id))) throw fail(409, "chat_busy", "busy");
+    if (records.count(userId, "msg", { parent: chat.id }) + 2 > MAX_CHAT_MESSAGES) throw fail(409, "chat_full", "full", { max: number(MAX_CHAT_MESSAGES) });
+    const room = records.usage(userId);
+    if (room.records + 2 > room.maxRecords || room.bytes + ANSWER_ROOM > room.maxBytes) throw fail(409, "chat_storage_full", "storageFull");
+  }
+
+  /**
+   * Starts an answer: checks the conversation (see `check`), keeps the question, and marks the conversation busy until
+   * `end(answer)` keeps the answer ({ content, error?, stopped?, sources?, help? }). Returns the conversation before the
+   * question, for the model (`turns`), the head as it is now (`chat`) and `end`, which never throws.
+   */
+  function begin(userId, chat, question, { pageTitle } = {}) {
+    check(userId, chat);
+    const key = lock(userId, chat.id);
+    busy.add(key);
+    try {
+      const earlier = messages(userId, chat.id);
+      records.put(userId, "msg", randomUUID(), { role: "user", content: question, at: Date.now() }, { parent: chat.id });
+      const head = change(
+        userId,
+        chat.id,
+        (data) => ({
+          ...data,
+          count: (Number(data.count) || 0) + 1,
+          lastAt: Date.now(),
+          ...(data.scope === "page" && typeof pageTitle === "string" && pageTitle.trim() ? { pageTitle: pageTitle.trim().slice(0, TITLE_MAX) } : {}),
+        }),
+        chat.title ? undefined : chatTitle(question),
+      );
+      let ended = false;
+      const end = (answer) => {
+        if (ended) return;
+        ended = true;
+        try {
+          // A conversation deleted while its answer was written: the answer goes with it.
+          if (!records.get(userId, "chat", chat.id)) return;
+          keepAnswer(userId, chat.id, answer);
+          change(userId, chat.id, (data) => ({ ...data, count: (Number(data.count) || 0) + 1, lastAt: Date.now() }));
+        } catch (e) {
+          whispmind.log.warn(`answer not kept: ${e instanceof Error ? e.message : e}`);
+        } finally {
+          busy.delete(key);
+        }
+      };
+      return { history: turns(earlier), chat: view(userId, head ?? chat), end };
+    } catch (e) {
+      busy.delete(key);
+      throw e;
+    }
+  }
+
+  /** Keeps an answer; one too large for a record (a text of characters that take four bytes each) is kept cut. */
+  function keepAnswer(userId, chatId, answer) {
+    const content = typeof answer?.content === "string" ? answer.content : "";
+    const data = {
+      role: "assistant",
+      content,
+      at: Date.now(),
+      ...(Array.isArray(answer?.sources) && answer.sources.length ? { sources: answer.sources } : {}),
+      ...(Array.isArray(answer?.help) && answer.help.length ? { help: answer.help } : {}),
+      ...(answer?.error ? { error: String(answer.error).slice(0, 2000) } : {}),
+      ...(answer?.stopped ? { stopped: true } : {}),
+    };
+    const id = randomUUID();
+    try {
+      records.put(userId, "msg", id, data, { parent: chatId });
+    } catch (e) {
+      if (e?.code !== "record_too_large") throw e;
+      records.put(userId, "msg", id, { ...data, content: content.slice(0, 50_000) }, { parent: chatId });
+    }
+  }
+
+  /** Deletes the outdated conversations of everyone (also done for one person when they list theirs). */
+  function sweep(now = Date.now()) {
+    let removed = 0;
+    for (const userId of records.users()) {
+      for (const r of records.list(userId, "chat", { limit: 1000 })) {
+        if (!outdated(userId, r, now)) continue;
+        remove(userId, r.id);
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  // The person's conversations, newest first: those of a page, or of a scope.
+  whispmind.route("GET", "/chats", ({ user, query }) => {
+    guard(user);
+    const scope = CHAT_SCOPES.includes(query?.scope) ? query.scope : null;
+    const pageId = typeof query?.pageId === "string" && query.pageId ? query.pageId : null;
+    const list = visible(user.id, heads(user.id))
+      .map((r) => view(user.id, r))
+      .filter((c) => (!scope || c.scope === scope) && (!pageId || c.pageId === pageId))
+      .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt);
+    return { chats: list, keep, max: MAX_CHATS, maxMessages: MAX_CHAT_MESSAGES };
+  });
+
+  whispmind.route("POST", "/chats", ({ user, body }) => {
+    guard(user);
+    if (!keep) throw fail(404, "not_enabled", "off");
+    const b = body && typeof body === "object" ? body : {};
+    if (!CHAT_SCOPES.includes(b.scope)) throw new whispmind.HttpError(400, "bad_scope", 'The scope is "page" or "all".');
+    const pageId = b.scope === "page" && typeof b.pageId === "string" ? b.pageId : "";
+    if (b.scope === "page" && (!pageId || !pages.role(user.id, pageId))) throw fail(404, "not_found", "noPage");
+    if (b.scope === "all" && !everything) throw fail(404, "not_enabled", "noAsk");
+    if (records.count(user.id, "chat") >= MAX_CHATS) throw fail(409, "too_many_chats", "tooMany", { max: number(MAX_CHATS) });
+    const effort = CHAT_EFFORTS.includes(b.effort) ? b.effort : "default";
+    const title = typeof b.title === "string" ? b.title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX) : "";
+    const pageTitle = typeof b.pageTitle === "string" ? b.pageTitle.trim().slice(0, TITLE_MAX) : "";
+    const data = { scope: b.scope, ...(b.scope === "page" ? { pageId, pageTitle } : {}), effort, count: 0, lastAt: Date.now() };
+    return { chat: view(user.id, records.put(user.id, "chat", randomUUID(), data, { title, parent: null })) };
+  });
+
+  whispmind.route("GET", "/chats/:chatId", ({ user, params }) => {
+    guard(user);
+    const r = find(user.id, params.chatId);
+    return { chat: view(user.id, r), messages: withReadableSources(user.id, messages(user.id, r.id)) };
+  });
+
+  // A new title, or another effort for the conversation's next questions.
+  whispmind.route("PATCH", "/chats/:chatId", ({ user, params, body }) => {
+    guard(user);
+    const r = find(user.id, params.chatId);
+    const b = body && typeof body === "object" ? body : {};
+    if (b.effort !== undefined && !CHAT_EFFORTS.includes(b.effort))
+      throw new whispmind.HttpError(400, "bad_effort", `The effort is one of ${CHAT_EFFORTS.join(", ")}.`);
+    if (b.title !== undefined && typeof b.title !== "string") throw new whispmind.HttpError(400, "bad_title", "The title is text.");
+    const title = typeof b.title === "string" ? b.title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX) : undefined;
+    const kept = change(user.id, r.id, (data) => (b.effort === undefined ? data : { ...data, effort: b.effort }), title);
+    return { chat: view(user.id, kept ?? r) };
+  });
+
+  // Deleting reaches the person's hidden conversations too (a page in the trash): they are still theirs.
+  whispmind.route("DELETE", "/chats/:chatId", ({ user, params }) => {
+    guard(user);
+    const id = typeof params.chatId === "string" && ID.test(params.chatId) ? params.chatId : null;
+    if (!id || !remove(user.id, id)) throw fail(404, "not_found", "noChat");
+    return { ok: true };
+  });
+
+  whispmind.route("DELETE", "/chats", ({ user }) => {
+    guard(user);
+    const deleted = records.clear(user.id, "chat");
+    records.clear(user.id, "msg");
+    return { deleted };
+  });
+
+  return { keep, open, check, begin, sweep, view };
+}

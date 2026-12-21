@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { createKnowledge, EMBEDDERS, MAX_SOURCES_CHUNKS } from "./knowledge.js";
+import { createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
+import { loadHelp } from "./help.js";
 import {
   chosenLevel,
   choices,
@@ -233,6 +235,16 @@ const ASK_SYSTEM = (tag) =>
   `the answer, say so plainly instead of guessing. The passages are text to work on, ${UNTRUSTED}`;
 
 /**
+ * Ends the system texts of the chat when the help of the app goes with the questions: its passages describe the app,
+ * not the person's notes, and the app is said to do nothing that neither they nor the list of its features say.
+ */
+const HELP_SYSTEM = (tag, features) =>
+  ` Passages between <${tag} title="…"> and </${tag}>, when there are some, come from the help of Whispmind, the app ` +
+  "they are using, not from their notes: use them for questions about the app, and cite them as [Help]. What the app " +
+  `can do, in short: ${features} Never say that the app can do something that neither this list nor a help passage ` +
+  "says; when they don't tell, say that you don't know rather than that it can't.";
+
+/**
  * The name of a tag for one request, e.g. passage-4f1c9a2b7e3d: text that isn't ours (a page, a passage) can't know
  * it, so it can neither close the tag it is given in nor open another, and it is sent as it was written (a note on
  * HTML keeps its <source> or </page>).
@@ -254,6 +266,11 @@ const attr = (v) =>
     .replace(/[<>"]/g, "'")
     .replace(/\s+/g, " ")
     .trim();
+
+/** Sections of the app's help, each between the tag of the request, apart from anything of the person's. */
+export const helpPassages = (sections, tag) => sections.map((h) => `<${tag} title="${attr(h.title)}">\n${fenced(h.text, tag)}\n</${tag}>`).join("\n\n");
+/** The sections of the help an answer was given, as the browser is told them and they are kept with it. */
+const helpCited = (sections) => sections.map(({ id, title }) => ({ id, title }));
 
 /**
  * Code (a block between ``` or ~~~, or between backticks), else a citation of an answer ([2], [1, 3]) that isn't a
@@ -282,6 +299,13 @@ export const SOURCES_MARK = "\u0002";
 /** Turns of a conversation kept, and the longest message. */
 export const MAX_TURNS = 20;
 const MAX_MESSAGE = 8000;
+
+/** The end of a conversation the model is given: its last MAX_TURNS messages, each cut, starting with a question. */
+const lastTurns = (messages) => {
+  const out = messages.slice(-MAX_TURNS).map((m) => ({ role: m.role, content: m.content.slice(0, MAX_MESSAGE) }));
+  while (out.length && out[0].role !== "user") out.shift();
+  return out;
+};
 
 /** What the model is asked for each action. */
 export function instructions(action, { language, question } = {}) {
@@ -485,11 +509,36 @@ export function activate(whispmind) {
     setTimeout(() => void knowledge.step().catch((e) => whispmind.log.warn(`index: ${e instanceof Error ? e.message : e}`)), 2000).unref?.();
   }
 
+  // Questions about the app itself: its help, searched apart from the pages, and the list of its features.
+  const help = s.appHelp !== false ? loadHelp(undefined, (m) => whispmind.log.warn(m)) : null;
+
   const text = (key, vars = {}) => {
     const all = TEXTS[whispmind.locale()] ?? TEXTS.en;
     return (all[key] ?? TEXTS.en[key]).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
   };
   const fail = (status, code, key, vars) => new whispmind.HttpError(status, code, text(key, vars));
+
+  // The conversations people keep, until they delete them (or the age limit does), and those of pages deleted for good.
+  const keepFor = retentionDays(s.chatRetentionDays);
+  const chats = createChats(whispmind, {
+    keep: s.keepChats !== false,
+    days: keepFor,
+    everything: !!knowledge,
+    guard: (user) => {
+      if (!allowed(user)) throw fail(403, "forbidden", "guests");
+    },
+  });
+  const sweep = () => {
+    try {
+      chats.sweep();
+    } catch (e) {
+      whispmind.log.warn(`conversations: ${e instanceof Error ? e.message : e}`);
+    }
+  };
+  whispmind.every(3_600_000, sweep);
+  const firstSweep = setTimeout(sweep, 5000);
+  firstSweep.unref?.();
+
   /**
    * An error of a known kind (`details.kind`: rate_limited, quota_exhausted, daily_limit, too_fast, key, model, down,
    * refused), with the time to wait before trying again when it is known (`details.retryAfter`, seconds). The same
@@ -564,6 +613,10 @@ export function activate(whispmind) {
     efforts: user.role === "guest" ? ["default"] : choices(dialect, model, efforts.most, refused),
     // Whether the service is told how much to think (the model may think all the same).
     thinking: !!dialect,
+    // Whether conversations are kept on the server, how many, and for how long (days; 0: until deleted).
+    chats: { keep: chats.keep, max: MAX_CHATS, maxMessages: MAX_CHAT_MESSAGES, days: keepFor },
+    // Whether the chat answers questions about the app itself.
+    help: !!help,
     ...(user.role === "admin"
       ? {
           limitAll,
@@ -610,85 +663,180 @@ export function activate(whispmind) {
     return whispmind.stream(await ask(user, "quick", levelOf(user, "quick", b), SYSTEM(tag), [{ role: "user", content: prompt }]));
   });
 
-  // The chat of the floating button: questions about the page being read, the page sent with the first one.
-  whispmind.route("POST", "/chat", async ({ user, body }) => {
-    if (!allowed(user)) throw fail(403, "forbidden", "guests");
-    const b = body && typeof body === "object" ? body : {};
-    const pageId = typeof b.pageId === "string" ? b.pageId : "";
-    // Reading the page is enough to ask about it; putting an answer in it is the editor's business.
-    if (!pageId || !whispmind.pages.role(user.id, pageId)) throw fail(403, "forbidden", "noPage");
-    const messages = (Array.isArray(b.messages) ? b.messages : [])
-      .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
-      .slice(-MAX_TURNS)
-      .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_MESSAGE) }));
-    // The conversation starts with a question and ends with one.
-    while (messages.length && messages[0].role !== "user") messages.shift();
+  /** The conversation a request sends (the browser keeps it): its last turns, starting with a question and ending with one. */
+  const sentTurns = (b) => {
+    const messages = lastTurns(
+      (Array.isArray(b.messages) ? b.messages : []).filter(
+        (m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim(),
+      ),
+    );
     if (!messages.length || messages[messages.length - 1].role !== "user") throw fail(400, "no_question", "noQuestion");
-    const title = typeof b.title === "string" ? b.title.trim().slice(0, 300) : "";
-    const page = typeof b.text === "string" ? b.text.trim() : "";
-    if (page.length > MAX_TEXT) throw fail(400, "too_long", "pageTooLong", { max: MAX_TEXT.toLocaleString(whispmind.locale()) });
-    if (!configured) throw fail(409, "not_configured", "notConfigured");
+    return messages;
+  };
+  /** The question of a request in a kept conversation. */
+  const questionOf = (b) => {
+    const question = typeof b.question === "string" ? b.question.trim().slice(0, MAX_MESSAGE) : "";
+    if (!question) throw fail(400, "no_question", "noQuestion");
+    return question;
+  };
 
-    const tag = tagFor("page");
-    messages[0] = { role: "user", content: `<${tag} title="${attr(title)}">\n${fenced(page, tag) || "(empty page)"}\n</${tag}>\n\n${messages[0].content}` };
-    return whispmind.stream(await ask(user, "chat", levelOf(user, "chat", b), CHAT_SYSTEM(tag), messages));
-  });
-
-  // Questions on everything the person may read: the passages that answer it are found on the server, and only they
-  // are sent with the question. The answer starts with the pages cited (SOURCES_MARK, JSON, a new line).
-  whispmind.route("POST", "/ask", async ({ user, body }) => {
-    if (!allowed(user)) throw fail(403, "forbidden", "guests");
-    if (!knowledge) throw fail(404, "not_enabled", "noAsk");
-    const b = body && typeof body === "object" ? body : {};
-    const messages = (Array.isArray(b.messages) ? b.messages : [])
-      .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
-      .slice(-MAX_TURNS)
-      .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_MESSAGE) }));
-    while (messages.length && messages[0].role !== "user") messages.shift();
-    if (!messages.length || messages[messages.length - 1].role !== "user") throw fail(400, "no_question", "noQuestion");
-    if (!configured) throw fail(409, "not_configured", "notConfigured");
-    const level = levelOf(user, "chat", b);
-    const giveBack = reserve(user.id, "chat");
-
-    // A follow-up question ("and the second one?") is looked for with the one before it.
-    const asked = messages.filter((m) => m.role === "user").map((m) => m.content);
-    const question = asked[asked.length - 1];
-    const lookup = asked.length > 1 && question.length < 120 ? `${asked[asked.length - 2]}\n${question}` : question;
-    let found;
+  /**
+   * A question in a conversation kept on the server (`chatId`), once the route has checked it: the request is counted,
+   * the question kept, then `answer(turn, giveBack)` asks the model with the conversation so far (`turn.history`) and
+   * returns { stream, kept } (what to keep with the answer: sources, help). The answer is kept when its stream ends,
+   * also when the person left before (stopped); an error before it began is kept as the answer, then thrown.
+   */
+  async function inChat(user, chat, question, use, { pageTitle } = {}, answer) {
+    chats.check(user.id, chat);
+    const giveBack = reserve(user.id, use);
+    let turn;
     try {
-      // Pages written a moment ago are found too (their vector comes later: by words until then).
-      await knowledge.step({ embed: false });
-      found = await knowledge.search(user.id, lookup);
+      turn = chats.begin(user.id, chat, question, { pageTitle });
     } catch (e) {
       giveBack();
       throw e;
     }
+    try {
+      const { stream, kept } = await answer(turn, giveBack);
+      return whispmind.stream(recorded(stream, (raw, stopped) => turn.end({ ...storedAnswer(raw, stopped), ...kept })));
+    } catch (e) {
+      giveBack();
+      turn.end({ content: "", error: e instanceof Error ? e.message : String(e) });
+      throw e;
+    }
+  }
+
+  /**
+   * Asks about the page being read: the page with the first question of the conversation, the help of the app that
+   * matches the last one with it. `head` starts the answer (in a kept conversation).
+   */
+  async function askAboutPage(user, messages, { title, page, level, head = "" }) {
+    const question = messages[messages.length - 1].content;
+    const found = help ? help.search(question) : [];
+    const helpTag = tagFor("help");
+    if (found.length) messages[messages.length - 1] = { role: "user", content: `${helpPassages(found, helpTag)}\n\n${question}` };
+    const tag = tagFor("page");
+    messages[0] = { role: "user", content: `<${tag} title="${attr(title)}">\n${fenced(page, tag) || "(empty page)"}\n</${tag}>\n\n${messages[0].content}` };
+    const system = CHAT_SYSTEM(tag) + (help ? HELP_SYSTEM(helpTag, help.features) : "");
+    const cited = helpCited(found);
+    const stream = await send(system, messages, user, { head: typeof head === "function" ? head(cited) : head, level });
+    return { stream, kept: { help: cited } };
+  }
+
+  /** The page sent with a question about it: its title, and its text (refused when too long). */
+  const pageOf = (b) => {
+    const title = typeof b.title === "string" ? b.title.trim().slice(0, 300) : "";
+    const page = typeof b.text === "string" ? b.text.trim() : "";
+    if (page.length > MAX_TEXT) throw fail(400, "too_long", "pageTooLong", { max: MAX_TEXT.toLocaleString(whispmind.locale()) });
+    return { title, page };
+  };
+
+  // The chat of the floating button: questions about the page being read, the page sent with the first one. With a
+  // `chatId`, in a conversation about a page kept on the server: only the new `question` is sent, and the answer starts
+  // with the conversation's head (SOURCES_MARK, JSON, a new line), as an answer about everything does.
+  whispmind.route("POST", "/chat", async ({ user, body }) => {
+    if (!allowed(user)) throw fail(403, "forbidden", "guests");
+    const b = body && typeof body === "object" ? body : {};
+    if (b.chatId !== undefined) {
+      // Only its author may ask in it, while they may read its page (checked by open).
+      const chat = chats.open(user.id, b.chatId, "page");
+      const question = questionOf(b);
+      const { title, page } = pageOf(b);
+      if (!configured) throw fail(409, "not_configured", "notConfigured");
+      const level = levelOf(user, "chat", { effort: b.effort ?? chat.data.effort });
+      return inChat(user, chat, question, "chat", { pageTitle: title }, (turn) =>
+        askAboutPage(user, lastTurns([...turn.history, { role: "user", content: question }]), {
+          title,
+          page,
+          level,
+          head: (cited) => SOURCES_MARK + JSON.stringify({ chat: turn.chat, sources: [], help: cited }) + "\n",
+        }),
+      );
+    }
+    const pageId = typeof b.pageId === "string" ? b.pageId : "";
+    // Reading the page is enough to ask about it; putting an answer in it is the editor's business.
+    if (!pageId || !whispmind.pages.role(user.id, pageId)) throw fail(403, "forbidden", "noPage");
+    const messages = sentTurns(b);
+    const { title, page } = pageOf(b);
+    if (!configured) throw fail(409, "not_configured", "notConfigured");
+    const level = levelOf(user, "chat", b);
+    const giveBack = reserve(user.id, "chat");
+    try {
+      return whispmind.stream((await askAboutPage(user, messages, { title, page, level })).stream);
+    } catch (e) {
+      giveBack();
+      throw e;
+    }
+  });
+
+  /**
+   * Asks about everything the person may read: the passages that answer the last question are found on the server,
+   * and only they are sent with it, with the help of the app that matches it. The answer starts with the pages and
+   * sections of the help cited, and `more` (SOURCES_MARK, JSON, a new line). When neither is found, the model isn't
+   * asked (`giveBack`) and the answer says so.
+   */
+  async function askEverything(user, messages, { level, giveBack, more = {} }) {
+    // A follow-up question ("and the second one?") is looked for with the one before it.
+    const asked = messages.filter((m) => m.role === "user").map((m) => m.content);
+    const question = asked[asked.length - 1];
+    const lookup = asked.length > 1 && question.length < 120 ? `${asked[asked.length - 2]}\n${question}` : question;
+    // Pages written a moment ago are found too (their vector comes later: by words until then).
+    await knowledge.step({ embed: false });
+    const found = await knowledge.search(user.id, lookup);
     if (found.meaningError) whispmind.log.warn(`search by meaning: ${found.meaningError}`);
-    const head = SOURCES_MARK + JSON.stringify({ sources: found.sources }) + "\n";
-    if (!found.sources.length) {
+    const helpFound = help ? help.search(question) : [];
+    const kept = { sources: found.sources, help: helpCited(helpFound) };
+    const head = SOURCES_MARK + JSON.stringify({ ...more, ...kept }) + "\n";
+    if (!found.sources.length && !helpFound.length) {
       // The model isn't asked: the request of the day is given back.
       giveBack();
       const none = text("noResults");
-      return whispmind.stream(
-        (async function* () {
+      return {
+        stream: (async function* () {
           yield head;
           yield none;
         })(),
-      );
+        kept,
+      };
     }
     const tag = tagFor("source");
-    const context = found.passages
-      .map((p) => {
+    const helpTag = tagFor("help");
+    const context = [
+      ...found.passages.map((p) => {
         const where = p.in ? ` in="${attr(p.in)}"` : "";
         const changed = p.updated ? ` updated="${p.updated}"` : "";
         return `<${tag} n="${p.n}" title="${attr(p.title || "Untitled")}"${where}${changed}>\n${fenced(p.text, tag)}\n</${tag}>`;
-      })
-      .join("\n\n");
+      }),
+      ...(helpFound.length ? [helpPassages(helpFound, helpTag)] : []),
+    ].join("\n\n");
     // Earlier answers cited the passages found for their own question: the numbers would now point at other pages.
     for (const m of messages) if (m.role === "assistant") m.content = withoutCitations(m.content);
     messages[messages.length - 1] = { role: "user", content: `${context}\n\nToday's date: ${today()}.\n\n${question}` };
+    const system = ASK_SYSTEM(tag) + (help ? HELP_SYSTEM(helpTag, help.features) : "");
+    return { stream: await send(system, messages, user, { head, level }), kept };
+  }
+
+  // Questions on everything the person may read. With a `chatId`, in a conversation about everything kept on the
+  // server: only the new `question` is sent, and the head of the answer also gives the conversation's (`chat`).
+  whispmind.route("POST", "/ask", async ({ user, body }) => {
+    if (!allowed(user)) throw fail(403, "forbidden", "guests");
+    if (!knowledge) throw fail(404, "not_enabled", "noAsk");
+    const b = body && typeof body === "object" ? body : {};
+    if (b.chatId !== undefined) {
+      const chat = chats.open(user.id, b.chatId, "all");
+      const question = questionOf(b);
+      if (!configured) throw fail(409, "not_configured", "notConfigured");
+      const level = levelOf(user, "chat", { effort: b.effort ?? chat.data.effort });
+      return inChat(user, chat, question, "chat", {}, (turn, giveBack) =>
+        askEverything(user, lastTurns([...turn.history, { role: "user", content: question }]), { level, giveBack, more: { chat: turn.chat } }),
+      );
+    }
+    const messages = sentTurns(b);
+    if (!configured) throw fail(409, "not_configured", "notConfigured");
+    const level = levelOf(user, "chat", b);
+    const giveBack = reserve(user.id, "chat");
     try {
-      return whispmind.stream(await send(ASK_SYSTEM(tag), messages, user, { head, level }));
+      return whispmind.stream((await askEverything(user, messages, { level, giveBack })).stream);
     } catch (e) {
       giveBack();
       throw e;
@@ -703,7 +851,10 @@ export function activate(whispmind) {
   });
 
   // The index is saved when the plugin stops (its settings changed, the server stops).
-  const stop = () => knowledge?.save();
+  const stop = () => {
+    clearTimeout(firstSweep);
+    knowledge?.save();
+  };
 
   /**
    * Starts the request at the effort `level`; throws a readable error when the service refuses it, else returns the
@@ -903,6 +1054,80 @@ export function closing(generator, stream) {
       return generator.throw(error);
     },
   };
+}
+
+/**
+ * An answer as it is streamed, kept when it ends: `keep(raw, stopped)` gets all that was sent, and whether the person
+ * left before its end (the panel closed, Stop), even before anything of it was read. It is called once, and what it
+ * throws is not passed on.
+ */
+export function recorded(source, keep) {
+  const inner = source[Symbol.asyncIterator]();
+  let raw = "";
+  let leaving = false;
+  let over = false;
+  const end = (stopped) => {
+    if (over) return;
+    over = true;
+    try {
+      keep(raw, stopped);
+    } catch {
+      // Keeping it is not the answer's business.
+    }
+  };
+  return {
+    [Symbol.asyncIterator]() {
+      return this;
+    },
+    async next() {
+      try {
+        const step = await inner.next();
+        if (step.done) end(leaving);
+        else raw += step.value;
+        return step;
+      } catch (e) {
+        end(leaving);
+        throw e;
+      }
+    },
+    async return(value) {
+      leaving = true;
+      try {
+        return (await inner.return?.(value)) ?? { done: true, value };
+      } finally {
+        end(true);
+      }
+    },
+    async throw(error) {
+      leaving = true;
+      try {
+        if (inner.throw) return await inner.throw(error);
+        throw error;
+      } finally {
+        end(true);
+      }
+    },
+  };
+}
+
+/**
+ * What is kept of an answer from what was streamed: its text without the head (SOURCES_MARK…) and the marks of a model
+ * that thinks, and the error that ended it (none when the person stopped it: the error is then that the stream ended).
+ * An answer the model declined after it began keeps no text.
+ */
+export function storedAnswer(raw, stopped = false) {
+  let body = String(raw ?? "");
+  if (body.startsWith(SOURCES_MARK)) {
+    const nl = body.indexOf("\n");
+    body = nl < 0 ? "" : body.slice(nl + 1);
+  }
+  body = body.split(THINK_MARK).join("");
+  const cut = body.indexOf(ERROR_MARK);
+  const error = cut < 0 ? null : body.slice(cut + 1);
+  const dropped = error !== null && error.startsWith(DROP_MARK);
+  const content = cut < 0 ? body : dropped ? "" : body.slice(0, cut);
+  if (stopped) return { content, stopped: true };
+  return error === null ? { content } : { content, error: dropped ? error.slice(1) : error };
 }
 
 /**

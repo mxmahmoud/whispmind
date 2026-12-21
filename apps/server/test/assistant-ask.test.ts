@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,6 +10,8 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { chunkText, searchTerms, words, CHUNK } from "../plugins/assistant/knowledge.js";
 // @ts-expect-error plain JavaScript plugin
 import { SOURCES_MARK, withoutCitations } from "../plugins/assistant/server.js";
+// @ts-expect-error plain JavaScript plugin
+import { createHelp, HELP_FILE, MAX_FEATURES, MAX_SECTIONS, parseHelp } from "../plugins/assistant/help.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -64,13 +67,15 @@ const setText = (id: string, text: string) => app.db.update(pages).set({ content
 /** The answer of /ask: the pages cited, and the text. */
 const ask = async (c: Client, question: string, before: { role: string; content: string }[] = []) => {
   const res = await c.post(`${A}/ask`, { messages: [...before, { role: "user", content: question }] });
-  if (res.statusCode !== 200) return { status: res.statusCode, message: res.json().message as string, sources: [], text: "" };
+  if (res.statusCode !== 200) return { status: res.statusCode, message: res.json().message as string, sources: [], help: [], text: "" };
   expect(res.body.startsWith(SOURCES_MARK)).toBe(true);
   const nl = res.body.indexOf("\n");
+  const head = JSON.parse(res.body.slice(1, nl));
   return {
     status: 200,
     message: "",
-    sources: JSON.parse(res.body.slice(1, nl)).sources as { n: number; id: string; title: string }[],
+    sources: head.sources as { n: number; id: string; title: string }[],
+    help: head.help as { id: string; title: string }[],
     text: res.body.slice(nl + 1),
   };
 };
@@ -390,6 +395,122 @@ describe("AI assistant: questions on everything one can read", () => {
     expect((await ask(boris, "zygomatique")).status).toBe(200);
     const again = await ask(boris, "zygomatique");
     expect(again.status).toBe(429);
+  });
+});
+
+describe("AI assistant: help about the app itself", () => {
+  /** What the last request to the model held: its system text, and its last message. */
+  const lastRequest = () => {
+    const body = received.filter((r) => r.url.endsWith("/chat/completions")).pop()!.body;
+    return { system: body.messages[0].content as string, last: body.messages[body.messages.length - 1].content as string };
+  };
+
+  it("has a short help sheet whose sections are found in the five languages", () => {
+    const raw = fs.readFileSync(HELP_FILE, "utf8");
+    expect(Buffer.byteLength(raw)).toBeLessThanOrEqual(30 * 1024);
+    const sheet = parseHelp(raw);
+    expect(sheet.features.length).toBeGreaterThan(500);
+    expect(sheet.features.length).toBeLessThanOrEqual(MAX_FEATURES);
+    expect(sheet.features).not.toContain("\n");
+    expect(sheet.sections.length).toBeGreaterThanOrEqual(20);
+    const ids = sheet.sections.map((s: { id: string }) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const section of sheet.sections as { id: string; keywords: string; text: string }[]) {
+      // Words for each of the five languages, kept out of what the model is sent.
+      const languages = section.keywords.split("|").map((k) => k.trim());
+      expect(languages, section.id).toHaveLength(5);
+      for (const words of languages) expect(words.length, section.id).toBeGreaterThan(0);
+      expect(section.text).not.toContain("Keywords:");
+      expect(section.text.length, section.id).toBeLessThanOrEqual(2000);
+    }
+
+    const help = createHelp(sheet);
+    const found = (q: string) => help.search(q).map((s: { id: string }) => s.id);
+    expect(found("How do I add a reminder?")[0]).toBe("reminders");
+    expect(found("Wie stelle ich eine Erinnerung ein?")[0]).toBe("reminders");
+    expect(found("Comment partager une page avec un invité ?")[0]).toBe("sharing-spaces-guests-and-groups");
+    expect(found("¿Cómo sincronizo un calendario de Google?")[0]).toBe("calendars");
+    expect(found("Come creo un'automazione?")[0]).toBe("automations");
+    expect(found("Kann ich eine Datenbank als CSV exportieren?")).toContain("import-export-and-backups");
+    // "Comment" asks how, in French: the comments of pages aren't what the question is about.
+    expect(found("Comment déplacer une page dans la corbeille ?")).not.toContain("comments-and-mentions");
+    expect(found("How do I reply to a comment?")[0]).toBe("comments-and-mentions");
+    expect(help.search("Combien coûte la toiture ?")).toEqual([]);
+    expect(help.search("What is the price of the boat?")).toEqual([]);
+    expect(help.search("Créer une automatisation de rappel pour les factures").length).toBeLessThanOrEqual(MAX_SECTIONS);
+  });
+
+  it("answers questions about the app from its help in every language, never from someone's page", async () => {
+    await enable({ provider: "openai", address: `${base}/v1`, apiKey: "sk-local" });
+    // A page of Boris's that looks like help, which Alice may not read.
+    const ws = await boris.personalWorkspace();
+    const secret = await boris.createPage(ws, "Erinnerung einstellen");
+    setText(secret, "Wie stelle ich eine Erinnerung ein? Geheimer Code 4711.");
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "motdepasse-alice" });
+    expect((await alice.get(`${A}/info`)).json().help).toBe(true);
+
+    const de = await ask(alice, "Wie stelle ich eine Erinnerung ein?");
+    expect(de.status).toBe(200);
+    expect(de.sources).toEqual([]);
+    expect(de.help[0]).toEqual({ id: "reminders", title: "Reminders" });
+    const { system, last } = lastRequest();
+    // The help comes in its own tag, and the model is told what it is and what the app can do.
+    const tag = last.match(/^<(help-[0-9a-f]{12}) title="Reminders">\n/)?.[1] as string;
+    expect(tag).toBeDefined();
+    expect(last).toContain("New reminder");
+    expect(last).not.toContain("Keywords:");
+    expect(last).not.toContain("4711");
+    expect(last.endsWith("Wie stelle ich eine Erinnerung ein?")).toBe(true);
+    expect(system).toContain(`Passages between <${tag} title="…"> and </${tag}>`);
+    expect(system).toContain("cite them as [Help]");
+    expect(system).toContain("self-hosted workspace for notes and databases");
+    expect(system).toContain("Never say that the app can do something");
+
+    expect((await ask(alice, "Comment partager une page avec un invité ?")).help[0]!.id).toBe("sharing-spaces-guests-and-groups");
+    expect((await ask(alice, "¿Cómo sincronizo un calendario de Google?")).help[0]!.id).toBe("calendars");
+    expect((await ask(alice, "Come creo un'automazione?")).help[0]!.id).toBe("automations");
+    expect(lastRequest().last).toContain("when a date arrives");
+
+    // Boris may read his page: it comes as a page, numbered, never inside the help.
+    const b = await ask(boris, "Wie stelle ich eine Erinnerung ein?");
+    expect(b.sources.map((s) => s.id)).toEqual([secret]);
+    expect(b.help[0]!.id).toBe("reminders");
+    const prompt = lastRequest().last;
+    const helpTag = prompt.match(/<(help-[0-9a-f]{12}) /)?.[1] as string;
+    const helpPart = prompt.slice(prompt.indexOf(`<${helpTag} `), prompt.lastIndexOf(`</${helpTag}>`));
+    expect(prompt).toContain("4711");
+    expect(helpPart).not.toContain("4711");
+    expect(prompt.indexOf("4711")).toBeLessThan(prompt.indexOf(`<${helpTag} `));
+
+    // In the chat about a page too, with the question it answers.
+    const page = await alice.createPage(await alice.personalWorkspace(), "Liste");
+    const res = await alice.post(`${A}/chat`, {
+      pageId: page,
+      title: "Liste",
+      text: "Acheter du pain.",
+      messages: [{ role: "user", content: "Come imposto un promemoria?" }],
+    });
+    expect(res.statusCode).toBe(200);
+    const chat = lastRequest();
+    expect(chat.last).toMatch(
+      /^<(page-[0-9a-f]{12}) title="Liste">\nAcheter du pain\.\n<\/\1>\n\n<(help-[0-9a-f]{12}) title="Reminders">\n[\s\S]*<\/\2>\n\nCome imposto un promemoria\?$/,
+    );
+    expect(chat.system).toContain("help of Whispmind");
+
+    // Turned off: no help, and a question nothing answers isn't sent.
+    await enable({ appHelp: false });
+    expect((await alice.get(`${A}/info`)).json().help).toBe(false);
+    const before = received.length;
+    const off = await ask(alice, "Wie stelle ich eine Erinnerung ein?");
+    expect(off.help).toEqual([]);
+    expect(off.text).toContain("rien trouvé");
+    expect(received.length).toBe(before);
+    expect(
+      (await alice.post(`${A}/chat`, { pageId: page, title: "Liste", text: "Pain.", messages: [{ role: "user", content: "Come imposto un promemoria?" }] }))
+        .statusCode,
+    ).toBe(200);
+    expect(lastRequest().last).not.toContain("<help-");
+    expect(lastRequest().system).not.toContain("help of Whispmind");
   });
 });
 
