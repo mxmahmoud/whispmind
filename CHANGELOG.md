@@ -47,8 +47,17 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Reminders no longer need a date in a page. A person can add one about any page they can read (viewer is enough), or,
   without a page, about a new note put in their inbox; guests choose a page shared with them. Each person can have 500
   such reminders not done yet. Any reminder, including one set on a date, can be put off until later, up to a year
-  ahead: saving the page keeps it put off, and a new date in the page ends it. The server routes come first (`POST`,
-  `PATCH`, `DELETE /api/reminders`, `POST /api/reminders/:id/snooze`); the buttons on the Reminders page follow.
+  ahead: saving the page keeps it put off, and a new date in the page ends it (`POST`, `PATCH`,
+  `DELETE /api/reminders`, `POST /api/reminders/:id/snooze`).
+- The Notifications page has a "New reminder" button, and the reminders you added can be changed or deleted there. The
+  text of a reminder that is already due can be changed without choosing a new time. Guests, who have no inbox, add
+  theirs from a page or from the feed.
+- "Later" on a due reminder: in an hour, tomorrow at 9:00, next week at 9:00, or any date up to a year ahead. A
+  reminder put off shows again in an open app and as a notification when its new time comes.
+- "Remind me about this page…" in a page's menu in the sidebar, and an optional reminder time in quick capture: the
+  note goes to the inbox with a reminder about it.
+- Notices from automations and buttons show in the Notifications page's feed with a bell, a title, a text and their
+  page, and any entry of the feed can become a reminder with "Remind me later".
 - When the server's clock is more than ten minutes behind the last reminder sent, reminders wait until it is right,
   for half an hour at most, and the server logs it. If the clock is still behind after half an hour, the time stored
   is taken to be the wrong one and set back, so the next start does not wait again. This can happen on a small board
@@ -60,6 +69,20 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   It is on by default, also for existing accounts.
 - Migration 0078 adds a store where plugins can keep small records per person, grouped by kind and parent. Deleting an
   account removes its records.
+- Plugins can keep small records for each person in Whispmind's database with `whispmind.records` (a chat and its
+  messages, for example), with no files or tables of their own. Each plugin sees only its own records. They are
+  deleted with the person's account and kept when the plugin is turned off or uninstalled. A plugin may keep up to
+  1 MB a record, and 20,000 records and 20 MB per person (docs/PLUGINS.md).
+- Plugins can ask with `whispmind.pages.exists` whether a page is still there, in the trash or not, so what they keep
+  about a page can wait while it is in the trash and be deleted once it is deleted for good.
+- Buttons and automations can notify people: the people of a person column of the row, chosen people, or the
+  automation's author. They are told under Notifications, on their devices and by e-mail, if they can see the page or
+  row. Nobody is told about their own change or click. Each button or automation keeps one entry per page and person,
+  which the next notice replaces and marks unread again (docs/BUTTONS.md).
+- A new step for buttons and automations, "Add to a page", adds text (Markdown) at the end of a chosen page or of the
+  current page or row, with the rights of the person the steps run as.
+- A person gets at most 30 notices an hour from buttons and automations, and one step tells at most 20 people. Those
+  held back are noted in the automation's run, which still counts as a success.
 
 ### Changed
 
@@ -85,6 +108,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   stay listed as due. A reminder whose time was moved to more than a day ago is only listed.
 - When a device does not take a notification (for example, its push service is briefly unreachable), it is tried again
   three times within ten minutes, that device alone. The e-mail is still sent once.
+- Automations on a schedule refuse, when saved, the steps that need the current row: changing the row, adding to the
+  row's page, and notifying the people of one of its columns.
 
 ### Fixed
 
@@ -95,6 +120,12 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - AI assistant: answers of Mistral's reasoning models, which arrive in pieces, are read correctly instead of being
   lost.
 - A page with a custom icon no longer shows the icon's id in the title of its reminder notifications.
+
+### Security
+
+- Steps that notify people can't be set up with an API token or by a guest, in automations or in button columns. They
+  never run from a public form, a guest's click on such a button tells nobody, and people who can't edit a database see
+  only that such a step exists, not whom it tells or what.
 
 ## [6.1.0] - 2026-12-19
 

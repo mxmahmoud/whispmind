@@ -152,11 +152,13 @@ What `activate` receives:
 | `formulaFunction(name, { min, max, help, run })` | formula function computed on the server. `run` receives the already evaluated arguments (numbers, texts, booleans, lists, dates). |
 | `pages.role(userId, pageId)` | a user's role on a page |
 | `pages.readable(userId, pageIds)` | those of the pages given that a user may read (out of the trash), in the same order |
+| `pages.exists(pageId)` | whether a page, database or row is still there, in the trash or not: false once it is deleted for good. It says nothing of who may read it. What a plugin keeps about a page can then wait while the page is in the trash, and be deleted once the page is gone. |
 | `content.changed(after, limit)` | pages, databases and rows changed after `after` (`{ updatedAt, id }` of the last one read, or null to start), oldest first, at most `limit` (200 by default, 1,000 at most), templates and trash left out: `{ id, kind, title, icon, workspaceId, parentId, updatedAt, text }`, `text` being the page's text and a row's values. To build an index of one's own; show a user only what `pages.readable` lets through. |
 | `content.ids()` | ids of all the pages, databases and rows out of the trash, to forget the others |
 | `HttpError` | error with an HTTP status |
 | `locale()` | language of the user being served (`"en"`, `"fr"`…) |
 | `userSecrets.get / set / delete(userId, value)` | data kept for one user (an account on another service, a token…), any JSON, stored encrypted with `APP_SECRET` and deleted with the user |
+| `records.put / get / list / delete / deleteWhere / clear / count / usage / users` | small JSON records kept for each user in the database (a chat and its messages…), see [Records kept for each user](#records-kept-for-each-user) |
 | `attachments.create({ userId, pageId, filename, mimeType, data })` | attaches a file to a page as if the user had uploaded it: they must be able to edit the page, and `MAX_UPLOAD_MB` applies. `data` is a Buffer or a stream (e.g. a `fetch` response's `body`). Returns `{ id, filename, mimeType, size, url }`. |
 | `request(userId, method, path, body)` | calls Whispmind's API (`/databases/…`, `/pages/…`, see [API.md](API.md)) as a user, with their rights, as if they had made the request. Resolves with the JSON answer, throws an `HttpError` on an error. |
 | `connectedAccount({ describe, disconnect })` | lists the user's account on another service in **My account › Connected services**: `describe(userId)` returns what to show ("ada@gmail.com") or null when not connected, `disconnect(userId)` forgets and revokes it. |
@@ -169,6 +171,39 @@ What `activate` receives:
 | `markdown(text)` | page blocks, as the editor keeps them, from Markdown (headings, lists, to-dos, quotes, code, tables, links): to put text written elsewhere in a page. |
 
 A plugin must never send a user data they couldn't see themselves.
+
+### Records kept for each user
+
+`records` keeps small JSON records for each user in Whispmind's database, so a plugin needs no files or tables of its
+own for them: a chat and its messages, for example. Each plugin sees only its own records. They are deleted with the
+user's account, and kept when the plugin is turned off or uninstalled, as its settings are.
+
+```js
+const chat = whispmind.records.put(user.id, "chat", chatId, { scope: "page", pageId }, { title: "Trip plans" });
+whispmind.records.put(user.id, "msg", crypto.randomUUID(), { role: "user", content: question }, { parent: chatId });
+const last = whispmind.records.list(user.id, "msg", { parent: chatId, limit: 40 }).reverse();
+```
+
+- `put(userId, kind, id, data, { title, parent })` keeps `data`, any JSON value, under a kind and an id, in place of
+  the record that was there. A `title` (cut at 200 characters) or a `parent` (the id of the record it belongs to) left
+  out stays as it was. It returns the record: `{ kind, id, parent, title, data, size, createdAt, updatedAt }`, with
+  times in milliseconds since 1970.
+- `get(userId, kind, id)` returns a record, or null.
+- `list(userId, kind, { parent, limit, before })` returns records newest first: all of that kind, or those under
+  `parent` (`null`: those under none). It returns at most `limit` (100 by default, 1,000 at most). Pass the id of the
+  last record read as `before` to read on.
+- `count(userId, kind, { parent })` counts records. `delete(userId, kind, id)`, `deleteWhere(userId, kind, { parent })`
+  and `clear(userId, kind)` delete them; `kind` is optional for `clear`. Deleting a record leaves the ones under it:
+  delete those with `deleteWhere`.
+- `usage(userId)` returns `{ records, bytes, maxRecords, maxBytes, maxRecordBytes }`. `users()` returns the users who
+  have records, for a clean-up that goes through all of them (an age limit, for example).
+
+Limits, per user and plugin: 1 MB a record, and 20,000 records and 20 MB in all. Past them, `put` keeps nothing and
+throws an `HttpError` with a message in the user's language: 413 `record_too_large`, or 409 `plugin_storage_full`
+(`details.limit` is `"records"` or `"bytes"`). A record replaced by one no larger is always kept. Check `usage` before
+work whose result must not be lost. A kind is 1 to 64 letters, digits, `_`, `.`, `:` or `-`; an id is 1 to 200
+characters without control characters. Records are stored as plain JSON, like page content: keep passwords and tokens
+in `userSecrets`, and check `pages.readable` before showing a user what a record says about a page.
 
 ### Example: syncing with another service
 

@@ -277,8 +277,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 - Database automations: when a row is added, a column changes or a date arrives, run steps on the row (e.g. "Status
   set to Paid → fill in the payment date"), or on a schedule (every day, week or month), with the last runs, their duration
   and their errors listed, also manageable by AI agents through MCP (no webhook steps), e.g. a monthly row of a view's totals into a history database with `{{calc.<view>.<column>.sum}}`. Steps can hold formulas (`{{= dateAdd(prop("Due"), 1, "weeks")}}`).
-- Buttons with automations and forms: add a row, change the current row, create a page from a template, open a
-  link, call a webhook, after an optional form that can also be opened by a public link. See [docs/BUTTONS.md](docs/BUTTONS.md).
+- Buttons with automations and forms: add a row, change the current row, create a page from a template, add text to
+  a page, notify people, open a link, call a webhook, after an optional form that can also be opened by a public link. See [docs/BUTTONS.md](docs/BUTTONS.md).
 - Dates written in plain words (`@tomorrow 9am`, `@vendredi`, `@in 3 days`) with reminders, sent as notifications
   to the phone or computer, and by e-mail.
 - E-mail through any SMTP server or Resend, set in Administration: reminders, mentions, replies, invitations and

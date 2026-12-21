@@ -341,7 +341,7 @@ databases, pages and templates in the token's spaces: anything else is answered 
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/databases/:id/automations` | The database's automations, each with its latest `runs` (5 by default, `?runs=20` for all kept): `at`, `rowId`, `rowTitle`, `error` (null when it went well), `status` (`ok`, `error` or `skipped` when nothing was left to run) and `durationMs` (null for runs from before it was recorded). Readers of the database may list them, with webhook addresses and bodies hidden; changing them needs the "editor" role. |
+| `GET /api/databases/:id/automations` | The database's automations, each with its latest `runs` (5 by default, `?runs=20` for all kept): `at`, `rowId`, `rowTitle`, `error` (null when it went well), `status` (`ok`, `error` or `skipped` when nothing was left to run), `note` (null except for a run that went well but differently, for example people not notified because of the hourly limit) and `durationMs` (null for runs from before it was recorded). Readers of the database may list them, with webhook addresses and bodies hidden and notify steps given as `{ "type": "notify", "to": [], "title": "" }`; changing them needs the "editor" role. |
 | `POST /api/databases/:id/automations` | Creates one: `{ "name"?, "enabled"?, "trigger", "steps" }`. |
 | `PUT /api/automations/:id` | Replaces it (same body). |
 | `POST /api/automations/:id/enabled` | Pauses or resumes it: `{ "enabled": false }`. |
@@ -350,6 +350,24 @@ databases, pages and templates in the token's spaces: anything else is answered 
 Triggers: `{ "type": "row_added" }`, `{ "type": "property_changed", "propertyId", "to": "Paid" or null }` (`to`: an
 option's name, `"true"`/`"false"` for a checkbox, or a text; null for any change), and
 `{ "type": "date_reached", "propertyId" }` (a date column: at its time, or at 9:00 for a day).
+
+Two steps of buttons and automations deserve a word:
+
+- `{ "type": "notify", "to": [...], "title", "body"? }` takes 1 to 3 targets, each one of `{ "kind": "runner" }`,
+  `{ "kind": "people", "propertyId", "fallback": "runner" | "none" }` or `{ "kind": "users", "userIds": [...] }` (1 to
+  20 people). `title` has at most 200 characters and `body` at most 1000.
+- `{ "type": "append_page", "pageId": null or a page id, "content" }` appends Markdown (at most 5000 characters);
+  `null` means the current page or row.
+
+Saving rules:
+
+- A `notify` step can't be saved with a token (403 `notify_token`): not in `POST` or `PUT`, nor in a button column's
+  settings (`POST /api/databases/:id/properties`, `PATCH /api/databases/:id/properties/:propId`). Guests get 403
+  `guest_forbidden`. Pausing or resuming (`POST /api/automations/:id/enabled`) stays allowed.
+- A `people` target must name a person column of the database (400 `bad_step`).
+- On a schedule, `update_row`, `append_page` without a `pageId`, and `notify` with a `people` target are refused (400
+  `bad_step`).
+- With a token, an `append_page` step may only name a page in the token's spaces (otherwise 404).
 
 ## Public forms of databases
 

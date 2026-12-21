@@ -147,6 +147,26 @@ rest of the day. Ctrl+Alt+J (⌃⌥J on a Mac) and *Open today's note* in the co
 like any page, and a note in the trash is no longer the note of its day (opening that day makes a new one). Guests
 have no journal.
 
+## Reminders
+
+Besides dates in pages ("@remind tomorrow 9am"), you can add reminders yourself. Open **Notifications** and choose
+**New reminder**, or use **Remind me about this page…** in a page's menu in the sidebar. Choose when with the quick
+choices (in 1 hour, tomorrow at 9:00, next week at 9:00) or **Pick a date and time…**. A reminder without a page puts a
+note with its text in your inbox. The reminders you added can be changed and deleted, and the text of one that is
+already due can be changed without picking a new time; a reminder that comes from a date in a page follows that date,
+so you change it there. Guests have no inbox, so they don't get **New reminder**: they add a reminder from a page they
+can open, or from the feed.
+
+Quick capture (Ctrl+Alt+N) has an optional **Remind me** time too: the note goes to your inbox and a reminder about it
+is added.
+
+A reminder that is due has a **Later** button: in 1 hour, tomorrow at 9:00, next week at 9:00, or another date and time
+up to a year ahead. It goes off again then, in the app and as a notification on your devices.
+
+Notices sent by automations and buttons, and by Whispmind itself, appear in the feed of the **Notifications** page next
+to mentions and replies, with a bell, a title, a text and their page. Each entry has **Remind me later**, which makes a
+reminder about its page.
+
 ## Template gallery
 
 A page can start from a template: on an empty page, *Start from a template* offers the template pages of your spaces

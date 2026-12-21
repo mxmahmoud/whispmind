@@ -1,8 +1,8 @@
 # Buttons, automations and forms
 
 A **button** runs a list of steps when it is clicked: add a row to a database, change the current row, create a page,
-open a page or a link, call a webhook. It can first open a **form**, whose answers the steps use. A form can also get a
-**public link**, to collect answers from people without an account.
+add text to a page, notify people, open a page or a link, call a webhook. It can first open a **form**, whose answers
+the steps use. A form can also get a **public link**, to collect answers from people without an account.
 
 - In a page: type `/button` (`/bouton`). Its settings open from the gear next to it.
 - In a database: add a column of type **Button**, then **Set up the button** in the column's menu. Each row has its
@@ -18,6 +18,8 @@ fails, and the button stops there, saying which step failed.
 | Add a row to a database | A value per column (empty leaves the column empty), page content in Markdown, and optionally opens the row. |
 | Change this row | For a button column, or a button in a row's page: the columns to change. |
 | Create a page | Inside this page or another one, from a page template or not, with a title and content; optionally opens it. |
+| Add to a page | Adds text (Markdown) at the end of a page: this page (or row), or one you choose. It needs the right to edit that page. |
+| Notify people | Tells people in their notifications, on their devices and by e-mail: the people of a person column of the row, people you choose, or (in an automation) you. A title and an optional text, both with variables. See [Notifying people](#notifying-people). |
 | Open a page or a link | A page of Whispmind, or an address (`https://…`, or a variable such as `{{created.url}}`). |
 | Call a webhook | Sends a POST request with JSON: the body you write, or by default the button, user, page, row, form answers and what the steps created. Home Assistant, n8n, Zapier… |
 
@@ -39,6 +41,29 @@ An administrator can also turn webhooks off altogether: **Administration › Sec
 call webhooks** (on by default). Off, the server calls no address: a button, automation or public form that reaches
 a webhook step stops there with an error saying webhooks are off (the steps before it have run), an automation's
 run records that error, and the button editor says so under the address.
+
+### Notifying people
+
+A **Notify people** step tells up to three groups of people: the people of a person column of the current row, people
+you choose, or, in an automation, you (the person it runs as). In an automation you can also choose to be told
+yourself when the column is empty. The notice has a title (empty: the page's name) and an optional text, both with
+variables. It appears under **Notifications** and opens the page or row. It also goes to the devices where
+notifications are turned on, and by e-mail unless the person turned off **Notifications from automations and buttons**
+in their account.
+
+- Only people who can see the page or row are told. The others are skipped without a message.
+- Nobody is told about their own change or click. A row added by a public form, by a script or an agent with an API
+  token, or by a connected service is no one's own change, so the automation's author is told.
+- Each button or automation keeps one entry per page and person. The next notice replaces it and comes back unread.
+- A person gets at most 30 such notices an hour, and one step tells at most 20 people. Those held back are noted in
+  the automation's run, which still counts as a success.
+- Public forms never run this step. Guests can't set it up, and a guest's click on such a button tells nobody.
+- It can't be saved with an API token, in an automation or in a button column: a script or an agent never decides on
+  its own whom the server notifies. A button written into a page's content with a token can hold the step. It runs
+  only when someone signed in clicks it, as that person.
+- People who can't edit the database see that an automation has a notify step, but not whom it tells or what.
+
+On a schedule there is no row, so a schedule can tell chosen people or its author, not the people of a column.
 
 ### Values
 
@@ -75,8 +100,9 @@ A formula that fails stops the steps with its message, listed in the automation'
 
 A database's **automations** run the same steps by themselves: when a row is added, when a column changes, when a
 date arrives, or **on a schedule** (every N days, weeks on some days, or months on a day, at a time in a time zone,
-from a day and until an optional last one). Steps on a schedule act on no row: they add rows, create pages or call
-webhooks, and may use formulas such as `{{= dateAdd(today(), 1, "weeks")}}`. A time missed while the server was off
+from a day and until an optional last one). Steps on a schedule act on no row: they add rows, create pages, add text
+to a chosen page, notify chosen people or the automation's author, or call webhooks, and may use formulas such as
+`{{= dateAdd(today(), 1, "weeks")}}`. A time missed while the server was off
 still runs once, within a day.
 
 ## Forms
