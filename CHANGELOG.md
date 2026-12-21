@@ -196,13 +196,13 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   the run gathered or to a page it retrieved, accepts in a url cell only a gathered address, and removes HTML that could
   load or open something, read as a browser reads it. In document blocks, plugin blocks (such as embeds) become their
   text, and any other block attribute that holds an address is removed.
-- Groundwork for assistant runs: an engine that works through a run's steps in the background. No feature starts runs
-  yet. A run goes on with its next step after a restart, fails after three interruptions, and never hands its result
-  over twice. It keeps to its model calls, its working time and the text a call may send, and starts keep to the limits
-  per person, conversation and automation, also after runs are deleted. When the service is busy, a step is tried again
-  twice; when it refuses one of several calls made at once, the others are stopped. While the assistant plugin
-  restarts, runs wait for it for up to ten minutes. A run ends when its owner's account is disabled or may no longer
-  have runs. Each automation keeps its last 20 finished runs.
+- Groundwork for assistant runs: an engine that works through a run's steps in the background. A run goes on with its
+  next step after a restart, fails after three interruptions, and never hands its result over twice. It keeps to its
+  model calls, its working time and the text a call may send, and starts keep to the limits per person, conversation and
+  automation, also after runs are deleted. When the service is busy, a step is tried again twice; when it refuses one of
+  several calls made at once, the others are stopped. While the assistant plugin restarts, runs wait for it for up to
+  ten minutes. A run ends when its owner's account is disabled or may no longer have runs. Each automation keeps its
+  last 20 finished runs.
 - Groundwork for assistant runs: server settings, with every switch off by default: runs from the chat, AI automations,
   runs for guests and reading the web, with allowed and refused domains (an entry that isn't a domain is refused). They
   also set the runs a day per person and per automation author (10 each), the model calls (12) and minutes of work (20)
@@ -239,6 +239,35 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   request made with an API token can't start runs (docs/PLUGINS.md).
 - Plugins can ask for a page and everything under it as they are at that moment, with `whispmind.pages.within`, and end
   a request of `whispmind.net.request` while it is under way, with its `signal` option (docs/PLUGINS.md).
+- AI assistant: a web search service for AI runs, set in Administration › Plugins › AI assistant (plugin version
+  1.10.0): a SearXNG-compatible server at your address, or Brave Search with your own key. None is set by default, and
+  runs only use it once administrators allow the web for them; guests never do. The service gets a few search words, and
+  the server then reads the pages found itself. A server on the local network has to be allowed by its own setting
+  (docs/AI_ASSISTANT.md).
+- AI assistant: `GET /api/plugins/assistant/info` tells administrators whether the web search service can be used, and
+  why it can't or why the last search failed.
+- AI assistant: the changes a run suggests can be looked at, applied or dismissed by the person who asked. The preview
+  shows what would be written beside what is there now, and marks what replaces or empties a cell. A suggestion can
+  create a page, add to a page, add up to 20 rows, change a row, or start from a ready-made template with its
+  automations paused; it never shares, deletes or administers anything. Nothing is written before its owner applies it,
+  with the rights they have at that moment, and each suggestion is decided once.
+- Suggested changes that a person applies carry the AI assistant's name in My account's activity and in the page
+  history, and the administrators' activity log records them with what they did (a new page, rows added…). Automations
+  count them as changes made by an agent.
+- Groundwork for assistant runs: plugins get the interface of runs (`whispmind.ui.ai`): the consent asked before a run,
+  with its steps and cost; a timeline of its steps with Stop and Try again; the answer with its sources and notices; and
+  suggested changes to preview, apply or dismiss. A change that would empty or replace a value is shown before it can be
+  applied (docs/PLUGINS.md).
+- Automations can start with an AI step: it follows the instructions of the person who set it up, reading what they
+  choose (the row, an address in the row, a view, their pages, the web), and gives the steps after it a text or named
+  values as variables. It is off until an administrator allows AI runs and AI in automations. Members set it up in the
+  app; guests and API tokens can't (docs/BUTTONS.md).
+- An AI step can add rows to a database, up to 10 at a time: values are fitted to the columns, the author can set
+  columns themselves, and an item whose link or title is already there is left out.
+- The API can run an automation's failed or skipped run again on the same row (`POST /api/automations/:id/run` with
+  `runId`), for the person the automation runs as or an administrator.
+- MCP: `create_database_automation` and `update_database_automation` take `conditions` and `timeZone`. An update that
+  leaves them out keeps those saved, and an empty list removes the conditions.
 
 ### Changed
 
@@ -293,6 +322,10 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   on (`GET /api/buttons/webhook-policy` also answers `weather`).
 - AI assistant: when the service takes more than a minute to begin its answer, the error's `details.kind` is now
   `timeout` instead of `down`. The message is the same.
+- Changing an automation's trigger, steps or author, or turning it off, stops the AI work it is waiting for; that run is
+  logged as skipped.
+- MCP: the descriptions of the automation tools name the trigger for removed rows, the time before a date, and whose
+  changes a trigger may count.
 
 ### Fixed
 
@@ -314,6 +347,7 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   ones block the import, and a default value the column doesn't take, or one on a unique column, is dropped.
 - Automation summaries and the choice of a target value show an option's name; an option deleted since is described
   as such instead of showing its internal id.
+- An image import keeps to its time limit when the server's clock is corrected while it runs.
 
 ### Security
 
@@ -336,6 +370,15 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   change is ignored.
 - What an AI run reads can't choose what it searches for or which pages its suggested changes are about. Images, and
   links to addresses the run didn't gather, are removed from what it writes.
+- The key of the web search is stored encrypted, deleted when its service or address changes, sent to that service only
+  and taken out of error messages. Redirections of a search service aren't followed.
+- Suggested changes are limited to a closed list of five tools whatever is stored. Their arguments and texts are checked
+  again when they are applied, and neither API tokens, plugins nor the AI run itself can apply one.
+- What a row, a form answer, a page or a web page says reaches an AI step as data only: its instructions accept no
+  variables but the date and time, no address is read from a column that a public form fills in, and what the AI wrote
+  can't add images, link to addresses the run didn't gather, or choose the server a webhook calls.
+- The rows, page text and address given to an automation's AI run are cleared after the days set for what AI runs read
+  (`aiRunKeepDays`), as the texts its steps read are.
 
 ## [6.1.0] - 2026-12-19
 

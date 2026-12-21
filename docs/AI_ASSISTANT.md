@@ -35,6 +35,10 @@ In **Administration › Plugins › AI assistant**:
 | Guests may use it too | Off by default: only members, not people invited from outside on a page. |
 | Questions on everything one can read | On by default: adds **Everything** to the chat (see below). Off, the chat is about the open page only. |
 | Help about the app | On by default: the chats also answer questions about Whispmind itself, from a short built-in help (sections in their own tag, cited as **Help**) and a list of the app's features of at most 1,500 characters sent with each question. Nothing of anyone's pages goes into the help. |
+| Web search | None by default. The service AI runs search the web with: **SearXNG, or a compatible server**, or **Brave Search**. See [Web search for AI runs](#web-search-for-ai-runs). |
+| Address of the web search | SearXNG only: its address (`https://search.example.org`), with its path if it has one, or the address of its search page. Parameters are kept (`https://search.example.org/search?engines=wikipedia`). An address with a user name and password in it is refused. |
+| The web search may be on the local network | Off by default. On: the address above may be this server or its local network. It holds for this address only: pages on the local network are never read, even when a search finds them. |
+| API key for the web search | Brave Search: the key of your account there. SearXNG: empty, unless its address asks for a key (sent as `Authorization: Bearer …`). Kept encrypted and never shown again. Changing the service or the address of the web search deletes it, unless a new one is typed in the same save. |
 | Keep conversations | On by default: conversations with the assistant can be kept on the server and picked up again (see [Conversations](#conversations)). Off: no new conversation is kept and none of those kept can be asked in; their authors can still read and delete them. |
 | Delete conversations after (days) | 0 (the default): conversations are kept until their author deletes them. Otherwise a conversation nothing was written in for so many days is deleted (checked every hour). |
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
@@ -227,7 +231,10 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
 - The menu and the panel say where the text goes: "The selected text is sent to Anthropic (claude-opus-5-5)", or
   "to the model at nas.local:11434" for a local one.
 - Requests go from the server, not from the browser: the key never reaches the browser. The server reaches the
-  service's own address only; the address of the model is the one address allowed on your local network.
+  service's own address only. The addresses typed for the model and for the search by meaning may be on your local
+  network, and so may that of a SearXNG server when its setting allows it.
+- With a web search service set up, an AI run that may use the web sends it a few search words, then reads the pages
+  found from the server. See [Web search for AI runs](#web-search-for-ai-runs).
 - With Anthropic, requests follow version `2026-10-21` of its API. The effort is the one chosen for the use (see
   [Thinking effort](#thinking-effort)); with **Service default**, none is sent and the model uses its own. When the
   model thinks before answering, its thinking isn't shown and counts in the longest answer of the settings. When `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5`,
@@ -254,9 +261,9 @@ copy the budget here".
   tags whose names end with a code drawn at random for the request, so that a page cannot close the tag it is given
   in to pass for the question or for another page; the text itself is sent as it is written (a note about HTML keeps
   its `<source>` tags).
-- The assistant has no tools: it cannot open an address, search further, write in a page or change anything. Its
-  answer is text, shown as text (no link or image of the answer is loaded in the chat), and nothing reaches a page
-  without your click.
+- In the menu and the chat, the assistant has no tools: it cannot open an address, search further, write in a page or
+  change anything. Its answer is text, shown as text (no link or image of the answer is loaded in the chat), and nothing
+  reaches a page without your click.
 - When an answer is inserted in a page, its images become links: an image is fetched from its address as soon as the
   page is shown, which could carry what the answer was written from to another server.
 - When you leave (the panel closed, **Stop**, another page), the request to the service ends at once.
@@ -296,6 +303,10 @@ id), `effort` (the level each use really gets: `quick`, `chat`, `runs`), `effort
 `{ error, message, details }`; `details.kind` is one of `rate_limited`, `quota_exhausted`, `daily_limit` (with
 `scope`: `person` or `server`), `too_fast`, `key`, `model`, `down`, `timeout` (the service took more than a minute to
 begin its answer) or `refused`, with `retryAfter` in seconds when it is known.
+
+Administrators also get `web` from `GET /info`: null without a web search service, else `service` (`searx` or `brave`),
+`host`, `ready` (whether its settings can work) and `error` (what is wrong with them, or why the last search failed;
+null when all is well).
 
 Conversations kept on the server have their own routes under `/api/plugins/assistant` (session only; plugin routes
 are not reachable with API tokens):
@@ -337,13 +348,49 @@ References such as [2] stay only when the run has a source with that number. The
 are taken out, because removing one can join the text around it into a link or a tag. Texts for a cell or a notice hold
 no references.
 
+### Web search for AI runs
+
+A run can look for public web pages when three things are true: a search service is set up in the plugin, administrators
+allow the web for runs (`aiWeb`), and the person, or the author of the automation, asks for it. Guests never search the
+web.
+
+**SearXNG.** Give the address of a server you run or may use. Two things to check on it:
+
+- It must answer in JSON: add `json` to the list `search.formats` of its `settings.yml`. Without it, it answers with
+  HTTP 403. Many public servers leave it off.
+- If its limiter is on, it must let this server through: add this server's address to `pass_ip` under
+  `[botdetection.ip_lists]` in its `limiter.toml`. Otherwise it may answer with HTTP 429.
+
+For a server on your local network, also turn on **The web search may be on the local network**. The words `!…`, `:…`
+and `<…`, which SearXNG reads as commands (another site, engine or language), lose their first signs before a search is
+sent.
+
+**Brave Search.** Create a key at <https://api-dashboard.search.brave.com> and paste it as the API key. It is sent to
+`api.search.brave.com` only. Searches are billed by Brave.
+
+In both cases:
+
+- The service gets a few search words (120 characters at most), made from the request alone before anything else is
+  read, and the language of the run. It never gets the text of a page.
+- It gives back addresses with their titles and a few lines of each. The server then reads up to 3 of the pages for each
+  question itself, within the allowed and refused domains. When lists of domains are set, more results are asked for,
+  since some will be left out.
+- Redirections of the service aren't followed: give its final address.
+- A search that doesn't work doesn't stop the run: the answer is written without it, and says so. Administrators find
+  the reason in the server's log and in `web.error` of `GET /api/plugins/assistant/info`.
+- Searches don't count as requests of the day.
+
+Check the terms of the service you choose. A run keeps the titles and addresses found as long as it exists, and the
+lines found with them for `aiRunKeepDays` days; Brave's terms, for example, limit how long search results may be stored.
+
 ### Settings and limits of AI runs
 
-AI runs will let the assistant work through a longer request in the background, in steps. The engine and its settings
-are in place, but nothing starts runs yet (see [ARCHITECTURE.md](ARCHITECTURE.md#ai-runs)). The settings have no screen
-yet either: a signed-in administrator reads and changes them with `GET` and `PUT /api/admin/settings` (settings left out
-of a `PUT` keep their value). Every switch is off by default, and settings that can't be read keep them off. Changes
-hold as soon as they are saved, but a run keeps the call, time and parallel call limits it started with.
+AI runs let the assistant work through a longer request in the background, in steps (see
+[ARCHITECTURE.md](ARCHITECTURE.md#ai-runs)). Automations start them with their AI step (see below). The chat doesn't
+start any yet, and the automations window doesn't offer the AI step yet. The settings have no screen yet: a signed-in
+administrator reads and changes them with `GET` and `PUT /api/admin/settings` (settings left out of a `PUT` keep their
+value). Every switch is off by default, and settings that can't be read keep them off. Changes hold as soon as they are
+saved, but a run keeps the call, time and parallel call limits it started with.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -358,12 +405,13 @@ hold as soon as they are saved, but a run keeps the call, time and parallel call
 | `aiRunMinutes` | 20 | Minutes a run may work (1 to 60). A higher effort gives more: 1.5 times at Medium, twice at High, 4 times at Maximum, never more than 60 minutes. The time a run waits doesn't count. |
 | `aiRunsParallel` | 1 | Runs at work at once on the server (1 to 3). |
 | `aiCallsParallel` | 2 | Model calls a run makes at once (1 to 4; always 1 with Ollama). |
-| `aiRunKeepDays` | 7 | Days what the steps of a finished run read is kept (1 to 365). It is then cleared, also while runs are off; the results stay. |
+| `aiRunKeepDays` | 7 | Days that what a finished run was given to read (an automation's row, view and address) and what its steps read are kept (1 to 365). They are then cleared, also while runs are off; the results stay. |
 
 Other limits are fixed:
 
 - From the chat, a person may start 6 runs an hour and have 2 not over at once, one per conversation.
-- An automation may start 20 runs in 24 hours, a minute apart at least. Its last 20 finished runs are kept.
+- An automation may start 20 runs in 24 hours, a minute apart at least: set off sooner, it waits for its turn. Its last
+  20 finished runs are kept.
 - Deleting runs doesn't give any of these back.
 - A run isn't started once the person's requests of the day, or those of the whole server, are used up; the message says
   which. Each model call is one request, whatever its effort, and is given back when the service refuses it. A call
@@ -377,6 +425,10 @@ Other limits are fixed:
 - A run whose turn comes more than 24 hours after it was asked for expires, whether it had started or not.
 - A run ends before its next step or model call when its owner's account is disabled, or becomes a guest where guests
   may not have runs.
+
+Automations start AI runs with their [AI step](BUTTONS.md#ai-step), once `aiRuns` and `aiAutomations` are on. Such a run
+belongs to the person the automation runs as, counts in `aiAutomationsPerDay` and in their requests of the day, and is
+deleted with the automation.
 
 How many model calls a run makes is known before it starts, and never goes over `aiRunCalls`:
 
@@ -397,6 +449,37 @@ A model call is given at most 16,000 characters of material with Ollama, whose m
 With the other services it gets what is left of 60,000 characters for the whole call. A page being read that is longer
 than that is given in part, with the passages found in it, and the result says so.
 
+### Suggested changes
+
+A run started with suggested changes never writes anything itself. What it suggests is kept as a call of a tool of the
+[MCP server](MCP.md), and made only when the owner of the run applies it.
+
+| Tool | What it does |
+| --- | --- |
+| `create_page` | A new page in a space or below a page |
+| `append_to_page` | Text at the end of a page |
+| `add_database_row` | 1 to 20 rows in one suggestion |
+| `update_database_row` | Cells of one row |
+| `use_template` | A new page from a ready-made template, its automations paused |
+
+- The list is closed: no suggestion can share, delete or administer anything, whatever is stored.
+- The arguments are checked with the tool's own schema when the change is suggested and again when it is applied. The
+  texts are cleaned both times, with the sources of the run.
+- The request is made as the owner, through the same routes as in the app: their rights and the locks at that moment
+  decide.
+- The preview shows the present value of each cell beside the suggested one. A change that replaces or empties cells
+  can't be applied without having been looked at, and a change since then asks for another look.
+- When a column, an option or the place is no longer what it was, the whole change is refused; no part of it is left out
+  silently.
+- Rows are added one after the other. If one is refused, those before it stay, and the suggestion says how many were
+  added.
+- A change being applied when the server stops is marked as failed at the next start and isn't made again: part of it
+  may be there.
+
+My account's activity and the page history name the AI assistant for these changes, and the activity log of
+administrators records `ai.proposal_applied` with the tool, without any text. For automations they are changes made by
+an agent.
+
 ### Routes of AI runs
 
 The web app uses these routes with the person's session; API tokens can't. While `aiRuns` is off, all of them answer
@@ -410,8 +493,15 @@ The web app uses these routes with the person's session; API tokens can't. While
 | `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests. Reading a finished run marks it seen. |
 | `POST /api/ai/runs/:id/cancel` | the owner | Stops a run that isn't over. |
 | `DELETE /api/ai/runs/:id`, `DELETE /api/ai/runs` | the owner | Deletes a run, or all of them (`origin` and `originId` narrow it), with their answers. A run at work is stopped first. |
+| `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place`, `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `problem` (why it can't be applied as things are, or null) and `revision`. |
+| `POST /api/ai/runs/:id/proposals/:pid/apply` | the owner, in the app | Applies it once. Body: `{ revision }`, that of the preview looked at. Answers 200 with the suggestion as it is afterwards; when it was refused, its status is `failed` and `error` says why. |
+| `POST /api/ai/runs/:id/proposals/:pid/dismiss` | the owner | Dismisses it. |
 | `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or automation, status, model calls and time worked. No text of the run (`open`, `limit`). |
 | `POST /api/admin/ai/runs/:id/cancel` | administrators | Stops anyone's run. The activity log names the administrator. |
+
+Applying answers 409 `proposal_decided` when the suggestion was applied, dismissed or refused before, `proposal_changed`
+when something changed since the preview was made, and `proposal_overwrites` when it would replace or empty cells and no
+`revision` was sent. Suggestions of a run that isn't done are answered with 404.
 
 Someone else's run is answered with 404, to administrators too. A guest keeps access to their own earlier runs when
 `aiRunGuests` is turned off.
@@ -434,3 +524,7 @@ The plugin registers its service with `whispmind.ai.provide` when it starts:
   `too_fast`), never the service's own words.
 - `retrieve(request)` finds passages in the pages the person may read, or in one page and what is under it at that
   moment, and in the built-in help. It finds nothing in a source the administrator turned off.
+- `search(request)` asks the web search service for up to `max` results: their address, title and a few lines, as plain
+  text. It is there only when a service is set up and can be used; `info()` then says `search: true` and gives its host.
+  `language` is the one the person reads. Its errors carry the same kinds as those of `complete`, never the service's
+  key.

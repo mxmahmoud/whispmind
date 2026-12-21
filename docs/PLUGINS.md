@@ -427,6 +427,18 @@ dark themes included):
   the whole address) before it opens in a new tab. `cite(n, key)` draws a citation such as `[2]` or `[1, 3]` (return
   nothing for a number that is not a source, and it stays text); `onExternalLink(url)` replaces the question and the
   new tab, if the plugin wants to handle it itself.
+- `ui.ai`: the pieces that show AI runs (work done in steps on the server), for a plugin that starts them with
+  `whispmind.ai.runs.start` on its server side:
+  - `RunOffer`, the consent before a run: `{ question, page, scope, canEdit, initial, onStart, onCancel }`. It starts
+    nothing itself: `onStart` gets the person's choice (`depth`, `web`, `proposals`, `effort`, `dontAskAgain`).
+    `needsConsent` and `consentMemory` say when to show it.
+  - `RunCard`, `{ runId, onRetry, actions }`: the steps of a run, then its answer, sources, notices and suggested
+    changes. `actions(result)` draws buttons under the answer. Showing a finished run marks it seen.
+  - `ProposalList`, `EffortPicker`, `RunMode` (direct answer or work in steps) and `StepsButton`.
+  - `useAiInfo()` with `runAvailability(info)` (whether runs are offered, and why one can't start), `useRun(runId)`,
+    `looksComplex(request)` and `watchRuns(listener)` (for a dot on a round button; returns how to stop).
+
+  These use the app's own data cache: draw them in a panel or a block, not in `ui.showDialog`.
 
 Only one question (`ui.confirm`, `ui.prompt`) is asked at a time: asked while another one is waiting for its answer,
 it answers `false` or `null` at once. An alert shown meanwhile waits until the question is answered, and a question

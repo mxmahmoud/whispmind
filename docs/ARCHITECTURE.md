@@ -111,7 +111,7 @@ loses nothing.
 | What | Where |
 | --- | --- |
 | Automations (a row added, a column changed, a date reached) | `automations.ts`, steps shared with buttons in `buttons.ts` |
-| AI runs (no feature starts them yet) | `ai-runs.ts`, see [AI runs](#ai-runs) |
+| AI runs (started by the AI step of automations) | `ai-runs.ts`, see [AI runs](#ai-runs) |
 | Recurring templates | `recurrences.ts` |
 | Reminders, notifications, e-mails | `reminders.ts`, `notifications.ts`, `mentions.ts`, `mail.ts` |
 | Text of attached files (PDF, OCR) for search | `extract.ts` |
@@ -127,8 +127,8 @@ recurring template's as the person who last saved it. Always with their rights a
 An AI run is a model's work on a request in several steps, on the server. `ai-runs.ts` is the engine: `app.aiRuns`
 reaches it, and so does `aiRunsOf(db)` for code without `app`, such as the plugin manager. The assistant plugin
 registers its AI service with the engine through `whispmind.ai.provide`, and a plugin can start runs for a person's
-conversations with `whispmind.ai.runs` (`plugins.ts`). No feature starts runs yet: the routes of `routes/ai.ts` only
-preview, read, stop and delete them.
+conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of an automation starts runs too. The routes of
+`routes/ai.ts` start none: they preview, read, stop and delete them.
 
 - **Runs and steps.** A run is a recipe's list of steps (`ai-recipes.ts`; the types are in `ai-types.ts`), stored in
   `ai_runs`, `ai_run_steps` and `ai_run_proposals`. It keeps a copy of what it started with: the request, the effort,
@@ -154,7 +154,8 @@ preview, read, stop and delete them.
   and the web searches are made from the person's or the author's own words, before anything is read.
 - **What a step keeps.** `output` holds titles, addresses and counts, shown in the timeline through the recipe's
   `shown()`. The texts read or written are the step's `detail`, which later steps can use and which is cleared after
-  `aiRunKeepDays`.
+  `aiRunKeepDays`. What an automation gave its run to read (`request.data` and `request.rowUrl` in the run's `input`) is
+  cleared at the same time.
 - **Long pages.** A question about the page being read gets the whole page when a call has room for it. When it doesn't,
   the call gets the beginning of the page and the best passages found in it, up to half of its room, and the result
   holds the notice `page_in_part`. A page that may be too long is searched for every question of the plan.
@@ -183,6 +184,17 @@ preview, read, stop and delete them.
   administrators (`/api/admin/ai`), which give no text of a run. `ai-run-log.ts` listens to the engine (`app.aiRuns.on`)
   and writes the lines of the activity log and the push that tells an owner without an open tab that a run from the chat
   is over. A run deleted before it was over is reported to the listeners as cancelled.
+- **Applying a suggested change.** `ai-proposals.ts` works out what a suggestion would do now (for the preview and for
+  applying it) and makes it; `routes/ai-proposals.ts` holds the routes. The tools are those of `mcp.ts`: `collectTools`
+  gives some of them without the MCP protocol, with a caller that says for whom requests are made. The engine gets
+  `proposalCheck` only, whose tools can't make a request. A request made for a suggestion carries the internal agent
+  header (`internal.ts`), read only along with the per-process secret; `currentAgent()` gives the name the logs use.
+- **The AI step of automations.** `ai-step.ts` checks an automation's AI step when it is saved or turned on, builds the
+  request of its run (recipe `task`) and turns the result into variables; `ai-rows.ts` adds the rows. The automation
+  engine (`automations.ts`) starts the run with the id of its own run log line as `origin_key`, sets that line to
+  `waiting`, and gets the result through `follow(aiRuns)`, called in `app.ts` before the plugins start. The line leaves
+  `waiting` before the remaining steps run, so they run at most once. Results that come before the server is ready wait
+  for it.
 
 The settings and limits are listed in [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs).
 

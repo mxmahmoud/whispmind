@@ -22,6 +22,7 @@ fails, and the button stops there, saying which step failed.
 | Notify people | Tells people in their notifications, on their devices and by e-mail: the people of a person column of the row, people you choose, or (in an automation) you. A title and an optional text, both with variables. See [Notifying people](#notifying-people). |
 | Open a page or a link | A page of Whispmind, or an address (`https://…`, or a variable such as `{{created.url}}`). |
 | Call a webhook | Sends a POST request with JSON: the body you write, or by default the button, user, page, row, form answers and what the steps created. Home Assistant, n8n, Zapier… |
+| Ask the AI | In automations only, as the first step: an AI run follows your instructions, and the steps after it use what it worked out. See [AI step](#ai-step). |
 
 ### Webhooks and the local network
 
@@ -91,6 +92,7 @@ Texts may hold variables between double braces, inserted by clicking them under 
 | `{{form.<field>}}` | An answer to the form, by field name. |
 | `{{created.title}}`, `{{created.url}}`, `{{created.id}}` | The last page or row a step created. |
 | `{{calc.<viewId>.<propertyId>.<function>}}` | A calculation (sum, average, count_values…) over the rows of a database view, filtered as the view is, as the person running it can read them; `{{calc.<viewId>.count_all}}` counts rows. Empty when the view has no rows. A view that no longer exists fails the step. Not for public forms. |
+| `{{ai.text}}`, `{{ai.field.<name>}}`, `{{ai.count}}`, `{{ai.sources}}` | After an [AI step](#ai-step): its text (for values, one line each; for rows, the titles added), a value by its name, the number of rows it added (0 for a text or values), and the pages it used as a list of links. |
 
 ### Formulas
 
@@ -187,6 +189,42 @@ Triggers that watch rows (a row added, a column changed, a row removed) can be l
 Without a limit, any change counts. Changes made by an automation's own steps never set automations off. A notify step
 leaves out the person who made the change only when they made it themselves in the app.
 
+### AI step
+
+An automation can start with one AI step. It needs the AI assistant plugin and an administrator who allowed AI runs and
+AI in automations (see [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)). Members set it up in the app:
+guests can't, nor can API tokens and connected apps, which can't turn such an automation on either.
+
+- **Instructions**: up to 5,000 characters. Only `{{today}}` and `{{now}}` can be used in them. To work on the row's
+  values, let the step read the row: they are given to the AI as data, never as instructions.
+- **What it reads**: the row that set the automation off (with its page's text), the address in one of the row's URL
+  columns, the rows of a view (the first 200), the pages you can read, and the web, limited to up to 20 domains if you
+  like.
+- **Depth**: quick, or checked (a review and a correction).
+- **Result**: a text, up to 10 named values (text, number, date, URL, yes/no), or up to 10 rows added to a database you
+  can edit.
+
+**Addresses and public forms.** While a public form fills in the URL column, the step reads no address in it, whoever
+added the row: a copy of an answer can't be told from a row someone typed. To have the addresses that members enter
+read, keep them in a column the form doesn't ask for. Rows keep no trace of where their values came from, so an address
+that a form collected can be read once the form is gone or no longer asks for the column, or once someone copied it to
+another column or database.
+
+Rows are fitted to the columns of the database. A choice that isn't one of the column's options stays empty, and you can
+set columns yourself, which the AI then doesn't fill in. An item is left out when its link, or without one its title, is
+in the database already, or when a unique column refuses it. The run's note says how many were left out.
+
+The result is cleaned before the next steps use it: no images, and links only to addresses the run gathered or to your
+pages. In an address you write, a value from the AI is only a part of the path or the query: it never chooses the
+server.
+
+The automation runs with the rights of the person who set it up and uses their requests of the day. An automation starts
+one AI run at a time, about a minute apart: rows added together take turns. When the requests or the runs of the day are
+used up, or the service doesn't answer, the run is skipped, which never pauses the automation.
+
+A change made by an API token can still set off an automation with an AI step that a member turned on: it runs as that
+member, with their budget. People who can only read the database see that there is an AI step, but not its instructions.
+
 ### Only if
 
 An automation can hold up to five conditions. All of them must hold for its steps to run.
@@ -238,6 +276,16 @@ If the server stops, runs still queued run after it starts again. A run that was
 message in the language of the person the automation runs as, and is not run again, as part of its steps may have
 happened: check what it did.
 
+Automations with an AI step also run in the slow lane. While the AI works, the run is **waiting** and holds up no other
+automation. If the automation is turned off, or its trigger, steps or author change meanwhile, the AI is stopped and the
+run is logged as skipped.
+
+After a restart, a waiting run goes on once its AI run is done. If the server stopped while the result was being handed
+over, the run is logged as failed and isn't repeated by itself.
+
+Whoever the automation runs as, or an administrator, can run a failed or skipped run again, on the same row
+(`POST /api/automations/:id/run` with `{ "runId": "…" }`; not with an API token).
+
 ### Failures and pauses
 
 The first time an automation fails after a good run, the person it runs as is told in their notifications. After five
@@ -263,6 +311,10 @@ on. Someone who can edit the original database gets them as they are. Anyone els
 list hides from them: no webhooks, no links to open, no notify steps, and no automation with a weather condition. An
 automation left with nothing to run stays behind, and so does one that writes to a page outside the copy that the person
 can't read.
+
+An automation with an AI step stays behind for someone who can only read the original database, as its instructions are
+not shown to them. A template file with an AI step is refused when the step names a view, a column or a database outside
+the file.
 
 Template files and the gallery's templates carry automations the same way (see [Template
 gallery](EDITOR.md#template-gallery)). Only a ready-made template used in the app keeps its automations on.

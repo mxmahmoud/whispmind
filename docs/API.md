@@ -32,10 +32,10 @@ tokens keep working) is shown **once**: copy it then. The list shows when each t
 with OAuth (such as Claude), and what was changed with your tokens; revoke one there and apps using it stop at once.
 Page versions written with a token are marked with its name in the page's history. A token stops working too when it expires or when your account is disabled.
 
-A token can't change your account, other tokens, sharing or public links (a database's public form is one),
-delete pages for good (the trash keeps what it deletes), use the plugins' routes (`/api/plugins/…`, the AI assistant
-included), start or read AI runs, or use the administration. It can delete an attachment no page uses any more; that
-one is gone for good.
+A token can't change your account, other tokens, sharing or public links (a database's public form is one), delete pages
+for good (the trash keeps what it deletes), use the plugins' routes (`/api/plugins/…`, the AI assistant included), start
+or read AI runs, apply the changes they suggest, or use the administration. It can delete an attachment no page uses any
+more; that one is gone for good.
 
 ### API tokens and steps that notify people
 
@@ -359,11 +359,11 @@ databases, pages and templates in the token's spaces: anything else is answered 
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/databases/:id/automations` | The database's automations, each with its latest `runs` (5 by default, `?runs=20` for all kept), and `pausedReason` (`errors` or `null`); each run has `at`, `rowId`, `rowTitle`, `error` (null when it went well), `status` (`queued` while it waits its turn, `running` while its steps run, `waiting`, then `ok`, `error` or `skipped`), `reason` (for a skipped run: `nothing` when nothing was left to run, `conditions`, `weather_unavailable`, `busy` when too many runs were waiting, or `loop_guard` when it already ran six times on the row in the past hour), `note` (null except for a run that went well but differently, for example people not notified because of the hourly limit) and `durationMs` (null for runs from before it was recorded, and for runs a restart cut off). `pausedReason` is `errors` after five failed runs in a row. Readers of the database may list them, with webhook addresses and bodies hidden and notify steps given as `{ "type": "notify", "to": [], "title": "" }`; changing them needs the "editor" role. |
+| `GET /api/databases/:id/automations` | The database's automations, each with its latest `runs` (5 by default, `?runs=20` for all kept), and `pausedReason` (`errors` or `null`); each run has `id`, `aiRunId` (the AI run its AI step started, for the person it works for only, else null), `at`, `rowId`, `rowTitle`, `error` (null when it went well), `status` (`queued` while it waits its turn, `running` while its steps run, `waiting` while its AI step works, then `ok`, `error` or `skipped`), `reason` (for a skipped run: `nothing` when nothing was left to run, `conditions`, `weather_unavailable`, `busy` when too many runs were waiting, `provider_unavailable` when AI runs are off or the AI service can't be used, `budget` when the AI requests or runs of the day are used up, `changed` when the automation was changed or turned off while its AI step worked, or `loop_guard` when it already ran six times on the row in the past hour), `note` (null except for a run that went well but differently, for example people not notified because of the hourly limit) and `durationMs` (null for runs from before it was recorded, and for runs a restart cut off). `pausedReason` is `errors` after five failed runs in a row. Readers of the database may list them, with webhook addresses and bodies hidden and notify steps given as `{ "type": "notify", "to": [], "title": "" }` and AI steps without their instructions and sources; changing them needs the "editor" role. |
 | `POST /api/databases/:id/automations` | Creates one: `{ "name"?, "enabled"?, "trigger", "steps", "conditions"?, "timeZone"? }`. |
 | `PUT /api/automations/:id` | Replaces it (same body). Saving it with `"enabled": true` clears `pausedReason`. |
 | `POST /api/automations/:id/enabled` | Pauses or resumes it: `{ "enabled": false }`. Turning it on clears `pausedReason`, and checks the steps as saving does (see the saving rules below). |
-| `POST /api/automations/:id/run` | Runs a scheduled automation once, now, as the person it runs as; its schedule is not changed, and it runs even while turned off. Only that person or an administrator may ask, and they must be able to edit the database: 403 `not_author`, 400 `not_scheduled` for other triggers, 404 for people who can't edit the database. Answers `{ "automation" }` when the run is done, or after 2 seconds; the run is then in the run log as `queued` or `running`. 6 a minute; not with API tokens. |
+| `POST /api/automations/:id/run` | Runs a scheduled automation once, now, as the person it runs as; its schedule is not changed, and it runs even while turned off. Only that person or an administrator may ask, and they must be able to edit the database: 403 `not_author`, 400 `not_scheduled` for other triggers, 404 for people who can't edit the database. Answers `{ "automation" }` when the run is done, or after 2 seconds; the run is then in the run log as `queued`, `running` or `waiting`. With `{ "runId" }`, does one of its failed or skipped runs again, whatever the trigger, on that run's row: 400 `not_failed` for any other run, 400 `row_gone` when the row can't be used any more, 404 for an unknown run. 6 a minute; not with API tokens. |
 | `DELETE /api/automations/:id` | Deletes it. |
 
 Triggers: `{ "type": "row_added" }`, `{ "type": "property_changed", "propertyId", "to": "Paid" or null }` (`to`: an
@@ -392,13 +392,17 @@ Other fields of an automation (see [BUTTONS.md](BUTTONS.md#automations) for what
 `conditions: []` removes the conditions; `timeZone: null` removes the automation's own time zone. `conditions: null` is
 refused (400).
 
-Two steps of buttons and automations deserve a word:
+Three steps of buttons and automations deserve a word:
 
 - `{ "type": "notify", "to": [...], "title", "body"? }` takes 1 to 3 targets, each one of `{ "kind": "runner" }`,
   `{ "kind": "people", "propertyId", "fallback": "runner" | "none" }` or `{ "kind": "users", "userIds": [...] }` (1 to
   20 people). `title` has at most 200 characters and `body` at most 1000.
 - `{ "type": "append_page", "pageId": null or a page id, "content" }` appends Markdown (at most 5000 characters);
   `null` means the current page or row.
+- `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output" }`, only as the first step of an
+  automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web", "domains" }`, and `output` is
+  `{ "kind": "text" }`, `{ "kind": "fields", "fields": [{ "name", "type", "hint" }] }` or
+  `{ "kind": "rows", "databaseId", "max", "values" }` (see [AI step](BUTTONS.md#ai-step)).
 
 Saving rules:
 
@@ -411,6 +415,10 @@ Saving rules:
 - On a schedule, `update_row`, `append_page` without a `pageId`, and `notify` with a `people` target are refused (400
   `bad_step`).
 - With a token, an `append_page` step may only name a page in the token's spaces (otherwise 404).
+- An `ai` step is saved, and an automation with one turned on, by a member signed in to the app: guests get 403
+  `guest_forbidden`, API tokens 403 `ai_token`. It is refused with 400 `ai_off` while AI runs or AI in automations are
+  off, and with 400 `bad_step` when it isn't the first step or names something it can't read. A database to add
+  rows to that you can't edit is answered with 404.
 
 ## Public forms of databases
 
