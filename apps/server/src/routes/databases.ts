@@ -855,8 +855,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           const expression = renameFormulaReference(f.config.expression, prop.name, input.name);
           if (expression !== f.config.expression) tx.update(databaseProperties).set({ config: { ...f.config, expression } }).where(eq(databaseProperties.id, f.id)).run();
         }
-        // So do the {{= formula}} parts of the steps of its automations and button columns.
-        renameStepReferences(tx, req.params.id, prop.name, input.name);
+        // So do the steps of its automations and button columns: prop() in their {{= formula}} parts, and {{row.<name>}}.
+        renameStepReferences(tx, req.params.id, prop.id, prop.name, input.name);
       }
       if (input.position !== undefined) set.position = input.position;
 

@@ -24,7 +24,7 @@ async function setup() {
   const row = async (db: string, values: Cell) => (await c.post(`/api/databases/${db}/rows`, { values })).json().row.id as string;
   const read = async (db: string) => (await c.get(`/api/databases/${db}`)).json().database as { properties: { id: string; name: string; type: string; config: { options?: { id: string; name: string; color: string }[] } }[]; rows: { id: string; title: string; values: Cell }[]; views: { id: string; config: Cell }[] };
   const convert = (db: string, prop: string, body: Cell, preview = false) => c.post(`/api/databases/${db}/properties/${prop}/convert${preview ? "/preview" : ""}`, body);
-  return { c, database, property, row, read, convert };
+  return { app, c, database, property, row, read, convert };
 }
 
 const SPELLINGS = ["r", "red", "rouge", "g", "green", "vert", "b", "blue", "navy", "gold", "teal", "violet"];
@@ -476,6 +476,54 @@ describe("merging select options", () => {
     const res = await c.post(`/api/databases/${db.id}/properties/${flag.id}/merge-options`, { from: ["b"], into: "a" });
     expect(res.statusCode).toBe(409);
     expect(res.json().message).toContain('formula "Label"');
+  });
+});
+
+describe("renaming a column", () => {
+  type Step = { type: string; values?: Cell; title?: string };
+  const automationSteps = async (c: Awaited<ReturnType<typeof setup>>["c"], db: string) =>
+    ((await c.get(`/api/databases/${db}/automations`)).json().automations as { name: string; steps: Step[] }[]).map((a) => a.steps);
+
+  it("follows it in prop() and {{row.<name>}} of the steps of automations and button columns", async () => {
+    const { app, c, database, property, read } = await setup();
+    const db = await database("Synthetic bills");
+    const amount = await property(db.id, "Amount", "number");
+    const note = await property(db.id, "Note", "text");
+    const text = '{{row.Amount}} / {{ ROW.amount }} / {{= prop("Amount") * 2}} / {{row.title}}';
+    const made = await c.post(`/api/databases/${db.id}/automations`, { name: "Note", trigger: { type: "row_added" }, steps: [{ type: "update_row", values: { [note.id]: text } }] });
+    expect(made.statusCode, made.body).toBe(200);
+    const button = await property(db.id, "Copy", "button", { button: { label: "Copy", steps: [{ type: "update_row", values: { [note.id]: "{{row.Amount}}" } }] } });
+
+    expect((await c.patch(`/api/databases/${db.id}/properties/${amount.id}`, { name: "Sum" })).statusCode).toBe(200);
+    expect((await automationSteps(c, db.id))[0]![0]!.values![note.id]).toBe('{{row.Sum}} / {{row.Sum}} / {{= prop("Sum") * 2}} / {{row.title}}');
+    const steps = (((await read(db.id)).properties.find((p) => p.id === button.id)!.config as Cell).button as { steps: Step[] }).steps;
+    expect(steps[0]!.values![note.id]).toBe("{{row.Sum}}");
+
+    // The automation still reads the column.
+    const row = (await c.post(`/api/databases/${db.id}/rows`, { title: "Rent", values: { [amount.id]: 12 } })).json().row.id as string;
+    await app.automations.idle();
+    expect((await c.get(`/api/databases/${db.id}/rows/${row}`)).json().row.values[note.id]).toBe("12 / 12 / 24 / Rent");
+  });
+
+  it("names the column by id when {{row.<new name>}} would read something else, and leaves a name another column has", async () => {
+    const { c, database, property } = await setup();
+    const db = await database("Synthetic names");
+    const amount = await property(db.id, "Amount", "number");
+    const price = await property(db.id, "Price", "number");
+    const link = await property(db.id, "URL", "url");
+    const twin = await property(db.id, "Twin", "text");
+    await property(db.id, "twin", "text");
+    await property(db.id, "Total", "number");
+    const note = await property(db.id, "Note", "text");
+    const text = "{{row.Amount}} | {{row.Price}} | {{row.Twin}} | {{row.url}}";
+    const made = await c.post(`/api/databases/${db.id}/automations`, { name: "Note", trigger: { type: "row_added" }, steps: [{ type: "update_row", values: { [note.id]: text } }] });
+    expect(made.statusCode, made.body).toBe(200);
+    const rename = async (id: string, name: string) => expect((await c.patch(`/api/databases/${db.id}/properties/${id}`, { name })).statusCode).toBe(200);
+    await rename(amount.id, "total"); // another column's name
+    await rename(price.id, "Url"); // the row's own link
+    await rename(twin.id, "Single"); // {{row.Twin}} reads the other "twin" too
+    await rename(link.id, "Site"); // {{row.url}} is the row's link, not this column
+    expect((await automationSteps(c, db.id))[0]![0]!.values![note.id]).toBe(`{{row.${amount.id}}} | {{row.${price.id}}} | {{row.Twin}} | {{row.url}}`);
   });
 });
 

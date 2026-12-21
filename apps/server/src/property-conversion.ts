@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { columnDefault, FILTER_OPERATORS_BY_KIND, normalizeOptions, renameTemplateReference, t, type CellValue, type DatabaseFormConfig, type DatabaseProperty, type FilterKind, type FormCondition, type FormQuestion, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
 import { automations, databaseForms, databaseProperties, databaseViews, pages, propertySnapshots } from "./db/schema.js";
 import type { Db, DbLike } from "./db/index.js";
@@ -212,15 +212,38 @@ function convertedDefault(prop: DatabaseProperty, to: PropertyType, plan: Conver
 
 // --- Renaming a column ---------------------------------------------------------------------------------------
 
+/** The variables {{row.…}} reads from the row itself, which come before its columns (fillTemplate takes the first match). */
+const ROW_OWN_VARIABLES = new Set(["row.id", "row.title", "row.url"]);
+
 /**
- * After a column of a database is renamed, the {{= formula}} parts of the steps that run on its rows name it by its new
- * name: those of the database's automations and of its button columns (formula columns are rewritten by the rename
- * itself). Who an automation runs as, and when it was last changed, stay as they are.
+ * After a column of a database is renamed, the steps that run on its rows name it by its new name: prop("old") in their
+ * {{= formula}} parts, and {{row.<old name>}}. Those of the database's automations and of its button columns (formula
+ * columns are rewritten by the rename itself). Called before the column itself is renamed. Who an automation runs as,
+ * and when it was last changed, stay as they are.
+ *
+ * {{row.<old name>}} is matched as fillTemplate reads it: spaces around it and case don't count. It is left alone when
+ * another column has that name too, or when it is one of the row's own variables ({{row.url}}): then it never read this
+ * column. It becomes {{row.<column id>}} when the new name couldn't be read in its place (a brace, spaces around it, the
+ * name of another column or of a row variable).
  */
-export function renameStepReferences(db: DbLike, databaseId: string, oldName: string, newName: string): void {
+export function renameStepReferences(db: DbLike, databaseId: string, propertyId: string, oldName: string, newName: string): void {
+  const key = (name: string) => `row.${name}`.toLowerCase();
+  const others = db
+    .select({ name: databaseProperties.name })
+    .from(databaseProperties)
+    .where(and(eq(databaseProperties.databaseId, databaseId), ne(databaseProperties.id, propertyId)))
+    .all();
+  const taken = new Set([...ROW_OWN_VARIABLES, ...others.map((p) => key(p.name))]);
+  const oldKey = taken.has(key(oldName)) ? null : key(oldName);
+  const readable = newName !== "" && newName.trim() === newName && !/[{}]/.test(newName) && !taken.has(key(newName));
+  const variable = `{{row.${readable ? newName : propertyId}}}`;
+  const renameVariable = (text: string) =>
+    oldKey === null || !text.includes("{{")
+      ? text
+      : text.replace(/\{\{([^{}]+)\}\}/g, (whole: string, raw: string) => (raw.trim().toLowerCase() === oldKey ? variable : whole));
   const rewrite = (value: unknown): unknown =>
     typeof value === "string"
-      ? renameTemplateReference(value, oldName, newName)
+      ? renameVariable(renameTemplateReference(value, oldName, newName))
       : Array.isArray(value)
         ? value.map(rewrite)
         : value && typeof value === "object"
