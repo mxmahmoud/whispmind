@@ -1307,7 +1307,7 @@ export const fr: Messages = {
   "error.addRowInstead": "Ajoutez plutôt une ligne à la base.",
   "error.aiAutomationRuns": "Cette automatisation ne peut pas lancer d'autres exécutions d'IA pour le moment.",
   "error.aiDailyLimit": "Vos demandes d'IA du jour sont épuisées.",
-  "error.aiRunBusy": "Une exécution est déjà en cours dans cette conversation : attendez qu'elle se termine, ou arrêtez-la.",
+  "error.aiRunBusy": "Une exécution est déjà en cours dans cette discussion : attendez qu'elle se termine, ou arrêtez-la.",
   "error.aiRunsOpen": "{max} exécutions au plus peuvent tourner en même temps : attendez qu'une se termine, ou arrêtez-en une.",
   "error.aiRunsPerDay": "{max} exécutions au plus peuvent être lancées en 24 heures. Réessayez plus tard.",
   "error.aiRunsPerHour": "{max} exécutions au plus peuvent être lancées en une heure. Réessayez plus tard.",

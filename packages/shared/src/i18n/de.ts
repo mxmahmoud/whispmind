@@ -1309,7 +1309,7 @@ export const de: Catalogue = {
   "error.addRowInstead": "Füge stattdessen eine Zeile zur Datenbank hinzu.",
   "error.aiAutomationRuns": "Diese Automation kann vorerst keine weiteren KI-Ausführungen starten.",
   "error.aiDailyLimit": "Deine KI-Anfragen für heute sind verbraucht.",
-  "error.aiRunBusy": "In dieser Unterhaltung läuft schon eine Ausführung: Warte, bis sie endet, oder halte sie an.",
+  "error.aiRunBusy": "In diesem Chat läuft schon eine Ausführung: Warte, bis sie endet, oder halte sie an.",
   "error.aiRunsOpen": "Höchstens {max} Ausführungen können gleichzeitig laufen: Warte, bis eine endet, oder halte eine an.",
   "error.aiRunsPerDay": "In 24 Stunden können höchstens {max} Ausführungen gestartet werden. Versuche es später erneut.",
   "error.aiRunsPerHour": "In einer Stunde können höchstens {max} Ausführungen gestartet werden. Versuche es später erneut.",
