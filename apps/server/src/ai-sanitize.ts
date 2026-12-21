@@ -12,7 +12,8 @@ import type { ProseMirrorNode } from "./collab.js";
  *   or a page of this workspace it retrieved. Any other link becomes its text.
  * - A url cell takes only a gathered address.
  * - HTML that could load or open something (<img>, <a href>, a style, a script) is removed. No reader of the app draws
- *   HTML, but the text may leave the app (a webhook, an export).
+ *   HTML, but the text may leave the app (a webhook, an export), so tags are read as a browser reads them, also after
+ *   a backslash, and a tag that the text ends in gets a space after its "<" (text put after it can't finish it).
  *
  * Several readers take the text as Markdown (the server's for pages, the app's for the chat, others outside), and they
  * don't agree on every corner. So after the link and image syntax has been rewritten, the result is checked again
@@ -78,7 +79,7 @@ const MAX_PARENS = 32;
 const MAX_PASSES = 4;
 /** Labels inside labels read at most; deeper ones lose their brackets. */
 const MAX_DEPTH = 4;
-/** The longest HTML tag read; a longer one loses its "<". */
+/** The longest HTML tag read; a longer one gets a space after its "<". */
 const MAX_TAG = 4096;
 const MAX_NODE_DEPTH = 60;
 const MAX_VALUE_DEPTH = 20;
@@ -295,48 +296,82 @@ const SAFE_ATTRIBUTES = new Set([
   "reversed", "type", "border", "cellpadding", "cellspacing", "scope", "headers", "abbr", "datetime", "value", "checked", "disabled",
   "alt", "translate", "hidden",
 ]);
-const ATTRIBUTE_NAME = /([^\s"'<>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
-const ALT = /(?:^|\s)alt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
+/**
+ * The name of an element a browser knows. A tag with another name ("Map<string, number>" has "string,") is an element
+ * no browser knows: only the attributes that work on every element (a style, an event handler, a link in MathML) can
+ * load or open something there, so code like that keeps its "<".
+ */
+const ELEMENT_NAME = /^[a-z][a-z0-9-]*$/;
+const RISKY_ON_ANY_ELEMENT = /^(?:style$|on)|href$/;
+/** Characters of a tag read at most per character of the text, so that a text of tags inside tags is read in linear time. */
+const TAG_BUDGET = 8;
 
 /** <scheme:…> (CommonMark's autolink, also with what the chat's reader accepts in it) and <name@host>. */
 const AUTOLINK = /<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^>\n]{0,2048})>/y;
 const EMAIL_LINK = /<([A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)>/y;
 
-type HtmlTag = { closing: boolean; name: string; attributes: string; end: number } | "none" | "long";
+/** A tag, or what stops it from being read: "none" (not a tag), "long" (longer than allowed), "open" (the text ends in it). */
+type HtmlTag = { closing: boolean; name: string; attributes: string[]; alt: string | null; end: number } | "none" | "long" | "open";
 
-/** An HTML tag at `at` (the "<"): <name attributes>, </name>, <name/>. */
-function htmlTag(s: string, at: number): HtmlTag {
+const isHtmlSpace = (c: string | undefined) => c === " " || c === "\t" || c === "\n" || c === "\f" || c === "\r";
+const startsTag = (s: string, at: number) => /[A-Za-z]/.test(s[s[at + 1] === "/" ? at + 2 : at + 1] ?? "");
+
+/**
+ * An HTML tag at `at` (the "<"), read as a browser reads it when it is given the text as HTML: <name attributes>,
+ * </name>, <name/>. The name runs to a space, "/" or ">"; an attribute's name runs to a space, "/", ">" or "=", and its
+ * value is quoted only when a quote comes right after the "=". A quote or a "<" anywhere else is part of a name or a
+ * value, as in a browser: `<img alt=x"y src=…>` and `<img src=… <b>` are images. Reads `limit` characters at most.
+ */
+function htmlTag(s: string, at: number, limit: number): HtmlTag {
   let k = at + 1;
   const closing = s[k] === "/";
   if (closing) k++;
-  const nameStart = k;
   if (!/[A-Za-z]/.test(s[k] ?? "")) return "none";
-  while (k < s.length && /[A-Za-z0-9-]/.test(s[k]!)) k++;
+  const end = Math.min(s.length, at + limit);
+  const stopped = (): HtmlTag => (end === s.length ? "open" : "long");
+  const nameStart = k;
+  while (k < end && !isHtmlSpace(s[k]) && s[k] !== "/" && s[k] !== ">") k++;
+  if (k >= end) return stopped();
   const name = s.slice(nameStart, k).toLowerCase();
-  if (!(isSpace(s[k]) || s[k] === "/" || s[k] === ">")) return "none";
-  const attrStart = k;
-  while (k < s.length && s[k] !== ">") {
-    if (k - at > MAX_TAG) return "long";
-    const c = s[k];
-    if (c === "<") return "none";
-    if (c === '"' || c === "'") {
-      const e = s.indexOf(c, k + 1);
-      if (e < 0) return "none";
-      if (e - at > MAX_TAG) return "long";
-      k = e + 1;
-    } else k++;
+  const attributes: string[] = [];
+  let alt: string | null = null;
+  for (;;) {
+    while (k < end && (isHtmlSpace(s[k]) || s[k] === "/")) k++;
+    if (k >= end) return stopped();
+    if (s[k] === ">") return { closing, name, attributes, alt, end: k + 1 };
+    // The first character belongs to the name whatever it is, "=" too.
+    const from = k++;
+    while (k < end && !isHtmlSpace(s[k]) && s[k] !== "/" && s[k] !== ">" && s[k] !== "=") k++;
+    const attribute = s.slice(from, k).toLowerCase();
+    while (k < end && isHtmlSpace(s[k])) k++;
+    if (k >= end) return stopped();
+    let value = "";
+    if (s[k] === "=") {
+      k++;
+      while (k < end && isHtmlSpace(s[k])) k++;
+      if (k >= end) return stopped();
+      const quote = s[k];
+      if (quote === '"' || quote === "'") {
+        const valueStart = ++k;
+        while (k < end && s[k] !== quote) k++;
+        if (k >= end) return stopped();
+        value = s.slice(valueStart, k++);
+      } else {
+        const valueStart = k;
+        while (k < end && !isHtmlSpace(s[k]) && s[k] !== ">") k++;
+        value = s.slice(valueStart, k);
+      }
+    }
+    // A browser keeps the first of two attributes of the same name.
+    if (attribute === "alt" && alt === null) alt = value;
+    attributes.push(attribute);
   }
-  if (s[k] !== ">") return "none";
-  return { closing, name, attributes: s.slice(attrStart, k), end: k + 1 };
 }
 
-/** Whether a tag's attributes hold one that could load or open an address, or run something. */
-function riskyAttributes(attributes: string): boolean {
-  for (const m of attributes.matchAll(ATTRIBUTE_NAME)) {
-    const name = m[1]!.toLowerCase();
-    if (!SAFE_ATTRIBUTES.has(name) && !name.startsWith("aria-")) return true;
-  }
-  return false;
+/** Whether a tag could load or open an address, or run something. */
+function riskyTag(name: string, attributes: string[]): boolean {
+  if (!ELEMENT_NAME.test(name)) return attributes.some((a) => RISKY_ON_ANY_ELEMENT.test(a));
+  return ALWAYS_REMOVED.has(name) || attributes.some((a) => !SAFE_ATTRIBUTES.has(a) && !a.startsWith("aria-"));
 }
 
 /** Brackets in a link's label written escaped, so that the label can't end early or open another link. */
@@ -366,6 +401,10 @@ interface Context {
   depth: number;
   /** Inside an image's text or a kept link's label: every link becomes text. */
   flat: boolean;
+  /** The first ">" from the last tag read on (Infinity: none left), so that the text is searched for one only once. */
+  gt: number;
+  /** Characters of tags that may still be read (TAG_BUDGET). */
+  budget: number;
 }
 
 type Found = { text: string; end: number } | null;
@@ -432,7 +471,8 @@ class Sanitizer implements AiSanitizer {
     let out = "";
     for (let i = 0; i < s.length; i++) {
       const c = s[i]!;
-      if (c === "\\") {
+      // (A "<" after a backslash is still one for a browser.)
+      if (c === "\\" && s[i + 1] !== "<") {
         out += s.slice(i, i + 2);
         i++;
       } else if (c === "<" && /[A-Za-z/]/.test(s[i + 1] ?? "")) this.counts.html++;
@@ -461,12 +501,20 @@ class Sanitizer implements AiSanitizer {
       if (INERT.test(def.dest)) kept.set(open, close);
       else skip.set(open, { end: def.end, counted: this.linkTo(def.dest) === null });
     }
-    const ctx: Context = { s, pairs, defs, depth, flat };
+    const ctx: Context = { s, pairs, defs, depth, flat, gt: -1, budget: TAG_BUDGET * s.length + MAX_TAG };
     let out = "";
     let i = 0;
     while (i < s.length) {
       const c = s[i]!;
       if (c === "\\" && i + 1 < s.length) {
+        // A backslash hides a "<" from Markdown readers, not from a browser given the text as HTML: the tag after it is
+        // read as well, and goes with its backslash when it is removed.
+        const tag = s[i + 1] === "<" ? this.tag(ctx, i + 1) : null;
+        if (tag) {
+          out += tag.text;
+          i = tag.end;
+          continue;
+        }
         out += s.slice(i, i + 2);
         i += 2;
         continue;
@@ -538,8 +586,10 @@ class Sanitizer implements AiSanitizer {
     if (!flat) {
       const to = this.linkTo(dest);
       if (to) return { text: `[${escapeBrackets(this.rewrite(label, depth + 1, true).trim()) || to}](${to})`, end };
-      // An address of the reader's own site: as it was written, title and all (code such as fn[0]("a", "b") stays).
-      if (written !== null && INERT.test(dest)) return { text: `[${this.rewrite(label, depth + 1, true)}](${written})`, end };
+      // An address of the reader's own site: as it was written, title and all (code such as fn[0]("a", "b") stays),
+      // but for what the title holds that is removed anywhere else (a tag in it is a tag for a browser).
+      if (written !== null && INERT.test(dest))
+        return { text: `[${this.rewrite(label, depth + 1, true)}](${this.rewrite(written, depth + 1, true)})`, end };
     }
     this.counts.links++;
     return { text: CITATION.test(label) ? `[${label}]` : this.rewrite(label, depth + 1, flat), end };
@@ -547,7 +597,7 @@ class Sanitizer implements AiSanitizer {
 
   /** What starts with "<": an autolink, or an HTML tag that could load or open something. */
   private angled(ctx: Context, at: number): Found {
-    const { s, depth, flat } = ctx;
+    const { s, flat } = ctx;
     AUTOLINK.lastIndex = at;
     const auto = AUTOLINK.exec(s);
     if (auto) {
@@ -563,26 +613,49 @@ class Sanitizer implements AiSanitizer {
       this.counts.links++;
       return { text: email[1]!, end: at + email[0].length };
     }
-    const tag = htmlTag(s, at);
+    return this.tag(ctx, at);
+  }
+
+  /**
+   * An HTML tag at `at` (the "<") that could load or open something: removed (an image leaves its text). A tag that
+   * the text ends in, or one too long to read, gets a space after its "<": no browser reads a tag there then, whatever
+   * text the result is put before.
+   */
+  private tag(ctx: Context, at: number): Found {
+    const tag = this.readTag(ctx, at);
     if (tag === "none") return null;
-    if (tag === "long") {
-      this.counts.html++;
-      return { text: "", end: at + 1 };
+    if (tag === "long" || tag === "open") {
+      if (tag === "long") this.counts.html++;
+      return { text: "< ", end: at + 1 };
     }
     if (tag.closing) {
       if (!CLOSING_REMOVED.has(tag.name)) return null;
       this.counts.html++;
       return { text: "", end: tag.end };
     }
-    if (!ALWAYS_REMOVED.has(tag.name) && !riskyAttributes(tag.attributes)) return null;
+    if (!riskyTag(tag.name, tag.attributes)) return null;
     if (tag.name === "img" || tag.name === "image") {
       this.counts.images++;
-      const alt = ALT.exec(tag.attributes);
-      const text = alt ? (alt[1] ?? alt[2] ?? alt[3] ?? "") : "";
-      return { text: this.rewrite(text, depth + 1, true), end: tag.end };
+      return { text: this.rewrite(tag.alt ?? "", ctx.depth + 1, true), end: tag.end };
     }
     this.counts.html++;
     return { text: "", end: tag.end };
+  }
+
+  /** htmlTag(), with what has been learned of the text so far: where its next ">" is, and how much may still be read. */
+  private readTag(ctx: Context, at: number): HtmlTag {
+    const { s } = ctx;
+    if (!startsTag(s, at)) return "none";
+    if (ctx.gt < at) {
+      const gt = s.indexOf(">", at);
+      ctx.gt = gt < 0 ? Number.POSITIVE_INFINITY : gt;
+    }
+    if (ctx.gt === Number.POSITIVE_INFINITY) return "open";
+    const limit = Math.min(MAX_TAG, Math.max(0, ctx.budget));
+    if (ctx.gt - at > limit) return "long";
+    const tag = htmlTag(s, at, limit);
+    ctx.budget -= typeof tag === "object" ? tag.end - at : limit;
+    return tag;
   }
 
   /**
