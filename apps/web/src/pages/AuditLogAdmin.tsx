@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Download, KeyRound, LogIn, Search, Settings, Share2, Trash2, UserCog, Zap, type LucideIcon } from "lucide-react";
+import { Download, KeyRound, LogIn, Search, Settings, Share2, Sparkles, Trash2, UserCog, Zap, type LucideIcon } from "lucide-react";
 import {
   AUDIT_CATEGORIES,
   AUDIT_RETENTION_CHOICES,
+  aiRunErrorKey,
   auditActionLabel,
   auditCategoryOf,
   dateTimeFormat,
@@ -28,6 +29,7 @@ const ICONS: Record<AuditCategory, LucideIcon> = {
   users: UserCog,
   sharing: Share2,
   automations: Zap,
+  ai: Sparkles,
   content: Trash2,
   export: Download,
   settings: Settings,
@@ -78,6 +80,9 @@ export function auditDetails(e: AuditEvent): string[] {
   if (d.method) out.push(said("method", d.method));
   if (d.via) out.push(said("via", d.via));
   if (d.reason) out.push(said("reason", d.reason));
+  // How an AI run ended, unless it is done, and the requests it made to the model.
+  if (e.action === "ai.run_finished" && d.error) out.push(t(aiRunErrorKey(String(d.error))));
+  if (e.action === "ai.run_finished" && typeof d.calls === "number") out.push(t("audit.detail.modelCalls", { count: d.calls }));
   if (e.action === "auth.login_failed" && d.email) out.push(t("audit.detail.email", { value: String(d.email) }));
   if (d.with) out.push(t("audit.detail.with", { value: String(d.with) }));
   if (d.member) out.push(t("audit.detail.member", { value: String(d.member) }));
@@ -155,7 +160,8 @@ function Line({ e }: { e: AuditEvent }) {
         </div>
         <div className="text-neutral-600 dark:text-neutral-400">
           <Actor e={e} />
-          {e.target && (
+          {/* A run has no name of its own: only the automation it is for is said. */}
+          {e.target && !(e.target.type === "ai_run" && !e.target.label) && (
             <>
               {" · "}
               <Target e={e} />

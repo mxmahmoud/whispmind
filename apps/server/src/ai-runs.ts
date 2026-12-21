@@ -1292,14 +1292,21 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     return cancelRun(runRow(id));
   }
 
-  /** Deletes runs (stopped first when under way). */
+  /** Deletes runs (stopped first when under way). Those not over are told to the listeners as cancelled. */
   function remove(where: SQL | undefined): number {
     const ids = db.select({ id: aiRuns.id }).from(aiRuns).where(where).all().map((r) => r.id);
+    const open = db
+      .select()
+      .from(aiRuns)
+      .where(and(where, inArray(aiRuns.status, OPEN)))
+      .all();
     for (const id of ids) {
       active.get(id)?.controller.abort(new RunStop("deleted", null));
       retries.delete(id);
     }
     for (let i = 0; i < ids.length; i += 500) db.delete(aiRuns).where(inArray(aiRuns.id, ids.slice(i, i + 500))).run();
+    const finishedAt = new Date();
+    for (const run of open) emit({ type: "finished", run: { ...run, status: "cancelled", error: "cancelled", notBefore: null, finishedAt } });
     return ids.length;
   }
 
@@ -1376,7 +1383,10 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     deliverWith(origin: AiRunOrigin, deliver: (run: AiRunRecord) => Promise<void>) {
       deliverers.set(origin, deliver);
     },
-    /** Listens to runs starting and finishing (the activity log, notices). Gives a way to stop listening. */
+    /**
+     * Listens to runs starting and finishing (the activity log, notices; a run deleted before it was over finishes as
+     * cancelled). Gives a way to stop listening.
+     */
     on(listener: (event: AiRunEvent) => void): () => void {
       listeners.add(listener);
       return () => listeners.delete(listener);

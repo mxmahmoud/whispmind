@@ -55,6 +55,7 @@ import { syncedBlockRoutes } from "./routes/synced-blocks.js";
 import { automationRoutes } from "./routes/automations.js";
 import { createAutomations, type Automations } from "./automations.js";
 import { createAiRuns, type AiRuns } from "./ai-runs.js";
+import { watchAiRuns } from "./ai-run-log.js";
 import { createRecurrences, type Recurrences } from "./recurrences.js";
 import { recurrenceRoutes } from "./routes/recurrences.js";
 import { createBackups, type Backups } from "./backups.js";
@@ -294,6 +295,7 @@ export async function buildApp(opts: {
   // AI runs: queued work of a model in steps, which goes on without the tab (after a restart too).
   const aiRunner = createAiRuns(app);
   app.decorate("aiRuns", aiRunner);
+  watchAiRuns(app);
   app.addHook("onReady", async () => aiRunner.wake());
   app.addHook("onClose", async () => aiRunner.stop());
 
