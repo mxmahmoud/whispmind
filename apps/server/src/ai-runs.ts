@@ -31,11 +31,13 @@ import { aiRunProposals, aiRunSteps, aiRuns, automations, users } from "./db/sch
 import { HttpError, notFound, parseBody } from "./http.js";
 import { guestForbidden } from "./guests.js";
 import { getInstanceSettings, watchInstanceSettings } from "./settings.js";
+import { withoutTokenScope } from "./api-tokens.js";
 import { aiFence } from "./ai-fence.js";
 import { pageFetcher } from "./ai-web.js";
 import { AI_RECIPES as DEFAULT_RECIPES } from "./ai-recipes.js";
 import {
   AI_PASSING_ERRORS,
+  AiAnswerError,
   AiRunLimitError,
   providerErrorOf,
   type AiCallRequest,
@@ -591,7 +593,8 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     const a: Active = { userId: claimed.userId, origin: claimed.origin, controller: new AbortController(), provider: service, live: null };
     active.set(claimed.id, a);
     ping(claimed.id, claimed.userId);
-    void track(execute(claimed, input, recipe, a, now + leftMs));
+    // With its owner's own rights: what woke the worker may be a request made with a token, limited to some spaces.
+    void track(withoutTokenScope(() => execute(claimed, input, recipe, a, now + leftMs)));
   }
 
   /** A run without an AI service waits for it, up to AI_RUN_LIMITS.providerWaitMs. */
@@ -623,7 +626,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
 
   function stepRecords(runId: string): (AiStepRecord & { id: string })[] {
     return db
-      .select({ id: aiRunSteps.id, seq: aiRunSteps.seq, kind: aiRunSteps.kind, label: aiRunSteps.label, status: aiRunSteps.status, output: aiRunSteps.output })
+      .select({ id: aiRunSteps.id, seq: aiRunSteps.seq, kind: aiRunSteps.kind, label: aiRunSteps.label, status: aiRunSteps.status, output: aiRunSteps.output, detail: aiRunSteps.detail })
       .from(aiRunSteps)
       .where(eq(aiRunSteps.runId, runId))
       .orderBy(asc(aiRunSteps.seq))
@@ -779,6 +782,12 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
           },
           log: { warn: (obj, msg) => app.log.warn(obj, msg) },
           call: calls.call,
+          callsLeft: () => {
+            const made = db.select({ calls: aiRuns.calls }).from(aiRuns).where(eq(aiRuns.id, run.id)).get()?.calls;
+            return Math.max(0, input.limits.calls - (made ?? input.limits.calls));
+          },
+          db,
+          appUrl: app.config.appUrl,
         };
         const result = await recipe.run(ctx);
         // Calls the step didn't wait for.
@@ -786,6 +795,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
         if (a.controller.signal.aborted) throw a.controller.signal.reason;
         const status: AiRunStepStatus = result?.skipped ? "skipped" : "done";
         const output = result?.output ?? null;
+        const detail = typeof result?.detail === "string" ? result.detail : null;
         const proposals = (result?.proposals ?? []).map((p: AiProposalDraft) => proposalSchema.parse(p));
         const ended = new Date();
         const spent = workedOn(current);
@@ -798,7 +808,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
             .get();
           if (!moved) return false;
           tx.update(aiRunSteps)
-            .set({ status, output, detail: typeof result?.detail === "string" ? result.detail : null, ...spent, finishedAt: ended, error: null })
+            .set({ status, output, detail, ...spent, finishedAt: ended, error: null })
             .where(eq(aiRunSteps.id, step.id))
             .run();
           if (proposals.length) {
@@ -824,6 +834,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
         if (!written) throw a.controller.signal.aborted ? a.controller.signal.reason : new RunStop("deleted", null);
         step.status = status;
         step.output = output;
+        step.detail = detail;
         current = null;
         retries.delete(run.id);
       }
@@ -948,7 +959,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       if (reason.why === "forbidden") return fail("failed", "forbidden");
       return fail("cancelled", reason.code ?? "cancelled");
     }
-    if (err instanceof AiRunLimitError) return fail("failed", err.code);
+    if (err instanceof AiRunLimitError || err instanceof AiAnswerError) return fail("failed", err.code);
     const refusal = providerErrorOf(err);
     if (refusal) {
       if (AI_PASSING_ERRORS.includes(refusal.kind) && step && refusal.retryAfterMs <= AI_RUN_LIMITS.retryMaxMs) {
@@ -1192,7 +1203,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       let shown: unknown = null;
       if (recipe?.shown && (s.status === "done" || s.status === "skipped")) {
         try {
-          shown = recipe.shown({ seq: s.seq, kind: s.kind, label: s.label, status: s.status, output: s.output ?? null }) ?? null;
+          shown = recipe.shown({ seq: s.seq, kind: s.kind, label: s.label, status: s.status, output: s.output ?? null, detail: null }) ?? null;
         } catch {}
       }
       return {

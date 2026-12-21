@@ -1,6 +1,7 @@
 import type { AiEffortLevel, AiRecipeName, AiRunOrigin, InstanceSettings, Locale } from "@whispmind/shared";
 import type { AiFence } from "./ai-fence.js";
 import type { PageFetcher } from "./ai-web.js";
+import type { Db } from "./db/index.js";
 import type { aiRuns } from "./db/schema.js";
 
 /**
@@ -209,6 +210,8 @@ export interface AiStepRecord {
   label: string;
   status: "pending" | "running" | "done" | "failed" | "skipped";
   output: unknown;
+  /** The long text it gave (AiStepResult.detail), while the run works; null where the run is shown to its owner. */
+  detail: string | null;
 }
 
 /** A change a step suggests (see ai-proposals.ts): checked by the step, stored with its output. */
@@ -223,7 +226,7 @@ export interface AiProposalDraft {
 export interface AiStepResult {
   /** For the next steps and the result (stored as JSON). */
   output?: unknown;
-  /** The long text behind it (what was read, notes): cleared after `aiRunKeepDays`. */
+  /** The long text behind it (what was read, notes), also for the next steps: cleared after `aiRunKeepDays`. */
   detail?: string | null;
   /** Nothing to do (no web asked for, the review found nothing…). */
   skipped?: boolean;
@@ -244,6 +247,14 @@ export interface AiCallRequest {
 export class AiRunLimitError extends Error {
   constructor(public code: "call_limit" | "too_long") {
     super(code);
+  }
+}
+
+/** The model gave nothing a step can use, and asking again didn't help: ends the run (AiRunError bad_answer). */
+export class AiAnswerError extends Error {
+  readonly code = "bad_answer";
+  constructor(message = "bad_answer") {
+    super(message);
   }
 }
 
@@ -272,6 +283,8 @@ export interface AiStepContext {
    * throws or gives its result are stopped.
    */
   call(req: AiCallRequest): Promise<AiCompleteResult>;
+  /** The model calls the run may still make. */
+  callsLeft(): number;
   /** Aborted when the run must stop or the step is over: no work should go on after it. */
   signal: AbortSignal;
   /** The time the run must be over (ms since 1970). */
@@ -279,6 +292,10 @@ export interface AiStepContext {
   /** The instance settings as they are now (web lists…). */
   settings: InstanceSettings;
   fence: AiFence;
+  /** The database, to read what the run's owner may (permissions.ts); a step never writes to it. */
+  db: Db;
+  /** This server's address (config.appUrl), for the sanitizer. */
+  appUrl: string;
   /** The page reader for web steps (pageFetcher(app)). */
   web: PageFetcher;
   /** Says what the step does now ("searching"…), for its progress. */

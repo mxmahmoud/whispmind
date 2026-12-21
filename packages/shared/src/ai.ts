@@ -113,6 +113,7 @@ export function aiRunMs(minutes: number, effort: AiEffortLevel): number {
  *   (the last four only once the step was tried again AI_RUN_LIMITS.retries times);
  * - call_limit, time_limit: the run's bounds (time_limit also for a run cut off that couldn't go on within
  *   AI_RUN_LIMITS.startWithinMs); too_late: it couldn't start in that time; too_long: a step sent too much text;
+ * - bad_answer: the model gave nothing to use (no text, no values that could be read, or it declined to answer);
  * - runs_off: administrators turned runs off; forbidden: its owner may no longer start runs (disabled, or a guest);
  * - gone: what it was for (its automation) no longer exists;
  * - cancelled: stopped by its owner or an administrator; error: anything else.
@@ -135,6 +136,7 @@ export const AI_RUN_ERRORS = [
   "time_limit",
   "too_late",
   "too_long",
+  "bad_answer",
   "runs_off",
   "forbidden",
   "gone",
@@ -147,6 +149,129 @@ export type AiRunError = (typeof AI_RUN_ERRORS)[number];
 export function aiRunErrorKey(code: string | null | undefined): MessageKey {
   const known = (AI_RUN_ERRORS as readonly string[]).includes(code ?? "") ? (code as AiRunError) : "error";
   return `ai.runError.${known}`;
+}
+
+// --- What the recipes do (apps/server/src/ai-recipes.ts) ------------------------------------------------------------------
+
+/** How much work a question of the chat gets: thorough adds notes on each sub-question and a second correction. */
+export const AI_RUN_DEPTHS = ["standard", "thorough"] as const;
+export type AiRunDepth = (typeof AI_RUN_DEPTHS)[number];
+
+/** How much work an automation's instructions get: checked adds a review and a correction. */
+export const AI_TASK_DEPTHS = ["quick", "checked"] as const;
+export type AiTaskDepth = (typeof AI_TASK_DEPTHS)[number];
+
+/**
+ * The kinds of steps, in the order they may come (a run has only some of them):
+ * - plan: what has to be found out (a question); queries: what to search the web for (an automation);
+ * - search_workspace, search_help, search_web: passages and results found; read_web: the pages read;
+ * - note: notes on each sub-question; draft, review, revise: the text, its review, the corrections;
+ * - propose: suggested changes; check: links, references and suggested changes checked by the server.
+ */
+export const AI_RUN_STEP_KINDS = [
+  "plan",
+  "queries",
+  "search_workspace",
+  "search_help",
+  "search_web",
+  "read_web",
+  "note",
+  "draft",
+  "review",
+  "revise",
+  "propose",
+  "check",
+] as const;
+export type AiRunStepKind = (typeof AI_RUN_STEP_KINDS)[number];
+
+/** The name of a step for the timeline; an unknown kind reads as "Working". */
+export function aiStepKey(kind: string | null | undefined): MessageKey {
+  const known = (AI_RUN_STEP_KINDS as readonly string[]).includes(kind ?? "") ? (kind as AiRunStepKind) : "working";
+  return `ai.step.${known}`;
+}
+
+/**
+ * What the reader of a result should know, each with a text (`ai.notice.<code>`):
+ * - instructions_in_sources: something the run read holds instructions meant for an AI;
+ * - cut: the text reached the longest length or time and ends early;
+ * - plan_simplified: no plan could be made, the request was worked on as one question;
+ * - not_reviewed, not_revised: the review, or the corrections it asked for, couldn't be made;
+ * - nothing_found: nothing the run searched held anything: the text rests on what the model knows;
+ * - workspace_unavailable: the pages couldn't be searched; web_off: the web was asked for but isn't allowed (any more);
+ *   web_failed: a web search didn't work, or none of the pages found could be read;
+ * - links_removed: images, or links to addresses the run didn't gather, were taken out;
+ * - references_removed: references to sources that don't exist were taken out;
+ * - suggestions_failed: changes were asked for, but none could be suggested.
+ */
+export const AI_RUN_NOTICES = [
+  "instructions_in_sources",
+  "cut",
+  "plan_simplified",
+  "not_reviewed",
+  "not_revised",
+  "nothing_found",
+  "workspace_unavailable",
+  "web_off",
+  "web_failed",
+  "links_removed",
+  "references_removed",
+  "suggestions_failed",
+] as const;
+export type AiRunNotice = (typeof AI_RUN_NOTICES)[number];
+
+export const aiNoticeKey = (notice: AiRunNotice): MessageKey => `ai.notice.${notice}`;
+
+/** Something a run read, under the number its text refers to it with ("[2]"). */
+export interface AiRunSource {
+  n: number;
+  type: "page" | "help" | "web";
+  /** The page's id, or the help section's. */
+  id?: string;
+  /** Web pages: their address (http or https). */
+  url?: string;
+  title: string;
+  /** Whether the text refers to it. */
+  cited: boolean;
+}
+
+/** What every result has beside its text or values. */
+export interface AiResultBase {
+  sources: AiRunSource[];
+  notices: AiRunNotice[];
+  /** Whether it rests on pages of the web (suggested changes then say so). */
+  web: boolean;
+}
+
+/** The result of a question (recipe `answer`): Markdown made safe (ai-sanitize.ts), with references such as [2]. */
+export interface AiAnswerResult extends AiResultBase {
+  text: string;
+  /** Changes suggested (rows of ai_run_proposals). */
+  proposals: number;
+}
+
+/** The result of an automation's instructions (recipe `task`), made safe; values that couldn't be used are null or left out. */
+export interface AiTaskResult extends AiResultBase {
+  output:
+    | { kind: "text"; text: string }
+    /** By the fields' names; a date is "YYYY-MM-DD", with "THH:MM" when a time was given. */
+    | { kind: "fields"; fields: Record<string, string | number | boolean | null> }
+    /** Cells by column id, as the routes of rows take them (options by id, a date as { start, end }). */
+    | { kind: "rows"; rows: Record<string, unknown>[] };
+}
+
+/** What the timeline shows of a step (AiRunStepView.shown), by its kind; null for the kinds not listed. */
+export interface AiStepShown {
+  plan: { questions: { text: string; source: "workspace" | "help" | "web" | "none"; query: string }[]; outline: string[] };
+  queries: { queries: string[] };
+  search_workspace: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
+  search_help: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
+  search_web: { searches: { query: string; results: { url: string; title: string }[]; failed: boolean }[] };
+  /** `error`: a code of ai-web.ts (timeout, http_status…) for a page that couldn't be read. */
+  read_web: { pages: { n: number | null; url: string; title: string; error: string | null }[] };
+  note: { questions: string[] };
+  review: { verdict: "ok" | "revise"; issues: string[]; unsupported: string[]; instructionsInSources: boolean };
+  propose: { count: number };
+  check: { proposals: number; removed: { images: number; links: number; references: number } };
 }
 
 /** What a run is doing now (not stored): the step's phase, and the end of the text the model is writing. */

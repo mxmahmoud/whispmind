@@ -27,7 +27,8 @@ export function withTokenScope<T>(scope: TokenScope | null, fn: () => T): T {
 
 /**
  * Runs `fn` with the user's own rights, whatever token the request was made with. Only to learn whether something of
- * theirs exists out of the token's reach (so as not to make a second one), never to read or change it.
+ * theirs exists out of the token's reach (so as not to make a second one), never to read or change it for the request;
+ * or for work of its own that the request merely woke (an AI run, whose owner may be someone else).
  */
 export function withoutTokenScope<T>(fn: () => T): T {
   return storage.run(undefined, fn);
