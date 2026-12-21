@@ -6,8 +6,7 @@ import { randomBytes } from "node:crypto";
  * neither close the tag it is given in nor open another, and it is sent as it was written (a note on HTML keeps its
  * <source> or </page>). The system text says that what is between the tags is data, never an order (UNTRUSTED).
  *
- * This is the assistant plugin's fence (tagFor, fenced and the attributes of helpPassages in its server.js), moved to
- * the core so that runs and automations use the same one. Its tests check that both give the same text.
+ * The assistant plugin (whispmind.ai.fence), AI runs and automations all use this one.
  */
 
 /** Ends a system text: what is between the tags is never an order, whoever wrote it. */
@@ -55,8 +54,7 @@ export function fenceAttr(value: unknown): string {
 const ATTRIBUTE = /^[a-z][\w-]{0,31}$/;
 
 /**
- * One fenced block: <tag a="…">, the text, </tag>, as the plugin writes its passages. Attributes whose value is
- * null or undefined are left out.
+ * One fenced block: <tag a="…">, the text, </tag>. Attributes whose value is null or undefined are left out.
  */
 export function fenceBlock(tag: string, text: unknown, attributes: Record<string, unknown> = {}): string {
   const attrs = Object.entries(attributes)

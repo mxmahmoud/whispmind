@@ -211,9 +211,9 @@ function dot(a, b) {
 
 /**
  * Asks the chosen service for the embeddings of some texts ("document" when indexing, "query" for a question).
- * Returns one vector per text.
+ * Returns one vector per text. `signal` stops the request.
  */
-export async function embed(whispmind, cfg, texts, kind) {
+export async function embed(whispmind, cfg, texts, kind, signal) {
   const service = EMBEDDERS[cfg.service];
   let url;
   let payload;
@@ -234,6 +234,7 @@ export async function embed(whispmind, cfg, texts, kind) {
     allowPrivate: cfg.private,
     timeoutMs: 120_000,
     maxBytes: 64 * 1024 * 1024,
+    signal,
   });
   const raw = res.body ? res.body.toString("utf8") : "";
   let json = null;
@@ -483,12 +484,18 @@ export function createKnowledge(whispmind, cfg) {
   }
 
   /** Passages by meaning, closest first, of every page (the rights are checked by `search`). */
-  async function byMeaning(question) {
+  async function byMeaning(question, signal) {
     if (!cfg) return [];
-    const [q] = await embed(whispmind, cfg, [question.slice(0, 4000)], "query");
+    const [q] = await embed(whispmind, cfg, [question.slice(0, 4000)], "query", signal);
     const found = [];
     for (const [id, p] of pages) for (const c of p.chunks) if (c.vector) found.push({ id, chunk: c, score: dot(q, c.vector) });
     return found.sort(better);
+  }
+
+  /** Whether a page is `root` or under it, at any depth. */
+  function isUnder(id, root) {
+    for (let at = id, depth = 0; at && depth < 100; at = pages.get(at)?.parentId, depth++) if (at === root) return true;
+    return false;
   }
 
   /**
@@ -512,13 +519,14 @@ export function createKnowledge(whispmind, cfg) {
    * The passages to answer a question with, from pages the user may read: both lists merged by rank (reciprocal rank
    * fusion), between two as good the page changed last first, a few per page. Returns
    * { sources: [{ n, id, title, icon, kind, in? }], passages: [{ n, title, in, updated, text }], meaningError }:
-   * `in` is the title of the database or page it belongs to, given only when the user may read that one too.
+   * `in` is the title of the database or page it belongs to, given only when the user may read that one too. `within`
+   * keeps to a page and what is under it; `signal` stops the search by meaning.
    */
-  async function search(userId, question) {
+  async function search(userId, question, { within, signal } = {}) {
     let closest = [];
     let meaningError = null;
     try {
-      closest = await byMeaning(question);
+      closest = await byMeaning(question, signal);
     } catch (e) {
       meaningError = e instanceof Error ? e.message : String(e);
     }
@@ -526,6 +534,7 @@ export function createKnowledge(whispmind, cfg) {
     // passage is left out for being far behind the best one.
     const may = new Map();
     const readable = (id) => {
+      if (within && !isUnder(id, within)) return false;
       if (!may.has(id)) {
         if (may.size >= MAX_CHECKED) return false;
         may.set(id, pages.has(id) && whispmind.pages.readable(userId, [id]).length > 0);

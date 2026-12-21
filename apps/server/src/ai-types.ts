@@ -27,7 +27,7 @@ export interface AiProviderInfo {
   service: string;
   /** Whether the plugin lets guests use it. */
   guests: boolean;
-  /** The efforts people may choose, "default" first. */
+  /** The efforts people may choose, "default" first, as the plugin names them (fast, thorough, max: see its effort.js). */
   efforts: string[];
   /** The effort runs use when the person chose none (the plugin's `effortRuns`). */
   runEffort?: AiEffortLevel;
@@ -77,6 +77,10 @@ export interface AiPassage {
   id: string;
   title: string;
   text: string;
+  /** For a page: the title of the database or page it belongs to (when the person may read that one), "" for none. */
+  in?: string;
+  /** For a page: the day it was last changed (2027-03-04). */
+  updated?: string;
 }
 
 export interface AiRetrieveRequest {
@@ -101,7 +105,10 @@ export interface AiSearchRequest {
  */
 export interface AiProvider {
   info(): AiProviderInfo;
-  /** The person's requests of the day: their limit (0: none) and how many they used. */
+  /**
+   * The person's requests of the day: their limit (0: none) and how many they used; everyone's, once those of the whole
+   * server are used up.
+   */
   budget(userId: string): { limit: number; used: number };
   /** Asks the model. Throws an error with a `kind` (AiErrorKind) and maybe `retryAfterMs` when the service refuses. */
   complete(req: AiCompleteRequest): Promise<AiCompleteResult>;

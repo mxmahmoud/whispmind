@@ -1,8 +1,8 @@
 // "assistant" plugin, server side: sends a passage chosen by someone (and only after their click) to the model the
-// administrator set up, and streams the answer back as it is written.
+// administrator set up, and streams the answer back as it is written. It also gives that model to AI runs, which work on
+// the server in several steps (see `complete`).
 import fs from "node:fs";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
 import { createKnowledge, EMBEDDERS, MAX_SOURCES_CHUNKS } from "./knowledge.js";
 import { createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
 import { loadHelp } from "./help.js";
@@ -13,6 +13,7 @@ import {
   effectiveLevel,
   effortFields,
   effortSettings,
+  LEVELS,
   LONG_OUTPUT_MODELS,
   NAMES_EFFORT,
   NAMES_MAX_TOKENS,
@@ -244,31 +245,6 @@ const HELP_SYSTEM = (tag, features) =>
   `can do, in short: ${features} Never say that the app can do something that neither this list nor a help passage ` +
   "says; when they don't tell, say that you don't know rather than that it can't.";
 
-/**
- * The name of a tag for one request, e.g. passage-4f1c9a2b7e3d: text that isn't ours (a page, a passage) can't know
- * it, so it can neither close the tag it is given in nor open another, and it is sent as it was written (a note on
- * HTML keeps its <source> or </page>).
- */
-export const tagFor = (name) => `${name}-${randomBytes(6).toString("hex")}`;
-/** Where a tag could open or close: "<", spaces and "/", then a name, read whole. */
-const TAG_START = /<(?=\s*\/?\s*([A-Za-z][\w-]*))/g;
-/**
- * The text, the tag of the request kept out of it (it could only hold it by chance). The name is compared in code,
- * not put into a regular expression.
- */
-export const fenced = (text, tag) => {
-  const name = String(tag).toLowerCase();
-  return String(text ?? "").replace(TAG_START, (lt, found) => (found.toLowerCase() === name || found.toLowerCase().startsWith(`${name}-`) ? "&lt;" : lt));
-};
-/** A title in a tag's attribute, on one line. */
-const attr = (v) =>
-  String(v ?? "")
-    .replace(/[<>"]/g, "'")
-    .replace(/\s+/g, " ")
-    .trim();
-
-/** Sections of the app's help, each between the tag of the request, apart from anything of the person's. */
-export const helpPassages = (sections, tag) => sections.map((h) => `<${tag} title="${attr(h.title)}">\n${fenced(h.text, tag)}\n</${tag}>`).join("\n\n");
 /** The sections of the help an answer was given, as the browser is told them and they are kept with it. */
 const helpCited = (sections) => sections.map(({ id, title }) => ({ id, title }));
 
@@ -458,6 +434,11 @@ export function createBudget({ file, limit = 0, limitAll = 0, warn = () => {} })
 
 export function activate(whispmind) {
   const s = whispmind.settings;
+  // Text that isn't ours (a page, a passage) is given between the tags of one request, which it can't know: it can
+  // neither close them nor open others, and it is sent as it was written.
+  const { fence } = whispmind.ai;
+  /** Sections of the app's help, each between the tag of the request, apart from anything of the person's. */
+  const helpPassages = (sections, tag) => sections.map((h) => fence.block(tag, h.text, { title: h.title })).join("\n\n");
   const providerId = PROVIDERS[s.provider] ? s.provider : "anthropic";
   const provider = PROVIDERS[providerId];
   const apiKey = typeof s.apiKey === "string" ? s.apiKey.trim() : "";
@@ -658,8 +639,8 @@ export function activate(whispmind) {
     if (action === "ask" && !question) throw fail(400, "no_question", "noQuestion");
     if (!configured) throw fail(409, "not_configured", "notConfigured");
 
-    const tag = tagFor("passage");
-    const prompt = `<${tag}>\n${fenced(passage, tag)}\n</${tag}>\n\n${instructions(action, { language, question })}`;
+    const tag = fence.tag("passage");
+    const prompt = `${fence.block(tag, passage)}\n\n${instructions(action, { language, question })}`;
     return whispmind.stream(await ask(user, "quick", levelOf(user, "quick", b), SYSTEM(tag), [{ role: "user", content: prompt }]));
   });
 
@@ -713,10 +694,10 @@ export function activate(whispmind) {
   async function askAboutPage(user, messages, { title, page, level, head = "" }) {
     const question = messages[messages.length - 1].content;
     const found = help ? help.search(question) : [];
-    const helpTag = tagFor("help");
+    const helpTag = fence.tag("help");
     if (found.length) messages[messages.length - 1] = { role: "user", content: `${helpPassages(found, helpTag)}\n\n${question}` };
-    const tag = tagFor("page");
-    messages[0] = { role: "user", content: `<${tag} title="${attr(title)}">\n${fenced(page, tag) || "(empty page)"}\n</${tag}>\n\n${messages[0].content}` };
+    const tag = fence.tag("page");
+    messages[0] = { role: "user", content: `${fence.block(tag, page || "(empty page)", { title })}\n\n${messages[0].content}` };
     const system = CHAT_SYSTEM(tag) + (help ? HELP_SYSTEM(helpTag, help.features) : "");
     const cited = helpCited(found);
     const stream = await send(system, messages, user, { head: typeof head === "function" ? head(cited) : head, level });
@@ -799,14 +780,10 @@ export function activate(whispmind) {
         kept,
       };
     }
-    const tag = tagFor("source");
-    const helpTag = tagFor("help");
+    const tag = fence.tag("source");
+    const helpTag = fence.tag("help");
     const context = [
-      ...found.passages.map((p) => {
-        const where = p.in ? ` in="${attr(p.in)}"` : "";
-        const changed = p.updated ? ` updated="${p.updated}"` : "";
-        return `<${tag} n="${p.n}" title="${attr(p.title || "Untitled")}"${where}${changed}>\n${fenced(p.text, tag)}\n</${tag}>`;
-      }),
+      ...found.passages.map((p) => fence.block(tag, p.text, { n: p.n, title: p.title || "Untitled", in: p.in || null, updated: p.updated || null })),
       ...(helpFound.length ? [helpPassages(helpFound, helpTag)] : []),
     ].join("\n\n");
     // Earlier answers cited the passages found for their own question: the numbers would now point at other pages.
@@ -850,23 +827,147 @@ export function activate(whispmind) {
     return { content: withoutImages(whispmind.markdown(markdown)) };
   });
 
-  // The index is saved when the plugin stops (its settings changed, the server stops).
+  // --- Work in steps (AI runs, on the server): what it needs of the service. Its key stays here. ---
+
+  /** The calls of work in steps under way, to stop them with the plugin. */
+  const calls = new Set();
+
+  /** What the service is and does. */
+  const providerInfo = () => ({
+    available: configured,
+    provider: providerId,
+    model,
+    service: dialect === "deepseek" ? "deepseek" : providerId,
+    guests: allowGuests,
+    efforts: choices(dialect, model, efforts.most, refused),
+    runEffort: usedLevel(efforts.run),
+    search: false,
+    searchHost: null,
+  });
+
+  /** The requests of the day: the person's or, once they are used up, everyone's (no run can start then either). */
+  const dayOf = (userId) => {
+    const all = budget.usedAll();
+    return limitAll && all >= limitAll ? { limit: limitAll, used: all } : { limit, used: budget.used(userId) };
+  };
+
+  /** The effort of a call: the one asked for, at most what a person may choose or, when higher, the setting for runs. */
+  const runLevel = (asked) => {
+    if (!LEVELS.includes(asked)) return efforts.run;
+    const most = Math.max(LEVELS.indexOf(efforts.most), LEVELS.indexOf(efforts.run));
+    return LEVELS[Math.min(LEVELS.indexOf(asked), most)];
+  };
+
+  /**
+   * Asks the model for a step of a run and gives its whole answer: { text, ended }, `ended` telling whether it finished
+   * ("ok"), stopped at a limit ("cut": its length, the time) or declined. Counted as a request of the person's day,
+   * unless the service didn't take it; one stopped on the way counts, since the service was asked. A refusal is thrown
+   * with its `kind`, in words that say nothing only administrators should read.
+   */
+  async function complete({ userId, system, messages, effort, signal: asked, deadlineMs, maxChars, onProgress = () => {} }) {
+    if (!configured) throw typed(409, "not_configured", text("notConfigured"), "key");
+    if (asked.aborted) throw asked.reason;
+    const tooSlow = () => typed(504, "provider_slow", text("slow"), "timeout");
+    const level = runLevel(effort);
+    const { ms, idleMs } = timeLimits(longest, usedLevel(level));
+    const left = Math.min(ms, deadlineMs - Date.now());
+    if (!(left > 0)) throw tooSlow();
+    const giveBack = reserve(userId, "run");
+    const call = new AbortController();
+    const { signal } = call;
+    const stopped = () => call.abort(asked.reason);
+    asked.addEventListener("abort", stopped, { once: true });
+    // Its time is over, whatever the service does then.
+    let overtime = false;
+    const timer = setTimeout(() => {
+      overtime = true;
+      call.abort(new Error("timeout"));
+    }, left);
+    timer.unref?.();
+    calls.add(call);
+    let answered = "";
+    /** Whether the service sent anything at all: an answer without a word of any kind isn't one. */
+    let heard = false;
+    let stream = null;
+    try {
+      let format;
+      try {
+        ({ stream, format } = await open(system, messages, { role: "member" }, { level, idleMs, signal }));
+      } catch (e) {
+        if (!signal.aborted) giveBack();
+        throw e;
+      }
+      for await (const event of events(stream, format)) {
+        heard = true;
+        if (event.thinking && !answered) onProgress({ thinking: true });
+        if (event.text) {
+          const piece = event.text.slice(0, maxChars - answered.length);
+          answered += piece;
+          if (piece) onProgress({ text: piece });
+          if (piece.length < event.text.length) return { text: answered, ended: "cut" };
+        }
+        if (event.error) throw typed(502, "provider_down", text("down"), "down");
+        const end = event.stop && Object.hasOwn(ENDINGS, event.stop) ? ENDINGS[event.stop] : null;
+        // What came of an answer the model then declined is dropped, as in the chat.
+        if (end) return end === "declined" ? { text: "", ended: "declined" } : { text: answered, ended: "cut" };
+      }
+      if (signal.aborted) throw signal.reason;
+      if (!heard) throw typed(502, "provider_down", text("down"), "down");
+      return { text: answered, ended: "ok" };
+    } catch (e) {
+      if (overtime) {
+        if (answered) return { text: answered, ended: "cut" };
+        throw tooSlow();
+      }
+      if (signal.aborted) throw signal.reason;
+      if (e?.kind) throw e;
+      // The connection broke, or the service was silent for too long.
+      if (e instanceof Error && e.message === "timeout") throw tooSlow();
+      throw typed(502, "unreachable", text("unreachable"), "down");
+    } finally {
+      clearTimeout(timer);
+      asked.removeEventListener("abort", stopped);
+      calls.delete(call);
+      stream?.destroy();
+    }
+  }
+
+  /**
+   * Passages on a question: of the pages the person may read now (checked for each), all of them or `pageId` and what
+   * is under it, or of the app's help. None when the questions on everything, or the help, are turned off.
+   */
+  async function retrieve({ userId, query, pageId, source, signal }) {
+    const none = { sources: [], passages: [] };
+    const question = typeof query === "string" ? query.trim().slice(0, MAX_MESSAGE) : "";
+    if (!question) return none;
+    if (source === "help") {
+      const found = help ? help.search(question) : [];
+      return { sources: helpCited(found), passages: found.map(({ id, title, text: said }) => ({ id, title, text: said })) };
+    }
+    if (source !== "workspace" || !knowledge) return none;
+    if (pageId && !whispmind.pages.readable(userId, [pageId]).length) return none;
+    await knowledge.step({ embed: false });
+    const found = await knowledge.search(userId, question, { within: pageId, signal });
+    if (signal?.aborted) throw signal.reason;
+    if (found.meaningError) whispmind.log.warn(`search by meaning: ${found.meaningError}`);
+    return { sources: found.sources, passages: found.passages.map((p, i) => ({ id: found.sources[i].id, ...p })) };
+  }
+
+  whispmind.ai.provide({ info: providerInfo, budget: dayOf, complete, retrieve });
+
+  // The index is saved when the plugin stops (its settings changed, the server stops), and the calls of runs end.
   const stop = () => {
     clearTimeout(firstSweep);
+    for (const call of calls) call.abort(typed(503, "provider_stopped", text("down"), "down"));
     knowledge?.save();
   };
 
   /**
    * Starts the request at the effort `level`; throws a readable error when the service refuses it, else returns the
-   * text as it comes (after `head`, when the answer starts with something of ours). A refusal that names the fields
-   * of the effort is asked again once without them, one that names the larger limit of the highest effort once with
-   * the usual one; both are remembered.
+   * text as it comes (after `head`, when the answer starts with something of ours).
    */
   async function send(system, messages, user, { head = "", level = "default" } = {}) {
-    // What only an administrator can act on (the service's own words, an address on the network) is said to
-    // administrators only.
-    const admin = user.role === "admin";
-    const detailed = (said, detail) => (admin && detail ? `${said} (${detail})` : said);
+    const { admin, detailed } = wording(user);
     // The texts are picked now: the answer is read after the request's language is gone.
     const unreachable = text("unreachable");
     const down = text("down");
@@ -882,6 +983,28 @@ export function activate(whispmind) {
     // service whose model thinks without a word.
     const { ms, idleMs } = timeLimits(longest, usedLevel(level));
     const deadline = Date.now() + ms;
+    const { stream, format } = await open(system, messages, user, { level, ms, idleMs });
+    return closing(answer(stream, format, late, head, deadline), stream);
+  }
+
+  /**
+   * What only an administrator can act on (the service's own words, an address on the network) is said to
+   * administrators only.
+   */
+  function wording(user) {
+    const admin = user.role === "admin";
+    return { admin, detailed: (said, detail) => (admin && detail ? `${said} (${detail})` : said) };
+  }
+
+  /**
+   * Sends the request and gives the service's stream, with the format to read it in; throws a readable error of a known
+   * kind when the service can't be reached or refuses it. A refusal that names the fields of the effort is asked again
+   * once without them, one that names the larger limit of the highest effort once with the usual one; both are
+   * remembered. The service has a minute to begin its answer, or `ms` when that is less; `signal` stops the request and
+   * the stream.
+   */
+  async function open(system, messages, user, { level, ms = Infinity, idleMs, signal }) {
+    const { admin, detailed } = wording(user);
     let plain = refused(effortFields(dialect, model, level));
     let capped = refusedTokens.has(`${base} ${model}`);
     let res;
@@ -897,12 +1020,14 @@ export function activate(whispmind) {
           timeoutMs: Math.min(60_000, ms),
           idleMs,
           stream: true,
+          signal,
         });
       } catch (e) {
-        throw typed(502, "unreachable", late.broken(e instanceof Error ? e.message : String(e)), "down");
+        throw typed(502, "unreachable", detailed(text("unreachable"), e instanceof Error ? e.message : String(e)), "down");
       }
       if (res.ok) break;
       const raw = await readAll(res.stream, 64 * 1024);
+      if (signal?.aborted) throw signal.reason;
       // A service or model that doesn't take these fields (an older model, a server that knows other words): asked
       // again without them, and from then on.
       if (res.status === 400 && effort && NAMES_EFFORT.test(raw)) {
@@ -922,8 +1047,7 @@ export function activate(whispmind) {
       if (!kind) throw typed(502, "provider_error", text("refused", { detail: admin ? detail : `HTTP ${res.status}` }), "refused");
       throw typed(502, kind.code, detailed(text(kind.text, { model }), detail), kind.kind, kind.retryAfterMs);
     }
-    const format = providerId === "anthropic" ? "anthropic" : providerId === "ollama" ? "ollama" : "openai";
-    return closing(answer(res.stream, format, late, head, deadline), res.stream);
+    return { stream: res.stream, format: providerId === "anthropic" ? "anthropic" : providerId === "ollama" ? "ollama" : "openai" };
   }
 
   return stop;

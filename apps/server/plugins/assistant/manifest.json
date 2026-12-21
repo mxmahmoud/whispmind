@@ -7,7 +7,7 @@
     "es": "Asistente de IA",
     "it": "Assistente IA"
   },
-  "version": "1.8.1",
+  "version": "1.9.0",
   "description": {
     "en": "Summarise, translate, improve or continue a passage, or ask a question about it, from the menu of a selection. With your own key (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). A ✨ button at the bottom right of pages opens a chat about the page, or about everything you can read, with the pages cited. Nothing is sent without a click, and the menu says where the text goes.",
     "fr": "Résumer, traduire, améliorer ou continuer un passage, ou poser une question à son sujet, depuis le menu d'une sélection. Avec votre propre clé (Anthropic, OpenAI, Mistral) ou un modèle de votre réseau (Ollama). Un bouton ✨ en bas à droite des pages ouvre un chat sur la page, ou sur tout ce que vous pouvez lire, en citant les pages. Rien n'est envoyé sans un clic, et le menu dit où part le texte.",
@@ -315,6 +315,87 @@
         "de": "Dasselbe für den Chat zu einer Seite oder zu allem. In einer Unterhaltung kann jede Person Schnell (Niedrig), Gründlich (Hoch) oder Maximal wählen, bis zum höchsten unten erlaubten Aufwand; Gäste bekommen immer diesen. Ein höherer Aufwand beantwortet schwere Fragen besser, aber langsamer und teurer. Er zählt trotzdem als eine Anfrage.",
         "es": "Lo mismo, para el chat sobre una página o sobre todo. En una conversación, cada persona puede elegir Rápido (Bajo), A fondo (Alto) o Máximo, hasta el esfuerzo más alto permitido abajo; los invitados siempre tienen este. Un esfuerzo más alto responde mejor a preguntas difíciles, pero más despacio y con mayor coste. Sigue contando como una solicitud.",
         "it": "Lo stesso, per la chat su una pagina o su tutto. In una conversazione ognuno può scegliere Veloce (Basso), Approfondito (Alto) o Massimo, fino all'impegno più alto consentito sotto; gli ospiti hanno sempre questo. Un impegno più alto risponde meglio alle domande difficili, ma più lentamente e a un costo maggiore. Conta comunque come una richiesta."
+      }
+    },
+    {
+      "key": "effortRuns",
+      "label": {
+        "en": "Thinking effort: AI runs",
+        "fr": "Effort de réflexion : exécutions d'IA",
+        "de": "Denkaufwand: KI-Ausführungen",
+        "es": "Esfuerzo de razonamiento: ejecuciones de IA",
+        "it": "Impegno di ragionamento: esecuzioni di IA"
+      },
+      "type": "select",
+      "default": "default",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "en": "Service default",
+            "fr": "Par défaut du service",
+            "de": "Standard des Dienstes",
+            "es": "Predeterminado del servicio",
+            "it": "Predefinito del servizio"
+          }
+        },
+        {
+          "value": "off",
+          "label": {
+            "en": "Off",
+            "fr": "Désactivé",
+            "de": "Aus",
+            "es": "Desactivado",
+            "it": "Disattivato"
+          }
+        },
+        {
+          "value": "low",
+          "label": {
+            "en": "Low",
+            "fr": "Faible",
+            "de": "Niedrig",
+            "es": "Bajo",
+            "it": "Basso"
+          }
+        },
+        {
+          "value": "medium",
+          "label": {
+            "en": "Medium",
+            "fr": "Moyen",
+            "de": "Mittel",
+            "es": "Medio",
+            "it": "Medio"
+          }
+        },
+        {
+          "value": "high",
+          "label": {
+            "en": "High",
+            "fr": "Élevé",
+            "de": "Hoch",
+            "es": "Alto",
+            "it": "Alto"
+          }
+        },
+        {
+          "value": "max",
+          "label": {
+            "en": "Maximum",
+            "fr": "Maximum",
+            "de": "Maximal",
+            "es": "Máximo",
+            "it": "Massimo"
+          }
+        }
+      ],
+      "help": {
+        "en": "The same, for AI runs: requests the assistant works through in several steps, in the background, and automations that ask it (once administrators allow them). When a person chooses an effort for a run, it goes up to the highest effort allowed below, or up to this one when it is higher. A higher effort also gives a run more time. Each call of the model during a run counts as one request.",
+        "fr": "De même, pour les exécutions d'IA : les demandes que l'assistant traite en plusieurs étapes, en arrière-plan, et les automatisations qui font appel à lui (une fois permises par les administrateurs). L'effort qu'une personne choisit pour une exécution va jusqu'à l'effort le plus élevé permis ci-dessous, ou jusqu'à celui-ci s'il est plus élevé. Un effort plus élevé donne aussi plus de temps. Chaque appel au modèle pendant une exécution compte pour une demande.",
+        "de": "Dasselbe für KI-Ausführungen: Anfragen, die der Assistent im Hintergrund in mehreren Schritten bearbeitet, und Automationen, die ihn nutzen (sobald Administratoren sie erlauben). Wählt eine Person den Aufwand einer Ausführung, reicht er bis zum höchsten unten erlaubten Aufwand oder bis zu diesem, wenn er höher ist. Ein höherer Aufwand gibt einer Ausführung auch mehr Zeit. Jeder Aufruf des Modells während einer Ausführung zählt als eine Anfrage.",
+        "es": "Lo mismo, para las ejecuciones de IA: solicitudes que el asistente trabaja en varios pasos, en segundo plano, y automatizaciones que lo usan (cuando los administradores las permiten). El esfuerzo que una persona elige para una ejecución llega hasta el más alto permitido abajo, o hasta este si es más alto. Un esfuerzo más alto también da más tiempo a la ejecución. Cada llamada al modelo durante una ejecución cuenta como una solicitud.",
+        "it": "Lo stesso, per le esecuzioni di IA: richieste che l'assistente elabora in più passaggi, in background, e automazioni che lo usano (una volta consentite dagli amministratori). L'impegno che una persona sceglie per un'esecuzione arriva fino al più alto consentito sotto, o fino a questo se è più alto. Un impegno più alto dà anche più tempo all'esecuzione. Ogni chiamata al modello durante un'esecuzione conta come una richiesta."
       }
     },
     {
