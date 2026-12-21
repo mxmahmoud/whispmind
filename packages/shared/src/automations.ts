@@ -173,27 +173,39 @@ export function weatherHolds(condition: Pick<WeatherCondition, "is" | "value">, 
 
 /* ---------- Time zones and date triggers ---------- */
 
-/** Whether the runtime knows this IANA time zone. */
+/** Whether the runtime knows this IANA time zone (the formatter is kept for zonedMinute). */
 export function isTimeZone(zone: string): boolean {
   try {
-    new Intl.DateTimeFormat("en", { timeZone: zone });
+    minuteFormat(zone);
     return true;
   } catch {
     return false;
   }
 }
 
+/** One formatter per time zone, kept: building one costs far more than using it (see recurrence.ts). */
+const minuteFormats = new Map<string, Intl.DateTimeFormat>();
+function minuteFormat(timeZone: string): Intl.DateTimeFormat {
+  let format = minuteFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    if (minuteFormats.size >= 100) minuteFormats.clear();
+    minuteFormats.set(timeZone, format);
+  }
+  return format;
+}
+
 /** The wall-clock minute of an instant in a time zone: "2026-11-02T08:30". */
 export function zonedMinute(at: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).formatToParts(at);
+  const parts = minuteFormat(timeZone).formatToParts(at);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
   return `${get("year")}-${get("month")}-${get("day")}T${String(Number(get("hour")) % 24).padStart(2, "0")}:${get("minute")}`;
 }
@@ -232,6 +244,19 @@ export function dateTriggerTimes(start: string, trigger: Pick<DateTrigger, "offs
   if (offset.unit === "minutes" || offset.unit === "hours") return { at, fireAt: new Date(at.getTime() - offset.n * UNIT_MINUTES[offset.unit] * 60_000) };
   const day = new Date(Date.UTC(y, mo - 1, d - offset.n * (offset.unit === "weeks" ? 7 : 1)));
   return { at, fireAt: zonedInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), hh, mm, timeZone) };
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The days (YYYY-MM-DD) a cell's start must fall on for a date trigger to be due at `now`, whatever the time zone:
+ * from two days ago (a date goes off within a day of it) to two days past the longest offset ahead. The minute check
+ * compares a start's first ten characters with them before it reads the start in a time zone, which costs more.
+ */
+export function dateTriggerWindow(trigger: Pick<DateTrigger, "offset">, now: Date): { from: string; to: string } {
+  const ahead = trigger.offset?.n ? trigger.offset.n * UNIT_MINUTES[trigger.offset.unit] * 60_000 : 0;
+  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return { from: day(now.getTime() - 2 * DAY_MS), to: day(now.getTime() + ahead + 2 * DAY_MS) };
 }
 
 /**

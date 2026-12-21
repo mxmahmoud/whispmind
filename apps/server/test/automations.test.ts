@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { dateRunKey, dateTriggerTimes, dayIn, zonedInstant, type WeatherForecast } from "@whispmind/shared";
+import { dateRunKey, dateTriggerTimes, dateTriggerWindow, dayIn, zonedInstant, type WeatherForecast } from "@whispmind/shared";
 import { automationRuns, automations } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -360,6 +360,46 @@ describe("automation triggers, conditions and time zones", () => {
     for (const id of [old, fresh, edited]) expect(keysOf(id)).toContain(`${later}:${day(10)}@3d`);
     expect(keysOf(fresh)).toHaveLength(1);
     expect(keysOf(old)).toHaveLength(2);
+  });
+
+  it("still goes off for a time that came just before a change, and on the date itself whenever it was changed", async () => {
+    const body = (offset?: { n: number; unit: string }) => ({
+      timeZone: "UTC",
+      trigger: { type: "date_reached", propertyId: echeance, ...(offset ? { offset } : {}) },
+      steps: [{ type: "update_row", values: { [note]: "{{now}}" } }],
+    });
+    const changedAt = (id: string, at: string) =>
+      app.db
+        .update(automations)
+        .set({ createdAt: new Date(0), updatedAt: new Date(at) })
+        .where(eq(automations.id, id))
+        .run();
+    const onDay = await made(body());
+    const dayBefore = await made(body({ n: 1, unit: "days" }));
+    const changedLate = await made(body({ n: 1, unit: "days" }));
+    const row = await addRow("Contrat", { [echeance]: { start: "2027-06-10", end: null } });
+    // Renamed half a minute after its time, before the minute check read it: that time still counts.
+    changedAt(dayBefore, "2027-06-09T09:00:30Z");
+    // Changed two hours after its window opened: no burst for it.
+    changedAt(changedLate, "2027-06-09T11:00:00Z");
+    // On the date itself, a change never counts, as before offsets existed.
+    changedAt(onDay, "2027-06-10T12:00:00Z");
+    await app.automations.tick(new Date("2027-06-09T09:01:00Z"));
+    await app.automations.tick(new Date("2027-06-09T11:01:00Z"));
+    expect(keysOf(dayBefore)).toEqual([`${row}:2027-06-10@1d`]);
+    expect(keysOf(changedLate)).toEqual([]);
+    await app.automations.tick(new Date("2027-06-10T12:01:00Z"));
+    expect(keysOf(onDay)).toEqual([`${row}:2027-06-10`]);
+
+    // Only starts near the window are read in a time zone: two days around it, whatever the zone.
+    expect(dateTriggerWindow({}, new Date("2027-06-10T12:00:00Z"))).toEqual({ from: "2027-06-08", to: "2027-06-12" });
+    expect(dateTriggerWindow({ offset: { n: 1, unit: "weeks" } }, new Date("2027-06-10T12:00:00Z"))).toEqual({ from: "2027-06-08", to: "2027-06-19" });
+    // A start written with an offset far from UTC, a day ahead of UTC by its own clock, still goes off.
+    const edge = await made({ ...body(), timeZone: "Pacific/Kiritimati" });
+    madeLongAgo(edge);
+    const far = await addRow("Loin", { [echeance]: { start: "2027-06-12T01:00+14:00", end: null } });
+    await app.automations.tick(new Date("2027-06-11T11:00:00Z"));
+    expect(keysOf(edge)).toEqual([`${far}:2027-06-12T01:00+14:00`]);
   });
 
   it("runs only if its row conditions hold, read as filters with options by id and me for its author", async () => {

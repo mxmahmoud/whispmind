@@ -10,6 +10,7 @@ import {
   buttonStepSchema,
   dateRunKey,
   dateTriggerTimes,
+  dateTriggerWindow,
   filterGroupLeaves,
   isActiveFilter,
   isLocale,
@@ -60,6 +61,11 @@ export function fromAutomation(req: FastifyRequest): boolean {
 const KEPT_RUNS = 20;
 /** A date that arrived longer ago than this (the server was off) doesn't set anything off any more. */
 const TOO_LATE = 24 * 3600_000;
+/**
+ * A time this long before an automation was changed still sets it off: the minute check may not have read it yet, and
+ * renaming an automation must not swallow it.
+ */
+const EDIT_GRACE = 10 * 60_000;
 
 type AutomationRow = typeof automations.$inferSelect;
 
@@ -418,9 +424,9 @@ export function createAutomations(app: FastifyInstance) {
   }
 
   /**
-   * Whether a date trigger goes off now: once its time has come, never for a time from before the automation was made
-   * or last changed (no burst for what is already due when it is set up), and not too late: within a day for the date
-   * itself, before the date for a time ahead of it.
+   * Whether a date trigger goes off now: once its time has come, never for a time from before `since` (no burst for
+   * what is already due when it is set up), and not too late: within a day for the date itself, before the date for a
+   * time ahead of it.
    */
   function due(times: { at: Date; fireAt: Date }, offset: DateOffset | undefined, now: Date, since: Date): boolean {
     if (times.fireAt > now || times.fireAt < since) return false;
@@ -445,10 +451,17 @@ export function createAutomations(app: FastifyInstance) {
       const properties = listProperties(db, a.databaseId);
       if (!properties.some((p) => p.id === tr.propertyId && p.type === "date")) continue;
       const zone = automationZone(a, tr);
-      const since = a.updatedAt ?? a.createdAt;
+      // On the date itself, as always: not for dates from before the automation was made. Ahead of it, not for times
+      // from before it was made or (allowing for the minute check) last changed either: a new offset or column opens
+      // no burst of windows that are already open.
+      const since = tr.offset?.n && a.updatedAt ? new Date(Math.max(a.createdAt.getTime(), a.updatedAt.getTime() - EDIT_GRACE)) : a.createdAt;
+      // Reading a start in a time zone costs more than comparing its day: only starts near the window are read.
+      const near = dateTriggerWindow(tr, now);
       for (const page of listRowPages(db, a.databaseId)) {
         const value = toRow(page, properties).values[tr.propertyId] as { start?: string } | null;
         if (!value?.start) continue;
+        const day = value.start.slice(0, 10);
+        if (day < near.from || day > near.to) continue;
         const times = dateTriggerTimes(value.start, tr, zone);
         if (!times || !due(times, tr.offset, now, since)) continue;
         await run(a, page.id, dateRunKey(page.id, value.start, tr.offset), { at: now });
