@@ -788,6 +788,8 @@ export const it: Catalogue = {
   "gallery.adminIntro":
     "La galleria propone modelli su ogni pagina vuota e dalla tavolozza dei comandi: i modelli pronti, quelli condivisi con tutto il server qui sotto e le pagine modello degli spazi di ciascuno.",
   "gallery.adminTitle": "Galleria di modelli",
+  "gallery.automationsPaused": { one: "È stata aggiunta {count} automazione, in pausa.", other: "Sono state aggiunte {count} automazioni, in pausa." },
+  "gallery.automationsPausedHelp": "Controlla cosa fa ciascuna, poi attivala nelle automazioni del suo database.",
   "gallery.back": "Tutti i modelli",
   "gallery.badge_builtin": "Pronto",
   "gallery.badge_server": "Server",
@@ -841,6 +843,8 @@ export const it: Catalogue = {
   "gallery.tooMany": "Il server conserva al massimo {max} modelli condivisi.",
   "gallery.use": "Usa questo modello",
   "gallery.using": "Creazione…",
+  "gallery.withAutomations": { one: "Include {count} automazione.", other: "Include {count} automazioni." },
+  "gallery.withAutomationsPaused": { one: "Include {count} automazione, aggiunta in pausa.", other: "Include {count} automazioni, aggiunte in pausa." },
   "group.addMember": "Aggiungi qualcuno…",
   "group.adminHelp":
     "Condividi uno spazio o una pagina con un gruppo invece che con ogni persona: tutti i suoi membri ottengono quell'accesso, e «@gruppo» in una pagina li avvisa tutti. Chi viene aggiunto dopo ottiene subito l'accesso; chi viene tolto lo perde.",

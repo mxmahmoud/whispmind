@@ -780,6 +780,8 @@ export const en = {
   "gallery.adminIntro":
     "The gallery offers templates on every empty page and from the command palette: the ready-made ones, those shared with the whole server below, and the template pages of each person's spaces.",
   "gallery.adminTitle": "Template gallery",
+  "gallery.automationsPaused": { one: "{count} automation was added, paused.", other: "{count} automations were added, paused." },
+  "gallery.automationsPausedHelp": "Check what each one does, then turn it on in the automations of its database.",
   "gallery.back": "All templates",
   "gallery.badge_builtin": "Ready-made",
   "gallery.badge_server": "Server",
@@ -833,6 +835,8 @@ export const en = {
   "gallery.tooMany": "The server keeps at most {max} shared templates.",
   "gallery.use": "Use this template",
   "gallery.using": "Creating…",
+  "gallery.withAutomations": { one: "Comes with {count} automation.", other: "Comes with {count} automations." },
+  "gallery.withAutomationsPaused": { one: "Comes with {count} automation, added paused.", other: "Comes with {count} automations, added paused." },
   "group.addMember": "Add someone…",
   "group.adminHelp":
     "Share a space or a page with a group instead of each person: everyone in it gets that access, and “@group” in a page tells them all. Someone added to a group later gets its access at once; someone taken out loses it.",

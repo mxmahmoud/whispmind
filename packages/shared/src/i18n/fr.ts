@@ -788,6 +788,8 @@ export const fr: Messages = {
   "gallery.adminIntro":
     "La galerie propose des modèles sur chaque page vide et depuis la palette de commandes : les modèles prêts à l'emploi, ceux partagés avec tout le serveur ci-dessous, et les pages modèles des espaces de chacun.",
   "gallery.adminTitle": "Galerie de modèles",
+  "gallery.automationsPaused": { one: "{count} automatisation a été ajoutée, en pause.", other: "{count} automatisations ont été ajoutées, en pause." },
+  "gallery.automationsPausedHelp": "Vérifiez ce que fait chacune, puis activez-la dans les automatisations de sa base de données.",
   "gallery.back": "Tous les modèles",
   "gallery.badge_builtin": "Prêt à l'emploi",
   "gallery.badge_server": "Serveur",
@@ -841,6 +843,8 @@ export const fr: Messages = {
   "gallery.tooMany": "Le serveur garde au plus {max} modèles partagés.",
   "gallery.use": "Utiliser ce modèle",
   "gallery.using": "Création…",
+  "gallery.withAutomations": { one: "Avec {count} automatisation.", other: "Avec {count} automatisations." },
+  "gallery.withAutomationsPaused": { one: "Avec {count} automatisation, ajoutée en pause.", other: "Avec {count} automatisations, ajoutées en pause." },
   "group.addMember": "Ajouter quelqu'un…",
   "group.adminHelp":
     "Partagez un espace ou une page avec un groupe plutôt qu'avec chaque personne : tous ses membres ont cet accès, et « @groupe » dans une page les prévient tous. Quelqu'un ajouté plus tard au groupe a aussitôt son accès ; quelqu'un qui en est retiré le perd.",

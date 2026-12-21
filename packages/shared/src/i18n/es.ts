@@ -787,6 +787,8 @@ export const es: Catalogue = {
   "gallery.adminIntro":
     "La galería ofrece plantillas en cada página vacía y desde la paleta de comandos: las plantillas listas para usar, las compartidas con todo el servidor aquí abajo y las páginas plantilla de los espacios de cada persona.",
   "gallery.adminTitle": "Galería de plantillas",
+  "gallery.automationsPaused": { one: "Se añadió {count} automatización, en pausa.", other: "Se añadieron {count} automatizaciones, en pausa." },
+  "gallery.automationsPausedHelp": "Revisa qué hace cada una y luego actívala en las automatizaciones de su base de datos.",
   "gallery.back": "Todas las plantillas",
   "gallery.badge_builtin": "Lista para usar",
   "gallery.badge_server": "Servidor",
@@ -840,6 +842,8 @@ export const es: Catalogue = {
   "gallery.tooMany": "El servidor guarda como máximo {max} plantillas compartidas.",
   "gallery.use": "Usar esta plantilla",
   "gallery.using": "Creando…",
+  "gallery.withAutomations": { one: "Incluye {count} automatización.", other: "Incluye {count} automatizaciones." },
+  "gallery.withAutomationsPaused": { one: "Incluye {count} automatización, que se añade en pausa.", other: "Incluye {count} automatizaciones, que se añaden en pausa." },
   "group.addMember": "Añadir a alguien…",
   "group.adminHelp":
     "Comparte un espacio o una página con un grupo en lugar de con cada persona: todos sus miembros obtienen ese acceso, y «@grupo» en una página les avisa a todos. Quien se añade después al grupo obtiene su acceso al instante; quien sale lo pierde.",

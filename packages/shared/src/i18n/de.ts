@@ -790,6 +790,8 @@ export const de: Catalogue = {
   "gallery.adminIntro":
     "Die Galerie bietet Vorlagen auf jeder leeren Seite und in der Befehlspalette an: die fertigen Vorlagen, die unten mit dem ganzen Server geteilten und die Vorlagenseiten der Bereiche jeder Person.",
   "gallery.adminTitle": "Vorlagengalerie",
+  "gallery.automationsPaused": { one: "{count} Automation wurde pausiert hinzugefügt.", other: "{count} Automationen wurden pausiert hinzugefügt." },
+  "gallery.automationsPausedHelp": "Prüfe, was jede tut, und schalte sie dann in den Automationen ihrer Datenbank ein.",
   "gallery.back": "Alle Vorlagen",
   "gallery.badge_builtin": "Fertig",
   "gallery.badge_server": "Server",
@@ -843,6 +845,8 @@ export const de: Catalogue = {
   "gallery.tooMany": "Der Server behält höchstens {max} geteilte Vorlagen.",
   "gallery.use": "Diese Vorlage verwenden",
   "gallery.using": "Wird erstellt…",
+  "gallery.withAutomations": { one: "Enthält {count} Automation.", other: "Enthält {count} Automationen." },
+  "gallery.withAutomationsPaused": { one: "Enthält {count} Automation, die pausiert hinzugefügt wird.", other: "Enthält {count} Automationen, die pausiert hinzugefügt werden." },
   "group.addMember": "Jemanden hinzufügen…",
   "group.adminHelp":
     "Teile einen Bereich oder eine Seite mit einer Gruppe statt mit jeder Person: Alle darin erhalten diesen Zugriff, und „@Gruppe“ in einer Seite benachrichtigt alle. Wer später hinzugefügt wird, erhält den Zugriff sofort; wer herausgenommen wird, verliert ihn.",
