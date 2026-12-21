@@ -33,8 +33,11 @@ export interface MailSettings {
   hasSecret: boolean;
 }
 
-/** Kinds of e-mail each user can turn off. */
-export const EMAIL_KINDS = ["reminders", "mentions", "replies"] as const;
+/**
+ * Kinds of e-mail each user can turn off; every kind is on until the user turns it off, so a new kind needs no
+ * migration. "notifications": the notices that automations and Whispmind add to the feed.
+ */
+export const EMAIL_KINDS = ["reminders", "mentions", "replies", "notifications"] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number];
 export type EmailPrefs = Record<EmailKind, boolean>;
 export const emailPrefsInput = z.object(Object.fromEntries(EMAIL_KINDS.map((k) => [k, z.boolean()])) as Record<EmailKind, z.ZodBoolean>).partial();

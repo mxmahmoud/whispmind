@@ -21,6 +21,7 @@ export const fr: Messages = {
   "account.displayName": "Prénom ou nom affiché",
   "account.emailAddress": "Adresse email",
   "account.email_mentions": "Les mentions de vous, dans les pages et les commentaires",
+  "account.email_notifications": "Les notifications des automatisations et des boutons, et les avis sur vos automatisations",
   "account.email_reminders": "Les rappels posés sur des dates",
   "account.email_replies": "Les réponses dans les discussions où vous participez",
   "account.emails": "E-mails",

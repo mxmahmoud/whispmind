@@ -22,6 +22,7 @@ export const de: Catalogue = {
   "account.displayName": "Vorname oder Anzeigename",
   "account.emailAddress": "E-Mail-Adresse",
   "account.email_mentions": "Erwähnungen von dir, in Seiten und Kommentaren",
+  "account.email_notifications": "Benachrichtigungen von Automationen und Buttons sowie Hinweise zu deinen Automationen",
   "account.email_reminders": "Erinnerungen an Datumsangaben",
   "account.email_replies": "Antworten in Diskussionen, an denen du teilnimmst",
   "account.emails": "E-Mails",

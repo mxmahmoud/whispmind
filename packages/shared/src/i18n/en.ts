@@ -20,6 +20,7 @@ export const en = {
   "account.displayName": "First name or display name",
   "account.emailAddress": "Email address",
   "account.email_mentions": "Mentions of you, in pages and comments",
+  "account.email_notifications": "Notifications from automations and buttons, and notices about your automations",
   "account.email_reminders": "Reminders set on dates",
   "account.email_replies": "Replies in comment threads you're in",
   "account.emails": "E-mails",

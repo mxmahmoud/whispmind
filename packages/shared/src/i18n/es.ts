@@ -22,6 +22,7 @@ export const es: Catalogue = {
   "account.displayName": "Nombre o nombre visible",
   "account.emailAddress": "Dirección de correo",
   "account.email_mentions": "Menciones a ti, en páginas y comentarios",
+  "account.email_notifications": "Notificaciones de automatizaciones y botones, y avisos sobre tus automatizaciones",
   "account.email_reminders": "Recordatorios puestos en fechas",
   "account.email_replies": "Respuestas en los hilos de comentarios en los que participas",
   "account.emails": "Correos",

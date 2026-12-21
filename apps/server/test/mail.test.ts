@@ -55,8 +55,8 @@ describe("e-mail", () => {
     expect(mails[0]).toMatchObject({ to: "alice@example.com", subject: "Boris mentioned you in Budget" });
     expect(mails[0]!.text).toContain(`http://localhost:3000/page/${page}?comment=`);
 
-    expect((await alice.get("/api/account/email")).json()).toEqual({ enabled: true, prefs: { reminders: true, mentions: true, replies: true } });
-    expect((await alice.put("/api/account/email", { mentions: false })).json().prefs).toEqual({ reminders: true, mentions: false, replies: true });
+    expect((await alice.get("/api/account/email")).json()).toEqual({ enabled: true, prefs: { reminders: true, mentions: true, replies: true, notifications: true } });
+    expect((await alice.put("/api/account/email", { mentions: false })).json().prefs).toEqual({ reminders: true, mentions: false, replies: true, notifications: true });
     await boris.post(`/api/pages/${page}/comments`, { body: `<@${aliceId}> again` });
     await app.mailer.idle();
     expect(mails).toHaveLength(1);
