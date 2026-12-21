@@ -1737,6 +1737,9 @@ export const fr: Messages = {
   "mail.testing": "Envoi…",
   "mail.title": "E-mail",
   "mail.user": "Identifiant",
+  "markdown.image": "Image",
+  "markdown.imageNamed": "Image : {name}",
+  "markdown.openExternal": "Ouvrir cette adresse dans un nouvel onglet ?\n\n{url}",
   "mcp.address": "Adresse du serveur",
   "mcp.claudeAi":
     "Claude (web, ordinateur et mobile) : dans Paramètres › Connecteurs, ajoutez un connecteur personnalisé avec cette adresse. Whispmind vous demande alors à quels espaces il peut accéder.",
@@ -1935,6 +1938,9 @@ export const fr: Messages = {
   "palette.tabsHide": "Masquer les onglets",
   "palette.tabsShow": "Afficher les onglets des pages ouvertes",
   "palette.theme": "Thème : {theme}",
+  "panel.full": "Plein écran",
+  "panel.news": "{label} : du nouveau",
+  "panel.wide": "Panneau plus large",
   "passkeys.add": "Ajouter une clé d'accès",
   "passkeys.addHelp":
     "Tapez votre mot de passe, puis suivez ce que demande votre navigateur ou votre téléphone (empreinte, visage, code PIN ou clé de sécurité).",

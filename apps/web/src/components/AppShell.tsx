@@ -69,6 +69,7 @@ import { MobileBar, SidebarLayout } from "./SidebarLayout";
 import { SidebarShortcuts } from "./SidebarShortcuts";
 import { journalShortcutLabel, useDailyNotes, useJournalShortcut, useOpenDailyNote } from "./Journal";
 import { PeekProvider, RowPeek } from "./RowPeek";
+import { PanelHost } from "../plugins/PanelHost";
 import { useIsTouch } from "../lib/mobile";
 import { clearOfflineData } from "../lib/offline";
 import { SyncStatus } from "./SyncStatus";
@@ -284,6 +285,7 @@ export function AppShell() {
         )}
         <Outlet />
         <RowPeek />
+        <PanelHost touch={touch} />
         {creatingWorkspace && (
           <CreateWorkspaceDialog onClose={() => setCreatingWorkspace(false)} />
         )}

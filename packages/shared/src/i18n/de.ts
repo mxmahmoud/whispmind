@@ -1741,6 +1741,9 @@ export const de: Catalogue = {
   "mail.testing": "Wird gesendet…",
   "mail.title": "E-Mail",
   "mail.user": "Benutzername",
+  "markdown.image": "Bild",
+  "markdown.imageNamed": "Bild: {name}",
+  "markdown.openExternal": "Diese Adresse in einem neuen Tab öffnen?\n\n{url}",
   "mcp.address": "Serveradresse",
   "mcp.claudeAi":
     "Claude (Web, Desktop und Mobil): Füge unter Einstellungen › Konnektoren einen benutzerdefinierten Konnektor mit dieser Adresse hinzu. Whispmind fragt dich dann, welche Bereiche er erreichen darf.",
@@ -1939,6 +1942,9 @@ export const de: Catalogue = {
   "palette.tabsHide": "Tabs ausblenden",
   "palette.tabsShow": "Tabs der geöffneten Seiten anzeigen",
   "palette.theme": "Design: {theme}",
+  "panel.full": "Vollbild",
+  "panel.news": "{label}: etwas Neues",
+  "panel.wide": "Breiteres Fenster",
   "passkeys.add": "Passkey hinzufügen",
   "passkeys.addHelp":
     "Gib dein Passwort ein und folge dann den Anweisungen deines Browsers oder Telefons (Fingerabdruck, Gesicht, PIN oder Sicherheitsschlüssel).",

@@ -26,7 +26,7 @@ import { t } from "@whispmind/shared";
 import { MobileToolbar } from "./MobileToolbar";
 import { SelectionPanels } from "./selectionPanel";
 import { PluginSelectionButtons } from "../plugins/SelectionMenus";
-import { PagePanels } from "../plugins/PagePanels";
+import { EditorPanelSource } from "../plugins/PanelHost";
 import { TextColorButton } from "./TextColorMenu";
 import { addLink } from "./addLink";
 import { BlockHandle } from "./BlockHandle";
@@ -344,8 +344,8 @@ function CollabEditor({
       {/* People who may only comment, and phones, get a menu with just "Comment". */}
       {editor && comments?.canComment && (touch || !canEdit) && <CommentMenu editor={editor} onComment={() => startComment(editor, comments)} />}
       {editor && canEdit && touch && <MobileToolbar editor={editor} pageId={page.id} />}
-      {/* Round buttons of plugins at the bottom right (the AI assistant's chat…). */}
-      {editor && <PagePanels editor={editor} pageId={page.id} title={page.title} canEdit={canEdit} touch={touch} />}
+      {/* The round buttons of plugins at the bottom right (the AI assistant's chat…) are the app shell's: this is what they know of the page. */}
+      {editor && <EditorPanelSource editor={editor} pageId={page.id} title={page.title} canEdit={canEdit} />}
       {editor && canEdit && <TableMenu editor={editor} />}
       {editor && editable && !touch && (
         <BlockHandle

@@ -56,6 +56,7 @@ import { Backlinks } from "../components/Backlinks";
 import { IconPicker } from "../components/IconPicker";
 import { AddCoverButton, PageCover } from "../components/PageCover";
 import { PageEditor } from "../editor/PageEditor";
+import { PagePanelSource } from "../plugins/PanelHost";
 import { DatabaseTable } from "../database/DatabaseTable";
 import { RowProperties } from "../database/RowProperties";
 import { displayLabel } from "../database/propertyVisibility";
@@ -337,6 +338,8 @@ function PageView({ page }: { page: PageDetail }) {
           />
         )}
         {page.kind === "database" && <DatabaseIntro page={page} canEdit={canEdit} onSave={(description) => save({ description })} />}
+        {/* The round buttons of plugins are the app shell's: a database has no text for them, but they know which page it is. */}
+        {page.kind === "database" && <PagePanelSource pageId={page.id} title={title} canEdit={canEdit} />}
         {page.template && <TemplateBanner page={page} canEdit={canEdit} />}
         {page.kind === "row" && page.parentId && <RowProperties databaseId={page.parentId} rowId={page.id} locked={page.locked} display={page.propertiesDisplay} />}
         {offerTemplates && empty && <TemplatePicker page={page} />}
