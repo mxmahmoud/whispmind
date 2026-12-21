@@ -294,12 +294,16 @@ function addDays(day: string, days: number): string {
 
 /**
  * A column's default value, as its settings keep it, when it still fits the column: null when it has none, or one its
- * type or options no longer take (an option removed since, a rule of another type). Values come back as the cells
- * hold them (trimmed, each option once).
+ * type or options no longer take (an option removed since, a rule of another type), or one that is not a default at
+ * all (settings written past the routes, by an imported database file say, may hold anything). Values come back as
+ * the cells hold them (trimmed, each option once).
  */
 export function columnDefault(prop: Pick<DatabaseProperty, "type" | "config">): ColumnDefault | null {
-  const value = prop.config.default;
-  if (value === undefined || value === null || !DEFAULT_VALUE_TYPES.includes(prop.type)) return null;
+  const stored = prop.config.default;
+  if (stored === undefined || stored === null || !DEFAULT_VALUE_TYPES.includes(prop.type)) return null;
+  const checked = columnDefaultSchema.safeParse(stored);
+  if (!checked.success) return null;
+  const value = checked.data;
   const rule = typeof value === "object" && !Array.isArray(value) ? value : null;
   if (prop.type === "person") return rule?.kind === "creator" ? rule : null;
   if (prop.type === "date") return rule?.kind === "today" ? rule : null;

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { and, eq } from "drizzle-orm";
-import { columnDefault, columnDefaultCell, dayIn, rowInput, type DatabaseProperty } from "@whispmind/shared";
+import { columnDefault, columnDefaultCell, dayIn, rowInput, type DatabaseProperty, type PropertyConfig } from "@whispmind/shared";
 import { databaseProperties, pages } from "../src/db/schema.js";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 
@@ -319,6 +319,43 @@ describe("column default values", () => {
     const second = await addRow({ [col.Note!]: "b" });
     expect(first.values[code]).toBeNull();
     expect(second.values[code]).toBeNull();
+    // It blocks neither keeping the constraint nor other changes of the column, where it goes; a new one is still refused.
+    expect((await constrain([code, col.Note!])).statusCode).toBe(200);
+    const other = await boris.patch(`/api/databases/${db}/properties/${code}`, { config: { default: "X-2" } });
+    expect(other.statusCode).toBe(400);
+    expect(other.json().error).toBe("default_unique");
+    const same = await boris.patch(`/api/databases/${db}/properties/${code}`, { config: { default: "X-1" } });
+    expect(same.statusCode, same.body).toBe(200);
+    expect(same.json().property.config).not.toHaveProperty("default");
+  });
+
+  it("are skipped when what is stored is not a default, and the row is still added", async () => {
+    const due = col["Échéance"]!;
+    const store = (config: unknown) =>
+      app.db
+        .update(databaseProperties)
+        .set({ config: config as PropertyConfig })
+        .where(eq(databaseProperties.id, due))
+        .run();
+    // As an imported database file may hold them: days out of range or missing, keys a rule doesn't have.
+    const rules: unknown[] = [
+      { kind: "today", plusDays: 1e9 },
+      { kind: "today", plusDays: -1e9 },
+      { kind: "today", plusDays: 2.5 },
+      { kind: "today", plusDays: "3" },
+      { kind: "today" },
+      { kind: "today", plusDays: 3, extra: true },
+    ];
+    for (const rule of rules) {
+      store({ default: rule });
+      expect(columnDefault({ type: "date", config: { default: rule } as PropertyConfig }), JSON.stringify(rule)).toBeNull();
+      const row = await addRow({}, { today: utcToday() });
+      expect(row.values[due], JSON.stringify(rule)).toBeNull();
+    }
+    // A new default given in the column's menu replaces it.
+    const set = await boris.patch(`/api/databases/${db}/properties/${due}`, { config: { default: { kind: "today", plusDays: 1 } } });
+    expect(set.statusCode, set.body).toBe(200);
+    expect((await addRow({}, { today: utcToday() })).values[due]).toEqual({ start: shift(utcToday(), 1), end: null });
   });
 
   it("must fit the column's type and options", async () => {
@@ -369,7 +406,7 @@ describe("column default values", () => {
     expect(renamed.json().property.config).not.toHaveProperty("default");
     expect((await addRow()).values[priority.id]).toBeNull();
 
-    // A new type keeps a default given with it when it fits, and drops one that doesn't.
+    // A new type keeps a default given with it when it fits; the one stored until now goes when it doesn't.
     const note = await get(col.Note!);
     const asUrl = await boris.patch(`/api/databases/${db}/properties/${note.id}`, { type: "url", config: { default: "https://example.com" } });
     expect(asUrl.statusCode, asUrl.body).toBe(200);
@@ -379,6 +416,14 @@ describe("column default values", () => {
     expect(asNumber.json().property.config).not.toHaveProperty("default");
     const amount = await boris.patch(`/api/databases/${db}/properties/${col["Montant"]}`, { type: "text" });
     expect(amount.json().property.config).not.toHaveProperty("default");
+    // One given anew that doesn't fit the new type is refused, and the column stays as it was.
+    const misfit = await boris.patch(`/api/databases/${db}/properties/${note.id}`, { type: "checkbox", config: { default: "oui" } });
+    expect(misfit.statusCode).toBe(400);
+    expect(misfit.json().error).toBe("bad_default");
+    expect((await get(note.id)).type).toBe("number");
+    const none = await boris.patch(`/api/databases/${db}/properties/${note.id}`, { type: "text", config: { default: "" } });
+    expect(none.statusCode, none.body).toBe(200);
+    expect(none.json().property.config).not.toHaveProperty("default");
   });
 
   it("travel with the database in a template file", async () => {

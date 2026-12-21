@@ -309,11 +309,15 @@ function defaultCells(
   return cells;
 }
 
+/** Whether a default value asked for is none: absent, null, an empty text or an empty list. */
+const noDefault = (value: unknown) => value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length);
+
 /**
  * Settles the default value in a column's new settings (`config`, changed in place). Options the same change removes
  * drop out of it, as they do out of the cells; an empty one is none. A default given anew must fit the column (400
- * bad_default), which must not have to stay unique (400 default_unique); one kept as it was stored that no longer fits
- * (its option merged into another, say) is dropped. `prop.config`: the column's settings until now, if it exists.
+ * bad_default), which must not have to stay unique (400 default_unique). One kept as it was stored is dropped instead
+ * when it no longer fits (its option merged into another, say) or the column must stay unique (both written by an
+ * imported file), so that it never blocks other changes. `prop.config`: the column's settings until now, if it exists.
  */
 function settleDefault(db: DbLike, databaseId: string, prop: Pick<DatabaseProperty, "name" | "type"> & { id?: string; config?: PropertyConfig }, config: PropertyConfig) {
   const asked = config.default;
@@ -323,13 +327,17 @@ function settleDefault(db: DbLike, databaseId: string, prop: Pick<DatabaseProper
   const removed = (id: string) => !kept.has(id) && !!prop.config?.options?.some((o) => o.id === id);
   if (hasOptions(prop.type) && typeof asked === "string" && removed(asked)) return;
   const value = Array.isArray(asked) ? asked.filter((id) => !removed(id)) : asked;
-  if (value === "" || (Array.isArray(value) && !value.length)) return;
+  if (noDefault(value)) return;
+  const stored = isDeepStrictEqual(asked, prop.config?.default);
   const fit = columnDefault({ type: prop.type, config: { ...config, default: value } });
   if (fit === null) {
-    if (isDeepStrictEqual(asked, prop.config?.default)) return;
+    if (stored) return;
     throw new HttpError(400, "bad_default", t("error.badDefault", { name: prop.name }));
   }
-  if (prop.id && constrained(db, databaseId, prop.id)) throw new HttpError(400, "default_unique", t("error.defaultUnique", { name: prop.name }));
+  if (prop.id && constrained(db, databaseId, prop.id)) {
+    if (stored) return;
+    throw new HttpError(400, "default_unique", t("error.defaultUnique", { name: prop.name }));
+  }
   config.default = fit;
 }
 
@@ -858,9 +866,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           ...defaultConfig(target),
           ...(input.config ?? {}),
         });
+        // The default given with the new type must fit it; the one stored until now goes quietly when it doesn't.
+        const asked = config.default;
         const fit = columnDefault({ type: target, config });
-        if (fit === null) delete config.default;
-        else config.default = fit;
+        if (fit !== null) config.default = fit;
+        else if (noDefault(asked) || isDeepStrictEqual(asked, prop.config.default)) delete config.default;
+        else throw new HttpError(400, "bad_default", t("error.badDefault", { name: prop.name }));
         rows.forEach((r, i) => {
           const props = { ...(r.props ?? {}) } as Record<string, CellValue>;
           if (values[i] === null || ["created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id"].includes(target)) delete props[prop.id];
@@ -941,11 +952,13 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const input = parseBody(uniqueConstraintsInputSchema, req.body);
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
-    // Every new row would get the same value: a column with a default value can't be unique.
+    // Every new row would get the same value: a column with a default value can't be made unique. One that already
+    // must stay unique keeps its constraint: new rows don't get a default stored there past the routes (see defaultCells).
     const properties = listProperties(db, req.params.id);
+    const unique = new Set(listUniqueConstraints(db, req.params.id).flatMap((c) => c.propertyIds));
     for (const id of new Set(input.constraints.flatMap((c) => c.propertyIds))) {
       const prop = properties.find((p) => p.id === id);
-      if (prop && columnDefault(prop) !== null) throw new HttpError(400, "default_unique", t("error.defaultUnique", { name: prop.name }));
+      if (prop && !unique.has(id) && columnDefault(prop) !== null) throw new HttpError(400, "default_unique", t("error.defaultUnique", { name: prop.name }));
     }
     return { uniqueConstraints: setUniqueConstraints(db, req.params.id, input.constraints) };
   });
