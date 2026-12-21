@@ -559,6 +559,8 @@ describe("additive bulk receipt migration", () => {
       "users ADD start_page_id text",
     ];
     for (const column of seedColumns) previous.$client.exec(`ALTER TABLE ${column}`);
+    // The same for the tables of AI runs: the app looks at start for a suggested change that a stop cut off.
+    previous.$client.exec(fs.readFileSync(path.join(migrations, "0079_ai_runs.sql"), "utf8"));
     const legacyApp = await buildApp({ db: previous, config, bulkLifecycle: null });
     apps.push(legacyApp);
     const admin = await setupAdmin(legacyApp);
@@ -571,6 +573,7 @@ describe("additive bulk receipt migration", () => {
     previous.$client.prepare("INSERT INTO pages (id, workspace_id, parent_id, kind, title, created_by, props) VALUES (?, ?, ?, 'row', ?, ?, ?)").run(randomUUID(), space, database.id, "Legacy row", principal, JSON.stringify({ [title]: "Legacy row" }));
     const issued = (await admin.post("/api/tokens", { name: "Synthetic persistent agent", workspaceIds: [space], readOnly: false, expiresInDays: null })).json();
     await legacyApp.close();
+    for (const table of ["ai_run_proposals", "ai_run_steps", "ai_runs"]) previous.$client.exec(`DROP TABLE ${table}`);
     for (const column of seedColumns) previous.$client.exec(`ALTER TABLE ${column.split(" ADD ")[0]} DROP COLUMN ${column.split(" ADD ")[1].split(" ")[0]}`);
     previous.$client.close();
     apps.pop();
