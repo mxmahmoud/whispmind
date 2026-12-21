@@ -228,10 +228,10 @@ function startLog() {
       times.set(key, list);
       if (times.size > 5000) for (const [k, l] of times) if (!l.some((t) => at - t < DAY)) times.delete(k);
     },
-    /** Starts since `since`, the earliest and the latest of them. */
-    since(key: string, since: number): { n: number; first: number | null; last: number | null } {
+    /** Starts since `since`, and the earliest of them. */
+    since(key: string, since: number): { n: number; first: number | null } {
       const list = (times.get(key) ?? []).filter((t) => t >= since);
-      return { n: list.length, first: list.length ? Math.min(...list) : null, last: list.length ? Math.max(...list) : null };
+      return { n: list.length, first: list.length ? Math.min(...list) : null };
     },
   };
 }
@@ -253,6 +253,8 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
   // Times a run's step was tried again after a refusal that passes: { step, n }.
   const retries = new Map<string, { seq: number; n: number }>();
   const starts = startLog();
+  // When each automation last started a run, on the clock that only moves forward (performance.now).
+  const lastStarts = new Map<string, number>();
   const pings = new Map<string, { last: number; timer: NodeJS.Timeout | null }>();
   const listeners = new Set<(event: AiRunEvent) => void>();
   const deliverers = new Map<AiRunOrigin, (run: AiRunRecord) => Promise<void>>();
@@ -1047,11 +1049,21 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     if (own.n >= AI_RUN_LIMITS.perAutomationDay) {
       throw limitError("automation_day", AI_RUN_LIMITS.perAutomationDay, t("error.aiAutomationRuns"), (own.first ?? now) + DAY - now);
     }
-    const lastStored = db.select({ at: max(aiRuns.createdAt) }).from(aiRuns).where(one).get()?.at?.getTime() ?? 0;
-    const last = Math.max(lastStored, starts.since(`automation:${originId}`, now - AI_RUN_LIMITS.automationCoolDownMs).last ?? 0);
-    if (last && now - last < AI_RUN_LIMITS.automationCoolDownMs) {
-      throw limitError("cool_down", 1, t("error.aiAutomationRuns"), last + AI_RUN_LIMITS.automationCoolDownMs - now);
+    const passed = sinceLastStart(originId, one, now);
+    if (passed !== null && passed < AI_RUN_LIMITS.automationCoolDownMs) {
+      throw limitError("cool_down", 1, t("error.aiAutomationRuns"), AI_RUN_LIMITS.automationCoolDownMs - passed);
     }
+  }
+
+  /**
+   * The time in ms since an automation last started a run, or null when none is known. Setting the server's clock back
+   * doesn't make it longer to wait; after a restart, only the dates of its runs tell, and one still to come tells nothing.
+   */
+  function sinceLastStart(automationId: string, runs: SQL, now: number): number | null {
+    const known = lastStarts.get(automationId);
+    if (known !== undefined) return performance.now() - known;
+    const stored = db.select({ at: max(aiRuns.createdAt) }).from(aiRuns).where(runs).get()?.at?.getTime();
+    return stored === undefined || stored > now ? null : now - stored;
   }
 
   /** Checks who asks and that runs are on: the person, as a row. */
@@ -1147,7 +1159,12 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       throw err;
     }
     starts.add(`user:${s.origin}:${userId}`, now);
-    if (s.origin === "automation") starts.add(`automation:${s.originId}`, now);
+    if (s.origin === "automation") {
+      starts.add(`automation:${s.originId}`, now);
+      const steady = performance.now();
+      lastStarts.set(s.originId, steady);
+      if (lastStarts.size > 5000) for (const [id, at] of lastStarts) if (steady - at >= AI_RUN_LIMITS.automationCoolDownMs) lastStarts.delete(id);
+    }
     const created = runRow(id);
     if (created) emit({ type: "started", run: created });
     ping(id, userId);

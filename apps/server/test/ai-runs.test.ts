@@ -8,6 +8,7 @@ import { aiRunsOf, createAiRuns, type AiRuns } from "../src/ai-runs.js";
 import { aiRunProposals, aiRunSteps, aiRuns, instanceSettings, users } from "../src/db/schema.js";
 import { getInstanceSettings } from "../src/settings.js";
 import { HttpError } from "../src/http.js";
+import { AI_RUN_LIMITS } from "@whispmind/shared";
 import {
   AiProviderError,
   type AiCompleteRequest,
@@ -333,6 +334,38 @@ describe("AI runs", () => {
       details: { limit: "cool_down" },
     });
     await engine.idle();
+  });
+
+  it("keeps the time between two runs of an automation when the server's clock is set back", async () => {
+    const automation = await newAutomation();
+    const start = () => engine.start(borisId, { ...ask(), origin: "automation", originId: automation, recipe: "task" });
+    const limits = AI_RUN_LIMITS as unknown as { automationCoolDownMs: number };
+    const coolDown = limits.automationCoolDownMs;
+    const real = Date.now;
+    let back = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real() - back);
+    try {
+      expect((await start()).created).toBe(true);
+      back = 3 * 3600_000;
+      // Not over yet: a minute at most, not the three hours as well.
+      const refused = (await start().catch((e: HttpError) => e)) as HttpError & { details: { retryAfter: number } };
+      expect(refused).toMatchObject({ statusCode: 429, details: { limit: "cool_down" } });
+      expect(refused.details.retryAfter).toBeLessThanOrEqual(60);
+      limits.automationCoolDownMs = 50;
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect((await start()).created).toBe(true);
+      await engine.idle();
+
+      // After a restart only the runs' dates are left: one that is still to come tells nothing.
+      limits.automationCoolDownMs = coolDown;
+      const other = await newAutomation();
+      insertRun(borisId, { status: "done", origin: "automation", originId: other, createdAt: new Date(real()) });
+      expect((await engine.start(borisId, { ...ask(), origin: "automation", originId: other, recipe: "task" })).created).toBe(true);
+      await engine.idle();
+    } finally {
+      clock.mockRestore();
+      limits.automationCoolDownMs = coolDown;
+    }
   });
 
   it("is refused with runs off, without a service, past the day's requests, and to guests unless allowed", async () => {
