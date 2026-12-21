@@ -137,6 +137,11 @@ people editing the page at the same time see nothing until the answer is accepte
   `claude-fable-5-2` or `claude-fable-5-1` declines a request, the service may hand it to another model instead of
   stopping, and the answer goes on. When the request is declined all the same, the panel and the chat say so and drop
   what was written of the answer.
+- While the model thinks before its first word, the panel and the chat say **Thinking…** with the time waited (screen
+  readers hear "Thinking…" once). What it thinks is never shown nor kept: the server only notes that it thinks
+  (Anthropic's thinking blocks, the `reasoning_content` of DeepSeek and other compatible servers, Ollama's `thinking`).
+  Until the first word, the server sends a short mark every 10 seconds, also when the service sends nothing, so that a
+  proxy on the way doesn't end an answer that seems silent. The longest time for an answer still applies.
 - The service's prompt caching isn't used: the system texts sent with each request are short, and hold the tag drawn
   for that request (see below).
 - Usage is counted per person and per day, never the texts. The service's own rules about the data it receives

@@ -14,6 +14,19 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+### Added
+
+- AI assistant: while the model thinks before its first word, the selection panel and the chat show "Thinking…" with
+  the time waited (screen readers hear "Thinking…" once). What the model thinks is never shown or kept. The plugin goes
+  to version 1.5.0.
+
+### Fixed
+
+- AI assistant: a reverse proxy no longer cuts an answer whose model thinks for a long time before writing. Until the
+  first word, the server sends a short mark every 10 seconds. It recognises Anthropic's thinking, the
+  `reasoning_content` of DeepSeek and other compatible servers, and Ollama's thinking; a service that sends nothing
+  while it thinks gets the marks too.
+
 ## [6.1.0] - 2026-12-19
 
 Whispmind 6.1.0 is the first release of Whispmind, which continues Nootion under a new name, joined with the work of the

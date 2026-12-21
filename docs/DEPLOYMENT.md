@@ -261,6 +261,9 @@ server {
 }
 ```
 
+Nginx's default `proxy_read_timeout` (60 s) is enough for the AI assistant: while its model thinks before writing,
+the server sends a short mark every 10 seconds, so the answer is never silent for long.
+
 **The visitor's address.** Sign-in attempts are limited per address (10 a minute) and per account (20 wrong
 passwords in 15 minutes). Behind a proxy, the address comes from the `X-Forwarded-For` header, which Whispmind only
 believes from a proxy on the same machine or private network. If your proxy has a public address (another
