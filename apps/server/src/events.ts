@@ -7,10 +7,15 @@ import { requireUser } from "./http.js";
  * What the open tabs are told, so that they refetch it:
  * - "pages": the page tree of a space changed (a page added, renamed, moved, trashed…);
  * - "access": the spaces or the pages shared with you changed;
- * - "page": a page was locked or unlocked, so that open tabs show it read-only (or editable) at once.
+ * - "page": a page was locked or unlocked, so that open tabs show it read-only (or editable) at once;
+ * - "ai_run": one of the person's AI runs moved on (a step, its status, the text being written), see ai-runs.ts.
  * Only the fact that something changed is sent, never what: the tab asks for it with its usual access checks.
  */
-export type LiveEvent = { type: "pages"; workspaceId: string } | { type: "access" } | { type: "page"; pageId: string };
+export type LiveEvent =
+  | { type: "pages"; workspaceId: string }
+  | { type: "access" }
+  | { type: "page"; pageId: string }
+  | { type: "ai_run"; runId: string };
 
 /**
  * Tells the people concerned when the page tree changes. The changes are caught by triggers of the database itself,
@@ -107,6 +112,16 @@ export function createLiveEvents(db: Db) {
     for (const res of clients.get(userId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
   }
 
+  /** Tells one person's open tabs at once (nothing is sent when none is open). */
+  function notify(userId: string, event: LiveEvent) {
+    send(userId, event);
+  }
+
+  /** Whether the person has a tab on the events channel (a notice may then wait for them there). */
+  function connected(userId: string): boolean {
+    return (clients.get(userId)?.size ?? 0) > 0;
+  }
+
   function connect(userId: string, res: ServerResponse) {
     const set = clients.get(userId) ?? new Set();
     set.add(res);
@@ -123,7 +138,7 @@ export function createLiveEvents(db: Db) {
     clients.clear();
   }
 
-  return { connect, stop, flush };
+  return { connect, notify, connected, stop, flush };
 }
 
 export type LiveEvents = ReturnType<typeof createLiveEvents>;
