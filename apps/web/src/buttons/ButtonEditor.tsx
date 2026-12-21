@@ -145,7 +145,7 @@ export function ButtonEditor({
   /** For a button in a page: its form may get a public link. */
   publicSource?: { pageId: string; blockId: string };
   /** Editing an automation's steps: its own settings replace the label and the form. */
-  automation?: { title: string; head: ReactNode };
+  automation?: { title: string; head: ReactNode; /** The heading of the steps, when "Steps" is not the word (an automation says "Do"). */ stepsTitle?: string };
 }) {
   const [config, setConfig] = useState<ButtonConfig>(initial);
   const [adding, setAdding] = useState(false);
@@ -263,7 +263,7 @@ export function ButtonEditor({
             )}
 
             <section>
-              <h3 className="mb-2 text-sm font-semibold">{t("button.steps")}</h3>
+              <h3 className="mb-2 text-sm font-semibold">{automation?.stepsTitle ?? t("button.steps")}</h3>
               {config.steps.length === 0 && <p className="mb-2 text-xs text-neutral-500">{t("button.stepsHint")}</p>}
               <ol className="space-y-2">
                 {config.steps.map((s, i) => (

@@ -1,0 +1,427 @@
+import { describe, expect, it } from "vitest";
+import {
+  AUTOMATION_CONDITIONS_MAX,
+  automationConditionsSchema,
+  automationInput,
+  automationTriggerSchema,
+  t,
+  type Automation,
+  type AutomationRun,
+  type AutomationTrigger,
+  type ButtonStep,
+  type DatabaseData,
+  type DatabaseProperty,
+  type RowTrigger,
+} from "@whispmind/shared";
+import {
+  STARTERS,
+  automationBody,
+  canAddCondition,
+  canRunNow,
+  choiceOffset,
+  clampOffset,
+  conditionColumns,
+  conditionsFor,
+  conditionsProblem,
+  defaultTrigger,
+  hasLiveRun,
+  initialSteps,
+  initialZone,
+  newRowCondition,
+  newWeatherCondition,
+  offsetChoice,
+  offsetMax,
+  offsetText,
+  optionName,
+  originsOf,
+  runStateKey,
+  starterDraft,
+  takesOver,
+  toggleOrigin,
+  triggerStepsProblem,
+  validTime,
+  whenText,
+  withOrigins,
+  withWeatherIs,
+  zoneChoices,
+} from "../src/database/automationForm";
+
+const prop = (id: string, name: string, type: DatabaseProperty["type"], config: DatabaseProperty["config"] = {}): DatabaseProperty => ({
+  id,
+  name,
+  type,
+  config,
+  position: 0,
+});
+
+const title = prop("p_title", "Name", "title");
+const status = prop("p_status", "Status", "select", {
+  options: [
+    { id: "o_open", name: "Open", color: "gray" },
+    { id: "o_done", name: "Done", color: "green" },
+  ],
+});
+const due = prop("p_due", "Due", "date");
+const total = prop("p_total", "Total", "formula");
+const owner = prop("p_owner", "Owner", "person");
+const properties = [title, total, status, due, owner];
+const database = { id: "db1", properties, rows: [] } as unknown as DatabaseData;
+
+const rowAdded: RowTrigger = { type: "row_added" };
+const schedule = defaultTrigger("schedule", properties, undefined, new Date(2026, 10, 2, 9, 30), "Europe/Paris") as Extract<AutomationTrigger, { type: "schedule" }>;
+const notify: ButtonStep = { type: "notify", to: [{ kind: "runner" }], title: "" };
+const toPeople: ButtonStep = { type: "notify", to: [{ kind: "people", propertyId: "p_owner", fallback: "none" }], title: "" };
+const run = (over: Partial<AutomationRun> = {}): AutomationRun => ({
+  at: "2026-11-02T08:00:00.000Z",
+  rowId: null,
+  rowTitle: "",
+  error: null,
+  note: null,
+  status: "ok",
+  reason: null,
+  durationMs: 5,
+  ...over,
+});
+const saved = (over: Partial<Automation> = {}): Automation => ({
+  id: "a1",
+  databaseId: "db1",
+  name: "",
+  enabled: true,
+  pausedReason: null,
+  trigger: rowAdded,
+  conditions: [],
+  timeZone: null,
+  steps: [notify],
+  createdBy: "u1",
+  createdByName: "Sam",
+  runs: [],
+  ...over,
+});
+
+describe("how long before a date", () => {
+  it("names the shortcuts and leaves anything else to a custom time", () => {
+    expect(offsetChoice(undefined)).toBe("day");
+    expect(offsetChoice({ n: 0, unit: "days" })).toBe("day");
+    expect(offsetChoice({ n: 1, unit: "days" })).toBe("1d");
+    expect(offsetChoice({ n: 2, unit: "days" })).toBe("2d");
+    expect(offsetChoice({ n: 1, unit: "weeks" })).toBe("1w");
+    expect(offsetChoice({ n: 24, unit: "hours" })).toBe("custom");
+    expect(offsetChoice({ n: 7, unit: "days" })).toBe("custom");
+  });
+
+  it("sets the offset a shortcut stands for, and keeps a custom one already there", () => {
+    expect(choiceOffset("day")).toBeUndefined();
+    expect(choiceOffset("1d")).toEqual({ n: 1, unit: "days" });
+    expect(choiceOffset("1w")).toEqual({ n: 1, unit: "weeks" });
+    expect(choiceOffset("custom", { n: 5, unit: "hours" })).toEqual({ n: 5, unit: "hours" });
+    expect(choiceOffset("custom")).toEqual({ n: 3, unit: "days" });
+    // A shortcut's offset is not a custom one: choosing "custom" afterwards starts afresh.
+    expect(choiceOffset("custom", { n: 0, unit: "days" })).toEqual({ n: 3, unit: "days" });
+  });
+
+  it("keeps a typed offset within a year, whatever the unit", () => {
+    expect(offsetMax("days")).toBe(366);
+    expect(offsetMax("weeks")).toBe(52);
+    expect(offsetMax("hours")).toBe(8784);
+    expect(offsetMax("minutes")).toBe(527040);
+    expect(clampOffset(1000, "days")).toEqual({ n: 366, unit: "days" });
+    expect(clampOffset(0, "hours")).toEqual({ n: 1, unit: "hours" });
+    expect(clampOffset(Number.NaN, "weeks")).toEqual({ n: 1, unit: "weeks" });
+    expect(clampOffset(2.9, "days")).toEqual({ n: 2, unit: "days" });
+    // Changing the unit of a large number brings it back inside the limit.
+    expect(clampOffset(300, "weeks")).toEqual({ n: 52, unit: "weeks" });
+    for (const unit of ["minutes", "hours", "days", "weeks"] as const) {
+      const biggest = clampOffset(Number.MAX_SAFE_INTEGER, unit);
+      expect(automationTriggerSchema.safeParse({ type: "date_reached", propertyId: "p_due", offset: biggest }).success).toBe(true);
+    }
+  });
+
+  it("says it in words, with the right plural", () => {
+    expect(offsetText({ n: 1, unit: "days" })).toBe("1 day");
+    expect(offsetText({ n: 3, unit: "hours" })).toBe("3 hours");
+    expect(offsetText({ n: 2, unit: "weeks" })).toBe("2 weeks");
+  });
+
+  it("takes a time only when the field holds one", () => {
+    expect(validTime("09:00")).toBe(true);
+    expect(validTime("23:59")).toBe(true);
+    expect(validTime("")).toBe(false);
+    expect(validTime("24:00")).toBe(false);
+  });
+});
+
+describe("fresh triggers", () => {
+  it("pick a column of the right kind", () => {
+    expect(defaultTrigger("date_reached", properties)).toEqual({ type: "date_reached", propertyId: "p_due" });
+    // A formula is computed: nobody changes it, so it can't be the first column to watch.
+    expect(defaultTrigger("property_changed", [total, status, title])).toEqual({ type: "property_changed", propertyId: "p_status", to: null });
+    expect(defaultTrigger("date_reached", [title])).toEqual({ type: "date_reached", propertyId: "" });
+  });
+
+  it("start a schedule on the weekday and day of the month it is set up on", () => {
+    // 2 November 2026 is a Monday.
+    expect(schedule).toMatchObject({ frequency: "weekly", interval: 1, weekdays: [1], monthDay: 2, time: "08:00", timeZone: "Europe/Paris", startDate: "2026-11-02", endDate: null });
+    expect(automationTriggerSchema.safeParse(schedule).success).toBe(true);
+  });
+
+  it("keep who may set off a row trigger when the person moves to another row trigger, and only then", () => {
+    const forms: RowTrigger = { type: "row_added", from: ["form"] };
+    expect(defaultTrigger("row_removed", properties, forms)).toEqual({ type: "row_removed", from: ["form"] });
+    expect(defaultTrigger("property_changed", properties, forms)).toMatchObject({ from: ["form"] });
+    expect(defaultTrigger("date_reached", properties, forms)).not.toHaveProperty("from");
+    expect(defaultTrigger("row_added", properties, schedule)).toEqual({ type: "row_added" });
+  });
+});
+
+describe("changes made by", () => {
+  it("counts every origin when none is named", () => {
+    expect(originsOf(rowAdded)).toEqual(["person", "form", "integration", "agent", "schedule"]);
+  });
+
+  it("names the others once one is switched off, and names none again when all are back", () => {
+    const withoutForms = toggleOrigin(rowAdded, "form");
+    expect(withoutForms).toEqual({ type: "row_added", from: ["person", "integration", "agent", "schedule"] });
+    expect(automationTriggerSchema.safeParse(withoutForms).success).toBe(true);
+    expect(toggleOrigin(withoutForms, "form")).toEqual({ type: "row_added" });
+  });
+
+  it("keeps the last origin switched on", () => {
+    const only = withOrigins(rowAdded, ["person"]);
+    expect(only).toEqual({ type: "row_added", from: ["person"] });
+    expect(toggleOrigin(only, "person")).toEqual(only);
+  });
+
+  it("keeps the other settings of the trigger", () => {
+    const changed: RowTrigger = { type: "property_changed", propertyId: "p_status", to: "o_done" };
+    expect(toggleOrigin(changed, "agent")).toMatchObject({ propertyId: "p_status", to: "o_done", from: ["person", "form", "integration", "schedule"] });
+  });
+});
+
+describe("what a trigger says", () => {
+  it("names the option by its name when the trigger holds its id, and by what was saved otherwise", () => {
+    expect(optionName(status, "o_done")).toBe("Done");
+    expect(optionName(status, "Paid")).toBe("Paid");
+    expect(optionName(undefined, "o_done")).toBe("o_done");
+    expect(whenText({ type: "property_changed", propertyId: "p_status", to: "o_done" }, properties)).toBe(t("automation.when.becomes", { column: "Status", value: "Done" }));
+    expect(whenText({ type: "property_changed", propertyId: "p_status", to: null }, properties)).toBe(t("automation.when.changes", { column: "Status" }));
+  });
+
+  it("says how long before a date", () => {
+    expect(whenText({ type: "date_reached", propertyId: "p_due" }, properties)).toBe(t("automation.when.date_reached", { column: "Due" }));
+    expect(whenText({ type: "date_reached", propertyId: "p_due", offset: { n: 2, unit: "days" } }, properties)).toBe("2 days before the date in Due");
+  });
+
+  it("tells when only some origins count", () => {
+    expect(whenText({ type: "row_added", from: ["person", "form"] }, properties)).toBe("When a row is added (People, Forms only)");
+    expect(whenText(rowAdded, properties)).toBe(t("automation.when.row_added"));
+    expect(whenText({ type: "row_removed" }, properties)).toBe(t("automation.when.row_removed"));
+  });
+
+  it("does not fail on a column that is gone", () => {
+    expect(whenText({ type: "date_reached", propertyId: "gone" }, properties)).toContain("?");
+  });
+});
+
+describe("only if", () => {
+  it("leaves out the columns a condition can't read", () => {
+    expect(conditionColumns(properties).map((p) => p.id)).toEqual(["p_title", "p_status", "p_due", "p_owner"]);
+    expect(conditionColumns([prop("r", "Related", "relation"), prop("b", "Go", "button"), prop("u", "Sum", "rollup")])).toEqual([]);
+  });
+
+  it("starts a row condition on the first column that can be tested, as the server will accept it once filled in", () => {
+    const first = newRowCondition(database)!;
+    expect(first.filter.children).toHaveLength(1);
+    expect(first.filter.children[0]).toMatchObject({ propertyId: "p_title" });
+    // No column of its own to test: no row condition.
+    expect(newRowCondition({ ...database, properties: [total] })).toBeNull();
+  });
+
+  it("holds a problem until a rule has its value", () => {
+    const row = newRowCondition(database)!;
+    expect(conditionsProblem([row], database)).toBe("automation.badCondition");
+    const filled = { ...row, filter: { ...row.filter, children: [{ propertyId: "p_title", operator: "contains", value: "tax" }] } };
+    expect(conditionsProblem([filled as typeof row], database)).toBeNull();
+    // A rule on a computed column can't be read by the server.
+    const onFormula = { ...filled, filter: { ...filled.filter, children: [{ propertyId: "p_total", operator: "equals", value: 3 }] } };
+    expect(conditionsProblem([onFormula as typeof row], database)).toBe("automation.badCondition");
+  });
+
+  it("holds a problem for a weather condition without a place", () => {
+    const weather = newWeatherCondition();
+    expect(conditionsProblem([weather], database)).toBe("automation.weather.noPlace");
+    expect(conditionsProblem([{ ...weather, place: { name: "Lyon", latitude: 45.76, longitude: 4.84 } }], database)).toBeNull();
+    expect(conditionsProblem([], database)).toBeNull();
+  });
+
+  it("gives a temperature a value and takes it away from the rest, so the server takes the condition", () => {
+    const place = { name: "Lyon", latitude: 45.76, longitude: 4.84 };
+    const warm = withWeatherIs({ ...newWeatherCondition(), place }, "max_above");
+    expect(warm.value).toBe(0);
+    expect(automationConditionsSchema.safeParse([warm]).success).toBe(true);
+    // The value is kept while it stays a temperature, and dropped for a kind of weather.
+    expect(withWeatherIs({ ...warm, value: 25 }, "min_below").value).toBe(25);
+    const rain = withWeatherIs({ ...warm, value: 25 }, "rain");
+    expect(rain).not.toHaveProperty("value");
+    expect(automationConditionsSchema.safeParse([rain]).success).toBe(true);
+    // Without its value a temperature condition is refused.
+    expect(automationConditionsSchema.safeParse([{ ...newWeatherCondition(), place, is: "max_above" }]).success).toBe(false);
+  });
+
+  it("drops the row conditions of a schedule, which has no row", () => {
+    const weather = { ...newWeatherCondition(), place: { name: "Lyon", latitude: 45.76, longitude: 4.84 } };
+    const list = [newRowCondition(database)!, weather];
+    expect(conditionsFor(schedule, list)).toEqual([weather]);
+    expect(conditionsFor(rowAdded, list)).toEqual(list);
+  });
+
+  it("allows five conditions", () => {
+    const list = Array.from({ length: AUTOMATION_CONDITIONS_MAX }, () => newWeatherCondition());
+    expect(canAddCondition(list.slice(1))).toBe(true);
+    expect(canAddCondition(list)).toBe(false);
+  });
+});
+
+describe("steps that fit the trigger", () => {
+  const updateRow: ButtonStep = { type: "update_row", values: {} };
+  const appendHere: ButtonStep = { type: "append_page", pageId: null, content: "x" };
+  const appendThere: ButtonStep = { type: "append_page", pageId: "page1", content: "x" };
+
+  it("refuses steps that change a removed row, as the server does", () => {
+    expect(triggerStepsProblem({ type: "row_removed" }, [updateRow])).toBe("automation.removedNoChange");
+    expect(triggerStepsProblem({ type: "row_removed" }, [notify, appendHere])).toBe("automation.removedNoChange");
+    expect(triggerStepsProblem({ type: "row_removed" }, [notify, appendThere, toPeople])).toBeNull();
+  });
+
+  it("refuses steps that need a row on a schedule", () => {
+    expect(triggerStepsProblem(schedule, [updateRow])).toBe("automation.scheduleNoRow");
+    expect(triggerStepsProblem(schedule, [toPeople])).toBe("automation.scheduleNoRow");
+    expect(triggerStepsProblem(schedule, [notify, appendThere])).toBeNull();
+    expect(triggerStepsProblem(rowAdded, [updateRow, toPeople, appendHere])).toBeNull();
+  });
+
+  it("starts steps that fit", () => {
+    const row = saved({ steps: [updateRow, notify, toPeople] });
+    expect(initialSteps(null, rowAdded, "db1")).toEqual([updateRow]);
+    expect(initialSteps(row, rowAdded, "db1")).toEqual(row.steps);
+    expect(initialSteps(null, { type: "row_removed" }, "db1")).toEqual([notify]);
+    expect(initialSteps(row, { type: "row_removed" }, "db1")).toEqual([notify, toPeople]);
+    expect(initialSteps(row, schedule, "db1")).toEqual([notify]);
+    expect(initialSteps(null, schedule, "db1")).toEqual([{ type: "add_row", databaseId: "db1", values: {}, open: false }]);
+    // A row automation whose only steps cannot run on a schedule starts over with one that can.
+    expect(initialSteps(saved({ steps: [updateRow] }), schedule, "db1")).toEqual([{ type: "add_row", databaseId: "db1", values: {}, open: false }]);
+    expect(initialSteps(saved({ steps: [updateRow] }), { type: "row_removed" }, "db1")).toEqual([notify]);
+  });
+});
+
+describe("run states", () => {
+  it("tell where a run stands or why it was skipped, and nothing for runs that went through or failed", () => {
+    expect(runStateKey(run({ status: "queued" }))).toBe("automation.state.queued");
+    expect(runStateKey(run({ status: "running" }))).toBe("automation.state.running");
+    expect(runStateKey(run({ status: "waiting" }))).toBe("automation.state.waiting");
+    expect(runStateKey(run({ status: "ok" }))).toBeNull();
+    expect(runStateKey(run({ status: "error", error: "boom" }))).toBeNull();
+  });
+
+  it("give every skip reason its own text, and the old one for a skip without a reason", () => {
+    expect(runStateKey(run({ status: "skipped", reason: null }))).toBe("automation.skipped");
+    expect(runStateKey(run({ status: "skipped", reason: "nothing" }))).toBe("automation.skipped");
+    for (const reason of ["conditions", "weather_unavailable", "busy", "provider_unavailable", "budget", "loop_guard"] as const) {
+      const key = runStateKey(run({ status: "skipped", reason }));
+      expect(key).toBe(`automation.skip.${reason}`);
+      expect(t(key!)).not.toBe(key);
+    }
+  });
+
+  it("keep the list refreshing while the latest run of any automation is on its way", () => {
+    expect(hasLiveRun(undefined)).toBe(false);
+    expect(hasLiveRun([saved({ runs: [run()] }), saved({ runs: [] })])).toBe(false);
+    expect(hasLiveRun([saved({ runs: [run({ status: "ok" }), run({ status: "queued" })] })])).toBe(false);
+    expect(hasLiveRun([saved({ runs: [run()] }), saved({ runs: [run({ status: "waiting" })] })])).toBe(true);
+  });
+});
+
+describe("who an automation runs as", () => {
+  const me = { id: "u1", role: "member" as const };
+  const admin = { id: "u9", role: "admin" as const };
+
+  it("offers Run now for a schedule, to its author and to an administrator", () => {
+    const timed = saved({ trigger: schedule });
+    expect(canRunNow(timed, me)).toBe(true);
+    expect(canRunNow(timed, admin)).toBe(true);
+    expect(canRunNow(timed, { id: "u2", role: "member" })).toBe(false);
+    expect(canRunNow(timed, null)).toBe(false);
+    expect(canRunNow(saved({ trigger: rowAdded }), me)).toBe(false);
+  });
+
+  it("asks before saving makes the person saving the one it runs as", () => {
+    expect(takesOver(saved(), me)).toBe(false);
+    expect(takesOver(saved(), admin)).toBe(true);
+    expect(takesOver(null, admin)).toBe(false);
+  });
+});
+
+describe("what is saved", () => {
+  it("always sends the conditions, and the zone as chosen", () => {
+    const body = automationBody({ name: " Remind ", enabled: true, trigger: { type: "date_reached", propertyId: "p_due" }, conditions: [], timeZone: "Europe/Paris", steps: [notify] });
+    expect(body).toMatchObject({ name: "Remind", conditions: [], timeZone: "Europe/Paris" });
+    expect(automationInput.safeParse(body).success).toBe(true);
+    // Null is the server's zone: sent as it is, so that an edit can go back to it.
+    expect(automationBody({ name: "", enabled: true, trigger: rowAdded, conditions: [], timeZone: null, steps: [notify] }).timeZone).toBeNull();
+  });
+
+  it("sends a schedule without row conditions and without a zone of its own", () => {
+    const weather = { ...newWeatherCondition(), place: { name: "Lyon", latitude: 45.76, longitude: 4.84 } };
+    const body = automationBody({ name: "", enabled: false, trigger: schedule, conditions: [newRowCondition(database)!, weather], timeZone: "Europe/Paris", steps: [notify] });
+    expect(body.conditions).toEqual([weather]);
+    expect(body.timeZone).toBeNull();
+    expect(body.enabled).toBe(false);
+    expect(automationInput.safeParse(body).success).toBe(true);
+  });
+
+  it("offers the server's zone, this device's, and the one saved", () => {
+    expect(zoneChoices(null, "Europe/Paris")).toEqual([null, "Europe/Paris"]);
+    expect(zoneChoices("Europe/Paris", "Europe/Paris")).toEqual([null, "Europe/Paris"]);
+    expect(zoneChoices("Asia/Tokyo", "Europe/Paris")).toEqual([null, "Europe/Paris", "Asia/Tokyo"]);
+  });
+
+  it("starts a new automation in this device's zone and leaves an edited one where it is", () => {
+    expect(initialZone(null, "Europe/Paris")).toBe("Europe/Paris");
+    expect(initialZone(saved({ timeZone: null }), "Europe/Paris")).toBeNull();
+    expect(initialZone(saved({ timeZone: "Asia/Tokyo" }), "Europe/Paris")).toBe("Asia/Tokyo");
+  });
+});
+
+describe("examples to start from", () => {
+  it("are accepted by the server's schema, filled in", () => {
+    for (const id of STARTERS) {
+      const draft = starterDraft(id, database, new Date(2026, 10, 2), "Europe/Paris")!;
+      expect(draft, id).not.toBeNull();
+      const body = automationBody({ ...draft, enabled: true, conditions: [], timeZone: "Europe/Paris" });
+      expect(automationInput.safeParse(body).success, id).toBe(true);
+      expect(triggerStepsProblem(draft.trigger, draft.steps), id).toBeNull();
+    }
+  });
+
+  it("remind a day before the first date column, naming the row by its title column", () => {
+    const draft = starterDraft("remind", database)!;
+    expect(draft.trigger).toEqual({ type: "date_reached", propertyId: "p_due", offset: { n: 1, unit: "days" } });
+    expect(draft.steps).toEqual([{ type: "notify", to: [{ kind: "runner" }], title: "Tomorrow: {{row.Name}}" }]);
+  });
+
+  it("need a date column to remind, and nothing for the others", () => {
+    const noDate = { properties: [title, status] };
+    expect(starterDraft("remind", noDate)).toBeNull();
+    expect(starterDraft("added", noDate)).not.toBeNull();
+    expect(starterDraft("weekly", noDate)).not.toBeNull();
+  });
+
+  it("refer to a column whose name would break a placeholder by its id", () => {
+    const odd = { properties: [prop("p_odd", "A {b}", "title"), due] };
+    expect(starterDraft("added", odd)!.steps[0]).toMatchObject({ title: "New row: {{row.p_odd}}" });
+  });
+
+  it("run a weekly one on Monday morning, on this device's clock", () => {
+    const draft = starterDraft("weekly", database, new Date(2026, 10, 4), "Asia/Tokyo")!;
+    expect(draft.trigger).toMatchObject({ type: "schedule", frequency: "weekly", weekdays: [1], time: "08:00", timeZone: "Asia/Tokyo", startDate: "2026-11-04" });
+  });
+});

@@ -1,0 +1,381 @@
+import {
+  AUTOMATION_CONDITIONS_MAX,
+  CHANGE_ORIGINS,
+  COMPUTED_TYPES,
+  DATE_OFFSET_MAX_DAYS,
+  FILTER_OPERATORS_BY_KIND,
+  filterGroupLeaves,
+  filterKind,
+  isActiveFilter,
+  isRowTrigger,
+  t,
+  type Automation,
+  type AutomationCondition,
+  type AutomationRun,
+  type AutomationSkipReason,
+  type AutomationTrigger,
+  type ButtonStep,
+  type ChangeOrigin,
+  type DatabaseData,
+  type DatabaseProperty,
+  type DateOffset,
+  type DateOffsetUnit,
+  type MessageKey,
+  type PropertyType,
+  type PublicUser,
+  type RowCondition,
+  type RowTrigger,
+  type WeatherCondition,
+} from "@whispmind/shared";
+
+/*
+ * The pure parts of the automations dialog (Automations.tsx, AutomationConditions.tsx): what a form holds, what it
+ * saves, and what it says about a saved automation. No React here, so they can be tested alone.
+ */
+
+/* ---------- Triggers ---------- */
+
+export type TriggerType = AutomationTrigger["type"];
+
+/** Columns whose change can set an automation off: the ones people (or steps) fill in. */
+export const watchable = (p: DatabaseProperty) => !COMPUTED_TYPES.includes(p.type);
+
+/** The columns a trigger of this type may name. */
+export const triggerColumns = (type: TriggerType, properties: DatabaseProperty[]) =>
+  type === "date_reached" ? properties.filter((p) => p.type === "date") : type === "property_changed" ? properties.filter(watchable) : [];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** A day as YYYY-MM-DD on the clock of this device. */
+export const localDate = (at: Date) => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+
+/** The time zone of this device, which new automations count their days in. */
+export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/**
+ * A fresh trigger of a type. Moving between row triggers keeps "changes made by"; the first suitable column is chosen
+ * for those that name one. A schedule starts weekly on today's weekday at 8:00 on this device's clock.
+ */
+export function defaultTrigger(type: TriggerType, properties: DatabaseProperty[], previous?: AutomationTrigger, now = new Date(), zone = browserTimeZone()): AutomationTrigger {
+  const from = previous && isRowTrigger(previous) ? previous.from : undefined;
+  const origins = from ? { from } : {};
+  if (type === "row_added" || type === "row_removed") return { type, ...origins };
+  if (type === "schedule")
+    return {
+      type,
+      frequency: "weekly",
+      interval: 1,
+      weekdays: [now.getDay()],
+      monthDay: now.getDate(),
+      time: "08:00",
+      timeZone: zone,
+      startDate: localDate(now),
+      endDate: null,
+    };
+  const first = triggerColumns(type, properties)[0];
+  return type === "date_reached" ? { type, propertyId: first?.id ?? "" } : { type, propertyId: first?.id ?? "", to: null, ...origins };
+}
+
+/* ---------- "N days before" ---------- */
+
+export type OffsetChoice = "day" | "1d" | "2d" | "1w" | "custom";
+export const OFFSET_CHOICES: readonly OffsetChoice[] = ["day", "1d", "2d", "1w", "custom"];
+
+const UNIT_MINUTES: Record<DateOffsetUnit, number> = { minutes: 1, hours: 60, days: 1440, weeks: 10080 };
+
+/** The shortcut that names an offset, or "custom". No offset, or zero, is "on the day". */
+export function offsetChoice(offset: DateOffset | undefined): OffsetChoice {
+  if (!offset?.n) return "day";
+  if (offset.unit === "days" && offset.n === 1) return "1d";
+  if (offset.unit === "days" && offset.n === 2) return "2d";
+  if (offset.unit === "weeks" && offset.n === 1) return "1w";
+  return "custom";
+}
+
+/** The offset a shortcut sets. "Custom" keeps a custom offset already there, else starts at 3 days. */
+export function choiceOffset(choice: OffsetChoice, current?: DateOffset): DateOffset | undefined {
+  switch (choice) {
+    case "day":
+      return undefined;
+    case "1d":
+      return { n: 1, unit: "days" };
+    case "2d":
+      return { n: 2, unit: "days" };
+    case "1w":
+      return { n: 1, unit: "weeks" };
+    case "custom":
+      return current?.n ? current : { n: 3, unit: "days" };
+  }
+}
+
+/** The most of a unit that stays within a year. */
+export const offsetMax = (unit: DateOffsetUnit) => Math.floor((DATE_OFFSET_MAX_DAYS * 1440) / UNIT_MINUTES[unit]);
+
+/** A typed offset made valid: a whole number from 1 up to a year in that unit. */
+export function clampOffset(n: number, unit: DateOffsetUnit): DateOffset {
+  const whole = Number.isFinite(n) ? Math.trunc(n) : 1;
+  return { n: Math.min(offsetMax(unit), Math.max(1, whole)), unit };
+}
+
+/** "2 days", "3 hours". */
+export const offsetText = (offset: DateOffset) => `${offset.n} ${t(`automation.offsetUnit.${offset.unit}` as MessageKey, { count: offset.n })}`;
+
+/** A time as the time field of a form gives it; anything else (a cleared field) is no time. */
+export const validTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+
+/* ---------- Changes made by ---------- */
+
+export const ORIGIN_LABELS: Record<ChangeOrigin, MessageKey> = {
+  person: "automation.origin.person",
+  form: "automation.origin.form",
+  integration: "automation.origin.integration",
+  agent: "automation.origin.agent",
+  schedule: "automation.origin.schedule",
+};
+
+/** The origins a row trigger counts: all of them when it names none. */
+export const originsOf = (trigger: RowTrigger): ChangeOrigin[] => (trigger.from?.length ? CHANGE_ORIGINS.filter((o) => trigger.from!.includes(o)) : [...CHANGE_ORIGINS]);
+
+/** The trigger counting only these origins (at least one); all of them is the same as naming none. */
+export function withOrigins(trigger: RowTrigger, origins: readonly ChangeOrigin[]): RowTrigger {
+  const chosen = CHANGE_ORIGINS.filter((o) => origins.includes(o));
+  const next = { ...trigger };
+  if (chosen.length === 0 || chosen.length === CHANGE_ORIGINS.length) delete next.from;
+  else next.from = chosen;
+  return next;
+}
+
+/** One origin switched on or off; the last one stays on. */
+export function toggleOrigin(trigger: RowTrigger, origin: ChangeOrigin): RowTrigger {
+  const current = originsOf(trigger);
+  const next = current.includes(origin) ? current.filter((o) => o !== origin) : [...current, origin];
+  return next.length ? withOrigins(trigger, next) : trigger;
+}
+
+/* ---------- What a trigger says ---------- */
+
+/** The name an option goes by: automations saved `to` by name, newer ones by id (which survives a rename). */
+export function optionName(prop: DatabaseProperty | undefined, value: string): string {
+  return prop?.config.options?.find((o) => o.id === value)?.name ?? value;
+}
+
+/** "When a row is added", "2 days before the date in Due arrives (People, Forms only)"… A schedule is told by its caller. */
+export function whenText(trigger: AutomationTrigger, properties: DatabaseProperty[]): string {
+  const column = (id: string) => properties.find((p) => p.id === id);
+  let when: string;
+  if (trigger.type === "row_added") when = t("automation.when.row_added");
+  else if (trigger.type === "row_removed") when = t("automation.when.row_removed");
+  else if (trigger.type === "schedule") when = t("automation.trigger.schedule");
+  else if (trigger.type === "date_reached") {
+    const name = column(trigger.propertyId)?.name ?? "?";
+    when = trigger.offset?.n
+      ? t("automation.when.date_before", { offset: offsetText(trigger.offset), column: name })
+      : t("automation.when.date_reached", { column: name });
+  } else {
+    const prop = column(trigger.propertyId);
+    const name = prop?.name ?? "?";
+    when = trigger.to ? t("automation.when.becomes", { column: name, value: optionName(prop, trigger.to) }) : t("automation.when.changes", { column: name });
+  }
+  if (!isRowTrigger(trigger) || !trigger.from?.length || trigger.from.length === CHANGE_ORIGINS.length) return when;
+  return t("automation.when.by", { when, who: originsOf(trigger).map((o) => t(ORIGIN_LABELS[o])).join(", ") });
+}
+
+/* ---------- Time zone ---------- */
+
+/** The zones to offer: the server's (null), this device's, and the one saved when it is another. */
+export function zoneChoices(saved: string | null, device: string): (string | null)[] {
+  return [null, device, ...(saved && saved !== device ? [saved] : [])];
+}
+
+/** The zone a new automation counts days in: this device's. An edited one keeps its own, even none. */
+export const initialZone = (automation: Automation | null, device = browserTimeZone()) => (automation ? automation.timeZone : device);
+
+/* ---------- Conditions ("only if") ---------- */
+
+/** Column types a row condition can't read (the server refuses them too: automations.ts, CONDITION_REFUSED_TYPES). */
+export const CONDITION_REFUSED_TYPES: readonly PropertyType[] = ["formula", "rollup", "relation", "button"];
+
+/** The columns a row condition may test. */
+export const conditionColumns = (properties: DatabaseProperty[]) => properties.filter((p) => !CONDITION_REFUSED_TYPES.includes(p.type));
+
+/** The database as the condition editor sees it: only the columns a condition may test. */
+export const conditionData = (data: DatabaseData): DatabaseData => ({ ...data, properties: conditionColumns(data.properties) });
+
+/** A new row condition on the first column that can be tested; null when there is none. */
+export function newRowCondition(data: DatabaseData): RowCondition | null {
+  const scope = conditionData(data);
+  const first = scope.properties[0];
+  if (!first) return null;
+  // The first test its column offers, still without a value (as a new rule of a view's filter starts).
+  const rule = { propertyId: first.id, operator: FILTER_OPERATORS_BY_KIND[filterKind(first, scope)][0]!, value: null };
+  return { type: "row", filter: { mode: "and", children: [rule] } };
+}
+
+export const TEMPERATURE_CONDITIONS = ["max_above", "max_below", "min_below"] as const;
+export const isTemperature = (is: WeatherCondition["is"]) => (TEMPERATURE_CONDITIONS as readonly string[]).includes(is);
+
+/** A weather condition with no place chosen yet: rain today. */
+export const newWeatherCondition = (): WeatherCondition => ({ type: "weather", place: { name: "", latitude: 0, longitude: 0 }, day: 0, is: "rain" });
+
+/** The same condition asking another thing: a temperature has a value (0 °C until changed), the others none. */
+export function withWeatherIs(condition: WeatherCondition, is: WeatherCondition["is"]): WeatherCondition {
+  const { value: kept, ...rest } = condition;
+  return isTemperature(is) ? { ...rest, is, value: kept ?? 0 } : { ...rest, is };
+}
+
+/** The conditions a trigger can use: a schedule has no row, so only weather conditions stay. */
+export const conditionsFor = (trigger: AutomationTrigger, conditions: AutomationCondition[]) =>
+  trigger.type === "schedule" ? conditions.filter((c) => c.type !== "row") : conditions;
+
+export const canAddCondition = (conditions: AutomationCondition[]) => conditions.length < AUTOMATION_CONDITIONS_MAX;
+
+/** What stops a save, as the key of its message: a rule without a value or a column that is gone, or no place chosen. */
+export function conditionsProblem(conditions: AutomationCondition[], data: DatabaseData): MessageKey | null {
+  const scope = conditionData(data);
+  for (const c of conditions) {
+    if (c.type === "weather") {
+      if (!c.place.name.trim()) return "automation.weather.noPlace";
+      continue;
+    }
+    for (const f of filterGroupLeaves(c.filter)) if (!isActiveFilter(f, { properties: scope.properties, rows: [] })) return "automation.badCondition";
+  }
+  return null;
+}
+
+/* ---------- Steps ---------- */
+
+/** A removed row is in the trash: its steps may read it, not change it or write into it (the server refuses these). */
+export const changesRemovedRow = (s: ButtonStep) => s.type === "update_row" || (s.type === "append_page" && !s.pageId);
+
+/** The steps that act on no row, which are the ones a schedule keeps. */
+export const needsRow = (s: ButtonStep) =>
+  s.type === "update_row" || (s.type === "append_page" && !s.pageId) || (s.type === "notify" && s.to.some((target) => target.kind === "people"));
+
+/** A step that would be refused for this trigger, as the message to show; null when they fit. */
+export function triggerStepsProblem(trigger: AutomationTrigger, steps: ButtonStep[]): MessageKey | null {
+  if (trigger.type === "row_removed" && steps.some(changesRemovedRow)) return "automation.removedNoChange";
+  if (trigger.type === "schedule" && steps.some(needsRow)) return "automation.scheduleNoRow";
+  return null;
+}
+
+/** What the steps start as: those saved when they fit the trigger, else one that fits. */
+export function initialSteps(automation: Automation | null, trigger: AutomationTrigger, databaseId: string): ButtonStep[] {
+  const saved = automation?.steps ?? [];
+  if (trigger.type === "schedule") {
+    const fits = saved.filter((s) => !needsRow(s));
+    if (automation && fits.length) return fits;
+    return [{ type: "add_row", databaseId, values: {}, open: false }];
+  }
+  if (trigger.type === "row_removed") {
+    const fits = saved.filter((s) => !changesRemovedRow(s));
+    return fits.length ? fits : [{ type: "notify", to: [{ kind: "runner" }], title: "" }];
+  }
+  return automation && automation.trigger.type !== "schedule" && saved.length ? saved : [{ type: "update_row", values: {} }];
+}
+
+/* ---------- Runs ---------- */
+
+const SKIP_TEXTS: Record<AutomationSkipReason, MessageKey> = {
+  nothing: "automation.skipped",
+  conditions: "automation.skip.conditions",
+  weather_unavailable: "automation.skip.weather_unavailable",
+  busy: "automation.skip.busy",
+  provider_unavailable: "automation.skip.provider_unavailable",
+  budget: "automation.skip.budget",
+  loop_guard: "automation.skip.loop_guard",
+};
+
+/** What a run's state adds to its line: where it stands, or why it was skipped. Null for a run that went through or failed. */
+export function runStateKey(run: Pick<AutomationRun, "status" | "reason">): MessageKey | null {
+  switch (run.status) {
+    case "queued":
+      return "automation.state.queued";
+    case "running":
+      return "automation.state.running";
+    case "waiting":
+      return "automation.state.waiting";
+    case "skipped":
+      return SKIP_TEXTS[run.reason ?? "nothing"] ?? SKIP_TEXTS.nothing;
+    default:
+      return null;
+  }
+}
+
+/** Whether a run is still on its way: the list keeps asking while one is. */
+export const liveRun = (run: Pick<AutomationRun, "status"> | undefined) => run?.status === "queued" || run?.status === "running" || run?.status === "waiting";
+
+export const hasLiveRun = (list: readonly Pick<Automation, "runs">[] | undefined) => !!list?.some((a) => liveRun(a.runs[0]));
+
+/* ---------- Who it runs as ---------- */
+
+type Viewer = Pick<PublicUser, "id" | "role"> | null | undefined;
+
+/** "Run now" is for a schedule, and for the person it runs as or an administrator. */
+export const canRunNow = (a: Pick<Automation, "trigger" | "createdBy">, user: Viewer) =>
+  a.trigger.type === "schedule" && !!user && (a.createdBy === user.id || user.role === "admin");
+
+/** Saving makes the person saving the one it runs as, so someone else's asks first. */
+export const takesOver = (a: Pick<Automation, "createdBy"> | null, user: Viewer) => !!a && !!user && a.createdBy !== user.id;
+
+/* ---------- Saving ---------- */
+
+export interface AutomationForm {
+  name: string;
+  enabled: boolean;
+  trigger: AutomationTrigger;
+  conditions: AutomationCondition[];
+  timeZone: string | null;
+  steps: ButtonStep[];
+}
+
+/** What is sent: the conditions always (an empty list removes them), the time zone as chosen (null is the server's). */
+export function automationBody(form: AutomationForm) {
+  return {
+    name: form.name.trim(),
+    enabled: form.enabled,
+    trigger: form.trigger,
+    steps: form.steps,
+    conditions: conditionsFor(form.trigger, form.conditions),
+    timeZone: form.trigger.type === "schedule" ? null : form.timeZone,
+  };
+}
+
+/* ---------- Examples to start from ---------- */
+
+export const STARTERS = ["remind", "added", "weekly"] as const;
+export type StarterId = (typeof STARTERS)[number];
+
+export interface Draft {
+  name: string;
+  trigger: AutomationTrigger;
+  steps: ButtonStep[];
+}
+
+/** `{{row.<column>}}`, by the column's name unless the name would break the placeholder. */
+const rowVariable = (p: DatabaseProperty) => `{{row.${/[{}]/.test(p.name) ? p.id : p.name}}}`;
+
+/** An example to start from, ready to edit; null when the database lacks what it needs (a date column). */
+export function starterDraft(id: StarterId, data: Pick<DatabaseData, "properties">, now = new Date(), zone = browserTimeZone()): Draft | null {
+  const title = data.properties.find((p) => p.type === "title");
+  const named = title ? rowVariable(title) : "";
+  if (id === "remind") {
+    const date = data.properties.find((p) => p.type === "date");
+    if (!date) return null;
+    return {
+      name: t("automation.starter.remind.name"),
+      trigger: { type: "date_reached", propertyId: date.id, offset: { n: 1, unit: "days" } },
+      steps: [{ type: "notify", to: [{ kind: "runner" }], title: t("automation.starter.remind.notice", { title: named }).trim() }],
+    };
+  }
+  if (id === "added")
+    return {
+      name: t("automation.starter.added.name"),
+      trigger: { type: "row_added" },
+      steps: [{ type: "notify", to: [{ kind: "runner" }], title: t("automation.starter.added.notice", { title: named }).trim() }],
+    };
+  return {
+    name: t("automation.starter.weekly.name"),
+    trigger: { ...(defaultTrigger("schedule", data.properties, undefined, now, zone) as Extract<AutomationTrigger, { type: "schedule" }>), weekdays: [1], time: "08:00" },
+    steps: [{ type: "notify", to: [{ kind: "runner" }], title: t("automation.starter.weekly.notice") }],
+  };
+}

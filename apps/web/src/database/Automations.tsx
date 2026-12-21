@@ -1,46 +1,112 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Pencil, Plus, Trash2, Zap } from "lucide-react";
-import { COMPUTED_TYPES, intlLocale, t, type Automation, type AutomationTrigger, type DatabaseData, type DatabaseProperty } from "@whispmind/shared";
+import { AlertCircle, Pause, Loader2, Pencil, Play, Plus, Trash2, Zap } from "lucide-react";
+import {
+  CHANGE_ORIGINS,
+  DATE_OFFSET_UNITS,
+  DATE_TRIGGER_TIME,
+  intlLocale,
+  isRowTrigger,
+  t,
+  type Automation,
+  type AutomationCondition,
+  type AutomationTrigger,
+  type DatabaseData,
+  type DatabaseProperty,
+  type MessageKey,
+} from "@whispmind/shared";
 import { api } from "../lib/api";
+import { useSession } from "../lib/session";
 import { Button, CancelButton, Modal, Select } from "../components/ui";
 import { ButtonEditor } from "../buttons/ButtonEditor";
 import { recurrenceText, ScheduleFields } from "../components/RecurrenceDialog";
 import { askConfirm, showAlert } from "../lib/confirm";
+import { ConditionsEditor } from "./AutomationConditions";
+import {
+  OFFSET_CHOICES,
+  ORIGIN_LABELS,
+  STARTERS,
+  automationBody,
+  browserTimeZone,
+  canRunNow,
+  choiceOffset,
+  clampOffset,
+  conditionsFor,
+  conditionsProblem,
+  defaultTrigger,
+  hasLiveRun,
+  initialSteps,
+  initialZone,
+  liveRun,
+  offsetChoice,
+  offsetMax,
+  originsOf,
+  runStateKey,
+  starterDraft,
+  takesOver,
+  toggleOrigin,
+  triggerColumns,
+  triggerStepsProblem,
+  validTime,
+  whenText,
+  zoneChoices,
+  type Draft,
+  type StarterId,
+  type TriggerType,
+} from "./automationForm";
 
 const automationsKey = (databaseId: string) => ["automations", databaseId] as const;
 
-/** Columns whose change can set an automation off: the ones people (or steps) fill in. */
-const watchable = (p: DatabaseProperty) => !COMPUTED_TYPES.includes(p.type);
-
-/** "When a row is added", "When Status becomes Paid"… */
+/** "When a row is added", "When Status becomes Paid", "Every week on Monday at 08:00"… */
 function triggerText(trigger: AutomationTrigger, properties: DatabaseProperty[]): string {
-  if (trigger.type === "row_added") return t("automation.when.row_added");
-  if (trigger.type === "row_removed") return t("automation.when.row_removed");
   if (trigger.type === "schedule") return recurrenceText({ ...trigger, parentId: null, dateProperty: null, enabled: true });
-  const name = properties.find((p) => p.id === trigger.propertyId)?.name ?? "?";
-  if (trigger.type === "date_reached") return t("automation.when.date_reached", { column: name });
-  return trigger.to ? t("automation.when.becomes", { column: name, value: trigger.to }) : t("automation.when.changes", { column: name });
+  return whenText(trigger, properties);
 }
+
+const when = (at: string) => new Date(at).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
+
+type Editing = { automation: Automation | null; draft?: Draft };
 
 /** The database's automations: what they watch, whether they are on, how their last run went. */
 export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClose: () => void }) {
   const qc = useQueryClient();
+  const { user } = useSession();
   const list = useQuery({
     queryKey: automationsKey(data.id),
     queryFn: async () => (await api<{ automations: Automation[] }>(`/databases/${data.id}/automations`)).automations,
+    // A run that is waiting or on its way changes by itself: keep looking until none is.
+    refetchInterval: (query) => (hasLiveRun(query.state.data) ? 3000 : false),
   });
-  const [editing, setEditing] = useState<Automation | "new" | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [running, setRunning] = useState<string | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: automationsKey(data.id) });
+  const attempt = async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+    } catch (e) {
+      void showAlert(e instanceof Error ? e.message : String(e));
+    }
+    await refresh();
+  };
+  const setEnabled = (a: Automation, enabled: boolean) => attempt(() => api(`/automations/${a.id}/enabled`, { method: "POST", body: { enabled } }));
+  const runNow = async (a: Automation) => {
+    setRunning(a.id);
+    await attempt(() => api(`/automations/${a.id}/run`, { method: "POST" }));
+    setRunning(null);
+  };
 
-  if (editing) return <AutomationEditor data={data} automation={editing === "new" ? null : editing} onDone={() => (setEditing(null), void refresh())} />;
+  if (editing)
+    return <AutomationEditor data={data} automation={editing.automation} draft={editing.draft} onDone={() => (setEditing(null), void refresh())} />;
 
+  const guest = user?.role === "guest";
   return (
     <Modal title={t("automation.title")} onClose={onClose} wide>
       <p className="mb-3 text-sm text-neutral-500">{t("automation.help")}</p>
       <ul className="space-y-2" data-automations>
         {(list.data ?? []).map((a) => {
           const last = a.runs[0];
+          const state = last ? runStateKey(last) : null;
+          const failed = last?.status === "error";
           return (
             <li key={a.id} className="rounded-lg border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800" data-automation={a.id}>
               <div className="flex items-center gap-2">
@@ -49,18 +115,28 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
                   <span className="block truncate font-medium">{a.name || triggerText(a.trigger, data.properties)}</span>
                   {a.name && <span className="block truncate text-xs text-neutral-500">{triggerText(a.trigger, data.properties)}</span>}
                 </span>
+                {canRunNow(a, user) && (
+                  <Button
+                    variant="ghost"
+                    className="px-2 py-1"
+                    disabled={running === a.id}
+                    onClick={() => void runNow(a)}
+                    aria-label={t("automation.runNow")}
+                    title={t("automation.runNow")}
+                    data-run-now
+                  >
+                    {running === a.id ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+                  </Button>
+                )}
                 <input
                   type="checkbox"
                   role="switch"
                   className="h-4 w-4 accent-blue-600"
                   checked={a.enabled}
                   aria-label={t("automation.enabled")}
-                  onChange={async (e) => {
-                    await api(`/automations/${a.id}/enabled`, { method: "POST", body: { enabled: e.target.checked } });
-                    await refresh();
-                  }}
+                  onChange={(e) => void setEnabled(a, e.target.checked)}
                 />
-                <Button variant="ghost" className="px-2 py-1" onClick={() => setEditing(a)} aria-label={t("automation.edit")} title={t("automation.edit")}>
+                <Button variant="ghost" className="px-2 py-1" onClick={() => setEditing({ automation: a })} aria-label={t("automation.edit")} title={t("automation.edit")}>
                   <Pencil size={14} />
                 </Button>
                 <Button
@@ -70,30 +146,42 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
                   title={t("automation.delete")}
                   onClick={async () => {
                     if (!(await askConfirm(t("automation.confirmDelete"), { danger: true }))) return;
-                    await api(`/automations/${a.id}`, { method: "DELETE" });
-                    await refresh();
+                    await attempt(() => api(`/automations/${a.id}`, { method: "DELETE" }));
                   }}
                 >
                   <Trash2 size={14} />
                 </Button>
               </div>
-              {last && (
-                <p
-                  className={`mt-1 flex items-start gap-1 pl-6 text-xs ${last.error ? "text-red-600 dark:text-red-400" : "text-neutral-500"}`}
-                  data-automation-run
+              {a.pausedReason && !a.enabled && (
+                <div
+                  role="note"
+                  className="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+                  data-automation-paused={a.pausedReason}
                 >
-                  {last.error && <AlertCircle size={12} className="mt-0.5 shrink-0" />}
+                  <Pause size={14} className="shrink-0" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <strong className="font-medium">{t("automation.pausedErrors")}</strong> {t("automation.pausedHelp")}
+                  </span>
+                  <Button variant="ghost" className="px-2 py-0.5 text-xs" onClick={() => void setEnabled(a, true)} data-turn-on>
+                    {t("automation.turnOn")}
+                  </Button>
+                </div>
+              )}
+              <p className="mt-1 pl-6 text-xs text-neutral-500" data-automation-author>
+                {t("automation.runsAs", { name: a.createdByName })}
+              </p>
+              {last && (
+                <p className={`mt-1 flex items-start gap-1 pl-6 text-xs ${failed ? "text-red-600 dark:text-red-400" : "text-neutral-500"}`} data-automation-run data-run-status={last.status}>
+                  {failed && <AlertCircle size={12} className="mt-0.5 shrink-0" />}
+                  {liveRun(last) && <Loader2 size={12} className="mt-0.5 shrink-0 animate-spin" />}
                   <span>
-                    {last.rowId
-                      ? t(last.error ? "automation.lastRunFailed" : "automation.lastRun", {
-                          when: new Date(last.at).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" }),
-                          row: last.rowTitle || t("common.untitled"),
-                        })
-                      : t(last.error ? "automation.lastRunFailedAt" : "automation.lastRunAt", {
-                          when: new Date(last.at).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" }),
-                        })}
-                    {last.durationMs !== null && ` (${last.durationMs} ms)`}
-                    {last.status === "skipped" && ` ${t("automation.skipped")}`}
+                    {liveRun(last)
+                      ? t(state!)
+                      : last.rowId
+                        ? t(failed ? "automation.lastRunFailed" : "automation.lastRun", { when: when(last.at), row: last.rowTitle || t("common.untitled") })
+                        : t(failed ? "automation.lastRunFailedAt" : "automation.lastRunAt", { when: when(last.at) })}
+                    {!liveRun(last) && last.durationMs !== null && ` (${last.durationMs} ms)`}
+                    {!liveRun(last) && state && ` ${t(state)}`}
                     {last.error && ` ${last.error}`}
                     {last.note && ` ${last.note}`}
                   </span>
@@ -103,9 +191,14 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
           );
         })}
       </ul>
-      {list.isSuccess && !list.data.length && <p className="py-4 text-center text-sm text-neutral-500">{t("automation.empty")}</p>}
+      {list.isSuccess && !list.data.length && (
+        <div className="py-3" data-automations-empty>
+          <p className="mb-3 text-center text-sm text-neutral-500">{t("automation.empty")}</p>
+          {!guest && <Starters data={data} onPick={(draft) => setEditing({ automation: null, draft })} />}
+        </div>
+      )}
       <div className="mt-4 flex justify-between gap-2">
-        <Button variant="ghost" onClick={() => setEditing("new")}>
+        <Button variant="ghost" onClick={() => setEditing({ automation: null })}>
           <Plus size={14} /> {t("automation.new")}
         </Button>
         <CancelButton onClose={onClose} label={t("common.close")} />
@@ -114,73 +207,90 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
   );
 }
 
-function AutomationEditor({ data, automation, onDone }: { data: DatabaseData; automation: Automation | null; onDone: () => void }) {
-  const [name, setName] = useState(automation?.name ?? "");
-  const [trigger, setTrigger] = useState<AutomationTrigger>(automation?.trigger ?? { type: "row_added" });
-  const properties = data.properties.filter((p) => (trigger.type === "date_reached" ? p.type === "date" : watchable(p)));
-  const prop = "propertyId" in trigger ? data.properties.find((p) => p.id === trigger.propertyId) : undefined;
-  const input =
-    "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
+/** Three examples to start from, each opening the editor filled in. One that needs a column the database lacks stays off. */
+function Starters({ data, onPick }: { data: DatabaseData; onPick: (draft: Draft) => void }) {
+  return (
+    <div className="space-y-2" data-automation-starters>
+      <p className="text-xs font-medium text-neutral-500">{t("automation.starter.title")}</p>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {STARTERS.map((id: StarterId) => {
+          const draft = starterDraft(id, data);
+          return (
+            <button
+              key={id}
+              type="button"
+              disabled={!draft}
+              onClick={() => draft && onPick(draft)}
+              className="rounded-lg border border-neutral-200 p-3 text-left text-sm hover:bg-neutral-50 disabled:opacity-50 disabled:hover:bg-transparent dark:border-neutral-800 dark:hover:bg-neutral-800"
+              data-automation-starter={id}
+            >
+              <span className="block font-medium">{t(`automation.starter.${id}.title` as MessageKey)}</span>
+              <span className="mt-0.5 block text-xs text-neutral-500">{t(draft ? (`automation.starter.${id}.text` as MessageKey) : "automation.starter.needsDate")}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
-  const setType = (type: AutomationTrigger["type"]) => {
-    if (type === "row_added" || type === "row_removed") return setTrigger({ type });
-    if (type === "schedule") {
-      const now = new Date();
-      const pad = (n: number) => String(n).padStart(2, "0");
-      return setTrigger({
-        type,
-        frequency: "weekly",
-        interval: 1,
-        weekdays: [now.getDay()],
-        monthDay: now.getDate(),
-        time: "08:00",
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        startDate: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
-        endDate: null,
-      });
-    }
-    const first = data.properties.find((p) => (type === "date_reached" ? p.type === "date" : watchable(p)));
-    setTrigger(type === "date_reached" ? { type, propertyId: first?.id ?? "" } : { type, propertyId: first?.id ?? "", to: null });
+const TRIGGER_TYPES: TriggerType[] = ["row_added", "property_changed", "date_reached", "row_removed", "schedule"];
+
+const input =
+  "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
+const small = "rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
+
+function AutomationEditor({ data, automation, draft, onDone }: { data: DatabaseData; automation: Automation | null; draft?: Draft; onDone: () => void }) {
+  const { user } = useSession();
+  const [name, setName] = useState(automation?.name ?? draft?.name ?? "");
+  const [trigger, setTrigger] = useState<AutomationTrigger>(automation?.trigger ?? draft?.trigger ?? { type: "row_added" });
+  const [conditions, setConditions] = useState<AutomationCondition[]>(automation?.conditions ?? []);
+  const [timeZone, setTimeZone] = useState<string | null>(() => initialZone(automation));
+  const [customOffset, setCustomOffset] = useState(() => trigger.type === "date_reached" && offsetChoice(trigger.offset) === "custom");
+  const properties = triggerColumns(trigger.type, data.properties);
+  const prop = "propertyId" in trigger ? data.properties.find((p) => p.id === trigger.propertyId) : undefined;
+  const device = browserTimeZone();
+
+  const setType = (type: TriggerType) => {
+    setCustomOffset(false);
+    setTrigger(defaultTrigger(type, data.properties, trigger));
   };
 
-  const scheduled = trigger.type === "schedule";
-  const savedSteps = automation?.steps ?? [];
-  const initialSteps = scheduled
-    ? savedSteps.some((s) => s.type !== "update_row")
-      ? savedSteps.filter((s) => s.type !== "update_row")
-      : [{ type: "add_row" as const, databaseId: data.id, values: {}, open: false }]
-    : automation && automation.trigger.type !== "schedule"
-      ? savedSteps
-      : [{ type: "update_row" as const, values: {} }];
+  const kind = trigger.type === "schedule" ? "schedule" : trigger.type === "row_removed" ? "removed" : "row";
+  // The first kind the editor shows may start from an example; once another is chosen, the steps start over for it.
+  const [firstKind] = useState(kind);
+  const steps = draft && kind === firstKind ? draft.steps : initialSteps(automation, trigger, data.id);
+  const asOther = takesOver(automation, user);
 
   const head = (
-    <div className="space-y-3" data-automation-head>
-      <label className="block text-sm">
-        <span className="mb-1 block font-medium">{t("automation.name")}</span>
-        <input className={input} value={name} maxLength={100} placeholder={triggerText(trigger, data.properties)} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <div className="text-sm">
-        <span className="mb-1 block font-medium">{t("automation.trigger")}</span>
+    <div className="space-y-5" data-automation-head>
+      <div className="space-y-1">
+        <label className="block text-sm">
+          <span className="mb-1 block font-medium">{t("automation.name")}</span>
+          <input className={input} value={name} maxLength={100} placeholder={triggerText(trigger, data.properties)} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <p className="text-xs text-neutral-500" data-automation-runs-as>
+          {t("automation.runsAs", { name: automation?.createdByName ?? user?.name ?? "" })}
+          {asOther && ` ${t("automation.runsAsChange")}`}
+        </p>
+      </div>
+
+      <section className="space-y-3" data-automation-when>
+        <h3 className="text-sm font-semibold">{t("automation.trigger")}</h3>
         <div className="flex flex-wrap gap-2">
-          <Select
-            className="py-2"
-            value={trigger.type}
-            onChange={(e) => setType(e.target.value as AutomationTrigger["type"])}
-            aria-label={t("automation.trigger")}
-          >
-            <option value="row_added">{t("automation.trigger.row_added")}</option>
-            <option value="property_changed">{t("automation.trigger.property_changed")}</option>
-            <option value="date_reached">{t("automation.trigger.date_reached")}</option>
-            <option value="schedule">{t("automation.trigger.schedule")}</option>
+          <Select className="py-2" value={trigger.type} onChange={(e) => setType(e.target.value as TriggerType)} aria-label={t("automation.trigger")}>
+            {TRIGGER_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {t(`automation.trigger.${type}` as MessageKey)}
+              </option>
+            ))}
           </Select>
           {(trigger.type === "property_changed" || trigger.type === "date_reached") && (
             <Select
               className="py-2"
               value={trigger.propertyId}
               aria-label={t("automation.column")}
-              onChange={(e) =>
-                setTrigger(trigger.type === "date_reached" ? { ...trigger, propertyId: e.target.value } : { ...trigger, propertyId: e.target.value, to: null })
-              }
+              onChange={(e) => setTrigger(trigger.type === "date_reached" ? { ...trigger, propertyId: e.target.value } : { ...trigger, propertyId: e.target.value, to: null })}
             >
               {!properties.length && <option value="">{t("automation.noColumn")}</option>}
               {properties.map((p) => (
@@ -190,44 +300,152 @@ function AutomationEditor({ data, automation, onDone }: { data: DatabaseData; au
               ))}
             </Select>
           )}
-          {trigger.type === "property_changed" && prop && (
-            <TargetValue prop={prop} value={trigger.to} onChange={(to) => setTrigger({ ...trigger, to })} className={input} />
-          )}
+          {trigger.type === "property_changed" && prop && <TargetValue prop={prop} value={trigger.to} onChange={(to) => setTrigger({ ...trigger, to })} className={input} />}
         </div>
-        {trigger.type === "date_reached" && <p className="mt-1 text-xs text-neutral-500">{t("automation.dateHelp")}</p>}
-      </div>
-      {trigger.type === "schedule" && (
-        <div className="space-y-3" data-automation-schedule>
-          <ScheduleFields rule={trigger} set={(patch) => setTrigger({ ...trigger, ...patch })} />
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium">{t("automation.scheduleEnd")}</span>
-            <input
-              type="date"
-              name="endDate"
-              className="rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900"
-              value={trigger.endDate ?? ""}
-              min={trigger.startDate}
-              onChange={(e) => setTrigger({ ...trigger, endDate: e.target.value || null })}
-            />
+
+        {trigger.type === "date_reached" && (
+          <div className="space-y-1" data-automation-date>
+            <div className="flex flex-wrap items-end gap-3 text-sm">
+              <label>
+                <span className="mb-1 block font-medium">{t("automation.offset")}</span>
+                <Select
+                  className="py-2"
+                  value={customOffset ? "custom" : offsetChoice(trigger.offset)}
+                  onChange={(e) => {
+                    const choice = e.target.value as (typeof OFFSET_CHOICES)[number];
+                    setCustomOffset(choice === "custom");
+                    const { offset: kept, ...rest } = trigger;
+                    const offset = choiceOffset(choice, kept);
+                    setTrigger(offset ? { ...rest, offset } : rest);
+                  }}
+                >
+                  {OFFSET_CHOICES.map((choice) => (
+                    <option key={choice} value={choice}>
+                      {t(`automation.offset.${choice}` as MessageKey)}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              {customOffset && trigger.offset && (
+                <span className="flex items-center gap-2" data-automation-offset>
+                  <input
+                    type="number"
+                    className={`${small} w-24`}
+                    min={1}
+                    max={offsetMax(trigger.offset.unit)}
+                    value={trigger.offset.n}
+                    aria-label={t("automation.offset")}
+                    onChange={(e) => setTrigger({ ...trigger, offset: clampOffset(e.target.valueAsNumber, trigger.offset!.unit) })}
+                  />
+                  <Select className="py-1.5" value={trigger.offset.unit} aria-label={t("automation.offset.unit")} onChange={(e) => setTrigger({ ...trigger, offset: clampOffset(trigger.offset!.n, e.target.value as (typeof DATE_OFFSET_UNITS)[number]) })}>
+                    {DATE_OFFSET_UNITS.map((unit) => (
+                      <option key={unit} value={unit}>
+                        {t(`automation.offsetUnit.${unit}` as MessageKey, { count: trigger.offset!.n })}
+                      </option>
+                    ))}
+                  </Select>
+                  <span className="text-neutral-500">{t("automation.offset.before")}</span>
+                </span>
+              )}
+              <label>
+                <span className="mb-1 block font-medium">{t("automation.time")}</span>
+                <input
+                  type="time"
+                  className={small}
+                  name="time"
+                  value={trigger.time ?? DATE_TRIGGER_TIME}
+                  onChange={(e) => {
+                    const { time: _time, ...rest } = trigger;
+                    setTrigger(validTime(e.target.value) ? { ...rest, time: e.target.value } : rest);
+                  }}
+                />
+              </label>
+            </div>
+            <p className="text-xs text-neutral-500">{t("automation.dateHelp")}</p>
+          </div>
+        )}
+
+        {isRowTrigger(trigger) && (
+          <fieldset className="space-y-1" data-automation-origins>
+            <legend className="mb-1 text-sm font-medium">{t("automation.by")}</legend>
+            <div className="flex flex-wrap gap-1">
+              {CHANGE_ORIGINS.map((origin) => {
+                const on = originsOf(trigger).includes(origin);
+                return (
+                  <button
+                    key={origin}
+                    type="button"
+                    aria-pressed={on}
+                    data-origin={origin}
+                    onClick={() => setTrigger(toggleOrigin(trigger, origin))}
+                    className={`rounded-md border px-2 py-1 text-sm transition ${
+                      on
+                        ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
+                        : "border-neutral-300 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                    }`}
+                  >
+                    {t(ORIGIN_LABELS[origin])}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-neutral-500">{t("automation.byHelp")}</p>
+          </fieldset>
+        )}
+
+        {trigger.type === "schedule" && (
+          <div className="space-y-3" data-automation-schedule>
+            <ScheduleFields rule={trigger} set={(patch) => setTrigger({ ...trigger, ...patch })} />
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">{t("automation.scheduleEnd")}</span>
+              <input
+                type="date"
+                name="endDate"
+                className={small}
+                value={trigger.endDate ?? ""}
+                min={trigger.startDate}
+                onChange={(e) => setTrigger({ ...trigger, endDate: e.target.value || null })}
+              />
+            </label>
+          </div>
+        )}
+
+        {trigger.type !== "schedule" && (
+          <label className="block text-sm" data-automation-zone>
+            <span className="mb-1 block font-medium">{t("automation.timeZone")}</span>
+            <Select className="py-1.5" value={timeZone ?? ""} onChange={(e) => setTimeZone(e.target.value || null)}>
+              {zoneChoices(automation ? automation.timeZone : null, device).map((zone) => (
+                <option key={zone ?? ""} value={zone ?? ""}>
+                  {zone ?? t("automation.timeZoneServer")}
+                </option>
+              ))}
+            </Select>
+            <span className="mt-1 block text-xs text-neutral-500">{t("automation.timeZoneHelp")}</span>
           </label>
-        </div>
-      )}
-      <p className="text-xs text-neutral-500">{t(trigger.type === "schedule" ? "automation.scheduleHelp" : "automation.stepsHelp")}</p>
+        )}
+        <p className="text-xs text-neutral-500">{t(trigger.type === "schedule" ? "automation.scheduleHelp" : trigger.type === "row_removed" ? "automation.removedHelp" : "automation.stepsHelp")}</p>
+      </section>
+
+      <ConditionsEditor data={data} trigger={trigger} conditions={conditions} onChange={setConditions} />
     </div>
   );
 
   return (
     <ButtonEditor
-      // On a schedule there is no row: the steps start again without "change this row".
-      key={scheduled ? "schedule" : "row"}
-      initial={{ label: name, color: "default", steps: initialSteps, form: null }}
-      rowDatabaseId={scheduled ? null : data.id}
+      // On a schedule there is no row, and a removed row can't be changed: the steps start again for each.
+      key={kind}
+      initial={{ label: name, color: "default", steps, form: null }}
+      rowDatabaseId={kind === "schedule" ? null : data.id}
       pageId={null}
       defaultLabel=""
-      automation={{ title: automation ? t("automation.edit") : t("automation.new"), head }}
+      automation={{ title: automation ? t("automation.edit") : t("automation.new"), head, stepsTitle: t("automation.do") }}
       onClose={onDone}
       onSave={async (config) => {
-        const body = { name, enabled: automation?.enabled ?? true, trigger, steps: config.steps };
+        const problem = triggerStepsProblem(trigger, config.steps) ?? conditionsProblem(conditionsFor(trigger, conditions), data);
+        if (problem) return void showAlert(t(problem));
+        // Saving makes the person saving the one it runs as, with their access.
+        if (asOther && !(await askConfirm(t("automation.confirmTakeOver", { name: automation!.createdByName })))) return;
+        const body = automationBody({ name, enabled: automation?.enabled ?? true, trigger, conditions, timeZone, steps: config.steps });
         try {
           await api(automation ? `/automations/${automation.id}` : `/databases/${data.id}/automations`, { method: automation ? "PUT" : "POST", body });
           onDone();
@@ -239,7 +457,7 @@ function AutomationEditor({ data, automation, onDone }: { data: DatabaseData; au
   );
 }
 
-/** The value a column must take; empty for any change. */
+/** The value a column must take; empty for any change. Options are kept by id, so renaming one changes nothing. */
 function TargetValue({
   prop,
   value,
@@ -260,17 +478,20 @@ function TargetValue({
         <option value="false">{t("automation.unchecked")}</option>
       </Select>
     );
-  if (options.length)
+  if (options.length) {
+    // Older automations saved the option's name: it selects that option until another is chosen.
+    const chosen = options.find((o) => o.id === value) ?? options.find((o) => o.name === value);
     return (
-      <Select className="py-2" value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} aria-label={t("automation.to")}>
+      <Select className="py-2" value={chosen?.id ?? ""} onChange={(e) => onChange(e.target.value || null)} aria-label={t("automation.to")}>
         <option value="">{t("automation.anyValue")}</option>
         {options.map((o) => (
-          <option key={o.id} value={o.name}>
+          <option key={o.id} value={o.id}>
             {t("automation.becomes", { value: o.name })}
           </option>
         ))}
       </Select>
     );
+  }
   return (
     <input
       className={`${className} w-auto min-w-40 flex-1`}
