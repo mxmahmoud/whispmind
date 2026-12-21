@@ -59,7 +59,7 @@ export const AI_RUN_LIMITS = {
   /** Runs one automation may start in 24 hours, and the time between two. */
   perAutomationDay: 20,
   automationCoolDownMs: 60_000,
-  /** The longest a run may take, whatever its effort, in minutes. */
+  /** The longest a run may work, whatever its effort, in minutes. */
   maxMinutes: 60,
   /** Characters a model call may send (instructions and messages together). */
   charsPerCall: 60_000,
@@ -72,7 +72,7 @@ export const AI_RUN_LIMITS = {
   retryMaxMs: 120_000,
   /** How long a run waits for the AI service to come back (it restarts when its settings change). */
   providerWaitMs: 10 * 60_000,
-  /** A run that couldn't start for this long (the server was off) doesn't start any more. */
+  /** A run whose turn comes later than this after it was asked for (the server was off) neither starts nor goes on. */
   startWithinMs: 24 * 3600_000,
   /** Finished runs kept per automation. */
   keptPerAutomation: 20,
@@ -82,7 +82,10 @@ export const AI_RUN_LIMITS = {
   requestBytes: 256 * 1024,
 } as const;
 
-/** How long a run may take, in ms: the administrators' minutes times the effort's factor, at most AI_RUN_LIMITS.maxMinutes. */
+/**
+ * How long a run may work, in ms: the administrators' minutes times the effort's factor, at most AI_RUN_LIMITS.maxMinutes.
+ * The time it waits (for its turn, to try a step again, for the AI service, for the server to start) doesn't count.
+ */
 export function aiRunMs(minutes: number, effort: AiEffortLevel): number {
   return Math.round(Math.min(AI_RUN_LIMITS.maxMinutes, Math.max(1, minutes) * AI_EFFORT_FACTORS[effort]) * 60_000);
 }
@@ -95,7 +98,8 @@ export function aiRunMs(minutes: number, effort: AiEffortLevel): number {
  * - provider_unavailable: no AI service for AI_RUN_LIMITS.providerWaitMs;
  * - quota_exhausted, key, model, daily_limit, rate_limited, too_fast, down, timeout, refused: what the service said
  *   (the last four only once the step was tried again AI_RUN_LIMITS.retries times);
- * - call_limit, time_limit: the run's bounds; too_late: it couldn't start in time; too_long: a step sent too much text;
+ * - call_limit, time_limit: the run's bounds (time_limit also for a run cut off that couldn't go on within
+ *   AI_RUN_LIMITS.startWithinMs); too_late: it couldn't start in that time; too_long: a step sent too much text;
  * - runs_off: administrators turned runs off; forbidden: its owner may no longer start runs (disabled, or a guest);
  * - gone: what it was for (its automation) no longer exists;
  * - cancelled: stopped by its owner or an administrator; error: anything else.
@@ -151,6 +155,7 @@ export interface AiRunStepView {
   /** What the timeline may show of it (sub-questions, sources, issues), as the recipe chose; never page text. */
   shown: unknown;
   calls: number;
+  /** The time worked on it, over all its tries (without the waits between); null before the first. */
   durationMs: number | null;
   error: string | null;
   startedAt: string | null;
@@ -186,7 +191,7 @@ export interface AiRunView extends AiRunSummary {
   result: unknown;
   /** Only while a step is under way. */
   live: AiRunLive | null;
-  /** The time it may take at most, in ms. */
+  /** The time it may work at most, in ms (its waits don't count): compare it with the sum of its steps' `durationMs`. */
   maxMs: number;
 }
 

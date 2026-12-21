@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, max, min, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, min, notInArray, or, sql, sum, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import {
   AI_EFFORT_LEVELS,
@@ -30,7 +30,7 @@ import type { Db } from "./db/index.js";
 import { aiRunProposals, aiRunSteps, aiRuns, automations, users } from "./db/schema.js";
 import { HttpError, notFound, parseBody } from "./http.js";
 import { guestForbidden } from "./guests.js";
-import { getInstanceSettings } from "./settings.js";
+import { getInstanceSettings, watchInstanceSettings } from "./settings.js";
 import { aiFence } from "./ai-fence.js";
 import { pageFetcher } from "./ai-web.js";
 import { AI_RECIPES as DEFAULT_RECIPES } from "./ai-recipes.js";
@@ -38,6 +38,8 @@ import {
   AI_PASSING_ERRORS,
   AiRunLimitError,
   providerErrorOf,
+  type AiCallRequest,
+  type AiCompleteResult,
   type AiProgress,
   type AiProposalDraft,
   type AiProvider,
@@ -55,9 +57,13 @@ import {
  * AI runs: a model's work on a request in several steps (see the recipes, ai-recipes.ts), on the server, so that it
  * goes on when the tab is closed and survives a restart.
  *
- * - One worker, woken by events (a run started or ended, the AI service came back) and by one timer for the earliest
- *   run that waits: no timer while nothing waits (and none at all with runs off).
- * - `aiRunsParallel` runs at once; inside a run, `aiCallsParallel` model calls at once (one with Ollama).
+ * - One worker, woken by events (a run started or ended, the AI service came back, the settings were saved) and by one
+ *   timer, for the earliest run that waits or the next long texts to clear: no timer while there is neither.
+ * - `aiRunsParallel` runs at once; inside a run, `aiCallsParallel` model calls at once (one with Ollama). When a step
+ *   ends, its calls still open are stopped before the run goes on or gives its place to another.
+ * - A run's time is the time it works: waiting (its turn, a try again, the AI service, a restart) doesn't count.
+ * - Before each step and each model call, the run must still be allowed: not cancelled, runs on, its owner able to have
+ *   runs. Turning runs off stops those under way at once.
  * - A step's output and the run's next step are written together. A restart sends the runs that were under way back
  *   to the queue (the step they were on starts again: steps don't change the workspace); after AI_RUN_LIMITS.attempts
  *   restarts a run fails ("interrupted"). A run found handing over its result is failed, never handed over twice.
@@ -76,13 +82,17 @@ const HOUR = 3600_000;
 const ANSWER_CHARS = 30_000;
 /** The longest the worker's timer is set for (a later time is checked again then). */
 const TIMER_MAX = 6 * HOUR;
+/** The soonest it is set for to clear long texts: were they not cleared, it would otherwise fire without end. */
+const CLEAR_MIN = 5 * 60_000;
+/** How long the model calls left open by a step that is over are waited for (less than `stop` waits for the runs). */
+const CLOSE_MS = 3_000;
 /** The most runs a list gives. */
 const LIST_MAX = 200;
 
 /** Why a run under way is stopped (the reason of its AbortSignal). */
 class RunStop extends Error {
   constructor(
-    public why: "cancel" | "off" | "provider" | "deadline" | "stop" | "deleted",
+    public why: "cancel" | "off" | "forbidden" | "provider" | "deadline" | "stop" | "deleted",
     public code: string | null,
   ) {
     super(code ?? why);
@@ -97,6 +107,38 @@ interface Active {
   provider: AiProvider;
   live: AiRunLive | null;
 }
+
+/** The step a run is on. */
+interface Current {
+  id: string;
+  seq: number;
+  startedAt: number;
+  calls: { made(): number; close(): Promise<void> };
+}
+
+/**
+ * The columns a list of runs needs. Not `input` and `result`: a request may be 256 KB, and the lists of a person's tabs
+ * are read again each time one of their runs moves on.
+ */
+const SUMMARY = {
+  id: aiRuns.id,
+  origin: aiRuns.origin,
+  originId: aiRuns.originId,
+  recipe: aiRuns.recipe,
+  status: aiRuns.status,
+  error: aiRuns.error,
+  stepIndex: aiRuns.stepIndex,
+  calls: aiRuns.calls,
+  maxCalls: sql<number | null>`json_extract(${aiRuns.input}, '$.limits.calls')`,
+  effort: sql<string | null>`json_extract(${aiRuns.input}, '$.effort')`,
+  cancelRequested: aiRuns.cancelRequested,
+  notBefore: aiRuns.notBefore,
+  createdAt: aiRuns.createdAt,
+  startedAt: aiRuns.startedAt,
+  finishedAt: aiRuns.finishedAt,
+  seenAt: aiRuns.seenAt,
+};
+type SummaryRow = Pick<AiRunRecord, Extract<keyof typeof SUMMARY, keyof AiRunRecord>> & { maxCalls: number | null; effort: string | null };
 
 /** Something that happened to a run, for the activity log and notices. */
 export type AiRunEvent = { type: "started"; run: AiRunRecord } | { type: "finished"; run: AiRunRecord };
@@ -340,14 +382,20 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     prune(null);
   }
 
-  /**
-   * Clears what finished runs read and noted after `aiRunKeepDays`, deletes the runs of automations that are gone and
-   * keeps the last AI_RUN_LIMITS.keptPerAutomation finished runs of each automation (of `run`'s only, after a run).
-   */
-  function prune(run: AiRunRecord | null) {
+  /** When the next long texts (what finished runs read and noted) are to be cleared, or null when none are left. */
+  function nextClear(settings: InstanceSettings): number | null {
+    const oldest = db
+      .select({ at: min(aiRuns.finishedAt) })
+      .from(aiRuns)
+      .where(and(isNotNull(aiRuns.finishedAt), sql`EXISTS (SELECT 1 FROM ai_run_steps s WHERE s.run_id = ${aiRuns.id} AND s.detail IS NOT NULL)`))
+      .get()?.at;
+    return oldest ? oldest.getTime() + settings.aiRunKeepDays * DAY : null;
+  }
+
+  /** Clears what the runs finished `aiRunKeepDays` ago or before read and noted. */
+  function clearDetails(settings: InstanceSettings, now: number) {
     try {
-      const keepDays = getInstanceSettings(db).aiRunKeepDays;
-      const cutoff = new Date(Date.now() - keepDays * DAY);
+      const cutoff = new Date(now - settings.aiRunKeepDays * DAY);
       db.update(aiRunSteps)
         .set({ detail: null })
         .where(
@@ -358,12 +406,23 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
               db
                 .select({ id: aiRuns.id })
                 .from(aiRuns)
-                .where(and(isNotNull(aiRuns.finishedAt), lt(aiRuns.finishedAt, cutoff))),
+                .where(and(isNotNull(aiRuns.finishedAt), lte(aiRuns.finishedAt, cutoff))),
             ),
           ),
         )
         .run();
-      if (run && run.origin !== "automation") return;
+    } catch (err) {
+      app.log.warn({ err }, "Couldn't clear what old AI runs read");
+    }
+  }
+
+  /**
+   * Deletes the runs of automations that are gone and keeps the last AI_RUN_LIMITS.keptPerAutomation finished runs of
+   * each automation (of `run`'s only, after a run).
+   */
+  function prune(run: AiRunRecord | null) {
+    if (run && run.origin !== "automation") return;
+    try {
       const finished = sql`${aiRuns.status} NOT IN ('queued', 'running', 'waiting', 'delivering')`;
       db.delete(aiRuns)
         .where(and(eq(aiRuns.origin, "automation"), finished, notInArray(aiRuns.originId, db.select({ id: automations.id }).from(automations))))
@@ -387,7 +446,10 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     timerAt = null;
   }
 
-  /** Sets the timer for the earliest run that waits, or for the next long texts to clear; none when there is none. */
+  /**
+   * Sets the timer for the earliest run that waits, or for the next long texts to clear; none when there is none. Long
+   * texts whose time has come are cleared first.
+   */
   function arm(now: number, settings: InstanceSettings) {
     const busy = [...active.keys()];
     const waiting = db
@@ -395,12 +457,14 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       .from(aiRuns)
       .where(and(inArray(aiRuns.status, WAITING), gt(aiRuns.notBefore, new Date(now)), busy.length ? notInArray(aiRuns.id, busy) : undefined))
       .get()?.at;
-    const oldest = db
-      .select({ at: min(aiRuns.finishedAt) })
-      .from(aiRuns)
-      .where(and(isNotNull(aiRuns.finishedAt), sql`EXISTS (SELECT 1 FROM ai_run_steps s WHERE s.run_id = ${aiRuns.id} AND s.detail IS NOT NULL)`))
-      .get()?.at;
-    const times = [waiting?.getTime(), oldest ? oldest.getTime() + settings.aiRunKeepDays * DAY + 1000 : undefined].filter((x): x is number => x !== undefined);
+    let clear = nextClear(settings);
+    if (clear !== null && clear <= now) {
+      clearDetails(settings, now);
+      clear = nextClear(settings);
+    }
+    const times: number[] = [];
+    if (waiting) times.push(waiting.getTime());
+    if (clear !== null) times.push(Math.max(clear, now + CLEAR_MIN));
     if (!times.length) return;
     const at = Math.min(...times);
     timerAt = at;
@@ -450,29 +514,49 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     recover();
     disarm();
     const settings = getInstanceSettings(db);
-    if (!settings.aiRuns) return closeAll("runs_off");
     const now = Date.now();
-    const service = usable();
-    const seen = new Set<string>();
-    while (active.size < settings.aiRunsParallel) {
-      const run = nextDue(now, !!service, seen);
-      if (!run) break;
-      seen.add(run.id);
-      claim(run, settings, service, now);
+    if (!settings.aiRuns) turnedOff();
+    else {
+      if (!settings.aiAutomations) turnedOff("automation");
+      const service = usable();
+      const seen = new Set<string>();
+      while (active.size < settings.aiRunsParallel) {
+        const run = nextDue(now, !!service, seen);
+        if (!run) break;
+        seen.add(run.id);
+        claim(run, settings, service, now);
+      }
     }
     arm(now, settings);
   }
 
-  /** Runs turned off: those not over are cancelled (and those under way stopped). */
-  function closeAll(code: string) {
-    for (const a of active.values()) a.controller.abort(new RunStop("off", code));
+  /** Runs (or those of one origin) are off: those not over are cancelled, and those under way stopped. */
+  function turnedOff(origin?: AiRunOrigin) {
+    for (const a of active.values()) if (!origin || a.origin === origin) a.controller.abort(new RunStop("off", "runs_off"));
     const busy = [...active.keys()];
     const open = db
       .select({ id: aiRuns.id })
       .from(aiRuns)
-      .where(and(inArray(aiRuns.status, WAITING), busy.length ? notInArray(aiRuns.id, busy) : undefined))
+      .where(and(inArray(aiRuns.status, WAITING), origin ? eq(aiRuns.origin, origin) : undefined, busy.length ? notInArray(aiRuns.id, busy) : undefined))
       .all();
-    for (const { id } of open) settle(id, WAITING, "cancelled", code);
+    for (const { id } of open) settle(id, WAITING, "cancelled", "runs_off");
+  }
+
+  /**
+   * Whether a run's owner may have it work now, and whether they are a guest: not once their account is disabled, nor
+   * for a guest where guests may not start runs (or the AI service doesn't let them in).
+   */
+  function ownerOf(run: AiRunRecord, settings: InstanceSettings, service: AiProvider | null): { allowed: boolean; guest: boolean } {
+    const owner = db.select({ role: users.role, disabled: users.disabled }).from(users).where(eq(users.id, run.userId)).get();
+    if (!owner || owner.disabled) return { allowed: false, guest: false };
+    if (owner.role !== "guest") return { allowed: true, guest: false };
+    return { allowed: run.origin === "chat" && settings.aiRunGuests && (!service || service.info().guests), guest: true };
+  }
+
+  /** How long a run has worked, in ms: the time of its steps, those tried again included. */
+  function workedMs(runId: string): number {
+    const row = db.select({ ms: sum(aiRunSteps.durationMs) }).from(aiRunSteps).where(eq(aiRunSteps.runId, runId)).get();
+    return Number(row?.ms ?? 0);
   }
 
   /** Starts a run whose turn came, or ends it when it can't go on (cancelled, out of time, no service for too long…). */
@@ -481,17 +565,13 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     const input = readInput(run);
     const recipe = recipes[run.recipe as keyof AiRecipes] as AiRecipe | undefined;
     if (!input || !recipe) return void settle(run.id, WAITING, "failed", "error");
-    const owner = db.select({ role: users.role, disabled: users.disabled }).from(users).where(eq(users.id, run.userId)).get();
-    const guest = owner?.role === "guest";
-    if (!owner || owner.disabled || (guest && (run.origin !== "chat" || !settings.aiRunGuests))) return void settle(run.id, WAITING, "failed", "forbidden");
-    if (run.origin === "automation") {
-      if (!settings.aiAutomations) return void settle(run.id, WAITING, "cancelled", "runs_off");
-      if (!db.select({ id: automations.id }).from(automations).where(eq(automations.id, run.originId)).get()) {
-        return void settle(run.id, WAITING, "cancelled", "gone");
-      }
+    if (!ownerOf(run, settings, service).allowed) return void settle(run.id, WAITING, "failed", "forbidden");
+    if (run.origin === "automation" && !db.select({ id: automations.id }).from(automations).where(eq(automations.id, run.originId)).get()) {
+      return void settle(run.id, WAITING, "cancelled", "gone");
     }
-    if (!run.startedAt && now - run.createdAt.getTime() > AI_RUN_LIMITS.startWithinMs) return void settle(run.id, WAITING, "expired", "too_late");
-    if (run.startedAt && now >= run.startedAt.getTime() + input.limits.ms) return void settle(run.id, WAITING, "expired", "time_limit");
+    if (now - run.createdAt.getTime() > AI_RUN_LIMITS.startWithinMs) return void settle(run.id, WAITING, "expired", run.startedAt ? "time_limit" : "too_late");
+    const leftMs = input.limits.ms - workedMs(run.id);
+    if (leftMs <= 0) return void settle(run.id, WAITING, "expired", "time_limit");
     if (!service) {
       if (run.status === "waiting" && run.error === "provider_unavailable") {
         // Its wait is over (it is only due then without a service).
@@ -501,7 +581,6 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       waitForService(run.id, now);
       return;
     }
-    if (guest && !service.info().guests) return void settle(run.id, WAITING, "failed", "forbidden");
     const claimed = db
       .update(aiRuns)
       .set({ status: "running", startedAt: run.startedAt ?? new Date(now), notBefore: null, error: null })
@@ -512,7 +591,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     const a: Active = { userId: claimed.userId, origin: claimed.origin, controller: new AbortController(), provider: service, live: null };
     active.set(claimed.id, a);
     ping(claimed.id, claimed.userId);
-    void track(execute(claimed, input, recipe, a));
+    void track(execute(claimed, input, recipe, a, now + leftMs));
   }
 
   /** A run without an AI service waits for it, up to AI_RUN_LIMITS.providerWaitMs. */
@@ -526,16 +605,20 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     if (run) ping(runId, run.userId);
   }
 
-  /** Whether the run must stop between two steps: cancelled, or runs (or AI automations) turned off since. */
-  function checkpoint(runId: string, a: Active) {
-    const row = db.select({ cancel: aiRuns.cancelRequested }).from(aiRuns).where(eq(aiRuns.id, runId)).get();
+  /**
+   * Stops a run under way (throwing why) that may not go on: deleted, cancelled, runs (or AI automations) turned off, or
+   * its owner no longer allowed to have runs. Gives the settings of now, and whether its owner is a guest.
+   */
+  function checkpoint(run: AiRunRecord, a: Active): { settings: InstanceSettings; guest: boolean } {
+    const settings = getInstanceSettings(db);
+    const owner = ownerOf(run, settings, a.provider);
+    const row = db.select({ cancel: aiRuns.cancelRequested }).from(aiRuns).where(eq(aiRuns.id, run.id)).get();
     if (!row) a.controller.abort(new RunStop("deleted", null));
     else if (row.cancel) a.controller.abort(new RunStop("cancel", "cancelled"));
-    else {
-      const settings = getInstanceSettings(db);
-      if (!settings.aiRuns || (a.origin === "automation" && !settings.aiAutomations)) a.controller.abort(new RunStop("off", "runs_off"));
-    }
+    else if (!settings.aiRuns || (run.origin === "automation" && !settings.aiAutomations)) a.controller.abort(new RunStop("off", "runs_off"));
+    else if (!owner.allowed) a.controller.abort(new RunStop("forbidden", "forbidden"));
     if (a.controller.signal.aborted) throw a.controller.signal.reason;
+    return { settings, guest: owner.guest };
   }
 
   function stepRecords(runId: string): (AiStepRecord & { id: string })[] {
@@ -548,39 +631,144 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       .map((s) => ({ ...s, output: s.output ?? null }));
   }
 
-  /** Works on a run from its next step to its end, or until it must stop. */
-  async function execute(run: AiRunRecord, input: AiRunInput, recipe: AiRecipe, a: Active) {
-    const { signal } = a.controller;
-    const deadlineMs = run.startedAt!.getTime() + input.limits.ms;
+  /**
+   * The model calls of one step of a run. Once the service refused one, no other is sent: the step is tried again or
+   * the run fails, so their answers would be lost, but still count for the person. `close` ends the step: its calls
+   * still open are stopped, and waited for a moment, so that they don't add to those of the next step or run.
+   */
+  function callsOfStep(run: AiRunRecord, input: AiRunInput, a: Active, turns: ReturnType<typeof gate>, deadlineMs: number) {
+    const over = new AbortController();
+    const { signal } = over;
+    // A call is given up at once when it must stop, even if the service is slow to stop.
+    const givenUp = new Promise<never>((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+    givenUp.catch(() => {});
+    const runStops = () => over.abort(a.controller.signal.reason);
+    if (a.controller.signal.aborted) runStops();
+    else a.controller.signal.addEventListener("abort", runStops, { once: true });
+    const open = new Set<Promise<AiCompleteResult>>();
+    let refusal: unknown = null;
+    let made = 0;
+
+    async function send(req: AiCallRequest): Promise<AiCompleteResult> {
+      const size = req.system.length + req.messages.reduce((n, m) => n + m.content.length, 0);
+      if (size > input.limits.charsPerCall) throw new AiRunLimitError("too_long");
+      await turns.take(signal);
+      try {
+        if (signal.aborted) throw signal.reason;
+        if (refusal) throw refusal;
+        checkpoint(run, a);
+        const counted = db
+          .update(aiRuns)
+          .set({ calls: sql`${aiRuns.calls} + 1` })
+          .where(and(eq(aiRuns.id, run.id), lt(aiRuns.calls, input.limits.calls)))
+          .returning({ calls: aiRuns.calls })
+          .get();
+        if (!counted) throw new AiRunLimitError("call_limit");
+        made++;
+        let answer;
+        try {
+          answer = await a.provider.complete({
+            userId: run.userId,
+            use: "run",
+            system: req.system,
+            messages: req.messages,
+            effort: req.effort ?? input.effort,
+            signal,
+            deadlineMs,
+            maxChars: req.maxChars ?? ANSWER_CHARS,
+            onProgress: (p) => {
+              if (!signal.aborted) progress(run, a, p);
+            },
+          });
+        } catch (err) {
+          // A refusal of the service: nothing was answered, so it doesn't count against the run.
+          if (!signal.aborted && providerErrorOf(err)) {
+            refusal ??= err;
+            db.update(aiRuns)
+              .set({ calls: sql`MAX(${aiRuns.calls} - 1, 0)` })
+              .where(eq(aiRuns.id, run.id))
+              .run();
+            made--;
+          }
+          throw err;
+        }
+        if (signal.aborted) throw signal.reason;
+        const text = typeof answer?.text === "string" ? answer.text : "";
+        db.update(aiRuns)
+          .set({ charsIn: sql`${aiRuns.charsIn} + ${size}`, charsOut: sql`${aiRuns.charsOut} + ${text.length}` })
+          .where(eq(aiRuns.id, run.id))
+          .run();
+        return { ...answer, text };
+      } finally {
+        turns.give();
+      }
+    }
+
+    return {
+      signal,
+      /** Calls made and not refused. */
+      made: () => made,
+      call(req: AiCallRequest): Promise<AiCompleteResult> {
+        const sent = send(req);
+        open.add(sent);
+        const forget = () => open.delete(sent);
+        sent.then(forget, forget);
+        const answer = Promise.race([sent, givenUp]);
+        // A step that failed no longer looks at its other calls: their errors must not count as unhandled.
+        answer.catch(() => {});
+        return answer;
+      },
+      async close() {
+        over.abort(new Error("The step is over"));
+        a.controller.signal.removeEventListener("abort", runStops);
+        if (!open.size) return;
+        let late: NodeJS.Timeout | undefined;
+        await Promise.race([
+          Promise.allSettled([...open]),
+          new Promise((resolve) => {
+            late = setTimeout(resolve, CLOSE_MS);
+            late.unref();
+          }),
+        ]);
+        clearTimeout(late);
+        if (open.size) app.log.warn({ run: run.id, calls: open.size }, "Model calls of an AI run didn't stop when told to");
+      },
+    };
+  }
+
+  /** Works on a run from its next step to its end, until it must stop, or until its time is up (`deadlineMs`). */
+  async function execute(run: AiRunRecord, input: AiRunInput, recipe: AiRecipe, a: Active, deadlineMs: number) {
     const deadline = setTimeout(() => a.controller.abort(new RunStop("deadline", "time_limit")), Math.max(0, deadlineMs - Date.now()));
     deadline.unref();
     let ollama = false;
     try {
       ollama = a.provider.info().provider === "ollama";
     } catch {}
-    const calls = gate(ollama ? 1 : input.limits.callsParallel);
-    let current: { id: string; seq: number; startedAt: number } | null = null;
-    let stepCalls = 0;
+    const turns = gate(ollama ? 1 : input.limits.callsParallel);
+    let current: Current | null = null;
     try {
       const steps = stepRecords(run.id);
       for (const step of steps) {
         if (step.seq < run.stepIndex || step.status === "done" || step.status === "skipped") continue;
-        checkpoint(run.id, a);
-        current = { id: step.id, seq: step.seq, startedAt: Date.now() };
-        stepCalls = 0;
+        const { settings, guest } = checkpoint(run, a);
+        const calls = callsOfStep(run, input, a, turns, deadlineMs);
+        const { signal } = calls;
+        current = { id: step.id, seq: step.seq, startedAt: Date.now(), calls };
         db.update(aiRunSteps).set({ status: "running", startedAt: new Date(), error: null }).where(eq(aiRunSteps.id, step.id)).run();
         step.status = "running";
         a.live = { phase: "working", chars: 0, tail: "" };
         ping(run.id, run.userId);
+        // The web only as long as administrators allow it and its owner isn't a guest: both may have changed since the start.
+        const stepInput: AiRunInput = { ...input, guest: input.guest || guest, web: input.web && !guest && settings.aiWeb };
         const ctx: AiStepContext = {
-          run: { id: run.id, userId: run.userId, origin: run.origin, originId: run.originId, recipe: run.recipe as AiStepContext["run"]["recipe"], input },
+          run: { id: run.id, userId: run.userId, origin: run.origin, originId: run.originId, recipe: run.recipe as AiStepContext["run"]["recipe"], input: stepInput },
           step: { seq: step.seq, kind: step.kind, label: step.label },
           steps: steps.map(({ id: _id, ...s }) => s),
           output: (kind) => [...steps].reverse().find((s) => s.kind === kind && s.status === "done")?.output,
           provider: a.provider,
           signal,
           deadlineMs,
-          settings: getInstanceSettings(db),
+          settings,
           fence: aiFence,
           web: pageFetcher(app),
           phase: (name) => {
@@ -590,62 +778,17 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
             }
           },
           log: { warn: (obj, msg) => app.log.warn(obj, msg) },
-          call: async (req) => {
-            const size = req.system.length + req.messages.reduce((n, m) => n + m.content.length, 0);
-            if (size > input.limits.charsPerCall) throw new AiRunLimitError("too_long");
-            await calls.take(signal);
-            try {
-              if (signal.aborted) throw signal.reason;
-              const counted = db
-                .update(aiRuns)
-                .set({ calls: sql`${aiRuns.calls} + 1` })
-                .where(and(eq(aiRuns.id, run.id), lt(aiRuns.calls, input.limits.calls)))
-                .returning({ calls: aiRuns.calls })
-                .get();
-              if (!counted) throw new AiRunLimitError("call_limit");
-              stepCalls++;
-              let answer;
-              try {
-                answer = await a.provider.complete({
-                  userId: run.userId,
-                  use: "run",
-                  system: req.system,
-                  messages: req.messages,
-                  effort: req.effort ?? input.effort,
-                  signal,
-                  deadlineMs,
-                  maxChars: req.maxChars ?? ANSWER_CHARS,
-                  onProgress: (p) => progress(run, a, p),
-                });
-              } catch (err) {
-                // A refusal of the service: nothing was answered, so it doesn't count against the run.
-                if (!signal.aborted && providerErrorOf(err)) {
-                  db.update(aiRuns)
-                    .set({ calls: sql`MAX(${aiRuns.calls} - 1, 0)` })
-                    .where(eq(aiRuns.id, run.id))
-                    .run();
-                  stepCalls--;
-                }
-                throw err;
-              }
-              if (signal.aborted) throw signal.reason;
-              const text = typeof answer?.text === "string" ? answer.text : "";
-              db.update(aiRuns)
-                .set({ charsIn: sql`${aiRuns.charsIn} + ${size}`, charsOut: sql`${aiRuns.charsOut} + ${text.length}` })
-                .where(eq(aiRuns.id, run.id))
-                .run();
-              return { ...answer, text };
-            } finally {
-              calls.give();
-            }
-          },
+          call: calls.call,
         };
         const result = await recipe.run(ctx);
-        if (signal.aborted) throw signal.reason;
+        // Calls the step didn't wait for.
+        await calls.close();
+        if (a.controller.signal.aborted) throw a.controller.signal.reason;
         const status: AiRunStepStatus = result?.skipped ? "skipped" : "done";
         const output = result?.output ?? null;
         const proposals = (result?.proposals ?? []).map((p: AiProposalDraft) => proposalSchema.parse(p));
-        const now = new Date();
+        const ended = new Date();
+        const spent = workedOn(current);
         const written = db.transaction((tx) => {
           const moved = tx
             .update(aiRuns)
@@ -655,15 +798,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
             .get();
           if (!moved) return false;
           tx.update(aiRunSteps)
-            .set({
-              status,
-              output,
-              detail: typeof result?.detail === "string" ? result.detail : null,
-              calls: sql`${aiRunSteps.calls} + ${stepCalls}`,
-              durationMs: now.getTime() - current!.startedAt,
-              finishedAt: now,
-              error: null,
-            })
+            .set({ status, output, detail: typeof result?.detail === "string" ? result.detail : null, ...spent, finishedAt: ended, error: null })
             .where(eq(aiRunSteps.id, step.id))
             .run();
           if (proposals.length) {
@@ -678,7 +813,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
                   targetId: p.targetId ?? null,
                   arguments: p.arguments,
                   summary: p.summary ?? "",
-                  createdAt: now,
+                  createdAt: ended,
                 })),
               )
               .run();
@@ -686,23 +821,34 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
           return true;
         });
         // Gone, or ended meanwhile (an administrator's cancel of a run that no longer listened).
-        if (!written) throw signal.aborted ? signal.reason : new RunStop("deleted", null);
+        if (!written) throw a.controller.signal.aborted ? a.controller.signal.reason : new RunStop("deleted", null);
         step.status = status;
         step.output = output;
         current = null;
         retries.delete(run.id);
       }
-      checkpoint(run.id, a);
+      checkpoint(run, a);
       a.live = null;
       await finish(run, recipe.result(steps.map(({ id: _id, ...s }) => s)));
     } catch (err) {
-      halt(run, a, err, current, stepCalls);
+      // Why it stops is known: running out of time while its other calls stop doesn't change it.
+      clearTimeout(deadline);
+      await current?.calls.close();
+      halt(run, a, err, current);
     } finally {
       clearTimeout(deadline);
       active.delete(run.id);
       ping(run.id, run.userId);
       pump();
     }
+  }
+
+  /** What a try of a step adds to its calls and to the time worked on it. */
+  function workedOn(step: Current) {
+    return {
+      calls: sql`${aiRunSteps.calls} + ${step.calls.made()}`,
+      durationMs: sql`COALESCE(${aiRunSteps.durationMs}, 0) + ${Math.max(0, Date.now() - step.startedAt)}`,
+    };
   }
 
   /** What the model wrote or does now, for the run's progress. */
@@ -761,14 +907,14 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
   }
 
   /** A run stopped before its end: why, and what becomes of it and of its step. */
-  function halt(run: AiRunRecord, a: Active, err: unknown, step: { id: string; seq: number; startedAt: number } | null, stepCalls: number) {
+  function halt(run: AiRunRecord, a: Active, err: unknown, step: Current | null) {
     const reason = a.controller.signal.aborted ? a.controller.signal.reason : err instanceof RunStop ? err : null;
     const now = Date.now();
     /** The step goes back to the queue (it starts again from its beginning). */
     const stepPending = (error: string | null) => {
       if (step) {
         db.update(aiRunSteps)
-          .set({ status: "pending", startedAt: null, error, calls: sql`${aiRunSteps.calls} + ${stepCalls}` })
+          .set({ status: "pending", startedAt: null, error, ...workedOn(step) })
           .where(eq(aiRunSteps.id, step.id))
           .run();
       }
@@ -776,7 +922,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     const fail = (status: AiRunStatus, code: string) => {
       if (step) {
         db.update(aiRunSteps)
-          .set({ status: "failed", error: code, calls: sql`${aiRunSteps.calls} + ${stepCalls}`, durationMs: now - step.startedAt, finishedAt: new Date(now) })
+          .set({ status: "failed", error: code, ...workedOn(step), finishedAt: new Date(now) })
           .where(eq(aiRunSteps.id, step.id))
           .run();
       }
@@ -799,6 +945,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
         return;
       }
       if (reason.why === "deadline") return fail("expired", "time_limit");
+      if (reason.why === "forbidden") return fail("failed", "forbidden");
       return fail("cancelled", reason.code ?? "cancelled");
     }
     if (err instanceof AiRunLimitError) return fail("failed", err.code);
@@ -1002,8 +1149,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
 
   // --- Reading, stopping and deleting runs ---------------------------------------------------------------------------
 
-  function summary(run: AiRunRecord, steps: number): AiRunSummary {
-    const input = readInput(run);
+  function summary(run: SummaryRow, steps: number): AiRunSummary {
     return {
       id: run.id,
       origin: run.origin,
@@ -1014,8 +1160,8 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       stepIndex: run.stepIndex,
       steps,
       calls: run.calls,
-      maxCalls: input?.limits.calls ?? 0,
-      effort: input?.effort ?? "default",
+      maxCalls: run.maxCalls ?? 0,
+      effort: isAiEffortLevel(run.effort) ? run.effort : "default",
       cancelRequested: run.cancelRequested,
       notBefore: iso(run.notBefore),
       createdAt: run.createdAt.toISOString(),
@@ -1059,12 +1205,13 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       };
     });
     const live = active.get(id)?.live;
+    const input = readInput(run);
     return {
-      ...summary(run, steps.length),
+      ...summary({ ...run, maxCalls: input?.limits.calls ?? null, effort: input?.effort ?? null }, steps.length),
       stepList,
       result: run.status === "done" || run.status === "delivering" ? (run.result ?? null) : null,
       live: live ? { ...live } : null,
-      maxMs: readInput(run)?.limits.ms ?? 0,
+      maxMs: input?.limits.ms ?? 0,
     };
   }
 
@@ -1081,7 +1228,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       filter.unseen ? and(notInArray(aiRuns.status, OPEN), isNull(aiRuns.seenAt)) : undefined,
     );
     const limit = Math.min(LIST_MAX, Math.max(1, Math.floor(filter.limit ?? 50)));
-    const runs = db.select().from(aiRuns).where(where).orderBy(desc(aiRuns.createdAt), desc(aiRuns.id)).limit(limit).all();
+    const runs = db.select(SUMMARY).from(aiRuns).where(where).orderBy(desc(aiRuns.createdAt), desc(aiRuns.id)).limit(limit).all();
     if (!runs.length) return [];
     const counts = new Map(
       db
@@ -1197,10 +1344,14 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     while (pending.size) await Promise.allSettled([...pending]);
   }
 
+  // Runs turned off stop at once; other limits (runs at once, days kept) hold from now on.
+  const unwatch = watchInstanceSettings(db, () => pump());
+
   /** Stops the worker: runs under way go back to the queue (they start again at the next start), without counting a restart. */
   async function stop() {
     if (stopped) return;
     stopped = true;
+    unwatch();
     disarm();
     for (const a of active.values()) a.controller.abort(new RunStop("stop", null));
     await Promise.race([Promise.allSettled([...pending]), new Promise((resolve) => setTimeout(resolve, 5000).unref())]);

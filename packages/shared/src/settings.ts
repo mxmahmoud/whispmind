@@ -88,7 +88,7 @@ export const instanceSettingsInput = z.object({
   aiAutomationsPerDay: z.number().int().min(1).max(1000).default(10),
   /** Model calls one run may make at most. */
   aiRunCalls: z.number().int().min(3).max(40).default(12),
-  /** Minutes one run may take, times its effort's factor (AI_EFFORT_FACTORS), at most AI_RUN_LIMITS.maxMinutes. */
+  /** Minutes one run may work (its waits don't count), times its effort's factor (AI_EFFORT_FACTORS), at most AI_RUN_LIMITS.maxMinutes. */
   aiRunMinutes: z.number().int().min(1).max(60).default(20),
   /** Runs at work at the same time on the server; the others wait their turn. */
   aiRunsParallel: z.number().int().min(1).max(3).default(1),

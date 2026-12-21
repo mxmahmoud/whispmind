@@ -51,7 +51,11 @@ export interface AiCompleteRequest {
   messages: AiMessage[];
   /** The level to use; the provider lowers it to what its service and administrators allow. Absent: its setting for runs. */
   effort?: AiEffortLevel;
-  /** Aborted when the run is cancelled, runs out of time, or the server or the provider stops. */
+  /**
+   * Aborted when the run is cancelled or runs out of time, when the server or the provider stops, and when the step the
+   * call is for is over (another of its calls was refused). The call must then stop and reject soon: the run waits for
+   * it a few seconds before it gives its place to another.
+   */
   signal: AbortSignal;
   /** The time (ms since 1970, as Date.now()) at which the call must be over, whatever the service does. */
   deadlineMs: number;
@@ -162,7 +166,7 @@ export interface AiRunStart {
 /** The bounds of a run, taken from the instance settings when it starts (they hold for it however these change). */
 export interface AiRunLimits {
   calls: number;
-  /** How long it may take, from its first start, in ms. */
+  /** How long it may work, in ms: the time of its steps, without the time it waits. */
   ms: number;
   /** Characters a model call may send. */
   charsPerCall: number;
@@ -175,9 +179,12 @@ export interface AiRunInput {
   request: Record<string, unknown>;
   effort: AiEffortLevel;
   locale: Locale;
-  /** Whether its owner was a guest when it started (guests never get the web). */
+  /** Whether its owner was a guest when it started (guests never get the web). For a step: or has become one since. */
   guest: boolean;
-  /** Whether administrators allowed the web when it started (the request says whether it is wanted). */
+  /**
+   * Whether administrators allowed the web when it started (the request says whether it is wanted). For a step: and
+   * still do, and its owner isn't a guest now. A step must check this one before it searches or reads the web.
+   */
   web: boolean;
   limits: AiRunLimits;
 }
@@ -253,10 +260,12 @@ export interface AiStepContext {
   /**
    * Asks the model: counted against the run's calls (it throws AiRunLimitError past them, or when the text is longer
    * than the run's charsPerCall), at most `callsParallel` at once, ended at the run's deadline. A refusal of the service
-   * is thrown as it came: the engine decides whether to try the step again.
+   * is thrown as it came, and ends the step's calls: those waiting for their turn, and any made later in the step, throw
+   * the same one without being sent. The engine decides whether to try the step again. Calls still open when the step
+   * throws or gives its result are stopped.
    */
   call(req: AiCallRequest): Promise<AiCompleteResult>;
-  /** Aborted when the run must stop: no work should go on after it. */
+  /** Aborted when the run must stop or the step is over: no work should go on after it. */
   signal: AbortSignal;
   /** The time the run must be over (ms since 1970). */
   deadlineMs: number;

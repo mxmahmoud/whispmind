@@ -7,6 +7,20 @@ import { webDomain } from "./ai-web.js";
 
 const ROW = "default";
 
+/** What to tell when the settings of a server (its database) are saved: see watchInstanceSettings. */
+const watchers = new WeakMap<Db, Set<() => void>>();
+
+/**
+ * Calls `listener` each time this server's settings are saved, for work that must stop or start with them. It runs
+ * during the save: it must be quick and not throw. Gives a way to stop listening.
+ */
+export function watchInstanceSettings(db: Db, listener: () => void): () => void {
+  let listeners = watchers.get(db);
+  if (!listeners) watchers.set(db, (listeners = new Set()));
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
 /**
  * What an unreadable settings row stands for: the defaults, except that the server fetches no more addresses than the
  * administrator allowed and deletes no file on its own. Image imports and the deletion of unused files stay off, and
@@ -53,6 +67,7 @@ export function saveInstanceSettings(db: Db, input: InstanceSettings): InstanceS
   const saved = getInstanceSettings(db);
   // Texts say the instance's name from now on (see setAppName).
   setAppName(saved.appName);
+  for (const listener of [...(watchers.get(db) ?? [])]) listener();
   return saved;
 }
 

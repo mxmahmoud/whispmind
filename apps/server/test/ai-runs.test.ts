@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { aiRunsOf, createAiRuns, type AiRuns } from "../src/ai-runs.js";
 import { aiRunProposals, aiRunSteps, aiRuns, instanceSettings, users } from "../src/db/schema.js";
@@ -16,6 +16,7 @@ import {
   type AiProviderInfo,
   type AiRecipe,
   type AiRecipes,
+  type AiRunInput,
   type AiRunStart,
 } from "../src/ai-types.js";
 
@@ -28,7 +29,18 @@ let engine: AiRuns;
 let fake: ReturnType<typeof fakeProvider>;
 const engines: AiRuns[] = [];
 
-type Request = { question: string; propose?: boolean; calls?: number; skipCheck?: boolean; noDetail?: boolean };
+type Request = {
+  question: string;
+  propose?: boolean;
+  calls?: number;
+  skipCheck?: boolean;
+  noDetail?: boolean;
+  /** The draft makes its calls at once: it waits for all, for the first, for each whatever becomes of it, or for one after the other. */
+  together?: "all" | "first" | "each" | "in turn";
+};
+
+/** The input each step was given, in the order they ran. */
+const given: { step: string; input: AiRunInput }[] = [];
 
 /** Three steps: a plan (one call), a draft (`calls` calls, maybe a suggested change), a check (no call). */
 const recipe: AiRecipe = {
@@ -40,6 +52,7 @@ const recipe: AiRecipe = {
   estimate: () => ({ minCalls: 2, maxCalls: 3 }),
   async run(ctx) {
     const req = ctx.run.input.request as Request;
+    given.push({ step: ctx.step.kind, input: ctx.run.input });
     if (ctx.step.kind === "plan") {
       const answer = await ctx.call({ system: "Plan.", messages: [{ role: "user", content: req.question }] });
       return { output: { plan: answer.text }, detail: req.noDetail ? null : "What the plan read." };
@@ -47,6 +60,14 @@ const recipe: AiRecipe = {
     if (ctx.step.kind === "draft") {
       const plan = (ctx.output("plan") as { plan: string }).plan;
       let text = "";
+      if (req.together) {
+        const asked = Array.from({ length: req.calls ?? 1 }, (_, i) => ctx.call({ system: "Draft.", messages: [{ role: "user", content: `${plan} ${i}` }] }));
+        if (req.together === "all") await Promise.all(asked);
+        else if (req.together === "first") await Promise.race(asked);
+        else if (req.together === "in turn") for (const one of asked) await one;
+        else await Promise.allSettled(asked);
+        return { output: { text: "Together" } };
+      }
       for (let i = 0; i < (req.calls ?? 1); i++) text = (await ctx.call({ system: "Draft.", messages: [{ role: "user", content: plan }] })).text;
       return { output: { text }, proposals: req.propose ? [{ tool: "create_page", arguments: { title: "Idea" }, summary: "Create the page Idea" }] : [] };
     }
@@ -94,9 +115,39 @@ function held() {
   return h;
 }
 
+/** Answers after a while; a call told to stop takes `stopMs` to do so. Counts the calls at work at once. */
+function slow(ms = 20, stopMs = 0) {
+  const s = { now: 0, most: 0, stopped: 0, script: null as unknown as Script };
+  s.script = (req) =>
+    new Promise<AiCompleteResult>((resolve, reject) => {
+      s.most = Math.max(s.most, ++s.now);
+      const timer = setTimeout(() => {
+        s.now--;
+        resolve({ text: "Slow", ended: "ok" });
+      }, ms);
+      req.signal.addEventListener("abort", () => {
+        clearTimeout(timer);
+        setTimeout(() => {
+          s.now--;
+          s.stopped++;
+          reject(new Error("aborted"));
+        }, stopMs);
+      });
+    });
+  return s;
+}
+
 const refuse = (kind: AiProviderError["kind"], retryAfterMs?: number): Script => () => {
   throw new AiProviderError(kind, kind, retryAfterMs);
 };
+
+/** The same after a while, once the calls made with it are at work. */
+const refuseLater =
+  (kind: AiProviderError["kind"]): Script =>
+  async () => {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    throw new AiProviderError(kind);
+  };
 
 async function until(check: () => boolean, ms = 3000) {
   const end = Date.now() + ms;
@@ -141,6 +192,7 @@ async function settings(values: Record<string, unknown>) {
 }
 
 beforeEach(async () => {
+  given.length = 0;
   app = await makeApp();
   // The test's engine, with its recipes, works on the runs instead of the server's.
   await app.aiRuns.stop();
@@ -154,6 +206,7 @@ beforeEach(async () => {
   engine.provide(fake.provider);
 });
 afterEach(async () => {
+  vi.useRealTimers();
   for (const e of engines.splice(0)) await e.stop();
   await app.close();
 });
@@ -195,6 +248,9 @@ describe("AI runs", () => {
     expect(engine.get(borisId, id)).toBeNull();
     expect(engine.list(borisId)).toEqual([]);
     expect(engine.list(aliceId).map((r) => r.id)).toEqual([id]);
+    // A list says the same of it as the run itself.
+    const { stepList: _steps, result: _result, live: _live, maxMs: _maxMs, ...summary } = run;
+    expect(engine.list(aliceId)).toEqual([summary]);
     await new Promise((resolve) => setTimeout(resolve, 1100));
     expect(aliceTab.length).toBeGreaterThanOrEqual(1);
     // Many changes, at most one message a second: at once, then once more a second later.
@@ -410,25 +466,170 @@ describe("AI runs", () => {
     await engine.idle();
     expect(row(b.id)).toMatchObject({ status: "failed", error: "too_long", calls: 0 });
 
-    // Past its time when its turn comes again.
-    const h = held();
-    fake.queue.push(h.script);
-    const c = await engine.start(aliceId, ask());
-    await until(() => h.signal !== null);
-    engine.withdraw(fake.provider);
-    await engine.idle();
-    app.db
-      .update(aiRuns)
-      .set({ startedAt: new Date(Date.now() - 2 * 3600_000) })
-      .where(eq(aiRuns.id, c.id))
-      .run();
-    engine.provide(fake.provider);
-    expect(row(c.id)).toMatchObject({ status: "expired", error: "time_limit" });
-
-    // Never started within a day (the server was off).
-    const late = insertRun(aliceId, { status: "queued", createdAt: new Date(Date.now() - 25 * 3600_000) });
+    // Its turn didn't come within a day (the server was off): it neither starts nor goes on.
+    const yesterday = new Date(Date.now() - 25 * 3600_000);
+    const late = insertRun(aliceId, { status: "queued", createdAt: yesterday });
+    const cut = insertRun(borisId, { status: "queued", createdAt: yesterday, startedAt: yesterday });
     engine.wake();
     expect(row(late)).toMatchObject({ status: "expired", error: "too_late" });
+    expect(row(cut)).toMatchObject({ status: "expired", error: "time_limit" });
+  });
+
+  it("counts the time a run works, not the time it waits", async () => {
+    const minutes = (id: string, seq: number, n: number) =>
+      app.db
+        .update(aiRunSteps)
+        .set({ durationMs: n * 60_000 })
+        .where(and(eq(aiRunSteps.runId, id), eq(aiRunSteps.seq, seq)))
+        .run();
+    /** A run that worked a moment, then waits for the service; it started two hours ago. */
+    const waiting = async () => {
+      const h = held();
+      fake.queue.push(h.script);
+      const { id } = await engine.start(aliceId, ask());
+      await until(() => h.signal !== null);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      engine.withdraw(fake.provider);
+      await engine.idle();
+      app.db.update(aiRuns).set({ startedAt: new Date(Date.now() - 2 * 3600_000) }).where(eq(aiRuns.id, id)).run();
+      return id;
+    };
+
+    // Two hours of waiting, and hardly any work of its twenty minutes: it goes on.
+    const a = await waiting();
+    expect(stepsOf(a)[0]).toMatchObject({ status: "pending", calls: 1 });
+    expect(stepsOf(a)[0]!.durationMs).toBeGreaterThanOrEqual(15);
+    // The time of a try counts for the next: fifteen minutes so far leave five.
+    minutes(a, 0, 15);
+    fake.calls.length = 0;
+    const before = Date.now();
+    engine.provide(fake.provider);
+    await engine.idle();
+    expect(row(a)).toMatchObject({ status: "done", error: null });
+    expect(fake.calls[0]!.deadlineMs - before).toBeGreaterThan(4.9 * 60_000);
+    expect(fake.calls[0]!.deadlineMs - before).toBeLessThan(5.1 * 60_000);
+    expect(stepsOf(a)[0]).toMatchObject({ status: "done", calls: 2 });
+    expect(stepsOf(a)[0]!.durationMs).toBeGreaterThanOrEqual(15 * 60_000);
+
+    // Its twenty minutes of work used up, over all its steps.
+    const b = await waiting();
+    minutes(b, 0, 12);
+    minutes(b, 1, 8);
+    engine.provide(fake.provider);
+    expect(row(b)).toMatchObject({ status: "expired", error: "time_limit" });
+
+    // Used up during a call.
+    const c = await waiting();
+    app.db
+      .update(aiRunSteps)
+      .set({ durationMs: 20 * 60_000 - 50 })
+      .where(and(eq(aiRunSteps.runId, c), eq(aiRunSteps.seq, 0)))
+      .run();
+    const h = held();
+    fake.queue.push(h.script);
+    engine.provide(fake.provider);
+    await engine.idle();
+    expect(h.signal!.aborted).toBe(true);
+    expect(row(c)).toMatchObject({ status: "expired", error: "time_limit" });
+  });
+
+  it("makes so many calls at once, and one with Ollama", async () => {
+    const two = slow();
+    fake.queue.push(() => ({ text: "The plan", ended: "ok" }), ...Array.from({ length: 5 }, () => two.script));
+    const a = await engine.start(aliceId, ask({ together: "all", calls: 5 }));
+    await engine.idle();
+    expect(row(a.id)).toMatchObject({ status: "done", calls: 6 });
+    expect(two.most).toBe(2);
+
+    fake.state.info = { ...fake.state.info, provider: "ollama" };
+    const one = slow();
+    fake.queue.push(() => ({ text: "The plan", ended: "ok" }), ...Array.from({ length: 5 }, () => one.script));
+    const b = await engine.start(aliceId, ask({ together: "all", calls: 5 }));
+    await engine.idle();
+    expect(row(b.id)).toMatchObject({ status: "done", calls: 6 });
+    expect(one.most).toBe(1);
+  });
+
+  it("stops a step's other calls when one is refused, before the run ends or waits", async () => {
+    // Five calls, two at a time; the first is refused while the second is at work, which takes a moment to stop.
+    const other = slow(5_000, 100);
+    const plan: Script = () => ({ text: "The plan", ended: "ok" });
+    fake.queue.push(plan, refuseLater("quota_exhausted"), other.script);
+    const a = await engine.start(aliceId, ask({ together: "all", calls: 5 }));
+    const b = await engine.start(aliceId, ask());
+    await until(() => fake.calls.length === 3);
+    expect(fake.calls[2]!.signal.aborted).toBe(false);
+    await until(() => fake.calls[2]!.signal.aborted);
+    // Not over, and its place not free, until the other call has stopped.
+    expect(row(a.id).status).toBe("running");
+    expect(row(b.id).status).toBe("queued");
+    expect(other.stopped).toBe(0);
+    await until(() => row(a.id).status !== "running");
+    expect(other.stopped).toBe(1);
+    expect(row(a.id)).toMatchObject({ status: "failed", error: "quota_exhausted", calls: 2 });
+    expect(stepsOf(a.id)[1]).toMatchObject({ status: "failed", error: "quota_exhausted", calls: 1 });
+    await engine.idle();
+    // The three that waited were never sent: after the plan and two calls, the next run's two.
+    expect(row(b.id).status).toBe("done");
+    expect(fake.calls.map((c) => c.system)).toEqual(["Plan.", "Draft.", "Draft.", "Plan.", "Draft."]);
+
+    // Asked to slow down: the step waits with no call left at work, and starts again with all of them.
+    fake.calls.length = 0;
+    const slowed = slow(5_000, 20);
+    fake.queue.push(plan, slowed.script, refuseLater("rate_limited"));
+    const c = await engine.start(aliceId, ask({ together: "all", calls: 4 }));
+    await engine.idle();
+    expect(row(c.id)).toMatchObject({ status: "waiting", error: "rate_limited" });
+    expect(slowed).toMatchObject({ now: 0, stopped: 1 });
+    expect(fake.calls).toHaveLength(3);
+    due(c.id);
+    await engine.idle();
+    expect(row(c.id).status).toBe("done");
+    expect(fake.calls).toHaveLength(7);
+
+    // A step that goes on without the refused call sends no other either.
+    fake.calls.length = 0;
+    fake.queue.push(plan, refuseLater("key"), slow(80).script);
+    const d = await engine.start(aliceId, ask({ together: "each", calls: 5 }));
+    await engine.idle();
+    expect(row(d.id)).toMatchObject({ status: "done", calls: 2 });
+    expect(fake.calls).toHaveLength(3);
+
+    // One that no longer looks at its other calls leaves no error behind (the test run fails on an unhandled one).
+    fake.queue.push(plan, refuseLater("key"), slow(5_000).script);
+    const e = await engine.start(aliceId, ask({ together: "in turn", calls: 4 }));
+    await engine.idle();
+    expect(row(e.id)).toMatchObject({ status: "failed", error: "key", calls: 2 });
+  });
+
+  it("stops the calls a step didn't wait for, and doesn't wait forever for one that won't stop", async () => {
+    const left = slow(5_000, 20);
+    fake.queue.push(() => ({ text: "The plan", ended: "ok" }), slow(10).script, left.script, left.script, left.script, left.script);
+    const a = await engine.start(aliceId, ask({ together: "first", calls: 5 }));
+    await engine.idle();
+    expect(row(a.id)).toMatchObject({ status: "done", stepIndex: 3 });
+    // After the plan and the one that answered: the other at work, and at most the one that took its place.
+    expect(fake.calls.length).toBeLessThanOrEqual(4);
+    expect(left).toMatchObject({ now: 0, stopped: fake.calls.length - 2 });
+    fake.queue.length = 0;
+
+    // A service that ignores being told to stop: the run is over a few seconds later all the same.
+    let deaf: AbortSignal | null = null;
+    fake.queue.push(
+      (req) =>
+        new Promise<AiCompleteResult>(() => {
+          deaf = req.signal;
+        }),
+    );
+    const b = await engine.start(aliceId, ask());
+    await until(() => deaf !== null);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    expect(engine.cancel(aliceId, b.id)).toBe(true);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(row(b.id)).toMatchObject({ status: "running", cancelRequested: true });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(row(b.id)).toMatchObject({ status: "cancelled", error: "cancelled" });
+    expect(engine.state().active).toEqual([]);
   });
 
   it("waits for the AI service when its plugin restarts, up to ten minutes", async () => {
@@ -602,6 +803,50 @@ describe("AI runs", () => {
     expect(engine.forget("automation", automation)).toBe(21);
   });
 
+  it("clears by its timer what a finished run read, once its days are over", async () => {
+    // The engine has long started: only its timer can do it.
+    const { id } = await engine.start(aliceId, ask());
+    await engine.idle();
+    const DAY = 24 * 3600_000;
+    const finished = row(id).finishedAt!.getTime();
+    expect(stepsOf(id)[0]!.detail).toBe("What the plan read.");
+    expect(engine.state().timerAt).toBe(finished + 7 * DAY);
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    engine.wake();
+    vi.advanceTimersByTime(7 * DAY - 60_000);
+    expect(stepsOf(id)[0]!.detail).toBe("What the plan read.");
+    expect(engine.state().timerAt).not.toBeNull();
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(stepsOf(id)[0]).toMatchObject({ detail: null, output: { plan: "Answer 1" } });
+    expect(row(id).status).toBe("done");
+    expect(engine.state().timerAt).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+
+    // It couldn't be cleared: tried again minutes later, not at once.
+    const stuck = insertRun(aliceId, { status: "done", finishedAt: new Date(Date.now() - 8 * DAY), detail: "Read long ago" });
+    app.db.run(sql`CREATE TRIGGER keep_detail BEFORE UPDATE OF detail ON ai_run_steps BEGIN SELECT RAISE(ABORT, 'no'); END`);
+    const warn = vi.spyOn(app.log, "warn").mockImplementation(() => {});
+    engine.wake();
+    expect(engine.state().timerAt! - Date.now()).toBe(5 * 60_000);
+    vi.advanceTimersByTime(16 * 60_000);
+    expect(warn).toHaveBeenCalledTimes(4);
+    app.db.run(sql`DROP TRIGGER keep_detail`);
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(stepsOf(stuck)[0]!.detail).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+
+    // With runs off too, and at once when administrators keep it for fewer days.
+    vi.useRealTimers();
+    const recent = insertRun(aliceId, { status: "done", finishedAt: new Date(Date.now() - 3 * DAY), detail: "Read three days ago" });
+    await settings({ aiRuns: false });
+    expect(stepsOf(recent)[0]!.detail).toBe("Read three days ago");
+    expect(engine.state().timerAt).not.toBeNull();
+    await settings({ aiRunKeepDays: 2 });
+    expect(stepsOf(recent)[0]!.detail).toBeNull();
+    expect(engine.state().timerAt).toBeNull();
+  });
+
   it("arms no timer while nothing waits, and none with runs off", async () => {
     engine.wake();
     expect(engine.state()).toMatchObject({ active: [], timerAt: null, provider: true });
@@ -617,7 +862,6 @@ describe("AI runs", () => {
 
     // Runs turned off: what waits is cancelled, and nothing is set.
     await settings({ aiRuns: false });
-    engine.wake();
     expect(row(waiting.id)).toMatchObject({ status: "cancelled", error: "runs_off" });
     expect(engine.state().timerAt).toBeNull();
   });
@@ -660,16 +904,95 @@ describe("AI runs", () => {
     await expect(engine.start(aliceId, ask())).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  it("stops between two steps once runs are turned off", async () => {
+  it("stops the runs under way and those waiting as soon as administrators turn runs off", async () => {
     const h = held();
     fake.queue.push(h.script);
     const a = await engine.start(aliceId, ask());
     await until(() => h.signal !== null);
+    const b = await engine.start(borisId, ask());
     await settings({ aiRuns: false });
-    h.release();
+    expect(h.signal!.aborted).toBe(true);
+    expect(row(b.id)).toMatchObject({ status: "cancelled", error: "runs_off" });
+    // On again at once: what was stopped stays so.
+    await settings({ aiRuns: true });
     await engine.idle();
-    expect(row(a.id)).toMatchObject({ status: "cancelled", error: "runs_off", stepIndex: 1 });
+    expect(row(a.id)).toMatchObject({ status: "cancelled", error: "runs_off", stepIndex: 0 });
+    expect(row(b.id).status).toBe("cancelled");
     expect(fake.calls).toHaveLength(1);
+
+    // AI automations alone: their runs, not those of the chat.
+    const h2 = held();
+    fake.queue.push(h2.script);
+    const task = async (): Promise<AiRunStart> => ({ ...ask(), origin: "automation", originId: await newAutomation(), recipe: "task" });
+    const c = await engine.start(borisId, await task());
+    await until(() => h2.signal !== null);
+    const d = await engine.start(borisId, await task());
+    const e = await engine.start(aliceId, ask());
+    await settings({ aiAutomations: false });
+    expect(h2.signal!.aborted).toBe(true);
+    expect(row(d.id)).toMatchObject({ status: "cancelled", error: "runs_off" });
+    await engine.idle();
+    expect(row(c.id)).toMatchObject({ status: "cancelled", error: "runs_off" });
+    expect(row(e.id).status).toBe("done");
+
+    // A stopped engine no longer listens.
+    await engine.stop();
+    await settings({ aiRuns: false });
+    expect(engine.state().stopped).toBe(true);
+  });
+
+  it("stops a run whose owner may no longer have it", async () => {
+    const person = (values: Partial<typeof users.$inferInsert>) => app.db.update(users).set(values).where(eq(users.id, aliceId)).run();
+    /** A run held at its first call while `change` happens. */
+    const during = async (change: () => unknown) => {
+      const h = held();
+      fake.queue.push(h.script);
+      fake.calls.length = 0;
+      const { id } = await engine.start(aliceId, ask());
+      await until(() => h.signal !== null);
+      await change();
+      h.release();
+      await engine.idle();
+      return id;
+    };
+
+    // Disabled, or made a guest where guests have no runs: before the next step.
+    const a = await during(() => person({ disabled: true }));
+    expect(row(a)).toMatchObject({ status: "failed", error: "forbidden", stepIndex: 1, result: null });
+    expect(fake.calls).toHaveLength(1);
+    person({ disabled: false });
+    const b = await during(() => person({ role: "guest" }));
+    expect(row(b)).toMatchObject({ status: "failed", error: "forbidden", stepIndex: 1 });
+    person({ role: "member" });
+
+    // And before the next call of a step.
+    fake.queue.push(() => ({ text: "The plan", ended: "ok" }), () => {
+      person({ disabled: true });
+      return { text: "Drafted", ended: "ok" };
+    });
+    fake.calls.length = 0;
+    const c = await engine.start(aliceId, ask({ calls: 3 }));
+    await engine.idle();
+    expect(row(c.id)).toMatchObject({ status: "failed", error: "forbidden", stepIndex: 1 });
+    expect(fake.calls).toHaveLength(2);
+    person({ disabled: false });
+
+    // Guests may have runs, but never the web: also when they became one after the start.
+    await settings({ aiRunGuests: true, aiWeb: true });
+    fake.state.info = { ...fake.state.info, guests: true };
+    given.length = 0;
+    const d = await during(() => person({ role: "guest" }));
+    expect(row(d)).toMatchObject({ status: "done", input: { guest: false, web: true } });
+    expect(given.map((g) => [g.step, g.input.guest, g.input.web])).toEqual([
+      ["plan", false, true],
+      ["draft", true, false],
+      ["check", true, false],
+    ]);
+    // Nor anyone once administrators turned it off.
+    person({ role: "member" });
+    given.length = 0;
+    await during(() => settings({ aiWeb: false }));
+    expect(given.map((g) => g.input.web)).toEqual([true, false, false]);
   });
 });
 
