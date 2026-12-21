@@ -25,6 +25,7 @@ export * from "./notion.js";
 export * from "./import-files.js";
 export * from "./comments.js";
 export * from "./automations.js";
+export * from "./ai.js";
 export * from "./recurrence.js";
 export * from "./taskRepeat.js";
 export * from "./tasks.js";

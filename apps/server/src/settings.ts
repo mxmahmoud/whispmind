@@ -1,18 +1,29 @@
 import { eq } from "drizzle-orm";
-import { DEFAULT_INSTANCE_SETTINGS, instanceSettingsInput, setAppName, type InstanceSettings } from "@whispmind/shared";
+import { DEFAULT_INSTANCE_SETTINGS, instanceSettingsInput, setAppName, t, type InstanceSettings } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { instanceSettings } from "./db/schema.js";
+import { HttpError } from "./http.js";
+import { webDomain } from "./ai-web.js";
 
 const ROW = "default";
 
 /**
  * What an unreadable settings row stands for: the defaults, except that the server fetches no more addresses than the
  * administrator allowed and deletes no file on its own. Image imports and the deletion of unused files stay off, and
- * webhooks stay off unless the row plainly has them on (or is silent).
+ * webhooks stay off unless the row plainly has them on (or is silent). AI runs, and all they may do, stay off.
  */
 function unreadable(stored: unknown): InstanceSettings {
   const webhooks = stored && typeof stored === "object" && "webhooks" in stored ? (stored as { webhooks: unknown }).webhooks === true : true;
-  return { ...DEFAULT_INSTANCE_SETTINGS, imageImports: false, deleteUnusedFiles: false, webhooks };
+  return {
+    ...DEFAULT_INSTANCE_SETTINGS,
+    imageImports: false,
+    deleteUnusedFiles: false,
+    webhooks,
+    aiRuns: false,
+    aiAutomations: false,
+    aiRunGuests: false,
+    aiWeb: false,
+  };
 }
 
 /** The server-wide choices of administrators; the defaults until they change one. */
@@ -22,7 +33,19 @@ export function getInstanceSettings(db: Db): InstanceSettings {
   return parsed.success ? parsed.data : unreadable(row?.config);
 }
 
+/**
+ * Refuses an entry of the AI web domain lists that doesn't read as a domain or an address: the page reader would skip
+ * it without a word, and a mistyped denied domain would then be read.
+ */
+function checkWebLists(input: InstanceSettings) {
+  for (const field of ["aiWebAllow", "aiWebDeny"] as const) {
+    const entry = input[field].find((e) => webDomain(e) === null);
+    if (entry !== undefined) throw new HttpError(400, "invalid_input", t("error.invalidField", { field, message: t("error.aiWebDomain", { entry }) }));
+  }
+}
+
 export function saveInstanceSettings(db: Db, input: InstanceSettings): InstanceSettings {
+  checkWebLists(input);
   db.insert(instanceSettings)
     .values({ id: ROW, config: input })
     .onConflictDoUpdate({ target: instanceSettings.id, set: { config: input, updatedAt: new Date() } })
