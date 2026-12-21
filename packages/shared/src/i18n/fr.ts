@@ -170,6 +170,7 @@ export const fr: Messages = {
   "ai.notice.not_reviewed": "Le texte n'a pas pu être relu.",
   "ai.notice.not_revised": "La relecture a demandé des corrections qui n'ont pas pu être faites.",
   "ai.notice.nothing_found": "Rien n'a été trouvé à ce sujet : le texte repose sur ce que sait le modèle.",
+  "ai.notice.page_in_part": "La page n'a été lue qu'en partie : elle est trop longue pour être lue en entier.",
   "ai.notice.plan_simplified": "Aucun plan n'a pu être établi : la demande a été traitée comme une seule question.",
   "ai.notice.references_removed": "Des renvois vers des sources qui n'existent pas ont été retirés.",
   "ai.notice.suggestions": { one: "L'assistant suggère {count} modification", other: "L'assistant suggère {count} modifications" },

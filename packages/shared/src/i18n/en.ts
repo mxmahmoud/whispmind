@@ -168,6 +168,7 @@ export const en = {
   "ai.notice.not_reviewed": "The text couldn't be reviewed.",
   "ai.notice.not_revised": "The review asked for corrections that couldn't be made.",
   "ai.notice.nothing_found": "Nothing was found on this: the text rests on what the model knows.",
+  "ai.notice.page_in_part": "Only parts of the page were read: it is too long to be read whole.",
   "ai.notice.plan_simplified": "No plan could be made: the request was handled as a single question.",
   "ai.notice.references_removed": "References to sources that don't exist were removed.",
   "ai.notice.suggestions": { one: "The assistant suggests {count} change", other: "The assistant suggests {count} changes" },

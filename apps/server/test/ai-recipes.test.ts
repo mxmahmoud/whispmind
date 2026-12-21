@@ -539,6 +539,22 @@ describe("questions, worked out in steps", () => {
     const suggesting = await answer({ proposals: true });
     expect(fake.calls.map((c) => c.stage)).toEqual(["plan", "draft", "propose"]);
     expect(suggesting.result).toMatchObject({ proposals: 1, notices: ["not_reviewed"] });
+    // The plan calls for no change: no call is kept for them.
+    fake.calls.length = 0;
+    fake.replies.plan = [plan(undefined, { changes: [] })];
+    fake.replies.review = [OK];
+    const unchanged = await answer({ proposals: true });
+    expect(fake.calls.map((c) => c.stage)).toEqual(["plan", "draft", "review"]);
+    expect(unchanged.result).toMatchObject({ proposals: 0, notices: [] });
+  });
+
+  it("says so when the review finds the draft wrong without a word on why", async () => {
+    fake.state.workspace = [GARDEN];
+    fake.replies.review = ['{"verdict":"revise","issues":[],"unsupported":[]}'];
+    const { view, result } = await answer();
+    expect(fake.of("revise")).toHaveLength(0);
+    expect(view.stepList.find((s) => s.kind === "revise")!.status).toBe("skipped");
+    expect(result).toMatchObject({ text: "The garden is planted in March [1].", notices: ["not_revised"] });
   });
 
   it("never sends more text than a call may, however much it found", async () => {
@@ -595,6 +611,67 @@ describe("questions, worked out in steps", () => {
     expect(other.result.notices).toContain("workspace_unavailable");
     expect(fake.calls.some((c) => c.text.includes("Planted in"))).toBe(false);
     await expect(app.aiRuns.start(borisId, question({ scope: "page" }))).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("gives the passages found in a page too long for a call, and says that it was read in part", async () => {
+    const filler = Array.from({ length: 900 }, (_, i) => `Line ${i} is about something else in the garden.`).join("\n\n");
+    const last = "The gate code is changed in October.";
+    const page = (await boris.post("/api/pages", { workspaceId: space, title: "Garden", markdown: `${filler}\n\n${last}` })).json().page.id as string;
+    const subpages = Array.from({ length: 6 }, (_, i) => ({ id: `sub${i}`, title: `Bed ${i}`, text: `Bed ${i}. ${"x".repeat(2_990)}` }));
+    const about = { page: { id: page }, scope: "page" };
+    const drafted = () => fake.of("draft").at(-1)!.text;
+
+    // It fits: given whole, once.
+    fake.state.workspace = [{ id: page, title: "Garden", text: last }];
+    const whole = await answer(about);
+    expect(drafted().split(last)).toHaveLength(2);
+    expect(drafted()).toMatch(/kind="page" title="Garden" updated="[\d-]+">\nLine 0 is/);
+    expect(whole.result.notices).toEqual([]);
+
+    // Too long beside what else was found: its beginning, and the passage from its end.
+    fake.state.workspace = [...subpages, { id: page, title: "Garden", text: last }];
+    const beside = await answer(about);
+    expect(drafted()).toContain('given="in part: its beginning, and passages found in it">\nLine 0 is');
+    expect(drafted()).toMatch(/n="1" kind="passage of the page" title="Garden">\nThe gate code is changed in October\.\n/);
+    expect(drafted()).toContain('title="Bed 5"');
+    expect(beside.result.notices).toEqual(["page_in_part"]);
+    expect(beside.result.sources.map((s) => s.title)).toEqual(["Garden", ...subpages.map((s) => s.title)]);
+    expect(fake.of("review").at(-1)!.text).toContain(last);
+
+    // Too long for a service with a small context. The plan counted on the text of the page: it is searched all the same,
+    // and the best passages for each question come first.
+    fake.state.info = { ...fake.state.info, provider: "ollama" };
+    fake.state.retrieved.length = 0;
+    fake.replies.plan = [
+      plan([
+        { text: "When does the code change?", source: "none", query: "gate code" },
+        { text: "How to be reminded?", source: "help", query: "reminder" },
+      ]),
+    ];
+    const { retrieve } = fake.provider;
+    const worse = Array.from({ length: 12 }, (_, i) => ({ id: page, title: "Garden", text: `Passage ${i}. ${"y".repeat(1_500)}` }));
+    fake.provider.retrieve = async (req) => {
+      await retrieve!.call(fake.provider, req);
+      return { sources: [], passages: req.source === "help" ? [] : req.query === "reminder" ? [{ id: page, title: "Garden", text: last }] : worse };
+    };
+    const small = await answer(about);
+    expect(fake.state.retrieved).toEqual([
+      { query: "gate code", source: "workspace", pageId: page },
+      { query: "reminder", source: "workspace", pageId: page },
+      { query: "reminder", source: "help" },
+    ]);
+    expect(drafted()).toContain(last);
+    expect(drafted()).toContain(worse[0]!.text);
+    expect(drafted()).not.toContain("Passage 11.");
+    expect(drafted()).toContain("Line 0 is");
+    expect(drafted().length).toBeLessThan(17_000);
+    expect(small.result.notices).toEqual(["page_in_part"]);
+
+    // The same for the notes of a thorough run, each with the passages of its question.
+    fake.replies.note = ["A note [1]."];
+    const thorough = await answer({ ...about, depth: "thorough" });
+    expect(fake.of("note").map((c) => c.text.includes(last))).toEqual([false, true]);
+    expect(thorough.result.notices).toEqual(["page_in_part"]);
   });
 
   it("goes on when the pages can't be searched, and says what the answer rests on", async () => {

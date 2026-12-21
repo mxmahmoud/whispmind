@@ -171,6 +171,7 @@ export const de: Catalogue = {
   "ai.notice.not_reviewed": "Der Text konnte nicht geprüft werden.",
   "ai.notice.not_revised": "Die Prüfung hat Korrekturen verlangt, die nicht vorgenommen werden konnten.",
   "ai.notice.nothing_found": "Dazu wurde nichts gefunden: Der Text beruht auf dem Wissen des Modells.",
+  "ai.notice.page_in_part": "Die Seite wurde nur in Teilen gelesen: Sie ist zu lang, um ganz gelesen zu werden.",
   "ai.notice.plan_simplified": "Es konnte kein Plan erstellt werden: Die Anfrage wurde als eine einzige Frage bearbeitet.",
   "ai.notice.references_removed": "Verweise auf Quellen, die es nicht gibt, wurden entfernt.",
   "ai.notice.suggestions": { one: "Der Assistent schlägt {count} Änderung vor", other: "Der Assistent schlägt {count} Änderungen vor" },

@@ -197,6 +197,7 @@ export function aiStepKey(kind: string | null | undefined): MessageKey {
  * - plan_simplified: no plan could be made, the request was worked on as one question;
  * - not_reviewed, not_revised: the review, or the corrections it asked for, couldn't be made;
  * - nothing_found: nothing the run searched held anything: the text rests on what the model knows;
+ * - page_in_part: the page being read is too long for a model call, which got its beginning and passages found in it;
  * - workspace_unavailable: the pages couldn't be searched; web_off: the web was asked for but isn't allowed (any more);
  *   web_failed: a web search didn't work, or none of the pages found could be read;
  * - links_removed: images, or links to addresses the run didn't gather, were taken out;
@@ -210,6 +211,7 @@ export const AI_RUN_NOTICES = [
   "not_reviewed",
   "not_revised",
   "nothing_found",
+  "page_in_part",
   "workspace_unavailable",
   "web_off",
   "web_failed",

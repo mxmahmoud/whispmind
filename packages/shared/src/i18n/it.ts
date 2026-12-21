@@ -170,6 +170,7 @@ export const it: Catalogue = {
   "ai.notice.not_reviewed": "Non è stato possibile rivedere il testo.",
   "ai.notice.not_revised": "La revisione ha chiesto correzioni che non è stato possibile fare.",
   "ai.notice.nothing_found": "Non è stato trovato nulla su questo: il testo si basa su ciò che sa il modello.",
+  "ai.notice.page_in_part": "La pagina è stata letta solo in parte: è troppo lunga per essere letta per intero.",
   "ai.notice.plan_simplified": "Non è stato possibile preparare un piano: la richiesta è stata trattata come un'unica domanda.",
   "ai.notice.references_removed": "Sono stati rimossi riferimenti a fonti che non esistono.",
   "ai.notice.suggestions": { one: "L'assistente suggerisce {count} modifica", other: "L'assistente suggerisce {count} modifiche" },
