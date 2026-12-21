@@ -346,8 +346,16 @@ export const de: Catalogue = {
   "automation.name": "Name",
   "automation.new": "Neue Automation",
   "automation.noColumn": "Keine passende Spalte",
+  "automation.notice.failed": "Automation „{name}“ ist fehlgeschlagen",
+  "automation.notice.failedBody": "{error}\nSie läuft weiter. Nach {count} fehlgeschlagenen Ausführungen in Folge wird sie pausiert.",
+  "automation.notice.failedUnnamed": "Eine Automation ist fehlgeschlagen",
+  "automation.notice.paused": "Automation „{name}“ wurde pausiert",
+  "automation.notice.pausedBody":
+    "Sie ist {count}-mal in Folge fehlgeschlagen. Letzter Fehler: {error}\nSchalte sie in den Automationen der Datenbank wieder ein, sobald das Problem behoben ist.",
+  "automation.notice.pausedUnnamed": "Eine Automation wurde pausiert",
   "automation.removedNoChange":
     "Eine entfernte Zeile kann nicht geändert werden: Benachrichtige stattdessen Personen, füge eine Zeile hinzu oder erstelle eine Seite.",
+  "automation.runInterrupted": "Der Server wurde während dieser Ausführung beendet, und sie wurde nicht wiederholt. Prüfe, ob ihre Schritte erledigt wurden.",
   "automation.runNowAuthor": "Nur die Person, in deren Namen diese Automation läuft, oder ein Administrator kann sie jetzt ausführen.",
   "automation.runNowSchedule": "Nur eine Automation mit Zeitplan kann jetzt ausgeführt werden.",
   "automation.scheduleEnd": "Bis (optional)",

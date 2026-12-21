@@ -345,7 +345,16 @@ export const it: Catalogue = {
   "automation.name": "Nome",
   "automation.new": "Nuova automazione",
   "automation.noColumn": "Nessuna colonna adatta",
+  "automation.notice.failed": "L'automazione «{name}» non è riuscita",
+  "automation.notice.failedBody": "{error}\nContinua a essere eseguita. Dopo {count} esecuzioni non riuscite di fila, viene messa in pausa.",
+  "automation.notice.failedUnnamed": "Un'automazione non è riuscita",
+  "automation.notice.paused": "L'automazione «{name}» è stata messa in pausa",
+  "automation.notice.pausedBody":
+    "Non è riuscita {count} volte di fila. Ultimo errore: {error}\nRiattivala nelle automazioni del database quando il problema è risolto.",
+  "automation.notice.pausedUnnamed": "Un'automazione è stata messa in pausa",
   "automation.removedNoChange": "Una riga rimossa non si può cambiare: avvisa invece delle persone, aggiungi una riga o crea una pagina.",
+  "automation.runInterrupted":
+    "Il server si è fermato durante questa esecuzione, che non è stata ripetuta. Controlla se i suoi passaggi sono stati completati.",
   "automation.runNowAuthor": "Solo la persona a nome della quale viene eseguita questa automazione, o un amministratore, può eseguirla ora.",
   "automation.runNowSchedule": "Solo un'automazione con pianificazione può essere eseguita ora.",
   "automation.scheduleEnd": "Fino al (facoltativo)",
