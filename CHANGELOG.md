@@ -96,12 +96,27 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   date triggers.
 - Steps of automations can read {{row.<column id>}}, which keeps working after a column is renamed, and, with a weather
   condition, {{weather.date}}, {{weather.summary}}, {{weather.max}}, {{weather.min}} and {{weather.place}}.
-- Offsets, times of day, change origins, conditions and time zones of automations are set through the API for now
+- The automations window is laid out as "When", "Only if" and "Do". "When" sets how long before a date (on the day, 1
+  day, 2 days, 1 week, or any number of minutes, hours, days or weeks) and the time of day, and for triggers that watch
+  rows, the kinds of change that count; "Only if" holds up to five row or weather conditions, with a place search for
+  the weather; a time zone choice starts new automations in the device's zone. The API takes the same fields
   (`trigger.offset`, `trigger.time`, `trigger.from`, `conditions`, `timeZone`; docs/API.md).
-  `POST /api/automations/:id/run` runs a scheduled automation once, for the person it runs as or an administrator (6 a
-  minute; not with API tokens).
-- The activity log records changes to a database's automations (created, changed, turned on, turned off, deleted) under
-  a new "Automations" filter. Single runs stay in each automation's own run log.
+- "Run now" runs a scheduled automation once, for the person it runs as or an administrator
+  (`POST /api/automations/:id/run`, 6 a minute; not with API tokens).
+- The automations list shows who each automation runs as, the runs that are queued, running or waiting, why a run was
+  skipped, and a mark on an automation paused after repeated errors, with "Turn on again". With no automation yet, it
+  offers three examples to start from: a reminder a day before a date, a notice about new rows, and a weekly reminder.
+- Automation runs go through a queue. Each run shows in the run log at once as queued, then as running while its steps
+  run. Changes people make and "Run now" go before dates and schedules. Automations that call a webhook or check the
+  weather run in a lane of their own, which holds at most 20 waiting runs; further runs are skipped as "busy", and dates
+  wait for a later check.
+- An automation that fails five times in a row is paused, and the person it runs as is told; the first failure after a
+  good run tells them too. Skipped runs don't count as failures.
+- A loop guard skips an automation that already ran six times on the same row in the past hour, also when many rows loop
+  at once.
+- The activity log records changes to a database's automations (created, changed with the names of the settings changed,
+  turned on, turned off, deleted, and paused after five failures in a row) under a new "Automations" filter. Single runs
+  stay in each automation's own run log.
 - Choose a page or a database as your start page: "Use as my start page" in a page's menu in the sidebar opens it
   instead of your personal home, and "Back to my personal home" undoes it. If the page goes to the trash or you lose
   access to it, your personal home opens until it is back.
@@ -112,8 +127,37 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   (`/api/plugins/assistant/chats`; `/chat` and `/ask` take a `chatId`), so that they can be picked up again on any
   device. Only their author sees them. A question and its answer are kept when the answer ends, also when it is stopped.
   A conversation about a page is hidden while its page can't be read and is deleted with the page. Administrators have
-  the settings "Keep conversations" and "Delete conversations after (days)". The plugin goes to version 1.7.0
-  (docs/AI_ASSISTANT.md).
+  the settings "Keep conversations" and "Delete conversations after (days)" (docs/AI_ASSISTANT.md).
+- AI assistant chat: a History view lists your saved conversations (about this page or about everything first, then the
+  others). Open one, rename it, delete it or delete them all. A conversation about another page opens that page with the
+  chat still beside it, and opening the one still being written keeps the live answer and its Stop button. With "Keep
+  conversations" off, the saved ones can still be read, renamed or deleted, but not continued. The plugin goes to
+  version 1.8.1.
+- AI assistant chat: answers are shown as formatted text (headings, lists, tables, code with a copy button, links that
+  ask before leaving the app). The help sections used are named under the answer, and pages you can no longer read keep
+  their number and title without a link.
+- AI assistant chat: a menu in its header chooses the thinking effort (Standard, Fast, Thorough, Maximum, as far as the
+  service offers them). The choice is kept with the conversation and the footer names it. Administrators are told once
+  that the selection menu now uses the model's own effort.
+- AI assistant chat: it opens on databases and on screens with no page, where it asks about everything. It can be made
+  wider or fill the window, an answer goes on being written when the chat is closed, and a dot on the button says when
+  one has come.
+- Database columns can have a default value that new rows start with: a value for text, number, currency, percent,
+  select, multi-select, status, checkbox, link, e-mail and phone columns, "Person who adds the row" for person columns,
+  and today or some days later for date columns. Set it under "Default value" in the column's menu (docs/DATABASES.md).
+- Rows added by public forms, buttons, automations, recurring templates, the API, MCP and plugins get the columns'
+  default values too; a value given, or a cell of the row template, wins over the default. CSV and Notion imports and
+  the desktop sync don't apply them.
+- `POST /api/databases/:id/rows` takes an optional `today` (YYYY-MM-DD, the caller's own day), which default dates count
+  from; the app, forms, buttons, automations and recurring templates send their own day.
+- Templates, template files and copies of pages carry the automations of their databases. Automations from a template
+  file, a server template, a copied page or an API token are added paused and run as the person who used the template or
+  made the copy. A ready-made template used in the app keeps the on/off state it sets.
+- The template gallery sends the browser's time zone for the automations a template brings. Their schedules start the
+  day the template is used and keep their length. The gallery says how many automations were added paused, and shows how
+  many automations a template comes with.
+- `POST /api/gallery/use` takes `timeZone` and `automations: "paused"` and answers `automations: { added, paused }`.
+  `POST /api/gallery/import` takes a `timeZone` form field and answers the same count.
 
 ### Changed
 
@@ -146,6 +190,19 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - A run skipped because its conditions did not hold, or because no forecast was available, is logged as skipped with its
   reason and does not count as a failure. A row change whose conditions do not hold leaves no line in the log.
 - Changing an automation through the API keeps the conditions and the time zone the request leaves out.
+- Saving someone else's automation in the automations window asks first, because it then runs as the person saving. A
+  trigger on an option is saved by the option's id.
+- After a restart, automation runs that were still queued run after all. Runs the stop cut off are logged as failed,
+  with an explanation in the language of the automation's author, and are not run again.
+- Saving an automation turned on clears its "paused after repeated errors" mark, as turning it on does.
+- Automation run logs keep runs for 400 days at most. The minute check reads a date automation's rows again only when
+  they or it changed, when a time it waits for comes, or every 15 minutes.
+- A column that must stay unique can't have a default value, and `PUT /api/databases/:id/unique-constraints` refuses a
+  column that has one (400 `default_unique`).
+- AI assistant chat: a full conversation, one still being written in another window, saved conversations that take up
+  all the room, and the limit of 500 conversations each say so and offer the way on, and a question the server refused
+  is put back in the text box.
+- AI assistant: the answers of the selection panel use the same formatted text as the chat.
 - `GET /api/home` also returns `personalPageId` and `custom`, and `PUT /api/home` sets or clears the start page (native
   session).
 
@@ -158,6 +215,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - AI assistant: answers of Mistral's reasoning models, which arrive in pieces, are read correctly instead of being
   lost.
 - A page with a custom icon no longer shows the icon's id in the title of its reminder notifications.
+- Dates and schedules of automations no longer go off early or twice when the server's clock is behind; they wait until
+  it is right, for 30 minutes at most, and the server logs it.
 
 ### Security
 
@@ -166,6 +225,10 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   only that such a step exists, not whom it tells or what.
 - The origin of a row change (a person, a form, a plugin, an agent or a schedule) is taken from an internal header only
   when the request carries the server's own secret. Changes made with API tokens always count as an agent's.
+- Template files never carry webhooks, links to open, people chosen by name or weather places. A file whose automations
+  name a page, column, database or person outside the file is refused. Someone who copies a page or exports it as a
+  template file but can't edit its database gets its automations cleaned the same way, and without notify steps, which
+  the automations list hides from them.
 
 ## [6.1.0] - 2026-12-19
 

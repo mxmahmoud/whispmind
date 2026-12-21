@@ -80,6 +80,11 @@ When a service or model refuses the effort (HTTP 400 naming it), or the larger l
 request is sent once more without it and the refusal is remembered for that address and model until the settings
 change; that level is then no longer offered.
 
+The first time an administrator opens the chat after an update that left Claude at **Service default** for **Thinking
+effort: selection menu**, the chat shows a note: the selection menu now uses the effort the model chooses itself, and
+setting that option to **Low** keeps the quicker answers of before. The note is dismissed with **Got it** and is not
+shown again on that device.
+
 ## Using it
 
 Select some text in a page you may edit, then open **✨ AI** in the bar over the selection (on a phone, the ✨ button
@@ -104,8 +109,32 @@ The **✨** button at the bottom right of a page (hidden on a phone while typing
 opens a chat beside the page, or over it on a phone. Suggestions start it ("Summarise this page", "What is left to
 do?", "Suggest a plan for this page", "Write a conclusion"), or type any question; Enter sends it, Shift+Enter
 starts a new line. Under each answer, **Insert in the page** adds it below the cursor (at the end of the page when
-the cursor was never put in it) and **Copy** copies it. The conversation stays while the app is open, per page;
-**New conversation** starts again. People who may only read a page can chat about it, without inserting.
+the cursor was never put in it) and **Copy** copies it. People who may only read a page can chat about it, without
+inserting.
+
+With **Keep conversations** on, the conversation is saved on the server and can be picked up again from any device:
+**History** at the top of the chat lists your conversations, those about this page (or about everything, when that is
+what the chat shows) first, then the others, the most recent first. Choose one to continue it. **Rename** and **Delete**
+act on one conversation (deleting asks first), **Delete all** on all of them. A conversation about another page opens
+that page, with the chat still open beside it. **New conversation** starts again; the old one stays in the history.
+Choosing the conversation that is being written in right now keeps the answer on screen, with its **Stop** button. With
+**Keep conversations** off, new conversations stay only while the app is open, per page, as before, and the chat says
+so. Conversations saved earlier can still be opened and read, renamed or deleted, but not continued: the chat offers a
+new conversation instead.
+
+The chat can be made wider (the button next to the close button) or fill the window; the size is remembered on the
+device, and Escape leaves the full size first. It also opens on databases and on screens with no page, where it asks
+about everything (when **Questions on everything one can read** is on). An answer goes on being written when you close
+the chat, and a dot on the round button tells you when one has come. Answers are shown as formatted text: headings,
+lists, tables, quotes, code with a copy button, bold and italics. Nothing in an answer can run, an image is shown as a
+link with its label, and a link to another site names its address and asks before it opens. The help sections an answer
+used are named under it.
+
+When the service offers a choice, a menu in the header of the chat sets the **thinking effort** of the next questions:
+**Standard** (the administrator's setting), **Fast**, **Thorough** or **Maximum**. The choice is kept with the
+conversation, and the footer names the effort. A conversation holds 200 messages at most: when it is full, the chat says
+so and offers a new one. When another window is still writing an answer in a conversation, you can read it but not ask
+until it is done.
 
 ![The chat beside a page, with two questions and their answers, "Insert in the page" and "Copy"](screenshots/ai-assistant-chat.png)
 
@@ -142,7 +171,8 @@ How the passages are found:
   longer may, or that is in the trash) is never sent, and its title is never shown; the name of the database or page
   it belongs to is given only when you may read that one too. The passages you get are chosen among the pages you may
   read (out of the 1,000 pages that match best): a page you may not read doesn't push one of yours out. The chat in
-  the app keeps the conversation in your browser; see [Conversations](#conversations) for keeping it on the server.
+  the app keeps the conversation on the server (see [Conversations](#conversations)), or only in your browser while
+  **Keep conversations** is off.
   When nothing is found, neither in the pages nor in the help, the assistant says so without asking the model: searching by words only, that is the answer to a question about
   something none of your pages hold; the search by meaning always finds the closest passages, and the model then says
   when they don't hold the answer.

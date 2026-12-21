@@ -383,6 +383,12 @@ the panel stay above a row opened in a side peek, and using them does not close 
 - `badge()` is read to show a dot on the round button, for something that waits for the person. `visible()` and
   `badge()` are not watched: `registerPagePanel` returns `{ refresh }`, to call when what they read has changed.
 
+The bundled assistant is the model for a chat panel: it registers with `scope: "app"`, `resizable: true`, a `badge` and
+a `keepOpen`, keeps its conversations in a small store apart from React (`createEngine` in
+`apps/server/plugins/assistant/client.js`, exported for tests), and draws answers with `whispmind.ui.Markdown` and its
+`cite` hook. A request that is still running when the panel closes is not aborted: the store goes on, and `badge()` is
+true until the panel is opened again.
+
 To read a route that returns `whispmind.stream(…)` as it arrives, `whispmind.fetch(path, { method, body, signal })` gives
 the `Response` (it throws, like `whispmind.api`, when the route answers with an error); pass an `AbortController`'s
 signal to stop it. The **AI assistant** plugin uses both: [`apps/server/plugins/assistant`](../apps/server/plugins/assistant).

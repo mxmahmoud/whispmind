@@ -157,9 +157,61 @@ An automation can have its own time zone. It sets the day of `{{today}}`, the ti
 conditions ("today", "this week"), and the days of date triggers. Without one, a schedule uses the time zone of its
 schedule, and other automations use the server's. Formulas (`{{= today()}}`) still use the server's time zone.
 
-The automation window of a database doesn't offer offsets, conditions, change limits or time zones yet: they are set
-through the [API](API.md#automations). Saving an automation in the window keeps its conditions and time zone; choosing
-another trigger there drops the trigger's offset, time of day and change limit.
+### The automation window
+
+The window of an automation has three parts. **When** sets the trigger: for a date, how long before it and the time of
+day for dates without a time; for triggers that watch rows, **Changes made by** people, forms, connected services, apps
+and agents, or recurring templates (all of them by default). **Only if** holds the conditions: a row condition is
+written like a view filter, and a weather condition finds its place by name through the server. **Do** lists the steps.
+**Time zone** offers the server's time zone, the device's, or the one already saved; a new automation starts in the time
+zone of the device that creates it.
+
+An automation runs as the person who saved it last, and the list says who that is. Saving someone else's automation asks
+first, as it then runs as you. **Run now** shows on a scheduled automation for the person it runs as and for
+administrators. The list shows the latest runs, those queued, running or waiting included, and why a run was skipped. An
+automation that was paused after repeated errors is marked, with **Turn on again**. With no automation yet, three
+examples help to start: a reminder a day before a date, a notice about new rows, and a weekly reminder.
+
+### Runs
+
+Each run shows in the automation's run log at once, as **queued**, then **running** while its steps run, and ends
+**ok**, **failed** or **skipped** (with why). Runs take turns: changes people make and "Run now" go before dates and
+schedules. Automations that call a webhook or check the weather run in a lane of their own, so that a slow address
+doesn't hold up the others. It holds at most 20 waiting runs: a change or "Run now" beyond that is skipped as "busy",
+and a date or schedule waits for a later check.
+
+If the server stops, runs still queued run after it starts again. A run that was under way is logged as failed, with a
+message in the language of the person the automation runs as, and is not run again, as part of its steps may have
+happened: check what it did.
+
+### Failures and pauses
+
+The first time an automation fails after a good run, the person it runs as is told in their notifications. After five
+failed runs in a row, it is turned off, and they are told again, with the last error. Skipped runs don't count, nor runs
+a restart cut off. Fix the problem, then turn it on again: counting starts from zero, as it does after each change to
+the automation.
+
+An automation that ran six times on the same row in the past hour skips its next runs on that row ("loop guard"), for
+example when a sync keeps changing the rows the automation changes. It runs on the other rows as usual. This also holds
+when many rows loop at the same time.
+
+The run log keeps the latest 20 runs, the runs of the past hour that the loop guard counts, and the runs of dates for
+400 days, so that a date doesn't go off twice. Runs older than 400 days are dropped.
+
+If the server's clock is behind the runs already logged (after a wrong clock was corrected, or a backup restored from
+another server), dates and schedules wait until it is right, for 30 minutes at most.
+
+### In templates and copies
+
+Copying a page (*Duplicate*, a template page of a space, a row template, a daily note's template) copies the automations
+of the databases inside it. The copies are always **paused**, and they run as the person who made the copy once turned
+on. Someone who can edit the original database gets them as they are. Anyone else gets them without what the automations
+list hides from them: no webhooks, no links to open, no notify steps, and no automation with a weather condition. An
+automation left with nothing to run stays behind, and so does one that writes to a page outside the copy that the person
+can't read.
+
+Template files and the gallery's templates carry automations the same way (see [Template
+gallery](EDITOR.md#template-gallery)). Only a ready-made template used in the app keeps its automations on.
 
 ## Forms
 

@@ -324,9 +324,10 @@ To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 - **Exports and backups**: pages and spaces exported, the full backup downloaded, a backup started by hand.
 - **Settings**: changes in Security, E-mail, SSO, automatic backups and plugins (the names of the settings changed,
   never the passwords or keys), SCIM tokens made or removed.
-- **Automations**: a database's automations created, changed, turned on, turned off or deleted. The line's target is
-  the automation (its name); the database it belongs to is in the line's details. Single runs are not logged here,
-  but in the run log of each automation.
+- **Automations**: a database's automations created, changed (the names of the settings changed, never their content),
+  turned on, turned off or deleted, and those Whispmind paused after five failures in a row (without a person). The
+  line's target is the automation (its name); the database it belongs to is in the line's details. Single runs are not
+  logged here, but in the run log of each automation.
 
 Each line has the person (their name is kept after their account is deleted), what the action was about (a page's
 title, a person, a space), a few facts (the role given, the settings changed) and the visitor's address (see
@@ -488,6 +489,10 @@ until it is right, for half an hour at most, and the server logs a warning. This
 clock battery, which starts with an old time until it reaches a time server. If the clock is still behind after half an
 hour, the server takes the stored time to be the wrong one (a reminder sent while the clock was ahead): it sets that
 time back to the current time, logs a second warning and sends reminders again, so the next start does not wait.
+
+Automations check dates and schedules every minute against the same clock. When it is more than ten minutes behind the
+newest run logged, they wait until it is right, and say so in the server log. After 30 minutes they go on, and the later
+times logged are set to now.
 
 Notifications from automations and buttons, and notices about your own automations, reach the same devices. They are
 listed with mentions under **Notifications**. A newer notice about the same row replaces the older one. Read notices go

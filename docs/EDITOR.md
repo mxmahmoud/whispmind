@@ -196,17 +196,29 @@ A click on a template shows what it holds (its subpages and databases, with thei
 fills the empty page (its title is kept) or makes the new page, with every subpage, database, view, row template and
 file. Using a template again makes a new copy: pages already made from it don't change.
 
+A template can come with **automations** for its databases (the details say how many). They run as the person who uses
+the template and are added **paused**: the gallery says how many were added that way. Check what each one does, then
+turn it on in the database's automations. Only a ready-made template used in the app keeps the on/off state it was made
+with. A template used through an API token, or asked for with `automations: "paused"`, is added paused too. Their times
+and schedules follow your browser's time zone. A schedule starts on the day you use the template, and one with a last
+day keeps its length.
+
 ### Template files
 
 A template travels as a small `.whispmind-template.json` file, like colour themes:
 
 - **Export**: *Export to a file* in the banner of a template page, or *Download the file* in the gallery for any
-  template. The file holds the page, its subpages, its databases (columns, views, rows, row templates) and its
-  attached files (20 MB at most). People in cells, relations to databases outside the template and the fonts added
-  on the server are left out, since they mean nothing elsewhere.
+  template. The file holds the page, its subpages, its databases (columns, views, rows, row templates, automations) and
+  its attached files (20 MB at most). People in cells, relations to databases outside the template and the fonts added
+  on the server are left out, since they mean nothing elsewhere. The automations come along without what only works on
+  this server or for its people: webhooks, links to open and people chosen by name are left out. An automation with a
+  weather condition (a place is personal data) is left out, and so is one that names a page, column or database outside
+  the template. Of a database you can't edit, notify steps are left out too, as you can't see whom they tell or what.
 - **Import**: *Import a file* in the gallery makes a template page at the top of the chosen space, offered from then on
   like any template page of that space. Files exported by Nootion, the project Whispmind started from
-  (`.nootion-template.json`), import the same way.
+  (`.nootion-template.json`), import the same way. Automations in the file are added paused. A file whose automations
+  name anything outside the file, or carry webhooks, links to open, people chosen by name or weather conditions, is
+  refused.
 
 ### Sharing a template with the whole server
 
