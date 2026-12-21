@@ -7,6 +7,7 @@ import {
   isLocale,
   defaultFormConfig,
   isAnswered,
+  isCalendarDay,
   publicLinkUnlockInput,
   submitDatabaseFormInput,
   t,
@@ -301,7 +302,9 @@ export const publicDatabaseFormRoutes: FastifyPluginAsync = async (app) => {
     if (input.website?.trim()) return done;
     const values = answersToValues(config, properties, input.answers);
     const titleProp = properties.find((p) => p.type === "title");
-    const body: { values: Record<string, CellValue>; title?: string } = { values };
+    // The visitor's day: the columns' default dates count from it.
+    const today = input.now.slice(0, 10);
+    const body: { values: Record<string, CellValue>; title?: string; today?: string } = { values, ...(isCalendarDay(today) ? { today } : {}) };
     // Named in the language of the team that reads the database: its author's.
     const locale = isLocale(author.locale) ? author.locale : requestLocale(req);
     if (!titleProp || !isAnswered(values[titleProp.id])) body.title = withLocale(locale, () => t("dbForm.rowTitle", { date: input.now.replace("T", " ") }));

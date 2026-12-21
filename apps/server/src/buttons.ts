@@ -6,6 +6,7 @@ import {
   cellFromText,
   fillTemplate,
   FormulaError,
+  isCalendarDay,
   FORMULA_TEMPLATE,
   NOTIFY_PER_HOUR,
   NOTIFY_RECIPIENTS_MAX,
@@ -391,9 +392,12 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     switch (step.type) {
       case "add_row": {
         const content = step.content ? fill(step.content) : "";
+        // The day of the click, or in the automation's time zone: the columns' default dates count from it.
+        const today = input.now.slice(0, 10);
         const { row } = await call<{ row: { id: string; title: string } }>("POST", `/databases/${step.databaseId}/rows`, {
           values: cells(step.databaseId, step.values),
           ...(content.trim() ? { markdown: content } : {}),
+          ...(isCalendarDay(today) ? { today } : {}),
         });
         created(row.id, row.title);
         if (step.open) result.open = `/page/${row.id}`;

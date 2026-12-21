@@ -113,6 +113,43 @@ export type RollupFunction = (typeof ROLLUP_FUNCTIONS)[number];
 /** Rollup functions whose result is a list of original values, shown like the target property. */
 export const LIST_ROLLUP_FUNCTIONS: readonly RollupFunction[] = ["show_original", ...ROLLUP_VALUE_FUNCTIONS];
 
+/**
+ * Column types that can have a default value: a value as the cells hold it for most, "the person who adds the row" for
+ * a person column, a day counted from the day the row is added for a date column.
+ */
+export const DEFAULT_VALUE_TYPES: readonly PropertyType[] = [
+  "text",
+  "number",
+  "currency",
+  "percent",
+  "select",
+  "multi_select",
+  "status",
+  "checkbox",
+  "url",
+  "email",
+  "phone",
+  "person",
+  "date",
+];
+/** The most days after the day a row is added that a date column's default may be. */
+export const DEFAULT_DAYS_MAX = 365;
+
+/**
+ * What a new row holds in a column it doesn't name (see columnDefaultCell): a value as the column's cells hold it (an
+ * option id for a select or status, a list of them for a multi-select); for a person column `{ kind: "creator" }`, the
+ * person who adds the row; for a date column `{ kind: "today", plusDays }`, the day the row is added plus some days.
+ */
+export const columnDefaultSchema = z.union([
+  z.object({ kind: z.literal("creator") }).strict(),
+  z.object({ kind: z.literal("today"), plusDays: z.number().int().min(0).max(DEFAULT_DAYS_MAX) }).strict(),
+  z.string().max(20000),
+  z.number().finite(),
+  z.boolean(),
+  z.array(z.string().min(1).max(64)).max(100),
+]);
+export type ColumnDefault = z.infer<typeof columnDefaultSchema>;
+
 export const propertyConfigSchema = z
   .object({
     /** select / multi_select / status */
@@ -160,6 +197,11 @@ export const propertyConfigSchema = z
     button: buttonConfigSchema.optional(),
     /** any type: where it shows in the list of a row opened as a page (see PropertyVisibility); "always" when absent */
     pageVisibility: propertyVisibilitySchema.optional(),
+    /**
+     * the types of DEFAULT_VALUE_TYPES: what a new row holds when neither the request nor the row template gives a
+     * value (see columnDefaultSchema). Absent or null: none. Never on a column that must stay unique.
+     */
+    default: columnDefaultSchema.nullable().optional(),
     /** plugin: the plugin and which of its column types draws and edits the cells. Set at creation. */
     plugin: z.object({ id: z.string().regex(/^[a-z0-9_]{2,40}$/), type: z.string().regex(/^[a-z0-9_]{2,40}$/) }).optional(),
   })
@@ -234,6 +276,59 @@ export function valueSchema(type: PropertyType): z.ZodType<CellValue> {
     default:
       return z.never() as unknown as z.ZodType<CellValue>;
   }
+}
+
+/** Whether a text is a day of the calendar written YYYY-MM-DD (2026-02-30 is not). */
+export function isCalendarDay(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+/** A YYYY-MM-DD day moved by some calendar days, whatever the time zone. */
+function addDays(day: string, days: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * A column's default value, as its settings keep it, when it still fits the column: null when it has none, or one its
+ * type or options no longer take (an option removed since, a rule of another type). Values come back as the cells
+ * hold them (trimmed, each option once).
+ */
+export function columnDefault(prop: Pick<DatabaseProperty, "type" | "config">): ColumnDefault | null {
+  const value = prop.config.default;
+  if (value === undefined || value === null || !DEFAULT_VALUE_TYPES.includes(prop.type)) return null;
+  const rule = typeof value === "object" && !Array.isArray(value) ? value : null;
+  if (prop.type === "person") return rule?.kind === "creator" ? rule : null;
+  if (prop.type === "date") return rule?.kind === "today" ? rule : null;
+  if (rule) return null;
+  const parsed = valueSchema(prop.type).safeParse(value);
+  if (!parsed.success) return null;
+  const cell = parsed.data;
+  if (cell === null || cell === "" || (Array.isArray(cell) && !cell.length)) return null;
+  const options = new Set((prop.config.options ?? []).map((o) => o.id));
+  if (isSingleOption(prop.type)) return options.has(cell as string) ? (cell as string) : null;
+  if (prop.type === "multi_select") {
+    const ids = cell as string[];
+    return ids.every((id) => options.has(id)) ? [...new Set(ids)] : null;
+  }
+  return cell as ColumnDefault;
+}
+
+/**
+ * The value a new row gets in a column it doesn't name: the column's default (see columnDefault), with `userId` the
+ * person who adds the row and `today` (YYYY-MM-DD) the day it is added. Undefined when there is none.
+ */
+export function columnDefaultCell(prop: Pick<DatabaseProperty, "type" | "config">, ctx: { userId: string | null; today: string }): CellValue | undefined {
+  const value = columnDefault(prop);
+  if (value === null) return undefined;
+  if (typeof value === "object" && !Array.isArray(value)) {
+    if (value.kind === "creator") return ctx.userId ? [ctx.userId] : undefined;
+    return { start: addDays(ctx.today, value.plusDays), end: null };
+  }
+  return value;
 }
 
 export interface ViewColumn {
@@ -531,6 +626,11 @@ export const rowInput = z.object({
   templateId: z.string().min(1).max(64).nullable().optional(),
   /** New rows: placed right after this row (null: first). Absent: last. */
   after: z.string().min(1).max(64).nullable().optional(),
+  /**
+   * New rows: the caller's day (YYYY-MM-DD, in their own time zone), which the default values of date columns count
+   * from. Taken only within a day of the date in UTC; otherwise, or when absent, the server's day counts.
+   */
+  today: z.string().refine(isCalendarDay).optional(),
 });
 
 /** Puts a row right after another one (null: first), in the database's manual order. */

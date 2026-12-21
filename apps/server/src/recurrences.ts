@@ -71,7 +71,8 @@ export function createRecurrences(app: FastifyInstance) {
     const title = `${name} — ${label}`;
     if (template.kind === "row" && template.parentId) {
       const values = rule.dateProperty ? { [rule.dateProperty]: { start: date, end: null } } : {};
-      const made = await call<{ row: { id: string } }>(author.id, locale, "POST", `/databases/${template.parentId}/rows`, { templateId: template.id, values });
+      // The day it is made for, in the rule's time zone: the columns' default dates count from it.
+      const made = await call<{ row: { id: string } }>(author.id, locale, "POST", `/databases/${template.parentId}/rows`, { templateId: template.id, values, today: date });
       await call(author.id, locale, "PATCH", `/pages/${made.row.id}`, { title });
       return;
     }

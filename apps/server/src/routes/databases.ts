@@ -54,6 +54,10 @@ import {
   calcFunctionsFor,
   columnCalc,
   columnCalcInput,
+  columnDefault,
+  columnDefaultCell,
+  daysBetween,
+  dayIn,
 } from "@whispmind/shared";
 import { and, eq, inArray, isNull, max } from "drizzle-orm";
 import { databaseProperties, databaseViews, pages } from "../db/schema.js";
@@ -101,7 +105,7 @@ import type { Db, DbLike } from "../db/index.js";
 import { databaseCsv, databaseJson, safeName } from "../export.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
 import { t } from "@whispmind/shared";
-import { fromAutomation, rowSnapshot } from "../automations.js";
+import { fromAutomation, rowSnapshot, serverTimeZone } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { assertUnlocked } from "../locks.js";
@@ -268,6 +272,67 @@ function afterRoleLinks(tx: DbLike, properties: DatabaseProperty[], rowId: strin
   keepOneParent(tx, properties, rowId, list(before[children.id]), list(values[children.id]));
 }
 
+/**
+ * The day a new row is added on, which its columns' default dates count from: the caller's own (`hint`, in their time
+ * zone) when it is within a day of the date in UTC, as every time zone's is; otherwise the server's.
+ */
+function rowDay(hint: string | undefined, now = new Date()): string {
+  if (hint && Math.abs(daysBetween(now.toISOString().slice(0, 10), hint)) <= 1) return hint;
+  return dayIn(now, serverTimeZone());
+}
+
+/** Whether a column is one of those a unique constraint of its database reads. */
+const constrained = (db: DbLike, databaseId: string, propertyId: string) =>
+  listUniqueConstraints(db, databaseId).some((c) => c.propertyIds.includes(propertyId));
+
+/**
+ * The cells a new row gets from its columns' default values: those of the columns neither the request names (a null
+ * it gives stays empty) nor the row template fills. A column that must stay unique gives none.
+ */
+function defaultCells(
+  db: DbLike,
+  databaseId: string,
+  properties: DatabaseProperty[],
+  given: Record<string, CellValue>,
+  template: Record<string, unknown>,
+  ctx: { userId: string; today: string },
+): Record<string, CellValue> {
+  const cells: Record<string, CellValue> = {};
+  let unique: Set<string> | undefined;
+  for (const p of properties) {
+    if (p.id in given || (template[p.id] !== undefined && template[p.id] !== null)) continue;
+    const value = columnDefaultCell(p, ctx);
+    if (value === undefined) continue;
+    unique ??= new Set(listUniqueConstraints(db, databaseId).flatMap((c) => c.propertyIds));
+    if (!unique.has(p.id)) cells[p.id] = value;
+  }
+  return cells;
+}
+
+/**
+ * Settles the default value in a column's new settings (`config`, changed in place). Options the same change removes
+ * drop out of it, as they do out of the cells; an empty one is none. A default given anew must fit the column (400
+ * bad_default), which must not have to stay unique (400 default_unique); one kept as it was stored that no longer fits
+ * (its option merged into another, say) is dropped. `prop.config`: the column's settings until now, if it exists.
+ */
+function settleDefault(db: DbLike, databaseId: string, prop: Pick<DatabaseProperty, "name" | "type"> & { id?: string; config?: PropertyConfig }, config: PropertyConfig) {
+  const asked = config.default;
+  delete config.default;
+  if (asked === undefined || asked === null) return;
+  const kept = new Set((config.options ?? []).map((o) => o.id));
+  const removed = (id: string) => !kept.has(id) && !!prop.config?.options?.some((o) => o.id === id);
+  if (hasOptions(prop.type) && typeof asked === "string" && removed(asked)) return;
+  const value = Array.isArray(asked) ? asked.filter((id) => !removed(id)) : asked;
+  if (value === "" || (Array.isArray(value) && !value.length)) return;
+  const fit = columnDefault({ type: prop.type, config: { ...config, default: value } });
+  if (fit === null) {
+    if (isDeepStrictEqual(asked, prop.config?.default)) return;
+    throw new HttpError(400, "bad_default", t("error.badDefault", { name: prop.name }));
+  }
+  if (prop.id && constrained(db, databaseId, prop.id)) throw new HttpError(400, "default_unique", t("error.defaultUnique", { name: prop.name }));
+  config.default = fit;
+}
+
 export const databaseRoutes: FastifyPluginAsync = async (app) => {
   const db = app.db;
   /** Whether a user can see a row (to name it when a write is refused for repeating its value). */
@@ -316,7 +381,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const body = req.body as { bulkOperation?: unknown; values?: unknown; markdown?: unknown } | null;
     if (body?.bulkOperation === undefined) return undefined;
     if (!req.tokenScope) throw new HttpError(403, "bulk_token_required", "Bulk operations require a write token.");
-    const allowed = kind === "create" ? ["values", "icon", "markdown", "bulkOperation"] : ["values", "icon", "bulkOperation"];
+    const allowed = kind === "create" ? ["values", "icon", "markdown", "today", "bulkOperation"] : ["values", "icon", "bulkOperation"];
     if (Object.keys(body).some(k => !allowed.includes(k))) throw new HttpError(400, "invalid_bulk_input", "Unexpected bulk item field.");
     if (typeof body.bulkOperation === "object" && body.bulkOperation !== null && "operationId" in body.bulkOperation
         && !operationIdentity.safeParse(body.bulkOperation.operationId).success) {
@@ -685,6 +750,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     } else {
       delete config.plugin;
     }
+    settleDefault(db, req.params.id, { name: input.name, type: input.type }, config);
     if (input.type === "rollup") checkRollupConfig(db, listProperties(db, req.params.id), config);
     if (input.type === "formula" && config.expression?.trim()) checkFormula(listProperties(db, req.params.id), null, config.expression);
     const nextPos = (databaseId: string) =>
@@ -761,6 +827,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (input.config?.expression?.trim() && prop.type === "formula" && input.config.expression !== prop.config.expression) {
       checkFormula(properties, prop.id, input.config.expression);
     }
+    // A default value is checked against the settings it comes with; with a new type, it stays only if it fits (below).
+    if (input.config && (!input.type || input.type === prop.type)) settleDefault(db, req.params.id, prop, input.config);
 
     const guard = removalGuard(req.query);
     if (guard && hasOptions(prop.type) && input.config?.options && (!input.type || input.type === prop.type)) {
@@ -790,6 +858,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           ...defaultConfig(target),
           ...(input.config ?? {}),
         });
+        const fit = columnDefault({ type: target, config });
+        if (fit === null) delete config.default;
+        else config.default = fit;
         rows.forEach((r, i) => {
           const props = { ...(r.props ?? {}) } as Record<string, CellValue>;
           if (values[i] === null || ["created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id"].includes(target)) delete props[prop.id];
@@ -870,6 +941,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const input = parseBody(uniqueConstraintsInputSchema, req.body);
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    // Every new row would get the same value: a column with a default value can't be unique.
+    const properties = listProperties(db, req.params.id);
+    for (const id of new Set(input.constraints.flatMap((c) => c.propertyIds))) {
+      const prop = properties.find((p) => p.id === id);
+      if (prop && columnDefault(prop) !== null) throw new HttpError(400, "default_unique", t("error.defaultUnique", { name: prop.name }));
+    }
     return { uniqueConstraints: setUniqueConstraints(db, req.params.id, input.constraints) };
   });
 
@@ -1039,7 +1116,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const properties = listProperties(db, database.id);
     const md = (req.body as { markdown?: unknown } | null)?.markdown;
     const key: ReceiptKey | undefined = bulk && { userId: user.id, databaseId: database.id, operationId: bulk.operationId };
-    const fingerprint = bulk && digest({ kind: "create", input, markdown: md ?? null });
+    // The caller's day is no part of what the row is: the same item sent again another day is the same operation.
+    const { today: _today, ...asked } = input;
+    const fingerprint = bulk && digest({ kind: "create", input: asked, markdown: md ?? null });
     if (bulk) {
       if (input.title !== undefined || input.templateId !== undefined || input.after !== undefined) throw new HttpError(400, "invalid_bulk_input", "Use values and optional Markdown.");
       assertUnambiguousValues(properties, input.values);
@@ -1057,9 +1136,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const templateId = input.templateId === undefined ? database.defaultTemplateId : input.templateId;
     const template = templateId ? listRowTemplates(db, database.id).find((tpl) => tpl.id === templateId) : undefined;
     if (input.templateId && !template) throw notFound();
+    const templateCells = (template ? db.select({ props: pages.props }).from(pages).where(eq(pages.id, template.id)).get()?.props ?? {} : {}) as Record<string, unknown>;
+    // Columns with a default value fill the cells that neither the request nor the template gives.
+    Object.assign(values, defaultCells(db, database.id, properties, values, templateCells, { userId: user.id, today: rowDay(input.today) }));
     {
       // Values declared unique: refused before anything is reserved or written (the template's own cells count).
-      const base = template ? { ...(db.select({ props: pages.props }).from(pages).where(eq(pages.id, template.id)).get()?.props ?? {}) } as Record<string, unknown> : {};
+      const base = { ...templateCells };
       for (const [k, v] of Object.entries(values)) {
         if (v === null) delete base[k];
         else base[k] = v;
