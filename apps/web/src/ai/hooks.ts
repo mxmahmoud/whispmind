@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { isOpenAiRun } from "@whispmind/shared";
 import { AI_RUN_EVENT, aiRunKey } from "../lib/live";
 import { aiRunsApi, type AnswerPreviewInput, type RunAnswer } from "./api";
+import { runAvailability } from "./availability";
 import { runActivity, type RunActivity } from "./runState";
 
 /** Without the live connection, an open run that is on screen is read this often; with it, this is only a safety net. */
@@ -27,10 +28,56 @@ const usePageVisible = () =>
 
 export const AI_INFO_KEY = ["ai-info"] as const;
 
-/** Whether the person may start runs, with what, and what is left today. `data` is null where nothing is offered. */
-export function useAiInfo() {
+/** While a limit blocks runs, it is asked this often whether it still does: an hour or a day passes without any event. */
+export const BLOCKED_POLL_MS = 30_000;
+/** A run at work sends an event each second: what is left is read again at most this often. */
+export const INFO_GAP_MS = 5_000;
+
+export const aiInfoQuery = queryOptions({
+  queryKey: AI_INFO_KEY,
+  queryFn: aiRunsApi.info,
+  staleTime: 30_000,
   // Read again whenever something that offers runs appears: what is left today changes with each question.
-  return useQuery({ queryKey: AI_INFO_KEY, queryFn: aiRunsApi.info, staleTime: 30_000, refetchOnMount: "always" });
+  refetchOnMount: "always",
+  // Not while the tab is hidden (React Query's default).
+  refetchInterval: (query) => (runAvailability(query.state.data).blocked ? BLOCKED_POLL_MS : false),
+});
+
+/**
+ * Reads the info again after a run moved on, of this tab or of another: one that ends makes room for the next, one
+ * that starts takes it. Returns how to stop.
+ */
+export function followRuns(qc: QueryClient): () => void {
+  let timer: number | undefined;
+  let readAt = -Infinity;
+  const changed = () => {
+    // A read already due covers this event too.
+    if (timer !== undefined) return;
+    timer = window.setTimeout(
+      () => {
+        timer = undefined;
+        readAt = Date.now();
+        // Several things on screen follow the runs: they share one request.
+        void qc.invalidateQueries({ queryKey: AI_INFO_KEY }, { cancelRefetch: false });
+      },
+      Math.max(0, readAt + INFO_GAP_MS - Date.now()),
+    );
+  };
+  window.addEventListener(AI_RUN_EVENT, changed);
+  return () => {
+    window.clearTimeout(timer);
+    window.removeEventListener(AI_RUN_EVENT, changed);
+  };
+}
+
+/**
+ * Whether the person may start runs, with what, and what is left today, kept up to date while on screen. `data` is null
+ * where nothing is offered.
+ */
+export function useAiInfo() {
+  const qc = useQueryClient();
+  useEffect(() => followRuns(qc), [qc]);
+  return useQuery(aiInfoQuery);
 }
 
 /** What a run would do, for the consent. No model is asked. */

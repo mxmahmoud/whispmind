@@ -12,9 +12,10 @@ vi.hoisted(() => {
 });
 
 import type { AiProposalPreview } from "../src/ai/api";
-import { appliesAtOnce, ProposalItem, ProposalPreviewBody } from "../src/ai/ProposalList";
+import { appliesAtOnce, giveFocusBack, ProposalItem, ProposalPreviewBody } from "../src/ai/ProposalList";
 import { watchRuns, WATCH_GAP_MS } from "../src/ai/hooks";
 import { RunCard, RunTimeline } from "../src/ai/RunCard";
+import { stepDetails } from "../src/ai/StepDetails";
 import { aiRunKey } from "../src/lib/live";
 import { announcement, answerResult, elapsedMs, formatElapsed, headline, runActivity, runState, sourceHref, stepState } from "../src/ai/runState";
 
@@ -219,6 +220,20 @@ describe("the card of a run", () => {
   });
 });
 
+describe("what a check took out", () => {
+  const text = (images: number, links: number, references: number) => {
+    const details = stepDetails({ kind: "check", shown: { removed: { images, links, references } } });
+    return details ? renderToStaticMarkup(createElement("div", null, details)) : null;
+  };
+
+  it("names only the kinds removed, one or several of each", () => {
+    expect(text(0, 1, 0)).toBe("<div><p>Removed: 1 link.</p></div>");
+    expect(text(2, 0, 1)).toBe("<div><p>Removed: 2 images, 1 reference.</p></div>");
+    expect(text(1, 3, 2)).toBe("<div><p>Removed: 1 image, 3 links, 2 references.</p></div>");
+    expect(text(0, 0, 0)).toBeNull();
+  });
+});
+
 const column = (id: string, name: string, type: DatabaseProperty["type"] = "text"): DatabaseProperty => ({ id, name, type, config: {}, position: 0 });
 const proposal: AiRunProposalView = {
   id: "p1",
@@ -272,6 +287,24 @@ describe("suggested changes", () => {
     expect(appliesAtOnce(preview({ overwrites: 0 }))).toBe(false);
     expect(appliesAtOnce(preview({ overwrites: 0, changes: [{ kind: "append", end: "", markdown: "x" }] }))).toBe(true);
     expect(appliesAtOnce(preview({ overwrites: 0, changes: [], problem: "Locked" }))).toBe(false);
+  });
+
+  it("gives a lost focus back to the button pressed, or to the item once the button can't take it", () => {
+    const body = {};
+    const focused: string[] = [];
+    const item = { focus: () => focused.push("item") } as unknown as HTMLElement;
+    const button = (isConnected: boolean, disabled: boolean) => ({ isConnected, disabled, focus: () => focused.push("button") }) as unknown as HTMLButtonElement;
+    Object.assign(document, { body, activeElement: body });
+    giveFocusBack(button(true, false), item);
+    // Applied or dismissed: the buttons are gone, or still switched off.
+    giveFocusBack(button(false, false), item);
+    giveFocusBack(button(true, true), item);
+    expect(focused).toEqual(["button", "item", "item"]);
+    // The person has moved on: the focus stays where it is.
+    Object.assign(document, { activeElement: {} });
+    giveFocusBack(button(true, false), item);
+    expect(focused).toHaveLength(3);
+    Object.assign(document, { body: undefined, activeElement: undefined });
   });
 
   it("lists a change with its buttons while open, and what became of it after", () => {

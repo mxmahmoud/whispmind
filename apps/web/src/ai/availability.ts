@@ -35,6 +35,9 @@ export function runChoice(wanted: Partial<RunChoice>, info: AiInfo | null | unde
   };
 }
 
+/** What Start sends: "don't ask again" only while its box is on screen, which it isn't for a run that searches the web. */
+export const startChoice = (choice: RunChoice, dontAskAgain: boolean) => ({ ...choice, dontAskAgain: dontAskAgain && !choice.web });
+
 /**
  * The consent is shown before each run, unless the person said not to ask again in this conversation; a run that
  * searches the web always asks, because its search words leave the server.

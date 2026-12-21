@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { aiStepKey, AI_RUN_DEPTHS, currentLocale, t, type AiInfo, type AiRunPreview } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
-import { runAvailability, runChoice, type RunChoice } from "./availability";
+import { runAvailability, runChoice, startChoice, type RunChoice } from "./availability";
 import { EffortPicker, effortName } from "./EffortPicker";
 import { useAiInfo, useRunPreview } from "./hooks";
 import { Sheet, useNarrow } from "./Sheet";
@@ -56,7 +56,7 @@ export function RunOffer(props: RunOfferProps) {
     setStarting(true);
     setFailed(null);
     try {
-      await props.onStart({ ...choice, dontAskAgain });
+      await props.onStart(startChoice(choice, dontAskAgain));
     } catch (e) {
       setFailed(e);
     } finally {

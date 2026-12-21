@@ -139,8 +139,14 @@ export function stepDetails(step: Pick<AiRunStepView, "kind" | "shown">): ReactN
     }
     case "check": {
       const { removed } = shown as AiStepShown["check"];
-      if (!removed || (!removed.images && !removed.links && !removed.references)) return null;
-      return <p>{t("ai.card.removed", { images: removed.images, links: removed.links, references: removed.references })}</p>;
+      // Only the kinds of which something was removed, each in its own singular or plural.
+      const kinds = [
+        ["ai.card.removedImages", removed?.images ?? 0],
+        ["ai.card.removedLinks", removed?.links ?? 0],
+        ["ai.card.removedReferences", removed?.references ?? 0],
+      ] as const;
+      const parts = kinds.filter(([, count]) => count > 0).map(([key, count]) => t(key, { count }));
+      return parts.length ? <p>{t("ai.card.removed", { items: parts.join(", ") })}</p> : null;
     }
     default:
       return null;

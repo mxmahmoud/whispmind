@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import { t, type AiRunProposalView, type CellValue, type MessageKey } from "@whispmind/shared";
@@ -60,10 +60,24 @@ export function ProposalList({ runId, proposals, web }: ProposalListProps) {
   );
 }
 
+/**
+ * Gives the focus back after a change was looked at or decided, when it was lost with its button (a button that is
+ * switched off or gone drops it): to that button, or to the item once the button can't take it.
+ */
+export function giveFocusBack(button: HTMLButtonElement, item: HTMLElement | null) {
+  const at = document.activeElement;
+  if (at && at !== document.body) return;
+  (button.isConnected && !button.disabled ? button : item)?.focus();
+}
+
 function Proposal({ runId, proposal }: { runId: string; proposal: AiRunProposalView }) {
   const qc = useQueryClient();
-  const [preview, setPreview] = useState<AiProposalPreview | null>(null);
-  const [changed, setChanged] = useState(false);
+  /** The preview on screen. `changed`: it is shown again because things changed since it was first shown. */
+  const [shown, setShown] = useState<{ preview: AiProposalPreview; changed: boolean } | null>(null);
+  const preview = shown?.preview;
+  const item = useRef<HTMLLIElement>(null);
+  /** The button of the list last pressed. */
+  const pressed = useRef<HTMLButtonElement | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: aiRunKey(runId) });
   const look = async () => aiRunsApi.proposalPreview(runId, proposal.id);
 
@@ -71,9 +85,9 @@ function Proposal({ runId, proposal }: { runId: string; proposal: AiRunProposalV
     /** `seen`: the preview on screen. Without one, it is read now and shown instead if anything would be lost. */
     mutationFn: async (seen: AiProposalPreview | null) => {
       const current = seen ?? (await look());
-      if (!seen && !appliesAtOnce(current)) return void setPreview(current);
+      if (!seen && !appliesAtOnce(current)) return void setShown({ preview: current, changed: false });
       await aiRunsApi.applyProposal(runId, proposal.id, current.revision);
-      setPreview(null);
+      setShown(null);
       // What was written shows in the lists and databases that are open.
       void qc.invalidateQueries({ queryKey: ["database"] });
       void qc.invalidateQueries({ queryKey: ["pages"] });
@@ -82,47 +96,53 @@ function Proposal({ runId, proposal }: { runId: string; proposal: AiRunProposalV
       // Something changed since it was looked at: it is shown again as things are now.
       if (e instanceof ApiError && (e.code === "proposal_changed" || e.code === "proposal_overwrites")) {
         const now = await look().catch(() => null);
-        setPreview(now);
-        setChanged(!!now);
+        setShown(now && { preview: now, changed: true });
       }
     },
     onSettled: refresh,
   });
   const dismiss = useMutation({
     mutationFn: () => aiRunsApi.dismissProposal(runId, proposal.id),
-    onSuccess: () => setPreview(null),
+    onSuccess: () => setShown(null),
     onSettled: refresh,
   });
   const show = useMutation({
     mutationFn: look,
-    onSuccess: (p) => {
-      setChanged(false);
-      setPreview(p);
-    },
+    onSuccess: (p) => setShown({ preview: p, changed: false }),
   });
 
   const close = () => {
-    setPreview(null);
+    setShown(null);
     // What went wrong was about what the dialog showed.
     apply.reset();
     dismiss.reset();
   };
   const busy = apply.isPending || dismiss.isPending;
   const error = apply.error ?? dismiss.error ?? show.error;
+  const settled = !busy && !show.isPending && !preview;
+  useEffect(() => {
+    if (!settled || !pressed.current) return;
+    giveFocusBack(pressed.current, item.current);
+    pressed.current = null;
+  }, [settled]);
+  const press = (button: HTMLButtonElement, act: () => void) => {
+    pressed.current = button;
+    act();
+  };
   return (
-    <li>
+    <li ref={item} tabIndex={-1} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60">
       <ProposalItem
         proposal={proposal}
         busy={busy || show.isPending}
         error={preview ? null : error}
-        onPreview={() => show.mutate()}
-        onApply={() => apply.mutate(null)}
-        onDismiss={() => dismiss.mutate()}
+        onPreview={(button) => press(button, () => show.mutate())}
+        onApply={(button) => press(button, () => apply.mutate(null))}
+        onDismiss={(button) => press(button, () => dismiss.mutate())}
       />
       {preview && (
         <Sheet title={changeName(proposal.tool)} onClose={close} wide>
           <ProposalPreviewBody preview={preview} />
-          {changed && (
+          {shown.changed && (
             <p role="alert" className="mt-2 text-sm text-amber-700 dark:text-amber-400">
               {t("ai.changes.changedSince")}
             </p>
@@ -161,9 +181,9 @@ export function ProposalItem({
   proposal: AiRunProposalView;
   busy: boolean;
   error: unknown;
-  onPreview: () => void;
-  onApply: () => void;
-  onDismiss: () => void;
+  onPreview: (button: HTMLButtonElement) => void;
+  onApply: (button: HTMLButtonElement) => void;
+  onDismiss: (button: HTMLButtonElement) => void;
 }) {
   const open = proposal.status === "open";
   const small = "px-2 py-1 text-xs";
@@ -195,13 +215,13 @@ export function ProposalItem({
       )}
       {open && (
         <div className="mt-1 flex flex-wrap gap-1">
-          <Button type="button" variant="ghost" className={small} disabled={busy} onClick={onPreview}>
+          <Button type="button" variant="ghost" className={small} disabled={busy} onClick={(e) => onPreview(e.currentTarget)}>
             {t("ai.changes.preview")}
           </Button>
-          <Button type="button" className={small} disabled={busy} onClick={onApply}>
+          <Button type="button" className={small} disabled={busy} onClick={(e) => onApply(e.currentTarget)}>
             {t("ai.changes.apply")}
           </Button>
-          <Button type="button" variant="ghost" className={small} disabled={busy} onClick={onDismiss}>
+          <Button type="button" variant="ghost" className={small} disabled={busy} onClick={(e) => onDismiss(e.currentTarget)}>
             {t("ai.changes.dismiss")}
           </Button>
         </div>

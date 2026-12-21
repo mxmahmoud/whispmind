@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { AiInfo, AiRunPreview } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load.
@@ -10,9 +11,10 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 
-import { consentMemory, needsConsent, runAvailability, runChoice, type RunChoice } from "../src/ai/availability";
+import { consentMemory, needsConsent, runAvailability, runChoice, startChoice, type RunChoice } from "../src/ai/availability";
 import { complexitySignals, looksComplex } from "../src/ai/complexity";
 import { EffortPicker } from "../src/ai/EffortPicker";
+import { aiInfoQuery, BLOCKED_POLL_MS, followRuns, INFO_GAP_MS } from "../src/ai/hooks";
 import { RunMode, StepsButton } from "../src/ai/RunMode";
 import { RunOfferCard, type RunOfferCardProps } from "../src/ai/RunOffer";
 
@@ -77,6 +79,13 @@ describe("what may be chosen", () => {
     expect(runChoice(wanted, info, true)).toEqual(wanted);
     expect(runChoice(wanted, { ...info, web: false, efforts: ["default"] }, false)).toEqual({ depth: "thorough", web: false, proposals: false, effort: "default" });
     expect(runChoice({}, info, true)).toEqual({ depth: "standard", web: false, proposals: false, effort: "default" });
+  });
+
+  it("sends \"don't ask again\" only while its box is shown", () => {
+    const choice: RunChoice = { depth: "standard", web: false, proposals: false, effort: "default" };
+    expect(startChoice(choice, true)).toEqual({ ...choice, dontAskAgain: true });
+    // Ticked, then the web switched on: the box is gone, and so is the tick.
+    expect(startChoice({ ...choice, web: true }, true).dontAskAgain).toBe(false);
   });
 
   it("asks before each run unless told not to, and always with the web", () => {
@@ -191,5 +200,56 @@ describe("the controls of the composer", () => {
   it("offer the steps as a button, never by themselves", () => {
     expect(renderToStaticMarkup(createElement(StepsButton, { kind: "hint", onClick: () => {} }))).toContain("work in steps?");
     expect(renderToStaticMarkup(createElement(StepsButton, { kind: "after", onClick: () => {} }))).toContain("Work this out in steps");
+  });
+});
+
+describe("what is left, while something offers runs", () => {
+  const every = (data: AiInfo | null) => (aiInfoQuery.refetchInterval as (q: unknown) => number | false)({ state: { data } });
+
+  it("asks again now and then only while a limit blocks runs", () => {
+    expect(every(info)).toBe(false);
+    expect(every(null)).toBe(false);
+    expect(every({ ...info, usage: { ...info.usage, usedHour: 6 } })).toBe(BLOCKED_POLL_MS);
+    expect(every({ ...info, budget: { limit: 5, used: 5, scope: "person" } })).toBe(BLOCKED_POLL_MS);
+  });
+
+  it("is read again when a run moves on: room made by one that ended is offered", async () => {
+    vi.useFakeTimers();
+    const events = new EventTarget();
+    vi.stubGlobal("window", { addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events), setTimeout, clearTimeout });
+    let open = 2;
+    // An answer takes a moment, as over a network.
+    const fetched = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return Response.json({ ...info, usage: { ...info.usage, open } });
+    });
+    vi.stubGlobal("fetch", fetched);
+    const client = new QueryClient();
+    const observer = new QueryObserver(client, aiInfoQuery);
+    const unsubscribe = observer.subscribe(() => {});
+    // Two things on screen follow the runs: one request between them.
+    const stops = [followRuns(client), followRuns(client)];
+    const blocked = () => runAvailability(observer.getCurrentResult().data).blocked;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(blocked()).toContain("2");
+
+    // A run of another conversation works, then ends: its last event is not lost in the gap.
+    events.dispatchEvent(new Event("whispmind:ai-run"));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    open = 1;
+    events.dispatchEvent(new Event("whispmind:ai-run"));
+    await vi.advanceTimersByTimeAsync(INFO_GAP_MS);
+    expect(fetched).toHaveBeenCalledTimes(3);
+    expect(blocked()).toBeNull();
+
+    for (const stop of stops) stop();
+    events.dispatchEvent(new Event("whispmind:ai-run"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetched).toHaveBeenCalledTimes(3);
+    unsubscribe();
+    client.clear();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 });
