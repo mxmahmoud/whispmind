@@ -69,6 +69,15 @@ describe("addresses and domains", () => {
     expect(webDomain(".example.org.")).toBe("example.org");
     expect(webDomain("https://example.org/news")).toBe("example.org");
     expect(webDomain("bücher.example")).toBe("xn--bcher-kva.example");
+    // Addresses: IPv4, and IPv6 with or without brackets, as an address spells them. A range isn't a domain.
+    expect(webDomain("8.8.8.8")).toBe("8.8.8.8");
+    expect(webDomain("2001:DB8::1")).toBe("2001:db8::1");
+    expect(webDomain("2001:0db8:0:0::0001")).toBe("2001:db8::1");
+    expect(webDomain("[2001:db8::1]")).toBe("2001:db8::1");
+    expect(webDomain("fe80::1%eth0")).toBe("fe80::1");
+    expect(webDomain("203.0.113.0/24")).toBeNull();
+    expect(webDomain("2001:db8::/32")).toBeNull();
+    expect(webDomain("[2001:db8::]/32")).toBeNull();
     expect(webDomain("ftp://example.org")).toBeNull();
     expect(webDomain("not a domain")).toBeNull();
     expect(webDomain("")).toBeNull();
@@ -91,6 +100,12 @@ describe("addresses and domains", () => {
     expect(webHostAllowed({ allow: ["not a domain"] }, at("https://example.org/"))).toBe(false);
     expect(webHostAllowed({ allow: ["8.8"] }, at("http://8.8.8.8/"))).toBe(false);
     expect(webHostAllowed({ deny: ["8.8.8.8"] }, at("http://8.8.8.8/"))).toBe(false);
+    // An IPv6 address is refused however it is typed.
+    for (const entry of ["2001:db8::1", "2001:0DB8::0001", "[2001:db8::1]"]) {
+      expect(webHostAllowed({ deny: [entry] }, at("http://[2001:db8::1]/")), entry).toBe(false);
+    }
+    expect(webHostAllowed({ deny: ["2001:db8::1"] }, at("http://[2001:db8::2]/"))).toBe(true);
+    expect(webHostAllowed({ allow: ["2001:db8::1"] }, at("http://[2001:db8::2]/"))).toBe(false);
     expect(webHostAllowed({ allow: ["bücher.example"] }, at("https://www.bücher.example/"))).toBe(true);
   });
 

@@ -154,8 +154,13 @@ export function webAddress(raw: string): URL | null {
  * "bücher.example"), as addresses spell it; null when it isn't one.
  */
 export function webDomain(entry: string): string | null {
-  const text = entry.trim().toLowerCase().replace(/^\*?\./, "");
+  let text = entry.trim().toLowerCase().replace(/^\*?\./, "");
   if (!text || text.length > MAX_ADDRESS) return null;
+  // An IPv6 address typed without the brackets an address needs ("2001:db8::1"); a zone ("%eth0") is never part of one.
+  if (net.isIPv6(text)) text = `[${text.replace(/%.*$/, "")}]`;
+  // An address range ("203.0.113.0/24") isn't a domain: read as an address, it would match its first address only.
+  const slash = text.indexOf("/");
+  if (slash > 0 && /^\d+$/.test(text.slice(slash + 1)) && net.isIP(text.slice(0, slash).replace(/^\[|\]$/g, ""))) return null;
   try {
     const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//.test(text) ? text : `http://${text}`);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
