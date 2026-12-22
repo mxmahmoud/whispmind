@@ -693,6 +693,11 @@ export function createAutomations(app: FastifyInstance) {
       mayReadUrl: () => opts.origin !== "form" && !publicFormFills(app, a.databaseId, step.sources.rowUrl!),
       now: zonedMinute(opts.at, zoneOf(a)),
     });
+    // Changed, turned off, taken over or deleted while the row and the view were read: `abandon` ends only the runs that
+    // wait for the AI by then.
+    const current = db.select().from(automations).where(eq(automations.id, a.id)).get();
+    const asIs = (x: AutomationRow) => JSON.stringify([x.trigger, x.steps, x.createdBy]);
+    if (!current || (!current.enabled && !opts.manual) || asIs(current) !== asIs(a)) return "changed";
     // Before it starts: it may end at once.
     asked.set(lineId, { opts, vars });
     db.update(automationRuns).set({ status: "waiting" }).where(eq(automationRuns.id, lineId)).run();

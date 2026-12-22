@@ -152,7 +152,7 @@ function rowData(db: Db, author: UserRow, databaseId: string, row: DatabaseRow, 
   const content = page?.content ? inlineSyncedBlocks(db, page.content as ProseMirrorNode, canReadSynced(db, author.id)) : null;
   // Without the addresses of images and files: they lead nowhere outside this server.
   const text = toMarkdown(content, { file: () => "", page: () => null })
-    .replace(/!\[([^\]\n]{0,300})\]\([^)\n]*\)/g, "$1")
+    .replace(/!\[([^\]\n]{0,300})\]\([^)\n]{0,2048}\)/g, "$1")
     .trim();
   return [cells, text].filter(Boolean).join("\n\n").slice(0, ROW_CHARS);
 }
@@ -341,7 +341,7 @@ export function aiUrlCell(text: string, vars: Record<string, string>, scope: San
 /** A link or an image that ends before a text does. */
 const CLOSED_LINK = /!?\[[^[\]]*\]\([^()]*\)/g;
 /** A link definition that a text ends in: its address may be on the next line. */
-const OPEN_DEFINITION = /(?:^|\n)[ \t>]*\[(?:\\[\s\S]|[^[\]\\]){1,999}\]:[ \t]*\n?[^\n]*$/;
+const OPEN_DEFINITION = /(?:^|\n)[ \t>]*\[(?:\\[\s\S]|[^[\]\\]){1,999}\]:(?:[ \t]*\n)?[^\n]*$/;
 
 /**
  * Whether what comes after a text would be inside an address begun in it: a link's, or anything else's (an image, a

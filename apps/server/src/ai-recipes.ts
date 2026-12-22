@@ -490,7 +490,7 @@ const reviewSchema = objectSchema<ReviewOutput>((o) => {
     verdict,
     issues: lines(o.issues, 8, 500),
     unsupported: lines(o.unsupported, 8, 500),
-    instructionsInSources: Array.isArray(told) ? told.length > 0 : told === true || (typeof told === "string" && !/^\s*(false|no|none)?\s*$/i.test(told)),
+    instructionsInSources: Array.isArray(told) ? told.length > 0 : told === true || (typeof told === "string" && !/^(false|no|none)?$/i.test(told.trim())),
   };
 });
 
@@ -576,7 +576,7 @@ function readPage(ctx: AiStepContext, id: string): { title: string; text: string
   if (!page) return null;
   const content = page.content ? inlineSyncedBlocks(ctx.db, page.content as ProseMirrorNode, canReadSynced(ctx.db, ctx.run.userId)) : null;
   const text = toMarkdown(content, { file: () => "", page: () => null })
-    .replace(/!\[([^\]\n]{0,300})\]\([^)\n]*\)/g, "$1")
+    .replace(/!\[([^\]\n]{0,300})\]\([^)\n]{0,2048}\)/g, "$1")
     .trim();
   return { title: page.title, text: [page.description, page.cells, text].filter(Boolean).join("\n\n"), updated: page.updatedAt.toISOString().slice(0, 10) };
 }

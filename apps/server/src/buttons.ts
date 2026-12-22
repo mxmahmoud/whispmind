@@ -391,10 +391,18 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         if (address) out[key] = address;
         continue;
       }
-      let value = cellFromText(prop.type, fill(text), { now, userId: anonymous ? "" : user.id, order: user.locale === "en" ? "mdy" : "dmy" });
-      if (value === undefined) continue;
-      // "me" is nobody for an answer without an account.
-      if (prop.type === "person") value = (value as string[]).filter(Boolean).map((v) => (UUID.test(v) ? v : findUser(db, v)));
+      let value: unknown;
+      try {
+        value = cellFromText(prop.type, fill(text), { now, userId: anonymous ? "" : user.id, order: user.locale === "en" ? "mdy" : "dmy" });
+        if (value === undefined) continue;
+        // "me" is nobody for an answer without an account.
+        if (prop.type === "person") value = (value as string[]).filter(Boolean).map((v) => (UUID.test(v) ? v : findUser(db, v)));
+      } catch (err) {
+        // These errors say the value, and everyone who can open the database reads them in the automation's log. What an
+        // AI wrote may rest on pages that only the automation's author can read.
+        if (ctx.ai && text.includes("{{")) throw new HttpError(400, "invalid_value", t("error.invalidValue", { name: prop.name }));
+        throw err;
+      }
       out[key] = value;
     }
     return out;

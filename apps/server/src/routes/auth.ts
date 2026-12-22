@@ -197,6 +197,8 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
 
     // Written before the account goes: the line keeps the person's name.
     audit(db, req, { action: "account.deleted", details: { spacesDeleted: toDelete.length } });
+    // Their AI runs stop at once, the call to the AI service under way too, instead of at their next step.
+    app.aiRuns.delete(user.id);
     db.transaction((tx) => {
       if (toDelete.length) tx.delete(workspaces).where(inArray(workspaces.id, toDelete)).run();
       // Sessions, memberships and shares go with the account; what it wrote in shared spaces stays.

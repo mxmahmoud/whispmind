@@ -29,7 +29,7 @@ export function fenceTag(name: string): string {
 }
 
 /** Where a tag could open or close: "<", spaces and "/", then a name, read whole. */
-const TAG_START = /<(?=\s*\/?\s*([A-Za-z][\w-]*))/g;
+const TAG_START = /<(?=\s*(?:\/\s*)?([A-Za-z][\w-]*))/g;
 
 /**
  * The text, the tag of the request kept out of it (it could only hold it by chance): its "<" becomes "&lt;", in any

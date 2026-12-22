@@ -569,6 +569,10 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     return { allowed: run.origin === "chat" && settings.aiRunGuests && (!service || service.info().guests), guest: true };
   }
 
+  /** Whether the automation a run works for is gone (its database deleted for good, say): nobody waits for its result. */
+  const orphaned = (run: AiRunRecord): boolean =>
+    run.origin === "automation" && !db.select({ id: automations.id }).from(automations).where(eq(automations.id, run.originId)).get();
+
   /** How long a run has worked, in ms: the time of its steps, those tried again included. */
   function workedMs(runId: string): number {
     const row = db.select({ ms: sum(aiRunSteps.durationMs) }).from(aiRunSteps).where(eq(aiRunSteps.runId, runId)).get();
@@ -582,9 +586,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     const recipe = recipes[run.recipe as keyof AiRecipes] as AiRecipe | undefined;
     if (!input || !recipe) return void settle(run.id, WAITING, "failed", "error");
     if (!ownerOf(run, settings, service).allowed) return void settle(run.id, WAITING, "failed", "forbidden");
-    if (run.origin === "automation" && !db.select({ id: automations.id }).from(automations).where(eq(automations.id, run.originId)).get()) {
-      return void settle(run.id, WAITING, "cancelled", "gone");
-    }
+    if (orphaned(run)) return void settle(run.id, WAITING, "cancelled", "gone");
     if (now - run.createdAt.getTime() > AI_RUN_LIMITS.startWithinMs) return void settle(run.id, WAITING, "expired", run.startedAt ? "time_limit" : "too_late");
     const leftMs = input.limits.ms - workedMs(run.id);
     if (leftMs <= 0) return void settle(run.id, WAITING, "expired", "time_limit");
@@ -623,8 +625,9 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
   }
 
   /**
-   * Stops a run under way (throwing why) that may not go on: deleted, cancelled, runs (or AI automations) turned off, or
-   * its owner no longer allowed to have runs. Gives the settings of now, and whether its owner is a guest.
+   * Stops a run under way (throwing why) that may not go on: deleted, cancelled, its automation gone, runs (or AI
+   * automations) turned off, or its owner no longer allowed to have runs. Gives the settings of now, and whether its
+   * owner is a guest.
    */
   function checkpoint(run: AiRunRecord, a: Active): { settings: InstanceSettings; guest: boolean } {
     const settings = getInstanceSettings(db);
@@ -632,6 +635,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     const row = db.select({ cancel: aiRuns.cancelRequested }).from(aiRuns).where(eq(aiRuns.id, run.id)).get();
     if (!row) a.controller.abort(new RunStop("deleted", null));
     else if (row.cancel) a.controller.abort(new RunStop("cancel", "cancelled"));
+    else if (orphaned(run)) a.controller.abort(new RunStop("cancel", "gone"));
     else if (!settings.aiRuns || (run.origin === "automation" && !settings.aiAutomations)) a.controller.abort(new RunStop("off", "runs_off"));
     else if (!owner.allowed) a.controller.abort(new RunStop("forbidden", "forbidden"));
     if (a.controller.signal.aborted) throw a.controller.signal.reason;
