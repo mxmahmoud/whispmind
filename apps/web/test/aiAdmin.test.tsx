@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_INSTANCE_SETTINGS, instanceSettingsInput, setLocaleResolver, type AiAdminRun, type AiOwnRun } from "@whispmind/shared";
+import { DEFAULT_INSTANCE_SETTINGS, instanceSettingsInput, setLocaleResolver, t, type AiAdminRun, type AiOwnRun } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load.
 vi.hoisted(() => {
@@ -206,11 +206,27 @@ describe("My account › AI activity", () => {
     expect(html).not.toContain("data-ai-activity-delete-all");
   });
 
+  it("says of a run that waits that it goes on by itself, and why one was cancelled when that is known", () => {
+    const problem = (status: AiOwnRun["status"], error: string | null, over: Partial<AiOwnRun> = {}) => runProblemText(summary({ status, error, ...over }));
+    expect(problem("waiting", "down")).toBe(t("ai.waiting.down"));
+    expect(problem("waiting", "rate_limited")).toBe(t("ai.waiting.rate_limited"));
+    expect(problem("waiting", "something_new")).toBe(t("ai.waiting.other"));
+    // One asked to stop won't go on.
+    expect(problem("waiting", "down", { cancelRequested: true })).toBeNull();
+    expect(problem("cancelled", "runs_off")).toBe(t("ai.runError.runs_off"));
+    expect(problem("cancelled", "gone")).toBe(t("ai.runError.gone"));
+    expect(problem("cancelled", null)).toBeNull();
+    expect(problem("expired", "time_limit")).toBe(t("ai.runError.time_limit"));
+    expect(problem("done", null)).toBeNull();
+    const html = render(AiActivity, { runs: [summary({ status: "waiting", error: "too_fast" })] });
+    expect(html).toContain("The run goes on by itself.");
+    expect(html).not.toContain("Try again");
+  });
+
   it("words a run by its state", () => {
     expect(runStatusText(summary({ status: "running", cancelRequested: true }))).toBe("Stopping…");
     expect(runStatusText(summary({ status: "cancelled", cancelRequested: true }))).toBe("Stopped");
     expect(runProblemText(summary({ status: "cancelled", error: "cancelled" }))).toBeNull();
-    expect(runProblemText(summary({ status: "waiting", error: "down" }))).toContain("unavailable");
     expect(canStopRun(summary({ status: "delivering" }))).toBe(false);
   });
 });

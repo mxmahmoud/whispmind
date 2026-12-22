@@ -15,6 +15,7 @@ import { Button, ErrorText } from "../components/ui";
 import { aiRunsApi } from "./api";
 import { effortName } from "./EffortPicker";
 import { AI_INFO_KEY, AI_SEEN_EVENT, aiInfoQuery, SAFETY_POLL_MS } from "./hooks";
+import { waitingKey } from "./runState";
 
 /** The most runs GET /api/ai/runs lists at once. */
 export const AI_ACTIVITY_LIMIT = 200;
@@ -23,9 +24,17 @@ export const AI_ACTIVITY_LIMIT = 200;
 export const runStatusText = (run: { status: AiRunStatus; cancelRequested: boolean }) =>
   run.cancelRequested && isOpenAiRun(run.status) ? t("ai.card.stopping") : t(`ai.status.${run.status}`);
 
-/** Why it ended badly, or why it waits; null when there is nothing to say (a stopped run says so already). */
-export const runProblemText = (run: { status: AiRunStatus; error: string | null }) =>
-  run.error && (run.status === "failed" || run.status === "expired" || run.status === "waiting") ? t(aiRunErrorKey(run.error)) : null;
+/**
+ * Why it ended badly or was stopped, or why it waits; null when there is nothing to say. A run that waits goes on by
+ * itself. "Stopped" says already that a person stopped it: only another reason is told.
+ */
+export const runProblemText = (run: { status: AiRunStatus; error: string | null; cancelRequested: boolean }) => {
+  if (!run.error) return null;
+  // One asked to stop won't go on.
+  if (run.status === "waiting") return run.cancelRequested ? null : t(waitingKey(run.error));
+  const stopped = run.status === "cancelled" && run.error !== "cancelled";
+  return stopped || run.status === "failed" || run.status === "expired" ? t(aiRunErrorKey(run.error)) : null;
+};
 
 export const originText = (origin: AiRunOrigin) => t(`ai.origin.${origin}`);
 
