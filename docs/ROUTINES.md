@@ -67,7 +67,7 @@ open at a time. A row that still needs something says so.
 | **At set times** | Every day, on weekdays you choose, on a day of the month, every quarter or every year, at one time of day. In a month too short for the day chosen, on its last day. |
 | **Before or on a date** | For each row of a database with a date in the column you choose: on the day, or up to a year ahead (minutes, hours, days or weeks). |
 | **When something changes in a database** | When a row is added; when a row changes, in any column or only in those you choose (at most 10); when a column becomes a value; or when a row is removed. |
-| **When certain weather is forecast** | Every day at one time, if the forecast for a place says so: rain, snow, a thunderstorm, dry weather, or a temperature above or below yours, today or on one of the next four days. Offered only while administrators allow the weather. |
+| **When certain weather is forecast** | Every day at one time, if the forecast for a place says so: rain, snow, a thunderstorm, dry weather, or a temperature above or below yours, today or on one of the next four days. Offered only while administrators allow the weather; while it is off, a routine saved with it is skipped and says so. |
 | **Only by hand** | Only when you press **Run now**. |
 
 The second and the third choice need a database. It is chosen once: a routine keeps its database, and one saved without
@@ -109,9 +109,12 @@ days, 1 week, or another time), the time of day, and conditions under **Only if*
 routine, named "Reminder:" and the name of the column. It is on, runs as you, and is listed under **Routines** like any
 other.
 
-Opening **Remind before…** again shows your own reminder for that column, to change it, turn it off or remove it.
-Reminders of other people, and routines with other steps, are only listed under **Routines**, so several people can each
-have a reminder on the same column. Guests can't set up reminders this way.
+Opening **Remind before…** again shows your own reminder for that column, to change it, turn it off or remove it. Its
+first line names the routine, with **Open** to go to it, and removing it asks first. When you have changed something,
+leaving the dialog, by **Cancel**, Escape, a press beside it, the browser's Back, **Open** or a search result for
+example, asks whether to discard your changes. Reminders of other people, and routines with other steps, are only listed
+under **Routines**, so several people can each have a reminder on the same column. Guests can't set up reminders this
+way.
 
 #### When a column becomes a value
 
@@ -179,7 +182,17 @@ Longer sources are read in part, and the history says how many.
 **The row, when others see the result.** When the result goes anywhere but to you, the AI is given the row without
 titles and values from other databases and without synced blocks of other pages. The rows of a view that an older
 routine reads are given without those values too. You may be the only one who can open them, and the result would tell.
-When only you are told, the row and the view are given as you read them.
+Nor do such values decide which rows of a view are given, or in which order, also of a view chosen here: a view that
+filters by a relation, a rollup or a formula that leads into another database gives the AI no rows (the AI run in the
+history counts the column as left out, or says that the source was read in part), and a sort by such a column has no
+effect. For a chosen view, choosing that database too, with all its rows, brings them back. A filter or sort by a
+relation between rows of the same database works as usual. When only you are told, the row and the view are given as you
+read them.
+
+**Values in messages and steps.** A `{{= formula}}` or `{{calc…}}` in a message or a step takes from another database
+only when everyone who can open the routine's database can open that one too. Otherwise the run fails and tells you
+which database to share. Steps that only notify you are worked out with all that you can read. See [Values from other
+databases](BUTTONS.md#values-from-other-databases).
 
 ### Where the result goes
 
@@ -190,7 +203,7 @@ For a task, choose one of four:
 | **Into a database, as new rows** | At most as many rows as you say, 1 to 10. A row whose link or title is there already is left out. Under **More options**, give columns a value of your own: the AI doesn't fill those in. |
 | **At the end of a page** | The text, added to that page. |
 | **On a new page each time** | A page under the one you choose, named after the routine and the day. |
-| **Only into the message** | Nothing. The text comes to you in the message, up to 1,000 characters; all of it is in the [history](#history), under **Show the AI run**. |
+| **Only into the message** | Nothing. The text comes to you in the message, up to 1,000 characters; all of it is in the [history](#history): press the run's line. |
 
 Everyone who can open the page or database sees the result there.
 
@@ -206,6 +219,9 @@ in a Person column of the row. In fixed steps, the step **Notify people** says i
 
 - **What they get.** A message is your own text. After a task, the others get a line written by Whispmind that says what
   was added and where, for example "3 new rows in Ideas". What the AI wrote is sent to you only.
+- **Your own changes.** Nobody is told about their own change or click, with one exception: a notice that uses the AI's
+  answer (`{{ai.…}}` in its title or text) goes to the routine's owner alone, and reaches them also when their own
+  change set the routine off.
 - **Who gets it.** Only people who can open the page the message is about: the row, else the place the routine wrote to,
   else its database. The others are left out, and the history says how many. A routine without a database that wrote
   nowhere sends your text to the people you chose, without a link.
@@ -305,9 +321,9 @@ for a skipped run:
 A skipped run is not a failure. When three runs in a row are skipped because the AI requests are used up, AI is off, or
 the AI service or the forecast can't be had, you are told once.
 
-**For the owner only.** You also see why a run failed, and, after an AI step, **Show the AI run**: its steps, searches
-and sources. **Run again** repeats a failed or skipped run on the same row. Everyone else who may see the routine sees
-how it went, without the reason of a failure.
+**For the owner only.** You also see why a run failed, and, after an AI step, what the AI did: press the run's line to
+see its steps, searches and sources. **Run again** repeats a failed or skipped run on the same row. Everyone else who
+may see the routine sees how it went, without the reason of a failure.
 
 ### Order, restarts and missed times
 
@@ -414,6 +430,16 @@ Each routine a template or a copy brings is written in the activity log, marked 
 - Times are looked at once a minute; nothing is more exact than that.
 - Runs that use the AI, the weather or a webhook share one queue, and the server works on one AI run at a time unless
   administrators allow more: slow services that one person's routines call can delay other people's.
+
+The rule for [values from other databases](BUTTONS.md#values-from-other-databases) decides what a step may take, not
+what happens to it afterwards:
+
+- Somebody who can read where the steps write, but neither database, reads the result there.
+- People who are given access later read what was written before.
+- `{{row.<column>}}` of a relation gives the ids of rows, also of a database that a reader can't open.
+- How long a run took is shown to everyone who can open the database. Whoever may edit a formula that a routine uses can
+  make it slow for certain values only, and so learn something about values that the routine's owner can open and they
+  can't.
 
 ## What a routine can't do
 

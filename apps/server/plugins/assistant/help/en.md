@@ -88,7 +88,7 @@ Keywords: reminder, reminders, remind, snooze, alarm, deadline, reminded, due | 
 - For a date column of a database (a payment, a deadline, an appointment): "Remind before…" in the column's menu. Choose
   who is told (you, or the people of a person column), how long before (on the day, 1 day, 1 week, any number of
   minutes, hours, days or weeks), the time of day, and "Only if" conditions. It makes an ordinary routine, listed under
-  "Routines".
+  "Routines". Opening it again shows your reminder and names that routine; leaving with changes asks first.
 - A repeating to-do moves its date on when checked, reminder included.
 - Each person can have 500 reminders of their own not done yet. Guests add theirs from a page shared with them.
 
@@ -192,7 +192,10 @@ Keywords: button, buttons, webhook, webhooks, variable, variables | bouton, bout
   change the current row, create a page (from a template or not), add text to a page, notify people, open a page or a
   link, call a webhook. It can first open a form.
 - Steps run on the server with the rights of the person clicking. Texts may hold variables ({{today}}, {{user}},
-  {{row.<column>}}, {{form.<field>}}, {{created.url}}…) and formulas ({{= dateAdd(prop("Due"), 1, "weeks")}}).
+  {{row.<column>}}, {{form.<field>}}, {{created.url}}…) and formulas ({{= dateAdd(prop("Due"), 1, "weeks")}}). {{row.…}}
+  of a formula or rollup column is empty: write {{= prop("Total")}} for it. A formula or {{calc…}} takes from another
+  database only when everyone who can open the place of the steps can open that database too; steps that only notify you
+  use all you can read.
 - Webhooks reach addresses on the internet only, unless an administrator allows the local network; administrators can
   also turn webhooks off.
 
@@ -249,7 +252,8 @@ Keywords: weather, forecast, rain, raining, rains, snow, storm, temperature, sun
   for one of the next four days, says rain, snow, storm, wet, dry, a high above or below a temperature, or a low below
   one (°C). For example: every Friday at 17:00, only if tomorrow is dry, notify me.
 - Steps after it can use {{weather.date}}, {{weather.summary}}, {{weather.max}}, {{weather.min}} and {{weather.place}}.
-- When no forecast is to be had, the run is skipped, not failed.
+- When no forecast is to be had, the run is skipped, not failed. While the weather is off, a routine that waits for a
+  forecast is skipped, and says so.
 - The weather has to be turned on by an administrator (Administration › Security). Without it, "Add a weather condition"
   isn't shown.
 - The Weather widget shows the weather of a place on a page or on the home page.

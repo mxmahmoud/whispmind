@@ -48,8 +48,9 @@ Requests made with an API token can't set up anything that notifies people:
   paused. Guests get the same treatment.
 - A sync push (`POST /api/sync/:space/push`) never adds or changes a button column's `notify` steps on the server: a
   pushed notify step that differs from the server's is replaced by the server's own, in its place, or left out. Notify
-  steps the push no longer has are removed. A push never moves a column or a view to another database. See
-  [Sync](DESKTOP.md#sync).
+  steps the push no longer has are removed. A push never moves a column or a view to another database, and a column
+  change that the app itself would refuse to that person, such as a relation into a database they can't open, is left
+  out. See [Sync](DESKTOP.md#sync).
 
 ## Requests and errors
 

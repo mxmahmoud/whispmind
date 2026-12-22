@@ -60,8 +60,10 @@ account. With **Quietly**, it appears under **Notifications** only: nothing on d
 
 - Only people who can see the page or row are told. The others are skipped without a message; a routine's history says
   how many.
-- Nobody is told about their own change or click. A row added by a public form, by a script or an agent with an API
-  token, or by a connected service is no one's own change, so the routine's owner is told.
+- Nobody is told about their own change or click. The one exception: a routine's notice with what the AI wrote reaches
+  its owner after their own change too (see [Who is told](ROUTINES.md#who-is-told)). A row added by a public form, by a
+  script or an agent with an API token, or by a connected service is no one's own change, so the routine's owner is
+  told.
 - Each button or routine keeps one entry per page and person. The next notice replaces it and comes back unread. Notices
   about removed rows lead to the database and keep one entry per row.
 - A person gets at most 30 such notices an hour, and one step tells at most 20 people. Those held back are noted in the
@@ -102,25 +104,52 @@ button **Insert variable** at a field does.
 | `{{today}}`, `{{now}}` | The date (and time) of the person clicking; for a routine, in its [time zone](#time-zone). |
 | `{{user}}`, `{{user.email}}`, `{{me}}` | Their name, email, and id (for person columns); in a routine, those of its owner. |
 | `{{page.title}}`, `{{page.url}}` | The page the button is in (for a button column: the row). |
-| `{{row.title}}`, `{{row.<column>}}`, `{{row.id}}` | The current row's values, by column name. `{{row.<column id>}}` reads a value by the column's id, which keeps working after the column is renamed. |
+| `{{row.title}}`, `{{row.<column>}}`, `{{row.id}}` | The current row's values as they are stored, by column name: a relation gives the ids of its rows, and a formula or rollup column is empty. For those, the list of variables offers `{{= prop("<column>")}}`, which works them out. `{{row.<column id>}}` reads a value by the column's id, which keeps working after the column is renamed. |
 | `{{weather.date}}`, `{{weather.summary}}`, `{{weather.max}}`, `{{weather.min}}`, `{{weather.place}}` | In a routine with a [weather condition](#only-if): the day of the first weather condition, its forecast (in the language of the person the routine runs as), the highest and lowest temperatures (rounded °C) and the place. The editor lists them once such a condition is added. |
 | `{{form.<field>}}` | An answer to the form, by field name. |
 | `{{created.title}}`, `{{created.url}}`, `{{created.id}}` | The last page or row a step created. |
-| `{{calc.<viewId>.<propertyId>.<function>}}` | A calculation (sum, average, count_values…) over the rows of a database view, filtered as the view is, as the person running it can read them; `{{calc.<viewId>.count_all}}` counts rows. Empty when the view has no rows. A view that no longer exists fails the step. Not for public forms, nor for a routine without a database, where it is empty. |
+| `{{calc.<viewId>.<propertyId>.<function>}}` | A calculation (sum, average, count_values…) over the rows of a database view, filtered as the view is, as the person running it can read them, within the limit for [values from other databases](#values-from-other-databases); `{{calc.<viewId>.count_all}}` counts rows. Empty when the view has no rows. A view that no longer exists fails the step. Not for public forms, nor for a routine without a database, where it is empty. |
 | `{{ai.text}}`, `{{ai.field.<name>}}`, `{{ai.count}}`, `{{ai.sources}}` | After an [AI step](#ai-step): its text (for values, a list with one entry each, yes and no in the owner's language; for rows, the titles added), a value by its name (a yes/no value is `true` or `false`), the number of rows it added (0 for a text or values), and the pages it used as a list of links. |
 | `{{result}}` | In a routine's notify step: what the steps before it wrote and where, for example "3 new rows in Ideas" or "Text added to Weekly summary", in the owner's language. Empty when nothing was written. Whoever can't open the place is told the number only. |
 
 ### Formulas
 
 `{{= formula}}` is computed as a formula column of the row would be, with the same functions, columns, relations and
-rollups (see the formula editor's help). For example, to repeat a task, a routine that runs when Status becomes
-Done, with the steps:
+rollups (see the formula editor's help), within the limit [below](#values-from-other-databases). For example, to repeat
+a task, a routine that runs when Status becomes Done, with the steps:
 
 - set **Due** to `{{= dateAdd(prop("Due"), 1, "weeks")}}`;
 - set **Status** back to `To do`.
 
 A formula that fails stops the steps with its message, shown to the owner in the routine's history. The result of a
 formula is put into the text as it is: a variable written in a cell that the formula reads is not filled in.
+
+### Values from other databases
+
+A formula and a `{{calc…}}` are worked out with the rights of the person the steps run as: whoever presses the button,
+or a routine's owner. What they give is often written where others read it. So they take values from another database
+(by a relation, a rollup, a formula, or a view named in a calculation) only when that person can open it and everyone
+who can open the place the steps belong to can open it too. That place is the database of a routine or of a button
+column, or the page a button is in.
+
+- Everyone means every account with a role there: the members of its space, and the people and groups it or a page above
+  it is shared with, guests and disabled accounts included. This holds link by link: if Tickets leads to Customers and
+  Customers to Regions, everyone who can open Customers must be able to open Regions.
+- A place with a public link, on it or on a page above it, takes from no other database. A link with a password or an
+  end date counts, also once it has expired.
+- Relations between rows of one database work, except for a button in a row's page that somebody can open who can't open
+  the database: there the row's own values work, those of other rows don't.
+- It goes by how the columns are set up, not by what their cells hold.
+
+When a value needs more, the step fails before it writes anything; the steps before it have been done. Only the person
+the steps run as is told why: the button says so, or the routine's history and its notice of the failure. Share the
+other database with those who can open the place (or turn the public link off), or, in a routine, let the steps only
+notify you. A trial fails where the run would.
+
+Steps that only notify the person they run as, also after a first AI step that gives a text, are worked out with all
+that this person can read. In such a routine, a value that not everyone who can open the database may open never makes
+the run fail: if it can't be worked out, the notice says why in its place. What stays open is listed under the [limits
+of routines](ROUTINES.md#limits).
 
 ### Renaming a column
 
@@ -198,7 +227,9 @@ wait until you apply the result (see [Results that wait for your OK](ROUTINES.md
 **The row.** The AI is given the row's values and the text of its page. When the result goes anywhere but to you, what
 comes from other databases (relations, rollups and formulas that read them) and synced blocks made on other pages are
 left out, as you may be the only one who can open those. The same is left out of the rows of a view that an older
-routine reads. When only you are told, the row and the view are given as you read them.
+routine reads. Nor do such values decide which rows of a view are given, or their order: a view that filters by one
+gives no rows, and a sort by one has no effect (see [What it may read](ROUTINES.md#what-it-may-read)). When only you are
+told, the row and the view are given as you read them.
 
 **Addresses in a row.** A routine set up in an earlier version, or one that came with a template, may also open the web
 address in one of the row's URL columns. This can be taken out, but no longer added. The address is not opened
@@ -250,8 +281,10 @@ A routine can hold up to five conditions, under **More options**. All of them mu
   dry, or a high above or below a temperature, or a low below one (in °C). They need the weather turned on by an
   administrator (**Administration › Security**): **Add a weather condition** shows only while it is on. Weather
   conditions already saved stay visible and can be changed after the weather is turned off; the routine is then skipped
-  with "no forecast was available". People who may not change the routine see that it checks the weather, but not where.
-  For a routine that runs every day, the forecast is chosen under "When", as **When certain weather is forecast**.
+  with "no forecast was available". A routine that is on says so: its dialog names no next run, and the list of routines
+  shows **Weather is off** once you have opened the routine or a run of it has been skipped. People who may not change
+  the routine see that it checks the weather, but not where. For a routine that runs every day, the forecast is chosen
+  under "When", as **When certain weather is forecast**.
 
 When a row change does not meet the conditions, nothing is logged. A date, a set time or "Run now" that does not meet
 them logs a skipped run. If the forecast cannot be read, or the weather was turned off, the run is skipped too. A

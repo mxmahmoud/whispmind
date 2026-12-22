@@ -93,6 +93,15 @@ changed or added on the computer, gives way to the server's own next notify step
 there is none. So a notify step changed on the computer keeps the server's version, and one added there stays only on
 the computer until it is set up in the web app. A notify step removed on the computer is removed on the server.
 
+Nor does a push set up a column that the app itself would refuse to the person who pushes. A new relation needs their
+role as a reader of the database it leads to, and as an editor when it is two-way; it is the person's own role that
+counts, also where the token of that space doesn't cover the other database's space. An existing relation keeps its
+database. A column doesn't change its type to or from relation, rollup, formula, button, plugin or the title. Such a
+change is left out and changes nothing; the rest of the push is applied, and the answer stays 200, with `applied`
+counting only what changed. The computer keeps its own version of what was left out, until that column is changed on the
+server later. A relation into a database of another synced space may be sent before that database: the app sends it
+again once the database has reached the server.
+
 [Routines](ROUTINES.md) are not synced, and a row that arrives through the sync sets off none that wait for a change. A
 column renamed on either side is renamed in the steps of the other side's routines and button columns when the change
 arrives (see [Renaming a column](BUTTONS.md#renaming-a-column)). A push never moves a column or a view to another

@@ -366,10 +366,10 @@ slow services that one person's routines call can delay other people's. The othe
 - **Settings**: changes in Security, E-mail, SSO, automatic backups and plugins (the names of the settings changed,
   never the passwords or keys), SCIM tokens made or removed.
 - **Routines**: routines created, changed (the names of the settings changed, never their content), taken over, turned
-  on, turned off or deleted, and those Whispmind paused after five failures in a row (without a person). A change of
-  what the AI may read is named as such, and so is a routine that comes to read everything its owner can. The line's
-  target is the routine (its name), and the database it belongs to is in the line's details. For a routine without a
-  database, which is its owner's alone, the line leaves out the name. Single runs are not logged here, but in the
+  on, turned off or deleted, and those Whispmind paused after five failures in a row. A change of what the AI may read
+  is named as such, and so is a routine that comes to read everything its owner can. The line's target is the routine
+  (its name), and the database it belongs to is in the line's details. A routine without a database is its owner's
+  alone: the line calls it "Somebody's own routine" instead of its name. Single runs are not logged here, but in the
   history of each routine.
 - **AI runs**: runs of the assistant started and ended, with the person they work for, whether they came from the chat
   or from a routine (then its name is the line's target, unless it has no database), how they ended, and their number of
@@ -378,9 +378,11 @@ slow services that one person's routines call can delay other people's. The othe
   new page, rows added…), and so has a routine's result that waited and was applied, without what it says. What was
   asked, read, answered or written is never logged.
 
-Each line has the person (their name is kept after their account is deleted), what the action was about (a page's
-title, a person, a space), a few facts (the role given, the settings changed) and the visitor's address (see
-[The visitor's address](#securing-your-instance) behind a proxy). Page content is never written in the log.
+A line for something Whispmind did by itself, such as pausing a routine or deleting a file that nothing shows any more,
+says **Automatically** in place of a person. Each line has the person (their name is kept after their account is
+deleted), what the action was about (a page's title, a person, a space), a few facts (the role given, the settings
+changed) and the visitor's address (see [The visitor's address](#securing-your-instance) behind a proxy). Page content
+is never written in the log.
 
 Filters narrow it by family of actions, person, words (a name, an address, a page title) and days; **Export as CSV**
 downloads the lines the filters show (separated by semicolons when the browser is in French, so spreadsheets set to

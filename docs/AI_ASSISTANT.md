@@ -598,7 +598,9 @@ own, in its owner's name and with their rights at that moment.
   See [Results that wait for your OK](ROUTINES.md#results-that-wait-for-your-ok).
 - **Who learns the result.** The model's text is sent in messages to the owner only. When the result goes to others, the
   row the routine is about, and the rows of a view that an older routine reads, are given to the model without what
-  comes from other databases and pages.
+  comes from other databases and pages. Such values don't decide either which rows of a view, also of a chosen one, are
+  given or in which order: a view that filters by one gives no rows (see [What it may
+  read](ROUTINES.md#what-it-may-read)).
 
 #### Following and deleting runs
 
