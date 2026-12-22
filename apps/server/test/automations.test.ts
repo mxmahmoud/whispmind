@@ -654,6 +654,23 @@ describe("automation triggers, conditions and time zones", () => {
     expect((await alice.post(`/api/automations/${hers}/run`, {})).statusCode).toBe(404);
   });
 
+  it("tells someone who runs them too often so in their language", async () => {
+    const schedule = { type: "schedule", frequency: "weekly", weekdays: [1], time: "08:00", timeZone: "Europe/Paris", startDate: "2027-01-04" };
+    const again = async (client: Client, id: string) => {
+      for (let i = 0; i < 6; i++) expect((await client.post(`/api/automations/${id}/run`, {})).statusCode).toBe(200);
+      const res = await client.post(`/api/automations/${id}/run`, {});
+      return { status: res.statusCode, body: res.json(), wait: res.headers["retry-after"] };
+    };
+    const steps = [{ type: "add_row", databaseId: db, values: {} }];
+    const said = await again(boris, await made({ trigger: schedule, steps }));
+    expect(said).toMatchObject({ status: 429, body: { error: "too_many_requests", message: "Trop de requêtes : attendez une minute et réessayez." } });
+    expect(Number(said.wait)).toBeGreaterThan(0);
+    const dora = await inviteUser(app, boris, { name: "Dora", email: "dora@example.com", password: "dora-password", locale: "de" });
+    await boris.put(`/api/pages/${db}/shares`, { userId: await dora.id(), role: "editor" });
+    const hers = (await dora.post(`/api/databases/${db}/automations`, { trigger: schedule, steps })).json().automation.id;
+    expect((await again(dora, hers)).body.message).toBe("Zu viele Anfragen: Warte eine Minute und versuche es erneut.");
+  });
+
   it("watches options by id, offers columns by id, and keeps conditions and the time zone an update leaves out", async () => {
     const empty = { type: "row", filter: { mode: "and", children: [{ propertyId: note, operator: "is_empty" }] } };
     const body = {

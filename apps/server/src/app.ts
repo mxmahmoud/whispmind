@@ -311,7 +311,11 @@ export async function buildApp(opts: {
   app.addHook("onClose", async () => aiRunner.stop());
 
   await app.register(cookie, { secret: opts.config.appSecret });
-  await app.register(rateLimit, { global: false });
+  await app.register(rateLimit, {
+    global: false,
+    // Someone who went too fast is told in their language, as an API token is (see the hook below).
+    errorResponseBuilder: (req) => withRequestLocale(req, () => new HttpError(429, "too_many_requests", t("error.tooManyRequests"))),
+  });
   await app.register(multipart, { limits: { fileSize: opts.config.maxUploadMb * 1024 * 1024, files: 1 } });
   await app.register(websocket, { options: { maxPayload: 10 * 1024 * 1024 } });
 
