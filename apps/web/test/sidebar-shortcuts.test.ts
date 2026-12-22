@@ -81,3 +81,27 @@ describe("the shortcut to Routines", () => {
     expect(out.match(/min-h-11/g)).toHaveLength(8);
   });
 });
+
+describe("sidebar shortcuts as icons with their names, on a phone", () => {
+  const html = () => {
+    screen.phone = true;
+    const drawn = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SidebarShortcuts, { guest: false, due: 0, onCapture: () => {}, captureHint: null })));
+    screen.phone = false;
+    return drawn;
+  };
+
+  it("give a name two lines, and a word that is too long an ellipsis, with the whole name for screen readers", () => {
+    const names = [...html().matchAll(/<span class="([^"]*md:hidden[^"]*)">([^<]*)<\/span>/g)];
+    expect(names.map((n) => n[2])).toContain(t("reminders.title"));
+    for (const [, classes, name] of names) {
+      expect(classes!.split(" ")).toEqual(expect.arrayContaining(["line-clamp-2", "text-ellipsis", "hyphens-auto"]));
+      expect(classes!.split(" ")).not.toContain("truncate");
+      expect(html()).toContain(`aria-label="${name}"`);
+    }
+  });
+
+  it("leave the four columns as wide as the drawer allows, and the desktop as it was", () => {
+    const grid = /<div class="([^"]*grid-cols-4[^"]*)"/.exec(html())![1]!.split(" ");
+    expect(grid).toEqual(expect.arrayContaining(["mx-2", "gap-1", "md:flex", "max-md:mx-1", "max-md:gap-x-0.5"]));
+  });
+});

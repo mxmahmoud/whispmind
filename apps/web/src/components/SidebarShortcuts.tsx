@@ -88,12 +88,15 @@ export function SidebarShortcuts({
         )}
       </div>
       {!folded && icons && (
-        <div className="mx-2 mb-1 grid grid-cols-4 gap-1 md:flex">
+        // On a phone the four columns reach closer to the drawer's edges, so that each name gets all the width there is.
+        <div className="mx-2 mb-1 grid grid-cols-4 gap-1 md:flex max-md:mx-1 max-md:gap-x-0.5">
           {items.map((s) => {
             const cls = (on: boolean) =>
               `relative flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md py-1 hover:bg-neutral-200/50 md:h-11 md:flex-1 md:py-0 dark:hover:bg-neutral-800/60 ${on ? rowOn : rowOff}`;
             // Under the icon on phones only; elsewhere the name is the tooltip and what screen readers say.
-            const name = <span className="w-full truncate px-0.5 text-center text-[11px] leading-tight md:hidden">{s.label}</span>;
+            // A name of two words takes two lines; a word too long for its column is divided where the browser knows how,
+            // and else ends in an ellipsis. The button's own label is the whole name.
+            const name = <span className="line-clamp-2 w-full text-center text-[11px] leading-tight text-ellipsis hyphens-auto md:hidden">{s.label}</span>;
             const badge = s.badge ? (
               <span
                 {...s.attrs}
