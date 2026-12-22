@@ -12,8 +12,10 @@ import {
   localDay,
   rowDays,
   shiftDate,
+  statusGroupOf,
   t,
   type CalendarSource,
+  type DatabaseData,
   type DatabaseRow,
   type DateValue,
   type OptionColor,
@@ -136,6 +138,32 @@ const dayLabel = (day: string, today: string) => {
   return new Date(`${day}T00:00:00`).toLocaleDateString(intlLocale(), { weekday: "long", day: "numeric", month: "long" });
 };
 
+/**
+ * The rows of the sources dated from `today` to `last`, soonest first. A row whose status is in the "done" group (a
+ * paid payment, a finished task) is left out: nothing about it is coming up.
+ */
+export function upcomingOf(loaded: { source: CalendarSource; data: DatabaseData }[], today: string, last: string): Upcoming[] {
+  const list: Upcoming[] = [];
+  for (const { source, data } of loaded) {
+    const prop = calendarDateProp(data.properties, source.propertyId);
+    if (!prop) continue;
+    // The database's first status column, as for the progress of sub-items.
+    const status = data.properties.find((p) => p.type === "status");
+    const done = new Set(status?.config.options?.filter((o) => statusGroupOf(o) === "done").map((o) => o.id));
+    for (const row of data.rows) {
+      if (status && done.has(row.values[status.id] as string)) continue;
+      const day = rowDays(prop, row).find((d) => d >= today && d <= last);
+      if (!day) continue;
+      const v = row.values[prop.id] as DateValue | string | null;
+      const start = typeof v === "string" ? v : (v?.start ?? "");
+      const time =
+        start.length > 10 && start.slice(0, 10) === day ? new Date(start).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) : null;
+      list.push({ key: `${data.id}:${row.id}`, day, time, row, color: source.color, database: pageTitle(data.title) });
+    }
+  }
+  return list.sort((a, b) => a.day.localeCompare(b.day) || (a.time ?? "").localeCompare(b.time ?? "")).slice(0, 30);
+}
+
 /** Dated rows of some databases in the next days, soonest first. */
 export function UpcomingEventsView({ node, updateAttributes, editor, extension }: NodeViewProps) {
   const sources = calendarSources(node.attrs.sources);
@@ -146,23 +174,7 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
   const today = localDay(new Date());
   const last = shiftDate(today, days);
 
-  const events = useMemo(() => {
-    const list: Upcoming[] = [];
-    for (const { source, data } of loaded) {
-      const prop = calendarDateProp(data.properties, source.propertyId);
-      if (!prop) continue;
-      for (const row of data.rows) {
-        const day = rowDays(prop, row).find((d) => d >= today && d <= last);
-        if (!day) continue;
-        const v = row.values[prop.id] as DateValue | string | null;
-        const start = typeof v === "string" ? v : (v?.start ?? "");
-        const time =
-          start.length > 10 && start.slice(0, 10) === day ? new Date(start).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) : null;
-        list.push({ key: `${data.id}:${row.id}`, day, time, row, color: source.color, database: pageTitle(data.title) });
-      }
-    }
-    return list.sort((a, b) => a.day.localeCompare(b.day) || (a.time ?? "").localeCompare(b.time ?? "")).slice(0, 30);
-  }, [loaded, today, last]);
+  const events = useMemo(() => upcomingOf(loaded, today, last), [loaded, today, last]);
 
   if (isPublic(extension)) return <NodeViewWrapper />;
   const byDay = [...new Set(events.map((e) => e.day))];
@@ -190,7 +202,7 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
           {editable && (
             <button
               className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700"
-              onClick={(e) => setPanel({ kind: "sources", anchor: e.currentTarget })}
+              onClick={(e) => setPanel({ kind: "sources", anchor: settingsAnchor(e.currentTarget) })}
             >
               {t("calendarBlock.chooseDatabases")}
             </button>
@@ -199,11 +211,13 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
       ) : !events.length ? (
         <p className={empty}>{t("widget.upcomingEmpty", { count: days })}</p>
       ) : (
-        <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+        // The layout follows the widget's own width, which may be half a column: the day goes above its events when
+        // narrow, and a row's time and database go under its name when they don't fit beside it.
+        <div className="@container divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
           {byDay.map((day) => (
-            <div key={day} className="flex gap-3 px-3 py-2 sm:gap-4" data-upcoming-day={day}>
+            <div key={day} className="flex flex-col gap-1 px-3 py-2 @md:flex-row @md:gap-4" data-upcoming-day={day}>
               <div
-                className={`w-24 shrink-0 pt-0.5 text-xs first-letter:uppercase sm:w-32 ${day === today ? "font-semibold text-red-500" : "text-neutral-500"}`}
+                className={`text-xs first-letter:uppercase @md:w-32 @md:shrink-0 @md:pt-0.5 ${day === today ? "font-semibold text-red-500" : "text-neutral-500"}`}
               >
                 {dayLabel(day, today)}
               </div>
@@ -215,14 +229,14 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
                       key={e.key}
                       to={`/page/${e.row.id}`}
                       data-row={e.row.id}
-                      className="flex min-w-0 items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                      className="flex min-w-0 flex-wrap items-center gap-x-2 rounded px-1 py-0.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
                     >
                       <span className={`h-3 w-1 shrink-0 rounded-full ${OPTION_CLASSES[e.color]}`} />
-                      <span className="truncate">
+                      <span className="min-w-[8rem] flex-1 truncate">
                         {e.row.icon && <>{pageIcon(e.row.icon)} </>}
                         {pageTitle(e.row.title)}
                       </span>
-                      <span className="ml-auto shrink-0 text-xs text-neutral-400">{[e.time, e.database].filter(Boolean).join(" · ")}</span>
+                      <span className="ml-auto min-w-0 truncate text-xs text-neutral-400">{[e.time, e.database].filter(Boolean).join(" · ")}</span>
                     </Link>
                   ))}
               </div>
@@ -260,6 +274,12 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
   );
 }
 
+/**
+ * What a widget's settings stay beside: the element the editor keeps for the block. The "Choose a database" button that
+ * opened them is gone once a database is chosen, and a panel anchored to a removed element jumps to the window's corner.
+ */
+export const settingsAnchor = (button: HTMLElement): HTMLElement => button.closest<HTMLElement>(".react-renderer") ?? button;
+
 /** The first rows of a database view, e.g. the open to-dos; a checkbox column can be ticked from here. */
 export function DatabaseRowsView({ node, updateAttributes, editor, extension }: NodeViewProps) {
   const databaseId = (node.attrs.databaseId as string | null) ?? "";
@@ -282,7 +302,10 @@ export function DatabaseRowsView({ node, updateAttributes, editor, extension }: 
           <div className={`${empty} flex flex-col items-start gap-2`}>
             <span>{editable ? t("widget.rowsChoose") : t("calendarBlock.emptyReadOnly")}</span>
             {editable && (
-              <button className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700" onClick={(e) => setPicker(e.currentTarget)}>
+              <button
+                className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700"
+                onClick={(e) => setPicker(settingsAnchor(e.currentTarget))}
+              >
                 {t("widget.chooseDatabase")}
               </button>
             )}
