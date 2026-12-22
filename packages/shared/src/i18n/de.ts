@@ -3382,7 +3382,7 @@ export const de: Catalogue = {
   "tour.math.tipMermaid": "Ein Diagramm aus ein paar Zeilen Text.",
   "tour.math.title": "Formeln und Diagramme",
   "tour.more.body":
-    "Eine Startseite mit Widgets, ein Graph der Links zwischen Seiten, Seiten- und Zeilenvorlagen, Automatisierungen und Schaltflächen, Plugins, die deine Administration auswählt.",
+    "Eine Startseite mit Widgets, ein Graph der Links zwischen Seiten, Seiten- und Zeilenvorlagen, Automationen und Schaltflächen, Plugins, die deine Administration auswählt.",
   "tour.more.tipApps": "Installiere es auf dem Handy, nutze es offline oder synchronisiere einen Ordner mit der Desktop-App.",
   "tour.more.tipImport":
     "Bring deine Notizen mit: Markdown-, HTML-, Word- oder CSV-Dateien und Importe aus anderen Werkzeugen (<b>Mein Konto › Importieren</b>).",
