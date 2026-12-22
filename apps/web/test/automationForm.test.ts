@@ -5,6 +5,7 @@ import {
   automationInput,
   automationTriggerSchema,
   LEGACY_ACCESS,
+  NO_AI_SOURCES,
   t,
   type Automation,
   type AutomationRun,
@@ -28,6 +29,7 @@ import {
   defaultTrigger,
   durationText,
   hasLiveRun,
+  hasRow,
   incompleteProblem,
   initialSteps,
   initialZone,
@@ -187,6 +189,48 @@ describe("fresh triggers", () => {
     expect(defaultTrigger("property_changed", properties, forms)).toMatchObject({ from: ["form"] });
     expect(defaultTrigger("date_reached", properties, forms)).not.toHaveProperty("from");
     expect(defaultTrigger("row_added", properties, schedule)).toEqual({ type: "row_added" });
+  });
+
+  it("start a change of any column with none chosen, and a routine by hand with nothing at all", () => {
+    expect(defaultTrigger("manual", properties, rowAdded)).toEqual({ type: "manual" });
+    expect(defaultTrigger("row_changed", properties)).toEqual({ type: "row_changed", propertyIds: [] });
+    expect(defaultTrigger("row_changed", properties, { type: "row_added", from: ["form"] })).toEqual({ type: "row_changed", propertyIds: [], from: ["form"] });
+  });
+});
+
+describe("with or without a row", () => {
+  it("has a row for every trigger but a schedule and a start by hand", () => {
+    expect(["row_added", "row_removed", "property_changed", "row_changed", "date_reached"].map((type) => hasRow({ type } as AutomationTrigger))).toEqual([true, true, true, true, true]);
+    expect([hasRow(schedule), hasRow({ type: "manual" })]).toEqual([false, false]);
+  });
+
+  it("drops what needs a row from a routine started by hand", () => {
+    const body = automationBody({
+      name: "",
+      enabled: true,
+      trigger: { type: "manual" },
+      conditions: [{ type: "row", filter: { mode: "and", children: [{ propertyId: "p_status", operator: "is", value: "o_open" }] } }],
+      timeZone: "Europe/Paris",
+      steps: [{ type: "ai", instructions: "x", sources: { ...NO_AI_SOURCES, row: true, rowUrl: "p_link" }, depth: "quick", output: { kind: "text" } }],
+    });
+    expect(body.conditions).toEqual([]);
+    expect(body.steps[0]).toMatchObject({ sources: { row: false, rowUrl: null } });
+    // Only a schedule keeps its zone in the trigger.
+    expect(body.timeZone).toBe("Europe/Paris");
+  });
+
+  it("starts without a database with a message to the person, which needs none", () => {
+    for (const trigger of [schedule, { type: "manual" } as const]) {
+      expect(initialSteps(undefined, trigger, null)).toEqual([{ type: "notify", to: [{ kind: "runner" }], title: "" }]);
+      expect(stepsFor(initialSteps(undefined, schedule, null), schedule, trigger, null)).toEqual(initialSteps(undefined, trigger, null));
+    }
+  });
+
+  it("says what a change of some columns, of any, and a start by hand set off", () => {
+    const says = (trigger: AutomationTrigger) => whenText(trigger, properties);
+    expect(says({ type: "manual" })).toBe(t("automation.trigger.manual"));
+    expect(says({ type: "row_changed", propertyIds: [] })).toBe(t("routine.line.rowChanged"));
+    expect(says({ type: "row_changed", propertyIds: ["p_status", "p_due"] })).toBe(t("automation.when.changes", { column: "Status or Due" }));
   });
 });
 

@@ -38,6 +38,9 @@ import {
 
 export type TriggerType = AutomationTrigger["type"];
 
+/** Whether a trigger is about a row. A schedule and "only by hand" have none: no step and no condition can read one. */
+export const hasRow = (trigger: AutomationTrigger): boolean => trigger.type !== "schedule" && trigger.type !== "manual";
+
 /** Columns whose change can set an automation off: the ones people (or steps) fill in. */
 export const watchable = (p: DatabaseProperty) => !COMPUTED_TYPES.includes(p.type);
 
@@ -223,7 +226,13 @@ export function whenText(trigger: AutomationTrigger, properties: DatabasePropert
   else if (trigger.type === "row_removed") when = t("automation.when.row_removed");
   else if (trigger.type === "schedule") when = t("automation.trigger.schedule");
   else if (trigger.type === "manual") when = t("automation.trigger.manual");
-  else if (trigger.type === "row_changed") when = t("automation.trigger.row_changed");
+  else if (trigger.type === "row_changed") {
+    // Without listed columns any column a person fills in counts.
+    const names = trigger.propertyIds.map((id) => column(id)?.name ?? "?");
+    when = names.length
+      ? t("automation.when.changes", { column: new Intl.ListFormat(intlLocale(), { type: "disjunction" }).format(names) })
+      : t("routine.line.rowChanged");
+  }
   else if (trigger.type === "date_reached") {
     const name = column(trigger.propertyId)?.name ?? "?";
     when = trigger.offset?.n
@@ -285,9 +294,9 @@ export function withWeatherIs(condition: WeatherCondition, is: WeatherCondition[
   return isTemperature(is) ? { ...rest, is, value: kept ?? 0 } : { ...rest, is };
 }
 
-/** The conditions a trigger can use: a schedule has no row, so only weather conditions stay. */
+/** The conditions a trigger can use: without a row, only weather conditions stay. */
 export const conditionsFor = (trigger: AutomationTrigger, conditions: AutomationCondition[]) =>
-  trigger.type === "schedule" ? conditions.filter((c) => c.type !== "row") : conditions;
+  hasRow(trigger) ? conditions : conditions.filter((c) => c.type !== "row");
 
 export const canAddCondition = (conditions: AutomationCondition[]) => conditions.length < AUTOMATION_CONDITIONS_MAX;
 
@@ -335,28 +344,29 @@ export function incompleteProblem(trigger: AutomationTrigger, steps: readonly Bu
 /** A removed row is in the trash: its steps may read it, not change it or write into it (the server refuses these). */
 export const changesRemovedRow = (s: ButtonStep) => s.type === "update_row" || (s.type === "append_page" && !s.pageId);
 
-/** The steps that act on a row, which a schedule doesn't have. */
+/** The steps that act on a row, which a schedule and "only by hand" don't have. */
 export const needsRow = (s: ButtonStep) =>
   s.type === "update_row" ||
   (s.type === "append_page" && !s.pageId) ||
   (s.type === "notify" && s.to.some((target) => target.kind === "people")) ||
   (s.type === "ai" && (s.sources.row || !!s.sources.rowUrl));
 
-/** An AI step as a schedule runs it: without what it reads of a row. The steps after it keep using its result. */
+/** An AI step as it runs without a row: without what it reads of one. The steps after it keep using its result. */
 const withoutRow = (s: ButtonStep): ButtonStep => (s.type === "ai" ? { ...s, sources: { ...s.sources, row: false, rowUrl: null } } : s);
 
 /** A step that would be refused for this trigger, as the message to show; null when they fit. */
 export function triggerStepsProblem(trigger: AutomationTrigger, steps: ButtonStep[]): MessageKey | null {
   if (trigger.type === "row_removed" && steps.some(changesRemovedRow)) return "automation.removedNoChange";
-  if (trigger.type === "schedule" && steps.some(needsRow)) return "automation.scheduleNoRow";
+  if (!hasRow(trigger) && steps.some(needsRow)) return "automation.scheduleNoRow";
   return null;
 }
 
-/** What a trigger gives the steps: a row, a row that is removed (read only), or none (a schedule). */
-const rowOf = (trigger: AutomationTrigger): "row" | "removed" | "none" => (trigger.type === "schedule" ? "none" : trigger.type === "row_removed" ? "removed" : "row");
+/** What a trigger gives the steps: a row, a row that is removed (read only), or none. */
+const rowOf = (trigger: AutomationTrigger): "row" | "removed" | "none" => (!hasRow(trigger) ? "none" : trigger.type === "row_removed" ? "removed" : "row");
 
-/** The step to start from, with nothing written in it. */
-function firstStep(trigger: AutomationTrigger, databaseId: string): ButtonStep {
+/** The step to start from, with nothing written in it. Without a database there is only telling the person themselves. */
+function firstStep(trigger: AutomationTrigger, databaseId: string | null): ButtonStep {
+  if (databaseId === null) return { type: "notify", to: [{ kind: "runner" }], title: "" };
   switch (rowOf(trigger)) {
     case "none":
       return { type: "add_row", databaseId, values: {}, open: false };
@@ -368,7 +378,7 @@ function firstStep(trigger: AutomationTrigger, databaseId: string): ButtonStep {
 }
 
 /** What the steps start as: those saved or of an example, else one that fits the trigger. */
-export const initialSteps = (written: readonly ButtonStep[] | undefined, trigger: AutomationTrigger, databaseId: string): ButtonStep[] =>
+export const initialSteps = (written: readonly ButtonStep[] | undefined, trigger: AutomationTrigger, databaseId: string | null): ButtonStep[] =>
   written?.length ? [...written] : [firstStep(trigger, databaseId)];
 
 /**
@@ -376,7 +386,7 @@ export const initialSteps = (written: readonly ButtonStep[] | undefined, trigger
  * told when they save (triggerStepsProblem), or go back to the trigger they had. Only the empty step to start from gives
  * way to the one of the new trigger.
  */
-export function stepsFor(steps: readonly ButtonStep[], from: AutomationTrigger, to: AutomationTrigger, databaseId: string): ButtonStep[] {
+export function stepsFor(steps: readonly ButtonStep[], from: AutomationTrigger, to: AutomationTrigger, databaseId: string | null): ButtonStep[] {
   if (rowOf(from) === rowOf(to)) return [...steps];
   const empty = JSON.stringify(firstStep(from, databaseId));
   const written = steps.filter((s) => JSON.stringify(s) !== empty);
@@ -465,16 +475,16 @@ export interface AutomationForm {
 }
 
 /**
- * What is sent: the conditions always (an empty list removes them), the time zone as chosen (null is the server's). On a
- * schedule an AI step has no row to read, so that part of it is left out here and not in the form: it comes back with a
- * trigger that has one.
+ * What is sent: the conditions always (an empty list removes them), the time zone as chosen (null is the server's).
+ * Without a row an AI step has nothing of one to read, so that part of it is left out here and not in the form: it comes
+ * back with a trigger that has one.
  */
 export function automationBody(form: AutomationForm) {
   return {
     name: form.name.trim(),
     enabled: form.enabled,
     trigger: form.trigger,
-    steps: form.trigger.type === "schedule" ? form.steps.map(withoutRow) : form.steps,
+    steps: hasRow(form.trigger) ? form.steps : form.steps.map(withoutRow),
     conditions: conditionsFor(form.trigger, form.conditions),
     timeZone: form.trigger.type === "schedule" ? null : form.timeZone,
   };
