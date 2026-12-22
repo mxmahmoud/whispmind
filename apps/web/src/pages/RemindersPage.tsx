@@ -14,6 +14,9 @@ import { showAlert } from "../lib/confirm";
 
 const formatWhen = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
 
+/** The grey of the small lines and headings: in the dark the lighter one, as the other can't be read well there. */
+const GREY = "text-neutral-500 dark:text-neutral-400";
+
 /** What a feed entry stands for as a reminder: the notice's heading, else the start of its text. */
 export const entryText = (n: Pick<CommentNotification, "title" | "excerpt">) => (n.title || n.excerpt).replace(/\s+/g, " ").trim().slice(0, REMINDER_TEXT_MAX);
 
@@ -61,7 +64,8 @@ export function FeedEntry({
         <MessageSquare size={16} className="mt-0.5 shrink-0 text-neutral-400" />
       )}
       <span className="min-w-0 flex-1">
-        <span className={`block ${notice ? "truncate font-medium" : ""}`}>
+        {/* A notice's title ends with what happened ("… failed"): it gets a second line before it is cut. */}
+        <span className={notice ? "line-clamp-2 font-medium [overflow-wrap:anywhere]" : "block"}>
           {notice
             ? n.title
             : t(n.kind === "page_mention" ? "mentions.mentionedYou" : n.kind === "mention" ? "comments.mentionedYou" : "comments.repliedToYou", {
@@ -69,7 +73,7 @@ export function FeedEntry({
               })}
         </span>
         <span className={`block text-neutral-600 dark:text-neutral-300 ${notice ? "line-clamp-3 whitespace-pre-line" : "truncate"}`}>{n.excerpt}</span>
-        <span className="block truncate text-xs text-neutral-500">
+        <span className={`block truncate text-xs ${GREY}`}>
           {about && `${about} · `}
           {formatWhen(n.createdAt)}
         </span>
@@ -89,7 +93,8 @@ export function FeedEntry({
       {n.pageId && (
         <button
           type="button"
-          className="m-1.5 shrink-0 rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+          // On a phone as large as a finger, around the same small bell.
+          className="m-1.5 shrink-0 rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 max-md:m-0.5 max-md:flex max-md:h-11 max-md:w-11 max-md:items-center max-md:justify-center dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
           title={t("reminders.remindLater")}
           aria-label={t("reminders.remindLater")}
           aria-haspopup="menu"
@@ -131,7 +136,7 @@ function CommentNotifications({ guest }: { guest: boolean }) {
   if (!list.length) return null;
   return (
     <section className="mb-8">
-      <h2 className="mb-2 text-sm font-medium uppercase tracking-wide text-neutral-500">{t("comments.notifications")}</h2>
+      <h2 className={`mb-2 text-sm font-medium uppercase tracking-wide ${GREY}`}>{t("comments.notifications")}</h2>
       <ul
         className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800"
         data-comment-notifications
@@ -173,7 +178,7 @@ export function RemindersHeader({ guest, onNew }: { guest: boolean; onNew: () =>
     <div className="mb-4 flex flex-wrap items-center gap-3">
       <h1 className="max-w-full grow text-2xl font-bold [overflow-wrap:anywhere]">{t("reminders.title")}</h1>
       {!guest && (
-        <Button onClick={onNew} data-new-reminder>
+        <Button className="max-md:min-h-11" onClick={onNew} data-new-reminder>
           <Plus size={14} /> {t("reminders.new")}
         </Button>
       )}
@@ -210,7 +215,7 @@ export function ReminderItem({
         <span className="block font-medium [overflow-wrap:anywhere]">{custom ? r.text || pageTitle(r.pageTitle) : formatMentionDate(r.date)}</span>
         {!custom && r.text && <span className="block truncate text-neutral-600 dark:text-neutral-300">{r.text}</span>}
         {/* The time first: a long page title is what is cut off. */}
-        <span className="block truncate text-xs text-neutral-500" data-reminder-when>
+        <span className={`block truncate text-xs ${GREY}`} data-reminder-when>
           {r.snoozedUntil ? t("reminders.snoozedTo", { when: formatWhen(goesOffAt(r)) }) : t("reminders.at", { when: formatWhen(r.remindAt) })}
           {(!custom || (r.text && r.text !== pageTitle(r.pageTitle))) && ` · ${r.pageIcon ?? "📄"} ${pageTitle(r.pageTitle)}`}
         </span>
@@ -288,7 +293,7 @@ export function RemindersPage() {
       <RemindersHeader guest={guest} onNew={() => setDialog({ kind: "new" })} />
       <PushSwitch />
       <CommentNotifications guest={guest} />
-      {reminders.isSuccess && list.length === 0 && <p className="text-neutral-500">{t("reminders.empty")}</p>}
+      {reminders.isSuccess && list.length === 0 && <p className={GREY}>{t("reminders.empty")}</p>}
       {[
         { title: t("reminders.due"), items: due },
         { title: t("reminders.upcoming"), items: upcoming },
@@ -296,7 +301,7 @@ export function RemindersPage() {
         .filter((s) => s.items.length)
         .map((s) => (
           <section key={s.title} className="mb-8">
-            <h2 className="mb-2 text-sm font-medium uppercase tracking-wide text-neutral-500">{s.title}</h2>
+            <h2 className={`mb-2 text-sm font-medium uppercase tracking-wide ${GREY}`}>{s.title}</h2>
             <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800" data-reminders>
               {s.items.map((r) => (
                 <ReminderItem

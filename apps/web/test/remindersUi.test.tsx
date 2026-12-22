@@ -1,16 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { REMINDER_TEXT_MAX, t, type CommentNotification, type Reminder } from "@whispmind/shared";
 import { submitOnEnter } from "../src/components/QuickCapture";
 import { menuStep, WhenPicker } from "../src/components/ReminderDialog";
-import { entryText, FeedEntry, feedReminderBody, ReminderItem, RemindersHeader } from "../src/pages/RemindersPage";
-import { fromInputValue, reminderChange, timeKept, toInputValue } from "../src/lib/reminders";
+import { entryText, FeedEntry, feedReminderBody, ReminderItem, RemindersHeader, RemindersPage } from "../src/pages/RemindersPage";
+import { commentNotificationsKey } from "../src/comments/queries";
+import { fromInputValue, remindersKey, reminderChange, timeKept, toInputValue } from "../src/lib/reminders";
 
 // The shared UI components read the page's branding tag when they load; there is no page here.
 vi.hoisted(() => {
   (globalThis as { document?: unknown }).document = { querySelector: () => null, documentElement: {} };
 });
+vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 
 const entry = (over: Partial<CommentNotification> = {}): CommentNotification => ({
   id: "n1",
@@ -249,5 +252,63 @@ describe("a routine's notice in the feed", () => {
     expect(out).toContain('href="/page/p1"');
     expect(out).toContain("📄 Weekly plan · ");
     expect(out).toContain('data-remind-later="n1"');
+  });
+});
+
+describe("Notifications on a phone and in the dark", () => {
+  /** The whole page, with what the server has already answered. */
+  const page = (reminders: Reminder[], notices: CommentNotification[]) => {
+    const client = new QueryClient();
+    client.setQueryData(remindersKey, reminders);
+    client.setQueryData(commentNotificationsKey, notices);
+    return renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <RemindersPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  };
+  /** The classes of each tag that matches. */
+  const classesOf = (html: string, tag: RegExp) => [...html.matchAll(tag)].map((m) => /class="([^"]*)"/.exec(m[0])?.[1]?.split(" ") ?? []);
+  const one: Reminder = {
+    id: "r1",
+    pageId: "p1",
+    pageTitle: "Weekly plan",
+    pageIcon: null,
+    date: "2026-11-15T09:00",
+    remindAt: "2026-11-15T08:00:00.000Z",
+    text: "Water the plants",
+    source: "custom",
+    snoozedUntil: null,
+    due: false,
+  } as Reminder;
+
+  it("draws headings, times and the empty text in the grey that can be read in the dark", () => {
+    const full = page([one], [entry()]);
+    const empty = page([], []);
+    const greys = [
+      ...classesOf(full, /<h2[^>]*>/g),
+      ...classesOf(full, /<span[^>]*data-reminder-when[^>]*>/g),
+      ...classesOf(full, /<span class="block truncate text-xs[^>]*>/g),
+      ...classesOf(empty, /<p class="text-neutral-500[^>]*>/g),
+    ];
+    // Both headings, the line of the notice and the one of the reminder, and the empty text.
+    expect(greys.length).toBeGreaterThanOrEqual(5);
+    for (const classes of greys) expect(classes, classes.join(" ")).toEqual(expect.arrayContaining(["text-neutral-500", "dark:text-neutral-400"]));
+  });
+
+  it("gives New reminder and Remind me later the height of a finger", () => {
+    const html = page([], [entry()]);
+    expect(classesOf(html, /<button[^>]*data-new-reminder[^>]*>/g)[0]).toContain("max-md:min-h-11");
+    expect(classesOf(html, /<button[^>]*data-remind-later[^>]*>/g)[0]).toEqual(expect.arrayContaining(["max-md:h-11", "max-md:w-11"]));
+  });
+
+  it("lets the title of a notice take two lines, so that its verb is not cut off", () => {
+    const title = classesOf(render(entry({ title: "Routine “Send the list to another service” failed" })), /<span class="[^"]*font-medium[^"]*">/g)[0]!;
+    expect(title).toContain("line-clamp-2");
+    expect(title).not.toContain("truncate");
+    // "block" would override the display that cuts after two lines.
+    expect(title).not.toContain("block");
   });
 });
