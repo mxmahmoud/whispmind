@@ -831,7 +831,7 @@ const VALUE_HINTS: Partial<Record<DatabaseProperty["type"], MessageKey>> = {
 };
 
 /** A text per column: what the step writes there (empty leaves the cell as it is). */
-function ColumnValues({
+export function ColumnValues({
   properties,
   values,
   onChange,
@@ -846,6 +846,9 @@ function ColumnValues({
       {editable.map((p) => {
         const hint = VALUE_HINTS[p.type];
         const options = p.config.options?.map((o) => o.name).join(", ");
+        const value = values[p.id] ?? "";
+        // A step may name an option by its id, as templates do (renaming the option changes nothing): shown by its name.
+        const shown = p.config.options?.find((o) => o.id === value)?.name ?? value;
         return (
           <div key={p.id} className="flex items-start gap-2">
             <span className="flex w-28 shrink-0 items-center gap-1 truncate pt-1.5 text-xs text-neutral-600 sm:w-36 dark:text-neutral-400">
@@ -854,7 +857,7 @@ function ColumnValues({
             <div className="min-w-0 flex-1">
               <TemplateInput
                 label={p.name}
-                value={values[p.id] ?? ""}
+                value={shown}
                 placeholder={hint ? `${t(hint)}${options ? ` : ${options}` : ""}` : undefined}
                 onChange={(v) => {
                   const next = { ...values };
