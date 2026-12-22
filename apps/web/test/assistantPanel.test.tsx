@@ -1,4 +1,5 @@
 import * as React from "react";
+import { act } from "react";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -14,6 +15,7 @@ const styles = vi.hoisted(() => {
 });
 
 import { Markdown } from "../src/components/Markdown";
+import { FakeDocument, press as pressNode } from "./fakeDom";
 
 // The chat of the assistant plugin (plain JavaScript the server serves), drawn the way the app's panel host draws it.
 const CLIENT = pathToFileURL(fileURLToPath(new URL("../../server/plugins/assistant/client.js", import.meta.url))).href;
@@ -397,5 +399,93 @@ describe("the assistant's chat panel", () => {
     expect(html).toMatch(/disabled=""[^>]*class="ai-chip"|class="ai-chip"[^>]*disabled=""/);
     const unsaved = await load({ chats: { keep: false, max: 500, maxMessages: 200, days: 0 } });
     expect(draw(unsaved.panel, pageCtx)).toContain("data-assistant-history");
+  });
+
+  /** The browser's storage, empty, for the time of one test. */
+  function storage() {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) });
+    return kept;
+  }
+
+  it("says in full where the text goes until a first question, then behind a control beside the field", async () => {
+    storage();
+    try {
+      const { spy, press } = pressable();
+      const { panel } = await load({}, undefined, { React: spy, api: chatApi, fetch: async () => reply("Done.") });
+      const before = draw(panel, pageCtx);
+      expect(before).toContain("This page is sent to Anthropic (model-1) with each question.");
+      expect(before).not.toContain("data-assistant-about");
+
+      press("Summarise this page");
+      const after = draw(panel, pageCtx);
+      expect(after).not.toContain("is sent to Anthropic");
+      expect(after).not.toContain("ai-note");
+      expect(after).toMatch(/<button[^>]*aria-label="What is sent, and where"[^>]*aria-expanded="false"[^>]*data-assistant-about/);
+      // Beside the field, in its row.
+      expect(after).toMatch(/<form class="ai-chat-form"><button[^>]*data-assistant-about[\s\S]*?<\/button><textarea/);
+
+      // Where the chat can't be used, that is said at once all the same.
+      const unset = await load({ configured: false });
+      expect(draw(unset.panel, pageCtx)).toContain("Not set up yet");
+      expect(draw(unset.panel, pageCtx)).not.toContain("data-assistant-about");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("opens the same text from that control, and closes it again", async () => {
+    const kept = storage();
+    kept.set("whispmind-assistant-asked", "1");
+    const { panel } = await load();
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc }));
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    try {
+      const { createRoot } = await import("react-dom/client");
+      const box = doc.body.appendChild(doc.createElement("div"));
+      const root = createRoot(box as unknown as Element);
+      await act(async () => root.render(panel.render(pageCtx)));
+      const about = () => box.querySelector("[data-assistant-about]")!;
+      expect(box.textContent).not.toContain("is sent to Anthropic");
+      await act(async () => pressNode(about()));
+      expect(about().getAttribute("aria-expanded")).toBe("true");
+      expect(box.textContent).toContain("This page is sent to Anthropic (model-1) with each question.");
+      await act(async () => pressNode(about()));
+      expect(box.textContent).not.toContain("is sent to Anthropic");
+      await act(async () => root.unmount());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("moves what to ask about down to the field on a phone, beside how to answer", async () => {
+    const stub = (name: string) => () => React.createElement("div", { "data-stub": name });
+    const ai = {
+      useAiInfo: () => ({ data: {} }),
+      runAvailability: () => ({ offered: true, blocked: null }),
+      looksComplex: () => false,
+      watchRuns: () => () => {},
+      RunMode: stub("mode"),
+    };
+    const withRuns = await load({}, ai);
+    const desktop = draw(withRuns.panel, pageCtx);
+    expect(desktop).toMatch(/^<div class="ai-panel-wrap"><div class="ai-scope">/);
+    expect(desktop).not.toContain("ai-mode-row");
+
+    vi.stubGlobal("window", { matchMedia: (query: string) => ({ matches: query === "(max-width: 640px)", addEventListener: () => {}, removeEventListener: () => {} }) });
+    try {
+      for (const { panel } of [withRuns, loaded]) {
+        const html = draw(panel, pageCtx);
+        expect(html).not.toMatch(/^<div class="ai-panel-wrap"><div class="ai-scope">/);
+        expect(html).toMatch(/<div class="ai-chat-mode"><div class="ai-mode-row"><div class="ai-scope">/);
+        // Once, not once above and once below.
+        expect(html.match(/data-assistant-scope="all"/g)).toHaveLength(1);
+      }
+      expect(draw(withRuns.panel, pageCtx)).toMatch(/data-assistant-scope="all"[\s\S]*data-stub="mode"[\s\S]*<form class="ai-chat-form">/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
