@@ -155,8 +155,8 @@ function useHistoryEntry(back: () => void) {
 /**
  * The other ways to another page, each of which would take what is unsaved here along: a link in a run, a step of the
  * browser over several entries, and a way of the app itself (the search opened with Ctrl+K). `ask` calls what it is given
- * once the person may leave, at once when there is nothing to lose. `close`: as Escape, for a link to the page under the
- * overlay.
+ * once the person may leave, at once when there is nothing to lose. `close`: out of the overlay, for a link to the page
+ * under it, which is then in sight; one step back would leave it covered.
  */
 function useWaysOut(entry: ReturnType<typeof useHistoryEntry>, ask: (leave: () => void) => void, close: () => void, guarded: boolean) {
   const latest = useRef({ ask, close });
@@ -166,7 +166,10 @@ function useWaysOut(entry: ReturnType<typeof useHistoryEntry>, ask: (leave: () =
     () =>
       keepPage({
         // Asked before the address changes. The overlay's own entry goes first, so that Back leads to the page under it.
-        link: (href, go) => (entry.passes(href) ? latest.current.close() : latest.current.ask(() => entry.leave(go))),
+        link: (href, go) => {
+          const { ask, close } = latest.current;
+          ask(entry.passes(href) ? close : () => entry.leave(go));
+        },
         // The browser says where it is once it is there. The app stays until the person has answered.
         moved: () => {
           if (!entry.away()) return false;
@@ -343,7 +346,7 @@ export function Overlay({
   /** One step back: to the list in the same dialog where there is one, else out of it. */
   const step = () => (onBack ? entry.leave(onBack) : close());
   const request = () => ask(step);
-  useWaysOut(entry, ask, request, !!canClose);
+  useWaysOut(entry, ask, close, !!canClose);
   if (handle) {
     handle.current = {
       close: (then) => (then ? entry.leave(then) : close()),

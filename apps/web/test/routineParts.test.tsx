@@ -573,6 +573,18 @@ describe("the overlay", () => {
     expect(history.index).toBe(0);
   });
 
+  it("closes for a link to the page under it, and not one step back, which would leave that page covered", async () => {
+    let yes = false;
+    const [close, back] = [vi.fn(), vi.fn()];
+    const asked = vi.fn(async () => yes);
+    await draw(frame({ onClose: close, onBack: back, canClose: asked }));
+    await does(() => goToPage("http://app/routines"));
+    expect([asked.mock.calls.length, close.mock.calls.length, back.mock.calls.length, history.index]).toEqual([1, 0, 0, 1]);
+    yes = true;
+    await does(() => goToPage("http://app/routines"));
+    expect([asked.mock.calls.length, close.mock.calls.length, back.mock.calls.length, history.index]).toEqual([2, 1, 0, 0]);
+  });
+
   it("leaves links alone once it is gone", async () => {
     const page = await draw(frame({ canClose: () => false }));
     await page.redraw(<p />);
