@@ -43,7 +43,7 @@ function Preview({ preview, proposed, label }: { preview: AutomationHoldPreview;
     );
   if (preview.kind === "fields") {
     // The columns are named in the title line; what each would hold is shown where the server sends it.
-    const { values } = preview as { values?: readonly string[] };
+    const { values } = preview;
     if (!values) return null;
     return (
       <dl className="max-h-60 overflow-y-auto overscroll-contain text-sm break-words">
