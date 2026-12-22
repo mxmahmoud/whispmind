@@ -339,6 +339,11 @@ export interface AiRecipe {
    * run then fails with it.
    */
   without?(step: AiStepPlan): AiStepResult | null;
+  /**
+   * Whether a step only puts together what the others gave, asking neither the service nor the web: it is done even when
+   * the run's time is up or its service is away.
+   */
+  closes?(step: AiStepPlan): boolean;
   /** What its owner may see of a step in the timeline (no page text); absent: nothing. */
   shown?(step: AiStepRecord): unknown;
 }

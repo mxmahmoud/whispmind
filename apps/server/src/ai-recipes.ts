@@ -1532,6 +1532,7 @@ function answerRecipe(checkChange?: ChangeCheck): AiRecipe {
     },
     // The answer is written by then: better without its review or its suggestions than not at all.
     without: ({ kind }) => (Object.hasOwn(LEFT_OUT, kind) ? LEFT_OUT[kind as keyof typeof LEFT_OUT] : null),
+    closes: ({ kind }) => kind === "check",
     shown,
   };
 }

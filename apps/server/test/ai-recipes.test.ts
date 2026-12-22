@@ -823,6 +823,87 @@ describe("questions, worked out in steps", () => {
     expect(fake.of("propose")).toHaveLength(0);
   });
 
+  it("ends with a written answer when the service is first to say that the time is up, and when no time or no service is left", async () => {
+    fake.state.workspace = [GARDEN];
+    const page = await boris.createPage(space, "Garden");
+    fake.replies.plan = [plan(undefined, { changes: ["append_to_page"] })];
+    const kept = {
+      status: "done",
+      error: null,
+      result: { text: "The garden is planted in March [1].", proposals: 0, notices: ["not_reviewed", "suggestions_failed"] },
+    };
+    const view = (id: string) => app.aiRuns.get(borisId, id)!;
+    const change = (id: string, values: Partial<typeof aiRuns.$inferInsert>) => app.db.update(aiRuns).set(values).where(eq(aiRuns.id, id)).run();
+    /** Its wait is over: it goes on, or ends. */
+    const again = async (id: string) => {
+      change(id, { notBefore: new Date(0) });
+      app.aiRuns.wake();
+      await app.aiRuns.idle();
+    };
+    /** As if the steps before had taken all but this much of the run's time. */
+    const leave = (id: string, ms: number) =>
+      app.db
+        .update(aiRunSteps)
+        .set({ durationMs: view(id).maxMs - ms })
+        .where(eq(aiRunSteps.id, stepRow(id, "plan").id))
+        .run();
+    /** A run that waits to try this step again. */
+    const stoppedAt = async (stage: "draft" | "review") => {
+      fake.replies[stage] = [new AiProviderError("down")];
+      const { id } = await app.aiRuns.start(borisId, question({ proposals: true, page: { id: page } }));
+      await app.aiRuns.idle();
+      expect(view(id)).toMatchObject({ status: "waiting", error: "down" });
+      delete fake.replies[stage];
+      fake.calls.length = 0;
+      return id;
+    };
+    const reasons = (id: string) => ["review", "propose"].map((kind) => view(id).stepList.find((s) => s.kind === kind)!).map((s) => [s.status, s.error]);
+
+    // The service gives its call up just before the run's own timer goes off: not a refusal to wait and try again after.
+    const early = await stoppedAt("review");
+    leave(early, 500);
+    const { complete } = fake.provider;
+    fake.provider.complete = (req) =>
+      new Promise((_, reject) => setTimeout(() => reject(new AiProviderError("timeout")), Math.max(0, req.deadlineMs - Date.now() - 50)));
+    await again(early);
+    fake.provider.complete = complete;
+    expect(view(early)).toMatchObject(kept);
+    expect(reasons(early)).toEqual([
+      ["skipped", "time_limit"],
+      ["skipped", "time_limit"],
+    ]);
+
+    // Its turn comes with no time left, or a day after it was asked for.
+    const spent = await stoppedAt("review");
+    leave(spent, 0);
+    await again(spent);
+    const old = await stoppedAt("review");
+    change(old, { createdAt: new Date(Date.now() - AI_RUN_LIMITS.startWithinMs - 60_000) });
+    await again(old);
+    for (const id of [spent, old]) {
+      expect(view(id)).toMatchObject(kept);
+      expect(reasons(id)[0]).toEqual(["skipped", "time_limit"]);
+    }
+    expect(fake.calls).toHaveLength(0);
+
+    // The service goes away and stays away: the run waits for it first. Without an answer yet, it fails.
+    const alone = await stoppedAt("review");
+    const unwritten = await stoppedAt("draft");
+    app.aiRuns.withdraw(fake.provider);
+    for (const id of [alone, unwritten]) {
+      await again(id);
+      expect(view(id)).toMatchObject({ status: "waiting", error: "provider_unavailable" });
+      await again(id);
+    }
+    expect(view(alone)).toMatchObject(kept);
+    expect(reasons(alone)).toEqual([
+      ["skipped", "provider_unavailable"],
+      ["skipped", "provider_unavailable"],
+    ]);
+    expect(view(unwritten)).toMatchObject({ status: "failed", error: "provider_unavailable", result: null });
+    expect(fake.calls).toHaveLength(0);
+  });
+
   it("works with its owner's rights, also when a request made with a token woke it", async () => {
     const page = await boris.createPage(space, "Garden");
     fake.replies.plan = [plan([{ text: "When?", source: "none" }], { changes: ["append_to_page"] })];

@@ -87,7 +87,10 @@ export const AI_RUN_LIMITS = {
   retryMaxMs: 120_000,
   /** How long a run waits for the AI service to come back (it restarts when its settings change). */
   providerWaitMs: 10 * 60_000,
-  /** A run whose turn comes later than this after it was asked for (the server was off) neither starts nor goes on. */
+  /**
+   * A run whose turn comes later than this after it was asked for (the server was off) neither starts nor goes on; one
+   * that has written its answer ends with it.
+   */
   startWithinMs: 24 * 3600_000,
   /** Finished runs kept per automation. */
   keptPerAutomation: 20,

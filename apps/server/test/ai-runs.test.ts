@@ -566,6 +566,32 @@ describe("AI runs", () => {
     expect(row(c)).toMatchObject({ status: "expired", error: "time_limit" });
   });
 
+  it("doesn't stop the step that only puts the result together when its time ends", async () => {
+    await engine.stop();
+    const closing: AiRecipe = {
+      ...recipe,
+      closes: ({ kind }) => kind === "check",
+      async run(ctx) {
+        if (ctx.step.kind === "check") await new Promise((resolve) => setTimeout(resolve, Math.max(0, ctx.deadlineMs - Date.now()) + 50));
+        return recipe.run(ctx);
+      },
+    };
+    engine = createAiRuns(app, { recipes: { answer: closing, task: closing } });
+    engines.push(engine);
+    engine.provide(fake.provider);
+    fake.queue.push(refuse("down"));
+    const { id } = await engine.start(aliceId, ask());
+    await engine.idle();
+    app.db
+      .update(aiRunSteps)
+      .set({ durationMs: 20 * 60_000 - 500 })
+      .where(and(eq(aiRunSteps.runId, id), eq(aiRunSteps.seq, 0)))
+      .run();
+    due(id);
+    await engine.idle();
+    expect(row(id)).toMatchObject({ status: "done", error: null, result: { text: "Answer 3" } });
+  });
+
   it("makes so many calls at once, and one with Ollama", async () => {
     const two = slow();
     fake.queue.push(() => ({ text: "The plan", ended: "ok" }), ...Array.from({ length: 5 }, () => two.script));

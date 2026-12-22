@@ -38,6 +38,7 @@ import { AI_RECIPES as DEFAULT_RECIPES } from "./ai-recipes.js";
 import {
   AI_PASSING_ERRORS,
   AiAnswerError,
+  AiProviderError,
   AiRunLimitError,
   providerErrorOf,
   type AiCallRequest,
@@ -75,8 +76,8 @@ import {
  *   and 30 s or the wait the service asked for (up to 2 minutes), while the run waits and leaves its place to others.
  *   The others (no credit, a refused key, an unknown model, the day's requests used up) fail the run.
  * - A step the recipe can do without (AiRecipe.without: what comes after the answer is written) doesn't take the run
- *   with it: when it fails for good, the run goes on without it. When the run's time ends in such a step, the steps
- *   left make no model call any more.
+ *   with it: when it fails for good, the run goes on without it. A run whose time is up, or whose AI service stays
+ *   away, once only such steps are left comes to its end all the same: they make no model call any more.
  * - The AI service is provided by the assistant plugin, which restarts when its settings change: its calls under way
  *   are stopped, the step goes back to the queue without counting, and the run waits up to 10 minutes for it.
  * - Progress goes to the owner's open tabs (LiveEvent "ai_run", at most once a second); what the model is writing is
@@ -93,8 +94,20 @@ const TIMER_MAX = 6 * HOUR;
 const CLEAR_MIN = 5 * 60_000;
 /** How long the model calls left open by a step that is over are waited for (less than `stop` waits for the runs). */
 const CLOSE_MS = 3_000;
+/** With less time than this left, a run's time counts as up when a step fails: no call would be answered in it. */
+const TIME_UP_MS = 1_000;
 /** The most runs a list gives. */
 const LIST_MAX = 200;
+
+/** Stands for the AI service in a run that ends without one, with the text it has: its steps left make no call. */
+const NO_SERVICE: AiProvider = {
+  info: () => ({ available: false, provider: "", model: "", service: "", guests: true, efforts: [], search: false }),
+  budget: () => ({ limit: 0, used: 0 }),
+  complete: () => Promise.reject(new AiProviderError("down")),
+};
+
+/** Why the steps left of a run make no model call any more: its time is up, or it has no AI service (AI_RUN_ERRORS). */
+type Closing = "time_limit" | "provider_unavailable";
 
 /** Why a run under way is stopped (the reason of its AbortSignal). */
 class RunStop extends Error {
@@ -587,7 +600,22 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     return Number(row?.ms ?? 0);
   }
 
-  /** Starts a run whose turn came, or ends it when it can't go on (cancelled, out of time, no service for too long…). */
+  /**
+   * Whether a run has written its text: the steps left are those its recipe can do without, and those that only put
+   * together what is there.
+   */
+  const written = (run: AiRunRecord, recipe: AiRecipe): boolean =>
+    !!recipe.without &&
+    stepRecords(run.id).every((s) => {
+      if (s.seq < run.stepIndex || s.status === "done" || s.status === "skipped") return true;
+      const step = { kind: s.kind, label: s.label };
+      return !!recipe.without!(step) || !!recipe.closes?.(step);
+    });
+
+  /**
+   * Starts a run whose turn came, or ends it when it can't go on (cancelled, out of time, no service for too long…). Out
+   * of time or of a service, a run that has written its text still ends with it.
+   */
   function claim(run: AiRunRecord, settings: InstanceSettings, service: AiProvider | null, now: number) {
     if (run.cancelRequested) return void settle(run.id, WAITING, "cancelled", "cancelled");
     const input = readInput(run);
@@ -595,17 +623,17 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     if (!input || !recipe) return void settle(run.id, WAITING, "failed", "error");
     if (!ownerOf(run, settings, service).allowed) return void settle(run.id, WAITING, "failed", "forbidden");
     if (orphaned(run)) return void settle(run.id, WAITING, "cancelled", "gone");
-    if (now - run.createdAt.getTime() > AI_RUN_LIMITS.startWithinMs) return void settle(run.id, WAITING, "expired", run.startedAt ? "time_limit" : "too_late");
     const leftMs = input.limits.ms - workedMs(run.id);
-    if (leftMs <= 0) return void settle(run.id, WAITING, "expired", "time_limit");
-    if (!service) {
-      if (run.status === "waiting" && run.error === "provider_unavailable") {
-        // Its wait is over (it is only due then without a service).
-        if (run.notBefore && run.notBefore.getTime() <= now) settle(run.id, WAITING, "failed", "provider_unavailable");
-        return;
-      }
-      waitForService(run.id, now);
-      return;
+    let closing: Closing | null = null;
+    if (now - run.createdAt.getTime() > AI_RUN_LIMITS.startWithinMs || leftMs <= 0) {
+      if (!written(run, recipe)) return void settle(run.id, WAITING, "expired", leftMs <= 0 || run.startedAt ? "time_limit" : "too_late");
+      closing = "time_limit";
+    } else if (!service) {
+      if (run.status !== "waiting" || run.error !== "provider_unavailable") return waitForService(run.id, now);
+      // Its wait isn't over (without a service, it is only due then).
+      if (!run.notBefore || run.notBefore.getTime() > now) return;
+      if (!written(run, recipe)) return void settle(run.id, WAITING, "failed", "provider_unavailable");
+      closing = "provider_unavailable";
     }
     const claimed = db
       .update(aiRuns)
@@ -614,11 +642,11 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       .returning()
       .get();
     if (!claimed) return;
-    const a: Active = { userId: claimed.userId, origin: claimed.origin, controller: new AbortController(), provider: service, live: null };
+    const a: Active = { userId: claimed.userId, origin: claimed.origin, controller: new AbortController(), provider: service ?? NO_SERVICE, live: null };
     active.set(claimed.id, a);
     ping(claimed.id, claimed.userId);
     // With its owner's own rights: what woke the worker may be a request made with a token, limited to some spaces.
-    void track(withoutTokenScope(() => execute(claimed, input, recipe, a, now + leftMs)));
+    void track(withoutTokenScope(() => execute(claimed, input, recipe, a, now + leftMs, closing)));
   }
 
   /** A run without an AI service waits for it, up to AI_RUN_LIMITS.providerWaitMs. */
@@ -765,23 +793,31 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     };
   }
 
-  /** Works on a run from its next step to its end, until it must stop, or until its time is up (`deadlineMs`). */
-  async function execute(run: AiRunRecord, input: AiRunInput, recipe: AiRecipe, a: Active, deadlineMs: number) {
+  /**
+   * Works on a run from its next step to its end, until it must stop, or until its time is up (`deadlineMs`). `closing`:
+   * its text is written, and the steps left make no model call any more, for this reason; also set here once the time is
+   * up in a step the run can do without.
+   */
+  async function execute(run: AiRunRecord, input: AiRunInput, recipe: AiRecipe, a: Active, deadlineMs: number, closing: Closing | null) {
     const deadline = setTimeout(() => a.controller.abort(new RunStop("deadline", "time_limit")), Math.max(0, deadlineMs - Date.now()));
     deadline.unref();
+    if (closing) clearTimeout(deadline);
     let ollama = false;
     try {
       ollama = a.provider.info().provider === "ollama";
     } catch {}
     const turns = gate(ollama ? 1 : input.limits.callsParallel);
     let current: Current | null = null;
-    /** The run's time is up, but its answer is there: the steps left make no model call. */
-    let late = false;
     try {
       const steps = stepRecords(run.id);
       for (const step of steps) {
         if (step.seq < run.stepIndex || step.status === "done" || step.status === "skipped") continue;
         const { settings, guest } = checkpoint(run, a);
+        const planned: AiStepPlan = { kind: step.kind, label: step.label };
+        // Hardly any work, and nothing to wait for: the end of the run's time doesn't stop it.
+        if (recipe.closes?.(planned)) clearTimeout(deadline);
+        /** Why the run goes on without this step. */
+        let failure: string | null = null;
         const calls = callsOfStep(run, input, a, turns, deadlineMs);
         const { signal } = calls;
         current = { id: step.id, seq: step.seq, startedAt: Date.now(), calls };
@@ -811,7 +847,11 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
           log: { warn: (obj, msg) => app.log.warn(obj, msg) },
           call: calls.call,
           callsLeft: () => {
-            if (late) return 0;
+            if (closing) {
+              // The step wants a call, and does without.
+              failure = closing;
+              return 0;
+            }
             const made = db.select({ calls: aiRuns.calls }).from(aiRuns).where(eq(aiRuns.id, run.id)).get()?.calls;
             return Math.max(0, input.limits.calls - (made ?? input.limits.calls));
           },
@@ -819,7 +859,6 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
           appUrl: app.config.appUrl,
         };
         let result: AiStepResult;
-        let failure: string | null = null;
         try {
           result = await recipe.run(ctx);
           // Calls the step didn't wait for.
@@ -827,18 +866,22 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
           if (a.controller.signal.aborted) throw a.controller.signal.reason;
         } catch (err) {
           const stop = stopOf(a, err);
-          const timeUp = stop?.why === "deadline";
-          const forGood = stop ? timeUp : !retryOf(run.id, step.seq, err);
-          const without = forGood ? recipe.without?.({ kind: step.kind, label: step.label }) : null;
+          const retry = stop ? null : retryOf(run.id, step.seq, err);
+          // The service ends its calls at the same time as the run does, and may be the first to say so.
+          const timeUp = stop ? stop.why === "deadline" : !!retry && Date.now() >= deadlineMs - TIME_UP_MS;
+          const without = timeUp || !(stop || retry) ? recipe.without?.(planned) : null;
           if (!without) throw err;
           await calls.close();
-          if (timeUp) {
-            late = true;
-            // The run goes on: what stops it from here on is new.
-            a.controller = new AbortController();
-          }
           result = without;
           failure = timeUp ? "time_limit" : failureOf(run, err);
+          // Its time may also have ended while the calls stopped.
+          const ended = a.controller.signal.aborted && stopOf(a, err)?.why === "deadline";
+          if (timeUp || ended) {
+            closing ??= "time_limit";
+            clearTimeout(deadline);
+            // The run goes on: what stops it from here on is new.
+            if (ended) a.controller = new AbortController();
+          }
         }
         const status: AiRunStepStatus = result?.skipped ? "skipped" : "done";
         const output = result?.output ?? null;
