@@ -132,8 +132,8 @@ device, and Escape leaves the full size first. It also opens on databases and on
 about everything (when **Questions on everything one can read** is on). An answer goes on being written when you close
 the chat, and a dot on the round button tells you when one has come. Answers are shown as formatted text: headings,
 lists, tables, quotes, code with a copy button, bold and italics. Nothing in an answer can run, an image is shown as a
-link with its label, and a link to another site names its address and asks before it opens. The help sections an answer
-used are named under it.
+link with its label, and a link to another site names its address and asks before it opens. The sections of the help
+that are clearly about the question are named under the answer, in your language.
 
 When the service offers a choice, a menu in the header of the chat sets the **thinking effort** of the next questions:
 **Standard** (the administrator's setting), **Fast**, **Thorough** or **Maximum**. The choice is kept with the
@@ -161,8 +161,17 @@ conversation, and the history marks it. The run's card stands in the conversatio
 and suggested changes, **Insert in the page**, **Copy**, and **Try again** when it failed. A conversation has one run at
 work at a time.
 
-A run about a page reads that page and what is under it with your rights, also when **Questions on everything one can
-read** is off. Its answer is part of the conversation: a later question is given it, without the numbers of its sources.
+A run looks for passages in the pages, then reads the rows of up to three databases. The model chooses them from a
+numbered list of the databases you may read (40 at most, by title, views and columns), in a step of its own after the
+plan. It may ask for the open rows alone, those before or after today, or those that name you. The one your words point
+to most is read in any case. No model call is made for this when nothing is looked for in the pages, or when calls run
+short.
+
+When you let a run suggest changes, its answer says what is suggested below it. Checking a short answer takes one
+effort less than writing it, but never less than the lowest effort administrators chose for any use.
+
+A run about a page reads that page and what is under it with your rights, and the databases in it or shown on it, also
+when **Questions on everything one can read** is off. Its answer is part of the conversation: a later question is given it, without the numbers of its sources.
 
 ### Questions on everything you can read
 
@@ -176,6 +185,20 @@ earlier answers are sent again without their numbers, which belonged to the pass
 them stays as it is). Inserted in a page, the numbers become links to the pages.
 
 ![The chat about everything: an answer citing two pages, and the sources under it](screenshots/ai-assistant-ask.png)
+
+A question about what is in a database ("Which payments are still open, and what do they add up to?") is answered from
+its rows, and the database is the source:
+
+- **Which databases**: at most three. Those whose title, views, columns or options hold the question's words, in any
+  form ("payment", "payments"), and those that the passages found lead to: the database itself, one of its rows, or a
+  page that shows it.
+- **What is given of them**: a table with the names of the columns, options and people, amounts with their currency and
+  dates; the rows that aren't done and the nearest dates come first, up to 60 of them, with long cells cut. Before it
+  come the number of rows and sums over **all** of them, worked out by Whispmind and not by the model: in all, not done,
+  before today, today, in the next 7 and 30 days, in this month, and by option. A database without rows says so.
+- **Rights**: the rows are read at that moment with your rights, never from the index. A database you may not read is
+  neither read nor named. Columns that every view hides, row templates and rows in the trash are left out, and a relation
+  to a database you may not read stays empty.
 
 How the passages are found:
 
@@ -199,12 +222,13 @@ How the passages are found:
   read (out of the 1,000 pages that match best): a page you may not read doesn't push one of yours out. The chat in
   the app keeps the conversation on the server (see [Conversations](#conversations)), or only in your browser while
   **Keep conversations** is off.
-  When nothing is found, neither in the pages nor in the help, the assistant says so without asking the model: searching by words only, that is the answer to a question about
+  When nothing is found, neither in the pages and databases nor in the help, the assistant says so without asking the model: searching by words only, that is the answer to a question about
   something none of your pages hold; the search by meaning always finds the closest passages, and the model then says
   when they don't hold the answer.
 - **What the model is given**: each passage with its page's title, the database or page it belongs to and the day it
   was last changed, then today's date and the question, so that "the last meeting" or "what is due this week" can be
-  answered, and so that between two pages that disagree the newer one is preferred.
+  answered, and so that between two pages that disagree the newer one is preferred. Answers write dates the way their
+  language does.
 
 Lists, headings, bold and links of the answer become real blocks of the page. Ctrl+Z takes back an insertion. Other
 people editing the page at the same time see nothing until the answer is accepted.
@@ -213,9 +237,11 @@ people editing the page at the same time see nothing until the answer is accepte
 
 With **Help about the app** on, the chats also answer questions about Whispmind itself ("How do I share a page?",
 "Comment ajouter un rappel ?"), in every language of the interface. The help is built in and the same for everyone: it
-never holds anything of anyone's pages. Up to three of its sections go with a question about the app, in their own tag,
-apart from the page or the passages found, and the answer cites them as **Help**. A short list of the app's features
-goes with every question, and the model is told not to claim what neither the list nor the help says.
+never holds anything of anyone's pages. Up to six of its sections (8,000 characters in all) go with a question, one for
+each part of it, in their own tag, apart from the page or the passages found, and the answer cites them as **Help**. Only
+those that are clearly about the question are named under the answer, with a title in your language. A short list of the
+app's features goes with every question. The model is told not to claim what neither the list nor the help says, and to
+say that the help doesn't tell rather than that Whispmind can't do something.
 
 ## Conversations
 
@@ -245,11 +271,14 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
 - Nothing leaves the server without a click on an entry of the menu (and, for a translation or a question, on
   "Translate" or "Send"), with two exceptions: automations that someone set up with an [AI step](BUTTONS.md#ai-step)
   send what the step may read each time they run, and the search by meaning sends the pages to be indexed.
-- From the chat about everything, the passages found (14,000 characters at most), their pages' titles, where they are
-  and the day they were last changed are sent with the question, and the conversation; with a service for the search
+- From the chat about everything, the passages found and the rows of the databases that fit (14,000 characters at most,
+  of which 9,000 for rows), their pages' titles, where they are and the day they were last changed are sent with the
+  question, and the conversation; with a service for the search
   by meaning, the text of every page is sent to it once to be indexed, and each question to be compared.
 - With **Help about the app** on, each chat question also carries a short list of the app's features and, when the
-  question is about the app, up to three sections of the built-in help (the same for everyone, never anyone's pages).
+  question may be about the app, up to six sections of the built-in help (the same for everyone, never anyone's pages).
+- A run worked out in steps also sends the titles, views and columns of up to 40 databases you may read, for the model to
+  choose from, then the rows of at most three.
 - From the selection menu, only the selected passage is sent (30,000 characters at most), with the instruction of
   the entry chosen: not the rest of the page, its title or who wrote it. From the chat, the page's title and text
   (its first 30,000 characters, the chat says when it is cut) are sent with the conversation, at each question.
@@ -290,6 +319,9 @@ copy the budget here".
   further, write in a page or change anything. (Work in steps reads pages and, when allowed, the web, and only suggests
   changes: see [Work in steps](#work-in-steps).) Its answer is text, shown as text (no link or image of the answer is
   loaded in the chat), and nothing reaches a page without your click.
+- The databases a run reads are chosen from their titles, which other people may have written. The model answers with
+  numbers of a list and a few fixed words, which the server checks: such a title can at most have another database read
+  that you may read anyway.
 - When an answer is inserted in a page, its images become links: an image is fetched from its address as soon as the
   page is shown, which could carry what the answer was written from to another server.
 - When you leave (the panel closed, **Stop**, another page), the request to the service ends at once.
@@ -476,8 +508,8 @@ How many model calls a run makes is known before it starts, and never goes over 
 
 | Run | Fewest | Most |
 | --- | --- | --- |
-| Question, standard | 3 | 5 |
-| Question, thorough | 3 | 11 |
+| Question, standard | 3 | 6 |
+| Question, thorough | 3 | 12 |
 | Question with suggested changes | the same | 1 more |
 | Automation, quick | 1 | 1 |
 | Automation, checked | 2 | 4 |
@@ -570,8 +602,8 @@ is sent. Runs of automations send none.
 
 The plugin registers its service with `whispmind.ai.provide` when it starts:
 
-- `info()` says which service and model are set up, whether guests may use them and which efforts people may choose. It
-  never holds the key.
+- `info()` says which service and model are set up, whether guests may use them and which efforts people may choose.
+  `lowestEffort` is the lowest one administrators chose for a use, when they chose any. It never holds the key.
 - `budget(userId)` gives the person's requests of the day (`scope`: `person`), or everyone's once those of the whole
   server are used up (`scope`: `server`).
 - `complete(request)` asks the model and resolves with its whole answer and how it ended: `ok`, `cut` (at a limit of
@@ -579,7 +611,10 @@ The plugin registers its service with `whispmind.ai.provide` when it starts:
   carry a kind (`key`, `model`, `refused`, `rate_limited`, `quota_exhausted`, `down`, `timeout`, `daily_limit`,
   `too_fast`), never the service's own words.
 - `retrieve(request)` finds passages in the pages the person may read, or in one page and what is under it at that
-  moment, and in the built-in help. It finds nothing in a source the administrator turned off.
+  moment, and in the built-in help (titles in the `language` of the request). It finds nothing in a source the
+  administrator turned off. For pages, `databases` lists the ids of the databases whose rows may answer, best first: the
+  run reads them itself, with the person's rights at that moment. It is absent when questions on everything are off, and a
+  run about everything then reads no database.
 - `search(request)` asks the web search service for up to `max` results: their address, title and a few lines, as plain
   text. It is there only when a service is set up and can be used; `info()` then says `search: true` and gives its host.
   `language` is the one the person reads. Its errors carry the same kinds as those of `complete`, never the service's
