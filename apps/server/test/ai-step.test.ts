@@ -9,6 +9,7 @@ import {
   buttonStepSchema,
   readerAutomation,
   templateAutomationProblem,
+  type AiTaskResult,
   type Automation,
   type DatabaseProperty,
 } from "@whispmind/shared";
@@ -59,7 +60,7 @@ function fakeProvider() {
   return { provider, calls, state };
 }
 /** What a web search finds. */
-let found: { url: string; title: string }[] = [];
+let found: { url: string; title: string; snippet?: string }[] = [];
 
 async function settings(values: Record<string, unknown>) {
   const res = await boris.put("/api/admin/settings", values);
@@ -782,6 +783,11 @@ describe("rows an AI step adds", () => {
     expect(await run()).toMatchObject(skipped);
     found = [{ url: `${empty.origin}/gone`, title: "Gone" }];
     expect(await run()).toMatchObject(skipped);
+    // What the search says of such a page is no page read.
+    found = [{ url: `${empty.origin}/gone`, title: "Gone", snippet: "Concerts in the park, says the search." }];
+    expect(await run()).toMatchObject(skipped);
+    const onWeb = runsOf(id).filter((r) => (r.result as AiTaskResult).web);
+    expect(onWeb.map((r) => r.result)).toMatchObject([{ webRead: false, sources: [{ url: `${empty.origin}/gone` }] }]);
     await settings({ aiWeb: false });
     expect(await run()).toMatchObject(skipped);
     expect(await rowsOf(db)).toEqual([]);
@@ -799,16 +805,17 @@ describe("rows an AI step adds", () => {
     const rowsStep = buttonStepSchema.parse(step({ ...rows() }));
     const webStep = buttonStepSchema.parse(step({ sources: { web: true }, ...rows() }));
     const textStep = buttonStepSchema.parse(step({ sources: { web: true } }));
-    const [read, none, failed] = [
-      { web: true, notices: ["web_failed"] },
-      { web: false, notices: ["nothing_found"] },
-      { web: false, notices: ["web_failed"] },
+    const [read, none, failed, extracts] = [
+      { web: true, webRead: true, notices: ["web_failed"] },
+      { web: false, webRead: false, notices: ["nothing_found"] },
+      { web: false, webRead: false, notices: ["web_failed"] },
+      { web: true, webRead: false, notices: [] },
     ];
-    expect([read, none, failed, null].map((r) => lacksWeb(webStep, r))).toEqual([false, true, true, true]);
+    expect([read, none, failed, extracts, null].map((r) => lacksWeb(webStep, r))).toEqual([false, true, true, true, true]);
     // The address in the row's own column, when there was one.
     expect([read, none, failed, null].map((r) => lacksWeb(rowsStep, r))).toEqual([false, false, true, false]);
     // A text is told what is missing, and may say so.
-    expect([none, failed].map((r) => lacksWeb(textStep, r))).toEqual([false, false]);
+    expect([none, failed, extracts].map((r) => lacksWeb(textStep, r))).toEqual([false, false, false]);
   });
 
   it("leaves out a row that a unique column refuses, and adds none without the right to", async () => {

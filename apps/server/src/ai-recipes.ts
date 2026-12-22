@@ -1725,8 +1725,9 @@ const taskRecipe: AiRecipe = {
   },
   result(steps): AiTaskResult {
     const check = stepOf(steps, "check");
-    const { sources, notices, web } = check!.output as Omit<AiTaskResult, "output">;
-    return { output: JSON.parse(check!.detail!) as AiTaskResult["output"], sources, notices, web };
+    const { sources, notices, web } = check!.output as Omit<AiTaskResult, "output" | "webRead">;
+    const webRead = outputOf<ReadOutput>(steps, "read_web")?.pages.some((p) => !p.error) ?? false;
+    return { output: JSON.parse(check!.detail!) as AiTaskResult["output"], sources, notices, web, webRead };
   },
   shown,
 };

@@ -282,15 +282,16 @@ export function aiOutcome(result: unknown, appUrl: string): AiOutcome | null {
 }
 
 /**
- * Whether an AI step was to add rows from the web, but its run got nothing from there: no search result, or no page
- * that could be read. What it worked out all the same would come from the model's memory.
+ * Whether an AI step was to add rows from the web, but its run read no page there: the search found none, or none could
+ * be read. What it worked out all the same would come from the model's memory, or from the few words the search service
+ * says of a page, which are enough for an answer that names its sources but not for rows added unseen.
  */
 export function lacksWeb(step: ButtonStep | undefined, result: unknown): boolean {
   if (step?.type !== "ai" || step.output.kind !== "rows") return false;
-  const { web, notices } = (result ?? {}) as Partial<AiTaskResult>;
+  const { webRead, notices } = (result ?? {}) as Partial<AiTaskResult>;
   // The address of the row's own column is only missed when there was one to read.
   const missed = Array.isArray(notices) && (notices.includes("web_failed") || notices.includes("web_off"));
-  return web !== true && (step.sources.web || missed);
+  return webRead !== true && (step.sources.web || missed);
 }
 
 /** The gathered sources as a Markdown list of links. */

@@ -257,6 +257,8 @@ export interface AiAnswerResult extends AiResultBase {
 
 /** The result of an automation's instructions (recipe `task`), made safe; values that couldn't be used are null or left out. */
 export interface AiTaskResult extends AiResultBase {
+  /** Whether a page of the web was read: `web` is also true when there is only what the search service says of pages. */
+  webRead: boolean;
   output:
     | { kind: "text"; text: string }
     /** By the fields' names; a date is "YYYY-MM-DD", with "THH:MM" when a time was given. */

@@ -1479,6 +1479,7 @@ describe("an automation's instructions", () => {
       sources: [{ n: 1, type: "page", id: "page-garden", title: "Garden", cited: false }],
       notices: ["links_removed"],
       web: false,
+      webRead: false,
     });
     const drafted = fake.of("draft")[0]!;
     expect(drafted.system).not.toContain("HACKED");
@@ -1574,6 +1575,21 @@ describe("an automation's instructions", () => {
     const elsewhere = await taskResult({ web: true, rowUrl: `${shows.origin}/own`, domains: ["example.org"], output: { kind: "rows", max: 3, columns } });
     expect(shows.seen).toEqual([]);
     expect(elsewhere.result.notices).toContain("nothing_found");
+    expect(elsewhere.result).toMatchObject({ web: false, webRead: false });
+  });
+
+  it("tell pages read from what the search says of pages that couldn't be", async () => {
+    const shows = await site((req, res) => {
+      if (req.url === "/down") return void res.writeHead(500).end();
+      res.writeHead(200, { "content-type": "text/plain" }).end("Open in May.");
+    });
+    await withWeb(shows.origin);
+    fake.state.results = [{ url: `${shows.origin}/down`, title: "Down", snippet: "Shows in June, says the search." }];
+    const extract = await taskResult({ web: true });
+    expect(extract.result.sources).toMatchObject([{ type: "web", url: `${shows.origin}/down` }]);
+    expect(extract.result).toMatchObject({ web: true, webRead: false });
+    // The page of the row's own column is one read, whatever the search gives.
+    expect((await taskResult({ web: true, rowUrl: `${shows.origin}/own` })).result).toMatchObject({ web: true, webRead: true });
   });
 
   it("are checked when the run starts, and told their calls", async () => {
