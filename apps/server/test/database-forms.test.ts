@@ -135,6 +135,45 @@ describe("database forms", () => {
     expect((await boris.get(`/api/databases/${d.id}/form`)).json().form.responses).toBe(2);
   });
 
+  it("never store a box that nobody ticked as ticked, whatever its column's default value or a template says", async () => {
+    const d = await createDb(boris);
+    const title = d.properties.find((p) => p.type === "title")!;
+    const consent = await addProp(boris, d.id, "Accord", "checkbox", { default: true });
+    const news = await addProp(boris, d.id, "Lettre d'information", "checkbox", { default: true });
+    const other = await addProp(boris, d.id, "À relire", "checkbox", { default: true });
+    const questions = [{ propertyId: title.id }, { propertyId: consent.id }, { propertyId: news.id, condition: { propertyId: consent.id, op: "is", value: "true" } }];
+    const { form } = (await boris.put(`/api/databases/${d.id}/form`, { config: { questions } })).json();
+    const send = (name: string, answers: Record<string, unknown>) => anon.post(`/api/database-forms/${form.token}`, { now: NOW, answers: { [title.id]: name, ...answers } });
+    const cells = async (name: string) => {
+      const { values } = (await rows(d.id)).find((r) => r.title === name)!;
+      return [values[consent.id], values[news.id], values[other.id]];
+    };
+
+    // Left as it is shown, unticked: said or not, that is a no. So it is for a box that wasn't shown.
+    expect((await send("Alice", {})).statusCode).toBe(200);
+    expect((await send("Bob", { [consent.id]: false, [news.id]: true })).statusCode).toBe(200);
+    expect((await send("Chloé", { [consent.id]: true })).statusCode).toBe(200);
+    expect((await send("David", { [consent.id]: true, [news.id]: true })).statusCode).toBe(200);
+    // A column the form doesn't ask about keeps its default.
+    expect(await cells("Alice")).toEqual([false, false, true]);
+    expect(await cells("Bob")).toEqual([false, false, true]);
+    expect(await cells("Chloé")).toEqual([true, false, true]);
+    expect(await cells("David")).toEqual([true, true, true]);
+
+    // Nor does the template new rows start from tick it.
+    const template = (await boris.post(`/api/databases/${d.id}/templates`)).json().template.id;
+    expect((await boris.patch(`/api/databases/${d.id}/rows/${template}`, { values: { [consent.id]: true } })).statusCode).toBe(200);
+    expect((await boris.put(`/api/databases/${d.id}/default-template`, { templateId: template })).statusCode).toBe(200);
+    expect((await send("Emma", {})).statusCode).toBe(200);
+    expect((await cells("Emma"))[0]).toBe(false);
+
+    // A required box still has to be ticked.
+    const required = questions.map((q) => (q.propertyId === consent.id ? { ...q, required: true } : q));
+    await boris.put(`/api/databases/${d.id}/form`, { config: { questions: required } });
+    const refused = await send("Fanny", {});
+    expect([refused.statusCode, refused.json().error]).toEqual([400, "answer_required"]);
+  });
+
   it("refuse unknown options and give rows a title when none is asked", async () => {
     const { d, meal } = await signUps();
     const { form } = (await boris.put(`/api/databases/${d.id}/form`, { config: { questions: [{ propertyId: meal.id }] } })).json();

@@ -124,10 +124,10 @@ A new row gets the default in every column it doesn't name. A value given when t
 of the row template it starts from; a value given empty stays empty. A cell the template leaves empty takes the default.
 Changing a row later never fills a cell with a default.
 
-Defaults apply to rows added in the app, by a public form (a question left unanswered takes the default, and the row is
-added as the form's author), by a button or an automation (as the person it runs as), by a recurring template, through
-the API or MCP, and by plugins. Importing a CSV file or a Notion workspace, and the desktop sync, write their rows as
-they are, without defaults.
+Defaults apply to rows added in the app, by a public form (a question left unanswered takes the default, but a checkbox
+of the form is ticked only when the visitor ticked it; the row is added as the form's author), by a button or an
+automation (as the person it runs as), by a recurring template, through the API or MCP, and by plugins. Importing a CSV
+file or a Notion workspace, and the desktop sync, write their rows as they are, without defaults.
 
 "Today" is the day of whoever adds the row: the browser's in the app, the visitor's for a form, the automation's time
 zone for an automation, and the rule's time zone for a recurring template. When no day is given, or one more than a day

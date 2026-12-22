@@ -117,7 +117,10 @@ function answerCell(property: DatabaseProperty, label: string, raw: unknown): Ce
   }
 }
 
-/** The row's values from the visitor's answers: only the questions asked, the required ones answered. */
+/**
+ * The row's values from the visitor's answers: only the questions asked, the required ones answered. A box of the form
+ * that isn't ticked is an answer too, asked or not: "no", whatever the column's default value or a template says.
+ */
 export function answersToValues(
   config: ReturnType<typeof configOf>,
   properties: DatabaseProperty[],
@@ -131,6 +134,7 @@ export function answersToValues(
     answers,
   );
   const values: Record<string, CellValue> = {};
+  for (const { property } of usable) if (property.type === "checkbox") values[property.id] = false;
   for (const { id } of asked) {
     const { question, property } = byId.get(id)!;
     const label = labelOf(question, property);
