@@ -16,7 +16,7 @@ import { ApiError } from "../src/lib/api";
 import { DatabaseRoutines } from "../src/routines/DatabaseRoutines";
 import { FakeNode, propsOf } from "./fakeDom";
 import { more, restore, serve } from "./routineServer";
-import { all, automation, choose, click, does, doc, draw, key, one, radio, radios, section, setup, standIn, store, teardown, toggleRow, type } from "./routineStandIn";
+import { all, automation, choose, click, does, doc, draw, history, key, one, radio, radios, section, setup, standIn, store, teardown, toggleRow, type } from "./routineStandIn";
 
 // The dialog of a database's view bar: its routines, and one of them in the editor, which took over from the old dialog.
 
@@ -95,6 +95,19 @@ describe("the list of a database", () => {
     await click(one("[data-routine-run-now]"));
     expect(all("[data-routine-editor='r1']")).toHaveLength(1);
     expect(one("[data-routine-run='run1']").getAttribute("class")).toContain("bg-blue-50");
+  });
+
+  it("opens the history of a routine whose result waits for an OK", async () => {
+    store(stored());
+    const real = standIn.api;
+    standIn.api = async (path, init) => {
+      const answer = (await real(path, init)) as { routines?: { holds: number }[] };
+      if (path.startsWith("/automations?")) answer.routines!.forEach((r) => (r.holds = 1));
+      return answer;
+    };
+    await dialog();
+    await click(all("button", rowOf("r1"))[0]);
+    expect(one("[data-routine-tab='history']").getAttribute("aria-selected")).toBe("true");
   });
 
   it("leaves the choice of a new routine where it is when Run now is answered late", async () => {
@@ -243,24 +256,50 @@ describe("what an AI step that can't run says", () => {
   });
 });
 
-describe("closing the editor from the database's dialog", () => {
+describe("leaving the editor of the database's dialog", () => {
   const backdrop = () => one("[data-routine-editor]").parentNode!;
   const pressAt = (inside = false) => {
     const at = { clientWidth: 1280 };
     return does(() => propsOf(backdrop()).onMouseDown({ target: inside ? {} : at, currentTarget: at, clientX: 1, preventDefault: () => {} }));
   };
-  const ways = {
+  const back = {
     Escape: () => key("Escape"),
+    "the browser's Back": () => does(() => history.back()),
+    "the arrow": () => click(one("[data-overlay-back]")),
     Cancel: () => click(one("[data-routine-cancel]")),
-    "a press beside it": () => pressAt(),
   };
   const name = () => one("[data-routine-name]");
+  /** Whether the list is on screen again, and the dialog still open. */
+  const atList = () => all("[data-database-routines]").length === 1 && all("[data-routine-editor]").length === 0 && !close.mock.calls.length;
 
-  it.each(Object.entries(ways))("by %s goes at once when nothing was changed", async (_way, leave) => {
+  it.each(Object.entries(back))("by %s leads back to the list, and from there out of the dialog", async (way, leave) => {
     await edit();
     await leave();
+    expect(atList()).toBe(true);
+    expect(standIn.questions).toEqual([]);
+    if (way !== "Escape" && way !== "the browser's Back") return;
+    await leave();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
+  });
+
+  it("by a press beside it closes the dialog", async () => {
+    await edit();
+    await pressAt();
     expect(close).toHaveBeenCalledTimes(1);
     expect(standIn.questions).toEqual([]);
+  });
+
+  it.each(Object.entries(back))("by %s asks about what was changed, and stays when the answer is no", async (_way, leave) => {
+    await edit();
+    await type(name(), "Digest");
+    standIn.answers.push(false);
+    await leave();
+    expect(standIn.questions).toEqual([t("common.discardChanges")]);
+    expect(propsOf(name()).value).toBe("Digest");
+    await leave();
+    expect(standIn.questions).toHaveLength(2);
+    expect(atList()).toBe(true);
   });
 
   it("is not asked for by a press inside the dialog", async () => {
@@ -291,7 +330,7 @@ describe("closing the editor from the database's dialog", () => {
     await choose(radio("change"));
     await click(one("[data-routine-cancel]"));
     expect(standIn.questions).toEqual([]);
-    expect(close).toHaveBeenCalledTimes(1);
+    expect(atList()).toBe(true);
   });
 
   it("asks nothing of a text typed into an empty field and taken out again", async () => {
@@ -311,6 +350,6 @@ describe("closing the editor from the database's dialog", () => {
     await click(one("[data-routine-scratch]"));
     await click(one("[data-routine-cancel]"));
     expect(standIn.questions).toEqual([]);
-    expect(close).toHaveBeenCalledTimes(1);
+    expect(atList()).toBe(true);
   });
 });

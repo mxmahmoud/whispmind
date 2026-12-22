@@ -14,11 +14,14 @@ import "./index.css";
 
 import { initTheme } from "./lib/theme";
 import { installDragGuard } from "./lib/dragGuard";
+import { watchHistory } from "./lib/leaving";
 import { startStartupLog } from "./lib/startupLog";
 
 initTheme();
 // A link of the app dropped where nothing takes it must not make the browser load it (and reload the app).
 installDragGuard();
+// Before the router listens: it must not hear of a step back that would take unsaved changes away until that is agreed to.
+watchHistory();
 // Notes how the app started (opened, reloaded, back after being unloaded), shown in My account › Diagnostics.
 startStartupLog();
 

@@ -1,8 +1,10 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MutableRefObject, type ReactNode } from "react";
+import { UNSAFE_NavigationContext as NavigationContext } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { t } from "@whispmind/shared";
 import { pressedBeside, useClosing } from "../components/ui";
 import { useDialogFocus } from "../lib/dialogFocus";
+import { keepPage } from "../lib/leaving";
 import { useIsMobile } from "../lib/mobile";
 import { ACTIONS, BAR, DIALOG_MAX, DIALOG_WIDTH } from "./sizes";
 import "./routines.css";
@@ -22,7 +24,7 @@ export interface OverlayHandle {
 
 const CloseContext = createContext<(() => void) | null>(null);
 
-/** Inside an overlay: closes it as Escape does, asking first where the overlay asks. */
+/** Inside an overlay: leaves it as Escape does, asking first where the overlay asks. */
 export function useOverlayClose(fallback: () => void) {
   return useContext(CloseContext) ?? fallback;
 }
@@ -34,6 +36,9 @@ let lastMark = 0;
 /** The marks of the overlays on screen: a mark of none of them was left behind (reload, back from a followed link). */
 const live = new Set<number>();
 
+/** The page an address stands for. What follows it (?tab=history) changes what is shown there, not where one is. */
+const pageOf = (href: string) => new URL(href, window.location.href).pathname;
+
 /**
  * The entry an overlay adds to the browser's history, so that Back closes it rather than the page under it. It keeps
  * the state of the entry below (the router's), at the same address. `back` is called once Back has taken it.
@@ -44,6 +49,10 @@ function useHistoryEntry(back: () => void) {
   const [entry] = useState(() => {
     let mark = 0;
     let address = "";
+    /** What the router keeps in the entry below. */
+    let below: Record<string, unknown> | null = null;
+    /** The person has agreed to go, or the owner changes the address itself: nothing more is asked. */
+    let free = false;
     /** The leave that waits for the browser to have gone back; `stays` where the overlay remains after it. */
     let leaving: { stays: boolean } | undefined;
     /** What was asked for meanwhile, in order. Nothing follows a leave that is for good. */
@@ -56,12 +65,15 @@ function useHistoryEntry(back: () => void) {
       const state = window.history.state;
       mark ||= ++lastMark;
       const next = { ...state, [MARK]: mark };
-      const found: number | undefined = state?.[MARK];
+      const { [MARK]: found, ...kept } = (state ?? {}) as Record<string, unknown> & { [MARK]?: number };
+      below = kept;
       if (found !== undefined && !live.has(found)) window.history.replaceState(next, "");
       else window.history.pushState(next, "");
       address = window.location.href;
       live.add(mark);
     };
+    /** The browser is at another page already, and the app has not followed. */
+    const away = () => usable() && !free && !leaving && !!address && pageOf(window.location.href) !== pageOf(address);
     const onPop = () => {
       // At another address it was not this entry that Back took: the app goes elsewhere.
       if (!leaving && !onTop() && window.location.href === address) latest.current();
@@ -75,7 +87,9 @@ function useHistoryEntry(back: () => void) {
         return;
       }
       const done = () => {
+        free = true;
         then();
+        if (stays) free = false;
         const next = waiting.shift();
         if (next) leave(next.then, next.stays);
       };
@@ -94,12 +108,28 @@ function useHistoryEntry(back: () => void) {
       window.history.back();
     };
     return {
-      /** Puts the entry back after Back took it and the person chose to stay. */
+      /** Puts the entry back after Back took it and the person chose to stay, also from further back or forward. */
       keep() {
+        if (away()) {
+          const idx = window.history.state?.idx;
+          window.history.pushState({ ...below, ...(typeof idx === "number" ? { idx: idx + 1 } : {}) }, "", address);
+        }
         if (!onTop()) take();
       },
       take,
       leave,
+      away,
+      /** Lets the app follow the browser to where it is. */
+      follow() {
+        free = true;
+        window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+      },
+      /** Whether a change of address needs no question: it stays on this page, or was agreed to. */
+      passes: (href: string) => free || pageOf(href) === pageOf(address || window.location.href),
+      /** The person has agreed to go. */
+      release() {
+        free = true;
+      },
       mount() {
         if (!usable()) return undefined;
         // Drawn again at once (strict mode): the entry is still there, and stays.
@@ -120,6 +150,55 @@ function useHistoryEntry(back: () => void) {
   });
   useEffect(() => entry.mount(), [entry]);
   return entry;
+}
+
+/**
+ * The other ways to another page, each of which would take what is unsaved here along: a link in a run, a step of the
+ * browser over several entries, and a way of the app itself (the search opened with Ctrl+K). `ask` calls what it is given
+ * once the person may leave, at once when there is nothing to lose. `close`: as Escape, for a link to the page under the
+ * overlay.
+ */
+function useWaysOut(entry: ReturnType<typeof useHistoryEntry>, ask: (leave: () => void) => void, close: () => void, guarded: boolean) {
+  const latest = useRef({ ask, close });
+  latest.current = { ask, close };
+
+  useEffect(
+    () =>
+      keepPage({
+        // Asked before the address changes. The overlay's own entry goes first, so that Back leads to the page under it.
+        link: (href, go) => (entry.passes(href) ? latest.current.close() : latest.current.ask(() => entry.leave(go))),
+        // The browser says where it is once it is there. The app stays until the person has answered.
+        moved: () => {
+          if (!entry.away()) return false;
+          let goes = false;
+          latest.current.ask(() => (goes = true));
+          return !goes;
+        },
+      }),
+    [entry],
+  );
+
+  // The router has no way to hold a change of address back outside its data routers, so what it changes it with is held.
+  const navigator = useContext(NavigationContext)?.navigator;
+  useEffect(() => {
+    if (!guarded || !navigator) return;
+    const { push, replace } = navigator;
+    const held =
+      (go: typeof push): typeof push =>
+      (to, state, opts) => {
+        if (entry.passes(typeof to === "string" ? to : (to.pathname ?? ""))) return go(to, state, opts);
+        latest.current.ask(() => {
+          entry.release();
+          go(to, state, opts);
+        });
+      };
+    navigator.push = held(push);
+    navigator.replace = held(replace);
+    return () => {
+      navigator.push = push;
+      navigator.replace = replace;
+    };
+  }, [entry, guarded, navigator]);
 }
 
 // ----- the visible part of a phone screen -----
@@ -181,8 +260,9 @@ const GREY = "dark:[&_.text-neutral-500]:text-neutral-400";
 /**
  * The frame of a routine: a bar and an action row that never scroll, a header under the bar, and the body that does.
  * A dialog on desktop; on a phone the whole screen that can be seen, so that the action row stays above the keyboard.
- * Escape, a press beside it, the back arrow and the browser's Back all ask `canClose` first. `onClose` and `onBack`
- * are called with the history as it was before the overlay opened, so they may navigate.
+ * Escape, a press beside it, the back arrow, the browser's Back and every way to another page ask `canClose` first.
+ * With a back arrow, Escape and Back go that one step back too; a press beside it closes. `onClose` and `onBack` are
+ * called with the history as it was before the overlay opened, so they may navigate.
  */
 export function Overlay({
   title,
@@ -245,12 +325,14 @@ export function Overlay({
         asking.current = false;
         // Taken away while the question was on screen: there is nothing left to leave.
         if (gone.current) return;
-        if (yes) leave();
-        else entry.keep();
+        if (!yes) entry.keep();
+        // The browser went elsewhere, before or behind the question: that is where the person is going.
+        else if (entry.away()) entry.follow();
+        else leave();
       });
   };
 
-  const entry = useHistoryEntry(() => ask(close));
+  const entry = useHistoryEntry(() => request());
   // Taken away while it was closing (another routine was opened by a link), it has nothing left to close.
   const { closing, close } = useClosing(() => {
     if (gone.current) return;
@@ -258,7 +340,10 @@ export function Overlay({
       if (!gone.current) onClose();
     });
   });
-  const request = () => ask(close);
+  /** One step back: to the list in the same dialog where there is one, else out of it. */
+  const step = () => (onBack ? entry.leave(onBack) : close());
+  const request = () => ask(step);
+  useWaysOut(entry, ask, request, !!canClose);
   if (handle) {
     handle.current = {
       close: (then) => (then ? entry.leave(then) : close()),
@@ -280,6 +365,8 @@ export function Overlay({
   }, [height]);
 
   const dialog = useRef<HTMLDivElement>(null);
+  // The dialog itself, not its first field: a frame around the name would be the heaviest thing on the screen.
+  useLayoutEffect(() => dialog.current?.focus({ preventScroll: true }), []);
   useDialogFocus(dialog, request);
 
   const scrolls = phone && !!headerScrolls;
@@ -291,7 +378,7 @@ export function Overlay({
       // The top stays where a full dialog would have it, centred: opening a row must not move the dialog under the pointer.
       style={phone ? undefined : { paddingTop: `max(2rem, calc((100dvh - ${DIALOG_MAX}px) / 2))` }}
       data-closing={closing || undefined}
-      onMouseDown={(e) => !phone && pressedBeside(e) && request()}
+      onMouseDown={(e) => !phone && pressedBeside(e) && ask(close)}
     >
       <div
         ref={dialog}
@@ -316,7 +403,7 @@ export function Overlay({
                 type="button"
                 aria-label={backLabel}
                 title={backLabel}
-                onClick={() => ask(() => entry.leave(onBack))}
+                onClick={request}
                 className="-ml-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-neutral-600 outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:text-neutral-300 dark:hover:bg-neutral-800"
                 data-overlay-back
               >
