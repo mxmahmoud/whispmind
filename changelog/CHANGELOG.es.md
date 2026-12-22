@@ -26,8 +26,11 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
   hasta 5 páginas, con sus subpáginas si quieres, hasta 3 bases de datos o una vista de cada una, la web, o todo lo que
   puedes leer. El resultado va a una base de datos como filas nuevas, al final de una página, a una página nueva cada
   vez, o solo a un mensaje para ti. El historial dice cuántas fuentes se leyeron solo en parte o no se pudieron leer.
+  Mientras la IA en las rutinas está desactivada, una rutina que necesita la IA lo dice, en la lista y al abrirla.
 - «Preguntarme antes»: el resultado de la IA de una rutina espera en su historial hasta que lo aplicas o lo descartas,
-  durante 14 días, y se muestra completo antes de aplicarlo: todo el texto, o cada celda de cada fila nueva.
+  durante 14 días, y se muestra completo antes de aplicarlo: todo el texto, o cada celda de cada fila nueva. Los ajustes
+  de una rutina dicen cuándo espera un resultado y llevan a él, igual que su estado en la lista, y al guardar un cambio
+  que descartaría un resultado en espera se pregunta antes.
 - «Probar una vez» para un mensaje o una tarea: una prueba no cambia nada por sí sola y solo te avisa a ti, también con
   la rutina desactivada. En una rutina sobre filas toma la fila que indiques, la última modificada o la que tiene la
   fecha más próxima.
@@ -37,7 +40,8 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
   Ideas». El mensaje que sigue a una tarea puede enviarse solo cuando se ha añadido algo, y una rutina sin base de datos
   puede avisar a personas elegidas por su nombre.
 - El historial de una rutina muestra sus últimas 20 ejecuciones, con lo que hizo cada una, en números: filas añadidas,
-  páginas creadas o ampliadas, personas avisadas y personas que se quedaron fuera.
+  páginas creadas o ampliadas, personas avisadas y personas que se quedaron fuera. Al pulsar la línea de una ejecución
+  con un paso de IA, el propietario ve lo que hizo la IA.
 - Recibes un aviso, una sola vez, cuando una rutina se ha omitido tres veces seguidas porque las solicitudes a la IA se
   han agotado, la IA está desactivada, o el servicio de IA o el pronóstico no estaban disponibles. Cuando una rutina se
   pone en pausa y su propietario ya no puede ejecutarla, se avisa a las personas con acceso completo a su base de datos,
@@ -46,7 +50,8 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
   la base.
 - API: `GET` y `POST /api/automations` para las propias, `GET /api/automations/:id`, `GET /api/automations/:id/holds`, y
   `POST /api/automations/:id/runs/:runId/apply` y `…/dismiss` para los resultados que esperan. No están abiertas a los
-  tokens de API. Las automatizaciones tienen `access`, y sus ejecuciones `outcome` (docs/API.md).
+  tokens de API. Las automatizaciones tienen `access` y, en la lista, `usesAi` (uno de sus pasos pregunta a una IA), y
+  sus ejecuciones `outcome` (docs/API.md).
 - «Centro de planificación», una plantilla ya preparada en Trabajo y en Personal, en los cinco idiomas: tareas, pagos,
   citas, e ideas y eventos, con un panel y una página de primeros pasos. Sus rutinas recuerdan plazos, pagos pendientes
   y citas, avisan a las personas a las que se les asigna una tarea, anotan la fecha de pago y añaden el siguiente pago
@@ -186,8 +191,8 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
 - Lo que escribió la IA se envía solo al propietario de la rutina. Un paso que lo envía a otras personas avisa ahora al
   propietario en su lugar, y ya no se puede guardar así: escribe tú el texto de los demás, o usa `{{result}}`. Tampoco
   puede ser el título de una página nueva.
-- Cuando otros pueden ver su resultado, un paso de IA que trabaja con su propia fila ya no recibe títulos ni valores de
-  otras bases de datos, ni bloques sincronizados creados en otras páginas.
+- Cuando otros pueden ver su resultado, un paso de IA que trabaja con su propia fila o con una vista de una base de
+  datos ya no recibe títulos ni valores de otras bases de datos, ni bloques sincronizados creados en otras páginas.
 - El motivo por el que falló una ejecución se dice solo al propietario de la rutina. Todos los demás, scripts y agentes
   incluidos, ven cómo fue en códigos y números (`error` y `note` son `null` para ellos), y esos textos se eliminan
   cuando alguien se hace cargo de la rutina.
@@ -206,10 +211,11 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
 - `POST /api/automations/:id/run` responde también con la ejecución que inició en `run` (`{ "id" }`, o `null`).
 - Una rutina se abre en un único cuadro compacto, en lugar de la ventana de automatizaciones: una frase que dice lo que
   hace, y una fila por cada cosa que ajustar, con solo una abierta a la vez. Una fila dice lo que falta, un guardado
-  rechazado abre la fila de la que se trata, y salir con cambios sin guardar pregunta antes, como en el editor de un
-  botón.
+  rechazado abre la fila de la que se trata, y salir con cambios sin guardar pregunta antes, también mediante un enlace
+  o con el botón Atrás del navegador. En las rutinas de una base de datos, Atrás, Escape y Cancelar vuelven a la lista.
 - En el teléfono, las herramientas de una base de datos que no son Filtrar y Ordenar están detrás de «Más» y ya no se
-  salen de la pantalla, y los accesos directos de la barra lateral forman una cuadrícula con sus nombres.
+  salen de la pantalla, los accesos directos de la barra lateral forman una cuadrícula con sus nombres, y los botones de
+  las preguntas de la aplicación, antes de eliminar algo por ejemplo, son lo bastante grandes para tocarlos.
 - Asistente de IA en el teléfono: el chat llena la pantalla, sus botones son más grandes, y al abrir una página desde él
   se cierra para que se vea la página. En todas las pantallas, la nota sobre qué se envía y adónde se pliega detrás de
   un botón después de tu primera pregunta; las advertencias siguen a la vista.
@@ -262,6 +268,8 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
   sin avisar.
 - Una rutina disparada por una solicitud con un token de API se ejecuta con los permisos de su propietario, y ya no
   falla fuera de los espacios del token.
+- En una condición de una rutina o de «Recordar antes de una fecha», pulsar Intro justo después de escribir ya no guarda
+  el texto sin sus últimas letras.
 - Asistente de IA: un proxy inverso ya no corta una respuesta mientras el modelo piensa mucho tiempo: el servidor envía
   una breve marca cada 10 segundos hasta la primera palabra.
 - Asistente de IA: las respuestas de los modelos de razonamiento de Mistral, que llegan por partes, se leen

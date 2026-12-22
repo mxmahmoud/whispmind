@@ -26,9 +26,12 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   zu 5 Seiten, auf Wunsch mit ihren Unterseiten, bis zu 3 Datenbanken oder je eine ihrer Ansichten, das Web oder alles,
   was du lesen kannst. Das Ergebnis kommt als neue Zeilen in eine Datenbank, ans Ende einer Seite, jedes Mal auf eine
   neue Seite oder nur in eine Nachricht an dich. Der Verlauf sagt, wie viele Quellen nur zum Teil oder gar nicht gelesen
-  werden konnten.
+  werden konnten. Solange KI in Routinen aus ist, sagt eine Routine, die die KI braucht, das in der Liste und beim
+  Öffnen.
 - „Mich vorher fragen“: Das Ergebnis der KI einer Routine wartet in ihrem Verlauf, bis du es übernimmst oder verwirfst,
-  14 Tage lang, und wird vorher vollständig gezeigt: der ganze Text oder jede Zelle jeder neuen Zeile.
+  14 Tage lang, und wird vorher vollständig gezeigt: der ganze Text oder jede Zelle jeder neuen Zeile. Die Einstellungen
+  einer Routine sagen, wann ein Ergebnis wartet, und führen dorthin, ebenso ihr Status in der Liste, und vor dem
+  Speichern einer Änderung, die ein wartendes Ergebnis verwerfen würde, wird nachgefragt.
 - „Einmal ausprobieren“ für eine Nachricht oder eine Aufgabe: Ein Probelauf ändert von selbst nichts und benachrichtigt
   nur dich, auch solange die Routine aus ist. Bei einer Routine über Zeilen nimmt er die Zeile, die du nennst, die
   zuletzt geänderte oder die mit dem nächsten Datum.
@@ -38,7 +41,8 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   Ideen“. Die Nachricht nach einer Aufgabe kann nur dann gesendet werden, wenn etwas hinzugefügt wurde, und eine Routine
   ohne Datenbank kann namentlich ausgewählte Personen benachrichtigen.
 - Der Verlauf einer Routine listet ihre letzten 20 Läufe auf, mit dem, was jeder getan hat, in Zahlen: hinzugefügte
-  Zeilen, angelegte oder ergänzte Seiten, benachrichtigte und ausgelassene Personen.
+  Zeilen, angelegte oder ergänzte Seiten, benachrichtigte und ausgelassene Personen. Ein Klick auf die Zeile eines Laufs
+  mit KI-Schritt zeigt dem Besitzer, was die KI getan hat.
 - Du erfährst es einmal, wenn eine Routine dreimal in Folge übersprungen wurde, weil die KI-Anfragen aufgebraucht sind,
   KI aus ist oder der KI-Dienst oder die Vorhersage nicht zu erreichen war. Wird eine Routine angehalten und kann ihr
   Besitzer sie nicht mehr ausführen, erfahren es die Personen mit Vollzugriff auf ihre Datenbank, damit jemand sie
@@ -47,7 +51,8 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   bearbeiten können.
 - API: `GET` und `POST /api/automations` für die eigenen, `GET /api/automations/:id`, `GET /api/automations/:id/holds`
   sowie `POST /api/automations/:id/runs/:runId/apply` und `…/dismiss` für wartende Ergebnisse. Für API-Tokens sind sie
-  gesperrt. Automationen haben `access`, ihre Läufe `outcome` (docs/API.md).
+  gesperrt. Automationen haben `access` und in der Liste `usesAi` (einer ihrer Schritte fragt eine KI), ihre Läufe
+  `outcome` (docs/API.md).
 - „Planungszentrale“, eine fertige Vorlage unter Arbeit und unter Privat, in allen fünf Sprachen: Aufgaben, Zahlungen,
   Termine sowie Ideen und Veranstaltungen, mit einem Dashboard und einer Seite für die ersten Schritte. Ihre Routinen
   erinnern an Fristen, fällige Zahlungen und Termine, sagen Personen, welche Aufgaben sie bekommen haben, tragen das
@@ -189,8 +194,9 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
 - Was die KI geschrieben hat, wird nur dem Besitzer der Routine gesendet. Ein Schritt, der es an andere sendet,
   benachrichtigt jetzt stattdessen den Besitzer und lässt sich so nicht mehr speichern: Schreib den Text für die anderen
   selbst oder nimm `{{result}}`. Auch Titel einer neuen Seite kann es nicht sein.
-- Können andere das Ergebnis sehen, bekommt ein KI-Schritt, der mit seiner eigenen Zeile arbeitet, keine Titel und Werte
-  aus anderen Datenbanken mehr und keine synchronisierten Blöcke anderer Seiten.
+- Können andere das Ergebnis sehen, bekommt ein KI-Schritt, der mit seiner eigenen Zeile oder mit einer Ansicht einer
+  Datenbank arbeitet, keine Titel und Werte aus anderen Datenbanken mehr und keine synchronisierten Blöcke anderer
+  Seiten.
 - Warum ein Lauf fehlgeschlagen ist, erfährt nur der Besitzer der Routine. Alle anderen, auch Skripte und Agenten, sehen
   in Codes und Zahlen, wie er ausging (`error` und `note` sind für sie `null`), und diese Texte werden gelöscht, wenn
   jemand die Routine übernimmt.
@@ -210,9 +216,11 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
 - Eine Routine öffnet sich in einem kompakten Dialog statt im Fenster der Automationen: ein Satz, der sagt, was sie tut,
   und eine Zeile für jede Einstellung, von denen eine zugleich offen ist. Eine Zeile sagt, was noch fehlt, ein
   abgelehntes Speichern öffnet die Zeile, um die es geht, und das Verlassen mit ungespeicherten Änderungen fragt vorher
-  nach, auch im Editor eines Buttons.
+  nach, auch über einen Link oder „Zurück“ im Browser. In den Routinen einer Datenbank führen „Zurück“, Escape und
+  „Abbrechen“ zur Liste.
 - Auf Smartphones liegen die Werkzeuge einer Datenbank außer Filter und Sortieren hinter „Mehr“ und verschwinden nicht
-  mehr seitlich aus dem Bild, und die Kurzbefehle der Seitenleiste erscheinen als Raster mit ihren Namen.
+  mehr seitlich aus dem Bild, die Kurzbefehle der Seitenleiste erscheinen als Raster mit ihren Namen, und die
+  Schaltflächen der Rückfragen der App, etwa vor dem Löschen, sind groß genug zum Antippen.
 - KI-Assistent auf Smartphones: Der Chat füllt den Bildschirm, seine Schaltflächen sind größer, und wenn du von dort
   eine Seite öffnest, schließt er sich, damit sie zu sehen ist. Auf jedem Bildschirm klappt der Hinweis, was wohin
   gesendet wird, nach deiner ersten Frage hinter eine Schaltfläche; Warnungen bleiben sichtbar.
@@ -265,6 +273,8 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   Schritt nie unbemerkt.
 - Eine Routine, die durch eine Anfrage mit einem API-Token ausgelöst wird, läuft mit den Rechten ihres Besitzers und
   scheitert nicht mehr außerhalb der Bereiche des Tokens.
+- In einer Bedingung einer Routine oder von „Vor einem Datum erinnern“ speichert die Eingabetaste direkt nach dem Tippen
+  den Text nicht mehr ohne seine letzten Buchstaben.
 - KI-Assistent: Ein Reverse-Proxy bricht eine Antwort nicht mehr ab, während das Modell lange nachdenkt: Der Server
   sendet bis zum ersten Wort alle 10 Sekunden ein kurzes Zeichen.
 - KI-Assistent: Antworten der Reasoning-Modelle von Mistral, die in Teilen ankommen, werden richtig gelesen.

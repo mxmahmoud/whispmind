@@ -26,9 +26,12 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
   a 5 pagine, con le loro sottopagine se vuoi, fino a 3 database o una vista di ognuno, il web, o tutto ciò che puoi
   leggere. Il risultato va in un database come nuove righe, alla fine di una pagina, ogni volta su una nuova pagina, o
   solo in un messaggio per te. La cronologia dice quante fonti sono state lette solo in parte o non è stato possibile
-  leggere.
+  leggere. Finché l'IA nelle routine è disattivata, una routine che ha bisogno dell'IA lo dice, nell'elenco e quando la
+  apri.
 - «Chiedimi prima»: il risultato dell'IA di una routine aspetta nella sua cronologia finché non lo applichi o lo scarti,
   per 14 giorni, e viene mostrato per intero prima di essere applicato: tutto il testo, o ogni cella di ogni nuova riga.
+  Le impostazioni di una routine dicono quando un risultato è in attesa e portano lì, come anche il suo stato
+  nell'elenco, e salvare una modifica che scarterebbe un risultato in attesa chiede prima conferma.
 - «Prova una volta» per un messaggio o un'attività: una prova non cambia nulla da sola e avvisa solo te, anche mentre la
   routine è disattivata. Per una routine sulle righe prende la riga che indichi, l'ultima modificata o quella con la
   data più vicina.
@@ -38,7 +41,8 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
   Idee». Il messaggio che segue un'attività può essere inviato solo quando è stato aggiunto qualcosa, e una routine
   senza database può avvisare persone scelte per nome.
 - La cronologia di una routine elenca le sue ultime 20 esecuzioni, con ciò che ognuna ha fatto, in numeri: righe
-  aggiunte, pagine create o ampliate, persone avvisate e persone lasciate fuori.
+  aggiunte, pagine create o ampliate, persone avvisate e persone lasciate fuori. Premendo la riga di un'esecuzione con
+  un passaggio di IA, il proprietario vede che cosa ha fatto l'IA.
 - Ricevi un avviso, una volta sola, quando una routine è stata saltata tre volte di seguito perché le richieste all'IA
   sono esaurite, l'IA è disattivata, o il servizio di IA o le previsioni non erano disponibili. Quando una routine viene
   messa in pausa e il suo proprietario non può più eseguirla, vengono avvisate le persone con accesso completo al suo
@@ -47,7 +51,8 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
   modificare il database.
 - API: `GET` e `POST /api/automations` per le proprie, `GET /api/automations/:id`, `GET /api/automations/:id/holds`, e
   `POST /api/automations/:id/runs/:runId/apply` e `…/dismiss` per i risultati in attesa. Non sono aperte ai token API.
-  Le automazioni hanno `access`, le loro esecuzioni `outcome` (docs/API.md).
+  Le automazioni hanno `access` e, nell'elenco, `usesAi` (uno dei loro passaggi interroga un'IA), le loro esecuzioni
+  `outcome` (docs/API.md).
 - «Centro di pianificazione», un modello già pronto in Lavoro e in Personale, in tutte e cinque le lingue: attività,
   pagamenti, appuntamenti, e idee ed eventi, con un cruscotto e una pagina per iniziare. Le sue routine ricordano
   scadenze, pagamenti dovuti e appuntamenti, avvisano le persone a cui viene affidata un'attività, annotano la data di
@@ -188,8 +193,8 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
 - Ciò che ha scritto l'IA viene inviato solo al proprietario della routine. Un passaggio che lo invia ad altre persone
   avvisa ora il proprietario al loro posto, e non può più essere salvato così: scrivi tu il testo per gli altri, o usa
   `{{result}}`. Non può nemmeno essere il titolo di una nuova pagina.
-- Quando altri possono vedere il suo risultato, un passaggio di IA che lavora sulla propria riga non riceve più titoli e
-  valori di altri database, né blocchi sincronizzati creati in altre pagine.
+- Quando altri possono vedere il suo risultato, un passaggio di IA che lavora sulla propria riga o su una vista di un
+  database non riceve più titoli e valori di altri database, né blocchi sincronizzati creati in altre pagine.
 - Il motivo per cui un'esecuzione non è riuscita viene detto solo al proprietario della routine. Tutti gli altri, script
   e agenti compresi, vedono com'è andata in codici e numeri (`error` e `note` sono `null` per loro), e questi testi
   vengono eliminati quando qualcuno prende in carico la routine.
@@ -208,10 +213,11 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
 - `POST /api/automations/:id/run` risponde anche con l'esecuzione avviata in `run` (`{ "id" }`, o `null`).
 - Una routine si apre in un'unica finestra compatta, al posto di quella delle automazioni: una frase che dice che cosa
   fa, e una riga per ogni cosa da impostare, una sola aperta alla volta. Una riga dice che cosa manca, un salvataggio
-  rifiutato apre la riga di cui si tratta, e uscire con modifiche non salvate chiede prima, come nell'editor di un
-  pulsante.
+  rifiutato apre la riga di cui si tratta, e uscire con modifiche non salvate chiede prima, anche tramite un link o con
+  il tasto Indietro del browser. Nelle routine di un database, Indietro, Esc e Annulla tornano all'elenco.
 - Sui telefoni, gli strumenti di un database diversi da Filtra e Ordina sono dietro «Altro» e non escono più dallo
-  schermo, e le scorciatoie della barra laterale formano una griglia con i loro nomi.
+  schermo, le scorciatoie della barra laterale formano una griglia con i loro nomi, e i pulsanti delle domande dell'app,
+  per esempio prima di eliminare qualcosa, sono abbastanza grandi da toccare.
 - Assistente IA sui telefoni: la chat riempie lo schermo, i suoi pulsanti sono più grandi, e aprire una pagina dalla
   chat la chiude perché la pagina si veda. In ogni schermata, la nota su cosa viene inviato e dove si ripiega dietro un
   pulsante dopo la tua prima domanda; gli avvertimenti restano in vista.
@@ -266,6 +272,8 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
   non toglie mai il passaggio senza dirlo.
 - Una routine fatta scattare da una richiesta con un token API viene eseguita con i diritti del suo proprietario, e non
   fallisce più fuori dagli spazi del token.
+- In una condizione di una routine o di «Ricorda prima di una data», premere Invio subito dopo aver digitato non salva
+  più il testo senza le ultime lettere.
 - Assistente IA: un proxy inverso non interrompe più una risposta mentre il modello ragiona a lungo: il server invia un
   breve segno ogni 10 secondi fino alla prima parola.
 - Assistente IA: le risposte dei modelli di ragionamento di Mistral, che arrivano a pezzi, vengono lette correttamente.

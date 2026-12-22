@@ -27,10 +27,12 @@ choisissez pas d'effort (voir « Modifications »).
   ce qu'elle peut lire : jusqu'à 5 pages, avec leurs sous-pages si vous le voulez, jusqu'à 3 bases de données ou une vue
   de chacune, le web, ou tout ce que vous pouvez lire. Le résultat va dans une base de données sous forme de nouvelles
   lignes, à la fin d'une page, sur une nouvelle page à chaque fois, ou seulement dans un message pour vous. L'historique
-  dit combien de sources n'ont été lues qu'en partie ou n'ont pas pu l'être.
+  dit combien de sources n'ont été lues qu'en partie ou n'ont pas pu l'être. Tant que l'IA dans les routines est
+  désactivée, une routine qui a besoin de l'IA le dit, dans la liste et à son ouverture.
 - « Me demander d'abord » : le résultat de l'IA d'une routine attend dans son historique que vous l'appliquiez ou
   l'écartiez, pendant 14 jours, et il est montré en entier avant d'être appliqué : tout le texte, ou chaque cellule de
-  chaque nouvelle ligne.
+  chaque nouvelle ligne. Les réglages d'une routine disent quand un résultat attend et y mènent, tout comme son état
+  dans la liste, et enregistrer un changement qui écarterait un résultat en attente demande d'abord confirmation.
 - « Essayer une fois » pour un message ou une tâche : un essai ne change rien de lui-même et ne prévient que vous, même
   quand la routine est désactivée. Pour une routine sur des lignes, il prend la ligne que vous indiquez, la dernière
   modifiée, ou celle dont la date vient ensuite.
@@ -40,7 +42,8 @@ choisissez pas d'effort (voir « Modifications »).
   Idées ». Le message qui suit une tâche peut n'être envoyé que si quelque chose a été ajouté, et une routine sans base
   de données peut prévenir des personnes choisies par leur nom.
 - L'historique d'une routine liste ses 20 dernières exécutions, avec ce que chacune a fait, en chiffres : lignes
-  ajoutées, pages créées ou complétées, personnes prévenues et personnes laissées de côté.
+  ajoutées, pages créées ou complétées, personnes prévenues et personnes laissées de côté. En appuyant sur la ligne
+  d'une exécution qui a une étape d'IA, le propriétaire voit ce que l'IA a fait.
 - Vous êtes prévenu une fois quand une routine a été ignorée trois fois de suite parce que les demandes à l'IA sont
   épuisées, que l'IA est désactivée, ou que le service d'IA ou les prévisions sont indisponibles. Quand une routine est
   mise en pause et que son propriétaire ne peut plus l'exécuter, les personnes qui ont l'accès complet à sa base de
@@ -49,8 +52,8 @@ choisissez pas d'effort (voir « Modifications »).
   modifier la base.
 - API : `GET` et `POST /api/automations` pour les siennes, `GET /api/automations/:id`, `GET /api/automations/:id/holds`,
   ainsi que `POST /api/automations/:id/runs/:runId/apply` et `…/dismiss` pour les résultats en attente. Elles sont
-  fermées aux jetons d'API. Les automatisations ont un champ `access`, leurs exécutions un champ `outcome`
-  (docs/API.md).
+  fermées aux jetons d'API. Les automatisations ont un champ `access` et, dans la liste, `usesAi` (une de leurs étapes
+  fait appel à une IA), leurs exécutions un champ `outcome` (docs/API.md).
 - « Centre de planification », un modèle tout prêt sous Travail et sous Personnel, dans les cinq langues : tâches,
   paiements, rendez-vous, et idées et événements, avec un tableau de bord et une page de prise en main. Ses routines
   rappellent les échéances, les paiements dus et les rendez-vous, préviennent les personnes à qui une tâche est confiée,
@@ -197,8 +200,9 @@ choisissez pas d'effort (voir « Modifications »).
 - Ce que l'IA a écrit n'est envoyé qu'au propriétaire de la routine. Une étape qui l'envoie à d'autres prévient
   maintenant le propriétaire à leur place, et ne peut plus être enregistrée ainsi : écrivez vous-même le texte des
   autres, ou utilisez `{{result}}`. Il ne peut pas non plus servir de titre à une nouvelle page.
-- Quand d'autres peuvent voir son résultat, une étape d'IA qui travaille sur sa propre ligne ne reçoit plus les titres
-  et les valeurs d'autres bases de données, ni les blocs synchronisés créés sur d'autres pages.
+- Quand d'autres peuvent voir son résultat, une étape d'IA qui travaille sur sa propre ligne ou sur une vue d'une base
+  de données ne reçoit plus les titres et les valeurs d'autres bases de données, ni les blocs synchronisés créés sur
+  d'autres pages.
 - La raison d'un échec n'est donnée qu'au propriétaire de la routine. Tous les autres, scripts et agents compris, voient
   comment l'exécution s'est passée, en codes et en chiffres (`error` et `note` sont `null` pour eux), et ces textes sont
   supprimés quand quelqu'un reprend la routine.
@@ -217,10 +221,12 @@ choisissez pas d'effort (voir « Modifications »).
 - `POST /api/automations/:id/run` renvoie aussi l'exécution lancée dans `run` (`{ "id" }`, ou `null`).
 - Une routine s'ouvre dans une seule fenêtre compacte, à la place de celle des automatisations : une phrase qui dit ce
   qu'elle fait, et une ligne par réglage, une seule ouverte à la fois. Une ligne dit ce qui manque, un enregistrement
-  refusé ouvre la ligne concernée, et quitter avec des changements non enregistrés demande d'abord, comme dans l'éditeur
-  d'un bouton.
+  refusé ouvre la ligne concernée, et quitter avec des changements non enregistrés demande d'abord, aussi par un lien ou
+  par le bouton Retour du navigateur. Dans les routines d'une base de données, Retour, Échap et Annuler reviennent à la
+  liste.
 - Sur téléphone, les outils d'une base de données autres que Filtrer et Trier sont derrière « Plus » et ne défilent plus
-  hors de l'écran, et les raccourcis de la barre latérale forment une grille avec leurs noms.
+  hors de l'écran, les raccourcis de la barre latérale forment une grille avec leurs noms, et les boutons des questions
+  de l'application, avant une suppression par exemple, sont assez grands pour être touchés.
 - Assistant IA sur téléphone : le chat remplit l'écran, ses boutons sont plus grands, et ouvrir une page depuis le chat
   le ferme pour que la page soit visible. Sur tous les écrans, la note sur ce qui est envoyé et où se replie derrière un
   bouton après votre première question ; les avertissements restent visibles.
@@ -274,6 +280,8 @@ choisissez pas d'effort (voir « Modifications »).
   ne retire jamais l'étape sans le dire.
 - Une routine déclenchée par une requête faite avec un jeton d'API s'exécute avec les droits de son propriétaire et
   n'échoue plus en dehors des espaces du jeton.
+- Dans une condition d'une routine ou de « Rappeler avant une date », appuyer sur Entrée juste après la saisie
+  n'enregistre plus le texte sans ses dernières lettres.
 - Assistant IA : un proxy inverse ne coupe plus une réponse pendant que le modèle réfléchit longtemps : le serveur
   envoie une courte marque toutes les 10 secondes jusqu'au premier mot.
 - Assistant IA : les réponses des modèles de raisonnement de Mistral, qui arrivent en morceaux, sont lues correctement.

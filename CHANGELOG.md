@@ -32,9 +32,12 @@ Changed).
 - A task in words for the AI, once an administrator allows AI in routines. You choose what it may read: up to 5 pages,
   with their sub-pages if you like, up to 3 databases or a view of each, the web, or everything you can read. The result
   goes into a database as new rows, to the end of a page, onto a new page each time, or only into a message to you. The
-  history says how many sources were read in part or could not be read.
+  history says how many sources were read in part or could not be read. While AI in routines is off, a routine that
+  needs the AI says so, in the list and when opened.
 - "Ask me first": the result of a routine's AI waits in its history until you apply or dismiss it, for 14 days, and is
-  shown in full before it is applied: the whole text, or every cell of each new row.
+  shown in full before it is applied: the whole text, or every cell of each new row. A routine's settings say when a
+  result waits and lead to it, as does its state in the list, and saving a change that would dismiss a waiting result
+  asks first.
 - "Try it once" for a message or a task: a trial changes nothing by itself and tells only you, also while the routine is
   off. One about rows takes the row you name, the row changed last, or the row with the next date.
 - Routines can run only by hand, or whenever a row changes, in any column or in up to 10 you choose. In the API these
@@ -43,14 +46,15 @@ Changed).
   message after a task can be sent only when something was added, and a routine without a database can tell people you
   choose by name.
 - The history of a routine lists its last 20 runs, with what each one did in numbers: rows added, pages created or added
-  to, people told and people left out.
+  to, people told and people left out. Pressing the line of a run with an AI step shows its owner what the AI did.
 - You are told once when a routine was skipped three times in a row because the AI requests are used up, AI is off, or
   the AI service or the forecast can't be had. When a routine is paused and its owner can no longer run it, people with
   full access to its database are told, so that someone takes it over or deletes it.
 - The owner of a database's routine chooses who may change it: they alone, or everyone who can edit the database.
 - API: `GET` and `POST /api/automations` for one's own, `GET /api/automations/:id`, `GET /api/automations/:id/holds`,
   and `POST /api/automations/:id/runs/:runId/apply` and `…/dismiss` for results that wait. They are not for API tokens.
-  Automations have `access`, their runs `outcome` (docs/API.md).
+  Automations have `access` and, in the list, `usesAi` (one of its steps asks an AI), their runs `outcome`
+  (docs/API.md).
 - "Planning hub", a ready-made template under Work and under Personal, in all five languages: tasks, payments,
   appointments, and ideas and events, with a dashboard and a "Getting started" page. Its routines remind you of
   deadlines, due payments and appointments, tell people about tasks given to them, stamp the payment date and add the
@@ -174,8 +178,8 @@ Changed).
 - What the AI wrote is sent to the routine's owner only. A step that sends it to other people now tells the owner
   instead, and can't be saved again like that: write the others' text yourself, or use `{{result}}`. It can't be the
   title of a new page either.
-- When others can see its result, an AI step that works on its own row is no longer given titles and values from other
-  databases, nor synced blocks made on other pages.
+- When others can see its result, an AI step that works on its own row or on a view of a database is no longer given
+  titles and values from other databases, nor synced blocks made on other pages.
 - Why a run failed is told to the routine's owner only. Everyone else, scripts and agents included, sees how it went in
   codes and counts (`error` and `note` are `null` for them), and these texts are deleted when somebody takes the routine
   over.
@@ -192,9 +196,11 @@ Changed).
 - `POST /api/automations/:id/run` also answers the `run` it started (`{ "id" }`, or `null`).
 - A routine opens in one compact dialog in place of the automations window: a sentence that says what it does, and one
   row for each thing to set, one of them open at a time. A row says what is missing, a refused save opens the row it is
-  about, and leaving with unsaved changes asks first, as in the editor of a button.
-- On phones, a database's tools other than Filter and Sort are behind "More" and no longer scroll out of sight, and the
-  sidebar's shortcuts show as a grid with their names.
+  about, and leaving with unsaved changes asks first, also by a link or the browser's Back. In a database's routines,
+  Back, Escape and Cancel return to the list.
+- On phones, a database's tools other than Filter and Sort are behind "More" and no longer scroll out of sight, the
+  sidebar's shortcuts show as a grid with their names, and the buttons of the app's questions, before something is
+  deleted for example, are large enough to tap.
 - AI assistant on phones: the chat fills the screen, its buttons are larger, and opening a page from it closes it so
   that the page can be seen. On every screen, the note on what is sent where folds away behind a button after your first
   question; warnings stay in sight.
@@ -241,6 +247,8 @@ Changed).
   whole list from loading. It is shown as unreadable, and saving never removes the step unnoticed.
 - A routine set off by a request with an API token runs with its owner's rights, and no longer fails outside the token's
   spaces.
+- In a condition of a routine or of "Remind before a date", pressing Enter right after typing no longer saves the text
+  without its last letters.
 - AI assistant: a reverse proxy no longer cuts an answer while the model thinks for a long time: the server sends a
   short mark every 10 seconds until the first word.
 - AI assistant: answers of Mistral's reasoning models, which arrive in pieces, are read correctly.
