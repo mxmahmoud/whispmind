@@ -91,9 +91,29 @@ async function draw(node: ReactNode) {
 }
 
 describe("the chooser of a page or database", () => {
-  it("lists nothing before something is typed, then pages and databases, no rows or templates", async () => {
+  it("lists what changed last before something is typed, and says so", async () => {
+    const changed = (id: string, kind: SearchResult["kind"], day: number) => ({ ...hit(id, id, kind), updatedAt: `2030-01-0${day}T08:00:00.000Z` });
+    server.answers = [changed("p5", "page", 5), changed("row", "row", 4), changed("d3", "database", 3), changed("tpl", "page", 2), changed("p1", "page", 1)];
     const chooser = await draw(<SourceChooser onPick={() => {}} />);
-    expect(chooser.results()).toEqual([]);
+    expect(chooser.results()).toEqual(["p5", "d3", "p1"]);
+    const recent = () => chooser.all("[data-source-recent]").map((n) => n.textContent);
+    expect(recent()).toEqual([t("routine.place.recent")]);
+    await chooser.type("p");
+    expect(recent()).toEqual([]);
+    await chooser.type("");
+    expect(recent()).toEqual([t("routine.place.recent")]);
+  });
+
+  it("has no line over a list that is empty", async () => {
+    server.answers = [];
+    const chooser = await draw(<SourceChooser onPick={() => {}} />);
+    expect(chooser.all("[data-source-recent]")).toHaveLength(0);
+    expect(chooser.text()).toContain(t("routine.place.none"));
+  });
+
+  it("finds pages and databases by turns, no rows or templates", async () => {
+    const chooser = await draw(<SourceChooser onPick={() => {}} />);
+    server.asked.length = 0;
     await chooser.type("a");
     expect(chooser.results()).toEqual(["d1", "p1", "p2"]);
     expect(server.asked.filter((path) => path.startsWith("/search"))).toEqual(["/search?q=a&kind=database&limit=30", "/search?q=a&kind=page&limit=30"]);

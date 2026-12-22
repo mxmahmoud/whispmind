@@ -26,11 +26,13 @@ const searchFor = async (q: string, kind: ChosenPlace["kind"]) =>
 
 /**
  * Each kind is asked for by itself: the server stops at its limit, and the many rows with the same words must not use it
- * up. The two lists are merged by turns, so that the best of each is near the top.
+ * up. The two lists are merged by turns, so that the best of each is near the top. Without words the server gives what
+ * changed last, and the two are one list by that.
  */
 async function searchPlaces(q: string, only?: ChosenPlace["kind"]): Promise<SearchResult[]> {
   if (only) return searchFor(q, only);
   const [databases, pages] = await Promise.all([searchFor(q, "database"), searchFor(q, "page")]);
+  if (!q) return [...databases, ...pages].sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
   return Array.from({ length: Math.max(databases.length, pages.length) }, (_, i) => [databases[i], pages[i]])
     .flat()
     .filter((r) => r !== undefined);
@@ -40,7 +42,8 @@ const isPlace = (r: SearchResult): r is SearchResult & ChosenPlace => r.kind ===
 
 /**
  * Finds a page or a database by searching for it, drawn where it is used (an open row), never as a dialog of its own.
- * Templates are left out (pages in the trash are not found at all); the server checks the choice again when it is saved.
+ * Before anything is typed it lists what changed last. Templates are left out (pages in the trash are not found at all);
+ * the server checks the choice again when it is saved.
  */
 export function SourceChooser({
   only,
@@ -62,17 +65,14 @@ export function SourceChooser({
     return () => clearTimeout(timer);
   }, [input]);
   const templates = useQuery({ queryKey: ["page-templates"], queryFn: async () => (await api<{ pages: PageSummary[] }>("/pages/templates")).pages });
-  // With one kind asked for, what changed last is listed before anything is typed: there are few databases.
-  const searching = !!query || !!only;
   const search = useQuery({
     queryKey: ["source-chooser", query, only ?? null],
     queryFn: () => searchPlaces(query, only),
-    enabled: searching,
     placeholderData: keepPreviousData,
   });
 
   // Without the list of templates one could be offered: nothing is listed until it has answered.
-  const ready = searching && (templates.isSuccess || templates.isError);
+  const ready = templates.isSuccess || templates.isError;
   const hidden = new Set([...exclude, ...(templates.data ?? []).map((p) => p.id)]);
   const results = (ready ? (search.data ?? []) : [])
     .filter(isPlace)
@@ -144,6 +144,11 @@ export function SourceChooser({
           onChange={(e) => setInput(e.target.value)}
         />
       </label>
+      {!query && results.length > 0 && (
+        <p className="px-2 pt-1 text-xs text-neutral-500 dark:text-neutral-400" data-source-recent>
+          {t("routine.place.recent")}
+        </p>
+      )}
       <ul ref={list} id={listId} role="listbox" aria-label={label} className="max-h-72 overflow-y-auto empty:hidden">
         {results.map((r, i) => (
           <li key={r.id} role="presentation">
@@ -164,14 +169,14 @@ export function SourceChooser({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{r.title || t("common.untitled")}</span>
-                {r.path.length > 0 && <span className="block truncate text-xs text-neutral-500">{r.path.join(" / ")}</span>}
+                {r.path.length > 0 && <span className="block truncate text-xs text-neutral-500 dark:text-neutral-400">{r.path.join(" / ")}</span>}
               </span>
             </button>
           </li>
         ))}
       </ul>
       {ready && search.isSuccess && !search.isFetching && current && results.length === 0 && (
-        <p className="px-2 py-1 text-sm text-neutral-500">{t("routine.place.none")}</p>
+        <p className="px-2 py-1 text-sm text-neutral-500 dark:text-neutral-400">{t("routine.place.none")}</p>
       )}
       <ErrorText error={search.error} />
     </div>
