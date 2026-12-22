@@ -861,7 +861,7 @@ export const es: Catalogue = {
   "button.badUrl": "La dirección debe empezar por https:// o ser una página de Whispmind.",
   "button.calcMissing": "La vista de «{name}» ya no existe.",
   "button.calcBad": "«{name}» no es un cálculo: usa {{calc.<vista>.<columna>.<función>}}.",
-  "button.valuesNotShared": "No todas las personas que pueden abrir «{place}» pueden abrir «{database}», así que este paso no puede usar sus valores. Comparte antes «{database}» con ellas.",
+  "button.valuesNotShared": "No todas las personas que pueden abrir «{place}» pueden abrir «{database}», así que este paso no puede usar valores de esa base. Comparte antes «{database}» con ellas.",
   "button.valuesPublic": "«{place}» se puede abrir con un enlace público, así que este paso no puede usar valores de «{database}». Desactiva antes el enlace.",
   "button.valuesOnlyYou": "O haz que los pasos solo te avisen a ti.",
   "button.clear": "Borrar",
