@@ -615,6 +615,8 @@ interface Runtime {
   ai?: AiProvider;
   withdrawAi?: () => void;
   started?: boolean;
+  /** Stopped, maybe while it was still starting: what it asks for from then on isn't set up. */
+  closed?: boolean;
   deactivate?: () => unknown;
 }
 
@@ -757,7 +759,9 @@ export class PluginManager {
 
   // --- Lifecycle --------------------------------------------------------------------------------
 
+  /** Starts a plugin with its settings as they are now, in the place of the one that runs (two changes at a time). */
   private async activate(p: Installed) {
+    while (p.runtime) await this.deactivate(p);
     const runtime: Runtime = { routes: [], timers: [], formulas: [] };
     p.runtime = runtime;
     p.error = null;
@@ -779,6 +783,7 @@ export class PluginManager {
         runtime.routes.push({ method, parts: routePath.split("/").filter(Boolean), handler, public: !!opts?.public });
       },
       every: (ms, task) => {
+        if (runtime.closed) return;
         const t = setInterval(
           () => {
             Promise.resolve()
@@ -791,6 +796,7 @@ export class PluginManager {
         runtime.timers.push(t);
       },
       formulaFunction: (name, spec) => {
+        if (runtime.closed) return;
         const remove = registerFormulaFunction(name, { min: spec.min, max: spec.max, help: spec.help, run: (args) => spec.run(args) });
         runtime.formulas.push({ info: { name, min: spec.min, max: spec.max === Infinity ? 99 : spec.max, help: spec.help }, remove });
       },
@@ -861,9 +867,12 @@ export class PluginManager {
       if (typeof activate !== "function") throw new Error("the server code must export an activate(whispmind) function");
       const result = await activate(api);
       runtime.deactivate = typeof mod.deactivate === "function" ? mod.deactivate : typeof result === "function" ? result : undefined;
+      if (runtime.closed) return await this.close(p, runtime);
       runtime.started = true;
       this.provideAi(p, runtime);
     } catch (e) {
+      // Stopped while it was starting: its error isn't the one of the plugin that took its place.
+      if (runtime.closed) return;
       p.error = e instanceof Error ? e.message : String(e);
       log.error(`Plugin ${id}: failed to start: ${p.error}`);
       await this.deactivate(p);
@@ -884,10 +893,16 @@ export class PluginManager {
     const r = p.runtime;
     if (!r) return;
     p.runtime = null;
+    await this.close(p, r);
+  }
+
+  /** Takes back what a plugin set up. Done again for one stopped while it was starting, once it knows how to stop. */
+  private async close(p: Installed, r: Runtime) {
+    r.closed = true;
     // First, so that the runs stop their calls and wait for the next service, instead of failing with this one.
     r.withdrawAi?.();
-    for (const t of r.timers) clearInterval(t);
-    for (const f of r.formulas) f.remove();
+    for (const t of r.timers.splice(0)) clearInterval(t);
+    for (const f of r.formulas.splice(0)) f.remove();
     try {
       await r.deactivate?.();
     } catch (e) {
@@ -1144,7 +1159,8 @@ export class PluginManager {
       .run();
     await this.deactivate(p);
     p.error = null;
-    if (enabled) await this.activate(p);
+    // As it is saved now: another change may have come meanwhile.
+    if (this.isEnabled(p)) await this.activate(p);
     return { dropped };
   }
 

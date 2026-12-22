@@ -306,6 +306,43 @@ describe("a plugin's AI service", () => {
     delete (globalThis as { __wmAiPlugins?: unknown }).__wmAiPlugins;
   });
 
+  it("is one of a plugin that runs once, also when several changes come at the same moment", async () => {
+    const services = new Map<number, AiProvider>();
+    const running = new Set<number>();
+    const ticks: number[] = [];
+    let starts = 0;
+    starting.alpha = async (w) => {
+      const n = ++starts;
+      await new Promise((r) => setTimeout(r, 20));
+      w.every(1000, () => ticks.push(n));
+      running.add(n);
+      services.set(n, service(`alpha ${n}`).provider);
+      w.ai.provide(services.get(n)!);
+      return async () => {
+        await new Promise((r) => setTimeout(r, 5));
+        running.delete(n);
+      };
+    };
+    await setOn("alpha");
+    expect([...running]).toEqual([1]);
+
+    // Each change restarts it: what the others started is stopped, timers and all.
+    await Promise.all([setOn("alpha"), setOn("alpha"), setOn("alpha")]);
+    expect(running.size).toBe(1);
+    const [last] = running;
+    expect(engine.provider()).toBe(services.get(last!));
+    ticks.length = 0;
+    await new Promise((r) => setTimeout(r, 1100));
+    expect([...new Set(ticks)]).toEqual([last]);
+
+    // Turned off while another change starts it: it is off, as it is saved.
+    await Promise.all([setOn("alpha"), setOn("alpha", false)]);
+    const { plugins } = (await boris.get("/api/admin/plugins")).json() as { plugins: { id: string; enabled: boolean }[] };
+    expect(plugins.find((p) => p.id === "alpha")!.enabled).toBe(false);
+    expect(running.size).toBe(0);
+    expect(engine.provider()).toBeNull();
+  });
+
   it("is used by the runs once the plugin has started, one at a time, until it stops", async () => {
     const [a, b] = [service("a"), service("b")];
     let start = () => {};
