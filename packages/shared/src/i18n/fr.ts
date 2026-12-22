@@ -858,7 +858,7 @@ export const fr: Messages = {
   "button.appendTarget": "Ajouter à",
   "button.badUrl": "L'adresse doit commencer par https:// ou être une page Whispmind.",
   "button.calcMissing": "La vue de « {name} » n'existe plus.",
-  "button.calcBad": "« {name} » n'est pas un calcul : utilise {{calc.<vue>.<colonne>.<fonction>}}.",
+  "button.calcBad": "« {name} » n'est pas un calcul : utilisez {{calc.<vue>.<colonne>.<fonction>}}.",
   "button.valuesNotShared": "Les personnes qui peuvent ouvrir « {place} » ne peuvent pas toutes ouvrir « {database} » : cette étape ne peut donc pas en utiliser les valeurs. Partagez d'abord « {database} » avec elles.",
   "button.valuesPublic": "Un lien public permet d'ouvrir « {place} » : cette étape ne peut donc pas utiliser les valeurs de « {database} ». Désactivez d'abord ce lien.",
   "button.valuesOnlyYou": "Ou faites en sorte que les étapes ne préviennent que vous.",
@@ -1696,7 +1696,7 @@ export const fr: Messages = {
   "error.rollupDateProperty": "Choisissez une propriété date de la base liée pour ordonner les lignes.",
   "error.rollupFilter": "Le filtre de l'agrégation doit utiliser des propriétés de la base liée (les conditions sur une ligne précise ne sont pas prises en charge).",
   "error.rollupFilterOption": "Le filtre de l'agrégation nomme une option « {value} » que « {property} » n'a pas.",
-  "error.rollupFilterOptionAmbiguous": "Plusieurs options de « {property} » s'appellent « {value} » : utilise l'identifiant de l'option dans le filtre de l'agrégation.",
+  "error.rollupFilterOptionAmbiguous": "Plusieurs options de « {property} » s'appellent « {value} » : utilisez l'identifiant de l'option dans le filtre de l'agrégation.",
   "error.rollupRelation": "L'agrégation doit suivre une relation de cette base.",
   "error.routine.access_token":
     "Qui peut modifier une routine, et si elle demande d'abord, se règle dans l'application par son propriétaire : ni avec un jeton d'API, ni par un invité.",
