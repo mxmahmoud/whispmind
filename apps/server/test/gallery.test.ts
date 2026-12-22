@@ -842,6 +842,15 @@ describe("the planning hub", () => {
     for (const link of links) expect(page(link.slice(10, -1)).workspaceId).toBe(page(hub.root).workspaceId);
   });
 
+  it("gives the lists of its dashboard no tick box", async () => {
+    const hub = await useHub();
+    const listed = [...JSON.stringify(page(hub.root).contentJson).matchAll(/"type":"databaseRows","attrs":\{[^}]*?"databaseId":"([^"]+)"/g)].map((m) => m[1]!);
+    expect(listed).toHaveLength(3);
+    expect(listed).toContain(hub.payments);
+    // A rows widget takes the first checkbox column of its database as the tick box of every row.
+    for (const id of listed) expect(columnsOf(id).filter((p) => p.type === "checkbox")).toEqual([]);
+  });
+
   it("fills a new row with the usual start and the person adding it", async () => {
     const hub = await useHub();
     const aliceId = await alice.id();
@@ -981,9 +990,9 @@ describe("the planning hub", () => {
       const [next, ...more] = await made();
       expect(more).toEqual([]);
       expect(next!.values[col(text("hub.due")).id]).toMatchObject({ start: dueNext });
-      expect((await rows()).find((r) => r.id === row.id)!.values[added]).toBe(true);
+      expect((await rows()).find((r) => r.id === row.id)!.values[added]).toMatchObject({ start: dayIn(new Date(), "UTC") });
       // The new one carries the repeat on: paid in turn, it adds the one after it.
-      expect(next!.values[added] ?? false).toBe(false);
+      expect(next!.values[added] ?? null).toBeNull();
       await set(next!.id, "hub.paid");
       expect(await made()).toHaveLength(2);
     }

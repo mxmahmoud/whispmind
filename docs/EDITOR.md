@@ -222,10 +222,11 @@ Tasks, Payments, Appointments, and Ideas and events.
 - Other automations: tell a person when a task is given to them (not when a task is created with the person already
   set); stamp "Paid on" when a payment is marked Paid; create the next payment of a monthly, quarterly or yearly
   payment when it is marked Paid; add a planned idea to Appointments.
-- A payment creates its next one once. The automation then ticks **Next one added** on it, so setting it back to Open
-  to correct something and marking it Paid again adds nothing. Untick the box if you deleted the next payment and want
-  it created anew. "Paid on" keeps its date while a payment is set back to Open (an automation can't empty a cell):
-  clear it by hand if you like; marking the payment Paid again writes that day's date.
+- A payment creates its next one once. The automation then writes the day into **Next one added on**, so setting it
+  back to Open to correct something and marking it Paid again adds nothing. Clear that date if you deleted the next
+  payment and want it created anew. A duplicated payment keeps the date too: clear it on the copy, or the copy does not
+  repeat. "Paid on" keeps its date while a payment is set back to Open (an automation can't empty a cell): clear it by
+  hand if you like; marking the payment Paid again writes that day's date.
 - The next payment is counted from the previous due day, so a due day late in the month can move earlier after a
   shorter month (31 January, 28 February, 28 March). It goes to the person who used the template, since the
   Responsible column starts with the person who adds a row. A repeating payment with no due day creates no next

@@ -769,8 +769,9 @@ function hub(L: Text, currency: string) {
   const pCategory = payments.column(L("hub.category"), "select", { options: Object.values(categories) });
   const pResponsible = payments.column(L("hub.responsible"), "person", { default: creator });
   const pPaidOn = payments.column(L("hub.paidOn"), "date", { includeTime: false });
-  // Ticked once a repeating payment has its next one, so that marking it Paid again adds no second one.
-  const pNextAdded = payments.column(L("hub.nextAdded"), "checkbox");
+  // Filled once a repeating payment has its next one, so that marking it Paid again adds no second one. A date, not a
+  // checkbox: the dashboard's rows widget would offer a checkbox as the payment's own tick box.
+  const pNextAdded = payments.column(L("hub.nextAdded"), "date", { includeTime: false });
   payments.column(L("hub.reference"), "text");
   payments.column(L("hub.document"), "file");
   const unpaid = { propertyId: pStatus, operator: "is_not", value: paid.id };
@@ -830,7 +831,7 @@ function hub(L: Text, currency: string) {
   );
   // The next payment of a repeating one: the same name, amount and category, the due day a month, a quarter or a year later.
   // Without a due day there is nothing to count from, so such a payment creates none (and no failure is reported).
-  // The row then ticks that its next one is there: corrected to Open and marked Paid again, it creates no other.
+  // The row then notes the day its next one was added: corrected to Open and marked Paid again, it creates no other.
   // Cells are read by their column's name ({{row.Amount}}, prop("Due")): renaming a column rewrites it
   // (renameStepReferences). A choice copied this way is written as its option's name, so renaming an option keeps working.
   const cell = (key: keyof BuiltinText) => `{{row.${L(key)}}}`;
@@ -852,7 +853,7 @@ function hub(L: Text, currency: string) {
           },
           open: false,
         },
-        { type: "update_row", values: { [pNextAdded]: "true" } },
+        { type: "update_row", values: { [pNextAdded]: "{{today}}" } },
       ],
       {
         conditions: [
@@ -863,7 +864,7 @@ function hub(L: Text, currency: string) {
               children: [
                 { propertyId: pRepeats, operator: "is", value: repeats.id },
                 { propertyId: pDue, operator: "is_not_empty" },
-                { propertyId: pNextAdded, operator: "unchecked" },
+                { propertyId: pNextAdded, operator: "is_empty" },
               ],
             },
           },
