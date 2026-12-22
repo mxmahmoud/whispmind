@@ -1,6 +1,8 @@
 import { collator, intlLocale, t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { pageTitle } from "../lib/tree";
+import { isUnreadable } from "./form";
 import type { ChipTone } from "./StateChip";
+import { listLine } from "./summary";
 
 /** What a row of the list says it is. */
 export type RowState = "on" | "off" | "failed" | "paused" | "held" | "manual";
@@ -72,6 +74,21 @@ function resultWords(r: RoutineSummary): string {
 }
 
 /**
+ * When it runs, in words. The reduced view has only the type of the trigger, so only the kind can be said there.
+ */
+function whenWords(r: RoutineSummary, refs: RoutineRefs, now: Date): string {
+  const { trigger } = r;
+  if (isUnreadable(trigger)) return t("automation.trigger.unreadable");
+  const lacks = (field: string) => !(field in trigger);
+  const typeOnly =
+    r.reduced ||
+    (trigger.type === "schedule" && lacks("frequency")) ||
+    ((trigger.type === "date_reached" || trigger.type === "property_changed") && lacks("propertyId")) ||
+    (trigger.type === "row_changed" && lacks("propertyIds"));
+  return typeOnly ? t(`routine.list.when.${trigger.type}`) : listLine({ ...r, lastRun: null }, refs, now, { database: false });
+}
+
+/**
  * The second line of a row: the database (on the home page), when it runs, whom it runs as (someone else's), and how
  * the last run went, or that one is at work (`starting`: asked for just now, the server hasn't said yet).
  */
@@ -92,7 +109,7 @@ export function secondLine(
         : "";
   return [
     database,
-    t(`routine.list.when.${r.trigger.type}`),
+    whenWords(r, refs, now),
     r.mine ? "" : t("routine.list.runsAs", { name: r.ownerName ?? t("routine.list.someone") }),
     state,
   ]

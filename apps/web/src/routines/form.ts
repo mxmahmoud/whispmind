@@ -1,4 +1,5 @@
 import {
+  aiStepProblem,
   askRequired,
   NO_AI_SOURCES,
   routineFormOf,
@@ -76,6 +77,11 @@ export interface LeftItem {
   section: SectionId;
   key: MessageKey;
 }
+
+/** A stored trigger or step this version can't read arrives as `{ type: "unreadable" }`, which the types don't list. */
+export const isUnreadable = (part: { type: string }): boolean => part.type === "unreadable";
+
+export const hasUnreadable = (form: RoutineForm): boolean => isUnreadable(form.when) || (form.kind === "steps" && form.steps.some(isUnreadable));
 
 const AI_TEXT = "{{ai.text}}";
 /** What a notice says when the result is somewhere else: written by the server from what the run did. */
@@ -280,6 +286,10 @@ function stepsLeft(form: RoutineForm, personal: boolean): MessageKey[] {
   if (!form.steps.length) return ["routine.left.step"];
   const left: MessageKey[] = [];
   for (const step of form.steps) {
+    if (isUnreadable(step)) {
+      left.push("button.step.unreadable");
+      continue;
+    }
     // Asked one step at a time, so that each missing thing counts; the trigger's own column is listed with "When".
     const problem = incompleteProblem({ type: "row_added" }, [step]);
     if (problem) left.push(STEP_PROBLEMS[problem] ?? "routine.left.step");
@@ -308,9 +318,13 @@ export function leftToDo(form: RoutineForm, ctx: { database?: Pick<DatabaseData,
   const add = (section: SectionId, key: MessageKey) => left.push({ section, key });
   const trigger = form.when;
   const properties = ctx.database?.properties;
-  const choice = whenChoiceOf(trigger, form.conditions);
+  // An unreadable trigger is of no kind: nothing else of "When" can be asked about it.
+  const unreadable = isUnreadable(trigger);
+  const choice = unreadable ? null : whenChoiceOf(trigger, form.conditions);
+  const wantsDatabase = !!choice && needsDatabase(choice);
 
-  if (needsDatabase(choice) && !form.databaseId) add("when", "routine.left.database");
+  if (unreadable) add("when", "automation.trigger.unreadable");
+  if (wantsDatabase && !form.databaseId) add("when", "routine.left.database");
   if (trigger.type === "date_reached" || trigger.type === "property_changed") {
     const column = properties?.find((p) => p.id === trigger.propertyId);
     if (!trigger.propertyId || (properties && (!column || (trigger.type === "date_reached" && column.type !== "date")))) add("when", "routine.left.column");
@@ -328,13 +342,15 @@ export function leftToDo(form: RoutineForm, ctx: { database?: Pick<DatabaseData,
     if (!hasRow(trigger) && !form.message.title?.trim() && !form.message.body?.trim()) add("what", "routine.left.message");
   } else if (form.kind === "task") {
     if (!form.task.instructions.trim()) add("what", "routine.left.instructions");
+    // The server takes no other variable in instructions, and would refuse the save.
+    else if (aiStepProblem(taskSteps(form.task)) === "variables") add("what", "routine.what.onlyTodayNow");
     if (form.wantsRead && readsNothing(form.task.sources)) add("read", "routine.left.read");
     const { result } = form.task;
     if (result.to === "rows" && !result.databaseId) add("result", "routine.left.database");
     if ((result.to === "append" && !result.pageId) || (result.to === "page" && !result.parentId)) add("result", "routine.left.page");
   } else {
     // Until a database is chosen for a trigger that needs one, it is not yet known to be a personal routine.
-    for (const key of stepsLeft(form, !form.databaseId && !needsDatabase(choice))) add("what", key);
+    for (const key of stepsLeft(form, !form.databaseId && !wantsDatabase)) add("what", key);
   }
 
   const told = toldOf(form);

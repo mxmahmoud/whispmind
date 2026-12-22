@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { AlignLeft, Bell, Clock, Database, Globe, Plus, Sun, type LucideIcon } from "lucide-react";
-import { t, type MessageKey } from "@whispmind/shared";
+import { t } from "@whispmind/shared";
 import { menuStep } from "../components/ReminderDialog";
 import { Button } from "../components/ui";
 import { Popover } from "../database/Popover";
@@ -10,17 +10,19 @@ import { useIsMobile } from "../lib/mobile";
 import { useSession } from "../lib/session";
 import { useOffers, type Offers } from "./offers";
 import { Overlay, useOverlayClose, type OverlayHandle } from "./Overlay";
+import { ROUTINE_STARTER_IDS, shownStarters, starterLabel, type RoutineStarterId } from "./starters";
 
-/** The ready-made starts; `needs` says what the server must allow for one to be offered. */
-const STARTERS: { id: string; icon: LucideIcon; needs?: (offers: Offers) => boolean }[] = [
-  { id: "times", icon: Clock },
-  { id: "remind", icon: Bell },
-  { id: "added", icon: Database },
-  { id: "weekly", icon: Plus },
-  { id: "rain", icon: Sun, needs: (o) => o.weather },
-  { id: "web", icon: Globe, needs: (o) => o.ai && o.web },
-  { id: "summary", icon: AlignLeft, needs: (o) => o.ai },
-];
+const ICONS: Record<RoutineStarterId, LucideIcon> = {
+  times: Clock,
+  remind: Bell,
+  added: Database,
+  weekly: Plus,
+  rain: Sun,
+  web: Globe,
+  summary: AlignLeft,
+};
+
+const NOTHING_ALLOWED: Offers = { ai: false, web: false, weather: false };
 
 /**
  * The starters this person is offered. While the server hasn't said what it offers, only those that need nothing, so
@@ -28,9 +30,8 @@ const STARTERS: { id: string; icon: LucideIcon; needs?: (offers: Offers) => bool
  * steps that add a row.
  */
 export function startersFor(offers: Offers | undefined, guest: boolean) {
-  if (guest) return { starters: STARTERS.filter((s) => s.id === "weekly"), hidden: false };
-  const starters = STARTERS.filter((s) => !s.needs || (offers && s.needs(offers)));
-  return { starters, hidden: !!offers && starters.length < STARTERS.length };
+  const ids: RoutineStarterId[] = guest ? ["weekly"] : shownStarters(offers ?? NOTHING_ALLOWED);
+  return { starters: ids.map((id) => ({ id, icon: ICONS[id] })), hidden: !guest && !!offers && ids.length < ROUTINE_STARTER_IDS.length };
 }
 
 const row =
@@ -47,7 +48,7 @@ export function NewRoutineChooser({ onChoose, menu = false }: { onChoose: (start
       {starters.map((s) => (
         <button key={s.id} type="button" {...item} className={row} data-routine-starter={s.id} onClick={() => onChoose(s.id)}>
           <s.icon size={16} className="shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1">{t(`routine.starter.${s.id}` as MessageKey)}</span>
+          <span className="min-w-0 flex-1">{starterLabel(s.id)}</span>
         </button>
       ))}
       <div className="my-1 border-t border-neutral-200 dark:border-neutral-800" role={menu ? "separator" : undefined} />

@@ -39,7 +39,8 @@ export function useRoutine(id: string | null) {
     queryKey: routineKey(id ?? ""),
     queryFn: () => api<RoutineDetail>(`/automations/${id}?runs=${RUNS_KEPT}`),
     enabled: !!id,
-    refetchInterval: (query) => (query.state.data && hasLiveRun([query.state.data.automation]) ? LIVE_REFRESH_MS : false),
+    // An answer without a routine (an offline copy, a stand-in) must not stop the page.
+    refetchInterval: (query) => (query.state.data?.automation && hasLiveRun([query.state.data.automation]) ? LIVE_REFRESH_MS : false),
   });
 }
 

@@ -3,7 +3,8 @@ import { Play } from "lucide-react";
 import { t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { SkeletonLines } from "../components/Skeleton";
 import { Button, ErrorText } from "../components/ui";
-import { useRoutineRun, useRoutines, useRoutineSwitch, type RoutinePage } from "./listApi";
+import { useRoutineEnabled, useRunRoutine } from "./api";
+import { useRoutines, type RoutinePage } from "./listApi";
 import { CHIPS, groupRoutines, isLive, isOff, rowState, secondLine } from "./listText";
 import { NewRoutineChooser } from "./NewRoutineChooser";
 import { StateChip } from "./StateChip";
@@ -84,8 +85,9 @@ export function RoutinesList({ databaseId, onOpen }: { databaseId?: string; onOp
  * by hand. What the caller may not do is not drawn.
  */
 function Row({ routine: r, refs, inDatabase, onOpen }: { routine: RoutineSummary; refs: RoutineRefs; inDatabase: boolean; onOpen: OpenRoutine }) {
-  const toggle = useRoutineSwitch();
-  const run = useRoutineRun();
+  // The overlay's own requests: they also refresh the routine as it was opened before.
+  const toggle = useRoutineEnabled();
+  const run = useRunRoutine();
   const name = r.name || t("routine.list.untitled");
   const chip = CHIPS[rowState(r)];
   const manual = r.trigger.type === "manual";
@@ -116,7 +118,7 @@ function Row({ routine: r, refs, inDatabase, onOpen }: { routine: RoutineSummary
                 aria-label={t("automation.runNow")}
                 title={t("automation.runNow")}
                 disabled={run.isPending || isLive(r)}
-                onClick={() => run.mutate(r.id)}
+                onClick={() => run.mutate({ id: r.id })}
                 data-routine-run-now
               >
                 <Play size={14} aria-hidden />

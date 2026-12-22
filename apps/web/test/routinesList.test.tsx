@@ -385,7 +385,7 @@ describe("the list", () => {
     const button = page.one("[data-routine-run-now]");
     expect(button.getAttribute("aria-label")).toBe(t("automation.runNow"));
     await does(() => press(button));
-    expect(server.asked).toContainEqual({ path: "/automations/hand/run", method: "POST", body: undefined });
+    expect(server.asked).toContainEqual({ path: "/automations/hand/run", method: "POST", body: {} });
     // The lists are read again, to show the run.
     expect(server.asked.filter((a) => a.path === "/automations")).toHaveLength(2);
   });

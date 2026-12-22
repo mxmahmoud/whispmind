@@ -29,7 +29,7 @@ import {
   originsOf,
   runStateKey,
 } from "../database/automationForm";
-import { asksFirst, leftToDo, sourcesOf, toldOf, type RoutineForm, type SectionId } from "./form";
+import { asksFirst, hasUnreadable, isUnreadable, leftToDo, sourcesOf, toldOf, type RoutineForm, type SectionId } from "./form";
 import { needsDatabase, whenChoiceLabel, whenChoiceOf } from "./when";
 
 /*
@@ -146,6 +146,7 @@ function changeText(trigger: Extract<AutomationTrigger, { type: "row_added" | "r
 
 /** The trigger in words. */
 function triggerText(trigger: AutomationTrigger, names: WhenNames, now: Date): string {
+  if (isUnreadable(trigger)) return t("automation.trigger.unreadable");
   if (trigger.type === "schedule") return scheduleText(trigger, now);
   if (trigger.type === "manual") return t("automation.trigger.manual");
   const text = trigger.type === "date_reached" ? dateText(trigger, names) : changeText(trigger, names);
@@ -266,10 +267,14 @@ function toldText(form: RoutineForm, { properties }: SummaryOptions): string[] {
 
 /* ---------- The sentence ---------- */
 
+/** The kind of a "When" of which only the type is known. */
+const kindText = (type: AutomationTrigger["type"]) =>
+  isUnreadable({ type }) ? t("automation.trigger.unreadable") : whenChoiceLabel(whenChoiceOf({ type } as AutomationTrigger));
+
 /** All that is said of someone else's routine: the kind of its "When", and whom it runs as. */
 export function reducedSentence(type: AutomationTrigger["type"], ownerName: string | null | undefined): string {
   return t("routine.sentence.reduced", {
-    when: whenChoiceLabel(whenChoiceOf({ type } as AutomationTrigger)),
+    when: kindText(type),
     name: ownerName || t("routine.sentence.someone"),
   });
 }
@@ -280,14 +285,17 @@ export function reducedSentence(type: AutomationTrigger["type"], ownerName: stri
  */
 export function sentenceParts(form: RoutineForm, refs: RoutineRefs, opts: SentenceOptions = {}): { text: string; left: string | null } {
   if (opts.reduced) return { text: reducedSentence(form.when.type, opts.ownerName), left: null };
+  const count = leftToDo(form, { database: opts.properties ? { properties: [...opts.properties] } : null }).length;
+  const left = count ? t("routine.sentence.left", { count }) : null;
+  // What can't be read can't be put in words either, and counting it as an ordinary step would mislead.
+  if (hasUnreadable(form)) return { text: t("routine.editor.unreadable"), left };
   const forecast = forecastOf(form.when, form.conditions);
   const plain = formWhen(form, refs, opts);
   const what = whatText(form, refs, opts);
   let head = t("routine.sentence.whenWhat", { when: forecast ? withForecast(plain, forecast) : plain, what: what ?? "…" });
   // No full stop after the dots that stand for a missing part.
   if (!what) head = head.replace("….", "…");
-  const count = leftToDo(form, { database: opts.properties ? { properties: [...opts.properties] } : null }).length;
-  return { text: [head, ...toldText(form, opts)].join(" "), left: count ? t("routine.sentence.left", { count }) : null };
+  return { text: [head, ...toldText(form, opts)].join(" "), left };
 }
 
 export function sentence(form: RoutineForm, refs: RoutineRefs, opts: SentenceOptions = {}): string {
@@ -439,7 +447,7 @@ export function listLine(summary: RoutineSummary, refs: RoutineRefs, now = new D
   const { trigger, databaseId, lastRun } = summary;
   // The reduced view has the type of the trigger alone.
   const when = summary.reduced
-    ? whenChoiceLabel(whenChoiceOf(trigger as AutomationTrigger))
+    ? kindText(trigger.type)
     : triggerText(trigger as AutomationTrigger, { refs, databaseId: null }, now);
   const name = database && databaseId ? refs.pages[databaseId] : undefined;
   return [

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import type { RoutineRefs, RoutineSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { isLive } from "./listText";
@@ -32,16 +32,3 @@ export function useRoutines(databaseId?: string) {
     refetchInterval: (query) => (query.state.data?.pages.some((p) => p.routines.some(isLive)) ? LIVE_REFETCH_MS : false),
   });
 }
-
-/** A change of one routine. It stays pending until the lists are fresh, so that nothing jumps back in between. */
-function useRoutineChange<V>(request: (variables: V) => Promise<unknown>) {
-  const qc = useQueryClient();
-  return useMutation({ mutationFn: request, onSettled: () => qc.invalidateQueries({ queryKey: ROUTINES_KEY }) });
-}
-
-/** Turns one routine on or off. */
-export const useRoutineSwitch = () =>
-  useRoutineChange(({ id, enabled }: { id: string; enabled: boolean }) => api(`/automations/${id}/enabled`, { method: "POST", body: { enabled } }));
-
-/** Runs one routine now. */
-export const useRoutineRun = () => useRoutineChange((id: string) => api(`/automations/${id}/run`, { method: "POST" }));
