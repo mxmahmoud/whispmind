@@ -6,6 +6,7 @@ export const BAR = 56;
 export const SENTENCE_LINE = 22;
 export const SENTENCE_LINES = 2;
 export const SENTENCE_LINES_PHONE = 3;
+/** One line; what needs more words than that wraps. */
 export const STATUS = 32;
 export const TABS = 40;
 export const TABS_PHONE = 44;

@@ -35,12 +35,29 @@ export function SectionRow({
   // is scrolled: scrollIntoView would move the page behind the dialog too.
   useLayoutEffect(() => {
     if (!open) return;
-    const body = row.current?.closest("[data-overlay-body]");
+    const node = row.current;
+    const body = node?.closest<HTMLElement>("[data-overlay-body]");
     if (!body?.getBoundingClientRect) return;
-    body.scrollTop += row.current!.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    let placed = 0;
+    const toTop = () => {
+      body.scrollTop += node!.getBoundingClientRect().top - body.getBoundingClientRect().top;
+      placed = body.scrollTop;
+    };
+    toTop();
+    if (typeof ResizeObserver === "undefined") return;
+    // Fields that load late give the body the height it lacked to bring the head up: once more then, until the person
+    // scrolls or does something in it.
+    const grown = new ResizeObserver(() => (body.scrollTop === placed ? toTop() : stop()));
+    const stop = () => {
+      grown.disconnect();
+      for (const type of ["pointerdown", "keydown"]) body.removeEventListener(type, stop);
+    };
+    grown.observe(node!);
+    for (const type of ["pointerdown", "keydown"]) body.addEventListener(type, stop);
+    return stop;
   }, [open]);
 
-  const valueClass = `truncate text-sm ${left ? "text-amber-700 dark:text-amber-400" : "text-neutral-500"}`;
+  const valueClass = `truncate text-sm ${left ? "text-amber-700 dark:text-amber-400" : "text-neutral-500 dark:text-neutral-400"}`;
   const shown = !open && (
     <span className={`${valueClass} ${phone ? "" : "min-w-0 flex-1"}`} data-routine-value>
       {value}

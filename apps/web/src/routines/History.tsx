@@ -110,7 +110,7 @@ export function History({
 
   if (!automation)
     return (
-      <p className={`p-3 text-sm ${query.error ? "text-red-600 dark:text-red-400" : "text-neutral-500"}`}>
+      <p className={`p-3 text-sm ${query.error ? "text-red-600 dark:text-red-400" : "text-neutral-500 dark:text-neutral-400"}`}>
         {query.error ? routineErrorText(query.error) : t("common.loading")}
       </p>
     );
@@ -139,7 +139,7 @@ export function History({
         </div>
       ))}
       {runs.length === 0 ? (
-        <p className="text-sm text-neutral-500">{t("ai.admin.runsNone")}</p>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">{t("ai.admin.runsNone")}</p>
       ) : (
         <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
           {runs.map((run) => {
@@ -156,7 +156,7 @@ export function History({
               >
                 <div className="flex items-baseline gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs text-neutral-500">
+                    <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
                       {momentText(run.at)}
                       {run.rowId && ` · ${run.rowTitle || t("common.untitled")}`}
                     </p>
@@ -165,10 +165,10 @@ export function History({
                       {runText(run)}
                     </p>
                   </div>
-                  {!live && run.durationMs !== null && <span className="shrink-0 text-xs text-neutral-500">{durationText(run.durationMs)}</span>}
+                  {!live && run.durationMs !== null && <span className="shrink-0 text-xs text-neutral-500 dark:text-neutral-400">{durationText(run.durationMs)}</span>}
                 </div>
                 {live && (run.id === trial || run.outcome?.trial) && (
-                  <p role="status" className="text-xs text-neutral-500">
+                  <p role="status" className="text-xs text-neutral-500 dark:text-neutral-400">
                     {t("routine.trial.note")} {t("routine.trial.working")}
                   </p>
                 )}
@@ -207,7 +207,7 @@ export function History({
           })}
         </ul>
       )}
-      <p className="text-xs text-neutral-500">{t("routine.history.kept")}</p>
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">{t("routine.history.kept")}</p>
     </div>
   );
 }

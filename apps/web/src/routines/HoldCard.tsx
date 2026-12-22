@@ -64,7 +64,7 @@ function Preview({ preview, proposed, label }: { preview: AutomationHoldPreview;
           <li key={i}>{title || t("common.untitled")}</li>
         ))}
       </ul>
-      {more > 0 && <p className="text-xs text-neutral-500">{t("routine.history.more", { count: more })}</p>}
+      {more > 0 && <p className="text-xs text-neutral-500 dark:text-neutral-400">{t("routine.history.more", { count: more })}</p>}
     </>
   );
 }
@@ -98,7 +98,7 @@ export function HoldCard({
         <h3 id={label} className="text-sm font-medium break-words">
           {hold.trial ? t("routine.trial.result", { result: title }) : title}
         </h3>
-        <p className="text-xs text-neutral-500">{momentText(hold.at)}</p>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400">{momentText(hold.at)}</p>
       </div>
       {hold.why === "instructions" && (
         <p role="note" className="text-sm text-amber-700 dark:text-amber-400">
@@ -106,7 +106,7 @@ export function HoldCard({
         </p>
       )}
       <Preview preview={hold.preview} proposed={proposed} label={label} />
-      <p className="text-xs text-neutral-500">
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
         {t("routine.history.until", { date: dateTimeFormat({ dateStyle: "medium" }).format(new Date(hold.until)) })}
       </p>
       <div className="flex justify-end gap-2">

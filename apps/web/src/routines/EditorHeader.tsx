@@ -11,18 +11,21 @@ const TAB_NAMES = [
 ] as const;
 
 /**
- * What stands under the bar of a routine: the sentence that says what it does (text, never a control), while a saved one
- * isn't running by itself the line that says why, and the two tabs. It holds no state: on a phone it moves in the page
- * while a row is open and is drawn anew.
+ * What stands under the bar of a routine: the sentence that says what it does (text, never a control), the line that says
+ * why a saved one isn't running by itself or whom it runs as, and the two tabs. It holds no state: on a phone it moves in
+ * the page while a row is open and is drawn anew.
  */
 export function EditorHeader({
   sentence,
+  steady,
   status,
   statusEnd,
   tab,
   onTab,
 }: {
   sentence: { text: string; left: string | null } | null;
+  /** The sentence has the room of its longest form, so that the rows below don't move while it grows as it is typed. */
+  steady: boolean;
   status?: string | null;
   /** At the end of the status line: the one control of that moment. */
   statusEnd?: ReactNode;
@@ -31,12 +34,12 @@ export function EditorHeader({
   onTab?: (tab: EditorTab) => void;
 }) {
   const phone = useIsMobile();
+  const room = SENTENCE_LINE * (phone ? SENTENCE_LINES_PHONE : SENTENCE_LINES);
   return (
     <>
-      {/* A fixed number of lines, so that the rows below don't move while a sentence grows as it is typed. */}
       <p
         className={`overflow-hidden text-sm text-neutral-600 dark:text-neutral-400 ${phone ? "line-clamp-3" : "line-clamp-2"}`}
-        style={{ height: SENTENCE_LINE * (phone ? SENTENCE_LINES_PHONE : SENTENCE_LINES), lineHeight: `${SENTENCE_LINE}px` }}
+        style={{ ...(steady ? { height: room } : { minHeight: SENTENCE_LINE }), lineHeight: `${SENTENCE_LINE}px` }}
         data-routine-summary
       >
         {sentence?.text}
@@ -48,8 +51,8 @@ export function EditorHeader({
         )}
       </p>
       {status && (
-        <div className="flex items-center justify-between gap-3 text-sm text-neutral-600 dark:text-neutral-400" style={{ height: STATUS }} data-routine-status>
-          <span className="min-w-0 truncate">{status}</span>
+        <div className="flex items-center justify-between gap-3 text-sm text-neutral-600 dark:text-neutral-400" style={{ minHeight: STATUS }} data-routine-status>
+          <span className="min-w-0 py-1.5">{status}</span>
           {statusEnd}
         </div>
       )}
@@ -62,8 +65,8 @@ export function EditorHeader({
               role="tab"
               aria-selected={tab === id}
               onClick={() => onTab?.(id)}
-              className={`-mb-px h-full border-b-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 ${
-                tab === id ? "border-neutral-900 dark:border-white" : "border-transparent text-neutral-500"
+              className={`-mb-px h-full border-b-2 text-sm font-medium max-md:min-w-11 outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 ${
+                tab === id ? "border-neutral-900 dark:border-white" : "border-transparent text-neutral-500 dark:text-neutral-400"
               }`}
               data-routine-tab={id}
             >

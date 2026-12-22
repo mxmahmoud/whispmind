@@ -49,7 +49,7 @@ export function PlaceField({
                 <span className="truncate">{shown.title || t("common.untitled")}</span>
               </>
             ) : (
-              <span className="truncate text-neutral-500">{t("routine.place.unknown")}</span>
+              <span className="truncate text-neutral-500 dark:text-neutral-400">{t("routine.place.unknown")}</span>
             )}
           </span>
         )}

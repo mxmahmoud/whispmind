@@ -249,6 +249,44 @@ describe("a section row", () => {
     await page.redraw(draws(true));
     expect(body.scrollTop).toBe(260);
   });
+
+  it("scrolls once more when fields that load late make it higher, until the person has moved on", async () => {
+    let grow = () => {};
+    const observed = { on: 0, off: 0 };
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(changed: () => void) {
+          grow = changed;
+        }
+        observe() {
+          observed.on++;
+        }
+        disconnect() {
+          observed.off++;
+        }
+      },
+    );
+    const draws = (open: boolean) => <div data-overlay-body>{row(open)}</div>;
+    const page = await draw(draws(false));
+    const [body, section] = [page.one("[data-overlay-body]"), page.one("[data-routine-section]")];
+    // As in a browser: the body scrolls no further than its end.
+    let [at, end] = [0, 200];
+    Object.defineProperty(body, "scrollTop", { get: () => at, set: (to: number) => (at = Math.min(to, end)) });
+    Object.assign(body, { getBoundingClientRect: () => ({ top: 100 }) });
+    Object.assign(section, { getBoundingClientRect: () => ({ top: 340 - at }) });
+    await page.redraw(draws(true));
+    expect([at, observed.on]).toEqual([200, 1]);
+    end = 600;
+    grow();
+    expect(at).toBe(240);
+    // Scrolled by the person: it stays there from now on.
+    at = 300;
+    grow();
+    expect([at, observed.off]).toEqual([300, 1]);
+    await page.redraw(draws(false));
+    expect(observed.on).toBe(1);
+  });
 });
 
 describe("the switch", () => {
@@ -397,6 +435,35 @@ describe("the overlay", () => {
     [at, high, body.scrollTop] = [100, 500, 0];
     await shows(364);
     expect(body.scrollTop).toBe(44);
+  });
+
+  it("brings the head of the open row to the top for a field in it, where that still shows the field", async () => {
+    phone = true;
+    const page = await draw(
+      <Overlay title="Ideas" onClose={() => {}}>
+        <SectionRow id="what" icon={<i />} title="What it does" value="" open onToggle={() => {}}>
+          <textarea aria-label="task" />
+        </SectionRow>
+      </Overlay>,
+    );
+    const [body, row, field] = [page.one("[data-overlay-body]"), page.one("[data-routine-section]"), page.one("textarea")];
+    const bottom = () => parseInt(String(page.dialog().style.height)) - 60;
+    // The sentence and the tabs take 110 px above the row; the field is as far down in the row as the test says.
+    const head = 56 + 110;
+    let down = 150;
+    Object.assign(body, { getBoundingClientRect: () => ({ top: 56, bottom: bottom() }) });
+    Object.assign(row, { getBoundingClientRect: () => ({ top: head - body.scrollTop }) });
+    Object.assign(field, { getBoundingClientRect: () => ({ top: head + down - body.scrollTop, bottom: head + down + 112 - body.scrollTop }) });
+    const shows = (height: number) => does(() => void (Object.assign(viewport!, { height }), viewport!.dispatchEvent(new Event("resize"))));
+    field.focus();
+    body.scrollTop = 0;
+    await shows(500);
+    expect(body.scrollTop).toBe(110);
+    // Too far down in the row: only as far as the field needs, which is past the row's head.
+    await shows(700);
+    [down, body.scrollTop] = [400, 0];
+    await shows(500);
+    expect(body.scrollTop).toBe(head + 400 + 112 - 440);
   });
 
   it("takes the whole height where the browser doesn't say what is visible", async () => {

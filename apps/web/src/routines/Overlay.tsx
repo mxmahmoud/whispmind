@@ -155,19 +155,28 @@ function useVisibleViewport() {
 
 /**
  * Scrolls the body, and only it, so that the field with the focus is in sight. A phone's keyboard opens after the field
- * has the focus, and a frame that shrinks under it scrolls nothing by itself.
+ * has the focus, and a frame that shrinks under it scrolls nothing by itself. A field in an open row brings the head of
+ * that row to the top where both fit: what stands above it is then out of sight, not cut through.
  */
 function showFocused(body: HTMLElement | null) {
   const field = document.activeElement;
   if (!body || !field || !body.contains(field)) return;
   const at = field.getBoundingClientRect();
   const area = body.getBoundingClientRect();
+  const head = field.closest("[data-routine-section]")?.getBoundingClientRect().top;
+  if (head !== undefined && at.bottom - head <= area.bottom - area.top) {
+    body.scrollTop += head - area.top;
+    return;
+  }
   // Too high for what is left, it goes up no further than its top.
   if (at.bottom > area.bottom) body.scrollTop += Math.max(0, Math.min(at.bottom - area.bottom, at.top - area.top));
   else if (at.top < area.top) body.scrollTop -= area.top - at.top;
 }
 
 // ----- the frame -----
+
+/** The grey of help and labels is too weak in dark mode, also in the shared editors drawn in here. */
+const GREY = "dark:[&_.text-neutral-500]:text-neutral-400";
 
 /**
  * The frame of a routine: a bar and an action row that never scroll, a header under the bar, and the body that does.
@@ -242,7 +251,13 @@ export function Overlay({
   };
 
   const entry = useHistoryEntry(() => ask(close));
-  const { closing, close } = useClosing(() => entry.leave(onClose));
+  // Taken away while it was closing (another routine was opened by a link), it has nothing left to close.
+  const { closing, close } = useClosing(() => {
+    if (gone.current) return;
+    entry.leave(() => {
+      if (!gone.current) onClose();
+    });
+  });
   const request = () => ask(close);
   if (handle) {
     handle.current = {
@@ -311,7 +326,7 @@ export function Overlay({
             <div className="flex min-w-0 flex-1 items-center gap-2">{bar}</div>
           </div>
           {!scrolls && head}
-          <div ref={body} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-overlay-body>
+          <div ref={body} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${GREY}`} data-overlay-body>
             {scrolls && head}
             <div className="px-2 py-1">{children}</div>
           </div>

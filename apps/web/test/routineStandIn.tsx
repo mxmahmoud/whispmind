@@ -105,6 +105,8 @@ export const standIn = {
     }
     if (action === "run") return { run: { id: "run1" } };
     if (method === "PUT") {
+      // Someone else's becomes the person's own, who then may do everything with it.
+      if (stored.createdBy !== standIn.user.id) standIn.detail.delete(stored.id);
       const next = { ...stored, ...init.body, createdBy: standIn.user.id, createdByName: standIn.user.name } as Automation;
       standIn.routines.set(stored.id, next);
       return { automation: next };
@@ -229,12 +231,13 @@ function Address() {
   return <div data-address={pathname + search} />;
 }
 
-/** Draws into the page, inside what the app gives: the server's answers and the address. */
-export async function draw(node: ReactNode, at = "/routines/new") {
+/** Draws into the page, inside what the app gives: the server's answers and the address. `prime`: what the app holds already. */
+export async function draw(node: ReactNode, at = "/routines/new", prime?: (client: QueryClient) => void) {
   const { createRoot } = await import("react-dom/client");
   const box = doc.body.appendChild(doc.createElement("div"));
   root = createRoot(box as unknown as Element);
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  prime?.(queries);
   await does(() =>
     root!.render(
       <QueryClientProvider client={queries!}>

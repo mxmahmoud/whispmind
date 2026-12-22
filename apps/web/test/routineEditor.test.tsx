@@ -291,19 +291,74 @@ describe("a saved routine", () => {
     expect(standIn.sent("POST")).toHaveLength(0);
   });
 
-  it("says that someone else's routine has to be saved first, and asks before the save takes it over", async () => {
-    store(automation({ createdBy: "u2", createdByName: "Sam", access: { edit: "editors", ask: false } }));
-    standIn.detail.set("r1", { can: { edit: true, pause: true, turnOn: false, run: false, delete: true } });
-    await draw(<RoutineEditor id="r1" onClose={close} />, "/routines/r1");
-    await click(theSwitch());
-    expect(standIn.alerts).toEqual([t("routine.editor.takeover", { name: "Sam" })]);
-    standIn.answers.push(false);
-    await save();
-    expect(standIn.questions).toEqual([t("routine.editor.takeover", { name: "Sam" })]);
-    expect(standIn.sent("PUT")).toHaveLength(0);
-    await save();
-    expect(standIn.sent("PUT")).toHaveLength(1);
-    expect(body()).not.toHaveProperty("access");
+  it("that needs AI says that it is skipped while AI is off, and keeps its switch", async () => {
+    const steps = [
+      { type: "ai", instructions: "Sum up", sources: { row: false, rowUrl: null, viewId: null, workspace: false, web: false }, depth: "quick", output: { kind: "text" } },
+      { type: "notify", to: [{ kind: "runner" }], title: "", body: "{{ai.text}}" },
+    ] as Automation["steps"];
+    standIn.ai = false;
+    await open(automation({ enabled: true, steps }));
+    expect(status()).toBe(t("routine.editor.aiOff"));
+    expect(theSwitch().getAttribute("aria-checked")).toBe("true");
+    // A trial would be skipped too.
+    expect(all("[data-routine-try]")).toHaveLength(0);
+    await teardown();
+    setup();
+    standIn.ai = false;
+    await open(automation({ steps }));
+    expect(status()).toBe(t("routine.editor.off"));
+    await teardown();
+    setup();
+    standIn.ai = false;
+    await open(automation({ enabled: true }));
+    expect(all("[data-routine-status]")).toHaveLength(0);
+    await teardown();
+    setup();
+    await open(automation({ enabled: true, steps }));
+    expect(all("[data-routine-status]")).toHaveLength(0);
+  });
+
+  it("gives the sentence the room of its longest form only while it can grow", async () => {
+    const room = () => one("[data-routine-summary]").style;
+    await open(automation());
+    expect([!!room().height, room().minHeight]).toEqual([false, "22px"]);
+    await type(name(), "Plants");
+    expect(room().height).toBe("44px");
+    await teardown();
+    setup({ small: true });
+    await open(automation());
+    expect(room().height).toBeFalsy();
+    // Out of sight above an open row: it has its height before something is typed there.
+    await toggleRow("what");
+    expect(room().height).toBe("66px");
+    await toggleRow("what");
+    expect(room().height).toBeFalsy();
+  });
+
+  it("has its name on the edge of the sentence, except behind a back arrow", async () => {
+    const moved = () => name().parentNode!.getAttribute("class")!.includes("-ml-[13px]");
+    await open(automation());
+    expect(moved()).toBe(true);
+    await teardown();
+    setup();
+    store(automation());
+    await draw(<RoutineEditor id="r1" onClose={close} onBack={() => {}} />, "/routines/r1");
+    expect(moved()).toBe(false);
+    await teardown();
+    setup();
+    await create();
+    expect(moved()).toBe(false);
+  });
+
+  it("names the chosen pages this browser knows, where the server gave no name", async () => {
+    const sources = { row: false, rowUrl: null, viewId: null, workspace: false, web: false, domains: [], pages: [{ id: "p1", subpages: false }, { id: "p2", subpages: false }] };
+    store(automation({ steps: [{ type: "ai", instructions: "Sum up", sources, depth: "quick", output: { kind: "text" } }, { type: "notify", to: [{ kind: "runner" }], title: "", body: "{{ai.text}}" }] }));
+    await draw(<RoutineEditor id="r1" onClose={close} />, "/routines/r1", (client) => client.setQueryData(["page", "p1"], { id: "p1", title: "Weekly plan", icon: null }));
+    await toggleRow("read");
+    expect(one("[data-source-page='p1']").textContent).toContain("Weekly plan");
+    expect(one("[data-source-page='p2']").textContent).toContain(t("routine.place.unknown"));
+    // Asking for a page counts as a visit: nothing is asked for its name.
+    expect(standIn.calls.filter((c) => c.path.startsWith("/pages/p"))).toEqual([]);
   });
 
   it("asks before Run now while it is off, then shows the history", async () => {
@@ -341,6 +396,69 @@ describe("a saved routine", () => {
     expect(rows()).toEqual([]);
     await click(one("[data-routine-tab='settings']"));
     expect(rows()).toEqual(["when", "what", "told", "more"]);
+  });
+});
+
+describe("someone else's routine", () => {
+  const question = () => t("routine.editor.takeover", { name: "Sam" });
+  const openTheirs = (patch: Partial<Automation> = {}) => {
+    standIn.detail.set("r1", { can: { edit: true, pause: true, turnOn: false, run: false, delete: true } });
+    return open(automation({ createdBy: "u2", createdByName: "Sam", access: { edit: "editors", ask: false }, ...patch }));
+  };
+
+  it("says whom it runs as and how to take it over before anything is done, on or off", async () => {
+    for (const enabled of [false, true]) {
+      await openTheirs({ enabled });
+      expect(status()).toBe(question());
+      expect(summary()).toBe("Every Monday at 08:00: sends Sam a message.");
+      await teardown();
+      setup();
+    }
+  });
+
+  it("is taken over and turned on by the switch, in one request, and stays open", async () => {
+    await openTheirs();
+    standIn.answers.push(false);
+    await click(theSwitch());
+    expect(standIn.questions).toEqual([question()]);
+    expect(standIn.calls.filter((c) => c.method !== "GET")).toEqual([]);
+    await click(theSwitch());
+    expect(standIn.calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.path}`)).toEqual(["PUT /automations/r1"]);
+    expect(body()).toMatchObject({ enabled: true });
+    expect(body()).not.toHaveProperty("access");
+    expect(standIn.alerts).toEqual([]);
+    expect(close).not.toHaveBeenCalled();
+    expect(theSwitch().getAttribute("aria-checked")).toBe("true");
+    expect(all("[data-routine-status]")).toHaveLength(0);
+    expect(summary()).toBe("Every Monday at 08:00: sends you a message.");
+  });
+
+  it("opens the row that lacks something rather than being taken over by the switch", async () => {
+    await openTheirs({ steps: [{ type: "notify", to: [{ kind: "users", userIds: [] }], title: "Water" }] });
+    await click(theSwitch());
+    expect(openRows()).toEqual(["told"]);
+    expect(standIn.questions).toEqual([]);
+    expect(standIn.sent("PUT")).toHaveLength(0);
+  });
+
+  it("stays open after the save that takes it over, with the switch at hand", async () => {
+    await openTheirs();
+    standIn.answers.push(false);
+    await save();
+    expect(standIn.sent("PUT")).toHaveLength(0);
+    await save();
+    expect(standIn.questions).toEqual([question(), question()]);
+    expect(body()).toMatchObject({ enabled: false });
+    expect(body()).not.toHaveProperty("access");
+    expect(close).not.toHaveBeenCalled();
+    expect(status()).toBe(t("routine.editor.savedOff"));
+    await click(theSwitch());
+    expect(standIn.sent("POST")).toMatchObject([{ path: "/automations/r1/enabled", body: { enabled: true } }]);
+    // The next save is one like any other.
+    await type(name(), "Plants");
+    await save();
+    expect(standIn.questions).toHaveLength(2);
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });
 

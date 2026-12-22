@@ -1,6 +1,6 @@
 import { act, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, MemoryRouter, useLocation } from "react-router-dom";
+import { BrowserRouter, MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALES, setLocaleResolver, t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
@@ -100,6 +100,14 @@ import { NewRoutineButton, startersFor } from "../src/routines/NewRoutineChooser
 import { RoutinesList } from "../src/routines/RoutinesList";
 import { RoutinesPage } from "../src/routines/RoutinesPage";
 
+// The fake page looks for attributes and tags; an overlay that opens over another also looks for menus by their class.
+const matches = FakeNode.prototype.matches;
+FakeNode.prototype.matches = function (this: FakeNode, selector: string) {
+  return selector
+    .split(/,\s*/)
+    .some((one) => (one.startsWith(".") ? (this.getAttribute("class") ?? "").split(" ").includes(one.slice(1)) : matches.call(this, one)));
+};
+
 /** The browser's history, one step behind like the real one: going back happens a moment later. */
 class FakeHistory {
   entries: { state: any; href: string }[] = [{ state: { idx: 0 }, href: "http://app/routines" }];
@@ -181,9 +189,12 @@ async function does(fn: () => void) {
 }
 
 let address = "";
+/** Goes to an address of the app, as a link anywhere on the page does. */
+let follow: NavigateFunction;
 function Where() {
   const { pathname, search } = useLocation();
   address = pathname + search;
+  follow = useNavigate();
   return null;
 }
 
@@ -767,6 +778,67 @@ describe("a Run now of the list that is answered late", () => {
     await answer();
     expect(address).toBe("/routines/a?tab=history&run=run1");
     expect(page.one("[data-routine-editor]").getAttribute("data-routine-editor")).toBe("a");
+  });
+});
+
+describe("going from one routine to another while one is open", () => {
+  /** The list with two routines, the first of them open, and what is on screen. */
+  async function opened() {
+    server.lists["/automations"] = listOf([routine("a"), routine("b")]);
+    const page = await draw(<RoutinesPage />, "/routines", true);
+    await does(() => press(page.one("[data-routine='a']").querySelectorAll("button")[0]));
+    const shown = () => page.all("[data-routine-editor]").map((d) => [d.getAttribute("data-routine-editor"), d.parentNode!.hasAttribute("data-closing") ? "closing" : "open"]);
+    const cancel = async () => {
+      await does(() => press(page.one("[data-routine-cancel]")));
+      await settled();
+    };
+    const steps = async (delta: number) => {
+      await does(() => history.go(delta));
+      await settled();
+    };
+    expect(shown()).toEqual([["a", "open"]]);
+    return { page, shown, cancel, steps };
+  }
+
+  it("by a link: the other one opens, and closing it leads back to the first, which can be closed too", async () => {
+    const { page, shown, cancel } = await opened();
+    await does(() => void follow("/routines/b"));
+    expect(shown()).toEqual([["b", "open"]]);
+    await cancel();
+    expect(address).toBe("/routines/a");
+    expect(shown()).toEqual([["a", "open"]]);
+    await cancel();
+    expect(address).toBe("/routines");
+    expect(page.all("[data-routine-editor]")).toHaveLength(0);
+    expect(history.index).toBe(0);
+  });
+
+  it("by the browser's back and forward", async () => {
+    const { shown, cancel, steps } = await opened();
+    await does(() => void follow("/routines/b"));
+    await steps(-1);
+    expect(address).toBe("/routines/a");
+    expect(shown()).toEqual([["a", "open"]]);
+    await steps(1);
+    expect(address).toBe("/routines/b");
+    expect(shown()).toEqual([["b", "open"]]);
+    await cancel();
+    expect(shown()).toEqual([["a", "open"]]);
+    await cancel();
+    expect(address).toBe("/routines");
+  });
+
+  it("while the first one is closing: the other one stays", async () => {
+    const { page, shown, cancel } = await opened();
+    await does(() => {
+      press(page.one("[data-routine-cancel]"));
+      void follow("/routines/b");
+    });
+    await settled();
+    expect(address).toBe("/routines/b");
+    expect(shown()).toEqual([["b", "open"]]);
+    await cancel();
+    expect(shown()).toEqual([["a", "open"]]);
   });
 });
 

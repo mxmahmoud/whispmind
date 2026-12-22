@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMatch, useNavigate, useSearchParams } from "react-router-dom";
-import { t, type Automation, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
+import { t, usesAi, type Automation, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
 import { unknownAiVariable } from "../buttons/aiStepForm";
 import { written as asWritten } from "../buttons/ButtonEditor";
 import { Button } from "../components/ui";
@@ -9,6 +9,7 @@ import { canRunNow, hasRow, liveRun, takesOver } from "../database/automationFor
 import { useDatabaseList } from "../database/hooks";
 import { api, ApiError } from "../lib/api";
 import { askConfirm, showAlert } from "../lib/confirm";
+import { useIsMobile } from "../lib/mobile";
 import { useUserDirectory } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { routineErrorText, useDeleteRoutine, useRoutine, useRoutineEnabled, useRunRoutine, useSaveRoutine } from "./api";
@@ -145,11 +146,11 @@ function placeIds(form: RoutineForm): string[] {
       databaseId?: string;
       parentId?: string | null;
       pageId?: string | null;
-      sources?: { databases?: string[]; pages?: string[] };
+      sources?: { databases?: { id: string }[]; pages?: { id: string }[] };
       output?: { databaseId?: string; pageId?: string; parentId?: string };
     };
     ids.push(s.databaseId ?? null, s.parentId ?? null, s.pageId ?? null, s.output?.databaseId ?? null, s.output?.pageId ?? null, s.output?.parentId ?? null);
-    ids.push(...(s.sources?.databases ?? []), ...(s.sources?.pages ?? []));
+    ids.push(...[...(s.sources?.databases ?? []), ...(s.sources?.pages ?? [])].map((place) => place.id));
   }
   return [...new Set(ids.filter((id): id is string => !!id))];
 }
@@ -196,20 +197,12 @@ function Leave({ label, onClose }: { label: string; onClose: () => void }) {
 const TOUCH =
   "max-md:[&_button]:min-h-11 max-md:[&_select]:min-h-11 max-md:[&_input:not([type=checkbox]):not([type=radio])]:min-h-11 max-md:[&_label:has([type=checkbox])]:min-h-11 max-md:[&_button[aria-label]]:inline-flex max-md:[&_button[aria-label]]:min-w-11 max-md:[&_button[aria-label]]:items-center max-md:[&_button[aria-label]]:justify-center";
 
+/** Lists have the ground of the text fields around them, not that of the open row. */
+const GROUND = "[&_select]:bg-white dark:[&_select]:bg-neutral-900";
+
 const nameField = "h-10 max-md:h-11 w-full min-w-0 rounded-md border px-3 text-sm font-medium outline-none focus:border-neutral-500 bg-white dark:bg-neutral-900";
 
-/**
- * One routine, opened over the list: its name, the sentence that says what it does, and one row for each thing to set,
- * one of them open at a time. A saved one adds its switch, a menu, the status line and the history.
- */
-export function RoutineEditor({
-  id,
-  databaseId,
-  starter,
-  run: ran,
-  onClose,
-  onBack,
-}: {
+interface RoutineEditorProps {
   id: string | "new";
   /** The database a new routine is made for. */
   databaseId?: string;
@@ -220,7 +213,25 @@ export function RoutineEditor({
   onClose: () => void;
   /** Back to the list the routine was opened from, where that list is in the same dialog. */
   onBack?: () => void;
-}) {
+}
+
+/**
+ * One routine, opened over the list. Another one asked for while it is open (a link, the browser's back and forward) has
+ * an overlay of its own: nothing of the first one, nor its closing, is left on it. A new routine keeps the one it has
+ * when its first save gives it an id.
+ */
+export function RoutineEditor(props: RoutineEditorProps) {
+  const [shown, setShown] = useState({ id: props.id, key: 0 });
+  const made = useRef<string | null>(null);
+  if (shown.id !== props.id) setShown({ id: props.id, key: shown.id === "new" && props.id === made.current ? shown.key : shown.key + 1 });
+  return <Editor key={shown.key} {...props} onMade={(id) => (made.current = id)} />;
+}
+
+/**
+ * Its name, the sentence that says what it does, and one row for each thing to set, one of them open at a time. A saved
+ * one adds its switch, a menu, the status line and the history.
+ */
+function Editor({ id, databaseId, starter, run: ran, onClose, onBack, onMade }: RoutineEditorProps & { onMade: (id: string) => void }) {
   const user = useSession().user;
   const offers = useOffers();
   const navigate = useNavigate();
@@ -262,16 +273,9 @@ export function RoutineEditor({
   /** The run the history is to show, and the one that was started as a trial. */
   const [focus, setFocus] = useState<string | null>(ran ?? null);
   const [tried, setTried] = useState<string | null>(null);
+  const phone = useIsMobile();
 
-  if (draft && draft.form.id !== routineId) {
-    // Another routine was asked for while this one was open.
-    setDraft(null);
-    setOpen(null);
-    setRefusal(null);
-    setJustSaved(false);
-    setFocus(null);
-    setTried(null);
-  } else if (!draft && user && offers) {
+  if (!draft && user && offers) {
     if (!routineId) {
       const form = newForm(user, offers, { databaseId, starter });
       setDraft({ form, base: form });
@@ -321,7 +325,9 @@ export function RoutineEditor({
   };
   const enabled = toggle.isPending ? toggle.variables.enabled : !!automation?.enabled;
   const manual = automation?.trigger.type === "manual";
-  const takeover = () => t("routine.editor.takeover", { name: automation?.createdByName || t("routine.sentence.someone") });
+  const mine = !!automation && automation.createdBy === user?.id;
+  const ownerName = automation && !mine ? automation.createdByName : null;
+  const takeover = () => t("routine.editor.takeover", { name: ownerName || t("routine.sentence.someone") });
 
   const set = (patch: Partial<RoutineForm>) => {
     setRefusal(null);
@@ -354,9 +360,9 @@ export function RoutineEditor({
   }
 
   /**
-   * Writes the form. `how`: "on" when the switch asked for it, "trial" before a trial, which changes nothing about
-   * whether it is on. Resolves to null when nothing was saved, and else says whether something was typed meanwhile,
-   * which is then still to be saved.
+   * Writes the form, after asking where that takes the routine over. `how`: "on" when the switch asked for it, "trial"
+   * before a trial, which changes nothing about whether it is on. Resolves to null when nothing was saved, and else says
+   * whether something was typed meanwhile, which is then still to be saved.
    */
   async function write(how: "save" | "on" | "trial" = "save"): Promise<{ typed: boolean } | null> {
     if (!draft || !user || save.isPending) return null;
@@ -388,9 +394,10 @@ export function RoutineEditor({
     const typed = edits.current !== before && !!latest.current && written(latest.current.form) !== written(form);
     setSaved(stored);
     setDraft((d) => ({ form: typed && d ? keptAfterSave(d.form, after, form) : after, base: after }));
+    if (!form.id || !form.owned) setJustSaved(true);
     if (!form.id) {
       setCreated(stored.id);
-      setJustSaved(true);
+      onMade(stored.id);
       // On the routines' own page the address becomes the routine's; in a database's dialog there is none.
       if (atHome && !onBack) handle.current?.navigate(() => navigate(`/routines/${stored.id}`, { replace: true }));
     }
@@ -398,8 +405,9 @@ export function RoutineEditor({
   }
 
   async function submit() {
-    // The first save stays, to be tried and turned on; a later one is done, unless there is more to save by now.
-    const first = !draft?.form.id;
+    // The first save stays, to be tried and turned on, and so does the one that takes a routine over; a later one is
+    // done, unless there is more to save by now.
+    const first = !draft?.form.id || !draft.form.owned;
     const done = await write();
     if (done && !done.typed && !first) handle.current?.close(onBack);
   }
@@ -408,13 +416,13 @@ export function RoutineEditor({
     if (!automation) return;
     setJustSaved(false);
     if (on) {
-      if (!can.turnOn) return void showAlert(takeover());
       const first = left[0];
       if (first) {
         setTab("settings");
         return setOpen(form && rowsFor(form).includes(first.section) ? first.section : "what");
       }
-      if (dirty) return void (await write("on"));
+      // Only its owner turns a routine on: someone else's is saved turned on, which makes it theirs.
+      if (dirty || !can.turnOn) return void (await write("on"));
     }
     setRefusal(null);
     try {
@@ -462,12 +470,20 @@ export function RoutineEditor({
 
   const canClose = () => !dirty || askConfirm(t("common.discardChanges"), { confirmLabel: t("common.discard"), danger: true });
 
-  const mine = !!automation && automation.createdBy === user?.id;
+  const noAi = !!offers && !offers.ai;
   const trial = useTrial({
     id: automation?.id ?? null,
-    // Of a saved message or task, for the person it runs as. A removed row can't be tried with.
+    // Of a saved message or task, for the person it runs as. A removed row can't be tried with, nor AI while it is off.
     offered:
-      mine && !reduced && !gone && user?.role !== "guest" && !!form && form.kind !== "steps" && !isUnreadable(form.when) && form.when.type !== "row_removed",
+      mine &&
+      !reduced &&
+      !gone &&
+      user?.role !== "guest" &&
+      !!form &&
+      form.kind !== "steps" &&
+      !(noAi && form.kind === "task") &&
+      !isUnreadable(form.when) &&
+      form.when.type !== "row_removed",
     rows: form && !isUnreadable(form.when) && hasRow(form.when) ? (database?.rows ?? []) : null,
     dirty,
     save: async () => !!(await write("trial")),
@@ -490,7 +506,9 @@ export function RoutineEditor({
   const shownName = form?.name ?? automation?.name ?? "";
   const bar = (
     <>
-      <div className="min-w-0 flex-1">
+      {/* The field of a saved routine has no frame until it is used: moved by its padding and border, its text stands on
+          the edge of the sentence under it. After a back arrow there is no such edge. */}
+      <div className={`min-w-0 flex-1 ${routineId && !reduced && !onBack ? "-ml-[13px]" : ""}`}>
         {reduced ? (
           <h2 className="truncate text-sm font-semibold" data-routine-name>
             {shownName || t("routine.list.untitled")}
@@ -534,16 +552,17 @@ export function RoutineEditor({
   const sentence = reduced
     ? { text: reducedSentence(detail!.automation.trigger.type, detail!.automation.createdByName), left: null }
     : form
-      ? sentenceParts(form, refs, { properties })
+      ? sentenceParts(form, refs, { properties, ownerName })
       : null;
-  const status =
-    !automation || reduced
-      ? null
-      : manual
-        ? t("routine.editor.manual")
-        : enabled
-          ? null
-          : t(automation.pausedReason ? "routine.editor.paused" : justSaved ? "routine.editor.savedOff" : "routine.editor.off");
+  /** Why it doesn't run by itself; first of all that it is someone else's, then that it does nothing although it is on. */
+  function statusText(): string | null {
+    if (!automation || reduced) return null;
+    if (can.edit && !can.turnOn) return takeover();
+    if (enabled && noAi && usesAi(automation.steps)) return t("routine.editor.aiOff");
+    if (manual) return t("routine.editor.manual");
+    if (enabled) return null;
+    return t(automation.pausedReason ? "routine.editor.paused" : justSaved ? "routine.editor.savedOff" : "routine.editor.off");
+  }
 
   const shownForm = form && { ...form, enabled: !!automation?.enabled };
   const ctx: EditorContext | null = offers
@@ -554,7 +573,8 @@ export function RoutineEditor({
         offers,
         // Of the schedule as it is stored: a changed one has no next time yet.
         nextRunAt: automation?.enabled && draft && JSON.stringify(draft.form.when) === JSON.stringify(draft.base.when) ? (detail?.nextRunAt ?? null) : null,
-        mine: automation ? automation.createdBy === user.id : true,
+        mine: automation ? mine : true,
+        ownerName,
         reduced,
       }
     : null;
@@ -576,7 +596,10 @@ export function RoutineEditor({
         header={
           <EditorHeader
             sentence={sentence}
-            status={status}
+            // Only what can still grow needs the room. On a phone an open row lets the header scroll out of sight: it
+            // keeps one height there, so that the first letter typed does not move the row.
+            steady={!routineId || dirty || (!form && !reduced) || (phone && open !== null)}
+            status={statusText()}
             statusEnd={trial.available ? <TrialButton disabled={trying || save.isPending} onClick={trial.start} /> : null}
             tab={routineId && !reduced ? tab : null}
             onTab={setTab}
@@ -603,7 +626,7 @@ export function RoutineEditor({
         {history ? (
           <History id={routineId} mine={mine} refs={refs} focus={focus} trial={tried} onRun={showRun} />
         ) : loading ? (
-          <p className={`p-3 text-sm ${query.error ? "text-red-600 dark:text-red-400" : "text-neutral-500"}`}>
+          <p className={`p-3 text-sm ${query.error ? "text-red-600 dark:text-red-400" : "text-neutral-500 dark:text-neutral-400"}`}>
             {query.error ? routineErrorText(query.error) : t("common.loading")}
           </p>
         ) : (
@@ -616,7 +639,7 @@ export function RoutineEditor({
                 id={section}
                 icon={<Icon size={16} />}
                 title={t(title)}
-                value={refused ?? closedLine(section, shownForm!, refs, { properties })}
+                value={refused ?? closedLine(section, shownForm!, refs, { properties, ownerName, short: phone })}
                 left={!!refused || left.some((l) => l.section === section)}
                 open={open === section}
                 onToggle={() => setOpen(open === section ? null : section)}
@@ -626,7 +649,7 @@ export function RoutineEditor({
                     {refused}
                   </p>
                 )}
-                <div className={TOUCH}>
+                <div className={`${TOUCH} ${GROUND}`}>
                   <Fields form={shownForm!} set={set} ctx={ctx} />
                 </div>
               </SectionRow>
