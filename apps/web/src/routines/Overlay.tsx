@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type MutableRefObject, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MutableRefObject, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { t } from "@whispmind/shared";
 import { pressedBeside, useClosing } from "../components/ui";
@@ -44,7 +44,10 @@ function useHistoryEntry(back: () => void) {
   const [entry] = useState(() => {
     let mark = 0;
     let address = "";
-    let leaving = false;
+    /** The leave that waits for the browser to have gone back; `stays` where the overlay remains after it. */
+    let leaving: { stays: boolean } | undefined;
+    /** What was asked for meanwhile, in order. Nothing follows a leave that is for good. */
+    const waiting: { then: () => void; stays: boolean }[] = [];
     let release: ReturnType<typeof setTimeout> | undefined;
     const usable = () => !!window.history?.pushState;
     const onTop = () => usable() && !!mark && window.history.state?.[MARK] === mark;
@@ -63,29 +66,40 @@ function useHistoryEntry(back: () => void) {
       // At another address it was not this entry that Back took: the app goes elsewhere.
       if (!leaving && !onTop() && window.location.href === address) latest.current();
     };
+    /** Takes the entry out of the history, then calls `then`: the history is as it was before the overlay. */
+    const leave = (then: () => void, stays = false) => {
+      if (leaving) {
+        // Behind a change of address the overlay is still there, so this has its turn. Behind a leave for good (a
+        // second press on the back arrow) there is nothing left to do.
+        if ((waiting.at(-1) ?? leaving).stays) waiting.push({ then, stays });
+        return;
+      }
+      const done = () => {
+        then();
+        const next = waiting.shift();
+        if (next) leave(next.then, next.stays);
+      };
+      if (!onTop()) return done();
+      leaving = { stays };
+      let timer: ReturnType<typeof setTimeout> | undefined = undefined;
+      const gone = () => {
+        clearTimeout(timer);
+        window.removeEventListener("popstate", gone);
+        leaving = undefined;
+        done();
+      };
+      window.addEventListener("popstate", gone);
+      // Should the browser not say that it went back, leaving must still happen.
+      timer = setTimeout(gone, 1000);
+      window.history.back();
+    };
     return {
       /** Puts the entry back after Back took it and the person chose to stay. */
       keep() {
         if (!onTop()) take();
       },
       take,
-      /** Takes the entry out of the history, then calls `then`: the history is as it was before the overlay. */
-      leave(then: () => void) {
-        if (leaving) return;
-        if (!onTop()) return then();
-        leaving = true;
-        let timer: ReturnType<typeof setTimeout> | undefined = undefined;
-        const gone = () => {
-          clearTimeout(timer);
-          window.removeEventListener("popstate", gone);
-          leaving = false;
-          then();
-        };
-        window.addEventListener("popstate", gone);
-        // Should the browser not say that it went back, leaving must still happen.
-        timer = setTimeout(gone, 1000);
-        window.history.back();
-      },
+      leave,
       mount() {
         if (!usable()) return undefined;
         // Drawn again at once (strict mode): the entry is still there, and stays.
@@ -137,6 +151,20 @@ function useVisibleViewport() {
   if (!size) return undefined;
   const [height, top] = size.split(" ").map(Number) as [number, number];
   return { height, top };
+}
+
+/**
+ * Scrolls the body, and only it, so that the field with the focus is in sight. A phone's keyboard opens after the field
+ * has the focus, and a frame that shrinks under it scrolls nothing by itself.
+ */
+function showFocused(body: HTMLElement | null) {
+  const field = document.activeElement;
+  if (!body || !field || !body.contains(field)) return;
+  const at = field.getBoundingClientRect();
+  const area = body.getBoundingClientRect();
+  // Too high for what is left, it goes up no further than its top.
+  if (at.bottom > area.bottom) body.scrollTop += Math.max(0, Math.min(at.bottom - area.bottom, at.top - area.top));
+  else if (at.top < area.top) body.scrollTop -= area.top - at.top;
 }
 
 // ----- the frame -----
@@ -223,9 +251,18 @@ export function Overlay({
         entry.leave(() => {
           change();
           entry.take();
-        }),
+        }, true),
     };
   }
+
+  const body = useRef<HTMLDivElement>(null);
+  const height = phone ? visible?.height : undefined;
+  const heightBefore = useRef(height);
+  useLayoutEffect(() => {
+    const was = heightBefore.current;
+    heightBefore.current = height;
+    if (was !== undefined && height !== undefined && height < was) showFocused(body.current);
+  }, [height]);
 
   const dialog = useRef<HTMLDivElement>(null);
   useDialogFocus(dialog, request);
@@ -274,7 +311,7 @@ export function Overlay({
             <div className="flex min-w-0 flex-1 items-center gap-2">{bar}</div>
           </div>
           {!scrolls && head}
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-overlay-body>
+          <div ref={body} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-overlay-body>
             {scrolls && head}
             <div className="px-2 py-1">{children}</div>
           </div>

@@ -328,6 +328,43 @@ describe("the overlay", () => {
     expect([page.dialog().style.height, page.dialog().style.top]).toEqual(["380px", "0"]);
   });
 
+  it("scrolls its body so that a focused field stays above the keyboard", async () => {
+    phone = true;
+    const page = await draw(
+      <Overlay title="Ideas" onClose={() => {}}>
+        <input aria-label="task" />
+      </Overlay>,
+    );
+    const [body, field] = [page.one("[data-overlay-body]"), page.one("input")];
+    // The body ends where the frame does, less the bar above it and the buttons below.
+    const bottom = () => parseInt(String(page.dialog().style.height)) - 60;
+    // Where the field is in what the body holds, and how high it is.
+    let [at, high] = [380, 40];
+    Object.assign(body, { getBoundingClientRect: () => ({ top: 56, bottom: bottom() }) });
+    Object.assign(field, { getBoundingClientRect: () => ({ top: at - body.scrollTop, bottom: at + high - body.scrollTop }) });
+    const shows = (height: number) => does(() => void (Object.assign(viewport!, { height }), viewport!.dispatchEvent(new Event("resize"))));
+    // Without the focus on it, nothing moves.
+    await shows(600);
+    await shows(364);
+    expect(body.scrollTop).toBe(0);
+    await shows(700);
+    field.focus();
+    await shows(364);
+    expect(body.scrollTop).toBe(420 - 304);
+    // More room again: it stays as it is.
+    await shows(700);
+    expect(body.scrollTop).toBe(116);
+    // Above the body: brought down to its top.
+    [at, body.scrollTop] = [100, 200];
+    await shows(364);
+    expect(body.scrollTop).toBe(44);
+    // Higher than what is left: no further up than its own top.
+    await shows(700);
+    [at, high, body.scrollTop] = [100, 500, 0];
+    await shows(364);
+    expect(body.scrollTop).toBe(44);
+  });
+
   it("takes the whole height where the browser doesn't say what is visible", async () => {
     phone = true;
     viewport = undefined;
@@ -391,6 +428,46 @@ describe("the overlay", () => {
     expect(close).not.toHaveBeenCalled();
     await does(() => handle.current!.close());
     expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
+  });
+
+  it("closes all the same when its owner changes the address and closes it at once", async () => {
+    const [close, then] = [vi.fn(), vi.fn()];
+    const handle: { current: OverlayHandle | null } = { current: null };
+    const move = (to: string) => () => history.replaceState({ idx: 0 }, "", `http://app/routines/${to}`);
+    await draw(frame({ onClose: close, handle }));
+    await does(() => {
+      handle.current!.navigate(move("a1"));
+      handle.current!.navigate(move("a2"));
+      handle.current!.close(then);
+    });
+    expect(then).toHaveBeenCalledTimes(1);
+    expect([history.index, history.href]).toEqual([0, "http://app/routines/a2"]);
+  });
+
+  it("closes with its animation while a browser that is slow to go back still changes the address", async () => {
+    const back = history.back.bind(history);
+    history.back = () => void setTimeout(back, 5);
+    const close = vi.fn();
+    const handle: { current: OverlayHandle | null } = { current: null };
+    await draw(frame({ onClose: close, handle }));
+    await does(() => {
+      handle.current!.navigate(() => history.replaceState({ idx: 0 }, "", "http://app/routines/a1"));
+      handle.current!.close();
+    });
+    await settled();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
+  });
+
+  it("goes back once when its back arrow is pressed twice", async () => {
+    const back = vi.fn();
+    const page = await draw(frame({ onBack: back }));
+    await does(() => {
+      press(page.one("[data-overlay-back]"));
+      press(page.one("[data-overlay-back]"));
+    });
+    expect(back).toHaveBeenCalledTimes(1);
     expect(history.index).toBe(0);
   });
 
