@@ -681,12 +681,12 @@ export function createAutomations(app: FastifyInstance) {
    */
   function authorOf(a: AutomationRow): UserRow {
     const author = db.select().from(users).where(eq(users.id, a.createdBy)).get();
-    if (!author || author.disabled) throw new Error("The person who set up this automation no longer has an account.");
+    if (!author || author.disabled) throw new Error(tIn(author ? localeOf(author) : DEFAULT_LOCALE, "routine.notice.noAccount"));
     if (!a.databaseId) {
       if (isGuest(author)) throw new Error(tIn(localeOf(author), "routine.notice.guestOwner"));
       return author;
     }
-    if (!atLeast(getPageRole(db, author.id, a.databaseId), "editor")) throw new Error(`${author.name} can no longer edit this database.`);
+    if (!atLeast(getPageRole(db, author.id, a.databaseId), "editor")) throw new Error(tIn(localeOf(author), "routine.notice.noEdit", { name: author.name }));
     if (isGuest(author)) {
       const steps = Array.isArray(a.steps) ? (a.steps as ({ type: string } | null)[]).filter((step) => step !== null) : [];
       if (notifiesPeople(steps)) throw new Error(tIn(localeOf(author), "button.notifyGuest"));

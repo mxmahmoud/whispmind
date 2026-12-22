@@ -2948,6 +2948,8 @@ export const es: Catalogue = {
   "routine.nav.title": "Rutinas",
   "routine.notice.from": "De {name}",
   "routine.notice.guestOwner": "Los invitados no pueden tener rutinas propias.",
+  "routine.notice.noAccount": "La persona que configuró esta rutina ya no tiene cuenta.",
+  "routine.notice.noEdit": "{name} ya no puede editar esta base de datos.",
   "routine.notice.noParent": "Este paso no indica dónde crear la página: elige una página.",
   "routine.notice.noTarget": "Este paso no indica a qué página añadir: elige una página.",
   "routine.notice.pausedBody": "Falló {count} veces seguidas. Último error: {error}\nVuelve a activarla cuando el problema esté resuelto.",

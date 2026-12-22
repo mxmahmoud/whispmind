@@ -2923,6 +2923,8 @@ export const en = {
   "routine.nav.title": "Routines",
   "routine.notice.from": "From {name}",
   "routine.notice.guestOwner": "Guests can't have routines of their own.",
+  "routine.notice.noAccount": "The person who set up this routine no longer has an account.",
+  "routine.notice.noEdit": "{name} can no longer edit this database.",
   "routine.notice.noParent": "This step doesn't say where to create the page: choose a page.",
   "routine.notice.noTarget": "This step doesn't say which page to add to: choose a page.",
   "routine.notice.pausedBody": "It failed {count} times in a row. Last error: {error}\nTurn it on again once the problem is fixed.",

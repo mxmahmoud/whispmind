@@ -2952,6 +2952,8 @@ export const fr: Messages = {
   "routine.nav.title": "Routines",
   "routine.notice.from": "De {name}",
   "routine.notice.guestOwner": "Les invités ne peuvent pas avoir leurs propres routines.",
+  "routine.notice.noAccount": "La personne qui a configuré cette routine n'a plus de compte.",
+  "routine.notice.noEdit": "{name} ne peut plus modifier cette base.",
   "routine.notice.noParent": "Cette étape ne dit pas où créer la page : choisissez une page.",
   "routine.notice.noTarget": "Cette étape ne dit pas quelle page compléter : choisissez une page.",
   "routine.notice.pausedBody": "Elle a échoué {count} fois d'affilée. Dernière erreur : {error}\nRéactivez-la une fois le problème réglé.",

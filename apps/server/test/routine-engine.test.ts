@@ -1017,6 +1017,19 @@ describe("what the owner hears of runs that don't work", () => {
     expect((await feed(alex)).map((n) => n.title)).toContain("Routine “Morning” failed");
   });
 
+  it("is told in the owner's language when they are the reason", async () => {
+    const { client: sam, id: samId } = await person("Sam");
+    const role = (as: string) => alex.put(`/api/workspaces/${home}/members`, { userId: samId, role: as });
+    await role("editor");
+    const id = routine({ name: "Copie", createdBy: samId, trigger: { type: "manual" }, steps: [addsIdea()] });
+    app.db.update(users).set({ locale: "fr" }).where(eq(users.id, samId)).run();
+    await role("viewer");
+    expect(await run(id)).toMatchObject({ status: "error", error: "Sam ne peut plus modifier cette base." });
+    expect(await feed(sam)).toMatchObject([{ kind: "system", excerpt: expect.stringContaining("Sam ne peut plus modifier cette base.") }]);
+    app.db.update(users).set({ disabled: true }).where(eq(users.id, samId)).run();
+    expect(await run(id)).toMatchObject({ status: "error", error: "La personne qui a configuré cette routine n'a plus de compte." });
+  });
+
   it("goes on to those with the full role on the database when the owner can't run it any more, without the reason", async () => {
     const [sam, eve, zoe, max] = [await person("Sam"), await person("Eve"), await person("Zoe"), await person("Max")];
     // Sam owns it. Alex has the full role as an owner of the space, Eve by a share; Zoe may only edit, and Max is disabled.

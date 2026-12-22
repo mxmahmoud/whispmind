@@ -2948,6 +2948,8 @@ export const it: Catalogue = {
   "routine.nav.title": "Routine",
   "routine.notice.from": "Da {name}",
   "routine.notice.guestOwner": "Gli ospiti non possono avere routine proprie.",
+  "routine.notice.noAccount": "La persona che ha configurato questa routine non ha più un account.",
+  "routine.notice.noEdit": "{name} non può più modificare questo database.",
   "routine.notice.noParent": "Questo passaggio non dice dove creare la pagina: scegli una pagina.",
   "routine.notice.noTarget": "Questo passaggio non dice a quale pagina aggiungere: scegli una pagina.",
   "routine.notice.pausedBody": "Non è riuscita {count} volte di fila. Ultimo errore: {error}\nRiattivala quando il problema è risolto.",

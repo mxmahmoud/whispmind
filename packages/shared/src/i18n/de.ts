@@ -2954,6 +2954,8 @@ export const de: Catalogue = {
   "routine.nav.title": "Routinen",
   "routine.notice.from": "Von {name}",
   "routine.notice.guestOwner": "Gäste können keine eigenen Routinen haben.",
+  "routine.notice.noAccount": "Die Person, die diese Routine eingerichtet hat, hat kein Konto mehr.",
+  "routine.notice.noEdit": "{name} kann diese Datenbank nicht mehr bearbeiten.",
   "routine.notice.noParent": "Dieser Schritt nennt keinen Ort für die neue Seite: Wähle eine Seite.",
   "routine.notice.noTarget": "Dieser Schritt nennt keine Seite, die ergänzt werden soll: Wähle eine Seite.",
   "routine.notice.pausedBody": "Sie ist {count}-mal in Folge fehlgeschlagen. Letzter Fehler: {error}\nSchalte sie wieder ein, sobald das Problem behoben ist.",
