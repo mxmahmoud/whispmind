@@ -16,10 +16,21 @@ export interface VariableOffer {
   formula?: string;
 }
 
+/**
+ * What stands for a column of the row, without braces. The cell of a formula or rollup column holds nothing, so that
+ * {{row.<name>}} would always be empty: such a column is worked out by a formula, which a brace in the name would end.
+ */
+function columnName({ name, type }: DatabaseProperty, removed: boolean): string[] {
+  if (type === "button") return [];
+  if (type !== "formula" && type !== "rollup") return [`row.${name}`];
+  return removed || /[{}]/.test(name) ? [] : [`= prop("${name.replace(/[\\"]/g, "\\$&")}")`];
+}
+
 /** The names the steps of these settings can use: the same list feeds the pinned footer and the buttons. */
 export function variableNames({
   steps,
   hasRow,
+  removed = false,
   properties = [],
   formLabels = [],
   extra = [],
@@ -27,6 +38,8 @@ export function variableNames({
   steps: readonly ButtonStep[];
   /** The steps have a current row. */
   hasRow: boolean;
+  /** That row is one that was just removed: its cells can be read, but nothing can be worked out from it. */
+  removed?: boolean;
   /** The columns of that row. */
   properties?: readonly DatabaseProperty[];
   /** The fields of a button's form. */
@@ -38,7 +51,7 @@ export function variableNames({
     // First what is worked out for these steps: a list on a phone shows two or three lines.
     ...aiVariableNames(steps),
     ...BUTTON_VARIABLES.filter((v) => hasRow || !v.startsWith("row.")),
-    ...properties.filter((p) => p.type !== "button").map((p) => `row.${p.name}`),
+    ...properties.flatMap((p) => columnName(p, removed)),
     ...formLabels.map((label) => `form.${label}`),
     ...extra,
   ];

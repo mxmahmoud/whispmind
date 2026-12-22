@@ -163,7 +163,14 @@ function FixedValues({ form, set, ctx, databaseId }: SectionProps & { databaseId
   return (
     <div>
       <span className={LABEL}>{t("automation.aiRowsValues")}</span>
-      <VariableFields names={variableNames({ steps: [], hasRow: hasRow(form.when), properties: hasRow(form.when) ? ctx.database?.properties : [] })}>
+      <VariableFields
+        names={variableNames({
+          steps: [],
+          hasRow: hasRow(form.when),
+          removed: form.when.type === "row_removed",
+          properties: hasRow(form.when) ? ctx.database?.properties : [],
+        })}
+      >
         <ColumnValues
           key={databaseId}
           properties={target.properties}

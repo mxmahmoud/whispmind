@@ -154,6 +154,37 @@ describe("the list of a database", () => {
   });
 });
 
+describe("what can be put into the texts of a step", () => {
+  const total = { id: "total", name: "Total", type: "formula", config: { expression: "1 + 1" }, position: 3 };
+  const listed = async (trigger: Automation["trigger"]) => {
+    const real = standIn.api;
+    standIn.api = async (path, init) => {
+      const answer = (await real(path, init)) as { database?: { properties: object[] } };
+      return path === "/databases/db1" ? { database: { ...answer.database!, properties: [...answer.database!.properties, total] } } : answer;
+    };
+    await edit({ trigger, steps: [tell, hook] });
+    await toggleRow("what");
+    await click(head(0));
+    await does(() => propsOf(field(t("button.notifyTitle"))).onFocus());
+    await click(one("[data-insert-variable]"));
+    return { names: all("[data-variable]").map((n) => n.textContent), formulas: all("[data-formula-variable]").length };
+  };
+
+  it("is a computed column as a formula", async () => {
+    const { names, formulas } = await listed({ type: "row_added" });
+    expect(names).toEqual(expect.arrayContaining(["row.Status", '= prop("Total")']));
+    expect(names).not.toContain("row.Total");
+    expect(formulas).toBe(1);
+  });
+
+  it("is nothing worked out from a row that was removed, which would only fail", async () => {
+    const { names, formulas } = await listed({ type: "row_removed" });
+    expect(names).toContain("row.Status");
+    expect(names.filter((name) => name.includes("Total"))).toEqual([]);
+    expect(formulas).toBe(0);
+  });
+});
+
 describe("the steps of a routine, as the old dialog kept them", () => {
   const when = async (choice: "times" | "change") => {
     await toggleRow("when");

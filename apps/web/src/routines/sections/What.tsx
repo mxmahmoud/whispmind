@@ -15,7 +15,7 @@ import {
 } from "@whispmind/shared";
 import { aiInfoQuery } from "../../ai/hooks";
 import { aiStepWarning } from "../../buttons/aiStepForm";
-import { VariableFields, formulaExample, variableNames } from "../../buttons/InsertVariable";
+import { VariableFields, formulaExample, variableNames, type VariableOffer } from "../../buttons/InsertVariable";
 import { StepsEditor, TemplateInput } from "../../buttons/StepsEditor";
 import { conditionVariables, hasRow } from "../../database/automationForm";
 import { canUseKind, withKind, type RoutineForm } from "../form";
@@ -83,11 +83,21 @@ function Fields({ kind, ...props }: SectionProps & { kind: RoutineFormKind }) {
   return <Steps {...props} />;
 }
 
+/** What can be put into the texts of these steps. Of a removed row the cells can still be read, but no formula. */
+function offerFor({ form, ctx }: SectionProps, steps: ButtonStep[]): VariableOffer {
+  const row = hasRow(form.when);
+  const removed = form.when.type === "row_removed";
+  return {
+    names: variableNames({ steps, hasRow: row, removed, properties: row ? ctx.database?.properties : [], extra: conditionVariables(form.conditions) }),
+    formula: removed ? undefined : formulaExample(row),
+  };
+}
+
 /** The text the owner writes. Who gets it is the row "Who is told". */
-function Message({ form, set, ctx }: SectionProps) {
+function Message(props: SectionProps) {
+  const { form, set } = props;
   const row = hasRow(form.when);
   const { message } = form;
-  const names = variableNames({ steps: [message], hasRow: row, properties: row ? ctx.database?.properties : [], extra: conditionVariables(form.conditions) });
   const title = t(row ? "button.notifyTitle" : "routine.what.title");
   const body = t(row ? "button.notifyBody" : "routine.what.text");
   const write = (patch: Partial<NotifyStep>) => {
@@ -97,7 +107,7 @@ function Message({ form, set, ctx }: SectionProps) {
     set({ message: next });
   };
   return (
-    <VariableFields names={names} formula={formulaExample(row)}>
+    <VariableFields {...offerFor(props, [message])}>
       <div>
         <span className={label}>{title}</span>
         <TemplateInput label={title} value={message.title ?? ""} onChange={(value) => write({ title: value.slice(0, NOTIFY_TITLE_MAX) })} />
@@ -138,20 +148,22 @@ function withSteps(form: RoutineForm, steps: ButtonStep[]): Partial<RoutineForm>
   return required ? { steps, access: { ...form.access, ask: true } } : { steps };
 }
 
-function Steps({ form, set, ctx }: SectionProps) {
+function Steps(props: SectionProps) {
+  const { form, set, ctx } = props;
   const row = hasRow(form.when);
   return (
-    <StepsEditor
-      steps={form.steps}
-      onChange={(steps) => set(withSteps(form, steps))}
-      data={ctx.database}
-      automation
-      hasRow={row}
-      databaseId={form.databaseId}
-      variables={conditionVariables(form.conditions)}
-      folded
-      line={(step) => stepLine(step, ctx.refs, ctx.database?.properties, { row, owner: ownerOf(form, ctx) })}
-      sourcesElsewhere={form.steps[0]?.type === "ai"}
-    />
+    <VariableFields {...offerFor(props, form.steps)}>
+      <StepsEditor
+        steps={form.steps}
+        onChange={(steps) => set(withSteps(form, steps))}
+        data={ctx.database}
+        automation
+        hasRow={row}
+        databaseId={form.databaseId}
+        folded
+        line={(step) => stepLine(step, ctx.refs, ctx.database?.properties, { row, owner: ownerOf(form, ctx) })}
+        sourcesElsewhere={form.steps[0]?.type === "ai"}
+      />
+    </VariableFields>
   );
 }

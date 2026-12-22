@@ -1,6 +1,6 @@
 import { act, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AI_INSTRUCTION_VARIABLES, t, type ButtonStep } from "@whispmind/shared";
+import { AI_INSTRUCTION_VARIABLES, FORMULA_TEMPLATE, formulaReferences, parseFormula, t, type ButtonStep, type DatabaseProperty } from "@whispmind/shared";
 import { FakeDocument, press, propsOf } from "./fakeDom";
 
 // The button that offers variables at a field: which it lists, where the chosen one goes, and the keyboard.
@@ -78,6 +78,11 @@ function Fields({ formula }: { formula?: string }) {
   );
 }
 
+function Controlled() {
+  const [title, setTitle] = useState("");
+  return <TemplateInput label="Title" value={title} onChange={setTitle} />;
+}
+
 describe("the names a field can take", () => {
   const ask: ButtonStep = {
     type: "ai",
@@ -109,6 +114,28 @@ describe("the names a field can take", () => {
     expect(names).not.toContain("row.Press");
     expect(formulaExample(true)).toContain('prop("")');
     expect(formulaExample(false)).toContain("today()");
+  });
+
+  const column = (name: string, type: DatabaseProperty["type"]): DatabaseProperty => ({ id: name, name, type, config: {}, position: 0 });
+
+  it("work a formula or rollup column out, as its cell holds nothing to insert", () => {
+    const properties = [column("Due", "date"), column("Total", "formula"), column("Hours", "rollup"), column('Say "hi" \\ bye', "formula")];
+    const names = variableNames({ steps: [], hasRow: true, properties });
+    expect(names).toEqual(expect.arrayContaining(["row.Due", '= prop("Total")', '= prop("Hours")']));
+    expect(names).not.toContain("row.Total");
+    expect(names).not.toContain("row.Hours");
+    // What is inserted names the column to the formula reader, whatever its quotes.
+    const [quoted] = names.filter((name) => name.includes("Say"));
+    const [, expression] = [...`{{${quoted}}}`.matchAll(FORMULA_TEMPLATE)][0]!;
+    expect(formulaReferences(parseFormula(expression!))).toEqual(['Say "hi" \\ bye']);
+  });
+
+  it("leave out a computed column that can't be named in a formula, and all of them for a removed row", () => {
+    const properties = [column("Due", "date"), column("Total", "formula"), column("a}b", "formula")];
+    expect(variableNames({ steps: [], hasRow: true, properties }).filter((name) => name.includes("}"))).toEqual([]);
+    const removed = variableNames({ steps: [], hasRow: true, removed: true, properties });
+    expect(removed).toContain("row.Due");
+    expect(removed.filter((name) => name.includes("Total"))).toEqual([]);
   });
 
   it("are limited by a field that names its own, which gets no others", () => {
@@ -160,6 +187,18 @@ describe("the Insert variable button", () => {
     await page.choose("today");
     expect(propsOf(page.field("Instructions")).value).toBe("Hello {{today}}world");
     expect(page.list()).toHaveLength(0);
+  });
+
+  it("inserts a computed column as a formula", async () => {
+    const page = await draw(
+      <VariableFields names={variableNames({ steps: [], hasRow: true, properties: [{ id: "t", name: "Total", type: "formula", config: {}, position: 0 }] })}>
+        <Controlled />
+      </VariableFields>,
+    );
+    await page.focus("Title");
+    await page.open();
+    await page.choose('= prop("Total")');
+    expect(propsOf(page.field("Title")).value).toBe('{{= prop("Total")}}');
   });
 
   it("is reached and used by the keyboard, and leaves the cursor in the field to a mouse", async () => {
