@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { keys } from "./queries";
 
 type LiveEvent = { type: "pages"; workspaceId: string } | { type: "access" } | { type: "page"; pageId: string } | { type: "ai_run"; runId: string };
@@ -13,6 +13,19 @@ export const aiRunKey = (runId: string) => ["ai-run", runId] as const;
  */
 export const AI_RUN_EVENT = "whispmind:ai-run";
 
+/** Refetches what a page added, moved, shared or trashed by someone else changes, in one space or in all. */
+export const refreshTree = (qc: QueryClient, workspaceId?: string) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: workspaceId ? keys.pages(workspaceId) : ["pages"] }),
+    qc.invalidateQueries({ queryKey: keys.shared }),
+    qc.invalidateQueries({ queryKey: keys.favorites }),
+    qc.invalidateQueries({ queryKey: ["trash"] }),
+    qc.invalidateQueries({ queryKey: ["library"] }),
+    qc.invalidateQueries({ queryKey: ["graph"] }),
+    // The page that opens at start may be the one trashed, or no longer shared.
+    qc.invalidateQueries({ queryKey: keys.home }),
+  ]);
+
 /**
  * Listens to the server for changes made by others (a page added to a shared space, a new share…) and refetches
  * what they change, so the sidebar is up to date without reloading. Also the progress of the person's AI runs.
@@ -22,29 +35,20 @@ export function useLiveEvents(signedIn: boolean) {
   useEffect(() => {
     if (!signedIn || typeof EventSource === "undefined") return;
     const source = new EventSource("/api/events");
-    const refreshTree = (workspaceId?: string) =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: workspaceId ? keys.pages(workspaceId) : ["pages"] }),
-        qc.invalidateQueries({ queryKey: keys.shared }),
-        qc.invalidateQueries({ queryKey: keys.favorites }),
-        qc.invalidateQueries({ queryKey: ["trash"] }),
-        qc.invalidateQueries({ queryKey: ["library"] }),
-        qc.invalidateQueries({ queryKey: ["graph"] }),
-      ]);
     const refreshRuns = (runId?: string) =>
       Promise.all([qc.invalidateQueries({ queryKey: runId ? aiRunKey(runId) : ["ai-run"] }), qc.invalidateQueries({ queryKey: AI_RUNS_KEY })]);
     let opened = false;
     source.onopen = () => {
       // After a lost connection, catch up on what was missed meanwhile.
       if (opened) {
-        void Promise.all([refreshTree(), qc.invalidateQueries({ queryKey: keys.workspaces }), refreshRuns()]);
+        void Promise.all([refreshTree(qc), qc.invalidateQueries({ queryKey: keys.workspaces }), refreshRuns()]);
         window.dispatchEvent(new CustomEvent(AI_RUN_EVENT, { detail: { runId: null } }));
       }
       opened = true;
     };
     source.onmessage = (e) => {
       const event = JSON.parse(e.data) as LiveEvent;
-      if (event.type === "pages") void refreshTree(event.workspaceId);
+      if (event.type === "pages") void refreshTree(qc, event.workspaceId);
       // Locked or unlocked elsewhere: the page (or database) shows read-only, or editable again, at once.
       else if (event.type === "page")
         void Promise.all([qc.invalidateQueries({ queryKey: keys.page(event.pageId) }), qc.invalidateQueries({ queryKey: ["database", event.pageId] })]);
@@ -52,7 +56,7 @@ export function useLiveEvents(signedIn: boolean) {
       else if (event.type === "ai_run") {
         void refreshRuns(event.runId);
         window.dispatchEvent(new CustomEvent(AI_RUN_EVENT, { detail: { runId: event.runId } }));
-      } else void Promise.all([qc.invalidateQueries({ queryKey: keys.workspaces }), refreshTree()]);
+      } else void Promise.all([qc.invalidateQueries({ queryKey: keys.workspaces }), refreshTree(qc)]);
     };
     return () => source.close();
   }, [signedIn, qc]);
