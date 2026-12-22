@@ -4,10 +4,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 // The shared UI components read the page's branding tag when they load; the assistant adds its styles to the page.
-vi.hoisted(() => {
+const styles = vi.hoisted(() => {
   const g = globalThis as Record<string, unknown>;
-  g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
+  const added: { textContent: string }[] = [];
+  g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: (el: { textContent: string }) => added.push(el) } };
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  return added;
 });
 
 import { Markdown } from "../src/components/Markdown";
@@ -251,6 +253,108 @@ describe("the assistant's chat panel", () => {
     draw(panel, pageCtx);
     expect(drawn.offer).toBeTruthy();
     expect(sent).toHaveLength(2);
+  });
+
+  /** A React that keeps the props of the buttons drawn since `clear`, by what they say, to press what a person would press. */
+  function pressable() {
+    const buttons = new Map<string, any>();
+    const spy = {
+      ...React,
+      createElement: (type: any, props: any, ...children: any[]) => {
+        if (type === "button" && typeof children[0] === "string") buttons.set(children[0], props);
+        return React.createElement(type, props, ...children);
+      },
+    };
+    return { spy, press: (label: string) => buttons.get(label)?.onClick(), clear: () => buttons.clear(), has: (label: string) => buttons.has(label) };
+  }
+  const chatApi = async (path: string, init?: { method?: string }) =>
+    path === "/info" ? info : path === "/chats" && init?.method === "POST" ? { chat: { id: "c1", title: "" } } : { chats: [], keep: true };
+  const refused = (code: string, message: string, details?: unknown) => Object.assign(new Error(message), { code, details });
+  const reply = (...parts: string[]) => ({
+    body: new ReadableStream({
+      start(c) {
+        for (const p of parts) c.enqueue(new TextEncoder().encode(p));
+        c.close();
+      },
+    }),
+  });
+
+  it("says once that a conversation is full", async () => {
+    const { spy, press } = pressable();
+    const { panel } = await load({}, undefined, { React: spy, api: chatApi, fetch: async () => Promise.reject(refused("chat_full", "This conversation is full (200 messages).")) });
+    draw(panel, pageCtx);
+    press("Summarise this page");
+    await vi.waitFor(() => expect(draw(panel, pageCtx)).toContain("This conversation is full"));
+    expect(draw(panel, pageCtx).match(/role="alert"/g)).toHaveLength(1);
+  });
+
+  it("adds the time to wait to an error when the server gives one", async () => {
+    const { spy, press } = pressable();
+    const { panel } = await load({}, undefined, {
+      React: spy,
+      api: async (path: string, init?: { method?: string }) => (path === "/info" ? { ...info, chats: { ...info.chats, keep: false } } : chatApi(path, init)),
+      fetch: async () => Promise.reject(refused("too_fast", "Too many requests.", { retryAfter: 20 })),
+    });
+    draw(panel, pageCtx);
+    press("Summarise this page");
+    await vi.waitFor(() => expect(draw(panel, pageCtx)).toContain("Too many requests. Time to wait: 20 seconds."));
+  });
+
+  it("points at the conversation a new answer is in from another page, until it is on screen, and says when copying fails", async () => {
+    const { spy, press, clear, has } = pressable();
+    const copied: string[] = [];
+    let said = "";
+    const { panel } = await load({ workspace: null }, undefined, {
+      React: spy,
+      api: async (path: string, init?: { method?: string }) => (path === "/info" ? { ...info, workspace: null } : chatApi(path, init)),
+      fetch: async () => reply('\u0002{"chat":{"id":"c1","title":"Summarise this page"}}\n', "Two tasks are left."),
+      ui: { Markdown, copyText: async (text: string) => (copied.push(text), false), alert: async (text: string) => void (said = text) },
+    });
+    draw(panel, pageCtx);
+    press("Summarise this page");
+    await vi.waitFor(() => expect(panel.badge()).toBe(true));
+
+    // On another page, the chat is empty: one line says where the answer is, and the dot stays.
+    clear();
+    const elsewhere = draw(panel, { ...pageCtx, pageId: "p2" });
+    expect(elsewhere).toContain("data-assistant-news");
+    expect(elsewhere).toContain("There is a new answer in another conversation: Summarise this page");
+    expect(has("Open")).toBe(true);
+    expect(panel.badge()).toBe(true);
+    // Also where there is nothing to ask about.
+    expect(draw(panel, databaseCtx)).toContain("data-assistant-news");
+
+    clear();
+    const there = draw(panel, pageCtx);
+    expect(there).toContain("Two tasks are left.");
+    expect(there).not.toContain("data-assistant-news");
+    press("Copy");
+    await vi.waitFor(() => expect(said).toContain("did not allow copying"));
+    expect(copied).toEqual(["Two tasks are left."]);
+  });
+
+  it("names the history and the new conversation for screen readers where only their icons fit", () => {
+    const html = draw(loaded.panel, pageCtx);
+    // With the effort menu there is room for the icons only (see .ai-bar-menu).
+    expect(html).toContain("ai-bar ai-bar-menu");
+    for (const label of ["History", "New conversation"]) expect(html).toMatch(new RegExp(`<button[^>]*aria-label="${label}"[^>]*><svg[^>]*ai-bar-icon`));
+  });
+
+  it("writes its small grey text dark enough to read, in both looks", () => {
+    const css = styles[0]!.textContent;
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const contrast = (a: string, b: string) => {
+      const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m);
+      return (x! + 0.05) / (y! + 0.05);
+    };
+    const grey = (selector: string) => new RegExp(`^${selector} \\{ --ai-grey: (#[0-9a-f]{6}); \\}$`, "m").exec(css)![1]!;
+    // On the panel's background: white, and neutral-900 in the dark look.
+    expect(contrast(grey(":root"), "#ffffff")).toBeGreaterThan(4.5);
+    expect(contrast(grey("\\.dark"), "#171717")).toBeGreaterThan(4.5);
+    for (const name of ["ai-note", "ai-scope", "ai-hello"]) expect(css).toMatch(new RegExp(`^\\.${name} \\{[^}]*color: var\\(--ai-grey\\)`, "m"));
   });
 
   it("does not let a question be sent before the service is set up, and says that conversations are not saved", async () => {

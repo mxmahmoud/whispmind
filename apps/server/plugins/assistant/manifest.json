@@ -7,7 +7,7 @@
     "es": "Asistente de IA",
     "it": "Assistente IA"
   },
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": {
     "en": "Summarise, translate, improve or continue a passage, or ask a question about it, from the menu of a selection. With your own key (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). A ✨ button at the bottom right of pages opens a chat about the page, or about everything you can read, with the pages cited. When an administrator allows it, a longer task can be worked out in steps, with a web search and suggested changes you apply yourself. Nothing is sent without a click, except by automations that someone set up with an AI step, and the menu says where the text goes.",
     "fr": "Résumer, traduire, améliorer ou continuer un passage, ou poser une question à son sujet, depuis le menu d'une sélection. Avec votre propre clé (Anthropic, OpenAI, Mistral) ou un modèle de votre réseau (Ollama). Un bouton ✨ en bas à droite des pages ouvre un chat sur la page, ou sur tout ce que vous pouvez lire, en citant les pages. Si l'administrateur l'autorise, une tâche plus longue se traite par étapes, avec recherche sur le web et modifications suggérées que vous appliquez vous-même. Rien n'est envoyé sans un clic, sauf par les automatisations mises en place avec une étape d'IA, et le menu dit où part le texte.",
@@ -128,6 +128,7 @@
       },
       "type": "number",
       "default": 0,
+      "min": 0,
       "help": {
         "en": "What the model may write for one answer, its reasoning included. 0: the default, 64,000 with Anthropic, 16,000 with Ollama; OpenAI, Mistral and a compatible server keep their model's own limit. A service refuses a number higher than its model can write.",
         "fr": "Ce que le modèle peut écrire pour une réponse, son raisonnement compris. 0 : la valeur par défaut, 64 000 avec Anthropic, 16 000 avec Ollama ; OpenAI, Mistral et un serveur compatible gardent la limite de leur modèle. Un service refuse un nombre plus grand que ce que son modèle peut écrire.",
@@ -147,6 +148,8 @@
       },
       "type": "number",
       "default": 300,
+      "min": 10,
+      "max": 3600,
       "help": {
         "en": "From the request to the last word: past it, the answer stops where it is, and says so. Between 10 and 3,600; raise it for a slow model on your network. A higher effort gets more: 1.5 times at Medium, twice at High, 4 times at Maximum, an hour at most.",
         "fr": "De la demande au dernier mot : au-delà, la réponse s'arrête où elle en est, et le dit. Entre 10 et 3 600 ; augmentez-la pour un modèle lent de votre réseau. Un effort plus élevé a plus de temps : 1,5 fois en Moyen, deux fois en Élevé, 4 fois en Maximum, une heure au plus.",
@@ -519,6 +522,7 @@
       },
       "type": "number",
       "default": 0,
+      "min": 0,
       "help": {
         "en": "0: no limit. The count starts again at midnight (time of the server).",
         "fr": "0 : pas de limite. Le compte repart à zéro à minuit (heure du serveur).",
@@ -538,6 +542,7 @@
       },
       "type": "number",
       "default": 0,
+      "min": 0,
       "help": {
         "en": "Everyone and every use together. 0: no limit. The count starts again at midnight (time of the server).",
         "fr": "Tout le monde et tous les usages ensemble. 0 : pas de limite. Le compte repart à zéro à minuit (heure du serveur).",
@@ -848,6 +853,8 @@
       },
       "type": "number",
       "default": 0,
+      "min": 0,
+      "max": 3650,
       "help": {
         "en": "0: a conversation is kept until its author deletes it. Otherwise, a conversation nothing was written in for this many days is deleted.",
         "fr": "0 : une conversation est conservée jusqu'à ce que son auteur la supprime. Sinon, une conversation où rien n'a été écrit depuis ce nombre de jours est supprimée.",

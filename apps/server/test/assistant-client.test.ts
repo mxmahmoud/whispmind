@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error plain JavaScript plugin
-import { chatAnswer, createEngine, effortValue, failureKind, groupChats, mapMessages, THINK_MARK, whenText } from "../plugins/assistant/client.js";
+import { besideChat, chatAnswer, createEngine, effortValue, failureKind, focusLost, groupChats, mapMessages, newsElsewhere, THINK_MARK, waitOf, waitText, whenText } from "../plugins/assistant/client.js";
 
 // The browser side of the assistant's chat, apart from the screen: what the server sends is read, and the conversations
 // are kept the way the server's routes (assistant-chats.test.ts) expect them.
@@ -20,7 +20,7 @@ const answer = (...parts: string[]) => ({
   }),
 });
 /** An error as the plugin client throws it. */
-const refused = (status: number, code: string, message: string) => Object.assign(new Error(message), { status, code });
+const refused = (status: number, code: string, message: string, details?: unknown) => Object.assign(new Error(message), { status, code, details });
 
 const KEPT_INFO = { chats: { keep: true, max: 500, maxMessages: 200, days: 0 }, efforts: ["default", "fast", "thorough"], thinking: true };
 
@@ -30,7 +30,7 @@ interface Call {
 }
 
 /** An engine over fakes: the routes it calls are recorded, and `routes` answers them. */
-function engineWith(opts: { info?: any; api?: (path: string, init: any) => any; stream?: (path: string, init: any) => any; refresh?: () => any } = {}) {
+function engineWith(opts: { info?: any; api?: (path: string, init: any) => any; stream?: (path: string, init: any) => any; refresh?: () => any; describe?: (e: any) => string } = {}) {
   const calls: Call[] = [];
   const streams: Call[] = [];
   const ended: any[] = [];
@@ -48,6 +48,7 @@ function engineWith(opts: { info?: any; api?: (path: string, init: any) => any; 
     },
     info: () => opts.info ?? KEPT_INFO,
     ...(opts.refresh ? { refresh: opts.refresh } : {}),
+    ...(opts.describe ? { describe: opts.describe } : {}),
     texts: { empty: "No answer." },
     onEnd: (S: any) => ended.push(S),
     remember: (v: string) => remembered.push(v),
@@ -130,6 +131,58 @@ describe("what the chat shows", () => {
     // A conversation that is open stays in the list, however empty.
     expect(ids(groupChats(chats, { scope: "page", pageId: "p1", current: "e" }))).toEqual([["e", "d", "a"], ["b", "c"]]);
     expect(groupChats(undefined, { scope: "all", pageId: null })).toEqual({ here: [], others: [] });
+  });
+
+  it("goes from a deleted conversation to the one beside it, and says when the focus fell out of the chat", () => {
+    const groups = { here: [{ id: "a" }, { id: "b" }], others: [{ id: "c" }] };
+    // The one after it, across the two groups; the last one gives the one before; alone, none.
+    expect(["a", "b", "c", "x"].map((id) => besideChat(groups, id))).toEqual(["b", "c", "b", null]);
+    expect(besideChat({ here: [{ id: "a" }], others: [] }, "a")).toBeNull();
+
+    const body = {};
+    const other = {};
+    const gone = { isConnected: false };
+    const off = { isConnected: true, disabled: true };
+    const there = { isConnected: true, disabled: false };
+    expect(focusLost(gone, body, body)).toBe(true);
+    expect(focusLost(gone, null, body)).toBe(true);
+    // A button turned off still counts as focused for a moment.
+    expect(focusLost(off, off, body)).toBe(true);
+    // Something else took it, the control is still there, or the chat did not have the focus.
+    expect(focusLost(gone, other, body)).toBe(false);
+    expect(focusLost(there, body, body)).toBe(false);
+    expect(focusLost(null, body, body)).toBe(false);
+  });
+
+  it("says how long to wait when the server does, in words", () => {
+    expect(waitOf(refused(429, "too_fast", "Wait", { kind: "too_fast", retryAfter: 20 }))).toBe(20);
+    expect([refused(429, "daily_limit", "No more"), { details: { retryAfter: 0 } }, { details: { retryAfter: "soon" } }, null].map(waitOf)).toEqual([0, 0, 0, 0]);
+    expect(waitText(20, "en")).toBe("20 seconds");
+    expect(waitText(1, "en")).toBe("1 second");
+    expect(waitText(20, "de")).toBe("20 Sekunden");
+    expect(waitText(150, "en")).toBe("3 minutes");
+    expect(waitText(86_400, "en")).toBe("24 hours");
+  });
+
+  it("points at a new answer in another conversation than the one on screen", () => {
+    const S = { chatId: "c1", scope: "page", pageId: "p1", messages: [{ role: "user", content: "Q" }], fresh: false };
+    const here = { session: S, id: "c1", scope: "page", pageId: "p1" };
+    const there = { session: {}, id: null, scope: "all", pageId: null };
+    const older = { session: {}, id: "c3", scope: "page", pageId: "p3" };
+    expect(newsElsewhere([older, there, here], null, S)).toBe(there);
+    expect(newsElsewhere([here], null, S)).toBeNull();
+    // Nothing to ask about on this screen: any of them.
+    expect(newsElsewhere([here], null, null)).toBe(here);
+
+    // The run of another conversation; not the one on screen, nor the one an empty chat is about to show.
+    const run = { id: "r1", scope: "page", pageId: "p2" };
+    expect(newsElsewhere([], run, S)).toBe(run);
+    expect(newsElsewhere([], { ...run, id: "c1" }, S)).toBeNull();
+    const empty = { chatId: null, scope: "page", pageId: "p2", messages: [], fresh: false };
+    expect(newsElsewhere([], run, empty)).toBeNull();
+    expect(newsElsewhere([], run, { ...empty, pageId: "p1" })).toBe(run);
+    expect(newsElsewhere([], run, { ...empty, fresh: true })).toBe(run);
+    expect(newsElsewhere([], null, S)).toBeNull();
   });
 
   it("writes a time short", () => {
@@ -600,6 +653,82 @@ describe("the conversations opened, changed and deleted", () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(usage).toBe(1);
     expect(seen).toBe(1);
+  });
+
+  it("remembers an answer nobody saw come until its conversation is on screen", async () => {
+    let n = 0;
+    const { engine } = engineWith({
+      api: (path, init) => (init?.method === "POST" ? { chat: { id: `c${++n}`, title: "" } } : { chat: { id: path.split("/").pop(), title: "Kept", effort: "default" }, messages: [] }),
+      stream: () => answer(`${head({ chat: { id: "c1", title: "Budget" } })}Fine.`),
+    });
+    const a = engine.session("page:p1", "page", "p1");
+    const b = engine.session("page:p2", "page", "p2");
+    // Seen as it comes.
+    engine.show(a);
+    await engine.send(a, "One");
+    expect(engine.unseen()).toEqual([]);
+    // The chat shows another conversation, then is closed.
+    engine.show(b);
+    await engine.send(a, "Two");
+    engine.show(null);
+    await engine.send(b, "Three");
+    expect(engine.unseen()).toMatchObject([
+      { session: a, id: "c1", scope: "page", pageId: "p1", title: "Budget", live: true },
+      { session: b, id: "c2", pageId: "p2" },
+    ]);
+    // Opening the chat on something else leaves them as they are.
+    expect(engine.show(engine.session("all", "all", null))).toBe(false);
+    expect(engine.unseen()).toHaveLength(2);
+    expect(engine.show(a)).toBe(true);
+    expect(engine.unseen().map((c: any) => c.id)).toEqual(["c2"]);
+
+    // Opened from the history, in a session of its own: the same conversation.
+    await engine.open("page:p2", "page", "p2", "c2");
+    expect(engine.unseen()).toMatchObject([{ id: "c2", live: false }]);
+    expect(engine.show(engine.peek("page:p2"))).toBe(true);
+    expect(engine.unseen()).toEqual([]);
+  });
+
+  it("forgets the answer of a conversation that is deleted, also while it is being written", async () => {
+    let end = () => {};
+    const { engine } = engineWith({
+      api: () => ({ chat: { id: "c1", title: "" } }),
+      stream: (_path, init) =>
+        new Promise((resolve, reject) => {
+          end = () => resolve(answer(`${head({})}Fine.`));
+          init.signal.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+    });
+    const S = engine.session("page:p1", "page", "p1");
+    const first = engine.send(S, "One");
+    await vi.waitFor(() => expect(S.controller).toBeTruthy());
+    end();
+    await first;
+    expect(engine.unseen()).toHaveLength(1);
+    engine.forget(new Set(["c1"]));
+    expect(engine.unseen()).toEqual([]);
+
+    const again = engine.session("page:p1", "page", "p1");
+    const second = engine.send(again, "Two");
+    await vi.waitFor(() => expect(again.controller).toBeTruthy());
+    engine.forget(null);
+    await second;
+    expect(engine.unseen()).toEqual([]);
+  });
+
+  it("adds the time to wait to the error the server kept as the answer", async () => {
+    const kept = [
+      { id: "m1", role: "user", content: "Q" },
+      { id: "m2", role: "assistant", content: "", error: "No more requests." },
+    ];
+    const { engine } = engineWith({
+      api: (_path, init) => (init?.method === "POST" ? { chat: { id: "c1", title: "" } } : { chat: { id: "c1", title: "Q" }, messages: kept }),
+      stream: () => Promise.reject(refused(502, "provider_rate_limited", "No more requests.", { kind: "rate_limited", retryAfter: 20 })),
+      describe: (e) => `${e.message} Wait ${waitOf(e)}.`,
+    });
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.send(S, "Q");
+    expect(S.messages.at(-1)).toMatchObject({ error: "No more requests. Wait 20." });
   });
 
   it("tells those who look when something changes", async () => {

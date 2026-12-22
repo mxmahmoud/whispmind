@@ -44,6 +44,7 @@ const TEXTS = {
     insertPage: "Insert in the page",
     copy: "Copy",
     copied: "Copied",
+    copyFailed: "The browser did not allow copying. Select the text and copy it yourself.",
     newChat: "New conversation",
     you: "You",
     s1: "Summarise this page",
@@ -91,6 +92,9 @@ const TEXTS = {
     webError: "Web search: {error}",
     runWorking: "Working in steps…",
     runNew: "New answer",
+    newsIn: "There is a new answer in another conversation: {title}",
+    newsOpen: "Open",
+    wait: "Time to wait: {time}.",
     levelOff: "Off",
     levelLow: "Low",
     levelMedium: "Medium",
@@ -146,6 +150,7 @@ const TEXTS = {
     insertPage: "Insérer dans la page",
     copy: "Copier",
     copied: "Copié",
+    copyFailed: "Le navigateur n'a pas permis la copie. Sélectionnez le texte et copiez-le vous-même.",
     newChat: "Nouvelle conversation",
     you: "Vous",
     s1: "Résume cette page",
@@ -193,6 +198,9 @@ const TEXTS = {
     webError: "Recherche sur le web : {error}",
     runWorking: "Travail par étapes…",
     runNew: "Nouvelle réponse",
+    newsIn: "Il y a une nouvelle réponse dans une autre conversation : {title}",
+    newsOpen: "Ouvrir",
+    wait: "Temps d'attente : {time}.",
     levelOff: "Désactivé",
     levelLow: "Faible",
     levelMedium: "Moyen",
@@ -248,6 +256,7 @@ const TEXTS = {
     insertPage: "In die Seite einfügen",
     copy: "Kopieren",
     copied: "Kopiert",
+    copyFailed: "Der Browser hat das Kopieren nicht erlaubt. Markiere den Text und kopiere ihn selbst.",
     newChat: "Neue Unterhaltung",
     you: "Du",
     s1: "Fasse diese Seite zusammen",
@@ -295,6 +304,9 @@ const TEXTS = {
     webError: "Websuche: {error}",
     runWorking: "Arbeitet in Schritten…",
     runNew: "Neue Antwort",
+    newsIn: "In einer anderen Unterhaltung gibt es eine neue Antwort: {title}",
+    newsOpen: "Öffnen",
+    wait: "Wartezeit: {time}.",
     levelOff: "Aus",
     levelLow: "Niedrig",
     levelMedium: "Mittel",
@@ -350,6 +362,7 @@ const TEXTS = {
     insertPage: "Insertar en la página",
     copy: "Copiar",
     copied: "Copiado",
+    copyFailed: "El navegador no ha permitido copiar. Seleccione el texto y cópielo a mano.",
     newChat: "Nueva conversación",
     you: "Usted",
     s1: "Resume esta página",
@@ -397,6 +410,9 @@ const TEXTS = {
     webError: "Búsqueda en la web: {error}",
     runWorking: "Trabajando por pasos…",
     runNew: "Respuesta nueva",
+    newsIn: "Hay una respuesta nueva en otra conversación: {title}",
+    newsOpen: "Abrir",
+    wait: "Tiempo de espera: {time}.",
     levelOff: "Desactivado",
     levelLow: "Bajo",
     levelMedium: "Medio",
@@ -452,6 +468,7 @@ const TEXTS = {
     insertPage: "Inserisci nella pagina",
     copy: "Copia",
     copied: "Copiato",
+    copyFailed: "Il browser non ha consentito la copia. Seleziona il testo e copialo a mano.",
     newChat: "Nuova conversazione",
     you: "Tu",
     s1: "Riassumi questa pagina",
@@ -499,6 +516,9 @@ const TEXTS = {
     webError: "Ricerca sul web: {error}",
     runWorking: "Lavoro a passaggi…",
     runNew: "Nuova risposta",
+    newsIn: "C'è una nuova risposta in un'altra conversazione: {title}",
+    newsOpen: "Apri",
+    wait: "Tempo di attesa: {time}.",
     levelOff: "Disattivato",
     levelLow: "Basso",
     levelMedium: "Medio",
@@ -630,7 +650,18 @@ export const failureKind = (error) => {
 };
 /** Failures after which nothing of the question is kept on the server. */
 const NOTHING_KEPT = new Set(["busy", "full", "storage", "tooMany", "off", "gone", "setup"]);
-const noticeOf = (error) => ({ kind: failureKind(error), text: error instanceof Error ? error.message : String(error) });
+const messageOf = (error) => (error instanceof Error ? error.message : String(error));
+
+/** How long the server says to wait before asking again, from its error (seconds); 0 when it doesn't say. */
+export const waitOf = (error) => {
+  const seconds = Number(error?.details?.retryAfter);
+  return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : 0;
+};
+/** A time to wait in words of the language ("20 seconds"): in minutes, then in hours, once it is long. */
+export function waitText(seconds, locale) {
+  const [n, unit] = seconds < 120 ? [seconds, "second"] : seconds < 7200 ? [Math.ceil(seconds / 60), "minute"] : [Math.ceil(seconds / 3600), "hour"];
+  return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(n);
+}
 
 /** The messages of a conversation as the chat shows them. */
 export const mapMessages = (list) =>
@@ -682,6 +713,33 @@ export function groupChats(list, { scope, pageId, current = null }) {
   return { here, others: sorted.filter((c) => !here.includes(c)) };
 }
 
+/** The conversation of the history to go to once one is deleted: the one after it, else the one before; null when it was alone. */
+export function besideChat({ here, others }, id) {
+  const ids = [...here, ...others].map((c) => c.id);
+  const at = ids.indexOf(id);
+  return at < 0 ? null : (ids[at + 1] ?? ids[at - 1] ?? null);
+}
+
+/**
+ * Whether the focus fell out of the chat: `held`, the control that had it, is gone or turned off, and nothing else (`now`:
+ * the page's active element) took it.
+ */
+export const focusLost = (held, now, body) => !!held && (!held.isConnected || !!held.disabled) && (!now || now === body || now === held);
+
+/**
+ * The conversation with a new answer to point at from the one on screen (`S`, null when there is nothing to ask about):
+ * the latest of `answers` (see `unseen` of the engine), else the one of a run not looked at (`run`). Null when that is
+ * the one on screen, or the one an empty chat about the same thing is about to show (see `resume`).
+ */
+export function newsElsewhere(answers, run, S) {
+  const shown = (c) => !!S && (c.session === S || (!!c.id && c.id === S.chatId));
+  const answer = [...answers].reverse().find((c) => !shown(c));
+  if (answer) return answer;
+  if (!run || shown(run)) return null;
+  const same = !!S && !S.fresh && !S.messages.length && run.scope === S.scope && (S.scope === "all" || run.pageId === S.pageId);
+  return same ? null : run;
+}
+
 /** A time, short: the hour for today, the day for this year, the day and year before. */
 export function whenText(at, now, locale) {
   const date = new Date(at);
@@ -702,10 +760,10 @@ export function whenText(at, now, locale) {
  *
  * `api(path, init)` and `stream(path, init)` call the plugin's routes (the second hands the answer over as it comes);
  * `info()` is what /info said; `onEnd(session)` is called when an answer is over; `texts.empty` says the model gave
- * no answer, `texts.busy` and `texts.full` why a run can't start in the conversation; `remember(effort)` keeps the effort
- * chosen; `wait(ms)` is for tests.
+ * no answer, `texts.busy` and `texts.full` why a run can't start in the conversation; `describe(error)` puts an error in
+ * words; `remember(effort)` keeps the effort chosen; `wait(ms)` is for tests.
  */
-export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, effort = "default", remember = () => {}, wait }) {
+export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, describe = messageOf, effort = "default", remember = () => {}, wait }) {
   const pause = wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const sessions = new Map();
   const listeners = new Set();
@@ -714,6 +772,27 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   const bump = () => {
     version++;
     for (const l of [...listeners]) l();
+  };
+  const noticeOf = (error) => ({ kind: failureKind(error), text: describe(error) });
+  // The session on screen (null while the chat is closed), and those whose answer came while they were not, the latest last.
+  let onScreen = null;
+  const unseen = new Set();
+  const sameChat = (a, b) => !!a && !!b && (a === b || (!!a.chatId && a.chatId === b.chatId));
+  /** Counts what came in a session, or in another one of the same conversation, as seen. Says whether something was new. */
+  const seen = (S) => {
+    let some = false;
+    for (const other of [...unseen]) if (sameChat(other, S)) some = unseen.delete(other) || some;
+    if (some) bump();
+    return some;
+  };
+  /** An answer is over. One nobody sees come is kept in mind, unless its conversation can't be shown any more. */
+  const ended = (S) => {
+    if (!sameChat(S, onScreen) && !S.forgotten && (S.chatId || !S.dead)) {
+      seen(S);
+      unseen.add(S);
+      bump();
+    }
+    onEnd(S);
   };
   const keeping = () => info()?.chats?.keep === true;
   const maxMessages = () => info()?.chats?.maxMessages ?? 200;
@@ -741,6 +820,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     controller: null,
     settleUntil: 0,
     dead: false,
+    // Its conversation was deleted.
+    forgotten: false,
     timer: null,
   });
   const retire = (S) => {
@@ -824,7 +905,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         S.busy = !!r.chat.busy;
         bump();
         if (S.busy) watch(S, tries + 1);
-        else onEnd(S);
+        else ended(S);
       } catch (e) {
         S.busy = false;
         S.notice = noticeOf(e);
@@ -952,7 +1033,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       void Promise.resolve(refresh())
         .catch(() => {})
         .then(bump);
-      onEnd(S);
+      ended(S);
       return result;
     };
     const fail = (e) => {
@@ -1043,12 +1124,15 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
           if (r.messages.length > before.length) {
             S.messages = mapMessages(r.messages);
+            // The time to wait is in the error only: the answer kept has the server's words.
+            const last = S.messages[S.messages.length - 1];
+            if (last.error && waitOf(e)) last.error = describe(e);
             S.title = r.chat.title || S.title;
             return finish({ ok: true });
           }
         } catch {
           // Not reachable: the error is shown as the answer.
-          patch({ pending: false, thinking: 0, error: e instanceof Error ? e.message : String(e) });
+          patch({ pending: false, thinking: 0, error: describe(e) });
           return finish({ ok: true });
         }
       }
@@ -1070,6 +1154,25 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     touch: bump,
     session,
     peek: (key) => sessions.get(key) ?? null,
+    /** Says which session is on screen now (null: the chat is closed). Returns whether it had an answer not seen yet. */
+    show(S) {
+      onScreen = S;
+      return !!S && seen(S);
+    },
+    seen,
+    /**
+     * The conversations with an answer nobody has seen, the latest last: `id` is null for one that is not kept; `live`
+     * says the chat still has it under its key, so that it need not be read from the server.
+     */
+    unseen: () =>
+      [...unseen].map((S) => ({
+        session: S,
+        id: S.chatId,
+        scope: S.scope,
+        pageId: S.pageId,
+        title: S.title || S.messages.find((m) => m.role === "user")?.content || "",
+        live: sessions.get(S.key) === S,
+      })),
     isFull,
     isReadOnly,
     send,
@@ -1100,8 +1203,11 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     },
     /** Conversations were deleted (`ids`, or all of them with null): those on show start again, empty. */
     forget(ids) {
+      const gone = (S) => !!S.chatId && (!ids || ids.has(S.chatId));
+      for (const S of [...unseen]) if (gone(S)) unseen.delete(S);
       for (const [key, S] of [...sessions]) {
-        if (!S.chatId || (ids && !ids.has(S.chatId))) continue;
+        if (!gone(S)) continue;
+        S.forgotten = true;
         S.controller?.abort();
         retire(S);
         sessions.set(key, blank(key, S.scope, S.pageId));
@@ -1112,16 +1218,18 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
 }
 
 const CSS = `
+:root { --ai-grey: #737373; }
+.dark { --ai-grey: #a3a3a3; }
 .ai-panel { outline: none; }
 .ai-head { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 6px; }
-.ai-head .ai-state { font-weight: 400; color: #737373; font-size: 12px; }
+.ai-head .ai-state { font-weight: 400; color: var(--ai-grey); font-size: 12px; }
 .ai-state .ai-clock { font-variant-numeric: tabular-nums; }
 .ai-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .ai-answer { word-break: break-word; max-height: 50vh; overflow: auto; font-size: 15px; line-height: 1.6; }
 .ai-error { color: #b91c1c; margin: 4px 0; }
 .dark .ai-error { color: #f87171; }
 .ai-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.ai-form label { font-size: 12px; color: #737373; width: 100%; }
+.ai-form label { font-size: 12px; color: var(--ai-grey); width: 100%; }
 .ai-input { flex: 1; min-width: 180px; border: 1px solid rgba(128,128,128,.35); border-radius: 6px; padding: 5px 8px; font: inherit; background: transparent; color: inherit; }
 .ai-input:focus { outline: 2px solid #8b5cf6; outline-offset: -1px; }
 .ai-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
@@ -1130,25 +1238,25 @@ const CSS = `
 .ai-btn:disabled { opacity: .5; cursor: default; }
 .ai-btn.ai-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
 .ai-btn.ai-primary:hover { background: #6d28d9; }
-.ai-note { margin-top: 8px; font-size: 12px; color: #737373; display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.ai-note { margin-top: 8px; font-size: 12px; color: var(--ai-grey); display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
 @keyframes ai-blink { 50% { opacity: 0; } }
 .ai-cursor { display: inline-block; width: 7px; height: 1em; vertical-align: text-bottom; background: #8b5cf6; animation: ai-blink 1s steps(1) infinite; margin-left: 1px; }
 @media (max-width: 640px) { .ai-btn { padding: 8px 12px; font-size: 14px; } .ai-answer { font-size: 16px; } }
-.ai-chat { display: flex; flex-direction: column; height: 100%; font-size: 14px; }
+.ai-chat { display: flex; flex-direction: column; height: 100%; font-size: 14px; outline: none; }
 .ai-chat-list { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; }
 .ai-chat-inner { display: flex; flex-direction: column; gap: 10px; max-width: 860px; margin: 0 auto; }
 .ai-msg-user { align-self: flex-end; max-width: 85%; background: #7c3aed; color: #fff; border-radius: 14px 14px 4px 14px; padding: 6px 11px; white-space: pre-wrap; word-break: break-word; }
 .ai-msg-bot { align-self: flex-start; max-width: 100%; }
 .ai-msg-bot .ai-answer { font-size: 14px; max-height: none; overflow: visible; }
-.ai-msg-bot .ai-state { color: #737373; font-size: 12px; }
+.ai-msg-bot .ai-state { color: var(--ai-grey); font-size: 12px; }
 .ai-msg-tools { display: flex; gap: 4px; margin-top: 4px; }
 .ai-msg-tools .ai-btn { font-size: 12px; padding: 2px 8px; }
-.ai-hello { color: #737373; margin-bottom: 4px; }
+.ai-hello { color: var(--ai-grey); margin-bottom: 4px; }
 .ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ai-chip { border: 1px solid rgba(124,58,237,.35); color: inherit; background: rgba(124,58,237,.06); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
 .ai-chip:hover { background: rgba(124,58,237,.14); }
 .ai-panel-wrap { display: flex; flex-direction: column; height: 100%; }
-.ai-scope { display: flex; align-items: center; gap: 8px; padding: 8px 14px 0; font-size: 12px; color: #737373; }
+.ai-scope { display: flex; align-items: center; gap: 8px; padding: 8px 14px 0; font-size: 12px; color: var(--ai-grey); }
 .ai-scope-tabs { display: inline-flex; border: 1px solid rgba(128,128,128,.35); border-radius: 8px; padding: 2px; gap: 2px; }
 .ai-scope-tabs button { border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 6px; cursor: pointer; }
 .ai-scope-tabs button[aria-pressed="true"] { background: #7c3aed; color: #fff; }
@@ -1158,15 +1266,17 @@ const CSS = `
 .dark .ai-cite { color: #c4b5fd; background: rgba(167,139,250,.18); }
 .ai-cite:hover { background: rgba(124,58,237,.25); }
 .ai-sources { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
-.ai-sources-title { font-size: 12px; color: #737373; font-weight: 600; }
+.ai-sources-title { font-size: 12px; color: var(--ai-grey); font-weight: 600; }
 .ai-source { display: flex; gap: 6px; align-items: baseline; color: inherit; text-decoration: none; border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
 .ai-source:hover { background: rgba(128,128,128,.12); }
 .ai-source .ai-cite { flex: none; }
 .ai-source span:not(.ai-cite) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ai-source .ai-source-in { flex: none; max-width: 45%; color: #737373; font-size: 12px; }
+.ai-source .ai-source-in { flex: none; max-width: 45%; color: var(--ai-grey); font-size: 12px; }
 .ai-chat-foot { border-top: 1px solid rgba(128,128,128,.2); padding: 8px 12px 10px; }
 .ai-chat-foot > * { max-width: 860px; margin-left: auto; margin-right: auto; }
-.ai-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid rgba(128,128,128,.2); }
+.ai-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid rgba(128,128,128,.2); container-type: inline-size; }
+.ai-bar-icon { display: none; }
+@container (max-width: 519px) { .ai-bar-menu .ai-bar-icon { display: block; } .ai-bar-menu .ai-bar-label { display: none; } }
 .ai-bar-title { flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13px; }
 .ai-select { border: 1px solid rgba(128,128,128,.35); border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 13px; background: transparent; color: inherit; max-width: 130px; }
 .ai-select option { color: #171717; }
@@ -1174,18 +1284,19 @@ const CSS = `
 .ai-notice { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: rgba(185,28,28,.08); color: #b91c1c; font-size: 13px; }
 .dark .ai-notice { color: #f87171; }
 .ai-notice.ai-hint { margin: 8px 12px 0; background: rgba(124,58,237,.08); color: inherit; }
+.ai-news { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .ai-history { display: flex; flex-direction: column; height: 100%; }
 .ai-panel-wrap .ai-history { min-height: 0; flex: 1; }
 .ai-hbody { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px; }
-.ai-hhead { font-size: 12px; font-weight: 600; color: #737373; margin: 10px 0 4px; }
+.ai-hhead { font-size: 12px; font-weight: 600; color: var(--ai-grey); margin: 10px 0 4px; }
 .ai-hlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .ai-hrow { display: flex; gap: 4px; align-items: center; }
 .ai-hmain { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; border-radius: 6px; padding: 5px 6px; cursor: pointer; }
 .ai-hmain:hover:not(:disabled) { background: rgba(128,128,128,.12); }
 .ai-hmain:disabled { opacity: .6; cursor: default; }
 .ai-htitle { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.ai-hsub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #737373; }
-.ai-help-from { margin-top: 4px; font-size: 12px; color: #737373; }
+.ai-hsub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ai-grey); }
+.ai-help-from { margin-top: 4px; font-size: 12px; color: var(--ai-grey); }
 .ai-cite.ai-gone, .ai-source-gone { opacity: .6; cursor: default; }
 .ai-chat-form { display: flex; gap: 6px; align-items: flex-end; }
 .ai-chat-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
@@ -1217,6 +1328,12 @@ export async function activate(whispmind) {
     style.textContent = CSS;
     document.head.appendChild(style);
   }
+
+  /** An error in words: the server's, with the time to wait when it gives one. */
+  const describe = (error) => {
+    const wait = waitOf(error);
+    return wait ? `${messageOf(error)} ${fill(T.wait, { time: waitText(wait, whispmind.locale) })}` : messageOf(error);
+  };
 
   /** Where the text goes, said before anything is sent. */
   const destination = () => {
@@ -1314,7 +1431,7 @@ export async function activate(whispmind) {
           setError(result.error ?? (result.text.trim() ? null : T.empty));
         } catch (e) {
           if (c.signal.aborted) return;
-          setError(e instanceof Error ? e.message : String(e));
+          setError(describe(e));
         } finally {
           if (controller.current === c) controller.current = null;
           void refresh();
@@ -1510,15 +1627,16 @@ export async function activate(whispmind) {
   } catch {
     // No storage: the page.
   }
-  /** Chat views on screen, whether an answer finished while the chat was closed, and until when it follows a page change. */
-  let onScreen = 0;
-  let unseen = false;
+  /** Until when the chat follows a change of page (it was opened on a conversation about another one). */
   let followUntil = 0;
   /** What the chat was about when it was last drawn (page, all or null): the panel stays open from page to page for "all". */
   let lastAbout = null;
   let panelHandle = null;
-  /** Whether a run of a conversation is at work, or is over and not looked at yet (for the dot on the round button). */
-  let activity = { working: false, unseen: false };
+  /**
+   * Whether a run of a conversation is at work, or is over and not looked at yet (for the dot on the round button), and
+   * the conversation of the latest one not looked at, when it is known.
+   */
+  let activity = { working: false, unseen: false, chat: null };
   /** How the next question is answered, and how deep work in steps goes: kept while the app is open. */
   let answerMode = "direct";
   let runDepth = "standard";
@@ -1552,12 +1670,9 @@ export async function activate(whispmind) {
         // Kept until the app is reloaded.
       }
     },
-    // An answer that came while the chat was closed: a dot on the round button until it is opened.
-    onEnd: () => {
-      if (onScreen || unseen) return;
-      unseen = true;
-      panelHandle?.refresh();
-    },
+    describe,
+    // An answer that came while its conversation was not on screen: a dot on the round button until it is.
+    onEnd: () => panelHandle?.refresh(),
   });
   const useEngine = () => React.useSyncExternalStore(engine.subscribe, engine.version, engine.version);
   /** Conversations went, and their runs with them, which no live event tells of. */
@@ -1671,7 +1786,18 @@ export async function activate(whispmind) {
       };
     }, []);
     const { here, others } = groupChats(state.list, { scope: about, pageId: S.pageId, current: S.chatId });
-    const inList = (fn) => setState((s) => ({ ...s, list: fn(s.list) }));
+    /** Changes the list. After a delete, `next(list)` names the conversation that takes the focus (null: Back does). */
+    const inList = (fn, next) => setState((s) => ({ ...s, list: fn(s.list), next: next?.(s.list) }));
+    const root = React.useRef(null);
+    const back = React.useRef(null);
+    // The button that opened the history is gone: Back takes the focus.
+    React.useEffect(() => back.current?.focus({ preventScroll: true }), []);
+    // A conversation deleted takes its button away, and the focus with it, unless the person has gone on elsewhere.
+    React.useLayoutEffect(() => {
+      if (state.next === undefined || (document.activeElement && document.activeElement !== document.body)) return;
+      const row = [...root.current.querySelectorAll("[data-chat]")].find((el) => el.dataset.chat === state.next);
+      (row?.querySelector("button:not(:disabled)") ?? back.current)?.focus();
+    }, [state]);
     const problem = (e) => whispmind.ui.alert(e instanceof Error ? e.message : String(e));
     const rename = async (c) => {
       const name = await whispmind.ui.prompt(T.renamePrompt, { initial: c.title, confirmLabel: T.rename });
@@ -1688,7 +1814,10 @@ export async function activate(whispmind) {
       if (!(await whispmind.ui.confirm(T.deleteConfirm, { confirmLabel: T.delete, danger: true }))) return;
       try {
         await whispmind.api(`/chats/${encodeURIComponent(c.id)}`, { method: "DELETE" });
-        inList((list) => list.filter((x) => x.id !== c.id));
+        inList(
+          (list) => list.filter((x) => x.id !== c.id),
+          (list) => besideChat(groupChats(list, { scope: about, pageId: S.pageId, current: S.chatId }), c.id),
+        );
         engine.forget(new Set([c.id]));
         runsDeleted();
       } catch (e) {
@@ -1699,7 +1828,10 @@ export async function activate(whispmind) {
       if (!(await whispmind.ui.confirm(T.deleteAllConfirm, { confirmLabel: T.deleteAll, danger: true }))) return;
       try {
         await whispmind.api("/chats", { method: "DELETE" });
-        inList(() => []);
+        inList(
+          () => [],
+          () => null,
+        );
         engine.forget(null);
         runsDeleted();
       } catch (e) {
@@ -1712,7 +1844,7 @@ export async function activate(whispmind) {
       const openable = c.scope === "page" || canAll;
       return h(
         "li",
-        { key: c.id, className: "ai-hrow" },
+        { key: c.id, className: "ai-hrow", "data-chat": c.id },
         h(
           "button",
           { type: "button", className: "ai-hmain", disabled: !openable, onClick: () => onOpen(c) },
@@ -1732,11 +1864,11 @@ export async function activate(whispmind) {
     const group = (title, list) => list.length > 0 && h("section", { key: title, className: "ai-hgroup" }, h("h3", { className: "ai-hhead" }, title), h("ul", { className: "ai-hlist" }, list.map(row)));
     return h(
       "div",
-      { className: "ai-history", role: "region", "aria-label": T.historyTitle },
+      { ref: root, className: "ai-history", role: "region", "aria-label": T.historyTitle },
       h(
         "div",
         { className: "ai-bar" },
-        h("button", { type: "button", className: "ai-btn", onClick: onBack }, T.back),
+        h("button", { ref: back, type: "button", className: "ai-btn", onClick: onBack }, T.back),
         h("span", { className: "ai-bar-title" }, T.historyTitle),
         state.list.length > 0 && h("button", { type: "button", className: "ai-btn", onClick: removeAll }, T.deleteAll),
       ),
@@ -1765,6 +1897,9 @@ export async function activate(whispmind) {
     const [view, setView] = React.useState("chat");
     const list = React.useRef(null);
     const box = React.useRef(null);
+    const root = React.useRef(null);
+    // The control of the chat that has the focus.
+    const held = React.useRef(null);
     const stick = React.useRef(true);
     const [hint, setHint] = React.useState(() => {
       try {
@@ -1781,6 +1916,14 @@ export async function activate(whispmind) {
     React.useEffect(() => {
       if (view === "chat") box.current?.focus({ preventScroll: true });
     }, [view, S]);
+    // Many controls go, or are turned off, once they are used (a suggestion, Send, "Try again", a notice's button): the
+    // chat itself takes the focus then, or it would fall out of the panel, which Escape could no longer close. It is not
+    // given to the text box, which would bring up the keyboard of a phone over the answer.
+    React.useLayoutEffect(() => {
+      if (!focusLost(held.current, document.activeElement, document.body)) return;
+      held.current = null;
+      root.current?.focus({ preventScroll: true });
+    });
 
     const full = engine.isFull(S);
     const readOnly = engine.isReadOnly(S);
@@ -1823,7 +1966,7 @@ export async function activate(whispmind) {
       if (kept?.depth !== depth || ai.needsConsent(ai.consentMemory.has(S.chatId), false)) return openOffer(q);
       const choice = { depth, web: false, proposals: kept.proposals && canEdit, effort: kept.effort };
       startSteps(q, choice).catch((e) => {
-        const notice = noticeOf(e);
+        const notice = { kind: failureKind(e), text: describe(e) };
         // "gone" with the conversation still there: AI runs were turned off meanwhile.
         S.notice = notice.kind === "gone" && !e?.chatGone ? { ...notice, kind: "error" } : notice;
         engine.touch();
@@ -1859,13 +2002,12 @@ export async function activate(whispmind) {
         ctx.insert?.(content);
       },
       copy: async (m, i) => {
-        try {
-          await navigator.clipboard.writeText(m.content);
-          setCopied(i);
-          setTimeout(() => setCopied(-1), 1500);
-        } catch {
-          // No clipboard here.
+        if (!(await whispmind.ui.copyText(m.content))) {
+          await whispmind.ui.alert(T.copyFailed);
+          return;
         }
+        setCopied(i);
+        setTimeout(() => setCopied(-1), 1500);
       },
     };
 
@@ -1902,16 +2044,33 @@ export async function activate(whispmind) {
       (info?.configured && !info.chats?.keep && !S.chatId && S.messages.length ? ` ${T.notKept}` : "");
 
     const started = S.messages.length > 0 || S.loading || !!S.offer;
-    const startOver = () => {
-      engine.fresh(S.key);
-      setDraft("");
-    };
+    // What is typed stays in the text box: it may be the question a full conversation had no room for.
+    const startOver = () => engine.fresh(S.key);
+    /** A button of the bar: its name, or an icon where the thinking effort leaves no room for the name. */
+    const barButton = (label, path, props) =>
+      h(
+        "button",
+        { type: "button", className: "ai-btn", "aria-label": label, title: label, ...props },
+        h(
+          "svg",
+          { className: "ai-bar-icon", width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
+          h("path", { d: path }),
+        ),
+        h("span", { className: "ai-bar-label" }, label),
+      );
     return h(
       "div",
-      { className: "ai-chat", "data-assistant-chat": "" },
+      {
+        ref: root,
+        className: "ai-chat",
+        tabIndex: -1,
+        "data-assistant-chat": "",
+        onFocus: (e) => (held.current = e.target),
+        onBlur: () => (held.current = null),
+      },
       h(
         "div",
-        { className: "ai-bar" },
+        { className: `ai-bar${efforts.length > 1 ? " ai-bar-menu" : ""}` },
         h("span", { className: "ai-bar-title", title: S.title }, S.title || ""),
         efforts.length > 1 &&
           h(
@@ -1929,8 +2088,8 @@ export async function activate(whispmind) {
             },
             efforts.map((e) => h("option", { key: e, value: e }, EFFORT_NAMES[e])),
           ),
-        h("button", { type: "button", className: "ai-btn", "data-assistant-history": "", onClick: () => setView("history") }, T.history),
-        h("button", { type: "button", className: "ai-btn", "data-assistant-new": "", disabled: S.running || S.starting || (!S.messages.length && !S.chatId), onClick: startOver }, T.newChat),
+        barButton(T.history, "M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5", { "data-assistant-history": "", onClick: () => setView("history") }),
+        barButton(T.newChat, "M12 5v14M5 12h14", { "data-assistant-new": "", disabled: S.running || S.starting || (!S.messages.length && !S.chatId), onClick: startOver }),
       ),
       info?.effortHint &&
         hint &&
@@ -2043,7 +2202,9 @@ export async function activate(whispmind) {
             h("span", null, T.readOnly),
             h("button", { type: "button", className: "ai-btn ai-primary", onClick: startOver }, T.newChat),
           ),
+        // That the conversation is full is said above.
         S.notice &&
+          S.notice.kind !== "full" &&
           h(
             "div",
             { className: "ai-notice", role: "alert" },
@@ -2099,7 +2260,19 @@ export async function activate(whispmind) {
             },
           }),
           S.running
-            ? h("button", { type: "button", className: "ai-btn", onClick: () => engine.stop(S) }, T.stop)
+            ? h(
+                "button",
+                {
+                  type: "button",
+                  className: "ai-btn",
+                  onClick: () => {
+                    engine.stop(S);
+                    // This button becomes Send: the next question is typed first.
+                    box.current?.focus({ preventScroll: true });
+                  },
+                },
+                T.stop,
+              )
             : h("button", { type: "submit", className: "ai-btn ai-primary", disabled: !draft.trim() || blocked }, T.send),
         ),
         h("div", { className: "ai-note" }, h("span", null, note)),
@@ -2109,15 +2282,6 @@ export async function activate(whispmind) {
 
   function Panel({ ctx }) {
     useEngine();
-    // The chat is on screen: an answer that came while it was closed is seen now, also where there is nothing to ask about.
-    React.useEffect(() => {
-      onScreen++;
-      if (unseen) {
-        unseen = false;
-        panelHandle?.refresh();
-      }
-      return () => void onScreen--;
-    }, []);
     const canPage = !!ctx.pageId && !!ctx.text;
     const canAll = !!info?.workspace;
     const about = canPage && canAll ? scope : canPage ? "page" : canAll ? "all" : null;
@@ -2128,16 +2292,23 @@ export async function activate(whispmind) {
     React.useEffect(() => {
       if (about && pending) void engine.resume(key, about, ctx.pageId);
     }, [key, pending]);
-    if (!about) return h("div", { className: "ai-hello", style: { padding: 14 } }, T.noScope);
-    const S = engine.session(key, about, ctx.pageId);
-    /** Opens a conversation of the history: here, or on its own page, which the person is taken to. */
+    const S = about ? engine.session(key, about, ctx.pageId) : null;
+    // An answer that came meanwhile is seen once its conversation is the one shown, not when the chat opens on another.
+    React.useEffect(() => {
+      if (engine.show(S)) panelHandle?.refresh();
+    });
+    React.useEffect(() => () => void engine.show(null), []);
+    /**
+     * Opens a conversation of the history, or one with a new answer: here, or on its own page, which the person is taken
+     * to. One the chat still has (`live`) is shown as it is.
+     */
     const openChat = (c) => {
       if (c.scope === "all") {
-        void engine.open("all", "all", null, c.id);
+        if (!c.live) void engine.open("all", "all", null, c.id);
         setScope("all");
         return;
       }
-      void engine.open(`page:${c.pageId}`, "page", c.pageId, c.id);
+      if (!c.live) void engine.open(`page:${c.pageId}`, "page", c.pageId, c.id);
       setScope("page");
       if (c.pageId !== ctx.pageId || !canPage) {
         // The chat goes with the person: it stays open on the other page, which shows the conversation.
@@ -2145,6 +2316,7 @@ export async function activate(whispmind) {
         goTo(c.pageId);
       }
     };
+    const news = newsElsewhere(engine.unseen(), activity.chat, S);
     return h(
       "div",
       { className: "ai-panel-wrap" },
@@ -2161,7 +2333,26 @@ export async function activate(whispmind) {
             h("button", { type: "button", "aria-pressed": String(about === "all"), "data-assistant-scope": "all", onClick: () => setScope("all") }, T.scopeAll),
           ),
         ),
-      h(Chat, { key, S, ctx, about, canAll, onOpenChat: openChat }),
+      news &&
+        h(
+          "div",
+          { className: "ai-notice ai-hint", role: "status", "data-assistant-news": "" },
+          h("span", { className: "ai-news" }, fill(T.newsIn, { title: news.title || T.untitled })),
+          h(
+            "button",
+            {
+              type: "button",
+              className: "ai-btn",
+              onClick: () => {
+                // Seen, also when its page can no longer be opened.
+                if (news.session) engine.seen(news.session);
+                openChat(news);
+              },
+            },
+            T.newsOpen,
+          ),
+        ),
+      S ? h(Chat, { key, S, ctx, about, canAll, onOpenChat: openChat }) : h("div", { className: "ai-hello", style: { padding: 14 } }, T.noScope),
     );
   }
 
@@ -2171,8 +2362,8 @@ export async function activate(whispmind) {
     scope: "app",
     resizable: true,
     visible: () => !!info?.available,
-    // An answer that came while the chat was closed, or a run at work or with an answer not looked at.
-    badge: () => unseen || activity.working || activity.unseen,
+    // An answer that came while its conversation was not on screen, or a run at work or with an answer not looked at.
+    badge: () => engine.unseen().length > 0 || activity.working || activity.unseen,
     // Questions on everything go on while one opens the pages cited, and a conversation chosen in the history goes to its page.
     keepOpen: () => lastAbout === "all" || Date.now() < followUntil,
     render: (ctx) => h(Panel, { ctx }),
@@ -2189,17 +2380,19 @@ export async function activate(whispmind) {
     const look = async () => {
       const turn = ++looks;
       let { working, unseen } = said;
+      let chat = null;
       if (unseen) {
         try {
           const { chats } = await whispmind.api("/chats");
-          unseen = chats.some((c) => c.run === "unseen" && (c.scope === "page" || !!info?.workspace));
+          chat = chats.find((c) => c.run === "unseen" && (c.scope === "page" || !!info?.workspace)) ?? null;
+          unseen = !!chat;
         } catch {
           // Not reachable: as the app says.
         }
       }
       // A later look has the newer answer.
       if (turn !== looks) return;
-      activity = { working, unseen };
+      activity = { working, unseen, chat };
       panelHandle?.refresh();
     };
     ai.watchRuns((now) => {
