@@ -180,17 +180,40 @@ export function optionOf(prop: DatabaseProperty | undefined, value: string) {
   return options.find((o) => o.id === value) ?? options.find((o) => o.name.trim().toLowerCase() === wanted);
 }
 
+/** Someone, by id and name; with their address when the server lists them. */
+export type Named = Pick<PublicUser, "id" | "name"> & Partial<Pick<PublicUser, "email">>;
+
+/** The people a dialog can name: those listed to the reader, and those in the rows' cells, who may have left since. */
+export const namedPeople = (directory: readonly Named[] | undefined, inRows: Record<string, string> | undefined): Named[] => [
+  ...(directory ?? []),
+  ...Object.entries(inRows ?? {}).flatMap(([id, name]) => (directory?.some((p) => p.id === id) ? [] : [{ id, name }])),
+];
+
+/** The person a saved `to` of a person column stands for: by id, or by a name typed by hand, read as the server reads it. */
+export function personOf(people: readonly Named[], value: string): Named | undefined {
+  const wanted = value.trim().toLowerCase();
+  return people.find((p) => p.id === value) ?? people.find((p) => p.name.trim().toLowerCase() === wanted);
+}
+
+/** Someone's name in a list of people, with their address when another person of the list has the same name. */
+export const personLabel = (people: readonly Named[], person: Named): string =>
+  person.email && people.some((p) => p.id !== person.id && p.name.trim().toLowerCase() === person.name.trim().toLowerCase()) ? `${person.name} (${person.email})` : person.name;
+
+const PERSON_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 /**
- * What a saved `to` is shown as: the option's name, never its id. For a column with options, a value that matches
- * none of them (the option was deleted) has no name to give, and says so. Other columns show the text as written.
+ * What a saved `to` is shown as: the option's or the person's name, never an id. For a column with options, a value that
+ * matches none of them (the option was deleted) has no name to give, and says so; as does the id of someone the reader
+ * can't see. Other columns show the text as written, and so does a person column for a name that is nobody's.
  */
-export function optionName(prop: DatabaseProperty | undefined, value: string): string {
+export function optionName(prop: DatabaseProperty | undefined, value: string, people: readonly Named[] = []): string {
+  if (prop?.type === "person") return personOf(people, value)?.name ?? (PERSON_ID.test(value.trim()) ? t("automation.unknownPerson") : value);
   if (!prop?.config.options?.length) return value;
   return optionOf(prop, value)?.name ?? t("automation.optionGone");
 }
 
 /** "When a row is added", "2 days before the date in Due arrives (People, Forms only)"… A schedule is told by its caller. */
-export function whenText(trigger: AutomationTrigger, properties: DatabaseProperty[]): string {
+export function whenText(trigger: AutomationTrigger, properties: DatabaseProperty[], people: readonly Named[] = []): string {
   const column = (id: string) => properties.find((p) => p.id === id);
   let when: string;
   if (trigger.type === "row_added") when = t("automation.when.row_added");
@@ -204,7 +227,7 @@ export function whenText(trigger: AutomationTrigger, properties: DatabasePropert
   } else {
     const prop = column(trigger.propertyId);
     const name = prop?.name ?? "?";
-    when = trigger.to ? t("automation.when.becomes", { column: name, value: optionName(prop, trigger.to) }) : t("automation.when.changes", { column: name });
+    when = trigger.to ? t("automation.when.becomes", { column: name, value: optionName(prop, trigger.to, people) }) : t("automation.when.changes", { column: name });
   }
   if (!isRowTrigger(trigger) || !trigger.from?.length) return when;
   const counted = originsOf(trigger);
@@ -276,7 +299,33 @@ export function conditionsProblem(conditions: AutomationCondition[], data: Datab
   return null;
 }
 
+/** The variables of the forecast, which the steps can use when a weather condition has it read (automations.ts, weatherVars). */
+export const WEATHER_VARIABLES: readonly string[] = ["weather.summary", "weather.max", "weather.min", "weather.date", "weather.place"];
+
+/** The variables the conditions give the steps. */
+export const conditionVariables = (conditions: readonly AutomationCondition[]): readonly string[] =>
+  conditions.some((c) => c.type === "weather") ? WEATHER_VARIABLES : [];
+
 /* ---------- Steps ---------- */
+
+/** An address that can be called: complete, or one that a variable gives. */
+const WEB_ADDRESS = /^(https?:\/\/\S|\{\{)/i;
+
+/** What is still missing, as the key of its message: a column for the trigger, a step, or what a step can't do without. */
+export function incompleteProblem(trigger: AutomationTrigger, steps: readonly ButtonStep[]): MessageKey | null {
+  if ("propertyId" in trigger && !trigger.propertyId) return "automation.badTrigger";
+  if (!steps.length) return "automation.noSteps";
+  for (const s of steps) {
+    if (s.type === "add_row" && !s.databaseId) return "automation.stepNoDatabase";
+    if (s.type === "webhook" && !WEB_ADDRESS.test(s.url.trim())) return "automation.stepNoAddress";
+    if (s.type === "open" && !s.url.trim()) return "button.badUrl";
+    if (s.type === "notify") {
+      if (!s.to.length) return "automation.stepNobody";
+      if (s.to.some((target) => target.kind === "people" && !target.propertyId)) return "button.notifyNoPeopleColumn";
+    }
+  }
+  return null;
+}
 
 /** A removed row is in the trash: its steps may read it, not change it or write into it (the server refuses these). */
 export const changesRemovedRow = (s: ButtonStep) => s.type === "update_row" || (s.type === "append_page" && !s.pageId);

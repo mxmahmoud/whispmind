@@ -23,10 +23,13 @@ import {
   conditionColumns,
   conditionsFor,
   conditionsProblem,
+  conditionVariables,
   defaultTrigger,
   hasLiveRun,
+  incompleteProblem,
   initialSteps,
   initialZone,
+  namedPeople,
   newRowCondition,
   newWeatherCondition,
   offsetChoice,
@@ -35,6 +38,8 @@ import {
   optionName,
   originChoices,
   originsOf,
+  personLabel,
+  personOf,
   REMOVING_ORIGINS,
   runStateKey,
   starterDraft,
@@ -249,6 +254,31 @@ describe("what a trigger says", () => {
     expect(whenText({ type: "property_changed", propertyId: "p_status", to: null }, properties)).toBe(t("automation.when.changes", { column: "Status" }));
   });
 
+  it("names the person a person column takes, never by an id", () => {
+    const lea = { id: "1f0d5c1e-8a53-4b52-9a0e-2f7b1f2c3d4e", name: "Léa Martin", email: "lea@example.com" };
+    const gone = "9b7a6c5d-1111-4222-8333-abcdefabcdef";
+    const becomes = (to: string, people = [lea]) => whenText({ type: "property_changed", propertyId: "p_owner", to }, properties, people);
+    expect(becomes(lea.id)).toBe(t("automation.when.becomes", { column: "Owner", value: "Léa Martin" }));
+    // Saved as a name typed by hand: read as the server reads it.
+    expect(becomes(" léa martin ")).toBe(t("automation.when.becomes", { column: "Owner", value: "Léa Martin" }));
+    // Nobody the reader can see, or a name that is nobody's.
+    expect(becomes(gone)).toBe(t("automation.when.becomes", { column: "Owner", value: t("automation.unknownPerson") }));
+    expect(becomes(lea.id, [])).toBe(t("automation.when.becomes", { column: "Owner", value: t("automation.unknownPerson") }));
+    expect(becomes("Somebody")).toBe(t("automation.when.becomes", { column: "Owner", value: "Somebody" }));
+    expect(personOf([lea], "Somebody")).toBeUndefined();
+  });
+
+  it("knows the people listed and those in the rows, and tells two of the same name apart", () => {
+    const listed = [
+      { id: "u1", name: "Léa Martin", email: "lea@example.com" },
+      { id: "u2", name: "Léa Martin", email: "lea.martin@example.org" },
+      { id: "u3", name: "Bo Ferreira", email: "bo@example.com" },
+    ];
+    expect(namedPeople(listed, { u3: "Bo Ferreira", u9: "Someone who left" })).toEqual([...listed, { id: "u9", name: "Someone who left" }]);
+    expect(namedPeople(undefined, undefined)).toEqual([]);
+    expect(listed.map((p) => personLabel(listed, p))).toEqual(["Léa Martin (lea@example.com)", "Léa Martin (lea.martin@example.org)", "Bo Ferreira"]);
+  });
+
   it("says how long before a date", () => {
     expect(whenText({ type: "date_reached", propertyId: "p_due" }, properties)).toBe(t("automation.when.date_reached", { column: "Due" }));
     expect(whenText({ type: "date_reached", propertyId: "p_due", offset: { n: 2, unit: "days" } }, properties)).toBe("2 days before the date in Due");
@@ -317,6 +347,12 @@ describe("only if", () => {
     expect(conditionsFor(rowAdded, list)).toEqual(list);
   });
 
+  it("gives the steps the variables of the forecast once the weather is checked", () => {
+    expect(conditionVariables([])).toEqual([]);
+    expect(conditionVariables([newRowCondition(database)!])).toEqual([]);
+    expect(conditionVariables([newRowCondition(database)!, newWeatherCondition()])).toEqual(["weather.summary", "weather.max", "weather.min", "weather.date", "weather.place"]);
+  });
+
   it("allows five conditions", () => {
     const list = Array.from({ length: AUTOMATION_CONDITIONS_MAX }, () => newWeatherCondition());
     expect(canAddCondition(list.slice(1))).toBe(true);
@@ -340,6 +376,22 @@ describe("steps that fit the trigger", () => {
     expect(triggerStepsProblem(schedule, [toPeople])).toBe("automation.scheduleNoRow");
     expect(triggerStepsProblem(schedule, [notify, appendThere])).toBeNull();
     expect(triggerStepsProblem(rowAdded, [updateRow, toPeople, appendHere])).toBeNull();
+  });
+
+  it("says what is still missing, before the server refuses it", () => {
+    const problem = (...steps: ButtonStep[]) => incompleteProblem(rowAdded, steps);
+    const webhook = (url: string): ButtonStep => ({ type: "webhook", url });
+    expect(problem()).toBe("automation.noSteps");
+    expect(problem({ type: "add_row", databaseId: "", values: {}, open: false })).toBe("automation.stepNoDatabase");
+    expect(problem(notify, webhook(""))).toBe("automation.stepNoAddress");
+    expect(problem(webhook("https://"))).toBe("automation.stepNoAddress");
+    expect(problem(webhook("example.com/hook"))).toBe("automation.stepNoAddress");
+    expect(problem({ ...notify, to: [] })).toBe("automation.stepNobody");
+    expect(problem({ ...notify, to: [{ kind: "people", propertyId: "", fallback: "runner" }] })).toBe("button.notifyNoPeopleColumn");
+    expect(problem({ type: "add_row", databaseId: "db1", values: {}, open: false }, webhook(" https://example.com/hook "), webhook("{{row.Link}}"), notify, toPeople, updateRow)).toBeNull();
+    // A trigger without its column (the database has none of the right type).
+    expect(incompleteProblem({ type: "date_reached", propertyId: "" }, [notify])).toBe("automation.badTrigger");
+    expect(incompleteProblem(schedule, [notify])).toBeNull();
   });
 
   it("starts steps that fit", () => {

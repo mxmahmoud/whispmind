@@ -16,6 +16,7 @@ import {
   type MessageKey,
 } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { useUserDirectory } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { Button, CancelButton, Modal, Select } from "../components/ui";
 import { ButtonEditor } from "../buttons/ButtonEditor";
@@ -36,16 +37,22 @@ import {
   clampOffset,
   conditionsFor,
   conditionsProblem,
+  conditionVariables,
   defaultTrigger,
   hasLiveRun,
+  incompleteProblem,
   initialSteps,
   initialZone,
   liveRun,
+  namedPeople,
   offsetChoice,
   offsetMax,
+  optionName,
   optionOf,
   originChoices,
   originsOf,
+  personLabel,
+  personOf,
   runStateKey,
   starterDraft,
   takesOver,
@@ -56,6 +63,7 @@ import {
   whenText,
   zoneChoices,
   type Draft,
+  type Named,
   type StarterId,
   type TriggerType,
 } from "./automationForm";
@@ -63,9 +71,9 @@ import {
 const automationsKey = (databaseId: string) => ["automations", databaseId] as const;
 
 /** "When a row is added", "When Status becomes Paid", "Every week on Monday at 08:00"… */
-function triggerText(trigger: AutomationTrigger, properties: DatabaseProperty[]): string {
+function triggerText(trigger: AutomationTrigger, properties: DatabaseProperty[], people: Named[]): string {
   if (trigger.type === "schedule") return recurrenceText({ ...trigger, parentId: null, dateProperty: null, enabled: true });
-  return whenText(trigger, properties);
+  return whenText(trigger, properties, people);
 }
 
 const when = (at: string) => new Date(at).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
@@ -76,6 +84,7 @@ type Editing = { automation: Automation | null; draft?: Draft };
 export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClose: () => void }) {
   const qc = useQueryClient();
   const { user } = useSession();
+  const people = namedPeople(useUserDirectory().data, data.people);
   const list = useQuery({
     queryKey: automationsKey(data.id),
     queryFn: async () => (await api<{ automations: Automation[] }>(`/databases/${data.id}/automations`)).automations,
@@ -124,8 +133,9 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
               <div className="flex items-center gap-2">
                 <Zap size={15} className={a.enabled ? "text-amber-500" : "text-neutral-300 dark:text-neutral-600"} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{a.name || triggerText(a.trigger, data.properties)}</span>
-                  {a.name && <span className="block truncate text-xs text-neutral-500">{triggerText(a.trigger, data.properties)}</span>}
+                  {/* In full: names that differ only at their end would look the same when cut. */}
+                  <span className="block font-medium break-words">{a.name || triggerText(a.trigger, data.properties, people)}</span>
+                  {a.name && <span className="block truncate text-xs text-neutral-500">{triggerText(a.trigger, data.properties, people)}</span>}
                 </span>
                 {canRunNow(a, user) && (
                   <Button
@@ -280,6 +290,8 @@ const small = "rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm
 
 function AutomationEditor({ data, automation, draft, onDone }: { data: DatabaseData; automation: Automation | null; draft?: Draft; onDone: () => void }) {
   const { user } = useSession();
+  const directory = useUserDirectory();
+  const people = namedPeople(directory.data, data.people);
   const [name, setName] = useState(automation?.name ?? draft?.name ?? "");
   const [trigger, setTrigger] = useState<AutomationTrigger>(automation?.trigger ?? draft?.trigger ?? { type: "row_added" });
   const [conditions, setConditions] = useState<AutomationCondition[]>(automation?.conditions ?? []);
@@ -305,7 +317,7 @@ function AutomationEditor({ data, automation, draft, onDone }: { data: DatabaseD
       <div className="space-y-1">
         <label className="block text-sm">
           <span className="mb-1 block font-medium">{t("automation.name")}</span>
-          <input className={input} value={name} maxLength={100} placeholder={triggerText(trigger, data.properties)} onChange={(e) => setName(e.target.value)} />
+          <input className={input} value={name} maxLength={100} placeholder={triggerText(trigger, data.properties, people)} onChange={(e) => setName(e.target.value)} />
         </label>
         <p className="text-xs text-neutral-500" data-automation-runs-as>
           {t("automation.runsAs", { name: automation?.createdByName ?? user?.name ?? "" })}
@@ -338,7 +350,9 @@ function AutomationEditor({ data, automation, draft, onDone }: { data: DatabaseD
               ))}
             </Select>
           )}
-          {trigger.type === "property_changed" && prop && <TargetValue prop={prop} value={trigger.to} onChange={(to) => setTrigger({ ...trigger, to })} className={input} />}
+          {trigger.type === "property_changed" && prop && (
+            <TargetValue prop={prop} value={trigger.to} onChange={(to) => setTrigger({ ...trigger, to })} className={input} choices={directory.data ?? []} people={people} />
+          )}
         </div>
 
         {trigger.type === "date_reached" && (
@@ -476,11 +490,20 @@ function AutomationEditor({ data, automation, draft, onDone }: { data: DatabaseD
       rowDatabaseId={kind === "schedule" ? null : data.id}
       pageId={null}
       defaultLabel=""
-      automation={{ title: automation ? t("automation.edit") : t("automation.new"), head, stepsTitle: t("automation.do"), databaseId: data.id }}
+      automation={{
+        title: automation ? t("automation.edit") : t("automation.new"),
+        head,
+        stepsTitle: t("automation.do"),
+        databaseId: data.id,
+        variables: conditionVariables(conditionsFor(trigger, conditions)),
+      }}
       onClose={onDone}
       onSave={async (config) => {
         const problem =
-          triggerStepsProblem(trigger, config.steps) ?? aiStepFormProblem(config.steps) ?? conditionsProblem(conditionsFor(trigger, conditions), data);
+          incompleteProblem(trigger, config.steps) ??
+          triggerStepsProblem(trigger, config.steps) ??
+          aiStepFormProblem(config.steps) ??
+          conditionsProblem(conditionsFor(trigger, conditions), data);
         if (problem) return void showAlert(t(problem));
         // Saving makes the person saving the one it runs as, with their access.
         if (asOther && !(await askConfirm(t("automation.confirmTakeOver", { name: automation!.createdByName })))) return;
@@ -498,17 +521,22 @@ function AutomationEditor({ data, automation, draft, onDone }: { data: DatabaseD
 
 const GONE = "__gone__";
 
-/** The value a column must take; empty for any change. Options are kept by id, so renaming one changes nothing. */
-function TargetValue({
+/** The value a column must take; empty for any change. Options and people are kept by id, so renaming one changes nothing. */
+export function TargetValue({
   prop,
   value,
   onChange,
   className,
+  choices,
+  people,
 }: {
   prop: DatabaseProperty;
   value: string | null;
   onChange: (v: string | null) => void;
   className: string;
+  /** The people a person column can take, and everyone who can be named. */
+  choices: readonly Named[];
+  people: readonly Named[];
 }) {
   const options = prop.config.options ?? [];
   if (prop.type === "checkbox")
@@ -519,6 +547,26 @@ function TargetValue({
         <option value="false">{t("automation.unchecked")}</option>
       </Select>
     );
+  if (prop.type === "person") {
+    // A name typed by hand selects the person it names; one that is nobody's, or an id nobody here has, is shown as saved.
+    const chosen = value ? personOf(people, value) : undefined;
+    const listed = !!chosen && choices.some((p) => p.id === chosen.id);
+    return (
+      <Select className="py-2" value={value && !listed ? GONE : (chosen?.id ?? "")} onChange={(e) => onChange(e.target.value || null)} aria-label={t("automation.to")}>
+        <option value="">{t("automation.anyValue")}</option>
+        {value && !listed && (
+          <option value={GONE} disabled>
+            {t("automation.becomes", { value: optionName(prop, value, people) })}
+          </option>
+        )}
+        {choices.map((p) => (
+          <option key={p.id} value={p.id}>
+            {t("automation.becomes", { value: personLabel(choices, p) })}
+          </option>
+        ))}
+      </Select>
+    );
+  }
   if (options.length) {
     // Older automations saved the option's name: it selects that option until another is chosen.
     const chosen = value ? optionOf(prop, value) : undefined;

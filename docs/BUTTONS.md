@@ -46,11 +46,11 @@ run records that error, and the button editor says so under the address.
 ### Notifying people
 
 A **Notify people** step tells up to three groups of people: the people of a person column of the current row, people
-you choose, or, in an automation, you (the person it runs as). In an automation you can also choose to be told
-yourself when the column is empty. The notice has a title (empty: the page's name) and an optional text, both with
-variables. It appears under **Notifications** and opens the page or row. It also goes to the devices where
-notifications are turned on, and by e-mail unless the person turned off **Notifications from automations and buttons**
-in their account.
+you choose, or, in an automation, you (the person it runs as). In an automation you can also choose to be told yourself
+when the column is empty. The notice has a title (empty: the page's name) and an optional text, both with variables. A
+row or page without a title is called "Untitled" in them, in the language of the person told. The notice appears under
+**Notifications** and opens the page or row. It also goes to the devices where notifications are turned on, and by
+e-mail unless the person turned off **Notifications from automations and buttons** in their account.
 
 - Only people who can see the page or row are told. The others are skipped without a message.
 - Nobody is told about their own change or click. A row added by a public form, by a script or an agent with an API
@@ -88,7 +88,7 @@ Texts may hold variables between double braces, inserted by clicking them under 
 | `{{user}}`, `{{user.email}}`, `{{me}}` | Their name, email, and id (for person columns). |
 | `{{page.title}}`, `{{page.url}}` | The page the button is in (for a button column: the row). |
 | `{{row.title}}`, `{{row.<column>}}`, `{{row.id}}` | The current row's values, by column name. `{{row.<column id>}}` reads a value by the column's id, which keeps working after the column is renamed. |
-| `{{weather.date}}`, `{{weather.summary}}`, `{{weather.max}}`, `{{weather.min}}`, `{{weather.place}}` | In an automation with a [weather condition](#only-if): the day of the first weather condition, its forecast (in the language of the person the automation runs as), the highest and lowest temperatures (rounded °C) and the place. |
+| `{{weather.date}}`, `{{weather.summary}}`, `{{weather.max}}`, `{{weather.min}}`, `{{weather.place}}` | In an automation with a [weather condition](#only-if): the day of the first weather condition, its forecast (in the language of the person the automation runs as), the highest and lowest temperatures (rounded °C) and the place. The editor lists them once such a condition is added. |
 | `{{form.<field>}}` | An answer to the form, by field name. |
 | `{{created.title}}`, `{{created.url}}`, `{{created.id}}` | The last page or row a step created. |
 | `{{calc.<viewId>.<propertyId>.<function>}}` | A calculation (sum, average, count_values…) over the rows of a database view, filtered as the view is, as the person running it can read them; `{{calc.<viewId>.count_all}}` counts rows. Empty when the view has no rows. A view that no longer exists fails the step. Not for public forms. |
@@ -129,6 +129,13 @@ or yearly, at a time in a time zone, from a day and until an optional last one).
 to a chosen page, notify chosen people or the automation's author, or call webhooks, and may use formulas such as
 `{{= dateAdd(today(), 1, "weeks")}}`. A time missed while the server was off
 still runs once, within a day.
+
+### When a column changes
+
+"When a column changes" runs at any change, or only when the column takes a value you choose. An option and a person are
+kept by their id, so renaming them changes nothing. For a person column, choose the person: the automation runs when
+they come into the cell, also next to people who are already there, and when they become the only one in it. Through the
+API, the person can also be named by name, without regard to capitals.
 
 ### Before a date
 
@@ -271,9 +278,10 @@ zone of the device that creates it.
 
 An automation runs as the person who saved it last, and the list says who that is. Saving someone else's automation asks
 first, as it then runs as you. **Run now** shows on a scheduled automation for the person it runs as and for
-administrators. The list shows the latest runs, those queued, running or waiting included, and why a run was skipped. An
-automation that was paused after repeated errors is marked, with **Turn on again**. With no automation yet, three
-examples help to start: a reminder a day before a date, a notice about new rows, and a weekly reminder.
+administrators. The list shows the last run of each automation, also while it is queued, running or waiting, and why a
+run was skipped. An automation that was paused after repeated errors is marked, with **Turn on again**. With no
+automation yet, three examples help to start: a reminder a day before a date, a notice about new rows, and a weekly
+reminder.
 
 ### Runs
 

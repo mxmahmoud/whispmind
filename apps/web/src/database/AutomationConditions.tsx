@@ -33,14 +33,17 @@ import {
 const field =
   "rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
 
-/** Whether the server has the weather turned on (an administrator's choice): without it no weather condition can be added. */
-function useWeatherOn(): boolean {
+/**
+ * Whether the server has the weather turned on (an administrator's choice): without it no weather condition can be added.
+ * Undefined until the server has said.
+ */
+function useWeatherOn(): boolean | undefined {
   const policy = useQuery({
     queryKey: ["webhook-policy"],
     queryFn: () => api<{ weather?: boolean }>("/buttons/webhook-policy"),
     staleTime: 60_000,
   });
-  return policy.data?.weather === true;
+  return policy.data?.weather;
 }
 
 /** "Only if": up to five conditions that must all hold before the steps run. */
@@ -72,7 +75,7 @@ export function ConditionsEditor({
         c.type === "row" ? (
           <RowConditionEditor key={i} data={data} condition={c} onChange={(next) => replace(i, next)} onRemove={() => onChange(shown.filter((_, j) => j !== i))} />
         ) : (
-          <WeatherConditionEditor key={i} condition={c} onChange={(next) => replace(i, next)} onRemove={() => onChange(shown.filter((_, j) => j !== i))} />
+          <WeatherConditionEditor key={i} condition={c} off={weatherOn === false} onChange={(next) => replace(i, next)} onRemove={() => onChange(shown.filter((_, j) => j !== i))} />
         ),
       )}
       {problem && (
@@ -145,8 +148,21 @@ function RowConditionEditor({ data, condition, onChange, onRemove }: { data: Dat
 
 const dayLabel = (day: number) => (day === 0 ? t("automation.weather.today") : day === 1 ? t("automation.weather.tomorrow") : t("automation.weather.inDays", { count: day }));
 
-/** The forecast at a place, for a day: it holds when the weather is as asked. */
-function WeatherConditionEditor({ condition, onChange, onRemove }: { condition: WeatherCondition; onChange: (c: WeatherCondition) => void; onRemove: () => void }) {
+/**
+ * The forecast at a place, for a day: it holds when the weather is as asked. `off`: the weather was turned off on this
+ * server since the condition was added.
+ */
+function WeatherConditionEditor({
+  condition,
+  off,
+  onChange,
+  onRemove,
+}: {
+  condition: WeatherCondition;
+  off: boolean;
+  onChange: (c: WeatherCondition) => void;
+  onRemove: () => void;
+}) {
   return (
     <ConditionFrame label={t("automation.conditionWeather")} onRemove={onRemove} name="weather">
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -184,7 +200,7 @@ function WeatherConditionEditor({ condition, onChange, onRemove }: { condition: 
           </label>
         )}
       </div>
-      <p className="text-xs text-neutral-500">{t("automation.weather.help")}</p>
+      <p className="text-xs text-neutral-500">{t(off ? "widget.weatherOff" : "automation.weather.help")}</p>
     </ConditionFrame>
   );
 }

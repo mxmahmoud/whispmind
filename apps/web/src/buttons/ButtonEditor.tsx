@@ -164,6 +164,8 @@ export function ButtonEditor({
     stepsTitle?: string;
     /** The database the automation belongs to (a schedule has no current row). */
     databaseId?: string;
+    /** More variables its steps can use: the forecast's, when a condition reads it. */
+    variables?: readonly string[];
   };
 }) {
   const [config, setConfig] = useState<ButtonConfig>(initial);
@@ -215,6 +217,7 @@ export function ButtonEditor({
     ...BUTTON_VARIABLES.filter((v) => rowDatabaseId || !v.startsWith("row.")),
     ...(rowDb.data?.properties ?? []).filter((p) => p.type !== "button").map((p) => `row.${p.name}`),
     ...fields.map((f) => `form.${f.label}`),
+    ...(automation?.variables ?? []),
     ...aiVariableNames(config.steps),
   ].filter((v) => !only || only.includes(v));
   const offered = STEP_TYPES.filter(
@@ -321,7 +324,7 @@ export function ButtonEditor({
 
             <section>
               <h3 className="mb-2 text-sm font-semibold">{automation?.stepsTitle ?? t("button.steps")}</h3>
-              {config.steps.length === 0 && <p className="mb-2 text-xs text-neutral-500">{t("button.stepsHint")}</p>}
+              {config.steps.length === 0 && <p className="mb-2 text-xs text-neutral-500">{t(automation ? "automation.stepsHint" : "button.stepsHint")}</p>}
               <ol className="space-y-2">
                 {config.steps.map((s, i) => (
                   <li key={i} className="rounded-lg border border-neutral-200 p-3 dark:border-neutral-700" data-step={s.type}>

@@ -46,6 +46,13 @@ describe("the Only if block", () => {
     expect(html).not.toContain("data-add-weather-condition");
   });
 
+  it("speaks of turning the weather on only while it is off", () => {
+    const text = (server: ReturnType<typeof policy> | null) => render({ type: "row_added" }, [newWeatherCondition()], server);
+    expect(text(policy(false))).toContain(t("widget.weatherOff"));
+    expect(text(policy(true))).toContain(t("automation.weather.help"));
+    for (const server of [policy(true), null]) expect(text(server)).not.toContain(t("widget.weatherOff"));
+  });
+
   it("says the steps always run while there is no condition, and offers both kinds", () => {
     const html = render({ type: "row_added" }, []);
     expect(html).toContain(t("automation.onlyNone"));
