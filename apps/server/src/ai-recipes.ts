@@ -236,7 +236,7 @@ interface Noted {
 interface PlanOutput extends Noted {
   questions: Question[];
   outline: string[];
-  /** The kinds of changes the person's request calls for: null when no plan could be made (any of them). */
+  /** The kinds of changes the person's request calls for, as the plan has it: null when no plan could be made (see `changeTools`). */
   changes: ChangeTool[] | null;
 }
 interface SearchOutput extends Noted {
@@ -302,10 +302,18 @@ function callsLeft(ctx: AiStepContext, keep: readonly AiRunStepKind[] = CALLING)
   const { limits } = ctx.run.input;
   const most = Math.min(limits.calls, ESTIMATES[ctx.run.recipe](ctx.run.input).maxCalls);
   const made = limits.calls - ctx.callsLeft();
-  // A plan that calls for no change leaves `propose` without a call to make.
-  const unchanged = outputOf<PlanOutput>(ctx.steps, "plan")?.changes?.length === 0;
-  const later = ctx.steps.filter((s) => s.seq > ctx.step.seq && (keep as string[]).includes(s.kind) && !(s.kind === "propose" && unchanged)).length;
+  const later = ctx.steps.filter((s) => s.seq > ctx.step.seq && (keep as string[]).includes(s.kind)).length;
   return most - made - later;
+}
+
+/**
+ * The kinds of changes a run may suggest: those the plan names. The person asked for suggestions, so a plan that names
+ * none doesn't turn them off (models leave the list empty for a plain "add these tasks" now and then): any kind may
+ * then be suggested, and `propose` says whether there is one to make.
+ */
+function changeTools(steps: readonly AiStepRecord[]): readonly ChangeTool[] {
+  const planned = outputOf<PlanOutput>(steps, "plan")?.changes;
+  return planned?.length ? planned : CHANGE_TOOLS;
 }
 
 /** The lowest effort administrators chose for a use of the assistant, if any. */
@@ -1249,6 +1257,7 @@ async function plan(ctx: AiStepContext): Promise<AiStepResult> {
     "\n- outline: the parts of the answer, in order, at most 8 short lines, in the language of the request like the questions." +
     (req.proposals
       ? "\n- changes: the kinds of changes to their workspace the request calls for, which will be suggested to them after the answer; [] when it calls for none. " +
+        'A request to add, enter, create, write down, change or complete something calls for one ("Add the tasks of the minutes to Tasks": ["add_database_row"]). ' +
         "create_page: a new page; append_to_page: text added to a page; add_database_row: new rows (tasks, entries) in a database; update_database_row: " +
         "a row that exists changed; use_template: a ready-made structure (project, budget, planning hub…)."
       : "");
@@ -1353,7 +1362,7 @@ function answerJob(ctx: AiStepContext): Job {
   const req = answerOf(ctx.run.input);
   const planned = outputOf<PlanOutput>(ctx.steps, "plan");
   const outline = planned?.outline ?? [];
-  const changes = req.proposals ? (planned?.changes ?? [...CHANGE_TOOLS]) : [];
+  const changes = req.proposals ? changeTools(ctx.steps) : [];
   return {
     request: `The request:\n${req.question}`,
     before: (tag) =>
@@ -1384,9 +1393,7 @@ interface Suggested {
 /** Changes to the workspace, as the model writes them; `check` turns them into suggestions. */
 async function propose(ctx: AiStepContext): Promise<AiStepResult> {
   const req = answerOf(ctx.run.input);
-  const planned = outputOf<PlanOutput>(ctx.steps, "plan")?.changes;
-  const tools = planned ?? [...CHANGE_TOOLS];
-  if (!tools.length) return { output: { count: 0 }, skipped: true };
+  const tools = [...changeTools(ctx.steps)];
   if (callsLeft(ctx, []) < 1) return LEFT_OUT.propose;
   const targets = changeTargets(ctx.db, {
     userId: ctx.run.userId,
@@ -1440,7 +1447,7 @@ async function checkAnswer(ctx: AiStepContext, checkChange?: ChangeCheck): Promi
   const settled = settleText(finalText(ctx.steps), sanitizer, new Set(sources.map((s) => s.n)), true);
   if (!settled.text.trim()) throw new AiAnswerError();
 
-  const planned = outputOf<PlanOutput>(ctx.steps, "plan")?.changes;
+  const tools = changeTools(ctx.steps);
   const suggested = detailOf<Suggested>(ctx.steps, "propose");
   const changes = createSanitizer(scope);
   const cells: CellContext = { sanitizer: changes, address: (n) => sources.find((s) => s.n === n)?.url };
@@ -1452,7 +1459,7 @@ async function checkAnswer(ctx: AiStepContext, checkChange?: ChangeCheck): Promi
       continue;
     }
     const clean = { ...change, arguments: withoutReferences(change.arguments) as Record<string, unknown> };
-    let draft = changeOf(ctx.db, { userId: ctx.run.userId, targets: suggested!.targets, tools: planned ?? CHANGE_TOOLS }, clean, cells);
+    let draft = changeOf(ctx.db, { userId: ctx.run.userId, targets: suggested!.targets, tools }, clean, cells);
     if (draft && checkChange) draft = await checkChange(ctx.run.userId, draft);
     if (!draft) left++;
     else if (!proposals.some((p) => p.tool === draft.tool && JSON.stringify(p.arguments) === JSON.stringify(draft.arguments))) proposals.push(draft);

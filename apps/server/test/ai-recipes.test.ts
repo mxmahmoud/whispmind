@@ -550,13 +550,13 @@ describe("questions, worked out in steps", () => {
     const suggesting = await answer({ proposals: true });
     expect(fake.calls.map((c) => c.stage)).toEqual(["plan", "draft", "propose"]);
     expect(suggesting.result).toMatchObject({ proposals: 1, notices: ["not_reviewed"] });
-    // The plan calls for no change: no call is kept for them.
+    // Also when the plan names no change: the person asked for suggestions.
     fake.calls.length = 0;
     fake.replies.plan = [plan(undefined, { changes: [] })];
-    fake.replies.review = [OK];
+    fake.replies.propose = ['{"proposals":[]}'];
     const unchanged = await answer({ proposals: true });
-    expect(fake.calls.map((c) => c.stage)).toEqual(["plan", "draft", "review"]);
-    expect(unchanged.result).toMatchObject({ proposals: 0, notices: [] });
+    expect(fake.calls.map((c) => c.stage)).toEqual(["plan", "draft", "propose"]);
+    expect(unchanged.result).toMatchObject({ proposals: 0, notices: ["not_reviewed"] });
   });
 
   it("says so when the review finds the draft wrong without a word on why", async () => {
@@ -1200,15 +1200,19 @@ describe("what a run tells its model", () => {
     }
     expect(fake.of("review")[0]!.system).toContain("Not faults here:\n- a later step suggests the changes");
 
-    // No change is called for, or none may be suggested: the answer must not claim one.
-    for (const request of [{ proposals: true }, {}]) {
-      fake.calls.length = 0;
-      fake.replies.plan = [plan(undefined, { changes: [] })];
-      await answer(request);
-      expect(fake.of("draft")[0]!.system).toContain("Nothing was changed in the workspace");
-      expect(fake.of("draft")[0]!.system).not.toContain("a later step");
-      expect(fake.of("review")[0]!.system).not.toContain("Not faults here");
-    }
+    // The person asked for suggestions, and the plan names no kind: any may follow.
+    fake.calls.length = 0;
+    fake.replies.plan = [plan(undefined, { changes: [] })];
+    await answer({ proposals: true });
+    expect(fake.of("draft")[0]!.system).toContain("a later step suggests changes to their workspace (a new page, ");
+    expect(fake.of("review")[0]!.system).toContain("Not faults here");
+
+    // None may be suggested: the answer must not claim one.
+    fake.calls.length = 0;
+    await answer({});
+    expect(fake.of("draft")[0]!.system).toContain("Nothing was changed in the workspace");
+    expect(fake.of("draft")[0]!.system).not.toContain("a later step");
+    expect(fake.of("review")[0]!.system).not.toContain("Not faults here");
   });
 
   it("tells orders to an assistant from the tasks and requests that notes are full of", async () => {
@@ -1384,10 +1388,17 @@ describe("suggested changes", () => {
     expect(lost.result).toMatchObject({ proposals: 0, notices: ["suggestions_failed"] });
     fake.provider.complete = complete;
 
-    // The plan says the request calls for no change.
+    // The plan names no change, but the person asked for suggestions: they are made all the same, or there are none.
     fake.calls.length = 0;
     fake.replies.plan = [plan(undefined, { changes: [] })];
+    fake.replies.propose = [JSON.stringify({ proposals: [{ tool: "create_page", arguments: { in: "S1", title: "Garden plan" }, summary: "A page" }] })];
+    expect((await answer({ proposals: true })).result).toMatchObject({ proposals: 1, notices: [] });
+    fake.replies.propose = ['{"proposals":[]}'];
     expect((await answer({ proposals: true })).result).toMatchObject({ proposals: 0, notices: [] });
+    expect(fake.of("propose")).toHaveLength(2);
+    // Not asked for, there is no such step.
+    fake.calls.length = 0;
+    await answer({});
     expect(fake.of("propose")).toHaveLength(0);
   });
 
