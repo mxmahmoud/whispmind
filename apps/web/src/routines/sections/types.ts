@@ -13,6 +13,8 @@ export interface EditorContext {
   nextRunAt: string | null;
   /** The routine runs as this person. */
   mine: boolean;
+  /** Whom it runs as, where that is someone else and has a name. */
+  ownerName?: string | null;
   /** Someone else's routine that this person may not change. */
   reduced: boolean;
 }

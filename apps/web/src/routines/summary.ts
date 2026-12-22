@@ -43,13 +43,25 @@ export interface SummaryOptions {
   /** The columns of the routine's database, once they are loaded. */
   properties?: readonly DatabaseProperty[];
   now?: Date;
+  /** Whom someone else's routine runs as. */
+  ownerName?: string | null;
 }
 
 export interface SentenceOptions extends SummaryOptions {
   /** Someone else's routine the viewer may not change. */
   reduced?: boolean;
-  ownerName?: string | null;
 }
+
+export interface ClosedLineOptions extends SummaryOptions {
+  /** On a phone: only what is set, in the fewest words. */
+  short?: boolean;
+}
+
+/**
+ * Whom the routine runs as, by name, or null for the person looking at it: "you" is said to nobody else. That stays so
+ * until someone who may take it over has saved it.
+ */
+export const ownerOf = (form: RoutineForm, { ownerName }: Pick<SummaryOptions, "ownerName">): string | null => (form.owned ? null : ownerName || t("routine.sentence.someone"));
 
 /* ---------- Names ---------- */
 
@@ -70,7 +82,7 @@ const columnName = (properties: readonly DatabaseProperty[] | undefined, id: str
 
 const andList = (items: string[]) => new Intl.ListFormat(intlLocale(), { type: "conjunction" }).format(items);
 
-const capital = (text: string) => text.charAt(0).toLocaleUpperCase(intlLocale()) + text.slice(1);
+export const capital = (text: string) => text.charAt(0).toLocaleUpperCase(intlLocale()) + text.slice(1);
 
 /** A day of a schedule's fields ("2027-06-30"), written out. */
 const dayText = (day: string) => dateTimeFormat({ dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
@@ -80,16 +92,20 @@ const dayText = (day: string) => dateTimeFormat({ dateStyle: "medium", timeZone:
 // 2023-01-01 was a Sunday.
 const weekday = (day: number) => dateTimeFormat({ weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2023, 0, 1 + day)));
 
-/** "Every Thursday at 08:00" for the plain weekly case; every other schedule reads as it does elsewhere. */
+/** Monday first. */
+const weekdaysText = (days: readonly number[]) => andList([...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(weekday));
+
+/** "Every Thursday at 08:00", "Every 2 weeks on Thursday at 08:00"; what has no weekday reads as it does elsewhere. */
 function scheduleText(trigger: ScheduleTrigger, now: Date): string {
   const { frequency, interval, weekdays, time } = trigger;
   let text: string;
   if (frequency === "weekly" && interval === 1 && weekdays.length) {
-    // Monday first.
-    const days = [...weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(weekday);
-    text = t("routine.sentence.weekly", { days: andList(days), time });
+    text = t("routine.sentence.weekly", { days: weekdaysText(weekdays), time });
   } else if (frequency === "weekly" && !weekdays.length) {
     text = t("recurrence.summary.daily", { every: t("recurrence.every.weekly", { count: interval }), time });
+  } else if (frequency === "weekly") {
+    const every = t("recurrence.every.weekly", { count: interval });
+    text = t("routine.sentence.everyWeeks", { every, days: weekdaysText(weekdays), time });
   } else {
     text = recurrenceText({ ...trigger, parentId: null, dateProperty: null, enabled: true });
   }
@@ -154,12 +170,14 @@ function triggerText(trigger: AutomationTrigger, names: WhenNames, now: Date): s
   return who ? t("automation.when.by", { when: text, who }) : text;
 }
 
-function withForecast(phrase: string, forecast: WeatherCondition): string {
-  const weather = t(`routine.sentence.weather.${forecast.is}` as MessageKey, { value: forecast.value ?? 0 });
-  const day =
-    forecast.day === 0 ? t("routine.sentence.today") : forecast.day === 1 ? t("routine.sentence.tomorrow") : t("routine.sentence.inDays", { count: forecast.day });
-  return t("routine.sentence.ifForecast", { phrase, weather, day });
+function forecastWords(forecast: WeatherCondition) {
+  return {
+    weather: t(`routine.sentence.weather.${forecast.is}` as MessageKey, { value: forecast.value ?? 0 }),
+    day: forecast.day === 0 ? t("routine.sentence.today") : forecast.day === 1 ? t("routine.sentence.tomorrow") : t("routine.sentence.inDays", { count: forecast.day }),
+  };
 }
+
+const withForecast = (phrase: string, forecast: WeatherCondition) => t("routine.sentence.ifForecast", { phrase, ...forecastWords(forecast) });
 
 const forecastOf = (trigger: AutomationTrigger, conditions: AutomationCondition[]) =>
   conditionsFor(trigger, conditions).find((c): c is WeatherCondition => c.type === "weather");
@@ -189,18 +207,22 @@ function others(targets: readonly NotifyTarget[], properties: readonly DatabaseP
 
 const tellsRunner = (targets: readonly NotifyTarget[]) => targets.some((target) => target.kind === "runner");
 
-/** "Sends you a message" and the like: `you` for the person alone, which some languages say differently. */
+/**
+ * "Sends you a message" and the like: `you` for the person alone, which some languages say differently. `owner`: the
+ * name in place of "you", of someone else's routine.
+ */
 function addressed(
   targets: readonly NotifyTarget[],
   properties: readonly DatabaseProperty[] | undefined,
+  owner: string | null,
   you: MessageKey,
   self: MessageKey,
   general: MessageKey,
 ): string | null {
   const rest = others(targets, properties, self === "routine.sentence.toYou");
   const runner = tellsRunner(targets);
-  if (runner && !rest.length) return t(you);
-  const who = [...(runner ? [t(self)] : []), ...rest];
+  if (runner && !rest.length && !owner) return t(you);
+  const who = [...(runner ? [owner ?? t(self)] : []), ...rest];
   return who.length ? t(general, { who: andList(who) }) : null;
 }
 
@@ -227,21 +249,23 @@ function resultText(form: RoutineForm, refs: RoutineRefs): string | null {
 }
 
 /** What it does, without a full stop; null while there is nothing to say. */
-function whatText(form: RoutineForm, refs: RoutineRefs, { properties }: SummaryOptions): string | null {
+function whatText(form: RoutineForm, refs: RoutineRefs, opts: SummaryOptions): string | null {
+  const { properties } = opts;
+  const owner = ownerOf(form, opts);
   if (form.kind === "steps") return form.steps.length ? t("routine.sentence.steps", { count: form.steps.length }) : null;
   if (form.kind === "message") {
     const { message } = form;
     if (!hasRow(form.when) && !message.title?.trim() && !message.body?.trim()) return null;
     return message.quiet
-      ? addressed(message.to ?? [], properties, "routine.sentence.sendsYouQuietly", "routine.sentence.toYou", "routine.sentence.sendsQuietly")
-      : addressed(message.to ?? [], properties, "routine.sentence.sendsYou", "routine.sentence.toYou", "routine.sentence.sends");
+      ? addressed(message.to ?? [], properties, owner, "routine.sentence.sendsYouQuietly", "routine.sentence.toYou", "routine.sentence.sendsQuietly")
+      : addressed(message.to ?? [], properties, owner, "routine.sentence.sendsYou", "routine.sentence.toYou", "routine.sentence.sends");
   }
   if (!form.task.instructions.trim()) return null;
   const { sources } = form.task;
   const read = sources.workspace ? [] : readItems(sources, hasRow(form.when));
   const result = resultText(form, refs);
   const parts = [
-    ...(sources.workspace ? [t("routine.sentence.readsAll")] : []),
+    ...(sources.workspace ? [owner ? t("routine.sentence.readsAllOf", { name: owner }) : t("routine.sentence.readsAll")] : []),
     ...(read.length ? [t("routine.sentence.reads", { what: andList(read) })] : []),
     ...(sources.web ? [t("routine.sentence.searches")] : []),
     ...(result ? [result] : []),
@@ -250,16 +274,18 @@ function whatText(form: RoutineForm, refs: RoutineRefs, { properties }: SummaryO
 }
 
 /** The sentences after the colon: whether it asks first, and who hears of a task. */
-function toldText(form: RoutineForm, { properties }: SummaryOptions): string[] {
+function toldText(form: RoutineForm, opts: SummaryOptions): string[] {
   if (form.kind !== "task" && form.kind !== "steps") return [];
+  const { properties } = opts;
+  const owner = ownerOf(form, opts);
   const ask = asksFirst(form);
   const told = form.kind === "task" ? form.task.told : null;
-  const parts = ask ? [t("routine.sentence.asks")] : [];
+  const parts = ask ? [owner ? t("routine.sentence.asksOther", { name: owner }) : t("routine.sentence.asks")] : [];
   // Who asks first tells its owner anyway, so that alone is not said twice.
   if (told && !(ask && !told.quiet && told.to.every((target) => target.kind === "runner"))) {
     const text = told.quiet
-      ? addressed(told.to, properties, "routine.sentence.tellsYouQuietly", "routine.sentence.youTold", "routine.sentence.tellsQuietly")
-      : addressed(told.to, properties, "routine.sentence.tellsYou", "routine.sentence.youTold", "routine.sentence.tells");
+      ? addressed(told.to, properties, owner, "routine.sentence.tellsYouQuietly", "routine.sentence.youTold", "routine.sentence.tellsQuietly")
+      : addressed(told.to, properties, owner, "routine.sentence.tellsYou", "routine.sentence.youTold", "routine.sentence.tells");
     if (text) parts.push(text);
   }
   return parts;
@@ -305,31 +331,53 @@ export function sentence(form: RoutineForm, refs: RoutineRefs, opts: SentenceOpt
 
 /* ---------- Closed rows ---------- */
 
-function readLine(form: RoutineForm): string {
+/** On a phone the database is named by the sentence above alone, and a forecast stands without "every day": "Rain for tomorrow · 07:00". */
+function whenLine(form: RoutineForm, refs: RoutineRefs, opts: ClosedLineOptions): string {
+  const { when } = form;
+  const forecast = whenChoiceOf(when, form.conditions) === "weather" ? forecastOf(when, form.conditions) : undefined;
+  if (forecast && opts.short && when.type === "schedule") {
+    const { weather, day } = forecastWords(forecast);
+    return `${capital(weather)} ${day} · ${when.time}`;
+  }
+  const plain = opts.short ? triggerText(when, { refs, properties: opts.properties, databaseId: null }, opts.now ?? new Date()) : formWhen(form, refs, opts);
+  return forecast ? withForecast(plain, forecast) : plain;
+}
+
+function readLine(form: RoutineForm, opts: ClosedLineOptions): string {
   const sources = sourcesOf(form);
   if (!sources) return "";
   const web = sources.web ? [t("routine.line.web")] : [];
-  if (sources.workspace) return [t("routine.line.everything"), ...web].join(", ");
+  const owner = ownerOf(form, opts);
+  if (sources.workspace) return [owner ? t("routine.line.everythingOf", { name: owner }) : t("routine.line.everything"), ...web].join(", ");
   const items = [...readItems(sources, hasRow(form.when)), ...web];
   return items.length ? t("routine.line.only", { list: items.join(", ") }) : t("routine.line.nothingRead");
 }
 
-function resultLine(form: RoutineForm, refs: RoutineRefs): string {
+/** The place, and that nothing else is changed: that second sentence has no room on a phone. */
+function resultLine(form: RoutineForm, refs: RoutineRefs, { short }: ClosedLineOptions): string {
   if (form.kind !== "task") return "";
   const { result } = form.task;
-  if (result.to === "rows") return t("routine.line.rows", { database: pageName(refs, result.databaseId, true), max: result.max });
-  if (result.to === "append") return t("routine.line.append", { page: pageName(refs, result.pageId, true) });
-  if (result.to === "page") return t("routine.line.newPage", { page: pageName(refs, result.parentId, true) });
-  return t("routine.line.onlyMessage");
+  if (result.to === "message") return short ? t("routine.line.onlyMessage") : `${t("routine.line.onlyMessage")}. ${t("routine.line.changesNothing")}`;
+  const place =
+    result.to === "rows"
+      ? t("routine.line.rows", { database: pageName(refs, result.databaseId, true), max: result.max })
+      : result.to === "append"
+        ? t("routine.line.append", { page: pageName(refs, result.pageId, true) })
+        : t("routine.line.newPage", { page: pageName(refs, result.parentId, true) });
+  return short ? place : `${place}. ${t("routine.line.changesNothingElse")}`;
 }
 
-function toldLine(form: RoutineForm, { properties }: SummaryOptions): string {
+function toldLine(form: RoutineForm, opts: SummaryOptions): string {
   if (form.kind === "steps") return "";
+  const { properties } = opts;
+  const owner = ownerOf(form, opts);
   const told = toldOf(form);
   const rest = told ? others(told.to ?? [], properties) : [];
   const runner = !!told && tellsRunner(told.to ?? []);
   if (!told || (!runner && !rest.length)) return t("routine.line.onlyFails");
-  const line = runner && !rest.length ? t("routine.line.onlyYou") : capital(andList([...(runner ? [t("common.you")] : []), ...rest]));
+  const list = andList([...(runner ? [owner ?? t("common.you")] : []), ...rest]);
+  // A name stays as it is written.
+  const line = runner && owner ? list : runner && !rest.length ? t("routine.line.onlyYou") : capital(list);
   return told.quiet ? t("routine.line.quietly", { line }) : line;
 }
 
@@ -360,26 +408,23 @@ function moreLine(form: RoutineForm, { now = new Date() }: SummaryOptions): stri
 }
 
 /** The value a closed row shows: what is missing there while something is, else what is set. */
-export function closedLine(section: SectionId, form: RoutineForm, refs: RoutineRefs, opts: SummaryOptions = {}): string {
+export function closedLine(section: SectionId, form: RoutineForm, refs: RoutineRefs, opts: ClosedLineOptions = {}): string {
   const missing = leftToDo(form, { database: opts.properties ? { properties: [...opts.properties] } : null }).find((l) => l.section === section);
   if (missing) return t(missing.key);
   switch (section) {
-    case "when": {
-      const plain = formWhen(form, refs, opts);
-      const forecast = whenChoiceOf(form.when, form.conditions) === "weather" ? forecastOf(form.when, form.conditions) : undefined;
-      return forecast ? withForecast(plain, forecast) : plain;
-    }
+    case "when":
+      return whenLine(form, refs, opts);
     case "what":
       if (form.kind === "steps") return t("routine.line.steps", { count: form.steps.length });
       return t(form.kind === "task" ? "routine.line.task" : "routine.line.message");
     case "read":
-      return readLine(form);
+      return readLine(form, opts);
     case "result":
-      return resultLine(form, refs);
+      return resultLine(form, refs, opts);
     case "told":
       return toldLine(form, opts);
     case "permissions":
-      return t(form.access.edit === "owner" ? "routine.line.youChange" : "routine.line.editorsChange");
+      return t(form.access.edit === "owner" ? "routine.line.youChange" : opts.short ? "routine.line.editorsShort" : "routine.line.editorsChange");
     case "more":
       return moreLine(form, opts);
   }
@@ -459,18 +504,27 @@ export function listLine(summary: RoutineSummary, refs: RoutineRefs, now = new D
 
 /* ---------- Folded steps ---------- */
 
-/** What one fixed step does, in words. */
-export function stepLine(step: ButtonStep, refs: RoutineRefs, properties?: readonly DatabaseProperty[]): string {
+/**
+ * What one fixed step does, in words. `row`: the routine is about a row, whose own page a step without a page writes to.
+ * `owner`: the name in place of "you", of someone else's routine.
+ */
+export function stepLine(
+  step: ButtonStep,
+  refs: RoutineRefs,
+  properties?: readonly DatabaseProperty[],
+  { row = true, owner = null }: { row?: boolean; owner?: string | null } = {},
+): string {
   switch (step.type) {
     case "add_row":
       return step.databaseId ? t("routine.line.addRowTo", { database: pageName(refs, step.databaseId, true) }) : t("button.step.add_row");
     case "create_page":
       return step.parentId ? t("routine.line.createUnder", { page: pageName(refs, step.parentId, true) }) : t("button.step.create_page");
     case "append_page":
-      return step.pageId ? t("routine.line.appendTo", { page: pageName(refs, step.pageId) }) : t("button.step.append_page");
+      if (step.pageId) return t("routine.line.appendTo", { page: pageName(refs, step.pageId) });
+      return t(row ? "routine.line.appendRow" : "button.step.append_page");
     case "notify": {
       const targets = step.to ?? [];
-      const who = [...(tellsRunner(targets) ? [t("routine.sentence.youTold")] : []), ...others(targets, properties)];
+      const who = [...(tellsRunner(targets) ? [owner ?? t("routine.sentence.youTold")] : []), ...others(targets, properties)];
       return who.length ? capital(t("routine.line.notify", { who: andList(who) })) : t("button.step.notify");
     }
     default:

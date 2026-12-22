@@ -45,7 +45,7 @@ import type { SectionProps } from "./types";
 
 const input =
   "rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 max-md:min-h-11 dark:border-neutral-700 dark:bg-neutral-900";
-const hint = "text-xs text-neutral-500";
+const hint = "text-xs text-neutral-500 dark:text-neutral-400";
 const chip = (on: boolean) =>
   `min-h-11 rounded-md border px-2 text-sm capitalize outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 md:min-h-8 ${
     on
@@ -130,7 +130,7 @@ function Help({ text, children }: { text: MessageKey; children: ReactNode }) {
         <div className="min-w-0 flex-1">{children}</div>
         <button
           type="button"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-neutral-500 outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-neutral-500 dark:text-neutral-400 outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60"
           aria-label={t("routine.when.help")}
           title={t("routine.when.help")}
           aria-expanded={shown}
@@ -304,7 +304,7 @@ function BeforeDate(props: SectionProps) {
                   </option>
                 ))}
               </Select>
-              <span className="text-sm text-neutral-500">{t("automation.offset.before")}</span>
+              <span className="text-sm text-neutral-500 dark:text-neutral-400">{t("automation.offset.before")}</span>
             </>
           )}
           <TimeField

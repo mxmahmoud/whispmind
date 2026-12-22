@@ -2,7 +2,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import type { AiProposalPreview, AiRunProposalView, AiRunStepView, AiRunView, DatabaseProperty } from "@whispmind/shared";
+import {
+  LOCALES,
+  setLocaleResolver,
+  type AiProposalPreview,
+  type AiRunProposalView,
+  type AiRunStepView,
+  type AiRunView,
+  type DatabaseProperty,
+} from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load.
 vi.hoisted(() => {
@@ -521,5 +529,21 @@ describe("what a routine was given to read", () => {
 
     expect(text({ sources: [source(1)], skipped: 2, leftOut: 4, inPart: 1 })).toContain("<p>Read 1 source · 2 could not be opened · 1 read in part · 4 left out</p>");
     expect(text({ sources: [], skipped: 1, leftOut: 0, inPart: 0 })).toBe("<div><p>Read 0 sources · 1 could not be opened</p></div>");
+  });
+
+  it("names the sources once, and only counts after that, in every language", () => {
+    const said = {
+      en: "Read 1 source · 2 could not be opened · 1 read in part · 4 left out",
+      de: "Gelesen: 1 Quelle · 2 ließen sich nicht öffnen · 1 nur teilweise gelesen · 4 ausgelassen",
+      fr: "Lu : 1 source · 2 n'ont pas pu être ouvertes · 1 lue en partie · 4 laissées de côté",
+      es: "Leído: 1 fuente · 2 no se pudieron abrir · 1 leída en parte · 4 omitidas",
+      it: "Letto: 1 fonte · 2 non si sono potute aprire · 1 letta in parte · 4 tralasciate",
+    };
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      const line = text({ sources: [source(1)], skipped: 2, leftOut: 4, inPart: 1 }).replaceAll("&#x27;", "'");
+      expect([locale, line.match(/<p>(.*?)<\/p>/)![1]]).toEqual([locale, said[locale]]);
+    }
+    setLocaleResolver(() => "en");
   });
 });

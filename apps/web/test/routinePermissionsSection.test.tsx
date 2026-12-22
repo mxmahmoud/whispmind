@@ -107,7 +107,7 @@ describe("the permissions of a database's routine", () => {
       expect(row.state.form.access.edit).toBe("editors");
       await act(async () => root!.unmount());
     }
-    expect((await draw(form({ owned: false }))).text()).toContain(t("routine.rights.runnerOther"));
+    expect((await draw(form({ owned: false }), { mine: false, ownerName: "Sam" })).text()).toContain("Only Sam turns it on and runs it.");
   });
 
   it("says in one line what it reads, changes and tells, by the names the refs gave only", async () => {
@@ -136,13 +136,11 @@ describe("the permissions of a database's routine", () => {
     expect(timed.rollup()).toBe("Changes Ideas");
   });
 
-  it("speaks of the person it runs as where that is not the one looking", async () => {
+  it("names the person it runs as where that is not the one looking", async () => {
     const open = form({ owned: false });
     const task = { ...open.task, sources: { ...NO_AI_SOURCES, workspace: true } };
-    const row = await draw({ ...open, task });
-    expect(row.rollup()).toBe(
-      "Reads everything the person it runs as can · changes Ideas · tells the person it runs as, Kim, and 1 person",
-    );
+    const row = await draw({ ...open, task }, { mine: false, ownerName: "Sam" });
+    expect(row.rollup()).toBe("Reads everything Sam can open · changes Ideas · tells Sam, Kim, and 1 person");
   });
 
   it("counts everything, the row, a page added to and an address called, never naming the address", async () => {

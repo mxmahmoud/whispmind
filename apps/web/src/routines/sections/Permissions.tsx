@@ -3,6 +3,7 @@ import { intlLocale, t, type AutomationAccess, type MessageKey, type NotifyTarge
 import { hasRow } from "../../database/automationForm";
 import { useUserDirectory } from "../../lib/queries";
 import { sourcesOf, stepsOf, type RoutineForm } from "../form";
+import { ownerOf } from "../summary";
 import type { EditorContext, SectionProps } from "./types";
 
 const EDITS: [AutomationAccess["edit"], MessageKey][] = [
@@ -20,11 +21,11 @@ function placeName(refs: RoutineRefs, id: string): string {
 }
 
 /** What a run reads, as a part of the line: everything, or what was chosen, the web and the row. Null for nothing. */
-function reads(form: RoutineForm, refs: RoutineRefs): string | null {
+function reads(form: RoutineForm, refs: RoutineRefs, owner: string | null): string | null {
   const sources = sourcesOf(form);
   if (!sources) return null;
   if (sources.workspace) {
-    const all = t(form.owned ? "routine.sentence.readsAll" : "routine.rights.readsAll");
+    const all = owner ? t("routine.sentence.readsAllOf", { name: owner }) : t("routine.sentence.readsAll");
     return andList([all, ...(sources.web ? [t("routine.sentence.searches")] : [])]);
   }
   const what = unique([
@@ -76,7 +77,7 @@ function tells(form: RoutineForm, ctx: EditorContext, nameOf: (id: string) => st
   const names = chosenIn(targets).map(nameOf);
   const unnamed = names.filter((name) => !name).length;
   return [
-    ...(targets.some((target) => target.kind === "runner") ? [t(form.owned ? "routine.rights.you" : "routine.rights.them")] : []),
+    ...(targets.some((target) => target.kind === "runner") ? [ownerOf(form, ctx) ?? t("routine.rights.you")] : []),
     ...names.flatMap((name) => (name ? [name] : [])),
     ...(unnamed ? [t("routine.sentence.people", { count: unnamed })] : []),
     ...unique(
@@ -92,7 +93,7 @@ function tells(form: RoutineForm, ctx: EditorContext, nameOf: (id: string) => st
 
 /** "Reads … · changes … · tells …", from the form and the names this person may see. */
 function rollup(form: RoutineForm, ctx: EditorContext, nameOf: (id: string) => string | undefined): string {
-  const read = reads(form, ctx.refs);
+  const read = reads(form, ctx.refs, ownerOf(form, ctx));
   const written = changes(form, ctx.refs);
   const told = tells(form, ctx, nameOf);
   const nothing = !written.writes && !written.calls && !written.unreadable;
@@ -119,9 +120,10 @@ export function Permissions({ form, set, ctx }: SectionProps) {
   const directory = useUserDirectory(form.databaseId !== null && !form.guest && chosenIn(targetsOf(form)).length > 0);
   if (form.databaseId === null) return null;
   const owner = form.owned && !form.guest;
+  const other = ownerOf(form, ctx);
   return (
     <div className="space-y-2" data-routine-permissions>
-      <p className="text-sm">{t(form.owned ? "routine.rights.runner" : "routine.rights.runnerOther")}</p>
+      <p className="text-sm">{other ? t("routine.rights.runnerOther", { name: other }) : t("routine.rights.runner")}</p>
       <fieldset disabled={!owner} className="min-w-0">
         <legend className="text-sm font-medium">{t("routine.rights.who")}</legend>
         {EDITS.map(([edit, label]) => (
@@ -139,7 +141,7 @@ export function Permissions({ form, set, ctx }: SectionProps) {
           </label>
         ))}
       </fieldset>
-      {!owner && <p className="text-xs text-neutral-500">{t(form.owned ? "routine.rights.guest" : "routine.rights.ownerDecides")}</p>}
+      {!owner && <p className="text-xs text-neutral-500 dark:text-neutral-400">{t(form.owned ? "routine.rights.guest" : "routine.rights.ownerDecides")}</p>}
       <p className="rounded-md bg-neutral-100 px-3 py-2 text-sm text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300" data-rights-rollup>
         {rollup(form, ctx, (id) => directory.data?.find((u) => u.id === id)?.name ?? ctx.refs.people[id]?.name)}
       </p>

@@ -76,7 +76,7 @@ function useOnlyMine(pageId: string): boolean {
 function SeenBy({ pageId }: { pageId: string }) {
   if (useOnlyMine(pageId)) return null;
   return (
-    <p className="text-xs text-neutral-500" data-result-seen>
+    <p className="text-xs text-neutral-500 dark:text-neutral-400" data-result-seen>
       {t("routine.where.visible")}
     </p>
   );

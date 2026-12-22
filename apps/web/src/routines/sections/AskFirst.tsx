@@ -28,7 +28,7 @@ export function SwitchRow({
     <div className="flex min-h-11 items-center justify-between gap-2" data-routine-option={name}>
       <div className="min-w-0 py-1">
         <span className="block text-sm">{label}</span>
-        {hint && <span className="block text-xs text-neutral-500">{hint}</span>}
+        {hint && <span className="block text-xs text-neutral-500 dark:text-neutral-400">{hint}</span>}
       </div>
       <Switch checked={checked} onChange={onChange} label={label} disabled={disabled} />
     </div>

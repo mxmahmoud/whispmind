@@ -19,7 +19,7 @@ import { VariableFields, formulaExample, variableNames } from "../../buttons/Ins
 import { StepsEditor, TemplateInput } from "../../buttons/StepsEditor";
 import { conditionVariables, hasRow } from "../../database/automationForm";
 import { canUseKind, withKind, type RoutineForm } from "../form";
-import { stepLine } from "../summary";
+import { ownerOf, stepLine } from "../summary";
 import type { SectionProps } from "./types";
 
 const CHOICES = [
@@ -28,8 +28,8 @@ const CHOICES = [
   { kind: "steps", title: "routine.what.steps", help: "routine.what.stepsHelp" },
 ] as const;
 
-const hint = "text-xs text-neutral-500";
-const label = "mb-0.5 block text-xs text-neutral-500";
+const hint = "text-xs text-neutral-500 dark:text-neutral-400";
+const label = "mb-0.5 block text-xs text-neutral-500 dark:text-neutral-400";
 
 /** The row "What it does": a message, a task in words or fixed steps. A guest has fixed steps alone, and no choice. */
 export function What(props: SectionProps) {
@@ -150,7 +150,7 @@ function Steps({ form, set, ctx }: SectionProps) {
       databaseId={form.databaseId}
       variables={conditionVariables(form.conditions)}
       folded
-      line={(step) => stepLine(step, ctx.refs, ctx.database?.properties)}
+      line={(step) => stepLine(step, ctx.refs, ctx.database?.properties, { row, owner: ownerOf(form, ctx) })}
       sourcesElsewhere={form.steps[0]?.type === "ai"}
     />
   );

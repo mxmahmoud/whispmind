@@ -271,9 +271,42 @@ describe("the closed rows", () => {
   });
 
   it("say that nothing is read, or everything", () => {
-    expect(line("read", task({}))).toBe("Nothing yet. Add what it should read.");
+    expect(line("read", task({}))).toBe("Nothing yet");
     expect(line("read", task({ sources: { ...NO_AI_SOURCES, workspace: true, web: true } }))).toBe("Everything you can read, the web");
     expect(line("result", task({}))).toBe("Only a message. Changes nothing.");
+  });
+
+  it("say only what is set on a phone, in every language", () => {
+    const short = (section: Parameters<typeof closedLine>[0], form: RoutineForm) => closedLine(section, form, refs(false), { now: NOW, short: true });
+    const results: RoutineForm["task"]["result"][] = [
+      { to: "rows", databaseId: "ideas", max: 5, values: {} },
+      { to: "append", pageId: "summary" },
+      { to: "page", parentId: "summary", title: "" },
+      { to: "message" },
+    ];
+    expect(results.map((result) => short("result", task({ result })))).toEqual([
+      "New rows in Ideas, at most 5",
+      "At the end of Weekly summary",
+      "New pages under Weekly summary",
+      "Only a message",
+    ]);
+    expect(line("result", task({ result: results[1] }))).toBe("At the end of Weekly summary. Changes nothing else.");
+    // The database is named by the sentence above.
+    const about = (when: AutomationTrigger) => closedLine("when", message([runner], { databaseId: "tasks", when }), refs(false), { properties: columns(false), now: NOW, short: true });
+    const whens = () => [
+      about({ type: "row_added" }),
+      about({ type: "date_reached", propertyId: "p_date", offset: { n: 2, unit: "days" }, time: "18:00" }),
+      about({ type: "property_changed", propertyId: "p_status", to: "o_done" }),
+      closedLine("when", message([runner], { when: schedule({ frequency: "daily", time: "07:00" }), conditions: [rain] }), refs(false), { now: NOW, short: true }),
+    ];
+    expect(whens()).toEqual(["When a row is added", "2 days before Date at 18:00", "When Status becomes Done", "Rain for tomorrow · 07:00"]);
+    const editors = task({}, { databaseId: "tasks", access: { edit: "editors", ask: false } });
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      const texts = [...results.map((result) => short("result", task({ result }))), short("read", task({})), short("permissions", editors), ...whens()];
+      // About what a line of a closed row holds at 390 px.
+      for (const text of texts) expect([locale, text, text.length <= 45, /[.]$/.test(text)]).toEqual([locale, text, true, false]);
+    }
   });
 
   it("say who is told, quietly too", () => {
@@ -306,6 +339,72 @@ describe("the closed rows", () => {
   it("count the fixed steps", () => {
     const steps: RoutineForm = { ...base(), kind: "steps", steps: [{ type: "webhook", url: "https://example.org" }] };
     expect(line("what", steps)).toBe("1 fixed step");
+  });
+});
+
+describe("a schedule every N", () => {
+  const every = (over: Partial<Extract<AutomationTrigger, { type: "schedule" }>>) => message([runner], { when: schedule(over) });
+  const EVERY_TWO_WEEKS = {
+    en: "Every 2 weeks on Thursday at 08:00",
+    de: "Alle 2 Wochen am Donnerstag um 08:00",
+    fr: "Toutes les 2 semaines, le jeudi à 08:00",
+    es: "Cada 2 semanas, el jueves a las 08:00",
+    it: "Ogni 2 settimane di giovedì alle 08:00",
+  };
+  /** Days whose names change with the article or in the plural, in one language or another. */
+  const OTHERS = {
+    en: ["Every 3 weeks on Monday and Sunday at 08:00", "Every 2 days at 08:00", "Every 2 months on day 15 at 08:00"],
+    de: ["Alle 3 Wochen am Montag und Sonntag um 08:00", "Alle 2 Tage um 08:00", "Alle 2 Monate am 15. um 08:00"],
+    fr: ["Toutes les 3 semaines, le lundi et dimanche à 08:00", "Tous les 2 jours à 08:00", "Tous les 2 mois, le 15 à 08:00"],
+    es: ["Cada 3 semanas, el lunes y domingo a las 08:00", "Cada 2 días a las 08:00", "Cada 2 meses el día 15 a las 08:00"],
+    it: ["Ogni 3 settimane di lunedì e domenica alle 08:00", "Ogni 2 giorni alle 08:00", "Ogni 2 mesi il giorno 15 alle 08:00"],
+  };
+
+  it("reads the same in the sentence, the closed row and the list, in every language", () => {
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      const form = every({ interval: 2 });
+      const listed = { id: "a", name: "", databaseId: null, trigger: form.when, lastRun: null, reduced: false } as unknown as RoutineSummary;
+      expect([locale, closedLine("when", form, refs(false), { now: NOW }), listLine(listed, refs(false), NOW)]).toEqual([locale, EVERY_TWO_WEEKS[locale], EVERY_TWO_WEEKS[locale]]);
+      expect(say(form).startsWith(EVERY_TWO_WEEKS[locale])).toBe(true);
+      const others = [every({ interval: 3, weekdays: [0, 1] }), every({ frequency: "daily", interval: 2 }), every({ frequency: "monthly", interval: 2, monthDay: 15 })];
+      expect([locale, ...others.map((other) => closedLine("when", other, refs(false), { now: NOW }))]).toEqual([locale, ...OTHERS[locale]]);
+    }
+  });
+});
+
+describe("someone else's routine that this person may change", () => {
+  const rows: RoutineForm["task"]["result"] = { to: "rows", databaseId: "ideas", max: 5, values: {} };
+  const everything = { ...NO_AI_SOURCES, workspace: true, web: true };
+  const told = { type: "notify" as const, to: [runner], title: "", body: "{{result}}" };
+  const theirs = (over: Partial<RoutineForm["task"]>, ask = false) => task(over, { when: schedule({}), owned: false, access: { edit: "editors", ask } });
+  const names = { ownerName: "Sam", now: NOW };
+
+  it("names its owner where the owner's own says you", () => {
+    expect(sentence(theirs({ sources: everything, result: rows, told }), refs(false), names)).toBe(
+      "Every Thursday at 08:00: reads everything Sam can open, searches the web, and adds up to 5 rows to Ideas. Asks Sam first.",
+    );
+    expect(sentence(theirs({ sources: { ...NO_AI_SOURCES, web: true }, result: rows, told: { ...told, to: [runner, people("u3")] } }), refs(false), names)).toBe(
+      "Every Thursday at 08:00: searches the web and adds up to 5 rows to Ideas. Tells Sam and 1 person.",
+    );
+    expect(sentence(message([runner], { when: schedule({}), owned: false }), refs(false), names)).toBe("Every Thursday at 08:00: sends Sam a message.");
+    expect(sentence(message([runner], { when: schedule({}), owned: false }), refs(false), { now: NOW })).toContain("sends someone else a message");
+    const form = theirs({ sources: everything });
+    expect(closedLine("read", form, refs(false), names)).toBe("Everything Sam can open, the web");
+    expect(closedLine("told", form, refs(false), names)).toBe("Sam");
+    expect(stepLine({ type: "notify", to: [runner, people("u3")], title: "" }, refs(false), undefined, { owner: "Sam" })).toBe("Notify Sam and 1 person");
+  });
+
+  it("says you to nobody else in any language, and you again once it is taken over", () => {
+    const word = (words: string) => new RegExp(`(?<!\\p{L})(${words})(?!\\p{L})`, "iu");
+    const you = { en: word("you"), de: word("du|dir|dich"), fr: word("vous"), es: word("tú|te|ti|puedes"), it: word("tu|te|ti|puoi") };
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      const form = theirs({ sources: everything, result: rows, told }, true);
+      const texts = (f: RoutineForm) => [sentence(f, refs(false), names), closedLine("read", f, refs(false), names), closedLine("told", f, refs(false), names)];
+      for (const text of texts(form)) expect([locale, text, you[locale].test(text), text.includes("Sam")]).toEqual([locale, text, false, true]);
+      for (const text of texts({ ...form, owned: true })) expect([locale, text, you[locale].test(text), text.includes("Sam")]).toEqual([locale, text, true, false]);
+    }
   });
 });
 
@@ -413,13 +512,16 @@ describe("a folded step", () => {
     expect(line({ type: "add_row", databaseId: "", values: {}, open: false })).toBe("Add a row to a database");
     expect(line({ type: "create_page", parentId: "summary", templateId: null, title: "", open: false })).toBe("Create a page under Weekly summary");
     expect(line({ type: "append_page", pageId: "summary", content: "x" })).toBe("Add to Weekly summary");
-    expect(line({ type: "append_page", pageId: null, content: "x" })).toBe("Add to a page");
+    // The page of the row it is about; without a row the page is still to be chosen.
+    expect(line({ type: "append_page", pageId: null, content: "x" })).toBe("Add text to the row's page");
+    expect(stepLine({ type: "append_page", pageId: null, content: "x" }, refs(false), undefined, { row: false })).toBe("Add to a page");
     expect(line({ type: "webhook", url: "https://example.org/x" })).toBe("Call a webhook");
     expect(line({ type: "notify", to: [runner, people("u2")], title: "" })).toBe("Notify you and 1 person");
     expect(line({ type: "update_row", values: {} })).toBe("Change this row");
     expect(line({ type: "ai", instructions: "x", sources: NO_AI_SOURCES, depth: "quick", output: { kind: "text" } })).toBe("Ask the AI");
     setLocaleResolver(() => "de");
     expect(line({ type: "add_row", databaseId: "ideas", values: {}, open: false }, true)).toBe("Zeile zu „Ideen“ hinzufügen");
+    expect(line({ type: "append_page", pageId: null, content: "x" }, true)).toBe("Text zur Seite der Zeile hinzufügen");
   });
 });
 

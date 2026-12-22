@@ -112,7 +112,7 @@ export function Told({ form, set, ctx }: SectionProps) {
       {(!ownerOnly || chosen.length > 0) && (
         <div className="space-y-1.5" data-told-people>
           <span className="block text-sm font-medium">{t("routine.told.people")}</span>
-          {!ownerOnly && <span className="block text-xs text-neutral-500">{t(placed ? "routine.told.peoplePlace" : "routine.told.peopleText")}</span>}
+          {!ownerOnly && <span className="block text-xs text-neutral-500 dark:text-neutral-400">{t(placed ? "routine.told.peoplePlace" : "routine.told.peopleText")}</span>}
           {chosen.length > 0 && (
             <ul className="flex flex-wrap gap-1.5">
               {chosen.map((id) => (
@@ -148,11 +148,11 @@ export function Told({ form, set, ctx }: SectionProps) {
               />
             </div>
           )}
-          {chosen.length >= NOTIFY_RECIPIENTS_MAX && <p className="text-xs text-neutral-500">{t("routine.told.full", { count: NOTIFY_RECIPIENTS_MAX })}</p>}
+          {chosen.length >= NOTIFY_RECIPIENTS_MAX && <p className="text-xs text-neutral-500 dark:text-neutral-400">{t("routine.told.full", { count: NOTIFY_RECIPIENTS_MAX })}</p>}
         </div>
       )}
       {ownerOnly && (
-        <p className="text-xs text-neutral-500" data-told-owner-only>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400" data-told-owner-only>
           {t("routine.told.ownerOnly")}
         </p>
       )}
@@ -198,7 +198,7 @@ export function Told({ form, set, ctx }: SectionProps) {
         </>
       )}
 
-      <p className="text-xs text-neutral-500">{t("routine.told.failures")}</p>
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">{t("routine.told.failures")}</p>
       {/* In a tab of its own: what is being set up here stays. */}
       <a
         href="/account#email"

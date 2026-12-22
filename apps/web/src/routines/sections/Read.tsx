@@ -9,6 +9,7 @@ import { PageGlyph } from "../../lib/icons";
 import { useNextFocus } from "../../lib/nextFocus";
 import { sourcesOf, withSources } from "../form";
 import { SourceChooser, type ChosenPlace } from "../SourceChooser";
+import { ownerOf } from "../summary";
 import { AskFirst, SwitchRow } from "./AskFirst";
 import type { SectionProps } from "./types";
 
@@ -46,7 +47,7 @@ function Remove({ name, onClick }: { name: string; onClick: () => void }) {
 function Head({ icon, name, children }: { icon: ReactNode; name: string; children?: ReactNode }) {
   return (
     <div className="flex items-center gap-2 pl-3">
-      <span aria-hidden className="shrink-0 text-neutral-500">
+      <span aria-hidden className="shrink-0 text-neutral-500 dark:text-neutral-400">
         {icon}
       </span>
       <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
@@ -112,7 +113,7 @@ function DatabaseCard({
 }
 
 /**
- * The row "What it may read": first that it runs with the owner's rights, then what was chosen, the web, the row that set
+ * The row "What it may read": first with whose rights it runs, then what was chosen, the web, the row that set
  * it off, and the way to "everything". For fixed steps that begin with an AI step it edits that step and holds
  * "Ask me first".
  */
@@ -122,6 +123,7 @@ export function Read({ form, set, ctx }: SectionProps) {
   const focusNext = useNextFocus();
   const sources = sourcesOf(form);
   if (!sources) return null;
+  const owner = ownerOf(form, ctx);
 
   const change = (next: AiStepSources) => set(withSources(form, next));
   const pages = sources.pages ?? [];
@@ -163,12 +165,12 @@ export function Read({ form, set, ctx }: SectionProps) {
   return (
     <div className="space-y-2" data-routine-read>
       <p className="rounded-md bg-neutral-100 px-3 py-2 text-sm text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300" data-read-as-you>
-        {t("routine.read.asYou")}
+        {owner ? t("routine.read.asOther", { name: owner }) : t("routine.read.asYou")}
       </p>
 
       {sources.workspace ? (
         <p className="py-1 text-sm font-medium" data-read-everything>
-          {t("routine.line.everything")}
+          {owner ? t("routine.line.everythingOf", { name: owner }) : t("routine.line.everything")}
         </p>
       ) : (
         <>
@@ -241,7 +243,7 @@ export function Read({ form, set, ctx }: SectionProps) {
             />
           )}
           {full.length > 0 && (
-            <p className="text-xs text-neutral-500" data-read-limit>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400" data-read-limit>
               {full.join(" ")}
             </p>
           )}
@@ -251,7 +253,7 @@ export function Read({ form, set, ctx }: SectionProps) {
       <SwitchRow
         name="web"
         label={t("automation.aiWeb")}
-        hint={t(ctx.offers.web ? "routine.read.webHint" : "automation.aiWebOff")}
+        hint={t(ctx.offers.web ? "routine.read.webHint" : "routine.read.webOff")}
         checked={sources.web}
         // While the web is off it can't be turned on; what was turned on before can still be turned off.
         disabled={!ctx.offers.web && !sources.web}

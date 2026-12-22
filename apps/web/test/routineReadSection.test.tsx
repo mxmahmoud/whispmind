@@ -133,6 +133,16 @@ describe("what a routine may read", () => {
     }
   });
 
+  it("says whom someone else's routine runs as, until it is taken over", async () => {
+    const theirs = reading({ workspace: true }, { owned: false });
+    const row = await draw(theirs, { mine: false, ownerName: "Sam" });
+    expect(row.all("[data-read-as-you]")[0]!.textContent).toBe("Runs as Sam, with their rights.");
+    expect(row.all("[data-read-everything]")[0]!.textContent).toBe("Everything Sam can open");
+    await act(async () => root!.unmount());
+    const unnamed = await draw(theirs, { mine: false, ownerName: null });
+    expect(unnamed.all("[data-read-as-you]")[0]!.textContent).toBe("Runs as someone else, with their rights.");
+  });
+
   it("adds pages and databases, and removes them again", async () => {
     const row = await draw(reading({}));
     await row.add("p_new");
@@ -217,7 +227,7 @@ describe("what a routine may read", () => {
     const off = { ai: true, web: false, weather: false };
     const row = await draw(reading({}), { offers: off });
     expect(row.toggle("web")!.hasAttribute("disabled")).toBe(true);
-    expect(row.text()).toContain(t("automation.aiWebOff"));
+    expect(row.text()).toContain(t("routine.read.webOff"));
     await act(async () => root!.unmount());
     const on = await draw(reading({ web: true }), { offers: off });
     expect(on.toggle("web")!.hasAttribute("disabled")).toBe(false);
