@@ -73,11 +73,11 @@ function useOnlyMine(pageId: string): boolean {
   return links.every((q, i) => q.data && !(q.data.link && (path[i] === pageId || q.data.link.includeSubpages)));
 }
 
-function SeenBy({ pageId }: { pageId: string }) {
+function SeenBy({ pageId, database }: { pageId: string; database: boolean }) {
   if (useOnlyMine(pageId)) return null;
   return (
     <p className="text-xs text-neutral-500 dark:text-neutral-400" data-result-seen>
-      {t("routine.where.visible")}
+      {t(database ? "routine.where.visibleDatabase" : "routine.where.visible")}
     </p>
   );
 }
@@ -169,7 +169,7 @@ export function Result({ form, set, ctx }: SectionProps) {
                     onPick={(place) => picked(place, { ...result, parentId: place.id })}
                   />
                 )}
-                {placeId && <SeenBy key={placeId} pageId={placeId} />}
+                {placeId && <SeenBy key={placeId} pageId={placeId} database={result.to === "rows"} />}
               </div>
             )}
           </div>

@@ -55,7 +55,8 @@ describe("the three choices", () => {
     standIn.ai = false;
     await create();
     expect(radio("task")!.hasAttribute("disabled")).toBe(true);
-    expect(section("what").textContent).toContain(t("routine.what.aiOff"));
+    // AI may well be on for the rest of the app: only what is said of routines is true in both cases.
+    expect(section("what").textContent).toContain("AI in routines is off on this server.");
     expect(radio("steps")!.hasAttribute("disabled")).toBe(false);
   });
 

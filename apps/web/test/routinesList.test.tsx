@@ -100,7 +100,7 @@ import { goToPage } from "../src/ai/links";
 import { App } from "../src/App";
 import { watchHistory } from "../src/lib/leaving";
 import { groupRoutines, relativeDay, rowState, secondLine } from "../src/routines/listText";
-import { NewRoutineButton, startersFor } from "../src/routines/NewRoutineChooser";
+import { moreStarters, NewRoutineButton, startersFor } from "../src/routines/NewRoutineChooser";
 import { RoutinesList, type OpenRoutine } from "../src/routines/RoutinesList";
 import { RoutinesPage } from "../src/routines/RoutinesPage";
 
@@ -686,7 +686,7 @@ describe("the ways to begin", () => {
   const everything = ["times", "remind", "added", "weekly", "rain", "web", "summary"];
 
   it("are only those that need nothing while the server has not said what it offers", () => {
-    expect(startersFor(undefined, false)).toMatchObject({ hidden: false });
+    expect(startersFor(undefined, false).missing).toEqual([]);
     expect(startersFor(undefined, false).starters.map((s) => s.id)).toEqual(["times", "remind", "added", "weekly"]);
     expect(startersFor({ ai: true, web: false, weather: false }, false).starters.map((s) => s.id)).toEqual([
       "times",
@@ -704,7 +704,7 @@ describe("the ways to begin", () => {
     expect(page.text()).toContain(t("routine.home.empty"));
     expect(shown(page)).toEqual(everything);
     expect(page.text()).toContain(t("routine.home.repeatHint", { button: t("recurrence.button") }));
-    expect(page.text()).not.toContain(t("routine.home.moreStarters"));
+    expect(page.all("[data-routine-more]")).toHaveLength(0);
     await does(() => press(page.one("[data-routine-starter='rain']")));
     expect(open).toHaveBeenLastCalledWith("new", "rain");
     await does(() => press(page.one("[data-routine-scratch]")));
@@ -715,7 +715,18 @@ describe("the ways to begin", () => {
     server.offers = { ai: false, web: false, weather: false };
     const page = await draw(list());
     expect(shown(page)).toEqual(["times", "remind", "added", "weekly"]);
-    expect(page.text()).toContain(t("routine.home.moreStarters"));
+    expect(page.one("[data-routine-more]").textContent).toBe("An administrator can allow more: AI and the weather.");
+  });
+
+  it.each([
+    [{ ai: false, web: true, weather: true }, "An administrator can allow more: AI."],
+    [{ ai: true, web: true, weather: false }, "An administrator can allow more: the weather."],
+    [{ ai: true, web: false, weather: true }, "An administrator can allow more: the web."],
+    [{ ai: true, web: false, weather: false }, "An administrator can allow more: the web and the weather."],
+  ])("name only what is off (%o)", async (offers, line) => {
+    server.offers = offers;
+    const page = await draw(list());
+    expect(page.one("[data-routine-more]").textContent).toBe(line);
   });
 
   it("have grey lines under them short enough for one line of the menu, in every language", () => {
@@ -723,7 +734,8 @@ describe("the ways to begin", () => {
       for (const language of ["en", "de", "fr", "es", "it"] as const) {
         setLocaleResolver(() => language);
         // The menu is 420 px wide: about 65 letters of their size.
-        for (const line of [t("routine.home.repeatHint", { button: t("recurrence.button") }), t("routine.home.moreStarters")]) expect(line.length, line).toBeLessThanOrEqual(60);
+        const lines = [t("routine.home.repeatHint", { button: t("recurrence.button") }), moreStarters(["ai", "weather"]), moreStarters(["web", "weather"])];
+        for (const line of lines) expect(line.length, line).toBeLessThanOrEqual(60);
       }
     } finally {
       setLocaleResolver(() => "en");
@@ -735,7 +747,7 @@ describe("the ways to begin", () => {
     const page = await draw(list("db1"));
     expect(shown(page)).toEqual(["weekly"]);
     expect(page.all("[data-routine-scratch]")).toHaveLength(1);
-    expect(page.text()).not.toContain(t("routine.home.moreStarters"));
+    expect(page.all("[data-routine-more]")).toHaveLength(0);
     expect(server.asked.map((a) => a.path)).not.toContain("/ai/info");
   });
 

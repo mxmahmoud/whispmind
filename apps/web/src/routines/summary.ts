@@ -80,7 +80,7 @@ const columnName = (properties: readonly DatabaseProperty[] | undefined, id: str
   return column ? quoted(column.name) : null;
 };
 
-const andList = (items: string[]) => new Intl.ListFormat(intlLocale(), { type: "conjunction" }).format(items);
+export const andList = (items: string[]) => new Intl.ListFormat(intlLocale(), { type: "conjunction" }).format(items);
 
 export const capital = (text: string) => text.charAt(0).toLocaleUpperCase(intlLocale()) + text.slice(1);
 

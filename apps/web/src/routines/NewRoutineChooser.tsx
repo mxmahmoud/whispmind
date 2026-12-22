@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
 import { createPortal } from "react-dom";
 import { AlignLeft, Bell, Clock, Database, Globe, Plus, Sun, type LucideIcon } from "lucide-react";
-import { t } from "@whispmind/shared";
+import { t, type MessageKey } from "@whispmind/shared";
 import { menuStep } from "../components/ReminderDialog";
 import { Button } from "../components/ui";
 import { Popover } from "../database/Popover";
@@ -10,7 +10,8 @@ import { useIsMobile } from "../lib/mobile";
 import { useSession } from "../lib/session";
 import { useOffers, type Offers } from "./offers";
 import { Overlay, useOverlayClose, type OverlayHandle } from "./Overlay";
-import { ROUTINE_STARTER_IDS, shownStarters, starterLabel, type RoutineStarterId } from "./starters";
+import { ROUTINE_STARTER_IDS, shownStarters, STARTER_NEEDS, starterLabel, type RoutineStarterId } from "./starters";
+import { andList } from "./summary";
 
 const ICONS: Record<RoutineStarterId, LucideIcon> = {
   times: Clock,
@@ -24,15 +25,30 @@ const ICONS: Record<RoutineStarterId, LucideIcon> = {
 
 const NOTHING_ALLOWED: Offers = { ai: false, web: false, weather: false };
 
+/** What an administrator can allow, by what a routine needs. */
+const NAMES = { ai: "routine.home.more.ai", web: "routine.home.more.web", weather: "routine.home.more.weather" } as const satisfies Record<string, MessageKey>;
+type Missing = keyof typeof NAMES;
+
 /**
  * The starters this person is offered. While the server hasn't said what it offers, only those that need nothing, so
- * that nothing is offered and then taken back; `hidden` once it is known that some are left out. A guest has only fixed
- * steps that add a row.
+ * that nothing is offered and then taken back; `missing` is what is known to be off that the others need. A guest has
+ * only fixed steps that add a row.
  */
 export function startersFor(offers: Offers | undefined, guest: boolean) {
   const ids: RoutineStarterId[] = guest ? ["weekly"] : shownStarters(offers ?? NOTHING_ALLOWED);
-  return { starters: ids.map((id) => ({ id, icon: ICONS[id] })), hidden: !guest && !!offers && ids.length < ROUTINE_STARTER_IDS.length };
+  const missing = new Set<Missing>();
+  if (!guest && offers)
+    for (const id of ROUTINE_STARTER_IDS) {
+      const needs = STARTER_NEEDS[id];
+      if (!needs || ids.includes(id)) continue;
+      // Without AI the web isn't named: it is AI that would search it.
+      missing.add(needs !== "ai+web" ? needs : offers.ai ? "web" : "ai");
+    }
+  return { starters: ids.map((id) => ({ id, icon: ICONS[id] })), missing: (Object.keys(NAMES) as Missing[]).filter((name) => missing.has(name)) };
 }
+
+/** The line about the starters that are left out: only what is off is named. */
+export const moreStarters = (missing: readonly Missing[]) => t("routine.home.moreStarters", { what: andList(missing.map((name) => t(NAMES[name]))) });
 
 const row =
   "flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm outline-none hover:bg-neutral-100 focus-visible:bg-neutral-100 dark:hover:bg-neutral-800 dark:focus-visible:bg-neutral-800";
@@ -41,7 +57,7 @@ const note = "px-3 py-2 text-xs text-neutral-500 dark:text-neutral-400";
 /** The starters, "Start from scratch" and where pages that repeat are set up. `menu`: drawn in a menu of its own. */
 export function NewRoutineChooser({ onChoose, menu = false }: { onChoose: (starter?: string) => void; menu?: boolean }) {
   const guest = useSession().user?.role === "guest";
-  const { starters, hidden } = startersFor(useOffers(), guest);
+  const { starters, missing } = startersFor(useOffers(), guest);
   const item = menu ? { role: "menuitem", tabIndex: -1 } : {};
   return (
     <div data-routine-chooser>
@@ -56,7 +72,11 @@ export function NewRoutineChooser({ onChoose, menu = false }: { onChoose: (start
         {t("routine.home.scratch")}
       </button>
       <p className={note}>{t("routine.home.repeatHint", { button: t("recurrence.button") })}</p>
-      {hidden && <p className={note}>{t("routine.home.moreStarters")}</p>}
+      {missing.length > 0 && (
+        <p className={note} data-routine-more>
+          {moreStarters(missing)}
+        </p>
+      )}
     </div>
   );
 }

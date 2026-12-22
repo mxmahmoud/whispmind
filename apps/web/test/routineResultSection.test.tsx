@@ -2,6 +2,7 @@ import { act, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  LOCALES,
   NO_AI_SOURCES,
   setLocaleResolver,
   t,
@@ -202,6 +203,16 @@ describe("where the result goes", () => {
       await act(async () => root!.unmount());
       const row = await draw(appendTo("p1"), {}, held(other));
       expect(row.all("[data-result-seen]")[0]!.textContent).toBe(t("routine.where.visible"));
+    }
+  });
+
+  it("calls a database a database", async () => {
+    const row = await draw(form({ task: { ...form().task, result: { to: "rows", databaseId: "db1", max: 5, values: {} } } }));
+    expect(row.all("[data-result-seen]")[0]!.textContent).toBe("Everyone who can open this database sees the result.");
+    // One line on a phone: about 57 letters.
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      expect(t("routine.where.visibleDatabase").length, locale).toBeLessThanOrEqual(56);
     }
   });
 
