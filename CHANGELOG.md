@@ -14,20 +14,47 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
-What to know before upgrading: migrations 0077 to 0079 run at the first start; they only add columns, indexes and
-tables, and existing data stays as it is. AI runs (work in steps), AI steps in automations and web searches are off
-until an administrator turns them on. Two things of the AI assistant are on: conversations are now kept on the server,
-and questions about Whispmind are answered from a built-in help ("Keep conversations" and "Help about the app" in the
+What to know before upgrading: make a backup of the data folder. Migrations 0077 to 0081 run at the first start. The
+first four only add columns, indexes and tables; 0081 rebuilds the table of automations, so that one can belong to a
+person instead of a database. Existing data stays as it is. Automations are now called routines, and a few rules about
+them changed: see the beginning of Changed. AI runs (work in steps), AI in routines and web searches are off until an
+administrator turns them on. Two things of the AI assistant are on: conversations are now kept on the server, and
+questions about Whispmind are answered from a built-in help ("Keep conversations" and "Help about the app" in the
 plugin's settings). Claude models may answer more slowly and cost more than before unless you choose an effort (see
 Changed).
 
 ### Added
 
+- Routines, a page for what Whispmind does by itself, in the sidebar and the command palette. It lists your own, with
+  when each runs next and how it last went; what needs a look stands first. A routine no longer needs a database: one of
+  your own runs at set times or by hand, and nobody else sees it, administrators included. "New routine" offers
+  ready-made starts, such as a reminder before a date or a message when rain is forecast (docs/ROUTINES.md).
+- A task in words for the AI, once an administrator allows AI in routines. You choose what it may read: up to 5 pages,
+  with their sub-pages if you like, up to 3 databases or a view of each, the web, or everything you can read. The result
+  goes into a database as new rows, to the end of a page, onto a new page each time, or only into a message to you. The
+  history says how many sources were read in part or could not be read.
+- "Ask me first": the result of a routine's AI waits in its history until you apply or dismiss it, for 14 days, and is
+  shown in full before it is applied: the whole text, or every cell of each new row.
+- "Try it once" for a message or a task: a trial changes nothing by itself and tells only you, also while the routine is
+  off. One about rows takes the row you name, the row changed last, or the row with the next date.
+- Routines can run only by hand, or whenever a row changes, in any column or in up to 10 you choose. In the API these
+  are the triggers `manual` and `row_changed`.
+- `{{result}}` in the message of a routine says what the run wrote and where, for example "3 new rows in Ideas". The
+  message after a task can be sent only when something was added, and a routine without a database can tell people you
+  choose by name.
+- The history of a routine lists its last 20 runs, with what each one did in numbers: rows added, pages created or added
+  to, people told and people left out.
+- You are told once when a routine was skipped three times in a row because the AI requests are used up, AI is off, or
+  the AI service or the forecast can't be had. When a routine is paused and its owner can no longer run it, people with
+  full access to its database are told, so that someone takes it over or deletes it.
+- The owner of a database's routine chooses who may change it: they alone, or everyone who can edit the database.
+- API: `GET` and `POST /api/automations` for one's own, `GET /api/automations/:id`, `GET /api/automations/:id/holds`,
+  and `POST /api/automations/:id/runs/:runId/apply` and `…/dismiss` for results that wait. They are not for API tokens.
+  Automations have `access`, their runs `outcome` (docs/API.md).
 - "Planning hub", a ready-made template under Work and under Personal, in all five languages: tasks, payments,
-  appointments, and ideas and events, with a dashboard and a "Getting started" page. Its automations remind you of
+  appointments, and ideas and events, with a dashboard and a "Getting started" page. Its routines remind you of
   deadlines, due payments and appointments, tell people about tasks given to them, stamp the payment date and add the
-  next payment of a repeating one. The weekly review and two automations that ask the AI come turned off
-  (docs/EDITOR.md).
+  next payment of a repeating one. The weekly review and two routines that ask the AI come turned off (docs/EDITOR.md).
 - Reminders without a date in a page: add one about any page you can read, or about a new note in your inbox, with "New
   reminder" on the Notifications page, "Remind me about this page…" in a page's menus and the command palette, or a time
   in quick capture. "Later" puts any reminder off, by up to a year. Each person can have 500 of their own not done yet.
@@ -36,36 +63,38 @@ Changed).
 - Choose the page or database Whispmind opens with: "Use as my start page" in a page's menus or the command palette, and
   "Back to my personal home" to undo it. When that page is in the trash or no longer shared with you, your personal home
   opens. Guests have no start page.
-- Buttons and automations have two new steps. "Notify people" tells the people of a person column, chosen people or the
-  automation's author, if they can see the page: in the notification feed, on their devices and by e-mail. A person gets
-  at most 30 such notices an hour, a step tells at most 20 people, and only members signed in to the app can set one up.
-  "Add to a page" adds Markdown text at the end of a chosen page or of the current one (docs/BUTTONS.md).
+- Buttons and routines have two new steps. "Notify people" tells the people of a person column, chosen people or the
+  routine's owner, if they can see the page: in the notification feed, on their devices and by e-mail, or, with
+  "Quietly", in the feed only. A person gets at most 30 such notices an hour, a step tells at most 20 people, and only
+  members signed in to the app can set one up. "Add to a page" adds Markdown text at the end of a chosen page or of the
+  current one (docs/BUTTONS.md).
 - The notification feed holds these notices, with a title and a link to their page, beside mentions and replies. A newer
-  notice about the same thing replaces the older one, and "Remind me later" makes a reminder of any entry. Read notices
-  go after 90 days, and at most 500 are kept per person. My account has an e-mail choice for them, on by default, also
-  for existing accounts.
-- Automations can go off before a date: minutes, hours, days or weeks, up to a year, at a chosen time of day for dates
+  notice about the same thing replaces the older one, and "Remind me later" makes a reminder of an entry about a page.
+  Read notices go after 90 days, and at most 500 are kept per person. My account has an e-mail choice for them, on by
+  default, also for existing accounts.
+- Routines can go off before a date: minutes, hours, days or weeks, up to a year, at a chosen time of day for dates
   without a time (09:00 by default). "Remind before…" in the menu of a date column sets up such a reminder in a short
   form.
-- Automations can run when a row is removed (moved to the trash, also by a calendar sync). Their steps read the row as
+- Routines can run when a row is removed (moved to the trash, also by a calendar sync). Their steps read the row as
   it was. The request that removes the row answers once they are done, or after 2 seconds.
-- Automations can have up to five "Only if" conditions, on the row or on the weather forecast at a place (once an
+- Routines can have up to five "Only if" conditions, on the row or on the weather forecast at a place (once an
   administrator has turned the weather on), and can count only the changes made by people, forms, connected services,
   agents (API tokens and MCP) or schedules.
-- Automations can have a time zone of their own. Steps can read `{{row.<column id>}}` and, with a weather condition,
+- Routines can have a time zone of their own. Steps can read `{{row.<column id>}}` and, with a weather condition,
   `{{weather.summary}}`, `{{weather.max}}` and others. Schedules and repeating templates offer Quarterly and Yearly.
-- "Run now" for scheduled automations and "Run again" for a failed or skipped run (`POST /api/automations/:id/run`, 6 a
-  minute, not for API tokens). The list of automations shows who each one runs as, the runs that wait or are under way
-  and why one was skipped, and offers examples to start from.
+- "Run now" for routines at set times or only by hand, and "Run again" for a failed or skipped run
+  (`POST /api/automations/:id/run`, 6 a minute, not for API tokens). Both are for the person the routine runs as.
 - Columns can have a default value for new rows: a value for text, number, currency, percent, select, multi-select,
   status, checkbox, link, e-mail and phone columns, the person who adds the row for person columns, today or up to 365
-  days later for date columns. It also fills rows added by forms, buttons, automations, recurring templates, the API,
+  days later for date columns. It also fills rows added by forms, buttons, routines, recurring templates, the API,
   MCP and plugins, but not by CSV and Notion imports or the desktop sync. A value given, or one of the row template,
   wins. A column that must be unique can't have one (400 `default_unique`; docs/DATABASES.md).
-- Templates, template files and copies of pages carry the automations of their databases. They are added paused and run
-  as the person who made the copy; only a ready-made template used in the app keeps the ones it turns on, except those
-  with an AI step. `POST /api/gallery/use` and `POST /api/gallery/import` take a `timeZone` for their schedules and
-  answer how many automations were `added` and `paused`; the first also takes `automations: "paused"`.
+- Templates, template files and copies of pages carry the routines of their databases that the person making the copy
+  may change. They are added paused and belong to that person; only a ready-made template used in the app keeps the ones
+  it turns on, except those with an AI step. The gallery says how many were added paused and how many stayed behind.
+  Those a guest brings can be taken over by a member who can edit the database. `POST /api/gallery/use` and
+  `POST /api/gallery/import` take a `timeZone` for their schedules and answer how many automations were `added`,
+  `paused` and `left` behind; the first also takes `automations: "paused"`.
 - The Database rows block can show up to three more columns after each row's title (`properties` in the dashboard widget
   tools and API).
 - CalDAV calendar 1.2.1: a calendar can be followed by its address (an .ics link), read only and with no CalDAV account.
@@ -103,21 +132,21 @@ Changed).
 - Runs can search the web, once administrators allow it: with a SearXNG server of your own, or Brave Search or
   DeepSeek Search with your key, set in the plugin's settings. The server reads the public pages found itself, within lists of allowed and refused
   domains, and never a page on the local network. Guests' runs never search the web.
-- Automations can start with an "Ask the AI" step, once AI runs and AI in automations are both on. It follows its
-  author's instructions, reads what they choose (the row, an address in it, a view, their pages, the web), and gives the
-  steps after it a text or named values, or adds up to 10 rows to a database. Members set it up in the app, never guests
-  or API tokens (docs/BUTTONS.md).
+- The steps of a routine can start with "Ask the AI", once AI runs and AI in routines are both on. It follows its
+  owner's instructions, reads what they allow, and gives the steps after it a text or named values, or adds up to 10
+  rows to a database. Members set it up in the app, never guests or API tokens (docs/BUTTONS.md).
 - My account › AI activity lists your own AI runs, to stop or delete them. Administration › AI holds the switches and
   limits and lists everyone's runs without their text. Their routes are under `/api/ai` and `/api/admin/ai`, closed to
   API tokens.
-- The activity log has two new filters: "Automations" (created, changed, turned on or off, deleted, paused after errors)
+- The activity log has two new filters: "Routines" (created, changed, turned on or off, deleted, paused after errors)
   and "AI runs" (started, ended, stopped by an administrator, a suggested change applied). What was asked or answered is
   never logged.
-- MCP: `create_database_automation` and `update_database_automation` take the trigger for removed rows, the time before
-  a date, whose changes count, `conditions` and `timeZone`; `create_database_property` and `update_database_property`
-  take a default value; `use_template` says how many automations it added and paused, always paused here (docs/MCP.md).
+- MCP: `create_database_automation` and `update_database_automation` take the triggers for removed rows, for rows that
+  change and for a start by hand, the time before a date, whose changes count, `conditions` and `timeZone`;
+  `create_database_property` and `update_database_property` take a default value; `use_template` says how many
+  automations it added, paused and left behind, always paused here (docs/MCP.md).
 - API: `POST /api/databases/:id/rows` takes `today`, the day default dates count from, and the answers to adding,
-  changing or copying a row say `automationsRan` when steps of automations ran, as other rows may then have changed too
+  changing or copying a row say `automationsRan` when steps of routines ran, as other rows may then have changed too
   (docs/API.md).
 - Plugins can use new host functions: `ui.Markdown`, `ui.copyText` and `ui.ai` to show text, copy it and show AI runs;
   `records` to keep small records per person in the database; `pages.exists` and `pages.within`; `content.databases`,
@@ -127,30 +156,67 @@ Changed).
 
 ### Changed
 
+- Automations are now called routines everywhere in the app (docs/ROUTINES.md). Those you have go on as they are, with
+  the changes below. The API, the MCP tools and template files keep the name `automation`.
+- Only the person a routine runs as can turn it on or run it by hand; administrators can't do it for them. Other editors
+  of the database can still pause it. Saving someone else's routine takes it over, as before: it then runs as you, and
+  now only you may change it until you say otherwise.
+- A new routine can be changed by its owner alone, whether the app, an API token or an agent made it, until they open it
+  to the database's editors. Those saved before can still be changed by the database's editors.
+- API: a new automation that asks the AI, tells anyone but its owner or calls a webhook starts turned off when the
+  request doesn't say `enabled`. Scripts that create one with a webhook have to send `"enabled": true` for it to run at
+  once. A `PUT` that leaves `enabled` out keeps it as it was.
+- A routine whose AI step reads a view, or anything else beyond its own row, and writes where others can read is now
+  always checked: the AI reviews the draft and corrects it. That takes two to four model calls instead of one, and
+  longer. When the review finds text addressed to an AI in what was read, or can't be made, the result waits for the
+  owner's OK.
+- What the AI wrote is sent to the routine's owner only. A step that sends it to other people now tells the owner
+  instead, and can't be saved again like that: write the others' text yourself, or use `{{result}}`. It can't be the
+  title of a new page either.
+- When others can see its result, an AI step that works on its own row is no longer given titles and values from other
+  databases, nor synced blocks made on other pages.
+- Why a run failed is told to the routine's owner only. Everyone else, scripts and agents included, sees how it went in
+  codes and counts (`error` and `note` are `null` for them), and these texts are deleted when somebody takes the routine
+  over.
+- People who can't change a routine see its name, whether it is on, what kind of thing sets it off and how its runs
+  went, and no longer its trigger's details, conditions or steps.
+- Limits: a routine starts at most 200 runs in 24 hours, and 60 in an hour when changes in a database set it off, so the
+  first sync of a large calendar no longer runs it for every entry. A person can have 100 routines, those taken over
+  included; whoever has more, from copies for example, can't turn another one on.
+- The message of a routine without a row leads to the page or database it wrote to, and only people who can open that
+  get it. Before, it led to the routine's own database.
+- The result of a formula in a step's text is put in as it is: a variable written in a cell is no longer filled in.
+- Notices that a routine failed or was paused open its history, and count towards the 30 notices a person gets in an
+  hour.
+- `POST /api/automations/:id/run` also answers the `run` it started (`{ "id" }`, or `null`).
+- A routine opens in one compact dialog in place of the automations window: a sentence that says what it does, and one
+  row for each thing to set, one of them open at a time. A row says what is missing, a refused save opens the row it is
+  about, and leaving with unsaved changes asks first, as in the editor of a button.
+- On phones, a database's tools other than Filter and Sort are behind "More" and no longer scroll out of sight, and the
+  sidebar's shortcuts show as a grid with their names.
+- AI assistant on phones: the chat fills the screen, its buttons are larger, and opening a page from it closes it so
+  that the page can be seen. On every screen, the note on what is sent where folds away behind a button after your first
+  question; warnings stay in sight.
 - AI assistant: Claude models are no longer asked for a low effort. With "Service default" the model decides, which can
   be slower and cost more. To keep the speed of 6.1.0 for the selection menu, choose Low under "Thinking effort:
   selection menu".
 - AI assistant: a rate limit and a spent quota or credit get different messages, with the time to wait when the service
   gives it. The number settings refuse a longest time outside 10 to 3,600 seconds and negative numbers.
-- Automations run through a queue, and each run shows in the log at once as queued, then as running. Those that call a
-  webhook, check the weather or ask the AI have a lane of their own, where at most 20 runs wait; further ones are
-  skipped as "busy". Runs still queued when the server stops run after the restart, and runs cut off are logged as
-  failed.
-- An automation that fails five times in a row is paused, and the person it runs as is told, also at the first failure
-  after a good run. An automation that already ran six times on the same row within an hour is skipped, which stops
-  loops.
-- `{{today}}` and `{{now}}` in scheduled automations follow the time zone of the schedule. They followed the server's,
+- Routines run through a queue, and each run shows in the history at once as waiting for its turn, then as running.
+  Those that call a webhook, check the weather or ask the AI have a lane of their own, where at most 20 runs wait;
+  further ones are skipped as "busy". Runs still queued when the server stops run after the restart, and runs cut off
+  are logged as failed.
+- A routine that fails five times in a row is paused, and the person it runs as is told, also at the first failure after
+  a good run. A routine that already ran six times on the same row within an hour is skipped, which stops loops.
+- `{{today}}` and `{{now}}` in routines at set times follow the time zone of the schedule. They followed the server's,
   as `{{= today()}}` in a formula still does.
-- An automation that waits for a select or status option keeps working when the option is renamed: the option is saved
-  by its id. Automations of 6.1.0 hold the name until they are saved again.
-- Renaming a column also updates the steps of the database's automations and button columns that name it, in `prop()`
+- A routine that waits for a select or status option keeps working when the option is renamed: the option is saved by
+  its id. Those of 6.1.0 hold the name until they are saved again.
+- Renaming a column also updates the steps of the database's routines and button columns that name it, in `prop()`
   and in `{{row.<column name>}}`, also when the rename comes through the desktop sync (docs/BUTTONS.md).
-- Automation runs are kept for 400 days at most. The runs in the API have `id`, `aiRunId`, `reason` and `note`, and
-  their `status` can also be `queued`, `running` or `waiting`. `PUT /api/automations/:id` keeps the conditions and the
-  time zone a request leaves out.
-- The automations window is laid out as "When", "Only if" and "Do". Changing the trigger keeps the steps, saving says
-  which step or value is missing, and saving someone else's automation asks first, as it then runs as you. Closing the
-  editor of an automation or a button with unsaved changes asks too.
+- Runs of routines are kept for 400 days at most. The runs in the API have `id`, `aiRunId`, `reason` and `note`, and
+  their `status` can also be `queued`, `running`, `waiting` or `held`. `PUT /api/automations/:id` keeps the conditions
+  and the time zone a request leaves out.
 - Reminders that came due more than a day earlier while the server was stopped are no longer dropped: each person gets
   one notification that names them, and they stay listed as due. A device that doesn't take a notification is tried
   again three times within ten minutes.
@@ -170,23 +236,26 @@ Changed).
 
 ### Fixed
 
+- A routine whose trigger or step this version can't read, one from a later version for example, no longer keeps the
+  whole list from loading. It is shown as unreadable, and saving never removes the step unnoticed.
+- A routine set off by a request with an API token runs with its owner's rights, and no longer fails outside the token's
+  spaces.
 - AI assistant: a reverse proxy no longer cuts an answer while the model thinks for a long time: the server sends a
   short mark every 10 seconds until the first word.
 - AI assistant: answers of Mistral's reasoning models, which arrive in pieces, are read correctly.
 - AI assistant: Copy under an answer works on servers opened at a plain `http://` address, and small grey text is
   readable in the dark look.
-- An automation that waits for a person in a Person column goes off when that person is added to the cell, also next to
+- A routine that waits for a person in a Person column goes off when that person is added to the cell, also next to
   others. A person's name never set it off.
-- Rows that an automation adds or changes right after an edit show in the table without reloading the page.
-- Dates and schedules of automations no longer go off at wrong times when the server's clock is behind, as on a small
-  board without a clock battery. Automations and reminders wait until it is right, for 30 minutes at most, and the
+- Rows that a routine adds or changes right after an edit show in the table without reloading the page.
+- Dates and set times of routines no longer go off at wrong times when the server's clock is behind, as on a small
+  board without a clock battery. Routines and reminders wait until it is right, for 30 minutes at most, and the
   server logs it.
 - A checkbox of a public database form that the visitor did not tick is stored as not ticked, also when the row template
   ticks it.
 - Reminder notifications no longer show the internal id of a page's custom icon, and the app says so when marking a
   reminder as done or changing an e-mail choice fails.
-- In the editor of buttons and automations, variables can be inserted with the keyboard, and long names of automations
-  show in full in the list.
+- In the editor of buttons and routines, variables can be inserted with the keyboard.
 - A dialog taller than the window scrolls, so that its last buttons can be reached, and one opened from a column's menu
   covers the whole window.
 - A small menu that grows after it opened no longer runs out of the window, and the settings of a Database rows block
@@ -203,6 +272,14 @@ Changed).
 
 ### Security
 
+- The steps of a button or a public form could be written so that they reached another part of the app, in the name of
+  the person who pressed the button or made the form. They no longer can. Earlier versions are affected.
+- A copy of a page or a database, and a template file, no longer hold routines that the person making them may not
+  change. They showed that person the instructions, recipients and addresses of those routines.
+- An API token can no longer save or turn on an automation that calculates over a view of a database outside the token's
+  spaces.
+- An AI step no longer opens a web address that a calendar sync or another connected service has just put into a row,
+  nor one when it isn't known who put it there.
 - Turning an automation on with an API token is checked like saving it: its steps must stay within the token's spaces.
 - A desktop sync push can no longer move a column or a view of another database, possibly in another space, into the
   database it names.

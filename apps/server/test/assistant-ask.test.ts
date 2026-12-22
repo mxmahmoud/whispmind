@@ -905,7 +905,7 @@ describe("AI assistant: help about the app itself", () => {
     expect((await ask(alice, "Comment partager une page avec un invité ?")).help[0]!.id).toBe("sharing-spaces-guests-and-groups");
     expect((await ask(alice, "¿Cómo sincronizo un calendario de Google?")).help[0]!.id).toBe("calendars");
     expect((await ask(alice, "Come creo un'automazione?")).help[0]!.id).toBe("routines");
-    expect(lastRequest().last).toContain("when a date arrives");
+    expect(lastRequest().last).toContain("before or on a date");
 
     // Boris may read his page: it comes as a page, numbered, never inside the help.
     const b = await ask(boris, "Wie stelle ich eine Erinnerung ein?");

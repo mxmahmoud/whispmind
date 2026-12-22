@@ -225,11 +225,11 @@ Keywords: routine, routines, automation, automations, automate, automated, autom
 Titles: Planifications, jours de la semaine et heures | Zeitpläne, Wochentage und Uhrzeiten | Programación, días de la semana y horas | Pianificazioni, giorni della settimana e orari
 Keywords: schedule, schedules, scheduled, weekday, weekdays, weekly, monthly, quarterly, yearly, recurring, monday, tuesday, wednesday, thursday, friday, saturday, sunday, timezone | planifier, planifié, planification, jour de la semaine, semaine, hebdomadaire, mensuel, mensuelle, trimestriel, annuel, récurrent, lundi, mardi, mercredi, jeudi, vendredi, samedi, dimanche, fuseau | Zeitplan, Zeitpläne, planen, Wochentag, Wochentage, Wochentagen, wöchentlich, monatlich, vierteljährlich, jährlich, regelmäßig, Montag, Dienstag, Mittwoch, Donnerstag, Freitag, Samstag, Sonntag, Uhrzeit, Uhrzeiten, Zeitzone | programar, programación, programada, día de la semana, semana, semanal, mensual, trimestral, anual, recurrente, lunes, martes, miércoles, jueves, viernes, sábado, domingo, zona horaria | pianificare, pianificazione, programmare, giorno della settimana, settimana, settimanale, mensile, trimestrale, annuale, ricorrente, lunedì, martedì, mercoledì, giovedì, venerdì, sabato, domenica, fuso orario
 
-- A routine "At set times" runs every day, every week on the weekdays you choose (Monday and Thursday, for example),
-  monthly on a day, quarterly or yearly, at one time of day. Every 2 or more days, weeks or months, a first day and a
-  last one are under "More options". It acts on no row: it adds rows, creates pages, adds text to a page, notifies you
-  or chosen people, gives the AI a task or calls a webhook. A time missed while the server was off still runs once,
-  within a day.
+- A routine (automation) "At set times" runs every day, every week on the weekdays you choose (Monday and Thursday, for
+  example), monthly on a day, quarterly or yearly, at one time of day. Every 2 or more days, weeks or months, a first
+  day and a last one are under "More options". It acts on no row: it adds rows, creates pages, adds text to a page,
+  notifies you or chosen people, gives the AI a task or calls a webhook. A time missed while the server was off still
+  runs once, within a day.
 - In a month too short for the day chosen, the last day of the month is used.
 - "Before or on a date" goes off for the date of each row, on the day or minutes to weeks before it, at the time of day
   you choose (09:00 by default) for dates without a time.
@@ -243,10 +243,10 @@ Keywords: schedule, schedules, scheduled, weekday, weekdays, weekly, monthly, qu
 Titles: Conditions météo | Wetterbedingungen | Condiciones del tiempo | Condizioni meteo
 Keywords: weather, forecast, rain, raining, rains, snow, storm, temperature, sunny, dry | météo, prévision, prévisions, pluie, pleut, neige, tempête, orage, température, soleil | Wetter, Wetterbedingung, Wetterbericht, Vorhersage, Regen, regnet, Schnee, schneit, Sturm, Gewitter, Temperatur, sonnig, trocken | tiempo meteorológico, meteorología, clima, pronóstico, lluvia, llueve, nieve, tormenta, temperatura, seco | meteo, previsioni, pioggia, piove, neve, tempesta, temporale, temperatura, asciutto
 
-- A routine can look at the weather: under "When", "When certain weather is forecast", or as a condition under "More
-  options", "Add a weather condition"; then search for the place. It holds when the forecast for today, or for one of
-  the next four days, says rain, snow, storm, wet, dry, a high above or below a temperature, or a low below one (°C).
-  For example: every Friday at 17:00, only if tomorrow is dry, notify me.
+- A routine (automation) can look at the weather: under "When", "When certain weather is forecast", or as a condition
+  under "More options", "Add a weather condition"; then search for the place. It holds when the forecast for today, or
+  for one of the next four days, says rain, snow, storm, wet, dry, a high above or below a temperature, or a low below
+  one (°C). For example: every Friday at 17:00, only if tomorrow is dry, notify me.
 - Steps after it can use {{weather.date}}, {{weather.summary}}, {{weather.max}}, {{weather.min}} and {{weather.place}}.
 - When no forecast is to be had, the run is skipped, not failed.
 - The weather has to be turned on by an administrator (Administration › Security). Without it, "Add a weather condition"
@@ -258,8 +258,8 @@ Keywords: weather, forecast, rain, raining, rains, snow, storm, temperature, sun
 Titles: L'IA dans les routines | KI in Routinen | La IA en las rutinas | L'IA nelle routine
 Keywords: AI step, ask the AI, instructions | étape IA, demander à l'IA, instructions | KI-Schritt, KI fragen, Anweisung, Anweisungen | paso de IA, preguntar a la IA, instrucciones | passaggio IA, chiedere all'IA, istruzioni
 
-- A routine can give the AI a task: under "What it does", "Describe a task in words". Fixed steps can begin with "Ask
-  the AI" too, whose result the steps after it use.
+- A routine (automation) can give the AI a task: under "What it does", "Describe a task in words". Fixed steps can begin
+  with "Ask the AI" too, whose result the steps after it use.
 - "What it may read": up to 5 pages, with their sub-pages if you like, up to 3 databases or a view of each, the row that
   set it off, the web, or everything you can read. Web searches are made from your task's text only.
 - "Where the result goes": new rows in a database (10 at most; those whose link or title is there already are left out),
