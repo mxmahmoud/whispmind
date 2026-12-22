@@ -60,7 +60,7 @@ import { copyText } from "../lib/browser";
 import { useRefreshPages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { SectionCard, SectionNav, useCurrentSection, useScrollToHash, type NavSection } from "../components/SectionNav";
-import { askConfirm } from "../lib/confirm";
+import { askConfirm, showAlert } from "../lib/confirm";
 import { PagePropertiesChoice } from "../components/PagePropertiesChoice";
 import { useNameNewPages } from "../lib/newPage";
 import { AiActivity, useAiActivity } from "../ai/AiActivity";
@@ -737,8 +737,13 @@ function EmailPrefsSection() {
   const qc = useQueryClient();
   const prefs = useQuery({ queryKey: ["email-prefs"], queryFn: () => api<{ enabled: boolean; prefs: EmailPrefs }>("/account/email") });
   const toggle = async (kind: EmailKind, on: boolean) => {
-    const data = await api<{ enabled: boolean; prefs: EmailPrefs }>("/account/email", { method: "PUT", body: { [kind]: on } });
-    qc.setQueryData(["email-prefs"], data);
+    try {
+      const data = await api<{ enabled: boolean; prefs: EmailPrefs }>("/account/email", { method: "PUT", body: { [kind]: on } });
+      qc.setQueryData(["email-prefs"], data);
+    } catch (e) {
+      void showAlert(e instanceof Error ? e.message : String(e));
+      await qc.invalidateQueries({ queryKey: ["email-prefs"] });
+    }
   };
   if (!prefs.data) return null;
   return (
@@ -752,7 +757,7 @@ function EmailPrefsSection() {
             <label key={kind} className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
-                className="h-4 w-4 accent-blue-600"
+                className="h-4 w-4 shrink-0 accent-blue-600"
                 checked={prefs.data.prefs[kind]}
                 onChange={(e) => void toggle(kind, e.target.checked)}
               />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bell, Check } from "lucide-react";
@@ -15,7 +15,7 @@ export const captureShortcutLabel = () => (isMac() ? "⌘⌥N" : "Ctrl Alt N");
 /** Opens quick capture with Ctrl+Alt+N (Cmd+Option+N on a Mac). */
 export function useCaptureShortcut(open: () => void) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.code === "KeyN") {
         e.preventDefault();
         open();
@@ -36,6 +36,16 @@ function useCapture() {
   };
 }
 
+/**
+ * Enter in the note adds it, as the button does: the browser first checks the fields of the form, and says so of a date
+ * filled in by half. Shift+Enter, and the Enter that ends a word typed with an input method, stay in the text.
+ */
+export function submitOnEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
+  if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+  e.preventDefault();
+  e.currentTarget.form?.requestSubmit();
+}
+
 /** A box to drop a note in the inbox; it stays open for the next one. */
 export function QuickCaptureDialog({ onClose }: { onClose: () => void }) {
   const capture = useCapture();
@@ -51,11 +61,13 @@ export function QuickCaptureDialog({ onClose }: { onClose: () => void }) {
 
   async function submit() {
     if (!text.trim() || saving) return;
+    // What was said about the note before this one.
+    setAdded(null);
+    setError(null);
     const at = remind ? fromInputValue(remind) : null;
     const problem = remind ? whenError(at) : null;
     if (problem) return setError(problem);
     setSaving(true);
-    setError(null);
     let note: PageSummary | null = null;
     try {
       note = await capture({ text });
@@ -95,20 +107,25 @@ export function QuickCaptureDialog({ onClose }: { onClose: () => void }) {
           aria-label={t("inbox.capture")}
           placeholder={t("inbox.placeholder")}
           className="w-full resize-none rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void submit();
-            }
+          onChange={(e) => {
+            setText(e.target.value);
+            setError(null);
           }}
+          onKeyDown={submitOnEnter}
         />
         <p className="mt-1 text-xs text-neutral-500">{t("inbox.hint")}</p>
         <div className="mt-3" data-capture-remind>
           <div className="mb-1 flex items-center gap-1.5 text-sm font-medium text-neutral-700 dark:text-neutral-300">
             <Bell size={14} /> {t("inbox.remind")}
           </div>
-          <WhenPicker value={remind} onChange={setRemind} clearable />
+          <WhenPicker
+            value={remind}
+            onChange={(value) => {
+              setRemind(value);
+              setError(null);
+            }}
+            clearable
+          />
         </div>
         {error && <p className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
         <div className="mt-4 flex items-center justify-between gap-2">

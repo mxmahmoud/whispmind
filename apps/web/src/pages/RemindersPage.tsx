@@ -21,7 +21,18 @@ export const entryText = (n: Pick<CommentNotification, "title" | "excerpt">) => 
 export const feedReminderBody = (n: Pick<CommentNotification, "title" | "excerpt" | "pageId">, at: Date) => reminderBody(at, entryText(n), n.pageId);
 
 /** One entry of the feed: a mention or reply, or a notice from an automation, a button or Whispmind itself. */
-export function FeedEntry({ n, onOpen, onRemindLater }: { n: CommentNotification; onOpen?: () => void; onRemindLater?: (anchor: HTMLElement) => void }) {
+export function FeedEntry({
+  n,
+  onOpen,
+  onRemindLater,
+  menuOpen = false,
+}: {
+  n: CommentNotification;
+  onOpen?: () => void;
+  onRemindLater?: (anchor: HTMLElement) => void;
+  /** Its menu "Remind me later" is open. */
+  menuOpen?: boolean;
+}) {
   const fresh = !n.read || (n as { wasUnread?: boolean }).wasUnread;
   // A notice from an automation or from Whispmind itself, not a person's mention or reply.
   const notice = n.kind === "automation" || n.kind === "system";
@@ -58,6 +69,8 @@ export function FeedEntry({ n, onOpen, onRemindLater }: { n: CommentNotification
         className="m-1.5 shrink-0 rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
         title={t("reminders.remindLater")}
         aria-label={t("reminders.remindLater")}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
         data-remind-later={n.id}
         onClick={(e) => onRemindLater?.(e.currentTarget)}
       >
@@ -109,6 +122,7 @@ function CommentNotifications() {
               void api("/comments/notifications/read", { method: "POST", body: { ids: [n.id] } });
             }}
             onRemindLater={(anchor) => setLater({ entry: n, anchor })}
+            menuOpen={later?.entry.id === n.id}
           />
         ))}
       </ul>
@@ -130,14 +144,80 @@ function CommentNotifications() {
 /** The heading, with the button for a reminder of one's own. A guest has no inbox: their reminders are about a page, which the page menu and the feed offer. */
 export function RemindersHeader({ guest, onNew }: { guest: boolean; onNew: () => void }) {
   return (
-    <div className="mb-4 flex items-center gap-3">
-      <h1 className="min-w-0 flex-1 text-2xl font-bold">{t("reminders.title")}</h1>
+    // A long word in the heading ("Benachrichtigungen") takes the line of a phone: the button then goes under it.
+    <div className="mb-4 flex flex-wrap items-center gap-3">
+      <h1 className="max-w-full grow text-2xl font-bold [overflow-wrap:anywhere]">{t("reminders.title")}</h1>
       {!guest && (
         <Button onClick={onNew} data-new-reminder>
           <Plus size={14} /> {t("reminders.new")}
         </Button>
       )}
     </div>
+  );
+}
+
+/**
+ * One of the reminders: what it is about, when it goes off, and what can be done with it. On a phone, the buttons are
+ * under the text.
+ */
+export function ReminderItem({
+  r,
+  laterOpen,
+  onLater,
+  onDone,
+  onEdit,
+  onDelete,
+}: {
+  r: Reminder;
+  /** Its menu "Later" is open. */
+  laterOpen: boolean;
+  onLater: (anchor: HTMLElement) => void;
+  onDone: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const custom = r.source === "custom";
+  return (
+    <li className="flex flex-wrap items-start gap-x-3 px-3 py-2 text-sm sm:flex-nowrap" data-reminder={r.id} data-reminder-source={r.source}>
+      <Bell size={16} className={`mt-0.5 shrink-0 ${r.due ? "text-red-600 dark:text-red-400" : "text-neutral-400"}`} />
+      <Link to={`/page/${r.pageId}`} className="min-w-0 flex-1">
+        {/* A reminder of one's own is named by what it is about; one on a date, by the date. */}
+        <span className="block font-medium [overflow-wrap:anywhere]">{custom ? r.text || pageTitle(r.pageTitle) : formatMentionDate(r.date)}</span>
+        {!custom && r.text && <span className="block truncate text-neutral-600 dark:text-neutral-300">{r.text}</span>}
+        {/* The time first: a long page title is what is cut off. */}
+        <span className="block truncate text-xs text-neutral-500" data-reminder-when>
+          {r.snoozedUntil ? t("reminders.snoozedTo", { when: formatWhen(goesOffAt(r)) }) : t("reminders.at", { when: formatWhen(r.remindAt) })}
+          {(!custom || (r.text && r.text !== pageTitle(r.pageTitle))) && ` · ${r.pageIcon ?? "📄"} ${pageTitle(r.pageTitle)}`}
+        </span>
+      </Link>
+      <span className="flex w-full shrink-0 justify-end gap-x-1 sm:w-auto sm:gap-x-3">
+        {r.due && (
+          <Button
+            variant="ghost"
+            onClick={(e) => onLater(e.currentTarget)}
+            title={t("reminders.later")}
+            aria-haspopup="menu"
+            aria-expanded={laterOpen}
+            data-reminder-later={r.id}
+          >
+            <Clock size={14} /> <span className="hidden sm:inline">{t("reminders.later")}</span>
+          </Button>
+        )}
+        <Button variant="ghost" onClick={onDone} title={t("reminders.done")}>
+          <Check size={14} /> <span className="hidden sm:inline">{t("reminders.done")}</span>
+        </Button>
+        {custom && (
+          <>
+            <Button variant="ghost" onClick={onEdit} title={t("reminders.edit")} aria-label={t("reminders.edit")}>
+              <Pencil size={14} />
+            </Button>
+            <Button variant="ghost" onClick={onDelete} title={t("common.delete")} aria-label={t("common.delete")}>
+              <Trash2 size={14} />
+            </Button>
+          </>
+        )}
+      </span>
+    </li>
   );
 }
 
@@ -156,8 +236,15 @@ export function RemindersPage() {
   const upcoming = list.filter((r) => !r.due);
 
   async function dismiss(r: Reminder) {
+    const before = qc.getQueryData<Reminder[]>(remindersKey);
     qc.setQueryData<Reminder[]>(remindersKey, (old) => old?.filter((x) => x.id !== r.id));
-    await api(`/reminders/${r.id}/dismiss`, { method: "POST" });
+    try {
+      await api(`/reminders/${r.id}/dismiss`, { method: "POST" });
+    } catch (e) {
+      // Not done after all: it comes back, also when the server can't be reached to ask for the list again.
+      qc.setQueryData(remindersKey, before);
+      void showAlert(e instanceof Error ? e.message : String(e));
+    }
     await qc.invalidateQueries({ queryKey: remindersKey });
   }
 
@@ -186,51 +273,17 @@ export function RemindersPage() {
           <section key={s.title} className="mb-8">
             <h2 className="mb-2 text-sm font-medium uppercase tracking-wide text-neutral-500">{s.title}</h2>
             <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800" data-reminders>
-              {s.items.map((r) => {
-                const custom = r.source === "custom";
-                return (
-                  <li key={r.id} className="flex items-start gap-3 px-3 py-2 text-sm" data-reminder={r.id} data-reminder-source={r.source}>
-                    <Bell size={16} className={`mt-0.5 shrink-0 ${r.due ? "text-red-600 dark:text-red-400" : "text-neutral-400"}`} />
-                    <Link to={`/page/${r.pageId}`} className="min-w-0 flex-1">
-                      {/* A reminder of one's own is named by what it is about; one on a date, by the date. */}
-                      <span className="block font-medium">{custom ? r.text || pageTitle(r.pageTitle) : formatMentionDate(r.date)}</span>
-                      {!custom && r.text && <span className="block truncate text-neutral-600 dark:text-neutral-300">{r.text}</span>}
-                      <span className="block truncate text-xs text-neutral-500">
-                        {(!custom || (r.text && r.text !== pageTitle(r.pageTitle))) && `${r.pageIcon ?? "📄"} ${pageTitle(r.pageTitle)} · `}
-                        {r.snoozedUntil ? t("reminders.snoozedTo", { when: formatWhen(goesOffAt(r)) }) : t("reminders.at", { when: formatWhen(r.remindAt) })}
-                      </span>
-                    </Link>
-                    {r.due && (
-                      <Button
-                        variant="ghost"
-                        onClick={(e) => setLater({ reminder: r, anchor: e.currentTarget })}
-                        title={t("reminders.later")}
-                        data-reminder-later={r.id}
-                      >
-                        <Clock size={14} /> <span className="hidden sm:inline">{t("reminders.later")}</span>
-                      </Button>
-                    )}
-                    <Button variant="ghost" onClick={() => dismiss(r)} title={t("reminders.done")}>
-                      <Check size={14} /> <span className="hidden sm:inline">{t("reminders.done")}</span>
-                    </Button>
-                    {custom && (
-                      <>
-                        <Button
-                          variant="ghost"
-                          onClick={() => setDialog({ kind: "edit", reminder: r })}
-                          title={t("reminders.edit")}
-                          aria-label={t("reminders.edit")}
-                        >
-                          <Pencil size={14} />
-                        </Button>
-                        <Button variant="ghost" onClick={() => void remove(r)} title={t("common.delete")} aria-label={t("common.delete")}>
-                          <Trash2 size={14} />
-                        </Button>
-                      </>
-                    )}
-                  </li>
-                );
-              })}
+              {s.items.map((r) => (
+                <ReminderItem
+                  key={r.id}
+                  r={r}
+                  laterOpen={later?.reminder.id === r.id}
+                  onLater={(anchor) => setLater({ reminder: r, anchor })}
+                  onDone={() => void dismiss(r)}
+                  onEdit={() => setDialog({ kind: "edit", reminder: r })}
+                  onDelete={() => void remove(r)}
+                />
+              ))}
             </ul>
           </section>
         ))}
@@ -238,6 +291,8 @@ export function RemindersPage() {
       {later && (
         <LaterMenu
           anchor={later.anchor}
+          // Put off, it is among the reminders to come, without the button.
+          elsewhere={() => document.querySelector<HTMLElement>(`[data-reminder="${CSS.escape(later.reminder.id)}"] a`)}
           onClose={() => setLater(null)}
           onPick={async (at) => {
             const { reminder } = await api<{ reminder: Reminder }>(`/reminders/${later.reminder.id}/snooze`, {

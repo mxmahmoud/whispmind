@@ -54,14 +54,14 @@ export function fromInputValue(value: string): Date | null {
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
-/** Whether `when` (the value of the time field) is still the time the reminder already has. */
-export const timeKept = (reminder: Pick<Reminder, "remindAt">, when: string) => toInputValue(new Date(reminder.remindAt)) === when;
+/** Whether `when` (the value of the time field) is still the time the reminder already has: the one it was postponed to, if it was. */
+export const timeKept = (reminder: Pick<Reminder, "remindAt" | "snoozedUntil">, when: string) => toInputValue(new Date(goesOffAt(reminder))) === when;
 
 /**
  * The body of `PATCH /api/reminders/:id` for one of the person's own reminders. The time is only sent when it was changed:
  * one already set is kept as it is, even when it has passed, so that the text alone can be changed.
  */
-export function reminderChange(reminder: Pick<Reminder, "remindAt">, at: Date, when: string, text: string): { text: string; date?: string; remindAt?: string } {
+export function reminderChange(reminder: Pick<Reminder, "remindAt" | "snoozedUntil">, at: Date, when: string, text: string): { text: string; date?: string; remindAt?: string } {
   const body = reminderBody(at, text);
   return timeKept(reminder, when) ? { text: body.text } : { text: body.text, date: body.date, remindAt: body.remindAt };
 }

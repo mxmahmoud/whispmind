@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { REMINDER_TEXT_MAX, t, type CommentNotification, type Reminder } from "@whispmind/shared";
-import { WhenPicker } from "../src/components/ReminderDialog";
-import { entryText, FeedEntry, feedReminderBody, RemindersHeader } from "../src/pages/RemindersPage";
+import { submitOnEnter } from "../src/components/QuickCapture";
+import { menuStep, WhenPicker } from "../src/components/ReminderDialog";
+import { entryText, FeedEntry, feedReminderBody, ReminderItem, RemindersHeader } from "../src/pages/RemindersPage";
 import { fromInputValue, reminderChange, timeKept, toInputValue } from "../src/lib/reminders";
 
 // The shared UI components read the page's branding tag when they load; there is no page here.
@@ -42,7 +43,7 @@ describe("the time field of a reminder", () => {
 });
 
 describe("changing one of one's own reminders", () => {
-  const past: Pick<Reminder, "remindAt"> = { remindAt: new Date(2020, 0, 1, 9, 0).toISOString() };
+  const past: Pick<Reminder, "remindAt" | "snoozedUntil"> = { remindAt: new Date(2020, 0, 1, 9, 0).toISOString(), snoozedUntil: null };
 
   it("sends only the text when the time was left as it is, even though it has passed", () => {
     const when = toInputValue(new Date(past.remindAt));
@@ -56,6 +57,83 @@ describe("changing one of one's own reminders", () => {
     expect(timeKept(past, when)).toBe(false);
     expect(body.date).toBe(when);
     expect(body.remindAt).toBe(new Date(2030, 4, 6, 7, 8).toISOString());
+  });
+
+  it("takes the time a postponed one was put off to as its time", () => {
+    const postponed = { ...past, snoozedUntil: new Date(2030, 0, 2, 9, 0).toISOString() };
+    expect(timeKept(postponed, "2030-01-02T09:00")).toBe(true);
+    expect(timeKept(postponed, "2020-01-01T09:00")).toBe(false);
+    expect(reminderChange(postponed, new Date(2030, 0, 2, 9, 0), "2030-01-02T09:00", "Text")).toEqual({ text: "Text" });
+  });
+});
+
+describe("a reminder in the list", () => {
+  const reminder = (over: Partial<Reminder> = {}): Reminder => ({
+    id: "r1",
+    pageId: "p1",
+    pageTitle: "Weekly plan",
+    pageIcon: null,
+    date: "2026-11-15T09:00",
+    remindAt: "2026-11-15T08:00:00.000Z",
+    text: "Water the plants",
+    source: "custom",
+    snoozedUntil: null,
+    due: true,
+    ...over,
+  });
+  const none = () => undefined;
+  const item = (r: Reminder, laterOpen = false) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <ReminderItem r={r} laterOpen={laterOpen} onLater={none} onDone={none} onEdit={none} onDelete={none} />
+      </MemoryRouter>,
+    );
+  const line = (html: string) => /data-reminder-when="true">([^<]*)</.exec(html)![1]!;
+
+  it("says the time before the page, whose title is what a narrow screen cuts off", () => {
+    const at = t("reminders.at", { when: "" }).trim();
+    expect(line(item(reminder()))).toMatch(new RegExp(`^${at} .+ · 📄 Weekly plan$`));
+    const postponed = line(item(reminder({ source: "mention", snoozedUntil: "2026-12-29T08:00:00.000Z" })));
+    expect(postponed.startsWith(t("reminders.snoozedTo", { when: "" }).trim())).toBe(true);
+    expect(postponed.endsWith("Weekly plan")).toBe(true);
+    // Named by the page already: only the time.
+    expect(line(item(reminder({ text: "" })))).not.toContain("Weekly plan");
+  });
+
+  it("says that Later opens a menu, and whether it is open", () => {
+    expect(item(reminder())).toMatch(/aria-haspopup="menu" aria-expanded="false" data-reminder-later="r1"/);
+    expect(item(reminder(), true)).toMatch(/aria-expanded="true" data-reminder-later="r1"/);
+    expect(item(reminder({ due: false }))).not.toContain("data-reminder-later");
+  });
+});
+
+describe("the keys of the menu Later", () => {
+  it("go through its entries and round at the ends", () => {
+    expect(menuStep("ArrowDown", 0, 4)).toBe(1);
+    expect(menuStep("ArrowDown", 3, 4)).toBe(0);
+    expect(menuStep("ArrowUp", 0, 4)).toBe(3);
+    expect(menuStep("ArrowUp", 2, 4)).toBe(1);
+    expect(menuStep("Home", 2, 4)).toBe(0);
+    expect(menuStep("End", 1, 4)).toBe(3);
+    expect(menuStep("Enter", 1, 4)).toBeNull();
+    expect(menuStep("ArrowDown", 0, 0)).toBeNull();
+  });
+});
+
+describe("Enter in quick capture", () => {
+  const press = (over: Record<string, unknown> = {}) => {
+    const form = { requestSubmit: vi.fn() };
+    const e = { key: "Enter", shiftKey: false, nativeEvent: { isComposing: false }, currentTarget: { form }, preventDefault: vi.fn(), ...over };
+    submitOnEnter(e as unknown as Parameters<typeof submitOnEnter>[0]);
+    return { sent: form.requestSubmit.mock.calls.length, kept: !e.preventDefault.mock.calls.length };
+  };
+
+  it("sends the form through the browser, which refuses a date filled in by half", () => {
+    expect(press()).toEqual({ sent: 1, kept: false });
+  });
+
+  it("stays in the text with Shift, while a word is composed, and for other keys", () => {
+    for (const over of [{ shiftKey: true }, { nativeEvent: { isComposing: true } }, { key: "a" }]) expect(press(over)).toEqual({ sent: 0, kept: true });
   });
 });
 
@@ -75,7 +153,7 @@ describe("the feed", () => {
     expect(out).toContain("Backup finished");
     expect(out).toContain("whitespace-pre-line");
     expect(out).toContain("First line\nSecond line");
-    expect(out).toContain('data-remind-later="n1"');
+    expect(out).toContain('aria-haspopup="menu" aria-expanded="false" data-remind-later="n1"');
   });
 
   it("shows a notice of Whispmind itself the same way", () => {
