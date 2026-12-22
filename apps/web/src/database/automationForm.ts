@@ -281,9 +281,15 @@ export function conditionsProblem(conditions: AutomationCondition[], data: Datab
 /** A removed row is in the trash: its steps may read it, not change it or write into it (the server refuses these). */
 export const changesRemovedRow = (s: ButtonStep) => s.type === "update_row" || (s.type === "append_page" && !s.pageId);
 
-/** The steps that act on no row, which are the ones a schedule keeps. */
+/** The steps that act on a row, which a schedule doesn't have. */
 export const needsRow = (s: ButtonStep) =>
-  s.type === "update_row" || (s.type === "append_page" && !s.pageId) || (s.type === "notify" && s.to.some((target) => target.kind === "people"));
+  s.type === "update_row" ||
+  (s.type === "append_page" && !s.pageId) ||
+  (s.type === "notify" && s.to.some((target) => target.kind === "people")) ||
+  (s.type === "ai" && (s.sources.row || !!s.sources.rowUrl));
+
+/** An AI step as a schedule can run it: without what it read of a row. The steps after it keep using its result. */
+const withoutRow = (s: ButtonStep): ButtonStep => (s.type === "ai" ? { ...s, sources: { ...s.sources, row: false, rowUrl: null } } : s);
 
 /** A step that would be refused for this trigger, as the message to show; null when they fit. */
 export function triggerStepsProblem(trigger: AutomationTrigger, steps: ButtonStep[]): MessageKey | null {
@@ -296,7 +302,7 @@ export function triggerStepsProblem(trigger: AutomationTrigger, steps: ButtonSte
 export function initialSteps(automation: Automation | null, trigger: AutomationTrigger, databaseId: string): ButtonStep[] {
   const saved = automation?.steps ?? [];
   if (trigger.type === "schedule") {
-    const fits = saved.filter((s) => !needsRow(s));
+    const fits = saved.map(withoutRow).filter((s) => !needsRow(s));
     if (automation && fits.length) return fits;
     return [{ type: "add_row", databaseId, values: {}, open: false }];
   }
@@ -348,6 +354,10 @@ type Viewer = Pick<PublicUser, "id" | "role"> | null | undefined;
 /** "Run now" is for a schedule, and for the person it runs as or an administrator. */
 export const canRunNow = (a: Pick<Automation, "trigger" | "createdBy">, user: Viewer) =>
   a.trigger.type === "schedule" && !!user && (a.createdBy === user.id || user.role === "admin");
+
+/** "Run again" is for a run that failed or was skipped, and for the person it runs as or an administrator. */
+export const canRunAgain = (a: Pick<Automation, "createdBy">, run: Pick<AutomationRun, "status"> | undefined, user: Viewer) =>
+  (run?.status === "error" || run?.status === "skipped") && !!user && (a.createdBy === user.id || user.role === "admin");
 
 /** Saving makes the person saving the one it runs as, so someone else's asks first. */
 export const takesOver = (a: Pick<Automation, "createdBy"> | null, user: Viewer) => !!a && !!user && a.createdBy !== user.id;

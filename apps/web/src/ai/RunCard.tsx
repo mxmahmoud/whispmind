@@ -6,7 +6,7 @@ import { Markdown } from "../components/Markdown";
 import { useCancelRun, useNow, useRun } from "./hooks";
 import { goToPage, hostOf, openExternal } from "./links";
 import { ProposalList } from "./ProposalList";
-import { announcement, answerResult, headline, runState, sourceHref, stepState, type Activity, type StepState } from "./runState";
+import { announcement, answerResult, headline, runState, sourceHref, stepState, taskAnswer, type Activity, type StepState } from "./runState";
 import { stepDetails } from "./StepDetails";
 
 export interface RunCardProps {
@@ -73,7 +73,7 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
   const state = runState(run, now);
   const [opened, setOpened] = useState(false);
   const steps = useId();
-  const result = state.status === "done" ? answerResult(run.result) : null;
+  const result = state.status === "done" ? (answerResult(run.result) ?? taskAnswer(run.result)) : null;
   // Over, the steps are one line until opened. At work they are all shown, but on a phone only the one under way.
   const listed = state.open || opened;
   return (

@@ -1,0 +1,110 @@
+import { describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { t, type AiInfo, type AiStep, type DatabaseData, type DatabaseProperty } from "@whispmind/shared";
+
+// The shared UI components read the page's branding tag when they load; there is no page here.
+vi.hoisted(() => {
+  const g = globalThis as Record<string, unknown>;
+  g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
+  g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+});
+
+import { AiStepEditor } from "../src/buttons/AiStepEditor";
+import { newAiStep } from "../src/buttons/aiStepForm";
+import { ButtonEditor } from "../src/buttons/ButtonEditor";
+
+const prop = (id: string, name: string, type: DatabaseProperty["type"]): DatabaseProperty => ({ id, name, type, config: {}, position: 0 });
+const database = {
+  id: "db1",
+  properties: [prop("p_title", "Name", "title"), prop("p_link", "Address", "url")],
+  views: [{ id: "v1", name: "Due soon" }],
+  rows: [],
+} as unknown as DatabaseData;
+const usage = { open: 0, openMax: 2, usedHour: 0, perHour: 10, usedDay: 0, perDay: 20 };
+const info = (patch: Partial<AiInfo> = {}) => ({ available: true, automations: true, web: true, budget: null, usage, ...patch }) as AiInfo;
+
+const render = (step: AiStep, over: { info?: AiInfo | null; hasRow?: boolean } = {}) => {
+  const client = new QueryClient();
+  client.setQueryData(["ai-info"], over.info === undefined ? info() : over.info);
+  client.setQueryData(["database", "db1"], database);
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <AiStepEditor
+        step={step}
+        onChange={() => {}}
+        databaseId="db1"
+        rowDb={over.hasRow === false ? null : database}
+        hasRow={over.hasRow !== false}
+        databases={[{ id: "db1", title: "Tasks", icon: null } as never]}
+        instructions={<textarea data-instructions />}
+        plain={(children) => <div>{children}</div>}
+        columnValues={(db) => <div data-own-values={db.id} />}
+      />
+    </QueryClientProvider>,
+  );
+};
+
+/** A text as it stands in the markup. */
+const shown = (key: Parameters<typeof t>[0]) => renderToStaticMarkup(<>{t(key)}</>);
+
+describe("the editor of an AI step", () => {
+  it("offers what the step may read, the row only where there is one", () => {
+    const html = render(newAiStep(true));
+    expect(html).toContain("data-instructions");
+    expect(html).toContain(shown("automation.aiRow"));
+    expect(html).toContain(shown("automation.aiRowUrl"));
+    expect(html).toContain("Due soon");
+    expect(html).toContain(shown("automation.aiWorkspace"));
+    expect(html).toContain(shown("automation.aiWebHint"));
+    const scheduled = render(newAiStep(false), { hasRow: false });
+    expect(scheduled).not.toContain(shown("automation.aiRow"));
+    expect(scheduled).not.toContain(shown("automation.aiRowUrl"));
+    expect(scheduled).toContain(shown("automation.aiViewRows"));
+  });
+
+  it("says when AI steps are off, have no service or can't search", () => {
+    expect(render(newAiStep(true), { info: null })).toContain(shown("automation.aiOff"));
+    expect(render(newAiStep(true), { info: info({ automations: false }) })).toContain(shown("automation.aiOff"));
+    expect(render(newAiStep(true), { info: info({ available: false }) })).toContain(shown("automation.aiNoService"));
+    expect(render(newAiStep(true), { info: info({ web: false }) })).toContain(shown("automation.aiWebOff"));
+    expect(render(newAiStep(true))).not.toContain(shown("automation.aiOff"));
+  });
+
+  it("shows the parts of each kind of result", () => {
+    const fields = render({ ...newAiStep(true), output: { kind: "fields", fields: [{ name: "Price", type: "number", hint: "" }] } });
+    expect(fields).toContain('value="Price"');
+    expect(fields).toContain(shown("automation.aiAddField"));
+    const rows = render({ ...newAiStep(true), output: { kind: "rows", databaseId: "db1", max: 4, values: {} } });
+    expect(rows).toContain('data-own-values="db1"');
+    expect(rows).toContain(shown("automation.aiRowsHint"));
+  });
+
+  it("is in the steps of an automation, with the variables it gives the steps after it; a button has neither", () => {
+    const client = new QueryClient();
+    client.setQueryData(["ai-info"], info());
+    const steps = [
+      { ...newAiStep(false), instructions: "Sum up." },
+      { type: "notify" as const, to: [{ kind: "runner" as const }], title: "" },
+    ];
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <ButtonEditor
+          initial={{ label: "", color: "default", steps, form: null }}
+          rowDatabaseId={null}
+          pageId={null}
+          defaultLabel=""
+          onSave={() => {}}
+          onClose={() => {}}
+          automation={{ title: "Automation", head: null, databaseId: "db1" }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(html).toContain("data-ai-step");
+    for (const variable of ["ai.text", "ai.sources"]) expect(html).toContain(`>${variable}</button>`);
+    expect(html).not.toContain(">ai.count</button>");
+    // The AI step doesn't move, and the step after it can't go above it.
+    const moves = [...html.matchAll(new RegExp(`aria-label="${t("button.moveUp")}"[^>]*`, "g"))].map((m) => m[0].includes("disabled"));
+    expect(moves).toEqual([true, true]);
+  });
+});

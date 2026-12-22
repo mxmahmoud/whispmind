@@ -2,11 +2,12 @@ import { createContext, useContext, useRef, useState, type ReactNode } from "rea
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import {
+  AI_INSTRUCTION_VARIABLES,
+  AI_STEP_INSTRUCTIONS_MAX,
   BUTTON_COLORS,
   BUTTON_VARIABLES,
   COMPUTED_TYPES,
   FORM_FIELD_TYPES,
-  NO_AI_SOURCES,
   NOTIFY_BODY_MAX,
   NOTIFY_RECIPIENTS_MAX,
   NOTIFY_TARGETS_MAX,
@@ -36,12 +37,16 @@ import { pageIcon } from "../lib/icons";
 import { LinkProtection } from "../components/LinkProtection";
 import { PersonChooser } from "../components/PersonChooser";
 import { useUserDirectory } from "../lib/queries";
+import { aiInfoQuery } from "../ai/hooks";
+import { AiStepEditor } from "./AiStepEditor";
+import { aiVariableNames, canMoveStep, newAiStep } from "./aiStepForm";
 
 const inputClass =
   "w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
 
-// The text field last focused, so that clicking a variable inserts it there.
-const InsertContext = createContext<{ focus: (insert: (text: string) => void) => void; insert: (text: string) => void }>({
+// The text field last focused, so that clicking a variable inserts it there. A field that can only hold some variables
+// names them (`only`): no others are offered while it is the one.
+const InsertContext = createContext<{ focus: (insert: (text: string) => void, only?: readonly string[]) => void; insert: (text: string) => void }>({
   focus: () => undefined,
   insert: () => undefined,
 });
@@ -53,12 +58,14 @@ function TemplateInput({
   multiline,
   placeholder,
   label,
+  only,
 }: {
   value: string;
   onChange: (v: string) => void;
   multiline?: boolean;
   placeholder?: string;
   label: string;
+  only?: readonly string[];
 }) {
   const { focus } = useContext(InsertContext);
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
@@ -76,7 +83,7 @@ function TemplateInput({
         el?.focus();
         el?.setSelectionRange(start + text.length, start + text.length);
       });
-    });
+    }, only);
   const props = {
     ref,
     value,
@@ -89,13 +96,13 @@ function TemplateInput({
   return multiline ? <textarea rows={3} {...props} /> : <input {...props} />;
 }
 
-/** The steps offered: not the AI step, which only automations have. */
-const STEP_TYPES: ButtonStepType[] = ["add_row", "update_row", "create_page", "append_page", "notify", "open", "webhook"];
+/** The steps offered. The AI step is offered in automations only, where the server allows it, and goes first. */
+const STEP_TYPES: ButtonStepType[] = ["ai", "add_row", "update_row", "create_page", "append_page", "notify", "open", "webhook"];
 
 /** The person columns of a database: a notify step tells the people they hold. */
 const peopleColumns = (db: DatabaseData | null) => (db?.properties ?? []).filter((p) => PEOPLE_TYPES.includes(p.type));
 
-function newStep(type: ButtonStepType, rowDb: DatabaseData | null, automation: boolean): ButtonStep {
+function newStep(type: ButtonStepType, rowDb: DatabaseData | null, automation: boolean, hasRow: boolean): ButtonStep {
   switch (type) {
     case "notify": {
       // The row's people when there are some; else the automation's author, or people to choose for a button.
@@ -120,7 +127,7 @@ function newStep(type: ButtonStepType, rowDb: DatabaseData | null, automation: b
     case "webhook":
       return { type, url: "" };
     case "ai":
-      return { type, instructions: "", sources: NO_AI_SOURCES, depth: "quick", output: { kind: "text" } };
+      return newAiStep(hasRow);
   }
 }
 
@@ -149,14 +156,30 @@ export function ButtonEditor({
   /** For a button in a page: its form may get a public link. */
   publicSource?: { pageId: string; blockId: string };
   /** Editing an automation's steps: its own settings replace the label and the form. */
-  automation?: { title: string; head: ReactNode; /** The heading of the steps, when "Steps" is not the word (an automation says "Do"). */ stepsTitle?: string };
+  automation?: {
+    title: string;
+    head: ReactNode;
+    /** The heading of the steps, when "Steps" is not the word (an automation says "Do"). */
+    stepsTitle?: string;
+    /** The database the automation belongs to (a schedule has no current row). */
+    databaseId?: string;
+  };
 }) {
   const [config, setConfig] = useState<ButtonConfig>(initial);
   const [adding, setAdding] = useState(false);
   // Guests can't set up steps that notify people (the server refuses them too).
   const guest = useQueryClient().getQueryData<PublicUser | null>(["me"])?.role === "guest";
+  // Whether the server lets this person's automations ask the AI.
+  const aiOffered = useQuery({ ...aiInfoQuery, enabled: !!automation }).data?.automations === true;
   const target = useRef<((text: string) => void) | null>(null);
-  const insertCtx = { focus: (f: (text: string) => void) => (target.current = f), insert: (text: string) => target.current?.(text) };
+  const [only, setOnly] = useState<readonly string[] | null>(null);
+  const insertCtx = {
+    focus: (f: (text: string) => void, names?: readonly string[]) => {
+      target.current = f;
+      setOnly(names ?? null);
+    },
+    insert: (text: string) => target.current?.(text),
+  };
   const rowDb = useQuery({
     queryKey: ["database", rowDatabaseId],
     queryFn: async () => (await api<{ database: DatabaseData }>(`/databases/${rowDatabaseId}`)).database,
@@ -171,6 +194,16 @@ export function ButtonEditor({
       steps.splice(i + by, 0, s!);
       return { ...c, steps };
     });
+  // After a step is removed, or put before the others, the field last focused may stand for another step: the next
+  // click on a variable writes nowhere until a field is chosen again.
+  const forgetField = () => {
+    target.current = null;
+    setOnly(null);
+  };
+  const removeStep = (i: number) => {
+    forgetField();
+    setConfig((c) => ({ ...c, steps: c.steps.filter((_, k) => k !== i) }));
+  };
   const fields = config.form?.fields ?? [];
   const setFields = (f: FormField[]) => setConfig((c) => ({ ...c, form: f.length ? { title: c.form?.title ?? "", fields: f } : null }));
 
@@ -179,7 +212,21 @@ export function ButtonEditor({
     ...BUTTON_VARIABLES.filter((v) => rowDatabaseId || !v.startsWith("row.")),
     ...(rowDb.data?.properties ?? []).filter((p) => p.type !== "button").map((p) => `row.${p.name}`),
     ...fields.map((f) => `form.${f.label}`),
-  ];
+    ...aiVariableNames(config.steps),
+  ].filter((v) => !only || only.includes(v));
+  const offered = STEP_TYPES.filter(
+    (type) =>
+      (type !== "update_row" || rowDatabaseId) &&
+      !(automation && type === "open") &&
+      !(guest && type === "notify") &&
+      (type !== "ai" || (!!automation && aiOffered && !guest && !config.steps.some((s) => s.type === "ai"))),
+  );
+  const addStep = (type: ButtonStepType) => {
+    const step = newStep(type, rowDb.data ?? null, !!automation, !!rowDatabaseId);
+    if (type === "ai") forgetField();
+    setConfig((c) => ({ ...c, steps: type === "ai" ? [step, ...c.steps] : [...c.steps, step] }));
+    setAdding(false);
+  };
 
   return (
     <div
@@ -277,13 +324,13 @@ export function ButtonEditor({
                         {i + 1}. {t(`button.step.${s.type}` as MessageKey)}
                       </span>
                       <span className="flex-1" />
-                      <IconButton label={t("button.moveUp")} disabled={i === 0} onClick={() => moveStep(i, -1)}>
+                      <IconButton label={t("button.moveUp")} disabled={!canMoveStep(config.steps, i, -1)} onClick={() => moveStep(i, -1)}>
                         <ArrowUp size={14} />
                       </IconButton>
-                      <IconButton label={t("button.moveDown")} disabled={i === config.steps.length - 1} onClick={() => moveStep(i, 1)}>
+                      <IconButton label={t("button.moveDown")} disabled={!canMoveStep(config.steps, i, 1)} onClick={() => moveStep(i, 1)}>
                         <ArrowDown size={14} />
                       </IconButton>
-                      <IconButton label={t("button.removeStep")} onClick={() => setConfig({ ...config, steps: config.steps.filter((_, k) => k !== i) })}>
+                      <IconButton label={t("button.removeStep")} onClick={() => removeStep(i)}>
                         <Trash2 size={14} />
                       </IconButton>
                     </div>
@@ -294,25 +341,15 @@ export function ButtonEditor({
                       pageId={pageId}
                       inAutomation={!!automation}
                       hasRow={!!rowDatabaseId}
+                      databaseId={automation?.databaseId ?? rowDatabaseId}
                     />
                   </li>
                 ))}
               </ol>
               {adding ? (
                 <div className="mt-2 flex flex-wrap gap-1" data-add-step>
-                  {STEP_TYPES.filter(
-                    (type) => (type !== "update_row" || rowDatabaseId) && !(automation && type === "open") && !(guest && type === "notify"),
-                  ).map((type) => (
-                    <Button
-                      key={type}
-                      type="button"
-                      variant="ghost"
-                      className="border border-neutral-200 dark:border-neutral-700"
-                      onClick={() => {
-                        setConfig({ ...config, steps: [...config.steps, newStep(type, rowDb.data ?? null, !!automation)] });
-                        setAdding(false);
-                      }}
-                    >
+                  {offered.map((type) => (
+                    <Button key={type} type="button" variant="ghost" className="border border-neutral-200 dark:border-neutral-700" onClick={() => addStep(type)}>
                       {t(`button.step.${type}` as MessageKey)}
                     </Button>
                   ))}
@@ -342,19 +379,21 @@ export function ButtonEditor({
                   {v}
                 </button>
               ))}
-              <button
-                type="button"
-                title={t("button.formulaVariable")}
-                aria-label={t("button.formulaVariable")}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  insertCtx.insert(rowDatabaseId ? '{{= dateAdd(prop(""), 1, "weeks")}}' : '{{= dateAdd(today(), 1, "weeks")}}');
-                }}
-                className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-700 hover:bg-blue-100 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-blue-950"
-                data-formula-variable
-              >
-                ∑ =
-              </button>
+              {!only && (
+                <button
+                  type="button"
+                  title={t("button.formulaVariable")}
+                  aria-label={t("button.formulaVariable")}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    insertCtx.insert(rowDatabaseId ? '{{= dateAdd(prop(""), 1, "weeks")}}' : '{{= dateAdd(today(), 1, "weeks")}}');
+                  }}
+                  className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-700 hover:bg-blue-100 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-blue-950"
+                  data-formula-variable
+                >
+                  ∑ =
+                </button>
+              )}
             </div>
             <p className="mb-3 -mt-2 text-xs text-neutral-500">{t("button.formulaVariable")}</p>
             <div className="flex justify-end gap-2">
@@ -458,6 +497,7 @@ function StepEditor({
   pageId,
   inAutomation,
   hasRow,
+  databaseId,
 }: {
   step: ButtonStep;
   onChange: (s: ButtonStep) => void;
@@ -467,6 +507,8 @@ function StepEditor({
   inAutomation: boolean;
   /** The steps have a current row (a button column, a button in a row's page, an automation on rows). */
   hasRow: boolean;
+  /** The database of the automation or of the row, if any. */
+  databaseId: string | null;
 }) {
   const databases = useDatabases();
   const templates = useQuery({ queryKey: ["page-templates"], queryFn: async () => (await api<{ pages: PageSummary[] }>("/pages/templates")).pages });
@@ -624,7 +666,27 @@ function StepEditor({
         </div>
       );
     case "ai":
-      return null;
+      return (
+        <AiStepEditor
+          step={step}
+          onChange={onChange}
+          databaseId={databaseId}
+          rowDb={rowDb}
+          hasRow={hasRow}
+          databases={databases.data ?? []}
+          plain={(children) => <TemplateFree>{children}</TemplateFree>}
+          instructions={
+            <TemplateInput
+              multiline
+              only={AI_INSTRUCTION_VARIABLES}
+              label={t("automation.aiInstructions")}
+              value={step.instructions}
+              onChange={(instructions) => onChange({ ...step, instructions: instructions.slice(0, AI_STEP_INSTRUCTIONS_MAX) })}
+            />
+          }
+          columnValues={(database, values, change) => <ColumnValues properties={database.properties} values={values} onChange={change} />}
+        />
+      );
   }
 }
 

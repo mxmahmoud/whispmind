@@ -9,6 +9,7 @@ import {
   t,
   type Automation,
   type AutomationCondition,
+  type AutomationRun,
   type AutomationTrigger,
   type DatabaseData,
   type DatabaseProperty,
@@ -21,12 +22,15 @@ import { ButtonEditor } from "../buttons/ButtonEditor";
 import { recurrenceText, ScheduleFields } from "../components/RecurrenceDialog";
 import { askConfirm, showAlert } from "../lib/confirm";
 import { ConditionsEditor } from "./AutomationConditions";
+import { aiStepFormProblem } from "../buttons/aiStepForm";
+import { RunCard } from "../ai/RunCard";
 import {
   OFFSET_CHOICES,
   ORIGIN_LABELS,
   STARTERS,
   automationBody,
   browserTimeZone,
+  canRunAgain,
   canRunNow,
   choiceOffset,
   clampOffset,
@@ -80,6 +84,8 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
   });
   const [editing, setEditing] = useState<Editing | null>(null);
   const [running, setRunning] = useState<string | null>(null);
+  // The automation whose last AI run is shown.
+  const [shown, setShown] = useState<string | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: automationsKey(data.id) });
   const attempt = async (work: () => Promise<unknown>) => {
     try {
@@ -93,6 +99,11 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
   const runNow = async (a: Automation) => {
     setRunning(a.id);
     await attempt(() => api(`/automations/${a.id}/run`, { method: "POST" }));
+    setRunning(null);
+  };
+  const runAgain = async (a: Automation, run: AutomationRun) => {
+    setRunning(a.id);
+    await attempt(() => api(`/automations/${a.id}/run`, { method: "POST", body: { runId: run.id } }));
     setRunning(null);
   };
 
@@ -187,6 +198,32 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
                     {last.note && ` ${last.note}`}
                   </span>
                 </p>
+              )}
+              {last && (canRunAgain(a, last, user) || last.aiRunId) && (
+                <div className="mt-1 flex flex-wrap items-center gap-2 pl-6">
+                  {canRunAgain(a, last, user) && (
+                    <Button variant="ghost" className="px-2 py-0.5 text-xs" disabled={running === a.id} onClick={() => void runAgain(a, last)} data-run-again>
+                      {t("automation.runAgain")}
+                    </Button>
+                  )}
+                  {last.aiRunId && (
+                    <Button
+                      variant="ghost"
+                      className="px-2 py-0.5 text-xs"
+                      aria-expanded={shown === a.id}
+                      onClick={() => setShown(shown === a.id ? null : a.id)}
+                      data-ai-run-toggle
+                    >
+                      {t(shown === a.id ? "automation.aiRunHide" : "automation.aiRunShow")}
+                    </Button>
+                  )}
+                </div>
+              )}
+              {/* Only the person it works for is told which AI run it was (and only they can read it). */}
+              {shown === a.id && last?.aiRunId && (
+                <div className="mt-2 pl-6" data-automation-ai-run>
+                  <RunCard key={last.aiRunId} runId={last.aiRunId} />
+                </div>
               )}
             </li>
           );
@@ -439,10 +476,11 @@ function AutomationEditor({ data, automation, draft, onDone }: { data: DatabaseD
       rowDatabaseId={kind === "schedule" ? null : data.id}
       pageId={null}
       defaultLabel=""
-      automation={{ title: automation ? t("automation.edit") : t("automation.new"), head, stepsTitle: t("automation.do") }}
+      automation={{ title: automation ? t("automation.edit") : t("automation.new"), head, stepsTitle: t("automation.do"), databaseId: data.id }}
       onClose={onDone}
       onSave={async (config) => {
-        const problem = triggerStepsProblem(trigger, config.steps) ?? conditionsProblem(conditionsFor(trigger, conditions), data);
+        const problem =
+          triggerStepsProblem(trigger, config.steps) ?? aiStepFormProblem(config.steps) ?? conditionsProblem(conditionsFor(trigger, conditions), data);
         if (problem) return void showAlert(t(problem));
         // Saving makes the person saving the one it runs as, with their access.
         if (asOther && !(await askConfirm(t("automation.confirmTakeOver", { name: automation!.createdByName })))) return;

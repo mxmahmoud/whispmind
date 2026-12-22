@@ -8,6 +8,7 @@ import {
   isOpenAiRun,
   t,
   type AiAnswerResult,
+  type AiTaskResult,
   type AiRunNotice,
   type AiRunSource,
   type AiRunStatus,
@@ -147,6 +148,28 @@ export function answerResult(result: unknown): AiAnswerResult | null {
     web: !!r.web,
     proposals: typeof r.proposals === "number" ? r.proposals : 0,
   };
+}
+
+/**
+ * What an automation's run worked out (AiTaskResult), shown like an answer: its text, its named values as a list, or
+ * how many rows it worked out. Null when it isn't one.
+ */
+export function taskAnswer(result: unknown): AiAnswerResult | null {
+  const r = result as Partial<AiTaskResult> | null | undefined;
+  const output = r?.output;
+  if (!output || !Array.isArray(r.sources) || !Array.isArray(r.notices)) return null;
+  const line = (value: unknown) => (value === null || value === undefined ? "–" : String(value).replace(/\s+/g, " "));
+  const text =
+    output.kind === "text"
+      ? String(output.text ?? "")
+      : output.kind === "fields"
+        ? Object.entries(output.fields ?? {})
+            .map(([name, value]) => `- ${name}: ${line(value)}`)
+            .join("\n")
+        : output.kind === "rows"
+          ? t("automation.aiRunRows", { count: output.rows?.length ?? 0 })
+          : null;
+  return text === null ? null : answerResult({ text, sources: r.sources, notices: r.notices, web: r.web });
 }
 
 /** Where a source can be opened: a page of this server, or a public web address. Help sections have no page. */
