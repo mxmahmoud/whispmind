@@ -42,7 +42,7 @@ import { fileStore, holdFiles } from "./files.js";
 import { encodeContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { listDescendants } from "./pages.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
-import { auditBroughtAutomations, BROUGHT_ACCESS, keepsNotifySteps, renewBlockIds, withoutNotifySteps } from "./templates.js";
+import { auditBroughtAutomations, broughtAccess, keepsNotifySteps, renewBlockIds, withoutNotifySteps } from "./templates.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { getPageRole } from "./permissions.js";
 import { HttpError } from "./http.js";
@@ -55,8 +55,8 @@ import { HttpError } from "./http.js";
  * The ready-made templates (gallery-builtins.ts) and the server's templates (server_templates) are kept in this form.
  * The automations of its databases travel too, without what only makes sense on the server they come from (see
  * portableAutomation, and readerAutomation for someone who can't edit the database), and are added paused unless a
- * ready-made template is used in the app. One with an AI step is added paused even then. Only the person using the
- * template may change what it brings (BROUGHT_ACCESS).
+ * ready-made template is used in the app. One with an AI step is added paused even then. Who may change what a
+ * template brings is said by broughtAccess (templates.ts): the person using it, and for a guest the database's editors.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -333,6 +333,7 @@ export async function useTemplateFile(
   const made: { id: string; name: string; databaseId: string }[] = [];
   // Button columns that notify people come without those steps for a guest or with a token, as in a copy.
   const keepNotify = keepsNotifySteps(db, target.userId);
+  const access = broughtAccess(db, target.userId);
 
   const writeRows = () =>
     db.transaction((tx) => {
@@ -452,7 +453,7 @@ export async function useTemplateFile(
             // A file with chosen pages or databases is refused when read; nothing written here may hold them either.
             steps: remap(a.steps.map(withoutChosenSources)),
             conditions: a.conditions.length ? remap(a.conditions) : null,
-            access: BROUGHT_ACCESS,
+            access,
             timeZone: target.timeZone ?? a.timeZone ?? null,
             createdBy: target.userId,
           })

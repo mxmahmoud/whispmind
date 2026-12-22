@@ -18,6 +18,7 @@ import {
   type TemplateFile,
   type TemplateFileAutomation,
   type AiStep,
+  type Automation,
   tIn,
   usesAi,
 } from "@whispmind/shared";
@@ -1214,6 +1215,46 @@ describe("the planning hub", () => {
     expect(other.statusCode).toBe(409);
     expect(other.json().error).toBe("not_owner");
     expect(automationsOf([tell.databaseId!]).find((a) => a.id === tell.id)!.enabled).toBe(false);
+  });
+
+  it("lets a member who can edit the database take over a routine a guest brought, and then turn it on", async () => {
+    const { page: shared, gina } = await guestPage();
+    expect((await gina.post("/api/gallery/use", { id: "builtin:hub", pageId: shared, timeZone: "UTC" })).statusCode).toBe(200);
+    const made = automationsOf(databasesUnder(shared).map((d) => d.id));
+    expect(made).toHaveLength(13);
+    for (const a of made) expect(a).toMatchObject({ enabled: false, createdBy: await gina.id(), access: { edit: "editors", ask: false } });
+    const tell = made.find((a) => a.name === text("hub.autoDayBefore"))!;
+    const stored = () => automationsOf([tell.databaseId!]).find((a) => a.id === tell.id)!;
+    const before = stored();
+    // Saved as it is shown: nothing about it is changed but who it runs as.
+    const shown = (await boris.get(`/api/automations/${tell.id}`)).json().automation as Automation;
+    const unchanged = { name: shown.name, trigger: shown.trigger, conditions: shown.conditions, timeZone: shown.timeZone, steps: shown.steps };
+    const save = (c: Client) => c.put(`/api/automations/${tell.id}`, unchanged);
+
+    // A viewer of the database can neither take it over nor turn it on.
+    expect((await boris.put(`/api/pages/${shared}/shares`, { userId: await alice.id(), role: "viewer" })).statusCode).toBe(200);
+    expect((await save(alice)).statusCode).toBe(404);
+    expect((await enable(alice, tell.id)).statusCode).toBe(404);
+    // Nor can the guest, who may not set up a routine that tells people.
+    expect(code(await save(gina))).toEqual([403, "guest_forbidden"]);
+    expect(code(await enable(gina, tell.id))).toEqual([403, "guest_forbidden"]);
+    // Nor an API token of a member who may edit the database.
+    const space = app.db.select({ id: pages.workspaceId }).from(pages).where(eq(pages.id, shared)).get()!.id;
+    const created = await boris.post("/api/tokens", { name: "Script", workspaceIds: [space], readOnly: false, expiresInDays: null });
+    const token = new TokenClient(app, created.json().token);
+    expect(code(await save(token))).toEqual([403, "notify_token"]);
+    expect(code(await enable(token, tell.id))).toEqual([403, "notify_token"]);
+    // Turning it on without saving it first is not a takeover.
+    expect(code(await enable(boris, tell.id))).toEqual([409, "not_owner"]);
+    expect(stored()).toEqual(before);
+
+    const taken = await save(boris);
+    expect(taken.statusCode, taken.body).toBe(200);
+    expect(taken.json().automation).toMatchObject({ enabled: false, createdBy: await boris.id(), access: { edit: "owner", ask: false } });
+    expect(stored()).toMatchObject({ createdBy: await boris.id(), access: { edit: "owner", ask: false }, steps: before.steps });
+    const on = await enable(boris, tell.id);
+    expect(on.statusCode, on.body).toBe(200);
+    expect(stored()).toMatchObject({ enabled: true, createdBy: await boris.id() });
   });
 
   it("ships two automations that ask the AI, switched off: a summary of the tasks due soon, and events nearby", () => {

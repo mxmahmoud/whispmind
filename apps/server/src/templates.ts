@@ -100,10 +100,16 @@ export function withoutNotifySteps<T extends object>(config: T): T {
 }
 
 /**
- * Who may do what with an automation that a copy or a template brought: the person it now runs as alone changes it, and
- * decides anew whether it asks first. What its author allowed was allowed for the original.
+ * Who may do what with the automations that a copy or a template brings for `userId`, the person they will run as. That
+ * person alone changes them, and decides anew whether they ask first: what the author allowed was allowed for the
+ * original. A guest's are open to the editors of their database instead. A guest may not turn on one that tells people
+ * or uses AI, and nobody turns on another person's, so only a member who takes it over by saving it can ever turn it
+ * on; it then runs with that member's rights (routes/automations.ts).
  */
-export const BROUGHT_ACCESS: AutomationAccess = { edit: "owner", ask: false };
+export function broughtAccess(db: Db, userId: string): AutomationAccess {
+  const user = db.select({ role: users.role }).from(users).where(eq(users.id, userId)).get();
+  return { edit: isGuest(user) ? "editors" : "owner", ask: false };
+}
 
 /**
  * Writes "automation created" in the activity log for each automation a template or a copy brought (`via`), as the
@@ -123,12 +129,12 @@ export function auditBroughtAutomations(db: Db, userId: string, made: readonly {
  * wherever it appears: links between pages, cells, view settings, file links, automations. Links to pages outside the
  * copy are kept.
  *
- * The automations of the copied databases are added paused, and run as the person copying once turned on; only that
- * person may change them (BROUGHT_ACCESS), and their AI steps come without the pages and databases chosen for them to
- * read. In the rest they come as they are for someone who may edit the original database; for anyone else, only as a
- * template file they make would carry them (readerAutomation: no webhooks or links to open, no notify steps, no
- * weather). One whose steps write to a page outside the copy that the person can't read (or a token can't reach) stays
- * behind. Each is written in the activity log. Button columns lose their notify steps when copied by a guest or with a
+ * The automations of the copied databases are added paused, and run as the person copying once turned on; who may change
+ * them is said by broughtAccess, and their AI steps come without the pages and databases chosen for them to read. In the
+ * rest they come as they are for someone who may edit the original database; for anyone else, only as a template file they
+ * make would carry them (readerAutomation: no webhooks or links to open, no notify steps, no weather). One whose steps
+ * write to a page outside the copy that the person can't read (or a token can't reach) stays behind. Each is written in
+ * the activity log. Button columns lose their notify steps when copied by a guest or with a
  * token (keepsNotifySteps).
  *
  * With `into`, the root's content goes into that existing page (applying a template), and its subpages under it.
@@ -190,6 +196,7 @@ export async function copyTreeCounted(
     .all();
   const canRead = canReadAs(db, target.userId);
   const keepNotify = keepsNotifySteps(db, target.userId);
+  const access = broughtAccess(db, target.userId);
   const checkOriginalIdentity = () => {
     for (const v of views) {
       if ((v.ownerPageId && !ids.has(v.ownerPageId)) || !hasRelationIdentityFilters(v.config)) continue;
@@ -327,7 +334,7 @@ export async function copyTreeCounted(
             // Pages and databases to read were chosen with the author's rights: the copy starts with none.
             steps: remap(a.steps.map(withoutChosenSources)),
             conditions: a.conditions.length ? remap(a.conditions) : null,
-            access: BROUGHT_ACCESS,
+            access,
             timeZone: a.timeZone,
             createdBy: target.userId,
           })

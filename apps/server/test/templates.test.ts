@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { attachments, automations, databaseProperties, databaseViews, pages } from "../src/db/schema.js";
+import { attachments, automations, databaseProperties, databaseViews, pages, users } from "../src/db/schema.js";
 import type { ProseMirrorNode } from "../src/collab.js";
 import { isBlankContent } from "../src/templates.js";
 import type { AiStep, ButtonStep, TemplateFile } from "@whispmind/shared";
@@ -304,6 +304,55 @@ describe("automations in a copy", () => {
       for (const id of t.chosen) expect(JSON.stringify(a)).not.toContain(id);
     }
     expect(t.original()).toEqual(before);
+  });
+
+  it("are open to the editors of their database when a guest made the copy", async () => {
+    const t = await routine({ chosen: false });
+    const team = (await boris.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    const shared = await boris.createPage(team, "For Gina");
+    const invited = await boris.post(`/api/pages/${shared}/guests`, { email: "gina@outside.example", role: "editor" });
+    expect(invited.statusCode, invited.body).toBe(200);
+    const gina = new Client(app);
+    const accepted = await gina.post(`/api/invitations/${invited.json().url.split("/invite/")[1]}/accept`, { name: "Gina", email: "gina@outside.example", password: "gina-password" });
+    expect(accepted.json().user.role).toBe("guest");
+    expect((await boris.put(`/api/pages/${t.root}/shares`, { userId: await gina.id(), role: "editor" })).statusCode).toBe(200);
+
+    // A template page filling a blank page, and a database duplicated where it is: both are copies for the guest. In
+    // this order, as the duplicate stays inside the template.
+    const blank = await gina.createPage(team, "", shared);
+    const applied = await gina.post(`/api/pages/${blank}/apply-template`, { templateId: t.root });
+    expect(applied.statusCode, applied.body).toBe(200);
+    const duplicated = await gina.post(`/api/pages/${t.ideas}/duplicate`);
+    expect(duplicated.statusCode, duplicated.body).toBe(200);
+
+    const copies = copiesOf(t.id);
+    expect(copies).toHaveLength(2);
+    for (const a of copies) expect(a).toMatchObject({ enabled: false, createdBy: await gina.id(), access: { edit: "editors", ask: false } });
+    expect(t.original().access).toEqual({ edit: "editors", ask: true });
+  });
+
+  it("are not made at all by a guest with an API token", async () => {
+    const alex = await inviteUser(app, boris, { name: "Alex", email: "alex@example.com", password: "alex-password" });
+    const ws = await alex.personalWorkspace();
+    const root = await alex.createPage(ws, "Planning");
+    const ideas = (await alex.post("/api/databases", { workspaceId: ws, parentId: root, title: "Ideas" })).json().database.id as string;
+    expect((await alex.patch(`/api/pages/${root}`, { template: true })).statusCode).toBe(200);
+    const added = await alex.post(`/api/databases/${ideas}/automations`, { name: "Note", trigger: { type: "row_added" }, steps: [{ type: "add_row", databaseId: ideas, values: {} }] });
+    expect(added.statusCode, added.body).toBe(200);
+    const made = await alex.post("/api/tokens", { name: "Script", workspaceIds: [ws], readOnly: false, expiresInDays: null });
+    const authorization = `Bearer ${made.json().token}`;
+    const count = () => app.db.select().from(automations).all().length;
+    const blanks = [await alex.createPage(ws, ""), await alex.createPage(ws, "")];
+    const use = (page: string) => new Client(app).request("POST", `/api/pages/${page}/apply-template`, { templateId: root }, { authorization });
+
+    // While Alex is a member, the token copies, and the copy is Alex's alone.
+    expect((await use(blanks[0]!)).statusCode).toBe(200);
+    expect(count()).toBe(2);
+    // A token made before its owner's account became a guest's makes no copy at all.
+    app.db.update(users).set({ role: "guest" }).where(eq(users.id, await alex.id())).run();
+    const refused = await use(blanks[1]!);
+    expect([refused.statusCode, refused.json().error]).toEqual([403, "guest_forbidden"]);
+    expect(count()).toBe(2);
   });
 
   it("stay off when what they read needs asking first, and say so to whoever turns them on", async () => {
