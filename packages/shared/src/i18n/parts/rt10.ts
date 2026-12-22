@@ -45,6 +45,11 @@ const en = {
   "routine.what.text": "Text",
   "routine.what.nextRows": "Next: what it reads and where it goes.",
   "routine.what.onlyTodayNow": "Only {{today}} and {{now}} work here",
+  "routine.step.addValue": "Add a value",
+  "routine.step.opens": "Opens it afterwards",
+  "routine.step.toldHint": "Only those who can open the page or row, and never for their own change.",
+  "routine.step.noRow": "This needs a row, and this routine has none.",
+  "routine.step.webhooksOff": "Webhooks are turned off on this server: this step fails.",
 } as const;
 
 export const rt10 = {
@@ -93,6 +98,11 @@ export const rt10 = {
     "routine.what.text": "Text",
     "routine.what.nextRows": "Danach: was sie liest und wohin es geht.",
     "routine.what.onlyTodayNow": "Hier gehen nur {{today}} und {{now}}",
+    "routine.step.addValue": "Wert hinzufügen",
+    "routine.step.opens": "Wird danach geöffnet",
+    "routine.step.toldHint": "Nur wer die Seite oder Zeile öffnen kann, und nie über eigene Änderungen.",
+    "routine.step.noRow": "Das braucht eine Zeile, und diese Routine hat keine.",
+    "routine.step.webhooksOff": "Webhooks sind auf diesem Server ausgeschaltet: Dieser Schritt schlägt fehl.",
   },
   fr: {
     "routine.editor.name": "Nom de la routine",
@@ -138,6 +148,11 @@ export const rt10 = {
     "routine.what.text": "Texte",
     "routine.what.nextRows": "Ensuite : ce qu'elle lit et où ça va.",
     "routine.what.onlyTodayNow": "Seuls {{today}} et {{now}} fonctionnent ici",
+    "routine.step.addValue": "Ajouter une valeur",
+    "routine.step.opens": "L'ouvre ensuite",
+    "routine.step.toldHint": "Seulement ceux qui peuvent ouvrir la page ou la ligne, jamais pour leur propre modification.",
+    "routine.step.noRow": "Il faut une ligne, et cette routine n'en a pas.",
+    "routine.step.webhooksOff": "Les webhooks sont désactivés sur ce serveur : cette étape échoue.",
   },
   es: {
     "routine.editor.name": "Nombre de la rutina",
@@ -183,6 +198,11 @@ export const rt10 = {
     "routine.what.text": "Texto",
     "routine.what.nextRows": "Después: qué lee y adónde va.",
     "routine.what.onlyTodayNow": "Aquí solo funcionan {{today}} y {{now}}",
+    "routine.step.addValue": "Añadir un valor",
+    "routine.step.opens": "La abre después",
+    "routine.step.toldHint": "Solo quien puede abrir la página o la fila, y nunca por sus propios cambios.",
+    "routine.step.noRow": "Esto necesita una fila, y esta rutina no tiene ninguna.",
+    "routine.step.webhooksOff": "Los webhooks están desactivados en este servidor: este paso falla.",
   },
   it: {
     "routine.editor.name": "Nome della routine",
@@ -228,5 +248,10 @@ export const rt10 = {
     "routine.what.text": "Testo",
     "routine.what.nextRows": "Poi: cosa legge e dove va.",
     "routine.what.onlyTodayNow": "Qui funzionano solo {{today}} e {{now}}",
+    "routine.step.addValue": "Aggiungi un valore",
+    "routine.step.opens": "La apre dopo",
+    "routine.step.toldHint": "Solo chi può aprire la pagina o la riga, e mai per le proprie modifiche.",
+    "routine.step.noRow": "Serve una riga, e questa routine non ne ha.",
+    "routine.step.webhooksOff": "I webhook sono disattivati su questo server: questo passaggio non riesce.",
   },
 } satisfies Part<typeof en>;

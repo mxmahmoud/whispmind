@@ -13,6 +13,7 @@ import {
 } from "@whispmind/shared";
 import { domainsFromText } from "../../buttons/aiStepForm";
 import { VariableFields, variableNames } from "../../buttons/InsertVariable";
+import { GROUND } from "../../buttons/StepParts";
 import { ColumnValues } from "../../buttons/StepsEditor";
 import { CountInput } from "../../components/CountInput";
 import { fixedInterval, frequencyChoice, shownChoice } from "../../components/recurrenceChoice";
@@ -35,7 +36,7 @@ export function More(props: SectionProps) {
   const sources = sourcesOf(form);
   const result = form.kind === "task" ? form.task.result : null;
   return (
-    <div className="space-y-3">
+    <div className={`space-y-2 ${GROUND}`}>
       <Conditions {...props} />
       {when.type === "schedule" && <Schedule {...props} />}
       {isRowTrigger(when) && <Origins {...props} trigger={when} />}
@@ -70,7 +71,7 @@ function Schedule({ form, set }: SectionProps) {
   const [chosen] = useState(() => frequencyChoice(rule));
   const every = !fixedInterval(shownChoice(chosen, rule));
   return (
-    <div className="flex flex-wrap gap-3">
+    <div className="flex flex-wrap gap-x-3 gap-y-2">
       {every && (
         <label>
           <span className={label}>{t("recurrence.interval")}</span>
@@ -162,9 +163,15 @@ function FixedValues({ form, set, ctx, databaseId }: SectionProps & { databaseId
   const result = task.result;
   return (
     <div>
-      <span className={label}>{t("automation.aiRowsValues")}</span>
+      <span className="mb-1 block text-sm font-medium">{t("automation.aiRowsValues")}</span>
       <VariableFields names={variableNames({ steps: [], hasRow: hasRow(form.when), properties: hasRow(form.when) ? ctx.database?.properties : [] })}>
-        <ColumnValues properties={target.properties} values={result.values} onChange={(values) => set({ task: { ...task, result: { ...result, values } } })} />
+        <ColumnValues
+          key={databaseId}
+          properties={target.properties}
+          values={result.values}
+          onChange={(values) => set({ task: { ...task, result: { ...result, values } } })}
+          compact
+        />
       </VariableFields>
     </div>
   );

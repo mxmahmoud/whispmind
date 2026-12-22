@@ -19,6 +19,9 @@ vi.mock("../src/lib/api", async (original) => ({
     if (path === "/ai/info") return info;
     if (path === "/databases") return { databases: [{ id: "db1", title: "Tasks", icon: null }] };
     if (path === "/databases/db1") return { database };
+    if (path === "/databases/wide") return { database: wide };
+    if (path === "/users") return { users: people };
+    if (path === "/buttons/webhook-policy") return policy;
     return { users: [], pages: [], results: [] };
   },
 }));
@@ -36,6 +39,21 @@ const database = {
   views: [],
   rows: [],
 } as unknown as DatabaseData;
+/** A title, a choice and 13 texts. */
+const wide = {
+  ...database,
+  id: "wide",
+  properties: [
+    { id: "w_title", name: "Name", type: "title", config: {}, position: 0 },
+    { id: "w_kind", name: "Kind", type: "select", config: { options: [{ id: "o1", name: "Idea", color: "gray" }] }, position: 1 },
+    ...Array.from({ length: 13 }, (_, i) => ({ id: `w_${i}`, name: `Column ${i + 1}`, type: "text", config: {}, position: i + 2 })),
+  ],
+} as unknown as DatabaseData;
+const people = [
+  { id: "u1", name: "Alex", email: "alex@example.org" },
+  { id: "u2", name: "Sam", email: "sam@example.org" },
+];
+let policy = { enabled: true, privateNetworks: false };
 const info = {
   available: true,
   automations: true,
@@ -270,6 +288,222 @@ describe("folded steps", () => {
     await list.press(list.named(t("button.step.notify")));
     expect(list.box.querySelectorAll("[data-add-step]")).toHaveLength(0);
     expect(list.open()).toEqual(["false", "true"]);
+  });
+});
+
+/** The columns that have a line of their own. */
+const lines = (box: FakeNode) => box.querySelectorAll("[data-value-line]").map((n) => n.getAttribute("data-value-line"));
+const row = (values: Record<string, string>): ButtonStep => ({ type: "add_row", databaseId: "wide", values, open: false });
+
+describe("the values of an open folded step", () => {
+  const opened = async (step: ButtonStep, props: Partial<StepsEditorProps> = {}) => {
+    const list = await draw([step], { folded: true, ...props });
+    await list.press(list.head(0));
+    const values = () => list.box.querySelectorAll("[data-column-values]")[0]!;
+    const toggle = () => values().querySelectorAll("[data-add-value-toggle]")[0];
+    const offered = () => values().querySelectorAll("[data-add-value-of]").map((n) => n.getAttribute("data-add-value-of"));
+    const choose = async (id: string) => {
+      await list.press(toggle());
+      await list.press(values().querySelectorAll(`[data-add-value-of='${id}']`)[0]);
+    };
+    const inputs = () => values().all().filter((n) => n.nodeName === "INPUT");
+    return { ...list, values, toggle, offered, choose, inputs };
+  };
+
+  it("are one control and no field in a database with 15 columns", async () => {
+    for (const step of [row({}), { type: "update_row", values: {} } as ButtonStep]) {
+      const list = await opened(step, { data: wide });
+      expect(lines(list.box)).toEqual([]);
+      expect(list.inputs()).toHaveLength(0);
+      expect(list.values().all().filter((n) => n.nodeName === "BUTTON").map((n) => n.textContent.trim())).toEqual([t("routine.step.addValue")]);
+      await act(async () => root!.unmount());
+    }
+  });
+
+  it("have a line for each column with a value, a name above its field, and list the others", async () => {
+    const list = await opened(row({ w_3: "Three", w_kind: "o1" }));
+    expect(lines(list.box)).toEqual(["w_kind", "w_3"]);
+    // An option named by its id shows its name.
+    expect(list.inputs().map((i) => propsOf(i).value)).toEqual(["Idea", "Three"]);
+    const [name, field] = list.values().querySelectorAll("[data-value-line]")[0]!.children;
+    expect([name!.textContent.trim(), field!.all().some((n) => n.nodeName === "INPUT")]).toEqual(["Kind", true]);
+    await list.press(list.toggle());
+    expect(list.offered()).toHaveLength(13);
+    expect(list.offered()).toContain("w_title");
+    expect(list.offered()).not.toContain("w_3");
+  });
+
+  it("get a line with the focus in it, and nothing is written before something is typed", async () => {
+    const list = await opened(row({}));
+    await list.choose("w_5");
+    expect(lines(list.box)).toEqual(["w_5"]);
+    expect(list.offered()).toEqual([]);
+    expect(list.focused()).toBe(list.inputs()[0]);
+    expect(list.changes).toEqual([]);
+    await does(() => propsOf(list.inputs()[0]).onChange({ target: { value: "Five" } }));
+    expect(list.changes.at(-1)).toEqual([row({ w_5: "Five" })]);
+    // Emptied, it stays where the cursor is.
+    await does(() => propsOf(list.inputs()[0]).onChange({ target: { value: "" } }));
+    expect(list.changes.at(-1)).toEqual([row({})]);
+    expect(lines(list.box)).toEqual(["w_5"]);
+  });
+
+  it("lose the value with its line", async () => {
+    const list = await opened(row({ w_title: "New", w_3: "Three" }));
+    const remove = list.named(t("routine.read.remove", { name: "Name" }), list.values())!;
+    // 44 px on a phone.
+    expect(remove.getAttribute("class")).toContain("h-11 w-11");
+    await list.press(remove);
+    expect(list.changes.at(-1)).toStrictEqual([row({ w_3: "Three" })]);
+    expect(lines(list.box)).toEqual(["w_3"]);
+    expect(list.focused()).toBe(list.toggle());
+  });
+
+  it("close their list with Escape, and not the dialog", async () => {
+    const list = await opened(row({}));
+    await list.press(list.toggle());
+    const around = list.toggle()!.parentNode!;
+    const e = { key: "Escape", preventDefault: vi.fn() };
+    await does(() => propsOf(around).onKeyDown(e));
+    expect(e.preventDefault).toHaveBeenCalled();
+    expect(list.offered()).toEqual([]);
+    // With the list closed, the key is the dialog's.
+    const again = { key: "Escape", preventDefault: vi.fn() };
+    await does(() => propsOf(around).onKeyDown(again));
+    expect(again.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("are the same for the rows an AI step adds", async () => {
+    const list = await opened({ ...ask, output: { kind: "rows", databaseId: "wide", max: 5, values: { w_1: "One" } } });
+    expect(lines(list.box)).toEqual(["w_1"]);
+    expect(list.inputs()).toHaveLength(1);
+  });
+});
+
+describe("an open folded step", () => {
+  const opened = async (step: ButtonStep, props: Partial<StepsEditorProps> = {}) => {
+    const list = await draw([step], { folded: true, ...props });
+    await list.press(list.head(0));
+    return list;
+  };
+
+  it("says in one short line who is told, and draws them as the row of the overlay does", async () => {
+    const list = await opened({ type: "notify", to: [{ kind: "runner" }, { kind: "users", userIds: ["u2", "gone"] }], title: "News" });
+    expect(list.box.textContent).toContain(t("routine.step.toldHint"));
+    expect(list.box.textContent).not.toContain(t("button.notifyHint"));
+    const chips = list.box.querySelectorAll("[data-notify-users]")[0]!.children;
+    // Never a piece of an id.
+    expect(chips.map((n) => n.textContent)).toEqual(["Sam", t("routine.told.someone")]);
+    // The save takes only people of the list: nobody is looked up by address.
+    expect(list.fields().flatMap((f) => f.options.map((o) => o.textContent))).not.toContain(t("share.byEmail"));
+    await list.press(list.named(t("routine.read.remove", { name: "Sam" })));
+    expect(list.changes.at(-1)).toMatchObject([{ to: [{ kind: "runner" }, { kind: "users", userIds: ["gone"] }] }]);
+    expect(list.focused().nodeName).toBe("SELECT");
+    await list.press(list.named(t("button.notifyRemoveTarget")));
+    expect(list.changes.at(-1)).toMatchObject([{ to: [{ kind: "users" }] }]);
+    expect(list.focused().textContent.trim()).toBe(t("button.notifyAddTarget"));
+  });
+
+  it("names every field that people of a column need", async () => {
+    const list = await opened({ type: "notify", to: [{ kind: "people", propertyId: "p_who", fallback: "none" }], title: "" });
+    const target = list.box.querySelectorAll("[data-notify-target]")[0]!;
+    expect(target.all().filter((n) => n.nodeName === "SELECT").map((n) => n.getAttribute("aria-label") ?? n.parentNode!.children[0]!.textContent)).toEqual([
+      t("button.notifyTarget"),
+      t("automation.column"),
+      t("button.notifyColumnEmpty"),
+    ]);
+  });
+
+  it("says what is missing in the words of a routine", async () => {
+    const change: ButtonStep = { type: "update_row", values: {} };
+    const said = async (props: Partial<StepsEditorProps>) => {
+      const list = await opened(change, props);
+      const text = list.box.textContent;
+      await act(async () => root!.unmount());
+      return text;
+    };
+    expect(await said({ data: null, hasRow: false })).toContain(t("routine.step.noRow"));
+    expect(await said({ data: null, hasRow: true })).toContain(t("routine.left.database"));
+    expect(await said({ data: null, hasRow: true, databaseId: "db1" })).toContain(t("common.loading"));
+    const people = await opened({ type: "notify", to: [{ kind: "people", propertyId: "p_who", fallback: "none" }], title: "" }, { data: null, hasRow: false });
+    expect(people.box.textContent).toContain(t("routine.step.noRow"));
+    expect(people.box.textContent).not.toContain(t("button.noRowHint"));
+  });
+
+  it("keeps the longer help behind a button", async () => {
+    const list = await opened(hook);
+    const help = () => list.box.querySelectorAll("[data-routine-help]")[0];
+    expect(list.box.textContent).not.toContain(t("button.webhookPolicyBlocked"));
+    await list.press(help());
+    expect(list.box.textContent).toContain(t("button.webhookPolicyBlocked"));
+    await act(async () => root!.unmount());
+    const ai = await opened(ask, { sourcesElsewhere: true });
+    for (const key of ["automation.aiInstructionsHint", "automation.aiTextHint", "automation.aiCost"] as const) expect(ai.box.textContent).not.toContain(t(key));
+    await ai.press(ai.box.querySelectorAll("[data-routine-help]")[0]);
+    for (const key of ["automation.aiTextHint", "automation.aiCost"] as const) expect(ai.box.textContent).toContain(t(key));
+  });
+
+  it("says in a line that webhooks are off", async () => {
+    policy = { enabled: false, privateNetworks: false };
+    try {
+      const list = await opened(hook);
+      expect(list.box.querySelectorAll("[data-webhooks-off]")[0]!.textContent).toBe(t("routine.step.webhooksOff"));
+    } finally {
+      policy = { enabled: true, privateNetworks: false };
+    }
+  });
+});
+
+describe("opening what a step made", () => {
+  const page: ButtonStep = { type: "create_page", parentId: null, templateId: null, title: "Week", open: true };
+  const opens = (box: FakeNode) => box.querySelectorAll("[data-step-opens]");
+
+  it("is not offered in a routine, where nobody is at the screen", async () => {
+    const list = await draw([row({}), { ...page, open: false }], { folded: true });
+    for (const i of [0, 1]) {
+      await list.press(list.head(i));
+      expect(list.box.textContent).not.toContain(t("button.openAfter"));
+      expect(opens(list.box)).toHaveLength(0);
+    }
+    await list.press(list.named(t("button.addStep")));
+    await list.press(list.named(t("button.step.create_page")));
+    expect(list.changes.at(-1)!.at(-1)).toMatchObject({ type: "create_page", open: false });
+  });
+
+  it("is kept as stored, and can only be taken off", async () => {
+    const list = await draw([page], { folded: true });
+    await list.press(list.head(0));
+    expect(opens(list.box)[0]!.textContent).toBe(t("routine.step.opens"));
+    const title = list.fields().find((n) => n.getAttribute("aria-label") === t("button.pageTitle"));
+    await does(() => propsOf(title).onChange({ target: { value: "Month" } }));
+    expect(list.changes.at(-1)).toEqual([{ ...page, title: "Month" }]);
+    await list.press(list.named(t("common.remove"), opens(list.box)[0]));
+    expect(list.changes.at(-1)).toEqual([{ ...page, title: "Month", open: false }]);
+    expect(opens(list.box)).toHaveLength(0);
+    // The button went with its line: the keyboard goes on at the step.
+    expect(list.focused()).toBe(list.rows()[0]);
+  });
+
+  it("stays the choice of a button", async () => {
+    const list = await draw([row({})], { automation: false });
+    const box = list.fields().find((n) => n.parentNode!.textContent === t("button.openAfter"))!;
+    await does(() => propsOf(box).onChange({ target: { checked: true } }));
+    expect(list.changes.at(-1)).toMatchObject([{ open: true }]);
+    await list.press(list.named(t("button.addStep")));
+    await list.press(list.named(t("button.step.create_page")));
+    expect(list.changes.at(-1)!.at(-1)).toMatchObject({ type: "create_page", open: true });
+  });
+});
+
+describe("the steps of a button", () => {
+  it("are drawn as before: every column with its field, the whole help, and none of the overlay's controls", async () => {
+    const list = await draw([row({ w_3: "Three" }), { type: "notify", to: [{ kind: "users", userIds: ["u2"] }], title: "" }, hook], { automation: false, data: wide });
+    const values = list.box.querySelectorAll("[data-column-values]")[0]!;
+    expect(values.all().filter((n) => n.nodeName === "INPUT").map((n) => n.getAttribute("aria-label"))).toEqual(wide.properties.map((p) => p.name));
+    for (const mark of ["[data-value-line]", "[data-add-value-toggle]", "[data-routine-help]", "[data-step-opens]"]) expect(list.box.querySelectorAll(mark)).toHaveLength(0);
+    for (const key of ["button.openAfter", "button.notifyHint", "button.webhookPolicyBlocked"] as const) expect(list.box.textContent).toContain(t(key));
+    for (const key of ["routine.step.toldHint", "routine.step.addValue"] as const) expect(list.box.textContent).not.toContain(t(key));
+    expect(list.fields().flatMap((f) => f.options.map((o) => o.textContent))).toContain(t("share.byEmail"));
   });
 });
 

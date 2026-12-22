@@ -1,4 +1,4 @@
-import { useContext, useId, useRef, useState, type ReactNode } from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import {
@@ -35,6 +35,7 @@ import { aiInfoQuery } from "../ai/hooks";
 import { AiStepEditor } from "./AiStepEditor";
 import { canMoveStep, newAiStep } from "./aiStepForm";
 import { formulaExample, InsertContext, InsertVariable, resultVariables, TemplateFree, VariableFields, variableNames } from "./InsertVariable";
+import { AddButton, BehindInfo, CHOICE, GROUND, HINT, LABEL, PersonChip, RemoveButton, showInBody, toTopOfBody } from "./StepParts";
 
 export const inputClass =
   "w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
@@ -123,7 +124,8 @@ function newStep(type: ButtonStepType, rowDb: DatabaseData | null, automation: b
     case "update_row":
       return { type, values: {} };
     case "create_page":
-      return { type, parentId: null, templateId: null, title: "", open: true };
+      // Nobody is at the screen when a routine runs.
+      return { type, parentId: null, templateId: null, title: "", open: !automation };
     case "open":
       return { type, url: "" };
     case "webhook":
@@ -144,7 +146,7 @@ export interface StepsEditorProps {
   hasRow: boolean;
   /** More variables the fields take, e.g. the forecast's. Unused inside an editor that offers variables itself. */
   variables?: readonly string[];
-  /** One line per step, one open at a time. */
+  /** One line per step, one open at a time, drawn like the rows of the routine's overlay around them. */
   folded?: boolean;
   /** What an AI step reads is set elsewhere: its editor leaves that part out. */
   sourcesElsewhere?: boolean;
@@ -190,6 +192,11 @@ function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesEl
   const setStep = (i: number, step: ButtonStep) => onChange(steps.map((s, k) => (k === i ? step : s)));
   // The keyboard goes on where a step was added, removed or moved: the button pressed for it is gone.
   const stepList = useRef<HTMLOListElement>(null);
+  // A step that opens, also as another above it folds away, or that goes elsewhere, starts at the top of the overlay.
+  const count = steps.length;
+  useLayoutEffect(() => {
+    if (folded && open !== null) toTopOfBody(stepList.current?.children[open]);
+  }, [folded, open, count]);
   const addArea = useRef<HTMLDivElement>(null);
   const focusNext = useNextFocus();
   const focusAdding = () => focusNext(() => addArea.current?.querySelector<HTMLElement>("button"));
@@ -238,6 +245,7 @@ function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesEl
       databaseId={databaseId ?? data?.id ?? null}
       sourcesElsewhere={sourcesElsewhere}
       result={automation ? resultVariables(steps, i) : undefined}
+      compact={folded}
     />
   );
   const controls = (i: number, size?: string) => (
@@ -309,7 +317,7 @@ function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesEl
                 <Chevron size={16} aria-hidden className="shrink-0 text-neutral-400" />
               </button>
               {isOpen && (
-                <div className={`space-y-2 border-t border-neutral-200 p-3 dark:border-neutral-700 ${TOUCH}`}>
+                <div className={`space-y-2 border-t border-neutral-200 p-3 dark:border-neutral-700 ${TOUCH} ${GROUND}`}>
                   {editor(s, i)}
                   <div className="flex justify-end gap-2">{controls(i, "inline-flex h-11 w-11 items-center justify-center")}</div>
                 </div>
@@ -323,19 +331,18 @@ function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesEl
           // The button stays, and closes the list again.
           steps.length < 20 && (
             <>
-              <Button
-                type="button"
-                variant="ghost"
-                className="mt-1 max-md:min-h-11"
-                aria-expanded={adding}
-                onClick={() => {
-                  setAdding(!adding);
-                  if (!adding) focusNext(() => addArea.current?.querySelector<HTMLElement>("[data-add-step]")?.querySelector<HTMLElement>("button"));
-                }}
-                data-add-step-toggle
-              >
-                <Plus size={14} /> {t("button.addStep")}
-              </Button>
+              <div className="mt-2 flex">
+                <AddButton
+                  aria-expanded={adding}
+                  onClick={() => {
+                    setAdding(!adding);
+                    if (!adding) focusNext(() => addArea.current?.querySelector<HTMLElement>("[data-add-step]")?.querySelector<HTMLElement>("button"));
+                  }}
+                  data-add-step-toggle
+                >
+                  {t("button.addStep")}
+                </AddButton>
+              </div>
               {typeButtons}
             </>
           )
@@ -400,6 +407,7 @@ function StepEditor({
   databaseId,
   sourcesElsewhere,
   result,
+  compact = false,
 }: {
   step: ButtonStep;
   onChange: (s: ButtonStep) => void;
@@ -414,6 +422,8 @@ function StepEditor({
   sourcesElsewhere?: boolean;
   /** {{result}}, where a notify step may tell what was written. */
   result?: readonly string[];
+  /** Drawn like the rows of a routine's overlay: only what is set, and one line of help at most. */
+  compact?: boolean;
 }) {
   const databases = useDatabases();
   const templates = useQuery({ queryKey: ["page-templates"], queryFn: async () => (await api<{ pages: PageSummary[] }>("/pages/templates")).pages });
@@ -422,18 +432,29 @@ function StepEditor({
     queryFn: async () => (await api<{ database: DatabaseData }>(`/databases/${(step as { databaseId: string }).databaseId}`)).database,
     enabled: step.type === "add_row" && !!step.databaseId,
   });
+  const focusNext = useNextFocus();
   const field = (label: string, input: ReactNode) => (
     <label className="block text-sm">
       <span className="mb-0.5 block text-xs text-neutral-500">{label}</span>
       {input}
     </label>
   );
-  const openBox = (checked: boolean, set: (v: boolean) => void) => (
-    <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" className="accent-blue-600" checked={checked} onChange={(e) => set(e.target.checked)} />
-      {t("button.openAfter")}
-    </label>
-  );
+  const openBox = (checked: boolean, set: (v: boolean) => void) =>
+    inAutomation ? (
+      checked && (
+        <OpensLine
+          onRemove={(step) => {
+            set(false);
+            focusNext(() => step);
+          }}
+        />
+      )
+    ) : (
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" className="accent-blue-600" checked={checked} onChange={(e) => set(e.target.checked)} />
+        {t("button.openAfter")}
+      </label>
+    );
 
   switch (step.type) {
     case "add_row":
@@ -453,7 +474,15 @@ function StepEditor({
               </Select>,
             )}
           </TemplateFree>
-          {target.data && <ColumnValues properties={target.data.properties} values={step.values} onChange={(values) => onChange({ ...step, values })} />}
+          {target.data && (
+            <ColumnValues
+              key={step.databaseId}
+              properties={target.data.properties}
+              values={step.values}
+              onChange={(values) => onChange({ ...step, values })}
+              compact={compact}
+            />
+          )}
           {field(
             t("button.content"),
             <TemplateInput multiline label={t("button.content")} value={step.content ?? ""} onChange={(content) => onChange({ ...step, content })} />,
@@ -462,32 +491,43 @@ function StepEditor({
         </div>
       );
     case "update_row":
+      if (compact && !rowDb) return <NoRow hasRow={hasRow} databaseId={databaseId} />;
       return rowDb ? (
-        <ColumnValues properties={rowDb.properties} values={step.values} onChange={(values) => onChange({ ...step, values })} />
+        <ColumnValues properties={rowDb.properties} values={step.values} onChange={(values) => onChange({ ...step, values })} compact={compact} />
       ) : (
         <p className="text-xs text-amber-700 dark:text-amber-400">{t(inAutomation && !hasRow ? "automation.scheduleNoRow" : "button.noRowHint")}</p>
       );
-    case "create_page":
+    case "create_page": {
+      const parent = field(
+        t("button.parent"),
+        <PagePicker value={step.parentId} emptyLabel={pageId ? t("button.thisPage") : "—"} onChange={(parentId) => onChange({ ...step, parentId })} />,
+      );
+      const template = field(
+        t("button.template"),
+        <Select className="w-full" value={step.templateId ?? ""} onChange={(e) => onChange({ ...step, templateId: e.target.value || null })}>
+          <option value="">{t("button.noTemplate")}</option>
+          {(templates.data ?? []).map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.icon && <>{pageIcon(p.icon)} </>}
+              {p.title || t("common.untitled")}
+            </option>
+          ))}
+        </Select>,
+      );
       return (
         <div className="space-y-2">
-          <TemplateFree>
-            {field(
-              t("button.parent"),
-              <PagePicker value={step.parentId} emptyLabel={pageId ? t("button.thisPage") : "—"} onChange={(parentId) => onChange({ ...step, parentId })} />,
-            )}
-            {field(
-              t("button.template"),
-              <Select className="w-full" value={step.templateId ?? ""} onChange={(e) => onChange({ ...step, templateId: e.target.value || null })}>
-                <option value="">{t("button.noTemplate")}</option>
-                {(templates.data ?? []).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.icon && <>{pageIcon(p.icon)} </>}
-                    {p.title || t("common.untitled")}
-                  </option>
-                ))}
-              </Select>,
-            )}
-          </TemplateFree>
+          {compact ? (
+            // Each on its own, so that they keep the distance of the other fields.
+            <>
+              <TemplateFree>{parent}</TemplateFree>
+              <TemplateFree>{template}</TemplateFree>
+            </>
+          ) : (
+            <TemplateFree>
+              {parent}
+              {template}
+            </TemplateFree>
+          )}
           {field(t("button.pageTitle"), <TemplateInput label={t("button.pageTitle")} value={step.title} onChange={(title) => onChange({ ...step, title })} />)}
           {field(
             t("button.content"),
@@ -496,6 +536,7 @@ function StepEditor({
           {openBox(step.open, (open) => onChange({ ...step, open }))}
         </div>
       );
+    }
     case "open": {
       const pagePath = /^\/page\/([\w-]+)$/.exec(step.url)?.[1] ?? null;
       return (
@@ -518,7 +559,7 @@ function StepEditor({
     case "notify":
       return (
         <div className="space-y-2">
-          <NotifyTargets step={step} onChange={onChange} rowDb={rowDb} inAutomation={inAutomation} />
+          <NotifyTargets step={step} onChange={onChange} rowDb={rowDb} inAutomation={inAutomation} compact={compact} hasRow={hasRow} />
           {field(
             t("button.notifyTitle"),
             <TemplateInput
@@ -556,7 +597,7 @@ function StepEditor({
               {t("routine.step.quiet")}
             </label>
           </TemplateFree>
-          <p className="text-xs text-neutral-500">{t("button.notifyHint")}</p>
+          {!compact && <p className="text-xs text-neutral-500">{t("button.notifyHint")}</p>}
         </div>
       );
     case "append_page":
@@ -574,14 +615,21 @@ function StepEditor({
           )}
         </div>
       );
-    case "webhook":
+    case "webhook": {
+      const url = field(
+        t("button.webhookUrl"),
+        <TemplateInput label={t("button.webhookUrl")} placeholder="https://" value={step.url} onChange={(url) => onChange({ ...step, url })} />,
+      );
       return (
         <div className="space-y-2">
-          {field(
-            t("button.webhookUrl"),
-            <TemplateInput label={t("button.webhookUrl")} placeholder="https://" value={step.url} onChange={(url) => onChange({ ...step, url })} />,
+          {compact ? (
+            <WebhookAddress>{url}</WebhookAddress>
+          ) : (
+            <>
+              {url}
+              <WebhookPolicy />
+            </>
           )}
-          <WebhookPolicy />
           {field(
             t("button.webhookBody"),
             <TemplateInput
@@ -594,6 +642,7 @@ function StepEditor({
           )}
         </div>
       );
+    }
     case "ai":
       return (
         <AiStepEditor
@@ -614,10 +663,33 @@ function StepEditor({
               onChange={(instructions) => onChange({ ...step, instructions: instructions.slice(0, AI_STEP_INSTRUCTIONS_MAX) })}
             />
           }
-          columnValues={(database, values, change) => <ColumnValues properties={database.properties} values={values} onChange={change} />}
+          columnValues={(database, values, change) => (
+            <ColumnValues key={database.id} properties={database.properties} values={values} onChange={change} compact={compact} />
+          )}
+          compact={compact}
         />
       );
   }
+}
+
+/**
+ * What a routine's step still says about opening what it made: nobody is at the screen then, so it can only be taken
+ * off. `onRemove` is given the step, where the keyboard goes on when this line is gone.
+ */
+function OpensLine({ onRemove }: { onRemove: (step: HTMLElement | null) => void }) {
+  const line = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={line} className="flex min-h-11 items-center justify-between gap-2 text-sm md:min-h-8" data-step-opens>
+      {t("routine.step.opens")}
+      <RemoveButton label={t("common.remove")} onClick={() => onRemove(line.current?.closest<HTMLElement>("[data-step]") ?? null)} />
+    </div>
+  );
+}
+
+/** Why a step about the current row shows no columns: the routine has no row, no database yet, or it still loads. */
+function NoRow({ hasRow, databaseId }: { hasRow: boolean; databaseId: string | null }) {
+  if (hasRow && databaseId) return <p className={HINT}>{t("common.loading")}</p>;
+  return <p className="text-xs text-amber-700 dark:text-amber-400">{t(hasRow ? "routine.left.database" : "routine.step.noRow")}</p>;
 }
 
 /**
@@ -629,18 +701,147 @@ export function NotifyTargets({
   onChange,
   rowDb,
   inAutomation,
+  compact = false,
+  hasRow = !!rowDb,
 }: {
   step: NotifyStep;
   onChange: (s: ButtonStep) => void;
   rowDb: DatabaseData | null;
   inAutomation: boolean;
+  /** Drawn as the row "Who is told" of a routine. */
+  compact?: boolean;
+  /** The steps have a current row, also while its database loads. */
+  hasRow?: boolean;
 }) {
   const directory = useUserDirectory();
   const columns = peopleColumns(rowDb);
   const setTarget = (i: number, target: NotifyTarget) => onChange({ ...step, to: step.to.map((x, k) => (k === i ? target : x)) });
   const ofKind = (kind: NotifyTarget["kind"]): NotifyTarget =>
     kind === "people" ? { kind, propertyId: columns[0]?.id ?? "", fallback: "none" } : kind === "users" ? { kind, userIds: [] } : { kind };
-  const nameOf = (id: string) => directory.data?.find((u) => u.id === id)?.name ?? id.slice(0, 8);
+  const list = useRef<HTMLDivElement>(null);
+  const focusNext = useNextFocus();
+  const nameOf = (id: string) => directory.data?.find((u) => u.id === id)?.name ?? (compact ? t("routine.told.someone") : id.slice(0, 8));
+  const addTarget = () => onChange({ ...step, to: [...step.to, ofKind(columns.length ? "people" : "users")] });
+  const kinds = (target: NotifyTarget) => (
+    <>
+      {(inAutomation || target.kind === "runner") && <option value="runner">{t("button.notifyRunner")}</option>}
+      {(rowDb || target.kind === "people") && <option value="people">{t("button.notifyPeople")}</option>}
+      <option value="users">{t("button.notifyUsers")}</option>
+    </>
+  );
+  const columnChoices = (chosen: string) => (
+    <>
+      {!columns.some((c) => c.id === chosen) && <option value={chosen}>—</option>}
+      {columns.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.name}
+        </option>
+      ))}
+    </>
+  );
+
+  if (compact) {
+    // Side by side where there is room for both, else under each other.
+    const half = "min-w-0 flex-1 basis-40";
+    // The button pressed goes with what it removes: the keyboard goes on where a person, or more people, are added.
+    const toChooser = (i: number) =>
+      focusNext(() => [...(list.current?.querySelectorAll("[data-notify-target]")[i]?.querySelectorAll<HTMLElement>("select") ?? [])].at(-1));
+    const toAdding = () => focusNext(() => list.current?.querySelector<HTMLElement>("[data-notify-add]"));
+    return (
+      <TemplateFree>
+        <div ref={list} className="space-y-2" data-notify-targets>
+          <div>
+            <span className="block text-sm font-medium">{t("button.notifyTarget")}</span>
+            <p className={HINT}>{t("routine.step.toldHint")}</p>
+          </div>
+          {step.to.map((target, i) => (
+            <div key={i} className="space-y-2" data-notify-target={target.kind}>
+              <div className="flex items-start gap-2">
+                <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+                  <Select
+                    className={half}
+                    value={target.kind}
+                    aria-label={t("button.notifyTarget")}
+                    onChange={(e) => setTarget(i, ofKind(e.target.value as NotifyTarget["kind"]))}
+                  >
+                    {kinds(target)}
+                  </Select>
+                  {target.kind === "people" && columns.length > 0 && (
+                    <Select
+                      className={half}
+                      value={target.propertyId}
+                      aria-label={t("automation.column")}
+                      onChange={(e) => setTarget(i, { ...target, propertyId: e.target.value })}
+                    >
+                      {columnChoices(target.propertyId)}
+                    </Select>
+                  )}
+                </div>
+                {step.to.length > 1 && (
+                  <RemoveButton
+                    label={t("button.notifyRemoveTarget")}
+                    onClick={() => {
+                      onChange({ ...step, to: step.to.filter((_, k) => k !== i) });
+                      toAdding();
+                    }}
+                  />
+                )}
+              </div>
+              {target.kind === "people" && !columns.length && (!hasRow || rowDb) && (
+                <p className="text-xs text-amber-700 dark:text-amber-400">{t(hasRow ? "button.notifyNoPeopleColumn" : "routine.step.noRow")}</p>
+              )}
+              {target.kind === "people" && inAutomation && (
+                <label className="block text-sm">
+                  <span className={LABEL}>{t("button.notifyColumnEmpty")}</span>
+                  <Select
+                    className="w-full"
+                    value={target.fallback}
+                    onChange={(e) => setTarget(i, { ...target, fallback: e.target.value as "runner" | "none" })}
+                  >
+                    <option value="none">{t("button.notifyFallbackNone")}</option>
+                    <option value="runner">{t("button.notifyFallbackRunner")}</option>
+                  </Select>
+                </label>
+              )}
+              {target.kind === "users" && target.userIds.length > 0 && (
+                <ul className="flex flex-wrap gap-1.5" data-notify-users>
+                  {target.userIds.map((id) => (
+                    <PersonChip
+                      key={id}
+                      name={nameOf(id)}
+                      onRemove={() => {
+                        setTarget(i, { ...target, userIds: target.userIds.filter((x) => x !== id) });
+                        toChooser(i);
+                      }}
+                    />
+                  ))}
+                </ul>
+              )}
+              {target.kind === "users" && target.userIds.length < NOTIFY_RECIPIENTS_MAX && (
+                <div className="flex">
+                  {/* A routine's save refuses someone who is not in this list, so nobody is looked up by address here. */}
+                  <PersonChooser
+                    byEmail={!inAutomation}
+                    candidates={directory.data ?? []}
+                    excluded={new Set(target.userIds)}
+                    value=""
+                    placeholder={t("button.notifyPickPerson")}
+                    onChange={(id) => id && setTarget(i, { ...target, userIds: [...target.userIds, id] })}
+                  />
+                </div>
+              )}
+            </div>
+          ))}
+          {step.to.length < NOTIFY_TARGETS_MAX && (
+            <AddButton onClick={addTarget} data-notify-add>
+              {t("button.notifyAddTarget")}
+            </AddButton>
+          )}
+        </div>
+      </TemplateFree>
+    );
+  }
+
   return (
     <TemplateFree>
       <div className="space-y-2" data-notify-targets>
@@ -653,9 +854,7 @@ export function NotifyTargets({
                 aria-label={t("button.notifyTarget")}
                 onChange={(e) => setTarget(i, ofKind(e.target.value as NotifyTarget["kind"]))}
               >
-                {(inAutomation || target.kind === "runner") && <option value="runner">{t("button.notifyRunner")}</option>}
-                {(rowDb || target.kind === "people") && <option value="people">{t("button.notifyPeople")}</option>}
-                <option value="users">{t("button.notifyUsers")}</option>
+                {kinds(target)}
               </Select>
               {target.kind === "people" &&
                 (columns.length ? (
@@ -664,12 +863,7 @@ export function NotifyTargets({
                     aria-label={t("automation.column")}
                     onChange={(e) => setTarget(i, { ...target, propertyId: e.target.value })}
                   >
-                    {!columns.some((c) => c.id === target.propertyId) && <option value={target.propertyId}>—</option>}
-                    {columns.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
+                    {columnChoices(target.propertyId)}
                   </Select>
                 ) : (
                   <span className="text-xs text-amber-700 dark:text-amber-400">{t(rowDb ? "button.notifyNoPeopleColumn" : "button.noRowHint")}</span>
@@ -730,7 +924,7 @@ export function NotifyTargets({
           </div>
         ))}
         {step.to.length < NOTIFY_TARGETS_MAX && (
-          <Button type="button" variant="ghost" onClick={() => onChange({ ...step, to: [...step.to, ofKind(columns.length ? "people" : "users")] })}>
+          <Button type="button" variant="ghost" onClick={addTarget}>
             <Plus size={14} /> {t("button.notifyAddTarget")}
           </Button>
         )}
@@ -749,46 +943,135 @@ const VALUE_HINTS: Partial<Record<DatabaseProperty["type"], MessageKey>> = {
   relation: "button.hint.relation",
 };
 
-/** A text per column: what the step writes there (empty leaves the cell as it is). */
-export function ColumnValues({
-  properties,
-  values,
-  onChange,
-}: {
+/** The field for what is written into a column. */
+function ValueInput({ property: p, values, onChange }: { property: DatabaseProperty; values: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
+  const hint = VALUE_HINTS[p.type];
+  const options = p.config.options?.map((o) => o.name).join(", ");
+  const value = values[p.id] ?? "";
+  // A step may name an option by its id, as templates do (renaming the option changes nothing): shown by its name.
+  const shown = p.config.options?.find((o) => o.id === value)?.name ?? value;
+  return (
+    <TemplateInput
+      label={p.name}
+      value={shown}
+      placeholder={hint ? `${t(hint)}${options ? ` : ${options}` : ""}` : undefined}
+      onChange={(v) => onChange(withValue(values, p.id, v))}
+    />
+  );
+}
+
+/** The values with one of them written, or left out when it is empty. */
+function withValue(values: Record<string, string>, id: string, value: string): Record<string, string> {
+  const next = { ...values };
+  if (value) next[id] = value;
+  else delete next[id];
+  return next;
+}
+
+interface ColumnValuesProps {
   properties: DatabaseProperty[];
   values: Record<string, string>;
   onChange: (v: Record<string, string>) => void;
-}) {
-  const editable = properties.filter((p) => !COMPUTED_TYPES.includes(p.type) && p.type !== "file");
+}
+
+/**
+ * A text per column: what the step writes there (empty leaves the cell as it is). `compact`: only the columns that have
+ * one, and a way to add another, so that a wide database takes no more room than a narrow one.
+ */
+export function ColumnValues({ compact, ...props }: ColumnValuesProps & { compact?: boolean }) {
+  const editable = props.properties.filter((p) => !COMPUTED_TYPES.includes(p.type) && p.type !== "file");
+  if (compact) return <ValueLines {...props} properties={editable} />;
   return (
     <div className="space-y-1.5" data-column-values>
-      {editable.map((p) => {
-        const hint = VALUE_HINTS[p.type];
-        const options = p.config.options?.map((o) => o.name).join(", ");
-        const value = values[p.id] ?? "";
-        // A step may name an option by its id, as templates do (renaming the option changes nothing): shown by its name.
-        const shown = p.config.options?.find((o) => o.id === value)?.name ?? value;
-        return (
-          <div key={p.id} className="flex items-start gap-2">
-            <span className="flex w-28 shrink-0 items-center gap-1 truncate pt-1.5 text-xs text-neutral-600 sm:w-36 dark:text-neutral-400">
+      {editable.map((p) => (
+        <div key={p.id} className="flex items-start gap-2">
+          <span className="flex w-28 shrink-0 items-center gap-1 truncate pt-1.5 text-xs text-neutral-600 sm:w-36 dark:text-neutral-400">
+            <PropertyIcon type={p.type} size={12} /> <span className="truncate">{p.name}</span>
+          </span>
+          <div className="min-w-0 flex-1">
+            <ValueInput property={p} values={props.values} onChange={props.onChange} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The columns that have a value, one under the other, and "Add a value" for the rest. */
+function ValueLines({ properties, values, onChange }: ColumnValuesProps) {
+  // A line stays while it is on screen, also when its text is emptied: it goes with its button.
+  const [lines, setLines] = useState(() => properties.filter((p) => values[p.id]).map((p) => p.id));
+  const [adding, setAdding] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const focusNext = useNextFocus();
+  const byId = (id: string) => properties.find((p) => p.id === id);
+  const shown = [...lines.flatMap((id) => byId(id) ?? []), ...properties.filter((p) => values[p.id] && !lines.includes(p.id))];
+  const others = properties.filter((p) => !shown.includes(p));
+  const toggle = () => box.current?.querySelector<HTMLElement>("[data-add-value-toggle]");
+
+  const choose = (id: string) => {
+    setAdding(false);
+    setLines([...shown.map((p) => p.id), id]);
+    // The new line is the last one.
+    focusNext(() => [...(box.current?.querySelectorAll("[data-value-line]") ?? [])].at(-1)?.querySelector("input"));
+  };
+  const remove = (id: string) => {
+    setLines(shown.flatMap((p) => (p.id === id ? [] : [p.id])));
+    if (values[id] !== undefined) onChange(withValue(values, id, ""));
+    focusNext(toggle);
+  };
+  const open = () => {
+    setAdding(!adding);
+    if (adding) return;
+    focusNext(() => {
+      const list = box.current?.querySelector("[data-add-value]");
+      showInBody(list);
+      return list?.querySelector("button");
+    });
+  };
+
+  return (
+    <div ref={box} className="space-y-2" data-column-values>
+      {shown.map((p) => (
+        <div key={p.id} data-value-line={p.id}>
+          <span className={LABEL}>
+            <span className="flex items-center gap-1">
               <PropertyIcon type={p.type} size={12} /> <span className="truncate">{p.name}</span>
             </span>
+          </span>
+          <div className="flex items-start gap-1">
             <div className="min-w-0 flex-1">
-              <TemplateInput
-                label={p.name}
-                value={shown}
-                placeholder={hint ? `${t(hint)}${options ? ` : ${options}` : ""}` : undefined}
-                onChange={(v) => {
-                  const next = { ...values };
-                  if (v) next[p.id] = v;
-                  else delete next[p.id];
-                  onChange(next);
-                }}
-              />
+              <ValueInput property={p} values={values} onChange={onChange} />
             </div>
+            <RemoveButton label={t("routine.read.remove", { name: p.name })} onClick={() => remove(p.id)} />
           </div>
-        );
-      })}
+        </div>
+      ))}
+      {others.length > 0 && (
+        <div
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || !adding) return;
+            // The list closes, and not the dialog around it (see useDialogFocus).
+            e.preventDefault();
+            setAdding(false);
+            focusNext(toggle);
+          }}
+        >
+          <AddButton aria-expanded={adding} onClick={open} data-add-value-toggle>
+            {t("routine.step.addValue")}
+          </AddButton>
+          {adding && (
+            // Its height cuts through a line of choices, which shows that there are more.
+            <div role="group" aria-label={t("routine.step.addValue")} className="mt-2 flex max-h-54 flex-wrap gap-1 overflow-y-auto md:max-h-50" data-add-value>
+              {others.map((p) => (
+                <button key={p.id} type="button" className={CHOICE} onClick={() => choose(p.id)} data-add-value-of={p.id}>
+                  <PropertyIcon type={p.type} size={14} /> <span className="truncate">{p.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -856,13 +1139,32 @@ export function PagePicker({ value, onChange, emptyLabel }: { value: string | nu
   );
 }
 
-/** Tells whoever writes a webhook step whether the server's local network may be called (an administrator's choice). */
-function WebhookPolicy() {
-  const policy = useQuery({
+const useWebhookPolicy = () =>
+  useQuery({
     queryKey: ["webhook-policy"],
     queryFn: () => api<{ enabled: boolean; privateNetworks: boolean }>("/buttons/webhook-policy"),
     staleTime: 60_000,
   });
+
+/** The address of a routine's webhook step: what this server allows is behind a button, and a line only says it is off. */
+function WebhookAddress({ children }: { children: ReactNode }) {
+  const policy = useWebhookPolicy().data;
+  const rule = policy && t(!policy.enabled ? "button.webhooksOff" : policy.privateNetworks ? "button.webhookPolicyAllowed" : "button.webhookPolicyBlocked");
+  return (
+    <>
+      <BehindInfo help={rule}>{children}</BehindInfo>
+      {policy && !policy.enabled && (
+        <p className="text-xs text-amber-700 dark:text-amber-400" data-webhooks-off>
+          {t("routine.step.webhooksOff")}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Tells whoever writes a webhook step whether the server's local network may be called (an administrator's choice). */
+function WebhookPolicy() {
+  const policy = useWebhookPolicy();
   if (!policy.data) return null;
   if (!policy.data.enabled)
     return (

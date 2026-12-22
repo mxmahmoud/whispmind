@@ -566,6 +566,8 @@ describe("more options", () => {
     await open(automation({ databaseId: "db1", steps, access: { edit: "owner", ask: true } }));
     await toggleRow("more");
     await type(field("[data-routine-domains]"), "example.org");
+    await click(field("[data-add-value-toggle]"));
+    await click(field("[data-add-value-of='date']"));
     await type(all("input", section("more")).find((i) => i.getAttribute("aria-label") === "Date"), "{{today}}");
     await save();
     expect(body().steps[0]).toMatchObject({ sources: { domains: ["example.org"] }, output: { values: { date: "{{today}}" } } });
