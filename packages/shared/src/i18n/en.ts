@@ -1694,6 +1694,8 @@ export const en = {
   "error.tooManyRows": "At most {max} rows per import.",
   "error.trashFirst": "Move the page to the trash first.",
   "error.unauthorized": "Please sign in.",
+  "error.uniqueTaken": "“{columns}” must be unique, and the row “{row}” already has this value.",
+  "error.uniqueTakenHidden": "“{columns}” must be unique, and another row already has this value.",
   "error.unknownColumnName": 'Unknown column "{name}".',
   "error.badCalculation": "This calculation is not available for this column.",
   "databaseImport.badFile": "This is not a Whispmind database export.",

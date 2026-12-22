@@ -1709,6 +1709,8 @@ export const de: Catalogue = {
   "error.tooManyRows": "Höchstens {max} Zeilen pro Import.",
   "error.trashFirst": "Verschiebe die Seite zuerst in den Papierkorb.",
   "error.unauthorized": "Bitte melde dich an.",
+  "error.uniqueTaken": "„{columns}“ muss eindeutig sein, und die Zeile „{row}“ hat diesen Wert schon.",
+  "error.uniqueTakenHidden": "„{columns}“ muss eindeutig sein, und eine andere Zeile hat diesen Wert schon.",
   "error.unknownColumnName": 'Unbekannte Spalte "{name}".',
   "error.badCalculation": "Diese Berechnung ist für diese Spalte nicht verfügbar.",
   "databaseImport.badFile": "Das ist kein Whispmind-Datenbankexport.",

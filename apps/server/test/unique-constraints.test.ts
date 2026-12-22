@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
+import { tIn } from "@whispmind/shared";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { buildApp } from "../src/app.js";
@@ -77,8 +78,10 @@ describe("unique constraints", () => {
     const repeated = await add(db.id, "Second part", { [code.id]: " ab-1 " });
     expect(repeated.statusCode).toBe(409);
     expect(repeated.json().error).toBe("unique_violation");
-    expect(repeated.json().message).toContain('"First part"');
-    expect(repeated.json().message).toContain(first.json().row.id);
+    // Words for people, in their language; the ids are beside them, for apps and agents.
+    const { id } = first.json().row;
+    expect(repeated.json().message).toBe(tIn("fr", "error.uniqueTaken", { columns: "Code", row: "First part" }));
+    expect(repeated.json().details).toEqual({ constraintId: expect.any(String), propertyIds: [code.id], row: { id, title: "First part" } });
     expect(await rowsOf(db.id)).toHaveLength(1);
     // Empty values never conflict, however many.
     expect((await add(db.id, "No code 1")).statusCode).toBe(200);
@@ -211,6 +214,14 @@ describe("unique constraints in bulk", () => {
     const again = await client.callTool({ name: "set_database_unique_constraints", arguments: { databaseId: database.id, constraints: [{ propertyIds: [code] }] } }) as { isError?: boolean; content: { text: string }[] };
     expect(again.isError).toBe(true);
     expect(again.content[0]!.text).toContain("already share a value");
+    // One refused row: an agent is told which constraint and which row, by their ids too.
+    const { row } = (await admin.post(`/api/databases/${database.id}/rows`, { values: { [code]: "alone" } })).json();
+    await admin.delete(`/api/pages/${dup.json().row.id}`);
+    expect((await admin.put(`/api/databases/${database.id}/unique-constraints`, { constraints: [{ propertyIds: [code] }] })).statusCode).toBe(200);
+    const constraintId = (await admin.get(`/api/databases/${database.id}`)).json().database.uniqueConstraints[0].id;
+    const refused = await client.callTool({ name: "add_database_row", arguments: { databaseId: database.id, values: { [code]: "alone" } } }) as { isError?: boolean; content: { text: string }[] };
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain(JSON.stringify({ constraintId, propertyIds: [code], row: { id: row.id, title: "" } }));
   });
 });
 

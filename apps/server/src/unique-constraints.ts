@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
+  t,
   UNIQUE_CONSTRAINTS_MAX,
   UNIQUE_CONSTRAINT_TYPES,
   type CellValue,
@@ -71,7 +72,8 @@ const namesOf = (c: UniqueConstraint, properties: DatabaseProperty[]) =>
 /**
  * Refuses a row write that would repeat a value declared unique. `props` is the row as it will be stored; with
  * `touched`, only the constraints that read one of those columns are checked. Synchronous, so that run inside
- * the write's transaction nothing can slip in between the check and the write.
+ * the write's transaction nothing can slip in between the check and the write. The message is for people; the error's
+ * details name the constraint, its columns and the other row by their ids (`row` null: one the person can't read).
  */
 export function assertUnique(
   db: Db,
@@ -97,8 +99,10 @@ export function assertUnique(
     if (r[0] === rowId) continue;
     for (const { c, parts } of candidates) {
       if (!c.propertyIds.every((id, i) => part(c, types.get(id), r[at.get(id)!]) === parts[i])) continue;
-      const who = !visible || visible(r[0] as string) ? `row "${(r[1] as string) || "Untitled"}" (${r[0] as string})` : "another row";
-      throw new HttpError(409, "unique_violation", `Unique constraint on ${namesOf(c, properties)} (${c.id}) refused this value: ${who} already uses it.`);
+      const row = !visible || visible(r[0] as string) ? { id: r[0] as string, title: r[1] as string } : null;
+      const columns = c.propertyIds.map((id) => properties.find((p) => p.id === id)?.name ?? id).join(" + ");
+      const message = row ? t("error.uniqueTaken", { columns, row: row.title || t("common.untitled") }) : t("error.uniqueTakenHidden", { columns });
+      throw new HttpError(409, "unique_violation", message, { constraintId: c.id, propertyIds: c.propertyIds, row });
     }
   }
 }

@@ -32,8 +32,12 @@ Prefer append_to_page to add to a page and replace_page_section to change one pa
 
 /** An error to show the agent: what the API answered. */
 export class ApiError extends Error {
-  constructor(message: string, readonly status?: number, readonly code?: string, readonly retryAfterSeconds?: number) { super(message); }
+  constructor(message: string, readonly status?: number, readonly code?: string, readonly retryAfterSeconds?: number, readonly details?: unknown) { super(message); }
 }
+
+/** A refusal as an agent reads it: its words and, for a value that must be unique, the ids people aren't shown (constraint and row). */
+const refusalText = ({ message, code, details }: ApiError) =>
+  code === "unique_violation" && details && typeof details === "object" && "constraintId" in details ? `${message} ${JSON.stringify(details)}` : message;
 
 /** `signal`: the tool call's, for a route that stops starting work when the agent goes away (internal.ts). */
 export type Call = <T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
@@ -58,7 +62,7 @@ export function apiCaller(app: FastifyInstance, headers: Record<string, string>)
       const retry = res.statusCode === 429 ? Number(res.headers["retry-after"]) : NaN;
       const retryAfter = Number.isFinite(retry) && retry > 0 ? retry : undefined;
       const message = json.message ?? json.error ?? `HTTP ${res.statusCode}`;
-      throw new ApiError(retryAfter ? `${message} Retry after ${retryAfter} s.` : message, res.statusCode, typeof json.error === "string" ? json.error : undefined, retryAfter);
+      throw new ApiError(retryAfter ? `${message} Retry after ${retryAfter} s.` : message, res.statusCode, typeof json.error === "string" ? json.error : undefined, retryAfter, json.details);
     }
     return json;
   };
@@ -379,7 +383,7 @@ function buildServer(
       try {
         return await run(args, extra?.signal);
       } catch (err) {
-        if (err instanceof ApiError) return { isError: true, content: [{ type: "text", text: err.message }] };
+        if (err instanceof ApiError) return { isError: true, content: [{ type: "text", text: refusalText(err) }] };
         throw err;
       }
     }) as never);

@@ -1707,6 +1707,8 @@ export const fr: Messages = {
   "error.tooManyRows": "{max} lignes au maximum par import.",
   "error.trashFirst": "Mettez d'abord la page à la corbeille.",
   "error.unauthorized": "Connexion requise.",
+  "error.uniqueTaken": "« {columns} » doit être unique, et la ligne « {row} » a déjà cette valeur.",
+  "error.uniqueTakenHidden": "« {columns} » doit être unique, et une autre ligne a déjà cette valeur.",
   "error.unknownColumnName": "Colonne « {name} » inconnue.",
   "error.badCalculation": "Ce calcul n'est pas disponible pour cette colonne.",
   "databaseImport.badFile": "Ce n'est pas un export de base de données Whispmind.",

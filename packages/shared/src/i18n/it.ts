@@ -1706,6 +1706,8 @@ export const it: Catalogue = {
   "error.tooManyRows": "Al massimo {max} righe per importazione.",
   "error.trashFirst": "Sposta prima la pagina nel cestino.",
   "error.unauthorized": "Accedi, per favore.",
+  "error.uniqueTaken": "«{columns}» deve essere unico e la riga «{row}» ha già questo valore.",
+  "error.uniqueTakenHidden": "«{columns}» deve essere unico e un'altra riga ha già questo valore.",
   "error.unknownColumnName": 'Colonna sconosciuta "{name}".',
   "error.badCalculation": "Questo calcolo non è disponibile per questa colonna.",
   "databaseImport.badFile": "Questa non è un'esportazione di database Whispmind.",
