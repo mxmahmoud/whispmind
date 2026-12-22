@@ -44,8 +44,8 @@ an open-source app you host yourself, and the databases that make a workspace re
   guests from outside, and public links with an optional password and end date, every access checked on the server.
 - **Secure by default.** Two-factor authentication, passkeys, single sign-on and SCIM, and an activity log for
   administrators.
-- **Let it run by itself.** Database automations, recurring templates, buttons, and automatic backups to a NAS or
-  Nextcloud.
+- **Let it run by itself.** Routines that remind, add rows, or have the AI sum up what you chose, at set times or when
+  something changes; recurring templates, buttons, and automatic backups to a NAS or Nextcloud.
 - **On the phone and the desktop, even offline.** Installs as an app on phones; a desktop app for Windows, macOS and
   Linux keeps whole spaces on the computer. Pages stay readable and editable offline and sync when the connection
   comes back, merged with others' changes.
@@ -273,13 +273,19 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   thresholds, and a small curve over the days, weeks or months with the change since the previous period. They update
   live. See [docs/EDITOR.md](docs/EDITOR.md#value-block-one-figure-of-a-database).
 
-### Automation
+### Routines and buttons
 
-- Database automations: when a row is added, a column changes, a row is removed or a date arrives, run steps on the
-  row (e.g. "Status set to Paid → fill in the payment date"), or on a schedule (every day, week, month, quarter or year), with the last runs, their duration
-  and their errors listed, also manageable by AI agents through MCP (no webhook steps), e.g. a monthly row of a view's totals into a history database with `{{calc.<view>.<column>.sum}}`. Steps can hold formulas (`{{= dateAdd(prop("Due"), 1, "weeks")}}`).
-- Buttons with automations and forms: add a row, change the current row, create a page from a template, add text to
-  a page, notify people, open a link, call a webhook, after an optional form that can also be opened by a public link. See [docs/BUTTONS.md](docs/BUTTONS.md).
+- Routines (formerly Automations): at set times, before a date, when a row is added, changed or removed, when certain
+  weather is forecast, or by hand. A routine sends a message, runs steps (e.g. "Status set to Paid → fill in the payment
+  date"), or gives the AI a task in words that reads only what you allow: pages, databases, the web. It can ask you
+  before it writes, be tried out first, and shows what its last runs did. Each person has routines of their own on a
+  Routines page, and a database lists those that belong to it. AI agents can manage a database's through MCP (without
+  webhooks, messages and AI), e.g. a monthly row of a view's totals into a history database with
+  `{{calc.<view>.<column>.sum}}`. Steps can hold formulas (`{{= dateAdd(prop("Due"), 1, "weeks")}}`). See
+  [docs/ROUTINES.md](docs/ROUTINES.md).
+- Buttons with steps and forms: add a row, change the current row, create a page from a template, add text to a page,
+  notify people, open a link, call a webhook, after an optional form that can also be opened by a public link. See
+  [docs/BUTTONS.md](docs/BUTTONS.md).
 - Dates written in plain words (`@tomorrow 9am`, `@vendredi`, `@in 3 days`) with reminders, sent as notifications
   to the phone or computer, and by e-mail.
 - E-mail through any SMTP server or Resend, set in Administration: reminders, mentions, replies, invitations and
@@ -316,12 +322,12 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
     ([docs/QA.md](docs/QA.md));
   - "Map": the rows of a database as pins on a map, places added by address or with a click, the nearest ones to
     you ([docs/MAP.md](docs/MAP.md));
-  - "AI assistant" (off by default): summarise, translate, improve or continue a selection, or ask about it, chat
-    about a page or about everything one can read (the answer cites the pages, rights checked), with your own key
-    (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). When an administrator allows it, the chat works
-    longer questions out in steps, and automations can ask the AI. Nothing is sent without a click, except by
-    automations that someone set up with an AI step and by the search by meaning, which indexes the pages, once an
-    administrator allows them ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
+  - "AI assistant" (off by default): summarise, translate, improve or continue a selection, or ask about it, chat about
+    a page or about everything one can read (the answer cites the pages, rights checked), with your own key (Anthropic,
+    OpenAI, Mistral) or a model on your network (Ollama). When an administrator allows it, the chat works longer
+    questions out in steps, and routines can give the AI a task. Nothing is sent without a click, except by routines
+    that someone set up with the AI and by the search by meaning, which indexes the pages, once an administrator allows
+    them ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
 
 ### Import, export and backups
 
@@ -373,7 +379,8 @@ The guides below are also published, with a search, on [mxmahmoud.github.io/whis
 | [Deployment](docs/DEPLOYMENT.md) | Docker, variables, updates, HTTPS and security, S3 storage, passkeys, e-mail, imports, activity log |
 | [Writing, finding and printing](docs/EDITOR.md) | Editor, daily notes, templates, themes, fonts, PDFs, history, graph, search, palette, guests, groups, public links, mini-sites |
 | [Databases](docs/DATABASES.md) | Side panel, boards, public forms, sub-items and dependencies |
-| [Buttons](docs/BUTTONS.md) | Buttons, automations and forms |
+| [Routines](docs/ROUTINES.md) | What Whispmind does by itself: reminders, steps, tasks for the AI, and their limits |
+| [Buttons](docs/BUTTONS.md) | Buttons, their steps and variables, and forms |
 | [AI assistant](docs/AI_ASSISTANT.md) | Services, settings and privacy |
 | [Desktop app](docs/DESKTOP.md) | Windows, macOS and Linux, offline spaces |
 | [Single sign-on](docs/SSO.md) | OpenID Connect and SCIM |

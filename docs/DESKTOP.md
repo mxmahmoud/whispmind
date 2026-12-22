@@ -93,9 +93,10 @@ changed or added on the computer, gives way to the server's own next notify step
 there is none. So a notify step changed on the computer keeps the server's version, and one added there stays only on
 the computer until it is set up in the web app. A notify step removed on the computer is removed on the server.
 
-Automations are not synced, but a column renamed on either side is renamed in the steps of the other side's automations
-and button columns when the change arrives (see [Renaming a column](BUTTONS.md#renaming-a-column)). A push never moves a
-column or a view to another database: a change that names one of another database is ignored.
+[Routines](ROUTINES.md) are not synced, and a row that arrives through the sync sets off none that wait for a change. A
+column renamed on either side is renamed in the steps of the other side's routines and button columns when the change
+arrives (see [Renaming a column](BUTTONS.md#renaming-a-column)). A push never moves a column or a view to another
+database: a change that names one of another database is ignored.
 
 The people named by the changes come with them: the computer gets a disabled account, which can't sign in, for each
 author it doesn't know, and the account the space was linked with on the server is taken as the computer's own.

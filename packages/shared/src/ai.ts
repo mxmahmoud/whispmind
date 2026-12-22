@@ -286,7 +286,10 @@ export interface AiStepShown {
     sources: Pick<AiRunSource, "n" | "id" | "title">[];
     /** Chosen sources that could not be read (no access any more, in the trash, a template): a count, never a name. */
     skipped: number;
-    /** Pages under a chosen page that were not read: past the limit of 20, or without room for even a part of them. */
+    /**
+     * Pages under a chosen page that were not read (past the limit of 20, or without room for even a part of them), and columns
+     * and synced blocks left out of the row the run is about, as only its owner may be able to open what they lead to.
+     */
     leftOut: number;
     /** Sources read in part because they did not fit. */
     inPart: number;

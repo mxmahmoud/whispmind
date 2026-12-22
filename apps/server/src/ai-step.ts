@@ -138,18 +138,6 @@ export const aiReadsRow = (step: ButtonStep) => step.type === "ai" && (step.sour
 const isViewOf = (db: Db, viewId: string, databaseId: string) =>
   db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, viewId)).get()?.databaseId === databaseId;
 
-/**
- * An AI step as someone who can't edit the database sees it: that there is one. Written out rather than taken from the
- * step, so that whatever a step holds is hidden until it is listed here: the pages and databases chosen, too, are none.
- */
-export const HIDDEN_AI_STEP: AiStep = {
-  type: "ai",
-  instructions: "",
-  sources: { row: false, rowUrl: null, viewId: null, workspace: false, web: false, domains: [] },
-  depth: "quick",
-  output: { kind: "text" },
-};
-
 // --- What a run is asked -----------------------------------------------------------------------------------------------------
 
 interface CellNames {

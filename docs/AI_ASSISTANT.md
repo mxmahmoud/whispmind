@@ -153,6 +153,14 @@ conversation, and the footer names the effort. A conversation holds 200 messages
 so and offers a new one. When another window is still writing an answer in a conversation, you can read it but not ask
 until it is done.
 
+Under the question field, a note says what is sent, and where (see [What is sent, and where](#what-is-sent-and-where)).
+Once you have asked a question in a browser, the note folds away there behind the **i** button beside the field. What
+failed or won't be kept stays in sight: a search index or a web search that doesn't work, or a conversation that isn't
+saved.
+
+On a phone the chat fills the screen. Opening a page from it, such as a source of an answer, closes it so that the page
+can be seen; the round button brings the conversation back.
+
 ![The chat beside a page, with two questions and their answers, "Insert in the page" and "Copy"](screenshots/ai-assistant-chat.png)
 
 ### Work in steps
@@ -292,8 +300,9 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
 ## What is sent, and where
 
 - Nothing leaves the server without a click on an entry of the menu (and, for a translation or a question, on
-  "Translate" or "Send"), with two exceptions: automations that someone set up with an [AI step](BUTTONS.md#ai-step)
-  send what the step may read each time they run, and the search by meaning sends the pages to be indexed.
+  "Translate" or "Send"), with two exceptions: [routines](ROUTINES.md) that someone set up with a task for the AI, or an
+  [AI step](BUTTONS.md#ai-step), send what they may read each time they run, and the search by meaning sends the pages
+  to be indexed.
 - From the chat about everything, the passages found and the rows of the databases that fit (14,000 characters at most,
   of which 9,000 for rows), their pages' titles, where they are and the day they were last changed are sent with the
   question, and the conversation; with a service for the search by meaning, the text of every page is sent to it once to
@@ -305,8 +314,9 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
 - From the selection menu, only the selected passage is sent (30,000 characters at most), with the instruction of
   the entry chosen: not the rest of the page, its title or who wrote it. From the chat, the page's title and text
   (its first 30,000 characters, the chat says when it is cut) are sent with the conversation, at each question.
-- The menu and the panel say where the text goes: "The selected text is sent to Anthropic (claude-opus-5-5)", or
-  "to the model at nas.local:11434" for a local one.
+- The menu and the panel say where the text goes: "The selected text is sent to Anthropic (claude-opus-5-5)", or "to the
+  model at nas.local:11434" for a local one. In the chat, the note that says so is behind the **i** button beside the
+  field once you have asked a question.
 - Requests go from the server, not from the browser: the key never reaches the browser. The server reaches the
   service's own address only. The addresses typed for the model and for the search by meaning may be on your local
   network, and so may that of a SearXNG server when its setting allows it.
@@ -445,7 +455,7 @@ no references.
 ### Web search for AI runs
 
 A run can look for public web pages when three things are true: a search service is set up in the plugin, administrators
-allow the web for runs (`aiWeb`), and the person, or the author of the automation, asks for it. Guests never search the
+allow the web for runs (`aiWeb`), and the person, or the owner of the routine, asks for it. Guests never search the
 web.
 
 **SearXNG.** Give the address of a server you run or may use. Two things to check on it:
@@ -475,9 +485,9 @@ In all cases:
   question itself, within the allowed and refused domains. When lists of domains are set, more results are asked for,
   since some will be left out.
 - Redirections of the service aren't followed: give its final address.
-- A search that doesn't work doesn't stop the run: the answer is written without it, and says so. Only an automation's
-  AI step that adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). The reason is also in the
-  server's log and, for administrators, in `web.error` of `GET /api/plugins/assistant/info`.
+- A search that doesn't work doesn't stop the run: the answer is written without it, and says so. Only a routine that
+  adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). The reason is also in the server's log
+  and, for administrators, in `web.error` of `GET /api/plugins/assistant/info`.
 - Searches don't count as requests of the day.
 
 Check the terms of the service you choose. A run keeps the titles and addresses found as long as it exists, and the
@@ -490,7 +500,7 @@ tell administrators why, in their language.
 
 AI runs let the assistant work through a longer request in the background, in steps (see
 [ARCHITECTURE.md](ARCHITECTURE.md#ai-runs)). The chat starts them (see [Work in steps](#work-in-steps)), and so do
-automations with their [AI step](BUTTONS.md#ai-step).
+[routines](ROUTINES.md) with a task for the AI or an [AI step](BUTTONS.md#ai-step).
 
 Administrators set what runs may do in **Administration › AI**, or with `GET` and `PUT /api/admin/settings` (settings
 left out of a `PUT` keep their value). Which service answers, with which model, key, effort, web search service and daily
@@ -501,22 +511,22 @@ run keeps the call, time and parallel call limits it started with.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `aiRuns` | off | Runs may be started. Turning it off stops the runs under way at once and cancels those that wait. People can still read and delete their own earlier runs. |
-| `aiAutomations` | off | Automations may start runs (`aiRuns` must be on too). Turning it off does the same to their runs only. |
-| `aiRunGuests` | off | Guests may start runs from the chat, if the assistant plugin lets guests use it. They never start runs of automations, and their runs never read the web. |
+| `aiAutomations` | off | AI in routines: routines may start runs (`aiRuns` must be on too). Turning it off does the same to their runs only. |
+| `aiRunGuests` | off | Guests may start runs from the chat, if the assistant plugin lets guests use it. They never start runs of routines, and their runs never read the web. |
 | `aiWeb` | off | Runs may read public web pages. |
 | `aiWebAllow`, `aiWebDeny` | empty | Domains runs may read (empty: any public site) and never read; a refused domain always wins. At most 200 entries each, of 300 characters at most, one per line: a domain, `*.domain`, an IP address or a URL. An entry that isn't one is refused on save. A single word isn't one, except `localhost`; all domains with one ending are written `*.example`. |
 | `aiRunsPerDay` | 10 | Runs a person may start from the chat in 24 hours (1 to 1000). |
-| `aiAutomationsPerDay` | 10 | Runs the automations of one person may start in 24 hours (1 to 1000). |
+| `aiAutomationsPerDay` | 10 | Runs the routines of one person may start in 24 hours (1 to 1000). |
 | `aiRunCalls` | 12 | Model calls of a run (3 to 40). |
 | `aiRunMinutes` | 20 | Minutes a run may work (1 to 60). A higher effort gives more: 1.5 times at Medium, twice at High, 4 times at Maximum, never more than 60 minutes. The time a run waits doesn't count. |
 | `aiRunsParallel` | 1 | Runs at work at once on the server (1 to 3). |
 | `aiCallsParallel` | 2 | Model calls a run makes at once (1 to 4; always 1 with Ollama). |
-| `aiRunKeepDays` | 7 | Days that what a finished run was given to read (an automation's row, view and address) and what its steps read are kept (1 to 365). They are then cleared, also while runs are off; the results stay. |
+| `aiRunKeepDays` | 7 | Days that what a finished run was given to read (a routine's row, views and address) and what its steps read are kept (1 to 365). They are then cleared, also while runs are off; the results stay. |
 
 Other limits are fixed:
 
 - From the chat, a person may start 6 runs an hour and have 2 not over at once, one per conversation.
-- An automation may start 20 runs in 24 hours, a minute apart at least: set off sooner, it waits for its turn. Its last
+- A routine may start 20 runs in 24 hours, a minute apart at least: set off sooner, it waits for its turn. Its last
   20 finished runs are kept.
 - Deleting runs doesn't give any of these back.
 - A run isn't started once the person's requests of the day, or those of the whole server, are used up; the message says
@@ -530,16 +540,17 @@ Other limits are fixed:
   it asks for more than 2 minutes, the run fails.
 - An answer that is written isn't lost to what comes after it. When the review, the corrections or the suggested changes
   can't be made, the run ends without them and says so: because the service refuses, because the run's time is up, or
-  because the AI service went away and wasn't back after 10 minutes. A run of an automation fails instead: nobody is
-  there to read that its result wasn't checked.
+  because the AI service went away and wasn't back after 10 minutes. A run of a routine fails instead: nobody is there
+  to read that its result wasn't checked. When the review gives no answer that can be read, or was given less of the
+  sources than the draft, a result that has to be checked waits for the owner's OK (see [Routines](#routines)).
 - A run whose turn comes more than 24 hours after it was asked for expires, whether it had started or not. One that has
   written its answer ends with it.
 - A run ends before its next step or model call when its owner's account is disabled, or becomes a guest where guests
-  may not have runs, and when the automation it works for is gone. What was already sent to the service can't be taken
+  may not have runs, and when the routine it works for is gone. What was already sent to the service can't be taken
   back.
 
-A run of an automation needs both `aiRuns` and `aiAutomations`. It belongs to the person the automation runs as, counts
-in `aiAutomationsPerDay` and in their requests of the day, and is deleted with the automation.
+A run of a routine needs both `aiRuns` and `aiAutomations`. It belongs to the person the routine runs as, counts in
+`aiAutomationsPerDay` and in their requests of the day, and is deleted with the routine.
 
 How many model calls a run makes is known before it starts, and never goes over `aiRunCalls`:
 
@@ -548,25 +559,49 @@ How many model calls a run makes is known before it starts, and never goes over 
 | Question, standard | 3 | 6 |
 | Question, thorough | 3 | 12 |
 | Question with suggested changes | the same | 1 more |
-| Automation, quick | 1 | 1 |
-| Automation, checked | 2 | 4 |
-| Automation, quick, with a web search | 2 | 3 |
-| Automation, checked, with a web search | 3 | 5 |
+| Routine, quick | 1 | 1 |
+| Routine, checked | 2 | 4 |
+| Routine, quick, with a web search | 2 | 3 |
+| Routine, checked, with a web search | 3 | 5 |
 
-A quick automation that gives values or rows may take one call more when its first answer can't be read. When calls run
-short, the corrections go first, then the review, and the result says so.
+A quick routine that gives values or rows may take one call more when its first answer can't be read. When calls run
+short, the corrections go first, then the review, and the result says so. Which routines are checked is said under
+[Routines](#routines).
 
 A model call is given at most 16,000 characters of material with Ollama, whose models often run with a small context.
 With the other services it gets what is left of 60,000 characters for the whole call. A page being read that is longer
 than that is given in part, with the passages found in it, and the result says so.
 
-A checked automation gives its review and its corrections the same material as the draft, and so keeps 12,000 of these
-characters for the draft and the remarks on it. When they are longer and the material fills the rest, the review is given
-less than the draft was: the result then says that it couldn't be reviewed.
+A checked routine gives its review and its corrections the same material as the draft, and so keeps 12,000 of these
+characters for the draft and the remarks on it: that leaves long sources about 40,000 characters in all, and the rest of
+them is reported as read in part. When the draft and the remarks are longer than that and the material fills the rest,
+the review is given less than the draft was: the result then counts as not checked.
+
+#### Routines
+
+A [routine](ROUTINES.md) with a task for the AI, or with an [AI step](BUTTONS.md#ai-step), works through a run of its
+own, in its owner's name and with their rights at that moment.
+
+- **What it may read** is chosen by its owner: up to 5 pages, with or without their sub-pages, up to 3 databases or one
+  view of each, the row that set it off, the web, or everything the owner can read. With chosen pages and databases,
+  nothing is searched for: they are read by their ids, and what they lead to stays out. With everything, the task's text
+  is searched for among the pages, and the rows of up to three databases that fit are read. The task and what is read
+  for it are sent to the service. See [What it may read](ROUTINES.md#what-it-may-read).
+- **The web** is searched with words made from the task's text alone, before a page, a row or a database is read.
+- **How thoroughly it works** is decided by the server where it matters. A routine that reads chosen pages or databases,
+  a view or everything, and whose result goes further than to its owner, is always checked: the draft is reviewed
+  against what was read, and corrected if need be. That is two to four model calls instead of one, each a request of the
+  owner's day, and a longer run. Elsewhere a task takes the quick way; in fixed steps, the owner chooses.
+- **Results that wait.** The result of a run is kept until the owner applies it, for 14 days, when the routine asks
+  first; in a trial; when the review found text addressed to an AI in what a checked routine read; and when that review
+  could not be made or saw less than the draft did. Until then nothing is written. Only the owner is shown the result.
+  See [Results that wait for your OK](ROUTINES.md#results-that-wait-for-your-ok).
+- **Who learns the result.** The model's text is sent in messages to the owner only. When the result goes to others, the
+  row the routine is about is given to the model without what comes from other databases and pages.
 
 #### Following and deleting runs
 
-**My account › AI activity** lists a person's own runs: the start of its question or the name of its automation, with a
+**My account › AI activity** lists a person's own runs: the start of its question or the name of its routine, with a
 link to the page or database it came from while that can be opened, how it went, when, and how many model calls it made.
 A run under way can be stopped there. One run, or all of them, can be deleted: its answer and suggested changes are
 removed for good, also from the conversation it belongs to, and changes already applied stay. Deleting an account stops
@@ -593,7 +628,7 @@ A run started with suggested changes never writes anything itself. What it sugge
 | `append_to_page` | Text at the end of a page |
 | `add_database_row` | 1 to 20 rows in one suggestion |
 | `update_database_row` | Cells of one row |
-| `use_template` | A new page from a ready-made template, its automations paused |
+| `use_template` | A new page from a ready-made template, its routines paused |
 
 - The list is closed: no suggestion can share, delete or administer anything, whatever is stored.
 - A run keeps at most 10 suggestions, the first ones that can be used. What was left out is said: under the answer for
@@ -622,7 +657,7 @@ A run started with suggested changes never writes anything itself. What it sugge
 My account's activity names the AI assistant for these changes, and so does the page history for text added to a page.
 The history keeps no values of cells: those a suggestion replaced or emptied can't be brought back from it, which is why
 the preview shows them first. The activity log of administrators records `ai.proposal_applied` with the tool, without
-any text. For automations they are changes made by an agent.
+any text. For routines they are changes made by an agent.
 
 ### Routes of AI runs
 
@@ -634,14 +669,14 @@ chat does it through the plugin's `POST /api/plugins/assistant/runs` (see [For d
 | --- | --- | --- |
 | `GET /api/ai/info` | members; guests with `aiRunGuests` | Whether a service is available, the efforts to choose from, whether runs may read the web and through which host, the limits, and what is left for the day and the hour. `budget.scope` says whose requests of the day are counted: `person`, or `server` once everyone's are used up. |
 | `POST /api/ai/runs/preview` | the same | The steps a run would take, its model calls and its time at most. The model isn't asked and nothing is stored. |
-| `GET /api/ai/runs` | the owner | Their runs, latest first (`origin`, `originId`, `open`, `unseen`, `limit` up to 200), also while `aiRuns` is off. Each has a `title` (the start of the question, or the automation's name) and a `pageId` (the page asked about, or the automation's database); both are null when there is none or the owner can't read it any more. |
+| `GET /api/ai/runs` | the owner | Their runs, latest first (`origin`, `originId`, `open`, `unseen`, `limit` up to 200), also while `aiRuns` is off. Each has a `title` (the start of the question, or the routine's name) and a `pageId` (the page asked about, or the routine's database); both are null when there is none or the owner can't read it any more. |
 | `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests, also while `aiRuns` is off (`runsOn` is then false, and the suggestions can only be read). Each suggestion has `place` (the page, row, database or space it goes to, by name; null when that is gone or out of the owner's reach), `leftOut` (`rows` and `columns` that aren't in it, or null) and `added` (rows added before one was refused). Reading a finished run marks it seen. |
 | `POST /api/ai/runs/:id/cancel` | the owner | Stops a run that isn't over. |
 | `DELETE /api/ai/runs/:id`, `DELETE /api/ai/runs` | the owner | Deletes a run, or all of them (`origin` and `originId` narrow it), with their answers. A run at work is stopped first. |
 | `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `problem` (why it can't be applied as things are, or null) and `revision`. |
 | `POST /api/ai/runs/:id/proposals/:pid/apply` | the owner, in the app | Applies it once. Body: `{ revision }`, that of the preview looked at. Answers 200 with the suggestion as it is afterwards; when it was refused, its status is `failed` and `error` says why. |
 | `POST /api/ai/runs/:id/proposals/:pid/dismiss` | the owner | Dismisses it. |
-| `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or automation, status, model calls and time worked. No text of the run (`open`, `limit`). |
+| `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or routine, status, model calls and time worked. No text of the run (`open`, `limit`). |
 | `POST /api/admin/ai/runs/:id/cancel` | administrators | Stops anyone's run. The activity log names the administrator. |
 
 Applying answers 409 `proposal_decided` when the suggestion was applied, dismissed or refused before, `proposal_changed`
@@ -653,7 +688,7 @@ Someone else's run is answered with 404, to administrators too. A guest keeps ac
 
 When a run from the chat ends by itself (answered, with changes suggested, or failed), its owner gets a notification on
 their devices, only while they have no Whispmind tab open. It shows nothing of the question or the answer, and no e-mail
-is sent. Runs of automations send none.
+is sent. Runs of routines send none of these: a routine has notices of its own.
 
 ### The service the plugin gives to AI runs
 

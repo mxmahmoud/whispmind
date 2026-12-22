@@ -118,6 +118,12 @@ Google Calendar has its own plugin, see [GOOGLE_CALENDAR.md](GOOGLE_CALENDAR.md)
 - A repeating event is one row, at its first date. Occurrences changed on their own in the calendar are not synced.
 - Only the title and the dates are synced; other columns stay in Whispmind.
 - Calendars that only hold tasks (VTODO) aren't offered.
+- A [routine](ROUTINES.md) can react to the calendar, whether it is synced or followed by its address: the calendar is a
+  database, so choose that one under "When something changes in a database", or remind yourself with "Before or on a
+  date". A new event sets off a routine for added rows, a changed one a routine for changed rows, a removed or cancelled
+  one a routine for removed rows. A repeating event counts once, at its first date. The first sync adds all events as
+  new rows and can reach the limit of 60 runs an hour; those beyond it are skipped and not made up for later. Turn such
+  a routine on after the first sync, or let it count only changes made by people (**More options › Changes made by**).
 - The server must accept a user name and password ("Basic" authentication), which all the servers above do.
 
 ## Following a calendar by its address (read only)

@@ -116,9 +116,12 @@ container is recreated.
 docker compose pull && docker compose up -d
 ```
 
-Database migrations are applied automatically at startup. Back up the data folder before a major update, and
-read the [CHANGELOG](../CHANGELOG.md). To stay on a version, use its tag (`ghcr.io/mxmahmoud/whispmind:x.y.z`)
-instead of `latest`.
+Database migrations are applied automatically at startup. Back up the data folder before a major update, and before the
+one that brings [routines](ROUTINES.md): one of its migrations (`0081_personal_routines.sql`) rebuilds the table of
+automations, so that a routine can belong to a person instead of a database. The automations and their run log stay as
+they are. To go back to an earlier version afterwards, restore that backup: earlier versions don't know routines without
+a database. Read the [CHANGELOG](../CHANGELOG.md) before you update. To stay on a version, use its tag
+(`ghcr.io/mxmahmoud/whispmind:x.y.z`) instead of `latest`.
 
 The version running shows to administrators at the bottom of the Administration page; the health check
 (`/api/health`) and the sidebar don't tell it, and other people see it only in the "What's new" notes after an
@@ -220,14 +223,16 @@ turn them on:
 | --- | --- | --- |
 | Update check | The address in `UPDATE_CHECK_URL`, at startup and twice a day | `UPDATE_CHECK_URL` |
 | Cover search | Openverse, Unsplash or Pexels, when someone searches for a photo | Administration › Cover images |
-| Weather widget | Open-Meteo, asked by the server for the places pages show (answers kept 15 minutes per place), and for place names when someone looks for one | Administration › Security |
+| Weather | Open-Meteo, asked by the server for the places pages show and routines ask about (answers kept 15 minutes per place), and for place names when someone looks for one | Administration › Security |
 | Image imports | The addresses that editors, their API tokens or agents give for images to attach to database rows or set as their covers (public addresses on ports 80 and 443 only; only the hosts you list, if you list any) | Administration › Security |
 
 Plugins that work with outside services (maps, calendars, the AI assistant, link previews) contact them only when
-someone uses them; administrators turn plugins on and off in Administration › Plugins. Webhooks, automations and
-covers copied from a link reach the addresses people give them (never the local network, unless allowed for webhooks).
-Webhooks of buttons and automations are on by default; turn them off in Administration › Security to have the server
-call none.
+someone uses them; administrators turn plugins on and off in Administration › Plugins. Webhooks and covers copied from a
+link reach the addresses people give them (never the local network, unless allowed for webhooks). Webhooks of buttons
+and routines are on by default; turn them off in Administration › Security to have the server call none.
+[Routines](ROUTINES.md) contact outside services on their own, at the times people set: the AI service and the web once
+you allow AI in routines, the forecast once you turn the weather on, and the addresses of their webhooks (see [What
+routines may do](#what-routines-may-do)).
 
 **Use HTTPS.** Put Whispmind behind a reverse proxy that holds the certificate, and set `APP_URL` to the `https://…`
 address: the session cookie then becomes `Secure` and browsers are told to stay on HTTPS (HSTS). With Caddy, the
@@ -278,11 +283,11 @@ Have the proxy *replace* `X-Forwarded-For` (as above) rather than add to what th
 | Previews of local network links | Administration › Plugins › Embeds | People paste links to local services and want their preview. |
 | Image imports from addresses | Administration › Security | Agents or scripts attach many images that already have a public address to database rows, or set them as the rows' covers. Anyone who can edit a database can then make the server download public addresses; list the hosts images may come from to limit them. |
 
-And what is on by default and may be turned off: **Let buttons and automations call webhooks** in Administration ›
-Security (off, a webhook step fails with an error and the server calls no address), **Delete attached files nothing
-uses any more** in Administration › Security (off, files that no page, version, template or trash shows stay on the
-disk or in the bucket until someone deletes them; see [EDITOR.md](EDITOR.md#deleting-a-file)), and **Link existing
-accounts by their e-mail address** in the SSO settings (see [SSO.md](SSO.md#linking-existing-accounts)).
+And what is on by default and may be turned off: **Let buttons and routines call webhooks** in Administration › Security
+(off, a webhook step fails with an error and the server calls no address), **Delete attached files nothing uses any
+more** in Administration › Security (off, files that no page, version, template or trash shows stay on the disk or in
+the bucket until someone deletes them; see [EDITOR.md](EDITOR.md#deleting-a-file)), and **Link existing accounts by
+their e-mail address** in the SSO settings (see [SSO.md](SSO.md#linking-existing-accounts)).
 
 **Who can do what.** Keep these in mind when you invite people:
 
@@ -296,14 +301,48 @@ accounts by their e-mail address** in the SSO settings (see [SSO.md](SSO.md#link
   Administration › Guests.
 - A **public link** shows a page (and its subpages if chosen) read-only to anyone who has the address; a **public
   form** lets them add rows. Both are revoked from where they were made, and can ask for a password or stop on a date.
-- The step of a **button** runs with the rights of the person who clicks it, not of who wrote it: look at what a
-  button does before clicking one in a page someone else edits.
+- The step of a **button** runs with the rights of the person who clicks it, not of who wrote it: look at what a button
+  does before clicking one in a page someone else edits.
+- A **routine** runs with the rights of its owner, and only its owner turns it on. Someone else who may change it takes
+  it over by saving it: it then runs with their rights.
 
 Browsers get a Content-Security-Policy with the interface: only scripts served by Whispmind run, and Whispmind can't be
 shown inside another site (public pages and forms can). Attached files that a browser could run (HTML, SVG) are
 always downloaded, never displayed.
 
 To report a vulnerability, see [SECURITY.md](../SECURITY.md).
+
+### What routines may do
+
+[Routines](ROUTINES.md) run by themselves in their owner's name. Two switches decide what they can do beyond messages
+and fixed steps. Both are off at first:
+
+- **AI in routines** (**Administration › AI**), together with AI runs: a routine may then give a task to the AI, on its
+  owner's requests of the day. What it reads for the task is sent to the AI service each time it runs. Web searches need
+  the web allowed there too, and a search service (see
+  [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)). A routine that reads pages, databases or
+  everything, and whose result other people see, is checked by the AI before it writes. That takes two to four model
+  calls instead of one: keep it in mind when you set the requests per day.
+- **The weather** (**Administration › Security**): a routine may then depend on the forecast at a place. The server asks
+  Open-Meteo for it; the place is known to the routine's owner and to those who may change it.
+
+Turning a switch off skips the routines that need it, and their owners are told after three skipped runs in a row. The
+routines stay as they are and go on once the switch is on again.
+
+Administrators have no list of everyone's routines. Those of a database show to the people who can open it. A routine
+without a database is its owner's alone: administrators can't see it, change it, turn it off or run it in the app. The
+activity log says that one was made, changed or paused, without its name, and the list of AI runs shows whose runs there
+were, without their text. Disabling an account stops that person's routines: their runs fail, and each is paused after
+five.
+
+What one person's routines can use up is limited: 100 routines a person; 200 runs of a routine in 24 hours, and 60 in an
+hour when changes in a database set it off; 30 notices a person gets in an hour. Runs are counted in windows that begin
+with a first run, so that twice as many can run around the end of a window. AI runs have limits of their own: 20 a day
+for a routine, about a minute apart, 10 a day for all routines of a person unless you change it, and each person's
+requests of the day. The first sync of a large calendar can reach the limit of an hour; the changes beyond it are
+skipped and not made up for later. Routines that use the AI, the weather or a webhook share one queue on the server, so
+slow services that one person's routines call can delay other people's. The other limits are listed in
+[ROUTINES.md](ROUTINES.md#limits).
 
 ## Activity log
 
@@ -324,15 +363,18 @@ To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 - **Exports and backups**: pages and spaces exported, the full backup downloaded, a backup started by hand.
 - **Settings**: changes in Security, E-mail, SSO, automatic backups and plugins (the names of the settings changed,
   never the passwords or keys), SCIM tokens made or removed.
-- **Automations**: a database's automations created, changed (the names of the settings changed, never their content),
-  turned on, turned off or deleted, and those Whispmind paused after five failures in a row (without a person). The
-  line's target is the automation (its name); the database it belongs to is in the line's details. Single runs are not
-  logged here, but in the run log of each automation.
+- **Routines**: routines created, changed (the names of the settings changed, never their content), taken over, turned
+  on, turned off or deleted, and those Whispmind paused after five failures in a row (without a person). A change of
+  what the AI may read is named as such, and so is a routine that comes to read everything its owner can. The line's
+  target is the routine (its name), and the database it belongs to is in the line's details. For a routine without a
+  database, which is its owner's alone, the line leaves out the name. Single runs are not logged here, but in the
+  history of each routine.
 - **AI runs**: runs of the assistant started and ended, with the person they work for, whether they came from the chat
-  or from an automation (then its name is the line's target), how they ended, and their number of model calls; the time
-  they worked is in the line's details, in the CSV. A run stopped by an administrator has a line of its own that names
-  the administrator. A suggested change that its owner applied has a line that says what it did (a new page, rows
-  added…). What was asked, read, answered or written is never logged.
+  or from a routine (then its name is the line's target, unless it has no database), how they ended, and their number of
+  model calls; the time they worked is in the line's details, in the CSV. A run stopped by an administrator has a line
+  of its own that names the administrator. A suggested change that its owner applied has a line that says what it did (a
+  new page, rows added…), and so has a routine's result that waited and was applied, without what it says. What was
+  asked, read, answered or written is never logged.
 
 Each line has the person (their name is kept after their account is deleted), what the action was about (a page's
 title, a person, a space), a few facts (the role given, the settings changed) and the visitor's address (see
@@ -442,8 +484,9 @@ Whispmind sends nothing by e-mail until an administrator sets it up in **Adminis
 - **Resend**: an API key with the right to send, and the sender's domain verified in Resend.
 
 "Send a test e-mail" checks the settings. The password or key is stored encrypted with `APP_SECRET`. Once set up,
-reminders, mentions, replies and the notifications of automations are also e-mailed (each user can turn each kind off
-in My account), invitations with an address are sent to it, and the sign-in page offers "Forgot your password?".
+reminders, mentions, replies and the notifications of routines and buttons are also e-mailed (each user can turn each
+kind off in My account), invitations with an address are sent to it, and the sign-in page offers "Forgot your
+password?".
 
 ## Installing the app on a phone or computer
 
@@ -455,10 +498,12 @@ Browsers only offer this over **HTTPS** (or on `localhost`), so put Whispmind be
 - **iPhone / iPad (Safari)**: Share button › *Add to Home Screen*.
 - **Computer (Chrome, Edge)**: the install icon at the right of the address bar.
 
-On a phone the sidebar opens from the ☰ button, its shortcuts show as one row of icons (the button in the *Shortcuts*
-heading switches them to labelled rows; the heading itself folds them away, and both choices are kept on the device), a toolbar above the keyboard gives the "/" menu, formatting,
-lists, indentation and moving blocks, and database tables show as cards (tap one to edit the row).
-A new version of Whispmind reaches installed apps the next time they open.
+On a phone the sidebar opens from the ☰ button, its shortcuts show as a grid of icons with their names (the button in
+the *Shortcuts* heading switches them to rows; the heading itself folds them away, and both choices are kept on the
+device), a toolbar above the keyboard gives the "/" menu, formatting, lists, indentation and moving blocks, and database
+tables show as cards (tap one to edit the row). Above a database, *Filter* and *Sort* stay in sight, and its other
+tools, routines among them, are behind *More*. A new version of Whispmind reaches installed apps the next time they
+open.
 
 ### Offline
 
@@ -495,13 +540,14 @@ clock battery, which starts with an old time until it reaches a time server. If 
 hour, the server takes the stored time to be the wrong one (a reminder sent while the clock was ahead): it sets that
 time back to the current time, logs a second warning and sends reminders again, so the next start does not wait.
 
-Automations check dates and schedules every minute against the same clock. When it is more than ten minutes behind the
+Routines check dates and set times every minute against the same clock. When it is more than ten minutes behind the
 newest run logged, they wait until it is right, and say so in the server log. After 30 minutes they go on, and the later
 times logged are set to now.
 
-Notifications from automations and buttons, and notices about your own automations, reach the same devices. They are
-listed with mentions under **Notifications**. A newer notice about the same row replaces the older one. Read notices go
-after 90 days, and at most 500 are kept per person.
+Notifications from routines and buttons, and notices about your own routines, reach the same devices, except those a
+routine or a button sends quietly. They are listed with mentions under **Notifications**. A newer notice about the same
+row replaces the older one. Read notices go after 90 days, and at most 500 about pages and 500 about routines are kept
+per person.
 
 ## Importing from files
 
