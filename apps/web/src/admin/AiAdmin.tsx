@@ -21,6 +21,7 @@ import { FOCUS_RING } from "../lib/nextFocus";
 import { websitesFromText } from "../buttons/aiStepForm";
 import { Button, ErrorText } from "../components/ui";
 import { canStopRun, entryOf, originText, runDate, runProblemText, runStatusText } from "../ai/AiActivity";
+import { isRunsOff } from "../ai/api";
 import { AI_INFO_KEY } from "../ai/hooks";
 import { formatElapsed } from "../ai/runState";
 
@@ -215,7 +216,8 @@ export function AiAdmin() {
     try {
       const res = await api<{ settings: InstanceSettings }>("/admin/settings", { method: "PUT", body: patch });
       qc.setQueryData(settingsKey, res.settings);
-      await Promise.all([qc.invalidateQueries({ queryKey: AI_INFO_KEY }), qc.invalidateQueries({ queryKey: runsKey })]);
+      // With runs off their list isn't read again (the route answers 404): it leaves the page with these settings.
+      await Promise.all([qc.invalidateQueries({ queryKey: AI_INFO_KEY }), res.settings.aiRuns && qc.invalidateQueries({ queryKey: runsKey })]);
       setOutcome({ part, error: null });
       return true;
     } catch (error) {
@@ -366,7 +368,15 @@ export function AiAdminRuns() {
   const qc = useQueryClient();
   const runs = useQuery({
     queryKey: runsKey,
-    queryFn: async () => (await api<{ runs: AiAdminRun[] }>(`/admin/ai/runs?limit=${AI_ADMIN_RUNS}`)).runs,
+    queryFn: async () => {
+      try {
+        return (await api<{ runs: AiAdminRun[] }>(`/admin/ai/runs?limit=${AI_ADMIN_RUNS}`)).runs;
+      } catch (e) {
+        // Turned off elsewhere meanwhile: the settings are read again, which takes the list off the page.
+        if (isRunsOff(e)) void qc.invalidateQueries({ queryKey: settingsKey });
+        throw e;
+      }
+    },
     refetchOnMount: "always",
     refetchInterval: (query) => (query.state.data?.some((r) => isOpenAiRun(r.status)) ? RUNS_BUSY_MS : RUNS_IDLE_MS),
   });
