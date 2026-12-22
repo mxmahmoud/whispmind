@@ -205,15 +205,21 @@ its rows, and the database is the source:
 
 - **Which databases**: at most three. Those whose title, views, columns or options hold the question's words, in any
   form ("payment", "payments"), and those that the passages found lead to: the database itself, one of its rows, or a
-  page that shows it.
+  page that shows it. For titles, the common words for the same thing count as equal in the app's five languages: "Which
+  tasks are overdue?" finds a database called "Aufgaben" or "Tâches". This is a small fixed list (tasks, payments and
+  bills, appointments and events, contacts, projects, notes, ideas, shopping and a few more), used only to choose
+  databases, not to search the pages.
 - **What is given of them**: a table with the names of the columns, options and people, amounts with their currency and
   dates; the rows that aren't done and the nearest dates come first, up to 60 of them, with long cells cut. Before it
   come the number of rows and sums over **all** of them, worked out by Whispmind and not by the model: in all, not done,
   before today, today, in the next 7 and 30 days, in this month, and by option. A database without rows says so.
+  Columns without a value in any of the rows looked at are named in one line after the table, so that "Who is
+  responsible?" can be answered with "nobody is entered". When not all rows were looked at, the line says that other
+  rows may hold a value.
 - **Rights**: the rows are read at that moment with your rights, never from the index. A database you may not read is
-  neither read nor named. Columns that every view hides, row templates and rows in the trash are left out, and a relation
-  to a database you may not read stays empty. Databases in a template are left out as well, since their rows are samples;
-  a run about a page of that template reads them.
+  neither read nor named. Columns that every view hides, row templates and rows in the trash are left out. A column that
+  leads to a database you may not read is only named as not given, whether it holds something or not. Databases in a
+  template are left out as well, since their rows are samples; a run about a page of that template reads them.
 - **Dates**: "today", what is overdue and the times given are those of the server's time zone (the `TZ` of the server).
 
 How the passages are found:
@@ -253,11 +259,12 @@ people editing the page at the same time see nothing until the answer is accepte
 
 With **Help about the app** on, the chats also answer questions about Whispmind itself ("How do I share a page?",
 "Comment ajouter un rappel ?"), in every language of the interface. The help is built in and the same for everyone: it
-never holds anything of anyone's pages. Up to six of its sections (8,000 characters in all) go with a question, one for
-each part of it, in their own tag, apart from the page or the passages found, and the answer cites them as **Help**. Only
-those that are clearly about the question are named under the answer, with a title in your language. A short list of the
-app's features goes with every question. The model is told not to claim what neither the list nor the help says, and to
-say that the help doesn't tell rather than that Whispmind can't do something.
+never holds anything of anyone's pages. Up to six of its sections (8,000 characters in all) go with a question, in their
+own tag, apart from the page or the passages found, and the answer cites them as **Help**. When a question has several
+parts ("on weekdays or in bad weather, and can it search the web?"), the section that fits each part best comes first.
+Only those that are clearly about the question are named under the answer, with a title in your language. A short list
+of the app's features goes with every question. The model is told not to claim what neither the list nor the help says,
+and to say that the help doesn't tell rather than that Whispmind can't do something.
 
 ## Conversations
 
@@ -465,12 +472,15 @@ In both cases:
   since some will be left out.
 - Redirections of the service aren't followed: give its final address.
 - A search that doesn't work doesn't stop the run: the answer is written without it, and says so. Only an automation's
-  AI step that adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). Administrators find the
-  reason in the server's log and in `web.error` of `GET /api/plugins/assistant/info`.
+  AI step that adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). The reason is also in the
+  server's log and, for administrators, in `web.error` of `GET /api/plugins/assistant/info`.
 - Searches don't count as requests of the day.
 
 Check the terms of the service you choose. A run keeps the titles and addresses found as long as it exists, and the
 lines found with them for `aiRunKeepDays` days; Brave's terms, for example, limit how long search results may be stored.
+
+When the search service can't be used, or didn't answer the last search, **Administration › AI** and the assistant's chat
+tell administrators why, in their language.
 
 ### Settings and limits of AI runs
 
@@ -558,6 +568,10 @@ its runs at once, also a request to the AI service that is under way, and delete
 
 **Administration › AI** lists the latest 50 runs of everyone: whose they are, where they came from, how they go, their
 model calls and the time they worked, never what was asked or answered. An administrator can stop a run there.
+
+Both lists say why a run failed or ran out of time. A run that waits, for example because the AI service takes no more
+requests for the moment, says that it goes on by itself. A cancelled run says why when it was not simply stopped by
+someone, for example because AI runs were turned off.
 
 While AI runs are off, the administrators' list isn't shown. People still see their own list if it holds runs, to read
 and delete them.

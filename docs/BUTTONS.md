@@ -292,6 +292,9 @@ took, and why a run was skipped. An automation that was paused after repeated er
 With no automation yet, three examples help to start: a reminder a day before a date, a notice about new rows, and a
 weekly reminder.
 
+Closing the window with Escape, **Cancel** or a click beside it asks first when something was changed. The editor of a
+button does the same.
+
 ### Runs
 
 Each run shows in the automation's run log at once, as **queued**, then **running** while its steps run, and ends

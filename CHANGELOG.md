@@ -418,6 +418,13 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   or address, such as a single word.
 - A step that uses a variable its AI step doesn't give can't be saved; the message names the step and the variable.
 - The variables of an AI step come first in the list of variables.
+- AI assistant: questions about Whispmind with several parts ("on weekdays or in bad weather, and can it search the
+  web?") get the section of the help that fits each part best.
+- AI assistant: a database named in another of the app's languages is found too: "Which tasks are overdue?" finds
+  "Aufgaben". This works for common names such as tasks, payments, appointments, contacts, projects, notes, ideas and
+  shopping (docs/AI_ASSISTANT.md).
+- Closing the editor of an automation or a button (Escape, Cancel or a click beside it) asks first when there are
+  unsaved changes (docs/BUTTONS.md).
 
 ### Fixed
 
@@ -542,6 +549,13 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - My account › AI activity says that its count of runs is of those started from the chat.
 - Small grey text and links in AI activity, AI administration and the AI step editor have more contrast in the dark
   look.
+- AI assistant: asked about a column that nobody filled in, the assistant is told that the column exists and is empty,
+  so that it no longer answers that there is no such column.
+- In My account and Administration, an AI run that waits says that it goes on by itself, and a cancelled one says why
+  when that is known.
+- AI assistant chat: administrators read what is wrong with the web search service in their language instead of in
+  English. The plugin goes to version 1.12.2.
+- Administration no longer asks for the list of AI runs after AI runs are turned off.
 
 ### Security
 
