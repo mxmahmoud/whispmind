@@ -21,6 +21,7 @@ vi.mock("../src/lib/api", async (original) => ({
       server.writes.push({ method: init.method, path, body: init.body });
       return { ok: true };
     }
+    if (path === "/users") return { users: [] };
     return path === "/buttons/webhook-policy" ? { weather: false } : { automations: server.list };
   },
 }));
@@ -29,7 +30,7 @@ vi.mock("../src/lib/confirm", () => ({ askConfirm: async (message: string) => (s
 
 import { RemindPreset } from "../src/database/RemindPreset";
 import { LABEL } from "../src/buttons/StepParts";
-import { FakeNode, propsOf } from "./fakeDom";
+import { FakeNode, press, propsOf } from "./fakeDom";
 import { doc, does, draw, settled, setup, teardown } from "./routineStandIn";
 
 const column = { id: "date", name: "Date", type: "date", config: {} } as unknown as DatabaseProperty;
@@ -66,6 +67,12 @@ const open = async (list: Automation[] = [], database = data) => {
 };
 /** The fake page submits no form by itself: what Enter or Save would do. */
 const submit = () => does(() => propsOf(one("[data-remind-form]")).onSubmit({ preventDefault: () => {} }));
+/** Presses a button among the fields as a browser does: one that is not of the type "button" submits the form too. */
+const pressInForm = async (node: FakeNode) => {
+  const submits = propsOf(node).type !== "button";
+  await does(() => press(node));
+  if (submits) await submit();
+};
 
 beforeEach(() => {
   setup();
@@ -177,6 +184,47 @@ describe("the dialog of a reminder before a date", () => {
     await open([reminder]);
     await submit();
     expect(server.writes).toMatchObject([{ method: "PUT", path: "/automations/a1" }]);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves only on Save, not on a button of a condition", async () => {
+    const rule = (value: string) => ({ propertyId: "title", operator: "contains", value });
+    const filter = { mode: "and", children: [rule("one"), rule("two"), { mode: "or", children: [rule("three"), rule("four")] }] };
+    const place = { name: "Harbour", latitude: 1, longitude: 2 };
+    const conditions = [{ type: "row", filter }, { type: "weather", place, day: 0, is: "rain" }] as unknown as Automation["conditions"];
+    await open([{ ...reminder, conditions }]);
+    const rules = () => one("[data-remind-body]").querySelectorAll("input").filter((n) => n.getAttribute("aria-label") === t("filter.value")).map((n) => propsOf(n).value);
+    const named = (label: string) => one("[data-remind-body]").querySelectorAll("button").filter((n) => (n.getAttribute("aria-label") ?? n.textContent.trim()) === label);
+    expect(rules()).toEqual(["one", "two", "three", "four"]);
+
+    // Every button among the fields, those of the rules and of a group in them included.
+    const buttons = one("[data-remind-body]").querySelectorAll("button");
+    for (const [label, count] of [["filter.remove", 4], ["filter.removeGroup", 1], ["format.addCondition", 1], ["filter.addRule", 1]] as const) expect(named(t(label)), label).toHaveLength(count);
+    expect(named(t("filter.addGroup")).length).toBeGreaterThan(0);
+    expect(buttons.filter((n) => propsOf(n).type !== "button").map((n) => n.getAttribute("aria-label") ?? n.textContent)).toEqual([]);
+    const submitting = one("[data-remind-form]").querySelectorAll("button").filter((n) => propsOf(n).type !== "button");
+    expect(submitting.map((n) => n.textContent)).toEqual([t("common.save")]);
+
+    // They change the rules on the screen, and nothing is saved or closed.
+    await pressInForm(named(t("filter.remove"))[0]!);
+    expect(rules()).toEqual(["two", "three", "four"]);
+    await pressInForm(named(t("filter.removeGroup"))[0]!);
+    expect(rules()).toEqual(["two"]);
+    // The last rule stays: the condition as a whole has a button of its own.
+    await pressInForm(named(t("filter.remove"))[0]!);
+    expect(rules()).toEqual(["two"]);
+    await pressInForm(named(t("format.addCondition"))[0]!);
+    expect(rules()).toEqual(["two", ""]);
+    await pressInForm(named(t("filter.addGroup"))[0]!);
+    expect(rules()).toEqual(["two", "", ""]);
+    expect(server.writes).toEqual([]);
+    expect(close).not.toHaveBeenCalled();
+    await pressInForm(named(t("filter.remove"))[2]!);
+    await pressInForm(named(t("filter.remove"))[1]!);
+    expect(rules()).toEqual(["two"]);
+
+    await submit();
+    expect(server.writes).toMatchObject([{ method: "PUT", path: "/automations/a1", body: { conditions: [{ type: "row", filter: { mode: "and", children: [rule("two")] } }, { type: "weather" }] } }]);
     expect(close).toHaveBeenCalledTimes(1);
   });
 

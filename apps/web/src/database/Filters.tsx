@@ -541,7 +541,10 @@ function AdvancedFilterEditor({
 
 export type SaveTree = (edit: (tree: FilterGroup) => FilterGroup) => void;
 
-/** "Add a rule" and, while the depth allows it, "Add a filter group" (which starts with one rule). */
+/**
+ * "Add a rule" and, while the depth allows it, "Add a filter group" (which starts with one rule). A reminder draws them,
+ * and the rows below, inside its form: a button without a type would save it.
+ */
 export function AddRuleButtons({ tree, path, save, fresh, ruleLabel = t("filter.addRule") }: {
   tree: FilterGroup; path: FilterPath; save: SaveTree; fresh: () => ViewFilter | null; ruleLabel?: string;
 }) {
@@ -552,11 +555,11 @@ export function AddRuleButtons({ tree, path, save, fresh, ruleLabel = t("filter.
     if (rule) save((current) => appendNode(current, path, node(rule)));
   };
   return <>
-    <button className={button} disabled={full} onClick={() => add((rule) => rule)}>
+    <button type="button" className={button} disabled={full} onClick={() => add((rule) => rule)}>
       <Plus size={14} /> {ruleLabel}
     </button>
     {canNestAt(path) && (
-      <button className={button} disabled={full} onClick={() => add((rule) => ({ mode: "and", children: [rule] }))}>
+      <button type="button" className={button} disabled={full} onClick={() => add((rule) => ({ mode: "and", children: [rule] }))}>
         <Plus size={14} /> {t("filter.addGroup")}
       </button>
     )}
@@ -599,6 +602,7 @@ export function FilterGroupRows({ data, tree, group, path, save, fresh }: {
       );
       const remove = (label: string) => (
         <button
+          type="button"
           aria-label={label}
           onClick={() => save((current) => removeNode(current, at))}
           className="self-start rounded p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
