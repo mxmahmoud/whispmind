@@ -170,7 +170,7 @@ export type AiTaskDepth = (typeof AI_TASK_DEPTHS)[number];
  * The kinds of steps, in the order they may come (a run has only some of them):
  * - plan: what has to be found out (a question); queries: what to search the web for (an automation);
  * - search_workspace, search_help, search_web: passages and results found; read_databases: the rows of the databases
- *   that fit the request; read_web: the pages read;
+ *   that fit the request; read_sources: the pages and databases an automation's author chose; read_web: the pages read;
  * - note: notes on each sub-question; draft, review, revise: the text, its review, the corrections;
  * - propose: suggested changes; check: links, references and suggested changes checked by the server.
  */
@@ -179,6 +179,7 @@ export const AI_RUN_STEP_KINDS = [
   "queries",
   "search_workspace",
   "read_databases",
+  "read_sources",
   "search_help",
   "search_web",
   "read_web",
@@ -278,6 +279,16 @@ export interface AiStepShown {
   queries: { queries: string[] };
   search_workspace: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
   read_databases: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
+  read_sources: {
+    /** What was read, as the run's other sources are listed. */
+    sources: Pick<AiRunSource, "n" | "id" | "title">[];
+    /** Chosen sources that could not be read (no access any more, in the trash, a template): a count, never a name. */
+    skipped: number;
+    /** Pages under a chosen page that were not read because of the limit of 20. */
+    leftOut: number;
+    /** Sources read in part because they did not fit. */
+    inPart: number;
+  };
   search_help: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
   search_web: { searches: { query: string; results: { url: string; title: string }[]; failed: boolean }[] };
   /** `error`: a code of ai-web.ts (timeout, http_status…) for a page that couldn't be read. */

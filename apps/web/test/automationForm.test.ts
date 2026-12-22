@@ -4,6 +4,7 @@ import {
   automationConditionsSchema,
   automationInput,
   automationTriggerSchema,
+  LEGACY_ACCESS,
   t,
   type Automation,
   type AutomationRun,
@@ -91,6 +92,7 @@ const run = (over: Partial<AutomationRun> = {}): AutomationRun => ({
   status: "ok",
   reason: null,
   durationMs: 5,
+  outcome: null,
   ...over,
 });
 const saved = (over: Partial<Automation> = {}): Automation => ({
@@ -103,6 +105,7 @@ const saved = (over: Partial<Automation> = {}): Automation => ({
   conditions: [],
   timeZone: null,
   steps: [notify],
+  access: LEGACY_ACCESS,
   createdBy: "u1",
   createdByName: "Sam",
   runs: [],

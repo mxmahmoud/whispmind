@@ -87,9 +87,10 @@ export function fillColumns(properties: readonly DatabaseProperty[], values: Rec
 /**
  * Checks an automation's AI step as it is saved, or turned on: set up by a member, in the app, where administrators
  * allow it; never by a guest, nor by a script or an agent (a run costs requests and reads what its author can read).
- * What it reads and writes to must be the author's to read and to edit.
+ * What it reads and writes to must be the author's to read and to edit. A null `databaseId`: an automation of no
+ * database, which has no row, and so no column of one to check.
  */
-export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: string, steps: readonly ButtonStep[]) {
+export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: string | null, steps: readonly ButtonStep[]) {
   if (!usesAi(steps)) return;
   const { db } = req.server;
   if (isGuest(user)) throw guestForbidden();
@@ -100,7 +101,7 @@ export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: stri
   const { sources, output } = steps[0] as AiStep;
   const unreadable = sources.domains.find((entry) => webDomain(entry) === null);
   if (unreadable !== undefined) throw new HttpError(400, "bad_step", t("error.aiWebDomain", { entry: unreadable }));
-  if (sources.rowUrl && !listProperties(db, databaseId).some((p) => p.id === sources.rowUrl && p.type === "url"))
+  if (databaseId && sources.rowUrl && !listProperties(db, databaseId).some((p) => p.id === sources.rowUrl && p.type === "url"))
     throw new HttpError(400, "bad_step", t("automation.aiUrlColumn"));
   if (sources.viewId) {
     const view = db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, sources.viewId)).get();
@@ -206,7 +207,8 @@ async function viewData(db: Db, call: AuthorCall, viewId: string): Promise<strin
 export interface AiStepInput {
   author: UserRow;
   call: AuthorCall;
-  databaseId: string;
+  /** Null for an automation of no database, which has no row. */
+  databaseId: string | null;
   /** The row that set the automation off, as it is now, or as it was before it was removed. */
   row: DatabaseRow | null;
   removed: boolean;
@@ -221,7 +223,7 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
   const { sources, output } = step;
   const { row } = input;
   const data: { title: string; text: string }[] = [];
-  if (sources.row && row) data.push({ title: "The row that set the automation off", text: rowData(db, input.author, input.databaseId, row, input.removed) });
+  if (sources.row && row && input.databaseId) data.push({ title: "The row that set the automation off", text: rowData(db, input.author, input.databaseId, row, input.removed) });
   if (sources.viewId) data.push({ title: "Rows of a view", text: await viewData(db, input.call, sources.viewId) });
   const address = sources.rowUrl && row ? row.values[sources.rowUrl] : null;
   const rowUrl = typeof address === "string" && address.trim() && address.length <= 2048 && input.mayReadUrl() ? address.trim() : null;

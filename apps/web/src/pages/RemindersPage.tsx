@@ -18,7 +18,8 @@ const formatWhen = (iso: string) => new Date(iso).toLocaleString(intlLocale(), {
 export const entryText = (n: Pick<CommentNotification, "title" | "excerpt">) => (n.title || n.excerpt).replace(/\s+/g, " ").trim().slice(0, REMINDER_TEXT_MAX);
 
 /** The body of "Remind me later" on a feed entry: a reminder about its page, named by the entry. */
-export const feedReminderBody = (n: Pick<CommentNotification, "title" | "excerpt" | "pageId">, at: Date) => reminderBody(at, entryText(n), n.pageId);
+export const feedReminderBody = (n: Pick<CommentNotification, "title" | "excerpt" | "pageId">, at: Date) =>
+  reminderBody(at, entryText(n), n.pageId ?? undefined);
 
 /** One entry of the feed: a mention or reply, or a notice from an automation, a button or Whispmind itself. */
 export function FeedEntry({
@@ -36,34 +37,41 @@ export function FeedEntry({
   const fresh = !n.read || (n as { wasUnread?: boolean }).wasUnread;
   // A notice from an automation or from Whispmind itself, not a person's mention or reply.
   const notice = n.kind === "automation" || n.kind === "system";
+  const row = "flex min-w-0 flex-1 items-start gap-3 px-3 py-2";
+  const content = (
+    <>
+      {notice ? (
+        <Bell size={16} className="mt-0.5 shrink-0 text-blue-600" />
+      ) : n.kind !== "reply" ? (
+        <AtSign size={16} className="mt-0.5 shrink-0 text-blue-600" />
+      ) : (
+        <MessageSquare size={16} className="mt-0.5 shrink-0 text-neutral-400" />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className={`block ${notice ? "truncate font-medium" : ""}`}>
+          {notice
+            ? n.title
+            : t(n.kind === "page_mention" ? "mentions.mentionedYou" : n.kind === "mention" ? "comments.mentionedYou" : "comments.repliedToYou", {
+                name: n.actorName,
+              })}
+        </span>
+        <span className={`block text-neutral-600 dark:text-neutral-300 ${notice ? "line-clamp-3 whitespace-pre-line" : "truncate"}`}>{n.excerpt}</span>
+        <span className="block truncate text-xs text-neutral-500">
+          {n.pageIcon ?? "📄"} {pageTitle(n.pageTitle)} · {formatWhen(n.createdAt)}
+        </span>
+      </span>
+    </>
+  );
   return (
     <li className={`flex items-start text-sm transition-colors ${fresh ? "bg-blue-50/50 dark:bg-blue-950/20" : ""}`} data-comment-notification={n.id}>
-      <Link
-        to={n.threadId ? `/page/${n.pageId}?comment=${n.threadId}` : `/page/${n.pageId}`}
-        onClick={onOpen}
-        className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2"
-      >
-        {notice ? (
-          <Bell size={16} className="mt-0.5 shrink-0 text-blue-600" />
-        ) : n.kind !== "reply" ? (
-          <AtSign size={16} className="mt-0.5 shrink-0 text-blue-600" />
-        ) : (
-          <MessageSquare size={16} className="mt-0.5 shrink-0 text-neutral-400" />
-        )}
-        <span className="min-w-0 flex-1">
-          <span className={`block ${notice ? "truncate font-medium" : ""}`}>
-            {notice
-              ? n.title
-              : t(n.kind === "page_mention" ? "mentions.mentionedYou" : n.kind === "mention" ? "comments.mentionedYou" : "comments.repliedToYou", {
-                  name: n.actorName,
-                })}
-          </span>
-          <span className={`block text-neutral-600 dark:text-neutral-300 ${notice ? "line-clamp-3 whitespace-pre-line" : "truncate"}`}>{n.excerpt}</span>
-          <span className="block truncate text-xs text-neutral-500">
-            {n.pageIcon ?? "📄"} {pageTitle(n.pageTitle)} · {formatWhen(n.createdAt)}
-          </span>
-        </span>
-      </Link>
+      {/* A notice about no page leads nowhere. */}
+      {n.pageId ? (
+        <Link to={n.threadId ? `/page/${n.pageId}?comment=${n.threadId}` : `/page/${n.pageId}`} onClick={onOpen} className={row}>
+          {content}
+        </Link>
+      ) : (
+        <div className={row}>{content}</div>
+      )}
       <button
         type="button"
         className="m-1.5 shrink-0 rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"

@@ -88,12 +88,14 @@ export const TEMPLATE_AUTOMATIONS_MAX = 50;
 /**
  * An automation of one of the template's databases. It names only columns, databases, pages and options of the file
  * (see templateAutomationProblem). `enabled` is kept only for the ready-made templates: from any other file it is added
- * paused.
+ * paused. Who may change it and whether it asks first (`access`) belong to its owner: whoever uses the file decides
+ * anew, so a file that brings them is refused.
  */
 export const templateFileAutomationSchema = automationInput.extend({
   id,
   databaseId: id,
   enabled: z.boolean().default(false),
+  access: z.never().optional(),
   conditions: automationConditionsSchema.default([]),
   timeZone: z.string().min(1).max(64).nullable().default(null),
 });
@@ -106,12 +108,22 @@ interface AutomationParts {
 }
 
 /**
- * An automation as it can leave its server: without webhooks and links to open (an address of that server, or a
- * secret), without people chosen by name, and only without weather conditions (a place is personal data, and leaving
- * the condition out would make it run when it shouldn't). Null when nothing is left to run, or a weather condition
- * would have to go.
+ * A step without the pages and databases its author chose for an AI step to read: they were chosen with the author's
+ * rights, for the author. Any other step is given back as it is.
  */
-export function portableAutomation<T extends AutomationParts>(a: T): T | null {
+export function withoutChosenSources(step: ButtonStep): ButtonStep {
+  if (step.type !== "ai" || (!step.sources.pages && !step.sources.databases)) return step;
+  const { pages: _pages, databases: _databases, ...sources } = step.sources;
+  return { ...step, sources };
+}
+
+/**
+ * An automation as it can leave its server: without webhooks and links to open (an address of that server, or a
+ * secret), without people chosen by name, without the pages and databases an AI step was told to read, without
+ * `access`, and only without weather conditions (a place is personal data, and leaving the condition out would make
+ * it run when it shouldn't). Null when nothing is left to run, or a weather condition would have to go.
+ */
+export function portableAutomation<T extends AutomationParts>(a: T): Omit<T, "access"> | null {
   if (a.conditions.some((c) => c.type === "weather")) return null;
   const steps: ButtonStep[] = [];
   for (const step of a.steps) {
@@ -121,9 +133,12 @@ export function portableAutomation<T extends AutomationParts>(a: T): T | null {
       if (to.length) steps.push({ ...step, to });
       continue;
     }
-    steps.push(step);
+    steps.push(withoutChosenSources(step));
   }
-  return steps.length ? { ...a, steps } : null;
+  if (!steps.length) return null;
+  const kept: T & { access?: unknown } = { ...a, steps };
+  delete kept.access;
+  return kept;
 }
 
 /**
@@ -131,7 +146,7 @@ export function portableAutomation<T extends AutomationParts>(a: T): T | null {
  * portableAutomation keeps, without notify steps, as the automations list doesn't show them whom a notify step tells,
  * and what. Null when nothing is left to run, or with an AI step, whose instructions the list doesn't show them either.
  */
-export function readerAutomation<T extends AutomationParts>(a: T): T | null {
+export function readerAutomation<T extends AutomationParts>(a: T): Omit<T, "access"> | null {
   const portable = portableAutomation(a);
   // Nor does the list show them an AI step's instructions, and the steps after it make no sense without it.
   if (usesAi(portable?.steps)) return null;
@@ -139,7 +154,10 @@ export function readerAutomation<T extends AutomationParts>(a: T): T | null {
   return portable && steps.length ? { ...portable, steps } : null;
 }
 
-/** A step that reads or changes the current row, which a schedule doesn't have (as the automations route checks). */
+/**
+ * A step that reads or changes the current row, which a schedule or a start by hand doesn't have (as the automations
+ * route checks).
+ */
 const stepNeedsRow = (s: ButtonStep) =>
   s.type === "update_row" ||
   (s.type === "append_page" && !s.pageId) ||
@@ -171,15 +189,18 @@ export function templateAutomationProblem(file: TemplateParts, a: Pick<TemplateF
 
   const trigger: AutomationTrigger = a.trigger;
   if (trigger.type === "property_changed" && !columns.has(trigger.propertyId)) return "Automation outside the file";
+  if (trigger.type === "row_changed" && trigger.propertyIds.some((key) => !columns.has(key))) return "Automation outside the file";
   if (trigger.type === "date_reached" && columns.get(trigger.propertyId) !== "date") return "Automation outside the file";
   if (trigger.type === "schedule" && !isTimeZone(trigger.timeZone)) return "Bad time zone";
   if (trigger.type === "schedule" && trigger.endDate && trigger.endDate < trigger.startDate) return "Bad end date";
   if (a.timeZone !== null && !isTimeZone(a.timeZone)) return "Bad time zone";
+  const noRow = trigger.type === "schedule" || trigger.type === "manual";
 
   if (aiStepProblem(a.steps)) return "Bad AI step";
   for (const step of a.steps) {
     if (step.type === "ai") {
       const { sources, output } = step;
+      if (sources.pages?.length || sources.databases?.length) return "Automation step not allowed in a file";
       if (sources.rowUrl && columns.get(sources.rowUrl) !== "url") return "Automation outside the file";
       if (sources.viewId && !file.views.some((v) => v.id === sources.viewId)) return "Automation outside the file";
       if (output.kind === "rows") {
@@ -189,7 +210,7 @@ export function templateAutomationProblem(file: TemplateParts, a: Pick<TemplateF
     }
     if (step.type === "webhook" || step.type === "open" || (step.type === "notify" && step.to.some((target) => target.kind === "users")))
       return "Automation step not allowed in a file";
-    if (trigger.type === "schedule" && stepNeedsRow(step)) return "Automation step needs a row";
+    if (noRow && stepNeedsRow(step)) return "Automation step needs a row";
     if (trigger.type === "row_removed" && (step.type === "update_row" || (step.type === "append_page" && !step.pageId))) return "Automation step needs a row";
     if (step.type === "update_row" && Object.keys(step.values).some((key) => !columns.has(key))) return "Automation outside the file";
     if (step.type === "add_row") {
@@ -208,7 +229,7 @@ export function templateAutomationProblem(file: TemplateParts, a: Pick<TemplateF
   }
   for (const c of a.conditions) {
     if (c.type === "weather") return "Automation condition not allowed in a file";
-    if (trigger.type === "schedule") return "Automation condition needs a row";
+    if (noRow) return "Automation condition needs a row";
     if (filterGroupLeaves(c.filter).some((f) => !columns.has(f.propertyId))) return "Automation outside the file";
   }
 

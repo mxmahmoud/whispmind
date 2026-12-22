@@ -2,7 +2,7 @@ import { act, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { t, type AiInfo, type AiOwnRun, type AiStep, type Automation, type ButtonStep, type DatabaseData } from "@whispmind/shared";
+import { LEGACY_ACCESS, t, type AiInfo, type AiOwnRun, type AiStep, type Automation, type ButtonStep, type DatabaseData } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 
 // The editor of an automation or button and the list of one's AI runs, drawn for real into a page that is just enough
@@ -81,6 +81,7 @@ const automation = (steps: ButtonStep[], over: Partial<Automation> = {}): Automa
   steps,
   conditions: [],
   timeZone: null,
+  access: LEGACY_ACCESS,
   createdBy: "u1",
   createdByName: "Sam",
   pausedReason: null,

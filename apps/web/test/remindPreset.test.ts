@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   automationInput,
+  LEGACY_ACCESS,
   nextOccurrence,
   recurrenceInput,
   t,
@@ -63,6 +64,7 @@ const saved = (over: Partial<Automation> = {}): Automation => ({
   conditions: [],
   timeZone: "Europe/Paris",
   steps: [notify([{ kind: "runner" }], { title: "Mine: {{row.Name}}", body: "Edited" })],
+  access: LEGACY_ACCESS,
   createdBy: "u1",
   createdByName: "Sam",
   runs: [],

@@ -42,6 +42,9 @@ export const AI_STEP_INSTRUCTIONS_MAX = 5000;
 export const AI_STEP_DOMAINS_MAX = 20;
 export const AI_STEP_FIELDS_MAX = 10;
 export const AI_STEP_ROWS_MAX = 10;
+/** The pages and the databases an AI step's author may choose for it to read, at most. */
+export const AI_STEP_PAGES_MAX = 5;
+export const AI_STEP_DATABASES_MAX = 3;
 /** The kinds of values an AI step works out. */
 export const AI_STEP_FIELD_TYPES = ["text", "number", "date", "url", "boolean"] as const;
 export type AiStepFieldType = (typeof AI_STEP_FIELD_TYPES)[number];
@@ -85,6 +88,18 @@ export const aiStepSourcesSchema = z.object({
   web: z.boolean().default(false),
   /** The only domains the web search and `rowUrl` read, when there are some. */
   domains: z.array(z.string().trim().min(1).max(300)).max(AI_STEP_DOMAINS_MAX).default([]),
+  // The two below are left out when nothing was chosen, never filled in with a default: steps saved before they existed
+  // stay as they are, and an older client that drops them narrows what the run reads.
+  /** Pages the author chose; `subpages`: with the pages under them, those added later too. */
+  pages: z
+    .array(z.object({ id, subpages: z.boolean().default(false) }))
+    .max(AI_STEP_PAGES_MAX)
+    .optional(),
+  /** Databases the author chose: all their rows, or those of one view. */
+  databases: z
+    .array(z.object({ id, viewId: id.nullable().default(null) }))
+    .max(AI_STEP_DATABASES_MAX)
+    .optional(),
 });
 export type AiStepSources = z.infer<typeof aiStepSourcesSchema>;
 export const NO_AI_SOURCES: AiStepSources = { row: false, rowUrl: null, viewId: null, workspace: false, web: false, domains: [] };
@@ -122,6 +137,13 @@ export const buttonStepSchema = z.discriminatedUnion("type", [
     to: z.array(notifyTargetSchema).min(1).max(NOTIFY_TARGETS_MAX),
     title: z.string().max(NOTIFY_TITLE_MAX).default(""),
     body: z.string().max(NOTIFY_BODY_MAX).optional(),
+    /** "changed": only when the run wrote something. Left out: always. */
+    when: z.enum(["always", "changed"]).optional(),
+    /**
+     * In the notification feed only: nothing on devices, no e-mail. Written as true or left out, never as false, so that
+     * a step rebuilt from a form equals the one stored.
+     */
+    quiet: z.boolean().optional(),
   }),
   /** Adds text (Markdown) at the end of a page: the current page or row when pageId is null. */
   z.object({ type: z.literal("append_page"), pageId: z.string().min(1).max(64).nullable().default(null), content: template }),
@@ -141,6 +163,7 @@ export const buttonStepSchema = z.discriminatedUnion("type", [
 ]);
 export type ButtonStep = z.infer<typeof buttonStepSchema>;
 export type AiStep = Extract<ButtonStep, { type: "ai" }>;
+export type NotifyStep = Extract<ButtonStep, { type: "notify" }>;
 
 /**
  * Whether steps tell people something. Such steps can only be set up by members, in the app: not by guests, nor with
@@ -236,6 +259,12 @@ export interface RunButtonResult {
 
 /** The variables an AI step gives the steps after it; `ai.field.` is followed by a value's name. */
 export const AI_STEP_VARIABLES = ["ai.text", "ai.count", "ai.sources"] as const;
+
+/**
+ * {{result}} in the title or text of a notify step: what the run did ("3 new rows in Ideas"), written by the app from
+ * its counts, in the owner's language. Empty when nothing was written; never text of a model.
+ */
+export const RESULT_VARIABLE = "result";
 
 /** The variables offered in steps, for the editor's suggestions. `row.` and `form.` are followed by a name. */
 export const BUTTON_VARIABLES = ["today", "now", "user", "user.email", "me", "page.title", "page.url", "row.title", "created.url", "created.title"] as const;

@@ -63,6 +63,8 @@ export function defaultTrigger(type: TriggerType, properties: DatabaseProperty[]
   // Only some origins can remove a row: the others are dropped when a trigger becomes "a row is removed".
   if (type === "row_removed") return withOrigins({ type, ...origins }, originsOf({ type, ...origins }));
   if (type === "row_added") return { type, ...origins };
+  if (type === "row_changed") return { type, propertyIds: [], ...origins };
+  if (type === "manual") return { type };
   if (type === "schedule")
     return {
       type,
@@ -220,6 +222,8 @@ export function whenText(trigger: AutomationTrigger, properties: DatabasePropert
   if (trigger.type === "row_added") when = t("automation.when.row_added");
   else if (trigger.type === "row_removed") when = t("automation.when.row_removed");
   else if (trigger.type === "schedule") when = t("automation.trigger.schedule");
+  else if (trigger.type === "manual") when = t("automation.trigger.manual");
+  else if (trigger.type === "row_changed") when = t("automation.trigger.row_changed");
   else if (trigger.type === "date_reached") {
     const name = column(trigger.propertyId)?.name ?? "?";
     when = trigger.offset?.n
@@ -392,6 +396,11 @@ const SKIP_TEXTS: Record<AutomationSkipReason, MessageKey> = {
   loop_guard: "automation.skip.loop_guard",
   changed: "automation.skip.changed",
   no_web: "automation.skip.no_web",
+  daily_limit: "automation.skip.daily_limit",
+  hourly_limit: "automation.skip.hourly_limit",
+  holds_full: "automation.skip.holds_full",
+  dismissed: "automation.skip.dismissed",
+  expired: "automation.skip.expired",
 };
 
 /** What a run's state adds to its line: where it stands, or why it was skipped. Null for a run that went through or failed. */
@@ -403,6 +412,8 @@ export function runStateKey(run: Pick<AutomationRun, "status" | "reason">): Mess
       return "automation.state.running";
     case "waiting":
       return "automation.state.waiting";
+    case "held":
+      return "automation.state.held";
     case "skipped":
       return SKIP_TEXTS[run.reason ?? "nothing"] ?? SKIP_TEXTS.nothing;
     default:

@@ -22,6 +22,7 @@ import {
   isRelationIdentityOperator,
   isRowTrigger,
   isTimeZone,
+  LEGACY_ACCESS,
   matchesNode,
   nextScheduledRun,
   PEOPLE_TYPES,
@@ -200,6 +201,7 @@ export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimi
     conditions: readConditions(a.conditions) ?? [],
     timeZone: a.timeZone ?? null,
     steps: z.array(buttonStepSchema).parse(a.steps),
+    access: LEGACY_ACCESS,
     createdBy: a.createdBy,
     createdByName: author?.name ?? "?",
     runs: runs.map((r) => {
@@ -217,6 +219,7 @@ export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimi
         reason: status === "skipped" ? (r.error && REASONS.has(r.error) ? (r.error as AutomationSkipReason) : "nothing") : null,
         status,
         durationMs: r.durationMs,
+        outcome: null,
       };
     }),
   };
