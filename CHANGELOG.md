@@ -299,6 +299,10 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   server's errors in their browser code (docs/PLUGINS.md).
 - API: the answer to adding, changing or copying a row says `automationsRan` when steps of automations ran for the
   change, as other rows may then have changed too (docs/API.md).
+- Suggested changes name where they go: the page, the row with its database, the database or the space, in the list and
+  in the preview.
+- Suggested changes say what was left out of them: whole changes, rows past the 20th, and values that don't fit their
+  column.
 
 ### Changed
 
@@ -391,6 +395,29 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   without a name.
 - Imported HTML is read with the exact names of styles: text that Word marks as bold only for scripts written from
   right to left is no longer bold.
+- While a run works, the round button of the AI assistant says "at work"; "something new" is only said for an answer not
+  looked at yet.
+- AI assistant chat: the thinking effort of a conversation and the depth of work in steps have visible names.
+- While AI runs are turned off, their routes answer 404 with the code `ai_runs_off` and a text that says so, instead of
+  `not_found`.
+- The preview of a suggested change keeps its buttons in sight, counts the rows to add, and fits on a phone.
+- A suggestion that was applied only in part can still be looked at, with the rows already added marked.
+- Pages, rows and databases inside a template are no longer suggested as places for changes, unless the page being read
+  is in that template.
+- The refusal of a value that must be unique names the columns and the row in the reader's language. The ids are in
+  `details` of the API's answer, and the MCP tools add them to their message (docs/API.md).
+- Choosing another trigger for an automation keeps its steps, including the instructions of an AI step. Saving says
+  which step doesn't fit the new trigger (docs/BUTTONS.md).
+- An automation whose AI step can't run because an administrator turned AI steps off says so, and the list of
+  automations says it beforehand.
+- Named values of an AI step added to a page as `{{ai.text}}` are a list, with yes and no in the author's language.
+- An AI step that is to add rows from the web stops before writing any when no web page could be read, and its card no
+  longer shows rows that were not added.
+- The list of automations gives the time the last run took in seconds or minutes from one second on.
+- The lists of websites for AI runs take one entry per line (or separated by commas) and refuse text that is no domain
+  or address, such as a single word.
+- A step that uses a variable its AI step doesn't give can't be saved; the message names the step and the variable.
+- The variables of an AI step come first in the list of variables.
 
 ### Fixed
 
@@ -483,6 +510,38 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   commands.
 - HTML files with elements nested thousands of levels deep can be imported. Elements deeper than 100 levels are read
   without the ones around them.
+- When an administrator turns AI runs off, the AI assistant's chat says so: on the consent that is open, on a run that
+  was stopped by it, and when a run is started.
+- AI assistant chat: stopping a run keeps the keyboard focus on its card, so that Escape still reaches the chat.
+- AI assistant chat: the text box goes back to one line once a run has started.
+- AI assistant chat: the buttons of the consent for work in steps stay in view while the card fills in, and sending the
+  same question again keeps the card with what was chosen on it.
+- AI assistant chat: a second run in a conversation that has one at work is refused before the consent, and the question
+  stays in the text box.
+- A run that waits for the AI service says in the chat that it goes on by itself, instead of asking to try again.
+- A chat in full size goes back to its size before when another page is opened from it, instead of hiding that page.
+- On a phone, the steps opened while a run works are closed again once it is over, and step numbers of two digits are no
+  longer cut.
+- The card of a run takes the whole width of the chat, and the number and site of a source stay beside a long title.
+- An applied change shows at once in the person's open tabs, also in a row open as a page.
+- The written answer of a run from the chat is kept when the review, the corrections or the suggested changes after it
+  fail, when the run's time ends, and when the AI service goes away and doesn't come back (docs/AI_ASSISTANT.md).
+- Pressing Apply twice, or deciding on a suggestion in two tabs, no longer shows an error, and a suggestion that changed
+  since it was shown gives one message instead of two.
+- A suggestion whose page, row or database is gone says so, still shows what it would have written, and no longer offers
+  to apply it.
+- Red buttons, error texts and small grey text of suggested changes have enough contrast in the dark look.
+- Notices from automations show what an AI step wrote as plain text instead of raw Markdown.
+- Too many requests in a short time are refused in the person's language instead of in English.
+- Administration describes problems of the web search service in the reader's language, and names the service when it
+  has no address.
+- Variables in the editor of buttons and automations can be inserted with the keyboard.
+- The keyboard focus is kept after adding or removing a step or a value of an AI step, and after stopping or deleting AI
+  runs. The Stop button in Administration names the person whose run it stops.
+- The most rows an AI step may add can be typed over.
+- My account › AI activity says that its count of runs is of those started from the chat.
+- Small grey text and links in AI activity, AI administration and the AI step editor have more contrast in the dark
+  look.
 
 ### Security
 

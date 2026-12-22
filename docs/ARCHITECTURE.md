@@ -192,10 +192,10 @@ conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of an automat
 - **Progress.** The phase and the last 4,000 characters being written are kept in memory only. The owner's tabs get an
   `ai_run` live event with the run's id, at most once a second for each run, and read the run again.
 - **Routes, log and notices.** `routes/ai.ts` holds the routes of a person's own runs (`/api/ai`) and those of
-  administrators (`/api/admin/ai`), which give no text of a run. While AI runs are off they answer 404, except for
-  listing, reading and deleting one's own runs. `ai-run-log.ts` listens to the engine (`app.aiRuns.on`)
-  and writes the lines of the activity log and the push that tells an owner without an open tab that a run from the chat
-  is over. A run deleted before it was over is reported to the listeners as cancelled.
+  administrators (`/api/admin/ai`), which give no text of a run. While AI runs are off they answer 404 `ai_runs_off`
+  (`aiRunsOff()` in `ai-runs.ts`), except for listing, reading and deleting one's own runs. `ai-run-log.ts` listens to
+  the engine (`app.aiRuns.on`) and writes the lines of the activity log and the push that tells an owner without an open
+  tab that a run from the chat is over. A run deleted before it was over is reported to the listeners as cancelled.
 - **Applying a suggested change.** `ai-proposals.ts` works out what a suggestion would do now (for the preview and for
   applying it) and makes it; `routes/ai-proposals.ts` holds the routes. The tools are those of `mcp.ts`: `collectTools`
   gives some of them without the MCP protocol, with a caller that says for whom requests are made. The engine gets

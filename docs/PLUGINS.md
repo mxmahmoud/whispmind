@@ -168,7 +168,7 @@ What `activate` receives:
 | `userSecrets.get / set / delete(userId, value)` | data kept for one user (an account on another service, a token…), any JSON, stored encrypted with `APP_SECRET` and deleted with the user |
 | `records.put / get / list / delete / deleteWhere / clear / count / usage / users` | small JSON records kept for each user in the database (a chat and its messages…), see [Records kept for each user](#records-kept-for-each-user) |
 | `ai.provide(provider)` | makes the plugin's AI service the one AI runs use, once the plugin has started. `provider` has `info()`, `budget(userId)` and `complete(request)`, and may have `retrieve(request)` and `search(request)` (types in `apps/server/src/ai-types.ts`). `budget` gives `{ limit, used, scope }`, with `scope` `server` when the figures are everyone's. There is one at a time: the last one given takes the place of the one before, and none is left once its plugin stops. Its model calls under way are then aborted (`request.signal`) and their runs wait for the next service. Nothing it returns or throws may hold the service's key. `retrieve` may also return `databases`, the ids of the databases whose rows may answer the question, best first: the run reads them itself with the person's rights. Without it, a run about everything reads no database. `info()` may give `lowestEffort`, the effort below which a lighter step of a run doesn't go. |
-| `ai.runs.start / get / cancel / delete` | the AI runs of a person's conversations, with their rights and limits. `start(userId, { originId, originKey, recipe, request })` resolves with `{ id, created }` at once and the run works on its own; the same `originId` and `originKey` give the same run. It throws an `HttpError` when a run can't start: runs off, a request made with an API token, a limit reached, no service. When the requests of the day are used up (`ai_daily_limit`), `details.scope` says whose: `person` or `server`. `get(userId, id)` returns the run or null, `cancel(userId, id)` whether it was stopped, and `delete(userId, { id })`, `{ originId }` or `{ all: true }` how many were deleted. Runs of automations are out of reach. |
+| `ai.runs.start / get / cancel / delete` | the AI runs of a person's conversations, with their rights and limits. `start(userId, { originId, originKey, recipe, request })` resolves with `{ id, created }` at once and the run works on its own; the same `originId` and `originKey` give the same run. It throws an `HttpError` when a run can't start: runs off (404 `ai_runs_off`), a request made with an API token, a limit reached, no service. When the requests of the day are used up (`ai_daily_limit`), `details.scope` says whose: `person` or `server`. `get(userId, id)` returns the run or null, `cancel(userId, id)` whether it was stopped, and `delete(userId, { id })`, `{ originId }` or `{ all: true }` how many were deleted. Runs of automations are out of reach. |
 | `ai.fence` | keeps text that isn't the person's request (a page, a web page) apart from it: `tag(name)` draws a tag for one request, `block(tag, text, { title })` puts the text between its tags, `wrap(text, tag)` only makes sure the text can't close the tag, `attr(value)` prepares a value for an attribute. |
 | `attachments.create({ userId, pageId, filename, mimeType, data })` | attaches a file to a page as if the user had uploaded it: they must be able to edit the page, and `MAX_UPLOAD_MB` applies. `data` is a Buffer or a stream (e.g. a `fetch` response's `body`). Returns `{ id, filename, mimeType, size, url }`. |
 | `request(userId, method, path, body)` | calls Whispmind's API (`/databases/…`, `/pages/…`, see [API.md](API.md)) as a user, with their rights, as if they had made the request. Resolves with the JSON answer, throws an `HttpError` on an error. Row changes made this way count as an integration's, with the plugin's id: automations limited to integrations react to them, those limited to people don't (see [BUTTONS.md](BUTTONS.md#who-made-the-change)). |
@@ -392,9 +392,11 @@ are open, in the same corner, the buttons are hidden, and the comments are in fr
   them.
 - `resizable: true` adds two buttons to the panel's header: wider (about 720 px, full height) and full size (over the
   whole window, as a dialog that keeps the focus). Escape leaves full size first, then closes the panel. The size is
-  remembered per panel, on the device. On a phone only full size is offered.
-- `badge()` is read to show a dot on the round button, for something that waits for the person. `visible()` and
-  `badge()` are not watched: `registerPagePanel` returns `{ refresh }`, to call when what they read has changed.
+  remembered per panel, on the device. On a phone only full size is offered. A panel in full size that stays open when
+  another page is opened goes back to its size before, so that the page can be seen.
+- `badge()` is read to show a dot on the round button. Return `true` for something that waits for the person, or
+  `"working"` while something is at work and there is nothing to see yet: the name of the button says which. `visible()`
+  and `badge()` are not watched: `registerPagePanel` returns `{ refresh }`, to call when what they read has changed.
 
 The bundled assistant is the model for a chat panel: it registers with `scope: "app"`, `resizable: true`, a `badge` and
 a `keepOpen`, keeps its conversations in a small store apart from React (`createEngine` in
@@ -450,8 +452,9 @@ dark themes included):
   - `RunOffer`, the consent before a run: `{ question, page, scope, canEdit, initial, onStart, onCancel }`. It starts
     nothing itself: `onStart` gets the person's choice (`depth`, `web`, `proposals`, `effort`, `dontAskAgain`).
     `needsConsent` and `consentMemory` say when to show it.
-  - `RunCard`, `{ runId, onRetry, actions }`: the steps of a run, then its answer, sources, notices and suggested
-    changes. `actions(result)` draws buttons under the answer. Showing a finished run marks it seen.
+  - `RunCard`, `{ runId, onRetry, actions, onWorking }`: the steps of a run, then its answer, sources, notices and
+    suggested changes. `actions(result)` draws buttons under the answer. `onWorking(working)` is told whether the run is
+    at work, once that is known and each time it changes. Showing a finished run marks it seen.
   - `ProposalList`, `EffortPicker`, `RunMode` (direct answer or work in steps) and `StepsButton`.
   - `useAiInfo()` with `runAvailability(info)` (whether runs are offered, and why one can't start), `useRun(runId)`,
     `looksComplex(request)` and `watchRuns(listener)` (for a dot on a round button; returns how to stop).

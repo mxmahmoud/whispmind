@@ -135,11 +135,12 @@ so. Conversations saved earlier can still be opened and read, renamed or deleted
 new conversation instead.
 
 The chat can be made wider (the button next to the close button) or fill the window; the size is remembered on the
-device, and Escape leaves the full size first. It also opens on databases and on screens with no page, where it asks
-about everything (when **Questions on everything one can read** is on). Answers are shown as formatted text: headings,
-lists, tables, quotes, code with a copy button, bold and italics. Nothing in an answer can run, an image is shown as a
-link with its label, and a link to another site names its address and asks before it opens. The sections of the help
-that are clearly about the question are named under the answer, in your language.
+device, and Escape leaves the full size first. A chat that fills the window goes back to its size before when another
+page is opened from it, so that the page can be seen. It also opens on databases and on screens with no page, where it
+asks about everything (when **Questions on everything one can read** is on). Answers are shown as formatted text:
+headings, lists, tables, quotes, code with a copy button, bold and italics. Nothing in an answer can run, an image is
+shown as a link with its label, and a link to another site names its address and asks before it opens. The sections of
+the help that are clearly about the question are named under the answer, in your language.
 
 An answer goes on being written when you close the chat, and a dot on the round button tells you when one has come. The
 dot stays until you have the conversation on screen: when the chat opens on another page or on **Everything**, a line at
@@ -276,8 +277,9 @@ for them. A conversation is about a page or about everything.
   an administrator chose.
 - A question worked out in steps is kept with the id of its run only; the run holds the answer. Deleting a conversation,
   or all of them, deletes their runs and stops those at work, and so does a conversation that goes with its page or its
-  age. While AI runs are turned off, the answers of earlier runs can still be read and deleted;
-  the changes they suggest can't be applied.
+  age. While AI runs are turned off, the answers of earlier runs can still be read and deleted; the changes they
+  suggest can't be applied. A run that was at work is stopped and says why, and a consent that is still open says that
+  runs are turned off.
 
 When **Keep conversations** is off, nothing of a new conversation is kept on the server. The routes are listed under
 [For developers](#for-developers).
@@ -382,8 +384,9 @@ id), `effort` (the level each use really gets: `quick`, `chat`, `runs`), `effort
 begin its answer) or `refused`, with `retryAfter` in seconds when it is known.
 
 Administrators also get `web` from `GET /info`: null without a web search service, else `service` (`searx` or `brave`),
-`host`, `ready` (whether its settings can work) and `error` (what is wrong with them, or why the last search failed;
-null when all is well).
+`host`, `ready` (whether its settings can work), `error` (what is wrong with them, or why the last search failed, in
+English; null when all is well) and `reason`, the same as `{ code, detail }`: a code the app translates, such as
+`no_address`, `key`, `quota`, `unreachable` or `timeout`, and sometimes a `detail`, such as `HTTP 503`.
 
 Conversations kept on the server have their own routes under `/api/plugins/assistant` (session only; plugin routes
 are not reachable with API tokens):
@@ -405,7 +408,7 @@ are not reachable with API tokens):
   conversation out in steps. It starts an AI run with the last 10 messages of the conversation (2,000 characters each)
   and returns `{ chat, runId, messages }`; the answer's message holds `runId` and no text. `depth` is `standard` or
   `thorough`. Errors: those of `/chat`, and 409 `ai_unavailable`, `ai_run_busy`, 429 `ai_run_limit`, `ai_daily_limit`,
-  404 `not_found` while runs are off.
+  404 `ai_runs_off` while runs are off.
 
 Without `chatId`, `/chat` and `/ask` work as before; the head of an answer of `/ask` also lists the help sections used
 (`help`). `GET /info` also gives `chats` (`{ keep, max, maxMessages, days }`) and `help` (whether the help is on).
@@ -488,7 +491,7 @@ run keeps the call, time and parallel call limits it started with.
 | `aiAutomations` | off | Automations may start runs (`aiRuns` must be on too). Turning it off does the same to their runs only. |
 | `aiRunGuests` | off | Guests may start runs from the chat, if the assistant plugin lets guests use it. They never start runs of automations, and their runs never read the web. |
 | `aiWeb` | off | Runs may read public web pages. |
-| `aiWebAllow`, `aiWebDeny` | empty | Domains runs may read (empty: any public site) and never read; a refused domain always wins. At most 200 entries each, of 300 characters at most: a domain, `*.domain`, an IP address or a URL. An entry that isn't one is refused on save. |
+| `aiWebAllow`, `aiWebDeny` | empty | Domains runs may read (empty: any public site) and never read; a refused domain always wins. At most 200 entries each, of 300 characters at most, one per line: a domain, `*.domain`, an IP address or a URL. An entry that isn't one is refused on save. A single word isn't one, except `localhost`; all domains with one ending are written `*.example`. |
 | `aiRunsPerDay` | 10 | Runs a person may start from the chat in 24 hours (1 to 1000). |
 | `aiAutomationsPerDay` | 10 | Runs the automations of one person may start in 24 hours (1 to 1000). |
 | `aiRunCalls` | 12 | Model calls of a run (3 to 40). |
@@ -513,9 +516,11 @@ Other limits are fixed:
 - A step the service was too busy for is tried again twice, after 5 and 30 seconds or the time the service asks for. If
   it asks for more than 2 minutes, the run fails.
 - An answer that is written isn't lost to what comes after it. When the review, the corrections or the suggested changes
-  fail for good (the service refuses, or the run's time is up), the run ends without them and says so. A run of an
-  automation fails instead: nobody is there to read that its result wasn't checked.
-- A run whose turn comes more than 24 hours after it was asked for expires, whether it had started or not.
+  can't be made, the run ends without them and says so: because the service refuses, because the run's time is up, or
+  because the AI service went away and wasn't back after 10 minutes. A run of an automation fails instead: nobody is
+  there to read that its result wasn't checked.
+- A run whose turn comes more than 24 hours after it was asked for expires, whether it had started or not. One that has
+  written its answer ends with it.
 - A run ends before its next step or model call when its owner's account is disabled, or becomes a guest where guests
   may not have runs, and when the automation it works for is gone. What was already sent to the service can't be taken
   back.
@@ -601,9 +606,9 @@ any text. For automations they are changes made by an agent.
 
 ### Routes of AI runs
 
-The web app uses these routes with the person's session; API tokens can't. While `aiRuns` is off, they answer 404,
-except the routes that list, read and delete one's own runs. No route of the app itself starts a run: the chat does it
-through the plugin's `POST /api/plugins/assistant/runs` (see [For developers](#for-developers)).
+The web app uses these routes with the person's session; API tokens can't. While `aiRuns` is off, they answer 404
+`ai_runs_off`, except the routes that list, read and delete one's own runs. No route of the app itself starts a run: the
+chat does it through the plugin's `POST /api/plugins/assistant/runs` (see [For developers](#for-developers)).
 
 | Route | Who | What it does |
 | --- | --- | --- |
