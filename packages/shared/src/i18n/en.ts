@@ -1910,6 +1910,7 @@ export const en = {
   "formula.error.expectsDate": "{fn} expects a date, not a {type}.",
   "formula.error.expectsDateEmpty": "{fn} expects a date (the value is empty).",
   "formula.error.expectsNumber": "{fn} expects a number, not a {type}.",
+  "formula.error.failed": "The formula can't be worked out with these values.",
   "formula.error.inProperty": "{message} Property: “{name}”.",
   "formula.error.infinite": "Infinite result.",
   "formula.error.propArgument": 'prop() expects a column name in quotes: prop("Price").',

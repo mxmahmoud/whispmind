@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import Database from "better-sqlite3";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   atLeast,
@@ -783,10 +784,14 @@ export function enrichRows(db: DbLike, properties: DatabaseProperty[], rows: Dat
       try {
         row.values[p.id] = readCell(data, p, 0, { remaining: MAX_CALC_WORK, visiting: new Set(), done: new Map() });
       } catch (e) {
-        if (!(e instanceof FormulaError)) throw e;
+        // A reading that is refused and a database that fails are no error of the cell.
+        if (e instanceof HttpError || e instanceof Database.SqliteError) throw e;
+        // What the engine or a plugin's function throws is one (a date out of range): it must neither keep the rest from being
+        // read, nor fail the steps of an automation, which would tell others of a value that only its owner can open.
+        const message = e instanceof FormulaError ? e.message : t("formula.error.failed");
         // The native rollup shape is nullable, not an error union. Dependent formulas
         // still see the failure (readCell throws) rather than interpreting null as zero.
-        row.values[p.id] = p.type === "formula" ? { kind: "error", value: e.message } : null;
+        row.values[p.id] = p.type === "formula" ? { kind: "error", value: message } : null;
       }
     }
   }

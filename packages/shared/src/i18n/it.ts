@@ -1922,6 +1922,7 @@ export const it: Catalogue = {
   "formula.error.expectsDate": "{fn} richiede una data, non un valore di tipo {type}.",
   "formula.error.expectsDateEmpty": "{fn} richiede una data (il valore è vuoto).",
   "formula.error.expectsNumber": "{fn} richiede un numero, non un valore di tipo {type}.",
+  "formula.error.failed": "La formula non si può calcolare con questi valori.",
   "formula.error.inProperty": "{message} Proprietà: «{name}».",
   "formula.error.infinite": "Risultato infinito.",
   "formula.error.propArgument": 'prop() richiede il nome di una colonna tra virgolette: prop("Prezzo").',

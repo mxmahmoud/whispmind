@@ -1923,6 +1923,7 @@ export const es: Catalogue = {
   "formula.error.expectsDate": "{fn} espera una fecha, no un valor de tipo {type}.",
   "formula.error.expectsDateEmpty": "{fn} espera una fecha (el valor está vacío).",
   "formula.error.expectsNumber": "{fn} espera un número, no un valor de tipo {type}.",
+  "formula.error.failed": "La fórmula no se puede calcular con estos valores.",
   "formula.error.inProperty": "{message} Propiedad: «{name}».",
   "formula.error.infinite": "Resultado infinito.",
   "formula.error.propArgument": 'prop() espera un nombre de columna entre comillas: prop("Precio").',

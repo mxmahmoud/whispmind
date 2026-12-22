@@ -1925,6 +1925,7 @@ export const fr: Messages = {
   "formula.error.expectsDate": "{fn} attend une date, pas un {type}.",
   "formula.error.expectsDateEmpty": "{fn} attend une date (la valeur est vide).",
   "formula.error.expectsNumber": "{fn} attend un nombre, pas un {type}.",
+  "formula.error.failed": "La formule ne peut pas être calculée avec ces valeurs.",
   "formula.error.inProperty": "{message} Propriété : « {name} ».",
   "formula.error.infinite": "Résultat infini.",
   "formula.error.propArgument": 'prop() attend le nom d\'une colonne entre guillemets : prop("Montant").',

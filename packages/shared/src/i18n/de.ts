@@ -1925,6 +1925,7 @@ export const de: Catalogue = {
   "formula.error.expectsDate": "{fn} erwartet ein Datum, keinen Wert vom Typ {type}.",
   "formula.error.expectsDateEmpty": "{fn} erwartet ein Datum (der Wert ist leer).",
   "formula.error.expectsNumber": "{fn} erwartet eine Zahl, keinen Wert vom Typ {type}.",
+  "formula.error.failed": "Die Formel lässt sich mit diesen Werten nicht berechnen.",
   "formula.error.inProperty": "{message} Eigenschaft: „{name}“.",
   "formula.error.infinite": "Unendliches Ergebnis.",
   "formula.error.propArgument": 'prop() erwartet einen Spaltennamen in Anführungszeichen: prop("Preis").',
