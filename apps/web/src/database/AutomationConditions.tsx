@@ -143,7 +143,8 @@ function RowConditionEditor({ data, condition, onChange, onRemove }: { data: Dat
       <IdentityOperatorsContext.Provider value={false}>
         <div className="space-y-1.5 overflow-x-auto">
           <FilterGroupRows data={scope} tree={tree} group={tree} path={[]} save={save} fresh={fresh} />
-          <div className="flex items-center text-xs">
+          {/* On a phone the words of both take two lines in some languages: they begin beside their sign. */}
+          <div className="flex items-center text-xs [&_button]:text-left">
             <AddRuleButtons tree={tree} path={[]} save={save} fresh={fresh} ruleLabel={t("format.addCondition")} />
           </div>
         </div>
