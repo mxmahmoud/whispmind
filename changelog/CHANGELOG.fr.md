@@ -3,6 +3,334 @@
 Traduction des notes de version de [CHANGELOG.md](../CHANGELOG.md), affichée dans la fenêtre « Quoi de neuf dans
 Whispmind » après une mise à jour. Une version absente de ce fichier s'affiche en anglais.
 
+## [Unreleased]
+
+À savoir avant la mise à jour : faites une sauvegarde du dossier de données. Les migrations 0077 à 0081 s'exécutent au
+premier démarrage. Les quatre premières n'ajoutent que des colonnes, des index et des tables ; la 0081 reconstruit la
+table des automatisations, pour que l'une d'elles puisse appartenir à une personne plutôt qu'à une base de données. Les
+données existantes restent telles quelles. Les automatisations s'appellent désormais routines, et quelques règles à leur
+sujet ont changé : voir le début de « Modifications ». Les exécutions d'IA (travail par étapes), l'IA dans les routines
+et les recherches sur le web sont désactivées tant qu'un administrateur ne les active pas. Deux nouveautés de
+l'assistant IA sont actives : les conversations sont maintenant conservées sur le serveur, et les questions sur
+Whispmind reçoivent leur réponse d'une aide intégrée (« Conserver les conversations » et « Aide sur Whispmind » dans les
+réglages du plugin). Les modèles Claude peuvent répondre plus lentement et coûter plus cher qu'avant si vous ne
+choisissez pas d'effort (voir « Modifications »).
+
+### Added
+
+- Routines, une page pour ce que Whispmind fait tout seul, dans la barre latérale et la palette de commandes. Elle liste
+  les vôtres, avec la prochaine exécution de chacune et le résultat de la dernière ; ce qui demande votre attention
+  vient en premier. Une routine n'a plus besoin d'une base de données : l'une des vôtres s'exécute à des moments fixes
+  ou à la main, et personne d'autre ne la voit, pas même les administrateurs. « Nouvelle routine » propose des départs
+  tout prêts, comme un rappel avant une date ou un message quand de la pluie est prévue (docs/ROUTINES.md).
+- Une tâche décrite avec des mots pour l'IA, dès qu'un administrateur autorise l'IA dans les routines. Vous choisissez
+  ce qu'elle peut lire : jusqu'à 5 pages, avec leurs sous-pages si vous le voulez, jusqu'à 3 bases de données ou une vue
+  de chacune, le web, ou tout ce que vous pouvez lire. Le résultat va dans une base de données sous forme de nouvelles
+  lignes, à la fin d'une page, sur une nouvelle page à chaque fois, ou seulement dans un message pour vous. L'historique
+  dit combien de sources n'ont été lues qu'en partie ou n'ont pas pu l'être.
+- « Me demander d'abord » : le résultat de l'IA d'une routine attend dans son historique que vous l'appliquiez ou
+  l'écartiez, pendant 14 jours, et il est montré en entier avant d'être appliqué : tout le texte, ou chaque cellule de
+  chaque nouvelle ligne.
+- « Essayer une fois » pour un message ou une tâche : un essai ne change rien de lui-même et ne prévient que vous, même
+  quand la routine est désactivée. Pour une routine sur des lignes, il prend la ligne que vous indiquez, la dernière
+  modifiée, ou celle dont la date vient ensuite.
+- Les routines peuvent ne s'exécuter qu'à la main, ou chaque fois qu'une ligne change, dans n'importe quelle colonne ou
+  dans 10 colonnes au plus que vous choisissez. Dans l'API, ce sont les déclencheurs `manual` et `row_changed`.
+- `{{result}}` dans le message d'une routine dit ce que l'exécution a écrit et où, par exemple « 3 nouvelles lignes dans
+  Idées ». Le message qui suit une tâche peut n'être envoyé que si quelque chose a été ajouté, et une routine sans base
+  de données peut prévenir des personnes choisies par leur nom.
+- L'historique d'une routine liste ses 20 dernières exécutions, avec ce que chacune a fait, en chiffres : lignes
+  ajoutées, pages créées ou complétées, personnes prévenues et personnes laissées de côté.
+- Vous êtes prévenu une fois quand une routine a été ignorée trois fois de suite parce que les demandes à l'IA sont
+  épuisées, que l'IA est désactivée, ou que le service d'IA ou les prévisions sont indisponibles. Quand une routine est
+  mise en pause et que son propriétaire ne peut plus l'exécuter, les personnes qui ont l'accès complet à sa base de
+  données sont prévenues, pour que quelqu'un la reprenne ou la supprime.
+- Le propriétaire d'une routine de base de données choisit qui peut la modifier : lui seul, ou tous ceux qui peuvent
+  modifier la base.
+- API : `GET` et `POST /api/automations` pour les siennes, `GET /api/automations/:id`, `GET /api/automations/:id/holds`,
+  ainsi que `POST /api/automations/:id/runs/:runId/apply` et `…/dismiss` pour les résultats en attente. Elles sont
+  fermées aux jetons d'API. Les automatisations ont un champ `access`, leurs exécutions un champ `outcome`
+  (docs/API.md).
+- « Centre de planification », un modèle tout prêt sous Travail et sous Personnel, dans les cinq langues : tâches,
+  paiements, rendez-vous, et idées et événements, avec un tableau de bord et une page de prise en main. Ses routines
+  rappellent les échéances, les paiements dus et les rendez-vous, préviennent les personnes à qui une tâche est confiée,
+  inscrivent la date de paiement et ajoutent le paiement suivant quand il se répète. Le bilan de la semaine et deux
+  routines qui interrogent l'IA arrivent désactivés (docs/EDITOR.md).
+- Rappels sans date dans une page : ajoutez-en un sur n'importe quelle page que vous pouvez lire, ou sur une nouvelle
+  note de votre boîte de réception, avec « Nouveau rappel » sur la page Notifications, « Me rappeler cette page… » dans
+  les menus d'une page et la palette de commandes, ou une heure dans la capture rapide. « Plus tard » repousse n'importe
+  quel rappel, jusqu'à un an. Chaque personne peut en avoir 500 non terminés. Les routes sont `POST`, `PATCH` et
+  `DELETE /api/reminders` et `POST /api/reminders/:id/snooze`, fermées aux jetons d'API (docs/EDITOR.md, docs/API.md).
+- Choisissez la page ou la base de données sur laquelle Whispmind s'ouvre : « Utiliser comme page de démarrage » dans
+  les menus d'une page ou la palette de commandes, et « Retour à mon accueil personnel » pour revenir en arrière. Quand
+  cette page est dans la corbeille ou n'est plus partagée avec vous, votre accueil personnel s'ouvre. Les invités n'ont
+  pas de page de démarrage.
+- Les boutons et les routines ont deux nouvelles étapes. « Prévenir des personnes » prévient les personnes d'une colonne
+  Personne, des personnes choisies ou le propriétaire de la routine, s'ils peuvent voir la page : dans le fil des
+  notifications, sur leurs appareils et par e-mail, ou, avec « Discrètement », dans le fil seulement. Une personne
+  reçoit au plus 30 de ces notifications par heure, une étape prévient au plus 20 personnes, et seuls les membres
+  connectés à l'application peuvent en créer une. « Ajouter à une page » ajoute du texte Markdown à la fin d'une page
+  choisie ou de la page actuelle (docs/BUTTONS.md).
+- Le fil des notifications contient ces messages, avec un titre et un lien vers leur page, à côté des mentions et des
+  réponses. Un message plus récent sur le même sujet remplace le précédent, et « Me le rappeler plus tard » fait un
+  rappel d'une entrée qui concerne une page. Les messages lus disparaissent après 90 jours, et 500 au plus sont gardés
+  par personne. Mon compte propose un choix d'e-mail pour eux, activé par défaut, y compris pour les comptes existants.
+- Les routines peuvent se déclencher avant une date : des minutes, des heures, des jours ou des semaines, jusqu'à un an,
+  à une heure choisie pour les dates sans heure (09:00 par défaut). « Rappeler avant… » dans le menu d'une colonne de
+  dates met en place un tel rappel dans un formulaire court.
+- Les routines peuvent s'exécuter quand une ligne est retirée (mise à la corbeille, y compris par la synchronisation
+  d'un calendrier). Leurs étapes lisent la ligne telle qu'elle était. La requête qui retire la ligne répond une fois
+  qu'elles sont terminées, ou après 2 secondes.
+- Les routines peuvent avoir jusqu'à cinq conditions « Seulement si », sur la ligne ou sur les prévisions météo d'un
+  lieu (une fois la météo activée par un administrateur), et peuvent ne compter que les changements faits par des
+  personnes, des formulaires, des services connectés, des agents (jetons d'API et MCP) ou des planifications.
+- Les routines peuvent avoir leur propre fuseau horaire. Les étapes peuvent lire `{{row.<column id>}}` et, avec une
+  condition météo, `{{weather.summary}}`, `{{weather.max}}` et d'autres. Les planifications et les modèles qui se
+  répètent proposent un rythme trimestriel et annuel.
+- « Lancer maintenant » pour les routines à des moments fixes ou seulement à la main, et « Relancer » pour une exécution
+  qui a échoué ou a été ignorée (`POST /api/automations/:id/run`, 6 par minute, fermé aux jetons d'API). Les deux sont
+  réservés à la personne au nom de qui la routine s'exécute.
+- Les colonnes peuvent avoir une valeur par défaut pour les nouvelles lignes : une valeur pour les colonnes texte,
+  nombre, devise, pourcentage, sélection, sélection multiple, statut, case à cocher, lien, e-mail et téléphone, la
+  personne qui ajoute la ligne pour les colonnes Personne, aujourd'hui ou jusqu'à 365 jours plus tard pour les colonnes
+  de dates. Elle remplit aussi les lignes ajoutées par les formulaires, les boutons, les routines, les modèles qui se
+  répètent, l'API, le MCP et les plugins, mais pas par les imports CSV et Notion ni par la synchronisation de
+  l'application de bureau. Une valeur donnée, ou celle du modèle de ligne, l'emporte. Une colonne qui doit être unique
+  ne peut pas en avoir (400 `default_unique` ; docs/DATABASES.md).
+- Les modèles, les fichiers de modèle et les copies de pages emportent les routines de leurs bases de données que la
+  personne qui fait la copie peut modifier. Elles sont ajoutées en pause et appartiennent à cette personne ; seul un
+  modèle tout prêt utilisé dans l'application garde actives celles qu'il active, sauf celles qui ont une étape d'IA. La
+  galerie dit combien ont été ajoutées en pause et combien sont restées sur place. Celles qu'apporte un invité peuvent
+  être reprises par un membre qui peut modifier la base. `POST /api/gallery/use` et `POST /api/gallery/import` acceptent
+  une `timeZone` pour leurs planifications et indiquent combien d'automatisations ont été ajoutées (`added`), mises en
+  pause (`paused`) et laissées (`left`) ; la première accepte aussi `automations: "paused"`.
+- Le bloc Lignes d'une base peut afficher jusqu'à trois colonnes de plus après le titre de chaque ligne (`properties`
+  dans les outils et l'API des widgets de tableau de bord).
+- Calendrier CalDAV 1.2.1 : un calendrier peut être suivi par son adresse (un lien .ics), en lecture seule et sans
+  compte CalDAV. Il est lu toutes les 15 minutes dans une base de données : un nouvel événement devient une ligne, un
+  événement modifié la met à jour, et un événement retiré ou annulé l'envoie à la corbeille. L'adresse est conservée
+  chiffrée. Le réglage « Autoriser les serveurs du réseau local » décide désormais aussi si l'on peut saisir de telles
+  adresses sur le réseau local ou en simple `http://` (docs/CALDAV.md).
+- Assistant IA 1.12.2 : les conversations sont conservées sur le serveur, visibles de leur seul auteur, et peuvent être
+  reprises sur n'importe quel appareil sous « Historique », où elles se renomment et se suppriment. Une conversation sur
+  une page est masquée tant que son auteur ne peut pas lire la page, et supprimée avec elle. Les administrateurs peuvent
+  désactiver cela (« Conserver les conversations ») ou faire supprimer les anciennes (« Supprimer les conversations
+  après (jours) » ; docs/AI_ASSISTANT.md).
+- Assistant IA : le chat s'ouvre sur tous les écrans, bases de données comprises, et peut être élargi ou remplir la
+  fenêtre. Les réponses, y compris celles du menu de la sélection, s'affichent en texte mis en forme avec tableaux et
+  code, et un lien vers un autre site demande avant de s'ouvrir. Une réponse continue de s'écrire quand le chat est
+  fermé, et un point sur le bouton signale qu'une réponse est arrivée.
+- Assistant IA : les questions sur le contenu des bases de données (« Quels paiements restent dus, et quel est leur
+  total ? ») reçoivent leur réponse des lignes de trois bases au plus, lues avec vos droits à ce moment-là, avec des
+  décomptes et des sommes que Whispmind calcule. Ces lignes sont envoyées au service d'IA avec la question.
+- Assistant IA : les questions sur Whispmind lui-même reçoivent leur réponse d'une aide intégrée, dans les cinq langues
+  de l'interface, citée sous le nom « Aide ».
+- Assistant IA : un effort de réflexion pour le menu de la sélection, le chat et les exécutions d'IA, de « Par défaut du
+  service » à Maximum en passant par Désactivé, Faible, Moyen et Élevé, transmis à chaque service dans ses propres
+  termes. Dans une conversation, on peut choisir Rapide, Approfondi ou Maximum, jusqu'à l'effort le plus élevé que les
+  administrateurs autorisent (Élevé par défaut). Pendant que le modèle réfléchit, le panneau et le chat affichent «
+  Réflexion… » avec le temps écoulé.
+- Assistant IA : « Demandes par jour pour tout le serveur » limite toutes les personnes et tous les usages ensemble (0,
+  la valeur par défaut, pour aucune limite).
+- Exécutions d'IA, une fois activées par un administrateur dans la nouvelle page Administration › IA : avec « Travailler
+  par étapes », le chat planifie une question plus longue, lit les pages, les bases de données et l'aide dont il a
+  besoin, écrit une réponse avec des sources numérotées, puis la relit et la corrige. Une carte montre avant le départ
+  les étapes, le nombre maximal d'appels au modèle et ce qui peut être lu. L'exécution travaille sur le serveur,
+  l'application peut donc être fermée, et elle survit à un redémarrage. Limites par défaut : 10 exécutions par jour et
+  par personne, 12 appels au modèle et 20 minutes de travail par exécution, une exécution à la fois sur le serveur. Ce
+  qu'une exécution a lu est gardé 7 jours (docs/AI_ASSISTANT.md).
+- Une exécution peut suggérer des changements : une nouvelle page, du texte ajouté à une page, jusqu'à 20 nouvelles
+  lignes, des cellules modifiées, ou un modèle tout prêt. Rien n'est écrit avant que la personne qui a demandé ne
+  l'applique, avec les droits qu'elle a alors, et un changement qui remplacerait ou viderait une valeur doit d'abord
+  être regardé.
+- Les exécutions peuvent chercher sur le web, une fois que les administrateurs l'autorisent : avec votre propre serveur
+  SearXNG, ou Brave Search ou DeepSeek Search avec votre clé, dans les réglages du plugin. Le serveur lit lui-même les
+  pages publiques trouvées, dans la limite de listes de domaines autorisés et refusés, et jamais une page du réseau
+  local. Les exécutions des invités ne cherchent jamais sur le web.
+- Les étapes d'une routine peuvent commencer par « Demander à l'IA », une fois les exécutions d'IA et l'IA dans les
+  routines toutes deux activées. Elle suit les instructions de son propriétaire, lit ce qu'il autorise, et donne aux
+  étapes suivantes un texte ou des valeurs nommées, ou ajoute jusqu'à 10 lignes à une base de données. Les membres la
+  mettent en place dans l'application, jamais les invités ni les jetons d'API (docs/BUTTONS.md).
+- Mon compte › Activité de l'IA liste vos propres exécutions d'IA, pour les arrêter ou les supprimer. Administration ›
+  IA contient les réglages et les limites, et liste les exécutions de tout le monde sans leur texte. Leurs routes sont
+  sous `/api/ai` et `/api/admin/ai`, fermées aux jetons d'API.
+- Le journal d'activité a deux nouveaux filtres : « Routines » (créée, modifiée, activée ou désactivée, supprimée, mise
+  en pause après des erreurs) et « Exécutions d'IA » (lancée, terminée, arrêtée par un administrateur, une suggestion
+  appliquée). Ce qui a été demandé ou répondu n'est jamais consigné.
+- MCP : `create_database_automation` et `update_database_automation` acceptent les déclencheurs pour les lignes
+  retirées, pour les lignes qui changent et pour un départ à la main, le délai avant une date, les auteurs des
+  changements à compter, `conditions` et `timeZone` ; `create_database_property` et `update_database_property` acceptent
+  une valeur par défaut ; `use_template` dit combien d'automatisations il a ajoutées, mises en pause et laissées,
+  toujours en pause ici (docs/MCP.md).
+- API : `POST /api/databases/:id/rows` accepte `today`, le jour à partir duquel comptent les dates par défaut, et les
+  réponses à l'ajout, à la modification ou à la copie d'une ligne indiquent `automationsRan` quand des étapes de
+  routines se sont exécutées, car d'autres lignes peuvent alors avoir changé aussi (docs/API.md).
+- Les plugins peuvent utiliser de nouvelles fonctions de l'hôte : `ui.Markdown`, `ui.copyText` et `ui.ai` pour afficher
+  du texte, le copier et montrer des exécutions d'IA ; `records` pour garder de petits enregistrements par personne dans
+  la base ; `pages.exists` et `pages.within` ; `content.databases`, `content.databasesOn` et `content.rows` pour lire
+  des lignes sous forme de texte ; `ai.provide`, `ai.runs` et `ai.fence` ; et `signal` dans `net.request`. Un panneau
+  (`registerPagePanel`) peut être `resizable`, porter un `badge` et apparaître sur tous les écrans (`scope: "app"`), un
+  réglage numérique peut avoir un `min` et un `max`, et les erreurs transmettent leurs `details` (docs/PLUGINS.md).
+
+### Changed
+
+- Les automatisations s'appellent désormais routines partout dans l'application (docs/ROUTINES.md). Celles que vous avez
+  continuent comme avant, avec les changements ci-dessous. L'API, les outils MCP et les fichiers de modèle gardent le
+  nom `automation`.
+- Seule la personne au nom de qui une routine s'exécute peut l'activer ou la lancer à la main ; les administrateurs ne
+  peuvent pas le faire à sa place. Les autres personnes qui peuvent modifier la base de données peuvent toujours la
+  mettre en pause. Enregistrer la routine de quelqu'un d'autre la reprend, comme avant : elle s'exécute alors en votre
+  nom, et vous seul pouvez désormais la modifier, jusqu'à ce que vous en décidiez autrement.
+- Une nouvelle routine ne peut être modifiée que par son propriétaire, qu'elle ait été créée dans l'application, avec un
+  jeton d'API ou par un agent, jusqu'à ce qu'il l'ouvre à ceux qui peuvent modifier la base. Celles enregistrées avant
+  peuvent toujours être modifiées par ces personnes.
+- API : une nouvelle automatisation qui interroge l'IA, prévient quelqu'un d'autre que son propriétaire ou appelle un
+  webhook est désactivée au départ quand la requête ne dit rien de `enabled`. Les scripts qui en créent une avec un
+  webhook doivent envoyer `"enabled": true` pour qu'elle s'exécute aussitôt. Un `PUT` sans `enabled` la laisse comme
+  elle était.
+- Une routine dont l'étape d'IA lit une vue, ou autre chose au-delà de sa propre ligne, et écrit là où d'autres peuvent
+  lire est maintenant toujours vérifiée : l'IA relit le brouillon et le corrige. Cela demande deux à quatre appels au
+  modèle au lieu d'un, et plus de temps. Quand la relecture trouve dans ce qui a été lu un texte adressé à une IA, ou ne
+  peut pas se faire, le résultat attend l'accord du propriétaire.
+- Ce que l'IA a écrit n'est envoyé qu'au propriétaire de la routine. Une étape qui l'envoie à d'autres prévient
+  maintenant le propriétaire à leur place, et ne peut plus être enregistrée ainsi : écrivez vous-même le texte des
+  autres, ou utilisez `{{result}}`. Il ne peut pas non plus servir de titre à une nouvelle page.
+- Quand d'autres peuvent voir son résultat, une étape d'IA qui travaille sur sa propre ligne ne reçoit plus les titres
+  et les valeurs d'autres bases de données, ni les blocs synchronisés créés sur d'autres pages.
+- La raison d'un échec n'est donnée qu'au propriétaire de la routine. Tous les autres, scripts et agents compris, voient
+  comment l'exécution s'est passée, en codes et en chiffres (`error` et `note` sont `null` pour eux), et ces textes sont
+  supprimés quand quelqu'un reprend la routine.
+- Qui ne peut pas modifier une routine voit son nom, si elle est active, quel genre de chose la déclenche et comment se
+  sont passées ses exécutions, mais plus le détail du déclencheur, les conditions ni les étapes.
+- Limites : une routine lance au plus 200 exécutions en 24 heures, et 60 en une heure quand ce sont des changements dans
+  une base qui la déclenchent ; la première synchronisation d'un grand calendrier ne la lance donc plus pour chaque
+  entrée. Une personne peut avoir 100 routines, reprises comprises ; qui en a davantage, par des copies par exemple, ne
+  peut plus en activer d'autre.
+- Le message d'une routine sans ligne mène à la page ou à la base où elle a écrit, et seules les personnes qui peuvent
+  l'ouvrir le reçoivent. Avant, il menait à la base de données de la routine.
+- Le résultat d'une formule dans le texte d'une étape est inséré tel quel : une variable écrite dans une cellule n'est
+  plus remplacée.
+- Les messages disant qu'une routine a échoué ou a été mise en pause ouvrent son historique, et comptent dans les 30
+  notifications qu'une personne reçoit par heure.
+- `POST /api/automations/:id/run` renvoie aussi l'exécution lancée dans `run` (`{ "id" }`, ou `null`).
+- Une routine s'ouvre dans une seule fenêtre compacte, à la place de celle des automatisations : une phrase qui dit ce
+  qu'elle fait, et une ligne par réglage, une seule ouverte à la fois. Une ligne dit ce qui manque, un enregistrement
+  refusé ouvre la ligne concernée, et quitter avec des changements non enregistrés demande d'abord, comme dans l'éditeur
+  d'un bouton.
+- Sur téléphone, les outils d'une base de données autres que Filtrer et Trier sont derrière « Plus » et ne défilent plus
+  hors de l'écran, et les raccourcis de la barre latérale forment une grille avec leurs noms.
+- Assistant IA sur téléphone : le chat remplit l'écran, ses boutons sont plus grands, et ouvrir une page depuis le chat
+  le ferme pour que la page soit visible. Sur tous les écrans, la note sur ce qui est envoyé et où se replie derrière un
+  bouton après votre première question ; les avertissements restent visibles.
+- Assistant IA : on ne demande plus un effort faible aux modèles Claude. Avec « Par défaut du service », c'est le modèle
+  qui décide, ce qui peut être plus lent et coûter plus cher. Pour garder la vitesse de la 6.1.0 dans le menu de la
+  sélection, choisissez Faible sous « Effort de réflexion : menu de la sélection ».
+- Assistant IA : une limite de débit et un quota ou un crédit épuisé donnent des messages différents, avec le temps
+  d'attente quand le service l'indique. Les réglages numériques refusent une durée maximale hors de 10 à 3 600 secondes
+  et les nombres négatifs.
+- Les routines passent par une file d'attente, et chaque exécution apparaît aussitôt dans l'historique, d'abord en
+  attente de son tour, puis en cours. Celles qui appellent un webhook, consultent la météo ou interrogent l'IA ont leur
+  propre file, où 20 exécutions au plus attendent ; les suivantes sont ignorées parce que trop d'exécutions attendaient.
+  Les exécutions encore en attente quand le serveur s'arrête ont lieu après le redémarrage, et celles qui ont été
+  coupées sont notées comme échouées.
+- Une routine qui échoue cinq fois de suite est mise en pause, et la personne au nom de qui elle s'exécute est prévenue,
+  comme au premier échec après une bonne exécution. Une routine qui s'est déjà exécutée six fois sur la même ligne en
+  une heure est ignorée, ce qui arrête les boucles.
+- `{{today}}` et `{{now}}` dans les routines à des moments fixes suivent le fuseau horaire de la planification. Ils
+  suivaient celui du serveur, comme le fait encore `{{= today()}}` dans une formule.
+- Une routine qui attend une option de sélection ou de statut continue de fonctionner quand l'option est renommée :
+  l'option est enregistrée par son identifiant. Celles de la 6.1.0 contiennent le nom jusqu'à ce qu'on les enregistre de
+  nouveau.
+- Renommer une colonne met aussi à jour les étapes des routines et des colonnes de boutons de la base qui la nomment,
+  dans `prop()` et dans `{{row.<column name>}}`, y compris quand le changement de nom arrive par la synchronisation de
+  l'application de bureau (docs/BUTTONS.md).
+- Les exécutions des routines sont gardées 400 jours au plus. Dans l'API, elles ont `id`, `aiRunId`, `reason` et `note`,
+  et leur `status` peut aussi être `queued`, `running`, `waiting` ou `held`. `PUT /api/automations/:id` garde les
+  conditions et le fuseau horaire qu'une requête omet.
+- Les rappels échus plus d'un jour plus tôt pendant que le serveur était arrêté ne sont plus perdus : chaque personne
+  reçoit une notification qui les nomme, et ils restent listés comme échus. Pour un appareil qui n'accepte pas une
+  notification, l'envoi est retenté trois fois en dix minutes.
+- Événements à venir ne liste plus les lignes dont le statut est dans le groupe Terminé, et garde les noms lisibles dans
+  une colonne étroite.
+- Les panneaux des plugins (les boutons ronds en bas à droite) appartiennent à l'application et non plus à chaque page :
+  ils restent utilisables pendant qu'une ligne est ouverte à côté de la page, et s'en servir ne la ferme plus.
+- Le refus d'une valeur qui doit être unique nomme les colonnes et la ligne dans la langue du lecteur. L'API donne les
+  identifiants dans `details` (`constraintId`, `propertyIds`, `row`) au lieu du message, et les outils MCP les ajoutent
+  au leur.
+- Trop de requêtes en peu de temps reçoivent une réponse dans la langue de la personne, avec le code `too_many_requests`
+  au lieu de `request_error`.
+- `GET /api/home` renvoie aussi `personalPageId` et `custom`, `PUT /api/home` définit la page de démarrage, et
+  `GET /api/buttons/webhook-policy` dit aussi si la météo est active (`weather`).
+- L'import d'un export de base de données vérifie ses réglages de colonnes : les réglages inconnus sont laissés de côté,
+  et ceux qui sont illisibles bloquent l'import.
+- Les fenêtres gardent le focus du clavier tant qu'elles sont ouvertes et le rendent à sa place quand elles se ferment.
+
+### Fixed
+
+- Une routine dont cette version ne peut pas lire le déclencheur ou une étape, par exemple parce qu'elle vient d'une
+  version plus récente, n'empêche plus toute la liste de se charger. Elle est montrée comme illisible, et l'enregistrer
+  ne retire jamais l'étape sans le dire.
+- Une routine déclenchée par une requête faite avec un jeton d'API s'exécute avec les droits de son propriétaire et
+  n'échoue plus en dehors des espaces du jeton.
+- Assistant IA : un proxy inverse ne coupe plus une réponse pendant que le modèle réfléchit longtemps : le serveur
+  envoie une courte marque toutes les 10 secondes jusqu'au premier mot.
+- Assistant IA : les réponses des modèles de raisonnement de Mistral, qui arrivent en morceaux, sont lues correctement.
+- Assistant IA : Copier sous une réponse fonctionne sur les serveurs ouverts à une adresse en simple `http://`, et le
+  petit texte gris est lisible dans l'apparence sombre.
+- Une routine qui attend une personne dans une colonne Personne se déclenche quand cette personne est ajoutée à la
+  cellule, même à côté d'autres. Le nom d'une personne ne la déclenchait jamais.
+- Les lignes qu'une routine ajoute ou modifie juste après une modification apparaissent dans le tableau sans recharger
+  la page.
+- Les dates et les moments fixes des routines ne se déclenchent plus au mauvais moment quand l'horloge du serveur
+  retarde, comme sur une petite carte sans pile d'horloge. Les routines et les rappels attendent qu'elle soit juste, 30
+  minutes au plus, et le serveur le note dans son journal.
+- Une case à cocher d'un formulaire public de base de données que le visiteur n'a pas cochée est enregistrée comme non
+  cochée, même quand le modèle de ligne la coche.
+- Les notifications de rappel ne montrent plus l'identifiant interne de l'icône personnalisée d'une page, et
+  l'application le dit quand marquer un rappel comme terminé ou changer un choix d'e-mail échoue.
+- Dans l'éditeur des boutons et des routines, les variables peuvent être insérées au clavier.
+- Une fenêtre plus haute que l'écran défile, pour que ses derniers boutons soient accessibles, et une fenêtre ouverte
+  depuis le menu d'une colonne couvre tout l'écran.
+- Un petit menu qui grandit après son ouverture ne sort plus de la fenêtre, et les réglages d'un bloc Lignes d'une base
+  restent à côté du bloc après le choix de sa base.
+- Les champs numériques de la fenêtre de répétition et des réglages de plugin peuvent être vidés pour saisir un autre
+  nombre, et les longues adresses dans l'aide d'un réglage ne sont plus coupées sur téléphone.
+- Les règles de filtre passent à la ligne dans les fenêtres étroites, les boutons rouges et les textes d'erreur ont
+  assez de contraste dans l'apparence sombre, et les titres de groupe allemands gardent la majuscule du nom de la
+  colonne.
+- Modifier un plugin deux fois au même moment ne laisse plus tourner une copie plus ancienne, et un plugin désactivé
+  pendant qu'il s'arrête encore reste désactivé.
+- Un import d'images respecte sa durée maximale, et la liste des changements faits avec des jetons d'API son ordre,
+  quand l'horloge du serveur est corrigée.
+- Dans le HTML importé, un texte que Word marque en gras seulement pour les écritures de droite à gauche n'est plus en
+  gras.
+
+### Security
+
+- Les étapes d'un bouton ou d'un formulaire public pouvaient être écrites de façon à atteindre une autre partie de
+  l'application, au nom de la personne qui avait appuyé sur le bouton ou créé le formulaire. Ce n'est plus possible. Les
+  versions précédentes sont concernées.
+- La copie d'une page ou d'une base de données, et un fichier de modèle, ne contiennent plus de routines que la personne
+  qui les fait ne peut pas modifier. Ils montraient à cette personne les instructions, les destinataires et les adresses
+  de ces routines.
+- Un jeton d'API ne peut plus enregistrer ni activer une automatisation qui calcule sur une vue d'une base de données
+  hors des espaces du jeton.
+- Une étape d'IA n'ouvre plus une adresse web que la synchronisation d'un calendrier ou un autre service connecté vient
+  de mettre dans une ligne, ni une adresse dont on ne sait pas qui l'a mise là.
+- Activer une automatisation avec un jeton d'API est vérifié comme l'enregistrer : ses étapes doivent rester dans les
+  espaces du jeton.
+- Un envoi de la synchronisation de l'application de bureau ne peut plus déplacer une colonne ou une vue d'une autre
+  base, peut-être dans un autre espace, vers la base qu'il nomme.
+- Un texte Markdown (un import, la réponse d'un formulaire public, la réponse d'un modèle) ne peut plus faire tomber ni
+  bloquer le serveur avec une imbrication très profonde, de longues suites d'espaces ou de très larges tableaux. Les
+  citations, les listes et les blocs repliables sont lus jusqu'à 20 niveaux de profondeur, et le gras, l'italique et les
+  autres marques jusqu'à 10 ; ce qui est plus profond reste du texte.
+- Importer un fichier HTML prend un temps proportionnel à sa taille ; un fichier avec des milliers de balises jamais
+  fermées pouvait bloquer tout le serveur. Les éléments au-delà de 100 niveaux sont lus sans ceux qui les entourent, et
+  les tableaux qui demanderaient plus de 50 000 cellules vides dans un fichier deviennent des paragraphes.
+- Les adresses d'un réseau NAT64 local (`64:ff9b:1::/48`) comptent comme locales, si bien que les aperçus de liens, les
+  imports d'images et les webhooks ne peuvent pas les atteindre, sauf si le réseau local est autorisé.
+
 ## [6.1.0] - 2026-12-19
 
 Whispmind 6.1.0 est la première version de Whispmind, qui poursuit Nootion sous un nouveau nom, en y joignant le travail

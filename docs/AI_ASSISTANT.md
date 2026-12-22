@@ -34,7 +34,7 @@ In **Administration › Plugins › AI assistant**:
 | Requests per day for the whole server | 0 for no limit. Everyone and every use together; the count starts again at midnight, server time. When both limits are set, the one per person is checked first. |
 | Guests may use it too | Off by default: only members, not people invited from outside on a page. |
 | Questions on everything one can read | On by default: adds **Everything** to the chat (see below). Off, the chat is about the open page only. |
-| Help about the app | On by default: the chats also answer questions about Whispmind itself, from a short built-in help (sections in their own tag, cited as **Help**) and a list of the app's features of at most 1,500 characters sent with each question. Nothing of anyone's pages goes into the help. |
+| Help about Whispmind | On by default: the chats also answer questions about Whispmind itself, from a short built-in help (sections in their own tag, cited as **Help**) and a list of the app's features of at most 1,500 characters sent with each question. Nothing of anyone's pages goes into the help. |
 | Web search | None by default. The service AI runs search the web with: **SearXNG, or a compatible server**, **Brave Search** or **DeepSeek Search**. See [Web search for AI runs](#web-search-for-ai-runs). |
 | Address of the web search | SearXNG only: its address (`https://search.example.org`), with its path if it has one, or the address of its search page. Parameters are kept (`https://search.example.org/search?engines=wikipedia`). An address with a user name and password in it is refused. |
 | The web search may be on the local network | Off by default. On: the address above may be this server or its local network. It holds for this address only: pages on the local network are never read, even when a search finds them. |
@@ -263,7 +263,7 @@ people editing the page at the same time see nothing until the answer is accepte
 
 ### Questions about Whispmind
 
-With **Help about the app** on, the chats also answer questions about Whispmind itself ("How do I share a page?",
+With **Help about Whispmind** on, the chats also answer questions about Whispmind itself ("How do I share a page?",
 "Comment ajouter un rappel ?"), in every language of the interface. The help is built in and the same for everyone: it
 never holds anything of anyone's pages. Up to six of its sections (8,000 characters in all) go with a question, in their
 own tag, apart from the page or the passages found, and the answer cites them as **Help**. When a question has several
@@ -307,7 +307,7 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   of which 9,000 for rows), their pages' titles, where they are and the day they were last changed are sent with the
   question, and the conversation; with a service for the search by meaning, the text of every page is sent to it once to
   be indexed, and each question to be compared.
-- With **Help about the app** on, each chat question also carries a short list of the app's features and, when the
+- With **Help about Whispmind** on, each chat question also carries a short list of the app's features and, when the
   question may be about the app, up to six sections of the built-in help (the same for everyone, never anyone's pages).
 - A run worked out in steps also sends the titles, views and columns of up to 40 databases you may read, for the model to
   choose from, then the rows of at most three.

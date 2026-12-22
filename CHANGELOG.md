@@ -19,7 +19,7 @@ first four only add columns, indexes and tables; 0081 rebuilds the table of auto
 person instead of a database. Existing data stays as it is. Automations are now called routines, and a few rules about
 them changed: see the beginning of Changed. AI runs (work in steps), AI in routines and web searches are off until an
 administrator turns them on. Two things of the AI assistant are on: conversations are now kept on the server, and
-questions about Whispmind are answered from a built-in help ("Keep conversations" and "Help about the app" in the
+questions about Whispmind are answered from a built-in help ("Keep conversations" and "Help about Whispmind" in the
 plugin's settings). Claude models may answer more slowly and cost more than before unless you choose an effort (see
 Changed).
 

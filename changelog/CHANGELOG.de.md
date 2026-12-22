@@ -3,6 +3,322 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [Unreleased]
+
+Was vor dem Update zu wissen ist: Lege eine Sicherung des Datenordners an. Beim ersten Start laufen die Migrationen 0077
+bis 0081. Die ersten vier fügen nur Spalten, Indizes und Tabellen hinzu; 0081 baut die Tabelle der Automationen neu auf,
+damit eine auch einer Person statt einer Datenbank gehören kann. Vorhandene Daten bleiben, wie sie sind. Automationen
+heißen jetzt Routinen, und einige Regeln für sie haben sich geändert: siehe den Anfang von „Geändert“. KI-Ausführungen
+(Arbeiten in Schritten), KI in Routinen und Websuchen sind aus, bis ein Administrator sie einschaltet. Zwei Dinge am
+KI-Assistenten sind an: Unterhaltungen werden jetzt auf dem Server gespeichert, und Fragen zu Whispmind werden aus einer
+eingebauten Hilfe beantwortet („Unterhaltungen speichern“ und „Hilfe zu Whispmind“ in den Einstellungen des Plugins).
+Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, wenn du keinen Aufwand wählst (siehe
+„Geändert“).
+
+### Added
+
+- Routinen, eine Seite für das, was Whispmind von selbst erledigt, in der Seitenleiste und der Befehlspalette. Sie
+  listet deine eigenen auf, mit dem nächsten Termin und dem Ergebnis des letzten Laufs; was einen Blick braucht, steht
+  zuerst. Eine Routine braucht keine Datenbank mehr: Eine eigene läuft zu festen Zeiten oder von Hand, und niemand sonst
+  sieht sie, auch Administratoren nicht. „Neue Routine“ bietet fertige Anfänge, etwa eine Erinnerung vor einem Datum
+  oder eine Nachricht, wenn Regen vorhergesagt ist (docs/ROUTINES.md).
+- Eine Aufgabe in Worten für die KI, sobald ein Administrator KI in Routinen erlaubt. Du wählst, was sie lesen darf: bis
+  zu 5 Seiten, auf Wunsch mit ihren Unterseiten, bis zu 3 Datenbanken oder je eine ihrer Ansichten, das Web oder alles,
+  was du lesen kannst. Das Ergebnis kommt als neue Zeilen in eine Datenbank, ans Ende einer Seite, jedes Mal auf eine
+  neue Seite oder nur in eine Nachricht an dich. Der Verlauf sagt, wie viele Quellen nur zum Teil oder gar nicht gelesen
+  werden konnten.
+- „Mich vorher fragen“: Das Ergebnis der KI einer Routine wartet in ihrem Verlauf, bis du es übernimmst oder verwirfst,
+  14 Tage lang, und wird vorher vollständig gezeigt: der ganze Text oder jede Zelle jeder neuen Zeile.
+- „Einmal ausprobieren“ für eine Nachricht oder eine Aufgabe: Ein Probelauf ändert von selbst nichts und benachrichtigt
+  nur dich, auch solange die Routine aus ist. Bei einer Routine über Zeilen nimmt er die Zeile, die du nennst, die
+  zuletzt geänderte oder die mit dem nächsten Datum.
+- Routinen können nur von Hand laufen oder immer dann, wenn sich eine Zeile ändert, in irgendeiner Spalte oder in bis zu
+  10 ausgewählten. In der API sind das die Auslöser `manual` und `row_changed`.
+- `{{result}}` in der Nachricht einer Routine sagt, was der Lauf wohin geschrieben hat, zum Beispiel „3 neue Zeilen in
+  Ideen“. Die Nachricht nach einer Aufgabe kann nur dann gesendet werden, wenn etwas hinzugefügt wurde, und eine Routine
+  ohne Datenbank kann namentlich ausgewählte Personen benachrichtigen.
+- Der Verlauf einer Routine listet ihre letzten 20 Läufe auf, mit dem, was jeder getan hat, in Zahlen: hinzugefügte
+  Zeilen, angelegte oder ergänzte Seiten, benachrichtigte und ausgelassene Personen.
+- Du erfährst es einmal, wenn eine Routine dreimal in Folge übersprungen wurde, weil die KI-Anfragen aufgebraucht sind,
+  KI aus ist oder der KI-Dienst oder die Vorhersage nicht zu erreichen war. Wird eine Routine angehalten und kann ihr
+  Besitzer sie nicht mehr ausführen, erfahren es die Personen mit Vollzugriff auf ihre Datenbank, damit jemand sie
+  übernimmt oder löscht.
+- Wem die Routine einer Datenbank gehört, der bestimmt, wer sie ändern darf: nur er selbst oder alle, die die Datenbank
+  bearbeiten können.
+- API: `GET` und `POST /api/automations` für die eigenen, `GET /api/automations/:id`, `GET /api/automations/:id/holds`
+  sowie `POST /api/automations/:id/runs/:runId/apply` und `…/dismiss` für wartende Ergebnisse. Für API-Tokens sind sie
+  gesperrt. Automationen haben `access`, ihre Läufe `outcome` (docs/API.md).
+- „Planungszentrale“, eine fertige Vorlage unter Arbeit und unter Privat, in allen fünf Sprachen: Aufgaben, Zahlungen,
+  Termine sowie Ideen und Veranstaltungen, mit einem Dashboard und einer Seite für die ersten Schritte. Ihre Routinen
+  erinnern an Fristen, fällige Zahlungen und Termine, sagen Personen, welche Aufgaben sie bekommen haben, tragen das
+  Zahlungsdatum ein und legen bei wiederkehrenden Zahlungen die nächste an. Der Wochenrückblick und zwei Routinen, die
+  die KI fragen, sind zunächst aus (docs/EDITOR.md).
+- Erinnerungen ohne Datum in einer Seite: Lege eine zu jeder Seite an, die du lesen kannst, oder zu einer neuen Notiz in
+  deinem Posteingang, mit „Neue Erinnerung“ auf der Seite Benachrichtigungen, „Erinnere mich an diese Seite…“ in den
+  Menüs einer Seite und der Befehlspalette oder mit einer Zeit in der Schnellerfassung. „Später“ verschiebt jede
+  Erinnerung, um bis zu ein Jahr. Jede Person kann 500 eigene offene haben. Die Routen sind `POST`, `PATCH` und
+  `DELETE /api/reminders` und `POST /api/reminders/:id/snooze`, nicht für API-Tokens (docs/EDITOR.md, docs/API.md).
+- Wähle die Seite oder Datenbank, mit der Whispmind startet: „Als meine Startseite verwenden“ in den Menüs einer Seite
+  oder in der Befehlspalette, und „Zurück zu meinem persönlichen Start“, um es rückgängig zu machen. Liegt diese Seite
+  im Papierkorb oder ist sie nicht mehr mit dir geteilt, öffnet sich dein persönlicher Start. Gäste haben keine
+  Startseite.
+- Buttons und Routinen haben zwei neue Schritte. „Personen benachrichtigen“ benachrichtigt die Personen einer
+  Personen-Spalte, ausgewählte Personen oder den Besitzer der Routine, sofern sie die Seite sehen können: in der
+  Benachrichtigungsliste, auf ihren Geräten und per E-Mail, oder mit „Leise“ nur in der Liste. Eine Person bekommt
+  höchstens 30 solche Benachrichtigungen pro Stunde, ein Schritt benachrichtigt höchstens 20 Personen, und nur in der
+  App angemeldete Mitglieder können einen einrichten. „An eine Seite anfügen“ hängt Markdown-Text an das Ende einer
+  ausgewählten oder der aktuellen Seite an (docs/BUTTONS.md).
+- Die Benachrichtigungsliste zeigt diese Mitteilungen mit Titel und Link zu ihrer Seite neben Erwähnungen und Antworten.
+  Eine neuere Mitteilung zur selben Sache ersetzt die ältere, und „Später erinnern“ macht aus einem Eintrag zu einer
+  Seite eine Erinnerung. Gelesene Mitteilungen verschwinden nach 90 Tagen, und pro Person werden höchstens 500
+  aufbewahrt. In „Mein Konto“ gibt es dafür eine E-Mail-Einstellung, die von Anfang an eingeschaltet ist, auch bei
+  bestehenden Konten.
+- Routinen können vor einem Datum auslösen: Minuten, Stunden, Tage oder Wochen vorher, bis zu einem Jahr, bei Daten ohne
+  Uhrzeit zu einer gewählten Tageszeit (anfangs 09:00). „Vorher erinnern…“ im Menü einer Datumsspalte richtet eine
+  solche Erinnerung in einem kurzen Formular ein.
+- Routinen können laufen, wenn eine Zeile entfernt wird (in den Papierkorb gelegt, auch von einer
+  Kalender-Synchronisierung). Ihre Schritte lesen die Zeile, wie sie war. Die Anfrage, die die Zeile entfernt,
+  antwortet, sobald sie fertig sind, oder nach 2 Sekunden.
+- Routinen können bis zu fünf Bedingungen („Nur wenn“) haben, zur Zeile oder zur Wettervorhersage an einem Ort (sobald
+  ein Administrator das Wetter eingeschaltet hat), und können nur die Änderungen von Personen, Formularen, verbundenen
+  Diensten, Agenten (API-Tokens und MCP) oder Zeitplänen zählen.
+- Routinen können eine eigene Zeitzone haben. Schritte können `{{row.<column id>}}` lesen und mit einer Wetterbedingung
+  `{{weather.summary}}`, `{{weather.max}}` und andere. Zeitpläne und wiederkehrende Vorlagen bieten „Vierteljährlich“
+  und „Jährlich“.
+- „Jetzt ausführen“ für Routinen zu festen Zeiten oder nur von Hand und „Erneut ausführen“ für einen fehlgeschlagenen
+  oder übersprungenen Lauf (`POST /api/automations/:id/run`, 6 pro Minute, nicht für API-Tokens). Beides kann nur die
+  Person, als die die Routine läuft.
+- Spalten können einen Standardwert für neue Zeilen haben: einen Wert bei Text, Zahl, Währung, Prozent, Auswahl,
+  Mehrfachauswahl, Status, Kontrollkästchen, Link, E-Mail und Telefon, die Person, die die Zeile hinzufügt, bei
+  Personen-Spalten, heute oder bis zu 365 Tage später bei Datumsspalten. Er füllt auch Zeilen aus Formularen, Buttons,
+  Routinen, wiederkehrenden Vorlagen, der API, MCP und Plugins, aber nicht aus CSV- und Notion-Importen oder der
+  Desktop-Synchronisierung. Ein angegebener Wert oder einer der Zeilenvorlage geht vor. Eine Spalte, die eindeutig sein
+  muss, kann keinen haben (400 `default_unique`; docs/DATABASES.md).
+- Vorlagen, Vorlagendateien und Kopien von Seiten bringen die Routinen ihrer Datenbanken mit, die die kopierende Person
+  ändern darf. Sie werden pausiert hinzugefügt und gehören dieser Person; nur eine fertige Vorlage, die in der App
+  verwendet wird, lässt die eingeschalteten an, außer denen mit einem KI-Schritt. Die Galerie sagt, wie viele pausiert
+  hinzugefügt wurden und wie viele zurückblieben. Was ein Gast mitbringt, kann ein Mitglied übernehmen, das die
+  Datenbank bearbeiten kann. `POST /api/gallery/use` und `POST /api/gallery/import` nehmen eine `timeZone` für ihre
+  Zeitpläne an und antworten, wie viele Automationen hinzugefügt (`added`), pausiert (`paused`) und zurückgelassen
+  (`left`) wurden; die erste nimmt auch `automations: "paused"` an.
+- Der Block „Datenbankzeilen“ kann nach dem Titel jeder Zeile bis zu drei weitere Spalten zeigen (`properties` in den
+  Werkzeugen und der API für Dashboard-Widgets).
+- CalDAV-Kalender 1.2.1: Einem Kalender kann über seine Adresse (einen .ics-Link) gefolgt werden, nur lesend und ohne
+  CalDAV-Konto. Er wird alle 15 Minuten in eine Datenbank gelesen: Ein neuer Termin wird zu einer Zeile, ein geänderter
+  aktualisiert sie, und ein entfernter oder abgesagter schickt sie in den Papierkorb. Die Adresse wird verschlüsselt
+  gespeichert. Die Einstellung „Server im lokalen Netzwerk erlauben“ entscheidet jetzt auch, ob Personen solche Adressen
+  im lokalen Netzwerk oder über einfaches `http://` eingeben dürfen (docs/CALDAV.md).
+- KI-Assistent 1.12.2: Unterhaltungen werden auf dem Server gespeichert, nur für ihren Verfasser sichtbar, und lassen
+  sich auf jedem Gerät unter „Verlauf“ fortsetzen, umbenennen und löschen. Eine Unterhaltung zu einer Seite ist
+  ausgeblendet, solange ihr Verfasser die Seite nicht lesen kann, und wird mit der Seite gelöscht. Administratoren
+  können das abschalten („Unterhaltungen speichern“) oder alte löschen lassen („Unterhaltungen löschen nach (Tagen)“;
+  docs/AI_ASSISTANT.md).
+- KI-Assistent: Der Chat öffnet sich auf jedem Bildschirm, auch bei Datenbanken, und kann verbreitert werden oder das
+  Fenster füllen. Antworten, auch die des Auswahlmenüs, werden als formatierter Text mit Tabellen und Code gezeigt, und
+  ein Link auf eine andere Website fragt vor dem Öffnen. Eine Antwort wird weitergeschrieben, wenn der Chat geschlossen
+  ist, und ein Punkt auf der Schaltfläche zeigt, wenn eine da ist.
+- KI-Assistent: Fragen dazu, was in Datenbanken steht („Welche Zahlungen sind noch offen, und wie hoch ist ihre
+  Summe?“), werden aus den Zeilen von bis zu drei Datenbanken beantwortet, gelesen mit deinen Rechten in diesem Moment,
+  mit Anzahlen und Summen, die Whispmind ausrechnet. Diese Zeilen werden mit der Frage an den KI-Dienst gesendet.
+- KI-Assistent: Fragen zu Whispmind selbst werden aus einer eingebauten Hilfe beantwortet, in den fünf Sprachen der
+  Oberfläche, und nennen sie als „Hilfe“.
+- KI-Assistent: ein Denkaufwand für das Auswahlmenü, den Chat und KI-Ausführungen, von „Standard des Dienstes“ über Aus,
+  Niedrig, Mittel und Hoch bis Maximal, jedem Dienst in seinen eigenen Begriffen mitgeteilt. In einer Unterhaltung
+  können Personen Schnell, Gründlich oder Maximal wählen, bis zum höchsten Aufwand, den Administratoren erlauben
+  (anfangs Hoch). Während das Modell denkt, zeigen Fenster und Chat „Denkt nach…“ mit der gewarteten Zeit.
+- KI-Assistent: „Anfragen pro Tag für den ganzen Server“ begrenzt alle Personen und Verwendungen zusammen (0, der
+  Standard, für keine Grenze).
+- KI-Ausführungen, sobald ein Administrator sie unter dem neuen Administration › KI einschaltet: Mit „In Schritten
+  arbeiten“ plant der Chat eine längere Frage, liest die nötigen Seiten, Datenbanken und Hilfetexte, schreibt eine
+  Antwort mit nummerierten Quellen und prüft und korrigiert sie dann. Eine Karte zeigt vor dem Start die Schritte, die
+  höchste Zahl der Modellaufrufe und was gelesen werden darf. Die Ausführung arbeitet auf dem Server, die App kann also
+  geschlossen werden, und übersteht einen Neustart. Grenzen am Anfang: 10 Ausführungen pro Tag und Person, 12
+  Modellaufrufe und 20 Minuten Arbeit pro Ausführung, eine Ausführung zugleich auf dem Server. Was eine Ausführung
+  gelesen hat, wird 7 Tage aufbewahrt (docs/AI_ASSISTANT.md).
+- Eine Ausführung kann Änderungen vorschlagen: eine neue Seite, Text für eine Seite, bis zu 20 neue Zeilen, geänderte
+  Zellen oder eine fertige Vorlage. Nichts wird geschrieben, bevor die fragende Person es übernimmt, mit den Rechten,
+  die sie dann hat, und eine Änderung, die einen Wert ersetzen oder leeren würde, muss vorher angesehen werden.
+- Ausführungen können im Web suchen, sobald Administratoren es erlauben: mit einem eigenen SearXNG-Server oder mit Brave
+  Search oder DeepSeek Search und deinem Schlüssel, eingestellt in den Einstellungen des Plugins. Der Server liest die
+  gefundenen öffentlichen Seiten selbst, innerhalb von Listen erlaubter und abgelehnter Domains, und nie eine Seite im
+  lokalen Netzwerk. Ausführungen von Gästen suchen nie im Web.
+- Die Schritte einer Routine können mit „Die KI fragen“ beginnen, sobald KI-Ausführungen und KI in Routinen beide an
+  sind. Er folgt den Anweisungen ihres Besitzers, liest, was dieser erlaubt, und gibt den folgenden Schritten einen Text
+  oder benannte Werte, oder fügt einer Datenbank bis zu 10 Zeilen hinzu. Mitglieder richten ihn in der App ein, nie
+  Gäste oder API-Tokens (docs/BUTTONS.md).
+- Mein Konto › KI-Aktivität listet deine eigenen KI-Ausführungen auf, um sie anzuhalten oder zu löschen. Administration
+  › KI enthält die Schalter und Grenzen und listet die Ausführungen aller ohne ihren Text auf. Ihre Routen liegen unter
+  `/api/ai` und `/api/admin/ai` und sind für API-Tokens gesperrt.
+- Das Aktivitätsprotokoll hat zwei neue Filter: „Routinen“ (angelegt, geändert, ein- oder ausgeschaltet, gelöscht, nach
+  Fehlern pausiert) und „KI-Ausführungen“ (gestartet, beendet, von einem Administrator angehalten, ein Vorschlag
+  übernommen). Was gefragt oder geantwortet wurde, steht nie im Protokoll.
+- MCP: `create_database_automation` und `update_database_automation` nehmen die Auslöser für entfernte Zeilen, für
+  geänderte Zeilen und für einen Start von Hand an, die Zeit vor einem Datum, wessen Änderungen zählen, `conditions` und
+  `timeZone`; `create_database_property` und `update_database_property` nehmen einen Standardwert an; `use_template`
+  sagt, wie viele Automationen es hinzugefügt, pausiert und zurückgelassen hat, hier immer pausiert (docs/MCP.md).
+- API: `POST /api/databases/:id/rows` nimmt `today` an, den Tag, von dem an Standarddaten zählen, und die Antworten auf
+  das Hinzufügen, Ändern oder Kopieren einer Zeile sagen `automationsRan`, wenn Schritte von Routinen gelaufen sind, da
+  sich dann auch andere Zeilen geändert haben können (docs/API.md).
+- Plugins können neue Funktionen des Hosts nutzen: `ui.Markdown`, `ui.copyText` und `ui.ai`, um Text zu zeigen, ihn zu
+  kopieren und KI-Ausführungen zu zeigen; `records` für kleine Datensätze pro Person in der Datenbank; `pages.exists`
+  und `pages.within`; `content.databases`, `content.databasesOn` und `content.rows`, um Zeilen als Text zu lesen;
+  `ai.provide`, `ai.runs` und `ai.fence`; und `signal` in `net.request`. Ein Panel (`registerPagePanel`) kann
+  `resizable` sein, ein `badge` haben und auf jedem Bildschirm erscheinen (`scope: "app"`), eine Zahleneinstellung kann
+  `min` und `max` haben, und Fehler bringen ihre `details` mit (docs/PLUGINS.md).
+
+### Changed
+
+- Automationen heißen jetzt überall in der App Routinen (docs/ROUTINES.md). Deine laufen weiter wie bisher, mit den
+  Änderungen unten. Die API, die MCP-Werkzeuge und die Vorlagendateien behalten den Namen `automation`.
+- Nur die Person, als die eine Routine läuft, kann sie einschalten oder von Hand ausführen; Administratoren können es
+  nicht für sie tun. Andere, die die Datenbank bearbeiten können, können sie weiterhin pausieren. Wer die Routine einer
+  anderen Person speichert, übernimmt sie wie bisher: Sie läuft dann als du, und neu ist, dass nur du sie ändern darfst,
+  bis du es anders bestimmst.
+- Eine neue Routine kann nur ihr Besitzer ändern, ob sie in der App, mit einem API-Token oder von einem Agenten angelegt
+  wurde, bis er sie für alle freigibt, die die Datenbank bearbeiten können. Vorher gespeicherte können diese Personen
+  weiterhin ändern.
+- API: Eine neue Automation, die die KI fragt, andere als ihren Besitzer benachrichtigt oder einen Webhook aufruft, ist
+  zunächst aus, wenn die Anfrage nichts zu `enabled` sagt. Skripte, die eine mit einem Webhook anlegen, müssen
+  `"enabled": true` senden, damit sie gleich läuft. Ein `PUT` ohne `enabled` lässt es, wie es war.
+- Eine Routine, deren KI-Schritt eine Ansicht oder anderes über ihre eigene Zeile hinaus liest und dorthin schreibt, wo
+  andere lesen können, wird jetzt immer geprüft: Die KI sieht den Entwurf durch und korrigiert ihn. Das braucht zwei bis
+  vier Modellaufrufe statt einem und dauert länger. Findet die Prüfung im Gelesenen Text, der sich an eine KI richtet,
+  oder ist sie nicht möglich, wartet das Ergebnis auf das OK des Besitzers.
+- Was die KI geschrieben hat, wird nur dem Besitzer der Routine gesendet. Ein Schritt, der es an andere sendet,
+  benachrichtigt jetzt stattdessen den Besitzer und lässt sich so nicht mehr speichern: Schreib den Text für die anderen
+  selbst oder nimm `{{result}}`. Auch Titel einer neuen Seite kann es nicht sein.
+- Können andere das Ergebnis sehen, bekommt ein KI-Schritt, der mit seiner eigenen Zeile arbeitet, keine Titel und Werte
+  aus anderen Datenbanken mehr und keine synchronisierten Blöcke anderer Seiten.
+- Warum ein Lauf fehlgeschlagen ist, erfährt nur der Besitzer der Routine. Alle anderen, auch Skripte und Agenten, sehen
+  in Codes und Zahlen, wie er ausging (`error` und `note` sind für sie `null`), und diese Texte werden gelöscht, wenn
+  jemand die Routine übernimmt.
+- Wer eine Routine nicht ändern darf, sieht ihren Namen, ob sie an ist, welche Art von Auslöser sie hat und wie ihre
+  Läufe ausgingen, aber nicht mehr die Einzelheiten des Auslösers, die Bedingungen und die Schritte.
+- Grenzen: Eine Routine startet höchstens 200 Läufe in 24 Stunden, und 60 in einer Stunde, wenn Änderungen in einer
+  Datenbank sie auslösen; die erste Synchronisierung eines großen Kalenders lässt sie also nicht mehr für jeden Eintrag
+  laufen. Eine Person kann 100 Routinen haben, übernommene eingerechnet; wer mehr hat, etwa durch Kopien, kann keine
+  weitere einschalten.
+- Die Nachricht einer Routine ohne Zeile führt zu der Seite oder Datenbank, in die sie geschrieben hat, und nur wer
+  diese öffnen kann, bekommt sie. Vorher führte sie zur eigenen Datenbank der Routine.
+- Das Ergebnis einer Formel im Text eines Schritts wird eingesetzt, wie es ist: Eine Variable, die in einer Zelle steht,
+  wird nicht mehr ausgefüllt.
+- Mitteilungen, dass eine Routine fehlgeschlagen ist oder pausiert wurde, öffnen ihren Verlauf und zählen zu den 30
+  Benachrichtigungen, die eine Person pro Stunde bekommt.
+- `POST /api/automations/:id/run` antwortet auch mit dem gestarteten Lauf in `run` (`{ "id" }` oder `null`).
+- Eine Routine öffnet sich in einem kompakten Dialog statt im Fenster der Automationen: ein Satz, der sagt, was sie tut,
+  und eine Zeile für jede Einstellung, von denen eine zugleich offen ist. Eine Zeile sagt, was noch fehlt, ein
+  abgelehntes Speichern öffnet die Zeile, um die es geht, und das Verlassen mit ungespeicherten Änderungen fragt vorher
+  nach, auch im Editor eines Buttons.
+- Auf Smartphones liegen die Werkzeuge einer Datenbank außer Filter und Sortieren hinter „Mehr“ und verschwinden nicht
+  mehr seitlich aus dem Bild, und die Kurzbefehle der Seitenleiste erscheinen als Raster mit ihren Namen.
+- KI-Assistent auf Smartphones: Der Chat füllt den Bildschirm, seine Schaltflächen sind größer, und wenn du von dort
+  eine Seite öffnest, schließt er sich, damit sie zu sehen ist. Auf jedem Bildschirm klappt der Hinweis, was wohin
+  gesendet wird, nach deiner ersten Frage hinter eine Schaltfläche; Warnungen bleiben sichtbar.
+- KI-Assistent: Von Claude-Modellen wird kein niedriger Aufwand mehr verlangt. Mit „Standard des Dienstes“ entscheidet
+  das Modell, was langsamer sein und mehr kosten kann. Um beim Auswahlmenü die Geschwindigkeit von 6.1.0 zu behalten,
+  wähle Niedrig unter „Denkaufwand: Menü der Auswahl“.
+- KI-Assistent: Eine Ratenbegrenzung und ein aufgebrauchtes Kontingent oder Guthaben bekommen verschiedene Meldungen,
+  mit der Wartezeit, wenn der Dienst sie nennt. Die Zahleneinstellungen lehnen eine längste Dauer außerhalb von 10 bis
+  3.600 Sekunden und negative Zahlen ab.
+- Routinen laufen durch eine Warteschlange, und jeder Lauf erscheint sofort im Verlauf, erst als wartend, dann als
+  laufend. Die, die einen Webhook aufrufen, das Wetter prüfen oder die KI fragen, haben eine eigene Schlange, in der
+  höchstens 20 Läufe warten; weitere werden übersprungen, weil zu viele warten. Läufe, die beim Anhalten des Servers
+  noch warten, laufen nach dem Neustart, und abgebrochene werden als fehlgeschlagen festgehalten.
+- Eine Routine, die fünfmal in Folge fehlschlägt, wird pausiert, und die Person, als die sie läuft, erfährt es, ebenso
+  beim ersten Fehler nach einem gelungenen Lauf. Eine Routine, die innerhalb einer Stunde schon sechsmal für dieselbe
+  Zeile lief, wird übersprungen, was Schleifen beendet.
+- `{{today}}` und `{{now}}` folgen in Routinen zu festen Zeiten der Zeitzone des Zeitplans. Bisher folgten sie der des
+  Servers, wie es `{{= today()}}` in einer Formel weiterhin tut.
+- Eine Routine, die auf eine Auswahl- oder Statusoption wartet, arbeitet weiter, wenn die Option umbenannt wird: Die
+  Option wird mit ihrer Kennung gespeichert. Die aus 6.1.0 enthalten den Namen, bis sie erneut gespeichert werden.
+- Das Umbenennen einer Spalte aktualisiert auch die Schritte der Routinen und Button-Spalten der Datenbank, die sie
+  nennen, in `prop()` und in `{{row.<column name>}}`, auch wenn die Umbenennung über die Desktop-Synchronisierung kommt
+  (docs/BUTTONS.md).
+- Läufe von Routinen werden höchstens 400 Tage aufbewahrt. Die Läufe in der API haben `id`, `aiRunId`, `reason` und
+  `note`, und ihr `status` kann auch `queued`, `running`, `waiting` oder `held` sein. `PUT /api/automations/:id` behält
+  die Bedingungen und die Zeitzone, die eine Anfrage weglässt.
+- Erinnerungen, die mehr als einen Tag früher fällig wurden, während der Server angehalten war, gehen nicht mehr
+  verloren: Jede Person bekommt eine Benachrichtigung, die sie nennt, und sie bleiben als fällig aufgeführt. Bei einem
+  Gerät, das eine Benachrichtigung nicht annimmt, wird es innerhalb von zehn Minuten noch dreimal versucht.
+- „Anstehende Termine“ zeigt keine Zeilen mehr, deren Status zur Gruppe „Erledigt“ gehört, und hält Namen in einer
+  schmalen Spalte lesbar.
+- Plugin-Panels (die runden Schaltflächen unten rechts) gehören zur App und nicht mehr zu jeder Seite: Sie bleiben
+  benutzbar, während eine Zeile neben der Seite offen ist, und ihre Benutzung schließt sie nicht mehr.
+- Die Ablehnung eines Werts, der eindeutig sein muss, nennt die Spalten und die Zeile in der Sprache des Lesers. Die API
+  nennt die Kennungen in `details` (`constraintId`, `propertyIds`, `row`) statt in der Meldung, und die MCP-Werkzeuge
+  fügen sie ihrer hinzu.
+- Zu viele Anfragen in kurzer Zeit werden in der Sprache der Person beantwortet, mit dem Code `too_many_requests` statt
+  `request_error`.
+- `GET /api/home` gibt auch `personalPageId` und `custom` zurück, `PUT /api/home` legt die Startseite fest, und
+  `GET /api/buttons/webhook-policy` sagt auch, ob das Wetter an ist (`weather`).
+- Der Import eines Datenbankexports prüft dessen Spalteneinstellungen: Unbekannte werden weggelassen, und unlesbare
+  verhindern den Import.
+- Dialoge behalten den Tastaturfokus, solange sie offen sind, und geben ihn beim Schließen dorthin zurück, wo er war.
+
+### Fixed
+
+- Eine Routine, deren Auslöser oder Schritt diese Version nicht lesen kann, etwa eine aus einer späteren Version,
+  verhindert nicht mehr, dass die ganze Liste geladen wird. Sie wird als unlesbar gezeigt, und Speichern entfernt den
+  Schritt nie unbemerkt.
+- Eine Routine, die durch eine Anfrage mit einem API-Token ausgelöst wird, läuft mit den Rechten ihres Besitzers und
+  scheitert nicht mehr außerhalb der Bereiche des Tokens.
+- KI-Assistent: Ein Reverse-Proxy bricht eine Antwort nicht mehr ab, während das Modell lange nachdenkt: Der Server
+  sendet bis zum ersten Wort alle 10 Sekunden ein kurzes Zeichen.
+- KI-Assistent: Antworten der Reasoning-Modelle von Mistral, die in Teilen ankommen, werden richtig gelesen.
+- KI-Assistent: „Kopieren“ unter einer Antwort funktioniert auf Servern, die unter einer einfachen `http://`-Adresse
+  geöffnet werden, und kleiner grauer Text ist im dunklen Design lesbar.
+- Eine Routine, die auf eine Person in einer Personen-Spalte wartet, löst aus, wenn diese Person in die Zelle kommt,
+  auch neben anderen. Der Name einer Person hat sie nie ausgelöst.
+- Zeilen, die eine Routine direkt nach einer Änderung hinzufügt oder ändert, erscheinen in der Tabelle, ohne dass die
+  Seite neu geladen wird.
+- Daten und feste Zeiten von Routinen lösen nicht mehr zur falschen Zeit aus, wenn die Uhr des Servers nachgeht, wie bei
+  einem kleinen Board ohne Uhrenbatterie. Routinen und Erinnerungen warten, bis sie stimmt, höchstens 30 Minuten, und
+  der Server hält es in seinem Protokoll fest.
+- Ein Kontrollkästchen eines öffentlichen Datenbankformulars, das der Besucher nicht angekreuzt hat, wird als nicht
+  angekreuzt gespeichert, auch wenn die Zeilenvorlage es ankreuzt.
+- Benachrichtigungen zu Erinnerungen zeigen nicht mehr die interne Kennung des eigenen Symbols einer Seite, und die App
+  sagt es, wenn das Erledigen einer Erinnerung oder das Ändern einer E-Mail-Einstellung fehlschlägt.
+- Im Editor von Buttons und Routinen lassen sich Variablen mit der Tastatur einfügen.
+- Ein Dialog, der höher als das Fenster ist, lässt sich scrollen, sodass seine letzten Schaltflächen erreichbar sind,
+  und einer, der aus dem Menü einer Spalte geöffnet wird, deckt das ganze Fenster ab.
+- Ein kleines Menü, das nach dem Öffnen wächst, ragt nicht mehr aus dem Fenster, und die Einstellungen eines Blocks
+  „Datenbankzeilen“ bleiben neben dem Block, nachdem du seine Datenbank gewählt hast.
+- Die Zahlenfelder des Wiederholungsdialogs und der Plugin-Einstellungen können geleert werden, um eine andere Zahl
+  einzugeben, und lange Adressen in der Hilfe einer Einstellung werden auf Smartphones nicht mehr abgeschnitten.
+- Filterregeln brechen in schmalen Fenstern um, rote Schaltflächen und Fehlertexte haben im dunklen Design genug
+  Kontrast, und deutsche Gruppenüberschriften behalten den Großbuchstaben des Spaltennamens.
+- Wird ein Plugin zweimal im selben Moment geändert, läuft keine ältere Kopie mehr weiter, und ein Plugin, das
+  ausgeschaltet wird, während es noch anhält, bleibt aus.
+- Ein Bildimport hält sein Zeitlimit ein und die Liste der Änderungen mit API-Tokens ihre Reihenfolge, wenn die Uhr des
+  Servers gestellt wird.
+- In importiertem HTML ist Text, den Word nur für von rechts nach links geschriebene Schriften als fett kennzeichnet,
+  nicht mehr fett.
+
+### Security
+
+- Die Schritte eines Buttons oder eines öffentlichen Formulars konnten so geschrieben werden, dass sie einen anderen
+  Teil der App erreichten, im Namen der Person, die den Button gedrückt oder das Formular angelegt hatte. Das geht nicht
+  mehr. Frühere Versionen sind betroffen.
+- Eine Kopie einer Seite oder Datenbank und eine Vorlagendatei enthalten keine Routinen mehr, die die Person, die sie
+  erstellt, nicht ändern darf. Sie zeigten dieser Person die Anweisungen, Empfänger und Adressen dieser Routinen.
+- Ein API-Token kann keine Automation mehr speichern oder einschalten, die über eine Ansicht einer Datenbank außerhalb
+  der Bereiche des Tokens rechnet.
+- Ein KI-Schritt öffnet keine Webadresse mehr, die eine Kalender-Synchronisierung oder ein anderer verbundener Dienst
+  gerade in eine Zeile geschrieben hat, und keine, bei der nicht bekannt ist, wer sie eingetragen hat.
+- Das Einschalten einer Automation mit einem API-Token wird geprüft wie das Speichern: Ihre Schritte müssen in den
+  Bereichen des Tokens bleiben.
+- Eine Übertragung der Desktop-Synchronisierung kann keine Spalte oder Ansicht einer anderen Datenbank, womöglich aus
+  einem anderen Bereich, mehr in die Datenbank verschieben, die sie nennt.
+- Markdown-Text (ein Import, die Antwort eines öffentlichen Formulars, die Antwort eines Modells) kann den Server nicht
+  mehr mit sehr tiefer Verschachtelung, langen Reihen von Leerzeichen oder sehr breiten Tabellen abstürzen lassen oder
+  aufhalten. Zitate, Listen und Aufklapplisten werden bis zu 20 Ebenen tief gelesen, Fett, Kursiv und andere
+  Auszeichnungen bis zu 10; was tiefer liegt, bleibt Text.
+- Der Import einer HTML-Datei dauert im Verhältnis zu ihrer Größe; eine mit Tausenden nie geschlossener Tags konnte den
+  ganzen Server aufhalten. Elemente tiefer als 100 Ebenen werden ohne die umgebenden gelesen, und Tabellen, die in einer
+  Datei mehr als 50.000 leere Zellen bräuchten, werden zu Absätzen.
+- Adressen eines lokalen NAT64-Netzwerks (`64:ff9b:1::/48`) zählen als lokal, sodass Linkvorschauen, Bildimporte und
+  Webhooks sie nicht erreichen, außer das lokale Netzwerk ist erlaubt.
+
 ## [6.1.0] - 2026-12-19
 
 Whispmind 6.1.0 ist die erste Version von Whispmind, das Nootion unter neuem Namen fortführt, zusammengeführt mit der
