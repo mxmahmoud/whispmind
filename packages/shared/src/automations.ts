@@ -302,7 +302,7 @@ export const LEGACY_ACCESS: AutomationAccess = { edit: "editors", ask: false };
 export const automationSaveInput = automationInput.extend({
   /** Left out on a change: kept. Left out on a new one: see startsOff() (routines.ts). */
   enabled: z.boolean().optional(),
-  /** Left out: kept (null on a new one). Never taken from a token or a guest. */
+  /** Left out: kept, and on a new one its owner's alone, without asking. Never taken from a token or a guest. */
   access: automationAccessSchema.optional(),
 });
 export type AutomationSaveInput = z.input<typeof automationSaveInput>;

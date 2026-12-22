@@ -533,8 +533,10 @@ Other fields of an automation (see [BUTTONS.md](BUTTONS.md#automations) for what
 - `timeZone`: an IANA time zone or `null` (400 `bad_time_zone` if unknown).
 - `access`: `{ "edit": "owner" | "editors", "ask": true | false }`. `edit` says who may change it: its owner alone, or
   whoever can edit its database. `ask` makes the result of its AI step
-  [wait for the owner's OK](#results-that-wait-and-trials). An automation that never had one counts as
-  `{ "edit": "editors", "ask": false }`.
+  [wait for the owner's OK](#results-that-wait-and-trials). A new automation without one gets
+  `{ "edit": "owner", "ask": false }`, whoever makes it: a token and a guest, who can't send any, make automations that only
+  their owner may change, until that person opens them to the editors in the app. One saved by a version before `access`
+  existed counts as `{ "edit": "editors", "ask": false }`.
 
 `PUT /api/automations/:id` keeps what is left out: `conditions: []` removes the conditions; `timeZone: null` removes the
 automation's own time zone. `conditions: null` is refused (400). `access.ask` is kept too, except that it goes off when no
@@ -578,7 +580,7 @@ One saved before a rule existed goes on as it is until then. The first rule that
 | 400 | `ask_required` | The `ai` step reads everything you can read (`workspace`), its result goes further than to you, and `access.ask` is off. |
 | 400 | `ai_text_to_others` | A `notify` step that tells anyone but the owner holds a variable of the `ai` step (`{{ai.text}}`…). In a personal automation, also `{{result}}` when no step before it writes to a page or a database. |
 | 400 | `ai_in_title` | The title of a `create_page` step holds a variable of the `ai` step. |
-| 409 | `too_many` | You already have 100 automations (new ones only). |
+| 409 | `too_many` | You already have 100 automations, and this would be one more: a new one, or somebody else's that you take over. Also when you turn one on while you have more than 100. Copies and templates may bring you over 100: nothing is left out, and all they bring is off. |
 | 409 | `incomplete` | It is to be on, and something it needs is missing: a column its trigger waits for, the address of a webhook, or the page to create a page in where there is no row. |
 
 A `notify` step can't be saved with a token in a button column's settings either (`POST /api/databases/:id/properties`,

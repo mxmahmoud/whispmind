@@ -536,7 +536,8 @@ describe("automation queue", () => {
 
   it("writes who created, changed, turned off and on, and deleted an automation in the activity log", async () => {
     const body = { name: "Relance", trigger: { type: "row_added" }, steps: [{ type: "update_row", values: { [note]: "nouvelle" } }] };
-    const id = await made(body);
+    // Open to the database's editors, as someone else changes it below.
+    const id = await made({ ...body, access: { edit: "editors", ask: false } });
     const put = (more: Record<string, unknown>) => boris.put(`/api/automations/${id}`, { ...body, ...more });
     expect((await put({ name: "Relance douce", steps: [{ type: "update_row", values: { [note]: "à voir" } }] })).statusCode).toBe(200);
     // Saved as it was: nothing to write.

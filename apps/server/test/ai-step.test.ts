@@ -330,7 +330,8 @@ describe("setting up an AI step", () => {
   });
 
   it("shows its instructions and its runs to those who may see them", async () => {
-    const id = await made({ steps: [step({ instructions: "SECRET-INSTRUCTIONS", sources: { row: true, web: true, domains: ["example.org"] } })] });
+    const steps = [step({ instructions: "SECRET-INSTRUCTIONS", sources: { row: true, web: true, domains: ["example.org"] } })];
+    const id = await made({ steps, access: { edit: "editors", ask: false } });
     await addRow("One");
     await settle();
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.org", password: "alice-password" });
@@ -357,7 +358,7 @@ describe("an AI step with chosen pages and databases", () => {
     const plans = await boris.createPage(space, "Plans");
     const other = await newDatabase("Rules", []);
     const sources = { row: true, pages: [{ id: plans, subpages: true }], databases: [{ id: db }, { id: other.id, viewId: other.ids.view }] };
-    const id = await made({ steps: [step({ sources })] });
+    const id = await made({ steps: [step({ sources })], access: { edit: "editors", ask: false } });
     expect((await listed(id)).steps[0]).toMatchObject({
       sources: {
         pages: [{ id: plans, subpages: true }],

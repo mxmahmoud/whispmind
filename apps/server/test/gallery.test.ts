@@ -10,6 +10,7 @@ import {
   LOCALES,
   parseTemplateFile,
   type PropertyConfig,
+  ROUTINE_LIMITS,
   templateFileName,
   templateFileSchema,
   type AutomationTrigger,
@@ -892,6 +893,29 @@ describe("the planning hub", () => {
     const links = JSON.stringify(page(hub.root).contentJson).match(/"pageId":"([^"]+)"/g) ?? [];
     expect(links.length).toBeGreaterThanOrEqual(5);
     for (const link of links) expect(page(link.slice(10, -1)).workspaceId).toBe(page(hub.root).workspaceId);
+  });
+
+  it("brings all its automations off to a person they take over the limit, and leaves none out", async () => {
+    const aliceId = await alice.id();
+    const mine = (n: number) => {
+      for (let i = 0; i < n; i++)
+        app.db.insert(automations).values({ id: randomUUID(), databaseId: null, name: `Mine ${i}`, trigger: { type: "manual" }, steps: [], createdBy: aliceId }).run();
+    };
+    const use = async () => {
+      const res = await alice.post("/api/gallery/use", { id: "builtin:hub", workspaceId: await alice.personalWorkspace(), timeZone: "UTC" });
+      expect(res.statusCode, res.body).toBe(200);
+      const made = automationsOf(databasesUnder(res.json().pageId).map((d) => d.id));
+      return { said: res.json().automations, on: made.filter((a) => a.enabled).length, made: made.length };
+    };
+    // Up to the limit, those without AI are on.
+    mine(ROUTINE_LIMITS.perPerson - 13);
+    const last = await use();
+    expect(last).toMatchObject({ made: 13, said: { added: 13, paused: 13 - last.on } });
+    expect(last.on).toBeGreaterThan(5);
+
+    app.db.delete(automations).run();
+    mine(ROUTINE_LIMITS.perPerson - 12);
+    expect(await use()).toEqual({ made: 13, on: 0, said: { added: 13, paused: 13, left: 0 } });
   });
 
   it("gives every automation it brings to the person using it alone, those without AI on and those with it off", async () => {

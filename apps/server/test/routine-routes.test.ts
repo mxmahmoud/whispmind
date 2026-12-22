@@ -272,6 +272,76 @@ describe("what saving checks", () => {
     expect(await answer(alex.post("/api/automations", body))).toEqual(OK);
   });
 
+  it("counts a routine that is taken over as one more of the person who takes it", async () => {
+    const id = stored({ databaseId: db });
+    app.db.insert(automationRuns).values({ id: "failed", automationId: id, status: "error", error: "For Alex" }).run();
+    const hers = Array.from({ length: ROUTINE_LIMITS.perPerson }, (_, i) => stored({ name: `Hers ${i}`, createdBy: leaId }));
+    const body = { name: "Evening", trigger: schedule, steps: [adds()] };
+    const before = [row(id), lines(id)];
+    const res = await lea.put(`/api/automations/${id}`, body);
+    expect([res.statusCode, res.json()]).toEqual([409, expect.objectContaining({ error: "too_many", message: expect.stringContaining("100") })]);
+    // It is Alex's as it was, with what its log tells him.
+    expect([row(id), lines(id)]).toEqual(before);
+    expect(await answer(alex.put(`/api/automations/${id}`, body))).toEqual(OK);
+    expect(await answer(lea.put(`/api/automations/${hers[0]}`, body))).toEqual(OK);
+
+    expect(await answer(lea.delete(`/api/automations/${hers[0]}`))).toEqual(OK);
+    expect(await answer(lea.put(`/api/automations/${id}`, body))).toEqual(OK);
+    expect(row(id)).toMatchObject({ createdBy: leaId, name: "Evening" });
+  });
+
+  it("turns none on for a person who has more than a hundred, as copies may bring", async () => {
+    const off = stored({ enabled: false });
+    const on = stored();
+    for (let i = 2; i < ROUTINE_LIMITS.perPerson; i++) stored({ name: `Routine ${i}`, enabled: false });
+    const turn = (enabled: boolean) => answer(alex.post(`/api/automations/${off}/enabled`, { enabled }));
+    // A hundred may all be on.
+    expect(await turn(true)).toEqual(OK);
+    expect(await turn(false)).toEqual(OK);
+
+    const over = stored({ enabled: false });
+    expect(await turn(true)).toEqual([409, "too_many"]);
+    const body = { trigger: schedule, steps: [adds()] };
+    expect(await answer(alex.put(`/api/automations/${off}`, { ...body, enabled: true }))).toEqual([409, "too_many"]);
+    expect(row(off).enabled).toBe(false);
+    // What is on may stay on, be changed and be paused, and one that is off may be changed.
+    expect(await answer(alex.put(`/api/automations/${on}`, { ...body, enabled: true }))).toEqual(OK);
+    expect(await answer(alex.put(`/api/automations/${off}`, body))).toEqual(OK);
+    expect(await answer(alex.post(`/api/automations/${on}/enabled`, { enabled: true }))).toEqual(OK);
+    expect(await answer(alex.post(`/api/automations/${on}/enabled`, { enabled: false }))).toEqual(OK);
+
+    expect(await answer(alex.delete(`/api/automations/${over}`))).toEqual(OK);
+    expect(await turn(true)).toEqual(OK);
+  });
+
+  it("leaves a new one to its owner alone when nobody says who may change it, whichever door made it", async () => {
+    const token = await tokenOf(alex);
+    const gina = await guest();
+    const hook = { type: "webhook", url: "https://example.com/secret-path" };
+    const body = { trigger: { type: "row_added" }, steps: [hook] };
+    const url = `/api/databases/${db}/automations`;
+    const ids = [
+      (await made(alex.post(url, body))).id,
+      (await made(script("POST", url, token, body))).id,
+      (await made(gina.post(url, body))).id,
+      (await made(own({ steps: [adds()] }))).id,
+    ];
+    for (const id of ids) expect(row(id).access).toEqual({ edit: "owner", ask: false });
+    // Another editor sees that it calls out, and not where to.
+    const seen = await lea.get(url);
+    expect(seen.json().automations.map((a: Automation) => a.steps)).toEqual([[{ type: "webhook" }], [{ type: "webhook" }], [{ type: "webhook" }]]);
+    expect(seen.body).not.toContain("secret-path");
+    expect(await answer(lea.put(`/api/automations/${ids[1]}`, body))).toEqual([404, "not_found"]);
+    // A script changes it further without a word on that, and it stays so.
+    expect(await answer(script("PUT", `/api/automations/${ids[1]}`, token, { ...body, name: "Renamed" }))).toEqual(OK);
+    expect(row(ids[1]!)).toMatchObject({ name: "Renamed", access: { edit: "owner", ask: false } });
+    // One from before is the editors' as it was.
+    const legacy = stored({ databaseId: db });
+    expect(await answer(alex.put(`/api/automations/${legacy}`, { trigger: schedule, steps: [adds()] }))).toEqual(OK);
+    expect(row(legacy).access).toBeNull();
+    expect((await lea.get(`/api/automations/${legacy}`)).json()).toMatchObject({ reduced: false, can: { edit: true } });
+  });
+
   it("knows the two new triggers and the columns they may name", async () => {
     const onChange = (propertyIds: string[]) => answer(inDatabase({ trigger: { type: "row_changed", propertyIds }, steps: [{ type: "update_row", values: {} }] }));
     expect(await onChange([])).toEqual(OK);

@@ -2878,7 +2878,8 @@ describe("MCP server", () => {
     const asked = { edit: "owner", ask: true };
     const made = await call(client, "create_database_automation", { databaseId, trigger: { type: "row_added" }, steps: [{ type: "add_row", databaseId, values: {} }], access: asked });
     expect(made.error, made.text).toBe(false);
-    expect(made.json().automation.access).not.toEqual(asked);
+    // As every new one, it is its owner's to change alone.
+    expect(made.json().automation.access).toEqual({ edit: "owner", ask: false });
     await client.close();
   });
 

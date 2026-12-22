@@ -15,6 +15,7 @@ import {
   portableAutomation,
   pruneFilterGroup,
   readConditions,
+  ROUTINE_LIMITS,
   shiftDate,
   t,
   TEMPLATE_AUTOMATIONS_MAX,
@@ -43,6 +44,7 @@ import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 import { auditBroughtAutomations, broughtAccess, keepsNotifySteps, mayTakeAlong, renewBlockIds, withoutNotifySteps } from "./templates.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { HttpError } from "./http.js";
+import { ownedBy } from "./routine-list.js";
 
 /*
  * Template files (.whispmind-template.json, or .nootion-template.json from before the rename): a page with its subpages,
@@ -284,7 +286,7 @@ export interface UseTarget {
   timeZone?: string | null;
   /**
    * Whether the automations keep the state the file gives them (a ready-made template used in the app); else all are
-   * paused. One with an AI step is paused either way.
+   * paused. One with an AI step is paused either way, and so are all when they take the person over the number they may have.
    */
   keepEnabled?: boolean;
 }
@@ -426,6 +428,7 @@ export async function useTemplateFile(
           .values({ id: newId(f.id), pageId: newId(f.pageId), filename: f.filename, mimeType: f.mimeType, size: f.buffer.length, createdBy: target.userId })
           .run();
       }
+      const keepEnabled = !!target.keepEnabled && ownedBy(tx, target.userId) + fileAutomations.length <= ROUTINE_LIMITS.perPerson;
       for (const a of fileAutomations) {
         let trigger = remap(a.trigger);
         // A schedule starts the day the template is used, in the time zone of the person using it when known. One
@@ -438,7 +441,7 @@ export async function useTemplateFile(
         }
         // An AI step runs on requests of the person using the template and reads what they can read: only they turn it
         // on, where the server checks that AI in automations is allowed (routes/automations.ts).
-        const enabled = !!target.keepEnabled && a.enabled && !usesAi(a.steps);
+        const enabled = keepEnabled && a.enabled && !usesAi(a.steps);
         made.push({ id: newId(a.id), name: a.name, databaseId: newId(a.databaseId) });
         tx.insert(automations)
           .values({

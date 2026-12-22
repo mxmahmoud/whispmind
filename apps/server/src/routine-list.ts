@@ -20,7 +20,7 @@ import { z } from "zod";
 import { currentTokenScope } from "./api-tokens.js";
 import { accessOf, pausedReasonOf, runStatus, skipReason, toAutomation, triggerOf } from "./automations.js";
 import { peopleNames } from "./buttons.js";
-import type { Db } from "./db/index.js";
+import type { Db, DbLike } from "./db/index.js";
 import { automationRuns, automations, databaseViews } from "./db/schema.js";
 import { isGuest } from "./guests.js";
 import { HttpError } from "./http.js";
@@ -84,6 +84,9 @@ export function rightsOf(
     reduced: !edit,
   };
 }
+
+/** How many routines run as this person, which ROUTINE_LIMITS.perPerson limits however they came to be theirs. */
+export const ownedBy = (db: DbLike, userId: string): number => db.select({ n: count() }).from(automations).where(eq(automations.createdBy, userId)).get()!.n;
 
 // --- The reduced view --------------------------------------------------------------------------------------------------------
 

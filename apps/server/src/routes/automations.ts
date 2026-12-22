@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import {
   askRequired,
   automationSaveInput,
@@ -37,7 +37,7 @@ import { forbidden, HttpError, notFound, parseBody, requireUser } from "../http.
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { listProperties } from "../databases.js";
 import { accessOf, auditPlace, canTry, CONDITION_REFUSED_TYPES, forgetRunTexts, SHOWN_RUNS, toAutomation, triggerOf } from "../automations.js";
-import { hasNoRow, knownNames, listRoutines, reducedView, rightsOf, routineDetail, shownTo, type Standing } from "../routine-list.js";
+import { hasNoRow, knownNames, listRoutines, ownedBy, reducedView, rightsOf, routineDetail, shownTo, type Standing } from "../routine-list.js";
 import { dismissHold, listHolds } from "../routine-holds.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { aiReadsRow, checkAiAuthor, checkAiStep } from "../ai-step.js";
@@ -118,6 +118,12 @@ const applyInput = z.strictObject({ seen: z.string().min(1).max(200) });
 
 /** The runs asked for with ?runs=: 5 by default, up to the 20 kept. */
 const runsAsked = (runs: string | undefined) => (Number.isInteger(Number(runs)) && Number(runs) > 0 ? Number(runs) : SHOWN_RUNS);
+
+/**
+ * What a new automation has when nobody says who may change it, whether the app, a script or an agent made it: its owner alone
+ * may, as everyone who may change one reads all of it, the addresses it calls included.
+ */
+const NEW_ACCESS: AutomationAccess = { edit: "owner", ask: false };
 
 const incomplete = () => new HttpError(409, "incomplete", t("error.routine.incomplete"));
 
@@ -306,6 +312,12 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     checkAiAuthor(req, user, steps);
   }
 
+  /** At most this many automations run as one person. `more`: how many this adds to those they have, or 0 to turn one on. */
+  function checkNumber(user: UserRow, more: 0 | 1) {
+    const max = ROUTINE_LIMITS.perPerson;
+    if (ownedBy(db, user.id) + more > max) throw new HttpError(409, "too_many", t("error.routine.too_many", { max }));
+  }
+
   /**
    * What is on must be able to run: the columns its trigger waits for exist, an address is there to call, and a page to
    * create a page in (without one, it is the row's, which a schedule, a start by hand and a removed row don't have).
@@ -389,8 +401,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     checkAuthor(req, user, input.steps);
     checkAccess(req, user, null, input.access);
     checkRules(req, user, databaseId, input, { ask: !!input.access?.ask });
-    const owned = db.select({ n: count() }).from(automations).where(eq(automations.createdBy, user.id)).get()!.n;
-    if (owned >= ROUTINE_LIMITS.perPerson) throw new HttpError(409, "too_many", t("error.routine.too_many", { max: ROUTINE_LIMITS.perPerson }));
+    checkNumber(user, 1);
     // Left out: what costs money, tells other people or calls out waits until somebody turns it on.
     const enabled = input.enabled ?? !startsOff(input.steps);
     if (enabled) checkComplete(databaseId, input);
@@ -405,7 +416,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
         steps: input.steps,
         conditions: input.conditions?.length ? input.conditions : null,
         timeZone: input.timeZone ?? null,
-        access: input.access ?? null,
+        access: input.access ?? NEW_ACCESS,
         createdBy: user.id,
       })
       .returning()
@@ -442,9 +453,12 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     checkRules(req, user, current.databaseId, input, { ask: accessOf({ access }).ask, conditionsKept: kept });
     // One whose trigger could not be read is listed as off, and stays off until somebody says otherwise.
     const enabled = input.enabled ?? (current.enabled && automationTriggerSchema.safeParse(current.trigger).success);
+    const takesOver = current.createdBy !== user.id;
+    if (takesOver) checkNumber(user, 1);
+    else if (enabled && !current.enabled) checkNumber(user, 0);
     if (enabled) checkComplete(current.databaseId, input);
     // Before it is theirs, as they read its log from then on.
-    if (current.createdBy !== user.id) forgetRunTexts(db, current.id);
+    if (takesOver) forgetRunTexts(db, current.id);
     const row = db
       .update(automations)
       .set({
@@ -465,7 +479,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       .get();
     const keys = changes(current, row!);
     // Taken over: the line says whose it was.
-    const ranAs = current.createdBy === user.id ? {} : { ranAs: current.createdBy };
+    const ranAs = takesOver ? { ranAs: current.createdBy } : {};
     if (keys.length) audit(db, req, { action: "automation.changed", target: automationTarget(row!), details: { ...auditPlace(current), keys, ...ranAs } });
     // What its AI step still works on answers the automation as it was, and so does a result that waits for an OK: the one
     // looked at must be the one that is applied, by the person it ran as.
@@ -505,6 +519,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       if (!trigger) throw incomplete();
       const checked = { trigger, steps: stored.filter((s) => buttonStepSchema.safeParse(s).success), conditions: readConditions(current.conditions) ?? [] };
       checkRules(req, user, current.databaseId, checked, { ask: accessOf(current).ask, stored: true });
+      // Copies and templates may bring more than a person can have: those stay off until there are few enough.
+      checkNumber(user, 0);
       checkComplete(current.databaseId, checked);
     }
     const row = db
