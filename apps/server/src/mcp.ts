@@ -170,7 +170,7 @@ const automationOptions = {
     .max(64)
     .nullable()
     .optional()
-    .describe("The IANA time zone (Europe/Paris) of {{today}}, {{now}}, relative dates in conditions and date triggers; null for the server's. On an update, left out keeps the one saved."),
+    .describe("The IANA time zone (Europe/Paris) of {{today}}, {{now}}, relative dates in conditions and date triggers; null for the server's (a schedule: its own). On an update, left out keeps the one saved."),
 };
 
 /** An automation as an agent reads it: webhook addresses (and bodies) can hold secrets, so they are not shown. */
@@ -774,7 +774,7 @@ function buildServer(
     "list_database_automations",
     {
       title: "List a database's automations",
-      description: "Lists the automations of a database with their trigger, steps, whether they are enabled and their last 20 runs (time, row, status ok / error / skipped, duration in ms and error). `latestRunFailed` tells at a glance. Webhook steps are listed with their address redacted: they can only be set up in the app.",
+      description: "Lists the automations of a database with their trigger, steps, whether they are enabled and their last 20 runs (time, row, status queued / running / waiting while it isn't over, then ok / error / skipped, duration in ms and error). `latestRunFailed` tells at a glance. Webhook steps are listed with their address redacted: they can only be set up in the app.",
       inputSchema: { databaseId: id("database") },
       annotations: read,
     },

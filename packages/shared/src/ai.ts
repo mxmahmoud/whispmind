@@ -78,7 +78,7 @@ export const AI_RUN_LIMITS = {
   maxMinutes: 60,
   /** Characters a model call may send (instructions and messages together). */
   charsPerCall: 60_000,
-  /** Restarts of the server a run survives; at the next, it fails ("interrupted"). */
+  /** Restarts of the server while a run is at work: at this many, it fails ("interrupted"). */
   attempts: 3,
   /** Times a step is tried again after the service asked to slow down or was down, and the waits between. */
   retries: 2,
@@ -110,7 +110,7 @@ export function aiRunMs(minutes: number, effort: AiEffortLevel): number {
 
 /**
  * Why a run failed, was cancelled or expired (its `error`), each with a text (`ai.runError.<code>`):
- * - interrupted: the server stopped during it more than AI_RUN_LIMITS.attempts times;
+ * - interrupted: the server stopped during it AI_RUN_LIMITS.attempts times;
  * - delivery_interrupted: the server stopped while its result was being handed over (it is never handed over twice);
  * - delivery_failed: the automation could not take the result;
  * - provider_unavailable: no AI service for AI_RUN_LIMITS.providerWaitMs;
