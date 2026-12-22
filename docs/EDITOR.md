@@ -203,10 +203,11 @@ file. Using a template again makes a new copy: pages already made from it don't 
 
 A template can come with **automations** for its databases (for ready-made templates and those of the server, the
 details say how many). They run as the person who uses the template and are added **paused**: the gallery says how many
-were added that way. Check what each one does, then turn it on in the database's automations. Only a ready-made
-template used in the app keeps the on/off state it was made with. A template used through an API token, or asked for
-with `automations: "paused"`, is added paused too. Their times and schedules follow your browser's time zone. A
-schedule starts on the day you use the template, and one with a last day keeps its length.
+were added that way. Check what each one does, then turn it on in the database's automations. Only a ready-made template
+used in the app keeps the on/off state it was made with, and an automation with an [AI step](BUTTONS.md#ai-step) is
+added paused even then. A template used through an API token, or asked for with `automations: "paused"`, is added paused
+too. Their times and schedules follow your browser's time zone. A schedule starts on the day you use the template, and
+one with a last day keeps its length.
 
 ### Planning hub
 
@@ -434,11 +435,12 @@ were placed, files uploaded through the API or MCP and never placed in a page) a
 looks for them a minute after it starts, then every 6 hours, and deletes those still unused 7 days later. A file stays as long as something may bring it back or show it: an older
 version of a page (and so **Restore this block**), a page or a row in the trash, a template (row templates too), a
 synced block, a comment, a highlight of a PDF, an import that may be repeated (images from addresses, Notion), a
-mini-site, the data of a plugin, or what the AI assistant worked out in steps. Pages being edited count as they are on screen. Nothing is deleted while a backup
-or an export reads the files, nor while a plugin that didn't come with Whispmind is installed or has left data behind:
-the files are then only noted. The server can't see the copies devices keep offline: a block put back after more than
-7 days offline shows its file missing, unless an older version of the page still kept the file. An administrator can
-turn this off in **Administration › Security**: files then stay until someone deletes them.
+mini-site, the data of a plugin, or what the AI assistant worked out in steps. Pages being edited count as they are on
+screen. Nothing is deleted while a backup or an export reads the files, nor while a plugin that didn't come with
+Whispmind is installed or has left data behind: the files are then only noted. The server can't see the copies devices
+keep offline: a block put back after more than 7 days offline shows its file missing, unless an older version of the
+page still kept the file. An administrator can turn this off in **Administration › Security**: files then stay until
+someone deletes them.
 
 ## Locking a page or a database
 

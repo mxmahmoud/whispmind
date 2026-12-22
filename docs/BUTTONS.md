@@ -51,7 +51,8 @@ when the column is empty. The notice has a title (empty: the page's name) and an
 row or page without a title is called "Untitled" in them, in the language of the person told. Both are plain text: what
 an [AI step](#ai-step) wrote loses its Markdown signs, and a link shows its address behind its text. The notice appears
 under **Notifications** and opens the page or row. It also goes to the devices where notifications are turned on, and by
-e-mail unless the person turned off **Notifications from automations and buttons** in their account.
+e-mail unless the person turned off **Notifications from automations and buttons, and notices about your automations**
+in My account.
 
 - Only people who can see the page or row are told. The others are skipped without a message.
 - Nobody is told about their own change or click. A row added by a public form, by a script or an agent with an API
@@ -124,19 +125,20 @@ the same way.
 
 ## Automations
 
-A database's **automations** run the same steps by themselves: when a row is added, when a column changes, when a
-row is removed, when a date arrives, or **on a schedule** (every N days, weeks on some days, months on a day, quarterly
-or yearly, at a time in a time zone, from a day and until an optional last one). Steps on a schedule act on no row: they add rows, create pages, add text
-to a chosen page, notify chosen people or the automation's author, or call webhooks, and may use formulas such as
-`{{= dateAdd(today(), 1, "weeks")}}`. A time missed while the server was off
-still runs once, within a day.
+A database's **automations** run the same steps by themselves: when a row is added, when a column changes, when a row is
+removed, when a date arrives, or **on a schedule** (every N days, weeks on some days, months on a day, quarterly or
+yearly, at a time in a time zone, from a day and until an optional last one). Steps on a schedule act on no row: they
+add rows, create pages, add text to a chosen page, notify chosen people or the automation's author, call webhooks or
+start with an [AI step](#ai-step), and may use formulas such as `{{= dateAdd(today(), 1, "weeks")}}`. A time missed
+while the server was off still runs once, within a day.
 
 ### When a column changes
 
 "When a column changes" runs at any change, or only when the column takes a value you choose. An option and a person are
-kept by their id, so renaming them changes nothing. For a person column, choose the person: the automation runs when
-they come into the cell, also next to people who are already there, and when they become the only one in it. Through the
-API, the person can also be named by name, without regard to capitals.
+kept by their id, so renaming them changes nothing. An automation saved by version 6.1.0 or earlier holds the option's
+name until it is saved again. For a person column, choose the person: the automation runs when they come into the cell,
+also next to people who are already there, and when they become the only one in it. Through the API, the person can also
+be named by name, without regard to capitals.
 
 ### Before a date
 
@@ -175,10 +177,10 @@ a row moved to the trash from its page, and a row a calendar sync removes becaus
 Trashing a whole database, a page or a row template sets nothing off, and neither does a row that is already in the
 trash.
 
-The steps and conditions read the row as it was just before: `{{row.*}}` variables, row conditions and the people of
-its person columns. A formula step (`{{= }}`) can't read it. The row is in the trash, so the automation can't change it:
-"Change the row" and "Add to a page" without a chosen page are refused. Its notices lead to the database, one entry
-per row. Restoring a row from the trash sets nothing off, and removing it again runs the automation again.
+The steps and conditions read the row as it was just before: `{{row.*}}` variables, row conditions and the people of its
+person columns. A formula step (`{{= }}`) can't read it. The row is in the trash, so the automation can't change it:
+"Change this row" and "Add to a page" without a chosen page are refused. Its notices lead to the database, one entry per
+row. Restoring a row from the trash sets nothing off, and removing it again runs the automation again.
 
 Rows are removed by people, by connected services (integrations) and by apps and agents using an API token. Forms and
 schedules only add or change rows, so **Changes made by** offers just those three for this trigger. Removals made by an
@@ -307,7 +309,7 @@ If the server stops, runs still queued run after it starts again. A run that was
 message in the language of the person the automation runs as, and is not run again, as part of its steps may have
 happened: check what it did.
 
-Automations with an AI step also run in the slow lane. While the AI works, the run is **waiting** and holds up no other
+Automations with an AI step run in that lane too. While the AI works, the run is **waiting** and holds up no other
 automation. If the automation is turned off, or its trigger, steps or author change meanwhile, the AI is stopped and the
 run is logged as skipped. When that happens while the AI step still gathers what to read, nothing is sent to the AI
 service.

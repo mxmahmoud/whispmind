@@ -6,9 +6,9 @@ comes, and is put in the page only with a click.
 
 ![The summary of a paragraph, written under it, with "Insert below", "Replace", "Try again" and "Discard"](screenshots/ai-assistant.png)
 
-A round **✨** button at the bottom right of pages also opens a chat about the page you are reading: "Summarise this
-page", "What is left to do?", a draft to add… Each answer can be inserted in the page with a click. With
-**Everything**, the chat answers about all the pages you can read, and cites them.
+A round **✨** button at the bottom right of the screen also opens a chat about the page you are reading: "Summarise this
+page", "What is left to do?", a draft to add… Each answer can be inserted in the page with a click. With **Everything**,
+the chat answers about all the pages you can read, and cites them.
 
 It is off by default and works with the administrator's own key (Anthropic, OpenAI, Mistral) or with a model running
 on your own network (Ollama, or a server compatible with OpenAI's API such as LM Studio or vLLM).
@@ -176,8 +176,8 @@ work at a time.
 A run looks for passages in the pages, then reads the rows of up to three databases. The model chooses them from a
 numbered list of the databases you may read (40 at most, by title, views and columns), in a step of its own after the
 plan. It may ask for the open rows alone, those before or after today, or those that name you. The one your words point
-to most is read in any case. No model call is made for this when nothing is looked for in the pages, or when calls run
-short.
+to most is read in any case. No model call is made for this when nothing is looked for in the pages, when a run about a
+page finds three databases or fewer there (it reads them all), or when calls run short.
 
 When you let a run suggest changes, its answer says what is suggested below it. Checking a short answer takes one
 effort less than writing it, but never less than the lowest effort administrators chose for any use.
@@ -239,14 +239,12 @@ How the passages are found:
   default. Changing the service or its model computes the vectors again. The chat says how many pages are indexed,
   and to administrators, when the service fails.
 - **Rights**: the pages are checked at each question, as for the search. A passage of a page you may not read (or no
-  longer may, or that is in the trash) is never sent, and its title is never shown; the name of the database or page
-  it belongs to is given only when you may read that one too. The passages you get are chosen among the pages you may
-  read (out of the 1,000 pages that match best): a page you may not read doesn't push one of yours out. The chat in
-  the app keeps the conversation on the server (see [Conversations](#conversations)), or only in your browser while
-  **Keep conversations** is off.
-  When nothing is found, neither in the pages and databases nor in the help, the assistant says so without asking the
-  model: searching by words only, that is the answer to a question about something none of your pages hold; the search by
-  meaning always finds the closest passages, and the model then says when they don't hold the answer.
+  longer may, or that is in the trash) is never sent, and its title is never shown; the name of the database or page it
+  belongs to is given only when you may read that one too. The passages you get are chosen among the pages you may read
+  (out of the 1,000 pages that match best): a page you may not read doesn't push one of yours out. When nothing is
+  found, neither in the pages and databases nor in the help, the assistant says so without asking the model: searching
+  by words only, that is the answer to a question about something none of your pages hold; the search by meaning always
+  finds the closest passages, and the model then says when they don't hold the answer.
 - **What the model is given**: each passage with its page's title, the database or page it belongs to and the day it
   was last changed, then today's date and the question, so that "the last meeting" or "what is due this week" can be
   answered, and so that between two pages that disagree the newer one is preferred. Answers write dates the way their
@@ -316,10 +314,10 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   found from the server. See [Web search for AI runs](#web-search-for-ai-runs).
 - With Anthropic, requests follow version `2026-10-21` of its API. The effort is the one chosen for the use (see
   [Thinking effort](#thinking-effort)); with **Service default**, none is sent and the model uses its own. When the
-  model thinks before answering, its thinking isn't shown and counts in the longest answer of the settings. When `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5`,
-  `claude-fable-5-2` or `claude-fable-5-1` declines a request, the service may hand it to another model instead of
-  stopping, and the answer goes on. When the request is declined all the same, the panel and the chat say so and drop
-  what was written of the answer.
+  model thinks before answering, its thinking isn't shown and counts in the longest answer of the settings. When
+  `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5`, `claude-fable-5-2` or `claude-fable-5-1` declines a request,
+  the service may hand it to another model instead of stopping, and the answer goes on. When the request is declined all
+  the same, the panel and the chat say so and drop what was written of the answer.
 - While the model thinks before its first word, the panel and the chat say **Thinking…** with the time waited (screen
   readers hear "Thinking…" once). What it thinks is never shown nor kept: the server only notes that it thinks
   (Anthropic's thinking blocks, the `reasoning_content` of DeepSeek and other compatible servers, Ollama's `thinking`).
@@ -342,14 +340,15 @@ copy the budget here".
   its `<source>` tags).
 - In the menu, and for a direct answer of the chat, the assistant has no tools: it cannot open an address, search
   further, write in a page or change anything. (Work in steps reads pages and, when allowed, the web, and only suggests
-  changes: see [Work in steps](#work-in-steps).) Its answer is text, shown as text (no link or image of the answer is
-  loaded in the chat), and nothing reaches a page without your click.
+  changes: see [Work in steps](#work-in-steps).) Its answer is shown as formatted text: nothing in it runs, no image of
+  it is loaded, and a link to another site asks before it opens. Nothing reaches a page without your click.
 - The databases a run reads are chosen from their titles, which other people may have written. The model answers with
   numbers of a list and a few fixed words, which the server checks: such a title can at most have another database read
   that you may read anyway.
 - When an answer is inserted in a page, its images become links: an image is fetched from its address as soon as the
   page is shown, which could carry what the answer was written from to another server.
-- When you leave (the panel closed, **Stop**, another page), the request to the service ends at once.
+- **Stop** ends the request to the service at once, and so does closing the panel of the selection menu. Closing the
+  chat or opening another page doesn't: the answer goes on being written, unless you close the app.
 - Text can still influence what an answer says. A page, a web page or a row that others can edit may hold wrong or
   misleading statements, and an answer that also draws on your own pages may repeat them. Look at the sources an answer
   names, and at each suggested change before you apply it.
@@ -377,8 +376,8 @@ For an outside assistant that reads and writes pages by itself, see the MCP serv
 
 ## For developers
 
-The plugin is built on hooks that any plugin can use: entries in the menu of a selection, with a panel under the
-passage (`registerSelectionMenu`), a round button at the bottom right of pages opening a panel beside them
+The plugin is built on hooks that any plugin can use: entries in the menu of a selection, with a panel under the passage
+(`registerSelectionMenu`), a round button at the bottom right of the screen opening a panel beside the page
 (`registerPagePanel`), and routes that send their answer as it is written (`whispmind.stream`, read with
 `whispmind.fetch`). See [PLUGINS.md](PLUGINS.md#entries-in-the-menu-of-a-selection).
 
@@ -486,8 +485,7 @@ tell administrators why, in their language.
 
 AI runs let the assistant work through a longer request in the background, in steps (see
 [ARCHITECTURE.md](ARCHITECTURE.md#ai-runs)). The chat starts them (see [Work in steps](#work-in-steps)), and so do
-automations with their AI step (see below). Members set up the [AI step](BUTTONS.md#ai-step) in a database's
-automations.
+automations with their [AI step](BUTTONS.md#ai-step).
 
 Administrators set what runs may do in **Administration › AI**, or with `GET` and `PUT /api/admin/settings` (settings
 left out of a `PUT` keep their value). Which service answers, with which model, key, effort, web search service and daily
@@ -535,9 +533,8 @@ Other limits are fixed:
   may not have runs, and when the automation it works for is gone. What was already sent to the service can't be taken
   back.
 
-Automations start AI runs with their [AI step](BUTTONS.md#ai-step), once `aiRuns` and `aiAutomations` are on. Such a run
-belongs to the person the automation runs as, counts in `aiAutomationsPerDay` and in their requests of the day, and is
-deleted with the automation.
+A run of an automation needs both `aiRuns` and `aiAutomations`. It belongs to the person the automation runs as, counts
+in `aiAutomationsPerDay` and in their requests of the day, and is deleted with the automation.
 
 How many model calls a run makes is known before it starts, and never goes over `aiRunCalls`:
 

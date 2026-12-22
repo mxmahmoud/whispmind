@@ -479,10 +479,10 @@ Pages and databases already opened on a device stay available without network, i
 Reminders set on dates in pages ("@remind tomorrow 9am"), and those a person adds (see
 [EDITOR.md](EDITOR.md#reminders)), show as notifications. While Whispmind is open, the app shows them itself. To receive
 them with the app closed, open **Notifications** in the sidebar on each device and choose *Get notifications on this
-device*. This uses Web Push, which also needs **HTTPS**; on iPhone and iPad, Whispmind must first be added to the home screen (iOS 16.4 or later). The server makes its push
-keys on first use and keeps them in `/data/vapid.json` (part of the backup): if that file is lost, each device has to
-turn notifications on again. The server must be able to reach the browsers' push services (Google, Mozilla, Apple)
-over HTTPS.
+device*. This uses Web Push, which also needs **HTTPS**; on iPhone and iPad, Whispmind must first be added to the home
+screen (iOS 16.4 or later). The server makes its push keys on first use and keeps them in `/data/vapid.json` (part of
+the backup): if that file is lost, each device has to turn notifications on again. The server must be able to reach the
+browsers' push services (Google, Mozilla, Apple) over HTTPS.
 
 Reminders that come due while the server is stopped are sent when it starts again. Those more than a day late are not
 sent one by one: each person gets one notification naming them (and one e-mail, if they receive reminders by e-mail),
