@@ -1,6 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { eq, inArray } from "drizzle-orm";
 import {
   BUILTIN_TEMPLATES,
@@ -40,10 +42,14 @@ let app: FastifyInstance;
 let boris: Client;
 let alice: Client;
 
-beforeEach(async () => {
-  app = await makeApp();
+async function start(extra: Parameters<typeof makeApp>[2] = {}) {
+  app = await makeApp(undefined, {}, extra);
   boris = await setupAdmin(app);
   alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+}
+
+beforeEach(async () => {
+  await start();
 });
 
 afterEach(async () => {
@@ -1220,6 +1226,13 @@ describe("the planning hub", () => {
   });
 
   it("runs both AI automations: the summary reaches whoever turned it on, and what is found becomes new ideas", async () => {
+    // Rows from the web are only added when a page of it was read.
+    const site = http.createServer((_req, res) => void res.writeHead(200, { "content-type": "text/plain" }).end("Marché de nuit, le 4 mai 2030."));
+    await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
+    onTestFinished(() => void site.close());
+    const origin = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+    await app.close();
+    await start({ testPrivateOrigins: [origin] });
     await allowAi();
     expect((await boris.put("/api/admin/settings", { aiWeb: true })).statusCode).toBe(200);
     const found = "Marché de nuit";
@@ -1237,7 +1250,7 @@ describe("the planning hub", () => {
         return { text: JSON.stringify({ rows }), ended: "ok" };
       },
       retrieve: async () => ({ sources: [], passages: [] }),
-      search: async () => ({ results: [] }),
+      search: async () => ({ results: [{ url: `${origin}/agenda`, title: "Agenda", snippet: "" }] }),
     });
     const hub = await useHub();
     const ai = automationsOf(Object.values(hub.databases)).filter((a) => usesAi(a.steps as ButtonStep[]));
@@ -1250,7 +1263,6 @@ describe("the planning hub", () => {
       }
     }
     const lines = app.db.select().from(automationRuns).where(inArray(automationRuns.automationId, ai.map((a) => a.id))).all();
-    // The search finds nothing here: the events' run says so in its note.
     expect(lines.map((l) => l.status)).toEqual(["ok", "ok"]);
 
     // The summary was given the tasks due soon and today's date, not the done ones or those further out.
