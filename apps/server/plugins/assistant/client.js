@@ -1,7 +1,8 @@
 // "assistant" plugin, browser side: entries in the menu of a selection (summarise, translate, improve, continue, ask),
 // a panel under the passage where the answer is written as it comes, to accept, insert below or discard, and the chat of
 // the round button: conversations about a page or about everything, kept on the server with a history to open, rename and
-// delete, answers written as Markdown, and a choice of thinking effort.
+// delete, answers written as Markdown, and a choice of thinking effort. Where the server allows AI runs, a question of a
+// kept conversation can also be worked out in steps: the consent and the run's card are the app's (whispmind.ui.ai).
 
 const TEXTS = {
   en: {
@@ -87,6 +88,9 @@ const TEXTS = {
     effortThorough: "Thorough",
     effortMax: "Maximum",
     effortNote: "Effort: {level}",
+    webError: "Web search: {error}",
+    runWorking: "Working in steps…",
+    runNew: "New answer",
     levelOff: "Off",
     levelLow: "Low",
     levelMedium: "Medium",
@@ -186,6 +190,9 @@ const TEXTS = {
     effortThorough: "Approfondi",
     effortMax: "Maximum",
     effortNote: "Effort : {level}",
+    webError: "Recherche sur le web : {error}",
+    runWorking: "Travail par étapes…",
+    runNew: "Nouvelle réponse",
     levelOff: "Désactivé",
     levelLow: "Faible",
     levelMedium: "Moyen",
@@ -285,6 +292,9 @@ const TEXTS = {
     effortThorough: "Gründlich",
     effortMax: "Maximal",
     effortNote: "Aufwand: {level}",
+    webError: "Websuche: {error}",
+    runWorking: "Arbeitet in Schritten…",
+    runNew: "Neue Antwort",
     levelOff: "Aus",
     levelLow: "Niedrig",
     levelMedium: "Mittel",
@@ -384,6 +394,9 @@ const TEXTS = {
     effortThorough: "A fondo",
     effortMax: "Máximo",
     effortNote: "Esfuerzo: {level}",
+    webError: "Búsqueda en la web: {error}",
+    runWorking: "Trabajando por pasos…",
+    runNew: "Respuesta nueva",
     levelOff: "Desactivado",
     levelLow: "Bajo",
     levelMedium: "Medio",
@@ -483,6 +496,9 @@ const TEXTS = {
     effortThorough: "Approfondito",
     effortMax: "Massimo",
     effortNote: "Impegno: {level}",
+    webError: "Ricerca sul web: {error}",
+    runWorking: "Lavoro a passaggi…",
+    runNew: "Nuova risposta",
     levelOff: "Disattivato",
     levelLow: "Basso",
     levelMedium: "Medio",
@@ -626,7 +642,31 @@ export const mapMessages = (list) =>
       ...(Array.isArray(m.help) && m.help.length ? { help: m.help } : {}),
       ...(typeof m.error === "string" && m.error ? { error: m.error } : {}),
       ...(m.stopped ? { stopped: true } : {}),
+      // An answer worked out in steps: its text, steps and changes are the run's.
+      ...(typeof m.runId === "string" && m.runId ? { runId: m.runId } : {}),
     }));
+
+/**
+ * The answer of a run for the page it is inserted in: its references to pages and web pages as links (`origin`: the
+ * address of the app), those to anything else (the app's help) left out.
+ */
+export function withRunLinks(text, sources, origin = "") {
+  const link = (x) => {
+    const href =
+      x.type === "page" && typeof x.id === "string" && /^[\w-]+$/.test(x.id)
+        ? `${origin}/page/${x.id}`
+        : x.type === "web" && typeof x.url === "string" && /^https?:\/\//i.test(x.url)
+          ? x.url.replace(/[()<>\s]/g, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0").toUpperCase()}`)
+          : null;
+    return href ? `[${String(x.title || "…").replace(/[[\]]/g, "")}](${href})` : null;
+  };
+  return String(text ?? "").replace(/( ?)\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\](?!\()/g, (all, space, list) => {
+    const found = list.split(/\s*,\s*/).map((n) => (sources ?? []).find((x) => x.n === Number(n)));
+    if (!found.every(Boolean)) return all;
+    const links = found.map(link).filter(Boolean);
+    return links.length ? space + links.join(", ") : "";
+  });
+}
 
 /**
  * The conversations of the history in two groups, the most recent first: those about what the chat shows now (this page,
@@ -660,7 +700,8 @@ export function whenText(at, now, locale) {
  *
  * `api(path, init)` and `stream(path, init)` call the plugin's routes (the second hands the answer over as it comes);
  * `info()` is what /info said; `onEnd(session)` is called when an answer is over; `texts.empty` says the model gave
- * no answer; `remember(effort)` keeps the effort chosen; `wait(ms)` is for tests.
+ * no answer, `texts.busy` and `texts.full` why a run can't start in the conversation; `remember(effort)` keeps the effort
+ * chosen; `wait(ms)` is for tests.
  */
 export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, effort = "default", remember = () => {}, wait }) {
   const pause = wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -689,6 +730,11 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     busy: false,
     // The server refused a question for want of room in the conversation.
     full: false,
+    // A run is being started for a question; the one the consent is asked for ({ id, question }), if any.
+    starting: false,
+    offer: null,
+    // Begun anew on purpose: not filled with a conversation whose work is under way.
+    fresh: false,
     notice: null,
     controller: null,
     settleUntil: 0,
@@ -715,7 +761,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     const old = sessions.get(key);
     if (!old) return null;
     retire(old);
-    const S = blank(key, old.scope, old.pageId);
+    const S = { ...blank(key, old.scope, old.pageId), fresh: true };
     sessions.set(key, S);
     bump();
     return S;
@@ -727,7 +773,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    */
   async function open(key, scope, pageId, id) {
     const old = sessions.get(key);
-    if (old && !old.dead && old.chatId === id && (old.running || old.loading || old.busy)) return old;
+    if (old && !old.dead && old.chatId === id && (old.running || old.starting || old.loading || old.busy)) return old;
     // The same conversation, being written in under another key: its session moves to this key.
     for (const [k, other] of sessions) {
       if (k === key || other.dead || other.chatId !== id || !other.running) continue;
@@ -785,6 +831,79 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     }, WATCH_EVERY);
   }
 
+  /**
+   * Opens, in a session with nothing in it, the conversation of what it is about whose work in steps is under way or has
+   * a new answer (a run goes on while the app is closed).
+   */
+  async function resume(key, scope, pageId) {
+    const S = session(key, scope, pageId);
+    const untouched = () => sessions.get(key) === S && !S.fresh && !S.chatId && !S.messages.length && !S.running && !S.starting && !S.loading && !S.offer;
+    if (!keeping() || !untouched()) return;
+    let list;
+    try {
+      list = (await api("/chats")).chats;
+    } catch {
+      return;
+    }
+    // The most recent first.
+    const found = (Array.isArray(list) ? list : []).find((c) => c.run && (scope === "all" ? c.scope === "all" : c.scope === "page" && c.pageId === pageId));
+    if (found && untouched()) await open(key, scope, pageId, found.id);
+  }
+
+  /** Makes the conversation a session asks in, on the server. */
+  async function create(S, data) {
+    const body = { scope: S.scope, effort: S.effort, ...(S.scope === "page" ? { pageId: S.pageId, pageTitle: data.title ?? "" } : {}) };
+    const { chat } = await api("/chats", { method: "POST", body });
+    S.chatId = chat.id;
+    S.title = chat.title || "";
+  }
+  /** A conversation made for a question nothing was kept of: not left empty in the history. */
+  function discard(S) {
+    const id = S.chatId;
+    if (!id) return;
+    S.chatId = null;
+    S.title = "";
+    void api(`/chats/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+  }
+
+  /**
+   * Starts work in steps on a question, with what the person agreed to (`choice`), in the session's conversation, made
+   * first when it is new: the server keeps the question and the run's id, which the chat shows as the run's card.
+   * Resolves false where conversations aren't kept (nothing to start in); rejects with the server's error.
+   */
+  async function startRun(S, question, { depth, web, proposals, effort }, data = {}) {
+    const q = String(question ?? "").trim();
+    if (!q || !keeping()) return false;
+    const refuse = (code, message) => Object.assign(new Error(message), { code });
+    if (S.running || S.starting || S.loading || S.busy) throw refuse("chat_busy", texts.busy);
+    if (isFull(S)) throw refuse("chat_full", texts.full);
+    S.notice = null;
+    S.starting = true;
+    bump();
+    let created = false;
+    try {
+      if (!S.chatId) {
+        await create(S, data);
+        created = true;
+      }
+      const body = { chatId: S.chatId, question: q, depth, web, proposals, effort, ...(S.scope === "page" ? { pageTitle: data.title ?? "" } : {}) };
+      const r = await api("/runs", { method: "POST", body });
+      S.messages = [...S.messages, ...mapMessages(r.messages)];
+      S.title = r.chat.title || S.title;
+      return true;
+    } catch (e) {
+      if (created) discard(S);
+      if (failureKind(e) === "full") S.full = true;
+      throw e;
+    } finally {
+      S.starting = false;
+      bump();
+      void Promise.resolve(refresh())
+        .catch(() => {})
+        .then(bump);
+    }
+  }
+
   /** What a request for this session carries, in a kept conversation or not. */
   function bodyOf(S, question, data, history, kept) {
     if (kept) {
@@ -802,7 +921,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    */
   async function send(S, question, data = {}) {
     const q = String(question ?? "").trim();
-    if (!q || S.running || S.loading || S.busy || isFull(S) || isReadOnly(S)) return { ok: false };
+    if (!q || S.running || S.starting || S.loading || S.busy || isFull(S) || isReadOnly(S)) return { ok: false };
     S.notice = null;
     S.running = true;
     bump();
@@ -827,10 +946,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     };
     if (kept && !S.chatId) {
       try {
-        const body = { scope: S.scope, effort: S.effort, ...(S.scope === "page" ? { pageId: S.pageId, pageTitle: data.title ?? "" } : {}) };
-        const { chat } = await api("/chats", { method: "POST", body });
-        S.chatId = chat.id;
-        S.title = chat.title || "";
+        await create(S, data);
         created = true;
       } catch (e) {
         return fail(e);
@@ -924,13 +1040,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       if (failureKind(e) === "gone") {
         S.chatId = null;
         S.title = "";
-      } else if (created && S.chatId) {
-        // A conversation made for this question, which nothing was kept of: not left empty in the history.
-        const id = S.chatId;
-        S.chatId = null;
-        S.title = "";
-        void api(`/chats/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
-      }
+      } else if (created) discard(S);
       return fail(e);
     }
   }
@@ -947,7 +1057,9 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     isFull,
     isReadOnly,
     send,
+    startRun,
     open,
+    resume,
     fresh,
     stop: (S) => S.controller?.abort(),
     /** Another effort for the next questions; kept with the conversation when it is kept on the server. */
@@ -1060,6 +1172,7 @@ const CSS = `
 .ai-help-from { margin-top: 4px; font-size: 12px; color: #737373; }
 .ai-cite.ai-gone, .ai-source-gone { opacity: .6; cursor: default; }
 .ai-chat-form { display: flex; gap: 6px; align-items: flex-end; }
+.ai-chat-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
 .ai-chat-form textarea { flex: 1; resize: none; max-height: 140px; min-height: 38px; }
 .ai-chat-foot .ai-note { margin-top: 6px; }
 @media (max-width: 640px) { .ai-chat { font-size: 16px; } .ai-chat-form textarea { font-size: 16px; } .ai-select { font-size: 14px; } }
@@ -1071,6 +1184,8 @@ export async function activate(whispmind) {
   migrateStorage();
   const { React } = whispmind;
   const h = React.createElement;
+  /** The app's pieces of AI runs (consent, card, hint); without them, the chat only answers directly. */
+  const ai = whispmind.ui?.ai ?? null;
   const T = TEXTS[whispmind.locale] ?? TEXTS.en;
   let info = null;
   const refresh = () =>
@@ -1386,13 +1501,27 @@ export async function activate(whispmind) {
   /** What the chat was about when it was last drawn (page, all or null): the panel stays open from page to page for "all". */
   let lastAbout = null;
   let panelHandle = null;
+  /** Whether a run of a conversation is at work, or is over and not looked at yet (for the dot on the round button). */
+  let activity = { working: false, unseen: false };
+  /** How the next question is answered, and how deep work in steps goes: kept while the app is open. */
+  let answerMode = "direct";
+  let runDepth = "standard";
+  /** What was agreed for the conversations whose consent isn't asked again (chat id → { proposals }). */
+  const agreed = new Map();
+  let offers = 0;
 
   const engine = createEngine({
     api: (path, init) => whispmind.api(path, init),
     stream: (path, init) => whispmind.fetch(path, init),
     info: () => info,
     refresh,
-    texts: { empty: T.empty },
+    texts: {
+      empty: T.empty,
+      busy: T.busyNote,
+      get full() {
+        return fill(T.chatFull, { max: (info?.chats?.maxMessages ?? 200).toLocaleString(whispmind.locale) });
+      },
+    },
     effort: (() => {
       try {
         return localStorage.getItem(EFFORT) ?? "default";
@@ -1428,9 +1557,30 @@ export async function activate(whispmind) {
     if (next === "all") void Promise.resolve(refresh()).then(engine.touch);
   };
 
-  /** One message of the conversation. */
-  function Message({ m, index, last, ctx, onRetry, copied, tools }) {
+  /** One message of the conversation. `onSteps` asks its question again as work in steps. */
+  function Message({ m, index, last, ctx, onRetry, onSteps, stepsBlocked, copied, tools }) {
     if (m.role === "user") return h("div", { className: "ai-msg-user", "aria-label": T.you }, m.content);
+    // Worked out in steps: the app's card follows the run, and says itself what changes (the list around it must not).
+    if (m.runId)
+      return h(
+        "div",
+        { className: "ai-msg-bot", "aria-live": "off" },
+        ai &&
+          h(ai.RunCard, {
+            runId: m.runId,
+            onRetry: onSteps ? () => onSteps(index) : undefined,
+            actions: (result) => [
+              ctx.canEdit &&
+                ctx.insert &&
+                h(
+                  "button",
+                  { key: "insert", type: "button", className: "ai-btn", onClick: () => tools.insert({ content: withRunLinks(result.text, result.sources, window.location.origin) }) },
+                  T.insertPage,
+                ),
+              h("button", { key: "copy", type: "button", className: "ai-btn", onClick: () => tools.copy({ content: result.text }, index) }, copied === index ? T.copied : T.copy),
+            ],
+          }),
+      );
     const sources = m.pending ? [] : cited(m);
     return h(
       "div",
@@ -1482,6 +1632,7 @@ export async function activate(whispmind) {
           m.content.trim() && ctx.canEdit && ctx.insert && h("button", { type: "button", className: "ai-btn", onClick: () => tools.insert(m) }, T.insertPage),
           m.content.trim() && h("button", { type: "button", className: "ai-btn", onClick: () => tools.copy(m, index) }, copied === index ? T.copied : T.copy),
           last && m.error && h("button", { type: "button", className: "ai-btn", onClick: onRetry }, T.retry),
+          onSteps && m.content.trim() && h(ai.StepsButton, { kind: "after", disabled: stepsBlocked, onClick: () => onSteps(index) }),
         ),
     );
   }
@@ -1544,7 +1695,13 @@ export async function activate(whispmind) {
           "button",
           { type: "button", className: "ai-hmain", disabled: !openable, onClick: () => onOpen(c) },
           h("span", { className: "ai-htitle" }, c.title || T.untitled),
-          h("span", { className: "ai-hsub" }, [where, whenText(c.updatedAt, Date.now(), whispmind.locale), c.busy ? T.writing : ""].filter(Boolean).join(" · ")),
+          h(
+            "span",
+            { className: "ai-hsub" },
+            [where, whenText(c.updatedAt, Date.now(), whispmind.locale), c.run === "working" ? T.runWorking : c.run === "unseen" ? T.runNew : c.busy ? T.writing : ""]
+              .filter(Boolean)
+              .join(" · "),
+          ),
         ),
         h("button", { type: "button", className: "ai-btn ai-small", "aria-label": `${T.rename}: ${c.title || T.untitled}`, onClick: () => rename(c) }, T.rename),
         h("button", { type: "button", className: "ai-btn ai-small", "aria-label": `${T.delete}: ${c.title || T.untitled}`, onClick: () => remove(c) }, T.delete),
@@ -1605,16 +1762,63 @@ export async function activate(whispmind) {
 
     const full = engine.isFull(S);
     const readOnly = engine.isReadOnly(S);
-    const blocked = !info?.configured || S.running || S.loading || S.busy || full || readOnly;
+    const blocked = !info?.configured || S.running || S.starting || S.loading || S.busy || full || readOnly;
+    // Work in steps: what the app says may be started, in a conversation kept on the server (the run's answer is its).
+    // `ai` never changes while the app is open, so the hook is called on every draw or on none.
+    const aiInfo = ai ? ai.useAiInfo().data : null;
+    const runs = ai && info?.configured && info.chats?.keep && !readOnly ? ai.runAvailability(aiInfo) : { offered: false, blocked: null };
+    const [mode, setMode] = React.useState(answerMode);
+    const [depth, setDepth] = React.useState(runDepth);
+    const stepsOn = runs.offered && !runs.blocked;
+    // Changes may be suggested to someone who may edit what they are about: about everything, the server lists only that.
+    const canEdit = about === "all" || !!ctx.canEdit;
+    const pageData = () => (about === "page" ? { title: ctx.title() } : {});
+    const openOffer = (question) => {
+      const q = question?.trim();
+      if (!q) return;
+      stick.current = true;
+      S.offer = { id: ++offers, question: q };
+      engine.touch();
+    };
+    const closeOffer = () => {
+      S.offer = null;
+      engine.touch();
+    };
+    const startSteps = async (question, choice) => {
+      stick.current = true;
+      runDepth = choice.depth;
+      setDepth(choice.depth);
+      await engine.startRun(S, question, choice, pageData());
+      // Off the text box once it is in the conversation.
+      setDraft((now) => (now.trim() === question ? "" : now));
+    };
+    /** Sends a question to be worked out in steps: after the consent, unless it isn't asked again here. */
+    const askInSteps = (question) => {
+      const q = question.trim();
+      if (!q || blocked) return;
+      if (ai.needsConsent(ai.consentMemory.has(S.chatId), false)) return openOffer(q);
+      const choice = { depth, web: false, proposals: !!agreed.get(S.chatId)?.proposals && canEdit, effort: S.effort };
+      startSteps(q, choice).catch((e) => {
+        const notice = noticeOf(e);
+        // "gone" here may be AI runs turned off meanwhile: the conversation stays.
+        S.notice = notice.kind === "gone" ? { ...notice, kind: "error" } : notice;
+        engine.touch();
+      });
+    };
     const ask = async (question) => {
       const q = question.trim();
       if (!q || blocked) return;
       setDraft("");
       stick.current = true;
+      // A question answered directly: the consent asked for another one goes.
+      S.offer = null;
       if (box.current) box.current.style.height = "auto";
       const result = await engine.send(S, q, about === "page" ? { title: ctx.title(), text: (ctx.text?.() ?? "").slice(0, MAX_PAGE) } : {});
       if (result.restore) setDraft((now) => now || q);
     };
+    /** Sends what is typed or suggested, the way the composer says. */
+    const submit = (question) => (stepsOn && mode === "steps" ? askInSteps(question) : void ask(question));
+    const hinted = stepsOn && mode === "direct" && !blocked && !S.offer && ai.looksComplex({ text: draft, scope: about });
     const retry = () => {
       const q = [...S.messages].reverse().find((m) => m.role === "user")?.content;
       if (q) void ask(q);
@@ -1669,9 +1873,11 @@ export async function activate(whispmind) {
       where +
       (info?.configured && info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "") +
       (info?.configured && info.thinking ? ` ${fill(T.effortNote, { level })}` : "") +
+      // The search service of AI runs can't be used, or failed: told to administrators, who alone get it.
+      (info?.configured && info.web?.error ? ` ${fill(T.webError, { error: info.web.error })}` : "") +
       (info?.configured && !info.chats?.keep && !S.chatId && S.messages.length ? ` ${T.notKept}` : "");
 
-    const started = S.messages.length > 0 || S.loading;
+    const started = S.messages.length > 0 || S.loading || !!S.offer;
     const startOver = () => {
       engine.fresh(S.key);
       setDraft("");
@@ -1696,7 +1902,7 @@ export async function activate(whispmind) {
             efforts.map((e) => h("option", { key: e, value: e }, EFFORT_NAMES[e])),
           ),
         h("button", { type: "button", className: "ai-btn", "data-assistant-history": "", onClick: () => setView("history") }, T.history),
-        h("button", { type: "button", className: "ai-btn", "data-assistant-new": "", disabled: S.running || (!S.messages.length && !S.chatId), onClick: startOver }, T.newChat),
+        h("button", { type: "button", className: "ai-btn", "data-assistant-new": "", disabled: S.running || S.starting || (!S.messages.length && !S.chatId), onClick: startOver }, T.newChat),
       ),
       info?.effortHint &&
         hint &&
@@ -1744,15 +1950,52 @@ export async function activate(whispmind) {
                 "div",
                 { className: "ai-chips" },
                 (about === "all" ? [T.a1, T.a2, T.a3] : [T.s1, T.s2, T.s3, T.s4]).map((s) =>
-                  h("button", { key: s, type: "button", className: "ai-chip", disabled: blocked, onClick: () => ask(s) }, s),
+                  h("button", { key: s, type: "button", className: "ai-chip", disabled: blocked, onClick: () => submit(s) }, s),
                 ),
               ),
             ),
           S.loading && h("div", { className: "ai-hello", role: "status" }, T.loading),
-          S.messages.map((m, i) =>
-            h(Message, { key: m.id ?? i, m, index: i, last: i === S.messages.length - 1, ctx, onRetry: retry, copied, tools }),
-          ),
+          S.messages.map((m, i) => {
+            // The question an answer is to, to work it out in steps (again).
+            const asked = m.role === "assistant" && S.messages[i - 1]?.role === "user" ? S.messages[i - 1].content : "";
+            return h(Message, {
+              key: m.id ?? i,
+              m,
+              index: i,
+              last: i === S.messages.length - 1,
+              ctx,
+              onRetry: retry,
+              onSteps: runs.offered && asked ? () => openOffer(asked) : undefined,
+              stepsBlocked: !stepsOn || blocked,
+              copied,
+              tools,
+            });
+          }),
           S.busy && h("div", { className: "ai-state", role: "status" }, T.busyNote),
+          S.offer &&
+            runs.offered &&
+            h(
+              "div",
+              { key: "offer", "aria-live": "off" },
+              h(ai.RunOffer, {
+                key: S.offer.id,
+                question: S.offer.question,
+                page: about === "page" ? { id: ctx.pageId } : null,
+                scope: about,
+                canEdit,
+                initial: { depth, effort: S.effort },
+                onStart: async ({ dontAskAgain, ...choice }) => {
+                  // A refusal stays on the card, which shows it.
+                  await startSteps(S.offer.question, choice);
+                  if (dontAskAgain) {
+                    ai.consentMemory.remember(S.chatId);
+                    agreed.set(S.chatId, { proposals: choice.proposals });
+                  }
+                  closeOffer();
+                },
+                onCancel: closeOffer,
+              }),
+            ),
         ),
       ),
       h(
@@ -1780,13 +2023,32 @@ export async function activate(whispmind) {
             (S.notice.kind === "gone" || S.notice.kind === "off") && h("button", { type: "button", className: "ai-btn", onClick: startOver }, T.newChat),
             (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => setView("history") }, T.history),
           ),
+        runs.offered &&
+          h(
+            "div",
+            { className: "ai-chat-mode" },
+            hinted && h(ai.StepsButton, { kind: "hint", onClick: () => openOffer(draft) }),
+            h(ai.RunMode, {
+              mode,
+              depth,
+              blocked: runs.blocked,
+              onChange: (next) => {
+                answerMode = next.mode;
+                runDepth = next.depth;
+                setMode(next.mode);
+                setDepth(next.depth);
+                // Another choice is asked about again.
+                if (S.chatId) ai.consentMemory.forget(S.chatId);
+              },
+            }),
+          ),
         h(
           "form",
           {
             className: "ai-chat-form",
             onSubmit: (e) => {
               e.preventDefault();
-              void ask(draft);
+              submit(draft);
             },
           },
           h("textarea", {
@@ -1804,7 +2066,7 @@ export async function activate(whispmind) {
             onKeyDown: (e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                void ask(draft);
+                submit(draft);
               }
             },
           }),
@@ -1832,8 +2094,13 @@ export async function activate(whispmind) {
     const canAll = !!info?.workspace;
     const about = canPage && canAll ? scope : canPage ? "page" : canAll ? "all" : null;
     lastAbout = about;
-    if (!about) return h("div", { className: "ai-hello", style: { padding: 14 } }, T.noScope);
     const key = about === "all" ? "all" : `page:${ctx.pageId}`;
+    // A run at work, or one not looked at: a chat with nothing in it shows its conversation.
+    const pending = activity.working || activity.unseen;
+    React.useEffect(() => {
+      if (about && pending) void engine.resume(key, about, ctx.pageId);
+    }, [key, pending]);
+    if (!about) return h("div", { className: "ai-hello", style: { padding: 14 } }, T.noScope);
     const S = engine.session(key, about, ctx.pageId);
     /** Opens a conversation of the history: here, or on its own page, which the person is taken to. */
     const openChat = (c) => {
@@ -1876,12 +2143,20 @@ export async function activate(whispmind) {
     scope: "app",
     resizable: true,
     visible: () => !!info?.available,
-    // An answer that came while the chat was closed.
-    badge: () => unseen,
+    // An answer that came while the chat was closed, or a run at work or with an answer not looked at.
+    badge: () => unseen || activity.working || activity.unseen,
     // Questions on everything go on while one opens the pages cited, and a conversation chosen in the history goes to its page.
     keepOpen: () => lastAbout === "all" || Date.now() < followUntil,
     render: (ctx) => h(Panel, { ctx }),
   });
+
+  // Runs go on while the chat is closed, and across visits.
+  if (ai && info?.available) {
+    ai.watchRuns((now) => {
+      activity = now;
+      panelHandle?.refresh();
+    });
+  }
 
   const entry = (id, icon) => ({
     id,

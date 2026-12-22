@@ -1,6 +1,6 @@
 // "assistant" plugin, server side: sends a passage chosen by someone (and only after their click) to the model the
 // administrator set up, and streams the answer back as it is written. It also gives that model to AI runs, which work on
-// the server in several steps (see `complete`).
+// the server in several steps (see `complete`), and starts one for a question the chat is to work out in steps.
 import fs from "node:fs";
 import path from "node:path";
 import { createKnowledge, EMBEDDERS, MAX_SOURCES_CHUNKS } from "./knowledge.js";
@@ -276,6 +276,9 @@ export const SOURCES_MARK = "\u0002";
 /** Turns of a conversation kept, and the longest message. */
 export const MAX_TURNS = 20;
 const MAX_MESSAGE = 8000;
+/** Of the conversation, what goes with a question worked out in steps: its last messages, each cut. */
+const RUN_TURNS = 10;
+const RUN_MESSAGE = 2000;
 
 /** The end of a conversation the model is given: its last MAX_TURNS messages, each cut, starting with a question. */
 const lastTurns = (messages) => {
@@ -518,6 +521,12 @@ export function activate(whispmind) {
     everything: !!knowledge,
     guard: (user) => {
       if (!allowed(user)) throw fail(403, "forbidden", "guests");
+    },
+    // What an answer worked out in steps says, for a later question: without the citations of its own sources.
+    answerOf: (userId, runId) => {
+      const run = whispmind.ai.runs.get(userId, runId);
+      const said = run?.status === "done" ? run.result?.text : null;
+      return typeof said === "string" ? withoutCitations(said) : "";
     },
   });
   const sweep = () => {
@@ -831,6 +840,43 @@ export function activate(whispmind) {
       giveBack();
       throw e;
     }
+  });
+
+  // A question of a kept conversation worked out in steps: an AI run, on the server, which goes on whatever the browser
+  // does. The conversation keeps the question and the run's id; the run holds its steps, answer and suggested changes.
+  // The core checks who may start one (runs on, guests, limits, the day's requests), and what is read with whose rights.
+  whispmind.route("POST", "/runs", async ({ user, body }) => {
+    if (!allowed(user)) throw fail(403, "forbidden", "guests");
+    const b = body && typeof body === "object" ? body : {};
+    // Only its author may ask in it, while they may read its page (checked by open).
+    const chat = chats.open(user.id, b.chatId);
+    // A run about a page reads that page itself, with the person's rights then, also when questions on everything are off.
+    const pageId = chat.data.scope === "page" ? chat.data.pageId : null;
+    if (!pageId && !knowledge) throw fail(404, "not_enabled", "noAsk");
+    const question = questionOf(b);
+    if (!configured) throw fail(409, "not_configured", "notConfigured");
+    // One of the choices of /info, else the administrators' level for runs. Guests make no choice.
+    const preset = b.effort === undefined ? chat.data.effort : b.effort;
+    const chosen = user.role !== "guest" && preset !== "default" && choices(dialect, model, efforts.most, refused).includes(preset);
+    return chats.addRun(user.id, chat, question, { pageTitle: b.pageTitle }, async (history, messageId) => {
+      const { id } = await whispmind.ai.runs.start(user.id, {
+        originId: chat.id,
+        originKey: messageId,
+        recipe: "answer",
+        locale: whispmind.locale(),
+        ...(chosen ? { effort: chosenLevel(efforts, "run", preset) } : {}),
+        request: {
+          question,
+          history: lastTurns(history.slice(-RUN_TURNS)).map((m) => ({ role: m.role, content: m.content.slice(0, RUN_MESSAGE) })),
+          page: pageId ? { id: pageId } : null,
+          scope: pageId ? "page" : "all",
+          depth: b.depth === "thorough" ? "thorough" : "standard",
+          web: b.web === true,
+          proposals: b.proposals === true,
+        },
+      });
+      return id;
+    });
   });
 
   // The answer as page blocks, when it is accepted.

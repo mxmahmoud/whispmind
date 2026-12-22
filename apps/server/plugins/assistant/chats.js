@@ -2,7 +2,8 @@
 // (whispmind.records): a head for each conversation (kind "chat": what it is about, its title and effort) and one
 // record for each message under it (kind "msg"). Only their author reads them. A conversation about a page is hidden
 // while its author may not read the page (in the trash, no longer shared with them), comes back with it, and is deleted
-// once the page is deleted for good.
+// once the page is deleted for good. An answer worked out in steps (an AI run) is kept as the run's id alone: the run
+// holds the text, and is deleted with its conversation.
 import { randomUUID } from "node:crypto";
 
 /** Conversations one person may keep, and messages in one of them (questions and answers). */
@@ -116,13 +117,19 @@ export function retentionDays(value) {
   return n > 0 ? Math.min(MAX_RETENTION, n) : 0;
 }
 
+/** Conversations whose latest run is looked up for the history (the most recent ones). */
+const RUNS_SHOWN = 20;
+
 /**
  * The conversations, and their routes under /chats. `keep`: new conversations are kept (when not, those already kept
  * can still be read and deleted); `days`: conversations nothing was written in for so long are deleted (0: never);
- * `everything`: questions on everything are turned on; `guard(user)` throws for those who may not use the assistant.
+ * `everything`: questions on everything are turned on; `guard(user)` throws for those who may not use the assistant;
+ * `answerOf(userId, runId)`: what a finished run answered, as the model is given it in a later question ("" when it has
+ * no answer).
  */
-export function createChats(whispmind, { keep = true, days = 0, everything = true, guard }) {
+export function createChats(whispmind, { keep = true, days = 0, everything = true, guard, answerOf = () => "" }) {
   const { records, pages } = whispmind;
+  const runs = whispmind.ai.runs;
   const text = (key, vars = {}) => {
     const all = TEXTS[whispmind.locale()] ?? TEXTS.en;
     return (all[key] ?? TEXTS.en[key]).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
@@ -155,8 +162,10 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     !busy.has(lock(userId, r.id)) &&
     ((aboutPage(r) && !pages.exists(r.data.pageId)) || (days > 0 && now - (Number(r.data?.lastAt) || r.createdAt) > days * DAY));
 
-  /** Deletes a conversation and its messages; whether there was one. */
+  /** Deletes a conversation, its messages and its runs (those at work are stopped); whether there was one. */
   function remove(userId, id) {
+    // The runs first: should that fail, the conversation is still there to delete again.
+    runs.delete(userId, { originId: id });
     const had = records.delete(userId, "chat", id);
     records.deleteWhere(userId, "msg", { parent: id });
     return had;
@@ -210,6 +219,18 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     );
   }
 
+  /** The messages with the text of the answers worked out in steps (the last turns: what a model is given). */
+  const withRunAnswers = (userId, list) =>
+    list.map((m, i) => (i >= list.length - 40 && m.role === "assistant" && typeof m.runId === "string" ? { ...m, content: answerOf(userId, m.runId) } : m));
+
+  /** "working" while the latest run of a conversation is, "unseen" once over and not looked at, else null. */
+  function runState(userId, r) {
+    const run = typeof r.data?.runId === "string" ? runs.get(userId, r.data.runId) : null;
+    if (!run) return null;
+    if (!run.finishedAt) return "working";
+    return run.seenAt ? null : "unseen";
+  }
+
   /** Changes a head (read again, so that what changed in between stays). */
   function change(userId, id, fn, title) {
     const r = records.get(userId, "chat", id);
@@ -218,13 +239,13 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   }
 
   /**
-   * A conversation to ask in, of the `scope` the route answers (page, or everything): refused when conversations are
-   * not kept, when it is not the person's or they may not see it, and when it is about something else.
+   * A conversation to ask in, of the `scope` the route answers (page, everything, or either when not given): refused when
+   * conversations are not kept, when it is not the person's or they may not see it, and when it is about something else.
    */
   function open(userId, id, scope) {
     if (!keep) throw fail(404, "not_enabled", "off");
     const r = find(userId, id);
-    if (view(userId, r).scope !== scope)
+    if (scope && view(userId, r).scope !== scope)
       throw new whispmind.HttpError(400, "wrong_scope", `This conversation is about ${r.data?.scope === "page" ? "a page" : "everything"}.`);
     return r;
   }
@@ -250,7 +271,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     const key = lock(userId, chat.id);
     busy.add(key);
     try {
-      const earlier = messages(userId, chat.id);
+      const earlier = withRunAnswers(userId, messages(userId, chat.id));
       records.put(userId, "msg", randomUUID(), { role: "user", content: question, at: Date.now() }, { parent: chat.id });
       const head = change(
         userId,
@@ -283,6 +304,57 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
       busy.delete(key);
       throw e;
     }
+  }
+
+  /**
+   * Keeps a question worked out in steps: `start(history, messageId)` starts the run, with the conversation so far, and
+   * gives its id, which is all the answer's message holds. The conversation is busy meanwhile, so that nothing comes
+   * between the two messages; nothing is kept when the run can't start, and a run nothing could be kept of is deleted.
+   */
+  async function addRun(userId, chat, question, { pageTitle } = {}, start) {
+    check(userId, chat);
+    const key = lock(userId, chat.id);
+    busy.add(key);
+    let head;
+    let added;
+    let runId;
+    try {
+      const messageId = randomUUID();
+      runId = await start(turns(withRunAnswers(userId, messages(userId, chat.id))), messageId);
+      const questionId = randomUUID();
+      try {
+        // Deleted while the run was started: the run goes with it.
+        if (!records.get(userId, "chat", chat.id)) throw fail(404, "not_found", "noChat");
+        const at = Date.now();
+        const asked = { role: "user", content: question, at };
+        const answer = { role: "assistant", content: "", runId, at };
+        records.put(userId, "msg", questionId, asked, { parent: chat.id });
+        records.put(userId, "msg", messageId, answer, { parent: chat.id });
+        head = change(
+          userId,
+          chat.id,
+          (data) => ({
+            ...data,
+            count: (Number(data.count) || 0) + 2,
+            lastAt: at,
+            runId,
+            ...(data.scope === "page" && typeof pageTitle === "string" && pageTitle.trim() ? { pageTitle: pageTitle.trim().slice(0, TITLE_MAX) } : {}),
+          }),
+          chat.title ? undefined : chatTitle(question),
+        );
+        added = [
+          { id: questionId, ...asked },
+          { id: messageId, ...answer },
+        ];
+      } catch (e) {
+        records.delete(userId, "msg", questionId);
+        runs.delete(userId, { id: runId });
+        throw e;
+      }
+    } finally {
+      busy.delete(key);
+    }
+    return { chat: view(userId, head ?? chat), runId, messages: added };
   }
 
   /** Keeps an answer; one too large for a record (a text of characters that take four bytes each) is kept cut. */
@@ -324,10 +396,16 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     guard(user);
     const scope = CHAT_SCOPES.includes(query?.scope) ? query.scope : null;
     const pageId = typeof query?.pageId === "string" && query.pageId ? query.pageId : null;
-    const list = visible(user.id, heads(user.id))
-      .map((r) => view(user.id, r))
-      .filter((c) => (!scope || c.scope === scope) && (!pageId || c.pageId === pageId))
-      .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt);
+    const found = visible(user.id, heads(user.id))
+      .map((r) => ({ r, c: view(user.id, r) }))
+      .filter(({ c }) => (!scope || c.scope === scope) && (!pageId || c.pageId === pageId))
+      .sort((a, b) => b.c.updatedAt - a.c.updatedAt || b.c.createdAt - a.c.createdAt);
+    // Which conversations have work in steps under way, or a new answer of it: asked for the most recent ones only.
+    let looked = 0;
+    const list = found.map(({ r, c }) => {
+      const run = r.data?.runId && looked++ < RUNS_SHOWN ? runState(user.id, r) : null;
+      return run ? { ...c, run } : c;
+    });
     return { chats: list, keep, max: MAX_CHATS, maxMessages: MAX_CHAT_MESSAGES };
   });
 
@@ -376,10 +454,11 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
 
   whispmind.route("DELETE", "/chats", ({ user }) => {
     guard(user);
+    runs.delete(user.id, { all: true });
     const deleted = records.clear(user.id, "chat");
     records.clear(user.id, "msg");
     return { deleted };
   });
 
-  return { keep, open, check, begin, sweep, view };
+  return { keep, open, check, begin, addRun, sweep, view };
 }

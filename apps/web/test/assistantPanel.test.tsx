@@ -34,7 +34,7 @@ const info = {
 };
 
 /** Loads the plugin against what the app offers it; returns the panel it registered. */
-async function load(over: Record<string, unknown> = {}) {
+async function load(over: Record<string, unknown> = {}, ai?: unknown) {
   const { activate } = (await import(/* @vite-ignore */ CLIENT)) as { activate: (w: unknown) => Promise<void> };
   let panel: any = null;
   let menu: any = null;
@@ -48,7 +48,7 @@ async function load(over: Record<string, unknown> = {}) {
     },
     registerPagePanel: (p: unknown) => ((panel = p), { refresh: () => {} }),
     registerSelectionMenu: (m: unknown) => (menu = m),
-    ui: { Markdown, confirm: async () => true, alert: async () => {}, prompt: async () => null },
+    ui: { Markdown, confirm: async () => true, alert: async () => {}, prompt: async () => null, ...(ai ? { ai } : {}) },
   });
   return { panel, menu };
 }
@@ -122,6 +122,43 @@ describe("the assistant's chat panel", () => {
     const { panel } = await load({ effortHint: true });
     expect(draw(panel, pageCtx)).toContain("Thinking effort: selection menu");
     expect(draw(loaded.panel, pageCtx)).not.toContain("Thinking effort: selection menu");
+  });
+
+  it("offers work in steps where the app says it may be started, and shows a dot while a run works or is unseen", async () => {
+    let watched = (_: { working: boolean; unseen: boolean }) => {};
+    let offered = true;
+    const stub = (name: string) => () => React.createElement("div", { "data-stub": name });
+    const ai = {
+      useAiInfo: () => ({ data: {} }),
+      runAvailability: () => ({ offered, blocked: null }),
+      looksComplex: () => false,
+      watchRuns: (listener: typeof watched) => ((watched = listener), () => {}),
+      consentMemory: { has: () => false, remember: () => {}, forget: () => {} },
+      needsConsent: () => true,
+      RunMode: stub("mode"),
+      RunOffer: stub("offer"),
+      RunCard: stub("card"),
+      StepsButton: stub("steps"),
+    };
+    const { panel } = await load({}, ai);
+    expect(draw(panel, pageCtx)).toContain('data-stub="mode"');
+    expect(panel.badge()).toBe(false);
+    watched({ working: true, unseen: false });
+    expect(panel.badge()).toBe(true);
+    watched({ working: false, unseen: true });
+    expect(panel.badge()).toBe(true);
+    watched({ working: false, unseen: false });
+    expect(panel.badge()).toBe(false);
+
+    // Runs off, or a service that can't be used: no choice of how to answer.
+    offered = false;
+    expect(draw(panel, pageCtx)).not.toContain('data-stub="mode"');
+    // Nothing of a run could be kept where conversations aren't.
+    offered = true;
+    const unkept = await load({ chats: { keep: false, max: 500, maxMessages: 200, days: 0 } }, ai);
+    expect(draw(unkept.panel, pageCtx)).not.toContain('data-stub="mode"');
+    // An app without these pieces only answers directly.
+    expect(draw(loaded.panel, pageCtx)).not.toContain("data-stub");
   });
 
   it("does not let a question be sent before the service is set up, and says that conversations are not saved", async () => {
