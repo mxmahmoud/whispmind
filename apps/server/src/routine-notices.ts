@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
-import { NOTIFY_PER_HOUR, tIn, type CommentNotification, type Locale, type NoticeKind } from "@whispmind/shared";
+import { NOTIFY_PER_HOUR, tIn, type CommentNotification, type Locale, type NoticeKind, type UserRole } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { automationNotices, automations, users } from "./db/schema.js";
+import { isGuest } from "./guests.js";
 import { checkNoticeKey, countTold, noticeTexts, NOTICE_TITLE_MAX, pruneNotices, toldLately, type NoticeText } from "./notifications.js";
 
 /**
@@ -39,11 +40,14 @@ export interface RoutineNotice {
 const historyOf = (automationId: string) => `/routines/${automationId}?tab=history`;
 /** The page of the app with the notification feed, where a notice leads anyone else: it says nothing of the routine. */
 const FEED = "/reminders";
+/** A guest has no page of routines: those they own are a database's, which lists them. */
+const placeOf = (automationId: string, databaseId: string | null, owner: { role: UserRole }) =>
+  !isGuest(owner) ? historyOf(automationId) : databaseId ? `/page/${databaseId}` : FEED;
 
 /** The routine a notice is of, with the person it runs as. */
 const routineOf = (db: Db, automationId: string) =>
   db
-    .select({ name: automations.name, ownerId: automations.createdBy, owner: users.name })
+    .select({ name: automations.name, databaseId: automations.databaseId, ownerId: automations.createdBy, owner: users.name })
     .from(automations)
     .innerJoin(users, eq(users.id, automations.createdBy))
     .where(eq(automations.id, automationId))
@@ -58,7 +62,7 @@ const routineOf = (db: Db, automationId: string) =>
 export async function addRoutineNotice(app: FastifyInstance, notice: RoutineNotice): Promise<string | null> {
   const { db } = app;
   checkNoticeKey(notice.key);
-  const target = db.select({ locale: users.locale, disabled: users.disabled }).from(users).where(eq(users.id, notice.userId)).get();
+  const target = db.select({ locale: users.locale, disabled: users.disabled, role: users.role }).from(users).where(eq(users.id, notice.userId)).get();
   const routine = routineOf(db, notice.automationId);
   if (!target || target.disabled || !routine) return null;
   const now = new Date();
@@ -86,7 +90,7 @@ export async function addRoutineNotice(app: FastifyInstance, notice: RoutineNoti
   if (notice.quiet) return id;
   await app.notifier.push(
     notice.userId,
-    { title, body: body ? `${body}\n${from}` : from, url: owns ? historyOf(notice.automationId) : FEED, tag: id },
+    { title, body: body ? `${body}\n${from}` : from, url: owns ? placeOf(notice.automationId, routine.databaseId, target) : FEED, tag: id },
     "notifications",
   );
   return id;

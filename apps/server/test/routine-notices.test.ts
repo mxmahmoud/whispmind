@@ -231,7 +231,7 @@ describe("notices of routines in the feed", () => {
 describe("notify steps of a routine without a page", () => {
   const notify = (more: Record<string, unknown> = {}) => ({ type: "notify", to: [{ kind: "runner" }], title: "Water them", ...more });
 
-  it("tells the runner once for each step of a run, and nobody chosen by name yet", async () => {
+  it("tells the runner once for each step of a run, and nobody chosen by name who isn't in their directory", async () => {
     const steps = [
       notify({ title: "One on {{today}}", body: "Row: {{row.title}}.{{calc.v.p.sum}}" }),
       notify({ title: "Two", quiet: true, to: [{ kind: "runner" }, { kind: "users", userIds: [samId, alexId] }] }),

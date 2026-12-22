@@ -583,6 +583,21 @@ describe("notify and append_page steps", () => {
     expect(await notices(alice.c)).toHaveLength(30);
   });
 
+  it("from a button: tell about its own page whatever it wrote, and only of something new when they say so", async () => {
+    const alice = await member("Alice", "viewer");
+    const news = { type: "notify" as const, to: [{ kind: "users" as const, userIds: [alice.id] }], title: "{{result}}", when: "changed" as const };
+    const nothing = await pageWithButton({ steps: [news] });
+    const click = (page: string) => run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" } });
+    expect((await click(nothing)).statusCode).toBe(200);
+    expect(await notices(alice.c)).toEqual([]);
+    const page = await pageWithButton({ steps: [{ type: "add_row", databaseId: db, values: { [col.Nom!]: "Loyer" } }, news] }, "Dépenses du mois");
+    const res = await click(page);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(await notices(alice.c)).toMatchObject([{ pageId: page, title: "1 nouvelle ligne dans Dépenses" }]);
+    // The answer says what it did before: where to go and what was made.
+    expect(res.json()).toEqual({ open: null, created: [{ id: expect.any(String), title: "Loyer" }] });
+  });
+
   it("can't be set up with an API token, nor by a guest", async () => {
     const api = await tokenClient();
     const notify = { type: "notify", to: [{ kind: "runner" }], title: "x" };
