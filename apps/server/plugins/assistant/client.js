@@ -89,7 +89,27 @@ const TEXTS = {
     effortThorough: "Thorough",
     effortMax: "Maximum",
     effortNote: "Effort: {level}",
-    webError: "Web search: {error}",
+    webError: "Search service {host}: {error}",
+    searchErrors: {
+      bad_address: "its address can't be read. It starts with https:// or http://.",
+      bad_answer: "its answer can't be used.",
+      engines: "none of its search engines answered ({detail}).",
+      json_off: 'it refused the search. Its settings.yml must list "json" under search.formats.',
+      key: "it asks for a key, or refused the one it was given.",
+      limiter: "it takes no more searches for the moment. If this stays, its limiter.toml must let this server through (pass_ip).",
+      no_address: "it has no address yet.",
+      no_key: "it has no key yet.",
+      password_address: "its address holds a user name or a password. A key has its own setting.",
+      plan: "the plan of its key doesn't include this search.",
+      private_address: "it is on the local network, which its settings don't allow.",
+      quota: "the searches of its account are used up.",
+      rate_limited: "it takes no more searches for the moment.",
+      redirected: "it sends requests on to another address ({detail}). Give that one.",
+      refused: "it refused the search ({detail}).",
+      timeout: "it took too long to answer.",
+      unavailable: "it is unavailable ({detail}).",
+      unreachable: "it can't be reached ({detail}).",
+    },
     runWorking: "Working in steps…",
     runNew: "New answer",
     newsIn: "There is a new answer in another conversation: {title}",
@@ -196,7 +216,27 @@ const TEXTS = {
     effortThorough: "Approfondi",
     effortMax: "Maximum",
     effortNote: "Effort : {level}",
-    webError: "Recherche sur le web : {error}",
+    webError: "Service de recherche {host} : {error}",
+    searchErrors: {
+      bad_address: "son adresse est illisible. Elle commence par https:// ou http://.",
+      bad_answer: "sa réponse est inutilisable.",
+      engines: "aucun de ses moteurs de recherche n'a répondu ({detail}).",
+      json_off: "il a refusé la recherche. Son settings.yml doit indiquer « json » sous search.formats.",
+      key: "il demande une clé, ou a refusé celle qui lui a été donnée.",
+      limiter: "il n'accepte plus de recherches pour le moment. Si cela persiste, son limiter.toml doit laisser passer ce serveur (pass_ip).",
+      no_address: "il n'a pas encore d'adresse.",
+      no_key: "il n'a pas encore de clé.",
+      password_address: "son adresse contient un nom d'utilisateur ou un mot de passe. Une clé a son propre réglage.",
+      plan: "la formule de sa clé ne comprend pas cette recherche.",
+      private_address: "il se trouve sur le réseau local, ce que ses réglages n'autorisent pas.",
+      quota: "les recherches de son compte sont épuisées.",
+      rate_limited: "il n'accepte plus de recherches pour le moment.",
+      redirected: "il renvoie les demandes vers une autre adresse ({detail}). Indiquez celle-ci.",
+      refused: "il a refusé la recherche ({detail}).",
+      timeout: "il a mis trop de temps à répondre.",
+      unavailable: "il est indisponible ({detail}).",
+      unreachable: "il est injoignable ({detail}).",
+    },
     runWorking: "Travail par étapes…",
     runNew: "Nouvelle réponse",
     newsIn: "Il y a une nouvelle réponse dans une autre conversation : {title}",
@@ -303,7 +343,27 @@ const TEXTS = {
     effortThorough: "Gründlich",
     effortMax: "Maximal",
     effortNote: "Aufwand: {level}",
-    webError: "Websuche: {error}",
+    webError: "Suchdienst {host}: {error}",
+    searchErrors: {
+      bad_address: "Seine Adresse ist nicht lesbar. Sie beginnt mit https:// oder http://.",
+      bad_answer: "Seine Antwort ist nicht verwendbar.",
+      engines: "Keine seiner Suchmaschinen hat geantwortet ({detail}).",
+      json_off: "Er hat die Suche abgelehnt. In seiner settings.yml muss „json“ unter search.formats stehen.",
+      key: "Er verlangt einen Schlüssel oder hat den angegebenen abgelehnt.",
+      limiter: "Er nimmt im Moment keine Suchen mehr an. Bleibt das so, muss seine limiter.toml diesen Server durchlassen (pass_ip).",
+      no_address: "Er hat noch keine Adresse.",
+      no_key: "Er hat noch keinen Schlüssel.",
+      password_address: "Seine Adresse enthält einen Benutzernamen oder ein Passwort. Für einen Schlüssel gibt es eine eigene Einstellung.",
+      plan: "Der Tarif seines Schlüssels enthält diese Suche nicht.",
+      private_address: "Er liegt im lokalen Netzwerk, was seine Einstellungen nicht erlauben.",
+      quota: "Die Suchen seines Kontos sind aufgebraucht.",
+      rate_limited: "Er nimmt im Moment keine Suchen mehr an.",
+      redirected: "Er leitet Anfragen an eine andere Adresse weiter ({detail}). Gib diese an.",
+      refused: "Er hat die Suche abgelehnt ({detail}).",
+      timeout: "Er hat zu lange für die Antwort gebraucht.",
+      unavailable: "Er ist nicht verfügbar ({detail}).",
+      unreachable: "Er ist nicht erreichbar ({detail}).",
+    },
     runWorking: "Arbeitet in Schritten…",
     runNew: "Neue Antwort",
     newsIn: "In einer anderen Unterhaltung gibt es eine neue Antwort: {title}",
@@ -410,7 +470,27 @@ const TEXTS = {
     effortThorough: "A fondo",
     effortMax: "Máximo",
     effortNote: "Esfuerzo: {level}",
-    webError: "Búsqueda en la web: {error}",
+    webError: "Servicio de búsqueda {host}: {error}",
+    searchErrors: {
+      bad_address: "su dirección no se puede leer. Empieza por https:// o http://.",
+      bad_answer: "su respuesta no se puede usar.",
+      engines: "ninguno de sus motores de búsqueda respondió ({detail}).",
+      json_off: "rechazó la búsqueda. Su settings.yml debe incluir «json» en search.formats.",
+      key: "pide una clave, o rechazó la que se le dio.",
+      limiter: "por el momento no acepta más búsquedas. Si sigue así, su limiter.toml debe dejar pasar a este servidor (pass_ip).",
+      no_address: "todavía no tiene dirección.",
+      no_key: "todavía no tiene clave.",
+      password_address: "su dirección contiene un nombre de usuario o una contraseña. Una clave tiene su propio ajuste.",
+      plan: "el plan de su clave no incluye esta búsqueda.",
+      private_address: "está en la red local, algo que sus ajustes no permiten.",
+      quota: "las búsquedas de su cuenta están agotadas.",
+      rate_limited: "por el momento no acepta más búsquedas.",
+      redirected: "reenvía las solicitudes a otra dirección ({detail}). Indica esa.",
+      refused: "rechazó la búsqueda ({detail}).",
+      timeout: "tardó demasiado en responder.",
+      unavailable: "no está disponible ({detail}).",
+      unreachable: "no se puede contactar con él ({detail}).",
+    },
     runWorking: "Trabajando por pasos…",
     runNew: "Respuesta nueva",
     newsIn: "Hay una respuesta nueva en otra conversación: {title}",
@@ -517,7 +597,27 @@ const TEXTS = {
     effortThorough: "Approfondito",
     effortMax: "Massimo",
     effortNote: "Impegno: {level}",
-    webError: "Ricerca sul web: {error}",
+    webError: "Servizio di ricerca {host}: {error}",
+    searchErrors: {
+      bad_address: "il suo indirizzo non è leggibile. Inizia con https:// o http://.",
+      bad_answer: "la sua risposta non è utilizzabile.",
+      engines: "nessuno dei suoi motori di ricerca ha risposto ({detail}).",
+      json_off: "ha rifiutato la ricerca. Il suo settings.yml deve indicare «json» in search.formats.",
+      key: "chiede una chiave, o ha rifiutato quella fornita.",
+      limiter: "per il momento non accetta altre ricerche. Se continua, il suo limiter.toml deve lasciar passare questo server (pass_ip).",
+      no_address: "non ha ancora un indirizzo.",
+      no_key: "non ha ancora una chiave.",
+      password_address: "il suo indirizzo contiene un nome utente o una password. Una chiave ha una sua impostazione.",
+      plan: "il piano della sua chiave non comprende questa ricerca.",
+      private_address: "si trova sulla rete locale, cosa che le sue impostazioni non consentono.",
+      quota: "le ricerche del suo account sono esaurite.",
+      rate_limited: "per il momento non accetta altre ricerche.",
+      redirected: "inoltra le richieste a un altro indirizzo ({detail}). Indica quello.",
+      refused: "ha rifiutato la ricerca ({detail}).",
+      timeout: "ha impiegato troppo tempo a rispondere.",
+      unavailable: "non è disponibile ({detail}).",
+      unreachable: "non è raggiungibile ({detail}).",
+    },
     runWorking: "Lavoro a passaggi…",
     runNew: "Nuova risposta",
     newsIn: "C'è una nuova risposta in un'altra conversazione: {title}",
@@ -1346,6 +1446,13 @@ export async function activate(whispmind) {
     return info.limit ? `${where} ${fill(T.usage, { used: info.used, limit: info.limit })}` : where;
   };
 
+  /** What is wrong with the search service, as Administration words it; in the plugin's own words for a code without a text here. */
+  const searchNote = ({ service, host, error, reason }) => {
+    const text = Object.hasOwn(T.searchErrors, reason?.code) ? fill(T.searchErrors[reason.code], { detail: reason.detail ?? "" }) : error;
+    // A service of one's own without an address has no host yet.
+    return fill(T.webError, { host: host || (service === "searx" ? "SearXNG" : service), error: text });
+  };
+
   const shown = (n) => {
     try {
       return new Intl.DisplayNames([whispmind.locale], { type: "language" }).of(n) ?? n;
@@ -2084,7 +2191,7 @@ export async function activate(whispmind) {
       (info?.configured && info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "") +
       (info?.configured && info.thinking ? ` ${fill(T.effortNote, { level })}` : "") +
       // The search service of AI runs can't be used, or failed: told to administrators, who alone get it.
-      (info?.configured && info.web?.error ? ` ${fill(T.webError, { error: info.web.error })}` : "") +
+      (info?.configured && info.web?.error ? ` ${searchNote(info.web)}` : "") +
       (info?.configured && !info.chats?.keep && !S.chatId && S.messages.length ? ` ${T.notKept}` : "");
 
     const started = S.messages.length > 0 || S.loading || !!offer;

@@ -2,6 +2,7 @@ import * as React from "react";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { CATALOGUES, LOCALES, setLocaleResolver, t, type MessageKey } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load; the assistant adds its styles to the page.
 const styles = vi.hoisted(() => {
@@ -125,6 +126,37 @@ describe("the assistant's chat panel", () => {
     const { panel } = await load({ effortHint: true });
     expect(draw(panel, pageCtx)).toContain("Thinking effort: selection menu");
     expect(draw(loaded.panel, pageCtx)).not.toContain("Thinking effort: selection menu");
+  });
+
+  it("tells administrators what is wrong with the search service in their language, as Administration does", async () => {
+    /** A text as it stands in the markup. */
+    const shown = (text: string) => renderToStaticMarkup(React.createElement(React.Fragment, null, text));
+    const codes = Object.keys(CATALOGUES.en).flatMap((key) => (key.startsWith("ai.admin.searchError.") ? [key.slice("ai.admin.searchError.".length)] : []));
+    expect(codes.length).toBeGreaterThan(10);
+    try {
+      for (const locale of LOCALES) {
+        setLocaleResolver(() => locale);
+        const web = { service: "searx", host: "search.example.org", ready: true, error: "in the plugin's words", reason: { code: "", detail: "HTTP 503" } };
+        const { panel } = await load({ web }, undefined, { locale });
+        for (const code of codes) {
+          web.reason.code = code;
+          const error = t(`ai.admin.searchError.${code}` as MessageKey, { detail: "HTTP 503" });
+          expect(draw(panel, pageCtx), `${locale} ${code}`).toContain(shown(t("ai.admin.searchProblem", { host: web.host, error })));
+        }
+        // A code without a text here, and none at all: in the plugin's own words.
+        for (const reason of [{ code: "toString", detail: "" }, null]) {
+          Object.assign(web, { reason });
+          expect(draw(panel, pageCtx)).toContain(shown(t("ai.admin.searchProblem", { host: web.host, error: web.error })));
+        }
+        // A service of one's own without an address has no host yet.
+        Object.assign(web, { host: null, reason: { code: "no_address" } });
+        expect(draw(panel, pageCtx)).toContain(shown(t("ai.admin.searchProblem", { host: "SearXNG", error: t("ai.admin.searchError.no_address") })));
+        Object.assign(web, { error: null });
+        expect(draw(panel, pageCtx)).not.toContain("SearXNG");
+      }
+    } finally {
+      setLocaleResolver(() => "en");
+    }
   });
 
   it("offers work in steps where the app says it may be started, and shows a dot while a run works", async () => {
