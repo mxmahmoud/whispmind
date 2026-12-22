@@ -54,6 +54,8 @@ export function isPrivateAddress(ip: string): boolean {
   if (zeros(5) && g[5] === 0xffff) return v4(g[6]!, g[7]!);
   if (zeros(6)) return v4(g[6]!, g[7]!);
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return v4(g[6]!, g[7]!);
+  // NAT64 within a network of one's own (64:ff9b:1::/48): where in it the IPv4 address stands is up to that network.
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true;
   if (g[0] === 0x2002) return v4(g[1]!, g[2]!);
   // Unique local (fc00::/7), link-local (fe80::/10), site-local (fec0::/10), multicast (ff00::/8).
   return (g[0]! & 0xfe00) === 0xfc00 || (g[0]! & 0xff80) === 0xfe80 || (g[0]! & 0xffc0) === 0xfec0 || (g[0]! & 0xff00) === 0xff00;

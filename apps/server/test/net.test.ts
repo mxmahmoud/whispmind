@@ -25,6 +25,7 @@ describe("outbound requests", () => {
       "::ffff:c0a8:10a",
       "::7f00:1",
       "64:ff9b::7f00:1",
+      "64:ff9b:1::808:808",
       "2002:7f00:1::",
       "2002:c0a8:101::1",
       "not an address",
