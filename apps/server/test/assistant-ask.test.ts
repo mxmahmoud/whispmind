@@ -591,6 +591,10 @@ describe("AI assistant: help about the app itself", () => {
     const help = createHelp(parseHelp(fs.readFileSync(HELP_FILE, "utf8")));
     const table: [question: string, sections: string[]][] = [
       ["How do I add a reminder?", ["reminders"]],
+      ["How do I create a page?", ["pages-and-the-sidebar"]],
+      ["Can I add my own pages in the app?", ["pages-and-the-sidebar"]],
+      ["How do I rename a page?", ["pages-and-the-sidebar"]],
+      ["How do I create a database?", ["databases"]],
       ["How do I find a page?", ["search-and-the-command-palette"]],
       ["Wo finde ich den Papierkorb?", ["pages-and-the-sidebar"]],
       ["Kann eine Automation die KI fragen?", ["the-ai-step-of-automations"]],
@@ -606,6 +610,8 @@ describe("AI assistant: help about the app itself", () => {
       ["Where do I find my old conversations with the assistant?", ["conversations-and-thinking-effort"]],
       ["How do I share a page with a guest and get reminded of a deadline?", ["sharing-spaces-guests-and-groups", "reminders"]],
       ["Can an automation ask the AI something?", ["the-ai-step-of-automations"]],
+      ["Wie erstelle ich eine neue Seite?", ["pages-and-the-sidebar"]],
+      ["Wie füge ich eine Seite hinzu?", ["pages-and-the-sidebar"]],
       ["Wie stelle ich eine Erinnerung ein?", ["reminders"]],
       ["Wie funktionieren Automationen?", ["automations"]],
       ["Kann ich eine Automatisierung an bestimmten Wochentagen laufen lassen?", ["schedules-weekdays-and-times", "automations"]],
@@ -621,6 +627,7 @@ describe("AI assistant: help about the app itself", () => {
       ["Wie erstelle ich eine Automation, die jeden Freitag bei schlechtem Wetter eine Erinnerung schickt?", ["schedules-weekdays-and-times", "weather-conditions", "reminders"]],
       ["Wie stelle ich eine gelöschte Seite aus dem Papierkorb wieder her?", ["pages-and-the-sidebar"]],
       ["Kann die KI Änderungen an meinen Seiten vorschlagen?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["Comment créer une page ?", ["pages-and-the-sidebar"]],
       ["Comment ajouter un rappel ?", ["reminders"]],
       ["Comment partager une page avec un invité ?", ["sharing-spaces-guests-and-groups"]],
       ["Peut-on lancer une automatisation certains jours de la semaine ?", ["schedules-weekdays-and-times", "automations"]],
@@ -632,6 +639,7 @@ describe("AI assistant: help about the app itself", () => {
       ["Comment synchroniser un calendrier Google ?", ["calendars"]],
       ["Où trouver mes anciennes conversations ?", ["conversations-and-thinking-effort"]],
       ["¿Cómo sincronizo un calendario de Google?", ["calendars"]],
+      ["¿Cómo creo una página?", ["pages-and-the-sidebar"]],
       ["¿Cómo creo un recordatorio?", ["reminders"]],
       ["¿Puedo programar una automatización los lunes y los jueves?", ["schedules-weekdays-and-times"]],
       ["¿Pueden las automatizaciones depender de la lluvia?", ["weather-conditions", "automations"]],
@@ -639,6 +647,8 @@ describe("AI assistant: help about the app itself", () => {
       ["¿Cómo llevo mis facturas y pagos?", ["the-planning-hub-tasks-payments-appointments"]],
       ["¿Cómo comparto una página con un invitado?", ["sharing-spaces-guests-and-groups"]],
       ["¿Cómo elijo mi página de inicio?", ["home-page-widgets-and-dashboards"]],
+      ["Come creo una pagina?", ["pages-and-the-sidebar"]],
+      ["Come si crea una pagina?", ["pages-and-the-sidebar"]],
       ["Come creo un'automazione?", ["automations"]],
       ["Come imposto un promemoria?", ["reminders"]],
       ["Posso eseguire un'automazione ogni lunedì e giovedì?", ["schedules-weekdays-and-times", "automations"]],
@@ -656,8 +666,14 @@ describe("AI assistant: help about the app itself", () => {
       expect(found.slice(0, sections.length + 2).map((s) => s.id), question).toEqual(expect.arrayContaining(sections));
       expect(found.slice(0, 2).some((s) => s.clear && sections.includes(s.id)), question).toBe(true);
     }
+    // A question that says nothing but "page" gets that section alone, which tells how to make one.
+    const [section, ...others] = help.search("Wie erstelle ich eine neue Seite?", { language: "de" });
+    expect(section).toMatchObject({ title: "Seiten und Seitenleiste", text: expect.stringContaining('"New page"') });
+    expect(others).toEqual([]);
     // Questions about someone's notes and rows: a word may lead to a section, but none is named.
     for (const question of [
+      "Which pages are new?",
+      "Can Anna create a page?",
       "Quick follow-up",
       "Summarise the budget table",
       "Which tasks are overdue?",

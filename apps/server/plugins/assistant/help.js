@@ -31,13 +31,17 @@ const ABOUT = 0.33;
 const NOT_TELLING = new Set(
   words(
     "whispmind app page pages seite seiten página páginas pagina pagine use using make get want need possible possibly please add create set new own work works way does " +
-      "faire fais peux pouvoir veux voudrais utiliser possible ajouter créer mettre nouveau nouvelle marche fonctionne " +
-      "machen mache möchte will benutzen nutzen verwenden möglich bitte hinzufügen erstellen erstelle anlegen lege " +
+      "faire fais peux pouvoir veux voudrais utiliser possible ajouter ajoute créer crée mettre nouveau nouvelle marche fonctionne " +
+      "machen mache möchte will benutzen nutzen verwenden möglich bitte hinzufügen füge hinzu erstellen erstelle anlegen lege " +
       "stelle stellen schalte schalten einschalten ausschalten einrichten neue neuen neues eigene eigenen funktioniert geht gehen gibt man " +
-      "hacer hago puedo quiero usar utilizar posible añadir agregar crear creo nuevo nueva funciona " +
+      "hacer hago puedo quiero usar utilizar posible añadir añado agregar agrego crear creo crea nuevo nueva funciona " +
       "fare faccio posso voglio usare utilizzare possibile aggiungere creare imposto nuovo nuova funziona",
   ).map(stem),
 );
+/** Words for a page: what a question about the app asks for when none of its words tells more ("How do I create a page?"). */
+const PAGE = new Set(words("page pages seite seiten página páginas pagina pagine").map(stem));
+/** The section that answers it, by its id. */
+const PAGES = "pages-and-the-sidebar";
 /** Words of "where do I find…": about searching only when nothing else in the question tells. */
 const FINDING = new Set(words("find trouver retrouver finde finden encontrar encuentro trovare trovo").map(stem));
 /** Words for "how" that are something else in another language (the French "comment"): left out when they start a question. */
@@ -153,8 +157,9 @@ const slug = (title) =>
  * the sections that answer it, best first: [{ id, title, text, clear }], the title in that language. At most MAX_SECTIONS
  * and MAX_HELP characters; one for each part of a question that has several. A section is found only when a word of the
  * question is in its keyword line, in any form of it (its title holds words such as "page" or "notes", which so many
- * questions do); its title and text then rank it. `clear` tells the sections that are surely about the question, from
- * those a word led to by chance ("table" in "Summarise the budget table").
+ * questions do); its title and text then rank it. A question about the app whose only word is "page" gets the section
+ * about pages. `clear` tells the sections that are surely about the question, from those a word led to by chance
+ * ("table" in "Summarise the budget table").
  */
 export function createHelp({ features, sections }) {
   const index = sections.map((s) => {
@@ -169,13 +174,17 @@ export function createHelp({ features, sections }) {
   function search(question, { max = MAX_SECTIONS, language = "en" } = {}) {
     const text = String(question ?? "");
     const first = words(text)[0];
-    let terms = [
+    const asksApp = text.split(/[.,;:!?\n]+/).some((one) => ASKS_APP.test(spoken(one)));
+    const given = ({ id, title, titles, text: said }, clear) => ({ id, title: titles[language] ?? title, text: said, clear });
+    const asked = [
       ...new Set(
         searchTerms(text)
           .filter((t, i) => !(i === 0 && t === first && OPENING.has(stem(t))))
           .map(stem),
       ),
-    ].filter((t) => !NOT_TELLING.has(t));
+    ];
+    let terms = asked.filter((t) => !NOT_TELLING.has(t));
+    if (!terms.length && asksApp && asked.some((t) => PAGE.has(t))) return sections.filter((s) => s.id === PAGES).map((s) => given(s, true));
     const others = terms.filter((t) => !FINDING.has(t));
     if (others.some((t) => index.some((s) => likeness(t, s.named) > 0))) terms = others;
     if (!terms.length || !index.length) return [];
@@ -220,16 +229,10 @@ export function createHelp({ features, sections }) {
     }
 
     const said = spoken(text);
-    const sentences = text.split(/[.,;:!?\n]+/).map(spoken);
     const known = new Set(chosen.flatMap((s) => s.sure));
-    const app = (sentences.some((one) => ASKS_APP.test(one)) && covered.size >= terms.length * ABOUT) || (ASKS_CAN.test(said) && known.size >= 2);
+    const app = (asksApp && covered.size >= terms.length * ABOUT) || (ASKS_CAN.test(said) && known.size >= 2);
     const named = !app && !ASKS_NOTES.test(said);
-    return chosen.map(({ section, sure }) => ({
-      id: section.id,
-      title: section.titles[language] ?? section.title,
-      text: section.text,
-      clear: app || (named && sure.length >= 2),
-    }));
+    return chosen.map(({ section, sure }) => given(section, app || (named && sure.length >= 2)));
   }
 
   return { features: features.slice(0, MAX_FEATURES), size: sections.length, search };
