@@ -405,7 +405,7 @@ describe("an AI step in a template file or a copy", () => {
       });
     const rows = (databaseId: string, values = {}) => ({ output: { kind: "rows", databaseId, max: 1, values } });
     expect(problem({ sources: { row: true, rowUrl: "u", viewId: "v1" }, ...rows("d1", { t: "x" }) })).toBeNull();
-    const outside = "Automation outside the file";
+    const outside = "Routine outside the file";
     expect(problem({ sources: { rowUrl: "t" } })).toBe(outside);
     expect(problem({ sources: { viewId: "v2" } })).toBe(outside);
     expect(problem(rows("d2"))).toBe(outside);
@@ -413,7 +413,7 @@ describe("an AI step in a template file or a copy", () => {
     expect(problem(rows("d1", { other: "x" }))).toBe(outside);
     expect(problem({ instructions: "Sum up {{row.title}}" })).toBe("Bad AI step");
     const weekly = { type: "schedule", frequency: "weekly", weekdays: [1], time: "08:00", timeZone: "UTC", startDate: "2027-01-04" };
-    expect(problem({}, { trigger: weekly })).toBe("Automation step needs a row");
+    expect(problem({}, { trigger: weekly })).toBe("Routine step needs a row");
     expect(problem({ sources: { web: true } }, { trigger: weekly })).toBeNull();
   });
 

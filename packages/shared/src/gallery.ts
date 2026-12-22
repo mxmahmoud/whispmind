@@ -169,15 +169,15 @@ interface TemplateParts {
  */
 export function templateAutomationProblem(file: TemplateParts, a: Pick<TemplateFileAutomation, "databaseId" | "trigger" | "steps" | "conditions" | "timeZone">): string | null {
   const pages = new Map(file.pages.map((p) => [p.id, p]));
-  if (pages.get(a.databaseId)?.kind !== "database") return "Automation outside a database";
+  if (pages.get(a.databaseId)?.kind !== "database") return "Routine outside a database";
   const columnsOf = (databaseId: string) => new Map(file.properties.filter((p) => p.databaseId === databaseId).map((p) => [p.id, p.type as PropertyType]));
   const columns = columnsOf(a.databaseId);
   const isPage = (pageId: string | null) => pageId === null || pages.has(pageId);
 
   const trigger: AutomationTrigger = a.trigger;
-  if (trigger.type === "property_changed" && !columns.has(trigger.propertyId)) return "Automation outside the file";
-  if (trigger.type === "row_changed" && trigger.propertyIds.some((key) => !columns.has(key))) return "Automation outside the file";
-  if (trigger.type === "date_reached" && columns.get(trigger.propertyId) !== "date") return "Automation outside the file";
+  if (trigger.type === "property_changed" && !columns.has(trigger.propertyId)) return "Routine outside the file";
+  if (trigger.type === "row_changed" && trigger.propertyIds.some((key) => !columns.has(key))) return "Routine outside the file";
+  if (trigger.type === "date_reached" && columns.get(trigger.propertyId) !== "date") return "Routine outside the file";
   if (trigger.type === "schedule" && !isTimeZone(trigger.timeZone)) return "Bad time zone";
   if (trigger.type === "schedule" && trigger.endDate && trigger.endDate < trigger.startDate) return "Bad end date";
   if (a.timeZone !== null && !isTimeZone(a.timeZone)) return "Bad time zone";
@@ -187,43 +187,43 @@ export function templateAutomationProblem(file: TemplateParts, a: Pick<TemplateF
   for (const step of a.steps) {
     if (step.type === "ai") {
       const { sources, output } = step;
-      if (sources.pages?.length || sources.databases?.length) return "Automation step not allowed in a file";
-      if (sources.rowUrl && columns.get(sources.rowUrl) !== "url") return "Automation outside the file";
-      if (sources.viewId && !file.views.some((v) => v.id === sources.viewId)) return "Automation outside the file";
+      if (sources.pages?.length || sources.databases?.length) return "Routine step not allowed in a file";
+      if (sources.rowUrl && columns.get(sources.rowUrl) !== "url") return "Routine outside the file";
+      if (sources.viewId && !file.views.some((v) => v.id === sources.viewId)) return "Routine outside the file";
       if (output.kind === "rows") {
         const target = columnsOf(output.databaseId);
-        if (pages.get(output.databaseId)?.kind !== "database" || Object.keys(output.values).some((key) => !target.has(key))) return "Automation outside the file";
+        if (pages.get(output.databaseId)?.kind !== "database" || Object.keys(output.values).some((key) => !target.has(key))) return "Routine outside the file";
       }
     }
     if (step.type === "webhook" || step.type === "open" || (step.type === "notify" && step.to.some((target) => target.kind === "users")))
-      return "Automation step not allowed in a file";
-    if (noRow && stepNeedsRow(step)) return "Automation step needs a row";
-    if (trigger.type === "row_removed" && (step.type === "update_row" || (step.type === "append_page" && !step.pageId))) return "Automation step needs a row";
-    if (step.type === "update_row" && Object.keys(step.values).some((key) => !columns.has(key))) return "Automation outside the file";
+      return "Routine step not allowed in a file";
+    if (noRow && stepNeedsRow(step)) return "Routine step needs a row";
+    if (trigger.type === "row_removed" && (step.type === "update_row" || (step.type === "append_page" && !step.pageId))) return "Routine step needs a row";
+    if (step.type === "update_row" && Object.keys(step.values).some((key) => !columns.has(key))) return "Routine outside the file";
     if (step.type === "add_row") {
-      if (pages.get(step.databaseId)?.kind !== "database") return "Automation outside the file";
+      if (pages.get(step.databaseId)?.kind !== "database") return "Routine outside the file";
       const target = columnsOf(step.databaseId);
-      if (Object.keys(step.values).some((key) => !target.has(key))) return "Automation outside the file";
+      if (Object.keys(step.values).some((key) => !target.has(key))) return "Routine outside the file";
     }
-    if (step.type === "create_page" && (!isPage(step.parentId) || !isPage(step.templateId))) return "Automation outside the file";
-    if (step.type === "append_page" && !isPage(step.pageId)) return "Automation outside the file";
+    if (step.type === "create_page" && (!isPage(step.parentId) || !isPage(step.templateId))) return "Routine outside the file";
+    if (step.type === "append_page" && !isPage(step.pageId)) return "Routine outside the file";
     if (step.type === "notify") {
       for (const target of step.to) {
         const type = target.kind === "people" ? columns.get(target.propertyId) : undefined;
-        if (target.kind === "people" && !(type && PEOPLE_TYPES.includes(type))) return "Automation outside the file";
+        if (target.kind === "people" && !(type && PEOPLE_TYPES.includes(type))) return "Routine outside the file";
       }
     }
   }
   for (const c of a.conditions) {
-    if (c.type === "weather") return "Automation condition not allowed in a file";
-    if (noRow) return "Automation condition needs a row";
-    if (filterGroupLeaves(c.filter).some((f) => !columns.has(f.propertyId))) return "Automation outside the file";
+    if (c.type === "weather") return "Routine condition not allowed in a file";
+    if (noRow) return "Routine condition needs a row";
+    if (filterGroupLeaves(c.filter).some((f) => !columns.has(f.propertyId))) return "Routine outside the file";
   }
 
   const known = new Set([...file.pages, ...file.properties, ...file.views, ...file.files].map((x) => x.id.toLowerCase()));
   for (const p of file.properties) for (const o of p.config.options ?? []) known.add(o.id.toLowerCase());
   const named = JSON.stringify([a.trigger, a.steps, a.conditions]).match(UUIDS) ?? [];
-  if (named.some((x) => !known.has(x.toLowerCase()))) return "Automation outside the file";
+  if (named.some((x) => !known.has(x.toLowerCase()))) return "Routine outside the file";
   return null;
 }
 

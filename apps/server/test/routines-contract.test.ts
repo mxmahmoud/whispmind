@@ -400,18 +400,18 @@ describe("a routine in a copy or a template file", () => {
 
     // Even pages of the file itself: what a run reads is chosen by whoever it runs as.
     expect(problem({ steps: [ai({ sources: { web: true } }), tell()] })).toBeNull();
-    expect(problem({ steps: [ai({ sources: { pages: [{ id: notes, subpages: false }] } }), tell()] })).toBe("Automation step not allowed in a file");
-    expect(problem({ steps: [ai({ sources: { databases: [{ id: database, viewId: null }] } }), tell()] })).toBe("Automation step not allowed in a file");
+    expect(problem({ steps: [ai({ sources: { pages: [{ id: notes, subpages: false }] } }), tell()] })).toBe("Routine step not allowed in a file");
+    expect(problem({ steps: [ai({ sources: { databases: [{ id: database, viewId: null }] } }), tell()] })).toBe("Routine step not allowed in a file");
 
     // The new triggers are held to the rules of the others: columns of the file, and no row where there is none.
     const update: ButtonStep = { type: "update_row", values: { [status]: "seen" } };
     expect(problem({ trigger: { type: "row_changed", propertyIds: [status] }, steps: [update] })).toBeNull();
-    expect(problem({ trigger: { type: "row_changed", propertyIds: [uuid(7)] } })).toBe("Automation outside the file");
+    expect(problem({ trigger: { type: "row_changed", propertyIds: [uuid(7)] } })).toBe("Routine outside the file");
     expect(problem({ trigger: { type: "manual" } })).toBeNull();
-    expect(problem({ trigger: { type: "manual" }, steps: [update] })).toBe("Automation step needs a row");
+    expect(problem({ trigger: { type: "manual" }, steps: [update] })).toBe("Routine step needs a row");
     const condition = { type: "row", filter: { mode: "and", children: [{ propertyId: status, operator: "is_empty" }] } };
     expect(problem({ trigger: { type: "row_changed", propertyIds: [] }, conditions: [condition] })).toBeNull();
-    expect(problem({ trigger: { type: "manual" }, conditions: [condition] })).toBe("Automation condition needs a row");
+    expect(problem({ trigger: { type: "manual" }, conditions: [condition] })).toBe("Routine condition needs a row");
   });
 });
 
