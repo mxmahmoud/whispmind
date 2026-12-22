@@ -503,7 +503,8 @@ describe("what an AI step is given", () => {
     await boris.post(`/api/databases/${plans.id}/rows`, { title: "Party", values: { [plans.ids.Payment!]: [row.json().row.id] } });
 
     const given = async (viewId: string) => {
-      const id = await made({ steps: [step({ sources: { row: false, viewId } }), { type: "update_row", values: { [cols.Summary!]: "{{ai.text}}" } }] });
+      // For its owner alone, who is given what comes from another database too.
+      const id = await made({ steps: [step({ sources: { row: false, viewId } }), { type: "notify", to: [{ kind: "runner" }], title: "Payments", body: "{{ai.text}}" }] });
       await addRow("Now");
       await settle();
       await boris.delete(`/api/automations/${id}`);

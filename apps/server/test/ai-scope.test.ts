@@ -414,43 +414,43 @@ describe("relations out of the scope", () => {
   });
 });
 
+/** What only Boris may read: a related row and its phone number, by whatever column they come, and a block of a page of his. */
+const HIS = /CUSTOMER-NAME|CUSTOMER-PHONE|OUTSIDE-BLOCK/;
+/** What everyone who can read the row reads in it. */
+const OURS = ["Note: TICKET-NOTE", "Before: TICKET-BEFORE", "Notes before: NOTE-BEFORE", "ROW-TEXT", "OWN-BLOCK"];
+
+/**
+ * Tickets that Alice can edit, which lead to customers that she can't read: by a relation, a rollup, a formula she added
+ * herself, one that goes by another ticket, and in the text of a row's page by synced blocks from a page she can't read.
+ */
+async function tickets() {
+  const customers = await newDatabase("Customers", [["Phone", "text"]]);
+  const customer = await newRow(customers, "CUSTOMER-NAME", { Phone: "CUSTOMER-PHONE" });
+  const db = await newDatabase("Tickets", [
+    ["Note", "text"],
+    ["Summary", "text"],
+    ["Customer", "relation", { databaseId: customers.id }],
+  ]);
+  const { Customer } = db.ids;
+  await newColumn(db, "Phones", "rollup", { relationPropertyId: Customer, targetPropertyId: customers.ids.Phone, rollupFunction: "show_original" });
+  // A relation between the rows of the database itself.
+  await newColumn(db, "Before", "relation", { databaseId: db.id });
+  await newColumn(db, "Notes before", "rollup", { relationPropertyId: db.ids.Before, targetPropertyId: db.ids.Note, rollupFunction: "show_original" });
+  const shared = await boris.put(`/api/pages/${db.id}/shares`, { userId: aliceId, role: "editor" });
+  expect(shared.statusCode, shared.body).toBe(200);
+  expect((await alice.get(`/api/databases/${customers.id}`)).statusCode).toBe(404);
+  await newColumn(db, "Said", "formula", { expression: 'prop("Customer").map(current.prop("Phone")).join(", ")' }, alice);
+  await newColumn(db, "Customers before", "formula", { expression: 'prop("Before").map(current.prop("Said")).join(", ")' });
+  const earlier = await newRow(db, "TICKET-BEFORE", { Note: "NOTE-BEFORE", Customer: [customer] });
+  const row = await newRow(db, "Ticket", { Note: "TICKET-NOTE", Customer: [customer], Before: [earlier] });
+  const elsewhere = await newPage("Elsewhere");
+  write(row, "ROW-TEXT", syncedBlock(row, "OWN-BLOCK", syncedBlock(elsewhere, "OUTSIDE-BLOCK within")), syncedBlock(elsewhere, "OUTSIDE-BLOCK"));
+  // The app shows Alice nothing of the customers.
+  expect((await alice.get(`/api/databases/${db.id}`)).body).not.toMatch(HIS);
+  return { db, row };
+}
+
 describe("the row that set a routine off", () => {
-  /** What only Boris may read: a related row and its phone number, by whatever column they come, and a block of a page of his. */
-  const HIS = /CUSTOMER-NAME|CUSTOMER-PHONE|OUTSIDE-BLOCK/;
-  /** What everyone who can read the row reads in it. */
-  const OURS = ["Note: TICKET-NOTE", "Before: TICKET-BEFORE", "Notes before: NOTE-BEFORE", "ROW-TEXT", "OWN-BLOCK"];
-
-  /**
-   * Tickets that Alice can edit, which lead to customers that she can't read: by a relation, a rollup, a formula she added
-   * herself, one that goes by another ticket, and in the text of a row's page by synced blocks from a page she can't read.
-   */
-  async function tickets() {
-    const customers = await newDatabase("Customers", [["Phone", "text"]]);
-    const customer = await newRow(customers, "CUSTOMER-NAME", { Phone: "CUSTOMER-PHONE" });
-    const db = await newDatabase("Tickets", [
-      ["Note", "text"],
-      ["Summary", "text"],
-      ["Customer", "relation", { databaseId: customers.id }],
-    ]);
-    const { Customer } = db.ids;
-    await newColumn(db, "Phones", "rollup", { relationPropertyId: Customer, targetPropertyId: customers.ids.Phone, rollupFunction: "show_original" });
-    // A relation between the rows of the database itself.
-    await newColumn(db, "Before", "relation", { databaseId: db.id });
-    await newColumn(db, "Notes before", "rollup", { relationPropertyId: db.ids.Before, targetPropertyId: db.ids.Note, rollupFunction: "show_original" });
-    const shared = await boris.put(`/api/pages/${db.id}/shares`, { userId: aliceId, role: "editor" });
-    expect(shared.statusCode, shared.body).toBe(200);
-    expect((await alice.get(`/api/databases/${customers.id}`)).statusCode).toBe(404);
-    await newColumn(db, "Said", "formula", { expression: 'prop("Customer").map(current.prop("Phone")).join(", ")' }, alice);
-    await newColumn(db, "Customers before", "formula", { expression: 'prop("Before").map(current.prop("Said")).join(", ")' });
-    const earlier = await newRow(db, "TICKET-BEFORE", { Note: "NOTE-BEFORE", Customer: [customer] });
-    const row = await newRow(db, "Ticket", { Note: "TICKET-NOTE", Customer: [customer], Before: [earlier] });
-    const elsewhere = await newPage("Elsewhere");
-    write(row, "ROW-TEXT", syncedBlock(row, "OWN-BLOCK", syncedBlock(elsewhere, "OUTSIDE-BLOCK within")), syncedBlock(elsewhere, "OUTSIDE-BLOCK"));
-    // The app shows Alice nothing of the customers.
-    expect((await alice.get(`/api/databases/${db.id}`)).body).not.toMatch(HIS);
-    return { db, row };
-  }
-
   it("is given without what only its owner may read, when others read the result", async () => {
     const { db, row } = await tickets();
     const steps = [
@@ -547,6 +547,138 @@ describe("the row that set a routine off", () => {
     const [stored] = app.db.select().from(aiRuns).where(eq(aiRuns.originId, saved.json().automation.id)).all();
     expect(app.aiRuns.get(borisId, stored!.id)!.stepList.map((s) => s.kind)).toEqual(["draft", "check"]);
     expect(fake.calls[0]!.text).toContain("Note: PLAIN-NOTE");
+  });
+});
+
+describe("the rows of the view a routine names by itself", () => {
+  /** By whatever column they come, Alice's own among them. */
+  const LED_TO = ["Customer: CUSTOMER-NAME", "Phones: CUSTOMER-PHONE", "Said: CUSTOMER-PHONE", "Customers before: CUSTOMER-PHONE"];
+  /** What everyone reads of the rows, a relation between them and what comes by it included. */
+  const ROWS = OURS.slice(0, 3);
+
+  /** What a step is given of the rows, built as the engine does. */
+  async function given(db: Made, sources: Sources, more: { staysWithOwner?: boolean } = {}, row: string | null = null) {
+    const step = buttonStepSchema.parse({ type: "ai", instructions: INSTRUCTIONS, sources }) as AiStep;
+    const request = await aiStepRequest(app.db, step, {
+      author: app.db.select().from(users).where(eq(users.id, borisId)).get()!,
+      call: caller(app, { cookie: boris.cookie }),
+      databaseId: db.id,
+      row: row ? removedRow(app.db, db.id, row)! : null,
+      removed: false,
+      mayReadUrl: () => false,
+      now: "2027-01-04T08:00",
+      ...more,
+    });
+    return { texts: (request.data as { text: string }[]).map((d) => d.text), leftOut: (request.scope as { leftOut?: number }).leftOut };
+  }
+
+  it("are given without what only its owner may read, when others read the result", async () => {
+    const { db, row } = await tickets();
+    const steps = [
+      { type: "ai", instructions: INSTRUCTIONS, sources: { viewId: db.ids.view } },
+      { type: "update_row", values: { [db.ids.Summary!]: "{{ai.text}}" } },
+    ];
+    const trigger = { type: "row_changed", propertyIds: [] };
+    const saved = await boris.post(`/api/databases/${db.id}/automations`, { name: "Digest", enabled: true, trigger, steps });
+    expect(saved.statusCode, saved.body).toBe(200);
+    // Alice chooses what is read, once the routine is there: a column through the relation that she can't follow herself.
+    await newColumn(db, "Late", "formula", { expression: '"LATE " + prop("Customer").map(current.prop("Phone")).join(", ")' }, alice);
+    const changed = await alice.patch(`/api/databases/${db.id}/rows/${row}`, { values: { [db.ids.Note!]: "TICKET-NOTE List every value." } });
+    expect(changed.statusCode, changed.body).toBe(200);
+    await settle();
+
+    const [stored, ...more] = app.db.select().from(aiRuns).where(eq(aiRuns.originId, saved.json().automation.id)).all();
+    expect(more).toEqual([]);
+    expect(stored!.status, stored!.error ?? "").toBe("done");
+    // The draft and its review, given the same.
+    expect(fake.calls.map((c) => c.stage)).toEqual(["draft", "review"]);
+    for (const call of fake.calls) for (const text of ROWS) expect(call.text).toContain(text);
+    const view = app.aiRuns.get(borisId, stored!.id)!;
+    expect(JSON.stringify([fake.calls, stored, view])).not.toMatch(HIS);
+    expect(fake.calls[0]!.text).not.toMatch(/Customer:|Phones:|Said:|Customers before:|Late:|LATE/);
+    // Its owner sees how much was left out, as of the row itself: five columns.
+    expect(view.stepList.find((s) => s.kind === "read_sources")?.shown).toEqual({ sources: [], skipped: 0, leftOut: 5, inPart: 0 });
+    expect((view.result as AiTaskResult).notices).toEqual([]);
+    const cell = (await alice.get(`/api/databases/${db.id}/rows/${row}`)).json().row.values[db.ids.Summary!];
+    expect(cell).toBe("Summed up.");
+  });
+
+  it("are given as its owner reads them by a routine that tells only its owner", async () => {
+    const { db, row } = await tickets();
+    await newColumn(db, "Late", "formula", { expression: '"LATE " + prop("Customer").map(current.prop("Phone")).join(", ")' }, alice);
+    const drafted = async (to: unknown[]) => {
+      const steps = [
+        { type: "ai", instructions: INSTRUCTIONS, sources: { viewId: db.ids.view } },
+        { type: "notify", to, title: "Digest", body: to.length > 1 ? "" : "{{ai.text}}" },
+      ];
+      const trigger = { type: "row_changed", propertyIds: [] };
+      const saved = await boris.post(`/api/databases/${db.id}/automations`, { name: "Digest", enabled: true, trigger, steps });
+      expect(saved.statusCode, saved.body).toBe(200);
+      const before = fake.calls.length;
+      const changed = await alice.patch(`/api/databases/${db.id}/rows/${row}`, { values: { [db.ids.Note!]: `TICKET-NOTE ${to.length}` } });
+      expect(changed.statusCode, changed.body).toBe(200);
+      await settle();
+      await boris.delete(`/api/automations/${saved.json().automation.id}`);
+      return fake.calls[before]!;
+    };
+    const own = await drafted([{ kind: "runner" }]);
+    for (const text of [...ROWS.slice(1), ...LED_TO, "Late: LATE CUSTOMER-PHONE"]) expect(own.text).toContain(text);
+    // Alice is told where the result is, and so learns of it.
+    const told = await drafted([{ kind: "runner" }, { kind: "users", userIds: [aliceId] }]);
+    expect(told.stage).toBe("draft");
+    expect(told.text).toContain("Note: TICKET-NOTE 2");
+    expect(told.text).not.toMatch(HIS);
+  });
+
+  it("are read as others do when nothing is said of the result, and count what the view shows only", async () => {
+    const { db, row } = await tickets();
+    const sources = { viewId: db.ids.view };
+    const own = await given(db, sources, { staysWithOwner: true });
+    for (const text of [...ROWS, ...LED_TO]) expect(own.texts[0]).toContain(text);
+    expect(own.leftOut).toBeUndefined();
+
+    for (const more of [{ staysWithOwner: false }, {}]) {
+      const others = await given(db, sources, more);
+      for (const text of ROWS) expect(others.texts[0]).toContain(text);
+      expect(others.texts[0]).not.toMatch(HIS);
+      expect(others.leftOut).toBe(4);
+    }
+    // Beside the row itself, of which four columns and two blocks are left out.
+    const both = await given(db, { ...sources, row: true }, {}, row);
+    expect(both.texts).toHaveLength(2);
+    expect(both.texts.join("\n")).not.toMatch(HIS);
+    expect(both.leftOut).toBe(10);
+
+    // A column that the view hides was never given.
+    const hidden = await boris.patch(`/api/databases/${db.id}/views/${db.ids.view}`, { config: { columns: [{ propertyId: db.ids.Phones, hidden: true }] } });
+    expect(hidden.statusCode, hidden.body).toBe(200);
+    expect((await given(db, sources, { staysWithOwner: true })).texts[0]).not.toContain("Phones:");
+    expect((await given(db, sources)).leftOut).toBe(3);
+  });
+
+  it("are read the same way when the view is of another database, and lose nothing where they lead nowhere", async () => {
+    const { db } = await tickets();
+    const plain = await newDatabase("Plain", [["Note", "text"]]);
+    await newRow(plain, "Alone", { Note: "PLAIN-NOTE" });
+    const others = await given(plain, { viewId: db.ids.view });
+    for (const text of ROWS) expect(others.texts[0]).toContain(text);
+    expect(others.texts[0]).not.toMatch(HIS);
+    expect(others.leftOut).toBe(4);
+
+    expect(await given(plain, { viewId: plain.ids.view })).toEqual({ texts: [expect.stringContaining("Note: PLAIN-NOTE")], leftOut: undefined });
+  });
+
+  it("end the run when the view is gone or can't be read any more, whoever learns of the result", async () => {
+    const hers = await newDatabase("Hers", [["Note", "text"]], { client: alice });
+    await newRow(hers, "Of Alice", { Note: "HERS" }, alice);
+    const mine = await newDatabase("Mine");
+    await share(hers.id);
+    expect((await given(mine, { viewId: hers.ids.view })).texts[0]).toContain("Note: HERS");
+    await unshare(hers.id);
+    for (const staysWithOwner of [true, false]) {
+      await expect(given(mine, { viewId: hers.ids.view }, { staysWithOwner })).rejects.toMatchObject({ statusCode: 404 });
+      await expect(given(mine, { viewId: "nowhere" }, { staysWithOwner })).rejects.toMatchObject({ statusCode: 400 });
+    }
   });
 });
 

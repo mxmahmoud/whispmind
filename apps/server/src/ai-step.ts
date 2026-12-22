@@ -24,7 +24,7 @@ import {
   type ViewConfig,
 } from "@whispmind/shared";
 import { canFill, cellsOf, type FillColumn } from "./ai-changes.js";
-import { readRows } from "./ai-databases.js";
+import { readRows, type OnlyPages } from "./ai-databases.js";
 import { scopeOfSources, type TaskResult } from "./ai-recipes.js";
 import { createSanitizer, endsInTag, type SanitizeScope } from "./ai-sanitize.js";
 import { blockLivesIn, inScope, isSource, scopeSet } from "./ai-scope.js";
@@ -227,10 +227,20 @@ export type AuthorCall = <T>(method: "GET" | "POST" | "PATCH", url: string, body
 const queryView = (call: AuthorCall, databaseId: string, viewId: string) =>
   call<{ rows: DatabaseRow[]; total: number } & CellNames>("POST", `/databases/${databaseId}/query`, { viewId, limit: VIEW_ROWS });
 
-/** Rows as text, one line each with the columns the view shows, as many as fit, and whether that is all of them. */
-function viewText(rows: readonly DatabaseRow[], total: number, names: CellNames, config: unknown, room: number): { text: string; whole: boolean } {
+/** The columns a view shows, of those that were read. */
+function shownColumns(properties: readonly DatabaseProperty[], config: unknown): DatabaseProperty[] {
   const hidden = new Set(((config as ViewConfig | null)?.columns ?? []).filter((c) => c.hidden).map((c) => c.propertyId));
-  const columns = names.properties.filter((p) => p.type === "title" || !hidden.has(p.id));
+  return properties.filter((p) => p.type === "title" || !hidden.has(p.id));
+}
+
+/** Rows as text, one line each with these columns, as many as fit, and whether that is all of them. */
+function viewText(
+  rows: readonly DatabaseRow[],
+  total: number,
+  names: CellNames,
+  columns: readonly DatabaseProperty[],
+  room: number,
+): { text: string; whole: boolean } {
   let text = "";
   let given = 0;
   for (const row of rows) {
@@ -242,42 +252,72 @@ function viewText(rows: readonly DatabaseRow[], total: number, names: CellNames,
   return given < total ? { text: `${text}(${total - given} more rows aren't given.)`, whole: false } : { text, whole: true };
 }
 
-/** The first rows of a view, as its author sees them there. */
-async function viewData(db: Db, call: AuthorCall, viewId: string): Promise<string> {
-  const view = db.select({ databaseId: databaseViews.databaseId, config: databaseViews.config }).from(databaseViews).where(eq(databaseViews.id, viewId)).get();
-  if (!view) throw new HttpError(400, "bad_step", t("automation.aiView"));
-  const read = await queryView(call, view.databaseId, viewId);
-  const names: CellNames = { properties: read.properties, people: read.people ?? {}, related: read.related ?? {}, rollupTargets: read.rollupTargets ?? {} };
-  return viewText(read.rows, read.total, names, view.config, VIEW_CHARS).text;
+interface ViewRows {
+  text: string;
+  whole: boolean;
+  /** How many of the columns the view shows held something that isn't in the text, since it comes from outside of the scope. */
+  leftOut: number;
+}
+
+/**
+ * The first rows of a view as text, `room` characters at most. The view says which rows and columns. Without `only`, their
+ * values are given as the author sees them there; with it, they are read again within that scope: what a relation, a rollup
+ * or a formula takes from a database outside of it is left out, whoever added that column. Null when the view is gone.
+ */
+async function viewRows(db: Db, input: AiStepInput, { id, viewId }: { id: string; viewId: string }, room: number, only?: OnlyPages): Promise<ViewRows | null> {
+  const read = await queryView(input.call, id, viewId);
+  const view = db.select({ config: databaseViews.config }).from(databaseViews).where(eq(databaseViews.id, viewId)).get();
+  if (!view) return null;
+  const seen: CellNames = { properties: read.properties, people: read.people ?? {}, related: read.related ?? {}, rollupTargets: read.rollupTargets ?? {} };
+  const shown = shownColumns(read.properties, view.config);
+  if (!only) return { ...viewText(read.rows, read.total, seen, shown, room), leftOut: 0 };
+
+  const ids = read.rows.map((row) => row.id);
+  const { rows, names, left, untold } = readRows(db, input.author.id, id, listProperties(db, id), ids, undefined, only);
+  const columns = shownColumns(names.properties, view.config).filter((p) => !left.includes(p.id) && !untold.includes(p.id));
+  const again = new Map(rows.map((row) => [row.id, row]));
+  /** Whether a row's cell in this column says nothing any more. Only what is worked out from other rows can lose its text. */
+  const loses = (p: DatabaseProperty) => {
+    if (!["relation", "rollup", "formula"].includes(p.type)) return false;
+    const kept = columns.filter((c) => c.id === p.id);
+    return read.rows.some((before) => {
+      const row = again.get(before.id);
+      return !!row && cellLines(before, [p], seen).length > cellLines(row, kept, names).length;
+    });
+  };
+  return { ...viewText(rows, read.total, names, columns, room), leftOut: shown.filter(loses).length };
+}
+
+/**
+ * The first rows of the view named by `viewId`, by the rule of the row itself (rowData): as their author reads them when
+ * the result stays with them, otherwise without what comes from another database than the view's own. A view that is gone,
+ * or that its author can't read any more, ends the run.
+ */
+async function viewData(db: Db, input: AiStepInput, viewId: string): Promise<ViewRows> {
+  const view = db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, viewId)).get();
+  let read: ViewRows | null = null;
+  if (view) {
+    const own = scopeSet(db, input.author.id, { pages: [], databases: [{ id: view.databaseId }] });
+    read = await viewRows(db, input, { id: view.databaseId, viewId }, VIEW_CHARS, input.staysWithOwner ? undefined : (id) => inScope(db, own, id));
+  }
+  if (!read) throw new HttpError(400, "bad_step", t("automation.aiView"));
+  return read;
 }
 
 /** Answers of the API that say that something is gone, or was never the author's to read. */
 const LOST = [400, 403, 404];
 
 /**
- * The first rows of a view chosen as a source, its share of the text at most. The view says which rows and columns, and
- * their values are read again within the run's scope (`only`): what a relation, a rollup or a formula takes from a
- * database outside of it is left out, the view's own database included, whose other rows the view doesn't show. Null when
- * the author can't read it any more: such a source is skipped, and doesn't fail the run.
+ * The first rows of a view chosen as a source, its share of the text at most, within the run's scope (`only`): the view's
+ * own database is outside of it too, unless it was chosen whole, since the view doesn't show its other rows. Null when the
+ * author can't read it any more: such a source is skipped, and doesn't fail the run.
  */
-async function chosenViewData(
-  db: Db,
-  input: AiStepInput,
-  chosen: { id: string; viewId: string },
-  only: (pageId: string) => boolean,
-  room: number,
-): Promise<{ text: string; whole: boolean } | null> {
+async function chosenViewData(db: Db, input: AiStepInput, chosen: { id: string; viewId: string }, only: OnlyPages, room: number): Promise<ViewRows | null> {
   if (!isSource(db, input.author.id, chosen.id, "database") || !isViewOf(db, chosen.viewId, chosen.id)) return null;
-  const read = await queryView(input.call, chosen.id, chosen.viewId).catch((err: unknown) => {
+  return viewRows(db, input, chosen, room, only).catch((err: unknown) => {
     if (err instanceof HttpError && LOST.includes(err.statusCode)) return null;
     throw err;
   });
-  const view = read && db.select({ config: databaseViews.config }).from(databaseViews).where(eq(databaseViews.id, chosen.viewId)).get();
-  if (!view) return null;
-  const ids = read.rows.map((row) => row.id);
-  const { rows, names, left, untold } = readRows(db, input.author.id, chosen.id, listProperties(db, chosen.id), ids, undefined, only);
-  const properties = names.properties.filter((p) => !left.includes(p.id) && !untold.includes(p.id));
-  return viewText(rows, read.total, { ...names, properties }, view.config, room);
 }
 
 /** What an AI step's run works from. */
@@ -291,7 +331,8 @@ export interface AiStepInput {
   removed: boolean;
   /**
    * Whether the automation's author alone learns the result (resultStaysWithOwner, on all of its steps). They are given their
-   * row as they read it then; without a word on it, only what every reader of the row reads too (rowData).
+   * row, and the rows of the view named by `viewId`, as they read them then; without a word on it, nothing that comes from
+   * another database (rowData, viewData).
    */
   staysWithOwner?: boolean;
   /** Whether the address in the row may be read: not while a public form fills in its column. */
@@ -307,14 +348,16 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
   const data: { title: string; text: string; chosen?: "whole" | "part" }[] = [];
   const own = sources.row && row && input.databaseId ? rowData(db, input, input.databaseId, row) : null;
   if (own) data.push({ title: "The row that set the automation off", text: own.text });
-  if (sources.viewId && input.databaseId) data.push({ title: "Rows of a view", text: await viewData(db, input.call, sources.viewId) });
+  const view = sources.viewId && input.databaseId ? await viewData(db, input, sources.viewId) : null;
+  if (view) data.push({ title: "Rows of a view", text: view.text });
+  const leftOut = (own?.leftOut ?? 0) + (view?.leftOut ?? 0);
   // The chosen pages and databases go as ids: the run reads them itself. Only a view needs its author to be asked for.
   const scope = {
     pages: sources.pages ?? [],
     databases: (sources.databases ?? []).filter((d) => !d.viewId).map(({ id }) => ({ id })),
     skipped: 0,
     // Told with what the run didn't read of the chosen sources: a count, for its owner alone.
-    ...(own?.leftOut ? { leftOut: own.leftOut } : {}),
+    ...(leftOut ? { leftOut } : {}),
   };
   const views = (sources.databases ?? []).flatMap(({ id, viewId }) => (viewId ? [{ id, viewId }] : []));
   if (views.length) {
