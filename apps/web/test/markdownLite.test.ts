@@ -152,7 +152,7 @@ describe("inline text", () => {
       { type: "cite", numbers: [2], raw: "[2]" },
       { type: "cite", numbers: [1, 3], raw: "[1, 3]" },
     ]);
-    expect(inlines("[1](https://example.org)")[0]!.type).toBe("link");
+    expect(inlines("[1](http://a.b)")[0]!.type).toBe("link");
   });
 
   it("stays quick on text built to make a reader slow", () => {
