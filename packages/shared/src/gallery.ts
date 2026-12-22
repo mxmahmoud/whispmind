@@ -4,7 +4,7 @@ import { coverSchema, iconSchema, titleSchema, DESCRIPTION_MAX } from "./pages.j
 import { PEOPLE_TYPES, PROPERTY_TYPES, propertyConfigSchema, viewConfigSchema, type PropertyType } from "./databases.js";
 import { filterGroupLeaves, VIEW_TYPES } from "./views.js";
 import { automationConditionsSchema, automationInput, isTimeZone, type AutomationCondition, type AutomationTrigger } from "./automations.js";
-import { aiStepProblem, usesAi, type ButtonStep } from "./buttons.js";
+import { aiStepProblem, type ButtonStep } from "./buttons.js";
 
 // The template gallery: ready-made templates that come with Whispmind, templates administrators share with the whole
 // server, and template files (.whispmind-template.json) to carry a template from one server to another.
@@ -101,7 +101,7 @@ export const templateFileAutomationSchema = automationInput.extend({
 });
 export type TemplateFileAutomation = z.infer<typeof templateFileAutomationSchema>;
 
-/** What portableAutomation and readerAutomation read and give back of an automation. */
+/** What portableAutomation reads and gives back of an automation. */
 interface AutomationParts {
   steps: ButtonStep[];
   conditions: AutomationCondition[];
@@ -139,19 +139,6 @@ export function portableAutomation<T extends AutomationParts>(a: T): Omit<T, "ac
   const kept: T & { access?: unknown } = { ...a, steps };
   delete kept.access;
   return kept;
-}
-
-/**
- * An automation as someone who can't edit its database may take it along, in a copy or a template file: what
- * portableAutomation keeps, without notify steps, as the automations list doesn't show them whom a notify step tells,
- * and what. Null when nothing is left to run, or with an AI step, whose instructions the list doesn't show them either.
- */
-export function readerAutomation<T extends AutomationParts>(a: T): Omit<T, "access"> | null {
-  const portable = portableAutomation(a);
-  // Nor does the list show them an AI step's instructions, and the steps after it make no sense without it.
-  if (usesAi(portable?.steps)) return null;
-  const steps = portable?.steps.filter((step) => step.type !== "notify") ?? [];
-  return portable && steps.length ? { ...portable, steps } : null;
 }
 
 /**
@@ -371,10 +358,15 @@ export const useGalleryTemplateInput = z
   })
   .refine((v) => !!v.pageId !== !!v.workspaceId);
 
-/** The automations a template or a copy brought: how many, and how many of them were added paused. */
+/**
+ * The automations a template or a copy brought: how many, how many of them were added paused, and how many of the original's
+ * were `left` behind, as the person may not change them, or not open a page they write to. A template file or a ready-made
+ * template leaves none: it holds only what was taken along when it was made.
+ */
 export interface TemplateAutomationsAdded {
   added: number;
   paused: number;
+  left: number;
 }
 
 /** Shares a template page with the whole server (or updates the copy shared before). */

@@ -3,7 +3,6 @@ import { asc, eq, inArray } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
 import {
-  atLeast,
   automationTriggerSchema,
   buttonStepSchema,
   dayIn,
@@ -16,7 +15,6 @@ import {
   portableAutomation,
   pruneFilterGroup,
   readConditions,
-  readerAutomation,
   shiftDate,
   t,
   TEMPLATE_AUTOMATIONS_MAX,
@@ -42,9 +40,8 @@ import { fileStore, holdFiles } from "./files.js";
 import { encodeContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { listDescendants } from "./pages.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
-import { auditBroughtAutomations, broughtAccess, keepsNotifySteps, renewBlockIds, withoutNotifySteps } from "./templates.js";
+import { auditBroughtAutomations, broughtAccess, keepsNotifySteps, mayTakeAlong, renewBlockIds, withoutNotifySteps } from "./templates.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
-import { getPageRole } from "./permissions.js";
 import { HttpError } from "./http.js";
 
 /*
@@ -53,10 +50,10 @@ import { HttpError } from "./http.js";
  * is a UUID, replaced by a new one when the template is used, wherever it appears (links between its pages, cells,
  * views, file links), as copyTree does.
  * The ready-made templates (gallery-builtins.ts) and the server's templates (server_templates) are kept in this form.
- * The automations of its databases travel too, without what only makes sense on the server they come from (see
- * portableAutomation, and readerAutomation for someone who can't edit the database), and are added paused unless a
- * ready-made template is used in the app. One with an AI step is added paused even then. Who may change what a
- * template brings is said by broughtAccess (templates.ts): the person using it, and for a guest the database's editors.
+ * The automations of its databases travel too, those that the person making the file may change (mayTakeAlong), without what
+ * only makes sense on the server they come from (portableAutomation). They are added paused unless a ready-made template is
+ * used in the app. One with an AI step is added paused even then. Who may change what a template brings is said by
+ * broughtAccess (templates.ts): the person using it, and for a guest the database's editors.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -113,8 +110,8 @@ function fileAutomation(a: typeof automations.$inferSelect): TemplateFileAutomat
  * Makes a template file from a page and everything under it, as `userId` sees it. What would not mean anything on
  * another server is left out: people in cells, relations to databases outside the page, the server's own fonts, and
  * in automations webhooks, links to open, people chosen by name and weather conditions (portableAutomation); an
- * automation that names anything else outside the page goes. Of a database `userId` can't edit, automations come
- * without their notify steps too (readerAutomation), as the automations list hides them from that person.
+ * automation that names anything else outside the page goes, and so does one that `userId` may not change (mayTakeAlong):
+ * the file would tell what the app doesn't show them.
  * Like copyTree, it doesn't carry the databases' unique constraints (a lossless copy of one database is its export).
  */
 export async function templateToFile(
@@ -262,11 +259,11 @@ export async function templateToFile(
   const saved = databases.length
     ? db.select().from(automations).where(inArray(automations.databaseId, databases)).orderBy(asc(automations.createdAt)).all()
     : [];
-  const editor = new Map(databases.map((id) => [id, atLeast(getPageRole(db, userId, id), "editor")]));
   const carried: TemplateFileAutomation[] = [];
   for (const row of saved) {
-    const read = fileAutomation(row);
-    const a = read && (editor.get(read.databaseId) ? portableAutomation(read) : readerAutomation(read));
+    // Asked of the row as stored: a file says neither whose an automation is nor who may change it.
+    const read = mayTakeAlong(db, userId, row) ? fileAutomation(row) : null;
+    const a = read && portableAutomation(read);
     if (a && !templateAutomationProblem(file, a)) carried.push(a);
   }
   if (carried.length) file.automations = carried.slice(0, TEMPLATE_AUTOMATIONS_MAX);
@@ -329,7 +326,7 @@ export async function useTemplateFile(
   const root = file.pages.find((p) => p.id === file.root)!;
   const canRead = canReadAs(db, target.userId);
   const today = new Date();
-  const added: TemplateAutomationsAdded = { added: 0, paused: 0 };
+  const added: TemplateAutomationsAdded = { added: 0, paused: 0, left: 0 };
   const made: { id: string; name: string; databaseId: string }[] = [];
   // Button columns that notify people come without those steps for a guest or with a token, as in a copy.
   const keepNotify = keepsNotifySteps(db, target.userId);

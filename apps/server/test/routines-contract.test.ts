@@ -22,7 +22,6 @@ import {
   namesAiResult,
   NO_AI_SOURCES,
   portableAutomation,
-  readerAutomation,
   readsBeyondRow,
   resultStaysWithOwner,
   routineFormOf,
@@ -369,9 +368,6 @@ describe("a routine in a copy or a template file", () => {
     expect(kept).toStrictEqual({ name: "Weekly summary", conditions: [], steps: [ai({ sources: { web: true } }), append(), tell()] });
     expect(scopeOf(kept.steps)).toEqual({ pages: [], databases: [] });
     expect(original).toStrictEqual(before);
-
-    const read = readerAutomation({ access: { edit: "owner", ask: false }, conditions: [], steps: [addRow, tell()] })!;
-    expect(read).toStrictEqual({ conditions: [], steps: [addRow] });
   });
 
   it("keeps any other step as it is", () => {

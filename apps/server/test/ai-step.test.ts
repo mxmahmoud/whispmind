@@ -7,7 +7,6 @@ import {
   AI_RUN_LIMITS,
   buttonConfigSchema,
   buttonStepSchema,
-  readerAutomation,
   templateAutomationProblem,
   type AiTaskResult,
   type Automation,
@@ -350,8 +349,6 @@ describe("setting up an AI step", () => {
     expect(runs[0]!.aiRunId).toBe(runsOf(id)[0]!.id);
     expect((await boris.get(`/api/ai/runs/${runs[0]!.aiRunId}`)).statusCode).toBe(200);
     expect((await alice.get(`/api/ai/runs/${runs[0]!.aiRunId}`)).statusCode).toBe(404);
-    // Someone who takes a copy of what they can only read gets no automation with hidden instructions.
-    expect(readerAutomation({ steps: [edited.steps[0]!, { type: "update_row", values: {} }], conditions: [] })).toBeNull();
   });
 });
 

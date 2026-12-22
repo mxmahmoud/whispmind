@@ -818,7 +818,7 @@ function buildServer(
     {
       title: "Use a template",
       description:
-        "Starts a page from a template listed by list_templates. Give `spaceId` to make a new page at the top of that space, or `pageId` to fill an existing page that is still empty (no content, not locked, not itself a template); a page that already has content is refused, so nothing is overwritten. The automations its databases bring come paused (they run as you once turned on: with update_database_automation, or in the app for those that notify people), and its button properties come without steps that notify people. Returns the page's id and how many automations were added and paused.",
+        "Starts a page from a template listed by list_templates. Give `spaceId` to make a new page at the top of that space, or `pageId` to fill an existing page that is still empty (no content, not locked, not itself a template); a page that already has content is refused, so nothing is overwritten. The automations its databases bring come paused (they run as you once turned on: with update_database_automation, or in the app for those that notify people), and its button properties come without steps that notify people. Automations of a space's template page that you may not change stay behind. Returns the page's id and how many automations were added, paused and left behind.",
       inputSchema: {
         templateId: z.string().min(1).max(100).describe("A template's id, from list_templates."),
         spaceId: z.string().min(1).max(100).optional().describe("A space (see list_spaces): makes a new page at its top."),
@@ -829,7 +829,7 @@ function buildServer(
     async ({ templateId, spaceId, pageId }) => {
       if (!!spaceId === !!pageId) throw new ApiError("Give exactly one of spaceId (a new page) or pageId (an empty page to fill).");
       // The request refuses to fill a page that shows anything (a widget or an image too), a template or a locked page.
-      const made = await call<{ pageId: string; automations: { added: number; paused: number } }>("POST", "/gallery/use", {
+      const made = await call<{ pageId: string; automations: { added: number; paused: number; left: number } }>("POST", "/gallery/use", {
         id: templateId,
         automations: "paused",
         ...(spaceId ? { workspaceId: spaceId } : { pageId }),

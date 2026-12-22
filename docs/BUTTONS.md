@@ -342,20 +342,22 @@ another server), dates and schedules wait until it is right, for 30 minutes at m
 ### In templates and copies
 
 Copying a page (*Duplicate*, a template page of a space, a row template, a daily note's template) copies the automations
-of the databases inside it. The copies are always **paused**, and they run as the person who made the copy once turned
-on. Someone who can edit the original database gets them as they are. Anyone else gets them without what the automations
-list hides from them: no webhooks, no links to open, no notify steps, and no automation with a weather condition. An
-automation left with nothing to run stays behind, and so does one that writes to a page outside the copy that the person
-can't read.
+of the databases inside it that **you may change**: your own, and those their owner leaves to the editors of the database
+if you are one. They come as they are, but for the pages and databases chosen for an AI step to read. The copies are always
+**paused**, and they run as the person who made the copy once turned on.
 
-An automation with an AI step stays behind for someone who can only read the original database, as its instructions are
-not shown to them. A template file with an AI step is refused when the step names a view, a column or a database outside
-the file.
+All others stay behind whole, as the app shows you little more than their name: a copy would tell what they ask an AI, whom
+they tell and which addresses they call. An automation that writes to a page outside the copy that you can't read stays
+behind too. When you use a template page from the gallery, the app says how many did. So that others get the automations of
+a page you made for them to copy, let the database's editors change these, and give those people the role "Editor" there.
 
-Template files and the gallery's templates carry automations the same way (see [Template
-gallery](EDITOR.md#template-gallery)). Only a ready-made template used in the app keeps its automations on. An automation
-with an AI step is added paused even then: it runs with the requests and the access of whoever turns it on, who should
-read its instructions first.
+Template files hold the automations that the person making the file may change, without webhooks, links to open, people
+chosen by name and weather conditions (see [Template gallery](EDITOR.md#template-gallery)). This also goes for a page an
+administrator shares with the whole server. A template file with an AI step is refused when the step names a view, a column or
+a database outside the file.
+
+Only a ready-made template used in the app keeps its automations on. An automation with an AI step is added paused even
+then: it runs with the requests and the access of whoever turns it on, who should read its instructions first.
 
 Copies, templates and database imports made by a guest or with an API token bring button columns without their notify
 steps. Each automation a template or a copy brings is written in the activity log as "Automation created", marked

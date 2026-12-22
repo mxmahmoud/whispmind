@@ -99,8 +99,8 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  // Once used: how many automations came paused, said before the dialog closes.
-  const [paused, setPaused] = useState(0);
+  // Once used: how many automations came paused, and how many stayed behind, said before the dialog closes.
+  const [brought, setBrought] = useState<TemplateAutomationsAdded | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
 
@@ -128,11 +128,12 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
       const { pageId, automations } = await api<{ pageId: string; automations?: TemplateAutomationsAdded }>("/gallery/use", { method: "POST", body });
       await refresh();
       if (intoPage) await qc.invalidateQueries({ queryKey: keys.page(intoPage.pageId) });
-      if (!automations?.paused) close();
-      else setPaused(automations.paused);
+      const told = tells(automations);
+      if (told) setBrought(told);
+      else close();
       if (!intoPage) {
         // Ready to be named, unless the notice about its automations is still in front: its button has the focus.
-        if (!automations?.paused) markNewPage(pageId);
+        if (!told) markNewPage(pageId);
         navigate(`/page/${pageId}`);
       }
     } catch (err) {
@@ -153,8 +154,9 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
         timeZone: browserTimeZone(),
       });
       await Promise.all([refresh(), qc.invalidateQueries({ queryKey: galleryKey }), qc.invalidateQueries({ queryKey: ["page-templates"] })]);
-      if (!automations?.paused) close();
-      else setPaused(automations.paused);
+      const told = tells(automations);
+      if (told) setBrought(told);
+      else close();
       navigate(`/page/${page.id}`);
     } catch (err) {
       setError(err);
@@ -210,8 +212,8 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
           </div>
         </div>
 
-        {paused > 0 && <AutomationsPaused count={paused} onClose={close} />}
-        <div className={paused > 0 ? "hidden" : "flex min-h-0 flex-1"}>
+        {brought && <AutomationsBrought {...brought} onClose={close} />}
+        <div className={brought ? "hidden" : "flex min-h-0 flex-1"}>
           {/* Filters, on wide screens. */}
           <nav
             className="hidden w-48 shrink-0 flex-col gap-0.5 border-r border-neutral-200 p-3 sm:flex dark:border-neutral-800"
@@ -313,15 +315,22 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
   );
 }
 
-/** After a template brought automations that are paused: they wait to be checked and turned on. */
-function AutomationsPaused({ count, onClose }: { count: number; onClose: () => void }) {
+/** What a template brought, when there is something to say of its automations: some wait to be turned on, or stayed behind. */
+const tells = (brought: TemplateAutomationsAdded | undefined) => (brought && (brought.paused || brought.left) ? brought : null);
+
+/**
+ * After a template was used: its automations that came are paused, and wait to be checked and turned on; those that the person
+ * may not change didn't come.
+ */
+export function AutomationsBrought({ paused, left, onClose }: Pick<TemplateAutomationsAdded, "paused" | "left"> & { onClose: () => void }) {
+  const lines = [paused > 0 && t("gallery.automationsPaused", { count: paused }), left > 0 && t("gallery.routinesLeft", { count: left })];
   return (
-    <div className="flex flex-col items-center gap-3 px-6 py-10 text-center" role="status" data-gallery-automations-paused={count}>
+    <div className="flex flex-col items-center gap-3 px-6 py-10 text-center" role="status" data-gallery-automations-paused={paused} data-gallery-automations-left={left}>
       <span className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400">
         <Zap size={20} />
       </span>
-      <p className="font-medium">{t("gallery.automationsPaused", { count })}</p>
-      <p className="max-w-md text-sm text-neutral-500">{t("gallery.automationsPausedHelp")}</p>
+      <p className="max-w-md font-medium">{lines.filter(Boolean).join(" ")}</p>
+      {paused > 0 && <p className="max-w-md text-sm text-neutral-500">{t("gallery.automationsPausedHelp")}</p>}
       <Button onClick={onClose} autoFocus className="mt-2" data-gallery-done>
         {t("common.ok")}
       </Button>

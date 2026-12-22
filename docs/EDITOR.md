@@ -260,7 +260,8 @@ A template travels as a small `.whispmind-template.json` file, like colour theme
   on the server are left out, since they mean nothing elsewhere. The automations come along without what only works on
   this server or for its people: webhooks, links to open and people chosen by name are left out. An automation with a
   weather condition (a place is personal data) is left out, and so is one that names a page, column or database outside
-  the template. Of a database you can't edit, notify steps are left out too, as you can't see whom they tell or what.
+  the template. The file holds only the automations you may change (see [In templates and
+  copies](BUTTONS.md#in-templates-and-copies)).
 - **Import**: *Import a file* in the gallery makes a template page at the top of the chosen space, offered from then on
   like any template page of that space. Files exported by Nootion, the project Whispmind started from
   (`.nootion-template.json`), import the same way. Automations in the file are added paused. A file whose automations

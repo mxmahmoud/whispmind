@@ -562,7 +562,7 @@ describe("automations in templates", () => {
     const ws = await alice.personalWorkspace();
     const res = await upload(alice, "/api/gallery/import", file, { workspaceId: ws, timeZone: "America/New_York" });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json().automations).toEqual({ added: 4, paused: 4 });
+    expect(res.json().automations).toEqual({ added: 4, paused: 4, left: 0 });
     const root = res.json().page.id as string;
     const tasks = children(root).find((p) => p.title === "Tâches")!;
     const log = children(root).find((p) => p.title === "Journal")!;
@@ -670,10 +670,10 @@ describe("automations in templates", () => {
     expect(await status({})).toBe(200);
   });
 
-  it("come along paused when a page is copied, and without what is hidden from someone who can't edit the original", async () => {
+  it("come along paused when a page is copied, and stay behind for someone who can't edit the original", async () => {
     const t = await automatedTemplate(boris);
     const borisId = await boris.id();
-    // Boris may edit the original: everything comes, paused, with him as its author.
+    // Boris may change them: everything comes, paused, with him as its author.
     const copy = (await boris.post(`/api/pages/${t.root}/duplicate`)).json().page.id as string;
     const copied = automationsOf(databasesUnder(copy).map((d) => d.id));
     expect(copied).toHaveLength(7);
@@ -684,24 +684,25 @@ describe("automations in templates", () => {
     // The original ones are unchanged.
     expect(automationsOf([t.database]).filter((a) => a.enabled)).toHaveLength(6);
 
-    // Alice only reads the template: no webhook, no notify step (the automations list hides whom it tells, and what),
-    // no weather, nothing written where she can't read; neither in a copy nor in a template file.
+    // Alice only reads the template: she sees of each what kind of steps it has, and a copy or a file tells her no more,
+    // also where every editor of the database may change them. The rest of the template comes along.
+    app.db.update(automations).set({ access: { edit: "editors", ask: false } }).where(eq(automations.databaseId, t.database)).run();
     expect((await boris.put(`/api/pages/${t.root}/shares`, { userId: t.alice, role: "viewer" })).statusCode).toBe(200);
     const shown = (await alice.get(`/api/databases/${t.database}/automations`)).json().automations as { name: string; steps: ButtonStep[] }[];
     expect(shown.find((a) => a.name === "Prévenir")!.steps).toEqual([{ type: "notify" }]);
-    const hidden = [t.outside, "example.org", "Town", '"users"', '"notify"', "Tâche {{row.title}}", "Merci de vérifier"];
+    const hidden = [t.outside, "example.org", "Town", '"notify"', "Tâche {{row.title}}", "Merci de vérifier", "Rappel {{row.title}}", "Revue"];
     const ws = await alice.personalWorkspace();
     const used = await alice.post("/api/gallery/use", { id: t.root, workspaceId: ws });
     expect(used.statusCode, used.body).toBe(200);
-    expect(used.json().automations).toEqual({ added: 3, paused: 3 });
-    const hers = automationsOf(databasesUnder(used.json().pageId).map((d) => d.id));
-    expect(hers.map((a) => a.name).sort()).toEqual(["Chaque lundi", "La veille", "Lien et statut"]);
-    for (const a of hers) expect(a).toMatchObject({ enabled: false, createdBy: t.alice });
-    for (const gone of hidden) expect(JSON.stringify(hers)).not.toContain(gone);
-    const file = (await alice.get(`/api/gallery/${t.root}/file`)).json() as TemplateFile;
-    expect(file.automations!.map((a) => a.name)).toEqual(["La veille", "Chaque lundi", "Lien et statut"]);
-    for (const gone of hidden) expect(JSON.stringify(file)).not.toContain(gone);
-    // Boris may edit it: his file tells.
+    expect(used.json().automations).toEqual({ added: 0, paused: 0, left: 7 });
+    const databases = databasesUnder(used.json().pageId);
+    expect(databases.map((d) => d.title).sort()).toEqual(["Journal", "Tâches"]);
+    expect(automationsOf(databases.map((d) => d.id))).toEqual([]);
+    const file = await alice.get(`/api/gallery/${t.root}/file`);
+    expect((file.json() as TemplateFile).pages.length).toBeGreaterThan(3);
+    expect(file.json()).not.toHaveProperty("automations");
+    for (const gone of hidden) expect(file.body).not.toContain(gone);
+    // Boris may change them: his file tells.
     expect(JSON.stringify((await boris.get(`/api/gallery/${t.root}/file`)).json())).toContain("Merci de vérifier");
   });
 
@@ -747,7 +748,7 @@ describe("automations in templates", () => {
       return { added: res.json().automations, state: Object.fromEntries(made.map((a) => [a.name, a.enabled])), made };
     };
     const inApp = await use(alice);
-    expect(inApp.added).toEqual({ added: 2, paused: 1 });
+    expect(inApp.added).toEqual({ added: 2, paused: 1, left: 0 });
     expect(inApp.state).toEqual({ Tell: true, Weekly: false });
     for (const a of inApp.made) expect(a).toMatchObject({ createdBy: await alice.id(), timeZone: "Europe/Berlin" });
     expect(inApp.made.find((a) => a.name === "Weekly")!.trigger).toMatchObject({ timeZone: "Europe/Berlin", startDate: dayIn(new Date(), "Europe/Berlin") });
@@ -759,7 +760,7 @@ describe("automations in templates", () => {
     expect(res.statusCode, res.body).toBe(200);
     const token = new TokenClient(app, res.json().token);
     const byToken = await use(token);
-    expect(byToken.added).toEqual({ added: 2, paused: 2 });
+    expect(byToken.added).toEqual({ added: 2, paused: 2, left: 0 });
     expect(byToken.state).toEqual({ Tell: false, Weekly: false });
 
     // A server's template, and a template page copied with a token: paused as well.
@@ -1167,7 +1168,7 @@ describe("the planning hub", () => {
     const token = new TokenClient(app, made.json().token);
     const res = await token.post("/api/gallery/use", { id: "builtin:hub", workspaceId: ws, timeZone: "UTC" });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json().automations).toEqual({ added: 13, paused: 13 });
+    expect(res.json().automations).toEqual({ added: 13, paused: 13, left: 0 });
     const file = (await boris.get("/api/gallery/builtin:hub/file")).json() as TemplateFile;
     expect(file.name).toBe(text("hub.name"));
     expect(file.automations).toHaveLength(13);
@@ -1201,7 +1202,7 @@ describe("the planning hub", () => {
     const { page: shared, gina } = await guestPage();
     const res = await gina.post("/api/gallery/use", { id: "builtin:hub", pageId: shared, timeZone: "UTC" });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json().automations).toEqual({ added: 13, paused: 13 });
+    expect(res.json().automations).toEqual({ added: 13, paused: 13, left: 0 });
     const made = automationsOf(databasesUnder(shared).map((d) => d.id));
     const tell = made.find((a) => a.name === text("hub.autoDayBefore"))!;
     const stamp = made.find((a) => a.name === text("hub.autoStamp"))!;
@@ -1327,7 +1328,7 @@ describe("the planning hub", () => {
     ];
     const res = await alice.post("/api/gallery/use", { id: "builtin:project", workspaceId: await alice.personalWorkspace() });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json().automations).toEqual({ added: 1, paused: 1 });
+    expect(res.json().automations).toEqual({ added: 1, paused: 1, left: 0 });
     const [made] = automationsOf(databasesUnder(res.json().pageId).map((d) => d.id));
     expect(made!.enabled).toBe(false);
     expect(code(await enable(await tokenOf(alice), made!.id))).toEqual([403, "ai_token"]);

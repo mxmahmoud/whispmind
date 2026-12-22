@@ -2737,7 +2737,7 @@ describe("MCP server", () => {
       const blank = await boris.createPage(personal, "Blank");
       const filled = await call(writer, "use_template", { templateId: mine, pageId: blank });
       expect(filled.error, filled.text).toBe(false);
-      expect(filled.json()).toEqual({ pageId: blank, created: false, automations: { added: 0, paused: 0 } });
+      expect(filled.json()).toEqual({ pageId: blank, created: false, automations: { added: 0, paused: 0, left: 0 } });
 
       // A page with content is refused, text or not: nothing is overwritten.
       const written = await boris.createPage(personal, "Written");
