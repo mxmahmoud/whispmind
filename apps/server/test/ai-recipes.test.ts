@@ -1855,6 +1855,65 @@ describe("an automation's instructions", () => {
     expect((await taskResult({ web: true, rowUrl: `${shows.origin}/own` })).result).toMatchObject({ web: true, webRead: true });
   });
 
+  it("go with the pages and databases chosen for them, for the draft and its review alike", async () => {
+    const plans = await boris.createPage(space, "Plans");
+    app.db
+      .update(pages)
+      .set({ contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Lantern walk in May" }] }] } })
+      .where(eq(pages.id, plans))
+      .run();
+    const shows = await newDatabase("Shows", [["Place", "text"]]);
+    await newRow(shows.id, { [shows.ids.title!]: "Rose show", [shows.ids.Place!]: "Town hall" });
+    fake.state.workspace = [GARDEN];
+    fake.replies.draft = ['{"rows":[{"Name":"Lantern walk"}]}'];
+    const scope = { pages: [{ id: plans }], databases: [{ id: shows.id }], skipped: 1 };
+    const output = { kind: "rows", max: 3, columns: [{ id: "t", name: "Name", type: "title" }] };
+    const { view, result } = await taskResult({ scope, depth: "checked", output });
+    expect(view.stepList.map((s) => [s.kind, s.calls])).toEqual([
+      ["read_sources", 0],
+      ["draft", 1],
+      ["review", 1],
+      ["revise", 0],
+      ["check", 0],
+    ]);
+    for (const stage of ["draft", "review"] as const) {
+      expect(fake.of(stage)[0]!.text).toContain("Lantern walk in May");
+      expect(fake.of(stage)[0]!.text).toContain("| Rose show | Town hall |");
+      expect(fake.of(stage)[0]!.system).not.toContain("Lantern walk");
+    }
+    expect(fake.state.retrieved).toEqual([]);
+    expect(result).toMatchObject({ output: { kind: "rows", rows: [{ t: "Lantern walk" }] }, unread: 1, notices: [] });
+    expect(shownOf(view, "read_sources")).toEqual({
+      sources: [
+        { n: 1, id: shows.id, title: "Shows" },
+        { n: 2, id: plans, title: "Plans" },
+      ],
+      skipped: 1,
+      leftOut: 0,
+      inPart: 0,
+    });
+    // The timeline names what was read, never what it says; only the ids are kept with the run.
+    expect(JSON.stringify(view.stepList)).not.toContain("Lantern walk");
+    expect(JSON.stringify(app.db.select({ input: aiRuns.input }).from(aiRuns).all())).not.toMatch(/Lantern|Rose show/);
+  });
+
+  it("have a step for chosen sources only when some were chosen, and none asked for before one could", () => {
+    const { task: recipe } = createAiRecipes();
+    const plannedFor = (request: Record<string, unknown>) =>
+      recipe.steps({ request, web: false } as unknown as Parameters<typeof recipe.steps>[0]).map((s) => s.kind);
+    const asked = (more: object) => plannedFor(recipe.request({ instructions: "x", ...more }));
+    expect(asked({})).toEqual(["draft", "check"]);
+    expect(asked({ scope: { pages: [{ id: "p" }] } })).toEqual(["read_sources", "draft", "check"]);
+    expect(asked({ scope: { databases: [{ id: "d" }] } })).toEqual(["read_sources", "draft", "check"]);
+    expect(asked({ scope: { skipped: 1 } })).toEqual(["read_sources", "draft", "check"]);
+    // As a run kept from an earlier version holds it.
+    expect(plannedFor({ instructions: "x", workspace: true, output: { kind: "text" } })).toEqual(["search_workspace", "read_databases", "draft", "check"]);
+    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `x${i}` }));
+    for (const scope of [{ pages: many(6) }, { databases: many(4) }, { pages: [{ id: "" }] }, { skipped: 4 }]) {
+      expect(() => recipe.request({ instructions: "x", scope })).toThrow(expect.objectContaining({ statusCode: 400 }));
+    }
+  });
+
   it("are checked when the run starts, and told their calls", async () => {
     const originId = await newAutomation();
     const ask = (request: object): AiRunStart => ({ origin: "automation", originId, recipe: "task", request });

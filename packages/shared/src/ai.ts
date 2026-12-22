@@ -265,6 +265,8 @@ export interface AiAnswerResult extends AiResultBase {
 export interface AiTaskResult extends AiResultBase {
   /** Whether a page of the web was read: `web` is also true when there is only what the search service says of pages. */
   webRead: boolean;
+  /** Chosen pages and databases that couldn't be read (AiStepShown.read_sources.skipped): only there when some couldn't. */
+  unread?: number;
   output:
     | { kind: "text"; text: string }
     /** By the fields' names; a date is "YYYY-MM-DD", with "THH:MM" when a time was given. */
@@ -284,7 +286,7 @@ export interface AiStepShown {
     sources: Pick<AiRunSource, "n" | "id" | "title">[];
     /** Chosen sources that could not be read (no access any more, in the trash, a template): a count, never a name. */
     skipped: number;
-    /** Pages under a chosen page that were not read because of the limit of 20. */
+    /** Pages under a chosen page that were not read: past the limit of 20, or without room for even a part of them. */
     leftOut: number;
     /** Sources read in part because they did not fit. */
     inPart: number;

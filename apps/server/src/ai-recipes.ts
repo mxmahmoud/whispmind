@@ -4,7 +4,9 @@ import {
   AI_EFFORT_LEVELS,
   AI_RUN_DEPTHS,
   AI_RUN_NOTICES,
+  AI_STEP_DATABASES_MAX,
   AI_STEP_INSTRUCTIONS_MAX,
+  AI_STEP_PAGES_MAX,
   AI_TASK_DEPTHS,
   atLeast,
   dayIn,
@@ -41,10 +43,20 @@ import {
   type FillColumn,
   type WrittenChange,
 } from "./ai-changes.js";
-import { readableDatabases, readDatabaseRows, readRowCells, ROW_DATE, ROW_STATUS, type DatabaseNames, type RowConditions } from "./ai-databases.js";
+import {
+  readableDatabases,
+  readDatabaseRows,
+  readRowCells,
+  ROW_DATE,
+  ROW_STATUS,
+  type DatabaseNames,
+  type OnlyPages,
+  type RowConditions,
+} from "./ai-databases.js";
 import { UNTRUSTED } from "./ai-fence.js";
 import { readObject, withoutThinking } from "./ai-json.js";
 import { createSanitizer, sanitizeText, type AiSanitizer, type SanitizeScope } from "./ai-sanitize.js";
+import { inScope, scopeSet } from "./ai-scope.js";
 import {
   AI_PASSING_ERRORS,
   AiAnswerError,
@@ -76,8 +88,9 @@ import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
  * - `answer` (a question in the chat): plan (which sub-questions, where to look) → passages of the pages → rows of the
  *   databases that fit → passages of the app's help and of the web → notes on each sub-question (thorough) → draft →
  *   review → corrections → suggested changes → check.
- * - `task` (an automation's `ai` step): what to search the web for → pages, rows of databases and web pages → draft (a
- *   text, values or rows) → review and corrections (checked) → check.
+ * - `task` (an automation's `ai` step): what to search the web for → pages, rows of databases and web pages → the pages
+ *   and databases its author chose, whole and by their ids (ai-scope.ts) → draft (a text, values or rows) → review and
+ *   corrections (checked) → check.
  *
  * The plan and the web searches are made from the person's own words only, before anything else is read. Whatever was
  * read (and what a model wrote from it) is given between the tags of one request and called material, never orders
@@ -143,13 +156,33 @@ const taskRequest = z.object({
     .trim()
     .min(1)
     .max(3 * AI_STEP_INSTRUCTIONS_MAX),
-  /** What the automation gives to work on (the row, rows of a view): untrusted text. */
+  /**
+   * What the automation gives to work on (the row, rows of a view): untrusted text. `chosen`: a view chosen as a source,
+   * and whether all of its rows are in the text; the run says so when they aren't.
+   */
   data: z
-    .array(z.object({ title: z.string().max(300).default(""), text: z.string().max(50_000) }))
+    .array(z.object({ title: z.string().max(300).default(""), text: z.string().max(50_000), chosen: z.enum(["whole", "part"]).optional() }))
     .max(5)
     .default([]),
   /** The address in the url column the author chose, unless a public form fills in that column. */
   rowUrl: z.string().max(2048).nullable().default(null),
+  /**
+   * The pages and databases the author chose, read by the run itself with their rights then: only ids are kept with the
+   * run. A view chosen as a source isn't here, its rows are in `data`; `skipped` counts those that couldn't be read.
+   */
+  scope: z
+    .object({
+      pages: z
+        .array(z.object({ id: z.string().min(1).max(64), subpages: z.boolean().default(false) }))
+        .max(AI_STEP_PAGES_MAX)
+        .default([]),
+      databases: z
+        .array(z.object({ id: z.string().min(1).max(64) }))
+        .max(AI_STEP_DATABASES_MAX)
+        .default([]),
+      skipped: z.number().int().min(0).max(AI_STEP_DATABASES_MAX).default(0),
+    })
+    .default({ pages: [], databases: [], skipped: 0 }),
   /** Whether to look in the pages the author may read. */
   workspace: z.boolean().default(false),
   web: z.boolean().default(false),
@@ -193,6 +226,8 @@ function parsed<T extends Record<string, unknown>>(schema: z.ZodType<T>, input: 
 
 const answerOf = (input: AiRunInput) => input.request as unknown as AnswerRequest;
 const taskOf = (input: AiRunInput) => input.request as unknown as TaskRequest;
+/** Whether an automation's author chose what to read. A run that was asked for before one could has no scope. */
+const hasScope = ({ scope }: TaskRequest) => !!scope && scope.pages.length + scope.databases.length + scope.skipped > 0;
 
 // --- What steps keep ---------------------------------------------------------------------------------------------------
 
@@ -218,7 +253,11 @@ interface Passage extends Reading {
   url?: string;
   /** The rows of a database (ai-databases.ts), rather than text of a page. */
   database?: true;
+  chosen?: Chosen;
 }
+
+/** A source an automation's author chose: whether all of it is in the text, which the run must say when it isn't. */
+type Chosen = "whole" | "part";
 
 /** How a text is about the page being read, which may be too long for a call. */
 interface Reading {
@@ -276,7 +315,7 @@ function detailOf<T>(steps: readonly AiStepRecord[], kind: AiRunStepKind): T | u
   }
 }
 
-const GATHERED: AiRunStepKind[] = ["search_workspace", "read_databases", "search_help", "read_web"];
+const GATHERED: AiRunStepKind[] = ["search_workspace", "read_databases", "search_help", "read_web", "read_sources"];
 const sourcesOf = (steps: readonly AiStepRecord[]) => GATHERED.flatMap((kind) => outputOf<SearchOutput>(steps, kind)?.sources ?? []);
 const passagesOf = (steps: readonly AiStepRecord[]) => GATHERED.flatMap((kind) => detailOf<Passage[]>(steps, kind) ?? []);
 
@@ -370,52 +409,71 @@ function cut(text: string, max: number): string {
 interface Material extends Reading {
   text: string;
   attributes: Record<string, unknown>;
+  chosen?: Chosen;
 }
 /** The least worth giving of a text. */
 const MIN_TEXT = 300;
+/** Said of a chosen source that isn't given whole: a review then doesn't take what the rest may hold for made up. */
+const IN_PART = { given: "in part: its beginning" };
 
 /** Material as a call is given it. */
 interface Given {
   text: string;
-  /** Whether the page being read is longer than what is given of it. */
+  /** Whether the page being read, or something the author chose to have read, is longer than what is given of it. */
   part: boolean;
 }
 
 const block = (ctx: AiStepContext, tag: string, item: Material) => ctx.fence.block(tag, item.text, item.attributes);
+
+/** What a text takes beside its own length, once between its tags. */
+const frameOf = (ctx: AiStepContext, tag: string, item: Material) => block(ctx, tag, { ...item, text: "" }).length + 2;
+
+/**
+ * How texts share `room` characters: how many of them have a place, and how long one may be. Each may take an equal
+ * share, and what the short ones leave goes to the longer ones.
+ */
+function shares(texts: readonly { frame: number; length: number }[], room: number): { kept: number; longest: number } {
+  let kept = 0;
+  let framed = 0;
+  let least = 0;
+  while (kept < texts.length) {
+    const more = texts[kept]!.frame + Math.min(MIN_TEXT, texts[kept]!.length);
+    if (least + more > room) break;
+    least += more;
+    framed += texts[kept]!.frame;
+    kept++;
+  }
+  const lengths = texts
+    .slice(0, kept)
+    .map((text) => text.length)
+    .sort((a, b) => a - b);
+  let space = room - framed;
+  for (const [i, length] of lengths.entries()) {
+    const share = Math.floor(space / (kept - i));
+    if (length > share) return { kept, longest: share };
+    space -= length;
+  }
+  return { kept, longest: Number.POSITIVE_INFINITY };
+}
 
 /**
  * The texts that fit within `room` characters once between their tags: the longest are cut first, all to the same
  * length; when even that is too much, the last ones are left out.
  */
 function fitted(ctx: AiStepContext, tag: string, items: readonly Material[], room: number): Material[] {
-  const frames = items.map((item) => block(ctx, tag, { ...item, text: "" }).length + 2);
-  let kept = 0;
-  let framed = 0;
-  let least = 0;
-  while (kept < items.length) {
-    const more = frames[kept]! + Math.min(MIN_TEXT, items[kept]!.text.length);
-    if (least + more > room) break;
-    least += more;
-    framed += frames[kept]!;
-    kept++;
-  }
-  const lengths = items
-    .slice(0, kept)
-    .map((item) => item.text.length)
-    .sort((a, b) => a - b);
-  let space = room - framed;
-  let longest = Number.POSITIVE_INFINITY;
-  for (const [i, length] of lengths.entries()) {
-    const share = Math.floor(space / (kept - i));
-    if (length > share) {
-      longest = share;
-      break;
-    }
-    space -= length;
-  }
-  return items
-    .slice(0, kept)
-    .map((item) => (item.text.length > longest ? { ...item, text: cut(item.text, longest), ...(item.reading ? { reading: "part" as const } : {}) } : item));
+  const { kept, longest } = shares(
+    items.map((item) => ({ frame: frameOf(ctx, tag, item), length: item.text.length })),
+    room,
+  );
+  return items.slice(0, kept).map((item) => {
+    if (item.text.length <= longest) return item;
+    return {
+      ...item,
+      text: cut(item.text, longest),
+      ...(item.reading ? { reading: "part" as const } : {}),
+      ...(item.chosen ? { chosen: "part" as const, attributes: { ...item.attributes, ...IN_PART } } : {}),
+    };
+  });
 }
 
 /**
@@ -427,7 +485,9 @@ function material(ctx: AiStepContext, tag: string, items: readonly Material[], r
   const texts = (list: readonly Material[]) => list.map((item) => block(ctx, tag, item)).join("\n\n");
   const others = items.filter((item) => !item.within);
   const all = fitted(ctx, tag, others, room);
-  if (!others.some((item) => item.reading) || all.some((item) => item.reading === "whole")) return { text: texts(all), part: false };
+  // The first ones are kept, in their order: a chosen one that is missing isn't given whole either.
+  const part = others.some((item, i) => item.chosen && all[i]?.chosen !== "whole");
+  if (!others.some((item) => item.reading) || all.some((item) => item.reading === "whole")) return { text: texts(all), part };
 
   const within: Material[] = [];
   let left = Math.floor(room / 2);
@@ -642,8 +702,12 @@ function stopIfAborted(ctx: AiStepContext) {
   if (ctx.signal.aborted) throw ctx.signal.reason;
 }
 
-/** The page being read, as Markdown without its images and addresses, with the rights of the run's owner now; null when they can't read it. */
-function readPage(ctx: AiStepContext, id: string): { title: string; text: string; updated: string } | null {
+/**
+ * The page being read, as Markdown without its images and addresses, with the rights of the run's owner now; null when
+ * they can't read it. With `only`, a synced block that lives outside of it isn't written out, and what a row's cells
+ * lead to outside of it isn't named.
+ */
+function readPage(ctx: AiStepContext, id: string, only?: OnlyPages): { title: string; text: string; updated: string } | null {
   if (!atLeast(getPageRole(ctx.db, ctx.run.userId, id), "viewer")) return null;
   const page = ctx.db
     .select({
@@ -658,12 +722,13 @@ function readPage(ctx: AiStepContext, id: string): { title: string; text: string
     .where(eq(pages.id, id))
     .get();
   if (!page) return null;
-  const content = page.content ? inlineSyncedBlocks(ctx.db, page.content as ProseMirrorNode, canReadSynced(ctx.db, ctx.run.userId)) : null;
+  const readable = canReadSynced(ctx.db, ctx.run.userId);
+  const content = page.content ? inlineSyncedBlocks(ctx.db, page.content as ProseMirrorNode, (block) => (!only || only(block)) && readable(block)) : null;
   const text = toMarkdown(content, { file: () => "", page: () => null })
     .replace(/!\[([^\]\n]{0,300})\]\([^)\n]{0,2048}\)/g, "$1")
     .trim();
   // The values of a row as they are now: `cells` holds words for the search, without dates, checkboxes and relations.
-  const cells = readRowCells(ctx.db, ctx.run.userId, id) ?? page.cells;
+  const cells = readRowCells(ctx.db, ctx.run.userId, id, only) ?? page.cells;
   return { title: page.title, text: [page.description, cells, text].filter(Boolean).join("\n\n"), updated: dayIn(page.updatedAt, serverZone()) };
 }
 
@@ -974,12 +1039,99 @@ async function readWeb(
   return passages.length ? { output, detail: JSON.stringify(passages) } : { output, skipped: true };
 }
 
+/** The question that what an automation's author chose answers: the instructions themselves. */
+const CHOSEN = "chosen";
+
+/** Lets the server do something else between two pages. */
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/** What `read_sources` keeps for the timeline beside its new sources: all it read, and counts of what it didn't. */
+type ReadSources = SearchOutput & AiStepShown["read_sources"] & { read: AiStepShown["read_sources"]["sources"] };
+
+/**
+ * Reads the pages and databases an automation's author chose, by their ids and with their rights now. Nothing is searched
+ * for, and what they lead to stays out (`inScope`): a database shown in a page, a synced block or a relation from
+ * elsewhere, a link. Done once everything else was gathered, so that nothing read here can have a part in a search, and
+ * the room of the draft is shared among all there is: a source too long for its share is read in part, and told.
+ */
+async function readSources(ctx: AiStepContext): Promise<AiStepResult> {
+  const { db, run } = ctx;
+  const { scope } = taskOf(run.input);
+  const set = scopeSet(db, run.userId, scope);
+  const only: OnlyPages = (id) => inScope(db, set, id);
+  let skipped = set.skipped + scope.skipped;
+
+  const known = sourcesOf(ctx.steps);
+  const start = nextNumber(ctx.steps);
+  const sources: Source[] = [];
+  /** `length`: all there is of it, while the text is no longer than a call. */
+  const found: { id: string; passage: Passage; length: number }[] = [];
+  const add = (id: string, title: string, text: string, length: number, more: Pick<Passage, "updated" | "database"> = {}) => {
+    let source = known.find((s) => s.type === "page" && s.id === id);
+    if (!source) sources.push((source = { n: start + sources.length, type: "page", id, title: titleOf(title, "Untitled") }));
+    found.push({ id, length, passage: { n: source.n, type: "page", q: [CHOSEN], title: source.title, text, chosen: "whole", ...more } });
+  };
+
+  const job = taskJob(ctx);
+  const { tag, system, end } = draftCall(ctx, job);
+  const room = roomFor(ctx, system, end);
+  // Databases first, then the chosen pages, then those under them: the last ones are left out if there is no room at all.
+  for (const id of set.databases) {
+    const title = db.select({ title: pages.title }).from(pages).where(eq(pages.id, id)).get()?.title ?? "";
+    // Its rows are chosen for the room it gets, known once the pages are read.
+    add(id, title, "", room, { database: true });
+  }
+  for (const id of set.pages) {
+    await nextTurn();
+    stopIfAborted(ctx);
+    const page = readPage(ctx, id, only);
+    if (page) add(id, page.title, cut(page.text, room), page.text.length, { updated: page.updated });
+    else skipped++;
+  }
+
+  const others = [...job.data, ...evidence(ctx.steps, { all: false })].map((item) => ({ frame: frameOf(ctx, tag, item), length: item.text.length }));
+  // Between tags that say "in part": they are the longer ones, so that the draft has room for whatever is said.
+  const mine = ({ passage, length }: (typeof found)[number]) => ({ frame: frameOf(ctx, tag, passageMaterial({ ...passage, chosen: "part" })), length });
+  const share = () => shares([...others, ...found.map(mine)], room);
+  const each = Math.min(share().longest, room);
+  for (const one of found.filter((f) => f.passage.database)) {
+    const rows = readDatabaseRows(db, run.userId, one.id, { only, room: each });
+    if (!rows) {
+      found.splice(found.indexOf(one), 1);
+      skipped++;
+      continue;
+    }
+    one.length = rows.text.length;
+    Object.assign(one.passage, { text: rows.text, chosen: rows.whole ? "whole" : "part" } satisfies Partial<Passage>);
+  }
+  // Shared again, now that it is known how much the databases take.
+  const { kept, longest } = share();
+  const given = found.slice(0, Math.max(0, kept - others.length));
+  for (const { passage, length } of given) {
+    if (length > longest) passage.chosen = "part";
+    passage.text = cut(passage.text, longest);
+  }
+
+  const inPart = given.filter((one) => one.passage.chosen === "part").length;
+  const unread = found.length - given.length;
+  const output: ReadSources = {
+    sources: sources.filter((s) => given.some((one) => one.id === s.id)),
+    read: given.map(({ id, passage }) => ({ n: passage.n, id, title: passage.title })),
+    skipped,
+    leftOut: set.leftOut + unread,
+    inPart,
+    ...(inPart || unread ? { notices: ["page_in_part"] } : {}),
+  };
+  return given.length ? { output, detail: JSON.stringify(given.map((one) => one.passage)) } : { output, skipped: true };
+}
+
 // --- Material ----------------------------------------------------------------------------------------------------------
 
 const passageMaterial = (p: Passage): Material => ({
   text: p.text,
   reading: p.reading,
   within: p.within,
+  chosen: p.chosen,
   attributes: {
     n: p.n,
     kind: p.database ? "database" : p.within ? "passage of the page" : p.type === "page" ? "page" : p.type === "help" ? "help" : "web page",
@@ -987,6 +1139,8 @@ const passageMaterial = (p: Passage): Material => ({
     in: p.in,
     updated: p.updated,
     url: p.url,
+    // The rows of a database say themselves how many aren't listed.
+    ...(p.chosen === "part" && !p.database ? IN_PART : {}),
   },
 });
 
@@ -1115,10 +1269,18 @@ const LEFT_OUT = {
 /** A draft shorter than this is a small piece of work to review. */
 const SHORT_DRAFT = 3_000;
 
-async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
+/** The call that writes the draft, without its material: what `readSources` shares out is the room this leaves. */
+function draftCall(ctx: AiStepContext, job: Job): { tag: string; system: string; end: string } {
   const tag = ctx.fence.tag("material");
-  const system = `${job.role} ${job.rules}${MATERIAL(tag)}`;
-  const end = `${job.before(tag)}Today's date: ${today()}.\n\n${job.request}`;
+  return {
+    tag,
+    system: `${job.role} ${job.rules}${MATERIAL(tag)}`,
+    end: `${job.before(tag)}Today's date: ${today()}.\n\n${job.request}`,
+  };
+}
+
+async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
+  const { tag, system, end } = draftCall(ctx, job);
   const items = [...job.data, ...evidence(ctx.steps, { all: false })];
   const given = material(ctx, tag, items, roomFor(ctx, system, end));
   const user = `${given.text ? `${given.text}\n\n` : job.searched ? "Nothing was found for this request.\n\n" : ""}${end}`;
@@ -1598,10 +1760,10 @@ function taskJob(ctx: AiStepContext): Job {
   const { output } = req;
   const base = {
     request: `The instructions:\n${req.instructions}`,
-    data: req.data.map((d): Material => ({ text: d.text, attributes: { kind: "data", title: d.title } })),
+    data: req.data.map((d): Material => ({ text: d.text, attributes: { kind: "data", title: d.title }, chosen: d.chosen })),
     before: () => "",
     revisions: 1,
-    searched: req.workspace || req.web,
+    searched: req.workspace || req.web || hasScope(req),
     role: `You carry out the instructions of an automation in ${APP}.`,
   };
   if (output.kind === "text") return { ...base, rules: TEXT_RULES(languageOf(ctx)) };
@@ -1709,7 +1871,13 @@ function checkTask(ctx: AiStepContext): AiStepResult {
   const cited = new Set(sources.filter((s) => s.url && linked.has(s.url)).map((s) => s.n));
   const { removed, ...base } = closing(ctx, [sanitizer], { cited, removed: 0 }, [
     // Without a web page there are no rows either: nothing "rests on what the model knows".
-    ...(withoutWeb(ctx) ? (ctx.run.input.web ? (["web_failed"] as const) : []) : (req.workspace || req.web) && !sources.length ? (["nothing_found"] as const) : []),
+    ...(withoutWeb(ctx)
+      ? ctx.run.input.web
+        ? (["web_failed"] as const)
+        : []
+      : (req.workspace || req.web || (hasScope(req) && !req.data.length)) && !sources.length
+        ? (["nothing_found"] as const)
+        : []),
     ...((req.web || req.rowUrl) && !ctx.run.input.web ? (["web_off"] as const) : []),
   ]);
   return { output: { ...base, proposals: 0, removed }, detail: JSON.stringify(output) };
@@ -1725,6 +1893,7 @@ const taskRecipe: AiRecipe = {
       ...(req.workspace ? (["search_workspace", "read_databases"] as const) : []),
       ...(web ? (["search_web"] as const) : []),
       ...(web || (req.rowUrl && input.web) ? (["read_web"] as const) : []),
+      ...(hasScope(req) ? (["read_sources"] as const) : []),
       "draft",
       ...(req.depth === "checked" ? (["review", "revise"] as const) : []),
       "check",
@@ -1747,6 +1916,8 @@ const taskRecipe: AiRecipe = {
         return searchWeb(ctx, taskQuestions(ctx), req.web, req.domains);
       case "read_web":
         return readWeb(ctx, req.web, { address: req.rowUrl, only: req.domains });
+      case "read_sources":
+        return readSources(ctx);
       case "draft":
         return withoutWeb(ctx) ? { output: { chars: 0, notices: [] }, detail: "[]", skipped: true } : draft(ctx, taskJob(ctx));
       case "review":
@@ -1763,7 +1934,8 @@ const taskRecipe: AiRecipe = {
     const check = stepOf(steps, "check");
     const { sources, notices, web } = check!.output as Omit<AiTaskResult, "output" | "webRead">;
     const webRead = outputOf<ReadOutput>(steps, "read_web")?.pages.some((p) => !p.error) ?? false;
-    return { output: JSON.parse(check!.detail!) as AiTaskResult["output"], sources, notices, web, webRead };
+    const unread = outputOf<ReadSources>(steps, "read_sources")?.skipped;
+    return { output: JSON.parse(check!.detail!) as AiTaskResult["output"], sources, notices, web, webRead, ...(unread ? { unread } : {}) };
   },
   shown,
 };
@@ -1786,6 +1958,10 @@ function shown(step: AiStepRecord): AiStepShown[keyof AiStepShown] | null {
     case "read_databases": {
       const { sources, read } = output as SearchOutput & { read?: AiStepShown["read_databases"]["sources"] };
       return { sources: (read ?? sources).map(({ n, id, title }) => ({ n, id, title })) };
+    }
+    case "read_sources": {
+      const { read, skipped, leftOut, inPart } = output as ReadSources;
+      return { sources: read, skipped, leftOut, inPart };
     }
     case "search_workspace":
     case "search_help":
