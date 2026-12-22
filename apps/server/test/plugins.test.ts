@@ -100,6 +100,28 @@ describe("plugins", () => {
     expect((await alice.get("/api/plugins/demo/hello/x")).statusCode).toBe(404);
   });
 
+  it("refuses a number outside the bounds of its setting, and says which they are", async () => {
+    const save = (values: Record<string, unknown>) => boris.patch("/api/admin/plugins/assistant", { values });
+    const message = async (values: Record<string, unknown>) => {
+      const res = await save(values);
+      expect(res.statusCode, res.body).toBe(400);
+      expect(res.json().error).toBe("invalid_setting");
+      return res.json().message;
+    };
+    expect(await message({ maxSeconds: 99_999_999 })).toMatch(/10.*3.?600/);
+    expect(await message({ maxSeconds: 9 })).toMatch(/10.*3.?600/);
+    expect(await message({ dailyLimit: -5 })).toMatch(/0/);
+    expect(await message({ chatRetentionDays: 4000 })).toMatch(/3.?650/);
+
+    const ok = await save({ maxSeconds: 3600, dailyLimit: 0, dailyLimitAll: 200, chatRetentionDays: 30 });
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json().plugin.values).toMatchObject({ maxSeconds: 3600, dailyLimit: 0, dailyLimitAll: 200, chatRetentionDays: 30 });
+    // Emptied: the default again. The form knows the bounds.
+    const back = (await save({ maxSeconds: null })).json().plugin;
+    expect(back.values.maxSeconds).toBe(300);
+    expect(back.settings.find((s: { key: string }) => s.key === "maxSeconds")).toMatchObject({ min: 10, max: 3600 });
+  });
+
   it("turning a plugin on: routes, encrypted settings, formula functions; turning it off stops everything", async () => {
     const res = await boris.patch("/api/admin/plugins/demo", { enabled: true, values: { token: "s3cret-value", mode: "b" } });
     expect(res.statusCode, res.body).toBe(200);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedTies, pluginManifestSchema } from "@whispmind/shared";
+import { changedTies, inRange, pluginManifestSchema } from "@whispmind/shared";
 
 const settings = [
   { key: "provider", type: "select" as const, default: "anthropic" },
@@ -35,6 +35,21 @@ describe("plugin manifests", () => {
     expect(pluginManifestSchema.parse(base).guests).toBe(false);
     expect(pluginManifestSchema.parse({ ...base, guests: true }).guests).toBe(true);
     expect(pluginManifestSchema.safeParse({ ...base, guests: "yes" }).success).toBe(false);
+  });
+
+  it("gives a number a smallest and a largest value, which its default respects", () => {
+    const number = (setting: Record<string, unknown>) => pluginManifestSchema.safeParse({ ...base, settings: [{ key: "n", label: "N", type: "number", ...setting }] }).success;
+    expect(number({ min: 10, max: 3600, default: 300 })).toBe(true);
+    expect(number({ min: 0 })).toBe(true);
+    expect(number({ min: 10, max: 5 })).toBe(false);
+    expect(number({ min: 10, default: 0 })).toBe(false);
+    expect(number({ max: "10" })).toBe(false);
+    expect(number({ type: "text", min: 1 })).toBe(false);
+
+    expect([9, 10, 3600, 3601].map((n) => inRange({ min: 10, max: 3600 }, n))).toEqual([false, true, true, false]);
+    expect(inRange({ min: 0 }, 1e9)).toBe(true);
+    expect(inRange({ max: 5 }, -1)).toBe(true);
+    expect(inRange({}, -1)).toBe(true);
   });
 
   it("ties a password only to other settings of the plugin that aren't passwords", () => {

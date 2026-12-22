@@ -358,7 +358,7 @@ function Toggle({ label, checked, disabled, onChange }: { label: string; checked
 const input =
   "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800";
 
-function SettingField({
+export function SettingField({
   setting: s,
   current,
   value,
@@ -372,7 +372,7 @@ function SettingField({
   droppedBy?: string | null;
   onChange: (v: string | number | boolean | null) => void;
 }) {
-  const help = s.help && <span className="mt-1 block text-xs text-neutral-500">{s.help}</span>;
+  const help = s.help && <span className="mt-1 block text-xs text-neutral-500 [overflow-wrap:anywhere]">{s.help}</span>;
   if (s.type === "boolean") {
     const checked = (value ?? current) === true;
     return (
@@ -385,7 +385,8 @@ function SettingField({
       </label>
     );
   }
-  const shown = value ?? (typeof current === "object" ? "" : (current ?? ""));
+  // Emptied (null): shown empty until it is saved, when the default comes back; only one not touched shows what is saved.
+  const shown = value === undefined ? (typeof current === "object" ? "" : (current ?? "")) : (value ?? "");
   const passwordSet = s.type === "password" && typeof current === "object" && current?.set && !droppedBy;
   return (
     <label className="block text-sm">
@@ -402,6 +403,8 @@ function SettingField({
         <input
           className={input}
           type={s.type === "password" ? "password" : s.type === "number" ? "number" : "text"}
+          min={s.min}
+          max={s.max}
           value={String(shown)}
           placeholder={passwordSet ? `•••••••• (${t("plugins.passwordKept")})` : undefined}
           autoComplete={s.type === "password" ? "new-password" : undefined}

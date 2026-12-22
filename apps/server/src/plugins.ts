@@ -9,6 +9,8 @@ import type { FastifyBaseLogger, FastifyReply, FastifyRequest } from "fastify";
 import { and, eq } from "drizzle-orm";
 import {
   changedTies,
+  inRange,
+  numberFormat,
   pluginManifestSchema,
   registerFormulaFunction,
   type AdminPluginInfo,
@@ -41,6 +43,15 @@ import { aiFence, type AiFence } from "./ai-fence.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
 import type { AiProvider, AiRunStart } from "./ai-types.js";
 import { currentTokenScope } from "./api-tokens.js";
+
+/** Why a number setting refuses a value (see `min` and `max` in the manifest). */
+function rangeText(s: PluginManifest["settings"][number]): string {
+  const name = localized(s.label);
+  const [min, max] = [s.min, s.max].map((n) => (n === undefined ? "" : numberFormat({ maximumFractionDigits: 20 }).format(n))) as [string, string];
+  if (s.max === undefined) return t("error.invalidValueMin", { name, min });
+  if (s.min === undefined) return t("error.invalidValueMax", { name, max });
+  return t("error.invalidValueRange", { name, min, max });
+}
 
 /** A page and all that is under it, out of the trash (see ServerPluginApi.pages.within). */
 function pagesWithin(db: Db, pageId: string): string[] {
@@ -764,6 +775,7 @@ export class PluginManager {
         return v;
       case "number":
         if (typeof v !== "number" || !Number.isFinite(v)) throw bad();
+        if (!inRange(s, v)) throw new HttpError(400, "invalid_setting", rangeText(s));
         return v;
       case "select":
         if (typeof v !== "string" || !s.options?.some((o) => o.value === v)) throw bad();
