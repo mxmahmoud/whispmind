@@ -498,7 +498,7 @@ function StepEditor({
               </Select>,
             )}
           </TemplateFree>
-          {target.data && (
+          {target.data ? (
             <ColumnValues
               key={step.databaseId}
               properties={target.data.properties}
@@ -506,6 +506,10 @@ function StepEditor({
               onChange={(values) => onChange({ ...step, values })}
               compact={compact}
             />
+          ) : target.isError ? (
+            <Wrong text="routine.step.noDatabase" />
+          ) : (
+            target.isLoading && <p className={HINT}>{t("common.loading")}</p>
           )}
           {field(
             t("button.content"),
