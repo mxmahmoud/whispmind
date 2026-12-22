@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   BUILTIN_TEMPLATES,
   localDay,
+  NO_AI_SOURCES,
   TEMPLATE_FILE_FORMAT,
   TEMPLATE_FILE_VERSION,
   type BuiltinTemplate,
@@ -641,10 +642,24 @@ const overdueRule = (dateColumn: string, doneColumn: string, doneOption: string)
   style: { text: "red" as const },
 });
 
+/** Every week on that day (0 is Sunday) at that time. Its time zone and first day are set when the template is used. */
+const weekly = (weekday: number, time: string): AutomationTrigger => ({
+  type: "schedule",
+  frequency: "weekly",
+  interval: 1,
+  weekdays: [weekday],
+  monthDay: 1,
+  time,
+  timeZone: "UTC",
+  startDate: day(0),
+  endDate: null,
+});
+
 /**
  * The planning hub: tasks, payments, appointments and ideas, a dashboard, and reminders that tell the people named in
  * the rows. Its sample rows name no person, so using it tells nobody anything. Every automation names only ids of the
- * file (see templateAutomationProblem).
+ * file (see templateAutomationProblem). Two ask the AI: they wait, switched off, since an administrator has to allow
+ * AI runs in automations, and a person has to read their instructions before turning them on.
  */
 function hub(L: Text, currency: string) {
   const b = new Builder(L("hub.name"), L("hub.description"), "🧭");
@@ -710,8 +725,23 @@ function hub(L: Text, currency: string) {
   );
   tasks.automation(
     L("hub.autoWeekly"),
-    { type: "schedule", frequency: "weekly", interval: 1, weekdays: [1], monthDay: 1, time: "08:00", timeZone: "UTC", startDate: day(0), endDate: null },
+    weekly(1, "08:00"),
     [{ type: "add_row", databaseId: tasks.id, values: { [tTitle]: L("hub.weeklyReview"), [tDeadline]: "{{today}}" }, open: false }],
+    { enabled: false },
+  );
+  tasks.automation(
+    L("hub.autoAiSummary"),
+    weekly(1, "07:30"),
+    [
+      {
+        type: "ai",
+        instructions: L("hub.aiSummary"),
+        sources: { ...NO_AI_SOURCES, viewId: tDueSoon },
+        depth: "quick",
+        output: { kind: "text" },
+      },
+      { type: "notify", to: [{ kind: "runner" }], title: L("hub.noticeAiSummary"), body: "{{ai.text}}" },
+    ],
     { enabled: false },
   );
 
@@ -911,6 +941,23 @@ function hub(L: Text, currency: string) {
         open: false,
       },
     ],
+  );
+  // What it suggests arrives as new ideas: their status and source are set here, never by the model, so that a
+  // suggestion can't call itself planned and become an appointment.
+  ideas.automation(
+    L("hub.autoAiEvents"),
+    weekly(4, "08:00"),
+    [
+      {
+        type: "ai",
+        instructions: L("hub.aiEvents"),
+        sources: { ...NO_AI_SOURCES, web: true },
+        depth: "quick",
+        output: { kind: "rows", databaseId: ideas.id, max: 5, values: { [iStatus]: fresh.id, [iSource]: suggested.id } },
+      },
+      { type: "notify", to: [{ kind: "runner" }], title: L("hub.noticeAiEvents"), body: "{{ai.text}}" },
+    ],
+    { enabled: false },
   );
 
   /* ---------- Getting started ---------- */

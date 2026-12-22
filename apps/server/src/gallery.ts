@@ -24,6 +24,7 @@ import {
   TEMPLATE_FILE_MAX_BYTES,
   TEMPLATE_FILE_VERSION,
   templateAutomationProblem,
+  usesAi,
   type FilterGroup,
   type FilterNode,
   type GalleryTemplate,
@@ -53,7 +54,7 @@ import { HttpError } from "./http.js";
  * The ready-made templates (gallery-builtins.ts) and the server's templates (server_templates) are kept in this form.
  * The automations of its databases travel too, without what only makes sense on the server they come from (see
  * portableAutomation, and readerAutomation for someone who can't edit the database), and are added paused unless a
- * ready-made template is used in the app.
+ * ready-made template is used in the app. One with an AI step is added paused even then.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -279,7 +280,10 @@ export interface UseTarget {
    * Absent, they keep the file's.
    */
   timeZone?: string | null;
-  /** Whether the automations keep the state the file gives them (a ready-made template used in the app); else all are paused. */
+  /**
+   * Whether the automations keep the state the file gives them (a ready-made template used in the app); else all are
+   * paused. One with an AI step is paused either way.
+   */
   keepEnabled?: boolean;
 }
 
@@ -429,7 +433,9 @@ export async function useTemplateFile(
           const endDate = trigger.endDate && shiftDate(trigger.endDate, daysBetween(trigger.startDate, startDate));
           trigger = { ...trigger, timeZone, startDate, endDate };
         }
-        const enabled = !!target.keepEnabled && a.enabled;
+        // An AI step runs on requests of the person using the template and reads what they can read: only they turn it
+        // on, where the server checks that AI in automations is allowed (routes/automations.ts).
+        const enabled = !!target.keepEnabled && a.enabled && !usesAi(a.steps);
         made.push({ id: newId(a.id), name: a.name, databaseId: newId(a.databaseId) });
         tx.insert(automations)
           .values({

@@ -15,6 +15,8 @@ import {
   type GalleryTemplate,
   type TemplateFile,
   type TemplateFileAutomation,
+  type AiStep,
+  usesAi,
 } from "@whispmind/shared";
 import { auditEvents, automationRuns, automations, databaseProperties, databaseViews, pages, serverTemplates } from "../src/db/schema.js";
 import { builtinTemplate } from "../src/gallery-builtins.js";
@@ -746,6 +748,11 @@ describe("the planning hub", () => {
     return res.json().row as { id: string; values: Record<string, unknown> };
   };
 
+  /** The names of the two automations that ask the AI. */
+  const aiNames = () => [text("hub.autoAiSummary"), text("hub.autoAiEvents")];
+  const code = (res: { statusCode: number; json: () => { error: string } }) => [res.statusCode, res.json().error];
+  const allowAi = async () => expect((await boris.put("/api/admin/settings", { aiRuns: true, aiAutomations: true })).statusCode).toBe(200);
+
   it("is a ready-made template for teams and households, with a dashboard, its own reminders and no person named", () => {
     const placeholders = (s: string) => (s.match(/\{\{[^}]*\}\}/g) ?? []).sort().join();
     for (const locale of LOCALES) {
@@ -753,15 +760,20 @@ describe("the planning hub", () => {
       expect(file.pages.filter((p) => p.kind === "database")).toHaveLength(4);
       expect(file.pages.find((p) => p.parentId === file.root && p.kind === "page")).toBeTruthy();
       const list = file.automations ?? [];
-      expect(list).toHaveLength(11);
-      // Everything is on, but the weekly review, which waits to be checked.
-      expect(list.filter((a) => !a.enabled).map((a) => a.trigger.type)).toEqual(["schedule"]);
+      expect(list).toHaveLength(13);
+      // Everything is on, but the weekly review, which waits to be checked, and the two that ask the AI.
+      expect(list.filter((a) => !a.enabled).map((a) => a.trigger.type)).toEqual(["schedule", "schedule", "schedule"]);
       const people = new Set(file.properties.filter((p) => p.type === "person").map((p) => p.id));
       for (const a of list) {
         expect(a.timeZone).toBeNull();
         for (const step of a.steps) {
           expect(["webhook", "open"]).not.toContain(step.type);
           if (step.type !== "notify") continue;
+          // What the AI worked out goes to whoever turned it on.
+          if (usesAi(a.steps)) {
+            expect(step.to).toEqual([{ kind: "runner" }]);
+            continue;
+          }
           // Reminders tell the person of a column, and nobody when it is empty: never a person chosen by name.
           expect(step.to).toHaveLength(1);
           expect(step.to[0]).toMatchObject({ kind: "people", fallback: "none" });
@@ -788,7 +800,7 @@ describe("the planning hub", () => {
 
   it("is listed for work and for personal use alike", async () => {
     const hub = (await list(alice)).templates.find((t) => t.id === "builtin:hub")!;
-    expect(hub).toMatchObject({ source: "builtin", category: "both", name: text("hub.name"), automations: 11 });
+    expect(hub).toMatchObject({ source: "builtin", category: "both", name: text("hub.name"), automations: 13 });
     expect(hub.contents.map((c) => c.kind).sort()).toEqual(["database", "database", "database", "database", "page"]);
   });
 
@@ -796,8 +808,8 @@ describe("the planning hub", () => {
     const hub = await useHub();
     expect(Object.keys(hub.databases).sort()).toEqual([text("hub.appointments"), text("hub.ideas"), text("hub.payments"), text("hub.tasks")].sort());
     const made = automationsOf(Object.values(hub.databases));
-    expect(made).toHaveLength(11);
-    expect(made.filter((a) => !a.enabled).map((a) => a.name)).toEqual([text("hub.autoWeekly")]);
+    expect(made).toHaveLength(13);
+    expect(made.filter((a) => !a.enabled).map((a) => a.name).sort()).toEqual([text("hub.autoWeekly"), ...aiNames()].sort());
     for (const a of made) expect(a).toMatchObject({ createdBy: await alice.id(), timeZone: "UTC" });
     expect(made.find((a) => a.name === text("hub.autoWeekly"))!.trigger).toMatchObject({ timeZone: "UTC", startDate: dayIn(new Date(), "UTC") });
     // Its dashboard blocks read the views and columns of the new databases.
@@ -979,10 +991,10 @@ describe("the planning hub", () => {
     const token = new TokenClient(app, made.json().token);
     const res = await token.post("/api/gallery/use", { id: "builtin:hub", workspaceId: ws, timeZone: "UTC" });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json().automations).toEqual({ added: 11, paused: 11 });
+    expect(res.json().automations).toEqual({ added: 13, paused: 13 });
     const file = (await boris.get("/api/gallery/builtin:hub/file")).json() as TemplateFile;
     expect(file.name).toBe(text("hub.name"));
-    expect(file.automations).toHaveLength(11);
+    expect(file.automations).toHaveLength(13);
   });
 
   const notifies = (a: { steps: unknown }) => (a.steps as ButtonStep[]).some((s) => s.type === "notify");
@@ -1013,7 +1025,7 @@ describe("the planning hub", () => {
     const { page: shared, gina } = await guestPage();
     const res = await gina.post("/api/gallery/use", { id: "builtin:hub", pageId: shared, timeZone: "UTC" });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json().automations).toEqual({ added: 11, paused: 11 });
+    expect(res.json().automations).toEqual({ added: 13, paused: 13 });
     const made = automationsOf(databasesUnder(shared).map((d) => d.id));
     const tell = made.find((a) => a.name === text("hub.autoDayBefore"))!;
     const stamp = made.find((a) => a.name === text("hub.autoStamp"))!;
@@ -1025,6 +1037,137 @@ describe("the planning hub", () => {
     // Boris, a member who may edit it, may.
     expect((await enable(boris, tell.id)).statusCode).toBe(200);
     expect(automationsOf([tell.databaseId]).find((a) => a.id === tell.id)!.enabled).toBe(true);
+  });
+
+  it("ships two automations that ask the AI, switched off: a summary of the tasks due soon, and events nearby", () => {
+    for (const locale of LOCALES) {
+      const file = builtinTemplate("hub", locale);
+      expect(templateFileSchema.safeParse(file).success, locale).toBe(true);
+      const L = BUILTIN_TEXT[locale];
+      const ai = (file.automations ?? []).filter((a) => usesAi(a.steps));
+      expect(ai.map((a) => [a.name, a.enabled, a.trigger.type])).toEqual([
+        [L["hub.autoAiSummary"], false, "schedule"],
+        [L["hub.autoAiEvents"], false, "schedule"],
+      ]);
+      const [summary, events] = ai.map((a) => a.steps[0] as AiStep);
+      expect(summary!.sources).toMatchObject({ row: false, web: false, workspace: false });
+      expect(file.views.find((v) => v.id === summary!.sources.viewId)!.name).toBe(L["hub.dueSoon"]);
+      expect(summary!.output).toEqual({ kind: "text" });
+      expect(events!.sources).toMatchObject({ row: false, web: true, workspace: false, viewId: null });
+      const output = events!.output as Extract<AiStep["output"], { kind: "rows" }>;
+      expect(output).toMatchObject({ kind: "rows", max: 5 });
+      // A suggestion is new and marked as suggested: the model is not asked for either.
+      const given = Object.entries(output.values).map(([columnId, optionId]) => {
+        const column = file.properties.find((p) => p.id === columnId && p.databaseId === output.databaseId)!;
+        return [column.name, column.config.options!.find((o) => o.id === optionId)!.name];
+      });
+      expect(given).toEqual([
+        [L["common.status"], L["hub.new"]],
+        [L["hub.source"], L["hub.suggested"]],
+      ]);
+      // The area is left to whoever turns it on, and "Getting started" says so in the same words.
+      const area = /\[[^\]]+\]/.exec(events!.instructions)![0];
+      expect(L["hub.gsSuggestionsText"]).toContain(area);
+    }
+  });
+
+  it("has its AI automations turned on by a member in the app, once an administrator allows AI in automations", async () => {
+    const hub = await useHub();
+    const ai = automationsOf(Object.values(hub.databases)).filter((a) => usesAi(a.steps as ButtonStep[]));
+    expect(ai.map((a) => [a.name, a.enabled]).sort()).toEqual(aiNames().map((name) => [name, false]).sort());
+    for (const a of ai) expect(code(await enable(alice, a.id))).toEqual([400, "ai_off"]);
+    await allowAi();
+    const token = await tokenOf(alice);
+    for (const a of ai) expect(code(await enable(token, a.id))).toEqual([403, "notify_token"]);
+    for (const a of ai) expect((await enable(alice, a.id)).statusCode).toBe(200);
+    expect(automationsOf(Object.values(hub.databases)).filter((a) => usesAi(a.steps as ButtonStep[])).map((a) => a.enabled)).toEqual([true, true]);
+
+    // In a template file they keep what they read and write, inside the file; imported, they are paused again.
+    const file = (await alice.get(`/api/gallery/${hub.root}/file`)).json() as TemplateFile;
+    expect(parseTemplateFile(JSON.stringify(file))).not.toBeNull();
+    const carried = file.automations!.filter((a) => usesAi(a.steps));
+    expect(carried.map((a) => [a.name, a.enabled]).sort()).toEqual(aiNames().map((name) => [name, true]).sort());
+    const imported = await upload(alice, "/api/gallery/import", file, { workspaceId: await alice.personalWorkspace(), timeZone: "UTC" });
+    expect(imported.statusCode, imported.body).toBe(200);
+    const again = automationsOf(databasesUnder(imported.json().page.id).map((d) => d.id)).filter((a) => usesAi(a.steps as ButtonStep[]));
+    expect(again.map((a) => a.enabled)).toEqual([false, false]);
+  });
+
+  it("adds an AI step paused, even from a ready-made template used in the app, and never turns it on with a token", async () => {
+    await allowAi();
+    builtins.extra = (file) => [
+      {
+        id: randomUUID(),
+        databaseId: file.pages.find((p) => p.kind === "database")!.id,
+        name: "Demander",
+        enabled: true,
+        trigger: { type: "row_added" },
+        steps: [{ type: "ai", instructions: "Sum up.", sources: { row: true, rowUrl: null, viewId: null, workspace: false, web: false, domains: [] }, depth: "quick", output: { kind: "text" } }],
+        conditions: [],
+        timeZone: null,
+      },
+    ];
+    const res = await alice.post("/api/gallery/use", { id: "builtin:project", workspaceId: await alice.personalWorkspace() });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().automations).toEqual({ added: 1, paused: 1 });
+    const [made] = automationsOf(databasesUnder(res.json().pageId).map((d) => d.id));
+    expect(made!.enabled).toBe(false);
+    expect(code(await enable(await tokenOf(alice), made!.id))).toEqual([403, "ai_token"]);
+    expect((await enable(alice, made!.id)).statusCode).toBe(200);
+  });
+
+  it("runs both AI automations: the summary reaches whoever turned it on, and what is found becomes new ideas", async () => {
+    await allowAi();
+    expect((await boris.put("/api/admin/settings", { aiWeb: true })).statusCode).toBe(200);
+    const found = "Marché de nuit";
+    const asked: string[] = [];
+    app.aiRuns.provide({
+      info: () => ({ available: true, provider: "anthropic", model: "test-model", service: "anthropic", guests: false, efforts: ["default"], search: true, searchHost: null }),
+      budget: () => ({ limit: 0, used: 0 }),
+      async complete(req) {
+        if (req.system.startsWith("You choose what to search")) return { text: '{"queries":["concerts"]}', ended: "ok" };
+        const said = req.messages.map((m) => m.content).join("\n");
+        asked.push(said);
+        if (!said.includes(text("hub.aiEvents").slice(0, 40))) return { text: "Une tâche est en retard.", ended: "ok" };
+        // A model that says an idea is planned is not heard: the status is the automation's own.
+        const rows = [{ [text("common.name")]: found, [text("hub.date")]: "2030-05-04", [text("common.status")]: text("hub.planned") }];
+        return { text: JSON.stringify({ rows }), ended: "ok" };
+      },
+      retrieve: async () => ({ sources: [], passages: [] }),
+      search: async () => ({ results: [] }),
+    });
+    const hub = await useHub();
+    const ai = automationsOf(Object.values(hub.databases)).filter((a) => usesAi(a.steps as ButtonStep[]));
+    for (const a of ai) {
+      expect((await enable(alice, a.id)).statusCode).toBe(200);
+      expect((await alice.post(`/api/automations/${a.id}/run`)).statusCode).toBe(200);
+      for (let i = 0; i < 4; i++) {
+        await app.automations.idle();
+        await app.aiRuns.idle();
+      }
+    }
+    const lines = app.db.select().from(automationRuns).where(inArray(automationRuns.automationId, ai.map((a) => a.id))).all();
+    // The search finds nothing here: the events' run says so in its note.
+    expect(lines.map((l) => l.status)).toEqual(["ok", "ok"]);
+
+    // The summary was given the tasks due soon and today's date, not the done ones or those further out.
+    const summed = asked.find((said) => said.includes(text("hub.task1")))!;
+    expect(summed).toContain(dayIn(new Date(), "UTC"));
+    expect(summed).toContain(text("hub.task5"));
+    expect(summed).not.toContain(text("hub.task3"));
+    expect(summed).not.toContain(text("hub.task4"));
+
+    const notices = (await alice.get("/api/comments/notifications")).json().notifications as { title: string; excerpt: string }[];
+    expect(notices.map((n) => n.title).sort()).toEqual([text("hub.noticeAiSummary"), text("hub.noticeAiEvents").replace("{{ai.count}}", "1")].sort());
+    expect(notices.find((n) => n.title === text("hub.noticeAiSummary"))!.excerpt).toBe("Une tâche est en retard.");
+    expect(notices.find((n) => n.title !== text("hub.noticeAiSummary"))!.excerpt).toContain(found);
+
+    const ideas = (await alice.post(`/api/databases/${hub.ideas}/query`, {})).json().rows as { title: string; values: Record<string, unknown> }[];
+    const idea = ideas.find((r) => r.title === found)!;
+    const option = (columnName: string, name: string) => column(hub.ideas, columnName).config.options!.find((o) => o.name === name)!.id;
+    expect(idea.values[column(hub.ideas, text("common.status")).id]).toBe(option(text("common.status"), text("hub.new")));
+    expect(idea.values[column(hub.ideas, text("hub.source")).id]).toBe(option(text("hub.source"), text("hub.suggested")));
+    expect(idea.values[column(hub.ideas, text("hub.date")).id]).toMatchObject({ start: "2030-05-04" });
   });
 
   it("keeps making the next payment once the Due column is renamed", async () => {
@@ -1079,7 +1222,7 @@ describe("the planning hub", () => {
     const token = await tokenOf(alice);
     expect((await token.post("/api/gallery/use", { id: "builtin:hub", workspaceId: await alice.personalWorkspace() })).statusCode).toBe(200);
     const scripted = logged().filter((l) => !used.some((u) => u.id === l.id) && !copied.some((c) => c.id === l.id));
-    expect(scripted).toHaveLength(11);
+    expect(scripted).toHaveLength(13);
     for (const line of scripted) expect(line).toMatchObject({ actorId: aliceId, details: { via: "template", token: "Script" } });
   });
 });
