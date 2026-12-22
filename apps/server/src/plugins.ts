@@ -215,9 +215,9 @@ export interface ServerPluginApi {
     databasesOn: (userId: string, pageIds: string[]) => string[];
     /**
      * The rows of a database as the user may read them now, as text for a model: counts and sums over all of them, then a
-     * table of the first ones (not done and nearest in time first) within `room` characters. Null when the user can't read
-     * the database, or when it is in a template that the page `within` isn't in. It is other people's text: put it between
-     * the tags of `ai.fence`.
+     * table of the first ones (not done and nearest in time first) within `room` characters, and the names of the columns
+     * that hold no value. Null when the user can't read the database, or when it is in a template that the page `within`
+     * isn't in. It is other people's text: put it between the tags of `ai.fence`.
      */
     rows: (userId: string, databaseId: string, opts?: { within?: string; room?: number }) => DatabaseText | null;
   };

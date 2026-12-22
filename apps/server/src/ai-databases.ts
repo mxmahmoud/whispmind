@@ -50,6 +50,8 @@ const DEFAULT_ROOM = 10_000;
 /** Options told apart in the counts of a column, and columns that are. */
 const MAX_COUNTED = 12;
 const MAX_CHOICES = 3;
+/** The names of columns in one line, together. */
+const MAX_NAMED = 600;
 /** Columns added up. */
 const MAX_SUMS = 3;
 /** A related database with more rows than this isn't loaded for a rollup: its column is left out, relations are named. */
@@ -286,6 +288,17 @@ function applicable(keys: Keys, conditions: RowConditions = {}): RowConditions {
 
 const quoted = (p: DatabaseProperty | undefined) => `"${short(p?.name ?? "", 60)}"`;
 
+/** The names of some columns, as many as a line holds. */
+function namesOf(columns: readonly DatabaseProperty[]): string {
+  let text = "";
+  for (const [i, p] of columns.entries()) {
+    const next = `${text}${i ? ", " : ""}${quoted(p)}`;
+    if (i && next.length > MAX_NAMED) return `${text}, and ${columns.length - i} more`;
+    text = next;
+  }
+  return text;
+}
+
 /** Rows that aren't done, or are, in words: a checkbox may say something else than "done". */
 const stateText = ({ state }: Keys, status: string) =>
   state?.type === "checkbox" ? `${quoted(state)} ${status === "done" ? "ticked" : "not ticked"}` : status === "open" ? "not done" : status.replace("_", " ");
@@ -483,6 +496,8 @@ function cellOf(prop: DatabaseProperty, value: CellValue, names: Names): string 
       const computed = value as FormulaResult | RollupValue;
       if (computed.kind === "number" && typeof computed.value === "number") return numberText(names.rollupTargets[prop.id] ?? prop, computed.value);
       if (computed.kind === "date") return dateText(String(computed.value));
+      // As a checkbox: "no" is an answer, not an empty cell.
+      if (computed.kind === "boolean") return computed.value ? "yes" : "no";
       // The values of related rows, each as its own column gives them.
       const target = names.rollupTargets[prop.id];
       if ("values" in computed && target) return computed.values.map((v) => cellOf(target, v, names)).filter(Boolean).join(", ");
@@ -491,6 +506,13 @@ function cellOf(prop: DatabaseProperty, value: CellValue, names: Names): string 
     default:
       return cellText(prop, value, names);
   }
+}
+
+/** Whether a cell holds something, also what `cellOf` has no words for (an account that is gone, a formula that failed). */
+function holdsValue(value: CellValue | undefined): boolean {
+  if (Array.isArray(value)) return value.length > 0;
+  if (value && typeof value === "object" && "values" in value) return value.values.length > 0;
+  return value !== null && value !== undefined && String(value).trim() !== "";
 }
 
 const rowsIn = (db: Db, databaseId: string) => db.get<{ n: number }>(sql`select count(*) as n from pages where parent_id = ${databaseId}`)?.n ?? 0;
@@ -516,7 +538,11 @@ function nameRelations(db: Db, relations: DatabaseProperty[], rows: DatabaseRow[
 }
 const readableAmong = (canRead: CanRead, parentId: string, ids: string[]) => canRead.children?.(parentId, ids) ?? new Set(ids.filter((id) => canRead(id)));
 
-/** These rows in full, in this order: computed columns filled in, and the names their cells need. `readable`: those the person may read. */
+/**
+ * These rows in full, in this order: computed columns filled in, and the names their cells need. `readable`: those the
+ * person may read. `left`: the columns that weren't worked out. `untold`: those that lead to a database the person can't
+ * read, whose empty cells say nothing about what the rows hold.
+ */
 function readRows(
   db: Db,
   userId: string,
@@ -524,7 +550,7 @@ function readRows(
   properties: DatabaseProperty[],
   ids: string[],
   readable: ReadonlySet<string> = readableChildren(db, userId, databaseId, ids),
-): { rows: DatabaseRow[]; names: Names; left: string[] } {
+): { rows: DatabaseRow[]; names: Names; left: string[]; untold: string[] } {
   const read = db
     .select({
       id: pages.id,
@@ -552,10 +578,15 @@ function readRows(
   const computed = large ? properties.filter((p) => p.type !== "relation" && p.type !== "rollup") : properties;
   const { related, rollupTargets } = enrichRows(db, computed, rows, canRead, true);
   const titles = large ? { ...related, ...nameRelations(db, relations, rows, canRead) } : related;
+  // By what a column leads to, never by what its cells hold: that must not be hinted at.
+  const untold = properties.filter((p) =>
+    p.type === "relation" ? !p.config.databaseId || !canRead(p.config.databaseId) : p.type === "rollup" && !rollupTargets[p.id],
+  );
   return {
     rows,
     names: { properties, people: collectPeople(db, properties, rows, rollupTargets), related: titles, rollupTargets },
     left: large ? properties.filter((p) => p.type === "rollup").map((p) => p.id) : [],
+    untold: untold.map((p) => p.id),
   };
 }
 
@@ -591,8 +622,9 @@ function tableColumns(columns: DatabaseProperty[], keys: Keys): DatabaseProperty
 /**
  * The rows of a database as the person may read them now, for a model: counts and sums over all its rows, worked out here,
  * then a table of those asked for (all of them without `conditions`), the ones not done and nearest in time first, within
- * `room` characters. Null when the person can't read the database, or it isn't one: the caller then says nothing of it.
- * So for one in a template, unless the page the question is about (`within`) is in it too.
+ * `room` characters, then the names of the columns that are empty in all of them: "nobody is entered" is an answer, and
+ * not the same as "there is no such column". Null when the person can't read the database, or it isn't one: the caller
+ * then says nothing of it. So for one in a template, unless the page the question is about (`within`) is in it too.
  */
 export function readDatabaseRows(
   db: Db,
@@ -623,7 +655,7 @@ export function readDatabaseRows(
   // Numbers worked out by formulas are added up only when every row is read.
   const formulas = visible.filter((p) => p.type === "formula" || p.type === "rollup");
   const whole = found.matching <= ROWS_READ && formulas.length > 0;
-  const { rows, names, left } = readRows(db, userId, databaseId, properties, found.first.slice(0, whole ? ROWS_READ : ROWS_SHOWN));
+  const { rows, names, left, untold } = readRows(db, userId, databaseId, properties, found.first.slice(0, whole ? ROWS_READ : ROWS_SHOWN));
   if (whole) {
     for (const p of formulas.filter((one) => !left.includes(one.id)).slice(0, MAX_SUMS)) {
       const values = rows.flatMap((r) => {
@@ -637,15 +669,23 @@ export function readDatabaseRows(
 
   const shown = rows.slice(0, ROWS_SHOWN);
   const texts = new Map(shown.map((r) => [r, new Map(visible.map((p) => [p.id, short(cellOf(p, r.values[p.id] ?? null, names), MAX_CELL)]))]));
-  // A column that says nothing in the rows shown takes no place (a checkbox always says something).
+  // A column that says nothing in the rows shown takes no place (a checkbox always says something): it is only named.
   const filled = visible.filter((p) => p.type === "title" || (!left.includes(p.id) && shown.some((r) => texts.get(r)!.get(p.id))));
   const columns = tableColumns(filled, keys);
+  const empty = visible.filter((p) => !filled.includes(p) && ![...left, ...untold].includes(p.id) && !shown.some((r) => holdsValue(r.values[p.id])));
+  const absent = visible.filter((p) => !columns.includes(p) && !empty.includes(p));
+  const where = shown.length < found.total ? "of these rows" : "row";
+  const exist = empty.length > 1 ? "These columns exist, but nothing is entered in them." : "This column exists, but nothing is entered in it.";
+  const about = [
+    ...(empty.length ? [`No value in any ${where}: ${namesOf(empty)}. ${exist}`] : []),
+    ...(absent.length ? [`Some of its columns aren't given here: ${namesOf(absent)}.`] : []),
+  ];
   const lineOf = (cells: string[]) => `| ${cells.map((c) => c.replace(/\|/g, "\\|")).join(" | ")} |`;
   const table = [lineOf(columns.map((p) => short(p.name, 60) || "-")), `|${columns.map(() => "---|").join("")}`];
   const ordered = [...(keys.state ? [keys.state.type === "checkbox" ? `those with ${stateText(keys, "open")} first` : "those not done first"] : []), ...(keys.date ? [`${quoted(keys.date)} nearest to today first`] : [])].join(", then ");
   const room = Math.max(1_000, opts.room ?? DEFAULT_ROOM);
   // With the lines around the table, which say how many rows it holds.
-  let length = intro.reduce((n, l) => n + l.length + 1, 0) + table.reduce((n, l) => n + l.length + 1, 0) + ordered.length + 300;
+  let length = [...intro, ...table, ...about].reduce((n, l) => n + l.length + 1, 0) + ordered.length + 300;
   let given = 0;
   for (const r of shown) {
     const cells = texts.get(r)!;
@@ -658,10 +698,7 @@ export function readDatabaseRows(
   }
   const missing = found.matching - given;
   const which = asked ? "rows asked for" : "rows";
-  const notes = [
-    ...(missing > 0 ? [`${missing} more ${which} aren't listed.`] : []),
-    ...(columns.length < filled.length || left.length ? ["Some of its columns aren't given."] : []),
-  ];
+  const notes = [...about, ...(missing > 0 ? [`${missing} more ${which} aren't listed.`] : [])];
   const heading = `${missing > 0 ? `${given} of the ${found.matching} ${which}` : `The ${found.matching} ${which}`}${ordered ? `, ${ordered}` : ""}:`;
   return as([...intro, "", heading, ...table, ...notes].join("\n"));
 }

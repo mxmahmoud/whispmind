@@ -163,6 +163,63 @@ describe("the rows of a database, for a model", () => {
     expect(textOf(db.id)).toContain("has no rows");
   });
 
+  it("name the columns that nobody filled in, apart from those that aren't given", async () => {
+    const suppliers = await newDatabase("Suppliers");
+    const from = await newDatabase("Hidden");
+    const db = await newDatabase("Aufgaben", [
+      ["Fällig", "date"],
+      ["Zuständig", "person"],
+      ["Notes", "text"],
+      ["Paid", "checkbox"],
+      ["Cost", "number"],
+      ["Large", "formula", { expression: 'prop("Cost") > 100' }],
+      ["Wrong", "formula", { expression: 'prop("Cost") / 0' }],
+      ["Later", "formula", { expression: 'prop("Notes")' }],
+      ["Supplier", "relation", { databaseId: suppliers.id }],
+      ["From", "relation", { databaseId: from.id }],
+      ["Aside", "text"],
+    ]);
+    await boris.patch(`/api/databases/${db.id}/views/${db.ids.view}`, { config: { columns: [{ propertyId: db.ids.Aside, hidden: true }] } });
+    await newRow(db, { title: "Hedge", Fällig: on("2027-01-20"), Cost: 20, From: [await newRow(from, { title: "SECRET" })] });
+    await newRow(db, { title: "Roof", Fällig: on("2027-01-22"), Cost: 30 });
+    const empty = (text: string) => text.split("\n").filter((l) => l.startsWith("No value in any"));
+    const text = textOf(db.id);
+    // "Who is responsible?": nobody is entered, which isn't the same as no such column. ("Étiquettes" comes with a new database.)
+    expect(empty(text)).toEqual(['No value in any row: "Étiquettes", "Zuständig", "Notes", "Later", "Supplier". These columns exist, but nothing is entered in them.']);
+    // A formula that fails holds no value, but isn't one that nobody filled in.
+    expect(text).toContain(`Some of its columns aren't given here: "Wrong".`);
+    // What isn't ticked, or not so by a formula, is said in the table; a column that every view hides stays unsaid.
+    expect(table(text)[1]).toBe("| Hedge | 2027-01-20 | no | 20 | no | SECRET |");
+    expect(text).not.toContain("Aside");
+
+    // Who can't read the database a relation leads to isn't told that it holds nothing, whether it does or not.
+    await boris.put(`/api/pages/${db.id}/shares`, { userId: aliceId, role: "viewer" });
+    const hers = textOf(db.id, aliceId);
+    expect(empty(hers)).toEqual(['No value in any row: "Étiquettes", "Zuständig", "Notes", "Later". These columns exist, but nothing is entered in them.']);
+    expect(hers).toContain(`Some of its columns aren't given here: "Wrong", "Supplier", "From".`);
+    expect(hers).not.toMatch(/SECRET|Suppliers|Hidden/);
+
+    // Of some of the rows only, that is what is said.
+    await newRow(db, { title: "Fence", Fällig: on("2027-01-10"), Zuständig: [borisId], Notes: "Oak", Supplier: [await newRow(suppliers, { title: "Wood" })] });
+    expect(empty(textOf(db.id))).toEqual(['No value in any row: "Étiquettes". This column exists, but nothing is entered in it.']);
+    expect(empty(textOf(db.id, borisId, { date: "after_today" }))).toEqual([
+      'No value in any of these rows: "Étiquettes", "Zuständig", "Notes", "Later", "Supplier". These columns exist, but nothing is entered in them.',
+    ]);
+  });
+
+  it("name as many of the columns nobody filled in as a line holds, and those there is no room for", async () => {
+    const wide = await newDatabase("Wide", [
+      ...Array.from({ length: 15 }, (_, i): Column => [`Filled ${i + 1}`, "text"]),
+      ...Array.from({ length: 20 }, (_, i): Column => [`Empty ${i + 1} ${"x".repeat(80)}`, "text"]),
+    ]);
+    await newRow(wide, { title: "One", ...Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`Filled ${i + 1}`, "y"])) });
+    const lines = textOf(wide.id).split("\n");
+    const named = lines.find((l) => l.startsWith("No value in any row: "))!;
+    expect(named).toMatch(/^No value in any row: "Étiquettes", "Empty 1 x+…", .*, and \d+ more\. These columns exist/);
+    expect(named.length).toBeLessThan(750);
+    expect(lines).toContain(`Some of its columns aren't given here: "Filled 14", "Filled 15".`);
+  });
+
   it("are read and shown up to a limit, counted and added up over all of them", async () => {
     const db = await newDatabase("Large", [
       ["Hours", "number"],
