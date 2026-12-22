@@ -81,7 +81,7 @@ describe("what a run's card shows, from what the server says", () => {
 
   it("maps every status", () => {
     const waiting = runState(run({ status: "waiting", error: "rate_limited", stepList: [step(0, "plan", "done"), step(1, "draft", "pending")] }), NOW);
-    expect([waiting.current, waiting.activeSeq, waiting.activity, waiting.waitingKey]).toEqual([2, 1, null, "ai.runError.rate_limited"]);
+    expect([waiting.current, waiting.activeSeq, waiting.activity, waiting.waitingKey]).toEqual([2, 1, null, "ai.waiting.rate_limited"]);
     expect(headline(waiting)).toBe("Waiting to go on…");
 
     const queued = runState(run({ status: "queued", stepList: [step(0, "plan", "pending")] }), NOW);
@@ -101,9 +101,21 @@ describe("what a run's card shows, from what the server says", () => {
     const failed = runState(run({ status: "failed", error: "key" }), NOW);
     expect([failed.canRetry, failed.canStop, failed.errorKey]).toEqual([true, false, "ai.runError.key"]);
     expect(runState(run({ status: "cancelled", error: "cancelled" }), NOW).errorKey).toBe("ai.runError.cancelled");
+    // Stopped by an administrator who turned runs off, not by its owner.
+    expect(runState(run({ status: "cancelled", error: "runs_off" }), NOW).errorKey).toBe("ai.runError.runs_off");
+    expect(runState(run({ status: "cancelled", error: null }), NOW).errorKey).toBe("ai.runError.cancelled");
     expect(runState(run({ status: "expired", error: "time_limit" }), NOW).errorKey).toBe("ai.runError.time_limit");
     // A code of a newer server still reads as something.
     expect(runState(run({ status: "failed", error: "new_thing" }), NOW).errorKey).toBe("ai.runError.error");
+  });
+
+  it("asks nothing of the person while a run waits: it goes on by itself", () => {
+    const text = (code: string) => card(run({ status: "waiting", error: code }));
+    for (const code of ["rate_limited", "too_fast", "down", "timeout", "provider_unavailable", "new_thing"]) {
+      expect(text(code)).toContain("by itself");
+      expect(text(code)).not.toMatch(/Try again/);
+    }
+    expect(text("rate_limited")).toContain("takes no more requests for the moment");
   });
 
   it("marks a step that was under way when the run ended as not active", () => {
@@ -216,6 +228,24 @@ describe("the card of a run", () => {
     expect(html).toContain("&lt;script&gt;x&lt;/script&gt; (web)");
     expect(html).not.toContain("<script>");
     expect(card(run())).not.toContain(">Try again</button>");
+  });
+});
+
+describe("a source in a list", () => {
+  it("keeps its number, its title and its site together: the site is part of the link, the number has its own column", () => {
+    const pages = [
+      { n: 3, url: "https://example.org/a", title: "A long title", error: null },
+      { n: null, url: "https://example.org/b", title: "", error: "timeout" },
+    ];
+    const html = renderToStaticMarkup(createElement("div", null, stepDetails({ kind: "read_web", shown: { pages } })));
+    expect(html).toMatch(/<span class="flex[^"]*"><span[^>]*>\[3\]<\/span><button[^>]*title="https:\/\/example.org\/a"[^>]*><span[^>]*>A long title<\/span><span[^>]*>\(example.org\)<\/span><\/button><\/span>/);
+    expect(html).toContain("https://example.org/b</span>");
+    expect(html).toContain("couldn&#x27;t be read");
+    expect(count(html, "[")).toBe(1);
+
+    const answer = { text: "x", sources: [{ n: 1, type: "help", id: "s1", title: "Pages", cited: true }], notices: [], web: false, proposals: 0 };
+    const listed = card(run({ status: "done", result: answer }));
+    expect(listed).toMatch(/\[1\]<\/span><span[^>]*>Pages<span[^>]*>\(help\)<\/span><\/span>/);
   });
 });
 

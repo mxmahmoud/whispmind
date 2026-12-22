@@ -28,6 +28,9 @@ const id = encodeURIComponent;
 /** Runs turned off or a run that is gone (404), or a guest who may not run anything (403): nothing to show, which is no error. */
 const absent = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 403);
 
+/** Refused because administrators have turned AI runs off, perhaps since they were offered. The error's own text says so. */
+export const isRunsOff = (e: unknown) => e instanceof ApiError && e.code === "ai_runs_off";
+
 export const aiRunsApi = {
   info: (): Promise<AiInfo | null> =>
     api<AiInfo>("/ai/info").catch((e) => {

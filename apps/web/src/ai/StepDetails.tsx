@@ -19,16 +19,34 @@ function PageChip({ source }: { source: { n: number; id?: string; title: string 
   );
 }
 
-function WebLink({ url, title }: { url: string; title: string }) {
-  if (!/^https?:\/\//i.test(url)) return <span>{title || url}</span>;
+/**
+ * A source with its number and, in brackets, its site or kind. A button is laid out as a block of its own, whatever its
+ * style: a long title would break away from the number before it and the site after it. So the number has its own column,
+ * and the site is part of the button.
+ */
+export function SourceLink({ n, title, note, hint, onOpen }: { n?: number | null; title: string; note?: string; hint?: string; onOpen?: () => void }) {
+  const said = note && <span className="ml-1 text-neutral-500">({note})</span>;
   return (
-    <>
-      <button type="button" title={url} className="text-left underline decoration-neutral-400 underline-offset-2" onClick={() => openExternal(url)}>
-        {title || url}
-      </button>
-      <span className="ml-1 text-neutral-500">({hostOf(url)})</span>
-    </>
+    <span className="flex items-baseline gap-1">
+      {typeof n === "number" && <span className="shrink-0 text-neutral-500">[{n}]</span>}
+      {onOpen ? (
+        <button type="button" title={hint} className="min-w-0 text-left break-words" onClick={onOpen}>
+          <span className="underline decoration-neutral-400 underline-offset-2">{title}</span>
+          {said}
+        </button>
+      ) : (
+        <span className="min-w-0 break-words">
+          {title}
+          {said}
+        </span>
+      )}
+    </span>
   );
+}
+
+function WebLink({ n, url, title }: { n?: number | null; url: string; title: string }) {
+  const web = /^https?:\/\//i.test(url);
+  return <SourceLink n={n} title={title || url} hint={url} note={web ? hostOf(url) : undefined} onOpen={web ? () => openExternal(url) : undefined} />;
 }
 
 const items = (texts: readonly string[]) => (
@@ -110,9 +128,8 @@ export function stepDetails(step: Pick<AiRunStepView, "kind" | "shown">): ReactN
         <ul className={list}>
           {pages.map((page, i) => (
             <li key={i}>
-              {page.n !== null && <span className="text-neutral-500">[{page.n}] </span>}
-              <WebLink url={page.url} title={page.title} />
-              {page.error && <span className="text-red-600"> · {t("ai.card.unreadable")}</span>}
+              <WebLink n={page.n} url={page.url} title={page.title} />
+              {page.error && <span className="text-red-600">{t("ai.card.unreadable")}</span>}
             </li>
           ))}
         </ul>

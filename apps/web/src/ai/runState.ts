@@ -16,6 +16,7 @@ import {
   type AiRunSummary,
   type AiRunView,
   type AiRunStepView,
+  type MessageKey,
   AI_RUN_NOTICES,
 } from "@whispmind/shared";
 
@@ -44,8 +45,12 @@ export interface RunState {
   /** The text of why it ended badly. */
   errorKey: ReturnType<typeof aiRunErrorKey> | null;
   /** The text of why it waits (the service asked to slow down, or is away). */
-  waitingKey: ReturnType<typeof aiRunErrorKey> | null;
+  waitingKey: MessageKey | null;
 }
+
+/** Why a run waits. It goes on by itself: unlike the texts of a run that failed, these ask nothing of the person. */
+const WAITS = ["rate_limited", "too_fast", "down", "timeout", "provider_unavailable"] as const;
+export const waitingKey = (code: string): MessageKey => `ai.waiting.${WAITS.find((w) => w === code) ?? "other"}`;
 
 export function stepState(step: Pick<AiRunStepView, "seq" | "status">, run: Pick<AiRunView, "status">, activeSeq: number | null): StepState {
   const status: AiRunStepStatus = step.status;
@@ -98,8 +103,9 @@ export function runState(run: AiRunView, now: number): RunState {
           : live?.phase === "thinking"
             ? { kind: "thinking" }
             : { kind: "working" },
-    errorKey: open || run.status === "done" ? null : aiRunErrorKey(run.status === "cancelled" ? "cancelled" : run.error),
-    waitingKey: run.status === "waiting" && run.error ? aiRunErrorKey(run.error) : null,
+    // A run stopped without a reason was stopped by its owner.
+    errorKey: open || run.status === "done" ? null : aiRunErrorKey(run.error ?? (run.status === "cancelled" ? "cancelled" : null)),
+    waitingKey: run.status === "waiting" && run.error ? waitingKey(run.error) : null,
   };
 }
 

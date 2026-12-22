@@ -40,13 +40,17 @@ export function RunMode({ mode, depth, onChange, blocked }: RunModeProps) {
         </button>
       </div>
       {steps && (
-        <Select aria-label={t("ai.mode.depth")} value={depth} onChange={(e) => onChange({ mode, depth: e.target.value as AiRunDepth })} className="py-1 text-xs">
-          {AI_RUN_DEPTHS.map((d) => (
-            <option key={d} value={d}>
-              {t(`ai.depth.${d}`)}
-            </option>
-          ))}
-        </Select>
+        // Named in sight: the efforts of the conversation have a "Standard" and a "Thorough" too.
+        <label className="inline-flex items-center gap-1.5 text-xs">
+          {t("ai.mode.depth")}
+          <Select value={depth} onChange={(e) => onChange({ mode, depth: e.target.value as AiRunDepth })} className="py-1 text-xs">
+            {AI_RUN_DEPTHS.map((d) => (
+              <option key={d} value={d}>
+                {t(`ai.depth.${d}`)}
+              </option>
+            ))}
+          </Select>
+        </label>
       )}
       {blocked && (
         <p id={why} className="basis-full text-xs text-neutral-500">

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { aiStepKey, AI_RUN_DEPTHS, currentLocale, t, type AiInfo, type AiRunPreview } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
+import { isRunsOff } from "./api";
 import { runAvailability, runChoice, startChoice, type RunChoice } from "./availability";
 import { EffortPicker, effortName } from "./EffortPicker";
 import { useAiInfo, useRunPreview } from "./hooks";
@@ -52,6 +53,14 @@ export function RunOffer(props: RunOfferProps) {
       : null,
   );
 
+  const error = failed ?? info.error ?? preview.error;
+  // Turned off since they were offered: what is offered is read again, and the card says why nothing can be started.
+  const off = isRunsOff(error);
+  const { refetch } = info;
+  useEffect(() => {
+    if (off) void refetch();
+  }, [off, refetch]);
+
   const start = async () => {
     setStarting(true);
     setFailed(null);
@@ -69,7 +78,7 @@ export function RunOffer(props: RunOfferProps) {
       info={info.data}
       preview={preview.data}
       loading={info.isPending || (preview.isFetching && !preview.data)}
-      error={failed ?? info.error ?? preview.error}
+      error={error}
       scope={scope}
       canEdit={props.canEdit}
       choice={choice}
@@ -119,6 +128,7 @@ export function RunOfferCard(props: RunOfferCardProps) {
     if (framed) card.current?.focus({ preventScroll: true });
   }, [framed]);
   const { offered, blocked } = runAvailability(info);
+  // No info at all (null): AI runs are turned off, for everyone or for guests.
   const unavailable = info !== undefined && !offered;
   const budget = info?.budget;
 
@@ -147,11 +157,11 @@ export function RunOfferCard(props: RunOfferCardProps) {
         </p>
       )}
       {unavailable ? (
-        <p>{t("error.aiUnavailable")}</p>
+        <p role="alert">{t(info ? "error.aiUnavailable" : "ai.runError.runs_off")}</p>
       ) : (
         <>
           <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <legend className="sr-only">{t("ai.mode.depth")}</legend>
+            <legend className="mb-1 font-medium">{t("ai.mode.depth")}</legend>
             {AI_RUN_DEPTHS.map((depth) => (
               <label key={depth} className="inline-flex items-center gap-1.5">
                 <input type="radio" name={`${title}-depth`} checked={choice.depth === depth} onChange={() => onChoice({ depth })} />
@@ -163,7 +173,8 @@ export function RunOfferCard(props: RunOfferCardProps) {
           {preview && (
             <div>
               <p className="font-medium">{t("ai.consent.steps")}</p>
-              <ol className="mt-1 list-decimal pl-5 text-neutral-600 dark:text-neutral-400">
+              {/* Room for numbers of two digits: what hangs out is cut in the dialog of a phone. */}
+              <ol className="mt-1 list-decimal pl-7 text-neutral-600 dark:text-neutral-400">
                 {preview.steps.map((step, i) => (
                   <li key={i}>{t(aiStepKey(step.kind))}</li>
                 ))}
@@ -233,7 +244,7 @@ export function RunOfferCard(props: RunOfferCardProps) {
 
       {props.loading && <p className="text-neutral-500">{t("common.loading")}</p>}
       {blocked && <p className="text-red-600">{blocked}</p>}
-      <ErrorText error={props.error} />
+      {!unavailable && <ErrorText error={props.error} />}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={props.onCancel}>
           {t("common.cancel")}

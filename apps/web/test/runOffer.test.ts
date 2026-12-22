@@ -162,6 +162,23 @@ describe("the consent before a run", () => {
     expect(html).not.toContain("Don&#x27;t ask again");
   });
 
+  it("says plainly that runs were turned off, with nothing left to start", () => {
+    const html = offer({ info: null, preview: undefined, error: new Error("An administrator turned AI runs off.") });
+    expect(count(html, "An administrator turned AI runs off.")).toBe(1);
+    expect(html).not.toContain("<ol");
+    expect(startDisabled(html)).toBe(true);
+    expect(html).toContain(">Cancel</button>");
+    // Another reason: no service to ask.
+    expect(offer({ info: { ...info, available: false }, preview: undefined })).toContain("isn&#x27;t available at the moment");
+  });
+
+  it("names the depth in sight, beside the effort, and leaves room for step numbers of two digits", () => {
+    const html = offer();
+    expect(html).toMatch(/<legend class="(?![^"]*sr-only)[^"]*">Depth<\/legend>/);
+    expect(html).toContain(">Effort</label>");
+    expect(html).toMatch(/<ol class="[^"]*\bpl-7\b/);
+  });
+
   it("has no web switch where the web isn't offered, and no changes for a reader", () => {
     const html = offer({ info: { ...info, web: false }, canEdit: false, scope: "all" });
     expect(count(html, 'role="switch"')).toBe(0);
@@ -189,7 +206,7 @@ describe("the controls of the composer", () => {
     expect(html).not.toContain("<select");
     const open = renderToStaticMarkup(createElement(RunMode, { mode: "steps", depth: "thorough", onChange: () => {} }));
     expect(open).toContain('aria-pressed="true"');
-    expect(open).toContain("<select");
+    expect(open).toMatch(/<label[^>]*>Depth<select/);
   });
 
   it("show the effort only when there is something to choose", () => {

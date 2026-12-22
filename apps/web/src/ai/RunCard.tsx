@@ -1,13 +1,13 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, Circle, CircleDashed, Loader2, Minus, X } from "lucide-react";
-import { aiNoticeKey, aiStepKey, t, type AiAnswerResult, type AiRunSource, type AiRunView } from "@whispmind/shared";
+import { aiNoticeKey, aiStepKey, isOpenAiRun, t, type AiAnswerResult, type AiRunSource, type AiRunView } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 import { useCancelRun, useNow, useRun } from "./hooks";
 import { goToPage, hostOf, openExternal } from "./links";
 import { ProposalList } from "./ProposalList";
 import { announcement, answerResult, headline, runState, sourceHref, stepState, taskAnswer, type Activity, type StepState } from "./runState";
-import { stepDetails } from "./StepDetails";
+import { SourceLink, stepDetails } from "./StepDetails";
 
 export interface RunCardProps {
   runId: string;
@@ -15,17 +15,27 @@ export interface RunCardProps {
   onRetry?: () => void;
   /** Buttons under a finished answer (copy, insert in the page…). */
   actions?: (result: AiAnswerResult) => ReactNode;
+  /** Told whether the run is at work, once that is known and each time it changes. */
+  onWorking?: (working: boolean) => void;
 }
 
 /**
  * A run as one message of the conversation: its steps while it works, then its answer, sources, notices and suggested
  * changes. It only shows the run: closing it doesn't stop anything.
  */
-export function RunCard({ runId, onRetry, actions }: RunCardProps) {
+export function RunCard({ runId, onRetry, actions, onWorking }: RunCardProps) {
   const query = useRun(runId);
   const cancel = useCancelRun(runId);
   const data = query.data;
   const now = useNow(data?.run.status === "running");
+  // undefined: not read yet; one that is gone doesn't work.
+  const working = data === undefined ? undefined : !!data && isOpenAiRun(data.run.status);
+  // The latest one is told, and none only for being another function.
+  const tell = useRef(onWorking);
+  tell.current = onWorking;
+  useEffect(() => {
+    if (working !== undefined) tell.current?.(working);
+  }, [working]);
   if (data === null) return <p className="text-sm text-neutral-500">{t("ai.card.gone")}</p>;
   if (!data) return query.error ? <ErrorText error={query.error} /> : <p className="text-sm text-neutral-500">{t("common.loading")}</p>;
   return (
@@ -36,7 +46,8 @@ export function RunCard({ runId, onRetry, actions }: RunCardProps) {
       onStop={() => cancel.mutate()}
       onRetry={onRetry}
       actions={actions}
-      error={cancel.error}
+      // Over meanwhile: how it ended says more than why it couldn't be stopped.
+      error={working ? cancel.error : null}
       changes={(result) => <ProposalList runId={runId} proposals={data.proposals} web={result.web} locked={!data.runsOn} />}
     />
   );
@@ -71,13 +82,15 @@ export interface RunTimelineProps {
 /** The card of a run, from what it is given. */
 export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, changes, error }: RunTimelineProps) {
   const state = runState(run, now);
+  // Over, the steps are one line until opened. At work they are all shown, but on a phone only the one under way until
+  // the others are asked for: that is not kept once the run is over.
   const [opened, setOpened] = useState(false);
-  const steps = useId();
+  const [allSteps, setAllSteps] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
+  const [steps, head] = [useId(), useId()];
   const result = state.status === "done" ? (answerResult(run.result) ?? taskAnswer(run.result)) : null;
-  // Over, the steps are one line until opened. At work they are all shown, but on a phone only the one under way.
-  const listed = state.open || opened;
   return (
-    <div className="space-y-2 text-sm" data-ai-run={state.status}>
+    <div ref={card} role="group" aria-labelledby={head} tabIndex={-1} className="space-y-2 text-sm outline-none" data-ai-run={state.status}>
       {/* The one thing told to a screen reader as the run moves on. */}
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement(run, state)}
@@ -91,11 +104,21 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
         ) : (
           <AlertTriangle size={16} aria-hidden="true" className="shrink-0 text-red-600" />
         )}
-        <span className="mr-auto font-medium" data-ai-headline>
+        <span id={head} className="mr-auto font-medium" data-ai-headline>
           {headline(state)}
         </span>
         {state.canStop && (
-          <Button type="button" variant="ghost" className="px-2 py-1 text-xs" disabled={stopping} onClick={onStop}>
+          <Button
+            type="button"
+            variant="ghost"
+            className="px-2 py-1 text-xs"
+            disabled={stopping}
+            onClick={() => {
+              // The button goes: the keyboard stays with the card, or Escape would no longer reach the chat around it.
+              card.current?.focus({ preventScroll: true });
+              onStop();
+            }}
+          >
             {t("ai.card.stop")}
           </Button>
         )}
@@ -108,13 +131,13 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
 
       {state.waitingKey && <p className="text-neutral-500">{t(state.waitingKey)}</p>}
 
-      <ol id={steps} aria-label={t("ai.card.stepsLabel")} hidden={!listed} className="space-y-1">
+      <ol id={steps} aria-label={t("ai.card.stepsLabel")} hidden={!state.open && !opened} className="space-y-1">
         {run.stepList.map((step) => {
           const mark = stepState(step, run, state.activeSeq);
           const Icon = ICONS[mark];
           const details = stepDetails(step);
           return (
-            <li key={step.seq} data-step-state={mark} aria-current={mark === "active" ? "step" : undefined} className={state.open && !opened && mark !== "active" ? "max-md:hidden" : ""}>
+            <li key={step.seq} data-step-state={mark} aria-current={mark === "active" ? "step" : undefined} className={state.open && !allSteps && mark !== "active" ? "max-md:hidden" : ""}>
               <div className="flex items-start gap-2">
                 <Icon size={14} aria-hidden="true" className={`mt-0.5 shrink-0 ${ICON_CLASS[mark]}`} />
                 <div className="min-w-0 flex-1">
@@ -142,8 +165,8 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
           );
         })}
       </ol>
-      {state.open && !opened && run.stepList.length > 1 && (
-        <button type="button" className="text-xs text-neutral-500 underline md:hidden" onClick={() => setOpened(true)}>
+      {state.open && !allSteps && run.stepList.length > 1 && (
+        <button type="button" className="text-xs text-neutral-500 underline md:hidden" onClick={() => setAllSteps(true)}>
           {t("ai.card.allSteps")}
         </button>
       )}
@@ -224,17 +247,13 @@ function Sources({ sources }: { sources: readonly AiRunSource[] }) {
       {sources.map((source) => {
         const to = sourceHref(source);
         return (
-          <li key={source.n} className="break-words">
-            <span className="text-neutral-500">[{source.n}] </span>
-            {to ? (
-              <button type="button" className="text-left underline decoration-neutral-400 underline-offset-2" onClick={() => (to.kind === "page" ? goToPage(to.href) : openExternal(to.href))}>
-                {source.title || t("common.untitled")}
-              </button>
-            ) : (
-              <span>{source.title}</span>
-            )}
-            {to?.kind === "web" && <span className="ml-1 text-neutral-500">({hostOf(to.href)})</span>}
-            {source.type === "help" && <span className="ml-1 text-neutral-500">({t("ai.card.source.help")})</span>}
+          <li key={source.n}>
+            <SourceLink
+              n={source.n}
+              title={to ? source.title || t("common.untitled") : source.title}
+              note={to?.kind === "web" ? hostOf(to.href) : source.type === "help" ? t("ai.card.source.help") : undefined}
+              onOpen={to ? () => (to.kind === "page" ? goToPage(to.href) : openExternal(to.href)) : undefined}
+            />
           </li>
         );
       })}
