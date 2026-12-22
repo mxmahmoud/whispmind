@@ -21,7 +21,7 @@ export function AiRunLine({
   aiRunId: string | null;
   open: boolean;
   onToggle: () => void;
-  /** A button of its own in the line. */
+  /** A button of its own in the line, raised above the one that lies over it (z-10). */
   aside?: ReactNode;
   /** Under the line at its full width, still part of what is pressed. */
   below?: ReactNode;
@@ -38,25 +38,25 @@ export function AiRunLine({
   return (
     <div ref={whole}>
       <div className="relative">
+        {aiRunId && (
+          // Lies over the whole line with the space around it, so that it is as large as what is pressed.
+          <button
+            type="button"
+            aria-expanded={shown}
+            aria-describedby={text}
+            onClick={onToggle}
+            className="absolute -inset-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60"
+            data-ai-run-toggle
+          >
+            <span className="sr-only">{t(shown ? "automation.aiRunHide" : "automation.aiRunShow")}</span>
+          </button>
+        )}
         <div className="flex items-center gap-2">
           <div id={text} className="min-w-0 flex-1">
             {children}
           </div>
           {aside}
-          {aiRunId && (
-            <button
-              type="button"
-              aria-expanded={shown}
-              aria-describedby={text}
-              onClick={onToggle}
-              // The button is the chevron; what it covers is the whole line.
-              className="shrink-0 text-neutral-400 outline-none after:absolute after:-inset-x-2 after:inset-y-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-neutral-400/60"
-              data-ai-run-toggle
-            >
-              <Chevron size={16} aria-hidden />
-              <span className="sr-only">{t(shown ? "automation.aiRunHide" : "automation.aiRunShow")}</span>
-            </button>
-          )}
+          {aiRunId && <Chevron size={16} aria-hidden className="shrink-0 text-neutral-400" />}
         </div>
         {below}
       </div>

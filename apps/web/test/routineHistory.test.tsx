@@ -117,13 +117,15 @@ describe("the runs", () => {
   it("have one button that covers the line, and Run again beside it, not under it", async () => {
     await history([run("bad", { aiRunId: "ai1", status: "error", error: "The address answered 500" })]);
     const toggle = one("[data-ai-run-toggle]", line("bad"));
-    expect(toggle.getAttribute("class")).toContain("after:absolute");
-    expect(toggle.all().filter((n) => n.nodeName === "svg")).toHaveLength(1);
+    expect(toggle.getAttribute("class")).toContain("absolute -inset-2");
     const again = one("[data-routine-run-again]", line("bad"));
-    expect(again.parentNode).toBe(toggle.parentNode);
     expect(again.getAttribute("class")).toContain("z-10");
+    // In one row with the words and the sign that something opens.
+    const parts = again.parentNode!.children;
+    expect([parts.length, parts.indexOf(again), parts[2]!.nodeName]).toEqual([3, 1, "svg"]);
     // The reason is in the part that is covered, at its full width.
-    expect(toggle.parentNode!.parentNode!.textContent).toContain("The address answered 500");
+    expect(toggle.parentNode!.textContent).toContain("The address answered 500");
+    expect(again.parentNode!.textContent).not.toContain("The address answered 500");
     // Nothing in the line stands in from the edge of the tabs.
     expect(line("bad").getAttribute("class")).toContain("-mx-3 px-3");
   });
