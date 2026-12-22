@@ -212,7 +212,8 @@ day keeps its length.
 Tasks, Payments, Appointments, and Ideas and events.
 
 - The dashboard shows what is due soon, what is coming up in the next 14 days, key figures (open and overdue tasks,
-  open payments, payments due in 30 days) and the open payments by category.
+  open payments, payments due in 30 days), the open payments with a chart of them by category, and the new ideas.
+  Paid payments and finished tasks are not listed as coming up.
 - Columns that name a person (Assignee, Responsible, With) start with the person who adds the row. The sample rows
   name nobody, so using the template notifies no one.
 - Reminders come on when you use the template in the app. They tell the people named in a row: the day before a task's
@@ -221,12 +222,16 @@ Tasks, Payments, Appointments, and Ideas and events.
 - Other automations: tell a person when a task is given to them (not when a task is created with the person already
   set); stamp "Paid on" when a payment is marked Paid; create the next payment of a monthly, quarterly or yearly
   payment when it is marked Paid; add a planned idea to Appointments.
+- A payment creates its next one once. The automation then ticks **Next one added** on it, so setting it back to Open
+  to correct something and marking it Paid again adds nothing. Untick the box if you deleted the next payment and want
+  it created anew. "Paid on" keeps its date while a payment is set back to Open (an automation can't empty a cell):
+  clear it by hand if you like; marking the payment Paid again writes that day's date.
 - The next payment is counted from the previous due day, so a due day late in the month can move earlier after a
   shorter month (31 January, 28 February, 28 March). It goes to the person who used the template, since the
   Responsible column starts with the person who adds a row. A repeating payment with no due day creates no next
   payment.
-- The three "Create the next payment" automations read the Due column of Payments, and follow it when you rename it (see
-  [Renaming a column](BUTTONS.md#renaming-a-column)).
+- The automations that copy cells into a new row read them by column name, and follow a column you rename (see
+  [Renaming a column](BUTTONS.md#renaming-a-column)). Renaming an option keeps them working too.
 - "Every Monday, add the weekly review" is added paused. Check it, then turn it on in the Tasks automations.
 - Two automations ask the AI and are added paused: "Weekly summary of open tasks" (Tasks), every Monday, and "Weekly:
   look for public events nearby" (Ideas and events). They notify the person who turned them on. Turning them on needs AI
@@ -237,7 +242,8 @@ Tasks, Payments, Appointments, and Ideas and events.
 - Used with an API token, from an imported file or a server template, all automations are added paused (the gallery
   says how many).
 - Rename the databases, columns and options to suit you and delete the sample rows. The "Getting started" page explains
-  reminders on devices, calendar sync (`/google calendar`, or `/caldav` to follow a calendar by its address) and the AI
+  reminders on devices, calendar sync (`/google calendar`, or `/caldav` to follow a calendar by its address, typed on
+  a page with text, such as the hub's first page, where you then choose the Appointments database) and the AI
   assistant.
 
 ### Template files
@@ -602,6 +608,13 @@ label), and becomes one when its settings are opened.
 
 Charts take the same settings for their groups: the sum, average, minimum or maximum of the measured column, dates
 grouped by day, week, month, quarter or year, and a running total for bars, columns and lines.
+
+## Upcoming events block
+
+The **Upcoming events** block lists the dated rows of one or several databases for the next 7, 14, 30 or 90 days,
+soonest first, each with its time and database. Choose the databases, and each one's date column, in the block's
+settings. A row whose status is in the *Done* group (a finished task, a paid payment) is left out; in a database with
+several status columns, the first one counts. A database without a status column lists all its dated rows.
 
 ## Database rows block
 

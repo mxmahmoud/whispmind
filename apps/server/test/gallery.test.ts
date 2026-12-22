@@ -950,6 +950,100 @@ describe("the planning hub", () => {
     expect(next.values[paidOn] ?? null).toBeNull();
   });
 
+  it("adds the next payment only once, whatever the repeat, when a payment is marked Paid again", async () => {
+    const hub = await useHub();
+    const col = (name: string) => column(hub.payments, name);
+    const status = col(text("common.status"));
+    const repeats = col(text("hub.repeats"));
+    const added = col(text("hub.nextAdded")).id;
+    const option = (c: typeof status, name: string) => c.config.options!.find((o) => o.name === name)!.id;
+    const rows = async () => (await alice.post(`/api/databases/${hub.payments}/query`, {})).json().rows as { id: string; title: string; values: Record<string, unknown> }[];
+    const set = async (rowId: string, state: keyof typeof BUILTIN_TEXT.en) => {
+      const res = await alice.patch(`/api/databases/${hub.payments}/rows/${rowId}`, { values: { [status.id]: option(status, text(state)) } });
+      expect(res.statusCode, res.body).toBe(200);
+      await app.automations.idle();
+    };
+
+    for (const [repeat, dueNext] of [["hub.monthly", "2030-02-10"], ["hub.quarterly", "2030-04-10"], ["hub.yearly", "2031-01-10"]] as const) {
+      const title = `Essai ${text(repeat)}`;
+      const row = await addRow(alice, hub.payments, {
+        [titleOf(hub.payments)]: title,
+        [col(text("hub.due")).id]: { start: "2030-01-10", end: null },
+        [repeats.id]: option(repeats, text(repeat)),
+      });
+      const made = async () => (await rows()).filter((r) => r.title === title && r.id !== row.id);
+
+      await set(row.id, "hub.paid");
+      expect(await made()).toHaveLength(1);
+      // Corrected, then paid again: the row remembers that its next one is there.
+      await set(row.id, "hub.open");
+      await set(row.id, "hub.paid");
+      const [next, ...more] = await made();
+      expect(more).toEqual([]);
+      expect(next!.values[col(text("hub.due")).id]).toMatchObject({ start: dueNext });
+      expect((await rows()).find((r) => r.id === row.id)!.values[added]).toBe(true);
+      // The new one carries the repeat on: paid in turn, it adds the one after it.
+      expect(next!.values[added] ?? false).toBe(false);
+      await set(next!.id, "hub.paid");
+      expect(await made()).toHaveLength(2);
+    }
+    expect((await alice.get("/api/comments/notifications")).json().notifications).toEqual([]);
+  });
+
+  it("copies by column names, which keep working when a column or an option is renamed", async () => {
+    const hub = await useHub();
+    // No automation shows a column's id where its name can be written: the editor names what stays an id (an option).
+    const made = automationsOf(Object.values(hub.databases));
+    const columns = Object.values(hub.databases).flatMap((d) => columnsOf(d).map((p) => p.id));
+    for (const a of made) {
+      for (const step of a.steps as ButtonStep[]) {
+        const values = step.type === "add_row" || step.type === "update_row" ? Object.values(step.values) : [];
+        for (const value of values) for (const id of columns) expect(value, a.name).not.toContain(id);
+      }
+    }
+    const rename = async (databaseId: string, propertyId: string, body: Record<string, unknown>) => {
+      const res = await alice.patch(`/api/databases/${databaseId}/properties/${propertyId}`, body);
+      expect(res.statusCode, res.body).toBe(200);
+    };
+    const col = (name: string) => column(hub.payments, name);
+    const amount = col(text("hub.amount")).id;
+    const category = col(text("hub.category"));
+    const repeats = col(text("hub.repeats"));
+    const status = col(text("common.status"));
+    const utilities = category.config.options!.find((o) => o.name === text("hub.utilities"))!.id;
+    const monthly = repeats.config.options!.find((o) => o.name === text("hub.monthly"))!.id;
+    const open = status.config.options!.find((o) => o.name === text("hub.open"))!.id;
+    const paid = status.config.options!.find((o) => o.name === text("hub.paid"))!.id;
+    await rename(hub.payments, amount, { name: "Somme" });
+    await rename(hub.payments, category.id, { name: "Rubrique", config: { options: category.config.options!.map((o) => ({ ...o, name: `${o.name} 2` })) } });
+    await rename(hub.payments, repeats.id, { name: "Rythme", config: { options: repeats.config.options!.map((o) => ({ ...o, name: `${o.name} 2` })) } });
+    await rename(hub.payments, status.id, { config: { options: status.config.options!.map((o) => ({ ...o, name: `${o.name} 2` })) } });
+
+    const row = await addRow(alice, hub.payments, {
+      [titleOf(hub.payments)]: "Renommé",
+      [amount]: 12.5,
+      [category.id]: utilities,
+      [repeats.id]: monthly,
+      [col(text("hub.due")).id]: { start: "2030-01-10", end: null },
+    });
+    expect((await alice.patch(`/api/databases/${hub.payments}/rows/${row.id}`, { values: { [status.id]: paid } })).statusCode).toBe(200);
+    await app.automations.idle();
+    const rows = (await alice.post(`/api/databases/${hub.payments}/query`, {})).json().rows as { id: string; title: string; values: Record<string, unknown> }[];
+    const next = rows.find((r) => r.title === "Renommé" && r.id !== row.id)!;
+    expect(next.values).toMatchObject({ [amount]: 12.5, [category.id]: utilities, [repeats.id]: monthly, [status.id]: open });
+
+    const iCol = (name: string) => column(hub.ideas, name);
+    const place = iCol(text("hub.place")).id;
+    const state = iCol(text("common.status"));
+    await rename(hub.ideas, place, { name: "Adresse" });
+    const idea = await addRow(alice, hub.ideas, { [titleOf(hub.ideas)]: "Balade", [place]: "Au lac" });
+    const planned = state.config.options!.find((o) => o.name === text("hub.planned"))!.id;
+    expect((await alice.patch(`/api/databases/${hub.ideas}/rows/${idea.id}`, { values: { [state.id]: planned } })).statusCode).toBe(200);
+    await app.automations.idle();
+    const appointments = (await alice.post(`/api/databases/${hub.appointments}/query`, {})).json().rows as { title: string; values: Record<string, unknown> }[];
+    expect(appointments.find((r) => r.title === "Balade")!.values[column(hub.appointments, text("hub.where")).id]).toBe("Au lac");
+  });
+
   it("creates no next payment, and reports no failure, when a repeating payment has no due day", async () => {
     const hub = await useHub();
     const status = column(hub.payments, text("common.status"));

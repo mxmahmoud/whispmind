@@ -769,6 +769,8 @@ function hub(L: Text, currency: string) {
   const pCategory = payments.column(L("hub.category"), "select", { options: Object.values(categories) });
   const pResponsible = payments.column(L("hub.responsible"), "person", { default: creator });
   const pPaidOn = payments.column(L("hub.paidOn"), "date", { includeTime: false });
+  // Ticked once a repeating payment has its next one, so that marking it Paid again adds no second one.
+  const pNextAdded = payments.column(L("hub.nextAdded"), "checkbox");
   payments.column(L("hub.reference"), "text");
   payments.column(L("hub.document"), "file");
   const unpaid = { propertyId: pStatus, operator: "is_not", value: paid.id };
@@ -828,7 +830,10 @@ function hub(L: Text, currency: string) {
   );
   // The next payment of a repeating one: the same name, amount and category, the due day a month, a quarter or a year later.
   // Without a due day there is nothing to count from, so such a payment creates none (and no failure is reported).
-  // The formula names the Due column by its name: renaming the column rewrites it (renameStepReferences).
+  // The row then ticks that its next one is there: corrected to Open and marked Paid again, it creates no other.
+  // Cells are read by their column's name ({{row.Amount}}, prop("Due")): renaming a column rewrites it
+  // (renameStepReferences). A choice copied this way is written as its option's name, so renaming an option keeps working.
+  const cell = (key: keyof BuiltinText) => `{{row.${L(key)}}}`;
   const next = (name: string, repeats: Option, months: number) =>
     payments.automation(
       name,
@@ -839,16 +844,31 @@ function hub(L: Text, currency: string) {
           databaseId: payments.id,
           values: {
             [pTitle]: "{{row.title}}",
-            [pAmount]: `{{row.${pAmount}}}`,
-            [pCategory]: `{{row.${pCategory}}}`,
-            [pRepeats]: `{{row.${pRepeats}}}`,
+            [pAmount]: cell("hub.amount"),
+            [pCategory]: cell("hub.category"),
+            [pRepeats]: cell("hub.repeats"),
             [pStatus]: open.id,
             [pDue]: `{{= dateAdd(prop("${L("hub.due")}"), ${months}, "months")}}`,
           },
           open: false,
         },
+        { type: "update_row", values: { [pNextAdded]: "true" } },
       ],
-      { conditions: [{ type: "row", filter: { mode: "and", children: [{ propertyId: pRepeats, operator: "is", value: repeats.id }, { propertyId: pDue, operator: "is_not_empty" }] } }] },
+      {
+        conditions: [
+          {
+            type: "row",
+            filter: {
+              mode: "and",
+              children: [
+                { propertyId: pRepeats, operator: "is", value: repeats.id },
+                { propertyId: pDue, operator: "is_not_empty" },
+                { propertyId: pNextAdded, operator: "unchecked" },
+              ],
+            },
+          },
+        ],
+      },
     );
   next(L("hub.autoNextMonthly"), monthly, 1);
   next(L("hub.autoNextQuarterly"), quarterly, 3);
@@ -893,8 +913,8 @@ function hub(L: Text, currency: string) {
   const ideas = b.database(L("hub.ideas"), "💡");
   const iTitle = ideas.column(L("common.name"), "title");
   const iDate = ideas.column(L("hub.date"), "date", { includeTime: false });
-  const iPlace = ideas.column(L("hub.place"), "text");
-  const iLink = ideas.column(L("hub.link"), "url");
+  ideas.column(L("hub.place"), "text");
+  ideas.column(L("hub.link"), "url");
   const everyone = opt(L("hub.everyone"), "green");
   const smallGroup = opt(L("hub.smallGroup"), "blue");
   const oneToOne = opt(L("hub.oneToOne"), "purple");
@@ -933,10 +953,10 @@ function hub(L: Text, currency: string) {
         databaseId: appointments.id,
         values: {
           [aTitle]: "{{row.title}}",
-          [aWhen]: `{{row.${iDate}}}`,
+          [aWhen]: cell("hub.date"),
           [aType]: event.id,
-          [aWhere]: `{{row.${iPlace}}}`,
-          [aDetails]: `{{row.${iLink}}}`,
+          [aWhere]: cell("hub.place"),
+          [aDetails]: cell("hub.link"),
         },
         open: false,
       },
@@ -1007,7 +1027,7 @@ function hub(L: Text, currency: string) {
       },
       h(2, L("hub.thisWeek")),
       columns(
-        [h(3, L("hub.dueSoon")), { type: "databaseRows", attrs: { databaseId: tasks.id, viewId: tDueSoon, limit: 5, properties: [tDeadline, tAssignee] } }],
+        [h(3, L("hub.dueSoon")), { type: "databaseRows", attrs: { databaseId: tasks.id, viewId: tDueSoon, limit: 5, properties: [tDeadline] } }],
         [
           h(3, L("hub.comingUp")),
           {
@@ -1020,20 +1040,20 @@ function hub(L: Text, currency: string) {
         ],
       ),
       h(2, L("hub.atAGlance")),
+      // Two by two: four side by side cut the figures and their labels.
       columns(
         [value(tasks.id, tOpen, null, "count_all", L("hub.openTasks"), "✅", "blue")],
         [value(tasks.id, tOverdue, null, "count_all", L("hub.overdueTasks"), "⏰", "green", [{ op: "gt", value: "0", color: "red" }])],
+      ),
+      columns(
         [value(payments.id, pOpen, pAmount, "sum", L("hub.openPayments"), "💳", "orange")],
         [value(payments.id, pDue30, pAmount, "sum", L("hub.due30"), "📅", "purple")],
       ),
       h(2, L("hub.payments")),
-      columns(
-        [{ type: "databaseRows", attrs: { databaseId: payments.id, viewId: pOpen, limit: 5, properties: [pAmount, pDue] } }],
-        [
-          h(3, L("hub.byCategory")),
-          { type: "chart", attrs: { databaseId: payments.id, viewId: pOpen, kind: "bar", groupBy: pCategory, measure: pAmount } },
-        ],
-      ),
+      // Full width, one under the other: half a column has no room for a name, an amount and a date in one line.
+      { type: "databaseRows", attrs: { databaseId: payments.id, viewId: pOpen, limit: 5, properties: [pAmount, pDue] } },
+      h(3, L("hub.byCategory")),
+      { type: "chart", attrs: { databaseId: payments.id, viewId: pOpen, kind: "bar", groupBy: pCategory, measure: pAmount } },
       h(2, L("hub.ideas")),
       { type: "databaseRows", attrs: { databaseId: ideas.id, viewId: iNew, limit: 5, properties: [iDate, iAudience] } },
       h(2, L("hub.databases")),
