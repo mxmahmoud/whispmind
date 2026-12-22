@@ -297,7 +297,7 @@ const CSS = `
 .cd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 12px 0; }
 .cd-grid label { display: grid; gap: 4px; font-size: 12px; opacity: .9; }
 .cd-wide { grid-column: 1 / -1; }
-.cd-input { width: 100%; box-sizing: border-box; border: 1px solid rgba(128,128,128,.4); border-radius: 6px; padding: 6px 8px; font-size: 14px; background: transparent; color: inherit; }
+.cd-input { width: 100%; box-sizing: border-box; border: 1px solid rgba(128,128,128,.4); border-radius: 6px; padding: 6px 8px; font-size: 14px; line-height: 20px; height: 34px; background: transparent; color: inherit; }
 .cd-input option { color: #111; }
 .cd-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .cd-link { background: none; border: 0; padding: 0; color: #3b82f6; cursor: pointer; font-size: 12px; }
@@ -475,7 +475,7 @@ export function activate(whispmind) {
   }
 
   /** Choosing the database, its date column, the calendar and the time zone. */
-  function AccountSetup({ onCreated, tabs }) {
+  function AccountSetup({ onCreated }) {
     const [status, setStatus] = useState(null);
     const [calendars, setCalendars] = useState(null);
     const [calendarId, setCalendarId] = useState("");
@@ -572,18 +572,11 @@ export function activate(whispmind) {
         ),
       );
     }
-    return h(
-      "div",
-      { className: "cd-box", "data-caldav-setup": "" },
-      h(Head, null, T.title),
-      tabs,
-      body,
-      error && status && h("div", { className: "cd-error" }, error),
-    );
+    return h(React.Fragment, null, body, error && status && h("div", { className: "cd-error" }, error));
   }
 
   /** Following a calendar by its address (an .ics link): read only, no account. */
-  function FeedSetup({ onCreated, tabs }) {
+  function FeedSetup({ onCreated }) {
     const [url, setUrl] = useState("");
     const [name, setName] = useState("");
     const [timeZone, setTimeZone] = useState(browserZone);
@@ -607,9 +600,7 @@ export function activate(whispmind) {
 
     return h(
       "form",
-      { className: "cd-box", onSubmit: start, "data-caldav-setup": "", "data-caldav-feed-setup": "" },
-      h(Head, null, T.title),
-      tabs,
+      { onSubmit: start, "data-caldav-feed-setup": "" },
       h("p", { style: { margin: "8px 0 0", opacity: 0.85 } }, T.feedIntro),
       h(
         "div",
@@ -652,7 +643,10 @@ export function activate(whispmind) {
     );
   }
 
-  /** Setting up a sync: with a CalDAV account (both ways) or from a calendar address (read only). */
+  /**
+   * Setting up a sync: with a CalDAV account (both ways) or from a calendar address (read only). The two tabs stay where
+   * they are when the form under them changes, so that the one pressed keeps the focus.
+   */
   function Setup({ onCreated }) {
     const [mode, setMode] = useState("account");
     const tabs = h(
@@ -678,7 +672,7 @@ export function activate(whispmind) {
         ),
       ),
     );
-    return mode === "address" ? h(FeedSetup, { onCreated, tabs }) : h(AccountSetup, { onCreated, tabs });
+    return h("div", { className: "cd-box", "data-caldav-setup": "" }, h(Head, null, T.title), tabs, h(mode === "address" ? FeedSetup : AccountSetup, { onCreated }));
   }
 
   /** A running sync: what it links, when it last ran and what that did, and its error if any. */
