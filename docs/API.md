@@ -438,7 +438,8 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   | `dismissed`, `expired` | Its result waited for an OK, and was dismissed or not applied within 14 days. |
 
 - `error` (null when it went well) and `note` (null except for a run that went well but differently, for example people not
-  notified because of the hourly limit).
+  notified because of the hourly limit). Both may name what only the owner can read, so they are for the owner alone: `null`
+  for everyone else, whatever their role. When someone takes the automation over, those of its earlier runs are deleted.
 - `durationMs` (null for runs from before it was recorded, and for runs a restart cut off).
 - `outcome`: what it did, in counts and codes only, or null: `rows` added, `pages` created, `appended` (pages added to),
   `updated` (rows changed), `told` and `untold` (people), `unread` (chosen sources that couldn't be read), `trial` (`true` for a

@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
+import { automationRuns, automations } from "../src/db/schema.js";
 import { readContent, writeContent } from "../src/collab.js";
 import { englishErrorsHeader } from "../src/i18n.js";
 import * as Y from "yjs";
@@ -2833,6 +2834,24 @@ describe("MCP server", () => {
     expect(automation.steps.map((s: { type: string }) => s.type)).toEqual(["notify", "webhook"]);
     for (const hidden of ["Private words", "private words", "private-hook", "userIds"]) expect(listed.text).not.toContain(hidden);
     await client.close();
+  });
+
+  it("says why a run failed to the person it ran as alone, also where others may change the automation", async () => {
+    const MARKER = "The row \u201cSalary\u201d of a closed database";
+    const t = await routineOfBoris("editor", (databaseId) => [{ type: "add_row", databaseId, values: {} }]);
+    app.db.update(automations).set({ access: { edit: "editors", ask: false } }).run();
+    app.db.insert(automationRuns).values({ id: "failed", automationId: t.automationId, status: "error", error: MARKER, durationMs: 5 }).run();
+    const list = async (bearer: string) => {
+      const client = await connect(bearer);
+      const listed = await call(client, "list_database_automations", { databaseId: t.databaseId });
+      await client.close();
+      return listed;
+    };
+    const hers = await list(await t.bearer(false));
+    expect(hers.text).not.toContain("Salary");
+    // The steps are Alex's to read and to change, and that the run failed is told.
+    expect(hers.json().automations[0]).toMatchObject({ steps: [{ type: "add_row", databaseId: t.databaseId }], latestRunFailed: true, runs: [{ status: "error", error: null, durationMs: 5 }] });
+    expect((await list(await token([team], false))).json().automations[0].runs[0].error).toBe(MARKER);
   });
 
   it("creates an automation that only runs by hand", async () => {

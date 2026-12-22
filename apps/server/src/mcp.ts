@@ -775,7 +775,7 @@ function buildServer(
     "list_database_automations",
     {
       title: "List a database's automations",
-      description: "Lists the automations of a database (the app calls them routines) with their trigger, steps, whether they are enabled and their last 20 runs (time, row, status queued / running / waiting while it isn't over, then ok / error / skipped, or held while a result waits for its owner's OK; duration in ms and error). `latestRunFailed` tells at a glance. What you see depends on your rights: of one you may not change, you get its name, state, type of trigger and times, and per run the status, reason code and counts; instructions, sources, recipients, addresses, places and values are left out. Webhook steps are listed with their address redacted: they can only be set up in the app.",
+      description: "Lists the automations of a database (the app calls them routines) with their trigger, steps, whether they are enabled and their last 20 runs (time, row, status queued / running / waiting while it isn't over, then ok / error / skipped, or held while a result waits for its owner's OK; duration in ms; and for one that runs as you, its error). `latestRunFailed` tells at a glance. What you see depends on your rights: of one you may not change, you get its name, state, type of trigger and times, and per run the status, reason code and counts; instructions, sources, recipients, addresses, places and values are left out. Webhook steps are listed with their address redacted: they can only be set up in the app.",
       inputSchema: { databaseId: id("database") },
       annotations: read,
     },

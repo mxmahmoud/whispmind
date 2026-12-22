@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { and, asc, eq, like } from "drizzle-orm";
@@ -367,6 +369,86 @@ describe("taking a routine over", () => {
     // Saved again by its owner, nothing is taken over.
     await made(lea.put(`/api/automations/${id}`, { name: "Digest", trigger: { type: "row_added" }, steps }));
     expect(logged(id).at(-1)!.details).toEqual({ database: db, keys: ["name"] });
+  });
+
+  it("leaves the new owner how earlier runs went, and not why they failed: that was for the person they ran as", async () => {
+    const MARKER = "A row of a database that Lea can't open";
+    const id = stored({ databaseId: db, access: { edit: "editors", ask: false } });
+    const at = (n: number) => new Date(1_000 * n);
+    app.db
+      .insert(automationRuns)
+      .values([
+        // From before the log held how a run went: told from its error alone.
+        { id: "old-failed", automationId: id, error: MARKER, createdAt: at(1) },
+        { id: "old-ok", automationId: id, createdAt: at(2) },
+        { id: "failed", automationId: id, status: "error", error: MARKER, durationMs: 3, outcome: { rows: 1 }, createdAt: at(3) },
+        { id: "noted", automationId: id, status: "ok", error: MARKER, durationMs: 4, createdAt: at(4) },
+        { id: "skipped", automationId: id, status: "skipped", error: "budget", createdAt: at(5) },
+      ])
+      .run();
+    const went = [
+      { id: "skipped", status: "skipped", reason: "budget", durationMs: null, outcome: null },
+      { id: "noted", status: "ok", reason: null, durationMs: 4, outcome: null },
+      { id: "failed", status: "error", reason: null, durationMs: 3, outcome: { rows: 1 } },
+      { id: "old-ok", status: "ok", reason: null, durationMs: null, outcome: null },
+      { id: "old-failed", status: "error", reason: null, durationMs: null, outcome: null },
+    ];
+    const none = went.map((run) => ({ ...run, error: null, note: null }));
+    /** The runs as this person is answered them, in the list of the database and with the routine alone. */
+    const seenBy = async (client: Client) => {
+      const answers = [await client.get(`/api/databases/${db}/automations?runs=20`), await client.get(`/api/automations/${id}?runs=20`)];
+      const [list, one] = [answers[0]!.json().automations[0].runs, answers[1]!.json().automation.runs];
+      expect(list).toEqual(one);
+      return { runs: one, bodies: answers.map((res) => res.body).join() };
+    };
+
+    const hers = await seenBy(lea);
+    expect(hers.bodies).not.toContain(MARKER);
+    expect(hers.runs).toMatchObject(none);
+    // A script of hers is told no more.
+    const asScript = await script("GET", `/api/databases/${db}/automations?runs=20`, await tokenOf(lea));
+    expect(asScript.json().automations[0].runs).toMatchObject(none);
+    expect(asScript.body).not.toContain(MARKER);
+    expect((await seenBy(alex)).runs).toMatchObject(went.map((run) => ({ ...run, error: run.status === "error" ? MARKER : null, note: run.id === "noted" ? MARKER : null })));
+    // Saved by Alex, it stays Alex's, and so does why it failed.
+    const body = { trigger: schedule, steps: [adds()] };
+    await made(alex.put(`/api/automations/${id}`, body));
+    expect((await seenBy(alex)).bodies).toContain(MARKER);
+
+    const saved = await lea.put(`/api/automations/${id}`, body);
+    expect([saved.statusCode, saved.json().automation.createdBy]).toEqual([200, leaId]);
+    const after = await seenBy(lea);
+    expect(saved.body + after.bodies).not.toContain(MARKER);
+    expect(after.runs).toMatchObject(none);
+    expect(JSON.stringify(lines(id))).not.toContain(MARKER);
+  });
+
+  it("leaves out why a run failed that was still under way for the former owner", async () => {
+    expect((await admin.put("/api/admin/settings", { webhookPrivateNetworks: true })).statusCode).toBe(200);
+    // A webhook that answers, and fails, once Lea has taken the routine over.
+    let answer = () => {};
+    let called = () => {};
+    const waits = new Promise<void>((resolve) => (called = resolve));
+    const server = http.createServer((_, res) => {
+      answer = () => res.writeHead(500).end();
+      called();
+    });
+    await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/hook`;
+      const { id } = await made(inDatabase({ trigger: manual, steps: [adds(), { type: "webhook", url }], access: { edit: "editors", ask: false } }));
+      const run = app.automations.runNow(row(id));
+      await waits;
+      await made(lea.put(`/api/automations/${id}`, { trigger: manual, steps: [adds()] }));
+      answer();
+      await run;
+      await app.automations.idle();
+      expect(lines(id)).toMatchObject([{ status: "error", error: null, durationMs: expect.any(Number), outcome: { rows: 1 } }]);
+      // Neither is Lea told of it, whose routine it was not yet.
+      expect((await lea.get("/api/comments/notifications")).json().notifications).toEqual([]);
+    } finally {
+      server.close();
+    }
   });
 
   it("turns asking on where it has to be, and off where nothing is left to ask about", async () => {

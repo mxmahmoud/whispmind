@@ -36,7 +36,7 @@ import { automationRuns, automations, databaseViews } from "../db/schema.js";
 import { forbidden, HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { listProperties } from "../databases.js";
-import { accessOf, auditPlace, canTry, CONDITION_REFUSED_TYPES, SHOWN_RUNS, toAutomation, triggerOf } from "../automations.js";
+import { accessOf, auditPlace, canTry, CONDITION_REFUSED_TYPES, forgetRunTexts, SHOWN_RUNS, toAutomation, triggerOf } from "../automations.js";
 import { hasNoRow, knownNames, listRoutines, reducedView, rightsOf, routineDetail, shownTo, type Standing } from "../routine-list.js";
 import { dismissHold, listHolds } from "../routine-holds.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
@@ -443,6 +443,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     // One whose trigger could not be read is listed as off, and stays off until somebody says otherwise.
     const enabled = input.enabled ?? (current.enabled && automationTriggerSchema.safeParse(current.trigger).success);
     if (enabled) checkComplete(current.databaseId, input);
+    // Before it is theirs, as they read its log from then on.
+    if (current.createdBy !== user.id) forgetRunTexts(db, current.id);
     const row = db
       .update(automations)
       .set({

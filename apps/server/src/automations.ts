@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import {
   AI_RUN_OPEN_STATUSES,
   aiRunErrorKey,
@@ -243,9 +243,14 @@ const RUN_SHOWN = {
   createdAt: automationRuns.createdAt,
 };
 
-/** Runs of an automation as `viewerId` sees them: the AI runs of its AI step are named to their owner only. */
-function shownRuns(db: Db, automationId: string, viewerId: string, runs: Pick<RunLine, keyof typeof RUN_SHOWN>[]): AutomationRun[] {
+/**
+ * Runs of an automation as `viewerId` sees them. Its owner alone is told why one failed, or what is noted of one that went
+ * well: the text comes from steps that ran with the owner's rights, and may name what nobody else can read. The others get
+ * how it went, in codes and counts. The AI runs of its AI step, too, are named to their owner only.
+ */
+function shownRuns(db: Db, a: Pick<AutomationRow, "id" | "createdBy">, viewerId: string, runs: Pick<RunLine, keyof typeof RUN_SHOWN>[]): AutomationRun[] {
   if (!runs.length) return [];
+  const mine = a.createdBy === viewerId;
   const ids = runs.map((r) => r.rowId).filter((id): id is string => !!id);
   const titles = new Map(
     ids.length
@@ -263,7 +268,7 @@ function shownRuns(db: Db, automationId: string, viewerId: string, runs: Pick<Ru
     .where(
       and(
         eq(aiRuns.origin, "automation"),
-        eq(aiRuns.originId, automationId),
+        eq(aiRuns.originId, a.id),
         eq(aiRuns.userId, viewerId),
         inArray(
           aiRuns.originKey,
@@ -282,14 +287,32 @@ function shownRuns(db: Db, automationId: string, viewerId: string, runs: Pick<Ru
       rowTitle: (r.rowId && titles.get(r.rowId)) || "",
       // The error column also keeps a good run's note (e.g. people not notified, over the hourly limit) and why a
       // run was skipped.
-      error: status === "error" ? r.error : null,
-      note: status === "ok" ? r.error : null,
+      error: mine && status === "error" ? r.error : null,
+      note: mine && status === "ok" ? r.error : null,
       reason: skipReason(r),
       status,
       durationMs: r.durationMs,
       outcome: r.outcome ?? null,
     };
   });
+}
+
+/**
+ * An automation is about to run as someone else: why its runs failed, and what was noted of them, goes from its log, as that
+ * was for the person they ran as (shownRuns). How they went stays, and so do the codes of those skipped. A run from before the
+ * log held how it went is told by its error alone, so that is written down first.
+ */
+export function forgetRunTexts(db: Db, automationId: string) {
+  db.update(automationRuns)
+    .set({ status: sql`CASE WHEN ${inArray(automationRuns.status, [...AUTOMATION_RUN_STATUSES])} THEN ${automationRuns.status} ELSE 'error' END`, error: null })
+    .where(
+      and(
+        eq(automationRuns.automationId, automationId),
+        ne(automationRuns.error, ""),
+        or(isNull(automationRuns.status), notInArray(automationRuns.status, ["skipped", ...PENDING])),
+      ),
+    )
+    .run();
 }
 
 /**
@@ -321,7 +344,7 @@ export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimi
     access: accessOf(a),
     createdBy: a.createdBy,
     createdByName: author?.name ?? "?",
-    runs: shownRuns(db, a.id, viewerId, runs),
+    runs: shownRuns(db, a, viewerId, runs),
   };
 }
 
@@ -738,6 +761,8 @@ export function createAutomations(app: FastifyInstance) {
    * trial, which somebody starts to see what comes of it: it isn't counted as a run that went well either.
    * `outcome`: what it did, unless it was skipped; in counts only, as everyone who reads the database sees them.
    * `keep`: the older runs past those kept stay until the next one ends, as this one may be among them.
+   * Someone may have taken the automation over while it ran: they are not told why it failed (forgetRunTexts), and it says
+   * nothing of the automation as they saved it.
    */
   function end(
     a: AutomationRow,
@@ -754,17 +779,22 @@ export function createAutomations(app: FastifyInstance) {
   ) {
     const { error = null, reason = null, note = null, counts = true } = how;
     const status: AutomationRunStatus = error ? "error" : reason ? "skipped" : "ok";
+    const owner = db.select({ id: automations.createdBy }).from(automations).where(eq(automations.id, a.id)).get();
+    const takenOver = !!owner && owner.id !== a.createdBy;
     // The error column holds the error, else why it was skipped, else a good run's note.
+    const text = takenOver && status !== "skipped" ? null : (error ?? reason ?? note);
     const logged = db
       .update(automationRuns)
-      .set({ status, error: error ?? reason ?? note, durationMs: counts ? ms : null, ...(how.outcome ? { outcome: how.outcome } : {}) })
+      .set({ status, error: text, durationMs: counts ? ms : null, ...(how.outcome ? { outcome: how.outcome } : {}) })
       .where(eq(automationRuns.id, lineId))
       .returning({ outcome: automationRuns.outcome })
       .get();
     // Not when its line went with the automation, deleted meanwhile.
     if (!logged) return;
-    if (!error && reason) afterSkip(a, reason);
-    else if (counts && !logged.outcome?.trial) afterRun(a, lineId, error);
+    if (!takenOver) {
+      if (!error && reason) afterSkip(a, reason);
+      else if (counts && !logged.outcome?.trial) afterRun(a, lineId, error);
+    }
     if (!how.keep) prune(a.id);
   }
 
@@ -1099,7 +1129,7 @@ export function createAutomations(app: FastifyInstance) {
       line = read();
     }
     if (line?.status === "skipped") throw new HttpError(409, "changed", t("error.routine.changed"));
-    return line ? shownRuns(db, a.id, a.createdBy, [line])[0]! : null;
+    return line ? shownRuns(db, a, a.createdBy, [line])[0]! : null;
   }
 
   /** The turn of a result that is applied. `approved`: the automation as its owner had it before them when they applied it. */
