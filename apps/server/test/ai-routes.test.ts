@@ -194,9 +194,12 @@ describe("who may use the AI routes", () => {
     await settings({ aiRuns: false });
     for (const who of [alice, boris]) {
       for (const [method, url, body] of [...RUNNING_ROUTES(id), ...applying, ...ADMIN_ROUTES(id)]) {
-        expect([method, url, ...code(await who.request(method, url, body))]).toEqual([method, url, 404, "not_found"]);
+        expect([method, url, ...code(await who.request(method, url, body))]).toEqual([method, url, 404, "ai_runs_off"]);
       }
     }
+    expect((await alice.post("/api/ai/runs/preview", { request: { question: "Why?" } })).json().message).toBe(tIn("fr", "ai.runError.runs_off"));
+    // What the dot of the chat asks on every page is no error.
+    for (const query of ["origin=chat&open=1&limit=5", "origin=chat&unseen=1&limit=5"]) expect((await boris.get(`/api/ai/runs?${query}`)).json()).toEqual({ runs: [] });
     // Nobody else gets at them now either.
     expect(code(await boris.get(`/api/ai/runs/${id}`))).toEqual([404, "not_found"]);
     expect(code(await boris.delete(`/api/ai/runs/${id}`))).toEqual([404, "not_found"]);

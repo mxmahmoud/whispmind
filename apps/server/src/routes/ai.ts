@@ -16,6 +16,7 @@ import {
   type AiRunSummary,
 } from "@whispmind/shared";
 import type { AiProvider, AiProviderInfo } from "../ai-types.js";
+import { aiRunsOff } from "../ai-runs.js";
 import { aiRunTarget, audit } from "../audit.js";
 import { aiRunProposals, aiRuns, aiRunSteps, automations, users } from "../db/schema.js";
 import { guestForbidden, isGuest } from "../guests.js";
@@ -30,14 +31,14 @@ import type { UserRow } from "../users.js";
  * their own runs, which they read, stop and delete. No route here starts a run: the assistant plugin does, for a
  * question in the chat, and an automation's `ai` step. API tokens reach none of these routes (api-tokens.ts).
  *
- * With AI runs turned off, the routes answer 404, as if they didn't exist, but for one's own earlier runs: they hold
- * their owner's questions and answers, who can still list, read and delete them.
+ * With AI runs turned off, the routes answer 404 `ai_runs_off`, but for one's own earlier runs: they hold their owner's
+ * questions and answers, who can still list, read and delete them.
  */
 
-/** The signed-in person, on a server where administrators have turned AI runs on (404 otherwise). */
+/** The signed-in person, on a server where administrators have turned AI runs on (404 `ai_runs_off` otherwise). */
 export function requireAiRuns(app: FastifyInstance, req: FastifyRequest): UserRow {
   const user = requireUser(req);
-  if (!getInstanceSettings(app.db).aiRuns) throw notFound();
+  if (!getInstanceSettings(app.db).aiRuns) throw aiRunsOff();
   return user;
 }
 

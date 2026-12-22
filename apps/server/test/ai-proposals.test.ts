@@ -464,7 +464,7 @@ describe("the rights to apply", () => {
     expect(code(inside)).toEqual([403, "forbidden"]);
 
     await settings({ aiRuns: false });
-    expect(await all(boris, s)).toEqual(none(404, "not_found"));
+    expect(await all(boris, s)).toEqual(none(404, "ai_runs_off"));
     expect(stored(s).status).toBe("open");
     expect((await contentOf(page)).markdown).not.toContain("More");
   });

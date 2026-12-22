@@ -375,9 +375,9 @@ describe("AI runs", () => {
     fake.state.budget = { limit: 5, used: 4 };
     await settings({ aiAutomations: false });
     const automation = await newAutomation();
-    await expect(engine.start(borisId, { ...ask(), origin: "automation", originId: automation, recipe: "task" })).rejects.toMatchObject({ statusCode: 404 });
+    await expect(engine.start(borisId, { ...ask(), origin: "automation", originId: automation, recipe: "task" })).rejects.toMatchObject({ statusCode: 404, code: "not_found" });
     await settings({ aiRuns: false, aiAutomations: true });
-    await expect(engine.start(aliceId, ask())).rejects.toMatchObject({ statusCode: 404 });
+    await expect(engine.start(aliceId, ask())).rejects.toMatchObject({ statusCode: 404, code: "ai_runs_off" });
     await settings({ aiRuns: true });
 
     engine.withdraw(fake.provider);
