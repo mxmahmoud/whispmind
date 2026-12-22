@@ -81,6 +81,60 @@ describe("automations", () => {
     expect((await values(other))[payeLe]).toBeNull();
   });
 
+  it("sees a person column take someone, named by id or by name", async () => {
+    const qui = (await boris.post(`/api/databases/${db}/properties`, { name: "Qui", type: "person" })).json().property.id as string;
+    const join = async (name: string, email: string) => (await inviteUser(app, boris, { name, email, password: "a-long-password" })).id();
+    const bo = await join("Bo Ferreira", "bo@example.com");
+    const lea = await join("Léa Martin", "lea@example.com");
+    const made: Record<string, string> = {};
+    for (const [name, to] of [["id", bo], ["name", " bo ferreira "], ["any", null], ["both", `${lea}, ${bo}`]] as const) {
+      const res = await automation({ name, trigger: { type: "property_changed", propertyId: qui, to }, steps: [{ type: "append_page", content: "x" }] });
+      expect(res.statusCode, res.body).toBe(200);
+      made[name] = res.json().automation.id;
+    }
+    const row = await addRow("Tâche");
+    /** Which of them ran for this change, by name. */
+    const change = async (people: string[] | null) => {
+      const count = () => Object.entries(made).map(([name, id]) => [name, app.db.select().from(automationRuns).where(eq(automationRuns.automationId, id)).all().length] as const);
+      const before = new Map(count());
+      expect((await boris.patch(`/api/databases/${db}/rows/${row}`, { values: { [qui]: people } })).statusCode).toBe(200);
+      await settle();
+      return count().flatMap(([name, n]) => (n > before.get(name)! ? [name] : []));
+    };
+    expect(await change([lea])).toEqual(["any"]);
+    // Added next to someone else; an automation that names several people by id still wants exactly them.
+    expect(await change([lea, bo])).toEqual(["id", "name", "any", "both"]);
+    // Already there: someone else came.
+    expect(await change([lea, bo, await boris.id()])).toEqual(["any"]);
+    // Now the only one, as before.
+    expect(await change([bo])).toEqual(["id", "name", "any"]);
+    expect(await change(null)).toEqual(["any"]);
+    expect(await change([bo])).toEqual(["id", "name", "any"]);
+  });
+
+  it("tells the app when steps ran for a change, as other rows may have changed too", async () => {
+    await automation({
+      name: "Suivante",
+      trigger: { type: "property_changed", propertyId: statut, to: "b" },
+      conditions: [{ type: "row", filter: { mode: "and", children: [{ propertyId: note, operator: "contains", value: "mensuel" }] } }],
+      steps: [{ type: "add_row", databaseId: db, values: { [note]: "suite" } }],
+    });
+    const patch = async (row: string, cells: Record<string, unknown>) => (await boris.patch(`/api/databases/${db}/rows/${row}`, { values: cells })).json();
+    const monthly = await addRow("Loyer", { [note]: "mensuel" });
+    const once = await addRow("Cadeau");
+    expect(await patch(monthly, { [note]: "mensuel, 700" })).not.toHaveProperty("automationsRan");
+    expect(await patch(monthly, { [statut]: "a" })).not.toHaveProperty("automationsRan");
+    // Set off, but its conditions don't hold: nothing else changed.
+    expect(await patch(once, { [statut]: "b" })).not.toHaveProperty("automationsRan");
+    expect(await patch(monthly, { [statut]: "b" })).toMatchObject({ row: { id: monthly }, automationsRan: true });
+
+    // A row added, or copied, that sets one off.
+    expect((await boris.post(`/api/databases/${db}/rows`, { title: "Eau" })).json()).not.toHaveProperty("automationsRan");
+    await automation({ name: "Nouvelle", trigger: { type: "row_added" }, steps: [{ type: "update_row", values: { [note]: "vue" } }] });
+    expect((await boris.post(`/api/databases/${db}/rows`, { title: "Gaz" })).json()).toMatchObject({ row: { values: { [note]: "vue" } }, automationsRan: true });
+    expect((await boris.post(`/api/databases/${db}/rows/${once}/duplicate`, {})).json()).toMatchObject({ automationsRan: true });
+  });
+
   it("computes formulas in step values: a task that repeats once done", async () => {
     // A repeating task: when the status becomes "Payé", the due date moves on a month and the status goes back.
     await automation({

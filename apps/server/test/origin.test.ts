@@ -100,6 +100,7 @@ beforeEach(async () => {
   seen = [];
   vi.spyOn(app.automations, "rowChanged").mockImplementation(async (change) => {
     seen.push(change);
+    return false;
   });
 });
 

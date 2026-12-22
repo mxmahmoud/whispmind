@@ -1216,9 +1216,10 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         await writeContent(app.collab, db, id, parseMarkdown(markdown.slice(0, 2_000_000)));
         recordAgentVersion(db, id, readContent(app.collab, db, id), user.id);
       }
+      let ran = false;
       if (!fromAutomation(req)) {
         const after = rowSnapshot(db, database.id, id);
-        if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, ...changeOrigin(req) });
+        if (after) ran = await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, ...changeOrigin(req) });
       }
       if (key) {
         if (!receiptVisibility(user.id, database.id, id)) throw notFound();
@@ -1229,7 +1230,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         });
         return bulkResponse({ status: "committed", rowId: id, historicalRevision });
       }
-      return rowResponse(user.id, database.id, id);
+      return { ...rowResponse(user.id, database.id, id), ...(ran ? { automationsRan: true } : {}) };
     } catch (error) {
       // A refused copy of a template leaves nothing behind.
       if (template && error instanceof HttpError && error.code === "unique_violation") db.delete(pages).where(eq(pages.id, id)).run();
@@ -1359,8 +1360,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       });
       if (!applied) return bulkResponse({ status: "conflict", code: "stale_revision" });
       const after = rowSnapshot(db, req.params.id, req.params.rowId);
-      if (snapshot && after && !fromAutomation(req))
-        await app.automations.rowChanged({ databaseId: req.params.id, rowId: req.params.rowId, before: snapshot, after, ...changeOrigin(req) });
+      const ran =
+        !!snapshot &&
+        !!after &&
+        !fromAutomation(req) &&
+        (await app.automations.rowChanged({ databaseId: req.params.id, rowId: req.params.rowId, before: snapshot, after, ...changeOrigin(req) }));
       if (key) {
         if (!receiptVisibility(user.id, req.params.id, req.params.rowId)) throw notFound();
         const historicalRevision = rowRevision(db, req.params.id, req.params.rowId, listProperties(db, req.params.id));
@@ -1370,7 +1374,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         });
         return bulkResponse({ status: "committed", rowId: req.params.rowId, historicalRevision });
       }
-      return rowResponse(user.id, req.params.id, req.params.rowId);
+      // Steps that ran may have added or changed other rows: the app then reads the database again.
+      return { ...rowResponse(user.id, req.params.id, req.params.rowId), ...(ran ? { automationsRan: true } : {}) };
     } catch (error) {
       if (!key) throw error;
       req.log.error({ err: error }, "Bulk update did not reach its completion boundary");
@@ -1408,11 +1413,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       placeRow(tx, database.id, id, req.params.rowId);
     });
     assignUniqueIds(db, database.id);
+    let ran = false;
     if (!fromAutomation(req)) {
       const after = rowSnapshot(db, database.id, id);
-      if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, ...changeOrigin(req) });
+      if (after) ran = await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, ...changeOrigin(req) });
     }
-    return rowResponse(user.id, database.id, id);
+    return { ...rowResponse(user.id, database.id, id), ...(ran ? { automationsRan: true } : {}) };
   });
 
   // Changes the manual order of the rows (used by views without a sort).

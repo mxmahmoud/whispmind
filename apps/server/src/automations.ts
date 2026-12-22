@@ -24,6 +24,7 @@ import {
   isTimeZone,
   matchesNode,
   nextScheduledRun,
+  PEOPLE_TYPES,
   readConditions,
   t,
   tIn,
@@ -54,7 +55,7 @@ import type { Db } from "./db/index.js";
 import { aiRuns, automationRuns, automations, pages, users } from "./db/schema.js";
 import { listProperties, getRowPage, listRowPages, toRow } from "./databases.js";
 import { getPageRole } from "./permissions.js";
-import { actingAs, caller, cellText, publicFormFills, runButton } from "./buttons.js";
+import { actingAs, caller, cellText, peopleNames, publicFormFills, runButton } from "./buttons.js";
 import type { AiRuns } from "./ai-runs.js";
 import type { AiRunRecord } from "./ai-types.js";
 import { AI_STEP_PROBLEMS, aiFailure, aiOutcome, aiStepRequest, aiStepsAllowed, type AiOutcome } from "./ai-step.js";
@@ -1034,12 +1035,11 @@ export function createAutomations(app: FastifyInstance) {
 
   /**
    * Sets off a run without a key (a change to a row, "Run now"): logged "queued" at once, then run in its lane. When
-   * the lane is full, it is logged as skipped instead (busy). Resolves once it is done.
+   * the lane is full, it is logged as skipped instead (busy). Resolves once it is done. `id`: the run's line in the log.
    */
-  function setOff(a: AutomationRow, rowId: string | null, opts: RunOptions): Promise<void> {
+  function setOff(a: AutomationRow, rowId: string | null, opts: RunOptions, id: string = randomUUID()): Promise<void> {
     recover();
     const lane = laneOf(a);
-    const id = randomUUID();
     if (full(lane)) {
       db.insert(automationRuns).values({ id, automationId: a.id, rowId, status: "skipped", error: "busy" }).run();
       written();
@@ -1081,6 +1081,19 @@ export function createAutomations(app: FastifyInstance) {
       .where(and(eq(automations.databaseId, databaseId), eq(automations.enabled, true)))
       .all();
 
+  /**
+   * Whether a person column took the person a trigger names, by id or (typed by hand, or through the API) by name: they
+   * weren't in the cell before, or the cell now holds just what was written, however many people that is.
+   */
+  function takesPerson(prop: DatabaseProperty, before: unknown, after: unknown, to: string): boolean {
+    const wanted = to.trim().toLowerCase();
+    const is = (text: string | undefined) => text?.trim().toLowerCase() === wanted;
+    const had = Array.isArray(before) ? (before as string[]) : [];
+    const has = Array.isArray(after) ? (after as string[]) : [];
+    const names = peopleNames(db, has);
+    return has.some((id) => !had.includes(id) && (is(id) || is(names.get(id)))) || is(cellText(prop, after, names)) || is(cellText(prop, after, new Map()));
+  }
+
   /** The automations a change sets off: by trigger, and by where the change came from when the trigger says. */
   function matching(change: RowChange): AutomationRow[] {
     const list = enabledFor(change.databaseId);
@@ -1104,6 +1117,7 @@ export function createAutomations(app: FastifyInstance) {
         if (prop.type === "multi_select") return Array.isArray(after) && after.includes(tr.to) && !(Array.isArray(before) && before.includes(tr.to));
         if (prop.type === "select" || prop.type === "status") return after === tr.to;
       }
+      if (PEOPLE_TYPES.includes(prop.type)) return takesPerson(prop, before, after, tr.to);
       return cellText(prop, after, new Map()).trim().toLowerCase() === tr.to.trim().toLowerCase();
     });
   }
@@ -1111,17 +1125,32 @@ export function createAutomations(app: FastifyInstance) {
   /**
    * Reports a row added or changed by someone (not by an automation). Resolves when the automations it set off are
    * done, or after `wait` ms: the request answers with their changes when they are quick, and doesn't hang otherwise.
-   * Its runs go before those of the minute check.
+   * Its runs go before those of the minute check. Tells whether steps ran by then: other rows may have changed too.
    */
-  async function rowChanged(change: RowChange, wait = 2000) {
+  async function rowChanged(change: RowChange, wait = 2000): Promise<boolean> {
     const list = matching(change);
-    if (!list.length) return;
+    if (!list.length) return false;
     // A notify step leaves out the person who made the change, only when they made it themselves in the app.
     const actor = changedByPerson(change);
+    const runs = list.map((a) => ({ a, id: randomUUID() }));
     await waitFor(
-      list.map((a) => setOff(a, change.rowId, { actor, origin: change.origin, quiet: true })),
+      runs.map(({ a, id }) => setOff(a, change.rowId, { actor, origin: change.origin, quiet: true }, id)),
       wait,
     );
+    // Not when the conditions didn't hold (no line is left), nor while a run is still to come or waits for its AI step.
+    return !!db
+      .select({ id: automationRuns.id })
+      .from(automationRuns)
+      .where(
+        and(
+          inArray(
+            automationRuns.id,
+            runs.map(({ id }) => id),
+          ),
+          inArray(automationRuns.status, ["running", "ok", "error"]),
+        ),
+      )
+      .get();
   }
 
   /**

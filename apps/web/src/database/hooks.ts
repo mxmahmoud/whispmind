@@ -40,7 +40,15 @@ interface RowResponse {
   related: Record<string, RelatedRow>;
   /** Names of the people in the row's cells. */
   people: Record<string, string>;
+  /** Steps of the database's automations ran for the change: they may have added or changed other rows. */
+  automationsRan?: boolean;
 }
+
+/**
+ * Whether a query holds rows a changed cell may have made stale. Other databases may show the row through relations and
+ * rollups; in its own (`id`), the answer already holds the row, so it is read again only when `others` may have changed.
+ */
+export const staleAfterCell = (queryKey: readonly unknown[], id: string, others: boolean) => queryKey[0] === "database" && (queryKey[1] !== id || others);
 
 // Browser-cache metadata, not a stored property or server response field. Keep it with
 // the particular snapshot through React Query structural sharing, not global reachability.
@@ -98,8 +106,8 @@ export function useDatabase(id: string, owner?: ViewOwner | null) {
 }
 
 /** Databases the user can link to with a relation. */
-export function useDatabaseList() {
-  return useQuery({ queryKey: ["databases"], queryFn: async () => (await api<{ databases: DatabaseSummary[] }>("/databases")).databases });
+export function useDatabaseList(enabled = true) {
+  return useQuery({ queryKey: ["databases"], queryFn: async () => (await api<{ databases: DatabaseSummary[] }>("/databases")).databases, enabled });
 }
 
 /** Mutations of a database, with the local copy updated right away. */
@@ -109,6 +117,8 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   const patch = (fn: (d: DatabaseData) => DatabaseData) => qc.setQueryData<DatabaseSnapshot>(key, (d) => (d ? { ...fn(d), nativeSnapshotGeneration: null } : d));
   // Every copy of the database: the page itself and its linked views.
   const refresh = () => qc.invalidateQueries({ queryKey: dbKey(id) });
+  // A row was added: automations may have gone on from there, in this database or another.
+  const afterAdding = ({ automationsRan }: RowResponse) => (automationsRan ? qc.invalidateQueries({ queryKey: ["database"] }) : undefined);
   // Columns changed: the rows open as pages (or in the side panel) list them too.
   const refreshColumns = () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["database-row"] })]);
 
@@ -127,13 +137,13 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
       })),
     onSuccess: (res, { propId }) => {
       if (!res) return;
-      const { row, related, people } = res;
+      const { row, related, people, automationsRan } = res;
       const prop = qc.getQueryData<DatabaseData>(key)?.properties.find((p) => p.id === propId);
-      const touchesOtherRows = (prop?.type === "relation" && prop.config.databaseId === id) || prop?.type === "date";
+      // In this database, a relation to itself (sub-items, dependencies) changes the other side, moving a date can move the
+      // rows waiting on it, and automations may have changed any row (a payment marked paid adds the next one).
+      const touchesOtherRows = automationsRan || (prop?.type === "relation" && prop.config.databaseId === id) || prop?.type === "date";
       patch((d) => ({ ...d, related: { ...d.related, ...related }, people: { ...d.people, ...people }, rows: d.rows.map((r) => (r.id === row.id ? row : r)) }));
-      // Other databases may show this row through relations and rollups; in this one, a relation to itself (sub-items,
-      // dependencies) changes the other side, and moving a date can move the rows waiting on it.
-      return qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "database" && (q.queryKey[1] !== id || touchesOtherRows) });
+      return qc.invalidateQueries({ predicate: (q) => staleAfterCell(q.queryKey, id, touchesOtherRows) });
     },
     onError: (err) => {
       void showAlert(err instanceof Error ? err.message : String(err));
@@ -144,7 +154,11 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   const addRow = useMutation({
     // The browser's day: the columns' default dates count from it.
     mutationFn: (values: Record<string, CellValue> = {}) => api<RowResponse>(`/databases/${id}/rows`, { method: "POST", body: { values, today: localDay(new Date()) } }),
-    onSuccess: ({ row, related, people }) => patch((d) => ({ ...d, related: { ...d.related, ...related }, people: { ...d.people, ...people }, rows: [...d.rows, row] })),
+    onSuccess: (res) => {
+      const { row, related, people } = res;
+      patch((d) => ({ ...d, related: { ...d.related, ...related }, people: { ...d.people, ...people }, rows: [...d.rows, row] }));
+      return afterAdding(res);
+    },
   });
 
   const deleteRows = useMutation({
@@ -157,12 +171,15 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   const insertRow = useMutation({
     mutationFn: ({ values = {}, after }: { values?: Record<string, CellValue>; after: string | null }) =>
       api<RowResponse>(`/databases/${id}/rows`, { method: "POST", body: { values, after, today: localDay(new Date()) } }),
-    onSuccess: ({ row, related, people }, { after }) =>
+    onSuccess: (res, { after }) => {
+      const { row, related, people } = res;
       patch((d) => {
         const rows = d.rows.filter((r) => r.id !== row.id);
         rows.splice(after === null ? 0 : rows.findIndex((r) => r.id === after) + 1, 0, row);
         return { ...d, related: { ...d.related, ...related }, people: { ...d.people, ...people }, rows };
-      }),
+      });
+      return afterAdding(res);
+    },
     onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
