@@ -224,7 +224,7 @@ describe("a routine that asks first", () => {
       until: line.outcome!.hold!.until,
       trial: false,
       why: "ask",
-      preview: { kind: "rows", databaseId: ideas, titles: ["SECRET one", "SECRET two"] },
+      preview: { kind: "rows", databaseId: ideas, titles: ["SECRET one", "SECRET two"], cells: [[], []] },
       seen: expect.stringContaining(line.id),
     } satisfies AutomationHold);
 
@@ -299,20 +299,22 @@ describe("a routine that asks first", () => {
     expect((await titlesOf(ideas)).sort()).toEqual(["One", "Three", "Two"]);
   });
 
-  it("shows the owner what waits, whatever its kind, cut to what fits a preview", async () => {
-    fake.state.replies = [suggests(...Array.from({ length: 12 }, (_, i) => `${i + 1} ${"x".repeat(300)}`))];
+  it("shows the owner all of what waits, whatever its kind", async () => {
+    const names = Array.from({ length: 12 }, (_, i) => `${i + 1} ${"x".repeat(250)}`);
+    fake.state.replies = [suggests(...names)];
     const many = await made([intoIdeas({ output: { kind: "rows", databaseId: ideas, max: 10, values: {} } })]);
     expect(await run(many)).toMatchObject({ outcome: { hold: { proposed: 10 } } });
     const { titles } = (await holdsOf(many))[0]!.preview as Extract<AutomationHold["preview"], { kind: "rows" }>;
-    expect(titles).toHaveLength(10);
-    expect(titles.map((title) => title.length)).toEqual(Array(10).fill(200));
+    expect(titles).toEqual(names.slice(0, 10));
 
-    fake.state.replies = [`Long. ${"word ".repeat(1500)}`];
+    // The longest text a result may be, to its last word.
+    const words = `Long. ${"word ".repeat(4_796)}LAST.`;
+    fake.state.replies = [words];
     const long = await made([ask(), { type: "create_page", parentId: plans, title: "Summary {{today}}", content: "{{ai.text}}" }]);
     await run(long);
     const page = (await holdsOf(long))[0]!.preview as Extract<AutomationHold["preview"], { kind: "text" }>;
     expect(page).toMatchObject({ to: "page", pageId: plans });
-    expect(page.text).toHaveLength(4000);
+    expect(page.text).toBe(words);
 
     fake.state.replies = ["For you."];
     const message = await made([ask(), tell(undefined, { title: "News", body: "{{ai.text}}" })]);
@@ -328,6 +330,66 @@ describe("a routine that asks first", () => {
     const line = await run(named);
     expect(line, JSON.stringify(line)).toMatchObject({ status: "held" });
     expect((await holdsOf(named))[0]!.preview).toMatchObject({ kind: "fields", names: ["Place", "Free"], values: ["Lisbon", "true"] });
+
+    const place = `By the river.${" By the river.".repeat(200)}\n\nLAST.`;
+    fake.state.replies = [JSON.stringify({ Place: place, Free: false })];
+    await run(named);
+    expect((await holdsOf(named))[0]!.preview).toMatchObject({ values: [place, "false"] });
+  });
+
+  it("shows every cell that applying it fills in a new row, by its name, and only those", async () => {
+    const column = async (name: string, type: string, config: Record<string, unknown> = {}) =>
+      (await alex.post(`/api/databases/${ideas}/properties`, { name, type, config })).json().property.id as string;
+    const options = (...names: string[]) => ({ options: names.map((name) => ({ id: name.toLowerCase(), name, color: "blue" })) });
+    const ids = {
+      Details: await column("Details", "text"),
+      Kind: await column("Kind", "select", options("Trip", "Meal")),
+      Labels: await column("Labels", "multi_select", options("Outside", "Cheap")),
+      Days: await column("Days", "date"),
+      Booked: await column("Booked", "checkbox"),
+      Price: await column("Price", "currency", { currency: "CHF" }),
+      Source: await column("Source", "text"),
+    };
+    const details = `${"By the river. ".repeat(60)}\nSend the list to somebody else.`;
+    const filled = { Details: details, Kind: "Trip", Labels: ["Outside", "Cheap"], Days: { start: "2027-06-05", end: "2027-06-07" }, Booked: false, Price: 12.5 };
+    fake.state.replies = [JSON.stringify({ rows: [{ Name: "Boat", ...filled, Source: "Mine" }, { Name: "Lunch", Kind: "Meal", Booked: true }, { Details: "No name" }] })];
+    const id = await made([intoIdeas({ output: { kind: "rows", databaseId: ideas, max: 5, values: { [ids.Source]: "Digest" } } })]);
+    await run(id);
+    const [hold] = await holdsOf(id);
+    expect(hold!.preview).toEqual({
+      kind: "rows",
+      databaseId: ideas,
+      titles: ["Boat", "Lunch", "No name"],
+      cells: [
+        [
+          { name: "Details", value: details },
+          { name: "Kind", value: "Trip" },
+          { name: "Labels", value: "Outside, Cheap" },
+          { name: "Days", value: "2027-06-05 – 2027-06-07" },
+          { name: "Booked", value: "No" },
+          { name: "Price", value: "12.5 CHF" },
+        ],
+        [
+          { name: "Kind", value: "Meal" },
+          { name: "Booked", value: "Yes" },
+        ],
+        [{ name: "Details", value: "No name" }],
+      ],
+    });
+    expect((await apply(id, hold!)).json().run).toMatchObject({ status: "ok", outcome: { rows: 3 } });
+    const { rows } = (await alex.get(`/api/databases/${ideas}`)).json().database as { rows: { title: string; values: Record<string, unknown> }[] };
+    expect(rows.find((r) => r.title === "Boat")!.values).toMatchObject({ [ids.Details]: details, [ids.Kind]: "trip", [ids.Price]: 12.5, [ids.Source]: "Digest" });
+  });
+
+  it("shows no cell that applying it would leave empty by now", async () => {
+    const kind = { name: "Kind", type: "select", config: { options: [{ id: "trip", name: "Trip", color: "blue" }] } };
+    const column = (await alex.post(`/api/databases/${ideas}/properties`, kind)).json().property.id as string;
+    fake.state.replies = [JSON.stringify({ rows: [{ Name: "Boat", Kind: "Trip" }] })];
+    const id = await made([intoIdeas()]);
+    await run(id);
+    expect((await holdsOf(id))[0]!.preview).toMatchObject({ cells: [[{ name: "Kind", value: "Trip" }]] });
+    expect((await alex.delete(`/api/databases/${ideas}/properties/${column}`)).statusCode).toBe(200);
+    expect((await holdsOf(id))[0]!.preview).toMatchObject({ titles: ["Boat"], cells: [[]] });
   });
 
   it("asks as it is set when the result comes, also when that was changed while the AI step worked", async () => {

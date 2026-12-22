@@ -13,7 +13,7 @@ import {
   type ButtonStep,
 } from "@whispmind/shared";
 import { z } from "zod";
-import { aiOutcome, aiVariables, plainText, type AiOutcome } from "./ai-step.js";
+import { aiOutcome, aiVariables, plainText, proposedCells, type AiOutcome } from "./ai-step.js";
 import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { automationRuns, type automations } from "./db/schema.js";
@@ -32,10 +32,6 @@ type RunLine = typeof automationRuns.$inferSelect;
 type Hold = NonNullable<AutomationRunOutcome["hold"]>;
 
 const DAY = 24 * 3600_000;
-/** What a preview shows at most: rows, characters of a title or a value, characters of a text. */
-const PREVIEW_ROWS = 10;
-const PREVIEW_LINE = 200;
-const PREVIEW_TEXT = 4_000;
 
 /** How a run asks: as its routine says (`access.ask`), or because it is a trial. */
 export interface Asks {
@@ -215,8 +211,6 @@ export const dismissTaken = (db: Db, { line }: TakenHold) => close(db, line, "di
 
 // --- Looked at ---------------------------------------------------------------------------------------------------------------
 
-const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-const oneLine = (text: string) => cut(text.replace(/\s+/g, " ").trim(), PREVIEW_LINE);
 
 /**
  * Where the first step that takes the AI's text puts it. A cell of the row counts as text added to the row, and a new row as
@@ -233,27 +227,36 @@ function placeOf(steps: readonly ButtonStep[], here: string | null): Pick<Extrac
   return { to: "message", pageId: null };
 }
 
-/** What the owner is shown of a result, as plain text: the model wrote it, maybe after reading what somebody else did. */
+/**
+ * What the owner is shown of a result, as plain text: the model wrote it, maybe after reading what somebody else did. All that
+ * applying it writes is there, and nothing is cut: what matters could otherwise be put behind the part they look at. The limits
+ * of the result itself (ai-recipes.ts) keep it short enough.
+ */
 function previewOf(db: Db, steps: readonly ButtonStep[], here: string | null, ai: AiOutcome): AutomationHoldPreview {
   const { output } = ai.result;
-  const asked = steps[0]?.type === "ai" ? steps[0].output : null;
   if (output.kind === "rows") {
-    const databaseId = asked?.kind === "rows" ? asked.databaseId : "";
-    // A row is named by its title, or by its first text where the author sets the title.
-    const columns = listProperties(db, databaseId).filter((p) => p.type === "title" || p.type === "text" || p.type === "url");
-    const named = [...columns.filter((p) => p.type === "title"), ...columns.filter((p) => p.type !== "title")];
-    const titles = output.rows.slice(0, Math.min(PREVIEW_ROWS, asked?.kind === "rows" ? asked.max : PREVIEW_ROWS)).map((row) => {
-      const texts = named.flatMap((p) => (typeof row[p.id] === "string" ? oneLine(row[p.id] as string) || [] : []));
-      return texts[0] ?? t("common.untitled");
-    });
-    return { kind: "rows", databaseId, titles };
+    const asked = (steps[0] as AiStep).output;
+    if (asked.kind !== "rows") return { kind: "rows", databaseId: "", titles: [], cells: [] };
+    const properties = listProperties(db, asked.databaseId);
+    const rows = output.rows.slice(0, asked.max).map((row) => proposedCells(properties, asked, row, ai.scope));
+    const isTitle = ({ property }: (typeof rows)[number][number]) => property.type === "title";
+    return {
+      kind: "rows",
+      databaseId: asked.databaseId,
+      // A row is named by its title, or by its first text where the author sets the title.
+      titles: rows.map((cells) => {
+        const name = cells.find(isTitle) ?? cells.find(({ property: { type } }) => type === "text" || type === "url");
+        return name?.value.replace(/\s+/g, " ").trim() || t("common.untitled");
+      }),
+      cells: rows.map((cells) => cells.filter((cell) => !isTitle(cell)).map(({ property, value }) => ({ name: property.name, value }))),
+    };
   }
   const vars = aiVariables(ai);
   if (output.kind === "fields") {
     const names = Object.keys(output.fields);
-    return { kind: "fields", names, values: names.map((name) => oneLine(plainText(vars[`ai.field.${name}`] ?? ""))) };
+    return { kind: "fields", names, values: names.map((name) => plainText(vars[`ai.field.${name}`] ?? "")) };
   }
-  return { kind: "text", ...placeOf(steps, here), text: cut(plainText(vars["ai.text"] ?? ""), PREVIEW_TEXT) };
+  return { kind: "text", ...placeOf(steps, here), text: plainText(vars["ai.text"] ?? "") };
 }
 
 /** The results of a routine that wait, the latest first, for the person it runs as. Nobody else is shown any. */

@@ -10,6 +10,7 @@ import {
   usesAi,
   type AiRunSource,
   type AiStep,
+  type AiStepOutput,
   type AiTaskResult,
   type AutomationSkipReason,
   type ButtonStep,
@@ -22,7 +23,7 @@ import {
   type RollupValue,
   type ViewConfig,
 } from "@whispmind/shared";
-import { canFill, type FillColumn } from "./ai-changes.js";
+import { canFill, cellsOf, type FillColumn } from "./ai-changes.js";
 import { readRows } from "./ai-databases.js";
 import { scopeOfSources, type TaskResult } from "./ai-recipes.js";
 import { createSanitizer, endsInTag, type SanitizeScope } from "./ai-sanitize.js";
@@ -394,6 +395,29 @@ export function aiOutcome(result: unknown, appUrl: string): AiOutcome | null {
   const read = result as Partial<TaskResult> | null;
   if (!read || typeof read !== "object" || !read.output || !Array.isArray(read.sources) || !Array.isArray(read.notices)) return null;
   return { result: read as TaskResult, scope: scopeOfSources(read.sources, appUrl) };
+}
+
+/**
+ * The cells of a row that an AI step worked out for a database, as text, in the order of its columns: for its owner to look at
+ * before they are written. Fitted to the columns once more, as when the row is added (ai-rows.ts), so that what is shown is
+ * what would be written, and all of it.
+ */
+export function proposedCells(
+  properties: DatabaseProperty[],
+  output: Extract<AiStepOutput, { kind: "rows" }>,
+  row: Record<string, unknown>,
+  scope: SanitizeScope,
+): { property: DatabaseProperty; value: string }[] {
+  const cells = cellsOf(fillColumns(properties, output.values), row, { sanitizer: createSanitizer(scope) }) as Record<string, CellValue>;
+  // A model fills in no column that names a person or another row.
+  const names: CellNames = { properties, people: {}, related: {}, rollupTargets: {} };
+  return properties
+    .filter((p) => p.id in cells)
+    .map((property) => {
+      const value = cells[property.id]!;
+      // An unticked box is an answer too.
+      return { property, value: typeof value === "boolean" ? t(value ? "common.yes" : "common.no") : dayOrValue(property, value, names) };
+    });
 }
 
 /**

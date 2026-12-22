@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { dateTimeFormat, intlLocale, t, type AutomationHold, type AutomationHoldPreview, type RoutineRefs } from "@whispmind/shared";
 import { Button } from "../components/ui";
 
@@ -10,7 +10,7 @@ import { Button } from "../components/ui";
 /** A moment as History writes it: "Dec 22, 2026, 8:00 AM". */
 export const momentText = (at: string) => dateTimeFormat({ dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
 
-/** What would be written where, in one line. `proposed`: the rows there are, of which the preview names ten at most. */
+/** What would be written where, in one line. `proposed`: the rows there are, as the run counted them. */
 function holdTitle(preview: AutomationHoldPreview, proposed: number | undefined, refs: RoutineRefs): string {
   // `after`: the form that follows a preposition, where the language has one.
   const name = (id: string | null, after = false) => {
@@ -27,43 +27,71 @@ function holdTitle(preview: AutomationHoldPreview, proposed: number | undefined,
   return t("routine.history.holdMessage");
 }
 
+/**
+ * Holds all that applying would write, however long: it scrolls in its own box, so that Apply stays on the screen, and takes the
+ * focus for the arrow keys.
+ */
+function Box({ label, children, ...marks }: { label: string; children: ReactNode; [mark: `data-${string}`]: boolean }) {
+  return (
+    <div
+      role="group"
+      aria-labelledby={label}
+      tabIndex={0}
+      className="max-h-60 overflow-y-auto overscroll-contain rounded-md border border-neutral-200 p-2 text-sm break-words whitespace-pre-wrap dark:border-neutral-800"
+      {...marks}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** A line "Name: value" for each. */
+function Values({ values, className = "" }: { values: { name: string; value: string }[]; className?: string }) {
+  return (
+    <dl className={className}>
+      {values.map(({ name, value }, i) => (
+        <div key={i}>
+          <dt className="inline font-medium">{name}: </dt>
+          <dd className="inline">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function Preview({ preview, proposed, label }: { preview: AutomationHoldPreview; proposed: number | undefined; label: string }) {
-  // Scrolls in its own box: a long text must not push Apply off the screen. It takes the focus for the arrow keys.
   if (preview.kind === "text")
     return (
-      <div
-        role="group"
-        aria-labelledby={label}
-        tabIndex={0}
-        className="max-h-60 overflow-y-auto overscroll-contain rounded-md border border-neutral-200 p-2 text-sm break-words whitespace-pre-wrap dark:border-neutral-800"
-        data-routine-hold-text
-      >
+      <Box label={label} data-routine-hold-text>
         {preview.text}
-      </div>
+      </Box>
     );
   if (preview.kind === "fields") {
     // The columns are named in the title line; what each would hold is shown where the server sends it.
-    const { values } = preview;
+    const { names, values } = preview;
     if (!values) return null;
     return (
-      <dl className="max-h-60 overflow-y-auto overscroll-contain text-sm break-words">
-        {preview.names.map((name, i) => (
-          <div key={i}>
-            <dt className="inline font-medium">{name}: </dt>
-            <dd className="inline whitespace-pre-wrap">{values[i]}</dd>
-          </div>
-        ))}
-      </dl>
+      <Box label={label} data-routine-hold-fields>
+        <Values values={names.map((name, i) => ({ name, value: values[i] ?? "" }))} />
+      </Box>
     );
   }
-  const more = (proposed ?? 0) - preview.titles.length;
+  const { titles, cells } = preview;
+  const more = (proposed ?? 0) - titles.length;
   return (
     <>
-      <ul className="list-disc space-y-0.5 pl-5 text-sm break-words">
-        {preview.titles.map((title, i) => (
-          <li key={i}>{title || t("common.untitled")}</li>
-        ))}
-      </ul>
+      {titles.length > 0 && (
+        <Box label={label} data-routine-hold-rows>
+          <ul className="space-y-2">
+            {titles.map((title, i) => (
+              <li key={i}>
+                <p className="font-medium">{title || t("common.untitled")}</p>
+                {!!cells?.[i]?.length && <Values values={cells[i]} className="text-xs text-neutral-600 dark:text-neutral-300" />}
+              </li>
+            ))}
+          </ul>
+        </Box>
+      )}
       {more > 0 && <p className="text-xs text-neutral-500 dark:text-neutral-400">{t("routine.history.more", { count: more })}</p>}
     </>
   );
@@ -78,7 +106,7 @@ export function HoldCard({
   onDismiss,
 }: {
   hold: AutomationHold;
-  /** From the run's counts; the preview names only the first of many rows. */
+  /** From the run's counts: rows the preview doesn't show, should there be any, are counted under it. */
   proposed?: number;
   refs: RoutineRefs;
   /** An answer is on its way, for this card or another. */

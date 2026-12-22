@@ -472,13 +472,12 @@ export interface RoutineDetail {
   refs: RoutineRefs;
 }
 
-/** A result that waits, as its owner sees it. Plain text only. */
+/** A result that waits, as its owner sees it: all that applying it writes, never cut. Plain text only. */
 export type AutomationHoldPreview =
-  /** At most 10 titles, of 200 characters each. */
-  | { kind: "rows"; databaseId: string; titles: string[] }
-  /** At most 4,000 characters. */
+  /** `cells`: the other cells filled in, row by row in the same order as the titles, each with the name of its column. */
+  | { kind: "rows"; databaseId: string; titles: string[]; cells?: { name: string; value: string }[][] }
   | { kind: "text"; to: "append" | "page" | "message"; pageId: string | null; text: string }
-  /** `values`: what each of them holds, in the same order, at most 200 characters each. */
+  /** `values`: what each of them holds, in the same order. */
   | { kind: "fields"; names: string[]; values?: string[] };
 
 /** One of GET /api/automations/:id/holds. Applying it sends `seen` back: refused when the routine changed since. */

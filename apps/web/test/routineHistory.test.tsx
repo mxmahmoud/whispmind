@@ -203,6 +203,31 @@ describe("a result that waits", () => {
     expect(all("i", card())).toHaveLength(0);
   });
 
+  it("shows every cell a row would have under its title, as text, in the box that scrolls", async () => {
+    const link = "[here](https://example.org/x) and **more**";
+    const cells = [
+      [
+        { name: "Details", value: `${"A long way. ".repeat(300)}LAST` },
+        { name: "Kind", value: "Trip" },
+      ],
+      [],
+      [{ name: "Note", value: `<a href="https://example.org">${link}</a>` }],
+    ];
+    more.holds = [hold({ preview: { kind: "rows", databaseId: "ideas", titles: ["Boat", "Bare", ""], cells } })];
+    await history([run("h1", { status: "held", outcome: { hold: { proposed: 3, until: "2030-01-15T10:00:00.000Z", why: "ask", state: "open" } } })]);
+    const box = one("[data-routine-hold-rows]", card());
+    for (const name of ["max-h-60", "overflow-y-auto"]) expect(box.getAttribute("class")).toContain(name);
+    expect(box.getAttribute("tabindex") ?? box.getAttribute("tabIndex")).toBe("0");
+    expect(all("li", box).map((row) => row.textContent)).toEqual([
+      `BoatDetails: ${cells[0]![0]!.value}Kind: Trip`,
+      "Bare",
+      `${t("common.untitled")}Note: ${cells[2]![0]!.value}`,
+    ]);
+    // Plain text whatever a cell holds, and nothing left to count.
+    expect([...all("a", card()), ...all("strong", card())]).toEqual([]);
+    expect(card().textContent).not.toMatch(/and \d+ more/);
+  });
+
   it("is applied with what was seen, and then is gone", async () => {
     await waiting();
     await click(one("[data-routine-hold-apply]", card()));

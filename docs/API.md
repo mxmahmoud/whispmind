@@ -472,13 +472,15 @@ even to the owner. Everyone who sees the run sees that it is `held`, with its `o
 `GET /api/automations/:id/holds` shows it, to the owner signed in to the app: tokens, guests and plugins reach neither this
 route nor the two that decide. A hold is
 
-`{ "runId", "at", "until", "trial", "why", "preview", "seen" }`, where `preview` is plain text and one of
+`{ "runId", "at", "until", "trial", "why", "preview", "seen" }`, where `preview` is plain text, holds all of the result that
+applying it writes, never cut, and is one of
 
-- `{ "kind": "rows", "databaseId", "titles" }`: the rows it would add, at most 10 titles of 200 characters;
-- `{ "kind": "text", "to": "append" | "page" | "message", "pageId", "text" }`: a text of at most 4000 characters, and the page
-  it would be added to, or the page or database a new one would be made in. A cell of the row counts as the row's page.
-  `message`, with a `pageId` of `null`, is a text that no step writes into a page or a row;
-- `{ "kind": "fields", "names", "values" }`: named values, of at most 200 characters each.
+- `{ "kind": "rows", "databaseId", "titles", "cells" }`: the rows it would add (at most 10), by their titles. `cells` has a list
+  for each of them, in the same order: the other cells the AI filled in, as `{ "name", "value" }` with the column's name;
+- `{ "kind": "text", "to": "append" | "page" | "message", "pageId", "text" }`: a text (a result has at most 24,000 characters),
+  and the page it would be added to, or the page or database a new one would be made in. A cell of the row counts as the row's
+  page. `message`, with a `pageId` of `null`, is a text that no step writes into a page or a row;
+- `{ "kind": "fields", "names", "values" }`: named values, in the same order as their names.
 
 An applied result does what the run would have done: `{{today}}`, `{{now}}` and the forecast are those of the run, not those of
 the day it is applied, and other people are told then. It sets off no other automation, and the activity log keeps who applied
