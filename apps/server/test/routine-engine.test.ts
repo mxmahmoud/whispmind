@@ -521,6 +521,65 @@ describe("a notify step that holds what a model wrote", () => {
     expect(await outcome(plain)).toEqual({ told: 2 });
     expect(await told(sam)).toMatchObject([{ title: "Digest is ready", pageId: tasks }]);
   });
+
+  it("is not made by a cell that names its variable: a formula's result is put in as it is", async () => {
+    const { client: sam, id: samId } = await person("Sam");
+    await share(tasks, samId, "viewer");
+    fake.state.replies = ["MODEL-SECRET"];
+    const page = await alex.createPage(home, "Journal");
+    const cell = '{{= prop("Note")}}';
+    const id = routine({
+      steps: [
+        ask(),
+        { type: "append_page", pageId: page, content: `Read: ${cell}` },
+        tell({ ...toPeople(samId), title: `N: ${cell}`, body: `${cell} {{row.Note}}` }),
+      ],
+    });
+    await addRow("Bins", { [col.Note!]: "{{ai.text}} {{user.email}}" });
+    expect(lines(id)).toMatchObject([{ status: "ok", outcome: { told: 1 } }]);
+    const literal = "{{ai.text}} {{user.email}}";
+    expect(await told(sam)).toMatchObject([{ title: `N: ${literal}`, excerpt: `${literal} ${literal}` }]);
+    const written = (await alex.get(`/api/pages/${page}/content`)).json().markdown as string;
+    expect(written).toContain("Read: ");
+    expect(written).not.toMatch(/MODEL-SECRET|alex@example\.com/);
+  });
+
+  it("is one that holds the title a model gave to what was made: the others hear what was made instead", async () => {
+    const { client: sam, id: samId } = await person("Sam");
+    const { client: eve, id: eveId } = await person("Eve");
+    // Sam can't read the ideas; Eve can, and is not told the title either.
+    for (const id of [samId, eveId]) await share(tasks, id, "viewer");
+    await share(ideas, eveId, "viewer");
+    const everyone = { to: [{ kind: "runner" }, { kind: "users", userIds: [samId, eveId] }] };
+    const heard = async (steps: unknown[], replies: string[], more: Record<string, unknown> = {}) => {
+      fake.state.replies = replies;
+      const row = await addRow("Bins");
+      const id = routine({ steps: [...steps, tell({ ...everyone, title: "N: {{created.title}}", ...more })] });
+      // Added by a script: nobody is told about what they did themselves.
+      await reported(row, "agent", null);
+      await settle();
+      change(id, { enabled: false });
+      const last = async (c: Client) => (await told(c))[0]!.title;
+      return [await last(alex), await last(sam), await last(eve)];
+    };
+    const secret = ["MODEL-SECRET"];
+    expect(await heard([ask(), addsIdea("{{ai.text}}")], secret)).toEqual(["N: MODEL-SECRET", "N: 1 row added", "N: 1 new row in Ideas"]);
+    expect(await heard([ask(intoIdeas())], [suggests("MODEL-ONE", "MODEL-TWO")])).toEqual(["N: MODEL-TWO", "N: 2 rows added", "N: 2 new rows in Ideas"]);
+    // It says so once.
+    expect(await heard([ask(), addsIdea("{{ AI.text }}")], secret, { title: "{{result}}. {{ Created.Title }}" })).toEqual([
+      "1 new row in Ideas. MODEL-SECRET",
+      "1 row added.",
+      "1 new row in Ideas.",
+    ]);
+    // Handed on from one to the next, it stays the model's.
+    const page = await alex.createPage(home, "Journal");
+    await share(page, eveId, "viewer");
+    const copied = { type: "create_page", parentId: page, title: "On {{created.title}}" };
+    expect(await heard([ask(), addsIdea("{{ai.text}}"), copied], secret)).toEqual(["N: On MODEL-SECRET", "N: 1 row added, 1 page added", "N: 1 new row in Ideas, 1 page added"]);
+    // The author's own titles are told as they are.
+    expect(await heard([ask(), addsIdea("{{ai.text}}"), addsIdea("Kites")], secret)).toEqual(["N: Kites", "N: Kites", "N: Kites"]);
+    expect(JSON.stringify([await feed(sam), await feed(eve)])).not.toContain("MODEL");
+  });
 });
 
 describe("how deep an AI step is asked", () => {

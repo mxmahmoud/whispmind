@@ -172,8 +172,11 @@ export interface ButtonContext {
   done?: StepsDone;
 }
 
-/** Whether a notify step's text says what the run did ({{result}}), the name read as fillTemplate reads it. */
-const namesResult = (text: string) => [...text.matchAll(/\{\{([^{}]+)\}\}/g)].some((m) => m[1]!.trim().toLowerCase() === RESULT_VARIABLE);
+/** The variable with the title of what a step made last. */
+const CREATED_TITLE = "created.title";
+
+/** Whether a text holds this variable, its name read as fillTemplate reads it. */
+const holdsVariable = (text: string, name: string) => [...text.matchAll(/\{\{([^{}]+)\}\}/g)].some((m) => m[1]!.trim().toLowerCase() === name);
 
 /** A notice key from an id: on one line and not too long (see notifications.ts). */
 const noticeKey = (source: string, id: string) => `${source}:${id.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, "").slice(0, 200) || "-"}`;
@@ -372,7 +375,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     vars[`form.${field.label}`] = form[field.label]!;
   }
   // The variables that hold the title of a page or a row: a notice says "Untitled" for one that is empty.
-  const titleVars = new Set(["page.title", "row.title", "created.title"]);
+  const titleVars = new Set(["page.title", "row.title", CREATED_TITLE]);
   let rowValues: Record<string, string> = {};
   /** The row as it is now, or as it was before it was removed. */
   const readRow = (properties: DatabaseProperty[]): DatabaseRow | null => {
@@ -410,27 +413,38 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
    * {{= formula}}: computed as a formula column of the current row would be, e.g. {{= dateAdd(prop("Due"), 1, "weeks")}}.
    * Someone without an account gets none: a formula reads the row's columns.
    */
-  const formulas = (text: string, escape: (v: string) => string = (v) => v) =>
+  const compute = (expression: string): string => {
+    if (anonymous) return "";
+    try {
+      return formulaText(evaluateExpression(db, expression, ctx.row ?? null, canReadAs(db, user.id)));
+    } catch (err) {
+      if (err instanceof FormulaError) throw new HttpError(400, "bad_formula", t("button.formulaFailed", { expression: expression.trim(), message: err.message }));
+      throw err;
+    }
+  };
+  let formulaCount = 0;
+  /**
+   * A text with its formulas computed: each has become a variable of its own ("=1", a name nothing else can have), for
+   * fillTemplate to put its result in as it is. Written into the text, a cell that says "{{ai.text}}" would be filled in like
+   * a variable of the author's, by whoever may write in the row.
+   */
+  const formulas = (text: string) =>
     text.replace(FORMULA_TEMPLATE, (_, expression: string) => {
-      if (anonymous) return "";
-      try {
-        return escape(formulaText(evaluateExpression(db, expression, ctx.row ?? null, canReadAs(db, user.id))));
-      } catch (err) {
-        if (err instanceof FormulaError) throw new HttpError(400, "bad_formula", t("button.formulaFailed", { expression: expression.trim(), message: err.message }));
-        throw err;
-      }
+      const name = `=${++formulaCount}`;
+      vars[name] = compute(expression);
+      return `{{${name}}}`;
     });
   const fill = (text: string) => fillTemplate(formulas(text), vars);
   /**
    * A notice's text, in the reader's language: a page or a row without a title is "Untitled" there. It is plain text.
-   * `outcome`: what {{result}} says to this reader.
+   * `said`: the variables that say something else to this reader.
    */
   const fillNotice = (text: string) => {
     const computed = formulas(text);
     const known = ctx.ai && holdsAi(text) ? noticeVariables(vars) : vars;
     const empty = [...titleVars].filter((name) => vars[name]?.trim() === "");
-    return (locale: Locale, outcome: string) =>
-      fillTemplate(computed, { ...known, ...Object.fromEntries(empty.map((name) => [name, tIn(locale, "common.untitled")])), [RESULT_VARIABLE]: outcome });
+    return (locale: Locale, said: Record<string, string>) =>
+      fillTemplate(computed, { ...known, ...Object.fromEntries(empty.map((name) => [name, tIn(locale, "common.untitled")])), ...said });
   };
   /**
    * {{result}}: what the steps wrote so far, in the runner's language ("3 new rows in Ideas"), or nothing when they wrote
@@ -463,9 +477,14 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   };
   /** A text written into a page as Markdown. */
   const markdown = (text: string) => (ctx.ai && holdsAi(text) ? aiMarkdown(formulas(text), vars, ctx.ai.scope) : fill(text));
-  const created = (id: string, title: string) => {
+  // Whether a model wrote the title of what a step made last: {{created.title}} is its text then, as {{ai.text}} is.
+  let titledByModel = false;
+  /** Whether a step's text holds what a model wrote. */
+  const holdsModelText = (text: string | undefined) => namesAiResult(text) || (titledByModel && holdsVariable(text ?? "", CREATED_TITLE));
+  const created = (id: string, title: string, byModel: boolean) => {
+    titledByModel = byModel;
     result.created.push({ id, title });
-    Object.assign(vars, { "created.id": id, "created.title": title, "created.url": `${base}/page/${id}` });
+    Object.assign(vars, { "created.id": id, [CREATED_TITLE]: title, "created.url": `${base}/page/${id}` });
   };
 
   /** Cell values from a step's texts, by column id; people may be named by name or email. */
@@ -520,7 +539,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     }
   };
 
-  const addRow = async (databaseId: string, values: Record<string, unknown>, content = "") => {
+  /** `byModel`: whether a model wrote the row's title. */
+  const addRow = async (databaseId: string, values: Record<string, unknown>, byModel: boolean, content = "") => {
     // The day of the click, or in the automation's time zone: the columns' default dates count from it.
     const today = input.now.slice(0, 10);
     const { row } = await call<{ row: { id: string; title: string } }>("POST", `/databases/${databaseId}/rows`, {
@@ -529,7 +549,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       ...(isCalendarDay(today) ? { today } : {}),
     });
     done.rows.set(databaseId, (done.rows.get(databaseId) ?? 0) + 1);
-    created(row.id, row.title);
+    created(row.id, row.title, byModel);
     return row;
   };
 
@@ -549,7 +569,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             // The author's own values, before the AI's variables exist: they can't be put in them.
             values: cells(databaseId, step.output.values),
             scope: ai.scope,
-            add: (values) => addRow(databaseId, values),
+            add: (values) => addRow(databaseId, values, true),
           });
           if (added.length) done.place = databaseId;
           Object.assign(vars, aiVariables(ai), {
@@ -562,7 +582,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         return;
       }
       case "add_row": {
-        const row = await addRow(step.databaseId, cells(step.databaseId, step.values), step.content ? markdown(step.content) : "");
+        const title = listProperties(db, step.databaseId).find((p) => p.type === "title");
+        const byModel = !!title && holdsModelText(step.values[title.id]);
+        const row = await addRow(step.databaseId, cells(step.databaseId, step.values), byModel, step.content ? markdown(step.content) : "");
         done.place = row.id;
         if (step.open) result.open = `/page/${row.id}`;
         return;
@@ -582,14 +604,15 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         const parent = getPageMeta(db, parentId);
         if (!parent) throw notFound();
         const title = fill(step.title).trim().slice(0, 500);
+        const byModel = holdsModelText(step.title);
         const { page: made } = await call<{ page: { id: string; title: string } }>("POST", "/pages", { workspaceId: parent.workspaceId, parentId, title });
-        done.pages.push({ id: made.id, named: !namesAiResult(step.title) });
+        done.pages.push({ id: made.id, named: !byModel });
         done.place = made.id;
         if (step.templateId) await call("POST", `/pages/${made.id}/apply-template`, { templateId: step.templateId });
         const content = step.content ? markdown(step.content) : "";
         if (content.trim()) await call("POST", `/pages/${made.id}/content`, { markdown: content });
         const final = db.select({ title: pages.title }).from(pages).where(eq(pages.id, made.id)).get();
-        created(made.id, final?.title ?? title);
+        created(made.id, final?.title ?? title, byModel);
         if (step.open) result.open = `/page/${made.id}`;
         return;
       }
@@ -608,11 +631,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         // Someone without an account never chooses the server called: the host is the one the author wrote.
         if (anonymous && hostOf(url) !== hostOf(fillTemplate(step.url, {}).trim())) throw new HttpError(400, "bad_url", t("button.badUrl"));
         const body = step.body?.trim()
-          ? fillTemplate(
-              formulas(step.body, (v) => JSON.stringify(v).slice(1, -1)),
-              vars,
-              (v) => JSON.stringify(v).slice(1, -1),
-            )
+          ? fillTemplate(formulas(step.body), vars, (v) => JSON.stringify(v).slice(1, -1))
           : JSON.stringify({
               button: config.label,
               user: anonymous ? null : { id: user.id, name: user.name, email: user.email },
@@ -663,18 +682,21 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         }
         const texts = [step.title, step.body ?? ""];
         // What a model wrote is the runner's alone. A step saved before that was checked tells them in place of the others.
-        const holdsModelText = !!ctx.routine && texts.some(namesAiResult);
-        if (holdsModelText && recipients.size) recipients.add(user.id);
+        const holdsAiText = !!ctx.routine && texts.some(namesAiResult);
+        if (holdsAiText && recipients.size) recipients.add(user.id);
         // Nobody is told about what they did themselves.
         if (ctx.actor) recipients.delete(ctx.actor);
         // What the notice leads to. A button's: its page or row. A routine's: the row it is about (its database, once the row is
         // removed), else what its steps wrote to, else its database; a personal routine that wrote nothing has no page to
         // tell about.
         const about = ctx.routine && !ctx.row ? (done.place ?? ctx.pageId) : ctx.pageId;
-        const saysResult = texts.some(namesResult);
+        const saysResult = texts.some((text) => holdsVariable(text, RESULT_VARIABLE));
+        // A title that a model wrote is the runner's alone too. The others are told what was made in its place, unless the
+        // step says that anyway.
+        const hidesTitle = titledByModel && texts.some((text) => holdsVariable(text, CREATED_TITLE));
         // Without a page, there is nothing the readers' rights could be checked against: those in the runner's directory get
         // the words the runner wrote, and never what the run did.
-        const runnerOnly = holdsModelText || (about === null && saysResult);
+        const runnerOnly = holdsAiText || (about === null && saysResult);
         const known = about === null ? knownUserIds(db, user) : null;
         const may = [...recipients].filter((id) => id === user.id || (!runnerOnly && (!known || known.has(id))));
         const list = may.slice(0, NOTIFY_RECIPIENTS_MAX);
@@ -689,12 +711,16 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             done.untold.add(userId);
             continue;
           }
-          const outcome = saysResult ? resultFor(userId) : "";
+          const outcome = saysResult || hidesTitle ? resultFor(userId) : "";
+          const said = {
+            [RESULT_VARIABLE]: outcome,
+            ...(hidesTitle && userId !== user.id ? { [CREATED_TITLE]: saysResult ? "" : outcome } : {}),
+          };
           const notice = {
             userId,
             kind: "automation" as const,
-            title: (locale: Locale) => title(locale, outcome),
-            body: (locale: Locale) => body(locale, outcome),
+            title: (locale: Locale) => title(locale, said),
+            body: (locale: Locale) => body(locale, said),
             quiet: step.quiet === true,
           };
           let sent: string | null = null;
