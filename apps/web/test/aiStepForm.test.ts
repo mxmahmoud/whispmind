@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import { aiStepProblem, buttonStepSchema, t, type AiStep, type AutomationTrigger, type ButtonStep } from "@whispmind/shared";
+import { answerResult, taskAnswer } from "../src/ai/runState";
+import { aiStepFormProblem, aiStepWarning, aiVariableNames, canMoveStep, domainsFromText, newAiStep, unknownAiVariable } from "../src/buttons/aiStepForm";
+import { automationBody, canRunAgain, triggerStepsProblem } from "../src/database/automationForm";
+
+const ai = (patch: Partial<AiStep> = {}): AiStep => ({ ...newAiStep(true), instructions: "Sum up.", ...patch });
+const update: ButtonStep = { type: "update_row", values: {} };
+const tell: ButtonStep = { type: "notify", to: [{ kind: "runner" }], title: "{{ai.text}}" };
+const weekly: AutomationTrigger = {
+  type: "schedule",
+  frequency: "weekly",
+  interval: 1,
+  weekdays: [1],
+  monthDay: 1,
+  time: "08:00",
+  timeZone: "UTC",
+  startDate: "2030-01-07",
+  endDate: null,
+};
+
+describe("the AI step of an automation", () => {
+  it("starts reading the row when there is one, and the server takes it once it has instructions", () => {
+    expect(newAiStep(true).sources).toMatchObject({ row: true, web: false, workspace: false });
+    expect(newAiStep(false).sources.row).toBe(false);
+    expect(buttonStepSchema.safeParse(ai()).success).toBe(true);
+    // Each new step has a list of its own.
+    expect(newAiStep(true).sources.domains).not.toBe(newAiStep(true).sources.domains);
+  });
+
+  it("stays first: neither it nor its neighbour moves past the other", () => {
+    const steps = [ai(), update, tell];
+    expect([canMoveStep(steps, 0, -1), canMoveStep(steps, 0, 1), canMoveStep(steps, 1, -1)]).toEqual([false, false, false]);
+    expect([canMoveStep(steps, 1, 1), canMoveStep(steps, 2, -1), canMoveStep(steps, 2, 1)]).toEqual([true, true, false]);
+  });
+
+  it("gives the variables of what it works out", () => {
+    expect(aiVariableNames([ai(), tell])).toEqual(["ai.text", "ai.sources"]);
+    const fields = ai({
+      output: {
+        kind: "fields",
+        fields: [
+          { name: " Price ", type: "number", hint: "" },
+          { name: "", type: "text", hint: "" },
+          { name: "a{b}", type: "text", hint: "" },
+        ],
+      },
+    });
+    expect(aiVariableNames([fields])).toEqual(["ai.text", "ai.field.Price", "ai.sources"]);
+    expect(aiVariableNames([ai({ output: { kind: "rows", databaseId: "d", max: 3, values: {} } })])).toEqual(["ai.count", "ai.text", "ai.sources"]);
+    expect(aiVariableNames([update])).toEqual([]);
+  });
+
+  it("reads websites typed one per line or with commas, once each, at most 20", () => {
+    expect(domainsFromText(" example.org,\nexample.com \n\nexample.org; ")).toEqual(["example.org", "example.com"]);
+    expect(domainsFromText(Array.from({ length: 30 }, (_, i) => `a${i}.example`).join("\n"))).toHaveLength(20);
+    expect(domainsFromText("  ")).toEqual([]);
+    // Words that are no website stay as they were typed, for the server to refuse.
+    expect(domainsFromText("not a domain!!\r\nexample.org")).toEqual(["not a domain!!", "example.org"]);
+  });
+
+  it("says what stops saving it", () => {
+    expect(aiStepFormProblem([update])).toBeNull();
+    expect(aiStepFormProblem([ai(), tell])).toBeNull();
+    expect(aiStepFormProblem([ai({ instructions: "  " })])).toBe("automation.aiEmpty");
+    expect(aiStepFormProblem([ai({ instructions: "About {{row.title}}" })])).toBe("automation.aiVariables");
+    expect(aiStepFormProblem([ai({ instructions: "Since {{today}}, {{ now }}" })])).toBeNull();
+    expect(aiStepFormProblem([update, ai()])).toBe("automation.aiFirst");
+    const fields = (...names: string[]) => ai({ output: { kind: "fields", fields: names.map((name) => ({ name, type: "text" as const, hint: "" })) } });
+    expect(aiStepFormProblem([fields("a", "")])).toBe("automation.aiNames");
+    expect(aiStepFormProblem([fields("a", " A ")])).toBe("automation.aiNames");
+    expect(aiStepFormProblem([fields("a", "b")])).toBeNull();
+    expect(aiStepFormProblem([ai({ output: { kind: "rows", databaseId: "", max: 3, values: {} } })])).toBe("automation.aiNoDatabase");
+    for (const key of ["automation.aiEmpty", "automation.aiNoDatabase"] as const) expect(t(key)).not.toBe(key);
+    expect(aiStepProblem([ai(), tell])).toBeNull();
+  });
+
+  it("is saved on a schedule without what it reads of a row, and keeps the rest", () => {
+    const step = ai({ sources: { ...newAiStep(true).sources, rowUrl: "link", viewId: "v" } });
+    const form = { name: "", enabled: true, trigger: weekly, conditions: [], timeZone: null, steps: [step, tell] };
+    const { steps } = automationBody(form);
+    expect(steps.map((s) => s.type)).toEqual(["ai", "notify"]);
+    expect(steps[0]).toEqual({ ...step, sources: { ...step.sources, row: false, rowUrl: null } });
+    // The server refuses one that still reads the row.
+    expect(triggerStepsProblem(weekly, [step])).toBe("automation.scheduleNoRow");
+    expect(triggerStepsProblem(weekly, steps)).toBeNull();
+    expect(automationBody({ ...form, trigger: { type: "row_added" } }).steps).toEqual([step, tell]);
+  });
+
+  it("finds a variable of the steps that the AI step doesn't give", () => {
+    const uses = (body: string): ButtonStep => ({ type: "notify", to: [{ kind: "runner" }], title: "New", body });
+    const fields = ai({ output: { kind: "fields", fields: [{ name: " Count ", type: "number", hint: "" }] } });
+    const rows = ai({ output: { kind: "rows", databaseId: "d", max: 3, values: {} } });
+    expect(unknownAiVariable([fields, uses("{{ai.field.Count}} {{ AI.Field.count }} {{ai.text}} {{ai.sources}} {{row.title}}")])).toBeNull();
+    // How many rows it added is 0 for a text.
+    expect(unknownAiVariable([ai(), uses("{{ai.count}}")])).toBeNull();
+    // Its result was changed, the value renamed, or the step removed.
+    expect(unknownAiVariable([rows, tell, uses("Now {{ ai.field.Count }}")])).toEqual({ step: 3, variable: "{{ai.field.Count}}" });
+    expect(unknownAiVariable([fields, uses("{{ai.field.Counted}}")])).toEqual({ step: 2, variable: "{{ai.field.Counted}}" });
+    expect(unknownAiVariable([tell])).toEqual({ step: 1, variable: "{{ai.text}}" });
+    // Wherever a step holds a text.
+    expect(unknownAiVariable([ai(), { type: "add_row", databaseId: "d", values: { p: "{{ai.field.x}}" }, open: false }])).toMatchObject({ step: 2 });
+  });
+
+  it("warns when it would be skipped as things stand on the server", () => {
+    expect(aiStepWarning(undefined)).toBeNull();
+    expect(aiStepWarning(null)).toBe("automation.aiOff");
+    expect(aiStepWarning({ automations: false, available: true })).toBe("automation.aiOff");
+    expect(aiStepWarning({ automations: true, available: false })).toBe("automation.aiNoService");
+    expect(aiStepWarning({ automations: true, available: true })).toBeNull();
+  });
+
+  it("offers to run a failed or skipped run again to its author and to administrators", () => {
+    const a = { createdBy: "me" };
+    const me = { id: "me", role: "member" as const };
+    for (const status of ["error", "skipped"] as const) expect(canRunAgain(a, { status }, me)).toBe(true);
+    for (const status of ["ok", "queued", "running", "waiting"] as const) expect(canRunAgain(a, { status }, me)).toBe(false);
+    expect(canRunAgain(a, undefined, me)).toBe(false);
+    expect(canRunAgain(a, { status: "error" }, { id: "other", role: "member" })).toBe(false);
+    expect(canRunAgain(a, { status: "error" }, { id: "other", role: "admin" })).toBe(true);
+    expect(canRunAgain(a, { status: "error" }, null)).toBe(false);
+  });
+
+  it("shows what a run worked out like an answer", () => {
+    const base = { sources: [], notices: ["web_off"], web: false };
+    expect(taskAnswer({ ...base, output: { kind: "text", text: "Done." } })).toMatchObject({ text: "Done.", notices: ["web_off"], proposals: 0 });
+    expect(taskAnswer({ ...base, output: { kind: "fields", fields: { Price: 3, Note: "two\nlines", Day: null, Paid: true } } })!.text).toBe(
+      "- Price: 3\n- Note: two lines\n- Day: –\n- Paid: Yes",
+    );
+    expect(taskAnswer({ ...base, output: { kind: "rows", rows: [{}, {}] } })!.text).toBe(t("automation.aiRunRows", { count: 2 }));
+    expect(taskAnswer({ ...base, output: { kind: "other" } })).toBeNull();
+    expect(taskAnswer({ output: { kind: "text", text: "x" } })).toBeNull();
+    expect(taskAnswer({ ...base, text: "a question's answer" })).toBeNull();
+    expect(answerResult({ ...base, output: { kind: "text", text: "x" } })).toBeNull();
+  });
+});

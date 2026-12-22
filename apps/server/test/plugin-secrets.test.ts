@@ -154,6 +154,7 @@ describe("secrets tied to their address", () => {
     expect(tied).toEqual({
       "assistant.apiKey": ["provider", "address"],
       "assistant.embeddingKey": ["embeddings", "embeddingAddress", "provider", "address"],
+      "assistant.webKey": ["webService", "webAddress"],
       "google_calendar.clientSecret": ["clientId"],
       "qa.adoToken": ["adoUrl"],
     });

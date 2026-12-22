@@ -54,6 +54,10 @@ import {
   calcFunctionsFor,
   columnCalc,
   columnCalcInput,
+  columnDefault,
+  columnDefaultCell,
+  daysBetween,
+  dayIn,
 } from "@whispmind/shared";
 import { and, eq, inArray, isNull, max } from "drizzle-orm";
 import { databaseProperties, databaseViews, pages } from "../db/schema.js";
@@ -101,13 +105,15 @@ import type { Db, DbLike } from "../db/index.js";
 import { databaseCsv, databaseJson, safeName } from "../export.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
 import { t } from "@whispmind/shared";
-import { fromAutomation, rowSnapshot } from "../automations.js";
+import { fromAutomation, removedRows, rowSnapshot, serverTimeZone } from "../automations.js";
+import { changeOrigin } from "../origin.js";
+import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { assertUnlocked } from "../locks.js";
 import { checkRoleLinks, keepOneParent, roleTwin, setStructure, shiftDependents } from "../subitems.js";
 import { recordActivity } from "../api-tokens.js";
 import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
 import { assertRemovable, removalGuard } from "../property-guard.js";
-import { applyConversion, dryRunConversion, findOption, mergeOptions, restoreSnapshot } from "../property-conversion.js";
+import { applyConversion, dryRunConversion, findOption, mergeOptions, renameStepReferences, restoreSnapshot } from "../property-conversion.js";
 import { assertNotConstrained, assertUnique, assertUniqueAfterImport, findRowsByKey, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
 import { receiptContract } from "../bulk-lifecycle.js";
 import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
@@ -266,6 +272,75 @@ function afterRoleLinks(tx: DbLike, properties: DatabaseProperty[], rowId: strin
   keepOneParent(tx, properties, rowId, list(before[children.id]), list(values[children.id]));
 }
 
+/**
+ * The day a new row is added on, which its columns' default dates count from: the caller's own (`hint`, in their time
+ * zone) when it is within a day of the date in UTC, as every time zone's is; otherwise the server's.
+ */
+function rowDay(hint: string | undefined, now = new Date()): string {
+  if (hint && Math.abs(daysBetween(now.toISOString().slice(0, 10), hint)) <= 1) return hint;
+  return dayIn(now, serverTimeZone());
+}
+
+/** Whether a column is one of those a unique constraint of its database reads. */
+const constrained = (db: DbLike, databaseId: string, propertyId: string) =>
+  listUniqueConstraints(db, databaseId).some((c) => c.propertyIds.includes(propertyId));
+
+/**
+ * The cells a new row gets from its columns' default values: those of the columns neither the request names (a null
+ * it gives stays empty) nor the row template fills. A column that must stay unique gives none.
+ */
+function defaultCells(
+  db: DbLike,
+  databaseId: string,
+  properties: DatabaseProperty[],
+  given: Record<string, CellValue>,
+  template: Record<string, unknown>,
+  ctx: { userId: string; today: string },
+): Record<string, CellValue> {
+  const cells: Record<string, CellValue> = {};
+  let unique: Set<string> | undefined;
+  for (const p of properties) {
+    if (p.id in given || (template[p.id] !== undefined && template[p.id] !== null)) continue;
+    const value = columnDefaultCell(p, ctx);
+    if (value === undefined) continue;
+    unique ??= new Set(listUniqueConstraints(db, databaseId).flatMap((c) => c.propertyIds));
+    if (!unique.has(p.id)) cells[p.id] = value;
+  }
+  return cells;
+}
+
+/** Whether a default value asked for is none: absent, null, an empty text or an empty list. */
+const noDefault = (value: unknown) => value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length);
+
+/**
+ * Settles the default value in a column's new settings (`config`, changed in place). Options the same change removes
+ * drop out of it, as they do out of the cells; an empty one is none. A default given anew must fit the column (400
+ * bad_default), which must not have to stay unique (400 default_unique). One kept as it was stored is dropped instead
+ * when it no longer fits (its option merged into another, say) or the column must stay unique (both written by an
+ * imported file), so that it never blocks other changes. `prop.config`: the column's settings until now, if it exists.
+ */
+function settleDefault(db: DbLike, databaseId: string, prop: Pick<DatabaseProperty, "name" | "type"> & { id?: string; config?: PropertyConfig }, config: PropertyConfig) {
+  const asked = config.default;
+  delete config.default;
+  if (asked === undefined || asked === null) return;
+  const kept = new Set((config.options ?? []).map((o) => o.id));
+  const removed = (id: string) => !kept.has(id) && !!prop.config?.options?.some((o) => o.id === id);
+  if (hasOptions(prop.type) && typeof asked === "string" && removed(asked)) return;
+  const value = Array.isArray(asked) ? asked.filter((id) => !removed(id)) : asked;
+  if (noDefault(value)) return;
+  const stored = isDeepStrictEqual(asked, prop.config?.default);
+  const fit = columnDefault({ type: prop.type, config: { ...config, default: value } });
+  if (fit === null) {
+    if (stored) return;
+    throw new HttpError(400, "bad_default", t("error.badDefault", { name: prop.name }));
+  }
+  if (prop.id && constrained(db, databaseId, prop.id)) {
+    if (stored) return;
+    throw new HttpError(400, "default_unique", t("error.defaultUnique", { name: prop.name }));
+  }
+  config.default = fit;
+}
+
 export const databaseRoutes: FastifyPluginAsync = async (app) => {
   const db = app.db;
   /** Whether a user can see a row (to name it when a write is refused for repeating its value). */
@@ -314,7 +389,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const body = req.body as { bulkOperation?: unknown; values?: unknown; markdown?: unknown } | null;
     if (body?.bulkOperation === undefined) return undefined;
     if (!req.tokenScope) throw new HttpError(403, "bulk_token_required", "Bulk operations require a write token.");
-    const allowed = kind === "create" ? ["values", "icon", "markdown", "bulkOperation"] : ["values", "icon", "bulkOperation"];
+    const allowed = kind === "create" ? ["values", "icon", "markdown", "today", "bulkOperation"] : ["values", "icon", "bulkOperation"];
     if (Object.keys(body).some(k => !allowed.includes(k))) throw new HttpError(400, "invalid_bulk_input", "Unexpected bulk item field.");
     if (typeof body.bulkOperation === "object" && body.bulkOperation !== null && "operationId" in body.bulkOperation
         && !operationIdentity.safeParse(body.bulkOperation.operationId).success) {
@@ -655,6 +730,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const input = parseBody(createPropertyInput, req.body);
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    // A button that notifies people: set up by members in the app only, from a person column of this database.
+    if (input.config.button) {
+      checkNotifySteps(req, user, input.config.button.steps);
+      checkNotifyColumns(listProperties(db, req.params.id), input.config.button.steps);
+    }
     const config: PropertyConfig = {
       ...defaultConfig(input.type),
       ...input.config,
@@ -678,6 +758,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     } else {
       delete config.plugin;
     }
+    settleDefault(db, req.params.id, { name: input.name, type: input.type }, config);
     if (input.type === "rollup") checkRollupConfig(db, listProperties(db, req.params.id), config);
     if (input.type === "formula" && config.expression?.trim()) checkFormula(listProperties(db, req.params.id), null, config.expression);
     const nextPos = (databaseId: string) =>
@@ -724,6 +805,10 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const properties = listProperties(db, req.params.id);
     const prop = properties.find((p) => p.id === req.params.propId);
     if (!prop) throw notFound();
+    if (input.config?.button) {
+      checkNotifySteps(req, user, input.config.button.steps);
+      checkNotifyColumns(properties, input.config.button.steps);
+    }
     if (input.type && input.type !== prop.type && (prop.type === "title" || input.type === "title")) {
       throw new HttpError(400, "title_type", t("error.titleType"));
     }
@@ -750,6 +835,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (input.config?.expression?.trim() && prop.type === "formula" && input.config.expression !== prop.config.expression) {
       checkFormula(properties, prop.id, input.config.expression);
     }
+    // A default value is checked against the settings it comes with; with a new type, it stays only if it fits (below).
+    if (input.config && (!input.type || input.type === prop.type)) settleDefault(db, req.params.id, prop, input.config);
 
     const guard = removalGuard(req.query);
     if (guard && hasOptions(prop.type) && input.config?.options && (!input.type || input.type === prop.type)) {
@@ -768,6 +855,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           const expression = renameFormulaReference(f.config.expression, prop.name, input.name);
           if (expression !== f.config.expression) tx.update(databaseProperties).set({ config: { ...f.config, expression } }).where(eq(databaseProperties.id, f.id)).run();
         }
+        // So do the steps of its automations and button columns: prop() in their {{= formula}} parts, and {{row.<name>}}.
+        renameStepReferences(tx, req.params.id, prop.id, prop.name, input.name);
       }
       if (input.position !== undefined) set.position = input.position;
 
@@ -779,6 +868,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           ...defaultConfig(target),
           ...(input.config ?? {}),
         });
+        // The default given with the new type must fit it; the one stored until now goes quietly when it doesn't.
+        const asked = config.default;
+        const fit = columnDefault({ type: target, config });
+        if (fit !== null) config.default = fit;
+        else if (noDefault(asked) || isDeepStrictEqual(asked, prop.config.default)) delete config.default;
+        else throw new HttpError(400, "bad_default", t("error.badDefault", { name: prop.name }));
         rows.forEach((r, i) => {
           const props = { ...(r.props ?? {}) } as Record<string, CellValue>;
           if (values[i] === null || ["created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id"].includes(target)) delete props[prop.id];
@@ -859,6 +954,14 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const input = parseBody(uniqueConstraintsInputSchema, req.body);
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    // Every new row would get the same value: a column with a default value can't be made unique. One that already
+    // must stay unique keeps its constraint: new rows don't get a default stored there past the routes (see defaultCells).
+    const properties = listProperties(db, req.params.id);
+    const unique = new Set(listUniqueConstraints(db, req.params.id).flatMap((c) => c.propertyIds));
+    for (const id of new Set(input.constraints.flatMap((c) => c.propertyIds))) {
+      const prop = properties.find((p) => p.id === id);
+      if (prop && !unique.has(id) && columnDefault(prop) !== null) throw new HttpError(400, "default_unique", t("error.defaultUnique", { name: prop.name }));
+    }
     return { uniqueConstraints: setUniqueConstraints(db, req.params.id, input.constraints) };
   });
 
@@ -1028,7 +1131,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const properties = listProperties(db, database.id);
     const md = (req.body as { markdown?: unknown } | null)?.markdown;
     const key: ReceiptKey | undefined = bulk && { userId: user.id, databaseId: database.id, operationId: bulk.operationId };
-    const fingerprint = bulk && digest({ kind: "create", input, markdown: md ?? null });
+    // The caller's day is no part of what the row is: the same item sent again another day is the same operation.
+    const { today: _today, ...asked } = input;
+    const fingerprint = bulk && digest({ kind: "create", input: asked, markdown: md ?? null });
     if (bulk) {
       if (input.title !== undefined || input.templateId !== undefined || input.after !== undefined) throw new HttpError(400, "invalid_bulk_input", "Use values and optional Markdown.");
       assertUnambiguousValues(properties, input.values);
@@ -1046,9 +1151,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const templateId = input.templateId === undefined ? database.defaultTemplateId : input.templateId;
     const template = templateId ? listRowTemplates(db, database.id).find((tpl) => tpl.id === templateId) : undefined;
     if (input.templateId && !template) throw notFound();
+    const templateCells = (template ? db.select({ props: pages.props }).from(pages).where(eq(pages.id, template.id)).get()?.props ?? {} : {}) as Record<string, unknown>;
+    // Columns with a default value fill the cells that neither the request nor the template gives.
+    Object.assign(values, defaultCells(db, database.id, properties, values, templateCells, { userId: user.id, today: rowDay(input.today) }));
     {
       // Values declared unique: refused before anything is reserved or written (the template's own cells count).
-      const base = template ? { ...(db.select({ props: pages.props }).from(pages).where(eq(pages.id, template.id)).get()?.props ?? {}) } as Record<string, unknown> : {};
+      const base = { ...templateCells };
       for (const [k, v] of Object.entries(values)) {
         if (v === null) delete base[k];
         else base[k] = v;
@@ -1108,9 +1216,10 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         await writeContent(app.collab, db, id, parseMarkdown(markdown.slice(0, 2_000_000)));
         recordAgentVersion(db, id, readContent(app.collab, db, id), user.id);
       }
+      let ran = false;
       if (!fromAutomation(req)) {
         const after = rowSnapshot(db, database.id, id);
-        if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after });
+        if (after) ran = await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, ...changeOrigin(req) });
       }
       if (key) {
         if (!receiptVisibility(user.id, database.id, id)) throw notFound();
@@ -1121,7 +1230,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         });
         return bulkResponse({ status: "committed", rowId: id, historicalRevision });
       }
-      return rowResponse(user.id, database.id, id);
+      return { ...rowResponse(user.id, database.id, id), ...(ran ? { automationsRan: true } : {}) };
     } catch (error) {
       // A refused copy of a template leaves nothing behind.
       if (template && error instanceof HttpError && error.code === "unique_violation") db.delete(pages).where(eq(pages.id, id)).run();
@@ -1251,7 +1360,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       });
       if (!applied) return bulkResponse({ status: "conflict", code: "stale_revision" });
       const after = rowSnapshot(db, req.params.id, req.params.rowId);
-      if (snapshot && after && !fromAutomation(req)) await app.automations.rowChanged({ databaseId: req.params.id, rowId: req.params.rowId, before: snapshot, after });
+      const ran =
+        !!snapshot &&
+        !!after &&
+        !fromAutomation(req) &&
+        (await app.automations.rowChanged({ databaseId: req.params.id, rowId: req.params.rowId, before: snapshot, after, ...changeOrigin(req) }));
       if (key) {
         if (!receiptVisibility(user.id, req.params.id, req.params.rowId)) throw notFound();
         const historicalRevision = rowRevision(db, req.params.id, req.params.rowId, listProperties(db, req.params.id));
@@ -1261,7 +1374,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         });
         return bulkResponse({ status: "committed", rowId: req.params.rowId, historicalRevision });
       }
-      return rowResponse(user.id, req.params.id, req.params.rowId);
+      // Steps that ran may have added or changed other rows: the app then reads the database again.
+      return { ...rowResponse(user.id, req.params.id, req.params.rowId), ...(ran ? { automationsRan: true } : {}) };
     } catch (error) {
       if (!key) throw error;
       req.log.error({ err: error }, "Bulk update did not reach its completion boundary");
@@ -1299,11 +1413,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       placeRow(tx, database.id, id, req.params.rowId);
     });
     assignUniqueIds(db, database.id);
+    let ran = false;
     if (!fromAutomation(req)) {
       const after = rowSnapshot(db, database.id, id);
-      if (after) await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after });
+      if (after) ran = await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, ...changeOrigin(req) });
     }
-    return rowResponse(user.id, database.id, id);
+    return { ...rowResponse(user.id, database.id, id), ...(ran ? { automationsRan: true } : {}) };
   });
 
   // Changes the manual order of the rows (used by views without a sort).
@@ -1321,10 +1436,15 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const { ids } = parseBody(z.object({ ids: z.array(z.string()).min(1).max(1000) }), req.body);
     for (const id of ids) requireRow(db, user.id, req.params.id, id, "editor");
+    // The rows as they are, for automations that run when a row is removed: read before they go (an automation's own
+    // removals set nothing off).
+    const origin = changeOrigin(req);
+    const removed = fromAutomation(req) ? [] : removedRows(db, req.params.id, ids, origin.origin);
     db.update(pages)
       .set({ deletedAt: new Date(), deletedBy: user.id })
       .where(and(inArray(pages.id, ids), eq(pages.parentId, req.params.id)))
       .run();
+    if (removed.length) await app.automations.rowsRemoved(removed.map((row) => ({ databaseId: req.params.id, rowId: row.id, row, ...origin })));
     return { ok: true };
   });
 

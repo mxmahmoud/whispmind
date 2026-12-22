@@ -9,6 +9,8 @@ import type { FastifyBaseLogger, FastifyReply, FastifyRequest } from "fastify";
 import { and, eq } from "drizzle-orm";
 import {
   changedTies,
+  inRange,
+  numberFormat,
   pluginManifestSchema,
   registerFormulaFunction,
   type AdminPluginInfo,
@@ -31,11 +33,42 @@ import { attachments, pluginUserData, plugins } from "./db/schema.js";
 import { fileStore, streamToTemp } from "./files.js";
 import { HttpError, notFound, unauthorized } from "./http.js";
 import { guestPluginForbidden, isGuest } from "./guests.js";
-import { getPageRole, requirePageRole } from "./permissions.js";
+import { getChain, getPageRole, isTrashed, requirePageRole } from "./permissions.js";
 import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
-import { t } from "@whispmind/shared";
+import { t, type AiRunView } from "@whispmind/shared";
 import { unpackPluginArchive } from "./plugin-install.js";
+import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, type DatabaseText } from "./ai-databases.js";
+import { aiFence, type AiFence } from "./ai-fence.js";
+import { aiRunsOf, type AiRuns } from "./ai-runs.js";
+import type { AiProvider, AiRunStart } from "./ai-types.js";
+import { currentTokenScope } from "./api-tokens.js";
+
+/** Why a number setting refuses a value (see `min` and `max` in the manifest). */
+function rangeText(s: PluginManifest["settings"][number]): string {
+  const name = localized(s.label);
+  const [min, max] = [s.min, s.max].map((n) => (n === undefined ? "" : numberFormat({ maximumFractionDigits: 20 }).format(n))) as [string, string];
+  if (s.max === undefined) return t("error.invalidValueMin", { name, min });
+  if (s.min === undefined) return t("error.invalidValueMax", { name, max });
+  return t("error.invalidValueRange", { name, min, max });
+}
+
+/** A page and all that is under it, out of the trash (see ServerPluginApi.pages.within). */
+function pagesWithin(db: Db, pageId: string): string[] {
+  if (typeof pageId !== "string") return [];
+  const chain = getChain(db, pageId);
+  if (!chain.length || isTrashed(chain)) return [];
+  const rows = db.$client
+    .prepare(
+      `WITH RECURSIVE sub(id, depth) AS (
+         SELECT id, 0 FROM pages WHERE id = ?
+         UNION ALL
+         SELECT p.id, sub.depth + 1 FROM pages p JOIN sub ON p.parent_id = sub.id WHERE p.deleted_at IS NULL AND sub.depth < 1000
+       ) SELECT id FROM sub`,
+    )
+    .all(pageId) as { id: string }[];
+  return rows.map((r) => r.id);
+}
 
 /** Pages changed after a point, with their text, for a plugin's own index (see ServerPluginApi.content). */
 function changedContent(db: Db, after: { updatedAt: number; id: string } | null, limit: number): PluginContentPage[] {
@@ -147,10 +180,22 @@ export interface ServerPluginApi {
     role: (userId: string, pageId: string) => PageRole | null;
     /** Those of the pages given that the user may read (out of the trash), in the same order. */
     readable: (userId: string, pageIds: string[]) => string[];
+    /**
+     * The page given and everything under it at any depth, databases and their rows included, as it is now: without what
+     * is in the trash, and nothing when the page is there itself, or gone. Says nothing of who may read them (see `readable`).
+     */
+    within: (pageId: string) => string[];
+    /**
+     * Whether a page, database or row is still there, in the trash or not: false once it is deleted for good. Says
+     * nothing of who may read it (see `role` and `readable`), so that what a plugin keeps about a page can wait for it
+     * to come back from the trash, and be deleted once it can't.
+     */
+    exists: (pageId: string) => boolean;
   };
   /**
    * The text of every page, to build an index of one's own (the AI assistant's questions on everything one can read).
-   * What a plugin reads here must only be shown to users through `pages.readable`.
+   * What a plugin reads with `changed` must only be shown to users through `pages.readable`; the databases and their rows
+   * are given as the user may read them.
    */
   content: {
     /**
@@ -160,6 +205,21 @@ export interface ServerPluginApi {
     changed: (after: { updatedAt: number; id: string } | null, limit?: number) => PluginContentPage[];
     /** Ids of all the pages, databases and rows out of the trash (to forget the others). */
     ids: () => string[];
+    /**
+     * The databases a user may read now, by their names (title, views, columns, options), those changed last first: to
+     * tell which ones a question is about. `within`: only those under this page, or shown on it (not the one a row
+     * belongs to). Those in a template are left out, unless that page is in it too.
+     */
+    databases: (userId: string, opts?: { within?: string }) => DatabaseNames[];
+    /** Those these pages are, belong to (rows) or show, in the order of the pages: only what the user may read now. */
+    databasesOn: (userId: string, pageIds: string[]) => string[];
+    /**
+     * The rows of a database as the user may read them now, as text for a model: counts and sums over all of them, then a
+     * table of the first ones (not done and nearest in time first) within `room` characters, and the names of the columns
+     * that hold no value. Null when the user can't read the database, or when it is in a template that the page `within`
+     * isn't in. It is other people's text: put it between the tags of `ai.fence`.
+     */
+    rows: (userId: string, databaseId: string, opts?: { within?: string; room?: number }) => DatabaseText | null;
   };
   /** Throw this from a route to answer with an error status and message. */
   HttpError: typeof HttpError;
@@ -171,6 +231,14 @@ export interface ServerPluginApi {
     set: (userId: string, value: unknown) => void;
     delete: (userId: string) => void;
   };
+  /**
+   * Small JSON records the plugin keeps for each user (a chat, and its messages under it), in the database. Each plugin
+   * only sees its own. Stored as plain JSON, like page content: keep secrets in `userSecrets`. Deleted with the user;
+   * kept when the plugin is turned off or uninstalled, as its settings are. At most RECORD_MAX_BYTES a record, and
+   * RECORDS_MAX records and RECORDS_MAX_BYTES per user: past them, `put` throws an HttpError (413 `record_too_large`,
+   * 409 `plugin_storage_full`) and keeps nothing. Check `usage` before work whose result must not be lost.
+   */
+  records: PluginRecords;
   /** Attaches a file to a page, as if the user had uploaded it (they must be able to edit the page). */
   attachments: {
     create: (input: {
@@ -209,6 +277,46 @@ export interface ServerPluginApi {
    * ("ada@gmail.com"), or null when they haven't connected one; `disconnect` forgets (and revokes) it.
    */
   connectedAccount: (spec: { describe: (userId: string) => string | null; disconnect: (userId: string) => unknown }) => void;
+  /** For a plugin that brings an AI service (the AI assistant): AI runs use it, and it can start them for a person. */
+  ai: PluginAi;
+}
+
+/** What starts a run from a plugin: the conversation it is for (`originId`), the message (`originKey`), the request. */
+export type PluginAiRunStart = Omit<AiRunStart, "origin">;
+
+/** The AI side of the plugin API (ServerPluginApi.ai). */
+export interface PluginAi {
+  /**
+   * Makes the plugin's service the one AI runs use (see AiProvider in ai-types.ts), once the plugin has started. There
+   * is one at a time: the last one given takes the place of the one before, even another plugin's, and none is left
+   * once its plugin stops. The model calls under way of a service replaced or stopped are aborted (their `signal`), and
+   * their runs wait for the next one. The key of the service stays in the plugin: nothing the provider gives back or
+   * throws may hold it.
+   */
+  provide: (provider: AiProvider) => void;
+  /**
+   * Keeps text that isn't the person's request (a page, a passage, a web page) apart from it: `tag(name)` makes a tag for
+   * one request, `block(tag, text, { title })` gives the text between <tag title="…"> and </tag>, `wrap(text, tag)` only
+   * the text, which can't close the tag, and `attr(value)` a value for one of its attributes.
+   */
+  fence: AiFence;
+  /** The person's runs that come from a conversation. Those of automations are out of a plugin's reach. */
+  runs: {
+    /**
+     * Starts a run for a person, with their rights and limits, and gives it at once: it works on its own. The same
+     * `originId` and `originKey` give the same run (`created` false). Throws an HttpError when it can't start: 404 with
+     * runs off, 403 for a guest who may not or a request made with an API token, 409 (`ai_unavailable`, `ai_run_busy`),
+     * 429 (`ai_run_limit`, or `ai_daily_limit` with `details.scope`: the person's requests of the day or the whole
+     * server's are used up), 400 for a request that can't be used.
+     */
+    start: (userId: string, input: PluginAiRunStart) => Promise<{ id: string; created: boolean }>;
+    /** The run with its steps and, once done, its result; null when it isn't theirs, or is gone. */
+    get: (userId: string, id: string) => AiRunView | null;
+    /** Stops a run; false when it isn't theirs or is over. */
+    cancel: (userId: string, id: string) => boolean;
+    /** Deletes one run, those of a conversation, or all of the person's (stopped first); how many. */
+    delete: (userId: string, by: { id: string } | { originId: string } | { all: true }) => number;
+  };
 }
 
 /** A page as `content.changed` gives it. */
@@ -223,6 +331,297 @@ export interface PluginContentPage {
   updatedAt: number;
   /** The page's text (blocks separated by blank lines), and for a row its values ("Status: Done · Owner: Ada"). */
   text: string;
+}
+
+// --- Records plugins keep for each user (ServerPluginApi.records) ----------------------------------
+
+/** Largest record, in bytes of its JSON. */
+export const RECORD_MAX_BYTES = 1024 * 1024;
+/** Records a plugin may keep for one user. */
+export const RECORDS_MAX = 20_000;
+/** Bytes of JSON a plugin may keep for one user, all its records together. */
+export const RECORDS_MAX_BYTES = 20 * 1024 * 1024;
+/** Longest title of a record, in characters: a longer one is cut. */
+export const RECORD_TITLE_MAX = 200;
+/** Most records one `list` returns. */
+export const RECORDS_LIST_MAX = 1000;
+const RECORDS_LIST_DEFAULT = 100;
+
+/** A record, as `records` gives it back. */
+export interface PluginRecord<T = unknown> {
+  kind: string;
+  id: string;
+  /** The record it belongs to (the chat of a message), or null. */
+  parent: string | null;
+  title: string;
+  data: T;
+  /** Bytes of `data` as stored (JSON), counted in the limits. */
+  size: number;
+  /** Milliseconds since 1970. Kept when the record is replaced. */
+  createdAt: number;
+  /** Milliseconds since 1970. */
+  updatedAt: number;
+}
+
+/** What a plugin keeps for one user, and the limits. */
+export interface PluginRecordUsage {
+  records: number;
+  bytes: number;
+  maxRecords: number;
+  maxBytes: number;
+  maxRecordBytes: number;
+}
+
+/**
+ * A plugin's records, by user and kind. `kind` names the sort of record (1 to 64 letters, digits, "_", ".", ":" or
+ * "-"); `id` and `parent` are any text of 1 to 200 characters without control characters. A wrong argument throws a
+ * TypeError.
+ */
+export interface PluginRecords {
+  /**
+   * The user's records of a kind, newest first, at most `limit` (100 by default, 1,000 at most): all of them, or those
+   * under `parent` (null: those under none). `before`: the id of a record of this kind, to read on with the ones made
+   * before it (none if it is gone).
+   */
+  list: <T = unknown>(userId: string, kind: string, opts?: { parent?: string | null; limit?: number; before?: string }) => PluginRecord<T>[];
+  get: <T = unknown>(userId: string, kind: string, id: string) => PluginRecord<T> | null;
+  /**
+   * Keeps `data` (any JSON value) as a record, in place of the one of that kind and id if there is one. `title` and
+   * `parent` left out stay as they were (none, for a new record). Returns the record as kept.
+   */
+  put: <T = unknown>(userId: string, kind: string, id: string, data: T, opts?: { title?: string; parent?: string | null }) => PluginRecord<T>;
+  /** Deletes a record; whether there was one. The records under it stay: see `deleteWhere`. */
+  delete: (userId: string, kind: string, id: string) => boolean;
+  /** Deletes the user's records of a kind under `parent` (null: those under none); how many. */
+  deleteWhere: (userId: string, kind: string, where: { parent: string | null }) => number;
+  /** Deletes every record of the user, or those of one kind; how many. */
+  clear: (userId: string, kind?: string) => number;
+  /** How many records of a kind the user has: all of them, or those under `parent` (null: under none). */
+  count: (userId: string, kind: string, opts?: { parent?: string | null }) => number;
+  /** What the user's records take, all kinds together, and the limits. */
+  usage: (userId: string) => PluginRecordUsage;
+  /** The users who have records, for a clean-up that goes through them all (an age limit…). */
+  users: () => string[];
+}
+
+const RECORD_KIND = /^[A-Za-z0-9][\w.:-]{0,63}$/;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
+function recordUser(userId: unknown): string {
+  if (typeof userId !== "string" || !userId) throw new TypeError("records: a user id is needed");
+  return userId;
+}
+
+function recordKind(kind: unknown): string {
+  if (typeof kind !== "string" || !RECORD_KIND.test(kind)) {
+    throw new TypeError(`records: invalid kind ${JSON.stringify(kind)} (1 to 64 letters, digits, "_", ".", ":" or "-")`);
+  }
+  return kind;
+}
+
+function recordKey(value: unknown, what: string): string {
+  if (typeof value !== "string" || !value || value.length > 200 || CONTROL_CHARS.test(value)) {
+    throw new TypeError(`records: invalid ${what} (1 to 200 characters, without control characters)`);
+  }
+  return value;
+}
+
+/** A `parent` option: undefined (any), null (none) or a record's id. */
+function recordParent(parent: unknown): string | null | undefined {
+  return parent === undefined || parent === null ? parent : recordKey(parent, "parent");
+}
+
+function recordTitle(title: unknown): string {
+  if (typeof title !== "string") throw new TypeError("records: a title is text");
+  if (title.length <= RECORD_TITLE_MAX) return title;
+  const cut = title.slice(0, RECORD_TITLE_MAX);
+  // Not half of a character written with two code units (an emoji…).
+  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+interface RecordRow {
+  kind: string;
+  id: string;
+  parent: string | null;
+  title: string;
+  data: string;
+  size: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+const RECORD_COLUMNS = `kind, id, parent, title, data, size, created_at AS createdAt, updated_at AS updatedAt`;
+
+// `any`: the data is whatever the plugin kept, typed by the caller of list, get or put.
+const toRecord = (r: RecordRow): PluginRecord<any> => ({
+  kind: r.kind,
+  id: r.id,
+  parent: r.parent,
+  title: r.title,
+  data: JSON.parse(r.data),
+  size: r.size,
+  createdAt: Number(r.createdAt),
+  updatedAt: Number(r.updatedAt),
+});
+
+/**
+ * The records of one plugin (plugin_records). Listed by when they were made, then by the order they were written in
+ * (rowid, which replacing a record keeps), so that records made in the same millisecond keep their order. The limits
+ * are checked in the transaction that writes, against what the user already has.
+ */
+function pluginRecords(db: Db, pluginId: string, pluginName: () => string): PluginRecords {
+  const sql = db.$client;
+  const totals = (userId: string) =>
+    sql
+      .prepare(`SELECT count(*) AS records, coalesce(sum(size), 0) AS bytes FROM plugin_records WHERE plugin_id = ? AND user_id = ?`)
+      .get(pluginId, userId) as {
+      records: number;
+      bytes: number;
+    };
+  const full = (limit: "records" | "bytes") =>
+    new HttpError(409, "plugin_storage_full", t("error.pluginStorageFull", { plugin: pluginName() }), {
+      limit,
+      maxRecords: RECORDS_MAX,
+      maxBytes: RECORDS_MAX_BYTES,
+    });
+  /** The records of a kind, under a parent when one is given (null: under none). */
+  const scope = (userId: string, kind: string, parent: string | null | undefined) => {
+    const where = ["plugin_id = ?", "user_id = ?", "kind = ?"];
+    const args: unknown[] = [pluginId, recordUser(userId), recordKind(kind)];
+    if (parent !== undefined) {
+      where.push("parent IS ?");
+      args.push(parent);
+    }
+    return { where, args };
+  };
+  const write = sql.transaction(
+    (userId: string, kind: string, id: string, json: string, size: number, title: string | undefined, parent: string | null | undefined) => {
+      if (!sql.prepare(`SELECT 1 FROM users WHERE id = ?`).get(userId)) throw new Error("records: unknown user");
+      const old = sql.prepare(`SELECT size FROM plugin_records WHERE plugin_id = ? AND user_id = ? AND kind = ? AND id = ?`).get(pluginId, userId, kind, id) as
+        { size: number } | undefined;
+      const now = totals(userId);
+      if (!old && now.records + 1 > RECORDS_MAX) throw full("records");
+      // A record that doesn't grow is always kept: it frees room or takes none more.
+      if (size > (old?.size ?? 0) && now.bytes - (old?.size ?? 0) + size > RECORDS_MAX_BYTES) throw full("bytes");
+      const at = Date.now();
+      const set = ["data = excluded.data", "size = excluded.size", "updated_at = excluded.updated_at"];
+      if (title !== undefined) set.push("title = excluded.title");
+      if (parent !== undefined) set.push("parent = excluded.parent");
+      return sql
+        .prepare(
+          `INSERT INTO plugin_records (plugin_id, user_id, kind, id, parent, title, data, size, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (plugin_id, user_id, kind, id) DO UPDATE SET ${set.join(", ")}
+           RETURNING ${RECORD_COLUMNS}`,
+        )
+        .get(pluginId, userId, kind, id, parent ?? null, title ?? "", json, size, at, at) as RecordRow;
+    },
+  );
+  return {
+    list: (userId, kind, opts = {}) => {
+      const { where, args } = scope(userId, kind, recordParent(opts.parent));
+      if (opts.before !== undefined) {
+        const from = sql
+          .prepare(`SELECT created_at AS createdAt, rowid AS rid FROM plugin_records WHERE plugin_id = ? AND user_id = ? AND kind = ? AND id = ?`)
+          .get(pluginId, userId, kind, recordKey(opts.before, "before")) as { createdAt: number; rid: number } | undefined;
+        if (!from) return [];
+        where.push("(created_at < ? OR (created_at = ? AND rowid < ?))");
+        args.push(from.createdAt, from.createdAt, from.rid);
+      }
+      const n = Number(opts.limit ?? RECORDS_LIST_DEFAULT);
+      const limit = Number.isNaN(n) ? RECORDS_LIST_DEFAULT : Math.min(RECORDS_LIST_MAX, Math.max(1, Math.floor(n)));
+      const rows = sql
+        .prepare(`SELECT ${RECORD_COLUMNS} FROM plugin_records WHERE ${where.join(" AND ")} ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+        .all(...args, limit) as RecordRow[];
+      return rows.map((r) => toRecord(r));
+    },
+    get: (userId, kind, id) => {
+      const row = sql
+        .prepare(`SELECT ${RECORD_COLUMNS} FROM plugin_records WHERE plugin_id = ? AND user_id = ? AND kind = ? AND id = ?`)
+        .get(pluginId, recordUser(userId), recordKind(kind), recordKey(id, "id")) as RecordRow | undefined;
+      return row ? toRecord(row) : null;
+    },
+    put: (userId, kind, id, data, opts = {}) => {
+      const user = recordUser(userId);
+      const k = recordKind(kind);
+      const key = recordKey(id, "id");
+      const parent = recordParent(opts.parent);
+      const title = opts.title === undefined ? undefined : recordTitle(opts.title);
+      const json = JSON.stringify(data) as string | undefined;
+      if (json === undefined) throw new TypeError("records: data must be a JSON value");
+      const size = Buffer.byteLength(json, "utf8");
+      if (size > RECORD_MAX_BYTES) {
+        throw new HttpError(413, "record_too_large", t("error.pluginRecordTooLarge", { plugin: pluginName(), max: RECORD_MAX_BYTES / 1024 / 1024 }), {
+          maxRecordBytes: RECORD_MAX_BYTES,
+        });
+      }
+      return toRecord(write(user, k, key, json, size, title, parent));
+    },
+    delete: (userId, kind, id) =>
+      sql
+        .prepare(`DELETE FROM plugin_records WHERE plugin_id = ? AND user_id = ? AND kind = ? AND id = ?`)
+        .run(pluginId, recordUser(userId), recordKind(kind), recordKey(id, "id")).changes > 0,
+    deleteWhere: (userId, kind, where) => {
+      if (!where || typeof where !== "object" || !("parent" in where)) throw new TypeError("records: deleteWhere needs { parent }");
+      const { where: cond, args } = scope(userId, kind, recordParent(where.parent));
+      return sql.prepare(`DELETE FROM plugin_records WHERE ${cond.join(" AND ")}`).run(...args).changes;
+    },
+    clear: (userId, kind) => {
+      const user = recordUser(userId);
+      if (kind === undefined) return sql.prepare(`DELETE FROM plugin_records WHERE plugin_id = ? AND user_id = ?`).run(pluginId, user).changes;
+      return sql.prepare(`DELETE FROM plugin_records WHERE plugin_id = ? AND user_id = ? AND kind = ?`).run(pluginId, user, recordKind(kind)).changes;
+    },
+    count: (userId, kind, opts = {}) => {
+      const { where, args } = scope(userId, kind, recordParent(opts.parent));
+      return (sql.prepare(`SELECT count(*) AS n FROM plugin_records WHERE ${where.join(" AND ")}`).get(...args) as { n: number }).n;
+    },
+    usage: (userId) => ({ ...totals(recordUser(userId)), maxRecords: RECORDS_MAX, maxBytes: RECORDS_MAX_BYTES, maxRecordBytes: RECORD_MAX_BYTES }),
+    users: () =>
+      (sql.prepare(`SELECT DISTINCT user_id AS userId FROM plugin_records WHERE plugin_id = ? ORDER BY user_id`).all(pluginId) as { userId: string }[]).map(
+        (r) => r.userId,
+      ),
+  };
+}
+
+// --- AI runs (ServerPluginApi.ai) ------------------------------------------------------------------
+
+/** Checks what a plugin gives as its AI service: plain JavaScript may give anything. */
+function checkProvider(provider: AiProvider): AiProvider {
+  const given = (provider ?? {}) as unknown as Record<string, unknown>;
+  for (const name of ["info", "budget", "complete"]) if (typeof given[name] !== "function") throw new TypeError(`ai.provide: the service needs ${name}()`);
+  for (const name of ["retrieve", "search"]) {
+    if (given[name] !== undefined && typeof given[name] !== "function") throw new TypeError(`ai.provide: ${name} must be a function`);
+  }
+  return provider;
+}
+
+/** The runs a plugin can start and follow: those of conversations only. */
+function pluginRuns(db: Db): PluginAi["runs"] {
+  const engine = (): AiRuns => {
+    const runs = aiRunsOf(db);
+    if (!runs) throw new HttpError(409, "ai_unavailable", t("error.aiUnavailable"));
+    return runs;
+  };
+  const get = (userId: string, id: string) => {
+    const run = engine().get(userId, id);
+    return run?.origin === "chat" ? run : null;
+  };
+  return {
+    start: async (userId, input) => {
+      // Scripts and apps have their own model: they don't start runs of this one.
+      if (currentTokenScope()) throw new HttpError(403, "token_not_allowed", t("error.tokenNotAllowed"));
+      return engine().start(userId, { ...input, origin: "chat" });
+    },
+    get,
+    cancel: (userId, id) => !!get(userId, id) && engine().cancel(userId, id),
+    delete: (userId, by) => {
+      const { id, originId, all } = (by ?? {}) as { id?: unknown; originId?: unknown; all?: unknown };
+      if (typeof id === "string" && id) return engine().delete(userId, { origin: "chat", id });
+      if (typeof originId === "string" && originId) return engine().delete(userId, { origin: "chat", originId });
+      if (all === true) return engine().delete(userId, { origin: "chat" });
+      throw new TypeError("ai.runs.delete needs { id }, { originId } or { all: true }");
+    },
+  };
 }
 
 /** Types a plugin route may send to be shown in the browser; anything else is downloaded. */
@@ -240,6 +639,12 @@ interface Runtime {
   timers: NodeJS.Timeout[];
   formulas: { info: PluginFormulaFunction; remove: () => void }[];
   account?: { describe: (userId: string) => string | null; disconnect: (userId: string) => unknown };
+  /** Its AI service, handed to the runs once the plugin has started, and what takes it back. */
+  ai?: AiProvider;
+  withdrawAi?: () => void;
+  started?: boolean;
+  /** Stopped, maybe while it was still starting: what it asks for from then on isn't set up. */
+  closed?: boolean;
   deactivate?: () => unknown;
 }
 
@@ -267,8 +672,8 @@ export class PluginManager {
       log: FastifyBaseLogger;
       maxUploadMb: number;
       appUrl: string;
-      /** Calls the API in the process, as the given user. */
-      inject: (userId: string, method: Method, path: string, body?: unknown) => Promise<{ status: number; json: any }>;
+      /** Calls the API in the process, as the given user, for the given plugin (whose changes count as an integration's). */
+      inject: (userId: string, method: Method, path: string, body: unknown, pluginId: string) => Promise<{ status: number; json: any }>;
       /** Called after a plugin attached a file (to read its text for search). */
       onAttachment?: () => void;
       /** Lets administrators install and remove plugins from the interface (PLUGIN_INSTALL). */
@@ -370,6 +775,7 @@ export class PluginManager {
         return v;
       case "number":
         if (typeof v !== "number" || !Number.isFinite(v)) throw bad();
+        if (!inRange(s, v)) throw new HttpError(400, "invalid_setting", rangeText(s));
         return v;
       case "select":
         if (typeof v !== "string" || !s.options?.some((o) => o.value === v)) throw bad();
@@ -382,7 +788,13 @@ export class PluginManager {
 
   // --- Lifecycle --------------------------------------------------------------------------------
 
+  /**
+   * Starts a plugin with its settings as they are now, in the place of the one that runs (two changes at a time). Not one
+   * that was turned off, replaced or removed while the one before it took its time to stop.
+   */
   private async activate(p: Installed) {
+    while (p.runtime) await this.deactivate(p);
+    if (this.installed.get(p.manifest.id) !== p || !this.isEnabled(p)) return;
     const runtime: Runtime = { routes: [], timers: [], formulas: [] };
     p.runtime = runtime;
     p.error = null;
@@ -404,6 +816,7 @@ export class PluginManager {
         runtime.routes.push({ method, parts: routePath.split("/").filter(Boolean), handler, public: !!opts?.public });
       },
       every: (ms, task) => {
+        if (runtime.closed) return;
         const t = setInterval(
           () => {
             Promise.resolve()
@@ -416,6 +829,7 @@ export class PluginManager {
         runtime.timers.push(t);
       },
       formulaFunction: (name, spec) => {
+        if (runtime.closed) return;
         const remove = registerFormulaFunction(name, { min: spec.min, max: spec.max, help: spec.help, run: (args) => spec.run(args) });
         runtime.formulas.push({ info: { name, min: spec.min, max: spec.max === Infinity ? 99 : spec.max, help: spec.help }, remove });
       },
@@ -429,6 +843,8 @@ export class PluginManager {
             return roles.get(pageId)!;
           });
         },
+        within: (pageId) => pagesWithin(this.db, pageId),
+        exists: (pageId) => typeof pageId === "string" && !!this.db.$client.prepare(`SELECT 1 FROM pages WHERE id = ?`).get(pageId),
       },
       content: {
         changed: (after, limit = 200) => changedContent(this.db, after, limit),
@@ -436,6 +852,9 @@ export class PluginManager {
           (this.db.$client.prepare(`SELECT id FROM pages WHERE deleted_at IS NULL AND template = 0 AND kind <> 'block'`).all() as { id: string }[]).map(
             (r) => r.id,
           ),
+        databases: (userId, opts) => readableDatabases(this.db, userId, { within: opts?.within }),
+        databasesOn: (userId, pageIds) => databasesOn(this.db, userId, pageIds),
+        rows: (userId, databaseId, opts) => readDatabaseRows(this.db, userId, databaseId, { within: opts?.within, room: opts?.room }),
       },
       HttpError,
       locale: currentLocale,
@@ -449,6 +868,7 @@ export class PluginManager {
             .run();
         },
       },
+      records: pluginRecords(this.db, id, () => localized(p.manifest.name)),
       attachments: { create: (input) => this.createAttachment(input) },
       binary: (data, contentType) => new PluginBinary(data, contentType),
       redirect: (url) => new PluginRedirect(url),
@@ -459,12 +879,20 @@ export class PluginManager {
       net: { request: outboundRequest, isPrivateAddress },
       request: async (userId, method, apiPath, body) => {
         if (!apiPath.startsWith("/")) throw new Error('An API path starts with "/".');
-        const res = await this.opts.inject(userId, method, apiPath, body);
+        const res = await this.opts.inject(userId, method, apiPath, body, id);
         if (res.status >= 400) throw new HttpError(res.status, res.json?.error ?? "error", res.json?.message ?? `HTTP ${res.status}`);
         return res.json;
       },
       connectedAccount: (spec) => {
         runtime.account = spec;
+      },
+      ai: {
+        provide: (provider) => {
+          runtime.ai = checkProvider(provider);
+          this.provideAi(p, runtime);
+        },
+        fence: aiFence,
+        runs: pluginRuns(this.db),
       },
     };
     try {
@@ -475,7 +903,12 @@ export class PluginManager {
       if (typeof activate !== "function") throw new Error("the server code must export an activate(whispmind) function");
       const result = await activate(api);
       runtime.deactivate = typeof mod.deactivate === "function" ? mod.deactivate : typeof result === "function" ? result : undefined;
+      if (runtime.closed) return await this.close(p, runtime);
+      runtime.started = true;
+      this.provideAi(p, runtime);
     } catch (e) {
+      // Stopped while it was starting: its error isn't the one of the plugin that took its place.
+      if (runtime.closed) return;
       p.error = e instanceof Error ? e.message : String(e);
       log.error(`Plugin ${id}: failed to start: ${p.error}`);
       await this.deactivate(p);
@@ -483,12 +916,30 @@ export class PluginManager {
     }
   }
 
+  /**
+   * Hands a plugin's AI service to the runs. Not before the plugin has started (runs that waited for a service go on at
+   * once, and would use one half set up), nor once it has stopped (it would stay with nothing to take it back).
+   */
+  private provideAi(p: Installed, runtime: Runtime) {
+    if (!runtime.ai || !runtime.started || p.runtime !== runtime) return;
+    runtime.withdrawAi = aiRunsOf(this.db)?.provide(runtime.ai);
+  }
+
+  /** Stops the plugin that runs. Another change may start it again while it stops: `while (p.runtime)` until none runs. */
   private async deactivate(p: Installed) {
     const r = p.runtime;
     if (!r) return;
     p.runtime = null;
-    for (const t of r.timers) clearInterval(t);
-    for (const f of r.formulas) f.remove();
+    await this.close(p, r);
+  }
+
+  /** Takes back what a plugin set up. Done again for one stopped while it was starting, once it knows how to stop. */
+  private async close(p: Installed, r: Runtime) {
+    r.closed = true;
+    // First, so that the runs stop their calls and wait for the next service, instead of failing with this one.
+    r.withdrawAi?.();
+    for (const t of r.timers.splice(0)) clearInterval(t);
+    for (const f of r.formulas.splice(0)) f.remove();
     try {
       await r.deactivate?.();
     } catch (e) {
@@ -633,7 +1084,7 @@ export class PluginManager {
       let dest = existing?.dir ?? path.join(root, id);
       for (let n = 2; taken.has(dest); n++) dest = path.join(root, `${id}-${n}`);
 
-      if (existing) await this.deactivate(existing);
+      while (existing?.runtime) await this.deactivate(existing);
       const old = path.join(work, "old");
       if (fs.existsSync(dest)) fs.renameSync(dest, old);
       try {
@@ -662,7 +1113,7 @@ export class PluginManager {
     if (p.builtin || path.dirname(path.resolve(p.dir)) !== root) {
       throw new HttpError(409, "builtin_plugin", t("plugins.installError.builtinUninstall"));
     }
-    await this.deactivate(p);
+    while (p.runtime) await this.deactivate(p);
     this.installed.delete(id);
     if (this.row(id)) this.db.update(plugins).set({ enabled: false }).where(eq(plugins.id, id)).run();
     fs.rmSync(p.dir, { recursive: true, force: true });
@@ -677,7 +1128,7 @@ export class PluginManager {
     for (const p of [...this.installed.values()]) {
       if (p.builtin) continue;
       if (!fs.existsSync(path.join(p.dir, "manifest.json"))) {
-        await this.deactivate(p);
+        while (p.runtime) await this.deactivate(p);
         this.installed.delete(p.manifest.id);
         out.removed.push(p.manifest.id);
         continue;
@@ -745,7 +1196,8 @@ export class PluginManager {
       .run();
     await this.deactivate(p);
     p.error = null;
-    if (enabled) await this.activate(p);
+    // As it is saved now: another change may have come meanwhile.
+    if (this.isEnabled(p)) await this.activate(p);
     return { dropped };
   }
 

@@ -1,4 +1,5 @@
 import { collator, dateTimeFormat, numberFormat, t, type MessageKey } from "./i18n/index.js";
+import { FORMULA_TEMPLATE } from "./buttons.js";
 /**
  * Formula language of database columns:
  *   prop("Price") * 1.2
@@ -335,6 +336,19 @@ export function renameFormulaReference(src: string, oldName: string, newName: st
     k += 3;
   }
   return out + src.slice(from);
+}
+
+/**
+ * Rewrites prop("old") into prop("new") in the {{= formula}} parts of a step's text (FORMULA_TEMPLATE), after a column
+ * of the database the step runs on is renamed; the rest of the text stays as it is. A new name with a brace would end
+ * the formula early: then the text is left as it is.
+ */
+export function renameTemplateReference(text: string, oldName: string, newName: string): string {
+  if (/[{}]/.test(newName) || !text.includes("{{")) return text;
+  return text.replace(FORMULA_TEMPLATE, (whole: string, expression: string) => {
+    const renamed = renameFormulaReference(expression, oldName, newName);
+    return renamed === expression ? whole : `${whole.slice(0, whole.length - expression.length - 2)}${renamed}}}`;
+  });
 }
 
 // --- Values ---------------------------------------------------------------------------------

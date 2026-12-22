@@ -5,7 +5,7 @@ import { bulkReceiptAdminRoutes } from "./routes/bulk-receipts.js";
 import { createSearchIndexer } from "./search-index.js";
 import fs from "node:fs";
 import path from "node:path";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
@@ -54,6 +54,10 @@ import { commentRoutes } from "./routes/comments.js";
 import { syncedBlockRoutes } from "./routes/synced-blocks.js";
 import { automationRoutes } from "./routes/automations.js";
 import { createAutomations, type Automations } from "./automations.js";
+import { proposalCheck } from "./ai-proposals.js";
+import { createAiRecipes } from "./ai-recipes.js";
+import { createAiRuns, type AiRuns } from "./ai-runs.js";
+import { watchAiRuns } from "./ai-run-log.js";
 import { createRecurrences, type Recurrences } from "./recurrences.js";
 import { recurrenceRoutes } from "./routes/recurrences.js";
 import { createBackups, type Backups } from "./backups.js";
@@ -84,11 +88,14 @@ import { createNotifier, type Notifier, type PushSender } from "./reminders.js";
 import { reminderRoutes } from "./routes/reminders.js";
 import { apiTokenRoutes } from "./routes/api-tokens.js";
 import { auditRoutes } from "./routes/audit.js";
+import { aiAdminRoutes, aiRoutes } from "./routes/ai.js";
+import { aiProposalRoutes } from "./routes/ai-proposals.js";
 import { oauthDiscoveryRoutes, oauthRoutes } from "./routes/oauth.js";
 import { mcpRoutes } from "./mcp.js";
 import { pageSectionRoutes } from "./routes/page-sections.js";
 import { pageBlockRoutes } from "./routes/page-blocks.js";
-import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
+import { ACT_AS_HEADER, AGENT_HEADER, ASSISTANT_AGENT, INTERNAL_HEADER, INTERNAL_SECRET, isInternal, withAgent } from "./internal.js";
+import { originHeader } from "./origin.js";
 import { publicLinks, users } from "./db/schema.js";
 import { eq } from "drizzle-orm";
 import { buttonRoutes, publicFormRoutes } from "./routes/buttons.js";
@@ -113,6 +120,8 @@ declare module "fastify" {
     extractor: Extractor;
     notifier: Notifier;
     automations: Automations;
+    /** AI runs: a model's work in steps on the server (ai-runs.ts). */
+    aiRuns: AiRuns;
     recurrences: Recurrences;
     backups: Backups;
     mailer: Mailer;
@@ -154,6 +163,10 @@ export const CONTENT_SECURITY_POLICY = [
   "base-uri 'self'",
   "form-action 'self'",
 ];
+
+/** The AI assistant, as the logs name it to this user, on a change it suggested (internal.ts); null on any other request. */
+const assistantName = (req: FastifyRequest): string | null =>
+  isInternal(req.headers) && req.headers[AGENT_HEADER] === ASSISTANT_AGENT ? withRequestLocale(req, () => t("ai.assistant")) : null;
 
 /** Requests a personal token can make per minute. */
 const TOKEN_REQUESTS_PER_MINUTE = Number(process.env.API_RATE_LIMIT ?? 300);
@@ -287,9 +300,22 @@ export async function buildApp(opts: {
   const liveEvents = createLiveEvents(opts.db);
   app.decorate("liveEvents", liveEvents);
   app.addHook("preClose", async () => liveEvents.stop());
+  // AI runs: queued work of a model in steps, which goes on without the tab (after a restart too).
+  // The changes they suggest are checked with the tools that would make them, and applied only by their owner.
+  const aiRunner = createAiRuns(app, { recipes: createAiRecipes({ checkChange: proposalCheck() }) });
+  app.decorate("aiRuns", aiRunner);
+  watchAiRuns(app);
+  // Before a service lets the runs of the last stop go on (pluginManager.start).
+  automationRunner.follow(aiRunner, new Promise((resolve) => app.addHook("onReady", async () => resolve())));
+  app.addHook("onReady", async () => aiRunner.wake());
+  app.addHook("onClose", async () => aiRunner.stop());
 
   await app.register(cookie, { secret: opts.config.appSecret });
-  await app.register(rateLimit, { global: false });
+  await app.register(rateLimit, {
+    global: false,
+    // Someone who went too fast is told in their language, as an API token is (see the hook below).
+    errorResponseBuilder: (req) => withRequestLocale(req, () => new HttpError(429, "too_many_requests", t("error.tooManyRequests"))),
+  });
   await app.register(multipart, { limits: { fileSize: opts.config.maxUploadMb * 1024 * 1024, files: 1 } });
   await app.register(websocket, { options: { maxPayload: 10 * 1024 * 1024 } });
 
@@ -377,12 +403,13 @@ export async function buildApp(opts: {
   });
   // From here on (the body is parsed), t() speaks the user's language until the response is sent,
   // and permission checks stay within the token's scope for requests made with one.
-  app.addHook("preValidation", (req, _reply, done) => withRequestLocale(req, () => withTokenScope(req.tokenScope, done)));
+  app.addHook("preValidation", (req, _reply, done) => withRequestLocale(req, () => withTokenScope(req.tokenScope, () => withAgent(assistantName(req), done))));
 
-  // What apps and agents change with a token is logged, for "My account".
+  // What apps and agents change with a token, and what the assistant suggested and its reader applied, is logged for
+  // "My account".
   app.addHook("onSend", async (req, reply, payload) => {
-    const scope = req.tokenScope;
-    if (!scope || !req.user || reply.statusCode >= 400) return payload;
+    const agent = req.tokenScope?.name ?? assistantName(req);
+    if (!agent || !req.user || reply.statusCode >= 400) return payload;
     // Opted-in row mutations record activity with the durable completion marker, not on response delivery.
     if (typeof payload === "string" && (req.routeOptions.url === "/api/databases/:id/rows" || req.routeOptions.url === "/api/databases/:id/rows/:rowId")) {
       try {
@@ -421,7 +448,7 @@ export async function buildApp(opts: {
         pageId = null;
       }
     }
-    recordActivity(opts.db, { userId: req.user.id, agent: scope.name, action, pageId });
+    recordActivity(opts.db, { userId: req.user.id, agent, action, pageId });
     return payload;
   });
 
@@ -477,6 +504,7 @@ export async function buildApp(opts: {
   await app.register(groupAdminRoutes, { prefix: "/api/admin/groups" });
   await app.register(groupRoutes, { prefix: "/api/groups" });
   await app.register(auditRoutes, { prefix: "/api/admin/audit" });
+  await app.register(aiAdminRoutes, { prefix: "/api/admin/ai" });
   await app.register(invitationRoutes, { prefix: "/api/invitations" });
   await app.register(workspaceRoutes, { prefix: "/api/workspaces" });
   await app.register(pageRoutes, { prefix: "/api/pages" });
@@ -489,6 +517,8 @@ export async function buildApp(opts: {
   await app.register(commentRoutes, { prefix: "/api" });
   await app.register(syncedBlockRoutes, { prefix: "/api" });
   await app.register(automationRoutes, { prefix: "/api" });
+  await app.register(aiRoutes, { prefix: "/api/ai" });
+  await app.register(aiProposalRoutes, { prefix: "/api/ai" });
   await app.register(recurrenceRoutes, { prefix: "/api/pages" });
   await app.register(backupRoutes, { prefix: "/api/admin/backups" });
   await app.register(mailRoutes, { prefix: "/api" });
@@ -548,11 +578,17 @@ export async function buildApp(opts: {
     appUrl: opts.config.appUrl,
     onAttachment: () => extractor.wake(),
     allowInstall: opts.config.pluginInstall !== false,
-    inject: async (userId, method, apiPath, body) => {
+    // What a plugin changes counts as an integration's change (automations may tell it apart from a person's).
+    inject: async (userId, method, apiPath, body, pluginId) => {
       const res = await app.inject({
         method,
         url: `/api${apiPath}`,
-        headers: { [ACT_AS_HEADER]: userId, [INTERNAL_HEADER]: INTERNAL_SECRET, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        headers: {
+          [ACT_AS_HEADER]: userId,
+          [INTERNAL_HEADER]: INTERNAL_SECRET,
+          ...originHeader("integration", pluginId),
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
         ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
       });
       return { status: res.statusCode, json: res.body ? JSON.parse(res.body) : null };

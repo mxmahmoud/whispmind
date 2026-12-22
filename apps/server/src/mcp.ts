@@ -4,7 +4,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationTriggerSchema, buttonStepSchema, type Automation } from "@whispmind/shared";
+import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
 import { withCallerSignal } from "./internal.js";
 import { getInstanceSettings } from "./settings.js";
@@ -31,23 +31,26 @@ Columns and select options are named by their names. Changes show at once to peo
 Prefer append_to_page to add to a page and replace_page_section to change one part; replace_page_content rewrites all of it.`;
 
 /** An error to show the agent: what the API answered. */
-class ApiError extends Error {
-  constructor(message: string, readonly status?: number, readonly code?: string, readonly retryAfterSeconds?: number) { super(message); }
+export class ApiError extends Error {
+  constructor(message: string, readonly status?: number, readonly code?: string, readonly retryAfterSeconds?: number, readonly details?: unknown) { super(message); }
 }
 
-/** `signal`: the tool call's, for a route that stops starting work when the agent goes away (internal.ts). */
-type Call = <T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
+/** A refusal as an agent reads it: its words and, for a value that must be unique, the ids people aren't shown (constraint and row). */
+const refusalText = ({ message, code, details }: ApiError) =>
+  code === "unique_violation" && details && typeof details === "object" && "constraintId" in details ? `${message} ${JSON.stringify(details)}` : message;
 
-/** Calls the API as the token's user: the same checks, limits and logs as any request made with the token. */
-function apiCaller(app: FastifyInstance, req: FastifyRequest): Call {
+/** `signal`: the tool call's, for a route that stops starting work when the agent goes away (internal.ts). */
+export type Call = <T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
+
+/** Calls the API in this process, with headers that say for whom; a refusal throws ApiError with the API's own words. */
+export function apiCaller(app: FastifyInstance, headers: Record<string, string>): Call {
   return async (method, url, body, signal) => {
     const res = await withCallerSignal(signal, (caller) =>
       app.inject({
         method,
         url: `/api${url}`,
         headers: {
-          authorization: req.headers.authorization!,
-          ...englishErrorsHeader,
+          ...headers,
           ...caller,
           ...(body === undefined ? {} : { "content-type": "application/json" }),
         },
@@ -59,7 +62,7 @@ function apiCaller(app: FastifyInstance, req: FastifyRequest): Call {
       const retry = res.statusCode === 429 ? Number(res.headers["retry-after"]) : NaN;
       const retryAfter = Number.isFinite(retry) && retry > 0 ? retry : undefined;
       const message = json.message ?? json.error ?? `HTTP ${res.statusCode}`;
-      throw new ApiError(retryAfter ? `${message} Retry after ${retryAfter} s.` : message, res.statusCode, typeof json.error === "string" ? json.error : undefined, retryAfter);
+      throw new ApiError(retryAfter ? `${message} Retry after ${retryAfter} s.` : message, res.statusCode, typeof json.error === "string" ? json.error : undefined, retryAfter, json.details);
     }
     return json;
   };
@@ -154,6 +157,22 @@ const includeRowRevision = z.boolean().optional().describe("Return an opaque rev
  */
 const automationStep = z.discriminatedUnion("type", [buttonStepSchema.options[0], buttonStepSchema.options[1], buttonStepSchema.options[2]]);
 
+/** What an automation may have besides its trigger and steps. */
+const automationOptions = {
+  conditions: automationConditionsSchema
+    .optional()
+    .describe(
+      "Only if (at most 5, all must hold): `row`, a view-style filter group the row must match (property IDs; not on a schedule), or `weather`, the forecast at a place for a day (refused while administrators keep the weather off). On an update, left out keeps those saved and [] removes them.",
+    ),
+  timeZone: z
+    .string()
+    .min(1)
+    .max(64)
+    .nullable()
+    .optional()
+    .describe("The IANA time zone (Europe/Paris) of {{today}}, {{now}}, relative dates in conditions and date triggers; null for the server's (a schedule: its own). On an update, left out keeps the one saved."),
+};
+
 /** An automation as an agent reads it: webhook addresses (and bodies) can hold secrets, so they are not shown. */
 function automationAnswer(a: Automation) {
   return {
@@ -195,6 +214,9 @@ const schemaConfig = propertyConfigSchema.pick({
   expression: true, formulaFormat: true,
 }).extend({
   pageVisibility: propertyVisibilitySchema.optional().describe("Any type but the title: where the property shows when a row of the database is opened as a page, for every row: always (default), hideEmpty (only when it has a value) or hide (always under \"N more properties\")."),
+  default: propertyConfigSchema.shape.default.describe(
+    "text, number, currency, percent, select, multi_select, status, checkbox, url, email, phone, person, date: what a new row holds when it is added without a value for the property. A value as the cells hold it (an option ID for a select or a status, a list of option IDs for a multi-select, true/false for a checkbox); {\"kind\":\"creator\"} for a person (whoever adds the row); {\"kind\":\"today\",\"plusDays\":0-365} for a date. null removes it. Refused when it doesn't fit the property, and on a property in a unique constraint.",
+  ),
   // Keep native validation at runtime without exporting Unicode property escapes to MCP clients.
   prefix: z.string().trim()
     .refine((value) => propertyConfigSchema.shape.prefix.safeParse(value).success, "Invalid unique ID prefix.")
@@ -207,6 +229,8 @@ const configKeys: Partial<Record<PropertyType, readonly string[]>> = {
   relation: ["databaseId"], rollup: ["relationPropertyId", "targetPropertyId", "rollupFunction", "rollupFilter", "rollupDateProperty"],
   formula: ["expression", "formulaFormat", "currency", "decimals"],
 };
+/** The settings a type takes here: its own, and a default value for the types that have one (checked by the server, as in the app). */
+const allowedKeys = (type: PropertyType): readonly string[] => [...(configKeys[type] ?? []), ...(DEFAULT_VALUE_TYPES.includes(type) ? ["default"] : [])];
 
 /**
  * Checks the settings asked for a property and returns them merged with those it has (`config`). Where it shows on
@@ -218,7 +242,7 @@ function validateSchemaConfig(type: PropertyType, config: PropertyConfig, existi
   const { pageVisibility, ...typed } = config;
   const asked = Object.keys(typed).length > 0;
   if (pageVisibility !== undefined && type === "title") throw new ApiError("The title is the page's own title, not one of the properties listed on it.");
-  if (Object.keys(typed).some((key) => !(configKeys[type] ?? []).includes(key))) throw new ApiError("Unsupported setting for this property type.");
+  if (Object.keys(typed).some((key) => !allowedKeys(type).includes(key))) throw new ApiError("Unsupported setting for this property type.");
   if (existing && type === "relation" && asked) throw new ApiError("Relation targets and reciprocal columns are fixed at creation.");
   const merged = { ...existing?.config, ...typed };
   // An update that asks for no other settings leaves them as stored, complete or not: the app makes a rollup or a
@@ -325,13 +349,25 @@ const chartSettings = z.object({
   ...chartDisplayConfig,
 }).strict();
 
-/** The tools a token gets: reading always, writing unless it is read-only; image imports only while they are on. */
+/** A tool of the server, as it can be called without the MCP protocol. */
+export interface CollectedTool {
+  /** Its arguments; any other is refused. */
+  schema: z.ZodObject<z.ZodRawShape>;
+  /** Makes its requests; a refusal throws ApiError. */
+  run(args: Record<string, unknown>): Promise<CallToolResult>;
+}
+
+/**
+ * The tools a token gets: reading always, writing unless it is read-only; image imports only while they are on.
+ * `collect` is given each tool as it is added (collectTools).
+ */
 function buildServer(
   call: Call,
   scope: TokenScope,
   transfer: ReturnType<typeof attachmentTransfer>,
   shouldStop: () => boolean,
   features: { imageImports: boolean },
+  collect?: (name: string, tool: CollectedTool) => void,
 ): McpServer {
   const server = new McpServer({ name: "whispmind", version: VERSION }, { instructions: INSTRUCTIONS });
   const read: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
@@ -341,15 +377,17 @@ function buildServer(
     config: { title: string; description: string; inputSchema: A; annotations: ToolAnnotations },
     run: (args: z.infer<z.ZodObject<A>>, signal?: AbortSignal) => Promise<CallToolResult>,
     strict = false,
-  ) =>
+  ) => {
+    collect?.(name, { schema: z.object(config.inputSchema).strict(), run: (args) => run(args as z.infer<z.ZodObject<A>>) });
     server.registerTool(name, { ...config, inputSchema: strict ? z.object(config.inputSchema).strict() : config.inputSchema }, (async (args: z.infer<z.ZodObject<A>>, extra?: { signal?: AbortSignal }) => {
       try {
         return await run(args, extra?.signal);
       } catch (err) {
-        if (err instanceof ApiError) return { isError: true, content: [{ type: "text", text: err.message }] };
+        if (err instanceof ApiError) return { isError: true, content: [{ type: "text", text: refusalText(err) }] };
         throw err;
       }
     }) as never);
+  };
 
   tool(
     "search",
@@ -736,7 +774,7 @@ function buildServer(
     "list_database_automations",
     {
       title: "List a database's automations",
-      description: "Lists the automations of a database with their trigger, steps, whether they are enabled and their last 20 runs (time, row, status ok / error / skipped, duration in ms and error). `latestRunFailed` tells at a glance. Webhook steps are listed with their address redacted: they can only be set up in the app.",
+      description: "Lists the automations of a database with their trigger, steps, whether they are enabled and their last 20 runs (time, row, status queued / running / waiting while it isn't over, then ok / error / skipped, duration in ms and error). `latestRunFailed` tells at a glance. Webhook steps are listed with their address redacted: they can only be set up in the app.",
       inputSchema: { databaseId: id("database") },
       annotations: read,
     },
@@ -779,7 +817,7 @@ function buildServer(
     {
       title: "Use a template",
       description:
-        "Starts a page from a template listed by list_templates. Give `spaceId` to make a new page at the top of that space, or `pageId` to fill an existing page that is still empty (no content, not locked, not itself a template); a page that already has content is refused, so nothing is overwritten. Returns the page's id.",
+        "Starts a page from a template listed by list_templates. Give `spaceId` to make a new page at the top of that space, or `pageId` to fill an existing page that is still empty (no content, not locked, not itself a template); a page that already has content is refused, so nothing is overwritten. The automations its databases bring come paused (they run as you once turned on: with update_database_automation, or in the app for those that notify people), and its button properties come without steps that notify people. Returns the page's id and how many automations were added and paused.",
       inputSchema: {
         templateId: z.string().min(1).max(100).describe("A template's id, from list_templates."),
         spaceId: z.string().min(1).max(100).optional().describe("A space (see list_spaces): makes a new page at its top."),
@@ -790,8 +828,12 @@ function buildServer(
     async ({ templateId, spaceId, pageId }) => {
       if (!!spaceId === !!pageId) throw new ApiError("Give exactly one of spaceId (a new page) or pageId (an empty page to fill).");
       // The request refuses to fill a page that shows anything (a widget or an image too), a template or a locked page.
-      const made = await call<{ pageId: string }>("POST", "/gallery/use", { id: templateId, ...(spaceId ? { workspaceId: spaceId } : { pageId }) });
-      return json({ pageId: made.pageId, created: !!spaceId });
+      const made = await call<{ pageId: string; automations: { added: number; paused: number } }>("POST", "/gallery/use", {
+        id: templateId,
+        automations: "paused",
+        ...(spaceId ? { workspaceId: spaceId } : { pageId }),
+      });
+      return json({ pageId: made.pageId, created: !!spaceId, automations: made.automations });
     },
   );
 
@@ -1292,7 +1334,7 @@ function buildServer(
     "create_database_property",
     {
       title: "Create database property",
-      description: "Creates a typed property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. config.pageVisibility (any type) sets where it shows when a row is opened as a page. Do not blindly retry creation.",
+      description: "Creates a typed property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. config.pageVisibility (any type) sets where it shows when a row is opened as a page. config.default sets what a new row holds when it is added without a value for it (see its description). Do not blindly retry creation.",
       inputSchema: { databaseId: id("database"), name: z.string().trim().min(1).max(100), type: z.enum(schemaPropertyTypes), config: schemaConfig.optional(), twoWay: z.boolean().optional() },
       annotations: write,
     },
@@ -1313,7 +1355,7 @@ function buildServer(
     "update_database_property",
     {
       title: "Update database property",
-      description: "Renames a property or changes supported settings without changing its type or retargeting relations. Options keep their IDs: rename one by changing its name; omit one to remove it. Removing options that rows use is refused while a formula or rollup reads the property, and otherwise needs confirm: true (those cells are cleared). config.pageVisibility changes where it shows when a row is opened as a page (any type but the title, a relation included) and keeps its other settings as stored. Use property IDs from get_database_schema.",
+      description: "Renames a property or changes supported settings without changing its type or retargeting relations. Options keep their IDs: rename one by changing its name; omit one to remove it. Removing options that rows use is refused while a formula or rollup reads the property, and otherwise needs confirm: true (those cells are cleared). config.pageVisibility changes where it shows when a row is opened as a page (any type but the title, a relation included) and keeps its other settings as stored. config.default changes what a new row holds when it is added without a value for it; null removes it. Use property IDs from get_database_schema.",
       inputSchema: { databaseId: id("database"), propertyId: id("property"), name: z.string().trim().min(1).max(100).optional(), config: schemaConfig.optional(), confirm: z.boolean().optional().describe("Allow removing options that rows still use; their cells are cleared. Default false.") },
       annotations: write,
     },
@@ -1397,13 +1439,14 @@ function buildServer(
     "create_database_automation",
     {
       title: "Create a database automation",
-      description: "Creates an automation that runs steps when a row is added (`row_added`), a column changes (`property_changed`, optionally `to` a value), a date arrives (`date_reached`) or on a schedule (`schedule`: daily, weekly or monthly, at a time, in a time zone, from a start date, optionally until an end date; a missed run is caught up within 24 h, and each due time runs once). Steps: `add_row` (values by property id), `update_row` (the row that set it off; not on a schedule) and `create_page`. Values may hold {{today}}, {{now}}, {{row.<column name>}} and {{= formula}}; on a schedule, {{calc.<viewId>.<propertyId>.<function>}} is a calculation over that view's filtered rows (sum, average, median, min, max, count_values, count_unique, count_empty, count_not_empty, percent_empty, percent_not_empty, checked, unchecked, percent_checked, percent_unchecked, earliest, latest, date_range; {{calc.<viewId>.count_all}} counts rows), empty when the view has no rows, e.g. a monthly row of totals into a history database. It runs later as you (the token's user) with your rights; steps may only name databases, pages and templates your token reaches. Webhook and open-link steps cannot be written here.",
+      description: "Creates an automation that runs steps when a row is added (`row_added`) or removed (`row_removed`: moved to the trash; steps read its last values and can't change it), a column changes (`property_changed`, optionally `to` a value), a date arrives (`date_reached`, optionally an `offset` of minutes, hours, days or weeks before it, and the `time` a day without one counts at, 09:00 by default) or on a schedule (`schedule`: daily, weekly or monthly, at a time, in a time zone, from a start date, optionally until an end date; a missed run is caught up within 24 h, and each due time runs once). The three triggers about a row's change take `from`, to count only changes made by a person, a form, an integration, an agent (yours) or a schedule. `conditions` narrow down when it runs. Steps: `add_row` (values by property id), `update_row` (the row that set it off; not on a schedule) and `create_page`. Values may hold {{today}}, {{now}}, {{row.<column name>}} and {{= formula}}; on a schedule, {{calc.<viewId>.<propertyId>.<function>}} is a calculation over that view's filtered rows (sum, average, median, min, max, count_values, count_unique, count_empty, count_not_empty, percent_empty, percent_not_empty, checked, unchecked, percent_checked, percent_unchecked, earliest, latest, date_range; {{calc.<viewId>.count_all}} counts rows), empty when the view has no rows, e.g. a monthly row of totals into a history database. It runs later as you (the token's user) with your rights; steps may only name databases, pages and templates your token reaches. Webhook and open-link steps cannot be written here, nor steps that notify people (notify) or add to a page (append_page): those are set up in the app.",
       inputSchema: {
         databaseId: id("database"),
         name: z.string().max(100).optional(),
         enabled: z.boolean().optional().describe("Default true."),
         trigger: automationTriggerSchema,
         steps: z.array(automationStep).min(1).max(20),
+        ...automationOptions,
       },
       annotations: write,
     },
@@ -1414,7 +1457,7 @@ function buildServer(
     "update_database_automation",
     {
       title: "Update a database automation",
-      description: "Changes an automation: its name, trigger or steps (what you leave out stays as it is; `steps` replaces all the steps), or only `enabled` to pause or resume it, which keeps who it runs as. Any other change makes it run as you from now on. Webhook steps set up in the app stay as they are unless you replace `steps`; you cannot write one.",
+      description: "Changes an automation: its name, trigger, steps, conditions or time zone (what you leave out stays as it is; `steps` replaces all the steps), or only `enabled` to pause or resume it, which keeps who it runs as. Any other change makes it run as you from now on. Webhook steps set up in the app stay as they are unless you replace `steps`; you cannot write one. Steps that notify people (notify) and add to a page (append_page) are set up in the app only: an automation that notifies people can be paused here, but turning it on, or any change that keeps those steps, is refused (notify_token), as for one a template brought paused.",
       inputSchema: {
         databaseId: id("database"),
         automationId: id("automation"),
@@ -1422,6 +1465,7 @@ function buildServer(
         enabled: z.boolean().optional(),
         trigger: automationTriggerSchema.optional(),
         steps: z.array(automationStep).min(1).max(20).optional(),
+        ...automationOptions,
       },
       annotations: { ...write, idempotentHint: true },
     },
@@ -1438,6 +1482,9 @@ function buildServer(
             enabled: changes.enabled ?? current.enabled,
             trigger: changes.trigger ?? current.trigger,
             steps: changes.steps ?? current.steps,
+            // Left out, the server keeps those saved.
+            conditions: changes.conditions,
+            timeZone: changes.timeZone,
           });
       return json({ automation: automationAnswer(answer.automation) });
     },
@@ -1699,6 +1746,30 @@ function buildServer(
 }
 
 /**
+ * Some of the writing tools, to call them without the MCP protocol: a change the AI assistant suggested is a call of
+ * one of them kept for later (ai-proposals.ts). `call` decides for whom: the routes behind the tools check that
+ * person's rights. The scope of a token doesn't come into it, so the names given are the only bound on what can be
+ * called; tools that send or fetch files refuse.
+ */
+export function collectTools(call: Call, names: readonly string[]): ReadonlyMap<string, CollectedTool> {
+  const found = new Map<string, CollectedTool>();
+  const noFiles = async (): Promise<never> => {
+    throw new ApiError("Files can't be sent or read here.");
+  };
+  buildServer(
+    call,
+    { tokenId: "", name: "", workspaceIds: [], readOnly: false },
+    { upload: noFiles, download: noFiles },
+    () => false,
+    { imageImports: false },
+    (name, tool) => {
+      if (names.includes(name)) found.set(name, tool);
+    },
+  );
+  return found;
+}
+
+/**
  * The MCP server (Streamable HTTP, without sessions), for AI agents such as Claude: each request is answered on its
  * own, with the tools of the token it carries. Tokens are personal API tokens, or tokens given to an app with OAuth.
  */
@@ -1729,7 +1800,9 @@ export const mcpRoutes: FastifyPluginAsync = async (app) => {
         .header("www-authenticate", `Bearer resource_metadata="${metadata}"${bearer ? ', error="invalid_token"' : ""}`)
         .send(rpcError(-32001, "Unauthorized"));
     }
-    const server = buildServer(apiCaller(app, req), found.scope, attachmentTransfer(app, req), () => reply.raw.destroyed || req.raw.aborted, {
+    // As the token's user: the same checks, limits and logs as any request made with the token.
+    const call = apiCaller(app, { authorization: req.headers.authorization!, ...englishErrorsHeader });
+    const server = buildServer(call, found.scope, attachmentTransfer(app, req), () => reply.raw.destroyed || req.raw.aborted, {
       imageImports: getInstanceSettings(app.db).imageImports,
     });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });

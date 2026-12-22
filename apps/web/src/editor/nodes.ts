@@ -411,7 +411,7 @@ export const RecentPages = widget("recentPages", RecentPagesView);
 export const FavoritesList = widget("favoritesList", FavoritesListView);
 export const TasksList = widget("tasksList", TasksListView, { limit: 5 });
 export const UpcomingEvents = widget("upcomingEvents", UpcomingEventsView, { sources: [], days: 14 });
-export const DatabaseRows = widget("databaseRows", DatabaseRowsView, { databaseId: null, viewId: null, limit: 5 });
+export const DatabaseRows = widget("databaseRows", DatabaseRowsView, { databaseId: null, viewId: null, limit: 5, properties: [] });
 export const Chart = widget("chart", ChartView, { databaseId: null, viewId: null, kind: "bar", groupBy: null, measure: "count", hostRelation: null, fn: "sum", period: "month", cumulative: false, title: "", ...chartDisplayDefaults });
 // The stat tile of earlier versions, which the Value block replaced: no longer offered, but pages that hold one keep
 // it, shown by the Value block with the same figure (see Metric.tsx).

@@ -20,6 +20,21 @@ const MAX_CHUNKS = 60;
 /** Passages sent with a question, and their total length at most. */
 export const MAX_SOURCES_CHUNKS = 10;
 export const MAX_CONTEXT = 14_000;
+/** Databases whose rows go with one question, at most, and the length of their texts together (of MAX_CONTEXT). */
+export const MAX_DATABASES = 3;
+const MAX_TABLES = 9_000;
+/** The length of the rows of one that is only shown on a page found: the question may be about the rest of the page. */
+const SHOWN_TABLE = 3_000;
+/** A database is kept when it scores at least this share of the best one. */
+const NAMED_SHARE = 0.35;
+/** From this many databases on, a column or an option that more than half of them have ("status") names none of them. */
+const MANY = 4;
+/** How much more a word of a database's title tells than one of its views, columns or options. */
+const TITLED = 3;
+/** What a database is worth because the search led to it, beside its names (1 for the best named one). */
+const LED_TO = 0.6;
+/** Stands for the rows of a database that was found but not read: it must not pass for an empty one. */
+const NOT_READ = "(A database. Its rows weren't read for this question.)";
 /**
  * A passage found by words is kept when it scores at least this share of the best one the person may read; by
  * meaning, the closest passage is always somewhat close, so only those nearly as close as it are kept.
@@ -102,41 +117,66 @@ export function words(text) {
  * words) in the app's five languages: a passage isn't found for holding "the", "dans" or "quando". Words that also
  * name something, in their language or another of the five ("car", "war", "hat", "son", "été", "may", "ai", "mes",
  * "ans"…), are left out of the list. They are compared before a plural "s" is dropped: "mais" (but) stays apart from
- * "mai" (May), "dans" (in) from "Dan".
+ * "mai" (May), "dans" (in) from "Dan". One list for each language, which also tells the language of a question: a word
+ * of several languages stands in each of them.
  */
-const STOP_WORDS = new Set(
-  tokens(
-    [
-      // English
-      "the an and or but of to in on at for from by with about as into is are was were be been being am do does did",
-      "have has had this that these those it its they them their there here what which who whom whose when where why how",
-      "can could should would will shall might must not if then than so such you we me my your yours our ours his her",
-      "hers us theirs any some",
-      // French
-      "le la les un une des du de au aux et ou mais donc ni en dans sur sous pour par avec sans chez vers entre depuis",
-      "est sont était étaient être suis ont avait avons avez ce cet cette ces ça cela ceci il elle ils elles on nous vous",
-      "je tu te se moi toi lui eux leur leurs mon ma ta tes sa ses notre nos votre vos que qu qui quoi dont où quand",
-      "lorsque pourquoi combien comme quel quelle quels quelles lequel laquelle lesquels lesquelles ne pas très aussi si",
-      // German
-      "der die das den dem ein eine einen einem einer eines und oder aber doch denn von vom zu zum zur im ins am auf aus",
-      "bei beim mit nach unter für durch gegen ohne seit vor während wegen zwischen um ist sind sein bist seid gewesen",
-      "haben hatte hatten wird werden wurde wurden kann können soll sollen muss müssen dies diese dieser dieses diesem",
-      "diesen er sie wir ihr ich du mich dich sich mir dir uns euch mein dein unser was wer wen wem wo wann wie warum",
-      "wieso welche welcher welches welchen nicht kein keine keines auch noch nur schon als dass ob wenn",
-      // Spanish
-      "el los las una unos unas pero del al en con sin por para sobre desde hasta hacia según tras es eran ser sido",
-      "estar está están estaba fue fueron ha han hay había este esta estos estas ese esa esos esas esto eso lo yo él",
-      "ella ellos ellas nosotros vosotros usted ustedes mi mis tus su sus nuestro nuestra nuestros nuestras qué quien",
-      "quién quienes cual cuál cuales cuándo cuando dónde donde cómo como cuánto cuanto cuánta cuántos cuántas porque",
-      "sí también más muy ya",
-      // Italian
-      "gli uno ma di per fra dello della dei degli delle allo alla agli alle da dal dallo dalla dai dagli dalle nel",
-      "nello nella nei negli nelle sul sullo sulla sui sugli sulle coi tra sono siamo erano essere ho hai hanno abbiamo",
-      "avete aveva questo questa questi queste quello quella quelli quelle ci ti vi li io lei noi voi loro mio tuo tua",
-      "suo sua nostro che chi cui cosa qual quale quali quando perché quanto quanti quanta non anche più molto già",
-    ].join(" "),
-  ),
-);
+const SMALL_WORDS = [
+  [
+    // English
+    "the an and or but of to in on at for from by with about as into is are was were be been being am do does did",
+    "have has had this that these those it its they them their there here what which who whom whose when where why how",
+    "can could should would will shall might must not if then than so such you we me my your yours our ours his her",
+    "hers us theirs any some per",
+  ],
+  [
+    // French
+    "le la les un une des du de au aux et ou mais donc ni en dans sur sous pour par avec sans chez vers entre depuis",
+    "est sont était étaient être suis ont avait avons avez ce cet cette ces ça cela ceci il elle ils elles on nous vous",
+    "je tu te se moi toi lui eux leur leurs mon ma ta tes sa ses notre nos votre vos que qu qui quoi dont où quand",
+    "lorsque pourquoi combien comme quel quelle quels quelles lequel laquelle lesquels lesquelles ne pas très aussi si me",
+    "as es non ci",
+  ],
+  [
+    // German
+    "der die das den dem ein eine einen einem einer eines und oder aber doch denn von vom zu zum zur im ins am auf aus",
+    "bei beim mit nach unter für durch gegen ohne seit vor während wegen zwischen um ist sind sein bist seid gewesen",
+    "haben hatte hatten wird werden wurde wurden kann können soll sollen muss müssen dies diese dieser dieses diesem",
+    "diesen er sie wir ihr ich du mich dich sich mir dir uns euch mein dein unser was wer wen wem wo wann wie warum",
+    "wieso welche welcher welches welchen nicht kein keine keines auch noch nur schon als dass ob wenn in an so was",
+    "es des da her will los",
+  ],
+  [
+    // Spanish
+    "el los las una unos unas pero del al en con sin por para sobre desde hasta hacia según tras es eran ser sido",
+    "estar está están estaba fue fueron ha han hay había este esta estos estas ese esa esos esas esto eso lo yo él",
+    "ella ellos ellas nosotros vosotros usted ustedes mi mis tus su sus nuestro nuestra nuestros nuestras qué quien",
+    "quién quienes cual cuál cuales cuándo cuando dónde donde cómo como cuánto cuanto cuánta cuántos cuántas porque",
+    "sí también más muy ya la de un en que se si le les te me tu ti nos vos has uno ni entre cosa tres",
+  ],
+  [
+    // Italian
+    "gli uno ma di per fra dello della dei degli delle allo alla agli alle da dal dallo dalla dai dagli dalle nel",
+    "nello nella nei negli nelle sul sullo sulla sui sugli sulle coi tra sono siamo erano essere ho hai hanno abbiamo",
+    "avete aveva questo questa questi queste quello quella quelli quelle ci ti vi li io lei noi voi loro mio tuo tua",
+    "suo sua nostro che chi cui cosa qual quale quali quando perché quanto quanti quanta non anche più molto già",
+    "la le il lo un una con in si se te me del al su mi tu lui ha so sa ne ce qui quel",
+  ],
+].map((lines) => new Set(tokens(lines.join(" "))));
+/** The place of German among them. */
+const GERMAN = 2;
+const STOP_WORDS = new Set(SMALL_WORDS.flatMap((list) => [...list]));
+
+/**
+ * The languages a question can be in, in the order of SMALL_WORDS: true for each of them unless another one has two more
+ * of its small words at least. "Quand se termine le bail ?" is French, so its "termine" is no German appointment. One
+ * word more doesn't tell, it can stand in a name: "Show invoices of Café de la Paix" is English.
+ */
+function languagesOf(question) {
+  const said = [...new Set(tokens(question))];
+  const counts = SMALL_WORDS.map((list) => said.filter((w) => list.has(w)).length);
+  const most = Math.max(...counts);
+  return counts.map((n) => most - n < 2);
+}
 
 /**
  * Words of the list that also name something in one of the five languages, and the words after which they can only
@@ -180,6 +220,124 @@ export function searchTerms(question) {
   return [...new Set((telling.length ? telling : all).map(singular))];
 }
 
+/** Endings of plurals, cases and verbs in the five languages, the longest first. */
+const ENDINGS = ["ern", "ing", "en", "er", "em", "es", "ed", "a", "e", "i", "o", "s", "n", "x"];
+
+/**
+ * A word (as `words` gives it) without its endings, to tell the forms of a word together: Automation, Automationen and
+ * Automations; fattura and fatture; partager, partage and partagée. Rough on purpose: only to be compared with others.
+ */
+export function stem(word) {
+  let w = word;
+  for (;;) {
+    const ending = ENDINGS.find((e) => w.endsWith(e) && w.length - e.length >= 4);
+    if (!ending) return w;
+    w = w.slice(0, -ending.length);
+  }
+}
+
+/** The shortest word looked for in a longer one, and what the longer one has more at least. */
+const PART = 5;
+const REST = 4;
+/**
+ * Whether one of two stems begins or ends the other, as the parts of a German compound do ("rechnung" in
+ * "stromrechnung", "wetter" in "wetterbericht"): long enough not to find "form" in "information".
+ */
+export function compound(a, b) {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return short.length >= PART && long.length - short.length >= REST && (long.startsWith(short) || long.endsWith(short));
+}
+
+/** How well a word of a question matches one of some stems: 1 for the same word, half for a part of a compound, else 0. */
+export function likeness(term, stems) {
+  if (stems.has(term)) return 1;
+  if (term.length >= PART) for (const s of stems) if (compound(term, s)) return 0.5;
+  return 0;
+}
+
+/**
+ * What databases are commonly called, in the app's five languages (English | French | German | Spanish | Italian): a
+ * question about "tasks" finds the database "Aufgaben". Only for choosing databases, by their titles. The words of one
+ * line mean the same; those of the lines beside it nearly do, and count when no title holds one of the first. Every form
+ * of a word is given, without a plural "s" ("rendez" for "rendez-vous", whose "vous" is a small word), and the English
+ * words that others use too ("Welche Tasks", "quali meeting"). Not "todo": it is the Spanish word for "all".
+ */
+const SAME_THINGS = [
+  ["task | tâche | Aufgabe Aufgaben Task | tarea | attività compito compiti task"],
+  [
+    "payment | paiement | Zahlung Zahlungen | pago | pagamento pagamenti",
+    "bill invoice | facture | Rechnung Rechnungen | factura recibo | fattura fatture bolletta bollette",
+  ],
+  [
+    "appointment | rendez rdv | Termin Termine Terminen | cita | appuntamento appuntamenti",
+    "meeting | réunion meeting | Besprechung Besprechungen Sitzung Sitzungen Meeting | reunión reuniones | riunione riunioni meeting",
+    "event | événement évènement | Veranstaltung Veranstaltungen Ereignis Ereignisse Event | evento | evento eventi",
+    "calendar | calendrier agenda | Kalender Kalendern | calendario agenda | calendario calendari agenda",
+  ],
+  ["contact | contact | Kontakt Kontakte Kontakten | contacto | contatto contatti"],
+  ["customer client | client | Kunde Kunden | cliente | cliente clienti"],
+  ["project | projet | Projekt Projekte Projekten | proyecto | progetto progetti"],
+  ["note | note | Notiz Notizen | nota | nota note"],
+  ["idea | idée | Idee Ideen | idea | idea idee"],
+  ["shopping grocery groceries | course achat | Einkauf Einkäufe Einkäufen | compra | spesa acquisto acquisti"],
+  ["expense | dépense | Ausgabe Ausgaben | gasto | spesa spese"],
+  ["trip travel | voyage | Reise Reisen | viaje | viaggio viaggi"],
+  ["recipe | recette | Rezept Rezepte Rezepten | receta | ricetta ricette"],
+].map((lines) => lines.map((line) => line.split("|").map(words)));
+/** What such a word counts in a title, beside the very word of the question; and one that only nearly means the same. */
+const SAME = 0.9;
+const RELATED = 0.7;
+
+/**
+ * For a word of a question in these languages (languagesOf): the words that mean the same, and those that nearly do. A
+ * German compound is what its end says: "Zahnarzttermin" is a "Termin".
+ */
+function sameThings(word, languages) {
+  const same = new Set();
+  const related = new Set();
+  const holds = (forms, i) => languages[i] && forms.some((form) => word === form || (i === GERMAN && word.endsWith(form) && compound(word, form)));
+  for (const lines of SAME_THINGS) {
+    const own = lines.filter((line) => line.some(holds));
+    if (own.length) for (const line of lines) for (const form of line.flat()) (own.includes(line) ? same : related).add(form);
+  }
+  return { same: [...same], related: [...related] };
+}
+
+/**
+ * The databases a question names, best first: [{ id, score }], 1 for the best one. The words of the question are looked
+ * for in the names of each (its title above all, also in another of the app's languages: SAME_THINGS; its views, columns
+ * and options); a word that many databases hold ("status") tells little.
+ */
+export function namedDatabases(question, databases) {
+  const languages = languagesOf(question);
+  const terms = new Map(searchTerms(question).map((w) => [stem(w), w]));
+  const names = databases.map((d) => ({
+    id: d.id,
+    title: new Set(words(d.title).map(stem)),
+    titled: new Set(words(d.title)),
+    others: new Set(words([...d.views, ...d.columns, ...d.options].join("\n")).map(stem)),
+  }));
+  const scores = new Map();
+  for (const [t, word] of terms) {
+    const { same, related } = sameThings(word, languages);
+    const called = (d, forms) => Math.max(0, ...forms.map((form) => likeness(form, d.titled)));
+    const found = names.map((d) => ({ d, title: Math.max(likeness(t, d.title), SAME * called(d, same)), other: likeness(t, d.others) }));
+    if (related.length && !found.some((h) => h.title > 0)) for (const h of found) h.title = RELATED * called(h.d, related);
+    const common = names.length >= MANY && found.filter((h) => h.other > 0).length > names.length / 2;
+    const hits = found.map((h) => ({ id: h.d.id, like: Math.max(TITLED * h.title, common ? 0 : h.other) })).filter((h) => h.like > 0);
+    const weight = Math.log(1 + (names.length - hits.length + 0.5) / (hits.length + 0.5));
+    for (const h of hits) scores.set(h.id, (scores.get(h.id) ?? 0) + h.like * weight);
+  }
+  return nearBest(scores);
+}
+
+/** The best scores first, without those far behind: [{ id, score }], 1 for the best one. */
+function nearBest(scores) {
+  const found = [...scores].map(([id, score]) => ({ id, score })).sort((a, b) => b.score - a.score);
+  const best = found[0]?.score ?? 0;
+  return found.filter((f) => f.score >= best * NAMED_SHARE).map((f) => ({ id: f.id, score: f.score / best }));
+}
+
 /** A date as the model reads it: 2027-03-04 (the server's day). */
 function day(ms) {
   const d = new Date(Number(ms));
@@ -211,9 +369,9 @@ function dot(a, b) {
 
 /**
  * Asks the chosen service for the embeddings of some texts ("document" when indexing, "query" for a question).
- * Returns one vector per text.
+ * Returns one vector per text. `signal` stops the request.
  */
-export async function embed(whispmind, cfg, texts, kind) {
+export async function embed(whispmind, cfg, texts, kind, signal) {
   const service = EMBEDDERS[cfg.service];
   let url;
   let payload;
@@ -234,6 +392,7 @@ export async function embed(whispmind, cfg, texts, kind) {
     allowPrivate: cfg.private,
     timeoutMs: 120_000,
     maxBytes: 64 * 1024 * 1024,
+    signal,
   });
   const raw = res.body ? res.body.toString("utf8") : "";
   let json = null;
@@ -483,9 +642,9 @@ export function createKnowledge(whispmind, cfg) {
   }
 
   /** Passages by meaning, closest first, of every page (the rights are checked by `search`). */
-  async function byMeaning(question) {
+  async function byMeaning(question, signal) {
     if (!cfg) return [];
-    const [q] = await embed(whispmind, cfg, [question.slice(0, 4000)], "query");
+    const [q] = await embed(whispmind, cfg, [question.slice(0, 4000)], "query", signal);
     const found = [];
     for (const [id, p] of pages) for (const c of p.chunks) if (c.vector) found.push({ id, chunk: c, score: dot(q, c.vector) });
     return found.sort(better);
@@ -512,20 +671,24 @@ export function createKnowledge(whispmind, cfg) {
    * The passages to answer a question with, from pages the user may read: both lists merged by rank (reciprocal rank
    * fusion), between two as good the page changed last first, a few per page. Returns
    * { sources: [{ n, id, title, icon, kind, in? }], passages: [{ n, title, in, updated, text }], meaningError }:
-   * `in` is the title of the database or page it belongs to, given only when the user may read that one too.
+   * `in` is the title of the database or page it belongs to, given only when the user may read that one too. `within`
+   * keeps to a page and what is under it now; `signal` stops the search by meaning.
    */
-  async function search(userId, question) {
+  async function search(userId, question, { within, signal } = {}) {
     let closest = [];
     let meaningError = null;
     try {
-      closest = await byMeaning(question);
+      closest = await byMeaning(question, signal);
     } catch (e) {
       meaningError = e instanceof Error ? e.message : String(e);
     }
     // Only what the person may read, checked now (rights change without the page being written), and before any
     // passage is left out for being far behind the best one.
     const may = new Map();
+    // Where the pages are is asked now too: a page moved doesn't count as changed, the index hears of it an hour late.
+    const scope = within ? new Set(whispmind.pages.within(within)) : null;
     const readable = (id) => {
+      if (scope && !scope.has(id)) return false;
       if (!may.has(id)) {
         if (may.size >= MAX_CHECKED) return false;
         may.set(id, pages.has(id) && whispmind.pages.readable(userId, [id]).length > 0);
@@ -582,5 +745,57 @@ export function createKnowledge(whispmind, cfg) {
     return { sources, passages, meaningError };
   }
 
-  return { step, status, search, save, _pages: pages };
+  /**
+   * The databases whose rows may answer a question, best first, MAX_DATABASES at most: those it names, and those its
+   * search led to (`found`: a database, one of its rows, a page that shows it). Asked of the app now, with the person's
+   * rights: the index has no part in it. `within` keeps to those under a page or shown on it. [{ id, shown }], `shown`
+   * for those that only stand on a page found.
+   */
+  function databasesFor(userId, question, found, { within } = {}) {
+    const all = whispmind.content.databases(userId, { within });
+    if (!all.length) return [];
+    const scores = new Map(namedDatabases(question, all).map((d) => [d.id, d.score]));
+    const known = new Set(all.map((d) => d.id));
+    const on = (sources) => whispmind.content.databasesOn(userId, sources.map((s) => s.id)).filter((id) => known.has(id));
+    const sure = new Set([...scores.keys(), ...on(found.sources.filter((s) => s.kind !== "page"))]);
+    on(found.sources).forEach((id, rank) => scores.set(id, (scores.get(id) ?? 0) + LED_TO / (rank + 1)));
+    return nearBest(scores)
+      .slice(0, MAX_DATABASES)
+      .map(({ id }) => ({ id, shown: !sure.has(id) }));
+  }
+
+  /**
+   * What `search` found with the rows of these databases (as `databasesFor` gives them), read now with the person's rights: a database that can't be
+   * read is left out without a word. The databases come first, then the passages of the pages that MAX_CONTEXT leaves
+   * room for; the sources are numbered anew. `kind` of a passage: "database" for rows, else none.
+   */
+  function withRows(userId, found, databases) {
+    const tables = [];
+    let left = MAX_TABLES;
+    databases.forEach(({ id, shown }, i) => {
+      const share = Math.floor(left / (databases.length - i));
+      const read = whispmind.content.rows(userId, id, { room: shown ? Math.min(share, SHOWN_TABLE) : share });
+      if (!read) return;
+      left -= read.text.length;
+      const { n: _n, ...source } = found.sources.find((s) => s.id === id) ?? { id, title: read.title, icon: read.icon, kind: "database" };
+      tables.push({ source, passage: { title: read.title, in: source.in ?? "", updated: "", kind: "database", text: read.text } });
+    });
+    const items = [...tables];
+    let length = tables.reduce((n, t) => n + t.passage.text.length, 0);
+    found.sources.forEach(({ n: _n, ...source }, i) => {
+      if (tables.some((t) => t.source.id === source.id)) return;
+      const { n: _m, ...passage } = found.passages[i];
+      const text = passage.text || (source.kind === "database" ? NOT_READ : "");
+      if (tables.length && length + text.length > MAX_CONTEXT) return;
+      length += text.length;
+      items.push({ source, passage: { ...passage, text } });
+    });
+    return {
+      ...found,
+      sources: items.map(({ source }, i) => ({ n: i + 1, ...source })),
+      passages: items.map(({ passage }, i) => ({ n: i + 1, ...passage })),
+    };
+  }
+
+  return { step, status, search, databasesFor, withRows, save, _pages: pages };
 }

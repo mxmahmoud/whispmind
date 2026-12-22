@@ -112,6 +112,11 @@ calendar can be synced together only once.
   columns stay in Whispmind.
 - An event deleted in Google sends its row to the trash, even if the row changed meanwhile. Restoring the row from
   the trash puts the event back. An event moved to another calendar in Google counts as deleted from the first one.
+- Automations see the sync's changes as a connected service's: a row added for a new event sets off "When a row is
+  added", and a row the sync moves to the trash sets off "When a row is removed", which can tell the row's people
+  about a cancelled appointment. Limit an automation to changes by people ("Changes made by") when it should not react
+  to the sync. A row you remove in Whispmind sets it off once: its event, deleted by the sync, comes back from Google
+  cancelled and sets nothing off again.
 - Removing a row's date deletes its event in Google, and the row stays. A row sent to the trash loses its event too;
   restored, it gets it back.
 - An event is never made twice for the same row: when an answer from Google is lost, or after a sync was stopped and

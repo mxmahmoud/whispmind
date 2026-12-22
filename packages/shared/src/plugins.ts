@@ -17,6 +17,9 @@ export const pluginSettingSchema = z.object({
   type: z.enum(PLUGIN_SETTING_TYPES),
   help: localizedText(500).optional(),
   default: z.union([z.string(), z.number(), z.boolean()]).optional(),
+  /** number: the smallest and the largest value it takes, both included. The form and the server refuse the others. */
+  min: z.number().optional(),
+  max: z.number().optional(),
   /** select: the choices. */
   options: z.array(z.object({ value: z.string(), label: localizedText(100) })).optional(),
   /**
@@ -26,6 +29,9 @@ export const pluginSettingSchema = z.object({
   tiedTo: z.array(settingKey).min(1).max(10).optional(),
 });
 type PluginSettingManifest = z.infer<typeof pluginSettingSchema>;
+
+/** Whether a number setting takes this value (see `min` and `max`). */
+export const inRange = (s: Pick<PluginSettingManifest, "min" | "max">, value: number) => value >= (s.min ?? -Infinity) && value <= (s.max ?? Infinity);
 
 /** A setting, with its texts in the reader's language. */
 export interface PluginSetting extends Omit<PluginSettingManifest, "label" | "help" | "options"> {
@@ -97,6 +103,11 @@ export const pluginManifestSchema = z
   })
   .superRefine((manifest, ctx) => {
     manifest.settings.forEach((s, i) => {
+      if (s.min !== undefined || s.max !== undefined) {
+        if (s.type !== "number") ctx.addIssue({ code: "custom", path: ["settings", i], message: "only a number can have a min or a max" });
+        else if (s.min !== undefined && s.max !== undefined && s.min > s.max) ctx.addIssue({ code: "custom", path: ["settings", i, "min"], message: "min is larger than max" });
+        else if (typeof s.default === "number" && !inRange(s, s.default)) ctx.addIssue({ code: "custom", path: ["settings", i, "default"], message: "the default is not between min and max" });
+      }
       if (!s.tiedTo) return;
       if (s.type !== "password") ctx.addIssue({ code: "custom", path: ["settings", i, "tiedTo"], message: "only a password can be tied to other settings" });
       s.tiedTo.forEach((key, j) => {

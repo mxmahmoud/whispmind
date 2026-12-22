@@ -6,7 +6,18 @@ import { and, count, eq, gt, inArray, isNotNull, isNull, lte, or } from "drizzle
 import yauzl from "yauzl";
 import yazl from "yazl";
 import { z } from "zod";
-import { hasRelationIdentityFilters, PROPERTY_TYPES, t, uniqueConstraintsInputSchema, VIEW_TYPES, viewConfigSchema, type CellValue } from "@whispmind/shared";
+import {
+  columnDefault,
+  hasRelationIdentityFilters,
+  PROPERTY_TYPES,
+  propertyConfigSchema,
+  t,
+  uniqueConstraintsInputSchema,
+  VIEW_TYPES,
+  viewConfigSchema,
+  type CellValue,
+  type PropertyConfig,
+} from "@whispmind/shared";
 import { attachments, databaseProperties, databaseUniqueConstraints, databaseViews, downloadTickets, pages, users } from "./db/schema.js";
 import type { Db } from "./db/index.js";
 import { audit } from "./audit.js";
@@ -16,6 +27,7 @@ import { attachmentHeader, HttpError, notFound, parseBody, requireUser } from ".
 import { nextPosition } from "./pages.js";
 import { CAN_CREATE_ROOT_PAGES, requirePageRole, requireWorkspaceRole } from "./permissions.js";
 import { safeName } from "./export.js";
+import { keepsNotifySteps, withoutNotifySteps } from "./templates.js";
 
 /**
  * Lossless export of one database, and its import as a new database.
@@ -311,6 +323,26 @@ function existingRows(db: Db, databaseId: string, ids: string[], canRead: CanRea
 }
 
 /**
+ * The settings of the columns of a file as the app saves them (propertyConfigSchema), keys it doesn't know left out;
+ * null for a column whose settings it refuses. A default goes when its column doesn't take it or is in a unique
+ * constraint, as when one is set in the app. A button's notify steps go for someone who can't set them up (a guest, or
+ * with an API token), as in a copy.
+ */
+function importedConfigs(db: Db, userId: string, meta: Bundle): (Record<string, unknown> | null)[] {
+  const constrained = new Set(meta.uniqueConstraints.flatMap((c) => c.propertyIds));
+  const keepNotify = keepsNotifySteps(db, userId);
+  return meta.properties.map((p) => {
+    const { default: given, ...rest } = p.config;
+    const parsed = propertyConfigSchema.strip().safeParse(rest);
+    if (!parsed.success) return null;
+    const config: PropertyConfig = keepNotify ? parsed.data : withoutNotifySteps(parsed.data);
+    const fit = given === undefined || constrained.has(p.id) ? null : columnDefault({ type: p.type, config: { ...config, default: given as PropertyConfig["default"] } });
+    if (fit !== null) config.default = fit;
+    return config;
+  });
+}
+
+/**
  * Turns an export into a new database. With `dryRun` nothing is written and the report says what would happen. The
  * new database gets new ids everywhere (properties, views, rows); relations inside the file follow the new row ids.
  */
@@ -322,7 +354,9 @@ export function importDatabase(
   dryRun: boolean,
 ): ImportReport {
   const { db } = app;
-  const { meta, rows } = parsed;
+  const { rows } = parsed;
+  const configs = importedConfigs(db, user.id, parsed.meta);
+  const meta: Bundle = { ...parsed.meta, properties: parsed.meta.properties.map((p, i) => ({ ...p, config: configs[i] ?? p.config })) };
   const canRead = canReadAs(db, user.id);
   // Views are kept only when their settings are valid. A view that names a particular row of another database is never
   // exported (see exportDatabase), so one in a file was not made by an export: it is left out too.
@@ -332,6 +366,9 @@ export function importDatabase(
     return [{ ...v, config: config.data as Record<string, unknown> }];
   });
   const blocking: string[] = [];
+  meta.properties.forEach((p, i) => {
+    if (!configs[i]) blocking.push(t("databaseImport.badSettings", { name: p.name }));
+  });
   const titles = meta.properties.filter((p) => p.type === "title");
   if (titles.length !== 1) blocking.push(t("databaseImport.oneTitle"));
   const propertyIds = new Set(meta.properties.map((p) => p.id));

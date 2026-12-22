@@ -35,9 +35,18 @@ export interface MarkdownInOptions {
   links?: MarkdownLinks;
 }
 
-type Opts = MarkdownInOptions & { extended: boolean };
-const BASIC: Opts = { extended: false };
-const opts = (o?: MarkdownInOptions): Opts => (o ? { ...o, extended: true } : BASIC);
+/**
+ * How deep quotes, callouts, toggles and lists may be in one another, and marks and links in one another. What is deeper
+ * is kept as text: a text made of nothing but their signs would otherwise use up the call stack.
+ */
+const MAX_NESTING = 20;
+const MAX_MARK_NESTING = 10;
+/** How many empty cells a text may leave to be added to the rows of its tables that are shorter than their first row. */
+const MAX_BLANK_CELLS = 10_000;
+
+/** The options of one reading, and what is left of its MAX_BLANK_CELLS. */
+type Opts = MarkdownInOptions & { extended: boolean; blankCells: number };
+const opts = (o?: MarkdownInOptions): Opts => ({ ...o, extended: !!o, blankCells: MAX_BLANK_CELLS });
 
 /** "$…$" (Pandoc's rule): no space just inside the dollars, and no digit just after the closing one. */
 const INLINE_MATH = /^\$((?:[^\s$\\]|\\.)(?:(?:[^$\\\n]|\\.)*?(?:[^\s$\\]|\\.))?)\$(?![\d$])/;
@@ -46,25 +55,135 @@ const linkMark = (href: string): Mark => ({ type: "link", attrs: { href, target:
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/;
 
 /** A link's target as written: "<a b.md>" or "a%20b.md", with its title ("a.md \"Title\"") left out. */
-const linkTarget = (raw: string) => raw.trim().replace(/^<(.*)>$/, "$1").replace(/\s+"[^"]*"$/, "");
+const linkTarget = (raw: string): string => {
+  const target = raw.trim().replace(/^<(.*)>$/, "$1");
+  const title = target.endsWith('"') ? target.lastIndexOf('"', target.length - 2) : -1;
+  return title > 0 && /\s/.test(target[title - 1]!) ? target.slice(0, title).trimEnd() : target;
+};
+
+/**
+ * Where `pattern` (global) is next found, asked from positions that only grow: what was found holds until it is passed,
+ * so that a text is looked through once, however often it is asked. Infinity when it isn't found any more.
+ *
+ * Text comes from anywhere (an import, a form, a model), and the server answers nothing else while it is read: each part
+ * of this reader takes a time in proportion to the text's length. A pattern tried again at each of the signs it starts
+ * with, up to the end of the text, would take the square of it.
+ */
+function forward(src: string, pattern: RegExp): (from: number) => number {
+  let at = -1;
+  return (from) => {
+    if (at < from) {
+      pattern.lastIndex = from;
+      at = pattern.exec(src)?.index ?? Number.POSITIVE_INFINITY;
+    }
+    return at;
+  };
+}
+
+/** Text between two of the same signs, which start and end next to it. */
+const MARKED = {
+  "**": /^\*\*(?=\S)([\s\S]*?\S)\*\*/,
+  __: /^__(?=\S)([\s\S]*?\S)__/,
+  "~~": /^~~(?=\S)([\s\S]*?\S)~~/,
+  "==": /^==(?=\S)([\s\S]*?\S)==/,
+  "*": /^\*(?=\S)([\s\S]*?\S)\*(?![*_])/,
+  _: /^_(?=\S)([\s\S]*?\S)_(?![*_])/,
+  "<u>": /^<u>([\s\S]*?)<\/u>/i,
+};
+
+/** Reads the text marked by a sign at the start of `rest`; a sign that nothing closes is looked for once. */
+function markReader(): (rest: string, sign: keyof typeof MARKED) => RegExpMatchArray | null {
+  const unclosed = new Set<string>();
+  return (rest, sign) => {
+    if (unclosed.has(sign)) return null;
+    const found = rest.match(MARKED[sign]);
+    // A space after a sign says nothing about those that follow.
+    if (!found && (sign === "<u>" || /\S/.test(rest[sign.length] ?? ""))) unclosed.add(sign);
+    return found;
+  };
+}
+
+/**
+ * Reads the links of a text: [label](address), and in extended Markdown also with an image's "!", escapes in the label,
+ * an address in <…> and a title. Asked at positions that only grow; gives the label, the address as written and the end.
+ */
+function linkReader(src: string, extended: boolean): (at: number) => { label: string; target: string; end: number } | null {
+  const closing = forward(src, /\]/g);
+  const stop = forward(src, /[)\s]/g);
+  const angle = forward(src, />/g);
+  const word = forward(src, /\S/g);
+  const quote = forward(src, /"/g);
+  const escaped = /(?:[^\]\\]|\\.)*/y;
+  let labelEnd = -1;
+
+  /** The address (and title) from `from` to the ")" that ends the link: where that is, or -1. */
+  const targetEnd = (from: number): number => {
+    if (extended && src[from] === "<" && src[angle(from) + 1] === ")") return angle(from) + 1;
+    const end = stop(from);
+    if (end === from || end === Number.POSITIVE_INFINITY) return -1;
+    if (src[end] === ")") return end;
+    const title = extended ? word(end) : -1;
+    if (src[title] !== '"') return -1;
+    return src[quote(title + 1) + 1] === ")" ? quote(title + 1) + 1 : -1;
+  };
+
+  return (at) => {
+    const from = extended && src[at] === "!" ? at + 2 : at + 1;
+    if (src[from - 1] !== "[") return null;
+    if (!extended) labelEnd = closing(from);
+    else if (labelEnd < from) {
+      escaped.lastIndex = from;
+      labelEnd = from + escaped.exec(src)![0].length;
+    }
+    if (src[labelEnd] !== "]" || src[labelEnd + 1] !== "(" || (!extended && labelEnd === from)) return null;
+    const end = targetEnd(labelEnd + 2);
+    return end < 0 ? null : { label: src.slice(from, labelEnd), target: src.slice(labelEnd + 2, end), end: end + 1 };
+  };
+}
+
+/** Reads [[Page]], [[Page|shown text]], [[Page#Heading]], ![[file.png]]. Asked at positions that only grow. */
+function wikiReader(src: string): (at: number) => RegExpMatchArray | null {
+  const closing = forward(src, /\]/g);
+  const lineEnd = forward(src, /\n/g);
+  /** The links that start before it have nothing to show ("[[Page|]]"). */
+  let noneBefore = 0;
+  return (at) => {
+    const from = at + (src[at] === "!" ? 3 : 2);
+    if (at < noneBefore || !src.startsWith("[[", from - 2)) return null;
+    const close = closing(from);
+    if (src[close + 1] !== "]" || lineEnd(from) < close) return null;
+    const found = src.slice(at, close + 2).match(/^!?\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|([^\]\n]+))?\]\]/);
+    if (!found && !/[\]|#]/.test(src[from]!)) noneBefore = close;
+    return found;
+  };
+}
 
 /** Inline Markdown: **bold**, *italic*, ~~strike~~, `code`, [links](https://…), and line breaks. */
 export function parseInline(src: string, marks: Mark[] = [], options?: MarkdownInOptions): ProseMirrorNode[] {
   return inlineNodes(src, marks, opts(options));
 }
 
-function inlineNodes(src: string, marks: Mark[], o: Opts): ProseMirrorNode[] {
-  const parseInline = (s: string, m: Mark[]) => inlineNodes(s, m, o);
+function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirrorNode[] {
+  /** Signs inside so many others are text. */
+  const nests = depth < MAX_MARK_NESTING;
+  const marked = markReader();
+  const linkAt = linkReader(src, o.extended);
+  const wikiAt = wikiReader(src);
   const out: ProseMirrorNode[] = [];
   let plain = "";
   const flush = () => {
     if (plain) out.push(text(plain, marks));
     plain = "";
   };
+  /** Adds what a mark or a link holds. One node at a time: a call takes only so many arguments, and a text may hold more. */
+  const add = (inner: string, innerMarks: Mark[]) => {
+    for (const node of inlineNodes(inner, innerMarks, o, depth + 1)) out.push(node);
+  };
   let i = 0;
   while (i < src.length) {
     const rest = src.slice(i);
     let m: RegExpMatchArray | null;
+    let link: ReturnType<typeof linkAt>;
     if (rest[0] === "\\" && rest.length > 1 && /[\\`*_~[\]()#>!|$-]/.test(rest[1]!)) {
       plain += rest[1];
       i += 2;
@@ -77,7 +196,7 @@ function inlineNodes(src: string, marks: Mark[], o: Opts): ProseMirrorNode[] {
       flush();
       out.push({ type: "mathInline", attrs: { latex: m[1]! } });
       i += m[0].length;
-    } else if (o.extended && (m = rest.match(/^!?\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|([^\]\n]+))?\]\]/))) {
+    } else if (o.extended && (m = wikiAt(i))) {
       // [[Page]], [[Page|shown text]], [[Page#Heading]], ![[file.png]] in a line.
       flush();
       const target = m[1]!.trim();
@@ -92,44 +211,44 @@ function inlineNodes(src: string, marks: Mark[], o: Opts): ProseMirrorNode[] {
       // Obsidian's comments are not shown.
       flush();
       i += rest.indexOf("%%", 2) + 2;
-    } else if (o.extended && (m = rest.match(/^==(?=\S)([\s\S]*?\S)==/))) {
+    } else if (o.extended && nests && rest.startsWith("==") && (m = marked(rest, "=="))) {
       // Highlighted text: in yellow once the editor has the highlight mark; until then, the text alone.
       flush();
-      out.push(...parseInline(m[1]!, MARKS.has("highlight") ? [...marks, { type: "highlight", attrs: { color: "yellow" } }] : marks));
+      add(m[1]!, MARKS.has("highlight") ? [...marks, { type: "highlight", attrs: { color: "yellow" } }] : marks);
       i += m[0].length;
-    } else if (o.extended && (m = rest.match(/^<u>([\s\S]*?)<\/u>/i))) {
+    } else if (o.extended && nests && /^<u>/i.test(rest) && (m = marked(rest, "<u>"))) {
       flush();
-      out.push(...parseInline(m[1]!, [...marks, { type: "underline" }]));
+      add(m[1]!, [...marks, { type: "underline" }]);
       i += m[0].length;
     } else if (o.extended && (m = rest.match(/^<br\s*\/?>/i))) {
       flush();
       out.push({ type: "hardBreak" });
       i += m[0].length;
-    } else if ((m = o.extended ? rest.match(/^!?\[((?:[^\]\\]|\\.)*)\]\((<[^>]*>|[^)\s]+(?:\s+"[^"]*")?)\)/) : rest.match(/^\[([^\]]+)\]\(([^)\s]+)\)/))) {
+    } else if (nests && (link = linkAt(i))) {
       flush();
-      const href = o.extended ? linkTarget(m[2]!) : m[2]!;
-      const label = m[1]!;
-      if (SAFE_URL.test(href)) out.push(...parseInline(label, [...marks, linkMark(href)]));
+      const href = o.extended ? linkTarget(link.target) : link.target;
+      const { label } = link;
+      if (SAFE_URL.test(href)) add(label, [...marks, linkMark(href)]);
       else {
         // A link to another file of the import.
         const page = o.links?.page(href, false);
         const file = page ? null : o.links?.file(href, false);
         if (page) out.push({ type: "pageLink", attrs: { pageId: page.id, title: page.title } });
-        else if (file) out.push(...parseInline(label || file.name, [...marks, linkMark(file.url)]));
-        else if (label) out.push(...parseInline(label, marks));
+        else if (file) add(label || file.name, [...marks, linkMark(file.url)]);
+        else if (label) add(label, marks);
       }
-      i += m[0].length;
-    } else if ((m = rest.match(/^(\*\*|__)(?=\S)([\s\S]*?\S)\1/))) {
+      i = link.end;
+    } else if (nests && ((rest.startsWith("**") && (m = marked(rest, "**"))) || (rest.startsWith("__") && (m = marked(rest, "__"))))) {
       flush();
-      out.push(...parseInline(m[2]!, [...marks, { type: "bold" }]));
-      i += m[0].length;
-    } else if ((m = rest.match(/^~~(?=\S)([\s\S]*?\S)~~/))) {
+      add(m![1]!, [...marks, { type: "bold" }]);
+      i += m![0].length;
+    } else if (nests && rest.startsWith("~~") && (m = marked(rest, "~~"))) {
       flush();
-      out.push(...parseInline(m[1]!, [...marks, { type: "strike" }]));
+      add(m[1]!, [...marks, { type: "strike" }]);
       i += m[0].length;
-    } else if ((m = rest.match(/^(\*|_)(?=\S)([\s\S]*?\S)\1(?![*_])/)) && (m[1] === "*" || !/\w/.test(src[i - 1] ?? ""))) {
+    } else if (nests && (rest[0] === "*" || (rest[0] === "_" && !/\w/.test(src[i - 1] ?? ""))) && (m = marked(rest, rest[0] as "*" | "_"))) {
       flush();
-      out.push(...parseInline(m[2]!, [...marks, { type: "italic" }]));
+      add(m[1]!, [...marks, { type: "italic" }]);
       i += m[0].length;
     } else if (rest.startsWith("\n")) {
       flush();
@@ -144,12 +263,32 @@ function inlineNodes(src: string, marks: Mark[], o: Opts): ProseMirrorNode[] {
   return out;
 }
 
-const paragraph = (src: string, o: Opts = BASIC): ProseMirrorNode => {
+const paragraph = (src: string, o: Opts): ProseMirrorNode => {
   const content = inlineNodes(src.trim(), [], o);
   return content.length ? { type: "paragraph", content } : { type: "paragraph" };
 };
 
-const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+/** A text without the `sign`s it ends with. */
+function withoutLast(text: string, sign: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === sign) end--;
+  return text.slice(0, end);
+}
+
+/**
+ * What a heading says, from the text after its "#": without the "#" that may close it ("## Title ##"). Step by step: one
+ * pattern for all of it takes a time that grows with the cube of a run of spaces.
+ */
+export const headingText = (text: string): string => withoutLast(text.trimEnd(), "#").trimEnd();
+
+/**
+ * The end of a line is [\s\S]*, not ".*": "." takes every character but the line and paragraph separators (U+2028, U+2029),
+ * which can stand in a line here. "\s+(.*)$" fails at one of them, for each of the spaces before it.
+ */
+const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+([\s\S]*)$/;
+
+/** A line of three or more of the same sign ("---", "* * *"). One pattern that repeats the sign runs out of memory on a long one. */
+const isDivider = (line: string): boolean => /^\s*[-*_]/.test(line) && /^(?:-{3,}|\*{3,}|_{3,})$/.test(line.replace(/\s+/g, ""));
 
 /** An image's width, alignment, caption and crop, as the editor keeps them: invalid values are dropped. */
 function imageLayout(attrs: Record<string, unknown>) {
@@ -184,7 +323,10 @@ const CALLOUTS: Record<string, string> = {
 };
 const LEADING_EMOJI = /^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*)\s+/u;
 
-function parseBlocks(lines: string[], o: Opts = BASIC): ProseMirrorNode[] {
+function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
+  /** What a quote, a callout or a toggle holds. */
+  const inside = (l: string[]) => parseBlocks(l, o, depth + 1);
+  const nests = depth < MAX_NESTING;
   const parseInline = (s: string) => inlineNodes(s, [], o);
   const paragraph_ = (s: string) => paragraph(s, o);
   /** An imported file shown as a block (an image, or the file), or a page linked on its own line; null when it is neither. */
@@ -208,7 +350,7 @@ function parseBlocks(lines: string[], o: Opts = BASIC): ProseMirrorNode[] {
     let m: RegExpMatchArray | null;
     if (!line.trim()) {
       i++;
-    } else if ((m = line.match(/^\s*(```|~~~)\s*([\w+#-]*)\s*$/))) {
+    } else if ((m = line.trim().match(/^(```|~~~)\s*([\w+#-]*)$/))) {
       const fence = m[1]!;
       const body: string[] = [];
       i++;
@@ -227,11 +369,11 @@ function parseBlocks(lines: string[], o: Opts = BASIC): ProseMirrorNode[] {
       const body = lines.slice(i, end + 1).join("\n").trim();
       out.push({ type: "mathBlock", attrs: { latex: body.slice(2, -2).trim() } });
       i = end + 1;
-    } else if ((m = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/))) {
-      const content = parseInline(m[2]!);
+    } else if ((m = line.match(/^(#{1,6})\s+([\s\S]*)$/))) {
+      const content = parseInline(headingText(m[2]!));
       out.push({ type: "heading", attrs: { level: Math.min(3, m[1]!.length) }, ...(content.length ? { content } : {}) });
       i++;
-    } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+    } else if (isDivider(line)) {
       out.push({ type: "horizontalRule" });
       i++;
     } else if ((m = line.match(/^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/)) && SAFE_URL.test(m[2]!)) {
@@ -246,7 +388,7 @@ function parseBlocks(lines: string[], o: Opts = BASIC): ProseMirrorNode[] {
       const block = embedded(m[1]!.trim(), true, m[2]?.trim() ?? "", true);
       out.push(block ?? paragraph_(line));
       i++;
-    } else if (o.extended && /^\s*<details>\s*$/i.test(line)) {
+    } else if (o.extended && nests && /^\s*<details>\s*$/i.test(line)) {
       // <details><summary>…</summary> … </details>: a toggle, as Whispmind exports them.
       let depth = 0;
       let end = i;
@@ -256,8 +398,8 @@ function parseBlocks(lines: string[], o: Opts = BASIC): ProseMirrorNode[] {
       }
       const inner = lines.slice(i + 1, end);
       const summaryAt = inner.findIndex((l) => l.trim());
-      const summary = summaryAt >= 0 ? inner[summaryAt]!.match(/^\s*<summary>(.*)<\/summary>\s*$/i) : null;
-      const content = parseBlocks(summary ? inner.slice(summaryAt + 1) : inner, o);
+      const summary = summaryAt >= 0 ? inner[summaryAt]!.match(/^\s*<summary>([\s\S]*)<\/summary>\s*$/i) : null;
+      const content = inside(summary ? inner.slice(summaryAt + 1) : inner);
       const title = summary ? parseInline(summary[1]!) : [];
       out.push({
         type: "details",
@@ -270,24 +412,30 @@ function parseBlocks(lines: string[], o: Opts = BASIC): ProseMirrorNode[] {
     } else if (/^\s*>/.test(line)) {
       const body: string[] = [];
       while (i < lines.length && /^\s*>/.test(lines[i]!)) body.push(lines[i++]!.replace(/^\s*> ?/, ""));
-      const callout = o.extended ? body[0]!.match(/^\s*\[!(\w+)\][+-]?\s*(.*)$/) : null;
+      if (!nests) {
+        // Inside so many others, a quote is its text.
+        const quoted = body.map((l) => l.replace(/^[\s>]+/, "")).filter(Boolean);
+        if (quoted.length) out.push(paragraph_(quoted.join("\n")));
+        continue;
+      }
+      const callout = o.extended ? body[0]!.match(/^\s*\[!(\w+)\][+-]?\s*([\s\S]*)$/) : null;
       const emoji = o.extended && !callout ? body[0]!.match(LEADING_EMOJI) : null;
       if (callout) {
         // > [!warning] Title, then its text.
         const title = callout[2]!.trim();
-        const content = parseBlocks(body.slice(1), o);
+        const content = inside(body.slice(1));
         const head = title ? [{ type: "paragraph", content: inlineNodes(title, [{ type: "bold" }], o) }] : [];
         const blocks = [...head, ...content];
         out.push({ type: "callout", attrs: { emoji: CALLOUTS[callout[1]!.toLowerCase()] ?? "💡" }, content: blocks.length ? blocks : [{ type: "paragraph" }] });
       } else if (emoji) {
         // > 💡 Text: a callout as Whispmind exports them.
-        const content = parseBlocks([body[0]!.slice(emoji[0].length), ...body.slice(1)], o);
+        const content = inside([body[0]!.slice(emoji[0].length), ...body.slice(1)]);
         out.push({ type: "callout", attrs: { emoji: emoji[1] }, content: content.length ? content : [{ type: "paragraph" }] });
       } else {
-        const content = parseBlocks(body, o);
+        const content = inside(body);
         out.push({ type: "blockquote", content: content.length ? content : [{ type: "paragraph" }] });
       }
-    } else if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1] ?? "")) {
+    } else if (/^\s*\|.*\|\s*$/.test(line) && /^\|?\s*:?-{3,}/.test((lines[i + 1] ?? "").trimStart())) {
       const cells = (l: string) =>
         l
           .trim()
@@ -298,19 +446,26 @@ function parseBlocks(lines: string[], o: Opts = BASIC): ProseMirrorNode[] {
       const rows = [header];
       i += 2;
       while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]!)) rows.push(cells(lines[i++]!));
+      // A shorter row gets the cells it lacks, as long as there aren't too many: a wide first row and many short ones, a
+      // small text, would make millions of them.
+      const filled = (r: string[]) => {
+        const added = Math.min(Math.max(0, header.length - r.length), o.blankCells);
+        o.blankCells -= added;
+        return [...r.slice(0, header.length), ...Array<string>(added).fill("")];
+      };
       out.push({
         type: "table",
         content: rows.map((r, ri) => ({
           type: "tableRow",
-          content: header.map((_, ci) => ({
+          content: filled(r).map((cell) => ({
             type: ri === 0 ? "tableHeader" : "tableCell",
             attrs: { colspan: 1, rowspan: 1, colwidth: null },
-            content: [paragraph_(r[ci] ?? "")],
+            content: [paragraph_(cell)],
           })),
         })),
       });
-    } else if ((m = line.match(LIST_ITEM))) {
-      const { node, next } = parseList(lines, i, m[1]!.length, o);
+    } else if (nests && (m = line.match(LIST_ITEM))) {
+      const { node, next } = parseList(lines, i, m[1]!.length, o, depth + 1);
       out.push(node);
       i = next;
     } else {
@@ -319,9 +474,8 @@ function parseBlocks(lines: string[], o: Opts = BASIC): ProseMirrorNode[] {
       while (i < lines.length && lines[i]!.trim() && !/^(\s*(```|~~~|#{1,6}\s|>|\||\$\$)|\s*!\[)/.test(lines[i]!) && !LIST_ITEM.test(lines[i]!))
         body.push(lines[i++]!.trimStart());
       // Two spaces or a backslash at the end of a line: a line break; otherwise lines join with a space.
-      out.push(
-        paragraph_(body.map((l, k) => (k === body.length - 1 ? l : /( {2,}|\\)$/.test(l) ? l.replace(/( {2,}|\\)$/, "\n") : `${l.trimEnd()} `)).join("")),
-      );
+      const joined = (l: string) => (l.endsWith("\\") ? `${l.slice(0, -1)}\n` : l.endsWith("  ") ? `${withoutLast(l, " ")}\n` : `${l.trimEnd()} `);
+      out.push(paragraph_(body.map((l, k) => (k === body.length - 1 ? l : joined(l))).join("")));
     }
   }
   return out;
@@ -340,7 +494,7 @@ function mathBlockEnd(lines: string[], start: number): number {
 }
 
 /** A list starting at line `start`, with its nested lists: bullets, numbers or to-dos ("- [ ]", "- [x]"). */
-function parseList(lines: string[], start: number, indent: number, o: Opts = BASIC): { node: ProseMirrorNode; next: number } {
+function parseList(lines: string[], start: number, indent: number, o: Opts, depth: number): { node: ProseMirrorNode; next: number } {
   const first = lines[start]!.match(LIST_ITEM)!;
   const ordered = /\d/.test(first[2]!);
   const task = /^\[[ xX]\]\s/.test(first[3]!);
@@ -361,11 +515,11 @@ function parseList(lines: string[], start: number, indent: number, o: Opts = BAS
     while (i < lines.length) {
       const l = lines[i]!;
       const nested = l.match(LIST_ITEM);
-      if (nested && nested[1]!.length > indent) {
-        const sub = parseList(lines, i, nested[1]!.length, o);
+      if (nested && nested[1]!.length > indent && depth < MAX_NESTING) {
+        const sub = parseList(lines, i, nested[1]!.length, o, depth + 1);
         content.push(sub.node);
         i = sub.next;
-      } else if (l.trim() && !nested && /^\s+/.test(l) && l.match(/^\s*/)![0].length > indent) {
+      } else if (l.trim() && (!nested || depth >= MAX_NESTING) && /^\s+/.test(l) && l.match(/^\s*/)![0].length > indent) {
         content.push(paragraph(l, o));
         i++;
       } else break;
@@ -470,22 +624,24 @@ export function splitFrontMatter(markdown: string): { data: Record<string, strin
     if (/^'.*'$/.test(s)) return s.slice(1, -1).replace(/''/g, "'");
     return s;
   };
-  let listKey: string | null = null;
+  /** The list whose items the next lines may hold. */
+  let list: string[] | null = null;
   for (const line of m[1]!.split(/\r?\n/)) {
-    const item = /^\s+-\s+(.*)$/.exec(line) ?? (listKey ? /^-\s+(.*)$/.exec(line) : null);
-    if (item && listKey) {
-      const list = data[listKey];
-      data[listKey] = [...(Array.isArray(list) ? list : []), unquote(item[1]!)];
+    const item = /^\s+-\s+([\s\S]*)$/.exec(line) ?? (list ? /^-\s+([\s\S]*)$/.exec(line) : null);
+    if (item && list) {
+      list.push(unquote(item[1]!));
       continue;
     }
-    const kv = /^("(?:[^"\\]|\\.)*"|[^:#\s][^:]*?)\s*:(?:\s+(.*))?$/.exec(line);
+    // The spaces before the ":" go with the key, and are taken off it below: looking for them apart takes the square of them.
+    const kv = /^("(?:[^"\\]|\\.)*"\s*|[^:#\s][^:]*):(?:\s+([\s\S]*))?$/.exec(line);
     if (!kv) continue;
     const key = unquote(kv[1]!);
-    const value = (kv[2] ?? "").replace(/\s+#.*$/, "").trim();
-    listKey = null;
+    const written = kv[2] ?? "";
+    const comment = written.search(/\s#/);
+    const value = (comment < 0 ? written : written.slice(0, comment)).trim();
+    list = null;
     if (!value) {
-      listKey = key;
-      data[key] = [];
+      data[key] = list = [];
     } else if (/^\[.*\]$/.test(value)) {
       data[key] = value
         .slice(1, -1)

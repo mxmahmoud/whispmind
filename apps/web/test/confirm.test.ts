@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { focusToRestore, forInputMethod, placeDialog, settled } from "../src/lib/confirm";
+import { forInputMethod, placeDialog, settled } from "../src/lib/confirm";
+import { focusToRestore } from "../src/lib/focus";
 
 // The app's interface reads the page (branding) as it loads: not needed for the rule tested here.
 vi.mock("../src/components/ui", () => ({ Button: () => null, useClosing: () => ({ closing: false, close: () => {} }) }));

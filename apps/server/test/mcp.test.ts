@@ -7,7 +7,7 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { readContent, writeContent } from "../src/collab.js";
 import { englishErrorsHeader } from "../src/i18n.js";
 import * as Y from "yjs";
-import { aggregateVisualGroups, METRIC_LABEL_MAX, METRIC_RULE_VALUE_MAX, METRIC_RULES_MAX, metricFnChange, metricModeChange, visualProgress, type DatabaseData } from "@whispmind/shared";
+import { aggregateVisualGroups, METRIC_LABEL_MAX, METRIC_RULE_VALUE_MAX, METRIC_RULES_MAX, metricFnChange, metricModeChange, tIn, visualProgress, type DatabaseData } from "@whispmind/shared";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -550,6 +550,45 @@ describe("MCP server", () => {
     expect(loop.error).toBe(true);
     expect(loop.text).toContain("Total score");
     expect(loop.text).toContain("Project totals");
+  });
+
+  it("sets and removes a property's default value, with the checks of the app", async () => {
+    const client = await connect(await token([personal], false));
+    const invoke = async (name: string, args: Record<string, unknown>) => {
+      const result = await call(client, name, args);
+      expect(result.error, result.text).toBe(false);
+      return result.json();
+    };
+    const db = await invoke("create_database", { spaceId: personal, title: "Requests", columns: [{ name: "Code", type: "text" }] });
+    const options = [{ id: "new", name: "New", color: "gray" }, { id: "done", name: "Done", color: "green" }];
+    const stage = await invoke("create_database_property", { databaseId: db.id, name: "Stage", type: "select", config: { options, default: "new" } });
+    expect(stage.config.default).toBe("new");
+    const owner = await invoke("create_database_property", { databaseId: db.id, name: "Owner", type: "person", config: { default: { kind: "creator" } } });
+    const due = await invoke("create_database_property", { databaseId: db.id, name: "Due", type: "date", config: { default: { kind: "today", plusDays: 7 } } });
+    // A new row without those values gets them.
+    const row = await invoke("add_database_row", { databaseId: db.id, values: { Code: "A-1" } });
+    const rows = (await boris.get(`/api/databases/${db.id}`)).json().database.rows as { id: string; values: Record<string, unknown> }[];
+    const values = rows.find((r) => r.id === row.id)!.values;
+    expect(values[stage.id]).toBe("new");
+    expect(values[owner.id]).toEqual([await boris.id()]);
+    expect(values[due.id]).toMatchObject({ start: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+
+    // Changed, and removed with null; the other settings stay.
+    expect((await invoke("update_database_property", { databaseId: db.id, propertyId: stage.id, config: { default: "done" } })).config).toMatchObject({ options, default: "done" });
+    const cleared = await invoke("update_database_property", { databaseId: db.id, propertyId: stage.id, config: { default: null } });
+    expect(cleared.config.default ?? null).toBeNull();
+    expect(cleared.config.options).toHaveLength(2);
+
+    // What the app refuses: a default that doesn't fit, one on a type that has none, and one on a unique property.
+    const refused = async (args: Record<string, unknown>) => (await call(client, "update_database_property", { databaseId: db.id, ...args })).error;
+    expect(await refused({ propertyId: stage.id, config: { default: "unknown" } })).toBe(true);
+    expect(await refused({ propertyId: owner.id, config: { default: "someone" } })).toBe(true);
+    const code = (await invoke("get_database_schema", { databaseId: db.id })).properties.find((p: { name: string }) => p.name === "Code");
+    await invoke("set_database_unique_constraints", { databaseId: db.id, constraints: [{ propertyIds: [code.id] }] });
+    expect(await refused({ propertyId: code.id, config: { default: "X-1" } })).toBe(true);
+    const formula = await invoke("create_database_property", { databaseId: db.id, name: "Twice", type: "formula", config: { expression: 'prop("Code")' } });
+    expect(await refused({ propertyId: formula.id, config: { default: "x" } })).toBe(true);
+    expect((await invoke("get_database_schema", { databaseId: db.id })).properties.find((p: { id: string }) => p.id === code.id).config).not.toHaveProperty("default");
   });
 
   it("converts a property with a mapping, restores it and merges select options", async () => {
@@ -2698,7 +2737,7 @@ describe("MCP server", () => {
       const blank = await boris.createPage(personal, "Blank");
       const filled = await call(writer, "use_template", { templateId: mine, pageId: blank });
       expect(filled.error, filled.text).toBe(false);
-      expect(filled.json()).toEqual({ pageId: blank, created: false });
+      expect(filled.json()).toEqual({ pageId: blank, created: false, automations: { added: 0, paused: 0 } });
 
       // A page with content is refused, text or not: nothing is overwritten.
       const written = await boris.createPage(personal, "Written");
@@ -2730,6 +2769,38 @@ describe("MCP server", () => {
       await reader.close();
       await outside.close();
     }
+  });
+
+  it("sets the conditions and the time zone of an automation, keeping them on a change that leaves them out", async () => {
+    const client = await connect(await token([personal], false));
+    const invoke = async (name: string, args: Record<string, unknown>) => {
+      const result = await call(client, name, args);
+      expect(result.error, result.text).toBe(false);
+      return result.json();
+    };
+    const tasks = await invoke("create_database", { spaceId: personal, title: "Synthetic tasks", columns: [{ name: "Note", type: "text" }, { name: "Due", type: "date" }] });
+    const id = (name: string) => tasks.columns.find((c: { name: string }) => c.name === name)!.id;
+    const conditions = [{ type: "row", filter: { mode: "and", children: [{ propertyId: id("Note"), operator: "is_not_empty" }] } }];
+    const trigger = { type: "date_reached", propertyId: id("Due"), offset: { n: 1, unit: "days" }, time: "08:00" };
+    const steps = [{ type: "update_row", values: { [id("Note")]: "Due tomorrow" } }];
+    const { automation } = await invoke("create_database_automation", { databaseId: tasks.id, trigger, steps, conditions, timeZone: "Europe/Paris" });
+    expect(automation).toMatchObject({ trigger, conditions, timeZone: "Europe/Paris" });
+
+    const target = { databaseId: tasks.id, automationId: automation.id };
+    expect((await invoke("update_database_automation", { ...target, name: "Renamed" })).automation).toMatchObject({ name: "Renamed", trigger, conditions, timeZone: "Europe/Paris" });
+    expect((await invoke("update_database_automation", { ...target, enabled: false })).automation).toMatchObject({ enabled: false, conditions, timeZone: "Europe/Paris" });
+    expect((await invoke("update_database_automation", { ...target, conditions: [], timeZone: null })).automation).toMatchObject({ name: "Renamed", conditions: [], timeZone: null });
+
+    // A time zone that doesn't exist, and a condition on a row where there is none, are refused as in the app, in the
+    // person's language (only the texts of error.* are given to agents in English).
+    const zone = await call(client, "update_database_automation", { ...target, timeZone: "Nowhere/City" });
+    expect([zone.error, zone.text]).toEqual([true, expect.stringContaining(tIn("fr", "recurrence.badTimeZone"))]);
+    const daily = { type: "schedule", frequency: "daily", timeZone: "Europe/Paris", startDate: "2030-01-01" };
+    const scheduled = (more: object) => call(client, "create_database_automation", { databaseId: tasks.id, trigger: daily, steps: [{ type: "add_row", databaseId: tasks.id, values: {} }], ...more });
+    const noRow = await scheduled({ conditions });
+    expect([noRow.error, noRow.text]).toEqual([true, expect.stringContaining(tIn("fr", "automation.conditionNoRow"))]);
+    expect((await scheduled({})).error).toBe(false);
+    await client.close();
   });
 
   it("reports API errors to the agent", async () => {

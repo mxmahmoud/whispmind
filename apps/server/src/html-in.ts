@@ -2,6 +2,7 @@ import { parse, HTMLElement, TextNode, type Node } from "node-html-parser";
 import type { ProseMirrorNode } from "./collab.js";
 import type { ImportedFile, MarkdownLinks } from "./markdown-in.js";
 import { isPlayableAudio } from "@whispmind/shared";
+import { unclosedAsText } from "./ai-web.js";
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
 
@@ -61,12 +62,130 @@ const DROPPED = new Set([
   "map",
 ]);
 
+/** Elements left open that keep what follows them, as the parser has it; any other gives what it holds to the element around it. */
+const KEPT_OPEN = new Set([
+  "plaintext",
+  "textarea",
+  "title",
+  "iframe",
+  "xmp",
+  "noembed",
+  "noframes",
+  "script",
+  "style",
+  "noscript",
+  "template",
+  "math",
+  "svg",
+  "frameset",
+]);
+/** Elements one inside the other, at most: what lies deeper is read without the elements around it. Real pages stay far below. */
+const MAX_DEPTH = 100;
+/** Empty cells added to the tables of a file whose rows are not equally long, at most: a page couldn't hold more, and a short file could ask for millions. */
+const MAX_BLANK_CELLS = 50_000;
+
+/** The options of one reading, and what is left of its MAX_BLANK_CELLS. */
+type Opts = HtmlInOptions & { blankCells: number };
+
+const tagOf = (el: HTMLElement) => el.rawTagName?.toLowerCase() ?? "";
 const linkMark = (href: string): Mark => ({ type: "link", attrs: { href, target: "_blank", rel: "noopener noreferrer nofollow", class: null } });
 const hasClass = (el: HTMLElement, name: string) => el.classList.contains(name);
 
+/** Written at the end of the HTML: the elements around it in the tree are those the file never closes. */
+const END = "<end-of-file/>";
+
+/**
+ * HTML as a tree of elements. Files come from anywhere and the server answers nothing else while one is read: reading
+ * takes time in proportion to the file's size, whatever its markup (see "HTML made to slow the import down" in
+ * test/import-files.test.ts).
+ */
+export function htmlTree(html: string): HTMLElement {
+  // A tag the file's end cuts off isn't text: a browser leaves it out too.
+  const lastTag = html.lastIndexOf("<");
+  if (lastTag >= 0 && /^<\/?[a-z]/i.test(html.slice(lastTag, lastTag + 3)) && !html.includes(">", lastTag)) html = html.slice(0, lastTag);
+  const root = parse(unclosedAsText(html) + END, {
+    comment: false,
+    blockTextElements: { script: true, style: true, noscript: true },
+    // Left alone, the parser moves what each open element holds up one level at a time, in time growing with the square of
+    // their number: settleOpen does it at once.
+    parseNoneClosedTags: true,
+  });
+  settleOpen(root);
+  limitDepth(root);
+  return root;
+}
+
+/**
+ * Elements the file never closes, settled as the parser does by default: they go, and what they hold stays where they
+ * were. A list or a form without its end must not take in, and lose, the rest of the page.
+ */
+function settleOpen(root: HTMLElement): void {
+  // They are each other's last child, down to END.
+  const open = [root];
+  let last = root.childNodes.at(-1);
+  while (last instanceof HTMLElement && last.childNodes.length) {
+    open.push(last);
+    last = last.childNodes.at(-1);
+  }
+  // END itself, or the text of an element read as text (a script), which took it in.
+  if (last instanceof TextNode) {
+    if (last.rawText.endsWith(END)) last.rawText = last.rawText.slice(0, -END.length);
+  } else open.at(-1)!.childNodes.pop();
+
+  // From the innermost one out, which one takes what each holds: itself when it stays, as the outermost one does. Of two
+  // of the same kind (a <div> in a <div>) the outer one stays, and what the inner one holds comes after it.
+  const into = open.map((_, i) => i);
+  for (let i = open.length - 1; i > 1; i--) {
+    const tag = tagOf(open[i]!);
+    if (KEPT_OPEN.has(tag)) continue;
+    const twin = tag === tagOf(open[i - 1]!);
+    into[i] = twin ? i - 2 : i - 1;
+    if (twin) i--;
+  }
+  for (let i = 1; i < open.length; i++) open[i - 1]!.childNodes.pop();
+  const place = [root];
+  for (let i = 1; i < open.length; i++) {
+    const el = open[i]!;
+    const stays = into[i] === i;
+    const parent = stays ? place[i - 1]! : place[into[i]!]!;
+    for (const node of stays ? [el] : el.childNodes) {
+      node.parentNode = parent;
+      parent.childNodes.push(node);
+    }
+    place.push(stays ? el : parent);
+  }
+}
+
+/** Takes out the elements nested deeper than MAX_DEPTH: a tree is read by calls inside calls, and a file could nest more than a program can make. */
+function limitDepth(root: HTMLElement): void {
+  const level = new Map<HTMLElement, number>([[root, 0]]);
+  // Elements found while the map is gone through are gone through too.
+  for (const [el, depth] of level) {
+    if (depth === MAX_DEPTH) {
+      el.childNodes = innermost(el);
+      for (const node of el.childNodes) node.parentNode = el;
+      continue;
+    }
+    for (const c of el.childNodes) if (c instanceof HTMLElement && c.childNodes.length) level.set(c, depth + 1);
+  }
+}
+
+/** The texts of an element, and those of its elements that hold nothing (a line break, an image), in their order. */
+function innermost(el: HTMLElement): Node[] {
+  const out: Node[] = [];
+  const stack: Node[] = [el];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (node !== el && !node.childNodes.length) out.push(node);
+    else if (!(node instanceof HTMLElement) || !DROPPED.has(tagOf(node))) for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push(node.childNodes[i]!);
+  }
+  return out;
+}
+
 /** An HTML page (another tool's export, a saved web page, a Word document once converted) as the editor's JSON. */
-export function parseHtml(html: string, o: HtmlInOptions = {}): HtmlPage {
-  const root = parse(html, { comment: false, blockTextElements: { script: true, style: true, noscript: true } });
+export function parseHtml(html: string, options: HtmlInOptions = {}): HtmlPage {
+  const o: Opts = { ...options, blankCells: MAX_BLANK_CELLS };
+  const root = htmlTree(html);
   const body = root.querySelector("body") ?? root;
 
   // Other tools' exports put the title and the icon in a header above the content (with the row's properties).
@@ -107,21 +226,31 @@ const rawText = (el: HTMLElement) => el.text.replace(/\r\n?/g, "\n").replace(/\n
 
 /** Marks set by inline styles, as in pages saved from online editors (bold or italic spans). */
 function styleMarks(el: HTMLElement): Mark[] {
-  const style = (el.getAttribute("style") ?? "").toLowerCase();
-  if (!style) return [];
+  let weight: string | undefined;
+  let italic = false;
+  let decoration = "";
+  // One declaration after the other: a search for a name in the whole attribute can take the square of its length.
+  for (const declaration of (el.getAttribute("style") ?? "").toLowerCase().split(";")) {
+    const colon = declaration.indexOf(":");
+    if (colon < 0) continue;
+    const name = declaration.slice(0, colon).trim();
+    const value = declaration.slice(colon + 1).trim();
+    if (name === "font-weight") weight ??= /^\w+/.exec(value)?.[0];
+    else if (name === "font-style") italic ||= value.startsWith("italic");
+    else if (name.startsWith("text-decoration")) decoration += ` ${value}`;
+  }
   const out: Mark[] = [];
-  const weight = /font-weight\s*:\s*(\w+)/.exec(style)?.[1];
   if (weight && (weight === "bold" || weight === "bolder" || Number(weight) >= 600)) out.push({ type: "bold" });
-  if (/font-style\s*:\s*italic/.test(style)) out.push({ type: "italic" });
-  if (/text-decoration[\w-]*\s*:[^;]*underline/.test(style)) out.push({ type: "underline" });
-  if (/text-decoration[\w-]*\s*:[^;]*line-through/.test(style)) out.push({ type: "strike" });
+  if (italic) out.push({ type: "italic" });
+  if (decoration.includes("underline")) out.push({ type: "underline" });
+  if (decoration.includes("line-through")) out.push({ type: "strike" });
   return out;
 }
 
 const withMarks = (marks: Mark[], more: Mark[]) => [...marks, ...more.filter((m) => !marks.some((x) => x.type === m.type))];
 
 /** Nodes as a mix of inline nodes and blocks; toBlocks and toInline sort them out where they land. */
-function convert(nodes: Node[], marks: Mark[], o: HtmlInOptions): ProseMirrorNode[] {
+function convert(nodes: Node[], marks: Mark[], o: Opts): ProseMirrorNode[] {
   const out: ProseMirrorNode[] = [];
   for (const node of nodes) {
     if (node instanceof TextNode) {
@@ -130,13 +259,14 @@ function convert(nodes: Node[], marks: Mark[], o: HtmlInOptions): ProseMirrorNod
       continue;
     }
     if (!(node instanceof HTMLElement)) continue;
-    out.push(...element(node, marks, o));
+    // One at a time: a call takes only so many arguments, and an element may hold more.
+    for (const n of element(node, marks, o)) out.push(n);
   }
   return out;
 }
 
-function element(el: HTMLElement, marks: Mark[], o: HtmlInOptions): ProseMirrorNode[] {
-  const tag = el.rawTagName?.toLowerCase() ?? "";
+function element(el: HTMLElement, marks: Mark[], o: Opts): ProseMirrorNode[] {
+  const tag = tagOf(el);
   const children = (m = marks) => convert(el.childNodes, m, o);
   const blocks = () => toBlocks(children(marks.filter((m) => m.type === "link")));
   if (DROPPED.has(tag)) {
@@ -246,21 +376,25 @@ function element(el: HTMLElement, marks: Mark[], o: HtmlInOptions): ProseMirrorN
   }
 }
 
+/** Whether an element, or one around it, is what is looked for (closest() reads its selector again for each of them). */
+function within(el: HTMLElement, wanted: (el: HTMLElement) => boolean): boolean {
+  for (let p: Node | null = el; p instanceof HTMLElement; p = p.parentNode) if (wanted(p)) return true;
+  return false;
+}
+
 /** An equation of KaTeX or MathML, from the LaTeX it keeps in an <annotation>: a block when it is shown on its own. */
 function equation(el: HTMLElement): ProseMirrorNode[] {
   const annotation = el.querySelectorAll("annotation").find((a) => /tex/i.test(a.getAttribute("encoding") ?? ""));
   const latex = (annotation?.text ?? "").trim();
   if (!latex) return [{ type: "text", text: el.text.replace(/\s+/g, " ") }].filter((n) => n.text.trim());
   const display =
-    hasClass(el, "katex-display") ||
     el.getAttribute("display") === "block" ||
-    !!el.closest(".katex-display") ||
-    !!el.closest("figure.equation") ||
+    within(el, (p) => hasClass(p, "katex-display") || (tagOf(p) === "figure" && hasClass(p, "equation"))) ||
     !!el.querySelector("math[display=block]");
   return [{ type: display ? "mathBlock" : "mathInline", attrs: { latex } }];
 }
 
-function anchor(el: HTMLElement, marks: Mark[], o: HtmlInOptions): ProseMirrorNode[] {
+function anchor(el: HTMLElement, marks: Mark[], o: Opts): ProseMirrorNode[] {
   const href = (el.getAttribute("href") ?? "").trim();
   if (!href || href.startsWith("#") || /^(javascript|data|vbscript):/i.test(href)) return convert(el.childNodes, marks, o);
   if (SAFE_URL.test(href)) return convert(el.childNodes, [...marks.filter((m) => m.type !== "link"), linkMark(href)], o);
@@ -286,7 +420,7 @@ function fileBlock(file: ImportedFile, alt = ""): ProseMirrorNode {
   return { type: "fileAttachment", attrs: { url: file.url, name: file.name, size: file.size, mimeType: file.mimeType } };
 }
 
-function image(src: string, alt: string, o: HtmlInOptions): ProseMirrorNode[] {
+function image(src: string, alt: string, o: Opts): ProseMirrorNode[] {
   src = src.trim();
   if (!src) return [];
   if (/^https?:\/\//i.test(src)) return [{ type: "image", attrs: { src, alt: alt || null } }];
@@ -300,7 +434,7 @@ function image(src: string, alt: string, o: HtmlInOptions): ProseMirrorNode[] {
   return file ? [fileBlock(file, alt)] : [];
 }
 
-function media(src: string, o: HtmlInOptions): ProseMirrorNode[] {
+function media(src: string, o: Opts): ProseMirrorNode[] {
   src = src.trim();
   if (!src) return [];
   if (/^https?:\/\//i.test(src)) return [{ type: "paragraph", content: [{ type: "text", text: src, marks: [linkMark(src)] }] }];
@@ -308,12 +442,23 @@ function media(src: string, o: HtmlInOptions): ProseMirrorNode[] {
   return file ? [fileBlock(file)] : [];
 }
 
-function list(el: HTMLElement, ordered: boolean, o: HtmlInOptions): ProseMirrorNode[] {
+/** The box an item of a list starts with, when it is a task: in the item itself, not in a list inside it. */
+function checkbox(li: HTMLElement): HTMLElement | null {
+  const isBox = (n: HTMLElement) => tagOf(n) === "input" && n.getAttribute("type")?.toLowerCase() === "checkbox";
+  for (const c of li.childNodes) {
+    if (!(c instanceof HTMLElement)) continue;
+    const tag = tagOf(c);
+    if (isBox(c) || (tag === "div" && hasClass(c, "checkbox"))) return c;
+    const inside = tag === "label" || tag === "p" ? c.childNodes.find((n): n is HTMLElement => n instanceof HTMLElement && isBox(n)) : undefined;
+    if (inside) return inside;
+  }
+  return null;
+}
+
+function list(el: HTMLElement, ordered: boolean, o: Opts): ProseMirrorNode[] {
   const items = el.childNodes.filter((c): c is HTMLElement => c instanceof HTMLElement && c.rawTagName?.toLowerCase() === "li");
   // Toggle lists of other tools' exports hold a <details> per item.
   if (hasClass(el, "toggle")) return items.flatMap((li) => toBlocks(convert(li.childNodes, [], o)));
-  const checkbox = (li: HTMLElement) =>
-    li.querySelector(":scope > input[type=checkbox], :scope > label > input[type=checkbox], :scope > p > input[type=checkbox], :scope > div.checkbox") ?? null;
   const task = hasClass(el, "to-do-list") || (items.length > 0 && items.every((li) => checkbox(li)));
   const out = items.map((li): ProseMirrorNode => {
     let checked = false;
@@ -337,8 +482,21 @@ function list(el: HTMLElement, ordered: boolean, o: HtmlInOptions): ProseMirrorN
   ];
 }
 
-function table(el: HTMLElement, o: HtmlInOptions): ProseMirrorNode[] {
-  const rows = el.querySelectorAll("tr").filter((tr) => tr.closest("table") === el);
+/** The rows of a table, without those of a table inside one of its cells. */
+function tableRows(el: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const stack: Node[] = [el];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (!(node instanceof HTMLElement) || (node !== el && tagOf(node) === "table")) continue;
+    if (tagOf(node) === "tr") out.push(node);
+    for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push(node.childNodes[i]!);
+  }
+  return out;
+}
+
+function table(el: HTMLElement, o: Opts): ProseMirrorNode[] {
+  const rows = tableRows(el);
   if (!rows.length) return [];
   const cells = rows.map((tr) =>
     tr.childNodes
@@ -349,7 +507,16 @@ function table(el: HTMLElement, o: HtmlInOptions): ProseMirrorNode[] {
         return { header: cell.rawTagName.toLowerCase() === "th", content: blocks.length ? blocks : [{ type: "paragraph" }] };
       }),
   );
-  const width = Math.max(1, ...cells.map((r) => r.length));
+  let width = 1;
+  let held = 0;
+  for (const r of cells) {
+    width = Math.max(width, r.length);
+    held += r.length;
+  }
+  // Rows too uneven to make a table of, in this table or with those before it: their texts, one after the other.
+  const blank = width * cells.length - held;
+  if (blank > o.blankCells) return cells.flatMap((r) => r.flatMap((c) => c.content.filter((p) => p.content?.length)));
+  o.blankCells -= blank;
   return [
     {
       type: "table",
@@ -372,7 +539,7 @@ function flattenToParagraphs(n: ProseMirrorNode): ProseMirrorNode[] {
   return (n.content ?? []).flatMap(flattenToParagraphs);
 }
 
-function figure(el: HTMLElement, o: HtmlInOptions): ProseMirrorNode[] {
+function figure(el: HTMLElement, o: Opts): ProseMirrorNode[] {
   if (hasClass(el, "callout")) {
     // An icon, then the text: a callout.
     const divs = el.childNodes.filter((c): c is HTMLElement => c instanceof HTMLElement);
@@ -418,7 +585,7 @@ function figure(el: HTMLElement, o: HtmlInOptions): ProseMirrorNode[] {
   );
 }
 
-function columns(el: HTMLElement, o: HtmlInOptions): ProseMirrorNode[] {
+function columns(el: HTMLElement, o: Opts): ProseMirrorNode[] {
   const cols = el.childNodes
     .filter((c): c is HTMLElement => c instanceof HTMLElement)
     .map((c) => toBlocks(convert(c.childNodes, [], o)))
@@ -465,7 +632,7 @@ function trimInline(nodes: ProseMirrorNode[]): ProseMirrorNode[] {
   for (let i = out.length - 1; i >= 0; i--) {
     const n = out[i]!;
     if (n.type === "text") {
-      n.text = n.text!.replace(/\s+$/, "");
+      n.text = n.text!.trimEnd();
       if (n.text) break;
     } else break;
   }

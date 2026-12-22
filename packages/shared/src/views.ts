@@ -12,7 +12,7 @@ import type {
   SelectOption,
 } from "./databases.js";
 import type { FormulaResult } from "./formula.js";
-import { dateTimeFormat, intlLocale, t } from "./i18n/index.js";
+import { currentLocale, dateTimeFormat, intlLocale, t } from "./i18n/index.js";
 
 // Kept here, not imported from databases.ts, which imports this module.
 const hasOptions = (type: PropertyType) => type === "select" || type === "multi_select" || type === "status";
@@ -773,7 +773,9 @@ function groupKeysOf(prop: DatabaseProperty, row: DatabaseRow, ctx: ViewContext)
  */
 export function groupRows(prop: DatabaseProperty, rows: DatabaseRow[], ctx: ViewContext): RowGroup[] {
   const groups = new Map<string, RowGroup>();
-  const empty: RowGroup = { key: "", label: t("group.none", { name: prop.name.toLowerCase() }), rows: [] };
+  // Inside a phrase the name takes a small letter ("No status"), but for German nouns, which keep their capital.
+  const name = currentLocale() === "de" ? prop.name : prop.name.toLowerCase();
+  const empty: RowGroup = { key: "", label: t("group.none", { name }), rows: [] };
   if (hasOptions(prop.type)) {
     for (const o of orderedOptions(prop)) groups.set(o.id, { key: o.id, label: o.name, option: o, rows: [] });
   }

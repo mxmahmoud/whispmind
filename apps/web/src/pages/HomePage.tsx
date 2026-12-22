@@ -1,6 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
 import { t } from "@whispmind/shared";
-import { api } from "../lib/api";
+import { useHome } from "../lib/home";
 import { useSession } from "../lib/session";
 import { Rich } from "../components/ui";
 import { PagePage } from "./PagePage";
@@ -12,11 +11,15 @@ import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";
 import { PageSkeleton } from "../components/Skeleton";
 
-/** The user's home page: an ordinary page of widgets, created on first visit. Offline, a plain welcome. */
+/**
+ * What opens at start: the page the person chose (see the page menu), or else their home page, an ordinary page of
+ * widgets created on first visit. The server falls back to the home page when the chosen one can't be opened any
+ * more. Offline, a plain welcome.
+ */
 export function HomePage() {
-  const home = useQuery({ queryKey: ["home"], queryFn: async () => (await api<{ pageId: string }>("/home")).pageId, staleTime: Infinity, retry: 1 });
+  const home = useHome();
   if (home.isLoading) return <PageSkeleton />;
-  if (home.data) return <PagePage id={home.data} />;
+  if (home.data) return <PagePage id={home.data.pageId} />;
   return <Welcome />;
 }
 

@@ -1,0 +1,517 @@
+import type { CellValue, DatabaseProperty } from "./databases.js";
+import type { GalleryTemplate } from "./gallery.js";
+import type { MessageKey } from "./i18n/types.js";
+
+/**
+ * AI runs: work a model does in several steps on the server (plan, gather, draft, review…), for a person's question in
+ * the chat or for an automation. A run goes on when its tab is closed, survives a restart of the server, and keeps to
+ * limits set by administrators (Administration › AI). The engine is apps/server/src/ai-runs.ts.
+ */
+
+/** Where a run comes from: a conversation of the AI assistant, or an automation's `ai` step. */
+export const AI_RUN_ORIGINS = ["chat", "automation"] as const;
+export type AiRunOrigin = (typeof AI_RUN_ORIGINS)[number];
+
+/** The ways a run works: `answer` (a question in the chat), `task` (an automation's instructions). */
+export const AI_RECIPES = ["answer", "task"] as const;
+export type AiRecipeName = (typeof AI_RECIPES)[number];
+
+/**
+ * - queued: waits for its turn (or to start again after a restart);
+ * - running: a step is under way;
+ * - waiting: waits to try a step again (the service asked to slow down) or for the AI service to come back;
+ * - delivering: done, its result being handed over (to the automation that started it): never done twice;
+ * - done, failed (see `error`), cancelled (stopped by its owner or an administrator), expired (ran out of time).
+ */
+export const AI_RUN_STATUSES = ["queued", "running", "waiting", "delivering", "done", "failed", "cancelled", "expired"] as const;
+export type AiRunStatus = (typeof AI_RUN_STATUSES)[number];
+/** Runs not over yet. */
+export const AI_RUN_OPEN_STATUSES = ["queued", "running", "waiting", "delivering"] as const satisfies readonly AiRunStatus[];
+export const isOpenAiRun = (status: AiRunStatus) => (AI_RUN_OPEN_STATUSES as readonly AiRunStatus[]).includes(status);
+
+export const AI_RUN_STEP_STATUSES = ["pending", "running", "done", "failed", "skipped"] as const;
+export type AiRunStepStatus = (typeof AI_RUN_STEP_STATUSES)[number];
+
+export const AI_PROPOSAL_STATUSES = ["open", "applying", "applied", "dismissed", "failed"] as const;
+export type AiProposalStatus = (typeof AI_PROPOSAL_STATUSES)[number];
+
+/**
+ * How much the model thinks, as the assistant plugin names it (apps/server/plugins/assistant/effort.js): "default"
+ * sends nothing and leaves it to the service.
+ */
+export const AI_EFFORT_LEVELS = ["default", "off", "low", "medium", "high", "max"] as const;
+export type AiEffortLevel = (typeof AI_EFFORT_LEVELS)[number];
+export const isAiEffortLevel = (value: unknown): value is AiEffortLevel => (AI_EFFORT_LEVELS as readonly unknown[]).includes(value);
+
+/** How much longer a run may take at an effort: the more the model thinks, the longer each answer takes. */
+export const AI_EFFORT_FACTORS: Readonly<Record<AiEffortLevel, number>> = { default: 1, off: 1, low: 1, medium: 1.5, high: 2, max: 4 };
+
+/** One level below (sub-steps, such as the notes of a thorough answer, think a little less than the run). */
+export function lowerEffort(level: AiEffortLevel): AiEffortLevel {
+  return level === "max" ? "high" : level === "high" ? "medium" : level === "medium" ? "low" : level;
+}
+
+/** The efforts a person chooses by name in the assistant, as levels (the plugin's PRESETS, effort.js). */
+const AI_EFFORT_CHOICES: Readonly<Record<string, AiEffortLevel>> = { fast: "low", thorough: "high", max: "max" };
+
+/**
+ * The level of what a person chose ("fast", "thorough", "max", or a level): undefined for "default", nothing or
+ * anything unknown, which leaves it to the administrators' setting for runs.
+ */
+export function chosenEffort(choice: string | null | undefined): AiEffortLevel | undefined {
+  if (!choice || choice === "default") return undefined;
+  if (Object.hasOwn(AI_EFFORT_CHOICES, choice)) return AI_EFFORT_CHOICES[choice];
+  return isAiEffortLevel(choice) ? choice : undefined;
+}
+
+/** The fixed bounds of runs; the others are instance settings (`aiRunsPerDay`, `aiRunCalls`…). */
+export const AI_RUN_LIMITS = {
+  /** Runs a person may start in an hour, from the chat. */
+  perHour: 6,
+  /** Runs of a person from the chat at work (not over) at once, and of one conversation. */
+  openPerUser: 2,
+  openPerConversation: 1,
+  /** Runs one automation may start in 24 hours, and the time between two. */
+  perAutomationDay: 20,
+  automationCoolDownMs: 60_000,
+  /** The longest a run may work, whatever its effort, in minutes. */
+  maxMinutes: 60,
+  /** Characters a model call may send (instructions and messages together). */
+  charsPerCall: 60_000,
+  /** Restarts of the server while a run is at work: at this many, it fails ("interrupted"). */
+  attempts: 3,
+  /** Times a step is tried again after the service asked to slow down or was down, and the waits between. */
+  retries: 2,
+  retryDelaysMs: [5_000, 30_000] as readonly number[],
+  /** The longest wait a service may ask for before a step is tried again; asked for longer, the run fails. */
+  retryMaxMs: 120_000,
+  /** How long a run waits for the AI service to come back (it restarts when its settings change). */
+  providerWaitMs: 10 * 60_000,
+  /**
+   * A run whose turn comes later than this after it was asked for (the server was off) neither starts nor goes on; one
+   * that has written its answer ends with it.
+   */
+  startWithinMs: 24 * 3600_000,
+  /** Finished runs kept per automation. */
+  keptPerAutomation: 20,
+  /** The last characters of the text being written that a run's progress shows. */
+  liveChars: 4_000,
+  /** Largest request a run may be started with (its JSON). */
+  requestBytes: 256 * 1024,
+} as const;
+
+/**
+ * How long a run may work, in ms: the administrators' minutes times the effort's factor, at most AI_RUN_LIMITS.maxMinutes.
+ * The time it waits (for its turn, to try a step again, for the AI service, for the server to start) doesn't count.
+ */
+export function aiRunMs(minutes: number, effort: AiEffortLevel): number {
+  return Math.round(Math.min(AI_RUN_LIMITS.maxMinutes, Math.max(1, minutes) * AI_EFFORT_FACTORS[effort]) * 60_000);
+}
+
+/**
+ * Why a run failed, was cancelled or expired (its `error`), each with a text (`ai.runError.<code>`):
+ * - interrupted: the server stopped during it AI_RUN_LIMITS.attempts times;
+ * - delivery_interrupted: the server stopped while its result was being handed over (it is never handed over twice);
+ * - delivery_failed: the automation could not take the result;
+ * - provider_unavailable: no AI service for AI_RUN_LIMITS.providerWaitMs;
+ * - quota_exhausted, key, model, daily_limit, rate_limited, too_fast, down, timeout, refused: what the service said
+ *   (the last four only once the step was tried again AI_RUN_LIMITS.retries times);
+ * - call_limit, time_limit: the run's bounds (time_limit also for a run cut off that couldn't go on within
+ *   AI_RUN_LIMITS.startWithinMs); too_late: it couldn't start in that time; too_long: a step sent too much text;
+ * - bad_answer: the model gave nothing to use (no text, no values that could be read, or it declined to answer);
+ * - runs_off: administrators turned runs off; forbidden: its owner may no longer start runs (disabled, or a guest);
+ * - gone: what it was for (its automation) no longer exists;
+ * - cancelled: stopped by its owner or an administrator; error: anything else.
+ */
+export const AI_RUN_ERRORS = [
+  "interrupted",
+  "delivery_interrupted",
+  "delivery_failed",
+  "provider_unavailable",
+  "quota_exhausted",
+  "key",
+  "model",
+  "daily_limit",
+  "rate_limited",
+  "too_fast",
+  "down",
+  "timeout",
+  "refused",
+  "call_limit",
+  "time_limit",
+  "too_late",
+  "too_long",
+  "bad_answer",
+  "runs_off",
+  "forbidden",
+  "gone",
+  "cancelled",
+  "error",
+] as const;
+export type AiRunError = (typeof AI_RUN_ERRORS)[number];
+
+/** The text of a run's error code; an unknown code reads as "error". */
+export function aiRunErrorKey(code: string | null | undefined): MessageKey {
+  const known = (AI_RUN_ERRORS as readonly string[]).includes(code ?? "") ? (code as AiRunError) : "error";
+  return `ai.runError.${known}`;
+}
+
+// --- What the recipes do (apps/server/src/ai-recipes.ts) ------------------------------------------------------------------
+
+/** How much work a question of the chat gets: thorough adds notes on each sub-question and a second correction. */
+export const AI_RUN_DEPTHS = ["standard", "thorough"] as const;
+export type AiRunDepth = (typeof AI_RUN_DEPTHS)[number];
+
+/** How much work an automation's instructions get: checked adds a review and a correction. */
+export const AI_TASK_DEPTHS = ["quick", "checked"] as const;
+export type AiTaskDepth = (typeof AI_TASK_DEPTHS)[number];
+
+/**
+ * The kinds of steps, in the order they may come (a run has only some of them):
+ * - plan: what has to be found out (a question); queries: what to search the web for (an automation);
+ * - search_workspace, search_help, search_web: passages and results found; read_databases: the rows of the databases
+ *   that fit the request; read_web: the pages read;
+ * - note: notes on each sub-question; draft, review, revise: the text, its review, the corrections;
+ * - propose: suggested changes; check: links, references and suggested changes checked by the server.
+ */
+export const AI_RUN_STEP_KINDS = [
+  "plan",
+  "queries",
+  "search_workspace",
+  "read_databases",
+  "search_help",
+  "search_web",
+  "read_web",
+  "note",
+  "draft",
+  "review",
+  "revise",
+  "propose",
+  "check",
+] as const;
+export type AiRunStepKind = (typeof AI_RUN_STEP_KINDS)[number];
+
+/** The name of a step for the timeline; an unknown kind reads as "Working". */
+export function aiStepKey(kind: string | null | undefined): MessageKey {
+  const known = (AI_RUN_STEP_KINDS as readonly string[]).includes(kind ?? "") ? (kind as AiRunStepKind) : "working";
+  return `ai.step.${known}`;
+}
+
+/**
+ * What the reader of a result should know, each with a text (`ai.notice.<code>`):
+ * - instructions_in_sources: something the run read holds instructions meant for an AI;
+ * - cut: the text reached the longest length or time and ends early;
+ * - plan_simplified: no plan could be made, the request was worked on as one question;
+ * - not_reviewed, not_revised: the review, or the corrections it asked for, couldn't be made;
+ * - nothing_found: nothing the run searched held anything: the text rests on what the model knows;
+ * - page_in_part: the page being read is too long for a model call, which got its beginning and passages found in it;
+ * - workspace_unavailable: the pages couldn't be searched; web_off: the web was asked for but isn't allowed (any more);
+ *   web_failed: a web search didn't work, or none of the pages found could be read;
+ * - links_removed: images, or links to addresses the run didn't gather, were taken out;
+ * - references_removed: references to sources that don't exist were taken out;
+ * - suggestions_failed: changes were asked for, but none could be suggested; suggestions_left_out: some of those the
+ *   model wrote couldn't be used, or were too many.
+ */
+export const AI_RUN_NOTICES = [
+  "instructions_in_sources",
+  "cut",
+  "plan_simplified",
+  "not_reviewed",
+  "not_revised",
+  "nothing_found",
+  "page_in_part",
+  "workspace_unavailable",
+  "web_off",
+  "web_failed",
+  "links_removed",
+  "references_removed",
+  "suggestions_failed",
+  "suggestions_left_out",
+] as const;
+export type AiRunNotice = (typeof AI_RUN_NOTICES)[number];
+
+export const aiNoticeKey = (notice: AiRunNotice): MessageKey => `ai.notice.${notice}`;
+
+/** Something a run read, under the number its text refers to it with ("[2]"). */
+export interface AiRunSource {
+  n: number;
+  type: "page" | "help" | "web";
+  /** The page's id, or the help section's. */
+  id?: string;
+  /** Web pages: their address (http or https). */
+  url?: string;
+  title: string;
+  /** Whether the text refers to it. */
+  cited: boolean;
+}
+
+/** What every result has beside its text or values. */
+export interface AiResultBase {
+  sources: AiRunSource[];
+  notices: AiRunNotice[];
+  /** Whether it rests on pages of the web (suggested changes then say so). */
+  web: boolean;
+}
+
+/** The result of a question (recipe `answer`): Markdown made safe (ai-sanitize.ts), with references such as [2]. */
+export interface AiAnswerResult extends AiResultBase {
+  text: string;
+  /** Changes suggested (rows of ai_run_proposals). */
+  proposals: number;
+}
+
+/** The result of an automation's instructions (recipe `task`), made safe; values that couldn't be used are null or left out. */
+export interface AiTaskResult extends AiResultBase {
+  /** Whether a page of the web was read: `web` is also true when there is only what the search service says of pages. */
+  webRead: boolean;
+  output:
+    | { kind: "text"; text: string }
+    /** By the fields' names; a date is "YYYY-MM-DD", with "THH:MM" when a time was given. */
+    | { kind: "fields"; fields: Record<string, string | number | boolean | null> }
+    /** Cells by column id, as the routes of rows take them (options by id, a date as { start, end }). */
+    | { kind: "rows"; rows: Record<string, unknown>[] };
+}
+
+/** What the timeline shows of a step (AiRunStepView.shown), by its kind; null for the kinds not listed. */
+export interface AiStepShown {
+  plan: { questions: { text: string; source: "workspace" | "help" | "web" | "none"; query: string }[]; outline: string[] };
+  queries: { queries: string[] };
+  search_workspace: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
+  read_databases: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
+  search_help: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
+  search_web: { searches: { query: string; results: { url: string; title: string }[]; failed: boolean }[] };
+  /** `error`: a code of ai-web.ts (timeout, http_status…) for a page that couldn't be read. */
+  read_web: { pages: { n: number | null; url: string; title: string; error: string | null }[] };
+  note: { questions: string[] };
+  review: { verdict: "ok" | "revise"; issues: string[]; unsupported: string[]; instructionsInSources: boolean };
+  propose: { count: number };
+  check: { proposals: number; removed: { images: number; links: number; references: number } };
+}
+
+/** What a run is doing now (not stored): the step's phase, and the end of the text the model is writing. */
+export interface AiRunLive {
+  /** The step's kind, "thinking" while the model thinks before writing, or "writing". */
+  phase: string;
+  /** Characters written in the current step. */
+  chars: number;
+  /** The last AI_RUN_LIMITS.liveChars of them: raw model text, to show as plain text only. */
+  tail: string;
+}
+
+/** A step of a run, as its owner sees it. */
+export interface AiRunStepView {
+  seq: number;
+  kind: string;
+  label: string;
+  status: AiRunStepStatus;
+  /** What the timeline may show of it (sub-questions, sources, issues), as the recipe chose; never page text. */
+  shown: unknown;
+  calls: number;
+  /** The time worked on it, over all its tries (without the waits between); null before the first. */
+  durationMs: number | null;
+  error: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+/** A run in a list (no steps). Dates are ISO strings. */
+export interface AiRunSummary {
+  id: string;
+  origin: AiRunOrigin;
+  originId: string;
+  recipe: AiRecipeName;
+  status: AiRunStatus;
+  /** A code of AI_RUN_ERRORS once it failed; while waiting, why it waits (rate_limited, provider_unavailable…). */
+  error: string | null;
+  stepIndex: number;
+  steps: number;
+  calls: number;
+  maxCalls: number;
+  effort: AiEffortLevel;
+  cancelRequested: boolean;
+  notBefore: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  seenAt: string | null;
+}
+
+/** GET /api/ai/runs: a run in its owner's list, with what tells it from the others. Nobody else gets this. */
+export interface AiOwnRun extends AiRunSummary {
+  /** The start of the question, or the name of the automation; null when there is none, or it can't be read any more. */
+  title: string | null;
+  /** The page the question was about, or the automation's database, while it exists and its owner may read it (opens at /page/:id). */
+  pageId: string | null;
+}
+
+/** A run with its steps, as its owner sees it. */
+export interface AiRunView extends AiRunSummary {
+  stepList: AiRunStepView[];
+  /** What the run produced once done (the recipe's result), else null. */
+  result: unknown;
+  /** Only while a step is under way. */
+  live: AiRunLive | null;
+  /** The time it may work at most, in ms (its waits don't count): compare it with the sum of its steps' `durationMs`. */
+  maxMs: number;
+}
+
+/** Where a suggested change goes: the space or page something is added to, the row or the database changed. */
+export interface AiProposalPlace {
+  kind: "space" | "page" | "row" | "database";
+  id: string;
+  title: string;
+  icon: string | null;
+  /** The name of a row's database, when its owner can read it. */
+  database?: string;
+}
+
+/** What of a suggested change couldn't be used, and isn't in it. */
+export interface AiLeftOut {
+  /** New rows: too many for one suggestion, or without a value that fits. */
+  rows: number;
+  /** Names of the columns whose values, or some of them, didn't fit or that the database doesn't have. */
+  columns: string[];
+}
+
+/** A change a run suggests, as its owner sees it in the run (what exactly it would write comes with its preview). */
+export interface AiRunProposalView {
+  id: string;
+  seq: number;
+  /** The kind of change: a tool name of the closed list (create_page, add_database_row…). */
+  tool: string;
+  /** The page, row or database it is about, if any. */
+  targetId: string | null;
+  /** The same by name, as it is now; null when it is gone or its owner can't read it any more. */
+  place: AiProposalPlace | null;
+  /** One line, written by the model: to show as plain text only. */
+  summary: string;
+  /** Null when all the model wrote is in it. */
+  leftOut: AiLeftOut | null;
+  status: AiProposalStatus;
+  /** What applying it made or changed: the id of a page, a row or, for several rows, their database (all open at /page/:id). */
+  appliedRef: string | null;
+  /** Rows added before one was refused (they are the first of the suggestion's rows); 0 for anything else. */
+  added: number;
+  /** Why it couldn't be applied, or not wholly: a sentence in its owner's language, to show as is. */
+  error: string | null;
+  createdAt: string;
+  /** When it was applied or dismissed, or failed. */
+  decidedAt: string | null;
+}
+
+/**
+ * What a suggested change does to a cell: `fill` (it is empty now), `replace` (what it holds now is lost), `clear` (it
+ * is emptied) or `same` (nothing). `replace` and `clear` must stand out where the change is shown.
+ */
+export const AI_CELL_EFFECTS = ["fill", "replace", "clear", "same"] as const;
+export type AiCellEffect = (typeof AI_CELL_EFFECTS)[number];
+
+/** A cell of a suggested change: what it holds now beside what it would hold (null: empty). */
+export interface AiProposalCell {
+  property: DatabaseProperty;
+  current: CellValue;
+  proposed: CellValue;
+  effect: AiCellEffect;
+}
+
+/** One thing a suggested change writes. Its Markdown is a model's, made safe: no image, links only to what the run read. */
+export type AiProposalChange =
+  /** A new page. */
+  | { kind: "page"; title: string; icon: string | null; markdown: string }
+  /** Text added at the end of a page; `end`: the last lines the page has now, as plain text. */
+  | { kind: "append"; end: string; markdown: string }
+  /** A new row; every cell is a `fill`. */
+  | { kind: "row"; cells: AiProposalCell[]; markdown: string }
+  /** Cells of a row that exists. */
+  | { kind: "cells"; cells: AiProposalCell[] }
+  /** A page made from a ready-made template, its automations paused. */
+  | { kind: "template"; name: string; description: string; icon: string | null; contents: GalleryTemplate["contents"]; automations: number };
+
+/** GET /api/ai/runs/:id/proposals/:pid/preview: what a suggested change would write, beside what is there now. */
+export interface AiProposalPreview {
+  proposal: AiRunProposalView;
+  /** Null when out of reach: it can't be applied then. */
+  place: AiProposalPlace | null;
+  /** One, or one per row to add; may be none when it can't be applied any more (`problem` says why). */
+  changes: AiProposalChange[];
+  /** Cells whose current value would be lost (`replace` and `clear`). Not 0: say so beside the button that applies it. */
+  overwrites: number;
+  /** The run read web pages: to label the change as based on content of the web. */
+  web: boolean;
+  /** Why it can't be applied as things are (rights, a lock, columns that changed), to show as is; null when it can. */
+  problem: string | null;
+  /**
+   * What was looked at, to send back when applying ({ "revision": … }): applying is refused when it changed meanwhile,
+   * and, for a change that overwrites something, when nothing was looked at.
+   */
+  revision: string;
+}
+
+/** GET /api/ai/info: whether the person may start a run now, with what, and how much they have left. */
+export interface AiInfo {
+  /** An AI service is set up, and lets this person in. False: nothing can be started; the lists below are empty. */
+  available: boolean;
+  /** Which kind of service answers (anthropic, openai, deepseek, ollama…); null when unavailable. */
+  service: string | null;
+  /** The efforts the person may choose, "default" (the administrators' setting) first. One: nothing to choose. */
+  efforts: string[];
+  /** The level runs use when nobody chooses. */
+  effort: AiEffortLevel;
+  /** Runs may search the web for them: administrators allow it, a search service is set, and they aren't a guest. */
+  web: boolean;
+  /** The host of the search service, for the consent; null without the web. */
+  searchHost: string | null;
+  /** Their automations may have an `ai` step. */
+  automations: boolean;
+  /** The bounds of one run: model calls, and minutes of work before the effort's factor (see aiRunMs). */
+  limits: { calls: number; minutes: number };
+  /** Runs started and at work, and the most of each. */
+  usage: AiRunUsage;
+  /**
+   * Their requests to the AI service today (chat, quick actions and runs together; limit 0: none), or everyone's
+   * (`scope` "server") once those of the whole server are used up; null when unavailable.
+   */
+  budget: { limit: number; used: number; scope: "person" | "server" } | null;
+}
+
+/** POST /api/ai/runs/preview: what a run would do, for the consent shown before it starts. No model call is made for it. */
+export interface AiRunPreview {
+  recipe: AiRecipeName;
+  steps: { kind: string; label: string }[];
+  minCalls: number;
+  maxCalls: number;
+  maxMs: number;
+  effort: AiEffortLevel;
+  /** Whether administrators let this person's runs read the web (the request says whether it is wanted). */
+  web: boolean;
+  searchHost: string | null;
+  usage: AiRunUsage;
+}
+
+/** GET /api/admin/ai/runs: a run as administrators see it: whose, where from and how it goes; never its text. */
+export interface AiAdminRun {
+  id: string;
+  person: { id: string; name: string; email: string };
+  origin: AiRunOrigin;
+  status: AiRunStatus;
+  /** A code of AI_RUN_ERRORS (see aiRunErrorKey). */
+  error: string | null;
+  cancelRequested: boolean;
+  calls: number;
+  maxCalls: number;
+  /** The time it worked so far, in ms, without its waits. */
+  durationMs: number;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+/** What a person may still start, for the chat's offer and Administration. */
+export interface AiRunUsage {
+  perDay: number;
+  usedDay: number;
+  perHour: number;
+  usedHour: number;
+  open: number;
+  openMax: number;
+}

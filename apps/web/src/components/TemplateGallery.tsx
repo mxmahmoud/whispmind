@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Database, Download, FileText, LayoutTemplate, Search, Upload, X } from "lucide-react";
-import { t, templateFileName, type GalleryTemplate, type PageSummary, type WorkspaceSummary } from "@whispmind/shared";
+import { ArrowLeft, Database, Download, FileText, LayoutTemplate, Search, Upload, X, Zap } from "lucide-react";
+import { t, templateFileName, type GalleryTemplate, type PageSummary, type TemplateAutomationsAdded, type WorkspaceSummary } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { keys, useRefreshPages, useWorkspaces } from "../lib/queries";
 import { pageIcon } from "../lib/icons";
@@ -11,6 +11,7 @@ import { workspaceName } from "../lib/labels";
 import { pickFiles } from "../editor/upload";
 import { Button, ErrorText, Select, useClosing } from "./ui";
 import { markNewPage } from "../lib/newPage";
+import { useDialogFocus } from "../lib/dialogFocus";
 
 /*
  * The template gallery: the ready-made templates, those shared with the whole server, and the template pages of
@@ -56,8 +57,10 @@ export function TemplateGalleryHost() {
 type Filter = "all" | "work" | "personal" | "server" | "space";
 const FILTERS: Filter[] = ["all", "work", "personal", "server", "space"];
 const matches = (tpl: GalleryTemplate, f: Filter) =>
-  f === "all" || (f === "server" ? tpl.source === "server" : f === "space" ? tpl.source === "space" : tpl.source === "builtin" && tpl.category === f);
+  f === "all" || (f === "server" ? tpl.source === "server" : f === "space" ? tpl.source === "space" : tpl.source === "builtin" && (tpl.category === f || tpl.category === "both"));
 const canAddPages = (w: WorkspaceSummary) => w.role === "owner" || w.role === "editor";
+/** The browser's time zone: the one of the automations a template brings, and the day their schedules start. */
+const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 async function download(tpl: GalleryTemplate) {
   const file = await api<{ name: string }>(`/gallery/${encodeURIComponent(tpl.id)}/file`);
@@ -96,14 +99,16 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // Once used: how many automations came paused, said before the dialog closes.
+  const [paused, setPaused] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
 
+  // The search, not the first field: that may be the choice of the space.
   useEffect(() => {
     if (window.matchMedia?.("(hover: hover)").matches) searchRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && close();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [close]);
+  }, []);
+  useDialogFocus(dialog, close);
 
   const all = useMemo(
     () => (gallery.data?.templates ?? []).filter((tpl) => !(intoPage && tpl.source === "space" && tpl.id === intoPage.pageId)),
@@ -118,13 +123,16 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
     setBusy(true);
     setError(null);
     try {
-      const body = intoPage ? { id: tpl.id, pageId: intoPage.pageId } : { id: tpl.id, workspaceId: space?.id };
-      const { pageId } = await api<{ pageId: string }>("/gallery/use", { method: "POST", body });
+      const where = intoPage ? { pageId: intoPage.pageId } : { workspaceId: space?.id };
+      const body = { id: tpl.id, ...where, timeZone: browserTimeZone() };
+      const { pageId, automations } = await api<{ pageId: string; automations?: TemplateAutomationsAdded }>("/gallery/use", { method: "POST", body });
       await refresh();
       if (intoPage) await qc.invalidateQueries({ queryKey: keys.page(intoPage.pageId) });
-      close();
+      if (!automations?.paused) close();
+      else setPaused(automations.paused);
       if (!intoPage) {
-        markNewPage(pageId);
+        // Ready to be named, unless the notice about its automations is still in front: its button has the focus.
+        if (!automations?.paused) markNewPage(pageId);
         navigate(`/page/${pageId}`);
       }
     } catch (err) {
@@ -140,9 +148,13 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
     setBusy(true);
     setError(null);
     try {
-      const { page } = await uploadTemplateFile<{ page: PageSummary }>("/gallery/import", file, { workspaceId: space.id });
+      const { page, automations } = await uploadTemplateFile<{ page: PageSummary; automations?: TemplateAutomationsAdded }>("/gallery/import", file, {
+        workspaceId: space.id,
+        timeZone: browserTimeZone(),
+      });
       await Promise.all([refresh(), qc.invalidateQueries({ queryKey: galleryKey }), qc.invalidateQueries({ queryKey: ["page-templates"] })]);
-      close();
+      if (!automations?.paused) close();
+      else setPaused(automations.paused);
       navigate(`/page/${page.id}`);
     } catch (err) {
       setError(err);
@@ -160,9 +172,12 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
       onMouseDown={(e) => e.target === e.currentTarget && close()}
     >
       <div
+        ref={dialog}
         role="dialog"
+        aria-modal="true"
         aria-label={t("gallery.title")}
-        className="nt-dialog flex max-h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-800 dark:bg-neutral-900"
+        tabIndex={-1}
+        className="nt-dialog flex max-h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl outline-none dark:border-neutral-800 dark:bg-neutral-900"
         data-template-gallery
       >
         {/* Header: title, where the template goes, search. */}
@@ -195,7 +210,8 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
           </div>
         </div>
 
-        <div className="flex min-h-0 flex-1">
+        {paused > 0 && <AutomationsPaused count={paused} onClose={close} />}
+        <div className={paused > 0 ? "hidden" : "flex min-h-0 flex-1"}>
           {/* Filters, on wide screens. */}
           <nav
             className="hidden w-48 shrink-0 flex-col gap-0.5 border-r border-neutral-200 p-3 sm:flex dark:border-neutral-800"
@@ -297,6 +313,22 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
   );
 }
 
+/** After a template brought automations that are paused: they wait to be checked and turned on. */
+function AutomationsPaused({ count, onClose }: { count: number; onClose: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-6 py-10 text-center" role="status" data-gallery-automations-paused={count}>
+      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400">
+        <Zap size={20} />
+      </span>
+      <p className="font-medium">{t("gallery.automationsPaused", { count })}</p>
+      <p className="max-w-md text-sm text-neutral-500">{t("gallery.automationsPausedHelp")}</p>
+      <Button onClick={onClose} autoFocus className="mt-2" data-gallery-done>
+        {t("common.ok")}
+      </Button>
+    </div>
+  );
+}
+
 const SOURCE_BADGE: Record<GalleryTemplate["source"], string> = {
   builtin: "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
   server: "bg-violet-50 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
@@ -369,6 +401,12 @@ function Details({
             <Badge tpl={tpl} />
           </div>
           {tpl.description && <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-300">{tpl.description}</p>}
+          {!!tpl.automations && (
+            <p className="mt-2 flex items-center gap-1.5 text-sm text-neutral-500" data-gallery-automations={tpl.automations}>
+              <Zap size={14} className="shrink-0" />
+              {tpl.source === "builtin" ? t("gallery.withAutomations", { count: tpl.automations }) : t("gallery.withAutomationsPaused", { count: tpl.automations })}
+            </p>
+          )}
         </div>
       </div>
       <div className="mt-5 flex flex-wrap gap-2">

@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { coverCreditSchema } from "./covers.js";
 import { coverSchema, iconSchema, titleSchema, DESCRIPTION_MAX } from "./pages.js";
-import { PROPERTY_TYPES, propertyConfigSchema, viewConfigSchema } from "./databases.js";
-import { VIEW_TYPES } from "./views.js";
+import { PEOPLE_TYPES, PROPERTY_TYPES, propertyConfigSchema, viewConfigSchema, type PropertyType } from "./databases.js";
+import { filterGroupLeaves, VIEW_TYPES } from "./views.js";
+import { automationConditionsSchema, automationInput, isTimeZone, type AutomationCondition, type AutomationTrigger } from "./automations.js";
+import { aiStepProblem, usesAi, type ButtonStep } from "./buttons.js";
 
 // The template gallery: ready-made templates that come with Whispmind, templates administrators share with the whole
 // server, and template files (.whispmind-template.json) to carry a template from one server to another.
@@ -80,6 +82,143 @@ export const templateFileAttachmentSchema = z.object({
   data: z.string().max(TEMPLATE_FILE_MAX_BYTES * 2),
 });
 
+/** How many automations a template file carries, at most. */
+export const TEMPLATE_AUTOMATIONS_MAX = 50;
+
+/**
+ * An automation of one of the template's databases. It names only columns, databases, pages and options of the file
+ * (see templateAutomationProblem). `enabled` is kept only for the ready-made templates: from any other file it is added
+ * paused.
+ */
+export const templateFileAutomationSchema = automationInput.extend({
+  id,
+  databaseId: id,
+  enabled: z.boolean().default(false),
+  conditions: automationConditionsSchema.default([]),
+  timeZone: z.string().min(1).max(64).nullable().default(null),
+});
+export type TemplateFileAutomation = z.infer<typeof templateFileAutomationSchema>;
+
+/** What portableAutomation and readerAutomation read and give back of an automation. */
+interface AutomationParts {
+  steps: ButtonStep[];
+  conditions: AutomationCondition[];
+}
+
+/**
+ * An automation as it can leave its server: without webhooks and links to open (an address of that server, or a
+ * secret), without people chosen by name, and only without weather conditions (a place is personal data, and leaving
+ * the condition out would make it run when it shouldn't). Null when nothing is left to run, or a weather condition
+ * would have to go.
+ */
+export function portableAutomation<T extends AutomationParts>(a: T): T | null {
+  if (a.conditions.some((c) => c.type === "weather")) return null;
+  const steps: ButtonStep[] = [];
+  for (const step of a.steps) {
+    if (step.type === "webhook" || step.type === "open") continue;
+    if (step.type === "notify") {
+      const to = step.to.filter((target) => target.kind !== "users");
+      if (to.length) steps.push({ ...step, to });
+      continue;
+    }
+    steps.push(step);
+  }
+  return steps.length ? { ...a, steps } : null;
+}
+
+/**
+ * An automation as someone who can't edit its database may take it along, in a copy or a template file: what
+ * portableAutomation keeps, without notify steps, as the automations list doesn't show them whom a notify step tells,
+ * and what. Null when nothing is left to run, or with an AI step, whose instructions the list doesn't show them either.
+ */
+export function readerAutomation<T extends AutomationParts>(a: T): T | null {
+  const portable = portableAutomation(a);
+  // Nor does the list show them an AI step's instructions, and the steps after it make no sense without it.
+  if (usesAi(portable?.steps)) return null;
+  const steps = portable?.steps.filter((step) => step.type !== "notify") ?? [];
+  return portable && steps.length ? { ...portable, steps } : null;
+}
+
+/** A step that reads or changes the current row, which a schedule doesn't have (as the automations route checks). */
+const stepNeedsRow = (s: ButtonStep) =>
+  s.type === "update_row" ||
+  (s.type === "append_page" && !s.pageId) ||
+  (s.type === "notify" && s.to.some((target) => target.kind === "people")) ||
+  (s.type === "ai" && (s.sources.row || !!s.sources.rowUrl));
+
+const UUIDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/** What a template file holds that an automation may name: its pages, columns (with their options), views and files. */
+interface TemplateParts {
+  pages: TemplateFilePage[];
+  properties: z.infer<typeof templateFilePropertySchema>[];
+  views: z.infer<typeof templateFileViewSchema>[];
+  files: z.infer<typeof templateFileAttachmentSchema>[];
+}
+
+/**
+ * Why a template file can't carry this automation, or null when it can. As relations, an automation stays inside the
+ * file: its database, the columns its trigger, steps and conditions use, the databases and pages its steps write to
+ * are all of the file, and any other id it holds (in a text too) is one of the file or an option of its columns. It
+ * keeps to what portableAutomation leaves, and to the rules the app checks when an automation is saved.
+ */
+export function templateAutomationProblem(file: TemplateParts, a: Pick<TemplateFileAutomation, "databaseId" | "trigger" | "steps" | "conditions" | "timeZone">): string | null {
+  const pages = new Map(file.pages.map((p) => [p.id, p]));
+  if (pages.get(a.databaseId)?.kind !== "database") return "Automation outside a database";
+  const columnsOf = (databaseId: string) => new Map(file.properties.filter((p) => p.databaseId === databaseId).map((p) => [p.id, p.type as PropertyType]));
+  const columns = columnsOf(a.databaseId);
+  const isPage = (pageId: string | null) => pageId === null || pages.has(pageId);
+
+  const trigger: AutomationTrigger = a.trigger;
+  if (trigger.type === "property_changed" && !columns.has(trigger.propertyId)) return "Automation outside the file";
+  if (trigger.type === "date_reached" && columns.get(trigger.propertyId) !== "date") return "Automation outside the file";
+  if (trigger.type === "schedule" && !isTimeZone(trigger.timeZone)) return "Bad time zone";
+  if (trigger.type === "schedule" && trigger.endDate && trigger.endDate < trigger.startDate) return "Bad end date";
+  if (a.timeZone !== null && !isTimeZone(a.timeZone)) return "Bad time zone";
+
+  if (aiStepProblem(a.steps)) return "Bad AI step";
+  for (const step of a.steps) {
+    if (step.type === "ai") {
+      const { sources, output } = step;
+      if (sources.rowUrl && columns.get(sources.rowUrl) !== "url") return "Automation outside the file";
+      if (sources.viewId && !file.views.some((v) => v.id === sources.viewId)) return "Automation outside the file";
+      if (output.kind === "rows") {
+        const target = columnsOf(output.databaseId);
+        if (pages.get(output.databaseId)?.kind !== "database" || Object.keys(output.values).some((key) => !target.has(key))) return "Automation outside the file";
+      }
+    }
+    if (step.type === "webhook" || step.type === "open" || (step.type === "notify" && step.to.some((target) => target.kind === "users")))
+      return "Automation step not allowed in a file";
+    if (trigger.type === "schedule" && stepNeedsRow(step)) return "Automation step needs a row";
+    if (trigger.type === "row_removed" && (step.type === "update_row" || (step.type === "append_page" && !step.pageId))) return "Automation step needs a row";
+    if (step.type === "update_row" && Object.keys(step.values).some((key) => !columns.has(key))) return "Automation outside the file";
+    if (step.type === "add_row") {
+      if (pages.get(step.databaseId)?.kind !== "database") return "Automation outside the file";
+      const target = columnsOf(step.databaseId);
+      if (Object.keys(step.values).some((key) => !target.has(key))) return "Automation outside the file";
+    }
+    if (step.type === "create_page" && (!isPage(step.parentId) || !isPage(step.templateId))) return "Automation outside the file";
+    if (step.type === "append_page" && !isPage(step.pageId)) return "Automation outside the file";
+    if (step.type === "notify") {
+      for (const target of step.to) {
+        const type = target.kind === "people" ? columns.get(target.propertyId) : undefined;
+        if (target.kind === "people" && !(type && PEOPLE_TYPES.includes(type))) return "Automation outside the file";
+      }
+    }
+  }
+  for (const c of a.conditions) {
+    if (c.type === "weather") return "Automation condition not allowed in a file";
+    if (trigger.type === "schedule") return "Automation condition needs a row";
+    if (filterGroupLeaves(c.filter).some((f) => !columns.has(f.propertyId))) return "Automation outside the file";
+  }
+
+  const known = new Set([...file.pages, ...file.properties, ...file.views, ...file.files].map((x) => x.id.toLowerCase()));
+  for (const p of file.properties) for (const o of p.config.options ?? []) known.add(o.id.toLowerCase());
+  const named = JSON.stringify([a.trigger, a.steps, a.conditions]).match(UUIDS) ?? [];
+  if (named.some((x) => !known.has(x.toLowerCase()))) return "Automation outside the file";
+  return null;
+}
+
 export const templateFileSchema = z
   .object({
     format: z.enum([TEMPLATE_FILE_FORMAT, LEGACY_TEMPLATE_FILE_FORMAT]),
@@ -93,11 +232,13 @@ export const templateFileSchema = z
     properties: z.array(templateFilePropertySchema).max(5000).default([]),
     views: z.array(templateFileViewSchema).max(2000).default([]),
     files: z.array(templateFileAttachmentSchema).max(500).default([]),
+    /** Absent from files written before templates carried automations. */
+    automations: z.array(templateFileAutomationSchema).max(TEMPLATE_AUTOMATIONS_MAX).optional(),
   })
   .superRefine((file, ctx) => {
     // One tree: the root has no parent, every other page hangs from a page of the file, and ids are unique.
     const ids = new Set<string>();
-    const all = [...file.pages, ...file.properties, ...file.views, ...file.files].map((x) => x.id);
+    const all = [...file.pages, ...file.properties, ...file.views, ...file.files, ...(file.automations ?? [])].map((x) => x.id);
     for (const x of all) {
       if (ids.has(x)) return ctx.addIssue({ code: "custom", message: "Duplicate id" });
       ids.add(x);
@@ -133,6 +274,10 @@ export const templateFileSchema = z
     }
     for (const v of file.views) if (v.ownerPageId && !pages.has(v.ownerPageId)) return ctx.addIssue({ code: "custom", message: "Bad view" });
     for (const f of file.files) if (!pages.has(f.pageId)) return ctx.addIssue({ code: "custom", message: "File outside the tree" });
+    for (const a of file.automations ?? []) {
+      const problem = templateAutomationProblem(file, a);
+      if (problem) return ctx.addIssue({ code: "custom", message: problem });
+    }
   });
 export type TemplateFile = z.infer<typeof templateFileSchema>;
 
@@ -162,7 +307,7 @@ export function templateFileName(name: string) {
 }
 
 /** The ready-made templates that come with Whispmind. */
-export const BUILTIN_TEMPLATES = ["project", "crm", "meeting", "wiki", "journal", "reading", "budget"] as const;
+export const BUILTIN_TEMPLATES = ["project", "crm", "meeting", "wiki", "journal", "reading", "budget", "hub"] as const;
 export type BuiltinTemplate = (typeof BUILTIN_TEMPLATES)[number];
 
 export type GallerySource = "builtin" | "server" | "space";
@@ -175,10 +320,12 @@ export interface GalleryTemplate {
   name: string;
   description: string;
   icon: string | null;
-  /** Ready-made ones only: work or personal. */
-  category: "work" | "personal" | null;
+  /** Ready-made ones only: work, personal, or both (it suits a team and a household alike). */
+  category: "work" | "personal" | "both" | null;
   /** What it holds: subpages and databases (with how many rows), at its first level. */
   contents: { kind: "page" | "database"; title: string; icon: string | null; rows?: number }[];
+  /** Ready-made and server templates: how many automations come with it. */
+  automations?: number;
   /** Server templates: the template page it was shared from, if it still exists and the reader can open it. */
   sourcePageId?: string | null;
   updatedAt?: number;
@@ -188,14 +335,26 @@ export interface GalleryList {
   templates: GalleryTemplate[];
 }
 
-/** "Use this template": in an empty page (`pageId`), or as a new page at the top of a space. */
+/**
+ * "Use this template": in an empty page (`pageId`), or as a new page at the top of a space. `timeZone`, the browser's,
+ * is the one of the automations it brings (and the day their schedules start from). They keep the state the template
+ * gives them only for a ready-made template used in the app; `automations: "paused"` adds them all paused anyway.
+ */
 export const useGalleryTemplateInput = z
   .object({
     id: z.string().min(1).max(100),
     pageId: z.string().min(1).optional(),
     workspaceId: z.string().min(1).optional(),
+    timeZone: z.string().min(1).max(64).optional(),
+    automations: z.enum(["paused"]).optional(),
   })
   .refine((v) => !!v.pageId !== !!v.workspaceId);
+
+/** The automations a template or a copy brought: how many, and how many of them were added paused. */
+export interface TemplateAutomationsAdded {
+  added: number;
+  paused: number;
+}
 
 /** Shares a template page with the whole server (or updates the copy shared before). */
 export const publishTemplateInput = z.object({

@@ -1,33 +1,49 @@
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import * as Y from "yjs";
+import { z } from "zod";
 import {
+  atLeast,
+  automationTriggerSchema,
+  buttonStepSchema,
+  dayIn,
+  daysBetween,
   filterGroupLeaves,
   hasRelationIdentityFilters,
   isFilterGroup,
   isRelationIdentityOperator,
   PEOPLE_TYPES,
+  portableAutomation,
   pruneFilterGroup,
+  readConditions,
+  readerAutomation,
+  shiftDate,
   t,
+  TEMPLATE_AUTOMATIONS_MAX,
   TEMPLATE_FILE_FORMAT,
   TEMPLATE_FILE_MAX_BYTES,
   TEMPLATE_FILE_VERSION,
+  templateAutomationProblem,
+  usesAi,
   type FilterGroup,
   type FilterNode,
   type GalleryTemplate,
   type PropertyConfig,
   type PropertyType,
+  type TemplateAutomationsAdded,
   type TemplateFile,
+  type TemplateFileAutomation,
   type ViewFilter,
 } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
-import { attachments, databaseProperties, databaseViews, pages } from "./db/schema.js";
+import { attachments, automations, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore, holdFiles } from "./files.js";
 import { encodeContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { listDescendants } from "./pages.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
-import { renewBlockIds } from "./templates.js";
+import { auditBroughtAutomations, keepsNotifySteps, renewBlockIds, withoutNotifySteps } from "./templates.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
+import { getPageRole } from "./permissions.js";
 import { HttpError } from "./http.js";
 
 /*
@@ -36,6 +52,9 @@ import { HttpError } from "./http.js";
  * is a UUID, replaced by a new one when the template is used, wherever it appears (links between its pages, cells,
  * views, file links), as copyTree does.
  * The ready-made templates (gallery-builtins.ts) and the server's templates (server_templates) are kept in this form.
+ * The automations of its databases travel too, without what only makes sense on the server they come from (see
+ * portableAutomation, and readerAutomation for someone who can't edit the database), and are added paused unless a
+ * ready-made template is used in the app. One with an AI step is added paused even then.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -67,9 +86,30 @@ function rollupReads(config: PropertyConfig): unknown[] {
   return [config.relationPropertyId, config.targetPropertyId, config.rollupDateProperty, ...leaves.map((f) => f.propertyId)];
 }
 
+/** An automation as saved, read as a template file holds it; null when what is saved can't be read any more. */
+function fileAutomation(a: typeof automations.$inferSelect): TemplateFileAutomation | null {
+  const trigger = automationTriggerSchema.safeParse(a.trigger);
+  const steps = z.array(buttonStepSchema).min(1).max(20).safeParse(a.steps);
+  const conditions = readConditions(a.conditions);
+  if (!trigger.success || !steps.success || !conditions) return null;
+  return {
+    id: a.id,
+    databaseId: a.databaseId,
+    name: a.name,
+    enabled: a.enabled,
+    trigger: trigger.data,
+    steps: steps.data,
+    conditions,
+    timeZone: a.timeZone,
+  };
+}
+
 /**
  * Makes a template file from a page and everything under it, as `userId` sees it. What would not mean anything on
- * another server is left out: people in cells, relations to databases outside the page, the server's own fonts.
+ * another server is left out: people in cells, relations to databases outside the page, the server's own fonts, and
+ * in automations webhooks, links to open, people chosen by name and weather conditions (portableAutomation); an
+ * automation that names anything else outside the page goes. Of a database `userId` can't edit, automations come
+ * without their notify steps too (readerAutomation), as the automations list hides them from that person.
  * Like copyTree, it doesn't carry the databases' unique constraints (a lossless copy of one database is its export).
  */
 export async function templateToFile(
@@ -170,7 +210,7 @@ export async function templateToFile(
   }
 
   const builtinFont = (font: string | null) => (font === "sans" || font === "serif" || font === "mono" ? font : null);
-  return {
+  const file: TemplateFile = {
     format: TEMPLATE_FILE_FORMAT,
     version: TEMPLATE_FILE_VERSION,
     name: meta.name.trim().slice(0, 80) || t("template.untitled"),
@@ -212,6 +252,20 @@ export async function templateToFile(
     })),
     files,
   };
+
+  // Automations of the databases kept, in the order they were made, as the file can hold them.
+  const saved = databases.length
+    ? db.select().from(automations).where(inArray(automations.databaseId, databases)).orderBy(asc(automations.createdAt)).all()
+    : [];
+  const editor = new Map(databases.map((id) => [id, atLeast(getPageRole(db, userId, id), "editor")]));
+  const carried: TemplateFileAutomation[] = [];
+  for (const row of saved) {
+    const read = fileAutomation(row);
+    const a = read && (editor.get(row.databaseId) ? portableAutomation(read) : readerAutomation(read));
+    if (a && !templateAutomationProblem(file, a)) carried.push(a);
+  }
+  if (carried.length) file.automations = carried.slice(0, TEMPLATE_AUTOMATIONS_MAX);
+  return file;
 }
 
 export interface UseTarget {
@@ -221,11 +275,28 @@ export interface UseTarget {
   userId: string;
   /** Whether the new page is itself a template (a template file imported into a space). */
   template?: boolean;
+  /**
+   * The time zone of the automations it brings, and of their schedules, which start the day the template is used.
+   * Absent, they keep the file's.
+   */
+  timeZone?: string | null;
+  /**
+   * Whether the automations keep the state the file gives them (a ready-made template used in the app); else all are
+   * paused. One with an AI step is paused either way.
+   */
+  keepEnabled?: boolean;
+}
+
+export interface UsedTemplate {
+  /** The page made, or the one filled. */
+  pageId: string;
+  automations: TemplateAutomationsAdded;
 }
 
 /**
- * Makes pages from a template file: a new page (returns its id), or, with `into`, fills that existing empty page
- * with the template's content and puts its subpages under it.
+ * Makes pages from a template file: a new page, or, with `into`, fills that existing empty page with the template's
+ * content and puts its subpages under it. Its automations run as the person using it, and are written in the activity
+ * log. Used by a guest or with a token, its button columns come without their notify steps (keepsNotifySteps).
  */
 export async function useTemplateFile(
   db: Db,
@@ -234,9 +305,10 @@ export async function useTemplateFile(
   file: TemplateFile,
   target: UseTarget,
   into?: { pageId: string; title: string; icon: string | null; cover: string | null },
-): Promise<string> {
+): Promise<UsedTemplate> {
   const ids = new Map<string, string>();
-  for (const x of [...file.pages, ...file.properties, ...file.views, ...file.files]) {
+  const fileAutomations = file.automations ?? [];
+  for (const x of [...file.pages, ...file.properties, ...file.views, ...file.files, ...fileAutomations]) {
     if (!UUID.test(x.id)) throw new Error("Not a UUID");
     ids.set(x.id.toLowerCase(), randomUUID());
   }
@@ -251,6 +323,11 @@ export async function useTemplateFile(
   let rootContent: ProseMirrorNode | null = null;
   const root = file.pages.find((p) => p.id === file.root)!;
   const canRead = canReadAs(db, target.userId);
+  const today = new Date();
+  const added: TemplateAutomationsAdded = { added: 0, paused: 0 };
+  const made: { id: string; name: string; databaseId: string }[] = [];
+  // Button columns that notify people come without those steps for a guest or with a token, as in a copy.
+  const keepNotify = keepsNotifySteps(db, target.userId);
 
   const writeRows = () =>
     db.transaction((tx) => {
@@ -294,7 +371,7 @@ export async function useTemplateFile(
           .run();
       }
       for (const prop of file.properties) {
-        const config = remap(prop.config);
+        const config = keepNotify ? remap(prop.config) : withoutNotifySteps(remap(prop.config));
         // A rollup's filter never names a particular row (the properties route refuses it): one a file brings goes.
         if (prop.type === "rollup" && config.rollupFilter) {
           config.rollupFilter = pruneFilterNode(config.rollupFilter, (f) => !isRelationIdentityOperator(f.operator));
@@ -346,6 +423,36 @@ export async function useTemplateFile(
           .values({ id: newId(f.id), pageId: newId(f.pageId), filename: f.filename, mimeType: f.mimeType, size: f.buffer.length, createdBy: target.userId })
           .run();
       }
+      for (const a of fileAutomations) {
+        let trigger = remap(a.trigger);
+        // A schedule starts the day the template is used, in the time zone of the person using it when known. One
+        // with a last day keeps its length: the last day moves as much as the first.
+        if (trigger.type === "schedule") {
+          const timeZone = target.timeZone ?? trigger.timeZone;
+          const startDate = dayIn(today, timeZone);
+          const endDate = trigger.endDate && shiftDate(trigger.endDate, daysBetween(trigger.startDate, startDate));
+          trigger = { ...trigger, timeZone, startDate, endDate };
+        }
+        // An AI step runs on requests of the person using the template and reads what they can read: only they turn it
+        // on, where the server checks that AI in automations is allowed (routes/automations.ts).
+        const enabled = !!target.keepEnabled && a.enabled && !usesAi(a.steps);
+        made.push({ id: newId(a.id), name: a.name, databaseId: newId(a.databaseId) });
+        tx.insert(automations)
+          .values({
+            id: newId(a.id),
+            databaseId: newId(a.databaseId),
+            name: a.name,
+            enabled,
+            trigger,
+            steps: remap(a.steps),
+            conditions: a.conditions.length ? remap(a.conditions) : null,
+            timeZone: target.timeZone ?? a.timeZone ?? null,
+            createdBy: target.userId,
+          })
+          .run();
+        added.added++;
+        if (!enabled) added.paused++;
+      }
       if (into) {
         tx.update(pages)
           .set({
@@ -374,7 +481,8 @@ export async function useTemplateFile(
   );
   // The page being filled may be open in an editor: its content goes through the live document.
   if (into && rootContent) await writeContent(collab, db, into.pageId, rootContent);
-  return newId(file.root);
+  auditBroughtAutomations(db, target.userId, made, "template");
+  return { pageId: newId(file.root), automations: added };
 }
 
 /** What a template holds at its first level, for the gallery's cards. */

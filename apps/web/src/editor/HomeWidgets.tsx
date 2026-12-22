@@ -2,7 +2,7 @@ import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, Clock, Database, FileText, ListChecks, Settings2, Star } from "lucide-react";
+import { CalendarClock, Clock, Database, FileText, ListChecks, Settings2, Star, X } from "lucide-react";
 import {
   applyViewOrUnavailable,
   hasRelationIdentityFilters,
@@ -12,8 +12,10 @@ import {
   localDay,
   rowDays,
   shiftDate,
+  statusGroupOf,
   t,
   type CalendarSource,
+  type DatabaseData,
   type DatabaseRow,
   type DateValue,
   type OptionColor,
@@ -26,7 +28,9 @@ import { useSession } from "../lib/session";
 import { pageTitle } from "../lib/tree";
 import { CoverFill } from "../components/PageCover";
 import { SourcesPanel, useSourceDatabases } from "../database/CalendarBlockView";
+import { Cell } from "../database/Cell";
 import { OPTION_CLASSES } from "../database/format";
+import { shownOnCard } from "../database/cardValues";
 import { useDatabase, useDatabaseActions, useDatabaseList } from "../database/hooks";
 import { Popover } from "../database/Popover";
 import { PageGlyph, pageIcon } from "../lib/icons";
@@ -51,6 +55,12 @@ export const tool =
   "flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-normal text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200";
 export const empty = "rounded-lg border border-dashed border-neutral-300 px-3 py-4 text-sm text-neutral-500 dark:border-neutral-700";
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(), { day: "numeric", month: "short" });
+/** Extra columns after the title of a rows widget, at most this many (the server refuses more). */
+const ROWS_COLUMNS_MAX = 3;
+/** The property ids stored in a rows widget, tolerating anything a hand-edited page may hold. */
+const columnIds = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string").slice(0, ROWS_COLUMNS_MAX) : []);
+/** A property can be a column of the list unless it is the title (always shown) or an action button. */
+const columnOffered = (p: { type: string }) => p.type !== "title" && p.type !== "button";
 
 /** Widgets only make sense for a signed-in reader; on public pages they show nothing. */
 export const isPublic = (extension: NodeViewProps["extension"]) => !!extension.options.publicToken;
@@ -128,6 +138,32 @@ const dayLabel = (day: string, today: string) => {
   return new Date(`${day}T00:00:00`).toLocaleDateString(intlLocale(), { weekday: "long", day: "numeric", month: "long" });
 };
 
+/**
+ * The rows of the sources dated from `today` to `last`, soonest first. A row whose status is in the "done" group (a
+ * paid payment, a finished task) is left out: nothing about it is coming up.
+ */
+export function upcomingOf(loaded: { source: CalendarSource; data: DatabaseData }[], today: string, last: string): Upcoming[] {
+  const list: Upcoming[] = [];
+  for (const { source, data } of loaded) {
+    const prop = calendarDateProp(data.properties, source.propertyId);
+    if (!prop) continue;
+    // The database's first status column, as for the progress of sub-items.
+    const status = data.properties.find((p) => p.type === "status");
+    const done = new Set(status?.config.options?.filter((o) => statusGroupOf(o) === "done").map((o) => o.id));
+    for (const row of data.rows) {
+      if (status && done.has(row.values[status.id] as string)) continue;
+      const day = rowDays(prop, row).find((d) => d >= today && d <= last);
+      if (!day) continue;
+      const v = row.values[prop.id] as DateValue | string | null;
+      const start = typeof v === "string" ? v : (v?.start ?? "");
+      const time =
+        start.length > 10 && start.slice(0, 10) === day ? new Date(start).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) : null;
+      list.push({ key: `${data.id}:${row.id}`, day, time, row, color: source.color, database: pageTitle(data.title) });
+    }
+  }
+  return list.sort((a, b) => a.day.localeCompare(b.day) || (a.time ?? "").localeCompare(b.time ?? "")).slice(0, 30);
+}
+
 /** Dated rows of some databases in the next days, soonest first. */
 export function UpcomingEventsView({ node, updateAttributes, editor, extension }: NodeViewProps) {
   const sources = calendarSources(node.attrs.sources);
@@ -138,23 +174,7 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
   const today = localDay(new Date());
   const last = shiftDate(today, days);
 
-  const events = useMemo(() => {
-    const list: Upcoming[] = [];
-    for (const { source, data } of loaded) {
-      const prop = calendarDateProp(data.properties, source.propertyId);
-      if (!prop) continue;
-      for (const row of data.rows) {
-        const day = rowDays(prop, row).find((d) => d >= today && d <= last);
-        if (!day) continue;
-        const v = row.values[prop.id] as DateValue | string | null;
-        const start = typeof v === "string" ? v : (v?.start ?? "");
-        const time =
-          start.length > 10 && start.slice(0, 10) === day ? new Date(start).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) : null;
-        list.push({ key: `${data.id}:${row.id}`, day, time, row, color: source.color, database: pageTitle(data.title) });
-      }
-    }
-    return list.sort((a, b) => a.day.localeCompare(b.day) || (a.time ?? "").localeCompare(b.time ?? "")).slice(0, 30);
-  }, [loaded, today, last]);
+  const events = useMemo(() => upcomingOf(loaded, today, last), [loaded, today, last]);
 
   if (isPublic(extension)) return <NodeViewWrapper />;
   const byDay = [...new Set(events.map((e) => e.day))];
@@ -182,7 +202,7 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
           {editable && (
             <button
               className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700"
-              onClick={(e) => setPanel({ kind: "sources", anchor: e.currentTarget })}
+              onClick={(e) => setPanel({ kind: "sources", anchor: settingsAnchor(e.currentTarget) })}
             >
               {t("calendarBlock.chooseDatabases")}
             </button>
@@ -191,11 +211,13 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
       ) : !events.length ? (
         <p className={empty}>{t("widget.upcomingEmpty", { count: days })}</p>
       ) : (
-        <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+        // The layout follows the widget's own width, which may be half a column: the day goes above its events when
+        // narrow, and a row's time and database go under its name when they don't fit beside it.
+        <div className="@container divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
           {byDay.map((day) => (
-            <div key={day} className="flex gap-3 px-3 py-2 sm:gap-4" data-upcoming-day={day}>
+            <div key={day} className="flex flex-col gap-1 px-3 py-2 @md:flex-row @md:gap-4" data-upcoming-day={day}>
               <div
-                className={`w-24 shrink-0 pt-0.5 text-xs first-letter:uppercase sm:w-32 ${day === today ? "font-semibold text-red-500" : "text-neutral-500"}`}
+                className={`text-xs first-letter:uppercase @md:w-32 @md:shrink-0 @md:pt-0.5 ${day === today ? "font-semibold text-red-500" : "text-neutral-500"}`}
               >
                 {dayLabel(day, today)}
               </div>
@@ -207,14 +229,14 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
                       key={e.key}
                       to={`/page/${e.row.id}`}
                       data-row={e.row.id}
-                      className="flex min-w-0 items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                      className="flex min-w-0 flex-wrap items-center gap-x-2 rounded px-1 py-0.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
                     >
                       <span className={`h-3 w-1 shrink-0 rounded-full ${OPTION_CLASSES[e.color]}`} />
-                      <span className="truncate">
+                      <span className="min-w-[8rem] flex-1 truncate">
                         {e.row.icon && <>{pageIcon(e.row.icon)} </>}
                         {pageTitle(e.row.title)}
                       </span>
-                      <span className="ml-auto shrink-0 text-xs text-neutral-400">{[e.time, e.database].filter(Boolean).join(" · ")}</span>
+                      <span className="ml-auto min-w-0 truncate text-xs text-neutral-400">{[e.time, e.database].filter(Boolean).join(" · ")}</span>
                     </Link>
                   ))}
               </div>
@@ -252,6 +274,12 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
   );
 }
 
+/**
+ * What a widget's settings stay beside: the element the editor keeps for the block. The "Choose a database" button that
+ * opened them is gone once a database is chosen, and a panel anchored to a removed element jumps to the window's corner.
+ */
+export const settingsAnchor = (button: HTMLElement): HTMLElement => button.closest<HTMLElement>(".react-renderer") ?? button;
+
 /** The first rows of a database view, e.g. the open to-dos; a checkbox column can be ticked from here. */
 export function DatabaseRowsView({ node, updateAttributes, editor, extension }: NodeViewProps) {
   const databaseId = (node.attrs.databaseId as string | null) ?? "";
@@ -265,6 +293,7 @@ export function DatabaseRowsView({ node, updateAttributes, editor, extension }: 
           id={databaseId}
           viewId={node.attrs.viewId as string | null}
           limit={Number(node.attrs.limit) || 5}
+          columns={columnIds(node.attrs.properties)}
           editable={editable}
           onSettings={setPicker}
         />
@@ -273,7 +302,10 @@ export function DatabaseRowsView({ node, updateAttributes, editor, extension }: 
           <div className={`${empty} flex flex-col items-start gap-2`}>
             <span>{editable ? t("widget.rowsChoose") : t("calendarBlock.emptyReadOnly")}</span>
             {editable && (
-              <button className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700" onClick={(e) => setPicker(e.currentTarget)}>
+              <button
+                className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700"
+                onClick={(e) => setPicker(settingsAnchor(e.currentTarget))}
+              >
                 {t("widget.chooseDatabase")}
               </button>
             )}
@@ -286,6 +318,7 @@ export function DatabaseRowsView({ node, updateAttributes, editor, extension }: 
           databaseId={databaseId}
           viewId={node.attrs.viewId as string | null}
           limit={Number(node.attrs.limit) || 5}
+          columns={columnIds(node.attrs.properties)}
           onChange={(attrs) => updateAttributes(attrs)}
           onClose={() => setPicker(null)}
         />
@@ -298,12 +331,14 @@ function DatabaseRows({
   id,
   viewId,
   limit,
+  columns,
   editable,
   onSettings,
 }: {
   id: string;
   viewId: string | null;
   limit: number;
+  columns: string[];
   editable: boolean;
   onSettings: (el: HTMLElement) => void;
 }) {
@@ -323,6 +358,8 @@ function DatabaseRows({
   const rows = evaluated ?? [];
   const check = data?.properties.find((p) => p.type === "checkbox");
   const canTick = !!check && editable && (data?.role === "editor" || data?.role === "full");
+  // The extra columns, in the order chosen; one deleted from the database is left out.
+  const shownColumns = columns.flatMap((cid) => data?.properties.find((p) => p.id === cid && columnOffered(p)) ?? []);
 
   const title = data ? (
     <Link to={`/page/${id}`} className="hover:underline">
@@ -351,7 +388,7 @@ function DatabaseRows({
       {data && rows.length > 0 && (
         <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
           {rows.slice(0, limit).map((row) => (
-            <div key={row.id} className="flex min-w-0 items-center gap-2 px-3 py-1.5 text-sm" data-row={row.id}>
+            <div key={row.id} className={`flex min-w-0 items-center gap-x-2 px-3 py-1.5 text-sm ${shownColumns.length ? "flex-wrap gap-y-0.5" : ""}`} data-row={row.id}>
               {check && (
                 <input
                   type="checkbox"
@@ -364,11 +401,29 @@ function DatabaseRows({
               )}
               <Link
                 to={`/page/${row.id}`}
-                className={`min-w-0 truncate hover:underline ${check && row.values[check.id] === true ? "text-neutral-400 line-through" : ""}`}
+                className={`truncate hover:underline ${shownColumns.length ? "min-w-[8rem] flex-1" : "min-w-0"} ${check && row.values[check.id] === true ? "text-neutral-400 line-through" : ""}`}
               >
                 {row.icon && <>{pageIcon(row.icon)} </>}
                 {pageTitle(row.title)}
               </Link>
+              {shownColumns.map((prop) => (
+                <div key={prop.id} data-column={prop.id} title={prop.name} className="w-28 min-w-0 shrink-0 text-xs text-neutral-600 sm:w-36 dark:text-neutral-300 [&_[role=gridcell]]:min-h-0 [&_[role=gridcell]]:py-0 [&_[role=gridcell]]:hover:bg-transparent">
+                  {shownOnCard(prop, row.values[prop.id]) && (
+                    <Cell
+                      prop={prop}
+                      value={row.values[prop.id] ?? null}
+                      rowId={row.id}
+                      databaseId={id}
+                      people={data.people}
+                      editable={false}
+                      variant="panel"
+                      related={data.related}
+                      rollupTarget={data.rollupTargets[prop.id]}
+                      onChange={() => {}}
+                    />
+                  )}
+                </div>
+              ))}
             </div>
           ))}
           {rows.length > limit && (
@@ -387,6 +442,7 @@ function RowsSettings({
   databaseId,
   viewId,
   limit,
+  columns,
   onChange,
   onClose,
 }: {
@@ -394,18 +450,22 @@ function RowsSettings({
   databaseId: string;
   viewId: string | null;
   limit: number;
-  onChange: (attrs: { databaseId?: string; viewId?: string | null; limit?: number }) => void;
+  columns: string[];
+  onChange: (attrs: { databaseId?: string; viewId?: string | null; limit?: number; properties?: string[] }) => void;
   onClose: () => void;
 }) {
   const list = useDatabaseList();
   const db = useDatabase(databaseId);
   const select = "w-full rounded border border-neutral-300 bg-transparent px-2 py-1 text-sm dark:border-neutral-700 dark:bg-neutral-900";
+  // The chosen columns that still exist, and the properties that can still be added.
+  const chosen = columns.flatMap((cid) => db.data?.properties.find((p) => p.id === cid && columnOffered(p)) ?? []);
+  const addable = (db.data?.properties ?? []).filter((p) => columnOffered(p) && !chosen.some((c) => c.id === p.id));
   return (
     <Popover anchor={anchor} onClose={onClose} width={280}>
       <div className="space-y-2 p-2 text-sm">
         <label className="block">
           <span className="mb-0.5 block text-xs text-neutral-500">{t("common.database")}</span>
-          <select className={select} value={databaseId} onChange={(e) => onChange({ databaseId: e.target.value, viewId: null })}>
+          <select className={select} value={databaseId} onChange={(e) => onChange({ databaseId: e.target.value, viewId: null, properties: [] })}>
             <option value="" disabled>
               {t("widget.chooseDatabase")}
             </option>
@@ -439,6 +499,38 @@ function RowsSettings({
             ))}
           </select>
         </label>
+        {db.data && (
+          <div className="block" data-rows-columns>
+            <span className="mb-0.5 block text-xs text-neutral-500">{t("widget.columns")}</span>
+            {chosen.map((prop) => (
+              <div key={prop.id} className="flex items-center gap-1 py-0.5">
+                <span className="min-w-0 flex-1 truncate">{prop.name}</span>
+                <button
+                  className={tool}
+                  aria-label={t("widget.columnRemove", { name: prop.name })}
+                  onClick={() => onChange({ properties: chosen.filter((p) => p.id !== prop.id).map((p) => p.id) })}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+            {chosen.length < ROWS_COLUMNS_MAX && addable.length > 0 && (
+              <select
+                className={select}
+                aria-label={t("widget.columnAdd")}
+                value=""
+                onChange={(e) => e.target.value && onChange({ properties: [...chosen.map((p) => p.id), e.target.value] })}
+              >
+                <option value="">{t("widget.columnAdd")}</option>
+                {addable.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
         <p className="text-xs text-neutral-400">{t("widget.viewHelp")}</p>
       </div>
     </Popover>

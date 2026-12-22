@@ -1,0 +1,21 @@
+/* A dialog of AI runs (the consent, the preview of a change) takes the whole screen on a phone. */
+@media (max-width: 767px) {
+  .nt-backdrop:has([data-ai-sheet]) {
+    padding: 0;
+  }
+  /* The app's dialog only: a full-size panel around it has the same class. */
+  .nt-backdrop:has([data-ai-sheet]) > .nt-dialog {
+    display: flex;
+    flex-direction: column;
+    max-width: none;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding-top: max(1.25rem, env(safe-area-inset-top));
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
+  .nt-backdrop [data-ai-sheet] {
+    flex: 1;
+    max-height: none;
+  }
+}

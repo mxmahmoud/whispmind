@@ -1,14 +1,15 @@
 import type React from "react";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
 import { currentLocale, localeLabel, LOCALES, SOURCE_CODE_URL, t, type Locale } from "@whispmind/shared";
 import { BrandLogo, useBranding } from "../lib/branding";
+import { useDialogFocus } from "../lib/dialogFocus";
 
 export function Button({ variant = "primary", className = "", ...props }: React.ComponentProps<"button"> & { variant?: "primary" | "ghost" | "danger" }) {
   const styles = {
     primary: "bg-neutral-900 text-white hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200",
     ghost: "text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800",
-    danger: "text-red-600 hover:bg-red-50 dark:hover:bg-red-950",
+    danger: "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950",
   }[variant];
   return (
     <button
@@ -32,7 +33,7 @@ export function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement>
 
 export function ErrorText({ error }: { error: unknown }) {
   if (!error) return null;
-  return <p className="text-sm text-red-600">{error instanceof Error ? error.message : String(error)}</p>;
+  return <p className="text-sm text-red-600 dark:text-red-400">{error instanceof Error ? error.message : String(error)}</p>;
 }
 
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
@@ -111,6 +112,17 @@ export function CancelButton({ onClose, label = t("common.cancel") }: { onClose:
   );
 }
 
+/**
+ * Whether a press on a dialog's backdrop is one beside the dialog, which closes it: not one in the dialog, nor on the
+ * backdrop's own scroll bar.
+ */
+export const pressedBeside = (e: Pick<React.MouseEvent<HTMLElement>, "target" | "currentTarget" | "clientX">) =>
+  e.target === e.currentTarget && e.clientX < e.currentTarget.clientWidth;
+
+/**
+ * The app's dialog. One taller than the window scrolls as a whole, in its backdrop: a menu that hangs out of it is not
+ * cut off. The keyboard stays in it (see useDialogFocus).
+ */
 export function Modal({
   title,
   onClose,
@@ -128,26 +140,21 @@ export function Modal({
   const { closing, close } = useClosing(onClose);
   if (closeRef) closeRef.current = close;
   const dialog = useRef<HTMLDivElement>(null);
-  // Ready to type in: the first field gets the focus, and Escape closes from anywhere.
-  useEffect(() => {
-    const el = dialog.current;
-    // Not on touch screens, where it would pop the keyboard up.
-    if (el && !el.contains(document.activeElement) && window.matchMedia?.("(hover: hover)").matches) el.querySelector<HTMLElement>("input, textarea, select")?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && close();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [close]);
+  useDialogFocus(dialog, close);
   return (
     <div
-      className="nt-backdrop fixed inset-0 z-50 flex items-start justify-center bg-black/30 p-4 pt-[10vh]"
+      // No margin: drawn in a list with space between its entries, it would leave a strip of the window uncovered.
+      className="nt-backdrop fixed inset-0 z-50 m-0 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/30 p-4 pt-[10vh]"
       data-closing={closing || undefined}
-      onMouseDown={(e) => e.target === e.currentTarget && close()}
+      onMouseDown={(e) => pressedBeside(e) && close()}
     >
       <div
         ref={dialog}
         role="dialog"
+        aria-modal="true"
         aria-label={title}
-        className={`nt-dialog w-full ${wide ? "max-w-xl" : "max-w-md"} rounded-xl border border-neutral-200 bg-white p-5 shadow-xl dark:border-neutral-800 dark:bg-neutral-900`}
+        tabIndex={-1}
+        className={`nt-dialog w-full ${wide ? "max-w-xl" : "max-w-md"} rounded-xl border border-neutral-200 bg-white p-5 shadow-xl outline-none dark:border-neutral-800 dark:bg-neutral-900`}
       >
         <h2 className="mb-4 text-lg font-semibold">{title}</h2>
         <ModalCloseContext.Provider value={close}>{children}</ModalCloseContext.Provider>

@@ -1,0 +1,514 @@
+import { eq } from "drizzle-orm";
+import type { FastifyRequest } from "fastify";
+import {
+  aiStepProblem,
+  AI_INSTRUCTION_VARIABLES,
+  cellText,
+  fillTemplate,
+  hasOptions,
+  t,
+  usesAi,
+  type AiRunSource,
+  type AiStep,
+  type AiTaskResult,
+  type AutomationSkipReason,
+  type ButtonStep,
+  type CellValue,
+  type DatabaseProperty,
+  type DatabaseRow,
+  type FormulaResult,
+  type MessageKey,
+  type RelatedRow,
+  type RollupValue,
+  type ViewConfig,
+} from "@whispmind/shared";
+import { canFill, type FillColumn } from "./ai-changes.js";
+import { scopeOfSources } from "./ai-recipes.js";
+import { createSanitizer, endsInTag, type SanitizeScope } from "./ai-sanitize.js";
+import { webDomain } from "./ai-web.js";
+import type { ProseMirrorNode } from "./collab.js";
+import { canReadAs, collectPeople, enrichRows, listProperties } from "./databases.js";
+import type { Db } from "./db/index.js";
+import { databaseViews, pages } from "./db/schema.js";
+import { guestForbidden, isGuest } from "./guests.js";
+import { HttpError, notFound } from "./http.js";
+import { toMarkdown } from "./markdown.js";
+import { parseMarkdown } from "./markdown-in.js";
+import { changeOrigin } from "./origin.js";
+import { getPageRole, requirePageRole } from "./permissions.js";
+import { getInstanceSettings } from "./settings.js";
+import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
+import type { UserRow } from "./users.js";
+
+/**
+ * The AI step of an automation: who may set one up, what its run is asked (ai-recipes.ts, the recipe `task`), and how
+ * the steps after it use the result. The author's instructions are the only instructions: what a row, a view, a page or
+ * a web page holds goes to the model as data. What comes back is somebody else's text: it was cleaned by the run
+ * (ai-sanitize.ts), and is never let choose an address that the author didn't write or the run didn't gather.
+ */
+
+/** The columns of a database a run is told of, and the options of each: what a request may hold of them. */
+const MAX_COLUMNS = 60;
+const MAX_OPTIONS = 200;
+/** Characters given of the row (its page included), and of the rows of a view; and how many rows. */
+const ROW_CHARS = 30_000;
+const VIEW_CHARS = 30_000;
+const VIEW_ROWS = 200;
+/** Sources listed by {{ai.sources}}. */
+const MAX_SOURCES = 20;
+
+// --- Setting one up --------------------------------------------------------------------------------------------------------
+
+export const AI_STEP_PROBLEMS: Record<NonNullable<ReturnType<typeof aiStepProblem>>, MessageKey> = {
+  place: "automation.aiFirst",
+  variables: "automation.aiVariables",
+  names: "automation.aiNames",
+};
+
+/** Whether administrators let automations start AI runs. */
+export function aiStepsAllowed(db: Db): boolean {
+  const settings = getInstanceSettings(db);
+  return settings.aiRuns && settings.aiAutomations;
+}
+
+/** The columns a run may fill in: those a model can (canFill) and the author gave no value of their own. */
+export function fillColumns(properties: readonly DatabaseProperty[], values: Record<string, string>): FillColumn[] {
+  return properties
+    .filter((p) => canFill(p.type) && !values[p.id]?.trim())
+    .slice(0, MAX_COLUMNS)
+    .map((p) => ({
+      id: p.id,
+      name: p.name.slice(0, 200) || p.type,
+      type: p.type,
+      ...(hasOptions(p.type) ? { options: (p.config.options ?? []).slice(0, MAX_OPTIONS).map((o) => ({ id: o.id, name: o.name.slice(0, 100) })) } : {}),
+    }));
+}
+
+/**
+ * Checks an automation's AI step as it is saved, or turned on: set up by a member, in the app, where administrators
+ * allow it; never by a guest, nor by a script or an agent (a run costs requests and reads what its author can read).
+ * What it reads and writes to must be the author's to read and to edit.
+ */
+export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: string, steps: readonly ButtonStep[]) {
+  if (!usesAi(steps)) return;
+  const { db } = req.server;
+  if (isGuest(user)) throw guestForbidden();
+  if (changeOrigin(req).origin !== "person") throw new HttpError(403, "ai_token", t("automation.aiToken"));
+  if (!aiStepsAllowed(db)) throw new HttpError(400, "ai_off", t("automation.aiOff"));
+  const problem = aiStepProblem(steps);
+  if (problem) throw new HttpError(400, "bad_step", t(AI_STEP_PROBLEMS[problem]));
+  const { sources, output } = steps[0] as AiStep;
+  const unreadable = sources.domains.find((entry) => webDomain(entry) === null);
+  if (unreadable !== undefined) throw new HttpError(400, "bad_step", t("error.aiWebDomain", { entry: unreadable }));
+  if (sources.rowUrl && !listProperties(db, databaseId).some((p) => p.id === sources.rowUrl && p.type === "url"))
+    throw new HttpError(400, "bad_step", t("automation.aiUrlColumn"));
+  if (sources.viewId) {
+    const view = db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, sources.viewId)).get();
+    if (!view || !getPageRole(db, user.id, view.databaseId)) throw new HttpError(400, "bad_step", t("automation.aiView"));
+  }
+  if (output.kind === "rows") {
+    const { page } = requirePageRole(db, user.id, output.databaseId, "editor");
+    if (page.kind !== "database") throw notFound();
+    if (!fillColumns(listProperties(db, page.id), output.values).length) throw new HttpError(400, "bad_step", t("automation.aiColumn"));
+  }
+}
+
+/** An AI step that reads the row that set the automation off, which a schedule doesn't have. */
+export const aiReadsRow = (step: ButtonStep) => step.type === "ai" && (step.sources.row || !!step.sources.rowUrl);
+
+/** An AI step as someone who can't edit the database sees it: that there is one. */
+export const HIDDEN_AI_STEP: AiStep = {
+  type: "ai",
+  instructions: "",
+  sources: { row: false, rowUrl: null, viewId: null, workspace: false, web: false, domains: [] },
+  depth: "quick",
+  output: { kind: "text" },
+};
+
+// --- What a run is asked -----------------------------------------------------------------------------------------------------
+
+interface CellNames {
+  properties: DatabaseProperty[];
+  people: Record<string, string>;
+  related: Record<string, RelatedRow>;
+  rollupTargets: Record<string, DatabaseProperty | null>;
+}
+
+/**
+ * A cell as text. An amount says its currency ("12.5 EUR"), which its column knows and the cell doesn't: the columns of
+ * currencies, formulas shown as one, and rollups of either (a count of amounts is no amount).
+ */
+function valueText(p: DatabaseProperty, value: CellValue, names: CellNames): string {
+  const text = cellText(p, value, names).trim();
+  let source: DatabaseProperty | null = p;
+  if (p.type === "rollup") {
+    const result = value as RollupValue | null;
+    const target = names.rollupTargets[p.id] ?? null;
+    if (target && result?.kind === "list") return result.values.flatMap((v) => valueText(target, v, names) || []).join(", ");
+    if (result?.kind !== "number") return text;
+    source = target;
+  } else if (p.type === "formula" && (value as FormulaResult | null)?.kind !== "number") return text;
+  const amount = source?.type === "currency" || (source?.type === "formula" && source.config.formulaFormat === "currency");
+  // The euro when the column names no currency, as in the app.
+  return text && amount ? `${text} ${source!.config.currency ?? "EUR"}` : text;
+}
+
+/** A row's cells as lines "Column: value", empty ones left out. */
+function cellLines(row: DatabaseRow, columns: readonly DatabaseProperty[], names: CellNames): string[] {
+  return columns.flatMap((p) => {
+    if (p.type === "button" || p.type === "plugin") return [];
+    const value = p.type === "title" ? row.title : row.values[p.id];
+    const end = p.type === "date" && value && typeof value === "object" && "end" in value ? value.end : null;
+    const text = valueText(p, value ?? null, names);
+    return text ? [`${p.name}: ${text}${end ? ` – ${end}` : ""}`] : [];
+  });
+}
+
+/** The row as its author reads it: its cells, computed ones included, and (unless it was removed) its page's text. */
+function rowData(db: Db, author: UserRow, databaseId: string, row: DatabaseRow, removed: boolean): string {
+  const properties = listProperties(db, databaseId);
+  const rows = [{ ...row, values: { ...row.values } }];
+  const { related, rollupTargets } = enrichRows(db, properties, rows, canReadAs(db, author.id));
+  const people = collectPeople(db, properties, rows, rollupTargets);
+  const cells = cellLines(rows[0]!, properties, { properties, people, related, rollupTargets }).join("\n");
+  const page = removed ? null : db.select({ content: pages.contentJson }).from(pages).where(eq(pages.id, row.id)).get();
+  const content = page?.content ? inlineSyncedBlocks(db, page.content as ProseMirrorNode, canReadSynced(db, author.id)) : null;
+  // Without the addresses of images and files: they lead nowhere outside this server.
+  const text = toMarkdown(content, { file: () => "", page: () => null })
+    .replace(/!\[([^\]\n]{0,300})\]\([^)\n]{0,2048}\)/g, "$1")
+    .trim();
+  return [cells, text].filter(Boolean).join("\n\n").slice(0, ROW_CHARS);
+}
+
+/** Calls the API as the author (buttons.ts, caller). */
+export type AuthorCall = <T>(method: "GET" | "POST" | "PATCH", url: string, body?: unknown) => Promise<T>;
+
+/** The first rows of a view, as its author sees them there: one line each, with the columns the view shows. */
+async function viewData(db: Db, call: AuthorCall, viewId: string): Promise<string> {
+  const view = db.select({ databaseId: databaseViews.databaseId, config: databaseViews.config }).from(databaseViews).where(eq(databaseViews.id, viewId)).get();
+  if (!view) throw new HttpError(400, "bad_step", t("automation.aiView"));
+  const read = await call<{ rows: DatabaseRow[]; total: number } & CellNames>("POST", `/databases/${view.databaseId}/query`, { viewId, limit: VIEW_ROWS });
+  const names: CellNames = { properties: read.properties, people: read.people ?? {}, related: read.related ?? {}, rollupTargets: read.rollupTargets ?? {} };
+  const hidden = new Set(((view.config as ViewConfig | null)?.columns ?? []).filter((c) => c.hidden).map((c) => c.propertyId));
+  const columns = read.properties.filter((p) => p.type === "title" || !hidden.has(p.id));
+  let text = "";
+  let given = 0;
+  for (const row of read.rows) {
+    const line = `- ${cellLines(row, columns, names).join("; ").replace(/\s+/g, " ").slice(0, 2_000)}\n`;
+    if (text.length + line.length > VIEW_CHARS) break;
+    text += line;
+    given++;
+  }
+  return given < read.total ? `${text}(${read.total - given} more rows aren't given.)` : text;
+}
+
+/** What an AI step's run works from. */
+export interface AiStepInput {
+  author: UserRow;
+  call: AuthorCall;
+  databaseId: string;
+  /** The row that set the automation off, as it is now, or as it was before it was removed. */
+  row: DatabaseRow | null;
+  removed: boolean;
+  /** Whether the address in the row may be read: not while a public form fills in its column. */
+  mayReadUrl: () => boolean;
+  /** The time the automation runs at, "2026-11-18T09:00" in its time zone. */
+  now: string;
+}
+
+/** The request of an AI step's run, with its author's rights now. */
+export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): Promise<Record<string, unknown>> {
+  const { sources, output } = step;
+  const { row } = input;
+  const data: { title: string; text: string }[] = [];
+  if (sources.row && row) data.push({ title: "The row that set the automation off", text: rowData(db, input.author, input.databaseId, row, input.removed) });
+  if (sources.viewId) data.push({ title: "Rows of a view", text: await viewData(db, input.call, sources.viewId) });
+  const address = sources.rowUrl && row ? row.values[sources.rowUrl] : null;
+  const rowUrl = typeof address === "string" && address.trim() && address.length <= 2048 && input.mayReadUrl() ? address.trim() : null;
+  const given: Record<(typeof AI_INSTRUCTION_VARIABLES)[number], string> = { today: input.now.slice(0, 10), now: input.now };
+  let asked: Record<string, unknown> = output;
+  if (output.kind === "rows") {
+    const columns = fillColumns(listProperties(db, output.databaseId), output.values);
+    if (!columns.length) throw new HttpError(400, "bad_step", t("automation.aiColumn"));
+    asked = { kind: "rows", max: output.max, columns };
+  }
+  return {
+    // Only the author's text, and the date: a variable that names anything else was refused, and gives nothing here.
+    instructions: fillTemplate(step.instructions, given),
+    data,
+    rowUrl,
+    workspace: sources.workspace,
+    web: sources.web,
+    domains: sources.domains,
+    depth: step.depth,
+    output: asked,
+  };
+}
+
+// --- When it ends without a result ------------------------------------------------------------------------------------------
+
+/** Ends that say nothing about the automation: the service or an administrator's limits kept it from working. */
+const SKIPPED: Record<string, AutomationSkipReason> = {
+  provider_unavailable: "provider_unavailable",
+  runs_off: "ai_off",
+  rate_limited: "provider_unavailable",
+  too_fast: "provider_unavailable",
+  down: "provider_unavailable",
+  timeout: "provider_unavailable",
+  daily_limit: "budget",
+  quota_exhausted: "budget",
+};
+/** Ends that are nobody's fault: they are shown as errors, but don't count towards pausing the automation. */
+const UNCOUNTED = new Set(["cancelled", "interrupted", "delivery_interrupted", "too_late", "gone"]);
+
+/** What an AI run that ended without a result means for its automation's run: a skip, or an error that counts or not. */
+export function aiFailure(code: string | null): { reason: AutomationSkipReason | null; counts: boolean } {
+  const reason = SKIPPED[code ?? ""] ?? null;
+  return { reason, counts: !reason && !UNCOUNTED.has(code ?? "") };
+}
+
+// --- What the steps after it use ----------------------------------------------------------------------------------------------
+
+/** What an AI step worked out, and what its texts may link to. */
+export interface AiOutcome {
+  result: AiTaskResult;
+  scope: SanitizeScope;
+}
+
+/** The result of an AI run as the steps use it; null when it isn't one. */
+export function aiOutcome(result: unknown, appUrl: string): AiOutcome | null {
+  const read = result as Partial<AiTaskResult> | null;
+  if (!read || typeof read !== "object" || !read.output || !Array.isArray(read.sources) || !Array.isArray(read.notices)) return null;
+  return { result: read as AiTaskResult, scope: scopeOfSources(read.sources, appUrl) };
+}
+
+/**
+ * Whether an AI step was to add rows from the web, but its run read no page there: the search found none, or none could
+ * be read. What it worked out all the same would come from the model's memory, or from the few words the search service
+ * says of a page, which are enough for an answer that names its sources but not for rows added unseen.
+ */
+export function lacksWeb(step: ButtonStep | undefined, result: unknown): boolean {
+  if (step?.type !== "ai" || step.output.kind !== "rows") return false;
+  const { webRead, notices } = (result ?? {}) as Partial<AiTaskResult>;
+  // The address of the row's own column is only missed when there was one to read.
+  const missed = Array.isArray(notices) && (notices.includes("web_failed") || notices.includes("web_off"));
+  return webRead !== true && (step.sources.web || missed);
+}
+
+/** The gathered sources as a Markdown list of links. */
+function sourceList(sources: readonly AiRunSource[], origin: string): string {
+  return sources
+    .flatMap((s) => {
+      const to = s.type === "web" ? s.url : s.type === "page" && s.id ? `${origin}/page/${s.id}` : null;
+      const label = s.title
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 200)
+        .replace(/[\\[\]]/g, "\\$&");
+      return to ? [`- [${label || to}](${to})`] : [];
+    })
+    .slice(0, MAX_SOURCES)
+    .join("\n");
+}
+
+/**
+ * The variables an AI step gives: {{ai.text}}, {{ai.field.<name>}}, {{ai.count}} (rows added, set as they are) and
+ * {{ai.sources}}. Named values are {{ai.text}} too, as a Markdown list to read: yes and no in the author's language,
+ * while {{ai.field.<name>}} gives true or false, as a checkbox column takes them.
+ */
+export function aiVariables({ result, scope }: AiOutcome): Record<string, string> {
+  const sanitizer = createSanitizer(scope);
+  const { output } = result;
+  const vars: Record<string, string> = { "ai.text": "", "ai.count": "0", "ai.sources": sanitizer.text(sourceList(result.sources, scope.origin ?? "")) };
+  if (output.kind === "text") vars["ai.text"] = sanitizer.text(output.text);
+  if (output.kind === "fields") {
+    const lines: string[] = [];
+    for (const [name, value] of Object.entries(output.fields)) {
+      const text = value === null ? "" : typeof value === "string" ? (sanitizer.url(value) ?? sanitizer.text(value)) : String(value);
+      vars[`ai.field.${name}`] = text;
+      const said = typeof value === "boolean" ? t(value ? "common.yes" : "common.no") : text;
+      // The other lines of a longer value stay in its item of the list.
+      if (said) lines.push(`- ${name}: ${said.replace(/\n/g, "\n  ")}`);
+    }
+    vars["ai.text"] = lines.join("\n");
+  }
+  return vars;
+}
+
+const VARIABLE = /\{\{([^{}]+)\}\}/g;
+const isAi = (name: string) => /^\s*ai\./i.test(name);
+
+/** Whether a step's text uses what the AI step worked out. */
+export const holdsAi = (text: string) => [...text.matchAll(VARIABLE)].some((m) => isAi(m[1]!));
+
+/** The variables, with those of the AI step turned into something else. */
+const aiAs = (vars: Record<string, string>, to: (value: string) => string) =>
+  Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, isAi(name) ? to(value) : value]));
+/** A value as a part of an address (half of a character that needs two can't be written in one). */
+const inAddress = (value: string) => encodeURIComponent(value.replace(/[\ud800-\udfff]/gu, ""));
+
+const originOf = (address: string) => {
+  try {
+    return new URL(address).origin;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * An address written with the AI's values: they are a part of its path or its query, and never choose the server it
+ * leads to. Null when the author wrote no server.
+ */
+export function aiAddress(text: string, vars: Record<string, string>): string | null {
+  const address = fillTemplate(text, aiAs(vars, inAddress)).trim();
+  const origin = originOf(address);
+  return origin &&
+    origin !== "null" &&
+    origin ===
+      originOf(
+        fillTemplate(
+          text,
+          aiAs(vars, () => ""),
+        ).trim(),
+      )
+    ? address
+    : null;
+}
+
+/** The address for a url column: one the run gathered, or the author's with the AI's values in it; else null. */
+export function aiUrlCell(text: string, vars: Record<string, string>, scope: SanitizeScope): string | null {
+  return createSanitizer(scope).url(fillTemplate(text, vars)) ?? aiAddress(text, vars);
+}
+
+/**
+ * A line of a Markdown document as plain text: the signs of its marks are gone, and a link is its text with its address
+ * behind it, unless the text is the address.
+ */
+function plainLine(nodes: readonly ProseMirrorNode[] = []): string {
+  const linkOf = (node: ProseMirrorNode | undefined) => node?.marks?.find((m) => m.type === "link")?.attrs?.href;
+  let line = "";
+  let label = "";
+  for (const [i, node] of nodes.entries()) {
+    const text = node.type === "hardBreak" ? "\n" : node.type === "mathInline" ? String(node.attrs?.latex ?? "") : (node.text ?? "");
+    line += text;
+    const href = linkOf(node);
+    if (!href) continue;
+    label += text;
+    // A link with a bold word in it is several nodes.
+    if (linkOf(nodes[i + 1]) === href) continue;
+    if (label.trim() !== href) line += ` (${href})`;
+    label = "";
+  }
+  return line;
+}
+
+/** A block of a Markdown document as plain text: a line for each paragraph, item of a list and row of a table. */
+function plainBlock(node: ProseMirrorNode): string {
+  const inner = node.content ?? [];
+  switch (node.type) {
+    case "paragraph":
+    case "heading":
+    case "codeBlock":
+      return plainLine(inner);
+    case "mathBlock":
+      return String(node.attrs?.latex ?? "");
+    case "image":
+      return String(node.attrs?.alt ?? "");
+    case "tableRow":
+      return inner.map((cell) => plainBlock(cell).replace(/\s+/g, " ").trim()).join(" | ");
+    case "bulletList":
+    case "orderedList":
+    case "taskList":
+      return inner
+        .map((item, i) => {
+          const mark = node.type === "orderedList" ? `${Number(node.attrs?.start ?? 1) + i}. ` : node.type === "taskList" ? (item.attrs?.checked ? "[x] " : "[ ] ") : "- ";
+          return mark + plainBlock(item).replace(/\n/g, `\n${" ".repeat(mark.length)}`);
+        })
+        .join("\n");
+    default:
+      return inner.map(plainBlock).filter(Boolean).join("\n");
+  }
+}
+
+/** Markdown the AI wrote as the plain text of a notice, which shows its signs as they are typed. */
+export function plainText(markdown: string): string {
+  // An address by itself has no marks, only signs of its own ("https://example.org/_a_").
+  if (/^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(markdown.trim())) return markdown;
+  // Each line stays one: Markdown would join those of a paragraph.
+  const lines = markdown.split("\n").map((line) => (line.trim() ? `${line.trimEnd()}  ` : ""));
+  let text = "";
+  let before = "";
+  for (const block of parseMarkdown(lines.join("\n")).content ?? []) {
+    const plain = plainBlock(block);
+    if (!plain) continue;
+    // An empty line between two parts, but not after a heading.
+    if (text) text += before === "heading" ? "\n" : "\n\n";
+    text += plain;
+    before = block.type;
+  }
+  return text
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .join("\n");
+}
+
+/** The variables for a notice: what the AI wrote is Markdown, and a notice is plain text. */
+export const noticeVariables = (vars: Record<string, string>) => aiAs(vars, plainText);
+
+/** A link or an image that ends before a text does. */
+const CLOSED_LINK = /!?\[[^[\]]*\]\([^()]*\)/g;
+/** A link definition that a text ends in: its address may be on the next line. */
+const OPEN_DEFINITION = /(?:^|\n)[ \t>]*\[(?:\\[\s\S]|[^[\]\\]){1,999}\]:(?:[ \t]*\n)?[^\n]*$/;
+
+/**
+ * Whether what comes after a text would be inside an address begun in it: a link's, or anything else's (an image, a
+ * tag, a link definition). An address may go on after a line break, but not after an empty line.
+ */
+function addressAfter(before: string): "link" | "other" | null {
+  const text = before.split(/\n\s*\n/).at(-1)!;
+  const open = text.lastIndexOf("](");
+  if (open >= 0) {
+    let depth = 1;
+    for (const c of text.slice(open + 2)) {
+      if (c === "(") depth++;
+      else if (c === ")" && --depth === 0) break;
+    }
+    if (depth > 0) return text.slice(0, open).replace(CLOSED_LINK, "").includes("![") ? "other" : "link";
+  }
+  return endsInTag(text) || OPEN_DEFINITION.test(text) ? "other" : null;
+}
+
+/**
+ * Markdown written with the AI's values. Each was made safe on its own; here, one put inside an address (a link or an
+ * image the author began) is only a part of it, unless the run gathered that address and it is a link's. Should the
+ * whole still hold more links, images or tags than the author's text does, or should one of the row's values begin an
+ * address that the AI's would go on with, it is made safe as a whole.
+ */
+export function aiMarkdown(text: string, vars: Record<string, string>, scope: SanitizeScope): string {
+  const sanitizer = createSanitizer(scope);
+  const withoutAi = aiAs(vars, () => "");
+  // The text up to the variable read, with the other values in it.
+  let before = "";
+  let read = 0;
+  let begunByValue = false;
+  const placed = text.replace(VARIABLE, (all: string, name: string, at: number) => {
+    if (!isAi(name)) return all;
+    before += fillTemplate(text.slice(read, at), withoutAi);
+    read = at;
+    const place = addressAfter(text.slice(0, at));
+    const filledPlace = addressAfter(before);
+    if (!place) {
+      if (filledPlace) begunByValue = true;
+      return all;
+    }
+    const value = fillTemplate(all, vars).trim();
+    const gathered = place === "link" && filledPlace !== "other" ? sanitizer.url(value) : null;
+    return gathered ? gathered.replace(/[(){}<>\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`) : inAddress(value);
+  });
+  const filled = fillTemplate(placed, vars);
+  const whole = createSanitizer(scope);
+  const safe = whole.text(filled);
+  const own = createSanitizer(scope);
+  own.text(fillTemplate(placed, withoutAi));
+  return begunByValue || (["images", "links", "html"] as const).some((kind) => whole.removed[kind] > own.removed[kind]) ? safe : filled;
+}

@@ -11,6 +11,8 @@ export const keys = {
   users: ["users"] as const,
   groups: ["groups"] as const,
   favorites: ["favorites"] as const,
+  /** What opens at start (see lib/home). */
+  home: ["home"] as const,
 };
 
 // Spaces being deleted: a large one takes seconds, and the list may be fetched again meanwhile.
@@ -96,17 +98,23 @@ export function useGroups(enabled = true) {
   return useQuery({ queryKey: keys.groups, queryFn: async () => (await api<{ groups: GroupSummary[] }>("/groups")).groups, enabled });
 }
 
-/** Refreshes everything that shows page lists (sidebar trees, shared section, open pages). */
+/**
+ * Refreshes everything that shows page lists (sidebar trees, shared section, open pages), and what opens at start: the
+ * page chosen for it may have gone to the trash, or come back.
+ */
+export const refreshPages = (qc: QueryClient) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: ["pages"] }),
+    qc.invalidateQueries({ queryKey: keys.shared }),
+    qc.invalidateQueries({ queryKey: ["page"] }),
+    qc.invalidateQueries({ queryKey: ["trash"] }),
+    qc.invalidateQueries({ queryKey: keys.favorites }),
+    qc.invalidateQueries({ queryKey: ["library"] }),
+    qc.invalidateQueries({ queryKey: ["graph"] }),
+    qc.invalidateQueries({ queryKey: keys.home }),
+  ]);
+
 export function useRefreshPages() {
   const qc = useQueryClient();
-  return () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: ["pages"] }),
-      qc.invalidateQueries({ queryKey: keys.shared }),
-      qc.invalidateQueries({ queryKey: ["page"] }),
-      qc.invalidateQueries({ queryKey: ["trash"] }),
-      qc.invalidateQueries({ queryKey: keys.favorites }),
-      qc.invalidateQueries({ queryKey: ["library"] }),
-      qc.invalidateQueries({ queryKey: ["graph"] }),
-    ]);
+  return () => refreshPages(qc);
 }

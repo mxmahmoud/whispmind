@@ -158,7 +158,7 @@ export function createMailer(opts: { db: Db; appSecret: string; appUrl: string; 
     }
   }
 
-  /** A user's e-mail preferences, every kind on unless turned off. */
+  /** A user's e-mail preferences, every kind on unless turned off (a kind added later is on too, with nothing stored). */
   function prefs(userId: string): EmailPrefs {
     const stored = db.select({ p: users.emailPrefs }).from(users).where(eq(users.id, userId)).get()?.p ?? {};
     return Object.fromEntries(EMAIL_KINDS.map((k) => [k, stored[k] !== false])) as EmailPrefs;
@@ -172,7 +172,7 @@ export function createMailer(opts: { db: Db; appSecret: string; appUrl: string; 
   }
   const idle = () => Promise.all([...pending]).then(() => undefined);
 
-  /** E-mails a notification (reminder, mention, reply) unless the user turned that kind off. Never throws. */
+  /** E-mails a notification (reminder, mention, reply, notice) unless the user turned that kind off. Never throws. */
   async function notify(userId: string, kind: EmailKind, n: { title: string; body: string; url: string }) {
     if (!enabled()) return;
     const u = db.select({ email: users.email, locale: users.locale, disabled: users.disabled }).from(users).where(eq(users.id, userId)).get();

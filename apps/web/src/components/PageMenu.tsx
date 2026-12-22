@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { AppWindow, Copy, CornerUpRight, Database, ExternalLink, FileText, FileUp, Link2, Pencil, Star, Trash2, Waypoints } from "lucide-react";
+import { AppWindow, BellPlus, Copy, CornerUpRight, Database, ExternalLink, FileText, FileUp, Home, Link2, Pencil, Star, Trash2, Waypoints } from "lucide-react";
 import { localGraphPath, useLocalGraph } from "../lib/localGraph";
 import { useTabs } from "../lib/tabs";
 import { openInTab } from "./TabBar";
@@ -9,12 +9,14 @@ import { FileImportDialog } from "./FileImport";
 import { t, type PageSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { usePageActions } from "../lib/pageActions";
+import { useStartPage } from "../lib/home";
 import { useRefreshPages, useWorkspacePages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
 import { Popover } from "../database/Popover";
 import { Modal, Select } from "./ui";
 import { canOrganise, moveToSpace, SpaceMoveConfirm } from "./SpaceMove";
+import { ReminderDialog } from "./ReminderDialog";
 import { pageIcon } from "../lib/icons";
 import { showAlert } from "../lib/confirm";
 
@@ -64,8 +66,10 @@ export function PageMenu({
   const refresh = useRefreshPages();
   const actions = usePageActions(page);
   const { starred } = actions;
+  const start = useStartPage(page);
   const [moving, setMoving] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [reminding, setReminding] = useState(false);
   const element = useMemo(() => toElement(anchor), [anchor]);
   const tabs = useTabs().enabled;
   const localGraph = useLocalGraph().enabled;
@@ -85,6 +89,7 @@ export function PageMenu({
   if (moving) return createPortal(<MoveDialog page={page} all={all} onClose={onClose} />, document.body);
   if (importing)
     return createPortal(<FileImportDialog workspaceId={page.workspaceId} parent={{ id: page.id, title: page.title }} onClose={onClose} />, document.body);
+  if (reminding) return createPortal(<ReminderDialog pageId={page.id} onClose={onClose} />, document.body);
   return (
     <Popover anchor={element} onClose={onClose} width={260}>
       <div role="menu" aria-label={t("page.options")} data-page-menu>
@@ -95,9 +100,17 @@ export function PageMenu({
         <Item icon={<Link2 size={15} />} onClick={run(actions.copyLink)}>
           {t("page.copyLink")}
         </Item>
+        <Item icon={<BellPlus size={15} />} onClick={() => setReminding(true)}>
+          {t("reminders.aboutPageMenu")}
+        </Item>
         {localGraph && (
           <Item icon={<Waypoints size={15} />} onClick={run(() => navigate(localGraphPath(page.id)))}>
             {t("graph.local")}
+          </Item>
+        )}
+        {start.available && (
+          <Item icon={<Home size={15} />} onClick={run(start.isStart ? start.backToPersonal : start.useAsStart)}>
+            {start.isStart ? t("home.backToPersonal") : t("home.useAsStart")}
           </Item>
         )}
         {editable && (

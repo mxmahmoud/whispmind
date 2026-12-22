@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { apiTokens } from "../src/db/schema.js";
+import { agentActivity, apiTokens } from "../src/db/schema.js";
 import { editContent } from "../src/collab.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -57,6 +57,15 @@ describe("personal API tokens", () => {
 
     expect((await boris.delete(`/api/tokens/${apiToken.id}`)).statusCode).toBe(200);
     expect((await api.get("/api/auth/me")).statusCode).toBe(401);
+  });
+
+  it("show the latest change first, also when the server's clock was set back since the one before", async () => {
+    const { client } = await makeToken([personal], false);
+    const first = await client.createPage(personal, "First");
+    app.db.update(agentActivity).set({ createdAt: new Date(Date.now() + 3 * 3600_000) }).where(eq(agentActivity.pageId, first)).run();
+    const second = await client.createPage(personal, "Second");
+    const { activity } = (await boris.get("/api/tokens/activity")).json() as { activity: { pageId: string }[] };
+    expect(activity.map((a) => a.pageId)).toEqual([second, first]);
   });
 
   it("only reach spaces the user belongs to", async () => {

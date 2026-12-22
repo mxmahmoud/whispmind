@@ -198,6 +198,123 @@ describe("sync between a server and the desktop app", () => {
     await vi.waitFor(async () => expect(await stored()).toBe(false));
   });
 
+  it("never takes from a push a button step that notifies people, and keeps the ones the server has", async () => {
+    const d = (await onServer.post("/api/databases", { workspaceId: ws, parentId: null, title: "Demandes" })).json().database;
+    const note = (await onServer.post(`/api/databases/${d.id}/properties`, { name: "Note", type: "text" })).json().property.id as string;
+    const stamp = { type: "update_row", values: { [note]: "vu" } };
+    const tellMe = { type: "notify", to: [{ kind: "runner" }], title: "Vu" };
+    const tellAgain = { type: "notify", to: [{ kind: "runner" }], title: "Encore" };
+    const made = await onServer.post(`/api/databases/${d.id}/properties`, { name: "Signaler", type: "button", config: { button: { label: "Signaler", steps: [stamp, tellMe] } } });
+    expect(made.statusCode, made.body).toBe(200);
+    const button = made.json().property.id as string;
+    await sync();
+
+    // On the computer: the column renamed and given another notify step, and a new button column that notifies.
+    type Column = { id: string; name: string; config: { button: { steps: { type: string; title?: string }[] } } };
+    const columns = async (client: Client) => (await client.get(`/api/databases/${d.id}`)).json().database.properties as Column[];
+    const there = (await columns(onLocal)).find((p) => p.id === button)!;
+    const changed = { ...there.config, button: { ...there.config.button, steps: [...there.config.button.steps, tellAgain] } };
+    expect((await onLocal.patch(`/api/databases/${d.id}/properties/${button}`, { name: "Signaler vite", config: changed })).statusCode).toBe(200);
+    const added = await onLocal.post(`/api/databases/${d.id}/properties`, { name: "Prévenir", type: "button", config: { button: { label: "Prévenir", steps: [tellAgain, stamp] } } });
+    expect(added.statusCode, added.body).toBe(200);
+    await sync();
+
+    // The server takes the rest of the changes, and keeps only the notify step it had.
+    const here = await columns(onServer);
+    const steps = (id: string) => here.find((p) => p.id === id)!.config.button.steps.map((s) => s.title ?? s.type);
+    expect(here.find((p) => p.id === button)!.name).toBe("Signaler vite");
+    expect(steps(button)).toEqual(["update_row", "Vu"]);
+    expect(steps(added.json().property.id)).toEqual(["update_row"]);
+  });
+
+  it("keeps a notify step changed on the computer as the server has it, in its place, and takes its removal", async () => {
+    const d = (await onServer.post("/api/databases", { workspaceId: ws, parentId: null, title: "Demandes" })).json().database;
+    const note = (await onServer.post(`/api/databases/${d.id}/properties`, { name: "Note", type: "text" })).json().property.id as string;
+    const stamp = { type: "update_row", values: { [note]: "vu" } };
+    const first = { type: "notify", to: [{ kind: "runner" }], title: "Premier" };
+    const second = { type: "notify", to: [{ kind: "runner" }], title: "Second" };
+    const made = await onServer.post(`/api/databases/${d.id}/properties`, { name: "Signaler", type: "button", config: { button: { label: "Signaler", steps: [first, stamp, second] } } });
+    expect(made.statusCode, made.body).toBe(200);
+    const button = made.json().property.id as string;
+    await sync();
+
+    type Column = { id: string; config: { button: { steps: { type: string; title?: string }[] } } };
+    const column = async (client: Client) => ((await client.get(`/api/databases/${d.id}`)).json().database.properties as Column[]).find((p) => p.id === button)!;
+    const there = await column(onLocal);
+    const change = (steps: unknown[]) => onLocal.patch(`/api/databases/${d.id}/properties/${button}`, { config: { ...there.config, button: { ...there.config.button, steps } } });
+    const onTheServer = async () => (await column(onServer)).config.button.steps.map((s) => s.title ?? s.type);
+    // On the computer: the first one changed, and another one added.
+    expect((await change([{ ...first, title: "Premier, changé" }, stamp, second, { ...second, title: "Nouveau" }])).statusCode).toBe(200);
+    await sync();
+    expect(await onTheServer()).toEqual(["Premier", "update_row", "Second"]);
+    // Removed on the computer, a notify step goes from the server too.
+    expect((await change([stamp, second])).statusCode).toBe(200);
+    await sync();
+    expect(await onTheServer()).toEqual(["update_row", "Second"]);
+  });
+
+  it("follows a column renamed on either side in the other side's automations and button steps", async () => {
+    const d = (await onServer.post("/api/databases", { workspaceId: ws, parentId: null, title: "Factures" })).json().database;
+    const due = (await onServer.post(`/api/databases/${d.id}/properties`, { name: "Échéance", type: "date" })).json().property.id as string;
+    const note = (await onServer.post(`/api/databases/${d.id}/properties`, { name: "Note", type: "text" })).json().property.id as string;
+    const steps = [{ type: "update_row", values: { [note]: '{{= prop("Échéance")}} {{row.Échéance}}' } }];
+    const made = await onServer.post(`/api/databases/${d.id}/automations`, { name: "Noter", trigger: { type: "row_added" }, steps });
+    expect(made.statusCode, made.body).toBe(200);
+    const tell = { type: "notify", to: [{ kind: "runner" }], title: "Pour le {{row.Échéance}}" };
+    const button = await onServer.post(`/api/databases/${d.id}/properties`, { name: "Rappeler", type: "button", config: { button: { label: "Rappeler", steps: [tell] } } });
+    expect(button.statusCode, button.body).toBe(200);
+    await sync();
+    // The desktop app's automations are its own: they aren't synced.
+    expect((await onLocal.post(`/api/databases/${d.id}/automations`, { name: "Noter ici", trigger: { type: "row_added" }, steps })).statusCode).toBe(200);
+
+    const automationSteps = async (client: Client) =>
+      JSON.stringify((await client.get(`/api/databases/${d.id}/automations`)).json().automations.map((a: { steps: unknown }) => a.steps));
+    const buttonSteps = async (client: Client) =>
+      JSON.stringify((await client.get(`/api/databases/${d.id}`)).json().database.properties.find((p: { id: string }) => p.id === button.json().property.id).config.button.steps);
+    // Renamed on the computer, then on the server.
+    for (const [client, name] of [
+      [onLocal, "Date limite"],
+      [onServer, "Butoir"],
+    ] as const) {
+      expect((await client.patch(`/api/databases/${d.id}/properties/${due}`, { name })).statusCode).toBe(200);
+      await sync();
+      for (const side of [onServer, onLocal]) {
+        expect(await automationSteps(side)).toContain(`prop(\\"${name}\\")}} {{row.${name}}}`);
+        expect(await automationSteps(side)).not.toContain("Échéance");
+        expect(await buttonSteps(side)).toContain(`Pour le {{row.${name}}}`);
+      }
+    }
+  });
+
+  it("leaves a column or a view of another space's database where it is", async () => {
+    const alice = await inviteUser(server, onServer, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    await onServer.put(`/api/workspaces/${ws}/members`, { userId: await alice.id(), role: "editor" });
+    const mine = (await onServer.post("/api/databases", { workspaceId: ws, parentId: null, title: "Partagée" })).json().database.id as string;
+    const other = (await onServer.post("/api/workspaces", { name: "Privé" })).json().workspace.id as string;
+    const theirs = (await onServer.post("/api/databases", { workspaceId: other, parentId: null, title: "Comptes" })).json().database.id as string;
+    const secret = (await onServer.post(`/api/databases/${theirs}/properties`, { name: "Code", type: "text" })).json().property.id as string;
+    type Database = { properties: { id: string; name: string }[]; views: { id: string; name: string }[] };
+    const read = async (id: string) => (await onServer.get(`/api/databases/${id}`)).json().database as Database;
+    const view = (await read(theirs)).views[0]!;
+    const later = Date.now() + 60_000;
+    const into = (id: string, type: string) => ({ id, databaseId: mine, name: "Pris", type, config: {}, position: 0, createdAt: later, syncClock: later });
+    const res = await alice.post(`/api/sync/${ws}/push`, {
+      peer: "alice-peer-1",
+      changes: [
+        { entity: "property", id: secret, data: into(secret, "text") },
+        { entity: "view", id: view.id, data: into(view.id, "table") },
+      ],
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().applied).toBe(0);
+    const after = await read(theirs);
+    expect(after.properties.find((p) => p.id === secret)?.name).toBe("Code");
+    expect(after.views.find((v) => v.id === view.id)?.name).toBe(view.name);
+    const there = await read(mine);
+    expect([...there.properties, ...there.views].map((c) => c.id)).not.toContain(secret);
+    expect(there.views.map((v) => v.id)).not.toContain(view.id);
+  });
+
   it("takes a file only under an attachment id", async () => {
     const put = (id: string) => onServer.request("PUT", `/api/sync/${ws}/attachments/${id}`, Buffer.from("x"), { "content-type": "application/octet-stream" });
     expect((await put("..%2F..%2Fnootion.db")).statusCode).toBe(400);

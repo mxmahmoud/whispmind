@@ -2,9 +2,13 @@ import { randomUUID } from "node:crypto";
 import {
   BUILTIN_TEMPLATES,
   localDay,
+  NO_AI_SOURCES,
   TEMPLATE_FILE_FORMAT,
   TEMPLATE_FILE_VERSION,
   type BuiltinTemplate,
+  type AutomationCondition,
+  type AutomationTrigger,
+  type ButtonStep,
   type Locale,
   type PropertyType,
   type TemplateFile,
@@ -172,6 +176,23 @@ class Table {
     const id = this.row(title, icon, props, content, true);
     this.b.file.pages.find((x) => x.id === this.id)!.defaultTemplateId = id;
     return id;
+  }
+
+  /**
+   * An automation of this database. It names only ids of the file (see templateAutomationProblem). One that is on starts
+   * on when the template is used in the app; every other way of using the template adds it paused.
+   */
+  automation(name: string, trigger: AutomationTrigger, steps: ButtonStep[], options: { enabled?: boolean; conditions?: AutomationCondition[] } = {}) {
+    (this.b.file.automations ??= []).push({
+      id: randomUUID(),
+      databaseId: this.id,
+      name,
+      enabled: options.enabled ?? true,
+      trigger,
+      steps,
+      conditions: options.conditions ?? [],
+      timeZone: null,
+    });
   }
 }
 
@@ -592,7 +613,462 @@ function budget(L: Text, currency: string) {
   return b.file;
 }
 
-const CATEGORY: Record<BuiltinTemplate, "work" | "personal"> = {
+/** The default of a person column: the person who adds the row (see columnDefaultSchema). */
+const creator = { kind: "creator" } as const;
+
+/** A condition that holds when a status or select column is not the given option. */
+const notOption = (property: string, option: string): AutomationCondition => ({
+  type: "row",
+  filter: { mode: "and", children: [{ propertyId: property, operator: "is_not", value: option }] },
+});
+
+/** A step that tells the people of a column. Nobody is told when the cell is empty (the sample rows name no one). */
+const tellPeople = (property: string, title: string): ButtonStep => ({ type: "notify", to: [{ kind: "people", propertyId: property, fallback: "none" }], title });
+
+/** Blocks side by side. */
+const columns = (...cells: N[][]): N => ({ type: "columns", content: cells.map((content) => ({ type: "column", content })) });
+
+/** A date column's cell, shown in red in a view while its day is past and the row is not done. */
+const overdueRule = (dateColumn: string, doneColumn: string, doneOption: string) => ({
+  id: randomUUID(),
+  condition: {
+    mode: "and" as const,
+    children: [
+      { propertyId: dateColumn, operator: "before" as const, value: "today" },
+      { propertyId: doneColumn, operator: "is_not" as const, value: doneOption },
+    ],
+  },
+  target: { cell: dateColumn },
+  style: { text: "red" as const },
+});
+
+/** Every week on that day (0 is Sunday) at that time. Its time zone and first day are set when the template is used. */
+const weekly = (weekday: number, time: string): AutomationTrigger => ({
+  type: "schedule",
+  frequency: "weekly",
+  interval: 1,
+  weekdays: [weekday],
+  monthDay: 1,
+  time,
+  timeZone: "UTC",
+  startDate: day(0),
+  endDate: null,
+});
+
+/**
+ * The planning hub: tasks, payments, appointments and ideas, a dashboard, and reminders that tell the people named in
+ * the rows. Its sample rows name no person, so using it tells nobody anything. Every automation names only ids of the
+ * file (see templateAutomationProblem). Two ask the AI: they wait, switched off, since an administrator has to allow
+ * AI runs in automations, and a person has to read their instructions before turning them on.
+ */
+function hub(L: Text, currency: string) {
+  const b = new Builder(L("hub.name"), L("hub.description"), "🧭");
+
+  /* ---------- Tasks ---------- */
+  const tasks = b.database(L("hub.tasks"), "✅");
+  const tTitle = tasks.column(L("common.name"), "title");
+  const todo = opt(L("hub.todo"), "gray", "todo");
+  const doing = opt(L("hub.inProgress"), "blue", "in_progress");
+  const done = opt(L("hub.done"), "green", "done");
+  const tStatus = tasks.column(L("common.status"), "status", { options: [todo, doing, done], default: todo.id });
+  const high = opt(L("hub.high"), "red");
+  const medium = opt(L("hub.medium"), "orange");
+  const low = opt(L("hub.low"), "gray");
+  const tPriority = tasks.column(L("hub.priority"), "select", { options: [high, medium, low], default: medium.id });
+  const tAssignee = tasks.column(L("hub.assignee"), "person", { default: creator });
+  const tDeadline = tasks.column(L("hub.deadline"), "date", { includeTime: false });
+  const main = opt(L("hub.mainLocation"), "blue");
+  const remote = opt(L("hub.remote"), "purple");
+  const onTheGo = opt(L("hub.onTheGo"), "orange");
+  const tLocation = tasks.column(L("hub.location"), "select", { options: [main, remote, onTheGo], default: main.id });
+  tasks.column(L("hub.created"), "created_time");
+  const openTasks = { propertyId: tStatus, operator: "is_not", value: done.id };
+  tasks.view(L("hub.board"), "board", { groupBy: tStatus });
+  tasks.view(L("hub.mine"), "table", {
+    filterGroup: { mode: "and", children: [{ propertyId: tAssignee, operator: "contains", value: "me" }, openTasks] },
+    sorts: [{ propertyId: tDeadline, direction: "asc" }],
+  });
+  const tOpen = tasks.view(L("hub.open"), "table", { filterGroup: { mode: "and", children: [openTasks] }, sorts: [{ propertyId: tDeadline, direction: "asc" }] });
+  const tDueSoon = tasks.view(L("hub.dueSoon"), "table", {
+    filterGroup: { mode: "and", children: [openTasks, { propertyId: tDeadline, operator: "on_or_before", value: "one_week_from_now" }] },
+    sorts: [{ propertyId: tDeadline, direction: "asc" }],
+    formatRules: [overdueRule(tDeadline, tStatus, done.id)],
+  });
+  const tOverdue = tasks.view(L("hub.overdue"), "table", {
+    filterGroup: { mode: "and", children: [openTasks, { propertyId: tDeadline, operator: "before", value: "today" }] },
+    sorts: [{ propertyId: tDeadline, direction: "asc" }],
+    formatRules: [overdueRule(tDeadline, tStatus, done.id)],
+  });
+  tasks.view(L("hub.byLocation"), "board", { groupBy: tLocation });
+  tasks.view(L("hub.calendar"), "calendar", { dateProperty: tDeadline });
+  tasks.view(L("hub.all"), "table", { sorts: [{ propertyId: tDeadline, direction: "asc" }] });
+  const taskRows: [string, Option, Option, number, Option][] = [
+    [L("hub.task1"), doing, high, 2, main],
+    [L("hub.task2"), todo, medium, 5, onTheGo],
+    [L("hub.task3"), todo, low, 10, remote],
+    [L("hub.task4"), done, medium, -3, main],
+    [L("hub.task5"), todo, high, -2, onTheGo],
+  ];
+  for (const [name, status, priority, days, where] of taskRows) {
+    tasks.row(name, null, { [tTitle]: name, [tStatus]: status.id, [tPriority]: priority.id, [tDeadline]: { start: day(days) }, [tLocation]: where.id });
+  }
+  tasks.automation(
+    L("hub.autoAssigned"),
+    { type: "property_changed", propertyId: tAssignee, to: null },
+    [tellPeople(tAssignee, L("hub.noticeAssigned"))],
+  );
+  tasks.automation(
+    L("hub.autoDayBefore"),
+    { type: "date_reached", propertyId: tDeadline, offset: { n: 1, unit: "days" } },
+    [tellPeople(tAssignee, L("hub.noticeDayBefore"))],
+    { conditions: [notOption(tStatus, done.id)] },
+  );
+  tasks.automation(
+    L("hub.autoWeekly"),
+    weekly(1, "08:00"),
+    [{ type: "add_row", databaseId: tasks.id, values: { [tTitle]: L("hub.weeklyReview"), [tDeadline]: "{{today}}" }, open: false }],
+    { enabled: false },
+  );
+  tasks.automation(
+    L("hub.autoAiSummary"),
+    weekly(1, "07:30"),
+    [
+      {
+        type: "ai",
+        instructions: L("hub.aiSummary"),
+        sources: { ...NO_AI_SOURCES, viewId: tDueSoon },
+        depth: "quick",
+        output: { kind: "text" },
+      },
+      { type: "notify", to: [{ kind: "runner" }], title: L("hub.noticeAiSummary"), body: "{{ai.text}}" },
+    ],
+    { enabled: false },
+  );
+
+  /* ---------- Payments ---------- */
+  const payments = b.database(L("hub.payments"), "💳");
+  const pTitle = payments.column(L("common.name"), "title");
+  const pAmount = payments.column(L("hub.amount"), "currency", { currency, decimals: 2 });
+  const pDue = payments.column(L("hub.due"), "date", { includeTime: false });
+  const open = opt(L("hub.open"), "gray", "todo");
+  const scheduled = opt(L("hub.scheduled"), "blue", "in_progress");
+  const paid = opt(L("hub.paid"), "green", "done");
+  const pStatus = payments.column(L("common.status"), "status", { options: [open, scheduled, paid], default: open.id });
+  const monthly = opt(L("hub.monthly"), "blue");
+  const quarterly = opt(L("hub.quarterly"), "purple");
+  const yearly = opt(L("hub.yearly"), "orange");
+  const pRepeats = payments.column(L("hub.repeats"), "select", { options: [monthly, quarterly, yearly] });
+  const categories = {
+    premises: opt(L("hub.premises"), "brown"),
+    utilities: opt(L("hub.utilities"), "blue"),
+    insurance: opt(L("hub.insurance"), "purple"),
+    subscriptions: opt(L("hub.subscriptions"), "pink"),
+    taxes: opt(L("hub.taxes"), "orange"),
+    other: opt(L("hub.other"), "gray"),
+  };
+  const pCategory = payments.column(L("hub.category"), "select", { options: Object.values(categories) });
+  const pResponsible = payments.column(L("hub.responsible"), "person", { default: creator });
+  const pPaidOn = payments.column(L("hub.paidOn"), "date", { includeTime: false });
+  // Filled once a repeating payment has its next one, so that marking it Paid again adds no second one. A date, not a
+  // checkbox: the dashboard's rows widget would offer a checkbox as the payment's own tick box.
+  const pNextAdded = payments.column(L("hub.nextAdded"), "date", { includeTime: false });
+  payments.column(L("hub.reference"), "text");
+  payments.column(L("hub.document"), "file");
+  const unpaid = { propertyId: pStatus, operator: "is_not", value: paid.id };
+  const pOpen = payments.view(L("hub.open"), "table", {
+    filterGroup: { mode: "and", children: [unpaid] },
+    sorts: [{ propertyId: pDue, direction: "asc" }],
+    calculations: { [pAmount]: "sum" },
+    formatRules: [overdueRule(pDue, pStatus, paid.id)],
+  });
+  const pDue30 = payments.view(L("hub.due30"), "table", {
+    filterGroup: { mode: "and", children: [unpaid, { propertyId: pDue, operator: "within", value: "next:30:day" }] },
+    sorts: [{ propertyId: pDue, direction: "asc" }],
+    calculations: { [pAmount]: "sum" },
+  });
+  payments.view(L("hub.overdue"), "table", {
+    filterGroup: { mode: "and", children: [unpaid, { propertyId: pDue, operator: "before", value: "today" }] },
+    sorts: [{ propertyId: pDue, direction: "asc" }],
+    calculations: { [pAmount]: "sum" },
+    formatRules: [overdueRule(pDue, pStatus, paid.id)],
+  });
+  payments.view(L("hub.byMonth"), "table", { groupBy: pDue, sorts: [{ propertyId: pDue, direction: "asc" }], calculations: { [pAmount]: "sum" } });
+  payments.view(L("hub.calendar"), "calendar", { dateProperty: pDue });
+  payments.view(L("hub.recurring"), "table", {
+    filterGroup: { mode: "and", children: [{ propertyId: pRepeats, operator: "is_not_empty" }] },
+    sorts: [{ propertyId: pDue, direction: "asc" }],
+    calculations: { [pAmount]: "sum" },
+  });
+  payments.view(L("hub.paid"), "table", {
+    filterGroup: { mode: "and", children: [{ propertyId: pStatus, operator: "is", value: paid.id }] },
+    sorts: [{ propertyId: pPaidOn, direction: "desc" }],
+    calculations: { [pAmount]: "sum" },
+  });
+  const paymentRows: [string, number, Option, Option, Option | null, number, number | null][] = [
+    [L("hub.pay1"), 39, categories.subscriptions, open, monthly, 5, null],
+    [L("hub.pay2"), 480, categories.insurance, scheduled, yearly, 40, null],
+    [L("hub.pay3"), 85.5, categories.utilities, open, monthly, -2, null],
+    [L("hub.pay4"), 620, categories.taxes, paid, null, -20, -21],
+  ];
+  for (const [name, amount, category, status, repeats, days, paidDays] of paymentRows) {
+    payments.row(name, null, {
+      [pTitle]: name,
+      [pAmount]: amount,
+      [pCategory]: category.id,
+      [pStatus]: status.id,
+      [pDue]: { start: day(days) },
+      ...(repeats ? { [pRepeats]: repeats.id } : {}),
+      ...(paidDays !== null ? { [pPaidOn]: { start: day(paidDays) } } : {}),
+    });
+  }
+  const unlessPaid = { conditions: [notOption(pStatus, paid.id)] };
+  payments.automation(L("hub.autoPay3"), { type: "date_reached", propertyId: pDue, offset: { n: 3, unit: "days" } }, [tellPeople(pResponsible, L("hub.noticePay3"))], unlessPaid);
+  payments.automation(L("hub.autoPay0"), { type: "date_reached", propertyId: pDue }, [tellPeople(pResponsible, L("hub.noticePay0"))], unlessPaid);
+  payments.automation(
+    L("hub.autoStamp"),
+    { type: "property_changed", propertyId: pStatus, to: paid.id },
+    [{ type: "update_row", values: { [pPaidOn]: "{{today}}" } }],
+  );
+  // The next payment of a repeating one: the same name, amount and category, the due day a month, a quarter or a year later.
+  // Without a due day there is nothing to count from, so such a payment creates none (and no failure is reported).
+  // The row then notes the day its next one was added: corrected to Open and marked Paid again, it creates no other.
+  // Cells are read by their column's name ({{row.Amount}}, prop("Due")): renaming a column rewrites it
+  // (renameStepReferences). A choice copied this way is written as its option's name, so renaming an option keeps working.
+  const cell = (key: keyof BuiltinText) => `{{row.${L(key)}}}`;
+  const next = (name: string, repeats: Option, months: number) =>
+    payments.automation(
+      name,
+      { type: "property_changed", propertyId: pStatus, to: paid.id },
+      [
+        {
+          type: "add_row",
+          databaseId: payments.id,
+          values: {
+            [pTitle]: "{{row.title}}",
+            [pAmount]: cell("hub.amount"),
+            [pCategory]: cell("hub.category"),
+            [pRepeats]: cell("hub.repeats"),
+            [pStatus]: open.id,
+            [pDue]: `{{= dateAdd(prop("${L("hub.due")}"), ${months}, "months")}}`,
+          },
+          open: false,
+        },
+        { type: "update_row", values: { [pNextAdded]: "{{today}}" } },
+      ],
+      {
+        conditions: [
+          {
+            type: "row",
+            filter: {
+              mode: "and",
+              children: [
+                { propertyId: pRepeats, operator: "is", value: repeats.id },
+                { propertyId: pDue, operator: "is_not_empty" },
+                { propertyId: pNextAdded, operator: "is_empty" },
+              ],
+            },
+          },
+        ],
+      },
+    );
+  next(L("hub.autoNextMonthly"), monthly, 1);
+  next(L("hub.autoNextQuarterly"), quarterly, 3);
+  next(L("hub.autoNextYearly"), yearly, 12);
+
+  /* ---------- Appointments ---------- */
+  const appointments = b.database(L("hub.appointments"), "🗓️");
+  const aTitle = appointments.column(L("common.name"), "title");
+  const aWhen = appointments.column(L("hub.when"), "date", { includeTime: true });
+  // Where and Details are plain text: a calendar sync maps an event's location and description to text columns.
+  const aWhere = appointments.column(L("hub.where"), "text");
+  const aDetails = appointments.column(L("hub.details"), "text");
+  const aWith = appointments.column(L("hub.with"), "person", { default: creator });
+  const meeting = opt(L("hub.meeting"), "blue");
+  const visit = opt(L("hub.visit"), "green");
+  const call = opt(L("hub.call"), "orange");
+  const event = opt(L("hub.event"), "purple");
+  const aOther = opt(L("hub.other"), "gray");
+  const aType = appointments.column(L("hub.type"), "select", { options: [meeting, visit, call, event, aOther] });
+  appointments.view(L("hub.upcoming"), "table", {
+    filterGroup: { mode: "and", children: [{ propertyId: aWhen, operator: "on_or_after", value: "today" }] },
+    sorts: [{ propertyId: aWhen, direction: "asc" }],
+  });
+  appointments.view(L("hub.calendar"), "calendar", { dateProperty: aWhen });
+  appointments.view(L("hub.week"), "calendar", { dateProperty: aWhen, calendarMode: "week" });
+  appointments.view(L("hub.all"), "table", { sorts: [{ propertyId: aWhen, direction: "desc" }] });
+  const appointmentRows: [string, Option, number, string][] = [
+    [L("hub.appt1"), meeting, 1, "10:00"],
+    [L("hub.appt2"), visit, 4, "14:30"],
+    [L("hub.appt3"), call, 2, "16:00"],
+  ];
+  for (const [name, type, days, time] of appointmentRows) {
+    appointments.row(name, null, { [aTitle]: name, [aType]: type.id, [aWhen]: { start: `${day(days)}T${time}` } });
+  }
+  appointments.automation(
+    L("hub.autoAppointment"),
+    { type: "date_reached", propertyId: aWhen, offset: { n: 1, unit: "hours" } },
+    [tellPeople(aWith, L("hub.noticeAppointment"))],
+  );
+
+  /* ---------- Ideas and events ---------- */
+  const ideas = b.database(L("hub.ideas"), "💡");
+  const iTitle = ideas.column(L("common.name"), "title");
+  const iDate = ideas.column(L("hub.date"), "date", { includeTime: false });
+  ideas.column(L("hub.place"), "text");
+  ideas.column(L("hub.link"), "url");
+  const everyone = opt(L("hub.everyone"), "green");
+  const smallGroup = opt(L("hub.smallGroup"), "blue");
+  const oneToOne = opt(L("hub.oneToOne"), "purple");
+  const iAudience = ideas.column(L("hub.audience"), "select", { options: [everyone, smallGroup, oneToOne] });
+  const indoor = opt(L("hub.indoor"), "orange");
+  const outdoor = opt(L("hub.outdoor"), "green");
+  const iSetting = ideas.column(L("hub.setting"), "select", { options: [indoor, outdoor] });
+  const fresh = opt(L("hub.new"), "gray");
+  const shortlisted = opt(L("hub.shortlisted"), "blue");
+  const planned = opt(L("hub.planned"), "green");
+  const notForUs = opt(L("hub.notForUs"), "red");
+  const iStatus = ideas.column(L("common.status"), "select", { options: [fresh, shortlisted, planned, notForUs], default: fresh.id });
+  const suggested = opt(L("hub.suggested"), "purple");
+  const byHand = opt(L("hub.byHand"), "gray");
+  const iSource = ideas.column(L("hub.source"), "select", { options: [suggested, byHand], default: byHand.id });
+  const iNew = ideas.view(L("hub.new"), "table", { filterGroup: { mode: "and", children: [{ propertyId: iStatus, operator: "is", value: fresh.id }] } });
+  ideas.view(L("hub.board"), "board", { groupBy: iStatus });
+  ideas.view(L("hub.indoor"), "table", { filterGroup: { mode: "and", children: [{ propertyId: iSetting, operator: "is", value: indoor.id }] } });
+  ideas.view(L("hub.byAudience"), "board", { groupBy: iAudience });
+  ideas.view(L("hub.calendar"), "calendar", { dateProperty: iDate });
+  const ideaRows: [string, Option, Option, Option, number][] = [
+    [L("hub.idea1"), everyone, outdoor, fresh, 14],
+    [L("hub.idea2"), smallGroup, indoor, fresh, 9],
+    [L("hub.idea3"), everyone, indoor, shortlisted, 20],
+  ];
+  for (const [name, audience, setting, status, days] of ideaRows) {
+    ideas.row(name, null, { [iTitle]: name, [iAudience]: audience.id, [iSetting]: setting.id, [iStatus]: status.id, [iSource]: byHand.id, [iDate]: { start: day(days) } });
+  }
+  // The planned idea becomes an appointment, with what the idea already says about when, where and how to find it.
+  ideas.automation(
+    L("hub.autoPlanned"),
+    { type: "property_changed", propertyId: iStatus, to: planned.id },
+    [
+      {
+        type: "add_row",
+        databaseId: appointments.id,
+        values: {
+          [aTitle]: "{{row.title}}",
+          [aWhen]: cell("hub.date"),
+          [aType]: event.id,
+          [aWhere]: cell("hub.place"),
+          [aDetails]: cell("hub.link"),
+        },
+        open: false,
+      },
+    ],
+  );
+  // What it suggests arrives as new ideas: their status and source are set here, never by the model, so that a
+  // suggestion can't call itself planned and become an appointment.
+  ideas.automation(
+    L("hub.autoAiEvents"),
+    weekly(4, "08:00"),
+    [
+      {
+        type: "ai",
+        instructions: L("hub.aiEvents"),
+        sources: { ...NO_AI_SOURCES, web: true },
+        depth: "quick",
+        output: { kind: "rows", databaseId: ideas.id, max: 5, values: { [iStatus]: fresh.id, [iSource]: suggested.id } },
+      },
+      { type: "notify", to: [{ kind: "runner" }], title: L("hub.noticeAiEvents"), body: "{{ai.text}}" },
+    ],
+    { enabled: false },
+  );
+
+  /* ---------- Getting started ---------- */
+  const start = b.subpage(
+    L("hub.start"),
+    "👋",
+    doc(
+      p(L("hub.gsIntro")),
+      toggle(L("hub.gsOwn"), p(L("hub.gsOwnText"))),
+      toggle(L("hub.gsReminders"), p(L("hub.gsRemindersText"))),
+      toggle(L("hub.gsCalendar"), p(L("hub.gsCalendarText"))),
+      toggle(L("hub.gsSuggestions"), p(L("hub.gsSuggestionsText"))),
+      toggle(L("hub.gsRecurring"), p(L("hub.gsRecurringText"))),
+      toggle(L("hub.gsChat"), p(L("hub.gsChatText"))),
+    ),
+  );
+
+  /* ---------- The dashboard ---------- */
+  const value = (databaseId: string, viewId: string, property: string | null, fn: "count_all" | "sum", label: string, icon: string, color: string, rules: unknown[] = []): N => ({
+    type: "metric",
+    attrs: {
+      mode: "aggregate",
+      databaseId,
+      viewId,
+      rowId: null,
+      property,
+      fn,
+      label,
+      icon,
+      size: "m",
+      color,
+      rules,
+      dateProp: null,
+      period: "month",
+      cumulative: false,
+      invertTrend: false,
+    },
+  });
+  const source = (databaseId: string, propertyId: string, color: string) => ({ databaseId, propertyId, color });
+  b.setContent(
+    b.root.id,
+    doc(
+      {
+        type: "callout",
+        attrs: { emoji: "🧭" },
+        content: [p(L("hub.intro")), ol(L("hub.step1"), L("hub.step2"), L("hub.step3")), pageLink(start, L("hub.start"))],
+      },
+      h(2, L("hub.thisWeek")),
+      columns(
+        [h(3, L("hub.dueSoon")), { type: "databaseRows", attrs: { databaseId: tasks.id, viewId: tDueSoon, limit: 5, properties: [tDeadline] } }],
+        [
+          h(3, L("hub.comingUp")),
+          {
+            type: "upcomingEvents",
+            attrs: {
+              sources: [source(appointments.id, aWhen, "blue"), source(payments.id, pDue, "green"), source(tasks.id, tDeadline, "orange")],
+              days: 14,
+            },
+          },
+        ],
+      ),
+      h(2, L("hub.atAGlance")),
+      // Two by two: four side by side cut the figures and their labels.
+      columns(
+        [value(tasks.id, tOpen, null, "count_all", L("hub.openTasks"), "✅", "blue")],
+        [value(tasks.id, tOverdue, null, "count_all", L("hub.overdueTasks"), "⏰", "green", [{ op: "gt", value: "0", color: "red" }])],
+      ),
+      columns(
+        [value(payments.id, pOpen, pAmount, "sum", L("hub.openPayments"), "💳", "orange")],
+        [value(payments.id, pDue30, pAmount, "sum", L("hub.due30"), "📅", "purple")],
+      ),
+      h(2, L("hub.payments")),
+      // Full width, one under the other: half a column has no room for a name, an amount and a date in one line.
+      { type: "databaseRows", attrs: { databaseId: payments.id, viewId: pOpen, limit: 5, properties: [pAmount, pDue] } },
+      h(3, L("hub.byCategory")),
+      { type: "chart", attrs: { databaseId: payments.id, viewId: pOpen, kind: "bar", groupBy: pCategory, measure: pAmount } },
+      h(2, L("hub.ideas")),
+      { type: "databaseRows", attrs: { databaseId: ideas.id, viewId: iNew, limit: 5, properties: [iDate, iAudience] } },
+      h(2, L("hub.databases")),
+      pageLink(tasks.id, L("hub.tasks")),
+      pageLink(payments.id, L("hub.payments")),
+      pageLink(appointments.id, L("hub.appointments")),
+      pageLink(ideas.id, L("hub.ideas")),
+      pageLink(start, L("hub.start")),
+    ),
+  );
+  return b.file;
+}
+
+const CATEGORY: Record<BuiltinTemplate, "work" | "personal" | "both"> = {
   project: "work",
   crm: "work",
   meeting: "work",
@@ -600,6 +1076,7 @@ const CATEGORY: Record<BuiltinTemplate, "work" | "personal"> = {
   journal: "personal",
   reading: "personal",
   budget: "personal",
+  hub: "both",
 };
 export const builtinCategory = (key: BuiltinTemplate) => CATEGORY[key];
 
@@ -625,6 +1102,8 @@ export function builtinTemplate(key: BuiltinTemplate, locale: Locale): TemplateF
       return reading(L);
     case "budget":
       return budget(L, currencyOf(locale));
+    case "hub":
+      return hub(L, currencyOf(locale));
   }
 }
 

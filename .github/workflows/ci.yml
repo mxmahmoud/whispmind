@@ -97,6 +97,9 @@ jobs:
           load: true
           tags: whispmind:ci
           cache-from: type=gha,scope=image
+          # The system packages are installed anew each time: from the cache, the scan would go on finding faults that
+          # Alpine has fixed, and miss what a release (built without a cache) ships.
+          no-cache-filters: runtime
           cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=image,mode=max' || '' }}
       - name: Scan the image (OS packages and bundled dependencies)
         run: |

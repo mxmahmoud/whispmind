@@ -16,13 +16,15 @@ import {
   shiftDate,
   type DatabaseProperty,
   type DatabaseRow,
+  type Locale,
   type ViewContext,
 } from "@whispmind/shared";
 import { setLocaleResolver } from "@whispmind/shared";
 import { viewSettings, viewSettingsError } from "../src/view-settings.js";
 
 // These tests check French messages and formats.
-setLocaleResolver(() => "fr");
+let locale: Locale = "fr";
+setLocaleResolver(() => locale);
 
 const prop = (id: string, type: DatabaseProperty["type"], config: DatabaseProperty["config"] = {}): DatabaseProperty => ({
   id,
@@ -182,6 +184,20 @@ describe("filters, sorts and groups", () => {
     expect(moveToGroup(status, "s1", "s1", "s2")).toBe("s2");
     expect(moveToGroup(owner, ["u1", "u2"], "u1", "")).toEqual(["u2"]);
     expect(moveToGroup(paid, false, "false", "true")).toBe(true);
+  });
+
+  it("keeps the capital of a column's name in a German heading only", () => {
+    const place = { ...prop("place", "text"), name: "Ort" };
+    const heading = () => groupRows(place, [row("A", { place: null })], { ...ctx, properties: [title, place] }).map((g) => g.label);
+    try {
+      locale = "de";
+      expect(heading()).toEqual(["Ohne Ort"]);
+      locale = "en";
+      expect(heading()).toEqual(["No ort"]);
+    } finally {
+      locale = "fr";
+    }
+    expect(heading()).toEqual(["Sans ort"]);
   });
 
   it("status columns filter, sort and group by category, then by option", () => {

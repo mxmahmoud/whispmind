@@ -100,6 +100,7 @@ export function PropertySettings({
       prop={prop}
       properties={data.properties}
       databaseId={data.id}
+      data={data}
       onRename={(name) => actions.updateProperty.mutate({ propId: prop.id, name })}
       onChangeType={(type) => actions.updateProperty.mutate({ propId: prop.id, type })}
       onChangeConfig={(config) => actions.updateProperty.mutate({ propId: prop.id, config })}

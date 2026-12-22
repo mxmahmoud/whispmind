@@ -147,6 +147,37 @@ rest of the day. Ctrl+Alt+J (⌃⌥J on a Mac) and *Open today's note* in the co
 like any page, and a note in the trash is no longer the note of its day (opening that day makes a new one). Guests
 have no journal.
 
+## Reminders
+
+Besides dates in pages ("@remind tomorrow 9am"), you can add reminders yourself. Open **Notifications** and choose **New
+reminder**, or use **Remind me about this page…** in a page's menu in the sidebar, in the **⋯** menu at the top of the
+page, or in the command palette. Choose when with the quick choices (in 1 hour, tomorrow at 9:00, next week at 9:00) or
+**Pick a date and time…**. A reminder without a page puts a note with its text in your inbox. The reminders you added
+can be changed and deleted, and the text of one that is already due can be changed without picking a new time; a
+reminder that comes from a date in a page follows that date, so you change it there. Guests have no inbox, so they don't
+get **New reminder**: they add a reminder from a page they can open, or from the feed.
+
+Quick capture (Ctrl+Alt+N) has an optional **Remind me** time too: the note goes to your inbox and a reminder about it
+is added.
+
+A reminder that is due has a **Later** button: in 1 hour, tomorrow at 9:00, next week at 9:00, or another date and time
+up to a year ahead. It goes off again then, in the app and as a notification on your devices. The menu also works by
+keyboard: the arrow keys go through the times, Enter takes one, Escape closes it. Editing a postponed reminder starts
+from the time it was postponed to; changing only its text keeps that time.
+
+Notices sent by automations and buttons, and by Whispmind itself, appear in the feed of the **Notifications** page next
+to mentions and replies, with a bell, a title, a text and their page. Each entry has **Remind me later**, which makes a
+reminder about its page.
+
+## Start page
+
+Your home page is the page of widgets that opens when you start Whispmind. You can open another page or a database
+instead: open the menu of the page in the sidebar (right click, or the "..." button), or the **⋯** menu at the top of
+the open page, and choose **Use as my start page** (also in the command palette). To go back, choose **Back to my
+personal home** in the same places. Templates can't be a start page. If the page is moved to the trash, becomes a
+template or you lose access to it, your personal home opens instead; the choice is kept and applies again once the page
+is back. Guests have no start page.
+
 ## Template gallery
 
 A page can start from a template: on an empty page, *Start from a template* offers the template pages of your spaces
@@ -159,8 +190,10 @@ The gallery shows three kinds of templates, filtered on the left and found by th
   task), *CRM* (contacts and deals through the stages of a sale, with amounts and follow-up dates), *Meeting notes*
   (one page per meeting, with an agenda, decisions and action items), *Wiki* (a home page, a guide for newcomers, a
   glossary and articles by category), *Journal* (an entry per day, with a mood and a few prompts), *Reading list*
-  (books, articles and podcasts on a shelf, with ratings and notes) and *Budget* (income and expenses by category, with
-  totals and charts). Each one comes with a few example rows, to see how it works and delete afterwards.
+  (books, articles and podcasts on a shelf, with ratings and notes), *Budget* (income and expenses by category, with
+  totals and charts) and *Planning hub* (tasks, payments, appointments, and ideas and events, with reminders; see
+  below). Each one comes with a few example rows, to see how it works and delete afterwards. A template made for teams
+  and households alike is listed under Work and under Personal.
 - **This server**: the templates administrators shared with everyone, whatever spaces they are in.
 - **Your spaces**: the template pages you can read (mark a page as a template in its menu).
 
@@ -168,17 +201,71 @@ A click on a template shows what it holds (its subpages and databases, with thei
 fills the empty page (its title is kept) or makes the new page, with every subpage, database, view, row template and
 file. Using a template again makes a new copy: pages already made from it don't change.
 
+A template can come with **automations** for its databases (for ready-made templates and those of the server, the
+details say how many). They run as the person who uses the template and are added **paused**: the gallery says how many
+were added that way. Check what each one does, then turn it on in the database's automations. Only a ready-made template
+used in the app keeps the on/off state it was made with, and an automation with an [AI step](BUTTONS.md#ai-step) is
+added paused even then. A template used through an API token, or asked for with `automations: "paused"`, is added paused
+too. Their times and schedules follow your browser's time zone. A schedule starts on the day you use the template, and
+one with a last day keeps its length.
+
+### Planning hub
+
+*Planning hub* is a ready-made template for a team or a household. It makes a dashboard and four linked databases:
+Tasks, Payments, Appointments, and Ideas and events.
+
+- The dashboard shows what is due soon, what is coming up in the next 14 days, key figures (open and overdue tasks,
+  open payments, payments due in 30 days), the open payments with a chart of them by category, and the new ideas.
+  Paid payments and finished tasks are not listed as coming up.
+- Columns that name a person (Assignee, Responsible, With) start with the person who adds the row. The sample rows
+  name nobody, so using the template notifies no one.
+- Reminders come on when you use the template in the app. They tell the people named in a row: the day before a task's
+  deadline, three days before a payment is due and on the due day, and one hour before an appointment. A person who
+  changes a row is not told about their own change.
+- Other automations: tell a person when a task is given to them (not when a task is created with the person already
+  set); stamp "Paid on" when a payment is marked Paid; create the next payment of a monthly, quarterly or yearly
+  payment when it is marked Paid; add a planned idea to Appointments.
+- A payment creates its next one once. The automation then writes the day into **Next one added on**, so setting it
+  back to Open to correct something and marking it Paid again adds nothing. Clear that date if you deleted the next
+  payment and want it created anew. A duplicated payment keeps the date too: clear it on the copy, or the copy does not
+  repeat. "Paid on" keeps its date while a payment is set back to Open (an automation can't empty a cell): clear it by
+  hand if you like; marking the payment Paid again writes that day's date.
+- The next payment is counted from the previous due day, so a due day late in the month can move earlier after a
+  shorter month (31 January, 28 February, 28 March). It goes to the person who used the template, since the
+  Responsible column starts with the person who adds a row. A repeating payment with no due day creates no next
+  payment.
+- The automations that copy cells into a new row read them by column name, and follow a column you rename (see
+  [Renaming a column](BUTTONS.md#renaming-a-column)). Renaming an option keeps them working too.
+- "Every Monday, add the weekly review" is added paused. Check it, then turn it on in the Tasks automations.
+- Two automations ask the AI and are added paused: "Weekly summary of open tasks" (Tasks), every Monday, and "Weekly:
+  look for public events nearby" (Ideas and events). They notify the person who turned them on. Turning them on needs AI
+  runs and AI in automations to be allowed, and the second also needs web search (see
+  [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)). Before turning the second one on, replace the text
+  in square brackets in its instructions with your town or area. What it finds is added as new ideas marked as
+  suggested, 5 at most each time.
+- Used with an API token, from an imported file or a server template, all automations are added paused (the gallery
+  says how many).
+- Rename the databases, columns and options to suit you and delete the sample rows. The "Getting started" page explains
+  reminders on devices, calendar sync (`/google calendar`, or `/caldav` to follow a calendar by its address, typed on
+  a page with text, such as the hub's first page, where you then choose the Appointments database) and the AI
+  assistant.
+
 ### Template files
 
 A template travels as a small `.whispmind-template.json` file, like colour themes:
 
 - **Export**: *Export to a file* in the banner of a template page, or *Download the file* in the gallery for any
-  template. The file holds the page, its subpages, its databases (columns, views, rows, row templates) and its
-  attached files (20 MB at most). People in cells, relations to databases outside the template and the fonts added
-  on the server are left out, since they mean nothing elsewhere.
+  template. The file holds the page, its subpages, its databases (columns, views, rows, row templates, automations) and
+  its attached files (20 MB at most). People in cells, relations to databases outside the template and the fonts added
+  on the server are left out, since they mean nothing elsewhere. The automations come along without what only works on
+  this server or for its people: webhooks, links to open and people chosen by name are left out. An automation with a
+  weather condition (a place is personal data) is left out, and so is one that names a page, column or database outside
+  the template. Of a database you can't edit, notify steps are left out too, as you can't see whom they tell or what.
 - **Import**: *Import a file* in the gallery makes a template page at the top of the chosen space, offered from then on
   like any template page of that space. Files exported by Nootion, the project Whispmind started from
-  (`.nootion-template.json`), import the same way.
+  (`.nootion-template.json`), import the same way. Automations in the file are added paused. A file whose automations
+  name anything outside the file, or carry webhooks, links to open, people chosen by name or weather conditions, is
+  refused.
 
 ### Sharing a template with the whole server
 
@@ -338,20 +425,22 @@ file was uploaded to when that is another one; neither may be locked. Guests can
 
 It is refused while anything else still shows the file: another page, a page or a row in the trash, a cover or an
 icon, a template, a comment, a mini-site's image… The message names the pages you can see; the others are only
-counted. Older versions of pages don't count: they show the file missing afterwards. In the desktop app, the files of
-a space kept in sync with a server are deleted on the server, and the app follows. Each deletion is in the activity
-log. While a backup or an export is being written, the deleted file is kept until it is done.
+counted. Older versions of pages don't count: they show the file missing afterwards. Nor do people's
+conversations with the AI assistant, or the work it did in steps. In the desktop app, the files of a space kept in sync
+with a server are deleted on the server, and the app follows. Each deletion is in the activity log. While a backup or an
+export is being written, the deleted file is kept until it is done.
 
 **Files nothing shows any more** (blocks deleted, cells emptied, covers removed or replaced, images dropped before they
 were placed, files uploaded through the API or MCP and never placed in a page) are deleted on their own: the server
 looks for them a minute after it starts, then every 6 hours, and deletes those still unused 7 days later. A file stays as long as something may bring it back or show it: an older
 version of a page (and so **Restore this block**), a page or a row in the trash, a template (row templates too), a
 synced block, a comment, a highlight of a PDF, an import that may be repeated (images from addresses, Notion), a
-mini-site, or the data of a plugin. Pages being edited count as they are on screen. Nothing is deleted while a backup
-or an export reads the files, nor while a plugin that didn't come with Whispmind is installed or has left data behind:
-the files are then only noted. The server can't see the copies devices keep offline: a block put back after more than
-7 days offline shows its file missing, unless an older version of the page still kept the file. An administrator can
-turn this off in **Administration › Security**: files then stay until someone deletes them.
+mini-site, the data of a plugin, or what the AI assistant worked out in steps. Pages being edited count as they are on
+screen. Nothing is deleted while a backup or an export reads the files, nor while a plugin that didn't come with
+Whispmind is installed or has left data behind: the files are then only noted. The server can't see the copies devices
+keep offline: a block put back after more than 7 days offline shows its file missing, unless an older version of the
+page still kept the file. An administrator can turn this off in **Administration › Security**: files then stay until
+someone deletes them.
 
 ## Locking a page or a database
 
@@ -452,7 +541,8 @@ The graph only shows the pages and rows you can open. The [API](API.md) gives th
 - Typing finds pages (see below) and, above them, the **actions** whose name matches: new page or database (in the
   open page's space or another one), quick capture, add a subpage, go to Home, Notifications, Tasks, All pages, Graph,
   Trash, My account or Administration, change the theme or the language, and the open page's own actions (share,
-  favorite, comments, history, full width, duplicate, move to, copy link, export, print).
+  favorite, comments, history, full width, duplicate, move to, copy link, export, print, remind me about this page, use
+  as my start page).
 - Start with **>** to list actions only.
 - **↑ ↓** choose, **Enter** opens the page or runs the action, **Esc** closes.
 
@@ -523,6 +613,22 @@ label), and becomes one when its settings are opened.
 
 Charts take the same settings for their groups: the sum, average, minimum or maximum of the measured column, dates
 grouped by day, week, month, quarter or year, and a running total for bars, columns and lines.
+
+## Upcoming events block
+
+The **Upcoming events** block lists the dated rows of one or several databases for the next 7, 14, 30 or 90 days,
+soonest first, each with its time and database. Choose the databases, and each one's date column, in the block's
+settings. A row whose status is in the *Done* group (a finished task, a paid payment) is left out; in a database with
+several status columns, the first one counts. A database without a status column lists all its dated rows.
+
+## Database rows block
+
+The **Database rows** block lists the first rows of a database view, for example your open to-dos on a home page.
+Besides each row's title (and a checkbox column, which you can tick from the block), it can show up to three more
+properties after each title, in the order you choose: open the block's settings, then use **Add a column** under
+**Extra columns**. Values are shown read-only; click a row to open it and edit. The title and button columns can't be
+chosen. If a chosen property is deleted from the database, the block leaves that column out. Pointing the block at
+another database clears the extra columns.
 
 ## Printing and saving as PDF
 

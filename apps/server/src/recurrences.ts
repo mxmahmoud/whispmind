@@ -6,6 +6,7 @@ import { recurrences, users } from "./db/schema.js";
 import { getPageMeta } from "./pages.js";
 import { getPageRole } from "./permissions.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
+import { originHeader } from "./origin.js";
 
 type RecurrenceRow = typeof recurrences.$inferSelect;
 
@@ -35,7 +36,14 @@ export function createRecurrences(app: FastifyInstance) {
     const res = await app.inject({
       method,
       url: `/api${url}`,
-      headers: { [ACT_AS_HEADER]: userId, [INTERNAL_HEADER]: INTERNAL_SECRET, "accept-language": locale, "content-type": "application/json" },
+      // What it makes counts as a schedule's change (automations may tell it apart from a person's).
+      headers: {
+        [ACT_AS_HEADER]: userId,
+        [INTERNAL_HEADER]: INTERNAL_SECRET,
+        ...originHeader("schedule"),
+        "accept-language": locale,
+        "content-type": "application/json",
+      },
       payload: JSON.stringify(body),
     });
     const json = res.body ? JSON.parse(res.body) : {};
@@ -63,7 +71,8 @@ export function createRecurrences(app: FastifyInstance) {
     const title = `${name} — ${label}`;
     if (template.kind === "row" && template.parentId) {
       const values = rule.dateProperty ? { [rule.dateProperty]: { start: date, end: null } } : {};
-      const made = await call<{ row: { id: string } }>(author.id, locale, "POST", `/databases/${template.parentId}/rows`, { templateId: template.id, values });
+      // The day it is made for, in the rule's time zone: the columns' default dates count from it.
+      const made = await call<{ row: { id: string } }>(author.id, locale, "POST", `/databases/${template.parentId}/rows`, { templateId: template.id, values, today: date });
       await call(author.id, locale, "PATCH", `/pages/${made.row.id}`, { title });
       return;
     }

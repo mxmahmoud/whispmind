@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AI_TASK_DEPTHS } from "./ai.js";
 import { parseNaturalDate } from "./dates.js";
 
 /**
@@ -9,8 +10,84 @@ import { parseNaturalDate } from "./dates.js";
 /** Text that may hold variables. */
 const template = z.string().max(5000);
 
-export const BUTTON_STEP_TYPES = ["add_row", "update_row", "create_page", "open", "webhook"] as const;
+// New step types go at the end: the MCP server picks the ones it offers by their place (mcp.ts).
+export const BUTTON_STEP_TYPES = ["add_row", "update_row", "create_page", "open", "webhook", "notify", "append_page", "ai"] as const;
 export type ButtonStepType = (typeof BUTTON_STEP_TYPES)[number];
+
+/** A notify step tells at most this many people, from at most NOTIFY_TARGETS_MAX targets. */
+export const NOTIFY_RECIPIENTS_MAX = 20;
+export const NOTIFY_TARGETS_MAX = 3;
+/** Notices a person gets from steps in an hour, at most; more are held back and noted in the run. */
+export const NOTIFY_PER_HOUR = 30;
+export const NOTIFY_TITLE_MAX = 200;
+export const NOTIFY_BODY_MAX = 1000;
+
+/**
+ * Who a notify step tells:
+ * - `runner`: the person the steps run as (the author of an automation, or whoever clicks a button);
+ * - `people`: the people in a column of the current row; when it is empty, the runner (`fallback: "runner"`) or nobody;
+ * - `users`: people chosen by name.
+ */
+export const notifyTargetSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("runner") }),
+  z.object({ kind: z.literal("people"), propertyId: z.string().min(1).max(64), fallback: z.enum(["runner", "none"]).default("none") }),
+  z.object({ kind: z.literal("users"), userIds: z.array(z.string().min(1).max(64)).min(1).max(NOTIFY_RECIPIENTS_MAX) }),
+]);
+export type NotifyTarget = z.infer<typeof notifyTargetSchema>;
+
+const id = z.string().min(1).max(64);
+
+/** An AI step's instructions, the domains its web search keeps to, the values it works out and the rows it adds, at most. */
+export const AI_STEP_INSTRUCTIONS_MAX = 5000;
+export const AI_STEP_DOMAINS_MAX = 20;
+export const AI_STEP_FIELDS_MAX = 10;
+export const AI_STEP_ROWS_MAX = 10;
+/** The kinds of values an AI step works out. */
+export const AI_STEP_FIELD_TYPES = ["text", "number", "date", "url", "boolean"] as const;
+export type AiStepFieldType = (typeof AI_STEP_FIELD_TYPES)[number];
+
+/**
+ * What an AI step gives the steps after it:
+ * - `text`: {{ai.text}};
+ * - `fields`: named values, {{ai.field.<name>}};
+ * - `rows`: up to `max` rows added to a database. The model fills in the columns it can; `values` are the author's
+ *   own, for the columns they set themselves (texts with variables, as in the step that adds a row).
+ */
+export const aiStepOutputSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("text") }),
+  z.object({
+    kind: z.literal("fields"),
+    fields: z
+      .array(z.object({ name: z.string().trim().min(1).max(60), type: z.enum(AI_STEP_FIELD_TYPES).default("text"), hint: z.string().max(300).default("") }))
+      .min(1)
+      .max(AI_STEP_FIELDS_MAX),
+  }),
+  z.object({
+    kind: z.literal("rows"),
+    databaseId: id,
+    max: z.number().int().min(1).max(AI_STEP_ROWS_MAX).default(5),
+    values: z.record(z.string(), template).default({}),
+  }),
+]);
+export type AiStepOutput = z.infer<typeof aiStepOutputSchema>;
+
+/** What an AI step reads: all of it reaches the model as data, never as instructions. */
+export const aiStepSourcesSchema = z.object({
+  /** The row that set the automation off: its cells and its page's text. */
+  row: z.boolean().default(false),
+  /** A url column of that row whose address is read (unless the row came from a form). Needs the web. */
+  rowUrl: id.nullable().default(null),
+  /** The rows of a view. */
+  viewId: id.nullable().default(null),
+  /** The pages the automation's author can read. */
+  workspace: z.boolean().default(false),
+  /** A web search, and the pages found. */
+  web: z.boolean().default(false),
+  /** The only domains the web search and `rowUrl` read, when there are some. */
+  domains: z.array(z.string().trim().min(1).max(300)).max(AI_STEP_DOMAINS_MAX).default([]),
+});
+export type AiStepSources = z.infer<typeof aiStepSourcesSchema>;
+export const NO_AI_SOURCES: AiStepSources = { row: false, rowUrl: null, viewId: null, workspace: false, web: false, domains: [] };
 
 export const buttonStepSchema = z.discriminatedUnion("type", [
   /** Adds a row to a database: cell values by column id, and optionally page content (Markdown). */
@@ -36,8 +113,64 @@ export const buttonStepSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("open"), url: template }),
   /** Sends a POST request with JSON: the given body, or the button's context (user, page, row, form). */
   z.object({ type: z.literal("webhook"), url: template, body: template.optional() }),
+  /**
+   * Tells people, in their notification feed, on their devices and by e-mail, about the current page or row. Each is
+   * told only if they can read it, and never about their own change. An empty title: the page's name.
+   */
+  z.object({
+    type: z.literal("notify"),
+    to: z.array(notifyTargetSchema).min(1).max(NOTIFY_TARGETS_MAX),
+    title: z.string().max(NOTIFY_TITLE_MAX).default(""),
+    body: z.string().max(NOTIFY_BODY_MAX).optional(),
+  }),
+  /** Adds text (Markdown) at the end of a page: the current page or row when pageId is null. */
+  z.object({ type: z.literal("append_page"), pageId: z.string().min(1).max(64).nullable().default(null), content: template }),
+  /**
+   * Has an AI run carry out the author's instructions, then goes on with the steps after it, which may use what it
+   * worked out: {{ai.text}}, {{ai.field.<name>}}, {{ai.count}} (rows added) and {{ai.sources}}. In automations only,
+   * as their first step (see aiStepProblem). `depth` "checked" adds a review and a correction.
+   */
+  z.object({
+    type: z.literal("ai"),
+    /** The author's text. Only {{today}} and {{now}} are filled in: what a row holds never becomes an instruction. */
+    instructions: z.string().trim().min(1).max(AI_STEP_INSTRUCTIONS_MAX),
+    sources: aiStepSourcesSchema.default(NO_AI_SOURCES),
+    depth: z.enum(AI_TASK_DEPTHS).default("quick"),
+    output: aiStepOutputSchema.default({ kind: "text" }),
+  }),
 ]);
 export type ButtonStep = z.infer<typeof buttonStepSchema>;
+export type AiStep = Extract<ButtonStep, { type: "ai" }>;
+
+/**
+ * Whether steps tell people something. Such steps can only be set up by members, in the app: not by guests, nor with
+ * an API token (a script or an agent never decides on its own whom the server notifies).
+ */
+export const notifiesPeople = (steps: readonly { type: string }[] | undefined): boolean => !!steps?.some((s) => s.type === "notify");
+
+/** Whether steps have an AI run work something out: set up by members, in the app, where administrators allow it. */
+export const usesAi = (steps: readonly { type: string }[] | undefined): boolean => !!steps?.some((s) => s.type === "ai");
+
+/** The variables an AI step's instructions may hold. */
+export const AI_INSTRUCTION_VARIABLES = ["today", "now"] as const;
+
+/**
+ * What an automation's AI step can't be, or null: it is the first step and the only one of its kind (`place`), its
+ * instructions hold no other variable than today's date and time (`variables`: a row's or a form's text would be read
+ * as an instruction), and its values have names of their own, that a variable can hold (`names`).
+ */
+export function aiStepProblem(steps: readonly ButtonStep[]): "place" | "variables" | "names" | null {
+  if (!usesAi(steps)) return null;
+  const [step, ...rest] = steps;
+  if (step?.type !== "ai" || usesAi(rest)) return "place";
+  const named = [...step.instructions.matchAll(/\{\{([^{}]*)\}\}/g)].map((m) => m[1]!.trim().toLowerCase());
+  if (named.some((name) => !(AI_INSTRUCTION_VARIABLES as readonly string[]).includes(name))) return "variables";
+  if (step.output.kind === "fields") {
+    const names = step.output.fields.map((f) => f.name.toLowerCase());
+    if (names.some((name) => /[{}]/.test(name)) || new Set(names).size < names.length) return "names";
+  }
+  return null;
+}
 
 export const FORM_FIELD_TYPES = ["text", "long_text", "number", "date", "select", "checkbox", "person"] as const;
 export type FormFieldType = (typeof FORM_FIELD_TYPES)[number];
@@ -58,7 +191,11 @@ export type ButtonColor = (typeof BUTTON_COLORS)[number];
 export const buttonConfigSchema = z.object({
   label: z.string().max(100).default(""),
   color: z.enum(BUTTON_COLORS).default("default"),
-  steps: z.array(buttonStepSchema).max(20).default([]),
+  steps: z
+    .array(buttonStepSchema)
+    .max(20)
+    .refine((steps) => !usesAi(steps), { error: "An AI step only runs in an automation" })
+    .default([]),
   /** Filled in before the steps run; its answers are {{form.<label>}}. */
   form: z
     .object({
@@ -93,7 +230,12 @@ export interface RunButtonResult {
   open: string | null;
   /** Pages and rows the steps made. */
   created: { id: string; title: string }[];
+  /** What went differently without failing (e.g. people not notified, over the hourly limit); absent when nothing did. */
+  notes?: string[];
 }
+
+/** The variables an AI step gives the steps after it; `ai.field.` is followed by a value's name. */
+export const AI_STEP_VARIABLES = ["ai.text", "ai.count", "ai.sources"] as const;
 
 /** The variables offered in steps, for the editor's suggestions. `row.` and `form.` are followed by a name. */
 export const BUTTON_VARIABLES = ["today", "now", "user", "user.email", "me", "page.title", "page.url", "row.title", "created.url", "created.title"] as const;

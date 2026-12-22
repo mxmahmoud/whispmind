@@ -107,6 +107,26 @@ describe("weather widget", () => {
     expect((await boris.get("/api/weather/places?q=L")).statusCode).toBe(400);
   });
 
+  it("tells signed-in people, guests included, whether the weather is on, and nobody else", async () => {
+    const policy = "/api/buttons/webhook-policy";
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "password-alice-1" });
+    const space = (await boris.post("/api/workspaces", { name: "Équipe" })).json().workspace.id as string;
+    const page = await boris.createPage(space, "Projet");
+    const invited = await boris.post(`/api/pages/${page}/guests`, { email: "gina@dehors.fr", role: "viewer" });
+    const token = (invited.json().url as string).split("/invite/")[1];
+    const gina = new Client(app);
+    expect((await gina.post(`/api/invitations/${token}/accept`, { name: "Gina", email: "gina@dehors.fr", password: "gina-password", locale: "fr" })).statusCode).toBe(200);
+
+    expect((await alice.get(policy)).json().weather).toBe(false);
+    expect((await gina.get(policy)).json().weather).toBe(false);
+    expect((await boris.put("/api/admin/settings", { weather: true })).statusCode).toBe(200);
+    expect((await alice.get(policy)).json().weather).toBe(true);
+    expect((await gina.get(policy)).json().weather).toBe(true);
+    // Only this one flag is added: no place, no key, no address.
+    expect(Object.keys((await alice.get(policy)).json()).sort()).toEqual(["enabled", "privateNetworks", "weather"]);
+    expect((await new Client(app).get(policy)).statusCode).toBe(401);
+  });
+
   it("reaches a stand-in on the local network only when the tests' exception names it", async () => {
     const real = await makeApp(undefined, {}, { weatherEndpoints: meteo.endpoints });
     try {

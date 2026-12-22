@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import yazl from "yazl";
 import { and, eq, isNull } from "drizzle-orm";
+import { parse } from "node-html-parser";
 import { attachments, databaseProperties, pages } from "../src/db/schema.js";
 import type { ProseMirrorNode } from "../src/collab.js";
 import { buildTree, cleanName, safeEntryPath } from "../src/import-files.js";
-import { parseHtml } from "../src/html-in.js";
+import { htmlTree, parseHtml } from "../src/html-in.js";
 import { parseMarkdown, splitFrontMatter } from "../src/markdown-in.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -233,6 +234,13 @@ describe("import from files", () => {
     expect(live().some((p) => p.title === "a")).toBe(true);
   });
 
+  it("doesn't hold up the server on a link made of the signs its address is cut at", async () => {
+    const at = performance.now();
+    await runImport([{ name: "Slow.md", data: `[a](<${"#".repeat(300_000)}\u2028b>) and [b](<Plan.md#x\u2028y>)` }]);
+    expect(performance.now() - at).toBeLessThan(5_000);
+    expect(JSON.stringify(contentOf(byTitle("Slow").id))).toContain("and b");
+  });
+
   it("is refused to people who can't add pages to the space", async () => {
     const shared = (await boris.post("/api/workspaces", { name: "Équipe" })).json().workspace.id;
     const lea = await inviteUser(app, boris, { name: "Léa", email: "lea@example.com", password: "motdepasse-lea" });
@@ -241,6 +249,139 @@ describe("import from files", () => {
     const { body, headers } = form({ workspaceId: shared }, [{ name: "a.md", data: "x" }]);
     const res = await lea.request("POST", "/api/import/files", body, headers);
     expect(res.statusCode).toBe(404);
+  });
+});
+
+describe("HTML made to slow the import down", () => {
+  const text = (html: string) => {
+    const words: string[] = [];
+    const collect = (node: ProseMirrorNode) => {
+      if (node.text) words.push(node.text);
+      node.content?.forEach(collect);
+    };
+    collect(parseHtml(html).doc);
+    return words.join(" ").replace(/\s+/g, " ").trim();
+  };
+
+  /**
+   * How much longer a file four times as long takes to read: about 4 when the time grows with the size, 16 when it grows
+   * with its square. The least of a few tries, as other work on the machine only ever adds time.
+   */
+  function growth(make: (n: number) => string, n: number): number {
+    const [small, large] = [make(n), make(4 * n)];
+    const time = (html: string) => {
+      const from = performance.now();
+      parseHtml(html);
+      return performance.now() - from;
+    };
+    time(small);
+    let [a, b] = [Infinity, Infinity];
+    for (let i = 0; i < 6; i++) {
+      a = Math.min(a, time(small));
+      b = Math.min(b, time(large));
+      if (i >= 1 && b / a < 6) break;
+    }
+    return b / a;
+  }
+
+  const styled = (style: string) => (n: number) => `<p><span style="${style.repeat(n)}">x</span></p>`;
+  it.each<[string, (n: number) => string, number]>([
+    ["tags never closed", (n) => "<span>".repeat(n), 10_000],
+    ["tags never closed, with text", (n) => "<html><body>" + "<div>x<b>y".repeat(n), 5_000],
+    ["lists never closed", (n) => "<ul><li>x".repeat(n), 5_000],
+    ["tags closed by others", (n) => "<i>".repeat(n) + "</b>".repeat(n), 5_000],
+    ["comments never closed", (n) => "<!--".repeat(n), 10_000],
+    ["CDATA never closed", (n) => "<![CDATA[".repeat(n), 10_000],
+    ["a style repeated", styled("text-decoration"), 4_000],
+    ["a style repeated, with its colon", styled("text-decoration:"), 4_000],
+    ["a style repeated, with its value", styled("text-decoration:none;"), 4_000],
+    ["spaces that stay, before a word", (n) => `<p>${"\u00a0".repeat(n)}x</p>`, 20_000],
+  ])(
+    "takes time in proportion to its size: %s",
+    (_name, make, n) => {
+      expect(growth(make, n)).toBeLessThan(10);
+    },
+    60_000,
+  );
+
+  it("reads elements left open as before", () => {
+    // Pages put together from a few tags, in an order that is the same each time.
+    const tags =
+      "div p span b i a ul ol li table tr td th h1 h2 blockquote pre code details summary form select option dl dt dd figure section svg math title".split(" ");
+    let seed = 20_260;
+    const next = (max: number) => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return seed % max;
+    };
+    const shape = (node: unknown): unknown => {
+      const n = node as { rawTagName?: string; rawAttrs?: string; rawText?: string; childNodes: unknown[]; nodeType: number };
+      return n.nodeType === 3 ? n.rawText : [n.rawTagName, n.rawAttrs, n.childNodes.map(shape)];
+    };
+    for (let i = 0; i < 4_000; i++) {
+      let html = "";
+      for (let j = next(14) + 1; j > 0; j--) {
+        const tag = tags[next(tags.length)]!;
+        html += [`<${tag}>`, `<${tag} class="k">`, `</${tag}>`, `w${j} `, "<br>"][next(5)]!;
+      }
+      expect(shape(htmlTree(html)), html).toEqual(shape(parse(html, { comment: false, blockTextElements: { script: true, style: true, noscript: true } })));
+    }
+  });
+
+  it("keeps what follows an element left open", () => {
+    for (const tag of ["ul", "ol", "table", "form", "h1", "code", "pre", "select", "div"]) {
+      expect(text(`<html><body><p>before</p><${tag}><p>one</p><p>two</p>`), tag).toBe("before one two");
+    }
+    expect(text("<p>before</p><p>cut <a href='x")).toBe("before cut");
+    expect(text("<p>before</p><!-- never closed <p>after</p>")).toContain("after");
+    expect(text("<p>before</p><!-- closed --><p>after</p>")).toBe("before after");
+  });
+
+  it("keeps the text of elements nested deeper than a page ever is", () => {
+    for (const tag of ["div", "span", "blockquote", "li", "details", "figure"]) {
+      const [open, close] = tag === "li" ? ["<ul><li>", "</li></ul>"] : [`<${tag}>`, `</${tag}>`];
+      const read = text(`${open.repeat(20_000)}deep <b>down</b>${close.repeat(20_000)}<p>after</p>`);
+      expect(read, tag).toContain("deep");
+      expect(read, tag).toContain("down");
+      expect(read, tag).toContain("after");
+    }
+  });
+
+  it("makes no table of rows so uneven that filling them up would take the server's memory", () => {
+    const { doc } = parseHtml(`<table><tr>${"<td>a</td>".repeat(2_000)}</tr>${"<tr><td>b</td></tr>".repeat(2_000)}</table><p>after</p>`);
+    expect(find(doc, "table")).toEqual([]);
+    expect(doc.content).toHaveLength(4_001);
+    // Rows a little uneven are filled up, as in the tables people make.
+    const usual = parseHtml(`<table><tr>${"<td>a</td>".repeat(20)}</tr>${"<tr><td>b</td></tr>".repeat(200)}</table>`).doc;
+    expect(find(usual, "tableCell")).toHaveLength(20 * 201);
+  });
+
+  it("counts the cells to fill up over all tables of a file", () => {
+    // Each of them would need 49,284 empty cells, fewer than a file may ask for.
+    const uneven = `<table><tr>${"<td>a</td>".repeat(223)}</tr>${"<tr><td>b</td></tr>".repeat(222)}</table>`;
+    const apart = parseHtml(uneven.repeat(60) + "<p>after</p>").doc;
+    expect(find(apart, "table")).toHaveLength(1);
+    expect(find(apart, "tableCell")).toHaveLength(223 * 223);
+    // The others keep their texts.
+    expect(apart.content).toHaveLength(1 + 59 * (223 + 222) + 1);
+    const inside = parseHtml(`<table>${`<tr><td>${uneven}</td></tr>`.repeat(60)}</table>`).doc;
+    expect(find(inside, "tableCell")).toHaveLength(60);
+    expect(find(inside, "paragraph").length).toBeLessThan(223 * 223 + 60 * 445);
+    // A table with rows of the same length needs none, wherever it is.
+    const even = `<table>${`<tr>${"<td>a</td>".repeat(5)}</tr>`.repeat(4)}</table>`;
+    expect(find(parseHtml(uneven.repeat(3) + even).doc, "table")).toHaveLength(2);
+    // The next file starts anew.
+    expect(find(parseHtml(uneven).doc, "table")).toHaveLength(1);
+  });
+
+  it("reads the marks of an inline style, whatever is around them", () => {
+    const marks = (style: string) => parseHtml(`<p><span style="${style}">x</span></p>`).doc.content![0]!.content![0]!.marks?.map((m) => m.type) ?? [];
+    expect(marks("font-weight:700;font-style:italic;text-decoration:underline")).toEqual(["bold", "italic", "underline"]);
+    expect(marks("color: red; FONT-WEIGHT : Bold ; text-decoration-line: underline line-through")).toEqual(["bold", "underline", "strike"]);
+    expect(marks("font-weight:400;font-style:normal;text-decoration:none")).toEqual([]);
+    expect(marks("font-weight:400;font-weight:700")).toEqual([]);
+    // Word says apart how a script written from right to left would look.
+    expect(marks("mso-bidi-font-weight:bold;mso-bidi-font-style:italic")).toEqual([]);
+    expect(marks(";;:;font-weight;font-weight:")).toEqual([]);
   });
 });
 
@@ -276,6 +417,11 @@ describe("converters", () => {
     expect(table!.content![0]!.content![0]!.type).toBe("tableHeader");
     expect(list!.content![0]!.content!.map((n) => n.type)).toEqual(["paragraph", "bulletList"]);
     expect(columns).toMatchObject({ type: "columns", content: [{ type: "column" }, { type: "column" }] });
+  });
+
+  it("reads an HTML element that holds more than a call takes arguments", () => {
+    const { doc } = parseHtml(`<p><b>${"a<br>".repeat(75_000)}</b></p>`);
+    expect(find(doc, "hardBreak").length).toBeGreaterThan(74_000);
   });
 
   it("names pages after their files and keeps paths inside the archive", () => {

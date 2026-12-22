@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import type { AuditEvent } from "@whispmind/shared";
+import { AUDIT_ACTIONS, AUDIT_CATEGORIES, LOCALES, auditCategoryOf, tIn, type AuditAction, type AuditEvent, type MessageKey } from "@whispmind/shared";
 import { auditEvents } from "../src/db/schema.js";
-import { auditStamp, purgeOldAuditEvents, timeOrderedId } from "../src/audit.js";
+import { audit, auditStamp, automationTarget, purgeOldAuditEvents, timeOrderedId } from "../src/audit.js";
 import { ADMIN, Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -166,6 +166,81 @@ describe("the activity log", () => {
       .values({ id: "older", action: "auth.login", createdAt: new Date(0) })
       .run();
     expect(purgeOldAuditEvents(app.db)).toBe(0);
+  });
+});
+
+const AUTOMATION_ACTIONS: AuditAction[] = [
+  "automation.created",
+  "automation.changed",
+  "automation.enabled",
+  "automation.disabled",
+  "automation.deleted",
+  "automation.paused",
+];
+
+describe("automation lines", () => {
+  it("has six actions, in their own family", () => {
+    expect([...AUDIT_CATEGORIES.automations]).toEqual(AUTOMATION_ACTIONS);
+    for (const action of AUTOMATION_ACTIONS) {
+      expect(AUDIT_ACTIONS).toContain(action);
+      expect(auditCategoryOf(action)).toBe("automations");
+    }
+  });
+
+  it("labels every action and the family in all five languages", () => {
+    for (const locale of LOCALES) {
+      const labels = AUTOMATION_ACTIONS.map((action) => tIn(locale, `audit.action.${action}` as MessageKey));
+      for (const [i, label] of labels.entries()) {
+        // A missing text would come back as the key itself.
+        expect([locale, AUTOMATION_ACTIONS[i], label.startsWith("audit.")]).toEqual([locale, AUTOMATION_ACTIONS[i], false]);
+        expect(label.length).toBeGreaterThan(3);
+      }
+      expect(new Set(labels).size).toBe(labels.length);
+      expect(tIn(locale, "audit.category.automations").startsWith("audit.")).toBe(false);
+      // Where an automation that came with a template or a copy was added.
+      for (const via of ["audit.via.template", "audit.via.copy"] as const) expect(tIn(locale, via).startsWith("audit.")).toBe(false);
+    }
+  });
+
+  it("writes lines with the automation as target, and finds them by family, action and words", async () => {
+    const ws = await boris.personalWorkspace();
+    const db = await boris.createPage(ws, "Payments");
+    const automation = { id: "11111111-1111-4111-8111-111111111111", name: "Reminder: due date" };
+    for (const action of AUTOMATION_ACTIONS) {
+      audit(app.db, null, {
+        action,
+        actor: action === "automation.paused" ? null : { id: await boris.id(), name: "Boris", email: "boris@example.com" },
+        target: automationTarget(automation),
+        details: { database: db },
+      });
+    }
+    const all = (await log("category=automations")).events;
+    expect(all.map((e) => e.action).sort()).toEqual([...AUTOMATION_ACTIONS].sort());
+    for (const e of all) {
+      expect(e.target).toEqual({ type: "automation", id: automation.id, label: "Reminder: due date" });
+      expect(e.details).toEqual({ database: db });
+    }
+    // The pause is done by the server itself: no person.
+    expect(all.find((e) => e.action === "automation.paused")!.actor).toBeNull();
+    expect(await actions("action=automation.deleted")).toEqual(["automation.deleted"]);
+    expect(await actions("q=Reminder%3A%20due&category=automations")).toHaveLength(6);
+    // Other families don't show them.
+    expect((await actions("category=content")).filter((a) => a.startsWith("automation."))).toEqual([]);
+    expect((await boris.get("/api/admin/audit?category=automations")).statusCode).toBe(200);
+    expect((await alice.get("/api/admin/audit?category=automations")).statusCode).toBe(403);
+  });
+
+  it("downloads them with the label and the target type", async () => {
+    audit(app.db, null, { action: "automation.enabled", target: automationTarget({ id: "a1", name: "=SUM(1)" }) });
+    const res = await boris.get("/api/admin/audit/export?category=automations&sep=semicolon");
+    expect(res.statusCode).toBe(200);
+    const lines = res.body.replace(/^\uFEFF/, "").trim().split("\r\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain(";Automatisation activée;automation.enabled;automation;'=SUM(1);;");
+  });
+
+  it("names an automation without a name by its id only", () => {
+    expect(automationTarget({ id: "a1", name: "" })).toEqual({ type: "automation", id: "a1", label: null });
   });
 });
 

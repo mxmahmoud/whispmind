@@ -10,7 +10,7 @@ import * as Y from "yjs";
 import { attachmentReferences } from "../src/attachments.js";
 import { fullBackupZip } from "../src/backups.js";
 import { CONTENT_FIELD, readContent, writeContent, type ProseMirrorNode } from "../src/collab.js";
-import { attachments, pages, syncLinks } from "../src/db/schema.js";
+import { aiRunProposals, aiRuns, aiRunSteps, attachments, pages, pluginRecords, syncLinks } from "../src/db/schema.js";
 import { fileRemovalsHeld, fileStore, holdFileRemovals } from "../src/files.js";
 import { recordSnapshot } from "../src/history.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -297,6 +297,20 @@ describe("Delete file (DELETE /api/attachments/:id)", () => {
   it("goes even though older versions of the page show it", async () => {
     await writeContent(app.collab, app.db, page, doc(picture(file.id)));
     recordSnapshot(app.db, page, { content: doc(picture(file.id)), force: true });
+    expect((await del(boris, file.id, page)).statusCode).toBe(200);
+  });
+
+  it("goes even though a conversation with the assistant or an AI run names it: nobody else could tell what holds it back", async () => {
+    await writeContent(app.collab, app.db, page, doc(picture(file.id)));
+    const userId = await alice.id();
+    const said = `The invoice: ${url(file.id)}`;
+    app.db.insert(pluginRecords).values({ pluginId: "assistant", userId, kind: "msg", id: "m1", data: JSON.stringify({ content: said }) }).run();
+    app.db
+      .insert(aiRuns)
+      .values({ id: "run", userId, origin: "chat", originId: "chat", recipe: "answer", input: { request: { question: said } }, status: "done", result: { text: said } })
+      .run();
+    app.db.insert(aiRunSteps).values({ id: "step", runId: "run", seq: 0, kind: "draft", output: { text: said } }).run();
+    app.db.insert(aiRunProposals).values({ id: "proposal", runId: "run", seq: 0, tool: "create_page", arguments: { markdown: said }, summary: "A page" }).run();
     expect((await del(boris, file.id, page)).statusCode).toBe(200);
   });
 

@@ -13,6 +13,9 @@ mailbox.org, Synology Calendar… It works **both ways**:
 Syncs run every minute, and on demand with **Sync now**. When a row and its event both changed since the last sync,
 the latest change wins.
 
+A calendar that only gives an address to read (an **.ics link**) can be followed too, read only and with no CalDAV
+account: see [Following a calendar by its address](#following-a-calendar-by-its-address-read-only).
+
 ## Setting it up (administrator)
 
 Turn the plugin on in **Administration › Plugins › CalDAV calendar**. Then choose one of two ways:
@@ -24,6 +27,9 @@ Turn the plugin on in **Administration › Plugins › CalDAV calendar**. Then c
   when they connect. To protect your network, Whispmind then refuses local addresses (`192.168.…`, `10.…`, a Docker
   name, `localhost`…), unless you turn on **Allow servers on the local network**. Only turn it on if you trust
   everyone who uses Whispmind: they could make the server read other machines of the network.
+
+The setting **Allow servers on the local network** also decides whether people may type calendar addresses (.ics links)
+on the local network (and plain `http://` ones). It applies to them even when **Server address** is filled in.
 
 ### Radicale on the same server
 
@@ -113,3 +119,32 @@ Google Calendar has its own plugin, see [GOOGLE_CALENDAR.md](GOOGLE_CALENDAR.md)
 - Only the title and the dates are synced; other columns stay in Whispmind.
 - Calendars that only hold tasks (VTODO) aren't offered.
 - The server must accept a user name and password ("Basic" authentication), which all the servers above do.
+
+## Following a calendar by its address (read only)
+
+Some calendars (a Google calendar, a shared Nextcloud calendar, a school or club calendar…) give a secret **.ics link**
+for sharing but no CalDAV login. In the CalDAV block, choose **Calendar address (read only)**, paste the link (a
+`webcal://` link works too), choose a database and its date column, and pick the time zone of the times.
+
+- **Read only.** Nothing is written back to the calendar. The address is read again every 15 minutes, and on demand
+  with **Sync now** (by whoever set it up).
+- Each event becomes a row (title and date). A changed event changes its row. An event removed from the calendar, or
+  cancelled, sends its row to the trash (from where it can be restored).
+- The address is checked when you press **Follow**, and a bad one is refused at once. The rows of a big calendar are
+  then made in the background: the block shows **Reading the calendar…** until it is done.
+- A row you edit in Whispmind keeps your edit until its event changes in the calendar. A row you delete is not brought
+  back while its event stays in the calendar.
+- Repeating events appear once, at their first date, as with a CalDAV account.
+- Files up to 2 MB are read. A bigger file, or an address that does not give a calendar, is refused with a message.
+- **The address is a secret**: anyone who has it can read the calendar. Whispmind keeps it encrypted, never shows it
+  again (only the host is shown) and never writes it into error messages. To stop sharing it, stop the sync here and
+  make a new address in your calendar service.
+- Each person can follow up to 20 addresses. **My account › Connected services** lists your CalDAV account (if any)
+  and the hosts of the addresses you follow. Disconnecting there forgets both and stops all their syncs; to keep the
+  addresses and only drop the account, use **Disconnect** in the CalDAV block.
+- Addresses on the server's local network (`192.168.…`, a Docker name…) and plain `http://` addresses are refused,
+  unless the administrator turned on **Allow servers on the local network**. This applies to typed calendar addresses
+  even when a CalDAV server address is fixed above.
+
+This also works on a host reachable only inside a local network: the server only needs to reach the calendar's own
+address on the internet.

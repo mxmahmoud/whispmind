@@ -25,9 +25,21 @@ const NOT_USES = /^(attachments|attachment_unused|sync_changes|sync_state|audit_
 /**
  * Tables whose mention of a file keeps it from the sweep, but doesn't stop someone from deleting it on purpose:
  * older versions of pages and of converted cells (they show it missing afterwards), highlights of a PDF (deleted with
- * it), and the keys of image imports and Notion imports (a repeat says the file was deleted, or downloads it again).
+ * it), the keys of image imports and Notion imports (a repeat says the file was deleted, or downloads it again), and
+ * text that only its owner reads: what plugins keep for a person (conversations with the assistant) and AI runs. A
+ * conversation that quotes a file's address would otherwise stop everyone from deleting it, without a word on where.
  */
-const KEPT_ONLY = new Set(["page_snapshots", "property_snapshots", "pdf_highlights", "image_imports", "notion_links"]);
+const KEPT_ONLY = new Set([
+  "page_snapshots",
+  "property_snapshots",
+  "pdf_highlights",
+  "image_imports",
+  "notion_links",
+  "plugin_records",
+  "ai_runs",
+  "ai_run_steps",
+  "ai_run_proposals",
+]);
 
 /** The columns of the page a file is deleted from (`except`) that are read as they will be once it is out of them. */
 const EXCEPT_COLUMNS = new Set(["content_state", "content_json", "content_text", "props", "cells_text"]);

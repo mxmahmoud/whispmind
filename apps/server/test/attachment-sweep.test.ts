@@ -12,7 +12,7 @@ import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDb } from "../src/db/index.js";
 import { CONTENT_FIELD, readContent, writeContent, type ProseMirrorNode } from "../src/collab.js";
-import { attachments, imageImports, notionLinks, pages, pdfHighlights, propertySnapshots, serverTemplates, syncLinks } from "../src/db/schema.js";
+import { attachments, imageImports, notionLinks, pages, pdfHighlights, pluginRecords, propertySnapshots, serverTemplates, syncLinks } from "../src/db/schema.js";
 import { fileStore, holdFileRemovals, holdFileRemovalsWhile } from "../src/files.js";
 import { recordSnapshot } from "../src/history.js";
 import { sweepUnusedAttachments, UNUSED_GRACE, unusedSince } from "../src/attachment-uses.js";
@@ -269,6 +269,14 @@ describe("sweeping unused files", () => {
         const res = await boris.post(`/api/pages/${other}/comments`, { body: `Le scan : ${url(id)}` });
         expect(res.statusCode, res.body).toBe(200);
       },
+    },
+    {
+      name: "a conversation with the assistant",
+      use: (id) =>
+        void app.db
+          .insert(pluginRecords)
+          .values({ pluginId: "assistant", userId: borisId, kind: "msg", id: "m1", data: JSON.stringify({ content: url(id) }) })
+          .run(),
     },
     {
       name: "a highlight of the PDF",

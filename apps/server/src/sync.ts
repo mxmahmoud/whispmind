@@ -9,12 +9,14 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * - page content is a Yjs document: both sides' updates are merged, nothing is ever lost;
  * - every other field of a page, and each cell of a row ("p:<property id>"), is kept from whichever side changed it
  *   last;
- * - columns and views are kept whole from the side that changed them last;
+ * - columns and views are kept whole from the side that changed them last, and stay in their database. A column
+ *   renamed on one side is renamed in the steps of the other side's automations and button columns too;
  * - a page, column or view deleted for good on one side is deleted on the other;
  * - attached files are added, renamed or deleted: the file itself never changes, and is fetched apart (`fetchFile`, or
  *   uploaded before a push); a name is kept from the side that renamed the file last;
  * - comment threads and comments are kept whole from the side that changed them last. On a server, a push can only
- *   add, change or delete its own comments.
+ *   add, change or delete its own comments;
+ * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton).
  *
  * People are sent along with the changes that name them (`users`): the desktop app creates a disabled account for
  * each one it doesn't know, so that comments keep their author.
@@ -22,7 +24,7 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * Changes applied from a peer are recorded with its id as `origin`, so they aren't sent back to it.
  */
 import { randomBytes } from "node:crypto";
-import { hasRelationIdentityFilters, renamedFilename } from "@whispmind/shared";
+import { hasRelationIdentityFilters, renamedFilename, type ButtonStep } from "@whispmind/shared";
 import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
 import * as Y from "yjs";
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
@@ -32,6 +34,7 @@ import type { Collab } from "./collab.js";
 import { editContent, encodeContent } from "./collab.js";
 import type { Db } from "./db/index.js";
 import { attachments, commentThreads, comments, databaseProperties, databaseViews, pages, syncChanges, syncLinks, syncState, users } from "./db/schema.js";
+import { renameStepReferences } from "./property-conversion.js";
 
 /** The fields of a page kept from the side that changed them last, as named in `field_clock`. */
 export const PAGE_FIELDS = [
@@ -421,6 +424,58 @@ function knownUser(db: Db, id: string | null): string | null {
   return db.select({ id: users.id }).from(users).where(eq(users.id, id)).get() ? id : null;
 }
 
+/** A value as JSON with the keys of its objects in order, to compare two steps whatever order their keys were written in. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,
+  );
+
+/**
+ * A column's settings as pushed to a server, with its button steps that notify people held to the ones the column has
+ * here. Steps that notify people are set up in the app by a member (checkNotifySteps refuses them with an API token),
+ * and a push is made with a token: the desktop app's, but any token that may write in the space can push. So a push
+ * neither adds nor changes one:
+ * - a pushed notify step that the column has here, as it is, stays where the push puts it;
+ * - one that differs (changed on the computer, or added there) takes back, in its place, the next notify step here
+ *   that no pushed one is the same as, or is left out when none is left. A step changed on the computer keeps its
+ *   version here, and one added there stays there: it is set up in the web app.
+ * Notify steps here that the push no longer has are removed, as a token may do through the API.
+ */
+function pushedButton(config: Record<string, unknown>, stored: unknown): Record<string, unknown> {
+  const stepsOf = (c: unknown): Partial<ButtonStep>[] | null => {
+    const steps = (c as { button?: { steps?: unknown } } | null | undefined)?.button?.steps;
+    return Array.isArray(steps) ? (steps as Partial<ButtonStep>[]) : null;
+  };
+  const steps = stepsOf(config);
+  if (!steps?.some((s) => s?.type === "notify")) return config;
+  const here = (stepsOf(stored) ?? []).filter((s) => s?.type === "notify");
+  const hereText = here.map(canonical);
+  const free = here.map(() => true);
+  // First the pushed notify steps the column has as they are, each matched to one of its own.
+  const same = steps.map((s) => {
+    if (s?.type !== "notify") return false;
+    const text = canonical(s);
+    const i = hereText.findIndex((h, j) => free[j] && h === text);
+    if (i < 0) return false;
+    free[i] = false;
+    return true;
+  });
+  // Then the others, in order, each in place of a notify step of the column that is left.
+  const kept: Partial<ButtonStep>[] = [];
+  for (const [n, s] of steps.entries()) {
+    if (s?.type !== "notify" || same[n]) {
+      kept.push(s);
+      continue;
+    }
+    const i = free.indexOf(true);
+    if (i < 0) continue;
+    free[i] = false;
+    kept.push(here[i]!);
+  }
+  const unchanged = kept.length === steps.length && kept.every((s, n) => s === steps[n]);
+  return unchanged ? config : { ...config, button: { ...(config.button as object), steps: kept } };
+}
+
 /** Merges the incoming fields and cells into the page as it is here. Returns the fields to write, or null if nothing changes. */
 export function mergePage(
   local: SyncPage,
@@ -745,9 +800,13 @@ export async function applyChanges(
                 previous.ownerPageId !== (col.ownerPageId ?? null) || previous.ownerBlockId !== (col.ownerBlockId ?? null))) throw identitySyncUnavailable();
               identityWrites.add(col.id);
             }
+            // A column or a view stays in its database: an id that names one of another database, maybe of another
+            // space, changes nothing.
+            if (row && row.databaseId !== col.databaseId) continue;
             // Historically the HTTP push stripped linked owner fields. Preserve that path for legacy
             // views; identity views retain their exact verified owner tuple.
-            const values = { databaseId: col.databaseId, name: col.name, type: col.type, config: col.config, position: col.position, syncClock: col.syncClock };
+            const config = opts.pusher && c.entity === "property" ? pushedButton(col.config, row?.config ?? null) : col.config;
+            const values = { databaseId: col.databaseId, name: col.name, type: col.type, config, position: col.position, syncClock: col.syncClock };
             // A linked view's views need its page, in this space (pages come first in a batch).
             const owner =
               c.entity === "view" && (!opts.pusher || identity) && col.ownerPageId && col.ownerBlockId
@@ -762,6 +821,9 @@ export async function applyChanges(
                 .run();
               applied++;
             } else if (col.syncClock > row.syncClock) {
+              // The steps of automations and button columns here that name a renamed column follow it, as when it is
+              // renamed here (automations are not synced).
+              if (c.entity === "property" && row.name !== col.name) renameStepReferences(tx, col.databaseId, col.id, row.name, col.name);
               tx.update(table).set(values).where(eq(table.id, col.id)).run();
               applied++;
             }

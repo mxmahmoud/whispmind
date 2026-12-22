@@ -6,7 +6,10 @@ import { api, ApiError } from "../lib/api";
 import type { SelectionPanel } from "../editor/selectionPanel";
 import type { JSONContent } from "@tiptap/core";
 import { Button, Modal } from "../components/ui";
+import { Markdown } from "../components/Markdown";
+import { aiUi } from "../ai";
 import { askConfirm, askText, showAlert } from "../lib/confirm";
+import { copyText } from "../lib/browser";
 import type { UploadedFile } from "../editor/upload";
 
 /** What a plugin block's component receives. */
@@ -75,7 +78,7 @@ export interface PluginSelectionMenu {
   actions: { id: string; label: string; icon?: string; run: (ctx: SelectionActionContext) => unknown }[];
 }
 
-/** What a plugin's page panel receives. */
+/** What the render function of a plugin's page panel receives (for a panel of pages: one that has no `scope`). */
 export interface PagePanelContext {
   /** The page open. */
   pageId: string;
@@ -90,8 +93,21 @@ export interface PagePanelContext {
   close: () => void;
 }
 
-/** A round button at the bottom right of pages, which opens a panel beside the page (a chat…). */
-export interface PluginPagePanel {
+/**
+ * What the render function of a panel with `scope: "app"` receives. The panel is shown on every screen, so there may be
+ * no page: then `pageId`, `text` and `insert` are null and `title()` is empty. On a database, `text` and `insert` are
+ * null and `pageId` is the database's.
+ */
+export interface AppPanelContext {
+  pageId: string | null;
+  title: () => string;
+  text: (() => string) | null;
+  canEdit: boolean;
+  insert: ((content: string | JSONContent[]) => void) | null;
+  close: () => void;
+}
+
+interface PanelBase {
   label: string;
   /** An emoji. */
   icon?: string;
@@ -99,7 +115,35 @@ export interface PluginPagePanel {
   visible?: () => boolean;
   /** Keeps the panel open when another page is opened, while it returns true (a chat about every page…). */
   keepOpen?: () => boolean;
-  render: (ctx: PagePanelContext) => React.ReactNode;
+  /**
+   * Adds buttons to the panel's header that make it wider, or fill the window (full size, which Escape leaves first).
+   * The size is remembered on this device. Without it the panel keeps its one, small size.
+   */
+  resizable?: boolean;
+  /**
+   * A dot on the round button while it returns true (an answer is waiting…) or "working" (nothing to see yet): the
+   * button's name says which. Read again after `refresh()`.
+   */
+  badge?: () => boolean | "working";
+}
+
+/** A round button at the bottom right of pages, which opens a panel beside the page (a chat…). */
+export type PluginPagePanel =
+  | (PanelBase & {
+      /** The panel is shown beside the pages that have text (not on databases or other screens). */
+      scope?: "page";
+      render: (ctx: PagePanelContext) => React.ReactNode;
+    })
+  | (PanelBase & {
+      /** The panel is shown everywhere in the app, whether a page is on screen or not. */
+      scope: "app";
+      render: (ctx: AppPanelContext) => React.ReactNode;
+    });
+
+/** Returned by `registerPagePanel`. */
+export interface PagePanelHandle {
+  /** Asks the app to read `visible()` and `badge()` again (they are not watched). */
+  refresh: () => void;
 }
 
 /** The object given to a plugin's browser code: `export function activate(whispmind) { … }`. */
@@ -107,7 +151,10 @@ export interface ClientPluginApi {
   id: string;
   /** The app's React: plugins must use this one, not bundle their own. */
   React: typeof React;
-  /** Calls one of the plugin's server routes: api("/preview?url=…"). */
+  /**
+   * Calls one of the plugin's server routes: api("/preview?url=…"). Rejects with an error that has the server's
+   * `message`, `status`, `code` and, when the route gave some, `details`.
+   */
   api: <T = unknown>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>;
   /**
    * Calls one of the plugin's server routes and hands over the answer as it arrives (for a route that returns
@@ -116,8 +163,11 @@ export interface ClientPluginApi {
   fetch: (path: string, init?: { method?: string; body?: unknown; signal?: AbortSignal }) => Promise<Response>;
   /** Adds entries to the menu shown on a selection (one menu per plugin: a second call replaces the first). */
   registerSelectionMenu: (menu: PluginSelectionMenu) => void;
-  /** Adds a round button at the bottom right of pages, opening a panel beside the page (one per plugin). */
-  registerPagePanel: (panel: PluginPagePanel) => void;
+  /**
+   * Adds a round button at the bottom right of pages, opening a panel beside the page (one per plugin); `scope: "app"`
+   * shows it on every screen. Returns `{ refresh }`, to have `visible()` and `badge()` read again.
+   */
+  registerPagePanel: (panel: PluginPagePanel) => PagePanelHandle;
   /** Renders a block declared in the manifest. */
   registerBlock: (blockId: string, component: React.ComponentType<PluginBlockProps>) => void;
   /** Draws and edits the cells of a column type declared in the manifest. */
@@ -149,6 +199,25 @@ export interface ClientPluginApi {
      * never shows (it answers null at once). Resolves with the text typed, or null when cancelled.
      */
     prompt: (message: string, options?: { placeholder?: string; initial?: string; type?: "text" | "url"; confirmLabel?: string }) => Promise<string | null>;
+    /**
+     * Copies a text to the clipboard, also where the browser has no navigator.clipboard (a server opened at a plain
+     * http address). Resolves false when the browser refused: say so. Call it from the click itself.
+     */
+    copyText: (text: string) => Promise<boolean>;
+    /**
+     * Draws text written in Markdown (an answer, a note) as the app's own elements: headings, lists, tables, quotes,
+     * code with a copy button, bold, italics, links. Nothing in the text can run: HTML is shown as text, an image is
+     * a link with its label, only http, https, mailto and page links are followed, and a link to another site names
+     * its address and asks before it opens. `cite(n, key)` draws a citation such as [2] (return nothing for a number
+     * that is not a source and it stays text); `onExternalLink(url)` replaces the question and the new tab.
+     */
+    Markdown: typeof Markdown;
+    /**
+     * AI runs ("Work in steps"): RunOffer, RunCard, ProposalList, EffortPicker, RunMode, StepsButton, the hooks
+     * useAiInfo and useRun, and helpers (see ai/index.ts). Starting a run is the job of the plugin's server part
+     * (`whispmind.ai.runs.start`).
+     */
+    ai: typeof aiUi;
   };
 }
 
@@ -175,6 +244,21 @@ const sources = new Map<string, PluginFileSource>();
 const cells = new Map<string, React.ComponentType<PluginPropertyCellProps>>();
 const selectionMenuList = new Map<string, PluginSelectionMenu>();
 const pagePanelList = new Map<string, PluginPagePanel>();
+const panelListeners = new Set<() => void>();
+let panelsVersion = 0;
+
+/** Tells whoever shows the panels that they, or what decides if they show, have changed. */
+function panelsChanged() {
+  panelsVersion++;
+  for (const l of panelListeners) l();
+}
+
+/** For `useSyncExternalStore`: a number that changes whenever the panels do. */
+export const pagePanelsVersion = () => panelsVersion;
+export const onPagePanelsChange = (listener: () => void) => {
+  panelListeners.add(listener);
+  return () => void panelListeners.delete(listener);
+};
 
 /** Page panels of enabled plugins, those that want to be shown now. */
 export const pagePanels = () =>
@@ -201,7 +285,7 @@ async function pluginFetch(pluginId: string, path: string, init: { method?: stri
   }
   if (!res.ok) {
     const data = res.headers.get("content-type")?.includes("application/json") ? await res.json().catch(() => null) : null;
-    throw new ApiError(res.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: res.status }));
+    throw new ApiError(res.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: res.status }), data?.details);
   }
   return res;
 }
@@ -226,6 +310,8 @@ async function loadClient(p: ClientPluginInfo) {
     },
     registerPagePanel: (panel) => {
       pagePanelList.set(p.id, panel);
+      panelsChanged();
+      return { refresh: panelsChanged };
     },
     registerBlock: (blockId, component) => {
       renderers.set(`${p.id}.${blockId}`, component);
@@ -236,7 +322,7 @@ async function loadClient(p: ClientPluginInfo) {
     registerFileSource: (source) => {
       sources.set(p.id, source);
     },
-    ui: { Modal, Button, showDialog, confirm: askConfirm, alert: showAlert, prompt: askText },
+    ui: { Modal, Button, showDialog, confirm: askConfirm, alert: showAlert, prompt: askText, copyText, Markdown, ai: aiUi },
   };
   try {
     const mod = await import(/* @vite-ignore */ p.clientUrl!);
@@ -276,6 +362,8 @@ async function loadPlugins(): Promise<ClientPluginInfo[]> {
     }
   }
   for (const [name, remove] of formulaStubs) if (!names.has(name)) (remove(), formulaStubs.delete(name));
+  // Turning a plugin on or off shows or hides its panel.
+  panelsChanged();
   return plugins;
 }
 

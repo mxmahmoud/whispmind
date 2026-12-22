@@ -105,13 +105,15 @@ The schema changes through Drizzle migrations (`apps/server/migrations/`), gener
 
 ## Work that runs by itself
 
-No queue: timers in the server process, each reading what is due from the database, so that a restart loses nothing.
+No separate queue service: timers in the server process, each reading what is due from the database, so that a restart
+loses nothing.
 
 | What | Where |
 | --- | --- |
 | Automations (a row added, a column changed, a date reached) | `automations.ts`, steps shared with buttons in `buttons.ts` |
+| AI runs (started by the assistant's chat and the AI step of automations) | `ai-runs.ts`, see [AI runs](#ai-runs) |
 | Recurring templates | `recurrences.ts` |
-| Reminders, notifications, e-mails | `reminders.ts`, `mail.ts` |
+| Reminders, notifications, e-mails | `reminders.ts`, `notifications.ts`, `mentions.ts`, `mail.ts` |
 | Text of attached files (PDF, OCR) for search | `extract.ts` |
 | Automatic backups | `backups.ts` |
 | Old lines of the activity log, expired sessions | `audit.ts`, `auth/sessions.ts` (hourly, from `index.ts`) |
@@ -120,20 +122,118 @@ No queue: timers in the server process, each reading what is due from the databa
 A button's steps run as the person who clicks it (for a public form, as the author of its link); an automation's or a
 recurring template's as the person who last saved it. Always with their rights at the time of the run.
 
+### AI runs
+
+An AI run is a model's work on a request in several steps, on the server. `ai-runs.ts` is the engine: `app.aiRuns`
+reaches it, and so does `aiRunsOf(db)` for code without `app`, such as the plugin manager. The assistant plugin
+registers its AI service with the engine through `whispmind.ai.provide`, and a plugin can start runs for a person's
+conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of an automation starts runs too. The routes of
+`routes/ai.ts` start none: they preview, read, stop and delete them.
+
+- **Runs and steps.** A run is a recipe's list of steps (`ai-recipes.ts`; the types are in `ai-types.ts`), stored in
+  `ai_runs`, `ai_run_steps` and `ai_run_proposals`. It keeps a copy of what it started with: the request, the effort,
+  the language and the limits. Steps run one after the other, and each is written in one transaction with the run's
+  place in the list, so that a restart goes on with the next step. A step must not change the workspace, because it may
+  run again. `duration_ms` adds up all the tries of a step; the sum over the steps is the time that counts against the
+  run's time limit, waits excluded.
+- **Model calls.** They go through the `AiProvider` registered with `provide()`. Before each step and each call, the
+  engine checks that the run may go on: not cancelled or deleted, runs (or AI automations) still on, its owner still
+  allowed to have runs. Each call counts against the run's limit; a refusal of the service gives it back. Once the
+  service refuses a call, the step's other calls are not sent any more. Calls still open when a step ends are stopped
+  and waited for, 3 seconds at most.
+- **The service.** The plugin manager hands a plugin's service to the engine once the plugin has started, and takes it
+  back before anything else when the plugin stops. A change of its settings restarts the plugin: the calls under way are
+  stopped, and their runs wait up to ten minutes and go on with the new service. On a normal stop of the server the
+  plugins stop first, so runs under way wait for the service and go on at the next start.
+- **Web.** Whether a step may use the web is worked out again when it starts (`ctx.run.input.web`), and the step itself
+  has to check it.
+- **Recipes.** `ai-recipes.ts` holds the two recipes. `answer`, for a question in the chat: plan, passages of the pages,
+  rows of databases, passages of the help and of the web, notes on each sub-question (thorough only), draft, review,
+  corrections, suggested changes, check. `task`, for an automation's instructions: web searches to make, pages, rows of
+  databases and web pages, draft (a text, values or rows), review and corrections (checked only), check. The server
+  decides every step and models get no tools. The plan and the web searches are made from the person's or the author's
+  own words, before anything is read.
+- **Rows of databases.** `ai-databases.ts` lists the databases a person may read and gives the rows of one as text, for
+  runs and, through `whispmind.content`, for the assistant's chat. Rights are read at that moment. Counts and sums come
+  from one pass over the few cells they need, kept in memory until a row changes; at most 200 rows are read in full and
+  60 shown. In `answer`, the model chooses among at most 40 databases by number, with conditions from a closed list
+  (`ROW_STATUS`, `ROW_DATE`, `person: "me"`). The server drops anything else in its answer, so that a title written by
+  someone else can at most have another readable database read. No call is made for it when calls run short, when the
+  pages aren't searched, or when a page has three databases or fewer; `task` never makes one. A run about one page reads
+  only the databases under it or shown on it: for a row, its own cells (`readRowCells`) and not its database, which holds
+  the other rows. Databases in a template are left out, unless the page is in it. Moments stored with an offset are given
+  in the server's time zone, in which "today" is worked out.
+- **What a step keeps.** `output` holds titles, addresses and counts, shown in the timeline through the recipe's
+  `shown()`. The texts read or written are the step's `detail`, which later steps can use and which is cleared after
+  `aiRunKeepDays`. What an automation gave its run to read (`request.data` and `request.rowUrl` in the run's `input`) is
+  cleared at the same time.
+- **Long pages.** A question about the page being read gets the whole page when a call has room for it. When it doesn't,
+  the call gets the beginning of the page and the best passages found in it, up to half of its room, and the result
+  holds the notice `page_in_part`. A page that may be too long is searched for every question of the plan.
+- **JSON answers.** Models are asked for JSON in words, without a feature of their service (`ai-json.ts`). An object
+  among a model's thoughts is never taken for its answer, also when the service left out the tag before or after them.
+  An answer that can't be read is asked for once more if a call can be spared. Without a plan, the request is worked on
+  as one question; without a review, the draft is kept. The result then holds a notice (`AI_RUN_NOTICES`). A run whose
+  model gives nothing to use fails with `bad_answer`.
+- **Suggested changes.** `ai-changes.ts` lists what the person may change under short names (P1, D2). Databases come in
+  this order: the one being read, those the request names, those found, then the last changed. A list too long for the
+  service says less of each entry before any is left out. The model answers with these names, never with an id, and the
+  server turns its answer into the arguments of one of five tools. The person's rights are read when the list is made
+  and again in the last step.
+- **Statuses.** `queued`, `running`, `waiting` (to try a step again, or for the AI service; `not_before` holds the
+  time), `delivering` (the result is handed over, once), then `done`, `failed`, `cancelled` or `expired`, with a code
+  of `AI_RUN_ERRORS` for the last three.
+- **Restarts.** A normal stop puts the runs under way back in the queue. After a crash, a run found `running` counts an
+  attempt and goes back to the queue, or fails at the third; one found `delivering` fails, as its result may already
+  have been handed over.
+- **The worker.** It doesn't poll. It looks for work when a run starts or ends, when the AI service is registered, when
+  the server settings are saved (`watchInstanceSettings`), and on one timer, set only while a run waits or a finished
+  run still holds what it read. Runs from the chat go before those of automations, the oldest first.
+- **Progress.** The phase and the last 4,000 characters being written are kept in memory only. The owner's tabs get an
+  `ai_run` live event with the run's id, at most once a second for each run, and read the run again.
+- **Routes, log and notices.** `routes/ai.ts` holds the routes of a person's own runs (`/api/ai`) and those of
+  administrators (`/api/admin/ai`), which give no text of a run. While AI runs are off they answer 404 `ai_runs_off`
+  (`aiRunsOff()` in `ai-runs.ts`), except for listing, reading and deleting one's own runs. `ai-run-log.ts` listens to
+  the engine (`app.aiRuns.on`) and writes the lines of the activity log and the push that tells an owner without an open
+  tab that a run from the chat is over. A run deleted before it was over is reported to the listeners as cancelled.
+- **Applying a suggested change.** `ai-proposals.ts` works out what a suggestion would do now (for the preview and for
+  applying it) and makes it; `routes/ai-proposals.ts` holds the routes. The tools are those of `mcp.ts`: `collectTools`
+  gives some of them without the MCP protocol, with a caller that says for whom requests are made. The engine gets
+  `proposalCheck` only, whose tools can't make a request. A request made for a suggestion carries the internal agent
+  header (`internal.ts`), read only along with the per-process secret; `currentAgent()` gives the name the logs use.
+- **The AI step of automations.** `ai-step.ts` checks an automation's AI step when it is saved or turned on, builds the
+  request of its run (recipe `task`) and turns the result into variables; `ai-rows.ts` adds the rows. The automation
+  engine (`automations.ts`) starts the run with the id of its own run log line as `origin_key`, sets that line to
+  `waiting`, and gets the result through `follow(aiRuns)`, called in `app.ts` before the plugins start. The line leaves
+  `waiting` before the remaining steps run, so they run at most once. Results that come before the server is ready wait
+  for it.
+
+The settings and limits are listed in [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs).
+
 ## Requests the server makes
 
 Webhooks, link previews, covers copied from a link and image imports fetch addresses that people type. They all go
-through `net.ts` (`outboundRequest`), which refuses the server itself, its local network and cloud metadata
-addresses, checks the address at the moment the connection is made (so a name can't change its answer in between)
-and every redirection; a caller can add its own rule for each address (`acceptUrl`). The administrator can turn
-webhooks off, or allow them to the local network (Administration › Security); the switch is read in the webhook
-step itself (`buttons.ts`), the one path buttons, automations and public forms share. Image imports
-(`image-import.ts`, also behind row covers set from an address in bulk) are off until an administrator turns them on
-there, optionally for a list of hosts; they also keep to ports 80 and 443, and share 4 download slots across the
-server. Only tests may let a stand-in server on the
-local network through, for covers, image imports and the weather (`testPrivateOrigins` in `buildApp`, which
-`index.ts` never sets). Plugins get the same function as `whispmind.net.request`. Requests to services the
-administrator set up (SMTP, WebDAV backups, the single sign-on provider) aren't restricted.
+through `net.ts` (`outboundRequest`), which refuses the server itself, its local network and cloud metadata addresses,
+checks the address at the moment the connection is made (so a name can't change its answer in between) and every
+redirection; a caller can add its own rule for each address (`acceptUrl`). The administrator can turn webhooks off, or
+allow them to the local network (Administration › Security); the switch is read in the webhook step itself
+(`buttons.ts`), the one path buttons, automations and public forms share. Image imports (`image-import.ts`, also behind
+row covers set from an address in bulk) are off until an administrator turns them on there, optionally for a list of
+hosts; they also keep to ports 80 and 443, and share 4 download slots across the server. Pages read for AI runs
+(`ai-web.ts`, used by the `read_web` step) go through the same function with stricter rules. Only addresses a search
+service returned, or the one in the url column an automation's author chose, are read, never one a model wrote; an
+automation's own list of domains holds for both. They must be on ports 80 or 443, with no user name or password. At most
+3 redirections are followed, and each is checked again against the local network and the allowed and refused domains (a
+refused domain always wins; an IP address in these lists matches however it is typed). A page is read for at most 300 KB
+and 10 seconds, HTML and plain text only, and comes back as at most 8,000 characters of the text a visitor sees, without
+scripts, styles, hidden elements, images, link addresses or invisible characters. Turning a page into text runs on the
+server's main thread, so it is kept to time in proportion to the page's size whatever its markup: elements left open
+keep their content as in a browser, and comments never closed are read as text without being searched again. That text
+is still untrusted and is fenced before a model reads it. The whole server reads 2 pages at a time. Only tests may let a
+stand-in server on the local network through, for covers, image imports, the weather and pages read for AI runs
+(`testPrivateOrigins` in `buildApp`, which `index.ts` never sets). Plugins get the same function as
+`whispmind.net.request`. Requests to services the administrator set up (SMTP, WebDAV backups, the single sign-on
+provider) aren't restricted.
 
 ## Plugins
 
@@ -167,6 +267,7 @@ have unit tests in the same folder (`formula.test.ts`, `views.test.ts`…). `pnp
 | a table or a column of the schema | `apps/server/src/db/schema.ts`, then generate the migration |
 | a request's shape | `packages/shared/src/*.ts` (the zod schema), then the route |
 | a button or automation step | `packages/shared/src/buttons.ts`, `apps/server/src/buttons.ts` |
+| what an AI run does, step by step | `apps/server/src/ai-recipes.ts`, `apps/server/src/ai-changes.ts` (suggested changes), `apps/server/src/ai-types.ts` |
 | an editor block | `apps/web/src/editor/` |
 | a database view or cell | `apps/web/src/database/`, `packages/shared/src/views.ts` |
 | the instance's options | `packages/shared/src/settings.ts`, `apps/server/src/settings.ts` |

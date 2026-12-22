@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { zonedInstant } from "@whispmind/shared";
+import { eq } from "drizzle-orm";
+import { dateRunKey, dateTriggerTimes, dateTriggerWindow, dayIn, zonedInstant, type ChangeOrigin, type WeatherForecast } from "@whispmind/shared";
+import { removedRow } from "../src/automations.js";
+import { automationRuns, automations, pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -76,6 +79,60 @@ describe("automations", () => {
     await boris.patch(`/api/databases/${db}/rows/${other}`, { values: { [statut]: "b" } });
     await settle();
     expect((await values(other))[payeLe]).toBeNull();
+  });
+
+  it("sees a person column take someone, named by id or by name", async () => {
+    const qui = (await boris.post(`/api/databases/${db}/properties`, { name: "Qui", type: "person" })).json().property.id as string;
+    const join = async (name: string, email: string) => (await inviteUser(app, boris, { name, email, password: "a-long-password" })).id();
+    const bo = await join("Bo Ferreira", "bo@example.com");
+    const lea = await join("Léa Martin", "lea@example.com");
+    const made: Record<string, string> = {};
+    for (const [name, to] of [["id", bo], ["name", " bo ferreira "], ["any", null], ["both", `${lea}, ${bo}`]] as const) {
+      const res = await automation({ name, trigger: { type: "property_changed", propertyId: qui, to }, steps: [{ type: "append_page", content: "x" }] });
+      expect(res.statusCode, res.body).toBe(200);
+      made[name] = res.json().automation.id;
+    }
+    const row = await addRow("Tâche");
+    /** Which of them ran for this change, by name. */
+    const change = async (people: string[] | null) => {
+      const count = () => Object.entries(made).map(([name, id]) => [name, app.db.select().from(automationRuns).where(eq(automationRuns.automationId, id)).all().length] as const);
+      const before = new Map(count());
+      expect((await boris.patch(`/api/databases/${db}/rows/${row}`, { values: { [qui]: people } })).statusCode).toBe(200);
+      await settle();
+      return count().flatMap(([name, n]) => (n > before.get(name)! ? [name] : []));
+    };
+    expect(await change([lea])).toEqual(["any"]);
+    // Added next to someone else; an automation that names several people by id still wants exactly them.
+    expect(await change([lea, bo])).toEqual(["id", "name", "any", "both"]);
+    // Already there: someone else came.
+    expect(await change([lea, bo, await boris.id()])).toEqual(["any"]);
+    // Now the only one, as before.
+    expect(await change([bo])).toEqual(["id", "name", "any"]);
+    expect(await change(null)).toEqual(["any"]);
+    expect(await change([bo])).toEqual(["id", "name", "any"]);
+  });
+
+  it("tells the app when steps ran for a change, as other rows may have changed too", async () => {
+    await automation({
+      name: "Suivante",
+      trigger: { type: "property_changed", propertyId: statut, to: "b" },
+      conditions: [{ type: "row", filter: { mode: "and", children: [{ propertyId: note, operator: "contains", value: "mensuel" }] } }],
+      steps: [{ type: "add_row", databaseId: db, values: { [note]: "suite" } }],
+    });
+    const patch = async (row: string, cells: Record<string, unknown>) => (await boris.patch(`/api/databases/${db}/rows/${row}`, { values: cells })).json();
+    const monthly = await addRow("Loyer", { [note]: "mensuel" });
+    const once = await addRow("Cadeau");
+    expect(await patch(monthly, { [note]: "mensuel, 700" })).not.toHaveProperty("automationsRan");
+    expect(await patch(monthly, { [statut]: "a" })).not.toHaveProperty("automationsRan");
+    // Set off, but its conditions don't hold: nothing else changed.
+    expect(await patch(once, { [statut]: "b" })).not.toHaveProperty("automationsRan");
+    expect(await patch(monthly, { [statut]: "b" })).toMatchObject({ row: { id: monthly }, automationsRan: true });
+
+    // A row added, or copied, that sets one off.
+    expect((await boris.post(`/api/databases/${db}/rows`, { title: "Eau" })).json()).not.toHaveProperty("automationsRan");
+    await automation({ name: "Nouvelle", trigger: { type: "row_added" }, steps: [{ type: "update_row", values: { [note]: "vue" } }] });
+    expect((await boris.post(`/api/databases/${db}/rows`, { title: "Gaz" })).json()).toMatchObject({ row: { values: { [note]: "vue" } }, automationsRan: true });
+    expect((await boris.post(`/api/databases/${db}/rows/${once}/duplicate`, {})).json()).toMatchObject({ automationsRan: true });
   });
 
   it("computes formulas in step values: a task that repeats once done", async () => {
@@ -224,5 +281,471 @@ describe("automations", () => {
     // Rows Alice can't edit stay out of her reach through an automation she can't set up.
     expect((await boris.delete(`/api/automations/${failing.id}`)).statusCode).toBe(200);
     expect((await boris.get(`/api/databases/${db}/automations`)).json().automations).toEqual([]);
+  });
+});
+
+describe("automation triggers, conditions and time zones", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const utcDay = (d: Date) => d.toISOString().slice(0, 10);
+  /** As if it had been set up long ago: dates and schedules then count from the start. */
+  const madeLongAgo = (id: string) =>
+    app.db
+      .update(automations)
+      .set({ createdAt: new Date(0) })
+      .where(eq(automations.id, id))
+      .run();
+  type Run = { status: string; reason: string | null; rowId: string | null; error: string | null };
+  const runsOf = async (id: string) =>
+    (await boris.get(`/api/databases/${db}/automations?runs=20`)).json().automations.find((a: { id: string }) => a.id === id).runs as Run[];
+  const keysOf = (id: string) =>
+    app.db
+      .select({ key: automationRuns.key })
+      .from(automationRuns)
+      .where(eq(automationRuns.automationId, id))
+      .all()
+      .map((r) => r.key);
+  const made = async (body: Record<string, unknown>) => {
+    const res = await automation(body);
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json().automation.id as string;
+  };
+  const rows = async () => (await boris.get(`/api/databases/${db}`)).json().database.rows as { id: string; title: string; values: Record<string, unknown> }[];
+
+  it("counts days before a date on the calendar of its time zone, and hours off the instant, across a change of summer time", async () => {
+    // Paris leaves summer time on October 31, 2027 at 3:00, back to 2:00.
+    const dayBefore = await made({
+      trigger: { type: "date_reached", propertyId: echeance, offset: { n: 1, unit: "days" } },
+      timeZone: "Europe/Paris",
+      steps: [{ type: "update_row", values: { [note]: "veille" } }],
+    });
+    const hoursBefore = await made({
+      trigger: { type: "date_reached", propertyId: payeLe, offset: { n: 2, unit: "hours" } },
+      timeZone: "Europe/Paris",
+      steps: [{ type: "update_row", values: { [statut]: "Payé" } }],
+    });
+    madeLongAgo(dayBefore);
+    madeLongAgo(hoursBefore);
+    const row = await addRow("Loyer", { [echeance]: { start: "2027-10-31", end: null }, [payeLe]: { start: "2027-10-31T03:30", end: null } });
+
+    // The day before at 9:00, still summer time (7:00 UTC), though the date itself is at 8:00 UTC.
+    await app.automations.tick(new Date("2027-10-30T06:59:00Z"));
+    expect((await values(row))[note]).toBeNull();
+    await app.automations.tick(new Date("2027-10-30T07:00:00Z"));
+    expect((await values(row))[note]).toBe("veille");
+    expect(keysOf(dayBefore)).toEqual([`${row}:2027-10-31@1d`]);
+
+    // 3:30 comes after the change (2:30 UTC): two hours before is 0:30 UTC, not 1:30 on the clock.
+    await app.automations.tick(new Date("2027-10-31T00:29:00Z"));
+    expect((await values(row))[statut]).toBeNull();
+    await app.automations.tick(new Date("2027-10-31T00:30:00Z"));
+    expect((await values(row))[statut]).toBe("b");
+    expect(keysOf(hoursBefore)).toEqual([`${row}:2027-10-31T03:30@2h`]);
+
+    // A week before stays at the time of day too.
+    const week = dateTriggerTimes("2027-11-03", { offset: { n: 1, unit: "weeks" } }, "Europe/Paris")!;
+    expect(week.at.toISOString()).toBe("2027-11-03T08:00:00.000Z");
+    expect(week.fireAt.toISOString()).toBe("2027-10-27T07:00:00.000Z");
+    // A time of day for days, and a start written with an offset.
+    expect(dateTriggerTimes("2027-11-03", { time: "18:15" }, "Europe/Paris")!.fireAt.toISOString()).toBe("2027-11-03T17:15:00.000Z");
+    expect(dateTriggerTimes("2027-11-03T10:00Z", { offset: { n: 1, unit: "days" } }, "Europe/Paris")!.fireAt.toISOString()).toBe("2027-11-02T10:00:00.000Z");
+    // At most a year before.
+    const yearAndMore = await automation({
+      trigger: { type: "date_reached", propertyId: echeance, offset: { n: 53, unit: "weeks" } },
+      steps: [{ type: "update_row", values: {} }],
+    });
+    expect(yearAndMore.statusCode).toBe(400);
+  });
+
+  it("keeps the run keys of dates without an offset, so nothing goes off again after an update", async () => {
+    const id = await made({ trigger: { type: "date_reached", propertyId: echeance }, steps: [{ type: "update_row", values: { [note]: "relance" } }] });
+    madeLongAgo(id);
+    const row = await addRow("Assurance", { [echeance]: { start: "2027-03-10", end: null } });
+    // The run an older version made for this date.
+    app.db
+      .insert(automationRuns)
+      .values({ id: "older-run", automationId: id, rowId: row, key: `${row}:2027-03-10`, status: "ok" })
+      .run();
+    await app.automations.tick(new Date(2027, 2, 10, 9, 5));
+    expect((await values(row))[note]).toBeNull();
+    expect(keysOf(id)).toEqual([`${row}:2027-03-10`]);
+    expect(dateRunKey(row, "2027-03-10", { n: 0, unit: "days" })).toBe(`${row}:2027-03-10`);
+
+    // Another date is another key, which goes off once.
+    await boris.patch(`/api/databases/${db}/rows/${row}`, { values: { [echeance]: { start: "2027-03-11", end: null } } });
+    await app.automations.tick(new Date(2027, 2, 11, 9, 5));
+    await app.automations.tick(new Date(2027, 2, 11, 9, 6));
+    expect((await values(row))[note]).toBe("relance");
+    expect(keysOf(id).sort()).toEqual([`${row}:2027-03-10`, `${row}:2027-03-11`].sort());
+  });
+
+  it("goes off ahead of a date once in its window, never for windows already open when it is set up or changed", async () => {
+    const now = new Date();
+    const day = (days: number) => utcDay(new Date(now.getTime() + days * 86_400_000));
+    const body = {
+      timeZone: "UTC",
+      trigger: { type: "date_reached", propertyId: echeance, offset: { n: 3, unit: "days" as const } },
+      steps: [{ type: "update_row", values: { [note]: "bientôt" } }],
+    };
+    const old = await made(body);
+    madeLongAgo(old);
+    const fresh = await made(body);
+    const edited = await made(body);
+    madeLongAgo(edited);
+    expect((await boris.put(`/api/automations/${edited}`, { ...body, name: "Changée" })).statusCode).toBe(200);
+
+    // Due in two days, so three days before has passed; and due yesterday, too late for "before".
+    const open = await addRow("Bientôt", { [echeance]: { start: day(2), end: null } });
+    await addRow("Passée", { [echeance]: { start: day(-1), end: null } });
+    const soon = new Date(now.getTime() + 60_000);
+    await app.automations.tick(soon);
+    await app.automations.tick(soon);
+    // Only the one set up long ago goes off, once: neither a new nor a changed one sends what was already due.
+    expect(keysOf(old)).toEqual([`${open}:${day(2)}@3d`]);
+    expect(keysOf(fresh)).toEqual([]);
+    expect(keysOf(edited)).toEqual([]);
+
+    // A window that opens later goes off for each of them, once.
+    const later = await addRow("Plus tard", { [echeance]: { start: day(10), end: null } });
+    const { fireAt } = dateTriggerTimes(day(10), body.trigger, "UTC")!;
+    await app.automations.tick(new Date(fireAt.getTime() - 60_000));
+    expect(keysOf(fresh)).toEqual([]);
+    await app.automations.tick(fireAt);
+    await app.automations.tick(new Date(fireAt.getTime() + 3600_000));
+    for (const id of [old, fresh, edited]) expect(keysOf(id)).toContain(`${later}:${day(10)}@3d`);
+    expect(keysOf(fresh)).toHaveLength(1);
+    expect(keysOf(old)).toHaveLength(2);
+  });
+
+  it("still goes off for a time that came just before a change, and on the date itself whenever it was changed", async () => {
+    const body = (offset?: { n: number; unit: string }) => ({
+      timeZone: "UTC",
+      trigger: { type: "date_reached", propertyId: echeance, ...(offset ? { offset } : {}) },
+      steps: [{ type: "update_row", values: { [note]: "{{now}}" } }],
+    });
+    const changedAt = (id: string, at: string) =>
+      app.db
+        .update(automations)
+        .set({ createdAt: new Date(0), updatedAt: new Date(at) })
+        .where(eq(automations.id, id))
+        .run();
+    const onDay = await made(body());
+    const dayBefore = await made(body({ n: 1, unit: "days" }));
+    const changedLate = await made(body({ n: 1, unit: "days" }));
+    const row = await addRow("Contrat", { [echeance]: { start: "2027-06-10", end: null } });
+    // Renamed half a minute after its time, before the minute check read it: that time still counts.
+    changedAt(dayBefore, "2027-06-09T09:00:30Z");
+    // Changed two hours after its window opened: no burst for it.
+    changedAt(changedLate, "2027-06-09T11:00:00Z");
+    // On the date itself, a change never counts, as before offsets existed.
+    changedAt(onDay, "2027-06-10T12:00:00Z");
+    await app.automations.tick(new Date("2027-06-09T09:01:00Z"));
+    await app.automations.tick(new Date("2027-06-09T11:01:00Z"));
+    expect(keysOf(dayBefore)).toEqual([`${row}:2027-06-10@1d`]);
+    expect(keysOf(changedLate)).toEqual([]);
+    await app.automations.tick(new Date("2027-06-10T12:01:00Z"));
+    expect(keysOf(onDay)).toEqual([`${row}:2027-06-10`]);
+
+    // Only starts near the window are read in a time zone: two days around it, whatever the zone.
+    expect(dateTriggerWindow({}, new Date("2027-06-10T12:00:00Z"))).toEqual({ from: "2027-06-08", to: "2027-06-12" });
+    expect(dateTriggerWindow({ offset: { n: 1, unit: "weeks" } }, new Date("2027-06-10T12:00:00Z"))).toEqual({ from: "2027-06-08", to: "2027-06-19" });
+    // A start written with an offset far from UTC, a day ahead of UTC by its own clock, still goes off.
+    const edge = await made({ ...body(), timeZone: "Pacific/Kiritimati" });
+    madeLongAgo(edge);
+    const far = await addRow("Loin", { [echeance]: { start: "2027-06-12T01:00+14:00", end: null } });
+    await app.automations.tick(new Date("2027-06-11T11:00:00Z"));
+    expect(keysOf(edge)).toEqual([`${far}:2027-06-12T01:00+14:00`]);
+  });
+
+  it("runs only if its row conditions hold, read as filters with options by id and me for its author", async () => {
+    const qui = (await boris.post(`/api/databases/${db}/properties`, { name: "Qui", type: "person", config: {} })).json().property.id as string;
+    const borisId = await boris.id();
+    const mineUnpaid = {
+      type: "row",
+      filter: {
+        mode: "and",
+        children: [
+          { propertyId: statut, operator: "is_not", value: "b" },
+          { propertyId: qui, operator: "contains", value: "me" },
+        ],
+      },
+    };
+    const added = await made({ trigger: { type: "row_added" }, conditions: [mineUnpaid], steps: [{ type: "update_row", values: { [note]: "à suivre" } }] });
+    const paid = await addRow("Payée", { [statut]: "b", [qui]: [borisId] });
+    const nobody = await addRow("Personne", { [statut]: "a" });
+    const mine = await addRow("À moi", { [statut]: "a", [qui]: [borisId] });
+    await settle();
+    expect((await values(paid))[note]).toBeNull();
+    expect((await values(nobody))[note]).toBeNull();
+    expect((await values(mine))[note]).toBe("à suivre");
+    // A change that doesn't meet them leaves no line in the log.
+    expect(await runsOf(added)).toMatchObject([{ rowId: mine, status: "ok", reason: null }]);
+
+    // A date's run that doesn't meet them is logged as skipped, once for that date.
+    const due = await made({
+      trigger: { type: "date_reached", propertyId: echeance },
+      conditions: [{ type: "row", filter: { mode: "and", children: [{ propertyId: statut, operator: "is_not", value: "b" }] } }],
+      steps: [{ type: "update_row", values: { [note]: "relancée" } }],
+    });
+    madeLongAgo(due);
+    await boris.patch(`/api/databases/${db}/rows/${paid}`, { values: { [echeance]: { start: "2027-05-03", end: null } } });
+    await app.automations.tick(new Date(2027, 4, 3, 9, 1));
+    await app.automations.tick(new Date(2027, 4, 3, 9, 2));
+    expect(await runsOf(due)).toMatchObject([{ rowId: paid, status: "skipped", reason: "conditions", error: null }]);
+    expect((await values(paid))[note]).toBeNull();
+
+    // Conditions name columns that hold their own value, with an operator and a value that fit; not on a schedule.
+    const formula = (await boris.post(`/api/databases/${db}/properties`, { name: "Calcul", type: "formula", config: { expression: "1" } })).json().property.id;
+    const tried = (filter: unknown) =>
+      automation({ trigger: { type: "row_added" }, conditions: [{ type: "row", filter }], steps: [{ type: "update_row", values: {} }] });
+    const only = (leaf: unknown) => ({ mode: "and", children: [leaf] });
+    expect((await tried(only({ propertyId: "nope", operator: "is_empty" }))).json().error).toBe("bad_condition");
+    expect((await tried(only({ propertyId: formula, operator: "is_empty" }))).json().error).toBe("bad_condition");
+    expect((await tried(only({ propertyId: statut, operator: "is" }))).json().error).toBe("bad_condition");
+    expect((await tried(only({ propertyId: statut, operator: "contains_id", value: "6f1d1f80-7d3a-4f63-a3c1-0f2b6c0d9e11" }))).statusCode).toBe(400);
+    const tooMany = await automation({ trigger: { type: "row_added" }, conditions: Array(6).fill(mineUnpaid), steps: [{ type: "update_row", values: {} }] });
+    expect(tooMany.statusCode).toBe(400);
+    const scheduled = await automation({
+      trigger: { type: "schedule", frequency: "daily", time: "08:00", timeZone: "Europe/Paris", startDate: "2027-01-04" },
+      conditions: [mineUnpaid],
+      steps: [{ type: "add_row", databaseId: db, values: {} }],
+    });
+    expect(scheduled.json().error).toBe("bad_condition");
+  });
+
+  it("checks the weather forecast at a place, offers it to the steps, and skips when there is none", async () => {
+    const lyon = { name: "Lyon", latitude: 45.76, longitude: 4.84 };
+    const rain = { type: "weather", place: lyon, day: 1, is: "rain" };
+    const body = {
+      trigger: { type: "row_added" },
+      conditions: [rain],
+      steps: [{ type: "update_row", values: { [note]: "{{weather.summary}} à {{weather.place}} le {{weather.date}} : {{weather.min}} à {{weather.max}} °C" } }],
+    };
+    // Only while administrators have the weather on.
+    const off = await automation(body);
+    expect(off.statusCode).toBe(400);
+    expect(off.json().error).toBe("weather_off");
+    expect((await boris.put("/api/admin/settings", { weather: true })).statusCode).toBe(200);
+
+    const forecast: WeatherForecast = {
+      current: { temperature: 4, apparentTemperature: 2, weatherCode: 3, windSpeed: 10 },
+      days: [
+        { date: "2027-01-01", weatherCode: 3, max: 6, min: 1 },
+        { date: "2027-01-02", weatherCode: 61, max: 9.6, min: 3.4 },
+      ],
+    };
+    const asked = vi.spyOn(app.weather, "forecast").mockResolvedValue(forecast);
+    const wet = await made(body);
+    const today = await made({ ...body, conditions: [{ ...rain, day: 0 }] });
+    const row = await addRow("Pique-nique");
+    await settle();
+    expect((await values(row))[note]).toBe("Pluie à Lyon le 2027-01-02 : 3 à 10 °C");
+    expect(asked).toHaveBeenCalledWith(45.76, 4.84);
+    // Cloudy today: no rain, no line.
+    expect(await runsOf(today)).toEqual([]);
+    // A temperature needs a value.
+    expect((await automation({ ...body, conditions: [{ ...rain, is: "max_above" }] })).statusCode).toBe(400);
+    expect((await automation({ ...body, conditions: [{ ...rain, is: "max_above", value: 8 }] })).statusCode).toBe(200);
+
+    // No answer from the forecast, or the weather turned off since: skipped, which is no failure.
+    asked.mockRejectedValue(new Error("offline"));
+    await addRow("Sans réseau");
+    await settle();
+    expect((await runsOf(wet))[0]).toMatchObject({ status: "skipped", reason: "weather_unavailable", error: null });
+    asked.mockResolvedValue(forecast);
+    await boris.put("/api/admin/settings", { weather: false });
+    await addRow("Météo coupée");
+    await settle();
+    expect((await runsOf(wet)).map((r) => r.reason)).toEqual(["weather_unavailable", "weather_unavailable", null]);
+
+    // Readers see that it checks the weather, not where.
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    await boris.put(`/api/pages/${db}/shares`, { userId: await alice.id(), role: "viewer" });
+    const seen = (await alice.get(`/api/databases/${db}/automations`)).json().automations;
+    expect(seen[0].conditions[0]).toMatchObject({ type: "weather", is: "rain", place: { name: "" } });
+    expect(JSON.stringify(seen)).not.toContain("Lyon");
+  });
+
+  it("reads {{today}}, {{now}} and relative dates in its own time zone, whatever the server's", async () => {
+    const tz = process.env.TZ;
+    process.env.TZ = "UTC";
+    try {
+      // 1:00 on January 2 at Kiritimati (UTC+14) is still January 1 in UTC.
+      const at = zonedInstant(2027, 1, 2, 1, 0, "Pacific/Kiritimati");
+      expect(at.toISOString()).toBe("2027-01-01T11:00:00.000Z");
+      // A schedule that names no other zone reads its own.
+      const daily = await made({
+        trigger: { type: "schedule", frequency: "daily", time: "01:00", timeZone: "Pacific/Kiritimati", startDate: "2027-01-02" },
+        steps: [{ type: "add_row", databaseId: db, values: { [note]: "{{today}} {{now}}" } }],
+      });
+      madeLongAgo(daily);
+      // "Is today" in a condition is today there.
+      const dated = await made({
+        timeZone: "Pacific/Kiritimati",
+        trigger: { type: "date_reached", propertyId: payeLe },
+        conditions: [{ type: "row", filter: { mode: "and", children: [{ propertyId: echeance, operator: "is", value: "today" }] } }],
+        steps: [{ type: "update_row", values: { [statut]: "Payé" } }],
+      });
+      madeLongAgo(dated);
+      const row = await addRow("Aujourd'hui là-bas", { [payeLe]: { start: "2027-01-02T01:00", end: null }, [echeance]: { start: "2027-01-02", end: null } });
+      await app.automations.tick(at);
+      expect((await rows()).find((r) => r.id !== row)?.values[note]).toBe("2027-01-02 2027-01-02T01:00");
+      expect((await values(row))[statut]).toBe("b");
+
+      // A change's run reads the automation's zone too.
+      await made({
+        timeZone: "Pacific/Kiritimati",
+        trigger: { type: "property_changed", propertyId: statut, to: null },
+        steps: [{ type: "update_row", values: { [note]: "{{today}}" } }],
+      });
+      const before = dayIn(new Date(), "Pacific/Kiritimati");
+      const other = await addRow("Maintenant");
+      await boris.patch(`/api/databases/${db}/rows/${other}`, { values: { [statut]: "a" } });
+      await settle();
+      expect([before, dayIn(new Date(), "Pacific/Kiritimati")]).toContain((await values(other))[note]);
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
+  });
+
+  it("counts only changes from the origins its trigger names", async () => {
+    await made({ trigger: { type: "row_added", from: ["form"] }, steps: [{ type: "update_row", values: { [note]: "formulaire" } }] });
+    await made({ trigger: { type: "row_added", from: ["person"] }, steps: [{ type: "update_row", values: { [statut]: "À payer" } }] });
+    const title = (await boris.get(`/api/databases/${db}`)).json().database.properties.find((p: { type: string }) => p.type === "title").id;
+    const { form } = (await boris.put(`/api/databases/${db}/form`, {})).json();
+    const answered = await new Client(app).post(`/api/database-forms/${form.token}`, { now: "2027-01-01T10:00", answers: { [title]: "Réponse" } });
+    expect(answered.statusCode, answered.body).toBe(200);
+    const byHand = await addRow("À la main");
+    const token = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [ws], readOnly: false, expiresInDays: null })).json().token as string;
+    const scripted = await new Client(app).post(`/api/databases/${db}/rows`, { title: "Script", values: {} }, { authorization: `Bearer ${token}` });
+    expect(scripted.statusCode, scripted.body).toBe(200);
+    await settle();
+    const answer = (await rows()).find((r) => r.title === "Réponse")!;
+    expect(answer.values).toMatchObject({ [note]: "formulaire", [statut]: null });
+    expect(await values(byHand)).toMatchObject({ [note]: null, [statut]: "a" });
+    expect(await values(scripted.json().row.id)).toMatchObject({ [note]: null, [statut]: null });
+  });
+
+  it("runs a scheduled automation now, for the person it runs as or an administrator", async () => {
+    const schedule = { type: "schedule", frequency: "weekly", weekdays: [1], time: "08:00", timeZone: "Europe/Paris", startDate: "2027-01-04" };
+    const weekly = await made({ enabled: false, trigger: schedule, steps: [{ type: "add_row", databaseId: db, values: { [note]: "maintenant" } }] });
+    const res = await boris.post(`/api/automations/${weekly}/run`, {});
+    expect(res.statusCode, res.body).toBe(200);
+    await settle();
+    expect(await runsOf(weekly)).toMatchObject([{ status: "ok", rowId: null }]);
+    expect((await rows()).map((r) => r.values[note])).toEqual(["maintenant"]);
+    // Only a schedule.
+    const onRow = await made({ trigger: { type: "row_added" }, steps: [{ type: "update_row", values: {} }] });
+    expect((await boris.post(`/api/automations/${onRow}/run`, {})).json().error).toBe("not_scheduled");
+
+    // Another editor may not run it as its author; an administrator may run theirs.
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    await boris.put(`/api/pages/${db}/shares`, { userId: await alice.id(), role: "editor" });
+    expect((await alice.post(`/api/automations/${weekly}/run`, {})).statusCode).toBe(403);
+    const theirs = { trigger: schedule, steps: [{ type: "add_row", databaseId: db, values: {} }] };
+    const hers = (await alice.post(`/api/databases/${db}/automations`, theirs)).json().automation.id;
+    expect((await alice.post(`/api/automations/${hers}/run`, {})).statusCode).toBe(200);
+    expect((await boris.post(`/api/automations/${hers}/run`, {})).statusCode).toBe(200);
+    // Not with an API token, nor for a reader.
+    const token = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [ws], readOnly: false, expiresInDays: null })).json().token as string;
+    expect((await new Client(app).post(`/api/automations/${weekly}/run`, {}, { authorization: `Bearer ${token}` })).statusCode).toBe(403);
+    await boris.put(`/api/pages/${db}/shares`, { userId: await alice.id(), role: "viewer" });
+    expect((await alice.post(`/api/automations/${hers}/run`, {})).statusCode).toBe(404);
+  });
+
+  it("tells someone who runs them too often so in their language", async () => {
+    const schedule = { type: "schedule", frequency: "weekly", weekdays: [1], time: "08:00", timeZone: "Europe/Paris", startDate: "2027-01-04" };
+    const again = async (client: Client, id: string) => {
+      for (let i = 0; i < 6; i++) expect((await client.post(`/api/automations/${id}/run`, {})).statusCode).toBe(200);
+      const res = await client.post(`/api/automations/${id}/run`, {});
+      return { status: res.statusCode, body: res.json(), wait: res.headers["retry-after"] };
+    };
+    const steps = [{ type: "add_row", databaseId: db, values: {} }];
+    const said = await again(boris, await made({ trigger: schedule, steps }));
+    expect(said).toMatchObject({ status: 429, body: { error: "too_many_requests", message: "Trop de requêtes : attendez une minute et réessayez." } });
+    expect(Number(said.wait)).toBeGreaterThan(0);
+    const dora = await inviteUser(app, boris, { name: "Dora", email: "dora@example.com", password: "dora-password", locale: "de" });
+    await boris.put(`/api/pages/${db}/shares`, { userId: await dora.id(), role: "editor" });
+    const hers = (await dora.post(`/api/databases/${db}/automations`, { trigger: schedule, steps })).json().automation.id;
+    expect((await again(dora, hers)).body.message).toBe("Zu viele Anfragen: Warte eine Minute und versuche es erneut.");
+  });
+
+  it("watches options by id, offers columns by id, and keeps conditions and the time zone an update leaves out", async () => {
+    const empty = { type: "row", filter: { mode: "and", children: [{ propertyId: note, operator: "is_empty" }] } };
+    const body = {
+      trigger: { type: "property_changed", propertyId: statut, to: "b" },
+      steps: [{ type: "update_row", values: { [note]: `{{row.${statut}}} ({{row.Statut}})` } }],
+    };
+    const id = await made({ ...body, timeZone: "Europe/Paris", conditions: [empty] });
+    // Renaming the option changes nothing to what it watches.
+    const renamed = await boris.patch(`/api/databases/${db}/properties/${statut}`, {
+      config: {
+        options: [
+          { id: "a", name: "À payer" },
+          { id: "b", name: "Réglée" },
+        ],
+      },
+    });
+    expect(renamed.statusCode, renamed.body).toBe(200);
+    const row = await addRow("Gaz", { [statut]: "a" });
+    await boris.patch(`/api/databases/${db}/rows/${row}`, { values: { [statut]: "b" } });
+    await settle();
+    expect((await values(row))[note]).toBe("Réglée (Réglée)");
+
+    // Left out, conditions and the time zone stay; [] and null remove them.
+    const put = (more: Record<string, unknown>) => boris.put(`/api/automations/${id}`, { ...body, ...more });
+    expect((await put({})).json().automation).toMatchObject({ timeZone: "Europe/Paris", conditions: [empty] });
+    expect((await put({ conditions: [], timeZone: null })).json().automation).toMatchObject({ timeZone: null, conditions: [] });
+    expect((await put({ timeZone: "Mars/Olympus_Mons" })).json().error).toBe("bad_time_zone");
+    expect(app.db.select({ updatedAt: automations.updatedAt }).from(automations).where(eq(automations.id, id)).get()?.updatedAt).toBeInstanceOf(Date);
+
+    // A removed row can be read, not changed.
+    expect((await automation({ trigger: { type: "row_removed" }, steps: [{ type: "update_row", values: {} }] })).json().error).toBe("bad_step");
+    const removed = await automation({ trigger: { type: "row_removed", from: ["integration"] }, steps: [{ type: "add_row", databaseId: db, values: {} }] });
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect(removed.json().automation.trigger).toEqual({ type: "row_removed", from: ["integration"] });
+  });
+
+  it("reads a removed row as it was, for its conditions, {{row.*}} and the people of its columns, and never writes into it", async () => {
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    const aliceId = await alice.id();
+    await boris.put(`/api/pages/${db}/shares`, { userId: aliceId, role: "viewer" });
+    const qui = (await boris.post(`/api/databases/${db}/properties`, { name: "Qui", type: "person", config: {} })).json().property.id as string;
+    const id = await made({
+      trigger: { type: "row_removed", from: ["person"] },
+      conditions: [{ type: "row", filter: { mode: "and", children: [{ propertyId: statut, operator: "is", value: "b" }] } }],
+      steps: [
+        { type: "add_row", databaseId: db, values: { [note]: `{{row.title}} : {{row.Statut}} ({{row.${statut}}})` } },
+        { type: "notify", to: [{ kind: "people", propertyId: qui }], title: "{{row.title}} retirée" },
+      ],
+    });
+    const borisId = await boris.id();
+    // As the routes that move rows to the trash report it (automation-removed.test.ts): the row is taken first, then
+    // trashed, here with any origin.
+    const remove = async (rowId: string, origin: ChangeOrigin = "person") => {
+      const row = removedRow(app.db, db, rowId)!;
+      app.db.update(pages).set({ deletedAt: new Date(), deletedBy: borisId }).where(eq(pages.id, rowId)).run();
+      await app.automations.rowRemoved({ databaseId: db, rowId, row, origin, actorId: borisId, pluginId: null });
+      await settle();
+    };
+    const paid = await addRow("Facture payée", { [statut]: "b", [qui]: [aliceId] });
+    await remove(await addRow("Facture due", { [statut]: "a", [qui]: [aliceId] }));
+    await remove(await addRow("Synchronisée", { [statut]: "b", [qui]: [aliceId] }), "integration");
+    await remove(paid);
+    // Only the paid row removed by a person meets them; the steps read it as it was.
+    expect((await rows()).map((r) => r.values[note])).toEqual(["Facture payée : Payé (Payé)"]);
+    expect(await runsOf(id)).toMatchObject([{ rowId: paid, status: "ok", reason: null }]);
+    // The notice leads to the database, as the row is in the trash.
+    const told = ((await alice.get("/api/comments/notifications")).json().notifications as { kind: string; pageId: string; title: string }[]).filter(
+      (n) => n.kind === "automation",
+    );
+    expect(told).toMatchObject([{ pageId: db, title: "Facture payée retirée" }]);
+
+    // Nothing writes into it: neither a change of the row nor text added to it.
+    const into = await automation({ trigger: { type: "row_removed" }, steps: [{ type: "append_page", content: "Retirée" }] });
+    expect(into.json().error).toBe("bad_step");
+    const elsewhere = await automation({ trigger: { type: "row_removed" }, steps: [{ type: "append_page", pageId: db, content: "{{row.title}}" }] });
+    expect(elsewhere.statusCode, elsewhere.body).toBe(200);
   });
 });

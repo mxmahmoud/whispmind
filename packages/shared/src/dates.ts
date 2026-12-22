@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { t } from "./i18n/index.js";
 
 /**
  * Dates written in plain words, in any of the interface's languages whatever the one chosen: "demain 9h",
@@ -291,20 +292,67 @@ export function reminderTime(date: string, minutesBefore: number): Date {
   return new Date(at.getTime() - minutesBefore * 60_000);
 }
 
-/** A reminder set on a date in a page. */
+/**
+ * Where a reminder comes from: a date in a page's text ("mention"), kept in step with it, or one a person added
+ * themselves about a page ("custom"), which only they change.
+ */
+export type ReminderSource = "mention" | "custom";
+
+/** A reminder about a page: set on a date in it, or added by the person. */
 export interface Reminder {
   id: string;
   pageId: string;
   pageTitle: string;
   pageIcon: string | null;
-  /** The date as written in the page. */
+  /** The date as written in the page, or as chosen for a custom reminder. */
   date: string;
   remindAt: string;
-  /** The line of text the date is in. */
+  /** The line of text the date is in; for a custom reminder, what to be reminded of. */
   text: string;
-  /** Its time has come. */
+  source: ReminderSource;
+  /** "Later": the reminder is not due before this time; null when it was not postponed. */
+  snoozedUntil: string | null;
+  /** Its time has come (that of "Later", when it was postponed). */
   due: boolean;
 }
+
+/** Longest text of a reminder; the line a date is in is cut there too. */
+export const REMINDER_TEXT_MAX = 300;
+/** Custom reminders a person can have that are not done yet. */
+export const CUSTOM_REMINDERS_MAX = 500;
+/** "Later" goes at most this many days ahead (a year, or a leap year). */
+export const SNOOZE_MAX_DAYS = 366;
+
+/** A date as written in a page: "2026-11-15", or "2026-11-15T09:00" with a time. */
+const reminderDate = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(T([01]\d|2[0-3]):[0-5]\d)?$/);
+const instant = z.iso.datetime({ offset: true });
+
+/**
+ * A reminder a person adds. `remindAt` is when it goes off, worked out on their device from `date` (reminderTime).
+ * With `pageId` it is about that page; without, a note with the text is put in their inbox and it is about that note.
+ */
+export const reminderInput = z
+  .object({
+    text: z.string().trim().max(REMINDER_TEXT_MAX).default(""),
+    date: reminderDate,
+    remindAt: instant,
+    pageId: z.string().min(1).max(100).optional(),
+  })
+  .refine((v) => v.pageId || v.text, { error: () => t("reminders.textNeeded") });
+export type ReminderInput = z.infer<typeof reminderInput>;
+
+/** Changes to a custom reminder; a new time brings it back if it was sent or done. */
+export const reminderPatch = z
+  .object({
+    text: z.string().trim().max(REMINDER_TEXT_MAX).optional(),
+    date: reminderDate.optional(),
+    remindAt: instant.optional(),
+  })
+  .refine((v) => v.text !== undefined || v.date !== undefined || v.remindAt !== undefined, { error: () => t("error.invalidInput") });
+export type ReminderPatch = z.infer<typeof reminderPatch>;
+
+/** "Later": the reminder goes off again at `until`, in the future and at most SNOOZE_MAX_DAYS ahead. */
+export const snoozeInput = z.object({ until: instant });
 
 export const pushSubscriptionInput = z.object({
   endpoint: z.url().max(2000),

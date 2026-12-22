@@ -288,6 +288,90 @@ describe("lossless database export and import", () => {
   });
 });
 
+describe("the settings of the columns of an import", () => {
+  /** An export of a new database whose columns are then given the settings of `change`, as a file to import. */
+  async function crafted(change: (props: Prop[]) => void, unique: (props: Prop[]) => string[] = () => []) {
+    const db = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "Settings" })).json().database.id as string;
+    const options = [{ id: "low", name: "Low", color: "gray" }, { id: "high", name: "High", color: "red" }];
+    await property(db, { name: "Level", type: "select", config: { options } });
+    await property(db, { name: "Code", type: "text", config: {} });
+    await property(db, { name: "Owner", type: "person", config: {} });
+    await property(db, { name: "Count", type: "number", config: {} });
+    const entries = await unzipText((await boris.get(`/api/databases/${db}/export?format=whispmind`)).rawPayload);
+    const meta = JSON.parse(entries["database.json"]!);
+    change(meta.properties);
+    meta.uniqueConstraints = [{ propertyIds: unique(meta.properties), caseInsensitive: true, trim: true }].filter((c) => c.propertyIds.length);
+    const zip = new yazl.ZipFile();
+    zip.addBuffer(Buffer.from(JSON.stringify(meta)), "database.json");
+    zip.addBuffer(Buffer.from(entries["rows.jsonl"] ?? ""), "rows.jsonl");
+    zip.end();
+    return attachZip(await buffer(zip.outputStream));
+  }
+  const named = (props: Prop[], name: string) => props.find((p) => p.name === name)!;
+
+  it("keeps the defaults that fit and drops the others, as the app would refuse them", async () => {
+    const attachmentId = await crafted(
+      (props) => {
+        named(props, "Level").config.default = "high";
+        named(props, "Owner").config.default = { kind: "creator" };
+        named(props, "Count").config.default = "many";
+        named(props, "Code").config.default = "X-1";
+      },
+      (props) => [named(props, "Code").id],
+    );
+    const res = await boris.post("/api/databases/import", importBody(attachmentId));
+    expect(res.statusCode, res.body).toBe(200);
+    const copy = await read(res.json().report.databaseId);
+    expect(byName(copy, "Level").config.default).toBe("high");
+    expect(byName(copy, "Owner").config.default).toEqual({ kind: "creator" });
+    // A number column can't hold "many", and Code must stay unique.
+    expect(byName(copy, "Count").config).not.toHaveProperty("default");
+    expect(byName(copy, "Code").config).not.toHaveProperty("default");
+    expect(copy.uniqueConstraints).toHaveLength(1);
+    // A new row gets the defaults kept.
+    const row = (await boris.post(`/api/databases/${res.json().report.databaseId}/rows`, { title: "New" })).json().row as Row;
+    expect(row.values[byName(copy, "Level").id]).toBe("high");
+    expect(row.values[byName(copy, "Owner").id]).toEqual([await boris.id()]);
+  });
+
+  it("leaves out settings it doesn't know and refuses settings it can't read", async () => {
+    const unknown = await crafted((props) => {
+      named(props, "Code").config.colour = "blue";
+    });
+    const res = await boris.post("/api/databases/import", importBody(unknown));
+    expect(res.statusCode, res.body).toBe(200);
+    expect(byName(await read(res.json().report.databaseId), "Code").config).not.toHaveProperty("colour");
+
+    const broken = await crafted((props) => {
+      named(props, "Level").config.options = "everything";
+    });
+    const before = countPages();
+    const refused = await boris.post("/api/databases/import", importBody(broken));
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json()).toMatchObject({ error: "import_blocked", details: { report: { blocking: [expect.stringContaining("Level")] } } });
+    expect(countPages()).toBe(before);
+  });
+
+  it("drops a button's steps that notify people from an import made with a token", async () => {
+    const steps = [
+      { type: "update_row", values: {} },
+      { type: "notify", to: [{ kind: "runner" }], title: "Done" },
+    ];
+    const withButton = () =>
+      crafted((props) => {
+        props.push({ id: "button-1", name: "Finish", type: "button", config: { button: { label: "Finish", steps } } });
+      });
+    const kinds = async (databaseId: string) => (byName(await read(databaseId), "Finish").config.button.steps as { type: string }[]).map((s) => s.type);
+    const inApp = await boris.post("/api/databases/import", importBody(await withButton()));
+    expect(inApp.statusCode, inApp.body).toBe(200);
+    expect(await kinds(inApp.json().report.databaseId)).toEqual(["update_row", "notify"]);
+    const bearer = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [ws], readOnly: false, expiresInDays: null })).json().token as string;
+    const scripted = await new Client(app).request("POST", "/api/databases/import", importBody(await withButton()), { authorization: `Bearer ${bearer}` });
+    expect(scripted.statusCode, scripted.body).toBe(200);
+    expect(await kinds(scripted.json().report.databaseId)).toEqual(["update_row"]);
+  });
+});
+
 describe("single-use download addresses", () => {
   it("serves the file once, to anyone holding the address, and needs viewer access to issue it", async () => {
     const issued = await boris.post(`/api/databases/${tasks}/export-urls`, {});

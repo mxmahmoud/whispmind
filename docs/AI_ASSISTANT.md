@@ -6,9 +6,9 @@ comes, and is put in the page only with a click.
 
 ![The summary of a paragraph, written under it, with "Insert below", "Replace", "Try again" and "Discard"](screenshots/ai-assistant.png)
 
-A round **✨** button at the bottom right of pages also opens a chat about the page you are reading: "Summarise this
-page", "What is left to do?", a draft to add… Each answer can be inserted in the page with a click. With
-**Everything**, the chat answers about all the pages you can read, and cites them.
+A round **✨** button at the bottom right of the screen also opens a chat about the page you are reading: "Summarise this
+page", "What is left to do?", a draft to add… Each answer can be inserted in the page with a click. With **Everything**,
+the chat answers about all the pages you can read, and cites them.
 
 It is off by default and works with the administrator's own key (Anthropic, OpenAI, Mistral) or with a model running
 on your own network (Ollama, or a server compatible with OpenAI's API such as LM Studio or vLLM).
@@ -23,13 +23,30 @@ In **Administration › Plugins › AI assistant**:
 | API key | The service's key, kept encrypted on the server (with `APP_SECRET`) and never shown again. Changing the service or the address of the model deletes it, unless a new key is typed in the same save. Not needed for Ollama. |
 | Model | Empty for the default: `claude-opus-5-5` (Anthropic), `gpt-5-mini` (OpenAI), `mistral-small-latest` (Mistral), `llama3.2` (Ollama). Any model of the service can be typed. |
 | Address of the model | Ollama: its address, `http://localhost:11434` when empty (in Docker, the address of the machine running Ollama, e.g. `http://192.168.1.20:11434` or `http://host.docker.internal:11434`). OpenAI: the address of a compatible server (`http://192.168.1.20:1234/v1`), empty for OpenAI itself. |
-| Longest answer (tokens) | What the model may write for one answer, its reasoning included. 0 for the default: 64,000 with Anthropic, 16,000 with Ollama (which sets no limit of its own); OpenAI, Mistral and a server compatible with OpenAI's API keep their model's own limit unless a number is given. A service refuses a number higher than its model can write (4,096 for OpenAI's `gpt-4-turbo`), and a reasoning model counts its thinking in it. Sent as `max_tokens` (Anthropic, Mistral, a compatible server), `max_completion_tokens` (OpenAI) or `num_predict` (Ollama). |
-| Longest time for an answer (seconds) | 300 by default, between 10 and 3,600, from the request to the last word: past it, the answer stops where it is, and says so. Raise it for a slow model on your network. |
+| Longest answer (tokens) | What the model may write for one answer, its reasoning included. 0 for the default: 64,000 with Anthropic (128,000 at the effort Maximum, for the Claude models that can write it), 16,000 with Ollama (which sets no limit of its own); OpenAI, Mistral and a server compatible with OpenAI's API keep their model's own limit unless a number is given. A service refuses a number higher than its model can write (4,096 for OpenAI's `gpt-4-turbo`), and a reasoning model counts its thinking in it. Sent as `max_tokens` (Anthropic, Mistral, a compatible server), `max_completion_tokens` (OpenAI) or `num_predict` (Ollama). |
+| Longest time for an answer (seconds) | 300 by default, between 10 and 3,600, from the request to the last word: past it, the answer stops where it is, and says so. Raise it for a slow model on your network. A higher effort gets more: 1.5 times at Medium, twice at High, 4 times at Maximum, an hour at most. |
+| Thinking effort: selection menu | How much the model thinks before it answers an entry of the menu of a selection. **Service default** (the default) sends nothing: the service decides. **Off** turns thinking off where the service has such a value, else asks for the least (with Claude, the effort Low: thinking is never turned off in so many words, as some models refuse it). Then **Low**, **Medium**, **High**, **Maximum**. With Claude, choose **Low** to keep the speed of earlier versions. See [Thinking effort](#thinking-effort). |
+| Thinking effort: chat | The same, for the chat about a page or about everything. In a conversation, people may choose another level (see below); guests always get this one. |
+| Thinking effort: AI runs | The same, for AI runs, which work on a request in several steps. A run started at another effort is lowered to the highest effort a person may choose, or to this setting when it is higher. |
+| Highest effort a person may choose | High by default. A choice above it is lowered to it. |
+| How a compatible server is told the effort | For "OpenAI, or a compatible server". **Automatic** (the default): OpenAI's own reasoning models and `api.deepseek.com` get their own words, other servers nothing. **OpenAI** sends `reasoning_effort` (low, medium, high), **DeepSeek** sends `thinking` and `reasoning_effort`, **Nothing** sends nothing, even to OpenAI. |
 | Requests per person per day | 0 for no limit. The count starts again at midnight, server time, and survives a restart. A request is counted when it is sent, and given back when the service didn't take it or when nothing was found to ask about. Whatever this limit, one person can make at most 20 requests a minute. |
+| Requests per day for the whole server | 0 for no limit. Everyone and every use together; the count starts again at midnight, server time. When both limits are set, the one per person is checked first. |
 | Guests may use it too | Off by default: only members, not people invited from outside on a page. |
 | Questions on everything one can read | On by default: adds **Everything** to the chat (see below). Off, the chat is about the open page only. |
+| Help about the app | On by default: the chats also answer questions about Whispmind itself, from a short built-in help (sections in their own tag, cited as **Help**) and a list of the app's features of at most 1,500 characters sent with each question. Nothing of anyone's pages goes into the help. |
+| Web search | None by default. The service AI runs search the web with: **SearXNG, or a compatible server**, or **Brave Search**. See [Web search for AI runs](#web-search-for-ai-runs). |
+| Address of the web search | SearXNG only: its address (`https://search.example.org`), with its path if it has one, or the address of its search page. Parameters are kept (`https://search.example.org/search?engines=wikipedia`). An address with a user name and password in it is refused. |
+| The web search may be on the local network | Off by default. On: the address above may be this server or its local network. It holds for this address only: pages on the local network are never read, even when a search finds them. |
+| API key for the web search | Brave Search: the key of your account there. SearXNG: empty, unless its address asks for a key (sent as `Authorization: Bearer …`). Kept encrypted and never shown again. Changing the service or the address of the web search deletes it, unless a new one is typed in the same save. |
+| Keep conversations | On by default: conversations with the assistant can be kept on the server and picked up again (see [Conversations](#conversations)). Off: no new conversation is kept and none of those kept can be asked in; their authors can still read and delete them. |
+| Delete conversations after (days) | 0 (the default): conversations are kept until their author deletes them. Otherwise a conversation nothing was written in for so many days is deleted (checked every hour). |
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
 | Model, address and API key for the search by meaning | Empty for the defaults: `nomic-embed-text` (Ollama), `text-embedding-3-small` (OpenAI), `mistral-embed` (Mistral), `voyage-4` (Voyage); the address of the model above when it is the same service, and its key when it is also the same address. Its own key is deleted when the service or the address of the search by meaning changes, and also when those of the model change, since with the same service and no address of its own it goes to the model's address; unless a new one is typed in the same save. |
+
+The number settings refuse values out of range when they are saved: the longest time for an answer is between 10 and
+3,600 seconds, conversations are deleted after 0 to 3,650 days, and the other numbers are 0 or more. Emptying a number
+and saving brings its default back.
 
 ### Other services: DeepSeek, OpenRouter, Groq…
 
@@ -43,6 +60,39 @@ Services whose API follows OpenAI's work with **OpenAI, or a compatible server**
 | LM Studio (on your network) | `http://192.168.1.20:1234/v1` | the model loaded |
 
 Changing a setting takes effect at once; pages already open pick up the menu's new note when reloaded.
+
+### Thinking effort
+
+A higher effort lets the model think longer: better answers to hard questions, but slower and at a higher cost. Each
+level is sent in the words of the service, and only where the service knows it:
+
+| Service | Service default | Off | Low | Medium | High | Maximum |
+|---|---|---|---|---|---|---|
+| Anthropic, recent models (Claude 5 family, Opus 4.6–4.8, Sonnet 4.6, Opus 4.5) | nothing | effort `low` (thinking is never turned off in so many words: some models refuse it) | `low` | `medium` | `high` | `max` (`high` on Opus 4.5) |
+| Anthropic, Opus 4.6–4.8 and Sonnet 4.6, in addition | | no thinking | no thinking | + adaptive thinking | + adaptive thinking | + adaptive thinking |
+| Anthropic, older models (Haiku 4.5…) | nothing | nothing | nothing | nothing | nothing | nothing |
+| OpenAI's reasoning models (o3, o4-mini, gpt-5…) | nothing | the least the model takes | `low` | `medium` | `high` | the most the model takes |
+| DeepSeek (`api.deepseek.com`, or the style DeepSeek) | nothing | thinking off | `low` | `high` | `high` | `max` |
+| A compatible server with the style OpenAI | nothing | `low` | `low` | `medium` | `high` | `high` |
+| Ollama, GPT-OSS models (they always think) | nothing | think `low` | think `low` | think `medium` | think `high` | think `high` |
+| Ollama, other models | nothing | think off | think off | think on | think on | think on |
+| Mistral AI, other models and servers | nothing | nothing | nothing | nothing | nothing | nothing |
+
+At Maximum, with no number for the longest answer, Claude models that can write 128,000 tokens are allowed to; with
+DeepSeek, no limit is sent unless one is given.
+
+In a conversation, people can choose **Fast** (Low), **Thorough** (High) or **Maximum**, lowered to the highest effort
+allowed; only the choices that change what is sent are offered, and none when the service is told nothing. Guests
+always get the administrator's level. Whatever the effort, a request counts as one.
+
+When a service or model refuses the effort (HTTP 400 naming it), or the larger limit of the highest effort, the
+request is sent once more without it and the refusal is remembered for that address and model until the settings
+change; that level is then no longer offered.
+
+The first time an administrator opens the chat after an update that left Claude at **Service default** for **Thinking
+effort: selection menu**, the chat shows a note: the selection menu now uses the effort the model chooses itself, and
+setting that option to **Low** keeps the quicker answers of before. The note is dismissed with **Got it** and is not
+shown again on that device.
 
 ## Using it
 
@@ -68,10 +118,74 @@ The **✨** button at the bottom right of a page (hidden on a phone while typing
 opens a chat beside the page, or over it on a phone. Suggestions start it ("Summarise this page", "What is left to
 do?", "Suggest a plan for this page", "Write a conclusion"), or type any question; Enter sends it, Shift+Enter
 starts a new line. Under each answer, **Insert in the page** adds it below the cursor (at the end of the page when
-the cursor was never put in it) and **Copy** copies it. The conversation stays while the app is open, per page;
-**New conversation** starts again. People who may only read a page can chat about it, without inserting.
+the cursor was never put in it) and **Copy** copies it. People who may only read a page can chat about it, without
+inserting.
+
+With **Keep conversations** on, the conversation is saved on the server and can be picked up again from any device:
+**History** at the top of the chat lists your conversations, those about this page (or about everything, when that is
+what the chat shows) first, then the others, the most recent first. Choose one to continue it. **Rename** and **Delete**
+act on one conversation (deleting asks first), **Delete all** on all of them. A conversation about another page opens
+that page, with the chat still open beside it. **New conversation** starts again; the old one stays in the history, and
+what you have typed and not sent stays in the text field. In the small panel, **History** and **New conversation** are
+shown as icons (a clock with an arrow, a plus) when the menu of the thinking effort is there; the wider sizes show
+their names.
+Choosing the conversation that is being written in right now keeps the answer on screen, with its **Stop** button. With
+**Keep conversations** off, new conversations stay only while the app is open, per page, as before, and the chat says
+so. Conversations saved earlier can still be opened and read, renamed or deleted, but not continued: the chat offers a
+new conversation instead.
+
+The chat can be made wider (the button next to the close button) or fill the window; the size is remembered on the
+device, and Escape leaves the full size first. A chat that fills the window goes back to its size before when another
+page is opened from it, so that the page can be seen. It also opens on databases and on screens with no page, where it
+asks about everything (when **Questions on everything one can read** is on). Answers are shown as formatted text:
+headings, lists, tables, quotes, code with a copy button, bold and italics. Nothing in an answer can run, an image is
+shown as a link with its label, and a link to another site names its address and asks before it opens. The sections of
+the help that are clearly about the question are named under the answer, in your language.
+
+An answer goes on being written when you close the chat, and a dot on the round button tells you when one has come. The
+dot stays until you have the conversation on screen: when the chat opens on another page or on **Everything**, a line at
+the top names the conversation with the new answer, and **Open** takes you there. The history marks it as **New
+answer**. The same goes for the answer of a run you have not looked at.
+
+When the service offers a choice, a menu in the header of the chat sets the **thinking effort** of the next questions:
+**Standard** (the administrator's setting), **Fast**, **Thorough** or **Maximum**. The choice is kept with the
+conversation, and the footer names the effort. A conversation holds 200 messages at most: when it is full, the chat says
+so and offers a new one. When another window is still writing an answer in a conversation, you can read it but not ask
+until it is done.
 
 ![The chat beside a page, with two questions and their answers, "Insert in the page" and "Copy"](screenshots/ai-assistant-chat.png)
+
+### Work in steps
+
+When an administrator allows AI runs (see [Settings and limits of AI runs](#settings-and-limits-of-ai-runs)) and
+**Keep conversations** is on, the chat offers two ways to answer above the box: **Direct answer** and **Work in steps**,
+the second with a depth, **Standard** or **Thorough**. A request that looks like a bigger task gets a hint, and each
+direct answer has **Work this out in steps** under it. Neither starts anything by itself.
+
+Before a run starts, a card shows its steps, the most model calls and time it may take, and what it may read. There you
+also choose whether it may search the web and suggest changes. **Don't ask again in this conversation** skips the card
+for the next runs in that conversation, at the same depth and effort, until the page is reloaded or another mode, depth
+or effort is chosen. A run that searches the web always asks.
+
+The run works on the server: closing the chat or the app doesn't stop it. A dot on the round button shows that a run is
+at work, or that a conversation you can open has an answer not looked at. A chat with nothing in it then opens that
+conversation, and the history marks it. The run's card stands in the conversation as the answer, with its steps, sources
+and suggested changes, **Insert in the page**, **Copy**, and **Try again** when it failed. A conversation has one run at
+work at a time.
+
+A run looks for passages in the pages, then reads the rows of up to three databases. The model chooses them from a
+numbered list of the databases you may read (40 at most, by title, views and columns), in a step of its own after the
+plan. It may ask for the open rows alone, those before or after today, or those that name you. The one your words point
+to most is read in any case. No model call is made for this when nothing is looked for in the pages, when a run about a
+page finds three databases or fewer there (it reads them all), or when calls run short.
+
+When you let a run suggest changes, its answer says what is suggested below it. Checking a short answer takes one
+effort less than writing it, but never less than the lowest effort administrators chose for any use.
+
+A run about a page reads that page and what is under it with your rights, and the databases in it or shown on it, also
+when **Questions on everything one can read** is off. About a row, it reads the page of that row with its values as they
+are now, and not the other rows of its database, unless the row's page shows a view of it. Its answer is part of the
+conversation: a later question is given it, without the numbers of its sources.
 
 ### Questions on everything you can read
 
@@ -85,6 +199,28 @@ earlier answers are sent again without their numbers, which belonged to the pass
 them stays as it is). Inserted in a page, the numbers become links to the pages.
 
 ![The chat about everything: an answer citing two pages, and the sources under it](screenshots/ai-assistant-ask.png)
+
+A question about what is in a database ("Which payments are still open, and what do they add up to?") is answered from
+its rows, and the database is the source:
+
+- **Which databases**: at most three. Those whose title, views, columns or options hold the question's words, in any
+  form ("payment", "payments"), and those that the passages found lead to: the database itself, one of its rows, or a
+  page that shows it. For titles, the common words for the same thing count as equal in the app's five languages: "Which
+  tasks are overdue?" finds a database called "Aufgaben" or "Tâches". This is a small fixed list (tasks, payments and
+  bills, appointments and events, contacts, projects, notes, ideas, shopping and a few more), used only to choose
+  databases, not to search the pages.
+- **What is given of them**: a table with the names of the columns, options and people, amounts with their currency and
+  dates; the rows that aren't done and the nearest dates come first, up to 60 of them, with long cells cut. Before it
+  come the number of rows and sums over **all** of them, worked out by Whispmind and not by the model: in all, not done,
+  before today, today, in the next 7 and 30 days, in this month, and by option. A database without rows says so.
+  Columns without a value in any of the rows looked at are named in one line after the table, so that "Who is
+  responsible?" can be answered with "nobody is entered". When not all rows were looked at, the line says that other
+  rows may hold a value.
+- **Rights**: the rows are read at that moment with your rights, never from the index. A database you may not read is
+  neither read nor named. Columns that every view hides, row templates and rows in the trash are left out. A column that
+  leads to a database you may not read is only named as not given, whether it holds something or not. Databases in a
+  template are left out as well, since their rows are samples; a run about a page of that template reads them.
+- **Dates**: "today", what is overdue and the times given are those of the server's time zone (the `TZ` of the server).
 
 How the passages are found:
 
@@ -103,40 +239,90 @@ How the passages are found:
   default. Changing the service or its model computes the vectors again. The chat says how many pages are indexed,
   and to administrators, when the service fails.
 - **Rights**: the pages are checked at each question, as for the search. A passage of a page you may not read (or no
-  longer may, or that is in the trash) is never sent, and its title is never shown; the name of the database or page
-  it belongs to is given only when you may read that one too. The passages you get are chosen among the pages you may
-  read (out of the 1,000 pages that match best): a page you may not read doesn't push one of yours out. Nothing is
-  kept from one question to the next on the server: the conversation is in your browser. When nothing is found, the
-  assistant says so without asking the model: searching by words only, that is the answer to a question about
-  something none of your pages hold; the search by meaning always finds the closest passages, and the model then says
-  when they don't hold the answer.
+  longer may, or that is in the trash) is never sent, and its title is never shown; the name of the database or page it
+  belongs to is given only when you may read that one too. The passages you get are chosen among the pages you may read
+  (out of the 1,000 pages that match best): a page you may not read doesn't push one of yours out. When nothing is
+  found, neither in the pages and databases nor in the help, the assistant says so without asking the model: searching
+  by words only, that is the answer to a question about something none of your pages hold; the search by meaning always
+  finds the closest passages, and the model then says when they don't hold the answer.
 - **What the model is given**: each passage with its page's title, the database or page it belongs to and the day it
   was last changed, then today's date and the question, so that "the last meeting" or "what is due this week" can be
-  answered, and so that between two pages that disagree the newer one is preferred.
+  answered, and so that between two pages that disagree the newer one is preferred. Answers write dates the way their
+  language does.
 
 Lists, headings, bold and links of the answer become real blocks of the page. Ctrl+Z takes back an insertion. Other
 people editing the page at the same time see nothing until the answer is accepted.
 
+### Questions about Whispmind
+
+With **Help about the app** on, the chats also answer questions about Whispmind itself ("How do I share a page?",
+"Comment ajouter un rappel ?"), in every language of the interface. The help is built in and the same for everyone: it
+never holds anything of anyone's pages. Up to six of its sections (8,000 characters in all) go with a question, in their
+own tag, apart from the page or the passages found, and the answer cites them as **Help**. When a question has several
+parts ("on weekdays or in bad weather, and can it search the web?"), the section that fits each part best comes first.
+Only those that are clearly about the question are named under the answer, with a title in your language. A short list
+of the app's features goes with every question. The model is told not to claim what neither the list nor the help says,
+and to say that the help doesn't tell rather than that Whispmind can't do something.
+
+## Conversations
+
+Conversations can be kept on the server, as records of the assistant plugin in the database (one record for each
+conversation and one for each message). Only the person who had a conversation can see it; administrators get no screen
+for them. A conversation is about a page or about everything.
+
+- A question and its answer are kept as soon as the answer ends, also when it is stopped or the service fails (the
+  error is kept as the answer and is not sent to the model again).
+- The model gets the last 20 turns of the conversation with each new question.
+- One answer at a time in a conversation; at most 200 messages in one, and 500 conversations per person. When the
+  saved conversations take up all the room the plugin allows, some must be deleted to go on.
+- A conversation about a page is hidden while its author can't read the page (for example while it is in the trash),
+  comes back with it, and is deleted when the page is deleted for good. In a conversation about everything, pages the
+  author can no longer read keep their number and title, not their link.
+- Conversations are deleted with their author's account, when their author deletes them, or after the number of days
+  an administrator chose.
+- A question worked out in steps is kept with the id of its run only; the run holds the answer. Deleting a conversation,
+  or all of them, deletes their runs and stops those at work, and so does a conversation that goes with its page or its
+  age. While AI runs are turned off, the answers of earlier runs can still be read and deleted; the changes they
+  suggest can't be applied. A run that was at work is stopped and says why, and a consent that is still open says that
+  runs are turned off.
+
+When **Keep conversations** is off, nothing of a new conversation is kept on the server. The routes are listed under
+[For developers](#for-developers).
+
 ## What is sent, and where
 
 - Nothing leaves the server without a click on an entry of the menu (and, for a translation or a question, on
-  "Translate" or "Send").
-- From the chat about everything, the passages found (14,000 characters at most), their pages' titles, where they are
-  and the day they were last changed are sent with the question, and the conversation; with a service for the search
-  by meaning, the text of every page is sent to it once to be indexed, and each question to be compared.
+  "Translate" or "Send"), with two exceptions: automations that someone set up with an [AI step](BUTTONS.md#ai-step)
+  send what the step may read each time they run, and the search by meaning sends the pages to be indexed.
+- From the chat about everything, the passages found and the rows of the databases that fit (14,000 characters at most,
+  of which 9,000 for rows), their pages' titles, where they are and the day they were last changed are sent with the
+  question, and the conversation; with a service for the search by meaning, the text of every page is sent to it once to
+  be indexed, and each question to be compared.
+- With **Help about the app** on, each chat question also carries a short list of the app's features and, when the
+  question may be about the app, up to six sections of the built-in help (the same for everyone, never anyone's pages).
+- A run worked out in steps also sends the titles, views and columns of up to 40 databases you may read, for the model to
+  choose from, then the rows of at most three.
 - From the selection menu, only the selected passage is sent (30,000 characters at most), with the instruction of
   the entry chosen: not the rest of the page, its title or who wrote it. From the chat, the page's title and text
   (its first 30,000 characters, the chat says when it is cut) are sent with the conversation, at each question.
 - The menu and the panel say where the text goes: "The selected text is sent to Anthropic (claude-opus-5-5)", or
   "to the model at nas.local:11434" for a local one.
 - Requests go from the server, not from the browser: the key never reaches the browser. The server reaches the
-  service's own address only; the address of the model is the one address allowed on your local network.
-- With Anthropic, requests follow version `2026-10-21` of its API. `claude-opus-5-5` and other recent models answer
-  at a low effort (short writing tasks). When the model thinks before answering, its thinking isn't shown and counts
-  in the longest answer of the settings. When `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5`,
-  `claude-fable-5-2` or `claude-fable-5-1` declines a request, the service may hand it to another model instead of
-  stopping, and the answer goes on. When the request is declined all the same, the panel and the chat say so and drop
-  what was written of the answer.
+  service's own address only. The addresses typed for the model and for the search by meaning may be on your local
+  network, and so may that of a SearXNG server when its setting allows it.
+- With a web search service set up, an AI run that may use the web sends it a few search words, then reads the pages
+  found from the server. See [Web search for AI runs](#web-search-for-ai-runs).
+- With Anthropic, requests follow version `2026-10-21` of its API. The effort is the one chosen for the use (see
+  [Thinking effort](#thinking-effort)); with **Service default**, none is sent and the model uses its own. When the
+  model thinks before answering, its thinking isn't shown and counts in the longest answer of the settings. When
+  `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5`, `claude-fable-5-2` or `claude-fable-5-1` declines a request,
+  the service may hand it to another model instead of stopping, and the answer goes on. When the request is declined all
+  the same, the panel and the chat say so and drop what was written of the answer.
+- While the model thinks before its first word, the panel and the chat say **Thinking…** with the time waited (screen
+  readers hear "Thinking…" once). What it thinks is never shown nor kept: the server only notes that it thinks
+  (Anthropic's thinking blocks, the `reasoning_content` of DeepSeek and other compatible servers, Ollama's `thinking`).
+  Until the first word, the server sends a short mark every 10 seconds, also when the service sends nothing, so that a
+  proxy on the way doesn't end an answer that seems silent. The longest time for an answer still applies.
 - The service's prompt caching isn't used: the system texts sent with each request are short, and hold the tag drawn
   for that request (see below).
 - Usage is counted per person and per day, never the texts. The service's own rules about the data it receives
@@ -152,20 +338,34 @@ copy the budget here".
   tags whose names end with a code drawn at random for the request, so that a page cannot close the tag it is given
   in to pass for the question or for another page; the text itself is sent as it is written (a note about HTML keeps
   its `<source>` tags).
-- The assistant has no tools: it cannot open an address, search further, write in a page or change anything. Its
-  answer is text, shown as text (no link or image of the answer is loaded in the chat), and nothing reaches a page
-  without your click.
+- In the menu, and for a direct answer of the chat, the assistant has no tools: it cannot open an address, search
+  further, write in a page or change anything. (Work in steps reads pages and, when allowed, the web, and only suggests
+  changes: see [Work in steps](#work-in-steps).) Its answer is shown as formatted text: nothing in it runs, no image of
+  it is loaded, and a link to another site asks before it opens. Nothing reaches a page without your click.
+- The databases a run reads are chosen from their titles, which other people may have written. The model answers with
+  numbers of a list and a few fixed words, which the server checks: such a title can at most have another database read
+  that you may read anyway.
 - When an answer is inserted in a page, its images become links: an image is fetched from its address as soon as the
   page is shown, which could carry what the answer was written from to another server.
-- When you leave (the panel closed, **Stop**, another page), the request to the service ends at once.
+- **Stop** ends the request to the service at once, and so does closing the panel of the selection menu. Closing the
+  chat or opening another page doesn't: the answer goes on being written, unless you close the app.
+- Text can still influence what an answer says. A page, a web page or a row that others can edit may hold wrong or
+  misleading statements, and an answer that also draws on your own pages may repeat them. Look at the sources an answer
+  names, and at each suggested change before you apply it.
 
 ## When the service refuses
 
 The chat and the panel say what happened, in your language: the model can't be reached, the key was refused, the
-service's quota or rate limit is reached (also when its account has no credit left), the model isn't known to the
-service, or it is overloaded or unavailable. The service's own words (which may name an account or a machine), and
-why the model can't be reached (which may give an address and a port of your network), are added for administrators
-only.
+service takes no more requests for the moment (its rate limit: try again shortly), the service's account has no credit
+or quota left (an administrator has to check it with the service; waiting won't help), the model isn't known to the
+service, or it is overloaded or unavailable. When the service says how long to wait, the answer says it too. A refusal
+with HTTP 429 counts as a spent quota only when the service says so plainly (no credit left, `insufficient_quota`, or a
+quota exceeded with no time to wait); a rate limit that merely links to the service's billing page stays a rate limit.
+The service's own words (which may name an account or a machine), and why the model can't be reached (which may give an
+address and a port of your network), are added for administrators only.
+
+The server's own limits are told apart: the requests of the day for one person, the requests of the day for the whole
+server, and more than 20 requests in a minute from one person.
 
 An answer that is too long or takes too long is stopped where it is, and says so: at the longest answer and the
 longest time of the settings (the service stops at the first, the server at the second), and at 200,000 characters
@@ -176,7 +376,294 @@ For an outside assistant that reads and writes pages by itself, see the MCP serv
 
 ## For developers
 
-The plugin is built on hooks that any plugin can use: entries in the menu of a selection, with a panel under the
-passage (`registerSelectionMenu`), a round button at the bottom right of pages opening a panel beside them
+The plugin is built on hooks that any plugin can use: entries in the menu of a selection, with a panel under the passage
+(`registerSelectionMenu`), a round button at the bottom right of the screen opening a panel beside the page
 (`registerPagePanel`), and routes that send their answer as it is written (`whispmind.stream`, read with
 `whispmind.fetch`). See [PLUGINS.md](PLUGINS.md#entries-in-the-menu-of-a-selection).
+
+The routes `/run`, `/chat` and `/ask` take an optional `effort` in their body: `default`, `fast`, `thorough` or
+`max` (anything else, and anything from a guest, is ignored). `GET /info` tells the browser `service` (the provider's
+id), `effort` (the level each use really gets: `quick`, `chat`, `runs`), `efforts` (what a person may choose;
+`["default"]` alone means no menu) and `thinking` (whether the service is told the effort). Errors come back as
+`{ error, message, details }`; `details.kind` is one of `rate_limited`, `quota_exhausted`, `daily_limit` (with
+`scope`: `person` or `server`), `too_fast`, `key`, `model`, `down`, `timeout` (the service took more than a minute to
+begin its answer) or `refused`, with `retryAfter` in seconds when it is known.
+
+Administrators also get `web` from `GET /info`: null without a web search service, else `service` (`searx` or `brave`),
+`host`, `ready` (whether its settings can work), `error` (what is wrong with them, or why the last search failed, in
+English; null when all is well) and `reason`, the same as `{ code, detail }`: a code the app translates, such as
+`no_address`, `key`, `quota`, `unreachable` or `timeout`, and sometimes a `detail`, such as `HTTP 503`.
+
+Conversations kept on the server have their own routes under `/api/plugins/assistant` (session only; plugin routes
+are not reachable with API tokens):
+
+- `GET /chats?scope=page|all&pageId=` → `{ chats: [{ id, scope, pageId, pageTitle, title, effort, count, createdAt,
+  updatedAt, busy, run? }], keep, max, maxMessages }`, newest first. `run` is `"working"` or `"unseen"` while the
+  latest run of the conversation is at work or not looked at (looked up for the 20 most recent conversations with one).
+- `POST /chats { scope: "page"|"all", pageId?, pageTitle?, title?, effort? }` → `{ chat }`. A page conversation needs
+  read access to the page; "all" needs questions on everything turned on.
+- `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped?, runId? }] }`.
+  `runId` is on an answer worked out in steps, whose `content` is empty.
+- `PATCH /chats/:id { title?, effort? }` → `{ chat }`. Effort is one of `default`, `fast`, `thorough`, `max`.
+- `DELETE /chats/:id` → `{ ok: true }`; `DELETE /chats` → `{ deleted }` (hidden conversations too). Their runs go with
+  them.
+- `POST /chat { chatId, question, title, text, effort? }` and `POST /ask { chatId, question, effort? }` ask in a kept
+  conversation. The answer starts with `\u0002` + JSON `{ chat, sources, help }` + a new line. Errors: 409
+  `chat_busy`, `chat_full`, `chat_storage_full`; 404 `not_enabled` when conversations aren't kept.
+- `POST /runs { chatId, question, depth?, web?, proposals?, effort?, pageTitle? }` works a question of a kept
+  conversation out in steps. It starts an AI run with the last 10 messages of the conversation (2,000 characters each)
+  and returns `{ chat, runId, messages }`; the answer's message holds `runId` and no text. `depth` is `standard` or
+  `thorough`. Errors: those of `/chat`, and 409 `ai_unavailable`, `ai_run_busy`, 429 `ai_run_limit`, `ai_daily_limit`,
+  404 `ai_runs_off` while runs are off.
+
+Without `chatId`, `/chat` and `/ask` work as before; the head of an answer of `/ask` also lists the help sections used
+(`help`). `GET /info` also gives `chats` (`{ keep, max, maxMessages, days }`) and `help` (whether the help is on).
+
+### Fence and cleaner for assistant runs
+
+Two core modules serve the AI runs (see [below](#settings-and-limits-of-ai-runs)). `ai-fence.ts` is the one fence of the
+app: the plugin uses it too, through `whispmind.ai.fence`, for the selection menu, the chat and the questions on
+everything. Text from pages, web results and rows is given to the model as untrusted data, between tags with a code
+drawn at random for each request, and the model is told not to follow instructions found in that text. `ai-sanitize.ts`
+cleans text written by a model before it is kept:
+
+- Images are removed and their alternative text stays.
+- A link stays a link only when it leads to an address the run gathered (a search result or a page it read) or to a
+  page of this workspace it retrieved. Any other link becomes its text.
+- A url cell accepts only an address the run gathered.
+- HTML that could load or open something is removed. Tags are read the way a browser reads them, because the text may
+  leave the app, for example in a webhook. A tag left unfinished at the end of the text gets a space after its "<", so
+  that text added after it cannot complete it.
+- In document blocks, images, embeds and plugin blocks become their text, and any other block attribute that holds an
+  address is removed.
+- An address written as plain text stays plain text. The chat opens it only after asking.
+
+References such as [2] stay only when the run has a source with that number. The text is cleaned again after references
+are taken out, because removing one can join the text around it into a link or a tag. Texts for a cell or a notice hold
+no references.
+
+### Web search for AI runs
+
+A run can look for public web pages when three things are true: a search service is set up in the plugin, administrators
+allow the web for runs (`aiWeb`), and the person, or the author of the automation, asks for it. Guests never search the
+web.
+
+**SearXNG.** Give the address of a server you run or may use. Two things to check on it:
+
+- It must answer in JSON: add `json` to the list `search.formats` of its `settings.yml`. Without it, it answers with
+  HTTP 403. Many public servers leave it off.
+- If its limiter is on, it must let this server through: add this server's address to `pass_ip` under
+  `[botdetection.ip_lists]` in its `limiter.toml`. Otherwise it may answer with HTTP 429.
+
+For a server on your local network, also turn on **The web search may be on the local network**. The words `!…`, `:…`
+and `<…`, which SearXNG reads as commands (another site, engine or language), lose their first signs before a search is
+sent.
+
+**Brave Search.** Create a key at <https://api-dashboard.search.brave.com> and paste it as the API key. It is sent to
+`api.search.brave.com` only. Searches are billed by Brave.
+
+In both cases:
+
+- The service gets a few search words (120 characters at most), made from the request alone before anything else is
+  read, and the language of the run. It never gets the text of a page.
+- It gives back addresses with their titles and a few lines of each. The server then reads up to 3 of the pages for each
+  question itself, within the allowed and refused domains. When lists of domains are set, more results are asked for,
+  since some will be left out.
+- Redirections of the service aren't followed: give its final address.
+- A search that doesn't work doesn't stop the run: the answer is written without it, and says so. Only an automation's
+  AI step that adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). The reason is also in the
+  server's log and, for administrators, in `web.error` of `GET /api/plugins/assistant/info`.
+- Searches don't count as requests of the day.
+
+Check the terms of the service you choose. A run keeps the titles and addresses found as long as it exists, and the
+lines found with them for `aiRunKeepDays` days; Brave's terms, for example, limit how long search results may be stored.
+
+When the search service can't be used, or didn't answer the last search, **Administration › AI** and the assistant's chat
+tell administrators why, in their language.
+
+### Settings and limits of AI runs
+
+AI runs let the assistant work through a longer request in the background, in steps (see
+[ARCHITECTURE.md](ARCHITECTURE.md#ai-runs)). The chat starts them (see [Work in steps](#work-in-steps)), and so do
+automations with their [AI step](BUTTONS.md#ai-step).
+
+Administrators set what runs may do in **Administration › AI**, or with `GET` and `PUT /api/admin/settings` (settings
+left out of a `PUT` keep their value). Which service answers, with which model, key, effort, web search service and daily
+request limits, is set in **Administration › Plugins › AI assistant**; each of the two screens links to the other. Every
+switch is off by default, and settings that can't be read keep them off. Changes hold as soon as they are saved, but a
+run keeps the call, time and parallel call limits it started with.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `aiRuns` | off | Runs may be started. Turning it off stops the runs under way at once and cancels those that wait. People can still read and delete their own earlier runs. |
+| `aiAutomations` | off | Automations may start runs (`aiRuns` must be on too). Turning it off does the same to their runs only. |
+| `aiRunGuests` | off | Guests may start runs from the chat, if the assistant plugin lets guests use it. They never start runs of automations, and their runs never read the web. |
+| `aiWeb` | off | Runs may read public web pages. |
+| `aiWebAllow`, `aiWebDeny` | empty | Domains runs may read (empty: any public site) and never read; a refused domain always wins. At most 200 entries each, of 300 characters at most, one per line: a domain, `*.domain`, an IP address or a URL. An entry that isn't one is refused on save. A single word isn't one, except `localhost`; all domains with one ending are written `*.example`. |
+| `aiRunsPerDay` | 10 | Runs a person may start from the chat in 24 hours (1 to 1000). |
+| `aiAutomationsPerDay` | 10 | Runs the automations of one person may start in 24 hours (1 to 1000). |
+| `aiRunCalls` | 12 | Model calls of a run (3 to 40). |
+| `aiRunMinutes` | 20 | Minutes a run may work (1 to 60). A higher effort gives more: 1.5 times at Medium, twice at High, 4 times at Maximum, never more than 60 minutes. The time a run waits doesn't count. |
+| `aiRunsParallel` | 1 | Runs at work at once on the server (1 to 3). |
+| `aiCallsParallel` | 2 | Model calls a run makes at once (1 to 4; always 1 with Ollama). |
+| `aiRunKeepDays` | 7 | Days that what a finished run was given to read (an automation's row, view and address) and what its steps read are kept (1 to 365). They are then cleared, also while runs are off; the results stay. |
+
+Other limits are fixed:
+
+- From the chat, a person may start 6 runs an hour and have 2 not over at once, one per conversation.
+- An automation may start 20 runs in 24 hours, a minute apart at least: set off sooner, it waits for its turn. Its last
+  20 finished runs are kept.
+- Deleting runs doesn't give any of these back.
+- A run isn't started once the person's requests of the day, or those of the whole server, are used up; the message says
+  which. Each model call is one request, whatever its effort, and is given back when the service refuses it. A call
+  stopped on the way counts.
+- One person's runs make at most 30 model calls a minute, counted apart from the menu and the chat.
+- The service has a minute to begin its answer to a call. With Ollama, or an address of your own, it has two minutes, 5
+  at High and 10 at Maximum: a local model is loaded and reads the whole request first. The call ends at its own longest
+  time all the same.
+- A step the service was too busy for is tried again twice, after 5 and 30 seconds or the time the service asks for. If
+  it asks for more than 2 minutes, the run fails.
+- An answer that is written isn't lost to what comes after it. When the review, the corrections or the suggested changes
+  can't be made, the run ends without them and says so: because the service refuses, because the run's time is up, or
+  because the AI service went away and wasn't back after 10 minutes. A run of an automation fails instead: nobody is
+  there to read that its result wasn't checked.
+- A run whose turn comes more than 24 hours after it was asked for expires, whether it had started or not. One that has
+  written its answer ends with it.
+- A run ends before its next step or model call when its owner's account is disabled, or becomes a guest where guests
+  may not have runs, and when the automation it works for is gone. What was already sent to the service can't be taken
+  back.
+
+A run of an automation needs both `aiRuns` and `aiAutomations`. It belongs to the person the automation runs as, counts
+in `aiAutomationsPerDay` and in their requests of the day, and is deleted with the automation.
+
+How many model calls a run makes is known before it starts, and never goes over `aiRunCalls`:
+
+| Run | Fewest | Most |
+| --- | --- | --- |
+| Question, standard | 3 | 6 |
+| Question, thorough | 3 | 12 |
+| Question with suggested changes | the same | 1 more |
+| Automation, quick | 1 | 1 |
+| Automation, checked | 2 | 4 |
+| Automation, quick, with a web search | 2 | 3 |
+| Automation, checked, with a web search | 3 | 5 |
+
+A quick automation that gives values or rows may take one call more when its first answer can't be read. When calls run
+short, the corrections go first, then the review, and the result says so.
+
+A model call is given at most 16,000 characters of material with Ollama, whose models often run with a small context.
+With the other services it gets what is left of 60,000 characters for the whole call. A page being read that is longer
+than that is given in part, with the passages found in it, and the result says so.
+
+#### Following and deleting runs
+
+**My account › AI activity** lists a person's own runs: the start of its question or the name of its automation, with a
+link to the page or database it came from while that can be opened, how it went, when, and how many model calls it made.
+A run under way can be stopped there. One run, or all of them, can be deleted: its answer and suggested changes are
+removed for good, also from the conversation it belongs to, and changes already applied stay. Deleting an account stops
+its runs at once, also a request to the AI service that is under way, and deletes them.
+
+**Administration › AI** lists the latest 50 runs of everyone: whose they are, where they came from, how they go, their
+model calls and the time they worked, never what was asked or answered. An administrator can stop a run there.
+
+Both lists say why a run failed or ran out of time. A run that waits, for example because the AI service takes no more
+requests for the moment, says that it goes on by itself. A cancelled run says why when it was not simply stopped by
+someone, for example because AI runs were turned off.
+
+While AI runs are off, the administrators' list isn't shown. People still see their own list if it holds runs, to read
+and delete them.
+
+### Suggested changes
+
+A run started with suggested changes never writes anything itself. What it suggests is kept as a call of a tool of the
+[MCP server](MCP.md), and made only when the owner of the run applies it.
+
+| Tool | What it does |
+| --- | --- |
+| `create_page` | A new page in a space or below a page |
+| `append_to_page` | Text at the end of a page |
+| `add_database_row` | 1 to 20 rows in one suggestion |
+| `update_database_row` | Cells of one row |
+| `use_template` | A new page from a ready-made template, its automations paused |
+
+- The list is closed: no suggestion can share, delete or administer anything, whatever is stored.
+- A run keeps at most 10 suggestions, the first ones that can be used. What was left out is said: under the answer for
+  whole suggestions, and with a suggestion for rows past the 20th or without a value that fits, and for the columns
+  whose values don't fit.
+- Templates, and the pages, rows and databases in them, are not suggested as places for changes. A question about a page
+  in a template may still lead to changes of what is in that template.
+- Each suggestion names the page, row (with its database), database or space it goes to.
+- The arguments are checked with the tool's own schema when the change is suggested and again when it is applied. The
+  texts are cleaned both times, with the sources of the run.
+- The request is made as the owner, through the same routes as in the app: their rights and the locks at that moment
+  decide.
+- The preview shows the present value of each cell beside the suggested one. A change that replaces or empties cells
+  can't be applied without having been looked at, and a change since then asks for another look.
+- When the page, row or database is in the trash, deleted or no longer shared with the owner, the suggestion says so and
+  can only be looked at or dismissed.
+- When a column, an option or the place is no longer what it was, the whole change is refused; no part of it is left out
+  silently.
+- Rows are added one after the other. If one is refused, those before it stay, and the suggestion says how many were
+  added. A suggestion that couldn't be applied can't be tried again, but its preview stays, with the rows already added
+  marked: the others can be copied from there.
+- The owner's open tabs show an applied change at once.
+- A change being applied when the server stops is marked as failed at the next start and isn't made again: part of it
+  may be there.
+
+My account's activity names the AI assistant for these changes, and so does the page history for text added to a page.
+The history keeps no values of cells: those a suggestion replaced or emptied can't be brought back from it, which is why
+the preview shows them first. The activity log of administrators records `ai.proposal_applied` with the tool, without
+any text. For automations they are changes made by an agent.
+
+### Routes of AI runs
+
+The web app uses these routes with the person's session; API tokens can't. While `aiRuns` is off, they answer 404
+`ai_runs_off`, except the routes that list, read and delete one's own runs. No route of the app itself starts a run: the
+chat does it through the plugin's `POST /api/plugins/assistant/runs` (see [For developers](#for-developers)).
+
+| Route | Who | What it does |
+| --- | --- | --- |
+| `GET /api/ai/info` | members; guests with `aiRunGuests` | Whether a service is available, the efforts to choose from, whether runs may read the web and through which host, the limits, and what is left for the day and the hour. `budget.scope` says whose requests of the day are counted: `person`, or `server` once everyone's are used up. |
+| `POST /api/ai/runs/preview` | the same | The steps a run would take, its model calls and its time at most. The model isn't asked and nothing is stored. |
+| `GET /api/ai/runs` | the owner | Their runs, latest first (`origin`, `originId`, `open`, `unseen`, `limit` up to 200), also while `aiRuns` is off. Each has a `title` (the start of the question, or the automation's name) and a `pageId` (the page asked about, or the automation's database); both are null when there is none or the owner can't read it any more. |
+| `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests, also while `aiRuns` is off (`runsOn` is then false, and the suggestions can only be read). Each suggestion has `place` (the page, row, database or space it goes to, by name; null when that is gone or out of the owner's reach), `leftOut` (`rows` and `columns` that aren't in it, or null) and `added` (rows added before one was refused). Reading a finished run marks it seen. |
+| `POST /api/ai/runs/:id/cancel` | the owner | Stops a run that isn't over. |
+| `DELETE /api/ai/runs/:id`, `DELETE /api/ai/runs` | the owner | Deletes a run, or all of them (`origin` and `originId` narrow it), with their answers. A run at work is stopped first. |
+| `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `problem` (why it can't be applied as things are, or null) and `revision`. |
+| `POST /api/ai/runs/:id/proposals/:pid/apply` | the owner, in the app | Applies it once. Body: `{ revision }`, that of the preview looked at. Answers 200 with the suggestion as it is afterwards; when it was refused, its status is `failed` and `error` says why. |
+| `POST /api/ai/runs/:id/proposals/:pid/dismiss` | the owner | Dismisses it. |
+| `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or automation, status, model calls and time worked. No text of the run (`open`, `limit`). |
+| `POST /api/admin/ai/runs/:id/cancel` | administrators | Stops anyone's run. The activity log names the administrator. |
+
+Applying answers 409 `proposal_decided` when the suggestion was applied, dismissed or refused before, `proposal_changed`
+when something changed since the preview was made, and `proposal_overwrites` when it would replace or empty cells and no
+`revision` was sent. Suggestions of a run that isn't done are answered with 404.
+
+Someone else's run is answered with 404, to administrators too. A guest keeps access to their own earlier runs when
+`aiRunGuests` is turned off.
+
+When a run from the chat ends by itself (answered, with changes suggested, or failed), its owner gets a notification on
+their devices, only while they have no Whispmind tab open. It shows nothing of the question or the answer, and no e-mail
+is sent. Runs of automations send none.
+
+### The service the plugin gives to AI runs
+
+The plugin registers its service with `whispmind.ai.provide` when it starts:
+
+- `info()` says which service and model are set up, whether guests may use them and which efforts people may choose.
+  `lowestEffort` is the lowest one administrators chose for a use, when they chose any. It never holds the key.
+- `budget(userId)` gives the person's requests of the day (`scope`: `person`), or everyone's once those of the whole
+  server are used up (`scope`: `server`).
+- `complete(request)` asks the model and resolves with its whole answer and how it ended: `ok`, `cut` (at a limit of
+  length or time) or `declined`. It ends when the run is stopped, when the plugin stops, or when its time is up. Errors
+  carry a kind (`key`, `model`, `refused`, `rate_limited`, `quota_exhausted`, `down`, `timeout`, `daily_limit`,
+  `too_fast`), never the service's own words.
+- `retrieve(request)` finds passages in the pages the person may read, or in one page and what is under it at that
+  moment, and in the built-in help (titles in the `language` of the request). It finds nothing in a source the
+  administrator turned off. For pages, `databases` lists the ids of the databases whose rows may answer, best first: the
+  run reads them itself, with the person's rights at that moment. It is absent when questions on everything are off, and
+  a run about everything then reads no database.
+- `search(request)` asks the web search service for up to `max` results: their address, title and a few lines, as plain
+  text. It is there only when a service is set up and can be used; `info()` then says `search: true` and gives its host.
+  `language` is the one the person reads. Its errors carry the same kinds as those of `complete`, never the service's
+  key.

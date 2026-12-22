@@ -28,6 +28,8 @@ export const users = sqliteTable(
     locale: text("locale").notNull().default("en"),
     // The user's home page (a page of their personal workspace), created on first visit.
     homePageId: text("home_page_id"),
+    // The page or database the person chose to open instead of their personal home; null for the personal home.
+    startPageId: text("start_page_id").references((): AnySQLiteColumn => pages.id, { onDelete: "set null" }),
     // The page quick notes land in (in their personal workspace), created on first capture.
     inboxPageId: text("inbox_page_id"),
     // The page daily notes live under (in their personal workspace), created on the first one (see journal.ts).
@@ -72,7 +74,8 @@ export const users = sqliteTable(
     recoveryCodes: text("recovery_codes", { mode: "json" }).$type<string[]>().notNull().default([]),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("users_email_unique").on(t.email)],
+  // The start page is looked up when a page is deleted (ON DELETE SET NULL): the index spares a scan of every account.
+  (t) => [uniqueIndex("users_email_unique").on(t.email), index("users_start_page_idx").on(t.startPageId)],
 );
 
 /** A password checked, waiting for the second factor: the cookie that finishes the sign-in. */
@@ -598,6 +601,39 @@ export const pluginUserData = sqliteTable(
   (t) => [primaryKey({ columns: [t.pluginId, t.userId] })],
 );
 
+/**
+ * What a plugin stores for one user, as small JSON records. One table serves every plugin, so a plugin needs no tables of its own.
+ * `kind` names the sort of record; `parent` groups records under another one (for example the messages of a chat).
+ * The limits on size and count are kept in code (plugins.ts), not here. Stored as plain JSON text, protected like page content.
+ */
+export const pluginRecords = sqliteTable(
+  "plugin_records",
+  {
+    pluginId: text("plugin_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    id: text("id").notNull(),
+    parent: text("parent"),
+    title: text("title").notNull().default(""),
+    /** The record, as JSON text. */
+    data: text("data").notNull(),
+    /** Bytes of `data`, kept for the per-user quota. */
+    size: integer("size").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch('subsec') * 1000)`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.pluginId, t.userId, t.kind, t.id] }),
+    index("plugin_records_list_idx").on(t.pluginId, t.userId, t.kind, t.parent, t.createdAt),
+    // Deleting an account removes its records: without this the cascade would scan the table.
+    index("plugin_records_user_idx").on(t.userId),
+  ],
+);
+
 /** Notion workspace imported into a Whispmind space: its integration token, for importing again. */
 export const notionConnections = sqliteTable("notion_connections", {
   workspaceId: text("workspace_id")
@@ -719,7 +755,10 @@ export const pageSnapshots = sqliteTable(
   (t) => [index("page_snapshots_page_idx").on(t.pageId, t.createdAt)],
 );
 
-/** Reminders set on dates written in pages: one per date and per page, for the user who set it. */
+/**
+ * Reminders: the ones set on dates written in pages (one per date and per page, for the user who set it), and the ones a
+ * person adds themselves.
+ */
 export const reminders = sqliteTable(
   "reminders",
   {
@@ -727,11 +766,15 @@ export const reminders = sqliteTable(
     pageId: text("page_id")
       .notNull()
       .references(() => pages.id, { onDelete: "cascade" }),
-    // The date's id in the page content.
+    // The date's id in the page content; "custom:<uuid>" for a reminder the person added.
     mentionId: text("mention_id").notNull(),
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    // "mention": made from a date in the page, kept in step with it; "custom": added by the person, left alone by that sync.
+    source: text("source", { enum: ["mention", "custom"] })
+      .notNull()
+      .default("mention"),
     // The date as written: "2026-11-15" or "2026-11-15T09:00".
     date: text("date").notNull(),
     remindAt: integer("remind_at", { mode: "timestamp_ms" }).notNull(),
@@ -741,9 +784,18 @@ export const reminders = sqliteTable(
     notifiedAt: integer("notified_at", { mode: "timestamp_ms" }),
     // Marked as done by the user.
     dismissedAt: integer("dismissed_at", { mode: "timestamp_ms" }),
+    // "Later": the reminder is not due before this time; null when it was not postponed.
+    snoozedUntil: integer("snoozed_until", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("reminders_mention_unique").on(t.pageId, t.mentionId), index("reminders_user_idx").on(t.userId, t.remindAt)],
+  (t) => [
+    uniqueIndex("reminders_mention_unique").on(t.pageId, t.mentionId),
+    index("reminders_user_idx").on(t.userId, t.remindAt),
+    // What the tick looks through: reminders that were neither sent nor dismissed.
+    index("reminders_pending_idx")
+      .on(t.remindAt)
+      .where(sql`${t.notifiedAt} IS NULL AND ${t.dismissedAt} IS NULL`),
+  ],
 );
 
 /** Devices that receive notifications (Web Push), one per browser or installed app. */
@@ -981,11 +1033,19 @@ export const automations = sqliteTable(
     enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
     trigger: text("trigger", { mode: "json" }).notNull(),
     steps: text("steps", { mode: "json" }).notNull(),
+    // "Only if": up to five checks that must all hold before the steps run; null for none.
+    conditions: text("conditions", { mode: "json" }),
+    // Why the server turned it off ("errors" after repeated failures); null while nothing did.
+    pausedReason: text("paused_reason"),
+    // The IANA time zone its dates and times are read in; null for the server's.
+    timeZone: text("time_zone"),
     // The steps run as this person, with their rights.
     createdBy: text("created_by")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
+    // When it was last changed; null for one never changed after it was made.
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
   },
   (t) => [index("automations_database_idx").on(t.databaseId)],
 );
@@ -1009,6 +1069,120 @@ export const automationRuns = sqliteTable(
   (t) => [index("automation_runs_idx").on(t.automationId, t.createdAt), uniqueIndex("automation_runs_key_unique").on(t.automationId, t.key)],
 );
 
+/**
+ * One run of the assistant that works through a task in steps (see ai-runs.ts): a chat question or
+ * an automation's "ai" step. It runs with the rights and the daily budget of `userId`.
+ * The next two tables hold the steps it took and the changes it proposes.
+ */
+export const aiRuns = sqliteTable(
+  "ai_runs",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // Where the run came from: a chat message, or an automation. `originId` is the conversation or
+    // the automation (not a foreign key: a conversation is a plugin record, and the engine prunes both).
+    origin: text("origin", { enum: ["chat", "automation"] }).notNull(),
+    originId: text("origin_id").notNull(),
+    // Chat: the message; automation: the key that the run claimed, so a repeated start finds the same run.
+    originKey: text("origin_key"),
+    // "answer" or "task" (see ai-recipes.ts).
+    recipe: text("recipe").notNull(),
+    // What was asked, as a snapshot: the request, its scope, the depth, web and proposal choices, the effort and the limits.
+    input: text("input", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    status: text("status", { enum: ["queued", "running", "waiting", "delivering", "done", "failed", "cancelled", "expired"] })
+      .notNull()
+      .default("queued"),
+    // The step that comes next, and how often the run was started again after a restart.
+    stepIndex: integer("step_index").notNull().default(0),
+    attempts: integer("attempts").notNull().default(0),
+    // Model calls made, and the characters sent to and received from the model.
+    calls: integer("calls").notNull().default(0),
+    charsIn: integer("chars_in").notNull().default(0),
+    charsOut: integer("chars_out").notNull().default(0),
+    result: text("result", { mode: "json" }).$type<unknown>(),
+    error: text("error"),
+    cancelRequested: integer("cancel_requested", { mode: "boolean" }).notNull().default(false),
+    // A run that waits to try again is not picked up before this time.
+    notBefore: integer("not_before", { mode: "timestamp_ms" }),
+    // When the owner first looked at the finished run.
+    seenAt: integer("seen_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [
+    // One run per claim key: starting the same automation run twice finds the first one.
+    uniqueIndex("ai_runs_origin_key_unique")
+      .on(t.origin, t.originId, t.originKey)
+      .where(sql`${t.originKey} IS NOT NULL`),
+    // The limits per person and day, and the number of open runs per person.
+    index("ai_runs_user_idx").on(t.userId, t.createdAt),
+    // What the worker looks through: the runs in one state, by the time they are due.
+    index("ai_runs_status_idx").on(t.status, t.notBefore),
+    // The runs of one chat or one automation, newest first.
+    index("ai_runs_origin_idx").on(t.origin, t.originId, t.createdAt),
+  ],
+);
+
+/** A step of a run: what it did, what it produced and how long it took. Removed with the run. */
+export const aiRunSteps = sqliteTable(
+  "ai_run_steps",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => aiRuns.id, { onDelete: "cascade" }),
+    // The position in the run, from 0.
+    seq: integer("seq").notNull(),
+    kind: text("kind").notNull(),
+    label: text("label").notNull().default(""),
+    status: text("status", { enum: ["pending", "running", "done", "failed", "skipped"] })
+      .notNull()
+      .default("pending"),
+    // What the step produced, for the next steps.
+    output: text("output", { mode: "json" }).$type<unknown>(),
+    // The long text behind it (what was read, the model's notes); cleared after the retention time.
+    detail: text("detail"),
+    calls: integer("calls").notNull().default(0),
+    durationMs: integer("duration_ms"),
+    error: text("error"),
+    createdAt: createdAt(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [uniqueIndex("ai_run_steps_seq_unique").on(t.runId, t.seq)],
+);
+
+/** A change that a run suggests and that only the owner can apply. Removed with the run. */
+export const aiRunProposals = sqliteTable(
+  "ai_run_proposals",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => aiRuns.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    // The tool that makes the change (for example "create_page") and the page, row or database it is about.
+    tool: text("tool").notNull(),
+    targetId: text("target_id"),
+    arguments: text("arguments", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    // One line for the person to read.
+    summary: text("summary").notNull().default(""),
+    status: text("status", { enum: ["open", "applying", "applied", "dismissed", "failed"] })
+      .notNull()
+      .default("open"),
+    // What applying made, for example the id of the new page.
+    appliedRef: text("applied_ref"),
+    error: text("error"),
+    createdAt: createdAt(),
+    // When it was applied, dismissed or failed.
+    decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [uniqueIndex("ai_run_proposals_seq_unique").on(t.runId, t.seq)],
+);
+
 /** A template that makes a new page or row on a schedule (see recurrences.ts). */
 export const recurrences = sqliteTable("recurrences", {
   templateId: text("template_id")
@@ -1025,7 +1199,10 @@ export const recurrences = sqliteTable("recurrences", {
   createdAt: createdAt(),
 });
 
-/** People mentioned in page content ("@Name"): one row per mention, which is also their notification. */
+/**
+ * The notification feed: one row per "@Name" mention in page content, and one per notice from an automation or the
+ * system, each with its read state.
+ */
 export const pageMentions = sqliteTable(
   "page_mentions",
   {
@@ -1033,13 +1210,18 @@ export const pageMentions = sqliteTable(
     pageId: text("page_id")
       .notNull()
       .references(() => pages.id, { onDelete: "cascade" }),
-    // The id of the mention in the content.
+    // The id of the mention in the content; for the other kinds, the key that lets a newer notice replace an older one.
     mentionId: text("mention_id").notNull(),
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     actorId: text("actor_id").references(() => users.id, { onDelete: "set null" }),
-    // The line it is on, as it was written.
+    kind: text("kind", { enum: ["mention", "automation", "system"] })
+      .notNull()
+      .default("mention"),
+    // The heading of a notice that is not a mention; null for a mention.
+    title: text("title"),
+    // The line it is on, as it was written (for the other kinds, the text of the notice).
     excerpt: text("excerpt").notNull().default(""),
     readAt: integer("read_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),

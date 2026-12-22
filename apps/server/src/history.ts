@@ -5,6 +5,7 @@ import type { Db } from "./db/index.js";
 import { pages, pageSnapshots, users } from "./db/schema.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { currentTokenScope } from "./api-tokens.js";
+import { currentAgent } from "./internal.js";
 
 /** Minimum time between two versions made while editing. */
 export const SNAPSHOT_INTERVAL = 10 * 60_000;
@@ -103,10 +104,13 @@ export function listVersions(db: Db, pageId: string): PageVersion[] {
   }));
 }
 
-/** After an app or agent wrote a page's content with a token, keeps that content as a version marked with the token's name. */
+/**
+ * After an app or agent wrote a page's content with a token, or the assistant did (a change it suggested), keeps that
+ * content as a version marked with the token's name, or the assistant's.
+ */
 export function recordAgentVersion(db: Db, pageId: string, content: ProseMirrorNode, userId: string) {
-  const scope = currentTokenScope();
-  if (scope) recordSnapshot(db, pageId, { content, authors: [userId], agent: scope.name, force: true });
+  const agent = currentTokenScope()?.name ?? currentAgent();
+  if (agent) recordSnapshot(db, pageId, { content, authors: [userId], agent, force: true });
 }
 
 export function getSnapshot(db: Db, pageId: string, id: string) {

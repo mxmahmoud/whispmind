@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { appName, dateFromString, intlLocale, t, type Reminder } from "@whispmind/shared";
+import { appName, DAY_REMINDER_HOUR, dateFromString, intlLocale, REMINDER_TEXT_MAX, reminderTime, SNOOZE_MAX_DAYS, t, type Reminder } from "@whispmind/shared";
 import { api } from "./api";
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -33,6 +33,77 @@ export function reminderLabel(minutes: number, withTime: boolean): string {
   return t("date.reminderDays", { count: minutes / 1440 });
 }
 
+/** A time as a field of type "datetime-local" holds it: "2026-11-15T09:00", in this device's time zone. */
+export function toInputValue(at: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())}T${p(at.getHours())}:${p(at.getMinutes())}`;
+}
+
+/**
+ * The time in a "datetime-local" field; null while it is empty or not a real date and time. A local time that does not
+ * exist on this device (the hour skipped when the clocks go forward) is read as the time just after it, as the browser does.
+ */
+export function fromInputValue(value: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!m) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
+  // The parts are checked on their own, in UTC, where no hour is ever skipped.
+  const check = new Date(Date.UTC(y, mo - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d || h > 23 || mi > 59) return null;
+  const at = dateFromString(value);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
+/** Whether `when` (the value of the time field) is still the time the reminder already has: the one it was postponed to, if it was. */
+export const timeKept = (reminder: Pick<Reminder, "remindAt" | "snoozedUntil">, when: string) => toInputValue(new Date(goesOffAt(reminder))) === when;
+
+/**
+ * The body of `PATCH /api/reminders/:id` for one of the person's own reminders. The time is only sent when it was changed:
+ * one already set is kept as it is, even when it has passed, so that the text alone can be changed.
+ */
+export function reminderChange(reminder: Pick<Reminder, "remindAt" | "snoozedUntil">, at: Date, when: string, text: string): { text: string; date?: string; remindAt?: string } {
+  const body = reminderBody(at, text);
+  return timeKept(reminder, when) ? { text: body.text } : { text: body.text, date: body.date, remindAt: body.remindAt };
+}
+
+export type LaterKey = "hour" | "tomorrow" | "nextWeek";
+
+/** The quick choices of "Later": in an hour, tomorrow at 9:00, and in a week at 9:00. All are in the future. */
+export function laterPresets(now = new Date()): { key: LaterKey; at: Date }[] {
+  const hour = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes() + 60);
+  const at9 = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, DAY_REMINDER_HOUR, 0);
+  return [
+    { key: "hour", at: hour },
+    { key: "tomorrow", at: at9(1) },
+    { key: "nextWeek", at: at9(7) },
+  ];
+}
+
+/** What is wrong with a time for a reminder or for "Later": already past, or (for "Later") more than a year away. */
+export function laterProblem(at: Date, now = new Date(), limited = true): "past" | "range" | null {
+  if (at.getTime() <= now.getTime()) return "past";
+  return limited && at.getTime() > now.getTime() + SNOOZE_MAX_DAYS * 86_400_000 ? "range" : null;
+}
+
+/** Why a time cannot be used (not a date and time, past, or with `limited` over a year ahead), or null when it can. */
+export function whenError(at: Date | null, limited = false, now = new Date()): string | null {
+  if (!at) return t("reminders.timeNeeded");
+  const problem = laterProblem(at, now, limited);
+  return problem === "past" ? t("reminders.pastTime") : problem === "range" ? t("reminders.snoozeRange") : null;
+}
+
+/** The body of `POST /api/reminders` for a time chosen on this device (see reminderInput). */
+export function reminderBody(at: Date, text = "", pageId?: string): { text: string; date: string; remindAt: string; pageId?: string } {
+  const date = toInputValue(at);
+  // Worked out from the written date, so that the server and the page agree on the time.
+  return { text: text.trim().slice(0, REMINDER_TEXT_MAX), date, remindAt: reminderTime(date, 0).toISOString(), ...(pageId ? { pageId } : {}) };
+}
+
+/** When a reminder goes off (again): the time of "Later" if it was postponed, else its own time. */
+export function goesOffAt(r: Pick<Reminder, "remindAt" | "snoozedUntil">): string {
+  return r.snoozedUntil ?? r.remindAt;
+}
+
 export const remindersKey = ["reminders"] as const;
 
 /** The user's reminders, checked every minute. */
@@ -46,6 +117,26 @@ export function useReminders() {
 }
 
 const SHOWN = "whispmind-reminders-shown";
+
+/** What is remembered of a shown reminder: its id and the time it went off, so that "Later" shows it again. */
+export const shownKey = (r: Pick<Reminder, "id" | "remindAt" | "snoozedUntil">) => `${r.id}@${goesOffAt(r)}`;
+
+/**
+ * The reminders to show now: due, not shown for this time yet, and not more than a day late (the server sends a
+ * summary of those). A remembered bare id comes from before "Later" existed and counts for a reminder not postponed.
+ */
+export function freshReminders(data: Reminder[], shown: string[], now = Date.now()): Reminder[] {
+  return data.filter(
+    (r) =>
+      r.due && !shown.includes(shownKey(r)) && !(r.snoozedUntil === null && shown.includes(r.id)) && now - new Date(goesOffAt(r)).getTime() < 24 * 3600_000,
+  );
+}
+
+/** What stays remembered: the reminders still listed, those just shown included. */
+export function keptShown(data: Reminder[], shown: string[], fresh: Reminder[]): string[] {
+  const listed = new Set(data.flatMap((r) => [r.id, shownKey(r)]));
+  return [...shown.filter((key) => listed.has(key)), ...fresh.map(shownKey)];
+}
 
 /**
  * Shows reminders as notifications when they fall due while the app is open. Devices that receive Web Push get the
@@ -61,7 +152,7 @@ export function useReminderNotifications() {
     } catch {
       // Private browsing: shown again after a reload at worst.
     }
-    const fresh = data.filter((r) => r.due && !shown.includes(r.id) && Date.now() - new Date(r.remindAt).getTime() < 24 * 3600_000);
+    const fresh = freshReminders(data, shown);
     if (!fresh.length) return;
     void (async () => {
       const reg = await navigator.serviceWorker?.getRegistration();
@@ -73,9 +164,7 @@ export function useReminderNotifications() {
       }
     })();
     try {
-      // Only the ones still listed are kept.
-      const ids = new Set(data.map((r) => r.id));
-      localStorage.setItem(SHOWN, JSON.stringify([...shown.filter((id) => ids.has(id)), ...fresh.map((r) => r.id)]));
+      localStorage.setItem(SHOWN, JSON.stringify(keptShown(data, shown, fresh)));
     } catch {
       // Not kept.
     }

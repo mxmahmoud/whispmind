@@ -56,10 +56,11 @@ export const settingsRoutes: FastifyPluginAsync = async (app) => {
     return { sites };
   });
 
-  // What the button editor tells people about webhooks.
+  // What the button and automation editors tell people about the server's choices: webhooks, and whether the weather is on (a
+  // weather condition can only be added then).
   app.get("/buttons/webhook-policy", async (req) => {
     requireUser(req);
     const settings = getInstanceSettings(db);
-    return { enabled: settings.webhooks, privateNetworks: settings.webhookPrivateNetworks };
+    return { enabled: settings.webhooks, privateNetworks: settings.webhookPrivateNetworks, weather: settings.weather };
   });
 };

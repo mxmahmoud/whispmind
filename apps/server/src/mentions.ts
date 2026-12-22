@@ -111,7 +111,10 @@ export async function syncMentions(app: FastifyInstance, pageId: string, content
   }
 }
 
-/** The user's latest mentions in pages they can still read, as notifications. */
+/**
+ * The user's latest mentions in pages they can still read, as notifications, with the notices about those pages
+ * (notifications.ts), which are kept in the same table.
+ */
 export function listPageMentions(db: Db, userId: string, locale: Locale): CommentNotification[] {
   return db
     .select({ m: pageMentions, title: pages.title, icon: pages.icon, actor: users.name })
@@ -125,12 +128,13 @@ export function listPageMentions(db: Db, userId: string, locale: Locale): Commen
     .filter((r) => atLeast(getPageRole(db, userId, r.m.pageId), "viewer"))
     .map((r) => ({
       id: r.m.id,
-      kind: "page_mention" as const,
+      kind: r.m.kind === "mention" ? ("page_mention" as const) : r.m.kind,
       pageId: r.m.pageId,
       pageTitle: r.title,
       pageIcon: r.icon,
       threadId: null,
       actorName: r.actor ?? tIn(locale, "mentions.someone"),
+      title: r.m.title,
       excerpt: r.m.excerpt,
       createdAt: r.m.createdAt.toISOString(),
       read: !!r.m.readAt,

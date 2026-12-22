@@ -1,5 +1,8 @@
 // "assistant" plugin, browser side: entries in the menu of a selection (summarise, translate, improve, continue, ask),
-// and a panel under the passage where the answer is written as it comes, to accept, insert below or discard.
+// a panel under the passage where the answer is written as it comes, to accept, insert below or discard, and the chat of
+// the round button: conversations about a page or about everything, kept on the server with a history to open, rename and
+// delete, answers written as Markdown, and a choice of thinking effort. Where the server allows AI runs, a question of a
+// kept conversation can also be worked out in steps: the consent and the run's card are the app's (whispmind.ui.ai).
 
 const TEXTS = {
   en: {
@@ -21,6 +24,7 @@ const TEXTS = {
     send: "Send",
     sendTranslate: "Translate",
     writing: "Writing…",
+    thinking: "Thinking…",
     stop: "Stop",
     replace: "Replace",
     insertBelow: "Insert below",
@@ -40,6 +44,7 @@ const TEXTS = {
     insertPage: "Insert in the page",
     copy: "Copy",
     copied: "Copied",
+    copyFailed: "The browser did not allow copying. Select the text and copy it yourself.",
     newChat: "New conversation",
     you: "You",
     s1: "Summarise this page",
@@ -61,6 +66,71 @@ const TEXTS = {
     a1: "Which tasks are still open?",
     a2: "What was decided at the last meetings?",
     a3: "Which pages talk about the budget?",
+    history: "History",
+    historyTitle: "Conversations",
+    historyHere: "About this page",
+    historyOther: "Other conversations",
+    historyEmpty: "No saved conversations yet.",
+    historyOff: "Conversations aren't saved on this server any more. You can still read and delete the ones that are left.",
+    historyNone: "Conversations aren't saved on this server.",
+    historyDays: "Conversations with no new message for {days} days are deleted.",
+    back: "Back",
+    rename: "Rename",
+    renamePrompt: "Name of the conversation",
+    delete: "Delete",
+    deleteConfirm: "Delete this conversation and its answers?",
+    deleteAll: "Delete all",
+    deleteAllConfirm: "Delete all your conversations with the assistant, about every page? This can't be undone.",
+    untitled: "Untitled conversation",
+    untitledPage: "Untitled page",
+    effortLabel: "Effort",
+    effortDefault: "Standard",
+    effortFast: "Fast",
+    effortThorough: "Thorough",
+    effortMax: "Maximum",
+    effortNote: "Effort: {level}",
+    webError: "Search service {host}: {error}",
+    searchErrors: {
+      bad_address: "its address can't be read. It starts with https:// or http://.",
+      bad_answer: "its answer can't be used.",
+      engines: "none of its search engines answered ({detail}).",
+      json_off: 'it refused the search. Its settings.yml must list "json" under search.formats.',
+      key: "it asks for a key, or refused the one it was given.",
+      limiter: "it takes no more searches for the moment. If this stays, its limiter.toml must let this server through (pass_ip).",
+      no_address: "it has no address yet.",
+      no_key: "it has no key yet.",
+      password_address: "its address holds a user name or a password. A key has its own setting.",
+      plan: "the plan of its key doesn't include this search.",
+      private_address: "it is on the local network, which its settings don't allow.",
+      quota: "the searches of its account are used up.",
+      rate_limited: "it takes no more searches for the moment.",
+      redirected: "it sends requests on to another address ({detail}). Give that one.",
+      refused: "it refused the search ({detail}).",
+      timeout: "it took too long to answer.",
+      unavailable: "it is unavailable ({detail}).",
+      unreachable: "it can't be reached ({detail}).",
+    },
+    runWorking: "Working in steps…",
+    runNew: "New answer",
+    newsIn: "There is a new answer in another conversation: {title}",
+    newsOpen: "Open",
+    wait: "Time to wait: {time}.",
+    levelOff: "Off",
+    levelLow: "Low",
+    levelMedium: "Medium",
+    levelHigh: "High",
+    levelMax: "Maximum",
+    effortHint: "The selection menu (summarise, translate…) now uses the thinking effort the model chooses itself. For the quicker answers it gave before, set “Thinking effort: selection menu” to Low in the plugin's settings.",
+    gotIt: "Got it",
+    noScope: "Open a page with text to ask about it. Questions about everything aren't turned on.",
+    notKept: "This conversation is not saved: it is lost when the app is closed.",
+    readOnly: "Conversations are not saved on this server any more: you can read this one, but not continue it.",
+    chatFull: "This conversation is full ({max} messages). Start a new conversation to go on.",
+    busyNote: "An answer is still being written in this conversation…",
+    runBusy: "A run is already at work in this conversation: wait for it to end, or stop it.",
+    helpFrom: "From the help of the app: {titles}",
+    gone: "No longer available to you",
+    loading: "Loading…",
   },
   fr: {
     menu: "IA",
@@ -81,6 +151,7 @@ const TEXTS = {
     send: "Envoyer",
     sendTranslate: "Traduire",
     writing: "Écriture…",
+    thinking: "Réflexion…",
     stop: "Arrêter",
     replace: "Remplacer",
     insertBelow: "Insérer en dessous",
@@ -100,6 +171,7 @@ const TEXTS = {
     insertPage: "Insérer dans la page",
     copy: "Copier",
     copied: "Copié",
+    copyFailed: "Le navigateur n'a pas permis la copie. Sélectionnez le texte et copiez-le vous-même.",
     newChat: "Nouvelle conversation",
     you: "Vous",
     s1: "Résume cette page",
@@ -121,6 +193,71 @@ const TEXTS = {
     a1: "Quelles tâches sont encore ouvertes ?",
     a2: "Qu'a-t-on décidé aux dernières réunions ?",
     a3: "Quelles pages parlent du budget ?",
+    history: "Historique",
+    historyTitle: "Conversations",
+    historyHere: "Sur cette page",
+    historyOther: "Autres conversations",
+    historyEmpty: "Aucune conversation enregistrée pour l'instant.",
+    historyOff: "Les conversations ne sont plus enregistrées sur ce serveur. Vous pouvez encore lire et supprimer celles qui restent.",
+    historyNone: "Les conversations ne sont pas enregistrées sur ce serveur.",
+    historyDays: "Les conversations sans nouveau message depuis {days} jours sont supprimées.",
+    back: "Retour",
+    rename: "Renommer",
+    renamePrompt: "Nom de la conversation",
+    delete: "Supprimer",
+    deleteConfirm: "Supprimer cette conversation et ses réponses ?",
+    deleteAll: "Tout supprimer",
+    deleteAllConfirm: "Supprimer toutes vos conversations avec l'assistant, sur toutes les pages ? Cette action est irréversible.",
+    untitled: "Conversation sans titre",
+    untitledPage: "Page sans titre",
+    effortLabel: "Effort",
+    effortDefault: "Standard",
+    effortFast: "Rapide",
+    effortThorough: "Approfondi",
+    effortMax: "Maximum",
+    effortNote: "Effort : {level}",
+    webError: "Service de recherche {host} : {error}",
+    searchErrors: {
+      bad_address: "son adresse est illisible. Elle commence par https:// ou http://.",
+      bad_answer: "sa réponse est inutilisable.",
+      engines: "aucun de ses moteurs de recherche n'a répondu ({detail}).",
+      json_off: "il a refusé la recherche. Son settings.yml doit indiquer « json » sous search.formats.",
+      key: "il demande une clé, ou a refusé celle qui lui a été donnée.",
+      limiter: "il n'accepte plus de recherches pour le moment. Si cela persiste, son limiter.toml doit laisser passer ce serveur (pass_ip).",
+      no_address: "il n'a pas encore d'adresse.",
+      no_key: "il n'a pas encore de clé.",
+      password_address: "son adresse contient un nom d'utilisateur ou un mot de passe. Une clé a son propre réglage.",
+      plan: "la formule de sa clé ne comprend pas cette recherche.",
+      private_address: "il se trouve sur le réseau local, ce que ses réglages n'autorisent pas.",
+      quota: "les recherches de son compte sont épuisées.",
+      rate_limited: "il n'accepte plus de recherches pour le moment.",
+      redirected: "il renvoie les demandes vers une autre adresse ({detail}). Indiquez celle-ci.",
+      refused: "il a refusé la recherche ({detail}).",
+      timeout: "il a mis trop de temps à répondre.",
+      unavailable: "il est indisponible ({detail}).",
+      unreachable: "il est injoignable ({detail}).",
+    },
+    runWorking: "Travail par étapes…",
+    runNew: "Nouvelle réponse",
+    newsIn: "Il y a une nouvelle réponse dans une autre conversation : {title}",
+    newsOpen: "Ouvrir",
+    wait: "Temps d'attente : {time}.",
+    levelOff: "Désactivé",
+    levelLow: "Faible",
+    levelMedium: "Moyen",
+    levelHigh: "Élevé",
+    levelMax: "Maximum",
+    effortHint: "Le menu de la sélection (résumer, traduire…) utilise désormais l'effort de réflexion que le modèle choisit lui-même. Pour retrouver les réponses plus rapides d'avant, réglez « Effort de réflexion : menu de la sélection » sur Faible dans les réglages du plugin.",
+    gotIt: "Compris",
+    noScope: "Ouvrez une page avec du texte pour poser une question à son sujet. Les questions sur tout l'espace ne sont pas activées.",
+    notKept: "Cette conversation n'est pas enregistrée : elle est perdue à la fermeture de l'application.",
+    readOnly: "Les conversations ne sont plus enregistrées sur ce serveur : vous pouvez lire celle-ci, mais pas la poursuivre.",
+    chatFull: "Cette conversation est pleine ({max} messages). Commencez une nouvelle conversation pour continuer.",
+    busyNote: "Une réponse est encore en cours d'écriture dans cette conversation…",
+    runBusy: "Une exécution est déjà en cours dans cette conversation : attendez qu'elle se termine, ou arrêtez-la.",
+    helpFrom: "Tiré de l'aide de l'application : {titles}",
+    gone: "Vous n'y avez plus accès",
+    loading: "Chargement…",
   },
   de: {
     menu: "KI",
@@ -141,6 +278,7 @@ const TEXTS = {
     send: "Senden",
     sendTranslate: "Übersetzen",
     writing: "Schreibt…",
+    thinking: "Denkt nach…",
     stop: "Stoppen",
     replace: "Ersetzen",
     insertBelow: "Darunter einfügen",
@@ -160,6 +298,7 @@ const TEXTS = {
     insertPage: "In die Seite einfügen",
     copy: "Kopieren",
     copied: "Kopiert",
+    copyFailed: "Der Browser hat das Kopieren nicht erlaubt. Markiere den Text und kopiere ihn selbst.",
     newChat: "Neue Unterhaltung",
     you: "Du",
     s1: "Fasse diese Seite zusammen",
@@ -181,6 +320,71 @@ const TEXTS = {
     a1: "Welche Aufgaben sind noch offen?",
     a2: "Was wurde in den letzten Besprechungen entschieden?",
     a3: "Welche Seiten handeln vom Budget?",
+    history: "Verlauf",
+    historyTitle: "Unterhaltungen",
+    historyHere: "Zu dieser Seite",
+    historyOther: "Weitere Unterhaltungen",
+    historyEmpty: "Noch keine gespeicherten Unterhaltungen.",
+    historyOff: "Unterhaltungen werden auf diesem Server nicht mehr gespeichert. Die vorhandenen kannst du noch lesen und löschen.",
+    historyNone: "Unterhaltungen werden auf diesem Server nicht gespeichert.",
+    historyDays: "Unterhaltungen ohne neue Nachricht seit {days} Tagen werden gelöscht.",
+    back: "Zurück",
+    rename: "Umbenennen",
+    renamePrompt: "Name der Unterhaltung",
+    delete: "Löschen",
+    deleteConfirm: "Diese Unterhaltung und ihre Antworten löschen?",
+    deleteAll: "Alle löschen",
+    deleteAllConfirm: "Alle deine Unterhaltungen mit dem Assistenten zu allen Seiten löschen? Das lässt sich nicht rückgängig machen.",
+    untitled: "Unterhaltung ohne Titel",
+    untitledPage: "Seite ohne Titel",
+    effortLabel: "Aufwand",
+    effortDefault: "Standard",
+    effortFast: "Schnell",
+    effortThorough: "Gründlich",
+    effortMax: "Maximal",
+    effortNote: "Aufwand: {level}",
+    webError: "Suchdienst {host}: {error}",
+    searchErrors: {
+      bad_address: "Seine Adresse ist nicht lesbar. Sie beginnt mit https:// oder http://.",
+      bad_answer: "Seine Antwort ist nicht verwendbar.",
+      engines: "Keine seiner Suchmaschinen hat geantwortet ({detail}).",
+      json_off: "Er hat die Suche abgelehnt. In seiner settings.yml muss „json“ unter search.formats stehen.",
+      key: "Er verlangt einen Schlüssel oder hat den angegebenen abgelehnt.",
+      limiter: "Er nimmt im Moment keine Suchen mehr an. Bleibt das so, muss seine limiter.toml diesen Server durchlassen (pass_ip).",
+      no_address: "Er hat noch keine Adresse.",
+      no_key: "Er hat noch keinen Schlüssel.",
+      password_address: "Seine Adresse enthält einen Benutzernamen oder ein Passwort. Für einen Schlüssel gibt es eine eigene Einstellung.",
+      plan: "Der Tarif seines Schlüssels enthält diese Suche nicht.",
+      private_address: "Er liegt im lokalen Netzwerk, was seine Einstellungen nicht erlauben.",
+      quota: "Die Suchen seines Kontos sind aufgebraucht.",
+      rate_limited: "Er nimmt im Moment keine Suchen mehr an.",
+      redirected: "Er leitet Anfragen an eine andere Adresse weiter ({detail}). Gib diese an.",
+      refused: "Er hat die Suche abgelehnt ({detail}).",
+      timeout: "Er hat zu lange für die Antwort gebraucht.",
+      unavailable: "Er ist nicht verfügbar ({detail}).",
+      unreachable: "Er ist nicht erreichbar ({detail}).",
+    },
+    runWorking: "Arbeitet in Schritten…",
+    runNew: "Neue Antwort",
+    newsIn: "In einer anderen Unterhaltung gibt es eine neue Antwort: {title}",
+    newsOpen: "Öffnen",
+    wait: "Wartezeit: {time}.",
+    levelOff: "Aus",
+    levelLow: "Niedrig",
+    levelMedium: "Mittel",
+    levelHigh: "Hoch",
+    levelMax: "Maximal",
+    effortHint: "Das Menü der Auswahl (Zusammenfassen, Übersetzen…) nutzt jetzt den Denkaufwand, den das Modell selbst wählt. Für die früheren, schnelleren Antworten stelle in den Einstellungen des Plugins „Denkaufwand: Menü der Auswahl“ auf Niedrig.",
+    gotIt: "Verstanden",
+    noScope: "Öffne eine Seite mit Text, um etwas dazu zu fragen. Fragen zu allem sind nicht eingeschaltet.",
+    notKept: "Diese Unterhaltung wird nicht gespeichert: Sie geht verloren, wenn die App geschlossen wird.",
+    readOnly: "Unterhaltungen werden auf diesem Server nicht mehr gespeichert: Du kannst diese lesen, aber nicht fortsetzen.",
+    chatFull: "Diese Unterhaltung ist voll ({max} Nachrichten). Beginne eine neue Unterhaltung, um weiterzumachen.",
+    busyNote: "In dieser Unterhaltung wird noch eine Antwort geschrieben…",
+    runBusy: "In dieser Unterhaltung läuft schon eine Ausführung: Warte, bis sie endet, oder halte sie an.",
+    helpFrom: "Aus der Hilfe der App: {titles}",
+    gone: "Für dich nicht mehr verfügbar",
+    loading: "Lädt…",
   },
   es: {
     menu: "IA",
@@ -201,6 +405,7 @@ const TEXTS = {
     send: "Enviar",
     sendTranslate: "Traducir",
     writing: "Escribiendo…",
+    thinking: "Pensando…",
     stop: "Detener",
     replace: "Reemplazar",
     insertBelow: "Insertar debajo",
@@ -220,6 +425,7 @@ const TEXTS = {
     insertPage: "Insertar en la página",
     copy: "Copiar",
     copied: "Copiado",
+    copyFailed: "El navegador no ha permitido copiar. Seleccione el texto y cópielo a mano.",
     newChat: "Nueva conversación",
     you: "Usted",
     s1: "Resume esta página",
@@ -241,6 +447,71 @@ const TEXTS = {
     a1: "¿Qué tareas siguen abiertas?",
     a2: "¿Qué se decidió en las últimas reuniones?",
     a3: "¿Qué páginas hablan del presupuesto?",
+    history: "Historial",
+    historyTitle: "Conversaciones",
+    historyHere: "Sobre esta página",
+    historyOther: "Otras conversaciones",
+    historyEmpty: "Aún no hay conversaciones guardadas.",
+    historyOff: "Las conversaciones ya no se guardan en este servidor. Aún puede leer y eliminar las que quedan.",
+    historyNone: "Las conversaciones no se guardan en este servidor.",
+    historyDays: "Las conversaciones sin mensajes nuevos desde hace {days} días se eliminan.",
+    back: "Volver",
+    rename: "Renombrar",
+    renamePrompt: "Nombre de la conversación",
+    delete: "Eliminar",
+    deleteConfirm: "¿Eliminar esta conversación y sus respuestas?",
+    deleteAll: "Eliminar todas",
+    deleteAllConfirm: "¿Eliminar todas sus conversaciones con el asistente, de todas las páginas? No se puede deshacer.",
+    untitled: "Conversación sin título",
+    untitledPage: "Página sin título",
+    effortLabel: "Esfuerzo",
+    effortDefault: "Estándar",
+    effortFast: "Rápido",
+    effortThorough: "A fondo",
+    effortMax: "Máximo",
+    effortNote: "Esfuerzo: {level}",
+    webError: "Servicio de búsqueda {host}: {error}",
+    searchErrors: {
+      bad_address: "su dirección no se puede leer. Empieza por https:// o http://.",
+      bad_answer: "su respuesta no se puede usar.",
+      engines: "ninguno de sus motores de búsqueda respondió ({detail}).",
+      json_off: "rechazó la búsqueda. Su settings.yml debe incluir «json» en search.formats.",
+      key: "pide una clave, o rechazó la que se le dio.",
+      limiter: "por el momento no acepta más búsquedas. Si sigue así, su limiter.toml debe dejar pasar a este servidor (pass_ip).",
+      no_address: "todavía no tiene dirección.",
+      no_key: "todavía no tiene clave.",
+      password_address: "su dirección contiene un nombre de usuario o una contraseña. Una clave tiene su propio ajuste.",
+      plan: "el plan de su clave no incluye esta búsqueda.",
+      private_address: "está en la red local, algo que sus ajustes no permiten.",
+      quota: "las búsquedas de su cuenta están agotadas.",
+      rate_limited: "por el momento no acepta más búsquedas.",
+      redirected: "reenvía las solicitudes a otra dirección ({detail}). Indica esa.",
+      refused: "rechazó la búsqueda ({detail}).",
+      timeout: "tardó demasiado en responder.",
+      unavailable: "no está disponible ({detail}).",
+      unreachable: "no se puede contactar con él ({detail}).",
+    },
+    runWorking: "Trabajando por pasos…",
+    runNew: "Respuesta nueva",
+    newsIn: "Hay una respuesta nueva en otra conversación: {title}",
+    newsOpen: "Abrir",
+    wait: "Tiempo de espera: {time}.",
+    levelOff: "Desactivado",
+    levelLow: "Bajo",
+    levelMedium: "Medio",
+    levelHigh: "Alto",
+    levelMax: "Máximo",
+    effortHint: "El menú de la selección (resumir, traducir…) usa ahora el esfuerzo de razonamiento que elige el propio modelo. Para recuperar las respuestas más rápidas de antes, ponga «Esfuerzo de razonamiento: menú de la selección» en Bajo en los ajustes del plugin.",
+    gotIt: "Entendido",
+    noScope: "Abra una página con texto para preguntar sobre ella. Las preguntas sobre todo no están activadas.",
+    notKept: "Esta conversación no se guarda: se pierde al cerrar la aplicación.",
+    readOnly: "Las conversaciones ya no se guardan en este servidor: puede leer esta, pero no continuarla.",
+    chatFull: "Esta conversación está llena ({max} mensajes). Empiece una conversación nueva para continuar.",
+    busyNote: "Todavía se está escribiendo una respuesta en esta conversación…",
+    runBusy: "Ya hay una ejecución en curso en esta conversación: espere a que termine o deténgala.",
+    helpFrom: "De la ayuda de la aplicación: {titles}",
+    gone: "Ya no está disponible para usted",
+    loading: "Cargando…",
   },
   it: {
     menu: "IA",
@@ -261,6 +532,7 @@ const TEXTS = {
     send: "Invia",
     sendTranslate: "Traduci",
     writing: "Scrittura…",
+    thinking: "Riflessione…",
     stop: "Interrompi",
     replace: "Sostituisci",
     insertBelow: "Inserisci sotto",
@@ -280,6 +552,7 @@ const TEXTS = {
     insertPage: "Inserisci nella pagina",
     copy: "Copia",
     copied: "Copiato",
+    copyFailed: "Il browser non ha consentito la copia. Seleziona il testo e copialo a mano.",
     newChat: "Nuova conversazione",
     you: "Tu",
     s1: "Riassumi questa pagina",
@@ -301,6 +574,71 @@ const TEXTS = {
     a1: "Quali attività sono ancora aperte?",
     a2: "Cosa si è deciso nelle ultime riunioni?",
     a3: "Quali pagine parlano del budget?",
+    history: "Cronologia",
+    historyTitle: "Conversazioni",
+    historyHere: "Su questa pagina",
+    historyOther: "Altre conversazioni",
+    historyEmpty: "Ancora nessuna conversazione salvata.",
+    historyOff: "Le conversazioni non vengono più salvate su questo server. Puoi ancora leggere ed eliminare quelle rimaste.",
+    historyNone: "Le conversazioni non vengono salvate su questo server.",
+    historyDays: "Le conversazioni senza nuovi messaggi da {days} giorni vengono eliminate.",
+    back: "Indietro",
+    rename: "Rinomina",
+    renamePrompt: "Nome della conversazione",
+    delete: "Elimina",
+    deleteConfirm: "Eliminare questa conversazione e le sue risposte?",
+    deleteAll: "Elimina tutte",
+    deleteAllConfirm: "Eliminare tutte le tue conversazioni con l'assistente, su tutte le pagine? Non si può annullare.",
+    untitled: "Conversazione senza titolo",
+    untitledPage: "Pagina senza titolo",
+    effortLabel: "Impegno",
+    effortDefault: "Standard",
+    effortFast: "Veloce",
+    effortThorough: "Approfondito",
+    effortMax: "Massimo",
+    effortNote: "Impegno: {level}",
+    webError: "Servizio di ricerca {host}: {error}",
+    searchErrors: {
+      bad_address: "il suo indirizzo non è leggibile. Inizia con https:// o http://.",
+      bad_answer: "la sua risposta non è utilizzabile.",
+      engines: "nessuno dei suoi motori di ricerca ha risposto ({detail}).",
+      json_off: "ha rifiutato la ricerca. Il suo settings.yml deve indicare «json» in search.formats.",
+      key: "chiede una chiave, o ha rifiutato quella fornita.",
+      limiter: "per il momento non accetta altre ricerche. Se continua, il suo limiter.toml deve lasciar passare questo server (pass_ip).",
+      no_address: "non ha ancora un indirizzo.",
+      no_key: "non ha ancora una chiave.",
+      password_address: "il suo indirizzo contiene un nome utente o una password. Una chiave ha una sua impostazione.",
+      plan: "il piano della sua chiave non comprende questa ricerca.",
+      private_address: "si trova sulla rete locale, cosa che le sue impostazioni non consentono.",
+      quota: "le ricerche del suo account sono esaurite.",
+      rate_limited: "per il momento non accetta altre ricerche.",
+      redirected: "inoltra le richieste a un altro indirizzo ({detail}). Indica quello.",
+      refused: "ha rifiutato la ricerca ({detail}).",
+      timeout: "ha impiegato troppo tempo a rispondere.",
+      unavailable: "non è disponibile ({detail}).",
+      unreachable: "non è raggiungibile ({detail}).",
+    },
+    runWorking: "Lavoro a passaggi…",
+    runNew: "Nuova risposta",
+    newsIn: "C'è una nuova risposta in un'altra conversazione: {title}",
+    newsOpen: "Apri",
+    wait: "Tempo di attesa: {time}.",
+    levelOff: "Disattivato",
+    levelLow: "Basso",
+    levelMedium: "Medio",
+    levelHigh: "Alto",
+    levelMax: "Massimo",
+    effortHint: "Il menu della selezione (riassumi, traduci…) usa ora l'impegno di ragionamento scelto dal modello stesso. Per riavere le risposte più veloci di prima, imposta «Impegno di ragionamento: menu della selezione» su Basso nelle impostazioni del plugin.",
+    gotIt: "Capito",
+    noScope: "Apri una pagina con del testo per fare una domanda su di essa. Le domande su tutto non sono attivate.",
+    notKept: "Questa conversazione non viene salvata: va persa alla chiusura dell'app.",
+    readOnly: "Le conversazioni non vengono più salvate su questo server: puoi leggere questa, ma non continuarla.",
+    chatFull: "Questa conversazione è piena ({max} messaggi). Inizia una nuova conversazione per continuare.",
+    busyNote: "In questa conversazione si sta ancora scrivendo una risposta…",
+    runBusy: "In questa conversazione c'è già un'esecuzione in corso: attendi che finisca, oppure fermala.",
+    helpFrom: "Dalla guida dell'app: {titles}",
+    gone: "Non più disponibile per te",
+    loading: "Caricamento…",
   },
 };
 
@@ -309,22 +647,58 @@ const LANGUAGES = ["en", "fr", "de", "es", "it", "pt", "nl", "pl", "sv", "da", "
 const ERROR_MARK = "\u0000";
 /** Right after ERROR_MARK: what came of the answer is dropped (the model declined after it had begun to write). */
 const DROP_MARK = "\u0003";
-/** The answer and the error that ended it, from what the server sent. */
-const ended = (body) => {
+/** Sent while the model thinks and nothing of the answer is written yet (at its first sign, then every 10 s). */
+export const THINK_MARK = "\u0004";
+/**
+ * The answer and the error that ended it, from what the server sent, without the marks of a model that thinks;
+ * `thinking` when one came and nothing is written yet.
+ */
+export const ended = (sent) => {
+  const marked = sent.includes(THINK_MARK);
+  const body = marked ? sent.split(THINK_MARK).join("") : sent;
   const cut = body.indexOf(ERROR_MARK);
-  if (cut < 0) return { text: body, error: null };
+  if (cut < 0) return { text: body, error: null, thinking: marked && !body };
   const error = body.slice(cut + 1);
-  return error.startsWith(DROP_MARK) ? { text: "", error: error.slice(1) } : { text: body.slice(0, cut), error };
+  return error.startsWith(DROP_MARK) ? { text: "", error: error.slice(1), thinking: false } : { text: body.slice(0, cut), error, thinking: false };
 };
 /** Longest page sent with a question (characters), as the server allows. */
 const MAX_PAGE = 30000;
-/** Conversations, per page, while the app is open; and the one about everything, kept from page to page. */
-const chats = new Map();
-let everything = [];
 /** Starts an answer about everything: the pages cited, as JSON on one line. */
 const SOURCES_MARK = "\u0002";
+/**
+ * What the chat shows of what the server sent so far: with `withSources` (a question on everything, or in a conversation
+ * kept on the server), the head first, on a line of its own (null until that line is whole): the pages cited (`sources`),
+ * the sections of the app's help cited (`help`) and the conversation as it is now (`chat`); then the answer as `ended`
+ * reads it.
+ */
+export const chatAnswer = (raw, withSources) => {
+  if (!withSources || !raw.startsWith(SOURCES_MARK)) return ended(raw);
+  const nl = raw.indexOf("\n");
+  if (nl < 0) return null;
+  let head;
+  try {
+    head = JSON.parse(raw.slice(1, nl));
+  } catch {
+    head = {};
+  }
+  if (!head || typeof head !== "object") head = {};
+  return {
+    ...ended(raw.slice(nl + 1)),
+    sources: Array.isArray(head.sources) ? head.sources : [],
+    ...(Array.isArray(head.help) ? { help: head.help } : {}),
+    ...(head.chat && typeof head.chat === "object" ? { chat: head.chat } : {}),
+  };
+};
+/** A time waited, as 0:42. */
+const clock = (ms) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
 const SCOPE = "whispmind-assistant-scope";
 const LAST_LANGUAGE = "whispmind-assistant-language";
+/** The effort last chosen for a conversation, and whether the administrator has dismissed the note on the effort setting. */
+const EFFORT = "whispmind-assistant-effort";
+const HINT = "whispmind-assistant-effort-hint";
 /** The same keys as saved under the product's former name (Nootion): moved once to the keys above. */
 const LEGACY_KEYS = [
   ["nootion-assistant-scope", SCOPE],
@@ -345,22 +719,618 @@ function migrateStorage() {
   }
 }
 
+/** What the chat of the round button holds, by what a person may ask about: effort values it knows. */
+const KNOWN_EFFORTS = ["default", "fast", "thorough", "max"];
+/** How long after a stop a question may find its conversation still busy (the server keeps the stopped answer first), ms. */
+const SETTLE = 8000;
+/** The app's event after a run was looked at (which the watch of the runs reads again on). */
+const AI_SEEN = "whispmind:ai-seen";
+/** How often a conversation another tab, or an earlier visit, is writing an answer in is looked at again, ms. */
+const WATCH_EVERY = 3000;
+
+/** One of the efforts the person may choose now (what the server offers), else the standard one. */
+export const effortValue = (offered, wanted) => (Array.isArray(offered) && KNOWN_EFFORTS.includes(wanted) && offered.includes(wanted) ? wanted : "default");
+
+/** What went wrong, from an error of the server, in the words the chat acts on. */
+export const failureKind = (error) => {
+  switch (error?.code) {
+    case "chat_busy":
+      return "busy";
+    case "chat_full":
+      return "full";
+    case "chat_storage_full":
+      return "storage";
+    case "too_many_chats":
+      return "tooMany";
+    case "not_enabled":
+      return "off";
+    case "not_found":
+    case "wrong_scope":
+      return "gone";
+    case "not_configured":
+      return "setup";
+    default:
+      return "error";
+  }
+};
+/** Failures after which nothing of the question is kept on the server. */
+const NOTHING_KEPT = new Set(["busy", "full", "storage", "tooMany", "off", "gone", "setup"]);
+const messageOf = (error) => (error instanceof Error ? error.message : String(error));
+
+/** How long the server says to wait before asking again, from its error (seconds); 0 when it doesn't say. */
+export const waitOf = (error) => {
+  const seconds = Number(error?.details?.retryAfter);
+  return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : 0;
+};
+/** A time to wait in words of the language ("20 seconds"): in minutes, then in hours, once it is long. */
+export function waitText(seconds, locale) {
+  const [n, unit] = seconds < 120 ? [seconds, "second"] : seconds < 7200 ? [Math.ceil(seconds / 60), "minute"] : [Math.ceil(seconds / 3600), "hour"];
+  return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(n);
+}
+
+/** The messages of a conversation as the chat shows them. */
+export const mapMessages = (list) =>
+  (Array.isArray(list) ? list : [])
+    .filter((m) => m && (m.role === "user" || m.role === "assistant"))
+    .map((m) => ({
+      ...(typeof m.id === "string" ? { id: m.id } : {}),
+      role: m.role,
+      content: typeof m.content === "string" ? m.content : "",
+      ...(Array.isArray(m.sources) && m.sources.length ? { sources: m.sources } : {}),
+      ...(Array.isArray(m.help) && m.help.length ? { help: m.help } : {}),
+      ...(typeof m.error === "string" && m.error ? { error: m.error } : {}),
+      ...(m.stopped ? { stopped: true } : {}),
+      // An answer worked out in steps: its text, steps and changes are the run's.
+      ...(typeof m.runId === "string" && m.runId ? { runId: m.runId } : {}),
+    }));
+
+/**
+ * The answer of a run for the page it is inserted in: its references to pages and web pages as links (`origin`: the
+ * address of the app), those to anything else (the app's help) left out.
+ */
+export function withRunLinks(text, sources, origin = "") {
+  const link = (x) => {
+    const href =
+      x.type === "page" && typeof x.id === "string" && /^[\w-]+$/.test(x.id)
+        ? `${origin}/page/${x.id}`
+        : x.type === "web" && typeof x.url === "string" && /^https?:\/\//i.test(x.url)
+          ? x.url.replace(/[()<>\s]/g, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0").toUpperCase()}`)
+          : null;
+    return href ? `[${String(x.title || "…").replace(/[[\]]/g, "")}](${href})` : null;
+  };
+  return String(text ?? "").replace(/( ?)\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\](?!\()/g, (all, space, list) => {
+    const found = list.split(/\s*,\s*/).map((n) => (sources ?? []).find((x) => x.n === Number(n)));
+    if (!found.every(Boolean)) return all;
+    const links = found.map(link).filter(Boolean);
+    return links.length ? space + links.join(", ") : "";
+  });
+}
+
+/**
+ * The conversations of the history in two groups, the most recent first: those about what the chat shows now (this page,
+ * or everything), then the others. One nothing was written in (a failed first question) is left out, unless it is open.
+ */
+export function groupChats(list, { scope, pageId, current = null }) {
+  const sorted = (Array.isArray(list) ? list : [])
+    .filter((c) => c && (c.count > 0 || c.id === current))
+    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  const here = sorted.filter((c) => (scope === "all" ? c.scope === "all" : c.scope === "page" && c.pageId === pageId));
+  return { here, others: sorted.filter((c) => !here.includes(c)) };
+}
+
+/** The conversation of the history to go to once one is deleted: the one after it, else the one before; null when it was alone. */
+export function besideChat({ here, others }, id) {
+  const ids = [...here, ...others].map((c) => c.id);
+  const at = ids.indexOf(id);
+  return at < 0 ? null : (ids[at + 1] ?? ids[at - 1] ?? null);
+}
+
+/**
+ * Whether the focus fell out of the chat: `held`, the control that had it, is gone or turned off, and nothing else (`now`:
+ * the page's active element) took it.
+ */
+export const focusLost = (held, now, body) => !!held && (!held.isConnected || !!held.disabled) && (!now || now === body || now === held);
+
+/**
+ * The conversation with a new answer to point at from the one the chat is on (`S`, null when there is nothing to ask
+ * about): the latest of `answers` (see `unseen` of the engine), else the one of a run not looked at (`run`). Null when
+ * that is the one the chat is on, also under the history, or the one an empty chat about the same thing is about to show
+ * (see `resume`).
+ */
+export function newsElsewhere(answers, run, S) {
+  const shown = (c) => !!S && (c.session === S || (!!c.id && c.id === S.chatId));
+  const answer = [...answers].reverse().find((c) => !shown(c));
+  if (answer) return answer;
+  if (!run || shown(run)) return null;
+  const same = !!S && !S.fresh && !S.messages.length && run.scope === S.scope && (S.scope === "all" || run.pageId === S.pageId);
+  return same ? null : run;
+}
+
+/** A time, short: the hour for today, the day for this year, the day and year before. */
+export function whenText(at, now, locale) {
+  const date = new Date(at);
+  const today = new Date(now);
+  try {
+    if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+    const sameYear = date.getFullYear() === today.getFullYear();
+    return date.toLocaleDateString(locale, sameYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The conversations of the chat, apart from the screen that shows them: one "session" for what is being asked about
+ * (a page, or everything), each with the messages on show, the conversation kept on the server for it (`chatId`) when
+ * conversations are kept, and the answer being written. A session goes on writing when the chat is closed.
+ *
+ * `api(path, init)` and `stream(path, init)` call the plugin's routes (the second hands the answer over as it comes);
+ * `info()` is what /info said; `onEnd(session)` is called when an answer is over; `texts.empty` says the model gave
+ * no answer, `texts.busy` and `texts.full` why a run can't start in the conversation; `describe(error)` puts an error in
+ * words; `remember(effort)` keeps the effort chosen; `wait(ms)` is for tests.
+ */
+export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, describe = messageOf, effort = "default", remember = () => {}, wait }) {
+  const pause = wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const sessions = new Map();
+  const listeners = new Set();
+  let version = 0;
+  let lastEffort = effort;
+  const bump = () => {
+    version++;
+    for (const l of [...listeners]) l();
+  };
+  const noticeOf = (error) => ({ kind: failureKind(error), text: describe(error) });
+  // The session on screen (null while the chat is closed, or shows the history), and those whose answer came while they
+  // were not, the latest last.
+  let onScreen = null;
+  const unseen = new Set();
+  const sameChat = (a, b) => !!a && !!b && (a === b || (!!a.chatId && a.chatId === b.chatId));
+  /** Counts what came in a session, or in another one of the same conversation, as seen. Says whether something was new. */
+  const seen = (S) => {
+    let some = false;
+    for (const other of [...unseen]) if (sameChat(other, S)) some = unseen.delete(other) || some;
+    if (some) bump();
+    return some;
+  };
+  /** An answer is over. One nobody sees come is kept in mind, unless its conversation can't be shown any more. */
+  const ended = (S) => {
+    if (!sameChat(S, onScreen) && !S.forgotten && (S.chatId || !S.dead)) {
+      seen(S);
+      unseen.add(S);
+      bump();
+    }
+    onEnd(S);
+  };
+  const keeping = () => info()?.chats?.keep === true;
+  const maxMessages = () => info()?.chats?.maxMessages ?? 200;
+
+  const blank = (key, scope, pageId) => ({
+    key,
+    scope,
+    pageId: scope === "page" ? pageId : null,
+    chatId: null,
+    title: "",
+    effort: effortValue(info()?.efforts, lastEffort),
+    messages: [],
+    running: false,
+    loading: false,
+    // Another window, or an earlier visit, is still writing an answer in the conversation.
+    busy: false,
+    // The server refused a question for want of room in the conversation.
+    full: false,
+    // A run is being started for a question; the one the consent is asked for ({ id, question }), if any.
+    starting: false,
+    offer: null,
+    // Begun anew on purpose: not filled with a conversation whose work is under way.
+    fresh: false,
+    notice: null,
+    controller: null,
+    settleUntil: 0,
+    dead: false,
+    // Its conversation was deleted.
+    forgotten: false,
+    timer: null,
+  });
+  const retire = (S) => {
+    S.dead = true;
+    clearTimeout(S.timer);
+  };
+  /** The session of a key, made when it is new. */
+  const session = (key, scope, pageId) => {
+    let S = sessions.get(key);
+    if (!S) sessions.set(key, (S = blank(key, scope, pageId)));
+    return S;
+  };
+  /** Whether no question fits in the conversation any more. */
+  const isFull = (S) => S.full || (keeping() && !!S.chatId && S.messages.length + 2 > maxMessages());
+  /** A conversation kept earlier, still readable now that the administrator no longer keeps conversations. */
+  const isReadOnly = (S) => !keeping() && !!S.chatId;
+
+  /** A new, empty conversation in place of the one of the key (what is being written in the old one is kept). */
+  function fresh(key) {
+    const old = sessions.get(key);
+    if (!old) return null;
+    retire(old);
+    const S = { ...blank(key, old.scope, old.pageId), fresh: true };
+    sessions.set(key, S);
+    bump();
+    return S;
+  }
+
+  /**
+   * Opens a conversation kept on the server in a session, in place of what it had. A conversation that this chat is
+   * writing an answer in (or loading, or watching) is not read again: its session, with its Stop, is the one shown.
+   */
+  async function open(key, scope, pageId, id) {
+    const old = sessions.get(key);
+    if (old && !old.dead && old.chatId === id && (old.running || old.starting || old.loading || old.busy)) return old;
+    // The same conversation, being written in under another key: its session moves to this key.
+    for (const [k, other] of sessions) {
+      if (k === key || other.dead || other.chatId !== id || !other.running) continue;
+      sessions.delete(k);
+      other.key = key;
+      other.scope = scope;
+      other.pageId = scope === "page" ? pageId : null;
+      if (old) retire(old);
+      sessions.set(key, other);
+      bump();
+      return other;
+    }
+    if (old) retire(old);
+    const S = blank(key, scope, pageId);
+    sessions.set(key, S);
+    S.loading = true;
+    bump();
+    try {
+      const r = await api(`/chats/${encodeURIComponent(id)}`);
+      S.chatId = r.chat.id;
+      S.title = r.chat.title || "";
+      S.effort = effortValue(info()?.efforts, r.chat.effort);
+      S.messages = mapMessages(r.messages);
+      S.busy = !!r.chat.busy;
+      if (S.busy) watch(S, 0);
+    } catch (e) {
+      S.notice = noticeOf(e);
+    } finally {
+      S.loading = false;
+      bump();
+    }
+    return S;
+  }
+
+  /** Looks again, now and then, until nobody is writing an answer in the conversation. */
+  function watch(S, tries) {
+    clearTimeout(S.timer);
+    if (S.dead || tries > 400) return;
+    S.timer = setTimeout(async () => {
+      if (S.dead || !S.chatId) return;
+      try {
+        const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
+        if (S.dead) return;
+        S.messages = mapMessages(r.messages);
+        S.title = r.chat.title || S.title;
+        S.busy = !!r.chat.busy;
+        bump();
+        if (S.busy) watch(S, tries + 1);
+        else ended(S);
+      } catch (e) {
+        S.busy = false;
+        S.notice = noticeOf(e);
+        bump();
+      }
+    }, WATCH_EVERY);
+  }
+
+  /**
+   * Opens, in a session with nothing in it, the conversation of what it is about whose work in steps is under way or has
+   * a new answer (a run goes on while the app is closed).
+   */
+  async function resume(key, scope, pageId) {
+    const S = session(key, scope, pageId);
+    const untouched = () => sessions.get(key) === S && !S.fresh && !S.chatId && !S.messages.length && !S.running && !S.starting && !S.loading && !S.offer;
+    if (!keeping() || !untouched()) return;
+    let list;
+    try {
+      list = (await api("/chats")).chats;
+    } catch {
+      return;
+    }
+    // The most recent first.
+    const found = (Array.isArray(list) ? list : []).find((c) => c.run && (scope === "all" ? c.scope === "all" : c.scope === "page" && c.pageId === pageId));
+    if (found && untouched()) await open(key, scope, pageId, found.id);
+  }
+
+  /** Makes the conversation a session asks in, on the server. */
+  async function create(S, data) {
+    const body = { scope: S.scope, effort: S.effort, ...(S.scope === "page" ? { pageId: S.pageId, pageTitle: data.title ?? "" } : {}) };
+    const { chat } = await api("/chats", { method: "POST", body });
+    S.chatId = chat.id;
+    S.title = chat.title || "";
+  }
+  /** A conversation made for a question nothing was kept of: not left empty in the history. */
+  function discard(S) {
+    const id = S.chatId;
+    if (!id) return;
+    S.chatId = null;
+    S.title = "";
+    void api(`/chats/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+  }
+
+  /**
+   * Starts work in steps on a question, with what the person agreed to (`choice`), in the session's conversation, made
+   * first when it is new: the server keeps the question and the run's id, which the chat shows as the run's card.
+   * Resolves false where conversations aren't kept (nothing to start in); rejects with the server's error.
+   */
+  async function startRun(S, question, { depth, web, proposals, effort }, data = {}) {
+    const q = String(question ?? "").trim();
+    if (!q || !keeping()) return false;
+    const refuse = (code, message) => Object.assign(new Error(message), { code });
+    if (S.running || S.starting || S.loading || S.busy) throw refuse("chat_busy", texts.busy);
+    if (isFull(S)) throw refuse("chat_full", texts.full);
+    S.notice = null;
+    S.starting = true;
+    bump();
+    let created = false;
+    try {
+      if (!S.chatId) {
+        await create(S, data);
+        created = true;
+      }
+      const body = { chatId: S.chatId, question: q, depth, web, proposals, effort, ...(S.scope === "page" ? { pageTitle: data.title ?? "" } : {}) };
+      const r = await api("/runs", { method: "POST", body });
+      S.messages = [...S.messages, ...mapMessages(r.messages)];
+      S.title = r.chat.title || S.title;
+      return true;
+    } catch (e) {
+      if (created) discard(S);
+      else if (failureKind(e) === "gone") {
+        S.chatId = null;
+        S.title = "";
+        S.messages = [];
+      }
+      if (failureKind(e) === "full") S.full = true;
+      throw e;
+    } finally {
+      S.starting = false;
+      bump();
+      void Promise.resolve(refresh())
+        .catch(() => {})
+        .then(bump);
+    }
+  }
+
+  /** What a request for this session carries, in a kept conversation or not. */
+  function bodyOf(S, question, data, history, kept) {
+    if (kept) {
+      return { chatId: S.chatId, question, effort: S.effort, ...(S.scope === "page" ? { title: data.title ?? "", text: data.text ?? "" } : {}) };
+    }
+    const messages = history.map(({ role, content }) => ({ role, content }));
+    return S.scope === "all"
+      ? { messages, effort: S.effort }
+      : { pageId: S.pageId, title: data.title ?? "", text: data.text ?? "", messages, effort: S.effort };
+  }
+
+  /**
+   * Asks a question in the session: `data` is the page's { title, text } for a question about a page. Resolves
+   * { ok } and, when the question was refused and left no trace, `restore` (put it back in the text box).
+   */
+  async function send(S, question, data = {}) {
+    const q = String(question ?? "").trim();
+    if (!q || S.running || S.starting || S.loading || S.busy || isFull(S) || isReadOnly(S)) return { ok: false };
+    S.notice = null;
+    S.running = true;
+    bump();
+    const kept = keeping();
+    const before = S.messages;
+    let created = false;
+    const finish = (result) => {
+      S.running = false;
+      S.controller = null;
+      bump();
+      // The usage count and the index state of /info come with the answer: draw again once they are known.
+      void Promise.resolve(refresh())
+        .catch(() => {})
+        .then(bump);
+      ended(S);
+      return result;
+    };
+    const fail = (e) => {
+      S.notice = noticeOf(e);
+      if (S.notice.kind === "full") S.full = true;
+      return finish({ ok: false, restore: true });
+    };
+    if (kept && !S.chatId) {
+      try {
+        await create(S, data);
+        created = true;
+      } catch (e) {
+        return fail(e);
+      }
+    }
+    const c = new AbortController();
+    S.controller = c;
+    // What the model is given again when conversations are not kept: the questions that were answered (one asked again
+    // after an error or a stop is sent once).
+    const unanswered = (m) => m?.role === "assistant" && (m.error || !m.content.trim());
+    const history = [...before.filter((m, i) => !unanswered(m) && !unanswered(before[i + 1])), { role: "user", content: q }];
+    S.messages = [...before, { role: "user", content: q }, { role: "assistant", content: "", pending: true }];
+    bump();
+    const patch = (fields) => {
+      const last = S.messages.length - 1;
+      S.messages = S.messages.map((m, i) => (i === last ? { ...m, ...fields } : m));
+      bump();
+    };
+    const withHead = kept || S.scope === "all";
+    const sent = Date.now();
+    try {
+      const path = S.scope === "all" ? "/ask" : "/chat";
+      const body = bodyOf(S, q, data, history, kept);
+      let res;
+      for (let tries = 0; ; tries++) {
+        try {
+          res = await stream(path, { method: "POST", body, signal: c.signal });
+          break;
+        } catch (e) {
+          // Just after a stop, the server may still be keeping the answer that was stopped: ask again in a moment.
+          if (e?.code === "chat_busy" && Date.now() < S.settleUntil && tries < 16 && !c.signal.aborted) {
+            await pause(500);
+            if (!c.signal.aborted) continue;
+          }
+          throw e;
+        }
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let raw = "";
+      const show = (now) => {
+        if (now.chat?.title) S.title = now.chat.title;
+        patch({
+          content: now.text,
+          ...(now.sources?.length ? { sources: now.sources } : {}),
+          ...(now.help?.length ? { help: now.help } : {}),
+          ...(now.thinking ? { thinking: sent } : {}),
+        });
+      };
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        raw += decoder.decode(value, { stream: true });
+        const now = chatAnswer(raw, withHead);
+        if (now) show(now);
+      }
+      raw += decoder.decode();
+      const end = chatAnswer(raw, withHead) ?? { text: "", error: null };
+      if (end.chat?.title) S.title = end.chat.title;
+      patch({
+        content: end.text,
+        ...(end.sources?.length ? { sources: end.sources } : {}),
+        ...(end.help?.length ? { help: end.help } : {}),
+        pending: false,
+        thinking: 0,
+        error: end.error ?? (end.text.trim() ? null : texts.empty),
+      });
+      return finish({ ok: true });
+    } catch (e) {
+      if (c.signal.aborted) {
+        S.settleUntil = Date.now() + SETTLE;
+        patch({ pending: false, thinking: 0, error: null, stopped: true });
+        return finish({ ok: true });
+      }
+      // Whether the server kept the question (and the error as its answer) is read from the server.
+      if (S.chatId && !NOTHING_KEPT.has(failureKind(e))) {
+        try {
+          const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
+          if (r.messages.length > before.length) {
+            S.messages = mapMessages(r.messages);
+            // The time to wait is in the error only: the answer kept has the server's words.
+            const last = S.messages[S.messages.length - 1];
+            if (last.error && waitOf(e)) last.error = describe(e);
+            S.title = r.chat.title || S.title;
+            return finish({ ok: true });
+          }
+        } catch {
+          // Not reachable: the error is shown as the answer.
+          patch({ pending: false, thinking: 0, error: describe(e) });
+          return finish({ ok: true });
+        }
+      }
+      S.messages = failureKind(e) === "gone" ? [] : before;
+      if (failureKind(e) === "gone") {
+        S.chatId = null;
+        S.title = "";
+      } else if (created) discard(S);
+      return fail(e);
+    }
+  }
+
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    version: () => version,
+    touch: bump,
+    session,
+    peek: (key) => sessions.get(key) ?? null,
+    /**
+     * Says which session is on screen now (null: the chat is closed, or shows the history). Returns whether it had an
+     * answer not seen yet.
+     */
+    show(S) {
+      onScreen = S;
+      return !!S && seen(S);
+    },
+    seen,
+    /**
+     * The conversations with an answer nobody has seen, the latest last: `id` is null for one that is not kept; `live`
+     * says the chat still has it under its key, so that it need not be read from the server.
+     */
+    unseen: () =>
+      [...unseen].map((S) => ({
+        session: S,
+        id: S.chatId,
+        scope: S.scope,
+        pageId: S.pageId,
+        title: S.title || S.messages.find((m) => m.role === "user")?.content || "",
+        live: sessions.get(S.key) === S,
+      })),
+    isFull,
+    isReadOnly,
+    send,
+    startRun,
+    open,
+    resume,
+    fresh,
+    stop: (S) => S.controller?.abort(),
+    /** Another effort for the next questions; kept with the conversation when it is kept on the server. */
+    async setEffort(S, value) {
+      if (!KNOWN_EFFORTS.includes(value)) return;
+      S.effort = value;
+      lastEffort = value;
+      remember(value);
+      bump();
+      if (!S.chatId) return;
+      try {
+        await api(`/chats/${encodeURIComponent(S.chatId)}`, { method: "PATCH", body: { effort: value } });
+      } catch (e) {
+        S.notice = noticeOf(e);
+        bump();
+      }
+    },
+    /** A conversation was renamed. */
+    retitle(id, title) {
+      for (const S of sessions.values()) if (S.chatId === id) S.title = title;
+      bump();
+    },
+    /** Conversations were deleted (`ids`, or all of them with null): those on show start again, empty. */
+    forget(ids) {
+      const gone = (S) => !!S.chatId && (!ids || ids.has(S.chatId));
+      for (const S of [...unseen]) if (gone(S)) unseen.delete(S);
+      for (const [key, S] of [...sessions]) {
+        if (!gone(S)) continue;
+        S.forgotten = true;
+        S.controller?.abort();
+        retire(S);
+        sessions.set(key, blank(key, S.scope, S.pageId));
+      }
+      bump();
+    },
+  };
+}
+
 const CSS = `
+:root { --ai-grey: #737373; }
+.dark { --ai-grey: #a3a3a3; }
 .ai-panel { outline: none; }
 .ai-head { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 6px; }
-.ai-head .ai-state { font-weight: 400; color: #737373; font-size: 12px; }
-.ai-answer p, .ai-answer ul, .ai-answer ol, .ai-answer blockquote { margin: 0 0 6px; }
-.ai-answer ul { list-style: disc; padding-left: 22px; }
-.ai-answer ol { list-style: decimal; padding-left: 22px; }
-.ai-answer blockquote { border-left: 3px solid rgba(128,128,128,.4); padding-left: 10px; }
-.ai-answer code { font-size: .9em; background: rgba(128,128,128,.15); border-radius: 4px; padding: 0 4px; }
-.ai-answer .ai-h { font-weight: 600; }
+.ai-head .ai-state { font-weight: 400; color: var(--ai-grey); font-size: 12px; }
+.ai-state .ai-clock { font-variant-numeric: tabular-nums; }
+.ai-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .ai-answer { word-break: break-word; max-height: 50vh; overflow: auto; font-size: 15px; line-height: 1.6; }
-.ai-answer:empty::before { content: "…"; color: #a3a3a3; }
 .ai-error { color: #b91c1c; margin: 4px 0; }
 .dark .ai-error { color: #f87171; }
 .ai-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.ai-form label { font-size: 12px; color: #737373; width: 100%; }
+.ai-form label { font-size: 12px; color: var(--ai-grey); width: 100%; }
 .ai-input { flex: 1; min-width: 180px; border: 1px solid rgba(128,128,128,.35); border-radius: 6px; padding: 5px 8px; font: inherit; background: transparent; color: inherit; }
 .ai-input:focus { outline: 2px solid #8b5cf6; outline-offset: -1px; }
 .ai-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
@@ -369,24 +1339,27 @@ const CSS = `
 .ai-btn:disabled { opacity: .5; cursor: default; }
 .ai-btn.ai-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
 .ai-btn.ai-primary:hover { background: #6d28d9; }
-.ai-note { margin-top: 8px; font-size: 12px; color: #737373; display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.ai-note { margin-top: 8px; font-size: 12px; color: var(--ai-grey); display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
 @keyframes ai-blink { 50% { opacity: 0; } }
 .ai-cursor { display: inline-block; width: 7px; height: 1em; vertical-align: text-bottom; background: #8b5cf6; animation: ai-blink 1s steps(1) infinite; margin-left: 1px; }
 @media (max-width: 640px) { .ai-btn { padding: 8px 12px; font-size: 14px; } .ai-answer { font-size: 16px; } }
-.ai-chat { display: flex; flex-direction: column; height: 100%; font-size: 14px; }
-.ai-chat-list { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.ai-chat { display: flex; flex-direction: column; height: 100%; font-size: 14px; outline: none; }
+.ai-chat-list { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; }
+.ai-chat-inner { display: flex; flex-direction: column; gap: 10px; max-width: 860px; margin: 0 auto; }
 .ai-msg-user { align-self: flex-end; max-width: 85%; background: #7c3aed; color: #fff; border-radius: 14px 14px 4px 14px; padding: 6px 11px; white-space: pre-wrap; word-break: break-word; }
 .ai-msg-bot { align-self: flex-start; max-width: 100%; }
+.ai-msg-run { align-self: stretch; }
 .ai-msg-bot .ai-answer { font-size: 14px; max-height: none; overflow: visible; }
-.ai-msg-bot .ai-state { color: #737373; font-size: 12px; }
+.ai-msg-bot .ai-state { color: var(--ai-grey); font-size: 12px; }
 .ai-msg-tools { display: flex; gap: 4px; margin-top: 4px; }
 .ai-msg-tools .ai-btn { font-size: 12px; padding: 2px 8px; }
-.ai-hello { color: #737373; margin-bottom: 4px; }
+.ai-hello { color: var(--ai-grey); margin-bottom: 4px; }
 .ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ai-chip { border: 1px solid rgba(124,58,237,.35); color: inherit; background: rgba(124,58,237,.06); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
-.ai-chip:hover { background: rgba(124,58,237,.14); }
+.ai-chip:hover:not(:disabled) { background: rgba(124,58,237,.14); }
+.ai-chip:disabled { opacity: .5; cursor: default; }
 .ai-panel-wrap { display: flex; flex-direction: column; height: 100%; }
-.ai-scope { display: flex; align-items: center; gap: 8px; padding: 8px 14px 0; font-size: 12px; color: #737373; }
+.ai-scope { display: flex; align-items: center; gap: 8px; padding: 8px 14px 0; font-size: 12px; color: var(--ai-grey); }
 .ai-scope-tabs { display: inline-flex; border: 1px solid rgba(128,128,128,.35); border-radius: 8px; padding: 2px; gap: 2px; }
 .ai-scope-tabs button { border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 6px; cursor: pointer; }
 .ai-scope-tabs button[aria-pressed="true"] { background: #7c3aed; color: #fff; }
@@ -396,71 +1369,45 @@ const CSS = `
 .dark .ai-cite { color: #c4b5fd; background: rgba(167,139,250,.18); }
 .ai-cite:hover { background: rgba(124,58,237,.25); }
 .ai-sources { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
-.ai-sources-title { font-size: 12px; color: #737373; font-weight: 600; }
+.ai-sources-title { font-size: 12px; color: var(--ai-grey); font-weight: 600; }
 .ai-source { display: flex; gap: 6px; align-items: baseline; color: inherit; text-decoration: none; border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
 .ai-source:hover { background: rgba(128,128,128,.12); }
 .ai-source .ai-cite { flex: none; }
 .ai-source span:not(.ai-cite) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ai-source .ai-source-in { flex: none; max-width: 45%; color: #737373; font-size: 12px; }
+.ai-source .ai-source-in { flex: none; max-width: 45%; color: var(--ai-grey); font-size: 12px; }
 .ai-chat-foot { border-top: 1px solid rgba(128,128,128,.2); padding: 8px 12px 10px; }
+.ai-chat-foot > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+.ai-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid rgba(128,128,128,.2); container-type: inline-size; }
+.ai-bar-icon { display: none; }
+@container (max-width: 519px) { .ai-bar-menu .ai-bar-icon { display: block; } .ai-bar-menu .ai-bar-label { display: none; } }
+.ai-bar-title { flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13px; }
+.ai-bar-effort { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.ai-select { border: 1px solid rgba(128,128,128,.35); border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 13px; background: transparent; color: inherit; max-width: 130px; }
+.ai-select option { color: #171717; }
+.ai-small { font-size: 12px; padding: 2px 8px; }
+.ai-notice { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: rgba(185,28,28,.08); color: #b91c1c; font-size: 13px; }
+.dark .ai-notice { color: #f87171; }
+.ai-notice.ai-hint { margin: 8px 12px 0; background: rgba(124,58,237,.08); color: inherit; }
+.ai-news { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.ai-history { display: flex; flex-direction: column; height: 100%; }
+.ai-panel-wrap .ai-history { min-height: 0; flex: 1; }
+.ai-hbody { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px; }
+.ai-hhead { font-size: 12px; font-weight: 600; color: var(--ai-grey); margin: 10px 0 4px; }
+.ai-hlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ai-hrow { display: flex; gap: 4px; align-items: center; }
+.ai-hmain { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; border-radius: 6px; padding: 5px 6px; cursor: pointer; }
+.ai-hmain:hover:not(:disabled) { background: rgba(128,128,128,.12); }
+.ai-hmain:disabled { opacity: .6; cursor: default; }
+.ai-htitle { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.ai-hsub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ai-grey); }
+.ai-help-from { margin-top: 4px; font-size: 12px; color: var(--ai-grey); }
+.ai-cite.ai-gone, .ai-source-gone { opacity: .6; cursor: default; }
 .ai-chat-form { display: flex; gap: 6px; align-items: flex-end; }
+.ai-chat-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
 .ai-chat-form textarea { flex: 1; resize: none; max-height: 140px; min-height: 38px; }
 .ai-chat-foot .ai-note { margin-top: 6px; }
-@media (max-width: 640px) { .ai-chat { font-size: 16px; } .ai-chat-form textarea { font-size: 16px; } }
+@media (max-width: 640px) { .ai-chat { font-size: 16px; } .ai-chat-form textarea { font-size: 16px; } .ai-select { font-size: 14px; } }
 `;
-
-/**
- * A light preview of the Markdown being written: headings, lists, quotes, bold, italics, code. Built as React elements
- * (never as HTML), so nothing the model writes can run in the page. The page gets real blocks once accepted.
- */
-function preview(h, text, cite) {
-  const inline = (s, key) => {
-    const out = [];
-    const re = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\s][^*]*\*|_[^_\s][^_]*_|\[\d{1,2}(?:\s*,\s*\d{1,2})*\])/g;
-    let last = 0;
-    let m;
-    let i = 0;
-    while ((m = re.exec(s))) {
-      if (m.index > last) out.push(s.slice(last, m.index));
-      const t = m[0];
-      const k = `${key}-${i++}`;
-      if (t.startsWith("[")) {
-        // A page cited by its number ([2], or [1, 3]): a link to it when it is among the sources.
-        const numbers = t.slice(1, -1).split(/\s*,\s*/);
-        const links = cite ? numbers.map((n, j) => cite(Number(n), `${k}-${j}`)) : [];
-        if (links.length && links.every(Boolean)) out.push(...links);
-        else out.push(t);
-      } else if (t.startsWith("**") || t.startsWith("__")) out.push(h("strong", { key: k }, t.slice(2, -2)));
-      else if (t.startsWith("`")) out.push(h("code", { key: k }, t.slice(1, -1)));
-      else out.push(h("em", { key: k }, t.slice(1, -1)));
-      last = m.index + t.length;
-    }
-    if (last < s.length) out.push(s.slice(last));
-    return out;
-  };
-  const blocks = [];
-  let list = null;
-  const flush = () => {
-    if (list) blocks.push(h(list.ordered ? "ol" : "ul", { key: `l${blocks.length}` }, list.items));
-    list = null;
-  };
-  text.split("\n").forEach((line, n) => {
-    const item = /^\s*(?:([-*+])|(\d+)[.)])\s+(.*)$/.exec(line);
-    if (item) {
-      const ordered = !item[1];
-      if (!list || list.ordered !== ordered) (flush(), (list = { ordered, items: [] }));
-      list.items.push(h("li", { key: n }, inline(item[3], n)));
-      return;
-    }
-    flush();
-    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
-    if (heading) blocks.push(h("p", { key: n, className: "ai-h" }, inline(heading[2], n)));
-    else if (/^>\s?/.test(line)) blocks.push(h("blockquote", { key: n }, inline(line.replace(/^>\s?/, ""), n)));
-    else if (line.trim()) blocks.push(h("p", { key: n }, inline(line, n)));
-  });
-  flush();
-  return blocks;
-}
 
 const fill = (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
 
@@ -468,6 +1415,8 @@ export async function activate(whispmind) {
   migrateStorage();
   const { React } = whispmind;
   const h = React.createElement;
+  /** The app's pieces of AI runs (consent, card, hint); without them, the chat only answers directly. */
+  const ai = whispmind.ui?.ai ?? null;
   const T = TEXTS[whispmind.locale] ?? TEXTS.en;
   let info = null;
   const refresh = () =>
@@ -484,12 +1433,25 @@ export async function activate(whispmind) {
     document.head.appendChild(style);
   }
 
+  /** An error in words: the server's, with the time to wait when it gives one. */
+  const describe = (error) => {
+    const wait = waitOf(error);
+    return wait ? `${messageOf(error)} ${fill(T.wait, { time: waitText(wait, whispmind.locale) })}` : messageOf(error);
+  };
+
   /** Where the text goes, said before anything is sent. */
   const destination = () => {
     if (!info) return null;
     if (!info.configured) return T.notConfigured;
     const where = fill(info.local ? T.sentToLocal : T.sentTo, { name: info.provider, host: info.host, model: info.model });
     return info.limit ? `${where} ${fill(T.usage, { used: info.used, limit: info.limit })}` : where;
+  };
+
+  /** What is wrong with the search service, as Administration words it; in the plugin's own words for a code without a text here. */
+  const searchNote = ({ service, host, error, reason }) => {
+    const text = Object.hasOwn(T.searchErrors, reason?.code) ? fill(T.searchErrors[reason.code], { detail: reason.detail ?? "" }) : error;
+    // A service of one's own without an address has no host yet.
+    return fill(T.webError, { host: host || (service === "searx" ? "SearXNG" : service), error: text });
   };
 
   const shown = (n) => {
@@ -509,8 +1471,11 @@ export async function activate(whispmind) {
     return shown(whispmind.locale === "en" ? "fr" : "en");
   };
 
-  /** Reads the streamed answer; calls onText with all the text so far, and returns { text, error }. */
-  async function stream(body, signal, onText) {
+  /**
+   * Reads the streamed answer; calls onText with all the text so far, onThinking while the model thinks and nothing
+   * is written yet, and returns { text, error }.
+   */
+  async function stream(body, signal, onText, onThinking) {
     const res = await whispmind.fetch("/run", { method: "POST", body, signal });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -519,10 +1484,30 @@ export async function activate(whispmind) {
       const { value, done } = await reader.read();
       if (done) break;
       all += decoder.decode(value, { stream: true });
-      onText(ended(all).text);
+      const now = ended(all);
+      if (now.thinking) onThinking();
+      onText(now.text);
     }
     all += decoder.decode();
     return ended(all);
+  }
+
+  /**
+   * "Thinking… 0:42" (the time since the question was sent) while the model thinks and nothing is written yet. Screen
+   * readers are told "Thinking…" once, not each second.
+   */
+  function Thinking({ since }) {
+    const [now, setNow] = React.useState(() => Date.now());
+    React.useEffect(() => {
+      const tick = setInterval(() => setNow(Date.now()), 1000);
+      return () => clearInterval(tick);
+    }, []);
+    return h(
+      React.Fragment,
+      null,
+      h("span", { "aria-hidden": true }, `${T.thinking} `, h("span", { className: "ai-clock" }, clock(now - since))),
+      h("span", { className: "ai-sr" }, T.thinking),
+    );
   }
 
   function Suggestion({ ctx, panel, action }) {
@@ -532,6 +1517,8 @@ export async function activate(whispmind) {
     const [answer, setAnswer] = React.useState("");
     const [error, setError] = React.useState(null);
     const [busy, setBusy] = React.useState(false);
+    // When the request was sent, once the model is known to think (0 otherwise).
+    const [thinking, setThinking] = React.useState(0);
     const controller = React.useRef(null);
     const root = React.useRef(null);
     const input = React.useRef(null);
@@ -544,14 +1531,18 @@ export async function activate(whispmind) {
         setPhase("running");
         setAnswer("");
         setError(null);
+        setThinking(0);
+        const sent = Date.now();
         try {
-          const result = await stream({ action, text: ctx.text, pageId: ctx.pageId, ...extra }, c.signal, setAnswer);
+          const result = await stream({ action, text: ctx.text, pageId: ctx.pageId, ...extra }, c.signal, setAnswer, () =>
+            setThinking((since) => since || sent),
+          );
           if (c.signal.aborted) return;
           setAnswer(result.text);
           setError(result.error ?? (result.text.trim() ? null : T.empty));
         } catch (e) {
           if (c.signal.aborted) return;
-          setError(e instanceof Error ? e.message : String(e));
+          setError(describe(e));
         } finally {
           if (controller.current === c) controller.current = null;
           void refresh();
@@ -609,7 +1600,7 @@ export async function activate(whispmind) {
       { className: "ai-head" },
       h("span", { "aria-hidden": true }, "✨"),
       h("span", null, title),
-      phase === "running" && h("span", { className: "ai-state", role: "status" }, T.writing),
+      phase === "running" && h("span", { className: "ai-state", role: "status" }, thinking && !answer ? h(Thinking, { since: thinking }) : T.writing),
     );
 
     let bodyPart;
@@ -655,7 +1646,7 @@ export async function activate(whispmind) {
       const answerBox = h(
         "div",
         { className: "ai-answer", "aria-live": "polite" },
-        preview(h, answer),
+        answer && h(whispmind.ui.Markdown, { text: answer }),
         phase === "running" && h("span", { className: "ai-cursor", "aria-hidden": true }),
       );
       const ok = phase === "done" && answer.trim() && !busy;
@@ -702,15 +1693,21 @@ export async function activate(whispmind) {
     );
   }
 
-  /** Opens a page of the app without reloading it (the router follows the history). */
-  const openPage = (e, id) => {
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
+  /** Goes to a page of the app without reloading it (the router follows the history). */
+  const goTo = (id) => {
     window.history.pushState(null, "", `/page/${id}`);
     window.dispatchEvent(new PopStateEvent("popstate"));
   };
+  /** Opens a page of the app without reloading it, for a click on a link (other clicks keep their usual meaning). */
+  const openPage = (e, id) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    goTo(id);
+  };
   const citeLink = (source, key, label) =>
-    h("a", { key, className: "ai-cite", href: `/page/${source.id}`, title: source.title || "…", onClick: (e) => openPage(e, source.id) }, label ?? source.n);
+    source.gone
+      ? h("span", { key, className: "ai-cite ai-gone", title: T.gone }, label ?? source.n)
+      : h("a", { key, className: "ai-cite", href: `/page/${source.id}`, title: source.title || "…", onClick: (e) => openPage(e, source.id) }, label ?? source.n);
 
   /** The pages an answer cites, in order (all those sent when it cites none). */
   const cited = (m) => {
@@ -726,209 +1723,683 @@ export async function activate(whispmind) {
     sources?.length
       ? text.replace(/\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g, (all, list) => {
           const found = list.split(/\s*,\s*/).map((n) => sources.find((x) => x.n === Number(n)));
-          if (!found.every(Boolean)) return all;
+          if (!found.every((x) => x && !x.gone)) return all;
           return found.map((x) => `[${(x.title || "…").replace(/[[\]]/g, "")}](${window.location.origin}/page/${x.id})`).join(", ");
         })
       : text;
 
+  const EFFORT_NAMES = { default: T.effortDefault, fast: T.effortFast, thorough: T.effortThorough, max: T.effortMax };
+  const LEVEL_NAMES = { default: T.effortDefault, off: T.levelOff, low: T.levelLow, medium: T.levelMedium, high: T.levelHigh, max: T.levelMax };
+
+  // What the chat is about when it can be about a page or about everything (remembered, and kept from page to page).
+  let scope = "page";
+  try {
+    if (localStorage.getItem(SCOPE) === "all") scope = "all";
+  } catch {
+    // No storage: the page.
+  }
+  /** Until when the chat follows a change of page (it was opened on a conversation about another one), and to which page. */
+  let followUntil = 0;
+  let followTo = null;
+  /** What the chat was about when it was last drawn (page, all or null): the panel stays open from page to page for "all". */
+  let lastAbout = null;
+  let panelHandle = null;
   /**
-   * The chat of the round button: questions about the page open (answers to insert in it), or, with `everything`,
-   * about all the pages one can read, the pages cited under each answer.
+   * Whether a run of a conversation is at work, or is over and not looked at yet (for the dot on the round button), and
+   * the conversation of the latest one not looked at, when it is known.
    */
-  function Chat({ ctx, everything: all }) {
-    const [messages, setMessages] = React.useState(() => (all ? everything : (chats.get(ctx.pageId) ?? [])));
-    const [draft, setDraft] = React.useState("");
-    const [running, setRunning] = React.useState(false);
-    const [copied, setCopied] = React.useState(-1);
-    const controller = React.useRef(null);
-    const list = React.useRef(null);
-    const box = React.useRef(null);
+  let activity = { working: false, unseen: false, chat: null };
+  /** How the next question is answered, and how deep work in steps goes: kept while the app is open. */
+  let answerMode = "direct";
+  let runDepth = "standard";
+  /** What was agreed for the conversations whose consent isn't asked again (chat id → { depth, proposals, effort }). */
+  const agreed = new Map();
+  let offers = 0;
 
-    React.useEffect(() => {
-      if (all) everything = messages;
-      else chats.set(ctx.pageId, messages);
-      list.current?.scrollTo({ top: list.current.scrollHeight });
-    }, [messages]);
-    React.useEffect(() => {
-      box.current?.focus({ preventScroll: true });
-      return () => controller.current?.abort();
-    }, []);
-
-    const pageText = () => ctx.text();
-    const ask = async (question) => {
-      const q = question.trim();
-      if (!q || running) return;
-      const history = [...messages.filter((m) => !m.error), { role: "user", content: q }];
-      setMessages([...messages, { role: "user", content: q }, { role: "assistant", content: "", pending: true }]);
-      setDraft("");
-      setRunning(true);
-      const c = new AbortController();
-      controller.current = c;
-      const update = (patch) =>
-        setMessages((all) => {
-          const next = all.slice();
-          next[next.length - 1] = { ...next[next.length - 1], ...patch };
-          return next;
-        });
+  const engine = createEngine({
+    api: (path, init) => whispmind.api(path, init),
+    stream: (path, init) => whispmind.fetch(path, init),
+    info: () => info,
+    refresh,
+    texts: {
+      empty: T.empty,
+      busy: T.busyNote,
+      get full() {
+        return fill(T.chatFull, { max: (info?.chats?.maxMessages ?? 200).toLocaleString(whispmind.locale) });
+      },
+    },
+    effort: (() => {
       try {
-        const res = all
-          ? await whispmind.fetch("/ask", { method: "POST", signal: c.signal, body: { messages: history.map(({ role, content }) => ({ role, content })) } })
-          : await whispmind.fetch("/chat", {
-              method: "POST",
-              signal: c.signal,
-              body: {
-                pageId: ctx.pageId,
-                title: ctx.title(),
-                text: pageText().slice(0, MAX_PAGE),
-                messages: history.map(({ role, content }) => ({ role, content })),
-              },
-            });
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let raw = "";
-        let sources;
-        // The pages cited come first, on a line of their own.
-        const read = () => {
-          let body = raw;
-          if (all && body.startsWith(SOURCES_MARK)) {
-            const nl = body.indexOf("\n");
-            if (nl < 0) return null;
-            if (sources === undefined) {
-              try {
-                sources = JSON.parse(body.slice(1, nl)).sources ?? [];
-              } catch {
-                sources = [];
-              }
-            }
-            body = body.slice(nl + 1);
-          }
-          return ended(body);
-        };
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          raw += decoder.decode(value, { stream: true });
-          const now = read();
-          if (now) update({ content: now.text, ...(sources ? { sources } : {}) });
-        }
-        raw += decoder.decode();
-        const end = read() ?? { text: "", error: null };
-        update({ content: end.text, ...(sources ? { sources } : {}), pending: false, error: end.error ?? (end.text.trim() ? null : T.empty) });
-      } catch (e) {
-        if (c.signal.aborted) update({ pending: false, error: null, stopped: true });
-        else update({ pending: false, error: e instanceof Error ? e.message : String(e) });
-      } finally {
-        if (controller.current === c) controller.current = null;
-        setRunning(false);
-        void refresh();
-      }
-    };
-    const insert = async (text, sources) => {
-      let content = withLinks(text, sources).trim();
-      try {
-        const res = await whispmind.api("/content", { method: "POST", body: { text: content } });
-        if (Array.isArray(res.content) && res.content.length) content = res.content;
+        return localStorage.getItem(EFFORT) ?? "default";
       } catch {
-        // Plain text then.
+        return "default";
       }
-      ctx.insert(content);
-    };
-    const copy = async (text, i) => {
+    })(),
+    remember: (value) => {
       try {
-        await navigator.clipboard.writeText(text);
-        setCopied(i);
-        setTimeout(() => setCopied(-1), 1500);
+        localStorage.setItem(EFFORT, value);
       } catch {
-        // No clipboard here.
+        // Kept until the app is reloaded.
       }
-    };
+    },
+    describe,
+    // An answer that came while its conversation was not on screen: a dot on the round button until it is.
+    onEnd: () => panelHandle?.refresh(),
+  });
+  const useEngine = () => React.useSyncExternalStore(engine.subscribe, engine.version, engine.version);
+  /** Conversations went, and their runs with them, which no live event tells of. */
+  const runsDeleted = () => {
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(AI_SEEN));
+  };
 
-    const ws = info?.workspace;
-    const note = !info?.configured
-      ? T.notConfigured
-      : all
-        ? fill(info.local ? T.askSentLocal : T.askSent, { name: info.provider, host: info.host, model: info.model }) +
-          (ws ? ` ${fill(!ws.meaning ? T.indexWords : ws.ready ? T.indexMeaning : T.indexing, { n: ws.pages.toLocaleString(whispmind.locale) })}` : "") +
-          (ws?.error ? ` ${fill(T.indexError, { error: ws.error })}` : "") +
-          (info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "")
-        : fill(info.local ? T.chatSentLocal : T.chatSent, { name: info.provider, host: info.host, model: info.model }) +
-          (info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "") +
-          (pageText().length > MAX_PAGE ? ` ${fill(T.chatCut, { max: MAX_PAGE.toLocaleString(whispmind.locale) })}` : "");
+  const setScope = (next) => {
+    scope = next;
+    try {
+      localStorage.setItem(SCOPE, next);
+    } catch {
+      // Kept until the app is reloaded.
+    }
+    engine.touch();
+    // The state of the index comes with /info: draw again when it has answered.
+    if (next === "all") void Promise.resolve(refresh()).then(engine.touch);
+  };
 
+  /** One message of the conversation. `onSteps` asks its question again as work in steps. */
+  function Message({ m, index, last, ctx, onRetry, onSteps, stepsBlocked, copied, tools }) {
+    if (m.role === "user") return h("div", { className: "ai-msg-user", "aria-label": T.you }, m.content);
+    // Worked out in steps: the app's card follows the run, and says itself what changes (the list around it must not).
+    if (m.runId)
+      return h(
+        "div",
+        { className: "ai-msg-bot ai-msg-run", "aria-live": "off" },
+        ai &&
+          h(ai.RunCard, {
+            runId: m.runId,
+            onWorking: (working) => tools.working(m.runId, working),
+            onRetry: onSteps ? () => onSteps(index) : undefined,
+            actions: (result) => [
+              ctx.canEdit &&
+                ctx.insert &&
+                h(
+                  "button",
+                  { key: "insert", type: "button", className: "ai-btn", onClick: () => tools.insert({ content: withRunLinks(result.text, result.sources, window.location.origin) }) },
+                  T.insertPage,
+                ),
+              h("button", { key: "copy", type: "button", className: "ai-btn", onClick: () => tools.copy({ content: result.text }, index) }, copied === index ? T.copied : T.copy),
+            ],
+          }),
+      );
+    const sources = m.pending ? [] : cited(m);
     return h(
       "div",
-      { className: "ai-chat", "data-assistant-chat": "" },
+      { className: "ai-msg-bot" },
+      m.pending && m.thinking && !m.content && h("div", { className: "ai-state" }, h(Thinking, { since: m.thinking })),
+      (m.content || m.pending) &&
+        h(
+          "div",
+          { className: "ai-answer" },
+          h(whispmind.ui.Markdown, {
+            text: m.content,
+            cite: (n, key) => {
+              const source = m.sources?.find((x) => x.n === n);
+              return source ? citeLink(source, key) : null;
+            },
+          }),
+          m.pending && h("span", { className: "ai-cursor", "aria-hidden": true }),
+        ),
+      sources.length > 0 &&
+        h(
+          "div",
+          { className: "ai-sources" },
+          h("div", { className: "ai-sources-title" }, T.sources),
+          sources.map((x, j) =>
+            x.gone
+              ? h(
+                  "span",
+                  { key: `${x.n}-${j}`, className: "ai-source ai-source-gone", title: T.gone },
+                  h("span", { className: "ai-cite ai-gone" }, x.n),
+                  h("span", null, x.title || "…"),
+                )
+              : h(
+                  "a",
+                  { key: x.id, className: "ai-source", href: `/page/${x.id}`, onClick: (e) => openPage(e, x.id) },
+                  h("span", { className: "ai-cite" }, x.n),
+                  h("span", null, `${x.icon && !/^(https?:|\/)/.test(x.icon) ? `${x.icon} ` : ""}${x.title || "…"}`),
+                  // The database a row is in, the page a sub-page is under: tells apart pages of the same name.
+                  x.in && h("span", { className: "ai-source-in" }, x.in),
+                ),
+          ),
+        ),
+      !m.pending && m.help?.length > 0 && h("div", { className: "ai-help-from" }, fill(T.helpFrom, { titles: m.help.map((x) => x.title).join(", ") })),
+      m.stopped && h("div", { className: "ai-state" }, T.stopped),
+      m.error && h("div", { className: "ai-error", role: "alert" }, m.error),
+      !m.pending &&
+        h(
+          "div",
+          { className: "ai-msg-tools" },
+          m.content.trim() && ctx.canEdit && ctx.insert && h("button", { type: "button", className: "ai-btn", onClick: () => tools.insert(m) }, T.insertPage),
+          m.content.trim() && h("button", { type: "button", className: "ai-btn", onClick: () => tools.copy(m, index) }, copied === index ? T.copied : T.copy),
+          last && m.error && h("button", { type: "button", className: "ai-btn", onClick: onRetry }, T.retry),
+          onSteps && m.content.trim() && h(ai.StepsButton, { kind: "after", disabled: stepsBlocked, onClick: () => onSteps(index) }),
+        ),
+    );
+  }
+
+  /** What the person has said about the conversations: renamed, deleted, one opened. */
+  function History({ S, about, canAll, onBack, onOpen }) {
+    const [state, setState] = React.useState({ loading: true, list: [], error: null, keep: !!info?.chats?.keep });
+    React.useEffect(() => {
+      let alive = true;
+      whispmind
+        .api("/chats")
+        .then((r) => alive && setState({ loading: false, list: r.chats, error: null, keep: r.keep }))
+        .catch((e) => alive && setState({ loading: false, list: [], error: e instanceof Error ? e.message : String(e), keep: false }));
+      return () => {
+        alive = false;
+      };
+    }, []);
+    const { here, others } = groupChats(state.list, { scope: about, pageId: S.pageId, current: S.chatId });
+    /** Changes the list. After a delete, `next(list)` names the conversation that takes the focus (null: Back does). */
+    const inList = (fn, next) => setState((s) => ({ ...s, list: fn(s.list), next: next?.(s.list) }));
+    const root = React.useRef(null);
+    const back = React.useRef(null);
+    // The button that opened the history is gone: Back takes the focus.
+    React.useEffect(() => back.current?.focus({ preventScroll: true }), []);
+    // A conversation deleted takes its button away, and the focus with it, unless the person has gone on elsewhere.
+    React.useLayoutEffect(() => {
+      if (state.next === undefined || (document.activeElement && document.activeElement !== document.body)) return;
+      const row = [...root.current.querySelectorAll("[data-chat]")].find((el) => el.dataset.chat === state.next);
+      (row?.querySelector("button:not(:disabled)") ?? back.current)?.focus();
+    }, [state]);
+    const problem = (e) => whispmind.ui.alert(e instanceof Error ? e.message : String(e));
+    const rename = async (c) => {
+      const name = await whispmind.ui.prompt(T.renamePrompt, { initial: c.title, confirmLabel: T.rename });
+      if (name === null || !name.trim()) return;
+      try {
+        const r = await whispmind.api(`/chats/${encodeURIComponent(c.id)}`, { method: "PATCH", body: { title: name.trim() } });
+        inList((list) => list.map((x) => (x.id === c.id ? r.chat : x)));
+        engine.retitle(c.id, r.chat.title);
+      } catch (e) {
+        await problem(e);
+      }
+    };
+    const remove = async (c) => {
+      if (!(await whispmind.ui.confirm(T.deleteConfirm, { confirmLabel: T.delete, danger: true }))) return;
+      try {
+        await whispmind.api(`/chats/${encodeURIComponent(c.id)}`, { method: "DELETE" });
+        inList(
+          (list) => list.filter((x) => x.id !== c.id),
+          (list) => besideChat(groupChats(list, { scope: about, pageId: S.pageId, current: S.chatId }), c.id),
+        );
+        engine.forget(new Set([c.id]));
+        runsDeleted();
+      } catch (e) {
+        await problem(e);
+      }
+    };
+    const removeAll = async () => {
+      if (!(await whispmind.ui.confirm(T.deleteAllConfirm, { confirmLabel: T.deleteAll, danger: true }))) return;
+      try {
+        await whispmind.api("/chats", { method: "DELETE" });
+        inList(
+          () => [],
+          () => null,
+        );
+        engine.forget(null);
+        runsDeleted();
+      } catch (e) {
+        await problem(e);
+      }
+    };
+    // Also an answer that came since the list was read, or in the conversation under the history.
+    const answered = new Set(engine.unseen().map((c) => c.id));
+    const row = (c) => {
+      const where = c.scope === "all" ? T.scopeAll : c.pageTitle || T.untitledPage;
+      // Conversations kept before the administrator turned keeping off can still be read.
+      const openable = c.scope === "page" || canAll;
+      return h(
+        "li",
+        { key: c.id, className: "ai-hrow", "data-chat": c.id },
+        h(
+          "button",
+          { type: "button", className: "ai-hmain", disabled: !openable, onClick: () => onOpen(c) },
+          h("span", { className: "ai-htitle" }, c.title || T.untitled),
+          h(
+            "span",
+            { className: "ai-hsub" },
+            [where, whenText(c.updatedAt, Date.now(), whispmind.locale), c.run === "working" ? T.runWorking : c.run === "unseen" || answered.has(c.id) ? T.runNew : c.busy ? T.writing : ""]
+              .filter(Boolean)
+              .join(" · "),
+          ),
+        ),
+        h("button", { type: "button", className: "ai-btn ai-small", "aria-label": `${T.rename}: ${c.title || T.untitled}`, onClick: () => rename(c) }, T.rename),
+        h("button", { type: "button", className: "ai-btn ai-small", "aria-label": `${T.delete}: ${c.title || T.untitled}`, onClick: () => remove(c) }, T.delete),
+      );
+    };
+    const group = (title, list) => list.length > 0 && h("section", { key: title, className: "ai-hgroup" }, h("h3", { className: "ai-hhead" }, title), h("ul", { className: "ai-hlist" }, list.map(row)));
+    return h(
+      "div",
+      { ref: root, className: "ai-history", role: "region", "aria-label": T.historyTitle },
       h(
         "div",
-        { className: "ai-chat-list", ref: list, "aria-live": "polite" },
-        !messages.length &&
+        { className: "ai-bar" },
+        h("button", { ref: back, type: "button", className: "ai-btn", onClick: onBack }, T.back),
+        h("span", { className: "ai-bar-title" }, T.historyTitle),
+        state.list.length > 0 && h("button", { type: "button", className: "ai-btn", onClick: removeAll }, T.deleteAll),
+      ),
+      h(
+        "div",
+        { className: "ai-hbody" },
+        state.loading && h("div", { className: "ai-hello", role: "status" }, T.loading),
+        state.error && h("div", { className: "ai-error", role: "alert" }, state.error),
+        !state.loading && !state.error && !state.keep && h("div", { className: "ai-hello" }, state.list.length ? T.historyOff : T.historyNone),
+        !state.loading && !state.error && state.keep && !state.list.length && h("div", { className: "ai-hello" }, T.historyEmpty),
+        group(about === "all" ? T.scopeAll : T.historyHere, here),
+        group(T.historyOther, others),
+        info?.chats?.days > 0 && state.keep && h("div", { className: "ai-note" }, fill(T.historyDays, { days: info.chats.days })),
+      ),
+    );
+  }
+
+  /**
+   * The chat of the round button: questions about the page open (answers to insert in it), or, with `about` "all", about
+   * all the pages one can read, the pages cited under each answer. `S` is the conversation (see createEngine). `view`
+   * says whether it is shown ("chat"), or the history in its place ("history"); `onView` asks for the other.
+   */
+  function Chat({ S, ctx, about, canAll, view, onView, onOpenChat }) {
+    useEngine();
+    const [draft, setDraft] = React.useState("");
+    const [copied, setCopied] = React.useState(-1);
+    const list = React.useRef(null);
+    const box = React.useRef(null);
+    const root = React.useRef(null);
+    // The control of the chat that has the focus.
+    const held = React.useRef(null);
+    const stick = React.useRef(true);
+    const [hint, setHint] = React.useState(() => {
+      try {
+        return localStorage.getItem(HINT) === null;
+      } catch {
+        return true;
+      }
+    });
+
+    const toEnd = () => {
+      if (stick.current) list.current?.scrollTo({ top: list.current.scrollHeight });
+    };
+    // The newest text is in view, unless the reader has scrolled up to read.
+    React.useEffect(toEnd);
+    React.useEffect(() => {
+      if (view === "chat") box.current?.focus({ preventScroll: true });
+    }, [view, S]);
+    // Many controls go, or are turned off, once they are used (a suggestion, Send, "Try again", a notice's button): the
+    // chat itself takes the focus then, or it would fall out of the panel, which Escape could no longer close. It is not
+    // given to the text box, which would bring up the keyboard of a phone over the answer.
+    React.useLayoutEffect(() => {
+      if (!focusLost(held.current, document.activeElement, document.body)) return;
+      held.current = null;
+      root.current?.focus({ preventScroll: true });
+    });
+    // The text box is as tall as what is in it (the styles set the most), whoever put it there or took it out.
+    React.useLayoutEffect(() => {
+      if (!box.current) return;
+      box.current.style.height = "auto";
+      if (draft) box.current.style.height = `${box.current.scrollHeight}px`;
+    }, [draft, view]);
+
+    const full = engine.isFull(S);
+    const readOnly = engine.isReadOnly(S);
+    const blocked = !info?.configured || S.running || S.starting || S.loading || S.busy || full || readOnly;
+    // Work in steps: what the app says may be started, in a conversation kept on the server (the run's answer is its).
+    // `ai` never changes while the app is open, so the hook is called on every draw or on none.
+    const aiInfo = ai ? ai.useAiInfo() : null;
+    const withRuns = !!ai && !!info?.configured && !!info.chats?.keep && !readOnly;
+    const runs = withRuns ? ai.runAvailability(aiInfo.data) : { offered: false, blocked: null };
+    const [mode, setMode] = React.useState(answerMode);
+    const [depth, setDepth] = React.useState(runDepth);
+    const stepsOn = runs.offered && !runs.blocked;
+    // Changes may be suggested to someone who may edit what they are about: about everything, the server lists only that.
+    const canEdit = about === "all" || !!ctx.canEdit;
+    const pageData = () => (about === "page" ? { title: ctx.title() } : {});
+    // The consent asked for. It stays when runs are turned off meanwhile: the card says so.
+    const offer = withRuns ? S.offer : null;
+    const card = React.useRef(null);
+    // It grows once its steps and numbers are there, without the chat being drawn again: its buttons are kept in view.
+    React.useEffect(() => {
+      if (!card.current || typeof ResizeObserver === "undefined") return;
+      const watch = new ResizeObserver(toEnd);
+      watch.observe(card.current);
+      return () => watch.disconnect();
+    }, [offer?.id, view]);
+    // The runs at work, as their cards say (see RunCard).
+    const atWork = React.useRef(new Set());
+    /** Whether a run is at work in the conversation: it takes no other until that one is over. Says so. */
+    const runAtWork = () => {
+      if (!S.messages.some((m) => atWork.current.has(m.runId))) return false;
+      S.notice = { kind: "running", text: T.runBusy };
+      engine.touch();
+      return true;
+    };
+    const openOffer = (question) => {
+      const q = question?.trim();
+      if (!q || runAtWork()) return;
+      stick.current = true;
+      // Asked again as it is: the card on screen, with what was chosen on it.
+      if (offer?.question === q && offer.depth === depth && offer.effort === S.effort) {
+        toEnd();
+        card.current?.querySelector("[data-ai-offer]")?.focus({ preventScroll: true });
+        return;
+      }
+      S.offer = { id: ++offers, question: q, depth, effort: S.effort };
+      engine.touch();
+    };
+    const closeOffer = () => {
+      S.offer = null;
+      engine.touch();
+    };
+    const startSteps = async (question, choice) => {
+      stick.current = true;
+      runDepth = choice.depth;
+      setDepth(choice.depth);
+      await engine.startRun(S, question, choice, pageData());
+      // Off the text box once it is in the conversation.
+      setDraft((now) => (now.trim() === question ? "" : now));
+    };
+    /** Sends a question to be worked out in steps: after the consent, unless it isn't asked again here. */
+    const askInSteps = (question) => {
+      const q = question.trim();
+      if (!q || blocked || runAtWork()) return;
+      const kept = agreed.get(S.chatId);
+      // Agreed for one depth: another one, chosen since in another conversation, is asked about.
+      if (kept?.depth !== depth || ai.needsConsent(ai.consentMemory.has(S.chatId), false)) return openOffer(q);
+      const choice = { depth, web: false, proposals: kept.proposals && canEdit, effort: kept.effort };
+      startSteps(q, choice).catch((e) => {
+        S.notice = { kind: failureKind(e), text: describe(e) };
+        engine.touch();
+        // Turned off meanwhile: work in steps is no longer offered.
+        if (e?.code === "ai_runs_off") void aiInfo.refetch();
+      });
+    };
+    const ask = async (question) => {
+      const q = question.trim();
+      if (!q || blocked) return;
+      setDraft("");
+      stick.current = true;
+      // A question answered directly: the consent asked for another one goes.
+      S.offer = null;
+      const result = await engine.send(S, q, about === "page" ? { title: ctx.title(), text: (ctx.text?.() ?? "").slice(0, MAX_PAGE) } : {});
+      if (result.restore) setDraft((now) => now || q);
+    };
+    /** Sends what is typed or suggested, the way the composer says. */
+    const submit = (question) => (stepsOn && mode === "steps" ? askInSteps(question) : void ask(question));
+    const hinted = stepsOn && mode === "direct" && !blocked && !offer && ai.looksComplex({ text: draft, scope: about });
+    const retry = () => {
+      const q = [...S.messages].reverse().find((m) => m.role === "user")?.content;
+      if (q) void ask(q);
+    };
+    const tools = {
+      insert: async (m) => {
+        let content = withLinks(m.content, m.sources).trim();
+        try {
+          const res = await whispmind.api("/content", { method: "POST", body: { text: content } });
+          if (Array.isArray(res.content) && res.content.length) content = res.content;
+        } catch {
+          // Plain text then.
+        }
+        ctx.insert?.(content);
+      },
+      copy: async (m, i) => {
+        if (!(await whispmind.ui.copyText(m.content))) {
+          await whispmind.ui.alert(T.copyFailed);
+          return;
+        }
+        setCopied(i);
+        setTimeout(() => setCopied(-1), 1500);
+      },
+      /** A card says whether its run is at work. */
+      working: (runId, working) => {
+        if (working) return void atWork.current.add(runId);
+        atWork.current.delete(runId);
+        if (S.notice?.kind !== "running") return;
+        S.notice = null;
+        engine.touch();
+      },
+    };
+
+    if (view === "history") {
+      return h(History, {
+        S,
+        about,
+        canAll,
+        onBack: () => onView("chat"),
+        onOpen: onOpenChat,
+      });
+    }
+
+    const efforts = Array.isArray(info?.efforts) ? info.efforts.filter((e) => EFFORT_NAMES[e]) : [];
+    const level = S.effort !== "default" ? EFFORT_NAMES[S.effort] : LEVEL_NAMES[info?.effort?.chat] ?? T.effortDefault;
+    const ws = info?.workspace;
+    const where = !info?.configured
+      ? T.notConfigured
+      : about === "all"
+        ? fill(info.local ? T.askSentLocal : T.askSent, { name: info.provider, host: info.host, model: info.model }) +
+          (ws ? ` ${fill(!ws.meaning ? T.indexWords : ws.ready ? T.indexMeaning : T.indexing, { n: ws.pages.toLocaleString(whispmind.locale) })}` : "") +
+          (ws?.error ? ` ${fill(T.indexError, { error: ws.error })}` : "")
+        : fill(info.local ? T.chatSentLocal : T.chatSent, { name: info.provider, host: info.host, model: info.model }) +
+          ((ctx.text?.() ?? "").length > MAX_PAGE ? ` ${fill(T.chatCut, { max: MAX_PAGE.toLocaleString(whispmind.locale) })}` : "");
+    const note =
+      where +
+      (info?.configured && info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "") +
+      (info?.configured && info.thinking ? ` ${fill(T.effortNote, { level })}` : "") +
+      // The search service of AI runs can't be used, or failed: told to administrators, who alone get it.
+      (info?.configured && info.web?.error ? ` ${searchNote(info.web)}` : "") +
+      (info?.configured && !info.chats?.keep && !S.chatId && S.messages.length ? ` ${T.notKept}` : "");
+
+    const started = S.messages.length > 0 || S.loading || !!offer;
+    // What is typed stays in the text box: it may be the question a full conversation had no room for.
+    const startOver = () => engine.fresh(S.key);
+    /** A button of the bar: its name, or an icon where the thinking effort leaves no room for the name. */
+    const barButton = (label, path, props) =>
+      h(
+        "button",
+        { type: "button", className: "ai-btn", "aria-label": label, title: label, ...props },
+        h(
+          "svg",
+          { className: "ai-bar-icon", width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
+          h("path", { d: path }),
+        ),
+        h("span", { className: "ai-bar-label" }, label),
+      );
+    return h(
+      "div",
+      {
+        ref: root,
+        className: "ai-chat",
+        tabIndex: -1,
+        "data-assistant-chat": "",
+        onFocus: (e) => (held.current = e.target),
+        onBlur: () => (held.current = null),
+      },
+      h(
+        "div",
+        { className: `ai-bar${efforts.length > 1 ? " ai-bar-menu" : ""}` },
+        h("span", { className: "ai-bar-title", title: S.title }, S.title || ""),
+        efforts.length > 1 &&
           h(
-            React.Fragment,
-            null,
-            h("div", { className: "ai-hello" }, all ? T.askHello : T.chatHello),
+            "label",
+            { className: "ai-bar-effort" },
+            T.effortLabel,
             h(
-              "div",
-              { className: "ai-chips" },
-              (all ? [T.a1, T.a2, T.a3] : [T.s1, T.s2, T.s3, T.s4]).map((s) =>
-                h("button", { key: s, type: "button", className: "ai-chip", onClick: () => ask(s) }, s),
-              ),
+              "select",
+              {
+                className: "ai-select",
+                value: S.effort,
+                onChange: (e) => {
+                  // Work in steps at another effort is asked about again.
+                  if (S.chatId) ai?.consentMemory.forget(S.chatId);
+                  void engine.setEffort(S, e.target.value);
+                },
+              },
+              efforts.map((e) => h("option", { key: e, value: e }, EFFORT_NAMES[e])),
             ),
           ),
-        messages.map((m, i) =>
-          m.role === "user"
-            ? h("div", { key: i, className: "ai-msg-user", "aria-label": T.you }, m.content)
-            : h(
+        barButton(T.history, "M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5", { "data-assistant-history": "", onClick: () => onView("history") }),
+        barButton(T.newChat, "M12 5v14M5 12h14", { "data-assistant-new": "", disabled: S.running || S.starting || (!S.messages.length && !S.chatId), onClick: startOver }),
+      ),
+      info?.effortHint &&
+        hint &&
+        h(
+          "div",
+          { className: "ai-notice ai-hint", role: "note" },
+          h("span", null, T.effortHint),
+          h(
+            "button",
+            {
+              type: "button",
+              className: "ai-btn",
+              onClick: () => {
+                setHint(false);
+                try {
+                  localStorage.setItem(HINT, "1");
+                } catch {
+                  // Shown again after a reload: no matter.
+                }
+              },
+            },
+            T.gotIt,
+          ),
+        ),
+      h(
+        "div",
+        {
+          className: "ai-chat-list",
+          ref: list,
+          "aria-live": "polite",
+          onScroll: (e) => {
+            const el = e.currentTarget;
+            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          },
+        },
+        h(
+          "div",
+          { className: "ai-chat-inner" },
+          !started &&
+            h(
+              React.Fragment,
+              null,
+              h("div", { className: "ai-hello" }, about === "all" ? T.askHello : T.chatHello),
+              h(
                 "div",
-                { key: i, className: "ai-msg-bot" },
-                h(
-                  "div",
-                  { className: "ai-answer" },
-                  preview(h, m.content, (n, key) => {
-                    const source = m.sources?.find((x) => x.n === n);
-                    return source ? citeLink(source, key) : null;
-                  }),
-                  m.pending && h("span", { className: "ai-cursor", "aria-hidden": true }),
+                { className: "ai-chips" },
+                (about === "all" ? [T.a1, T.a2, T.a3] : [T.s1, T.s2, T.s3, T.s4]).map((s) =>
+                  h("button", { key: s, type: "button", className: "ai-chip", disabled: blocked, onClick: () => submit(s) }, s),
                 ),
-                !m.pending &&
-                  cited(m).length > 0 &&
-                  h(
-                    "div",
-                    { className: "ai-sources" },
-                    h("div", { className: "ai-sources-title" }, T.sources),
-                    cited(m).map((x) =>
-                      h(
-                        "a",
-                        { key: x.id, className: "ai-source", href: `/page/${x.id}`, onClick: (e) => openPage(e, x.id) },
-                        h("span", { className: "ai-cite" }, x.n),
-                        h("span", null, `${x.icon && !/^(https?:|\/)/.test(x.icon) ? `${x.icon} ` : ""}${x.title || "…"}`),
-                        // The database a row is in, the page a sub-page is under: tells apart pages of the same name.
-                        x.in && h("span", { className: "ai-source-in" }, x.in),
-                      ),
-                    ),
-                  ),
-                m.stopped && h("div", { className: "ai-state" }, T.stopped),
-                m.error && h("div", { className: "ai-error", role: "alert" }, m.error),
-                !m.pending &&
-                  m.content.trim() &&
-                  h(
-                    "div",
-                    { className: "ai-msg-tools" },
-                    ctx.canEdit && h("button", { type: "button", className: "ai-btn", onClick: () => insert(m.content, m.sources) }, T.insertPage),
-                    h("button", { type: "button", className: "ai-btn", onClick: () => copy(m.content, i) }, copied === i ? T.copied : T.copy),
-                  ),
               ),
+            ),
+          S.loading && h("div", { className: "ai-hello", role: "status" }, T.loading),
+          S.messages.map((m, i) => {
+            // The question an answer is to, to work it out in steps (again).
+            const asked = m.role === "assistant" && S.messages[i - 1]?.role === "user" ? S.messages[i - 1].content : "";
+            return h(Message, {
+              key: m.id ?? i,
+              m,
+              index: i,
+              last: i === S.messages.length - 1,
+              ctx,
+              onRetry: retry,
+              onSteps: runs.offered && asked ? () => openOffer(asked) : undefined,
+              stepsBlocked: !stepsOn || blocked,
+              copied,
+              tools,
+            });
+          }),
+          S.busy && h("div", { className: "ai-state", role: "status" }, T.busyNote),
+          offer &&
+            h(
+              "div",
+              {
+                key: "offer",
+                ref: card,
+                "aria-live": "off",
+                // A choice on the card may make it longer: nothing moves under the hand of the person then.
+                onChange: () => {
+                  stick.current = false;
+                },
+              },
+              h(ai.RunOffer, {
+                key: offer.id,
+                question: offer.question,
+                page: about === "page" ? { id: ctx.pageId } : null,
+                scope: about,
+                canEdit,
+                initial: { depth: offer.depth, effort: offer.effort },
+                onStart: async ({ dontAskAgain, ...choice }) => {
+                  // A refusal stays on the card, which shows it.
+                  await startSteps(offer.question, choice);
+                  if (dontAskAgain) {
+                    ai.consentMemory.remember(S.chatId);
+                    agreed.set(S.chatId, { depth: choice.depth, proposals: choice.proposals, effort: choice.effort });
+                  }
+                  closeOffer();
+                },
+                onCancel: closeOffer,
+              }),
+            ),
         ),
       ),
       h(
         "div",
         { className: "ai-chat-foot" },
+        full &&
+          h(
+            "div",
+            { className: "ai-notice", role: "alert" },
+            h("span", null, fill(T.chatFull, { max: (info?.chats?.maxMessages ?? 200).toLocaleString(whispmind.locale) })),
+            h("button", { type: "button", className: "ai-btn ai-primary", onClick: startOver }, T.newChat),
+          ),
+        readOnly &&
+          h(
+            "div",
+            { className: "ai-notice", role: "note" },
+            h("span", null, T.readOnly),
+            h("button", { type: "button", className: "ai-btn ai-primary", onClick: startOver }, T.newChat),
+          ),
+        // That the conversation is full is said above.
+        S.notice &&
+          S.notice.kind !== "full" &&
+          h(
+            "div",
+            { className: "ai-notice", role: "alert" },
+            h("span", null, S.notice.text),
+            (S.notice.kind === "gone" || S.notice.kind === "off") && h("button", { type: "button", className: "ai-btn", onClick: startOver }, T.newChat),
+            (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => onView("history") }, T.history),
+          ),
+        runs.offered &&
+          h(
+            "div",
+            { className: "ai-chat-mode" },
+            hinted && h(ai.StepsButton, { kind: "hint", onClick: () => openOffer(draft) }),
+            h(ai.RunMode, {
+              mode,
+              depth,
+              blocked: runs.blocked,
+              onChange: (next) => {
+                answerMode = next.mode;
+                runDepth = next.depth;
+                setMode(next.mode);
+                setDepth(next.depth);
+                // Another choice is asked about again.
+                if (S.chatId) ai.consentMemory.forget(S.chatId);
+              },
+            }),
+          ),
         h(
           "form",
           {
             className: "ai-chat-form",
             onSubmit: (e) => {
               e.preventDefault();
-              void ask(draft);
+              submit(draft);
             },
           },
           h("textarea", {
@@ -936,85 +2407,173 @@ export async function activate(whispmind) {
             className: "ai-input",
             rows: 1,
             value: draft,
-            placeholder: all ? T.askHint : T.chatHint,
-            "aria-label": all ? T.askHint : T.chatHint,
-            onChange: (e) => {
-              setDraft(e.target.value);
-              e.target.style.height = "auto";
-              e.target.style.height = `${e.target.scrollHeight}px`;
-            },
+            placeholder: about === "all" ? T.askHint : T.chatHint,
+            "aria-label": about === "all" ? T.askHint : T.chatHint,
+            onChange: (e) => setDraft(e.target.value),
             onKeyDown: (e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                void ask(draft);
+                submit(draft);
               }
             },
           }),
-          running
-            ? h("button", { type: "button", className: "ai-btn", onClick: () => controller.current?.abort() }, T.stop)
-            : h("button", { type: "submit", className: "ai-btn ai-primary", disabled: !draft.trim() || !info?.configured }, T.send),
+          S.running
+            ? h(
+                "button",
+                {
+                  type: "button",
+                  className: "ai-btn",
+                  onClick: () => {
+                    engine.stop(S);
+                    // This button becomes Send: the next question is typed first.
+                    box.current?.focus({ preventScroll: true });
+                  },
+                },
+                T.stop,
+              )
+            : h("button", { type: "submit", className: "ai-btn ai-primary", disabled: !draft.trim() || blocked }, T.send),
         ),
-        h(
-          "div",
-          { className: "ai-note" },
-          h("span", null, note),
-          messages.length > 0 &&
-            !running &&
-            h("button", { type: "button", className: "ai-btn", style: { fontSize: 12, padding: "1px 8px" }, onClick: () => setMessages([]) }, T.newChat),
-        ),
+        h("div", { className: "ai-note" }, h("span", null, note)),
       ),
     );
   }
 
-  // What the chat is about: the page open, or everything (remembered, and kept open from page to page).
-  let scope = "page";
-  try {
-    if (localStorage.getItem(SCOPE) === "all") scope = "all";
-  } catch {
-    // No storage: the page.
-  }
-  const asksAll = () => scope === "all" && !!info?.workspace;
-
   function Panel({ ctx }) {
-    const [, redraw] = React.useState(0);
-    const choose = (next) => {
-      scope = next;
-      try {
-        localStorage.setItem(SCOPE, next);
-      } catch {
-        // Kept until the app is reloaded.
+    useEngine();
+    const canPage = !!ctx.pageId && !!ctx.text;
+    const canAll = !!info?.workspace;
+    const about = canPage && canAll ? scope : canPage ? "page" : canAll ? "all" : null;
+    lastAbout = about;
+    const key = about === "all" ? "all" : `page:${ctx.pageId}`;
+    // A run at work, or one not looked at: a chat with nothing in it shows its conversation.
+    const pending = activity.working || activity.unseen;
+    React.useEffect(() => {
+      if (about && pending) void engine.resume(key, about, ctx.pageId);
+    }, [key, pending]);
+    const S = about ? engine.session(key, about, ctx.pageId) : null;
+    // The key the history is open over: about another page, or about everything, the chat itself is shown.
+    const [historyOver, setHistoryOver] = React.useState(null);
+    const view = historyOver === key ? "history" : "chat";
+    const setView = (next) => setHistoryOver(next === "history" ? key : null);
+    React.useEffect(() => setHistoryOver(null), [key]);
+    // An answer that came meanwhile is seen once its conversation is the one shown: not under the history, not when the
+    // chat opens on another, and not in passing, on the way to the page of another.
+    React.useEffect(() => {
+      if (followTo === ctx.pageId || Date.now() >= followUntil) followTo = null;
+      if (engine.show(view === "chat" && !followTo ? S : null)) panelHandle?.refresh();
+    });
+    React.useEffect(() => () => void engine.show(null), []);
+    /**
+     * Opens a conversation of the history, or one with a new answer: here, or on its own page, which the person is taken
+     * to. One the chat still has (`live`) is shown as it is. The history, if it is open, makes way for it.
+     */
+    const openChat = (c) => {
+      setView("chat");
+      if (c.scope === "all") {
+        if (!c.live) void engine.open("all", "all", null, c.id);
+        setScope("all");
+        return;
       }
-      redraw((n) => n + 1);
-      if (next === "all") void refresh().then(() => redraw((n) => n + 1));
+      if (!c.live) void engine.open(`page:${c.pageId}`, "page", c.pageId, c.id);
+      setScope("page");
+      if (c.pageId !== ctx.pageId || !canPage) {
+        // The chat goes with the person: it stays open on the other page, which shows the conversation.
+        followUntil = Date.now() + 5000;
+        followTo = c.pageId;
+        goTo(c.pageId);
+      }
     };
-    const all = asksAll();
-    if (!info?.workspace) return h(Chat, { key: ctx.pageId, ctx });
+    const news = newsElsewhere(engine.unseen(), activity.chat, S);
     return h(
       "div",
       { className: "ai-panel-wrap" },
-      h(
-        "div",
-        { className: "ai-scope" },
-        h("span", null, T.scopeLabel),
+      canPage &&
+        canAll &&
         h(
           "div",
-          { className: "ai-scope-tabs", role: "group", "aria-label": T.scopeLabel },
-          h("button", { type: "button", "aria-pressed": String(!all), onClick: () => choose("page") }, T.scopePage),
-          h("button", { type: "button", "aria-pressed": String(all), "data-assistant-scope": "all", onClick: () => choose("all") }, T.scopeAll),
+          { className: "ai-scope" },
+          h("span", null, T.scopeLabel),
+          h(
+            "div",
+            { className: "ai-scope-tabs", role: "group", "aria-label": T.scopeLabel },
+            h("button", { type: "button", "aria-pressed": String(about === "page"), onClick: () => setScope("page") }, T.scopePage),
+            h("button", { type: "button", "aria-pressed": String(about === "all"), "data-assistant-scope": "all", onClick: () => setScope("all") }, T.scopeAll),
+          ),
         ),
-      ),
-      all ? h(Chat, { key: "all", ctx, everything: true }) : h(Chat, { key: ctx.pageId, ctx }),
+      news &&
+        h(
+          "div",
+          { className: "ai-notice ai-hint", role: "status", "data-assistant-news": "" },
+          h("span", { className: "ai-news" }, fill(T.newsIn, { title: news.title || T.untitled })),
+          h(
+            "button",
+            {
+              type: "button",
+              className: "ai-btn",
+              onClick: () => {
+                // Seen, also when its page can no longer be opened.
+                if (news.session) engine.seen(news.session);
+                openChat(news);
+              },
+            },
+            T.newsOpen,
+          ),
+        ),
+      S ? h(Chat, { key, S, ctx, about, canAll, view, onView: setView, onOpenChat: openChat }) : h("div", { className: "ai-hello", style: { padding: 14 } }, T.noScope),
     );
   }
 
-  whispmind.registerPagePanel({
+  panelHandle = whispmind.registerPagePanel({
     label: T.chat,
     icon: "✨",
+    scope: "app",
+    resizable: true,
     visible: () => !!info?.available,
-    // Questions on everything go on while one opens the pages cited.
-    keepOpen: asksAll,
+    // An answer that came while its conversation was not on screen, or a run with an answer not looked at, or at work.
+    badge: () => engine.unseen().length > 0 || activity.unseen || (activity.working && "working"),
+    // Questions on everything go on while one opens the pages cited, and a conversation chosen in the history goes to its page.
+    keepOpen: () => lastAbout === "all" || Date.now() < followUntil,
     render: (ctx) => h(Panel, { ctx }),
   });
+
+  // Runs go on while the chat is closed, and across visits.
+  if (ai && info?.available) {
+    let said = { working: false, unseen: false };
+    let looks = 0;
+    let timer;
+    // The app counts every run not looked at, also one of a conversation that is hidden (its page in the trash or no
+    // longer shared) or can't be opened (questions on everything turned off), whose dot would never go: the
+    // conversations are asked for a new answer the person can get to.
+    const look = async () => {
+      const turn = ++looks;
+      let { working, unseen } = said;
+      let chat = null;
+      if (unseen) {
+        try {
+          const { chats } = await whispmind.api("/chats");
+          chat = chats.find((c) => c.run === "unseen" && (c.scope === "page" || !!info?.workspace)) ?? null;
+          unseen = !!chat;
+        } catch {
+          // Not reachable: as the app says.
+        }
+      }
+      // A later look has the newer answer.
+      if (turn !== looks) return;
+      activity = { working, unseen, chat };
+      panelHandle?.refresh();
+    };
+    ai.watchRuns((now) => {
+      said = now;
+      void look();
+    });
+    // Looking at a run, or deleting one, may leave only runs that don't count, which the app tells nothing new of.
+    if (typeof window !== "undefined") {
+      window.addEventListener(AI_SEEN, () => {
+        clearTimeout(timer);
+        if (said.unseen) timer = setTimeout(() => void look(), 200);
+      });
+    }
+  }
 
   const entry = (id, icon) => ({
     id,

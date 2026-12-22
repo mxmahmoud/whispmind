@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
-import { FILTER_OPERATORS_BY_KIND, normalizeOptions, t, type CellValue, type DatabaseFormConfig, type DatabaseProperty, type FilterKind, type FormCondition, type FormQuestion, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
-import { databaseForms, databaseProperties, databaseViews, pages, propertySnapshots } from "./db/schema.js";
-import type { Db } from "./db/index.js";
+import { and, desc, eq, ne } from "drizzle-orm";
+import { columnDefault, FILTER_OPERATORS_BY_KIND, normalizeOptions, renameTemplateReference, t, type CellValue, type DatabaseFormConfig, type DatabaseProperty, type FilterKind, type FormCondition, type FormQuestion, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
+import { automations, databaseForms, databaseProperties, databaseViews, pages, propertySnapshots } from "./db/schema.js";
+import type { Db, DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";
-import { listProperties, listRowPages, parseNumber, valueToText } from "./databases.js";
+import { listProperties, listRowPages, listUniqueConstraints, parseNumber, valueToText } from "./databases.js";
 import { propertyDependents, type PropertyDependent } from "./property-guard.js";
 import { assertNotConstrained, assertStillUnique } from "./unique-constraints.js";
 
@@ -169,6 +169,97 @@ export function planConversion(rows: { id: string; value: CellValue }[], from: D
     rows: values.size,
     policy,
   };
+}
+
+// --- A column's default value -------------------------------------------------------------------------------
+
+/**
+ * A column's settings after its type or options changed (`config`, the new ones), with `wanted` as its default value
+ * when the column takes it, and none otherwise: a default it doesn't fit any more goes, and so does one on a column that
+ * must stay unique (as when settings are saved, routes/databases.ts).
+ */
+function withDefault(db: DbLike, databaseId: string, propertyId: string, type: PropertyType, config: PropertyConfig, wanted: unknown): PropertyConfig {
+  const next: PropertyConfig = { ...config };
+  delete next.default;
+  if (wanted === undefined || wanted === null) return next;
+  if (listUniqueConstraints(db, databaseId).some((c) => c.propertyIds.includes(propertyId))) return next;
+  const fit = columnDefault({ type, config: { ...next, default: wanted as PropertyConfig["default"] } });
+  if (fit !== null) next.default = fit;
+  return next;
+}
+
+/** A column's default as a cell of the converted column would hold it (see planConversion); null for none. */
+function convertedDefault(prop: DatabaseProperty, to: PropertyType, plan: ConversionPlan, mapping: Record<string, string | number>): unknown {
+  const value = columnDefault(prop);
+  // A rule (the person adding the row, a day) belongs to person and date columns, which are not converted.
+  if (value === null || (typeof value === "object" && !Array.isArray(value))) return null;
+  if (prop.type === "select" || prop.type === "multi_select") {
+    if (to === "text") return valueToText(value as CellValue, prop) || null;
+    if (to === "multi_select") return [value];
+    return Array.isArray(value) ? (value[0] ?? null) : null;
+  }
+  if (prop.type === "number") return valueToText(value as CellValue, prop) || null;
+  // From text, through the mapping as the cells go.
+  const text = String(value).trim();
+  const hit = Object.entries(mapping).find(([k]) => norm(k) === norm(text))?.[1];
+  if (to === "number") {
+    const n = hit !== undefined ? (typeof hit === "number" ? hit : parseNumber(String(hit))) : parseNumber(text);
+    return n !== null && Number.isFinite(n) ? n : null;
+  }
+  const name = hit !== undefined && String(hit).trim() ? String(hit).trim() : text;
+  return plan.config.options?.find((o) => norm(o.name) === norm(name))?.id ?? null;
+}
+
+// --- Renaming a column ---------------------------------------------------------------------------------------
+
+/** The variables {{row.…}} reads from the row itself, which come before its columns (fillTemplate takes the first match). */
+const ROW_OWN_VARIABLES = new Set(["row.id", "row.title", "row.url"]);
+
+/**
+ * After a column of a database is renamed, the steps that run on its rows name it by its new name: prop("old") in their
+ * {{= formula}} parts, and {{row.<old name>}}. Those of the database's automations and of its button columns (formula
+ * columns are rewritten by the rename itself). Called before the column itself is renamed. Who an automation runs as,
+ * and when it was last changed, stay as they are.
+ *
+ * {{row.<old name>}} is matched as fillTemplate reads it: spaces around it and case don't count. It is left alone when
+ * another column has that name too, or when it is one of the row's own variables ({{row.url}}): then it never read this
+ * column. It becomes {{row.<column id>}} when the new name couldn't be read in its place (a brace, spaces around it, the
+ * name of another column or of a row variable).
+ */
+export function renameStepReferences(db: DbLike, databaseId: string, propertyId: string, oldName: string, newName: string): void {
+  const key = (name: string) => `row.${name}`.toLowerCase();
+  const others = db
+    .select({ name: databaseProperties.name })
+    .from(databaseProperties)
+    .where(and(eq(databaseProperties.databaseId, databaseId), ne(databaseProperties.id, propertyId)))
+    .all();
+  const taken = new Set([...ROW_OWN_VARIABLES, ...others.map((p) => key(p.name))]);
+  const oldKey = taken.has(key(oldName)) ? null : key(oldName);
+  const readable = newName !== "" && newName.trim() === newName && !/[{}]/.test(newName) && !taken.has(key(newName));
+  const variable = `{{row.${readable ? newName : propertyId}}}`;
+  const renameVariable = (text: string) =>
+    oldKey === null || !text.includes("{{")
+      ? text
+      : text.replace(/\{\{([^{}]+)\}\}/g, (whole: string, raw: string) => (raw.trim().toLowerCase() === oldKey ? variable : whole));
+  const rewrite = (value: unknown): unknown =>
+    typeof value === "string"
+      ? renameVariable(renameTemplateReference(value, oldName, newName))
+      : Array.isArray(value)
+        ? value.map(rewrite)
+        : value && typeof value === "object"
+          ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rewrite(v)]))
+          : value;
+  const changed = (before: unknown, after: unknown) => JSON.stringify(before) !== JSON.stringify(after);
+  for (const a of db.select({ id: automations.id, steps: automations.steps }).from(automations).where(eq(automations.databaseId, databaseId)).all()) {
+    const steps = rewrite(a.steps);
+    if (changed(a.steps, steps)) db.update(automations).set({ steps }).where(eq(automations.id, a.id)).run();
+  }
+  for (const p of db.select().from(databaseProperties).where(and(eq(databaseProperties.databaseId, databaseId), eq(databaseProperties.type, "button"))).all()) {
+    const config = p.config as PropertyConfig;
+    if (!config.button) continue;
+    const button = { ...config.button, steps: rewrite(config.button.steps) as typeof config.button.steps };
+    if (changed(config.button, button)) db.update(databaseProperties).set({ config: { ...config, button } }).where(eq(databaseProperties.id, p.id)).run();
+  }
 }
 
 // --- What a property is used by ----------------------------------------------------------------------------
@@ -361,7 +452,11 @@ function prepare(db: Db, databaseId: string, propertyId: string, to: PropertyTyp
   const pages_ = listRowPages(db, databaseId);
   const rows = pages_.map((r) => ({ id: r.id, props: r.props as Record<string, unknown> | null, value: (r.props?.[prop.id] ?? null) as CellValue }));
   const asked = questionsOn(formOf(db, databaseId)?.config, prop.id);
-  const plan = planConversion(rows, prop, to, options, asked.map((q) => q.condition).filter(comparesValue).map((c) => c.value));
+  // A text default gets an option from text to select, as a cell's value does; the default follows the conversion.
+  const defaultText = prop.type === "text" ? columnDefault(prop) : null;
+  const compared = [...asked.map((q) => q.condition).filter(comparesValue).map((c) => c.value), ...(typeof defaultText === "string" ? [defaultText] : [])];
+  const plan = planConversion(rows, prop, to, options, compared);
+  plan.config = withDefault(db, databaseId, prop.id, to, plan.config, convertedDefault(prop, to, plan, options.mapping ?? {}));
   const dependents = propertyDependents(db, databaseId, prop);
   const views = viewReferences(db, databaseId, prop.id);
   const formQuestions = formReferences(asked, properties, (c) => convertFormCondition(c, prop, plan, options.mapping ?? {}) !== null);
@@ -596,7 +691,11 @@ export function mergeOptions(db: Db, databaseId: string, propertyId: string, fro
       props[prop.id] = prop.type === "select" ? into : [...new Set((v as string[]).map((x) => (gone.has(x) ? into : x)))];
       tx.update(pages).set({ props }).where(eq(pages.id, r.id)).run();
     }
-    tx.update(databaseProperties).set({ config: { ...prop.config, options: normalizeOptions(prop.type, options.filter((o) => !gone.has(o.id))) } }).where(eq(databaseProperties.id, prop.id)).run();
+    // A default naming a merged option names the target.
+    const kept: PropertyConfig = { ...prop.config, options: normalizeOptions(prop.type, options.filter((o) => !gone.has(o.id))) };
+    const before = prop.config.default;
+    const moved = typeof before === "string" ? (gone.has(before) ? into : before) : Array.isArray(before) ? before.map((x) => (gone.has(x) ? into : x)) : before;
+    tx.update(databaseProperties).set({ config: withDefault(tx, databaseId, prop.id, prop.type, kept, moved) }).where(eq(databaseProperties.id, prop.id)).run();
     // Conditions that named a merged option now name the target.
     const edit = (leaf: FilterJson): FilterJson => (leaf.propertyId === prop.id && typeof leaf.value === "string" && gone.has(leaf.value) ? { ...leaf, value: into } : leaf);
     for (const view of tx.select().from(databaseViews).where(eq(databaseViews.databaseId, databaseId)).all()) {

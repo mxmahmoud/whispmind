@@ -1,11 +1,13 @@
-import { useId, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useId, useMemo, useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { ChevronRight, CircleAlert, CircleCheck, FolderOpen, PackagePlus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { changedTies, t, type AdminPluginInfo, type PluginSetting } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { pickFiles } from "../editor/upload";
 import { Button, ErrorText, Rich } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
+import { AI_SERVICE_KEY, showAdminSection } from "../admin/AiAdmin";
+import { AI_INFO_KEY } from "../ai/hooks";
 
 interface AdminPluginList {
   plugins: AdminPluginInfo[];
@@ -34,6 +36,14 @@ function matches(p: AdminPluginInfo, query: string) {
 }
 
 /**
+ * Reads again, after plugins changed, what shows them or what they offer: the list here, the plugins the pages load,
+ * and what the assistant says of itself (to Administration › AI, and to whatever offers AI runs).
+ */
+export function refreshPluginData(qc: QueryClient) {
+  return Promise.all([["admin", "plugins"], ["plugins"], AI_SERVICE_KEY, AI_INFO_KEY].map((queryKey) => qc.invalidateQueries({ queryKey })));
+}
+
+/**
  * Administration section: turn plugins on or off and fill in their settings. The setup assistant shows some of them
  * only (`only`) or all but some (`except`).
  */
@@ -45,7 +55,7 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
     queryFn: () => api<AdminPluginList>("/admin/plugins"),
   });
   // Pages load the blocks and code of plugins: they need the new list.
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["admin", "plugins"] }), qc.invalidateQueries({ queryKey: ["plugins"] })]);
+  const refresh = () => refreshPluginData(qc);
   const update = useMutation({
     mutationFn: ({ id, ...body }: { id: string; enabled?: boolean; values?: Values }) => api(`/admin/plugins/${id}`, { method: "PATCH", body }),
     onSettled: refresh,
@@ -174,6 +184,14 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
             <PluginRow
               key={p.id}
               plugin={p}
+              // What AI runs may do is set on the Administration page (not in the setup assistant, which has no such section).
+              related={
+                manage && p.id === "assistant" ? (
+                  <a href="#ai" onClick={(e) => showAdminSection("ai", e)} className="text-blue-600 hover:underline" data-ai-settings-link>
+                    {t("ai.admin.fromPlugin")}
+                  </a>
+                ) : undefined
+              }
               pending={update.isPending || busy}
               onUpdate={(body) => update.mutateAsync({ id: p.id, ...body })}
               onUninstall={canInstall && !p.builtin ? () => void askConfirm(t("plugins.confirmUninstall", { name: p.name }), { danger: true }).then((ok) => ok && uninstall.mutate(p)) : undefined}
@@ -208,12 +226,15 @@ function PluginRow({
   pending,
   onUpdate,
   onUninstall,
+  related,
 }: {
   plugin: AdminPluginInfo;
   pending: boolean;
   onUpdate: (body: { enabled?: boolean; values?: Values }) => Promise<unknown>;
   /** Plugins added by the administrator can be removed. */
   onUninstall?: () => void;
+  /** Where else this plugin is set up. */
+  related?: ReactNode;
 }) {
   const panelId = useId();
   // A plugin that failed opens by itself, so the error is not missed.
@@ -268,6 +289,7 @@ function PluginRow({
           </a>
         )}
         {p.error && <p className="mt-2 text-sm text-red-600">{t("plugins.error", { error: p.error })}</p>}
+        {related && <p className="mt-2 text-sm">{related}</p>}
         {p.settings.length > 0 && (
           <form
             className="mt-3 space-y-3 rounded-md bg-neutral-50 p-3 dark:bg-neutral-900"
@@ -336,7 +358,7 @@ function Toggle({ label, checked, disabled, onChange }: { label: string; checked
 const input =
   "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800";
 
-function SettingField({
+export function SettingField({
   setting: s,
   current,
   value,
@@ -350,7 +372,7 @@ function SettingField({
   droppedBy?: string | null;
   onChange: (v: string | number | boolean | null) => void;
 }) {
-  const help = s.help && <span className="mt-1 block text-xs text-neutral-500">{s.help}</span>;
+  const help = s.help && <span className="mt-1 block text-xs text-neutral-500 [overflow-wrap:anywhere]">{s.help}</span>;
   if (s.type === "boolean") {
     const checked = (value ?? current) === true;
     return (
@@ -363,7 +385,8 @@ function SettingField({
       </label>
     );
   }
-  const shown = value ?? (typeof current === "object" ? "" : (current ?? ""));
+  // Emptied (null): shown empty until it is saved, when the default comes back; only one not touched shows what is saved.
+  const shown = value === undefined ? (typeof current === "object" ? "" : (current ?? "")) : (value ?? "");
   const passwordSet = s.type === "password" && typeof current === "object" && current?.set && !droppedBy;
   return (
     <label className="block text-sm">
@@ -380,6 +403,8 @@ function SettingField({
         <input
           className={input}
           type={s.type === "password" ? "password" : s.type === "number" ? "number" : "text"}
+          min={s.min}
+          max={s.max}
           value={String(shown)}
           placeholder={passwordSet ? `•••••••• (${t("plugins.passwordKept")})` : undefined}
           autoComplete={s.type === "password" ? "new-password" : undefined}

@@ -29,18 +29,28 @@ export interface CommentThread {
   comments: CommentInfo[];
 }
 
-/** A mention or a reply that concerns the user. */
+/**
+ * Notices about a page that are not mentions: "automation" for those an automation or a button sends, "system" for
+ * those Whispmind sends itself (an automation paused after repeated errors, for example).
+ */
+export const NOTICE_KINDS = ["automation", "system"] as const;
+export type NoticeKind = (typeof NOTICE_KINDS)[number];
+
+/** A mention, a reply or a notice that concerns the user. */
 export interface CommentNotification {
   id: string;
-  /** A mention or a reply in comments, or a mention in the page itself. */
-  kind: "mention" | "reply" | "page_mention";
+  /** A mention or a reply in comments, a mention in the page itself, or a notice about the page. */
+  kind: "mention" | "reply" | "page_mention" | NoticeKind;
   pageId: string;
   pageTitle: string;
   pageIcon: string | null;
-  /** Null for a mention in the page. */
+  /** Null for a mention in the page and for a notice. */
   threadId: string | null;
+  /** Who wrote the comment or the mention; for a notice, the person whose change led to it, if any. */
   actorName: string;
-  /** The comment's text, mentions written as names. */
+  /** The heading of a notice. Null for a mention in a page; absent for comments. */
+  title?: string | null;
+  /** The comment's text, mentions written as names; for a notice, its text. */
   excerpt: string;
   createdAt: string;
   read: boolean;

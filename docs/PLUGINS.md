@@ -73,7 +73,8 @@ my_plugin/
   "settings": [
     { "key": "url", "label": "Server address", "type": "text" },
     { "key": "apiKey", "label": "API key", "type": "password", "tiedTo": ["url"], "help": "Encrypted on the server." },
-    { "key": "mode", "label": "Mode", "type": "select", "default": "simple", "options": [{ "value": "simple", "label": "Simple" }] }
+    { "key": "mode", "label": "Mode", "type": "select", "default": "simple", "options": [{ "value": "simple", "label": "Simple" }] },
+    { "key": "rows", "label": "Rows a day", "type": "number", "default": 100, "min": 0, "max": 5000 }
   ]
 }
 ```
@@ -81,6 +82,9 @@ my_plugin/
 - `id`: lowercase letters, digits and `_` (2 to 40 characters). It appears in URLs and in page content.
 - Setting types: `text`, `password`, `number`, `boolean`, `select`. Passwords are encrypted (with
   `APP_SECRET`) and never sent back to the browser.
+- `min` and `max` (numbers only, both optional): the smallest and the largest value allowed. The settings form and the
+  server refuse a number outside them, with a message that names them; the `default` must be within them. A value saved
+  before the plugin had bounds stays as it is until someone changes it, so read it with care.
 - `tiedTo` (passwords only): the other settings the secret goes with, such as the address it is sent to, the service
   or the OAuth client it belongs to. A save that changes one of them deletes the saved secret, unless the same save
   brings a new one: a key is never sent to an address it wasn't typed for. The settings form says so before saving.
@@ -152,23 +156,66 @@ What `activate` receives:
 | `formulaFunction(name, { min, max, help, run })` | formula function computed on the server. `run` receives the already evaluated arguments (numbers, texts, booleans, lists, dates). |
 | `pages.role(userId, pageId)` | a user's role on a page |
 | `pages.readable(userId, pageIds)` | those of the pages given that a user may read (out of the trash), in the same order |
+| `pages.within(pageId)` | the page given and everything under it at any depth, databases and their rows included, as it is now: without what is in the trash, and nothing when the page itself is there or gone. It says nothing of who may read them: check with `pages.readable`. Use it rather than the `parentId` of `content.changed`, which doesn't report a page that was only moved. |
+| `pages.exists(pageId)` | whether a page, database or row is still there, in the trash or not: false once it is deleted for good. It says nothing of who may read it. What a plugin keeps about a page can then wait while the page is in the trash, and be deleted once the page is gone. |
 | `content.changed(after, limit)` | pages, databases and rows changed after `after` (`{ updatedAt, id }` of the last one read, or null to start), oldest first, at most `limit` (200 by default, 1,000 at most), templates and trash left out: `{ id, kind, title, icon, workspaceId, parentId, updatedAt, text }`, `text` being the page's text and a row's values. To build an index of one's own; show a user only what `pages.readable` lets through. |
 | `content.ids()` | ids of all the pages, databases and rows out of the trash, to forget the others |
+| `content.databases(userId, { within })` | the databases a user may read now, those changed last first (500 at most): `{ id, title, icon, views, columns, options }`, by their names, to tell which ones a question is about. Columns that every view hides are left out. `within`: only those under this page, or shown on it; for a row, not the database it belongs to. Databases in a template are left out, unless the page `within` is in it too. |
+| `content.databasesOn(userId, pageIds)` | ids of the databases these pages are, belong to (rows) or show, in the order of the pages: only what the user may read now, pages and databases, and none in a template |
+| `content.rows(userId, databaseId, { within, room })` | the rows of a database as the user may read them now, as text for a model: `{ id, title, icon, text }`, or null when the user can't read it, or when it is in a template that the page `within` isn't in. Counts and sums over all rows come first, then a table of up to 60 rows (not done and nearest in time first) within `room` characters (10,000 by default), then the names of the columns that hold no value in the rows looked at, and of those that aren't given (they lead to a database the user can't read, or there is no room for them). Dates are in the server's time zone. Hidden columns, row templates and the trash are left out. It is other people's text: put it between the tags of `ai.fence`. |
 | `HttpError` | error with an HTTP status |
 | `locale()` | language of the user being served (`"en"`, `"fr"`…) |
 | `userSecrets.get / set / delete(userId, value)` | data kept for one user (an account on another service, a token…), any JSON, stored encrypted with `APP_SECRET` and deleted with the user |
+| `records.put / get / list / delete / deleteWhere / clear / count / usage / users` | small JSON records kept for each user in the database (a chat and its messages…), see [Records kept for each user](#records-kept-for-each-user) |
+| `ai.provide(provider)` | makes the plugin's AI service the one AI runs use, once the plugin has started. `provider` has `info()`, `budget(userId)` and `complete(request)`, and may have `retrieve(request)` and `search(request)` (types in `apps/server/src/ai-types.ts`). `budget` gives `{ limit, used, scope }`, with `scope` `server` when the figures are everyone's. There is one at a time: the last one given takes the place of the one before, and none is left once its plugin stops. Its model calls under way are then aborted (`request.signal`) and their runs wait for the next service. Nothing it returns or throws may hold the service's key. `retrieve` may also return `databases`, the ids of the databases whose rows may answer the question, best first: the run reads them itself with the person's rights. Without it, a run about everything reads no database. `info()` may give `lowestEffort`, the effort below which a lighter step of a run doesn't go. |
+| `ai.runs.start / get / cancel / delete` | the AI runs of a person's conversations, with their rights and limits. `start(userId, { originId, originKey, recipe, request })` resolves with `{ id, created }` at once and the run works on its own; the same `originId` and `originKey` give the same run. It throws an `HttpError` when a run can't start: runs off (404 `ai_runs_off`), a request made with an API token, a limit reached, no service. When the requests of the day are used up (`ai_daily_limit`), `details.scope` says whose: `person` or `server`. `get(userId, id)` returns the run or null, `cancel(userId, id)` whether it was stopped, and `delete(userId, { id })`, `{ originId }` or `{ all: true }` how many were deleted. Runs of automations are out of reach. |
+| `ai.fence` | keeps text that isn't the person's request (a page, a web page) apart from it: `tag(name)` draws a tag for one request, `block(tag, text, { title })` puts the text between its tags, `wrap(text, tag)` only makes sure the text can't close the tag, `attr(value)` prepares a value for an attribute. |
 | `attachments.create({ userId, pageId, filename, mimeType, data })` | attaches a file to a page as if the user had uploaded it: they must be able to edit the page, and `MAX_UPLOAD_MB` applies. `data` is a Buffer or a stream (e.g. a `fetch` response's `body`). Returns `{ id, filename, mimeType, size, url }`. |
-| `request(userId, method, path, body)` | calls Whispmind's API (`/databases/…`, `/pages/…`, see [API.md](API.md)) as a user, with their rights, as if they had made the request. Resolves with the JSON answer, throws an `HttpError` on an error. |
+| `request(userId, method, path, body)` | calls Whispmind's API (`/databases/…`, `/pages/…`, see [API.md](API.md)) as a user, with their rights, as if they had made the request. Resolves with the JSON answer, throws an `HttpError` on an error. Row changes made this way count as an integration's, with the plugin's id: automations limited to integrations react to them, those limited to people don't (see [BUTTONS.md](BUTTONS.md#who-made-the-change)). |
 | `connectedAccount({ describe, disconnect })` | lists the user's account on another service in **My account › Connected services**: `describe(userId)` returns what to show ("ada@gmail.com") or null when not connected, `disconnect(userId)` forgets and revokes it. |
 | `redirect(url)` | return it from a route to send the browser elsewhere (a sign-in page of another service…) |
 | `appUrl` | Whispmind's address (`APP_URL`), e.g. to build an OAuth redirect address |
-| `net.request(url, options)` | an http(s) request to an address **a user typed** (a link to preview, a webhook): it refuses the server's own network and throws, unless `allowPrivate: true`. Options: `method` (`GET` by default, `POST`, `PUT`, `DELETE`, or a WebDAV method such as `PROPFIND`), `headers`, `body`, `timeoutMs`, `maxRedirects` (0 by default, each hop is checked), `maxBytes` (how much of the answer is read, 0 by default), `stream` (hands the answer over as it arrives, in `stream`, instead of reading it; `timeoutMs` then counts until the headers, and `idleMs` of silence ends it, 60 s by default). Resolves with `{ status, ok, url, headers, body, stream }` (`body` is a Buffer). Use it instead of `fetch` for such addresses. |
+| `net.request(url, options)` | an http(s) request to an address **a user typed** (a link to preview, a webhook): it refuses the server's own network and throws, unless `allowPrivate: true`. Options: `method` (`GET` by default, `POST`, `PUT`, `DELETE`, or a WebDAV method such as `PROPFIND`), `headers`, `body`, `timeoutMs`, `maxRedirects` (0 by default, each hop is checked), `maxBytes` (how much of the answer is read, 0 by default), `stream` (hands the answer over as it arrives, in `stream`, instead of reading it; `timeoutMs` then counts until the headers, and `idleMs` of silence ends it, 60 s by default), `signal` (an `AbortSignal`: aborted, it ends the request at any time, with an error). Resolves with `{ status, ok, url, headers, body, stream }` (`body` is a Buffer). Use it instead of `fetch` for such addresses. |
 | `net.isPrivateAddress(ip)` | whether an IP address is local (loopback, private ranges, link-local, IPv4 inside IPv6…) |
 | `binary(data, contentType)` | return it from a route to send a file instead of JSON. PNG, JPEG, GIF, WebP and AVIF images are shown in the browser; anything else is downloaded. |
 | `stream(data, contentType)` | return it from a route to send text as it is written (a model's answer): `data` is a stream or an async generator of strings, `contentType` is `text/plain; charset=utf-8` by default. Each chunk reaches the browser at once; when the browser goes away, the stream is destroyed (a generator's `finally` runs). Read it in the browser with `whispmind.fetch`. |
 | `markdown(text)` | page blocks, as the editor keeps them, from Markdown (headings, lists, to-dos, quotes, code, tables, links): to put text written elsewhere in a page. |
 
 A plugin must never send a user data they couldn't see themselves.
+
+### Records kept for each user
+
+`records` keeps small JSON records for each user in Whispmind's database, so a plugin needs no files or tables of its
+own for them: a chat and its messages, for example. Each plugin sees only its own records. They are deleted with the
+user's account, and kept when the plugin is turned off or uninstalled, as its settings are.
+
+```js
+const chat = whispmind.records.put(user.id, "chat", chatId, { scope: "page", pageId }, { title: "Trip plans" });
+whispmind.records.put(user.id, "msg", crypto.randomUUID(), { role: "user", content: question }, { parent: chatId });
+const last = whispmind.records.list(user.id, "msg", { parent: chatId, limit: 40 }).reverse();
+```
+
+- `put(userId, kind, id, data, { title, parent })` keeps `data`, any JSON value, under a kind and an id, in place of
+  the record that was there. A `title` (cut at 200 characters) or a `parent` (the id of the record it belongs to) left
+  out stays as it was. It returns the record: `{ kind, id, parent, title, data, size, createdAt, updatedAt }`, with
+  times in milliseconds since 1970.
+- `get(userId, kind, id)` returns a record, or null.
+- `list(userId, kind, { parent, limit, before })` returns records newest first: all of that kind, or those under
+  `parent` (`null`: those under none). It returns at most `limit` (100 by default, 1,000 at most). Pass the id of the
+  last record read as `before` to read on.
+- `count(userId, kind, { parent })` counts records. `delete(userId, kind, id)`, `deleteWhere(userId, kind, { parent })`
+  and `clear(userId, kind)` delete them; `kind` is optional for `clear`. Deleting a record leaves the ones under it:
+  delete those with `deleteWhere`.
+- `usage(userId)` returns `{ records, bytes, maxRecords, maxBytes, maxRecordBytes }`. `users()` returns the users who
+  have records, for a clean-up that goes through all of them (an age limit, for example).
+
+Limits, per user and plugin: 1 MB a record, and 20,000 records and 20 MB in all. Past them, `put` keeps nothing and
+throws an `HttpError` with a message in the user's language: 413 `record_too_large`, or 409 `plugin_storage_full`
+(`details.limit` is `"records"` or `"bytes"`). A record replaced by one no larger is always kept. Check `usage` before
+work whose result must not be lost. A kind is 1 to 64 letters, digits, `_`, `.`, `:` or `-`; an id is 1 to 200
+characters without control characters. Records are stored as plain JSON, like page content: keep passwords and tokens
+in `userSecrets`, and check `pages.readable` before showing a user what a record says about a page. A record that names
+an attached file keeps it from the clean-up of unused files, but doesn't stop people from deleting it on purpose.
 
 ### Example: syncing with another service
 
@@ -326,16 +373,44 @@ text (a paragraph per blank line) or editor blocks as JSON (for instance from `w
 
 ### A button at the bottom right of pages
 
-`whispmind.registerPagePanel({ label, icon, visible, render })` adds a round button at the bottom right of pages (one
-per plugin), which opens a panel beside the page (over it on a phone); Escape or its ✕ closes it. `render(ctx)`
-draws its content, with `ctx.pageId`, `ctx.title()` and `ctx.text()` (the page as plain text, as it is now),
-`ctx.canEdit`, `ctx.insert(content)` (below the cursor, or at the end of the page; plain text or editor blocks) and
-`ctx.close()`. The panel closes when another page is opened, unless `keepOpen()` returns true (a chat about every
-page, which follows the person from page to page: `render` is then called with the new page).
+`whispmind.registerPagePanel({ label, icon, visible, keepOpen, resizable, badge, scope, render })` adds a round button
+at the bottom right of the screen (one per plugin), which opens a panel beside the page (over it on a phone); Escape or
+its ✕ closes it. The app draws the buttons once for the whole app; the plugin only describes the panel. The buttons and
+the panel stay above a row opened in a side peek, and using them does not close the peek. While the page's comments
+are open, in the same corner, the buttons are hidden, and the comments are in front of a panel that was open before.
+
+- `render(ctx)` draws its content, with `ctx.pageId`, `ctx.title()` and `ctx.text()` (the page as plain text, as it
+  is now), `ctx.canEdit`, `ctx.insert(content)` (below the cursor, or at the end of the page; plain text or editor
+  blocks) and `ctx.close()`.
+- By default the panel is shown beside pages that have text. It closes when another page is opened, unless
+  `keepOpen()` returns true (a chat about every page, which follows the person from page to page: `render` is then
+  called with the new page). A row opened in a peek over the page does not close a panel that was opened beside that
+  page; the panel closes when that page is left.
+- `scope: "app"` shows the panel on every screen, databases and screens with no page included. `ctx.pageId`,
+  `ctx.text` and `ctx.insert` are then `null` where there is nothing to read or write (on a database `ctx.pageId` is
+  set, while `ctx.text` and `ctx.insert` are `null`), and `ctx.title()` is empty with no page. Check before calling
+  them.
+- `resizable: true` adds two buttons to the panel's header: wider (about 720 px, full height) and full size (over the
+  whole window, as a dialog that keeps the focus). Escape leaves full size first, then closes the panel. The size is
+  remembered per panel, on the device. On a phone only full size is offered. A panel in full size that stays open when
+  another page is opened goes back to its size before, so that the page can be seen.
+- `badge()` is read to show a dot on the round button. Return `true` for something that waits for the person, or
+  `"working"` while something is at work and there is nothing to see yet: the name of the button says which. `visible()`
+  and `badge()` are not watched: `registerPagePanel` returns `{ refresh }`, to call when what they read has changed.
+
+The bundled assistant is the model for a chat panel: it registers with `scope: "app"`, `resizable: true`, a `badge` and
+a `keepOpen`, keeps its conversations in a small store apart from React (`createEngine` in
+`apps/server/plugins/assistant/client.js`, exported for tests), and draws answers with `whispmind.ui.Markdown` and its
+`cite` hook. A request that is still running when the panel closes is not aborted: the store goes on, and `badge()` is
+true until the conversation with the new answer is on screen. Opened on another one, the chat says where the answer is.
+
+When a control goes once it is used (Stop, a suggestion, the entry just deleted), give the focus to something else in the
+panel: on the page itself, Escape no longer closes the panel, and the keyboard has to start again from the top.
 
 To read a route that returns `whispmind.stream(…)` as it arrives, `whispmind.fetch(path, { method, body, signal })` gives
-the `Response` (it throws, like `whispmind.api`, when the route answers with an error); pass an `AbortController`'s
-signal to stop it. The **AI assistant** plugin uses both: [`apps/server/plugins/assistant`](../apps/server/plugins/assistant).
+the `Response` (it throws, like `whispmind.api`, when the route answers with an error: the error has the `message`,
+`status`, `code` and `details` of the server's `HttpError`); pass an `AbortController`'s signal to stop it. The
+**AI assistant** plugin uses both: [`apps/server/plugins/assistant`](../apps/server/plugins/assistant).
 
 ### The app's interface
 
@@ -344,7 +419,9 @@ dark themes included):
 
 - `ui.showDialog((close) => element)`: draws `element` above the page, outside its content, until `close(value)` is
   called; returns a promise of that value.
-- `ui.Modal`: a dialog box, `{ title, onClose, wide, children }`.
+- `ui.Modal`: a dialog box, `{ title, onClose, wide, children }`. One taller than the window scrolls. The keyboard stays
+  in it: the first field gets the focus (on a touch screen, the box itself; a field with `autoFocus` keeps it), Tab goes
+  round in it, Escape calls `onClose`, and closing it gives the focus back to where it was.
 - `ui.Button`: a button, `{ variant: "primary" | "ghost" | "danger", ...button props }`.
 - `ui.confirm(message, { confirmLabel, danger })`: asks a question in the app's own dialog; returns a promise of `true`
   when it is confirmed, `false` otherwise. Use it instead of the browser's `confirm()`, which the macOS desktop app
@@ -357,6 +434,32 @@ dark themes included):
   returns a promise of the text typed, or `null` when it is cancelled. Use it instead of the browser's `prompt()`,
   which the macOS desktop app never shows: there it answers `null` at once. `type: "url"` gives phones the keyboard
   for addresses.
+- `ui.copyText(text)`: copies a text to the clipboard; returns a promise of `false` when the browser refused, so that
+  you can say so. Use it instead of `navigator.clipboard`, which browsers don't have at a plain `http` address (a server
+  on a home network), and call it straight from the click.
+- `ui.Markdown`: a component that draws text written in Markdown, `{ text, cite, onExternalLink, className }`, with
+  the app's own look (light and dark): `h(whispmind.ui.Markdown, { text })`. It understands headings, paragraphs (line
+  breaks are kept), nested bullet, numbered and to-do lists, quotes, fenced code (with a copy button), pipe tables (in
+  a scroller), rules, bold, italics, strikethrough, inline code and links. It is made for text a program wrote: it
+  draws React elements, never HTML, so nothing in the text can run. HTML is shown as text; an image is drawn as a link
+  with its label, never loaded; only `http`, `https`, `mailto` and page links (`/page/<id>`) are followed, any other
+  address stays text; a link to another site shows its host and, once clicked, asks in the app's own dialog (naming
+  the whole address) before it opens in a new tab. `cite(n, key)` draws a citation such as `[2]` or `[1, 3]` (return
+  nothing for a number that is not a source, and it stays text); `onExternalLink(url)` replaces the question and the
+  new tab, if the plugin wants to handle it itself.
+- `ui.ai`: the pieces that show AI runs (work done in steps on the server), for a plugin that starts them with
+  `whispmind.ai.runs.start` on its server side:
+  - `RunOffer`, the consent before a run: `{ question, page, scope, canEdit, initial, onStart, onCancel }`. It starts
+    nothing itself: `onStart` gets the person's choice (`depth`, `web`, `proposals`, `effort`, `dontAskAgain`).
+    `needsConsent` and `consentMemory` say when to show it.
+  - `RunCard`, `{ runId, onRetry, actions, onWorking }`: the steps of a run, then its answer, sources, notices and
+    suggested changes. `actions(result)` draws buttons under the answer. `onWorking(working)` is told whether the run is
+    at work, once that is known and each time it changes. Showing a finished run marks it seen.
+  - `ProposalList`, `EffortPicker`, `RunMode` (direct answer or work in steps) and `StepsButton`.
+  - `useAiInfo()` with `runAvailability(info)` (whether runs are offered, and why one can't start), `useRun(runId)`,
+    `looksComplex(request)` and `watchRuns(listener)` (for a dot on a round button; returns how to stop).
+
+  These use the app's own data cache: draw them in a panel or a block, not in `ui.showDialog`.
 
 Only one question (`ui.confirm`, `ui.prompt`) is asked at a time: asked while another one is waiting for its answer,
 it answers `false` or `null` at once. An alert shown meanwhile waits until the question is answered, and a question

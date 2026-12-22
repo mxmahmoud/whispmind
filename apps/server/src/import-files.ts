@@ -4,7 +4,6 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import yauzl from "yauzl";
 import mammoth from "mammoth";
-import { parse as parseHtmlDom } from "node-html-parser";
 import { FILE_IMPORT_DETAILS_MAX, isPlayableAudio, t, type CellValue, type FileImportJob, type NotionImportDetail } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { attachments, databaseProperties, databaseViews, pages } from "./db/schema.js";
@@ -13,8 +12,8 @@ import { appendContent, writeContent, type Collab, type ProseMirrorNode } from "
 import { assignUniqueIds } from "./databases.js";
 import { nextPosition } from "./pages.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "./import.js";
-import { checkContent, parseMarkdown, splitFrontMatter, type ImportedFile, type MarkdownLinks } from "./markdown-in.js";
-import { parseHtml } from "./html-in.js";
+import { checkContent, headingText, parseMarkdown, splitFrontMatter, type ImportedFile, type MarkdownLinks } from "./markdown-in.js";
+import { htmlTree, parseHtml } from "./html-in.js";
 
 /** The job, with what only the server keeps: who started it and the pages it made at the top (for undoing it). */
 export type FileImportServerJob = FileImportJob & { userId: string; parentId: string | null; created: string[] };
@@ -460,13 +459,13 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
       if (ext === ".md" || ext === ".markdown") {
         const { data, body } = splitFrontMatter(readText(n.file));
         const fmTitle = typeof data.title === "string" ? data.title.trim() : "";
-        const h1 = /^\s*#\s+(.+?)\s*#*\s*$/m.exec(body.split("\n").find((l) => l.trim()) ?? "")?.[1];
+        const h1 = firstHeading(body.split("\n").find((l) => l.trim()) ?? "");
         const icon = typeof data.icon === "string" && EMOJI.test(data.icon.trim()) ? data.icon.trim().slice(0, 16) : null;
         // The title written in the file, else its name.
-        return { title: fmTitle || h1?.trim() || n.name, icon };
+        return { title: fmTitle || h1 || n.name, icon };
       }
       if (ext === ".html" || ext === ".htm") {
-        const dom = parseHtmlDom(readText(n.file), { blockTextElements: { script: true, style: true } });
+        const dom = htmlTree(readText(n.file));
         const iconText = dom.querySelector(".page-header-icon .icon")?.text.trim() ?? "";
         // As parseHtml finds it: the exported title, the <title>, or the first heading.
         const title = dom.querySelector(".page-title")?.text.trim() || dom.querySelector("title")?.text.trim() || dom.querySelector("h1")?.text.trim();
@@ -645,7 +644,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
     const resolve = (target: string, wiki: boolean): { node?: ImportNode; file?: SourceFile } | null => {
       let t = target.trim();
       if (!wiki) {
-        t = t.replace(/[?#].*$/, "");
+        t = withoutQuery(t);
         try {
           t = decodeURIComponent(t);
         } catch {
@@ -693,7 +692,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
           return saveFile(n.pageId!, path.basename(hit.file.path), mimeOf(hit.file.path), null, hit.file.disk, hit.file.path);
         }
         // A link to a page of the import is the caller's; anything else is a link to a file that isn't there.
-        if (!hit?.node && (wiki || /\.\w{1,6}$/.test(target.replace(/[?#].*$/, "")))) note("linkMissing", { where: from, item: target.slice(0, 300) });
+        if (!hit?.node && (wiki || /\.\w{1,6}$/.test(withoutQuery(target)))) note("linkMissing", { where: from, item: target.slice(0, 300) });
         return null;
       },
     };
@@ -772,13 +771,19 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
   for (const f of allFiles) if (!used.has(f.path) && !byPath.get(key(f.path))?.node) note("fileUnused", { where: f.path });
 }
 
+/** The target of a link without its "?…" and "#…". */
+const withoutQuery = (target: string): string => target.split(/[?#]/, 1)[0]!;
+
+/** What a line says when it is a first-level heading ("# Title"), else nothing. */
+const firstHeading = (line: string): string => headingText(/^\s*#\s+([\s\S]*)$/.exec(line)?.[1] ?? "");
+
 /** A Markdown file as the editor's JSON: its front matter's tags as a line on top, its first heading left out when it is the title. */
 function markdownDoc(n: ImportNode, src: string, links: MarkdownLinks): ProseMirrorNode {
   const { data, body } = splitFrontMatter(src);
   const lines = body.split("\n");
   const firstAt = lines.findIndex((l) => l.trim());
-  const h1 = firstAt >= 0 ? /^\s*#\s+(.+?)\s*#*\s*$/.exec(lines[firstAt]!) : null;
-  if (h1 && (!n.title || h1[1]!.trim() === n.title.trim() || h1[1]!.trim() === n.name.trim())) lines.splice(firstAt, 1);
+  const h1 = firstAt >= 0 ? firstHeading(lines[firstAt]!) : "";
+  if (h1 && (!n.title || h1 === n.title.trim() || h1 === n.name.trim())) lines.splice(firstAt, 1);
   const doc = parseMarkdown(lines.join("\n"), { links });
   const tags = [data.tags, data.tag].flatMap((v) => (Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,\s]+/) : [])).filter(Boolean);
   if (tags.length) {

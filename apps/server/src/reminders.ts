@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { generateVAPIDKeys, sendNotification } from "web-push";
-import { appName, atLeast, type EmailKind, type Reminder } from "@whispmind/shared";
+import { appName, atLeast, iconText, REMINDER_TEXT_MAX, tIn, type EmailKind, type Locale, type Reminder } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
-import { pages, pushSubscriptions, reminders } from "./db/schema.js";
+import { pages, pushSubscriptions, reminders, users } from "./db/schema.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
 import { getPageRole } from "./permissions.js";
 
@@ -18,13 +18,15 @@ interface Found {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
+/** Ids of the reminders people add themselves start with this; a date in a page can't take one. */
+export const CUSTOM_PREFIX = "custom:";
 
 /** The line of text a date is in, without the dates themselves (shown apart). */
 const lineText = (block: ProseMirrorNode) =>
   prosemirrorToText({ ...block, content: (block.content ?? []).filter((c) => c.type !== "dateMention") })
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 300);
+    .slice(0, REMINDER_TEXT_MAX);
 
 /** Dates with a reminder in a page's content, with the line of text each one is in. */
 export function findReminders(content: ProseMirrorNode | null | undefined): Found[] {
@@ -36,6 +38,7 @@ export function findReminders(content: ProseMirrorNode | null | undefined): Foun
       if (
         typeof a.id === "string" &&
         a.id &&
+        !a.id.startsWith(CUSTOM_PREFIX) &&
         typeof a.remindUser === "string" &&
         a.remindUser &&
         typeof a.date === "string" &&
@@ -54,8 +57,9 @@ export function findReminders(content: ProseMirrorNode | null | undefined): Foun
 }
 
 /**
- * Brings the reminders of a page in line with its content: new dates get one, changed dates start again,
- * removed ones go. Pages used as templates have none.
+ * Brings the reminders of a page's dates in line with its content: new dates get one, changed dates start again
+ * (a "Later" ends with them), removed ones go. Pages used as templates have none. The reminders people added
+ * themselves about the page are left alone.
  */
 export function syncReminders(db: Db, pageId: string, content: ProseMirrorNode | null | undefined) {
   const page = db.select({ template: pages.template }).from(pages).where(eq(pages.id, pageId)).get();
@@ -64,7 +68,7 @@ export function syncReminders(db: Db, pageId: string, content: ProseMirrorNode |
     db
       .select()
       .from(reminders)
-      .where(eq(reminders.pageId, pageId))
+      .where(and(eq(reminders.pageId, pageId), eq(reminders.source, "mention")))
       .all()
       .map((r) => [r.mentionId, r]),
   );
@@ -78,11 +82,12 @@ export function syncReminders(db: Db, pageId: string, content: ProseMirrorNode |
       const old = existing.get(f.mentionId);
       if (!old) {
         tx.insert(reminders)
-          .values({ id: randomUUID(), pageId, ...f })
+          .values({ id: randomUUID(), pageId, source: "mention", ...f })
           .run();
       } else if (old.remindAt.getTime() !== f.remindAt.getTime() || old.userId !== f.userId) {
+        // It counts as set now: moved to a time long past, it was not missed (see the late summary).
         tx.update(reminders)
-          .set({ ...f, notifiedAt: null, dismissedAt: null })
+          .set({ ...f, notifiedAt: null, dismissedAt: null, snoozedUntil: null, createdAt: new Date() })
           .where(eq(reminders.id, old.id))
           .run();
       } else if (old.text !== f.text || old.date !== f.date) {
@@ -94,27 +99,48 @@ export function syncReminders(db: Db, pageId: string, content: ProseMirrorNode |
   });
 }
 
+type ReminderRow = typeof reminders.$inferSelect;
+
+/** When a reminder goes off: its time, or the end of its "Later" when that is after. */
+export const goesOffAt = (r: Pick<ReminderRow, "remindAt" | "snoozedUntil">): number =>
+  Math.max(r.remindAt.getTime(), r.snoozedUntil?.getTime() ?? 0);
+
+/** Reminders to send at this time: neither sent nor done (the partial index reminders_pending_idx), and not put off. */
+const pendingAt = (now: Date) =>
+  and(
+    lte(reminders.remindAt, now),
+    isNull(reminders.notifiedAt),
+    isNull(reminders.dismissedAt),
+    or(isNull(reminders.snoozedUntil), lte(reminders.snoozedUntil, now)),
+  );
+
+/** A reminder as its user sees it. */
+export function reminderOut(r: ReminderRow, page: { title: string; icon: string | null }, now = new Date()): Reminder {
+  return {
+    id: r.id,
+    pageId: r.pageId,
+    pageTitle: page.title,
+    pageIcon: page.icon,
+    date: r.date,
+    remindAt: r.remindAt.toISOString(),
+    text: r.text,
+    source: r.source,
+    snoozedUntil: r.snoozedUntil?.toISOString() ?? null,
+    due: goesOffAt(r) <= now.getTime(),
+  };
+}
+
 /** A user's reminders still to deal with, on pages they can still open, soonest first. */
 export function listReminders(db: Db, userId: string, now = new Date()): Reminder[] {
-  const rows = db
+  return db
     .select({ r: reminders, title: pages.title, icon: pages.icon })
     .from(reminders)
     .innerJoin(pages, eq(pages.id, reminders.pageId))
     .where(and(eq(reminders.userId, userId), isNull(reminders.dismissedAt)))
-    .orderBy(asc(reminders.remindAt))
-    .all();
-  return rows
+    .all()
     .filter(({ r }) => atLeast(getPageRole(db, userId, r.pageId), "viewer"))
-    .map(({ r, title, icon }) => ({
-      id: r.id,
-      pageId: r.pageId,
-      pageTitle: title,
-      pageIcon: icon,
-      date: r.date,
-      remindAt: r.remindAt.toISOString(),
-      text: r.text,
-      due: r.remindAt <= now,
-    }));
+    .sort((a, b) => goesOffAt(a.r) - goesOffAt(b.r))
+    .map(({ r, title, icon }) => reminderOut(r, { title, icon }, now));
 }
 
 /** The server's keys for Web Push, made on first use and kept in the data folder. */
@@ -130,10 +156,42 @@ export function vapidKeys(dataDir: string): { publicKey: string; privateKey: str
   }
 }
 
-/** Reminders older than this when first seen (the server was stopped, a date set in the past) aren't pushed. */
+/**
+ * Reminders more than this late when first seen are not sent one by one. Those that were missed (the server was
+ * stopped, or its clock was wrong) are named in one notification per person; those set on a time already long past
+ * are only listed.
+ */
 const TOO_LATE = 24 * 3600_000;
+/** Reminders a late summary names; it counts all of them. */
+const LATE_NAMED = 3;
+/** Tag of the late summary: a newer one replaces it on the device. */
+const LATE_TAG = "late-reminders";
+/**
+ * A tick whose time is this far behind the newest reminder sent doesn't trust its clock: it went back, as on a board
+ * without a clock battery that starts with an old time until it reaches a time server.
+ */
+const CLOCK_SLACK = 10 * 60_000;
+/**
+ * Reminders wait for the clock this long at most (on the process's own steady clock): past that, the stored time was
+ * the wrong one (sent while the clock was ahead), and it is set back to the clock's time so the next start doesn't wait.
+ */
+const CLOCK_DOUBT_MAX = 30 * 60_000;
+/** A push a device didn't take is tried again this long after the first failure, then dropped. */
+const RETRY_AFTER = [60_000, 4 * 60_000, 10 * 60_000] as const;
+/** Pushes waiting to be tried again; past this many, the oldest is dropped. */
+const RETRIES_MAX = 100;
 
 export type PushSender = (sub: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: string) => Promise<unknown>;
+
+interface Retry {
+  userId: string;
+  endpoint: string;
+  body: string;
+  /** Tries made again so far. */
+  tries: number;
+  first: number;
+  at: number;
+}
 
 /**
  * Background job that sends reminders as they fall due to every device of their user that accepted notifications.
@@ -159,19 +217,111 @@ export function createNotifier(
     return (send = (sub, payload) => sendNotification(sub, payload, { vapidDetails: { subject, ...keys }, TTL: 3600 }));
   };
 
-  /** Sends a notification to every device of a user. */
+  /** Sends to one device. A device that is gone (unsubscribed, browser reset) is forgotten. */
+  async function deliver(s: typeof pushSubscriptions.$inferSelect, body: string): Promise<"sent" | "gone" | "failed"> {
+    try {
+      await sender()({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body);
+      return "sent";
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode;
+      if (status === 404 || status === 410) {
+        db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, s.endpoint)).run();
+        return "gone";
+      }
+      opts.log.warn({ err }, "Couldn't send a notification");
+      return "failed";
+    }
+  }
+
+  // Pushes a device didn't take, by device and notification (a newer one with the same tag takes the place).
+  const retries = new Map<string, Retry>();
+
+  /**
+   * Sends a notification to every device of a user, and e-mails it when it has a kind. A device that fails is tried
+   * again on later ticks, that device alone: the e-mail is never sent twice.
+   */
   async function push(userId: string, payload: { title: string; body: string; url: string; tag: string }, kind?: EmailKind) {
     if (kind) opts.email?.(userId, kind, payload);
+    const body = JSON.stringify(payload);
     for (const s of db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId)).all()) {
-      try {
-        await sender()({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload));
-      } catch (err) {
-        const status = (err as { statusCode?: number }).statusCode;
-        // The device unsubscribed or the browser was reset.
-        if (status === 404 || status === 410) db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, s.endpoint)).run();
-        else opts.log.warn({ err }, "Couldn't send a notification");
-      }
+      if ((await deliver(s, body)) !== "failed") continue;
+      const key = `${s.endpoint}\n${payload.tag}`;
+      retries.delete(key);
+      if (retries.size >= RETRIES_MAX) retries.delete(retries.keys().next().value!);
+      const now = Date.now();
+      retries.set(key, { userId, endpoint: s.endpoint, body, tries: 0, first: now, at: now + RETRY_AFTER[0] });
     }
+  }
+
+  /** Tries again the pushes whose time has come, to the same device of the same user only. */
+  async function retryFailed(now: number) {
+    for (const [key, r] of [...retries]) {
+      if (r.at > now || retries.get(key) !== r) continue;
+      retries.delete(key);
+      const s = db
+        .select()
+        .from(pushSubscriptions)
+        .where(and(eq(pushSubscriptions.endpoint, r.endpoint), eq(pushSubscriptions.userId, r.userId)))
+        .get();
+      if (!s || (await deliver(s, r.body)) !== "failed") continue;
+      const tries = r.tries + 1;
+      // Not if the same notification failed anew meanwhile (that one starts its own tries).
+      if (tries < RETRY_AFTER.length && !retries.has(key)) retries.set(key, { ...r, tries, at: r.first + RETRY_AFTER[tries]! });
+    }
+  }
+
+  // The newest time a reminder was sent at: read once, then kept up to date by the ticks.
+  let newest: number | null | undefined;
+  // When the clock was first found behind, on the steady clock; null while it is trusted.
+  let doubtSince: number | null = null;
+  /** Whether this tick's time is too far behind the newest reminder sent to be trusted (logged once each time). */
+  function clockBehind(now: Date): boolean {
+    if (newest === undefined)
+      newest =
+        db
+          .select({ at: sql<number | null>`max(${reminders.notifiedAt})` })
+          .from(reminders)
+          .get()?.at ?? null;
+    if (newest === null || now.getTime() >= newest - CLOCK_SLACK) {
+      doubtSince = null;
+      return false;
+    }
+    const steady = performance.now();
+    if (doubtSince === null) {
+      doubtSince = steady;
+      opts.log.warn(
+        { now: now.toISOString(), newest: new Date(newest).toISOString() },
+        "The clock is behind the last reminder sent: reminders wait until it is right (30 minutes at most)",
+      );
+    }
+    if (steady - doubtSince < CLOCK_DOUBT_MAX) return true;
+    // The times stored are the wrong ones: without this, every start would wait half an hour again.
+    db.update(reminders).set({ notifiedAt: now }).where(gt(reminders.notifiedAt, now)).run();
+    opts.log.warn(
+      { now: now.toISOString(), newest: new Date(newest).toISOString() },
+      "The clock stayed behind the last reminder sent for 30 minutes: reminders go on, and the later times stored are set to now",
+    );
+    newest = now.getTime();
+    doubtSince = null;
+    return false;
+  }
+
+  /** One notification for the reminders a person missed, naming the first ones. */
+  async function pushMissed(userId: string, labels: string[]) {
+    const user = db.select({ locale: users.locale }).from(users).where(eq(users.id, userId)).get();
+    if (!user) return;
+    const locale = user.locale as Locale;
+    const named = labels.slice(0, LATE_NAMED).join(" · ");
+    await push(
+      userId,
+      {
+        title: tIn(locale, "reminders.missedPush", { count: labels.length }),
+        body: labels.length > LATE_NAMED ? `${named} …` : named,
+        url: "/reminders",
+        tag: LATE_TAG,
+      },
+      "reminders",
+    );
   }
 
   let running = false;
@@ -179,21 +329,52 @@ export function createNotifier(
     if (running) return;
     running = true;
     try {
+      if (clockBehind(now)) return;
       const due = db
-        .select({ r: reminders, title: pages.title, icon: pages.icon })
+        .select({ id: reminders.id, title: pages.title, icon: pages.icon })
         .from(reminders)
         .innerJoin(pages, eq(pages.id, reminders.pageId))
-        .where(and(lte(reminders.remindAt, now), isNull(reminders.notifiedAt), isNull(reminders.dismissedAt)))
+        .where(pendingAt(now))
+        .orderBy(asc(reminders.remindAt))
         .all();
-      for (const { r, title, icon } of due) {
-        db.update(reminders).set({ notifiedAt: now }).where(eq(reminders.id, r.id)).run();
-        if (now.getTime() - r.remindAt.getTime() > TOO_LATE || !atLeast(getPageRole(db, r.userId, r.pageId), "viewer")) continue;
+      const missed = new Map<string, string[]>();
+      for (const { id, title, icon } of due) {
+        // Each one is taken anew, as it is now: while an earlier push waits on the network, this one may have been
+        // put off, done, moved to another time or deleted. Then it is left as it is.
+        const r = db
+          .update(reminders)
+          .set({ notifiedAt: now })
+          .where(and(eq(reminders.id, id), pendingAt(now)))
+          .returning()
+          .get();
+        if (!r) continue;
+        newest = Math.max(newest ?? 0, now.getTime());
+        if (!atLeast(getPageRole(db, r.userId, r.pageId), "viewer")) continue;
+        const at = goesOffAt(r);
+        if (now.getTime() - at > TOO_LATE) {
+          // Missed if it was set before its time (createdAt moves when its time changes); one set on a time already
+          // long past is only listed.
+          if (r.createdAt.getTime() <= at) {
+            const labels = missed.get(r.userId) ?? [];
+            labels.push(r.text || title || r.date.replace("T", " "));
+            missed.set(r.userId, labels);
+          }
+          continue;
+        }
         await push(
           r.userId,
-          { title: `${icon ? `${icon} ` : ""}${title || appName()}`, body: r.text || r.date.replace("T", " "), url: `/page/${r.pageId}`, tag: r.id },
+          {
+            title: `${iconText(icon)}${title || appName()}`,
+            // A note made for the reminder has its text as title: the date says more.
+            body: r.text && r.text !== title ? r.text : r.date.replace("T", " "),
+            url: `/page/${r.pageId}`,
+            tag: r.id,
+          },
           "reminders",
         );
       }
+      for (const [userId, labels] of missed) await pushMissed(userId, labels);
+      await retryFailed(now.getTime());
     } finally {
       running = false;
     }

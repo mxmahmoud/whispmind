@@ -261,6 +261,9 @@ server {
 }
 ```
 
+Nginx's default `proxy_read_timeout` (60 s) is enough for the AI assistant: while its model thinks before writing,
+the server sends a short mark every 10 seconds, so the answer is never silent for long.
+
 **The visitor's address.** Sign-in attempts are limited per address (10 a minute) and per account (20 wrong
 passwords in 15 minutes). Behind a proxy, the address comes from the `X-Forwarded-For` header, which Whispmind only
 believes from a proxy on the same machine or private network. If your proxy has a public address (another
@@ -321,6 +324,15 @@ To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 - **Exports and backups**: pages and spaces exported, the full backup downloaded, a backup started by hand.
 - **Settings**: changes in Security, E-mail, SSO, automatic backups and plugins (the names of the settings changed,
   never the passwords or keys), SCIM tokens made or removed.
+- **Automations**: a database's automations created, changed (the names of the settings changed, never their content),
+  turned on, turned off or deleted, and those Whispmind paused after five failures in a row (without a person). The
+  line's target is the automation (its name); the database it belongs to is in the line's details. Single runs are not
+  logged here, but in the run log of each automation.
+- **AI runs**: runs of the assistant started and ended, with the person they work for, whether they came from the chat
+  or from an automation (then its name is the line's target), how they ended, and their number of model calls; the time
+  they worked is in the line's details, in the CSV. A run stopped by an administrator has a line of its own that names
+  the administrator. A suggested change that its owner applied has a line that says what it did (a new page, rows
+  added…). What was asked, read, answered or written is never logged.
 
 Each line has the person (their name is kept after their account is deleted), what the action was about (a page's
 title, a person, a space), a few facts (the role given, the settings changed) and the visitor's address (see
@@ -430,8 +442,8 @@ Whispmind sends nothing by e-mail until an administrator sets it up in **Adminis
 - **Resend**: an API key with the right to send, and the sender's domain verified in Resend.
 
 "Send a test e-mail" checks the settings. The password or key is stored encrypted with `APP_SECRET`. Once set up,
-reminders, mentions and replies are also e-mailed (each user can turn them off in My account), invitations with an
-address are sent to it, and the sign-in page offers "Forgot your password?".
+reminders, mentions, replies and the notifications of automations are also e-mailed (each user can turn each kind off
+in My account), invitations with an address are sent to it, and the sign-in page offers "Forgot your password?".
 
 ## Installing the app on a phone or computer
 
@@ -464,12 +476,32 @@ Pages and databases already opened on a device stay available without network, i
 
 ### Notifications
 
-Reminders set on dates in pages ("@remind tomorrow 9am") show as notifications. While Whispmind is open, the app shows
-them itself. To receive them with the app closed, open **Reminders** in the sidebar on each device and choose *Get
-notifications on this device*. This uses Web Push, which also needs **HTTPS**; on iPhone and iPad, Whispmind must first
-be added to the home screen (iOS 16.4 or later). The server makes its push keys on first use and keeps them in
-`/data/vapid.json` (part of the backup): if that file is lost, each device has to turn notifications on again.
-The server must be able to reach the browsers' push services (Google, Mozilla, Apple) over HTTPS.
+Reminders set on dates in pages ("@remind tomorrow 9am"), and those a person adds (see
+[EDITOR.md](EDITOR.md#reminders)), show as notifications. While Whispmind is open, the app shows them itself. To receive
+them with the app closed, open **Notifications** in the sidebar on each device and choose *Get notifications on this
+device*. This uses Web Push, which also needs **HTTPS**; on iPhone and iPad, Whispmind must first be added to the home
+screen (iOS 16.4 or later). The server makes its push keys on first use and keeps them in `/data/vapid.json` (part of
+the backup): if that file is lost, each device has to turn notifications on again. The server must be able to reach the
+browsers' push services (Google, Mozilla, Apple) over HTTPS.
+
+Reminders that come due while the server is stopped are sent when it starts again. Those more than a day late are not
+sent one by one: each person gets one notification naming them (and one e-mail, if they receive reminders by e-mail),
+and they stay in the list as due. A device that does not take a notification is tried again three times within ten
+minutes; the e-mail is sent only once.
+
+Keep the host's clock right (NTP). If the clock is more than ten minutes behind the last reminder sent, reminders wait
+until it is right, for half an hour at most, and the server logs a warning. This can happen on a small board without a
+clock battery, which starts with an old time until it reaches a time server. If the clock is still behind after half an
+hour, the server takes the stored time to be the wrong one (a reminder sent while the clock was ahead): it sets that
+time back to the current time, logs a second warning and sends reminders again, so the next start does not wait.
+
+Automations check dates and schedules every minute against the same clock. When it is more than ten minutes behind the
+newest run logged, they wait until it is right, and say so in the server log. After 30 minutes they go on, and the later
+times logged are set to now.
+
+Notifications from automations and buttons, and notices about your own automations, reach the same devices. They are
+listed with mentions under **Notifications**. A newer notice about the same row replaces the older one. Read notices go
+after 90 days, and at most 500 are kept per person.
 
 ## Importing from files
 
@@ -496,6 +528,8 @@ How files become pages:
   Markdown reads back as it was.
 - HTML and Word keep headings, lists, tables, images, links, bold and italic; formatting the editor doesn't
   have is left out.
+- HTML elements nested more than 100 levels deep are read without the elements around them. Rows shorter than others in
+  their table are filled up with empty cells, at most 50,000 in a file: tables that would need more become paragraphs.
 
 The report at the end counts the pages, databases, rows, files and links made, and lists what was **imported
 differently** (embedded content kept as a link, forms or navigation menus left out, files too large…): open a line

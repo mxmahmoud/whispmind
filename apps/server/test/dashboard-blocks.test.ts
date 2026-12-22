@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
 import * as Y from "yjs";
 import { contentRevision, placementTarget, checkNestedRetry } from "../src/dashboard-blocks.js";
-import { widgetKinds, widgetUpdate } from "../src/dashboard-widget-contract.js";
+import { widgetConfig, widgetCreate, widgetKinds, widgetUpdate, ROWS_COLUMNS_MAX } from "../src/dashboard-widget-contract.js";
 import { fields } from "../src/routes/dashboard-widgets.js";
+import { makeApp, setupAdmin } from "./helpers.js";
 
 describe("dashboard widget contract", () => {
   it("lets a patch name exactly the fields the route writes and lists back", () => {
@@ -126,5 +129,109 @@ describe("native CRDT relocation boundary", () => {
       expect(text(child).toString()).toBe("seed delayed");
     }
     a.destroy(); b.destroy(); reopened.destroy();
+  });
+});
+
+describe("rows widget columns", () => {
+  const rowsPatch = (config: object) => widgetUpdate.safeParse({ blockId: "b", expectedRevision: "r", config: { kind: "databaseRows", ...config } });
+
+  it("lists at most three distinct extra columns and defaults to none", () => {
+    expect(ROWS_COLUMNS_MAX).toBe(3);
+    expect(widgetConfig.parse({ kind: "databaseRows", databaseId: "db" })).toMatchObject({ properties: [] });
+    expect(widgetConfig.parse({ kind: "databaseRows", databaseId: "db", properties: ["a", "b", "c"] })).toMatchObject({ properties: ["a", "b", "c"] });
+    for (const properties of [["a", "b", "c", "d"], ["a", "a"], [""], [1], "a"]) {
+      expect(widgetConfig.safeParse({ kind: "databaseRows", databaseId: "db", properties }).success, JSON.stringify(properties)).toBe(false);
+      expect(rowsPatch({ properties }).success, JSON.stringify(properties)).toBe(false);
+    }
+    const create = (properties: unknown) => widgetCreate.safeParse({ blockId: randomUUID(), expectedRevision: "r", config: { kind: "databaseRows", databaseId: "db", properties } });
+    expect(create(["a"]).success).toBe(true);
+    expect(create(["a", "b", "c", "d"]).success).toBe(false);
+  });
+
+  it("keeps the columns out of a patch that does not name them and refuses them on other kinds", () => {
+    const patch = rowsPatch({ limit: 10 });
+    expect(patch.success && "properties" in patch.data.config).toBe(false);
+    expect(rowsPatch({ properties: [] }).success).toBe(true);
+    expect(widgetUpdate.safeParse({ blockId: "b", expectedRevision: "r", config: { kind: "chart", properties: ["a"] } }).success).toBe(false);
+  });
+});
+
+const apps: FastifyInstance[] = [];
+afterEach(async () => {
+  for (const app of apps.splice(0)) {
+    await app.close();
+    if (app.db.$client.open) app.db.$client.close();
+  }
+});
+
+describe("rows widget columns on the page routes", () => {
+  async function fixture() {
+    const app = await makeApp();
+    apps.push(app);
+    const admin = await setupAdmin(app);
+    const space = await admin.personalWorkspace();
+    const made = async (title: string) => (await admin.post("/api/databases", { workspaceId: space, title })).json().database;
+    const source = await made("Synthetic source");
+    const other = await made("Synthetic other");
+    const prop = async (database: { id: string }, name: string, type: string) => {
+      const res = await admin.post(`/api/databases/${database.id}/properties`, { name, type });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().property.id as string;
+    };
+    const ids = { title: source.properties.find((p: { type: string }) => p.type === "title").id as string, status: await prop(source, "Stage", "text"), due: await prop(source, "Due", "date"), score: await prop(source, "Score", "number"), extra: await prop(source, "Extra", "text"), button: await prop(source, "Go", "button"), foreign: await prop(other, "Elsewhere", "text") };
+    const pageId = await admin.createPage(space, "Synthetic home");
+    const endpoint = `/api/pages/${pageId}/dashboard-widgets`;
+    const revision = async () => (await admin.get(endpoint)).json().revision as string;
+    const create = async (config: object, blockId = randomUUID()) => ({ blockId, res: await admin.post(endpoint, { blockId, expectedRevision: await revision(), config: { kind: "databaseRows", databaseId: source.id, ...config } }) });
+    const patch = async (blockId: string, config: object) => admin.patch(endpoint, { blockId, expectedRevision: await revision(), config: { kind: "databaseRows", ...config } });
+    const listed = async () => (await admin.get(endpoint)).json().blocks as { blockId: string; valid: boolean; config: { properties?: string[]; limit?: number } | null }[];
+    return { app, admin, source, other, ids, create, patch, listed };
+  }
+
+  it("stores up to three columns of the source database in order, lists them back and keeps them on another patch", async () => {
+    const f = await fixture();
+    const created = await f.create({ properties: [f.ids.score, f.ids.status, f.ids.due] });
+    expect(created.res.statusCode, created.res.body).toBe(200);
+    expect(created.res.json().config.properties).toEqual([f.ids.score, f.ids.status, f.ids.due]);
+    expect((await f.listed())[0]).toMatchObject({ blockId: created.blockId, valid: true, config: { properties: [f.ids.score, f.ids.status, f.ids.due] } });
+    const limited = await f.patch(created.blockId, { limit: 10 });
+    expect(limited.statusCode, limited.body).toBe(200);
+    expect(limited.json().config).toMatchObject({ limit: 10, properties: [f.ids.score, f.ids.status, f.ids.due] });
+    const fewer = await f.patch(created.blockId, { properties: [f.ids.due] });
+    expect(fewer.json().config).toMatchObject({ limit: 10, properties: [f.ids.due] });
+    expect((await f.patch(created.blockId, { properties: [] })).json().config.properties).toEqual([]);
+  });
+
+  it("refuses a fourth column, a duplicate, the title, a button and the property of another database", async () => {
+    const f = await fixture();
+    const four = await f.create({ properties: [f.ids.score, f.ids.status, f.ids.due, f.ids.extra] });
+    expect(four.res.statusCode).toBe(400);
+    for (const bad of [[f.ids.score, f.ids.score], [f.ids.title], [f.ids.button], [f.ids.foreign], ["missing"]]) {
+      expect((await f.create({ properties: bad })).res.statusCode, JSON.stringify(bad)).toBe(400);
+    }
+    const ok = await f.create({ properties: [f.ids.score] });
+    expect(ok.res.statusCode, ok.res.body).toBe(200);
+    for (const bad of [[f.ids.foreign], [f.ids.score, f.ids.status, f.ids.due, f.ids.extra], [f.ids.title]]) {
+      expect((await f.patch(ok.blockId, { properties: bad })).statusCode, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await f.listed())[0]!.config!.properties).toEqual([f.ids.score]);
+  });
+
+  it("starts without columns when the widget is pointed at another database, unless it names new ones", async () => {
+    const f = await fixture();
+    const created = await f.create({ properties: [f.ids.score] });
+    const moved = await f.patch(created.blockId, { databaseId: f.other.id });
+    expect(moved.statusCode, moved.body).toBe(200);
+    expect(moved.json().config).toMatchObject({ databaseId: f.other.id, properties: [] });
+    const named = await f.patch(created.blockId, { databaseId: f.source.id, properties: [f.ids.due] });
+    expect(named.statusCode, named.body).toBe(200);
+    expect(named.json().config).toMatchObject({ databaseId: f.source.id, properties: [f.ids.due] });
+  });
+
+  it("shows a widget that names no columns as one without columns", async () => {
+    const f = await fixture();
+    const created = await f.create({});
+    expect(created.res.json().config.properties).toEqual([]);
+    expect((await f.listed())[0]).toMatchObject({ valid: true, config: { limit: 5, properties: [] } });
   });
 });

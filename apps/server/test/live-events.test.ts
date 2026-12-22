@@ -57,6 +57,20 @@ describe("live events", () => {
     expect(eveTab).toEqual([]);
   });
 
+  it("tells one person's tabs of their AI runs, and knows whether a tab is open", async () => {
+    const aliceId = await alice.id();
+    expect(app.liveEvents.connected(aliceId)).toBe(false);
+    const aliceTab = tab(aliceId);
+    const eveTab = tab(await eve.id());
+    expect(app.liveEvents.connected(aliceId)).toBe(true);
+    expect(app.liveEvents.connected(await boris.id())).toBe(false);
+    app.liveEvents.notify(aliceId, { type: "ai_run", runId: "run-1" });
+    expect(aliceTab).toEqual([{ type: "ai_run", runId: "run-1" }]);
+    expect(eveTab).toEqual([]);
+    // Nobody to tell: nothing happens.
+    app.liveEvents.notify(await boris.id(), { type: "ai_run", runId: "run-2" });
+  });
+
   it("streams the events to the signed-in person", async () => {
     await app.listen({ port: 0, host: "127.0.0.1" });
     const { port } = app.server.address() as { port: number };

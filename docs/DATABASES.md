@@ -110,3 +110,41 @@ A row opened as a page lists its properties above its content. To keep pages cle
   database itself is published (by its own link, or by the link of a page above it that includes its subpages), its
   rows are published with all their values, hidden properties included, whatever its views show. To keep a value
   private, keep it out of published databases.
+
+## Default values
+
+A column can give new rows a value of its own. Open the column's menu and set **Default value**:
+
+- Text, number, currency, percent, select, multi-select, status, checkbox, link, e-mail and phone columns take a value,
+  chosen with the same editor as their cells.
+- A person column can take **Person who adds the row**.
+- A date column can take **Today** or **Some days later** (up to 365 days after the day the row is added).
+
+A new row gets the default in every column it doesn't name. A value given when the row is added wins, and so does a cell
+of the row template it starts from; a value given empty stays empty. A cell the template leaves empty takes the default.
+Changing a row later never fills a cell with a default.
+
+Defaults apply to rows added in the app, by a public form (a question left unanswered takes the default, but a checkbox
+of the form is ticked only when the visitor ticked it; the row is added as the form's author), by a button or an
+automation (as the person it runs as), by a recurring template, through the API or MCP, and by plugins. Importing a CSV
+file or a Notion workspace, and the desktop sync, write their rows as they are, without defaults.
+
+"Today" is the day of whoever adds the row: the browser's in the app, the visitor's for a form, the automation's time
+zone for an automation, and the rule's time zone for a recurring template. When no day is given, or one more than a day
+away from the date in UTC, the server's day counts.
+
+A column that must stay unique can't have a default value, and a column with one can't be made unique. Removing the
+option a default names removes it from the default.
+
+### Conversions, merges and imports
+
+A column's default value follows changes to the column:
+
+- **Merging options**: a default naming a merged option now names the target option.
+- **Converting the column type**: the default is converted the way the cells are (select to text gives the option's
+  name, select to multi-select gives a one-item list, multi-select to select keeps the first option, number to text
+  gives the text, text to number reads the number, text to select picks the matching option, created as for a cell). A
+  default that no longer fits is removed. Restoring the conversion brings the old default back.
+- **Importing an export**: column settings are read as the app saves them. Unknown settings are left out, settings
+  that can't be read block the import ("The settings of the property … are not valid."), and a default the column
+  can't take, or one on a column in a unique constraint, is dropped.

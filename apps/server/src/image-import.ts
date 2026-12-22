@@ -10,6 +10,7 @@ import { fileStore, keepFiles } from "./files.js";
 import { requirePageRole } from "./permissions.js";
 import { assertUnlocked } from "./locks.js";
 import { fromAutomation, rowSnapshot } from "./automations.js";
+import { changeOrigin } from "./origin.js";
 import { recordActivity } from "./api-tokens.js";
 import { getInstanceSettings } from "./settings.js";
 import { decodeComponent, HttpError, notFound } from "./http.js";
@@ -129,7 +130,7 @@ function failureOf(err: unknown): Outcome {
   return { status: "failed", code: "internal_error", retryable: false };
 }
 
-/** Downloads running on the whole server. A waiter gives up at its deadline. */
+/** Downloads running on the whole server. A waiter gives up at its deadline, a time of `performance.now()`. */
 class Slots {
   private free: number;
   private readonly waiting: ((got: boolean) => void)[] = [];
@@ -152,7 +153,7 @@ class Slots {
           if (i >= 0) this.waiting.splice(i, 1);
           resolve(false);
         },
-        Math.max(0, deadline - Date.now()),
+        Math.max(0, deadline - performance.now()),
       );
       this.waiting.push(waiter);
     });
@@ -230,8 +231,8 @@ function importCall(app: FastifyInstance, req: FastifyRequest, opts: { userId: s
   const store = fileStore(app.config.dataDir);
   const hosts = getInstanceSettings(db).imageImportHosts;
   const maxBytes = Math.min(app.config.maxUploadMb, 25) * 1024 * 1024;
-  const started = Date.now();
-  const deadline = started + budgets.startMs;
+  // Measured with the clock that only moves forward: setting the server's time neither stretches nor cuts a call's time.
+  const deadline = performance.now() + budgets.startMs;
   /** Bytes this call has received, or may still receive for the items running. */
   let reserved = 0;
   /** Rows that received a file, for the token's activity. */
@@ -399,7 +400,7 @@ function importCall(app: FastifyInstance, req: FastifyRequest, opts: { userId: s
         const index = next++;
         if (index >= items.length) return;
         const item = items[index]!;
-        if (stopped() || Date.now() >= deadline) {
+        if (stopped() || performance.now() >= deadline) {
           results[index] = { index, rowId: item.rowId, status: "not_attempted", code: stopped() ? "stopped" : "time_budget_exhausted", retryable: true };
           continue;
         }
@@ -465,7 +466,7 @@ export async function importImages(
     call.changedRows.add(rowId);
     const after = before && rowSnapshot(db, databaseId, rowId);
     // Not awaited per item: they start now, and the call waits for them once, after its downloads.
-    if (before && after) call.automations.push(app.automations.rowChanged({ databaseId, rowId, before, after }).catch((err) => req.log.warn({ err }, "Automations after an image import failed")));
+    if (before && after) call.automations.push(app.automations.rowChanged({ databaseId, rowId, before, after, ...changeOrigin(req) }).catch((err) => req.log.warn({ err }, "Automations after an image import failed")));
   }
 
   async function run(item: ImageImportItem): Promise<Outcome> {

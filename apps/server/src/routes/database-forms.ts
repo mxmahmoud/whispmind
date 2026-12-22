@@ -7,6 +7,7 @@ import {
   isLocale,
   defaultFormConfig,
   isAnswered,
+  isCalendarDay,
   publicLinkUnlockInput,
   submitDatabaseFormInput,
   t,
@@ -116,7 +117,10 @@ function answerCell(property: DatabaseProperty, label: string, raw: unknown): Ce
   }
 }
 
-/** The row's values from the visitor's answers: only the questions asked, the required ones answered. */
+/**
+ * The row's values from the visitor's answers: only the questions asked, the required ones answered. A box of the form
+ * that isn't ticked is an answer too, asked or not: "no", whatever the column's default value or a template says.
+ */
 export function answersToValues(
   config: ReturnType<typeof configOf>,
   properties: DatabaseProperty[],
@@ -130,6 +134,7 @@ export function answersToValues(
     answers,
   );
   const values: Record<string, CellValue> = {};
+  for (const { property } of usable) if (property.type === "checkbox") values[property.id] = false;
   for (const { id } of asked) {
     const { question, property } = byId.get(id)!;
     const label = labelOf(question, property);
@@ -301,15 +306,17 @@ export const publicDatabaseFormRoutes: FastifyPluginAsync = async (app) => {
     if (input.website?.trim()) return done;
     const values = answersToValues(config, properties, input.answers);
     const titleProp = properties.find((p) => p.type === "title");
-    const body: { values: Record<string, CellValue>; title?: string } = { values };
+    // The visitor's day: the columns' default dates count from it.
+    const today = input.now.slice(0, 10);
+    const body: { values: Record<string, CellValue>; title?: string; today?: string } = { values, ...(isCalendarDay(today) ? { today } : {}) };
     // Named in the language of the team that reads the database: its author's.
     const locale = isLocale(author.locale) ? author.locale : requestLocale(req);
     if (!titleProp || !isAnswered(values[titleProp.id])) body.title = withLocale(locale, () => t("dbForm.rowTitle", { date: input.now.replace("T", " ") }));
-    // The row is added as the form's author, with the same checks as their own requests.
+    // The row is added as the form's author, with the same checks as their own requests; automations see a form's answer.
     const res = await app.inject({
       method: "POST",
       url: `/api/databases/${row.databaseId}/rows`,
-      headers: { ...actingAs(author, req.headers["accept-language"]).headers, "content-type": "application/json" },
+      headers: { ...actingAs(author, req.headers["accept-language"], "form").headers, "content-type": "application/json" },
       payload: JSON.stringify(body),
     });
     if (res.statusCode >= 400) {

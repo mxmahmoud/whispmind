@@ -200,7 +200,7 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 - Daily notes (optional, off by default; Ctrl+Alt+J, or ⌃⌥J on a Mac): one page per day under *Journal* in your
   personal space, made from the template you choose, with the previous and next notes and a calendar to go to any day.
 - Template gallery: ready-made templates in your language (project tracking, CRM, meeting notes, wiki, journal,
-  reading list, budget), templates shared with the whole server by administrators, and template files
+  reading list, budget, planning hub), templates shared with the whole server by administrators, and template files
   (`.whispmind-template.json`) to carry a template from one server to another.
 - Page history: versions kept automatically with their authors, changes highlighted, any version restored, or only
   one block of it (a deleted paragraph, or the older wording of a changed one). See
@@ -263,6 +263,7 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 
 - A personal home page with widgets: recently visited pages, your to-dos, favorites, upcoming events, the first rows of a
   database view (e.g. the open to-dos), arranged by each user.
+- A start page of your choice: any page or database you can read opens at start instead of the home page, if you wish.
 - Widgets for any page, from the "/" menu: charts of a database (bars, columns, line, donut), progress bars (of the
   year, of a goal, of the rows checked), countdown, Pomodoro timer, habit tracker, clock, weather, quote of the day and
   image carousel. Charts sum, average or take the minimum or maximum of a column, group dates by day, week, month,
@@ -274,11 +275,11 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 
 ### Automation
 
-- Database automations: when a row is added, a column changes or a date arrives, run steps on the row (e.g. "Status
-  set to Paid → fill in the payment date"), or on a schedule (every day, week or month), with the last runs, their duration
+- Database automations: when a row is added, a column changes, a row is removed or a date arrives, run steps on the
+  row (e.g. "Status set to Paid → fill in the payment date"), or on a schedule (every day, week, month, quarter or year), with the last runs, their duration
   and their errors listed, also manageable by AI agents through MCP (no webhook steps), e.g. a monthly row of a view's totals into a history database with `{{calc.<view>.<column>.sum}}`. Steps can hold formulas (`{{= dateAdd(prop("Due"), 1, "weeks")}}`).
-- Buttons with automations and forms: add a row, change the current row, create a page from a template, open a
-  link, call a webhook, after an optional form that can also be opened by a public link. See [docs/BUTTONS.md](docs/BUTTONS.md).
+- Buttons with automations and forms: add a row, change the current row, create a page from a template, add text to
+  a page, notify people, open a link, call a webhook, after an optional form that can also be opened by a public link. See [docs/BUTTONS.md](docs/BUTTONS.md).
 - Dates written in plain words (`@tomorrow 9am`, `@vendredi`, `@in 3 days`) with reminders, sent as notifications
   to the phone or computer, and by e-mail.
 - E-mail through any SMTP server or Resend, set in Administration: reminders, mentions, replies, invitations and
@@ -317,8 +318,10 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
     you ([docs/MAP.md](docs/MAP.md));
   - "AI assistant" (off by default): summarise, translate, improve or continue a selection, or ask about it, chat
     about a page or about everything one can read (the answer cites the pages, rights checked), with your own key
-    (Anthropic, OpenAI, Mistral) or a model on your network (Ollama); nothing is sent without a click
-    ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
+    (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). When an administrator allows it, the chat works
+    longer questions out in steps, and automations can ask the AI. Nothing is sent without a click, except by
+    automations that someone set up with an AI step and by the search by meaning, which indexes the pages, once an
+    administrator allows them ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
 
 ### Import, export and backups
 

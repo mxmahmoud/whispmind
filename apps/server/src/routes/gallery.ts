@@ -4,6 +4,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import {
   BUILTIN_TEMPLATES,
   currentLocale,
+  isTimeZone,
   parseTemplateFile,
   publishTemplateInput,
   SERVER_TEMPLATES_MAX,
@@ -14,6 +15,7 @@ import {
   useGalleryTemplateInput,
   type GalleryTemplate,
   type Locale,
+  type TemplateAutomationsAdded,
   type TemplateFile,
 } from "@whispmind/shared";
 import { pages, serverTemplates } from "../db/schema.js";
@@ -21,11 +23,13 @@ import { HttpError, notFound, parseBody, requireAdmin, requireUser } from "../ht
 import { CAN_CREATE_ROOT_PAGES, getPageRole, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { nextPosition, pageMeta, sortPages, toSummary } from "../pages.js";
 import { getInstanceSettings } from "../settings.js";
-import { assertBlankPage, copyTree } from "../templates.js";
+import { assertBlankPage, copyTreeCounted } from "../templates.js";
 import { builtinCategory, builtinTemplate, isBuiltinTemplate } from "../gallery-builtins.js";
 import { templateContents, templateToFile, useTemplateFile } from "../gallery.js";
 import { assertUnlocked } from "../locks.js";
 import { audit, settingsTarget } from "../audit.js";
+import { isGuest } from "../guests.js";
+import { INTERNAL_HEADER, INTERNAL_SECRET } from "../internal.js";
 
 /** The cards of the ready-made templates, by language (their contents don't change from one use to the next). */
 const builtinCards = new Map<Locale, GalleryTemplate[]>();
@@ -42,11 +46,25 @@ function builtinList(locale: Locale): GalleryTemplate[] {
         icon: file.icon,
         category: builtinCategory(key),
         contents: templateContents(file),
+        automations: file.automations?.length ?? 0,
       };
     });
     builtinCards.set(locale, list);
   }
   return list;
+}
+
+/**
+ * Whether someone uses a template themselves, in the app: not with an API token, nor through a call the server makes
+ * for an automation, a plugin or an assistant. Only then may a ready-made template's automations start on.
+ */
+const inTheApp = (req: FastifyRequest) => !req.tokenScope && req.headers[INTERNAL_HEADER] !== INTERNAL_SECRET;
+
+/** The time zone sent with a request, checked; undefined when none was sent. */
+function requestTimeZone(value: string | undefined): string | undefined {
+  if (value === undefined || value === "") return undefined;
+  if (!isTimeZone(value)) throw new HttpError(400, "bad_time_zone", t("recurrence.badTimeZone"));
+  return value;
 }
 
 /** Reads the template file sent as the "file" field of a form, and the other fields. */
@@ -116,6 +134,7 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     icon: row.icon,
     category: null,
     contents: row.contents as GalleryTemplate["contents"],
+    automations: Array.isArray((row.data as { automations?: unknown }).automations) ? (row.data as { automations: unknown[] }).automations.length : 0,
     // The page it came from, for those who can open it.
     sourcePageId: row.sourcePageId && getPageRole(db, userId, row.sourcePageId) ? row.sourcePageId : null,
     updatedAt: row.updatedAt.getTime(),
@@ -143,10 +162,12 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     return { enabled: true, templates: [...(s.builtinTemplates ? builtinList(currentLocale()) : []), ...server, ...spaces] };
   });
 
-  // Uses a template: fills an empty page with it, or makes a new page at the top of a space.
-  app.post("/gallery/use", async (req) => {
+  // Uses a template: fills an empty page with it, or makes a new page at the top of a space. The automations it brings
+  // are added paused, unless a ready-made template is used in the app by a member, who didn't ask for them paused.
+  app.post("/gallery/use", async (req): Promise<{ pageId: string; automations: TemplateAutomationsAdded }> => {
     const user = requireUser(req);
     const input = parseBody(useGalleryTemplateInput, req.body);
+    const timeZone = requestTimeZone(input.timeZone);
     let target: { workspaceId: string; parentId: string | null; position: number };
     let into: { pageId: string; title: string; icon: string | null; cover: string | null } | undefined;
     if (input.pageId) {
@@ -162,18 +183,18 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
       target = { workspaceId: input.workspaceId!, parentId: null, position: nextPosition(db, input.workspaceId!, null) };
     }
 
-    // A template page of a space: copied as "Start from a template" does.
+    // A template page of a space: copied as "Start from a template" does, its automations paused.
     if (!input.id.startsWith("builtin:") && !db.select({ id: serverTemplates.id }).from(serverTemplates).where(eq(serverTemplates.id, input.id)).get()) {
       const { page: template } = requirePageRole(db, user.id, input.id, "viewer");
       if (!template.template || template.kind !== "page") throw new HttpError(400, "bad_template", t("error.badTemplate"));
-      const id = await copyTree(db, app.collab, dataDir, template.id, { ...target, userId: user.id }, into);
-      return { pageId: id };
+      const copy = await copyTreeCounted(db, app.collab, dataDir, template.id, { ...target, userId: user.id }, into);
+      return { pageId: copy.pageId, automations: { added: copy.automations, paused: copy.automations } };
     }
     requireGallery();
     const file = fileOf(input.id);
     if (!file) throw notFound();
-    const id = await useTemplateFile(db, app.collab, dataDir, file, { ...target, userId: user.id }, into);
-    return { pageId: id };
+    const keepEnabled = input.id.startsWith("builtin:") && input.automations !== "paused" && inTheApp(req) && !isGuest(user);
+    return useTemplateFile(db, app.collab, dataDir, file, { ...target, userId: user.id, timeZone, keepEnabled }, into);
   });
 
   // A template as a file to download: a ready-made one, a server one, or a template page of a space.
@@ -192,23 +213,26 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     return reply.header("Content-Type", "application/json; charset=utf-8").header("Cache-Control", "no-store").send(JSON.stringify(file));
   });
 
-  // A template file, imported as a template page at the top of a space ("workspaceId" field).
+  // A template file, imported as a template page at the top of a space ("workspaceId" field). Its automations are
+  // added paused, in the time zone of the "timeZone" field when there is one.
   app.post("/gallery/import", async (req) => {
     const user = requireUser(req);
     const { file, fields } = await readUpload(req);
     const workspaceId = fields.workspaceId ?? "";
+    const timeZone = requestTimeZone(fields.timeZone);
     requireWorkspaceRole(db, user.id, workspaceId, CAN_CREATE_ROOT_PAGES);
-    const id = await useTemplateFile(db, app.collab, dataDir, file, {
+    const used = await useTemplateFile(db, app.collab, dataDir, file, {
       workspaceId,
       parentId: null,
       position: nextPosition(db, workspaceId, null),
       userId: user.id,
       template: true,
+      timeZone,
     });
     // The page is named after the template, whatever its own title was.
-    db.update(pages).set({ title: file.name }).where(eq(pages.id, id)).run();
-    const page = db.select(pageMeta).from(pages).where(eq(pages.id, id)).get()!;
-    return { page: toSummary(page) };
+    db.update(pages).set({ title: file.name }).where(eq(pages.id, used.pageId)).run();
+    const page = db.select(pageMeta).from(pages).where(eq(pages.id, used.pageId)).get()!;
+    return { page: toSummary(page), automations: used.automations };
   });
 
   /* ---------- Templates of the whole server, for administrators ---------- */
