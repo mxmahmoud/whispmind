@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
-import { FakeDocument, FakeNode, press } from "./fakeDom";
+import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
 
 // The routines home drawn for real into a page that is just enough for React, with a history and a server that are
 // stand-ins.
@@ -20,6 +20,9 @@ const { server, seen } = vi.hoisted(() => {
       asked: [] as { path: string; method: string; body?: unknown }[],
       lists: {} as Record<string, unknown>,
       refuse: {} as Record<string, [number, string, string]>,
+      /** A request for one of these paths is answered only once it is resolved: it is on its way. */
+      held: {} as Record<string, Promise<void>>,
+      questions: [] as string[],
     },
     /** What the editor was opened with, latest last. */
     seen: [] as { id: string; starter?: string; databaseId?: string }[],
@@ -34,16 +37,25 @@ vi.mock("../src/lib/api", async (original) => {
       server.asked.push({ path, method: init.method ?? "GET", body: init.body });
       const refused = server.refuse[path];
       if (refused) throw new real.ApiError(...refused);
+      await server.held[path];
       const usage = { open: 0, openMax: 1, usedDay: 0, perDay: 10, usedHour: 0, perHour: 5 };
       if (path === "/ai/info") return { available: server.offers.ai, automations: server.offers.ai, web: server.offers.web, budget: null, usage };
       if (path === "/buttons/webhook-policy") return { weather: server.offers.weather };
-      if (path.startsWith("/automations/")) return {};
+      if (path === "/databases") return { databases: [] };
+      if (path.startsWith("/automations/")) return server.lists[path] ?? {};
       return server.lists[path] ?? { routines: [], refs: { pages: {}, views: {}, people: {} }, nextCursor: null };
     },
   };
 });
 vi.mock("../src/lib/session", () => ({
   useSession: () => ({ user: { id: "u1", name: "Alex", role: server.role }, needsSetup: false, loading: false }),
+}));
+vi.mock("../src/lib/confirm", async (original) => ({
+  ...(await original<object>()),
+  askConfirm: (message: string) => {
+    server.questions.push(message);
+    return Promise.resolve(true);
+  },
 }));
 vi.mock("../src/routines/RoutineEditor", async (original) => {
   const { RoutineEditor } = await original<typeof import("../src/routines/RoutineEditor")>();
@@ -132,6 +144,8 @@ beforeEach(() => {
   server.asked.length = 0;
   server.lists = {};
   server.refuse = {};
+  server.held = {};
+  server.questions.length = 0;
   seen.length = 0;
   const media = (query: string) => ({
     matches: query.includes("max-width") ? phone : query.includes("reduce") ? true : !phone,
@@ -615,6 +629,109 @@ describe("the routines page", () => {
     expect(page.all("[data-routine-chooser]")).toHaveLength(0);
     // One entry, the editor's: the sheet's is gone.
     expect(history.index).toBe(1);
+  });
+});
+
+describe("a Run now of the list that is answered late", () => {
+  const stored = (id: string) => ({
+    automation: {
+      id,
+      databaseId: null,
+      name: id,
+      enabled: false,
+      pausedReason: null,
+      trigger: { type: "manual" },
+      conditions: [],
+      timeZone: "UTC",
+      steps: [{ type: "webhook", url: "https://example.org/hook" }],
+      access: { edit: "owner", ask: false },
+      createdBy: "u1",
+      createdByName: "Alex",
+      runs: [],
+    },
+    can,
+    reduced: false,
+    nextRunAt: null,
+    refs,
+  });
+
+  /** The home page with two routines run by hand, "Run now" of the first pressed and not yet answered. */
+  async function pressed() {
+    server.lists["/automations"] = listOf(["a", "b"].map((id) => routine(id, { trigger: { type: "manual" } })));
+    server.lists["/automations/a?runs=20"] = stored("a");
+    server.lists["/automations/b?runs=20"] = stored("b");
+    server.lists["/automations/a/run"] = { run: { id: "run1" } };
+    let release = () => {};
+    server.held["/automations/a/run"] = new Promise<void>((done) => (release = done));
+    const page = await draw(<RoutinesPage />, "/routines", true);
+    await does(() => press(page.one("[data-routine='a']").querySelectorAll("[data-routine-run-now]")[0]));
+    const answer = async () => {
+      await does(release);
+      await settled();
+    };
+    const open = async (id: string) => {
+      await does(() => press(page.one(`[data-routine='${id}']`).querySelectorAll("button")[0]));
+      await settled();
+    };
+    return { page, answer, open };
+  }
+
+  it("leaves another routine that was opened meanwhile, with what was typed, and Cancel closes it in one step", async () => {
+    const { page, answer, open } = await pressed();
+    await open("b");
+    const name = () => page.one("[data-routine-name]");
+    expect(propsOf(name()).value).toBe("b");
+    await does(() => void propsOf(name()).onChange({ target: { value: "Water the plants" } }));
+    // Two entries: the address of the routine, and the one the overlay adds for Back.
+    expect(history.index).toBe(2);
+    await answer();
+    expect(address).toBe("/routines/b");
+    expect(page.one("[data-routine-editor]").getAttribute("data-routine-editor")).toBe("b");
+    expect(propsOf(name()).value).toBe("Water the plants");
+    expect(history.index).toBe(2);
+    await does(() => press(page.one("[data-routine-cancel]")));
+    await settled();
+    expect(server.questions).toEqual([t("common.discardChanges")]);
+    expect(page.all("[data-routine-editor]")).toHaveLength(0);
+    expect(address).toBe("/routines");
+    expect(history.index).toBe(0);
+  });
+
+  it("adds no entry to the history when the routine that ran is the one opened", async () => {
+    const { page, answer, open } = await pressed();
+    await open("a");
+    await answer();
+    expect(address).toBe("/routines/a");
+    expect(history.index).toBe(2);
+    await does(() => press(page.one("[data-routine-cancel]")));
+    await settled();
+    expect(page.all("[data-routine-editor]")).toHaveLength(0);
+    expect(history.index).toBe(0);
+  });
+
+  it.each([
+    ["the menu", false],
+    ["the sheet of a phone", true],
+  ])("leaves %s of New routine where it is", async (_name, small) => {
+    phone = small;
+    const { page, answer } = await pressed();
+    await does(() => press(page.one("[data-routine-new]")));
+    const entries = history.index;
+    await answer();
+    expect(address).toBe("/routines");
+    expect(page.all("[data-routine-chooser]")).toHaveLength(1);
+    expect(page.all("[data-routine-editor]")).toHaveLength(0);
+    expect(history.index).toBe(entries);
+  });
+
+  it("still shows the run when nothing was opened, also after something was closed again", async () => {
+    const { page, answer, open } = await pressed();
+    await open("b");
+    await does(() => press(page.one("[data-routine-cancel]")));
+    await settled();
+    await answer();
+    expect(address).toBe("/routines/a?tab=history&run=run1");
+    expect(page.one("[data-routine-editor]").getAttribute("data-routine-editor")).toBe("a");
   });
 });
 

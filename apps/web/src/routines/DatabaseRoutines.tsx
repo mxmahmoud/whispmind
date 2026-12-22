@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "@whispmind/shared";
 import { Button } from "../components/ui";
@@ -31,6 +31,7 @@ function Close({ onClose }: { onClose: () => void }) {
 export function DatabaseRoutines({ databaseId, onClose }: { databaseId: string; onClose: () => void }) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const open = (id: string, starter?: string) => setOpened({ id, starter });
+  const choosing = useRef(false);
 
   // At the end of the page, over whatever scrolls or fades in the database.
   return createPortal(
@@ -52,13 +53,20 @@ export function DatabaseRoutines({ databaseId, onClose }: { databaseId: string; 
         bar={
           <>
             <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{t("routine.nav.title")}</h2>
-            <NewRoutineButton onOpen={open} />
+            <NewRoutineButton onOpen={open} choosing={choosing} />
           </>
         }
         footer={<Close onClose={onClose} />}
       >
         <div className="px-2 py-2">
-          <RoutinesList databaseId={databaseId} onOpen={open} onRan={(id, run) => setOpened({ id, run })} />
+          <RoutinesList
+            databaseId={databaseId}
+            onOpen={open}
+            // A late answer must not take the choice of a new routine away.
+            onRan={(id, run) => {
+              if (!choosing.current) setOpened({ id, run });
+            }}
+          />
         </div>
       </Overlay>
     ),

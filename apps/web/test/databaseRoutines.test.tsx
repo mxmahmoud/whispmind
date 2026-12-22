@@ -15,7 +15,7 @@ vi.mock("../src/lib/confirm", () => ({ askConfirm: (message: string) => standIn.
 import { ApiError } from "../src/lib/api";
 import { DatabaseRoutines } from "../src/routines/DatabaseRoutines";
 import { FakeNode, propsOf } from "./fakeDom";
-import { restore, serve } from "./routineServer";
+import { more, restore, serve } from "./routineServer";
 import { all, automation, choose, click, does, doc, draw, key, one, radio, radios, section, setup, standIn, store, teardown, toggleRow, type } from "./routineStandIn";
 
 // The dialog of a database's view bar: its routines, and one of them in the editor, which took over from the old dialog.
@@ -95,6 +95,18 @@ describe("the list of a database", () => {
     await click(one("[data-routine-run-now]"));
     expect(all("[data-routine-editor='r1']")).toHaveLength(1);
     expect(one("[data-routine-run='run1']").getAttribute("class")).toContain("bg-blue-50");
+  });
+
+  it("leaves the choice of a new routine where it is when Run now is answered late", async () => {
+    store(stored({ trigger: { type: "manual" }, steps: [hook] }));
+    let release = () => {};
+    more.run = new Promise<void>((done) => (release = done));
+    await dialog();
+    await click(one("[data-routine-run-now]"));
+    await click(one("[data-routine-new]"));
+    await does(release);
+    expect(all("[data-routine-chooser]")).toHaveLength(1);
+    expect(all("[data-routine-editor]")).toHaveLength(0);
   });
 
   it("makes a new routine for its database", async () => {

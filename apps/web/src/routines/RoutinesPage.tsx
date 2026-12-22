@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom";
 import { t } from "@whispmind/shared";
@@ -25,15 +26,22 @@ export function RoutinesPage() {
   const open = (id: string, starter?: string) =>
     navigate(`/routines/${encodeURIComponent(id)}${starter ? `?starter=${encodeURIComponent(starter)}` : ""}`);
   const close = () => (atFirstEntry(key) ? navigate("/routines", { replace: true }) : navigate(-1));
-  // "Run now" in the list: the routine opens with its history, at the new run.
-  const ran = (id: string, runId: string) => navigate(`/routines/${encodeURIComponent(id)}?tab=history&run=${encodeURIComponent(runId)}`);
+  // As things are when a run is answered, which is seconds after the button was pressed.
+  const covered = useRef(false);
+  covered.current = !!opened;
+  const choosing = useRef(false);
+  // "Run now" in the list: the routine opens with its history, at the new run. Not over something opened since: what
+  // was typed there would be lost.
+  const ran = (id: string, runId: string) => {
+    if (!covered.current && !choosing.current) navigate(`/routines/${encodeURIComponent(id)}?tab=history&run=${encodeURIComponent(runId)}`);
+  };
 
   return (
     // Room under the list: the assistant's round button must not cover the last row's switch.
     <div className="mx-auto max-w-3xl px-5 pt-8 pb-24 sm:px-8 sm:pt-12" data-routines-home>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="max-w-full grow text-2xl font-bold [overflow-wrap:anywhere]">{t("routine.nav.title")}</h1>
-        <NewRoutineButton onOpen={open} />
+        <NewRoutineButton onOpen={open} choosing={choosing} />
       </div>
       <p className="mt-2 mb-6 text-sm text-neutral-500">{t("routine.home.subtitle")}</p>
       <RoutinesList onOpen={open} onRan={ran} />

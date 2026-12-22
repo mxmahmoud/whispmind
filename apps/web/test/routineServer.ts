@@ -18,6 +18,8 @@ FakeNode.prototype.matches = function (this: FakeNode, selector: string) {
 export const more = {
   holds: [] as AutomationHold[],
   rows: [] as DatabaseRow[],
+  /** While set, "Run now" is answered only once it is resolved: the request is on its way. */
+  run: null as Promise<void> | null,
 };
 
 const summaryOf = (a: ReturnType<typeof standIn.routines.get> & object): RoutineSummary => ({
@@ -40,6 +42,7 @@ const summaryOf = (a: ReturnType<typeof standIn.routines.get> & object): Routine
 export function serve() {
   more.holds = [];
   more.rows = [];
+  more.run = null;
   standIn.api = async (path: string, init: { method?: string; body?: any } = {}) => {
     const method = init.method ?? "GET";
     const [route, query] = path.split("?") as [string, string?];
@@ -74,6 +77,7 @@ export function serve() {
     if (run) {
       note();
       refused();
+      await more.run;
       const stored = standIn.routines.get(run[1]!)!;
       const line = {
         id: "run1",

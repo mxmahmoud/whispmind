@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
 import { createPortal } from "react-dom";
 import { AlignLeft, Bell, Clock, Database, Globe, Plus, Sun, type LucideIcon } from "lucide-react";
 import { t } from "@whispmind/shared";
@@ -129,9 +129,17 @@ function ChooserSheet({ onClose, onChoose }: { onClose: () => void; onChoose: (s
 }
 
 /** "New routine": a menu of the ways to begin, on a phone a sheet. */
-export function NewRoutineButton({ onOpen }: { onOpen: (id: "new", starter?: string) => void }) {
+export function NewRoutineButton({
+  onOpen,
+  choosing,
+}: {
+  onOpen: (id: "new", starter?: string) => void;
+  /** Kept true while the menu or the sheet is up, for what must not move the page from under it. */
+  choosing?: MutableRefObject<boolean>;
+}) {
   const phone = useIsMobile();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  if (choosing) choosing.current = !!anchor;
   const close = () => setAnchor(null);
   const choose = (starter?: string) => onOpen("new", starter);
   return (
