@@ -507,3 +507,19 @@ describe("the dot of the round button", () => {
     vi.useRealTimers();
   });
 });
+
+describe("what a routine was given to read", () => {
+  const text = (shown: unknown) => renderToStaticMarkup(createElement("div", null, stepDetails({ kind: "read_sources", shown } as never)));
+  const source = (n: number) => ({ n, id: `p${n}`, title: `Page <${n}>` });
+
+  it("says how much was read, lists it, and only counts what could not be read", () => {
+    const all = text({ sources: [source(1), source(2), source(3)], skipped: 0, leftOut: 0, inPart: 0 });
+    expect(all).toContain("<p>Read 3 sources</p>");
+    expect(count(all, "<button")).toBe(3);
+    // Titles are text, as everywhere in the card.
+    expect(all).toContain("Page &lt;1&gt;");
+
+    expect(text({ sources: [source(1)], skipped: 2, leftOut: 4, inPart: 1 })).toContain("<p>Read 1 source · 2 could not be opened · 1 read in part · 4 left out</p>");
+    expect(text({ sources: [], skipped: 1, leftOut: 0, inPart: 0 })).toBe("<div><p>Read 0 sources · 1 could not be opened</p></div>");
+  });
+});
