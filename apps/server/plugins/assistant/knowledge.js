@@ -117,41 +117,63 @@ export function words(text) {
  * words) in the app's five languages: a passage isn't found for holding "the", "dans" or "quando". Words that also
  * name something, in their language or another of the five ("car", "war", "hat", "son", "été", "may", "ai", "mes",
  * "ans"…), are left out of the list. They are compared before a plural "s" is dropped: "mais" (but) stays apart from
- * "mai" (May), "dans" (in) from "Dan".
+ * "mai" (May), "dans" (in) from "Dan". One list for each language, which also tells the language of a question: a word
+ * of several languages stands in each of them.
  */
-const STOP_WORDS = new Set(
-  tokens(
-    [
-      // English
-      "the an and or but of to in on at for from by with about as into is are was were be been being am do does did",
-      "have has had this that these those it its they them their there here what which who whom whose when where why how",
-      "can could should would will shall might must not if then than so such you we me my your yours our ours his her",
-      "hers us theirs any some",
-      // French
-      "le la les un une des du de au aux et ou mais donc ni en dans sur sous pour par avec sans chez vers entre depuis",
-      "est sont était étaient être suis ont avait avons avez ce cet cette ces ça cela ceci il elle ils elles on nous vous",
-      "je tu te se moi toi lui eux leur leurs mon ma ta tes sa ses notre nos votre vos que qu qui quoi dont où quand",
-      "lorsque pourquoi combien comme quel quelle quels quelles lequel laquelle lesquels lesquelles ne pas très aussi si",
-      // German
-      "der die das den dem ein eine einen einem einer eines und oder aber doch denn von vom zu zum zur im ins am auf aus",
-      "bei beim mit nach unter für durch gegen ohne seit vor während wegen zwischen um ist sind sein bist seid gewesen",
-      "haben hatte hatten wird werden wurde wurden kann können soll sollen muss müssen dies diese dieser dieses diesem",
-      "diesen er sie wir ihr ich du mich dich sich mir dir uns euch mein dein unser was wer wen wem wo wann wie warum",
-      "wieso welche welcher welches welchen nicht kein keine keines auch noch nur schon als dass ob wenn",
-      // Spanish
-      "el los las una unos unas pero del al en con sin por para sobre desde hasta hacia según tras es eran ser sido",
-      "estar está están estaba fue fueron ha han hay había este esta estos estas ese esa esos esas esto eso lo yo él",
-      "ella ellos ellas nosotros vosotros usted ustedes mi mis tus su sus nuestro nuestra nuestros nuestras qué quien",
-      "quién quienes cual cuál cuales cuándo cuando dónde donde cómo como cuánto cuanto cuánta cuántos cuántas porque",
-      "sí también más muy ya",
-      // Italian
-      "gli uno ma di per fra dello della dei degli delle allo alla agli alle da dal dallo dalla dai dagli dalle nel",
-      "nello nella nei negli nelle sul sullo sulla sui sugli sulle coi tra sono siamo erano essere ho hai hanno abbiamo",
-      "avete aveva questo questa questi queste quello quella quelli quelle ci ti vi li io lei noi voi loro mio tuo tua",
-      "suo sua nostro che chi cui cosa qual quale quali quando perché quanto quanti quanta non anche più molto già",
-    ].join(" "),
-  ),
-);
+const SMALL_WORDS = [
+  [
+    // English
+    "the an and or but of to in on at for from by with about as into is are was were be been being am do does did",
+    "have has had this that these those it its they them their there here what which who whom whose when where why how",
+    "can could should would will shall might must not if then than so such you we me my your yours our ours his her",
+    "hers us theirs any some",
+  ],
+  [
+    // French
+    "le la les un une des du de au aux et ou mais donc ni en dans sur sous pour par avec sans chez vers entre depuis",
+    "est sont était étaient être suis ont avait avons avez ce cet cette ces ça cela ceci il elle ils elles on nous vous",
+    "je tu te se moi toi lui eux leur leurs mon ma ta tes sa ses notre nos votre vos que qu qui quoi dont où quand",
+    "lorsque pourquoi combien comme quel quelle quels quelles lequel laquelle lesquels lesquelles ne pas très aussi si me",
+  ],
+  [
+    // German
+    "der die das den dem ein eine einen einem einer eines und oder aber doch denn von vom zu zum zur im ins am auf aus",
+    "bei beim mit nach unter für durch gegen ohne seit vor während wegen zwischen um ist sind sein bist seid gewesen",
+    "haben hatte hatten wird werden wurde wurden kann können soll sollen muss müssen dies diese dieser dieses diesem",
+    "diesen er sie wir ihr ich du mich dich sich mir dir uns euch mein dein unser was wer wen wem wo wann wie warum",
+    "wieso welche welcher welches welchen nicht kein keine keines auch noch nur schon als dass ob wenn in an so was",
+  ],
+  [
+    // Spanish
+    "el los las una unos unas pero del al en con sin por para sobre desde hasta hacia según tras es eran ser sido",
+    "estar está están estaba fue fueron ha han hay había este esta estos estas ese esa esos esas esto eso lo yo él",
+    "ella ellos ellas nosotros vosotros usted ustedes mi mis tus su sus nuestro nuestra nuestros nuestras qué quien",
+    "quién quienes cual cuál cuales cuándo cuando dónde donde cómo como cuánto cuanto cuánta cuántos cuántas porque",
+    "sí también más muy ya la de un en que se si le les te me",
+  ],
+  [
+    // Italian
+    "gli uno ma di per fra dello della dei degli delle allo alla agli alle da dal dallo dalla dai dagli dalle nel",
+    "nello nella nei negli nelle sul sullo sulla sui sugli sulle coi tra sono siamo erano essere ho hai hanno abbiamo",
+    "avete aveva questo questa questi queste quello quella quelli quelle ci ti vi li io lei noi voi loro mio tuo tua",
+    "suo sua nostro che chi cui cosa qual quale quali quando perché quanto quanti quanta non anche più molto già",
+    "la le il un una con in si se te me",
+  ],
+].map((lines) => new Set(tokens(lines.join(" "))));
+/** The place of German among them. */
+const GERMAN = 2;
+const STOP_WORDS = new Set(SMALL_WORDS.flatMap((list) => [...list]));
+
+/**
+ * The languages a question can be in, in the order of SMALL_WORDS, by its small words: true for each of them unless two
+ * at least tell. "Quand se termine le bail ?" is French, so its "termine" is no German appointment.
+ */
+function languagesOf(question) {
+  const said = [...new Set(tokens(question))];
+  const counts = SMALL_WORDS.map((list) => said.filter((w) => list.has(w)).length);
+  const most = Math.max(...counts);
+  return counts.map((n) => most < 2 || n === most);
+}
 
 /**
  * Words of the list that also name something in one of the five languages, and the words after which they can only
@@ -231,22 +253,74 @@ export function likeness(term, stems) {
 }
 
 /**
+ * What databases are commonly called, in the app's five languages (English | French | German | Spanish | Italian): a
+ * question about "tasks" finds the database "Aufgaben". Only for choosing databases, by their titles. The words of one
+ * line mean the same; those of the lines beside it nearly do, and count when no title holds one of the first. Every form
+ * of a word is given, without a plural "s" ("rendez" for "rendez-vous", whose "vous" is a small word).
+ */
+const SAME_THINGS = [
+  ["task | tâche | Aufgabe Aufgaben | tarea | attività compito compiti"],
+  [
+    "payment | paiement | Zahlung Zahlungen | pago | pagamento pagamenti",
+    "bill invoice | facture | Rechnung Rechnungen | factura recibo | fattura fatture bolletta bollette",
+  ],
+  [
+    "appointment | rendez rdv | Termin Termine Terminen | cita | appuntamento appuntamenti",
+    "meeting | réunion | Besprechung Besprechungen Sitzung Sitzungen | reunión reuniones | riunione riunioni",
+    "event | événement évènement | Veranstaltung Veranstaltungen Ereignis Ereignisse | evento | evento eventi",
+    "calendar | calendrier agenda | Kalender Kalendern | calendario agenda | calendario calendari agenda",
+  ],
+  ["contact | contact | Kontakt Kontakte Kontakten | contacto | contatto contatti"],
+  ["customer client | client | Kunde Kunden | cliente | cliente clienti"],
+  ["project | projet | Projekt Projekte Projekten | proyecto | progetto progetti"],
+  ["note | note | Notiz Notizen | nota | nota note"],
+  ["idea | idée | Idee Ideen | idea | idea idee"],
+  ["shopping grocery groceries | course achat | Einkauf Einkäufe Einkäufen | compra | spesa acquisto acquisti"],
+  ["expense | dépense | Ausgabe Ausgaben | gasto | spesa spese"],
+  ["trip travel | voyage | Reise Reisen | viaje | viaggio viaggi"],
+  ["recipe | recette | Rezept Rezepte Rezepten | receta | ricetta ricette"],
+].map((lines) => lines.map((line) => line.split("|").map(words)));
+/** What such a word counts in a title, beside the very word of the question; and one that only nearly means the same. */
+const SAME = 0.9;
+const RELATED = 0.7;
+
+/**
+ * For a word of a question in these languages (languagesOf): the words that mean the same, and those that nearly do. A
+ * German compound is what its end says: "Zahnarzttermin" is a "Termin".
+ */
+function sameThings(word, languages) {
+  const same = new Set();
+  const related = new Set();
+  const holds = (forms, i) => languages[i] && forms.some((form) => word === form || (i === GERMAN && word.endsWith(form) && compound(word, form)));
+  for (const lines of SAME_THINGS) {
+    const own = lines.filter((line) => line.some(holds));
+    if (own.length) for (const line of lines) for (const form of line.flat()) (own.includes(line) ? same : related).add(form);
+  }
+  return { same: [...same], related: [...related] };
+}
+
+/**
  * The databases a question names, best first: [{ id, score }], 1 for the best one. The words of the question are looked
- * for in the names of each (its title above all; its views, columns and options); a word that many databases hold
- * ("status") tells little.
+ * for in the names of each (its title above all, also in another of the app's languages: SAME_THINGS; its views, columns
+ * and options); a word that many databases hold ("status") tells little.
  */
 export function namedDatabases(question, databases) {
-  const terms = [...new Set(searchTerms(question).map(stem))];
+  const languages = languagesOf(question);
+  const terms = new Map(searchTerms(question).map((w) => [stem(w), w]));
   const names = databases.map((d) => ({
     id: d.id,
     title: new Set(words(d.title).map(stem)),
+    titled: new Set(words(d.title)),
     others: new Set(words([...d.views, ...d.columns, ...d.options].join("\n")).map(stem)),
   }));
   const scores = new Map();
-  for (const t of terms) {
-    const found = names.map((d) => ({ id: d.id, title: TITLED * likeness(t, d.title), other: likeness(t, d.others) }));
+  for (const [t, word] of terms) {
+    const { same, related } = sameThings(word, languages);
+    const called = (d, forms) => Math.max(0, ...forms.map((form) => likeness(form, d.titled)));
+    const found = names.map((d) => ({ d, title: Math.max(likeness(t, d.title), SAME * called(d, same)), other: likeness(t, d.others) }));
+    if (related.length && !found.some((h) => h.title > 0)) for (const h of found) h.title = RELATED * called(h.d, related);
     const common = names.length >= MANY && found.filter((h) => h.other > 0).length > names.length / 2;
-    const hits = found.map((h) => ({ id: h.id, like: Math.max(h.title, common ? 0 : h.other) })).filter((h) => h.like > 0);
+    const hits = found.map((h) => ({ id: h.d.id, like: Math.max(TITLED * h.title, common ? 0 : h.other) })).filter((h) => h.like > 0);
     const weight = Math.log(1 + (names.length - hits.length + 0.5) / (hits.length + 0.5));
     for (const h of hits) scores.set(h.id, (scores.get(h.id) ?? 0) + h.like * weight);
   }

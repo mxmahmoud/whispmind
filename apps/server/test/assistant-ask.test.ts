@@ -535,6 +535,98 @@ describe("AI assistant: questions about what is in databases", () => {
     // What most databases have names none of them.
     expect(chosen("What is the status of the roof?")).toEqual([]);
   });
+
+  it("chooses them by the common words for the same thing in the app's languages, both ways", async () => {
+    const choose = (q: string, titles: string[]) =>
+      namedDatabases(
+        q,
+        titles.map((title) => ({ id: title, title, views: ["Kalender"], columns: ["Status", "Notes"], options: ["Open"] })),
+      ).map((d: { id: string }) => d.id);
+    const table: [question: string, title: string][] = [
+      ["Which tasks are overdue?", "Aufgaben"],
+      ["Welche Aufgaben sind überfällig?", "Tasks"],
+      ["Quelles tâches sont en retard ?", "Tareas"],
+      ["¿Qué tareas están atrasadas?", "Liste de tâches"],
+      ["Quali attività sono in ritardo?", "Aufgabenliste"],
+      ["Which tasks are done?", "Attività"],
+      ["Which payments are still open?", "Zahlungen"],
+      ["Welche Zahlungen sind offen?", "Pagos"],
+      ["Quelles factures sont à payer ?", "Invoices"],
+      ["¿Qué facturas quedan por pagar?", "Bollette"],
+      ["Quali pagamenti sono in ritardo?", "Paiements"],
+      ["Welche Rechnungen sind fällig?", "Bills"],
+      ["Which bills are due?", "Fatture"],
+      ["What appointments do I have tomorrow?", "Termine"],
+      ["Welche Termine habe ich morgen?", "Rendez-vous"],
+      ["Wann ist mein nächster Zahnarzttermin?", "Appointments"],
+      ["Quels rendez-vous ai-je demain ?", "Citas"],
+      ["¿Qué citas tengo mañana?", "Appuntamenti"],
+      ["Che appuntamenti ho domani?", "Appointments"],
+      ["Which events are on Saturday?", "Veranstaltungen"],
+      ["What is in the calendar this week?", "Calendrier"],
+      ["Welche Kontakte haben keine Telefonnummer?", "Contatti"],
+      ["Which contacts live in Bern?", "Kontakte"],
+      ["Welche Projekte laufen noch?", "Projets"],
+      ["¿Qué proyectos están en curso?", "Projects"],
+      ["Was steht in meinen Notizen über das Dach?", "Notes"],
+      ["What do my notes say about the roof?", "Notizen"],
+      ["Welche Ideen haben wir für den Garten?", "Idées"],
+      ["Quelles idées avons-nous pour le jardin ?", "Ideen"],
+      ["What is on the shopping list?", "Einkaufsliste"],
+      ["Was muss ich heute einkaufen?", "Lista della spesa"],
+      ["Qu'est-ce qu'il y a sur la liste de courses ?", "Shopping"],
+    ];
+    for (const [question, title] of table) expect(choose(question, ["Garden", "Bücher", title, "Pflanzen"]), `${question} ${title}`).toEqual([title]);
+
+    // The very word comes first, then the same thing in another language.
+    expect(choose("Which tasks are overdue?", ["Aufgaben", "Books", "Tasks"])).toEqual(["Tasks", "Aufgaben"]);
+    // A word that only nearly means the same counts when nothing else is called so.
+    expect(choose("Which appointments are next week?", ["Ideas and events", "Termine", "Books"])).toEqual(["Termine"]);
+    expect(choose("Which appointments are next week?", ["Ideas and events", "Books"])).toEqual(["Ideas and events"]);
+    expect(choose("Welche Rechnungen sind offen?", ["Payments", "Books"])).toEqual(["Payments"]);
+
+    // Asked as a person does, with the database read.
+    await enable({ provider: "openai", address: `${base}/v1`, apiKey: "sk-local" });
+    const tasks = await database("Aufgaben", [["Fällig", "date"]], [{ title: "Hecke schneiden", Fällig: { start: "2020-01-10", end: null } }]);
+    await database("Pflanzen", [["Notes", "text"]], [{ title: "Rose" }]);
+    const a = await ask(boris, "Which tasks are overdue?");
+    expect(a.sources.map((s) => s.id)).toEqual([tasks]);
+    expect(lastPrompt()).toContain("| Hecke schneiden | 2020-01-10 |");
+  });
+
+  it("finds no database by these words for a question that is about something else", () => {
+    // What databases are called in each of the languages.
+    const titles = [
+      ...["Tasks", "Payments", "Appointments", "Events", "Calendar", "Contacts", "Customers", "Projects", "Notes", "Ideas", "Shopping", "Expenses", "Trips", "Recipes"],
+      ...["Aufgaben", "Rechnungen", "Kontakte", "Einkauf", "Reisen", "Réunions", "Courses", "Dépenses", "Tareas", "Compras", "Attività", "Ricette"],
+    ];
+    const all = titles.map((title) => ({ id: title, title, views: [], columns: [], options: [] }));
+    for (const question of [
+      "When was the roof repaired?",
+      "Who has the keys to the garden shed?",
+      "What are the terms of the lease?",
+      "How long is the ladder?",
+      "Wann wurde das Dach repariert?",
+      "Wer hat den Schlüssel zum Gartenhaus?",
+      "Was sagt der Vertrag zur Kündigung?",
+      "Wie hoch sind die Preise für Holz?",
+      // French for "ends", not German for appointments.
+      "Quand se termine le bail ?",
+      "Qui a réparé la chaudière ?",
+      "¿Cuándo se reparó el tejado?",
+      "¿De qué color es la puerta y todo lo demás?",
+      "Quando è stato riparato il tetto?",
+      "Come si chiama il giardiniere?",
+    ])
+      expect(namedDatabases(question, all), question).toEqual([]);
+    // A word of another language that is written the same.
+    const one = (title: string) => [{ id: title, title, views: [], columns: [], options: [] }];
+    expect(namedDatabases("Which courses did they take?", one("Einkauf"))).toEqual([]);
+    expect(namedDatabases("Est-ce que le jardin est en cours de rénovation ?", one("Einkauf"))).toEqual([]);
+    expect(namedDatabases("Quelles courses faut-il faire ?", one("Einkauf"))).toHaveLength(1);
+    // Only titles are compared so: a column or a view with such a name says little.
+    expect(namedDatabases("Which tasks are overdue?", [{ id: "a", title: "Garden", views: ["Aufgaben"], columns: ["Tâches"], options: ["Tarea"] }])).toEqual([]);
+  });
 });
 
 describe("AI assistant: help about the app itself", () => {
