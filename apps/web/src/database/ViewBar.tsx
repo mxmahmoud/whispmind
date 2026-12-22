@@ -261,7 +261,8 @@ export function ViewBar({
       {menu?.kind === "templates" && <TemplatesMenu data={data} anchor={menu.anchor} onClose={close} />}
       {automations && (
         <Suspense fallback={null}>
-          <DatabaseRoutines databaseId={data.id} onClose={() => setAutomations(false)} />
+          {/* Whoever edits the page of a linked view may still only read its database. */}
+          <DatabaseRoutines databaseId={data.id} canAdd={atLeast(data.role, "editor")} onClose={() => setAutomations(false)} />
         </Suspense>
       )}
       {formOpen && <FormDialog data={data} onClose={() => setFormOpen(false)} />}

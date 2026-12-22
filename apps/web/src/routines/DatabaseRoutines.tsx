@@ -30,7 +30,16 @@ function Close({ onClose }: { onClose: () => void }) {
  * The routines of one database, opened from its view bar: the list, and in its place the routine that was chosen, with
  * the way back in its bar, which Escape and the browser's Back take too. The page's address stays the database's.
  */
-export function DatabaseRoutines({ databaseId, onClose }: { databaseId: string; onClose: () => void }) {
+export function DatabaseRoutines({
+  databaseId,
+  canAdd,
+  onClose,
+}: {
+  databaseId: string;
+  /** They may add a routine to it, which its editors may. Someone who only reads it is shown its routines alone. */
+  canAdd: boolean;
+  onClose: () => void;
+}) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const open: OpenRoutine = (id, starter, tab) => setOpened({ id, starter, tab });
   const choosing = useRef(false);
@@ -56,7 +65,7 @@ export function DatabaseRoutines({ databaseId, onClose }: { databaseId: string; 
         bar={
           <>
             <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{t("routine.nav.title")}</h2>
-            <NewRoutineButton onOpen={open} choosing={choosing} />
+            {canAdd && <NewRoutineButton onOpen={open} choosing={choosing} />}
           </>
         }
         footer={<Close onClose={onClose} />}
@@ -64,6 +73,7 @@ export function DatabaseRoutines({ databaseId, onClose }: { databaseId: string; 
         <div className="px-2 py-2">
           <RoutinesList
             databaseId={databaseId}
+            canAdd={canAdd}
             onOpen={open}
             // A late answer must not take the choice of a new routine away.
             onRan={(id, run) => {

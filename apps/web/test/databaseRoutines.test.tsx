@@ -50,7 +50,7 @@ const stored = (patch: Partial<Automation> = {}) =>
 function Dialog() {
   const queries = useQueryClient();
   useState(() => queries.setQueryData(["me"], standIn.user));
-  return <DatabaseRoutines databaseId="db1" onClose={close} />;
+  return <DatabaseRoutines databaseId="db1" canAdd onClose={close} />;
 }
 const dialog = () => draw(<Dialog />, "/page/db1");
 const rowOf = (id: string) => one(`[data-routine='${id}']`);

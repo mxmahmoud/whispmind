@@ -30,9 +30,19 @@ export type RanRoutine = (id: string, runId: string) => void;
 
 /**
  * The routines of the caller, or of one database (`databaseId`): those that need a look first, then the others by
- * name. An empty list shows the ways to begin in place.
+ * name. An empty list shows the ways to begin in place, but not to someone who can't add one (`canAdd`).
  */
-export function RoutinesList({ databaseId, onOpen, onRan }: { databaseId?: string; onOpen: OpenRoutine; onRan?: RanRoutine }) {
+export function RoutinesList({
+  databaseId,
+  canAdd = true,
+  onOpen,
+  onRan,
+}: {
+  databaseId?: string;
+  canAdd?: boolean;
+  onOpen: OpenRoutine;
+  onRan?: RanRoutine;
+}) {
   // A run that answers after the list was left must not pull the person back.
   const here = useRef(false);
   useEffect(() => {
@@ -63,10 +73,12 @@ export function RoutinesList({ databaseId, onOpen, onRan }: { databaseId?: strin
   if (!routines.length && !list.hasNextPage) {
     return (
       <div data-routines-list>
-        <p className="mb-3 text-sm text-neutral-500 dark:text-neutral-400">{t("routine.home.empty")}</p>
-        <div className="rounded-lg border border-neutral-200 p-1 dark:border-neutral-800">
-          <NewRoutineChooser onChoose={(starter) => onOpen("new", starter)} />
-        </div>
+        <p className="mb-3 text-sm text-neutral-500 dark:text-neutral-400">{t(canAdd ? "routine.home.empty" : "activity.empty")}</p>
+        {canAdd && (
+          <div className="rounded-lg border border-neutral-200 p-1 dark:border-neutral-800">
+            <NewRoutineChooser onChoose={(starter) => onOpen("new", starter)} />
+          </div>
+        )}
       </div>
     );
   }
