@@ -667,6 +667,18 @@ describe("the ways to begin", () => {
     expect(page.text()).toContain(t("routine.home.moreStarters"));
   });
 
+  it("have grey lines under them short enough for one line of the menu, in every language", () => {
+    try {
+      for (const language of ["en", "de", "fr", "es", "it"] as const) {
+        setLocaleResolver(() => language);
+        // The menu is 420 px wide: about 65 letters of their size.
+        for (const line of [t("routine.home.repeatHint", { button: t("recurrence.button") }), t("routine.home.moreStarters")]) expect(line.length, line).toBeLessThanOrEqual(60);
+      }
+    } finally {
+      setLocaleResolver(() => "en");
+    }
+  });
+
   it("are a row a week and from scratch for a guest in a database's list", async () => {
     server.role = "guest";
     const page = await draw(list("db1"));

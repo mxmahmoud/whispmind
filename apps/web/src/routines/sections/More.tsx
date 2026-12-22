@@ -13,7 +13,7 @@ import {
 } from "@whispmind/shared";
 import { domainsFromText } from "../../buttons/aiStepForm";
 import { VariableFields, variableNames } from "../../buttons/InsertVariable";
-import { GROUND } from "../../buttons/StepParts";
+import { GROUND, HINT, LABEL } from "../../buttons/StepParts";
 import { ColumnValues } from "../../buttons/StepsEditor";
 import { CountInput } from "../../components/CountInput";
 import { fixedInterval, frequencyChoice, shownChoice } from "../../components/recurrenceChoice";
@@ -27,7 +27,6 @@ import type { SectionProps } from "./types";
 
 const input =
   "rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 max-md:min-h-11 dark:border-neutral-700 dark:bg-neutral-900";
-const label = "mb-0.5 block text-xs text-neutral-500";
 
 /** The row "More options": what few routines need. Only what applies to this one is drawn. */
 export function More(props: SectionProps) {
@@ -74,7 +73,7 @@ function Schedule({ form, set }: SectionProps) {
     <div className="flex flex-wrap gap-x-3 gap-y-2">
       {every && (
         <label>
-          <span className={label}>{t("recurrence.interval")}</span>
+          <span className={LABEL}>{t("recurrence.interval")}</span>
           <span className="flex items-center gap-2 text-sm">
             <CountInput name="interval" max={52} className={`${input} w-16`} value={rule.interval} onChange={(interval) => set(withSchedule(form, { interval }))} />
             {t(`recurrence.unit.${rule.frequency}` as MessageKey, { count: rule.interval })}
@@ -82,11 +81,11 @@ function Schedule({ form, set }: SectionProps) {
         </label>
       )}
       <label>
-        <span className={label}>{t("recurrence.startDate")}</span>
+        <span className={LABEL}>{t("recurrence.startDate")}</span>
         <input type="date" name="startDate" className={input} defaultValue={rule.startDate} onChange={(e) => e.target.value && set(withStartDate(form, e.target.value))} />
       </label>
       <label>
-        <span className={label}>{t("automation.scheduleEnd")}</span>
+        <span className={LABEL}>{t("automation.scheduleEnd")}</span>
         <input
           type="date"
           name="endDate"
@@ -104,7 +103,7 @@ function Schedule({ form, set }: SectionProps) {
 function Origins({ form, set, trigger }: SectionProps & { trigger: RowTrigger }) {
   return (
     <fieldset>
-      <legend className={label}>{t("automation.by")}</legend>
+      <legend className={LABEL}>{t("automation.by")}</legend>
       <div className="flex flex-wrap gap-1">
         {originChoices(trigger).map((origin) => {
           const on = originsOf(trigger).includes(origin);
@@ -137,7 +136,7 @@ function Zone({ form, set }: SectionProps) {
   const choices = zoneChoices(current, browserTimeZone()).filter((zone) => !schedule || zone !== null);
   return (
     <label className="block">
-      <span className={label}>{t("automation.timeZone")}</span>
+      <span className={LABEL}>{t("automation.timeZone")}</span>
       <Select className="max-w-full max-md:min-h-11" value={current ?? ""} onChange={(e) => set(withTimeZone(form, e.target.value || null))} data-routine-zone>
         {choices.map((zone) => (
           <option key={zone ?? ""} value={zone ?? ""}>
@@ -163,7 +162,7 @@ function FixedValues({ form, set, ctx, databaseId }: SectionProps & { databaseId
   const result = task.result;
   return (
     <div>
-      <span className="mb-1 block text-sm font-medium">{t("automation.aiRowsValues")}</span>
+      <span className={LABEL}>{t("automation.aiRowsValues")}</span>
       <VariableFields names={variableNames({ steps: [], hasRow: hasRow(form.when), properties: hasRow(form.when) ? ctx.database?.properties : [] })}>
         <ColumnValues
           key={databaseId}
@@ -184,7 +183,7 @@ function Websites({ form, set }: SectionProps) {
   const [text, setText] = useState(() => (sources.domains ?? []).join("\n"));
   return (
     <label className="block">
-      <span className={label}>{t("automation.aiDomains")}</span>
+      <span className={LABEL}>{t("automation.aiDomains")}</span>
       <textarea
         rows={3}
         className={`${input} w-full`}
@@ -195,7 +194,7 @@ function Websites({ form, set }: SectionProps) {
         }}
         data-routine-domains
       />
-      <span className="block text-xs text-neutral-500">{t("automation.aiDomainsHint")}</span>
+      <span className={`block ${HINT}`}>{t("automation.aiDomainsHint")}</span>
     </label>
   );
 }
