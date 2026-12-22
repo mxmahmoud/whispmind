@@ -2830,7 +2830,7 @@ export const fr: Messages = {
   "routine.hold.trialTitle": "L'essai de « {name} » est terminé",
   "routine.hold.unchecked": "Ce résultat n'a pas pu être vérifié : il attend donc votre accord.",
   "routine.hold.waits": { one: "{count} résultat attend votre accord", other: "{count} résultats attendent votre accord" },
-  "routine.home.empty": "Pas encore de routine. Commencez avec l'une de celles-ci.",
+  "routine.home.empty": "Pas encore de routine. Commencez par l'une de celles-ci.",
   "routine.home.moreStarters": "Un administrateur peut en permettre plus : IA et météo.",
   "routine.home.new": "Nouvelle routine",
   "routine.home.repeatHint": "Pour répéter une page : « {button} » sur son modèle.",
