@@ -209,7 +209,7 @@ async function newDatabase(title: string, columns: [name: string, type: string][
 }
 const step = (over: Record<string, unknown> = {}) => ({ type: "ai", instructions: "Sum up the row.", sources: { row: true }, ...over });
 async function automation(databaseId: string, steps: unknown[]) {
-  const res = await boris.post(`/api/databases/${databaseId}/automations`, { name: "Digest", trigger: { type: "row_added" }, steps });
+  const res = await boris.post(`/api/databases/${databaseId}/automations`, { name: "Digest", enabled: true, trigger: { type: "row_added" }, steps });
   if (res.statusCode !== 200) throw new Error(res.body);
   return res.json().automation as Automation;
 }

@@ -182,7 +182,7 @@ describe("automations through MCP", () => {
         const refused = await call(client, "create_database_automation", { databaseId: ledger, trigger: { type: "row_added" }, steps: [step] });
         expect(refused.error).toBe(true);
       }
-      const inApp = (await boris.post(`/api/databases/${ledger}/automations`, { name: "Hook", trigger: { type: "row_added" }, steps: [{ type: "webhook", url: "https://example.org/secret-path", body: "{}" }] })).json().automation;
+      const inApp = (await boris.post(`/api/databases/${ledger}/automations`, { name: "Hook", enabled: true, trigger: { type: "row_added" }, steps: [{ type: "webhook", url: "https://example.org/secret-path", body: "{}" }] })).json().automation;
       const listed = (await call(client, "list_database_automations", { databaseId: ledger })).json().automations;
       expect(listed[0].steps).toEqual([{ type: "webhook", url: "[redacted]" }]);
       expect(JSON.stringify(listed)).not.toContain("secret-path");

@@ -209,7 +209,7 @@ describe("buttons", () => {
       expect((await settings({})).json().settings).toMatchObject({ webhooks: true });
       const page = await pageWithButton({ steps: [{ type: "webhook", url: hook }] });
       const click = () => run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" } });
-      const automation = await boris.post(`/api/databases/${db}/automations`, { name: "Prévenir", trigger: { type: "row_added" }, steps: [{ type: "webhook", url: hook }] });
+      const automation = await boris.post(`/api/databases/${db}/automations`, { name: "Prévenir", enabled: true, trigger: { type: "row_added" }, steps: [{ type: "webhook", url: hook }] });
       expect(automation.statusCode, automation.body).toBe(200);
       const form = await pageWithButton(
         {
@@ -403,7 +403,7 @@ describe("notify and append_page steps", () => {
   type Notice = { kind: string; pageId: string; title: string | null; excerpt: string; actorName: string; read: boolean };
   const notices = async (c: Client) =>
     ((await c.get("/api/comments/notifications")).json().notifications as Notice[]).filter((n) => n.kind === "automation");
-  const automation = (body: Record<string, unknown>) => boris.post(`/api/databases/${db}/automations`, { name: "Prévenir", ...body });
+  const automation = (body: Record<string, unknown>) => boris.post(`/api/databases/${db}/automations`, { name: "Prévenir", enabled: true, ...body });
   const addRow = async (c: Client, values: Record<string, unknown>) => {
     const res = await c.post(`/api/databases/${db}/rows`, { values });
     expect(res.statusCode, res.body).toBe(200);

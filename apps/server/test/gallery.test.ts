@@ -497,7 +497,7 @@ async function automatedTemplate(c: Client) {
   const alice = (await c.get("/api/users")).json().users.find((u: { name: string }) => u.name === "Alice").id as string;
   const notDone = { type: "row", filter: { mode: "and", children: [{ propertyId: status, operator: "is_not", value: done }] } };
   const add = async (body: Record<string, unknown>) => {
-    const res = await c.post(`/api/databases/${t.database}/automations`, body);
+    const res = await c.post(`/api/databases/${t.database}/automations`, { enabled: true, ...body });
     expect(res.statusCode, res.body).toBe(200);
     return res.json().automation.id as string;
   };

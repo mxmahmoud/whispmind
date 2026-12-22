@@ -270,7 +270,7 @@ describe("automations", () => {
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     await boris.put(`/api/pages/${db}/shares`, { userId: await alice.id(), role: "viewer" });
     // A reader may list them (the runs, for an agent with a read-only token), but never changes one, and never sees a webhook's address.
-    const hook = (await automation({ trigger: { type: "row_added" }, steps: [{ type: "webhook", url: "https://example.org/secret-path", body: "{}" }] })).json().automation;
+    const hook = (await automation({ enabled: true, trigger: { type: "row_added" }, steps: [{ type: "webhook", url: "https://example.org/secret-path", body: "{}" }] })).json().automation;
     const seen = await alice.get(`/api/databases/${db}/automations`);
     expect(seen.statusCode).toBe(200);
     expect(JSON.stringify(seen.json())).not.toContain("secret-path");
@@ -713,6 +713,7 @@ describe("automation triggers, conditions and time zones", () => {
     await boris.put(`/api/pages/${db}/shares`, { userId: aliceId, role: "viewer" });
     const qui = (await boris.post(`/api/databases/${db}/properties`, { name: "Qui", type: "person", config: {} })).json().property.id as string;
     const id = await made({
+      enabled: true,
       trigger: { type: "row_removed", from: ["person"] },
       conditions: [{ type: "row", filter: { mode: "and", children: [{ propertyId: statut, operator: "is", value: "b" }] } }],
       steps: [

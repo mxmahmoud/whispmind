@@ -84,6 +84,7 @@ const step = (over: Record<string, unknown> = {}) => ({ type: "ai", instructions
 /** An automation on each new row, its answer kept in "Summary" unless told otherwise. */
 const body = (over: Record<string, unknown> = {}) => ({
   name: "Digest",
+  enabled: true,
   trigger: { type: "row_added" },
   steps: [step(), { type: "update_row", values: { [cols.Summary!]: "{{ai.text}}" } }],
   ...over,
