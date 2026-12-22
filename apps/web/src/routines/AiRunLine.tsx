@@ -6,14 +6,15 @@ import { showInBody } from "../buttons/StepParts";
 import { settle } from "./settle";
 
 /**
- * On a phone what can be pressed in the opened AI run is as high as a finger, its texts staying as small as they are: not
- * the numbers inside its text, which would break up the lines. "Show steps" takes no more room than before; it lies over
- * the edge of the line above it, which is pressed too. The first source of a list lies over the end of its heading.
+ * On a phone what can be pressed in the opened AI run is as high as a finger, its texts staying as small as they are.
+ * Nothing inside the text of its answer (Markdown.tsx) is: a link, a source's number or Copy over some code would tear
+ * its lines apart. "Show steps" takes no more room than before; it lies over the edge of the line above it, which is
+ * pressed too. A source that is the first of its list lies over the end of the heading.
  */
 const TOUCH = [
-  "max-md:[&_button:enabled:not([aria-label])]:min-h-11",
+  "max-md:[&_button:enabled:not(.wm-markdown_*)]:min-h-11",
   "max-md:[&_button[aria-controls]]:relative max-md:[&_button[aria-controls]]:-my-1.5",
-  "max-md:[&_p+ul:has(button:enabled:not([aria-label]))]:-mt-3",
+  "max-md:[&_p+ul:not(.wm-markdown_*):has(>:first-child_button:enabled)]:-mt-3",
 ].join(" ");
 
 /**

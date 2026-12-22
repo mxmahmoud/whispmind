@@ -140,6 +140,26 @@ describe("the runs", () => {
     expect(one("[data-ai-run-toggle]").textContent).toBe(t("automation.aiRunHide"));
   });
 
+  it("make the controls of an opened AI run as high as a finger on a phone, not the links in its answer", async () => {
+    const text = "Two trains run, see [the timetable](https://example.org/a).\n\n- [Plans](https://example.org/b)\n\n```\ncode\n```";
+    const result = { output: { kind: "text", text }, sources: [{ n: 1, type: "web", url: "https://example.org/a", title: "Trains", cited: true }], notices: [], web: true };
+    const stepList = [{ seq: 0, kind: "draft", label: "", status: "done", shown: null, calls: 1, durationMs: 1, error: null, startedAt: null, finishedAt: null }];
+    Object.assign(window, { clearTimeout });
+    const served = standIn.api;
+    standIn.api = async (path, init) => (path === "/ai/runs/ai1" ? { run: { id: "ai1", status: "done", stepList, result }, proposals: [], runsOn: true } : served(path, init));
+    await history([run("a", { aiRunId: "ai1" })]);
+    await click(one("[data-ai-run-toggle]", line("a")));
+    const opened = one("[data-routine-ai-run]");
+    const inAnswer = (n: FakeNode | null): boolean => !!n && ((n.getAttribute("class") ?? "").split(" ").includes("wm-markdown") || inAnswer(n.parentNode));
+    const buttons = (answer: boolean) => all("button", opened).filter((b) => inAnswer(b) === answer);
+    expect(buttons(true).map((b) => b.textContent)).toEqual(["the timetable", "Plans", t("common.copy")]);
+    expect(buttons(false).map((b) => b.textContent)).toEqual([t("ai.card.showSteps"), "Trains(example.org)"]);
+    // The page here has no styles: what they leave out is read from them.
+    const rules = opened.getAttribute("class")!.split(" ").filter((c) => /^max-md:.*(min-h-11|-mt-3)$/.test(c));
+    expect(rules).toHaveLength(2);
+    for (const rule of rules) expect(rule).toContain(":not(.wm-markdown_*)");
+  });
+
   it("bring an AI run that opens past the end of the list into sight, with its line", async () => {
     Object.assign(FakeNode.prototype, {
       scrollTop: 0,
