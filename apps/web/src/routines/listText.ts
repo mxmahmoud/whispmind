@@ -1,8 +1,8 @@
-import { collator, intlLocale, t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
+import { collator, intlLocale, t, type MessageKey, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { pageTitle } from "../lib/tree";
 import { isUnreadable } from "./form";
 import type { ChipTone } from "./StateChip";
-import { listLine } from "./summary";
+import { capital, listLine } from "./summary";
 
 /** What a row of the list says it is. */
 export type RowState = "on" | "off" | "failed" | "paused" | "held" | "manual";
@@ -16,15 +16,24 @@ export function rowState(r: RoutineSummary): RowState {
   return r.enabled ? "on" : "off";
 }
 
+interface Chip {
+  tone: ChipTone;
+  key: MessageKey;
+  /** The same in a word or two, for a phone. */
+  short: MessageKey;
+}
+
 /** The chip beside the name, only where there is something to say. */
-export const CHIPS = {
+export const CHIPS: Record<RowState, Chip | null> = {
   on: null,
   manual: null,
-  off: { tone: "neutral", key: "routine.state.off" },
-  failed: { tone: "red", key: "routine.state.failed" },
-  paused: { tone: "red", key: "routine.state.paused" },
-  held: { tone: "blue", key: "routine.state.held" },
-} as const satisfies Record<RowState, { tone: ChipTone; key: string } | null>;
+  off: { tone: "neutral", key: "routine.state.off", short: "routine.state.off" },
+  failed: { tone: "red", key: "routine.state.failed", short: "routine.list.failed" },
+  paused: { tone: "red", key: "routine.state.paused", short: "recurrence.paused" },
+  held: { tone: "blue", key: "routine.state.held", short: "routine.state.yourOk" },
+};
+
+export const chipText = (chip: Chip, phone: boolean) => (phone ? capital(t(chip.short)) : t(chip.key));
 
 /** Turned off by a person: greyed. One paused by the server stands out instead, and one only by hand has no off. */
 export const isOff = (r: RoutineSummary) => !r.enabled && !r.pausedReason && r.trigger.type !== "manual";
@@ -56,20 +65,17 @@ export function relativeDay(at: string, now = new Date()): string {
   );
 }
 
-/** What the last run came to, in counts only: nothing here is a title or a value. */
+/** What the last run came to, in counts only: nothing here is a title or a value. Of several things only the first. */
 function resultWords(r: RoutineSummary): string {
   const run = r.lastRun!;
   if (run.status === "error") return t("routine.list.failed");
   if (run.status === "skipped") return t("routine.list.skipped");
   if (run.status === "held") return r.holds > 0 ? t("routine.list.waiting", { count: r.holds }) : t("routine.list.waitingOk");
   const o = run.outcome;
-  const changed = [
-    o?.rows ? t("routine.list.rows", { count: o.rows }) : "",
-    o?.pages ? t("routine.list.pages", { count: o.pages }) : "",
-    o?.appended ? t("routine.list.appended", { count: o.appended }) : "",
-    o?.updated ? t("routine.list.updated", { count: o.updated }) : "",
-  ].filter(Boolean);
-  if (changed.length) return changed.join(", ");
+  if (o?.rows) return t("routine.list.rows", { count: o.rows });
+  if (o?.pages) return t("routine.list.pages", { count: o.pages });
+  if (o?.appended) return t("routine.list.appended", { count: o.appended });
+  if (o?.updated) return t("routine.list.updated", { count: o.updated });
   return o?.told ? t("routine.list.told", { count: o.told }) : t("routine.list.done");
 }
 
@@ -90,7 +96,8 @@ function whenWords(r: RoutineSummary, refs: RoutineRefs, now: Date): string {
 
 /**
  * The second line of a row: the database (on the home page), when it runs, whom it runs as (someone else's), and how
- * the last run went, or that one is at work (`starting`: asked for just now, the server hasn't said yet).
+ * the last run went, or that one is at work (`starting`: asked for just now, the server hasn't said yet). That the last
+ * run failed is not said again under a chip that says it.
  */
 export function secondLine(
   r: RoutineSummary,
@@ -100,11 +107,12 @@ export function secondLine(
   const ref = !inDatabase && r.databaseId ? refs.pages[r.databaseId] : undefined;
   const database = ref && pageTitle(ref.title);
   const run = r.lastRun;
+  const said = run?.status === "error" && ["failed", "paused"].includes(rowState(r));
   const state = starting
     ? t("automation.state.running")
     : run && isLive(r)
       ? t(`automation.state.${run.status as "queued" | "running" | "waiting"}`)
-      : run
+      : run && !said
         ? t("routine.list.last", { result: resultWords(r), day: relativeDay(run.at, now) })
         : "";
   return [

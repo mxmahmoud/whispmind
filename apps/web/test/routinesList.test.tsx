@@ -2,7 +2,7 @@ import { act, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
+import { LOCALES, setLocaleResolver, t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
 
 // The routines home drawn for real into a page that is just enough for React, with a history and a server that are
@@ -313,12 +313,27 @@ describe("what a row says", () => {
     const last = (result: string) => t("routine.list.last", { result, day: "today" });
     expect(line({ lastRun: ran({ outcome: { told: 2 } }) })).toContain(last(t("routine.list.told", { count: 2 })));
     expect(line({ lastRun: ran() })).toContain(last(t("routine.list.done")));
-    expect(line({ lastRun: ran({ status: "error" }) })).toContain(last(t("routine.list.failed")));
     expect(line({ lastRun: ran({ status: "skipped" }) })).toContain(last(t("routine.list.skipped")));
     expect(line({ holds: 1, lastRun: ran({ status: "held" }) })).toContain(last(t("routine.list.waiting", { count: 1 })));
     expect(line({ lastRun: ran({ status: "running" }) })).toContain(t("automation.state.running"));
     expect(line({ lastRun: ran({ status: "queued" }) })).not.toContain("last:");
     expect(line({})).toBe(t("routine.list.when.schedule"));
+  });
+
+  it("names only the first thing the last run did", () => {
+    const line = (outcome: NonNullable<RoutineSummary["lastRun"]>["outcome"]) => secondLine(routine("a", { lastRun: ran({ outcome }) }), { refs, inDatabase: false });
+    expect(line({ rows: 3, pages: 1, told: 2 })).toBe("At set times · last: 3 rows added, today");
+    expect(line({ pages: 1, appended: 2, updated: 1 })).toBe("At set times · last: 1 page created, today");
+    expect(line({ appended: 2, updated: 1 })).toBe("At set times · last: text added to 2 pages, today");
+  });
+
+  it("does not say again that the last run failed where the chip says it", () => {
+    const failed = ran({ status: "error" });
+    const line = (over: Partial<RoutineSummary>) => secondLine(routine("a", { lastRun: failed, ...over }), { refs, inDatabase: false });
+    expect(line({})).toBe("At set times");
+    expect(line({ pausedReason: "errors", enabled: false })).toBe("At set times");
+    // The chip speaks of the result that waits.
+    expect(line({ holds: 1 })).toBe("At set times · last: failed, today");
   });
 });
 
@@ -347,17 +362,37 @@ describe("the list", () => {
       [],
       [t("routine.state.off")],
     ]);
-    const greyed = (id: string) => page.one(`[data-routine='${id}']`).querySelectorAll("button")[0]!.getAttribute("class")!.includes("opacity-50");
+    // Only the name is greyed: its second line and its chip stay as easy to read as the others.
+    const opener = (id: string) => page.one(`[data-routine='${id}']`).querySelectorAll("button")[0]!;
+    const greyed = (id: string) => opener(id).querySelectorAll("span")[1]!.getAttribute("class")!.includes("text-neutral-500");
     expect(["rain", "events", "monthly"].map(greyed)).toEqual([false, false, true]);
+    expect(opener("monthly").getAttribute("class")).not.toContain("opacity");
   });
 
-  it("lets a chip that does not fit beside the name go under it, not squeeze the name", async () => {
-    server.lists["/automations"] = listOf([routine("events", { lastRun: ran({ status: "error" }) })]);
-    const page = await draw(list());
-    const chip = page.one("[data-tone]");
-    const line = chip.parentNode as FakeNode;
-    expect(line.getAttribute("class")).toContain("flex-wrap");
-    expect(line.textContent).toBe(`events${t("routine.state.failed")}`);
+  it("keeps the chip beside the name, in a word or two on a phone in every language", async () => {
+    phone = true;
+    const words = {
+      en: ["Failed", "Paused", "Your OK", "Off"],
+      de: ["Fehlgeschlagen", "Pausiert", "Dein OK", "Aus"],
+      fr: ["Échec", "En pause", "Votre accord", "Désactivée"],
+      es: ["Con error", "En pausa", "Tu visto bueno", "Desactivada"],
+      it: ["Fallita", "In pausa", "Il tuo OK", "Disattivata"],
+    };
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      server.lists["/automations"] = listOf(some());
+      const page = await draw(list());
+      const chips = ["backup", "rain", "weekly", "monthly"].map((id) => page.one(`[data-routine='${id}']`).querySelectorAll("[data-tone]")[0]!);
+      expect([locale, chips.map((c) => c.textContent)]).toEqual([locale, words[locale]]);
+      for (const chip of chips) {
+        const line = chip.parentNode as FakeNode;
+        expect(line.getAttribute("class")).not.toContain("wrap");
+        expect(line.children[0]!.getAttribute("class")).toContain("truncate");
+      }
+      await act(async () => root!.unmount());
+      client.clear();
+    }
+    setLocaleResolver(() => "en");
   });
 
   it("has no headings while nothing needs a look", async () => {

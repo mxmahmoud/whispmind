@@ -43,7 +43,7 @@ export function RoutinesPage() {
         <h1 className="max-w-full grow text-2xl font-bold [overflow-wrap:anywhere]">{t("routine.nav.title")}</h1>
         <NewRoutineButton onOpen={open} choosing={choosing} />
       </div>
-      <p className="mt-2 mb-6 text-sm text-neutral-500">{t("routine.home.subtitle")}</p>
+      <p className="mt-2 mb-6 text-sm text-neutral-500 dark:text-neutral-400">{t("routine.home.subtitle")}</p>
       <RoutinesList onOpen={open} onRan={ran} />
       {opened &&
         // At the end of the page: the fade of a change of address would otherwise hold the overlay inside the content.

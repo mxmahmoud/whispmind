@@ -3,9 +3,10 @@ import { Play } from "lucide-react";
 import { t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { SkeletonLines } from "../components/Skeleton";
 import { Button, ErrorText } from "../components/ui";
+import { useIsMobile } from "../lib/mobile";
 import { useRoutineEnabled, useRunRoutine } from "./api";
 import { useRoutines, type RoutinePage } from "./listApi";
-import { CHIPS, groupRoutines, isLive, isOff, rowState, secondLine } from "./listText";
+import { CHIPS, chipText, groupRoutines, isLive, isOff, rowState, secondLine } from "./listText";
 import { NewRoutineChooser } from "./NewRoutineChooser";
 import { StateChip } from "./StateChip";
 import { Switch } from "./Switch";
@@ -59,7 +60,7 @@ export function RoutinesList({ databaseId, onOpen, onRan }: { databaseId?: strin
   if (!routines.length && !list.hasNextPage) {
     return (
       <div data-routines-list>
-        <p className="mb-3 text-sm text-neutral-500">{t("routine.home.empty")}</p>
+        <p className="mb-3 text-sm text-neutral-500 dark:text-neutral-400">{t("routine.home.empty")}</p>
         <div className="rounded-lg border border-neutral-200 p-1 dark:border-neutral-800">
           <NewRoutineChooser onChoose={(starter) => onOpen("new", starter)} />
         </div>
@@ -76,7 +77,7 @@ export function RoutinesList({ databaseId, onOpen, onRan }: { databaseId?: strin
     <div data-routines-list>
       {groups.map((g) => (
         <section key={g.key} className="mb-4">
-          {g.title && <h2 className="mb-1 px-1 text-xs text-neutral-500">{g.title}</h2>}
+          {g.title && <h2 className="mb-1 px-1 text-xs text-neutral-500 dark:text-neutral-400">{g.title}</h2>}
           <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
             {g.rows.map((r) => (
               <Row key={r.id} routine={r} refs={refs} inDatabase={!!databaseId} onOpen={onOpen} onRan={ran} />
@@ -116,6 +117,7 @@ function Row({
   const run = useRunRoutine();
   const name = r.name || t("routine.list.untitled");
   const chip = CHIPS[rowState(r)];
+  const phone = useIsMobile();
   const manual = r.trigger.type === "manual";
   // While the change is on its way, the switch already shows it.
   const on = toggle.isPending ? toggle.variables.enabled : r.enabled;
@@ -125,15 +127,15 @@ function Row({
       <div className="flex min-h-13 items-center gap-2">
         <button
           type="button"
-          className={`min-w-0 flex-1 rounded-md px-2 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 ${isOff(r) ? "opacity-50" : ""}`}
+          className="min-w-0 flex-1 rounded-md px-2 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60"
           onClick={() => onOpen(r.id)}
         >
-          {/* A long chip goes under the name instead of taking its room: on a phone the rows must stay apart. */}
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="max-w-full truncate text-sm">{name}</span>
-            {chip && <StateChip tone={chip.tone} text={t(chip.key)} />}
+          {/* The chip stays beside the name, so that every row has two lines: the name is what gives way. */}
+          <span className="flex items-center gap-2">
+            <span className={`min-w-0 truncate text-sm ${isOff(r) ? "text-neutral-500 dark:text-neutral-400" : ""}`}>{name}</span>
+            {chip && <StateChip tone={chip.tone} text={chipText(chip, phone)} />}
           </span>
-          <span className="block truncate text-xs text-neutral-500">{secondLine(r, { refs, inDatabase, starting: run.isPending })}</span>
+          <span className="block truncate text-xs text-neutral-500 dark:text-neutral-400">{secondLine(r, { refs, inDatabase, starting: run.isPending })}</span>
         </button>
         {manual
           ? r.can.run && (

@@ -7,7 +7,7 @@ const TONES = {
 
 export type ChipTone = keyof typeof TONES;
 
-/** The state of a routine in a word or two, beside its name. */
+/** The state of a routine in a word or two, beside its name: it is never wrapped nor cut. */
 export function StateChip({ tone, text }: { tone: ChipTone; text: string }) {
   return (
     <span data-tone={tone} className={`inline-block shrink-0 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap ${TONES[tone]}`}>
