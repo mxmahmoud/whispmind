@@ -96,7 +96,7 @@ describe("the editor of an AI step", () => {
           defaultLabel=""
           onSave={() => {}}
           onClose={() => {}}
-          automation={{ title: "Automation", head: null, databaseId: "db1", steps, setSteps: () => {} }}
+          automation={{ title: "Automation", head: null, databaseId: "db1", settings: null, steps, setSteps: () => {} }}
         />
       </QueryClientProvider>,
     );

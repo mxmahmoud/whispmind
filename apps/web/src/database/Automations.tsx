@@ -505,6 +505,7 @@ function AutomationEditor({ data, automation, draft, onDone }: { data: DatabaseD
       automation={{
         title: automation ? t("automation.edit") : t("automation.new"),
         head,
+        settings: { name, trigger, conditions, timeZone },
         steps,
         setSteps,
         stepsTitle: t("automation.do"),

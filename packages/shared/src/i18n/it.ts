@@ -1468,6 +1468,8 @@ export const it: Catalogue = {
   "common.create": "Crea",
   "common.database": "Database",
   "common.delete": "Elimina",
+  "common.discard": "Scarta",
+  "common.discardChanges": "Scartare le modifiche non salvate?",
   "common.errorStatus": "Errore {status}",
   "common.loading": "Caricamento…",
   "common.no": "No",

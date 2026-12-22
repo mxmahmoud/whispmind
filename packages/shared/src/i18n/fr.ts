@@ -1468,6 +1468,8 @@ export const fr: Messages = {
   "common.create": "Créer",
   "common.database": "Base de données",
   "common.delete": "Supprimer",
+  "common.discard": "Abandonner",
+  "common.discardChanges": "Abandonner vos modifications non enregistrées ?",
   "common.errorStatus": "Erreur {status}",
   "common.loading": "Chargement…",
   "common.no": "Non",

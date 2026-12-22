@@ -30,10 +30,11 @@ import {
   type SearchResult,
 } from "@whispmind/shared";
 import { api } from "../lib/api";
-import { Button, ErrorText, Select, useClosing } from "../components/ui";
+import { Button, ErrorText, pressedBeside, Select, useClosing } from "../components/ui";
 import { PropertyIcon } from "../database/icons";
 import { BUTTON_STYLES } from "./ButtonAction";
 import { copyText, randomId } from "../lib/browser";
+import { askConfirm } from "../lib/confirm";
 import { useDialogFocus } from "../lib/dialogFocus";
 import { fieldToFill, FOCUS_RING, useNextFocus } from "../lib/nextFocus";
 import { pageIcon } from "../lib/icons";
@@ -139,6 +140,21 @@ function newStep(type: ButtonStepType, rowDb: DatabaseData | null, automation: b
 const newId = () => randomId().slice(0, 8);
 
 /**
+ * What is written in the editor, to tell whether something was changed: the order of the keys doesn't count, and a
+ * setting left empty is the same as one never filled in.
+ */
+const written = (value: unknown) =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v)
+            .filter(([, x]) => x !== "" && !(Array.isArray(x) && !x.length))
+            .sort(([a], [b]) => a.localeCompare(b)),
+        )
+      : v,
+  );
+
+/**
  * Settings of a button: its label and color, an optional form, and its steps. `rowDatabaseId` is the database of
  * the current row, when the button has one (a button column, or a button in a row's page).
  */
@@ -164,6 +180,8 @@ export function ButtonEditor({
   automation?: {
     title: string;
     head: ReactNode;
+    /** The settings `head` edits, as they are now: closing asks first once they, or the steps, were changed. */
+    settings: unknown;
     /** Its steps, which it keeps itself: they depend on what sets it off (those of `initial` aren't used). */
     steps: ButtonStep[];
     setSteps: (change: (steps: ButtonStep[]) => ButtonStep[]) => void;
@@ -237,7 +255,16 @@ export function ButtonEditor({
 
   const { closing, close } = useClosing(onClose);
   const dialog = useRef<HTMLDivElement>(null);
-  useDialogFocus(dialog, close);
+  const now = written(automation ? [automation.settings, steps] : config);
+  const [opened] = useState(now);
+  /** Escape, Cancel and a press beside the dialog: what was changed isn't dropped without asking. */
+  const dismiss = async () => {
+    if (closing) return;
+    if (now !== opened && !(await askConfirm(t("common.discardChanges"), { danger: true, confirmLabel: t("common.discard") }))) return;
+    // Taken off the page meanwhile (its block was deleted by someone else): there is nothing left to close.
+    if (dialog.current) close();
+  };
+  useDialogFocus(dialog, () => void dismiss());
   const variables = [
     // First what is worked out for these steps: the box shows two or three lines on a phone.
     ...aiVariableNames(steps),
@@ -266,7 +293,14 @@ export function ButtonEditor({
       // No margin, as in Modal: it is also drawn among the fields of a column's menu.
       className="nt-backdrop fixed inset-0 z-50 m-0 flex items-start justify-center overflow-y-auto bg-black/30 p-2 sm:p-4 sm:pt-[6vh]"
       data-closing={closing || undefined}
-      onMouseDown={(e) => e.target === e.currentTarget && close()}
+      onMouseDown={(e) => {
+        if (!pressedBeside(e)) return;
+        // The focus stays where it is, to go on from there when the person stays in the editor.
+        e.preventDefault();
+        void dismiss();
+      }}
+      // A press beside it is meant for the editor alone: a row open at the side, under it, stays.
+      data-peek-keep
     >
       <div
         ref={dialog}
@@ -437,7 +471,7 @@ export function ButtonEditor({
             </div>
             <p className="mb-3 -mt-2 text-xs text-neutral-500">{t("button.formulaVariable")}</p>
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={close}>
+              <Button type="button" variant="ghost" onClick={() => void dismiss()}>
                 {t("common.cancel")}
               </Button>
               <Button type="button" onClick={() => onSave(withoutEmptyTargets({ ...config, steps }))}>

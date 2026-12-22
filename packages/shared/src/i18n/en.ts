@@ -1456,6 +1456,8 @@ export const en = {
   "common.create": "Create",
   "common.database": "Database",
   "common.delete": "Delete",
+  "common.discard": "Discard",
+  "common.discardChanges": "Discard your unsaved changes?",
   "common.errorStatus": "Error {status}",
   "common.loading": "Loading…",
   "common.no": "No",

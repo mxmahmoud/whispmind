@@ -5,15 +5,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t, type AiInfo, type AiOwnRun, type AiStep, type Automation, type ButtonStep, type DatabaseData } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 
-// The editor of an automation and the list of one's AI runs, drawn for real into a page that is just enough for React:
-// what stays when the trigger changes, and where the focus goes when the button pressed is gone.
+// The editor of an automation or button and the list of one's AI runs, drawn for real into a page that is just enough
+// for React: what stays when the trigger changes, what closing asks, and where the focus goes when the button pressed is
+// gone.
 
-const { doc, asked, alerts } = vi.hoisted(() => {
+const { doc, asked, alerts, questions } = vi.hoisted(() => {
   // The shared UI components read the page as they load.
   const g = globalThis as Record<string, unknown>;
   g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-  return { doc: { page: null as unknown as FakeDocument }, asked: [] as { path: string; method: string; body: any }[], alerts: [] as string[] };
+  return {
+    doc: { page: null as unknown as FakeDocument },
+    asked: [] as { path: string; method: string; body: any }[],
+    alerts: [] as string[],
+    questions: { asked: [] as { message: string; options: unknown }[], answer: true },
+  };
 });
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
@@ -28,9 +34,13 @@ vi.mock("../src/lib/api", async (original) => ({
   },
 }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Sam", role: "member" } }) }));
-vi.mock("../src/lib/confirm", () => ({ askConfirm: async () => true, showAlert: async (text: string) => void alerts.push(text) }));
+vi.mock("../src/lib/confirm", () => ({
+  askConfirm: async (message: string, options?: unknown) => (questions.asked.push({ message, options }), questions.answer),
+  showAlert: async (text: string) => void alerts.push(text),
+}));
 
 import { AiActivity } from "../src/ai/AiActivity";
+import { ButtonEditor } from "../src/buttons/ButtonEditor";
 import { AutomationsDialog } from "../src/database/Automations";
 
 const database = {
@@ -82,7 +92,8 @@ let root: { render: (node: ReactNode) => void; unmount: () => void } | null = nu
 let touch = false;
 beforeEach(() => {
   doc.page = new FakeDocument();
-  asked.length = alerts.length = 0;
+  asked.length = alerts.length = questions.asked.length = 0;
+  questions.answer = true;
   touch = false;
   offered = info;
   vi.stubGlobal("document", doc.page);
@@ -218,6 +229,115 @@ describe("the editor of an automation", () => {
   it("lists the variables of the AI step first", async () => {
     const editor = await edit([ask, tell]);
     expect(editor.box.querySelectorAll("[data-variables]")[0]!.children.slice(0, 3).map((n) => n.textContent)).toEqual(["ai.text", "ai.sources", "today"]);
+  });
+});
+
+describe("closing the editor", () => {
+  type Editor = Awaited<ReturnType<typeof draw>>;
+  const open = (page: Editor) => page.box.querySelectorAll("[data-button-editor]").length === 1;
+  const escape = () => does(() => void window.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" })));
+  /** A press on the backdrop, or on something in the dialog. */
+  const pressAt = (page: Editor, inside = false) => {
+    const backdrop = page.box.all().find((n) => n.hasAttribute("data-peek-keep"));
+    const at = { clientWidth: 800 };
+    return does(() => propsOf(backdrop).onMouseDown({ target: inside ? {} : at, currentTarget: at, clientX: 10, preventDefault: () => {} }));
+  };
+  const ways = {
+    Escape: () => escape(),
+    Cancel: (page: Editor) => page.press(t("common.cancel")),
+    "a press beside it": (page: Editor) => pressAt(page),
+  };
+  const nameField = (page: Editor) => page.box.querySelectorAll("[data-automation-head]")[0]!.all().find((n) => n.nodeName === "INPUT");
+  const rename = (page: Editor, value: string) => does(() => propsOf(nameField(page)).onChange({ target: { value } }));
+  const asks = { message: t("common.discardChanges"), options: { danger: true, confirmLabel: t("common.discard") } };
+
+  it.each(Object.entries(ways))("by %s closes at once when nothing was changed", async (_, close) => {
+    const editor = await edit([ask, tell]);
+    await close(editor);
+    expect(open(editor)).toBe(false);
+    expect(questions.asked).toEqual([]);
+  });
+
+  it.each(Object.entries(ways))("by %s asks first when something was changed, and stays when the answer is no", async (_, close) => {
+    const editor = await edit([ask, tell]);
+    await rename(editor, "Digest");
+    questions.answer = false;
+    await close(editor);
+    expect(questions.asked).toEqual([asks]);
+    expect(open(editor)).toBe(true);
+    expect(propsOf(nameField(editor)).value).toBe("Digest");
+    questions.answer = true;
+    await close(editor);
+    expect(questions.asked).toEqual([asks, asks]);
+    expect(open(editor)).toBe(false);
+  });
+
+  it("isn't asked for by a press inside the dialog", async () => {
+    const editor = await edit([ask, tell]);
+    await rename(editor, "Digest");
+    await pressAt(editor, true);
+    expect(open(editor)).toBe(true);
+    expect(questions.asked).toEqual([]);
+  });
+
+  it("asks when a step was changed", async () => {
+    const editor = await edit([ask, tell]);
+    await does(() => propsOf(editor.field(t("button.notifyTitle"))).onChange({ target: { value: "Weekly news" } }));
+    await editor.press(t("common.cancel"));
+    expect(questions.asked).toEqual([asks]);
+  });
+
+  it("asks nothing once a change is taken back", async () => {
+    const editor = await edit([ask, tell]);
+    await rename(editor, "Digest");
+    await rename(editor, "News");
+    // There and back: the steps and the trigger are what they were, though filled in again in another order.
+    await editor.choose(t("automation.trigger"), "schedule");
+    await editor.choose(t("automation.trigger"), "row_added");
+    await editor.press(t("common.cancel"));
+    expect(questions.asked).toEqual([]);
+    expect(open(editor)).toBe(false);
+  });
+
+  it("asks nothing of a text typed into an empty field and taken out again", async () => {
+    const editor = await edit([{ type: "webhook", url: "https://example.org/hook" }]);
+    const body = () => propsOf(editor.field(t("button.webhookBody")));
+    await does(() => body().onChange({ target: { value: "x" } }));
+    await does(() => body().onChange({ target: { value: "" } }));
+    await editor.press(t("common.cancel"));
+    expect(questions.asked).toEqual([]);
+  });
+
+  it("asks nothing of a new automation left as it was offered", async () => {
+    const page = await draw(<AutomationsDialog data={database} onClose={() => {}} />, [[["automations", "db1"], []]]);
+    await page.press(t("automation.new"));
+    await page.press(t("common.cancel"));
+    expect(questions.asked).toEqual([]);
+    expect(open(page)).toBe(false);
+  });
+
+  it("works the same for a button", async () => {
+    let closed = 0;
+    const button = () => (
+      <ButtonEditor initial={{ label: "Go", color: "default", steps: [], form: null }} rowDatabaseId={null} pageId={null} defaultLabel="" onSave={() => {}} onClose={() => closed++} />
+    );
+    const unchanged = await draw(button());
+    await escape();
+    expect([closed, questions.asked.length]).toEqual([1, 0]);
+    await does(() => root!.unmount());
+    unchanged.box.textContent = "";
+
+    const changed = await draw(button());
+    const label = () => changed.box.all().find((n) => n.nodeName === "INPUT");
+    await does(() => propsOf(label()).onChange({ target: { value: "Stop" } }));
+    questions.answer = false;
+    await escape();
+    await changed.press(t("common.cancel"));
+    await pressAt(changed);
+    expect([closed, questions.asked.length]).toEqual([1, 3]);
+    questions.answer = true;
+    await escape();
+    expect([closed, questions.asked.length]).toEqual([2, 4]);
   });
 });
 

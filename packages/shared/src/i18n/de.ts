@@ -1470,6 +1470,8 @@ export const de: Catalogue = {
   "common.create": "Erstellen",
   "common.database": "Datenbank",
   "common.delete": "Löschen",
+  "common.discard": "Verwerfen",
+  "common.discardChanges": "Deine nicht gespeicherten Änderungen verwerfen?",
   "common.errorStatus": "Fehler {status}",
   "common.loading": "Wird geladen…",
   "common.no": "Nein",
