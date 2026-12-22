@@ -443,6 +443,9 @@ describe("AI assistant: the service it gives to AI runs", () => {
     expect(await databases(borisId)).toEqual([db]);
     expect(await databases(borisId, trip)).toEqual([db]);
     expect(await databases(borisId, packing)).toEqual([]);
+    // For a question about one row, not the database it belongs to.
+    const row = (await boris.post(`/api/databases/${db}/rows`, { title: "Zygomatique" })).json().row.id as string;
+    expect(await databases(borisId, row)).toEqual([]);
     expect(await databases(aliceId)).toEqual([]);
     expect(help).not.toHaveProperty("databases");
     expect(await service.retrieve!({ userId: borisId, query: "  ", source: "workspace" })).toEqual({ sources: [], passages: [] });

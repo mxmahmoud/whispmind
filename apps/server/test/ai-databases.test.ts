@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import type { DatabaseProperty } from "@whispmind/shared";
-import { databasesOn, readableDatabases, readDatabaseRows, ROWS_SHOWN, type RowConditions } from "../src/ai-databases.js";
+import { databasesOn, readableDatabases, readDatabaseRows, readRowCells, ROWS_SHOWN, type RowConditions } from "../src/ai-databases.js";
 import { pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -223,6 +223,144 @@ describe("the rows of a database, for a model", () => {
   });
 });
 
+describe("one row by itself", () => {
+  it("gives its own cells to who may read it, shared alone too, with nothing of the databases they can't read", async () => {
+    const suppliers = await newDatabase("Suppliers");
+    const supplier = await newRow(suppliers, { title: "SECRET-SUPPLIER" });
+    const db = await newDatabase("Orders", [
+      ["Price", "currency", { currency: "CHF" }],
+      ["Due", "date"],
+      ["Status", "status", STATE],
+      ["Checked", "checkbox"],
+      ["Who", "person"],
+      ["From", "relation", { databaseId: suppliers.id }],
+      ["Twice", "formula", { expression: 'prop("Price") * 2' }],
+      ["Note", "text"],
+      ["Aside", "text"],
+      ["Empty", "text"],
+    ]);
+    const row = await newRow(db, {
+      title: "Order 1",
+      Price: 12.5,
+      Due: on("2027-02-01"),
+      Status: "open",
+      Who: [aliceId],
+      From: [supplier],
+      Note: "two\nlines",
+      Aside: "MARGIN",
+    });
+    await newRow(db, { title: "Order 2", Note: "OTHER" });
+    const cells = ["Price: 12.50 CHF", "Due: 2027-02-01", "Status: Offen", "Checked: no", "Who: Alice"];
+    const rest = ["Twice: 25", "Note: two lines"];
+    expect(readRowCells(app.db, borisId, row)!.split("\n")).toEqual([...cells, "From: SECRET-SUPPLIER", ...rest, "Aside: MARGIN"]);
+    expect(readRowCells(app.db, aliceId, row)).toBeNull();
+    await boris.put(`/api/pages/${row}/shares`, { userId: aliceId, role: "viewer" });
+    expect(readRowCells(app.db, aliceId, row)!.split("\n")).toEqual([...cells, ...rest, "Aside: MARGIN"]);
+    // Hidden in every view, a column still stands on the page of a row, unless it is hidden there too.
+    await boris.patch(`/api/databases/${db.id}/views/${db.ids.view}`, { config: { columns: [{ propertyId: db.ids.Aside, hidden: true }] } });
+    expect(readRowCells(app.db, borisId, row)).toContain("MARGIN");
+    const hide = await boris.patch(`/api/databases/${db.id}/properties/${db.ids.Aside}`, { pageVisibility: "hide" });
+    expect(hide.statusCode, hide.body).toBe(200);
+    expect(readRowCells(app.db, borisId, row)).not.toContain("MARGIN");
+    // Neither a database nor a page is a row; one in the trash is gone.
+    for (const id of [db.id, await boris.createPage(space, "Page"), "no-such-page"]) expect(readRowCells(app.db, borisId, id)).toBeNull();
+    await boris.delete(`/api/pages/${row}`);
+    expect(readRowCells(app.db, borisId, row)).toBeNull();
+  });
+});
+
+describe("dates and times", () => {
+  /** Runs with the server in that time zone. */
+  async function inZone(zone: string, test: () => Promise<void>) {
+    const tz = process.env.TZ;
+    process.env.TZ = zone;
+    try {
+      await test();
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
+  }
+
+  it("are those of the server's time zone, as today is, in cells, conditions and counts", () =>
+    inZone("Europe/Zurich", async () => {
+      // The zone is really the one in use.
+      expect(new Date("2027-01-14T23:30:00Z").getDate()).toBe(15);
+      const db = await newDatabase("Visits", [
+        ["When", "date"],
+        ["Hour later", "formula", { expression: 'dateAdd(prop("When"), 1, "hours")' }],
+        ["Made", "created_time"],
+        ["Changed", "last_edited_time"],
+      ]);
+      const early = await newRow(db, { title: "Early", When: on("2027-01-15T00:30") });
+      await newRow(db, { title: "Instant", When: { start: "2027-01-14T23:30:00Z", end: "2027-01-15T10:00:00+05:00" } });
+      await newRow(db, { title: "Yesterday", When: on("2027-01-14") });
+      // Already the 15th where it was written, still the 14th here.
+      await newRow(db, { title: "Elsewhere", When: on("2027-01-15T01:00:00+05:00") });
+      const made = new Date("2027-01-14T23:30:00Z");
+      app.db.update(pages).set({ createdAt: made, updatedAt: made }).where(eq(pages.parentId, db.id)).run();
+
+      const text = textOf(db.id);
+      const [head, ...rows] = table(text);
+      const cells = (line: string) => line.slice(2, -2).split(" | ");
+      const place = (name: string) => cells(head!).indexOf(name);
+      const cell = (title: string, name: string) => cells(rows.find((r) => r.startsWith(`| ${title} |`))!)[place(name)];
+      // A time without an offset stays as it was written, and so does a day.
+      expect(cell("Early", "When")).toBe("2027-01-15 00:30");
+      expect(cell("Yesterday", "When")).toBe("2027-01-14");
+      expect(cell("Instant", "When")).toBe("2027-01-15 00:30 to 2027-01-15 06:00");
+      expect(cell("Elsewhere", "When")).toBe("2027-01-14 21:00");
+      expect(cell("Early", "Hour later")).toBe("2027-01-15 01:30");
+      expect(cell("Instant", "Hour later")).toBe("2027-01-15 01:30");
+      for (const title of ["Early", "Instant"]) for (const name of ["Made", "Changed"]) expect(cell(title, name)).toBe("2027-01-15");
+      expect(text).toContain('- "When" today: 2');
+      expect(text).toContain('- "When" before today: 2');
+      const titles = (conditions: RowConditions) =>
+        table(textOf(db.id, borisId, conditions))
+          .slice(1)
+          .map((l) => cells(l)[0])
+          .sort();
+      expect(titles({ date: "today" })).toEqual(["Early", "Instant"]);
+      expect(titles({ date: "before_today" })).toEqual(["Elsewhere", "Yesterday"]);
+
+      // Through a relation too: one value worked out, and the values of the related rows.
+      const trips = await newDatabase("Trips", [["Visits", "relation", { databaseId: db.id }]]);
+      for (const [name, target, fn] of [
+        ["Last", "When", "latest"],
+        ["All", "When", "show_original"],
+        ["Added", "Made", "show_original"],
+        ["Later", "Hour later", "show_original"],
+      ] as const) {
+        const res = await boris.post(`/api/databases/${trips.id}/properties`, {
+          name,
+          type: "rollup",
+          config: { relationPropertyId: trips.ids.Visits, targetPropertyId: db.ids[target], rollupFunction: fn },
+        });
+        expect(res.statusCode, res.body).toBe(200);
+      }
+      const instant = app.db.select({ id: pages.id }).from(pages).where(eq(pages.title, "Instant")).get()!.id;
+      await newRow(trips, { title: "Tour", Visits: [instant] });
+      await newRow(trips, { title: "Walk", Visits: [early] });
+      const related = table(textOf(trips.id));
+      const tour = cells(related.find((r) => r.startsWith("| Tour |"))!);
+      const of = (name: string) => tour[cells(related[0]!).indexOf(name)];
+      expect(of("Last")).toBe("2027-01-15 00:30");
+      expect(of("All")).toBe("2027-01-15 00:30 to 2027-01-15 06:00");
+      expect(of("Added")).toBe("2027-01-15");
+      expect(of("Later")).toBe("2027-01-15 01:30");
+    }));
+
+  it("take the server's day as today, west of UTC as well", () =>
+    inZone("America/Los_Angeles", async () => {
+      const db = await newDatabase("Visits", [["When", "date"]]);
+      await newRow(db, { title: "Evening", When: on("2027-01-15T01:30:00Z") });
+      const { text } = readDatabaseRows(app.db, borisId, db.id, { now: new Date("2027-01-15T02:00:00Z") })!;
+      expect(text).toContain("Today is 2027-01-14.");
+      expect(text).toContain('- "When" today: 1');
+      expect(text).toContain("| Evening | 2027-01-14 17:30 |");
+    }));
+});
+
 describe("the rights of the person who asks", () => {
   it("decide on every database: one they can't read is neither named nor hinted at", async () => {
     const db = await payments();
@@ -319,5 +457,62 @@ describe("the databases a person can read", () => {
     app.db.update(pages).set({ template: true }).where(eq(pages.id, other.id)).run();
     expect(readableDatabases(app.db, borisId).map((d) => d.id)).toEqual([under.id]);
     expect(read(other.id)).toBeNull();
+  });
+
+  it("aren't the one a row belongs to for a question about that row, only those it shows or holds", async () => {
+    const db = await payments();
+    const row = app.db.select({ id: pages.id }).from(pages).where(eq(pages.title, "Rent")).get()!.id;
+    const within = () => readableDatabases(app.db, borisId, { within: row }).map((d) => d.title);
+    expect(within()).toEqual([]);
+    // One in the page of the row, and one it shows.
+    await newDatabase("Meters", [], row);
+    expect(within()).toEqual(["Meters"]);
+    const other = await newDatabase("Contracts");
+    const show = (id: string) =>
+      app.db
+        .update(pages)
+        .set({ contentJson: { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: id } }] } })
+        .where(eq(pages.id, row))
+        .run();
+    show(other.id);
+    expect(within().sort()).toEqual(["Contracts", "Meters"]);
+    // A view of its own database that someone put on the row's page is there to be read.
+    show(db.id);
+    expect(within().sort()).toEqual(["Meters", "Zahlungen"]);
+    // A search among all the pages that finds the row leads to its database as before.
+    show(other.id);
+    expect(databasesOn(app.db, borisId, [row]).sort()).toEqual([db.id, other.id].sort());
+  });
+
+  it("aren't those in a template, whose rows are samples, unless the page read is in it too", async () => {
+    const real = await payments();
+    const hub = await boris.createPage(space, "Planning");
+    const part = await boris.createPage(space, "Money", hub);
+    const sample = await newDatabase("Payments", [["Amount", "number"]], part);
+    await newRow(sample, { title: "Sample invoice", Amount: 4711 });
+    // The template of a row, with a database in it.
+    const model = await newRow(real, { title: "Model" });
+    const inModel = await newDatabase("Checklist", [], model);
+    const home = await boris.createPage(space, "Home");
+    const show = { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: sample.id } }] };
+    app.db.update(pages).set({ contentJson: show }).where(eq(pages.id, home)).run();
+    const listed = (within?: string) => readableDatabases(app.db, borisId, { within }).map((d) => d.id);
+    expect(listed().sort()).toEqual([real.id, sample.id, inModel.id].sort());
+    expect(read(sample.id)!.text).toContain("4711");
+
+    for (const id of [hub, model]) app.db.update(pages).set({ template: true }).where(eq(pages.id, id)).run();
+    expect(listed()).toEqual([real.id]);
+    for (const id of [sample.id, inModel.id]) expect(read(id)).toBeNull();
+    expect(databasesOn(app.db, borisId, [sample.id, home])).toEqual([]);
+    expect(listed(home)).toEqual([]);
+    // A question about the template itself, or a page of it, is about them.
+    for (const within of [hub, part, sample.id]) {
+      expect(listed(within)).toEqual([sample.id]);
+      expect(readDatabaseRows(app.db, borisId, sample.id, { within })!.text).toContain("4711");
+    }
+    expect(listed(model)).toEqual([inModel.id]);
+    // Being in the template gives no right to read it.
+    expect(readDatabaseRows(app.db, aliceId, sample.id, { within: hub })).toBeNull();
+    expect(readableDatabases(app.db, aliceId, { within: hub })).toEqual([]);
   });
 });

@@ -4,7 +4,6 @@ import {
   atLeast,
   cellText,
   daysBetween,
-  dayIn,
   hasOptions,
   shiftDate,
   statusGroupOf,
@@ -21,7 +20,7 @@ import type { ProseMirrorNode } from "./collab.js";
 import { canReadAs, collectPeople, enrichRows, listProperties, toProperty, toRow, type CanRead } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { databaseProperties, databaseViews, pages } from "./db/schema.js";
-import { getChain, getPageRole, isTrashed, readableChildren, roleFromChain } from "./permissions.js";
+import { getChain, getPageRole, isTrashed, readableChildren, roleFromChain, type ChainEntry } from "./permissions.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 
 /**
@@ -44,6 +43,8 @@ export const ROWS_SHOWN = 60;
 /** Columns of the table, and the longest cell, at most. */
 const MAX_COLUMNS = 14;
 const MAX_CELL = 160;
+/** The longest cell of a row read by itself. */
+const MAX_OWN_CELL = 2_000;
 /** The longest text of a database, when no other is asked for. */
 const DEFAULT_ROOM = 10_000;
 /** Options told apart in the counts of a column, and columns that are. */
@@ -96,6 +97,14 @@ function visibleColumns(properties: DatabaseProperty[], views: readonly { config
   );
 }
 
+/** What the views of a database show, the linked views on other pages apart. */
+const viewsOf = (db: Db, databaseId: string) =>
+  db
+    .select({ config: databaseViews.config })
+    .from(databaseViews)
+    .where(and(eq(databaseViews.databaseId, databaseId), isNull(databaseViews.ownerBlockId)))
+    .all();
+
 /** The databases a page's content shows: databases in it, linked views, and widgets over one. */
 function databasesIn(content: ProseMirrorNode, into: Set<string>) {
   const { attrs } = content;
@@ -107,10 +116,29 @@ function databasesIn(content: ProseMirrorNode, into: Set<string>) {
   for (const child of content.content ?? []) databasesIn(child, into);
 }
 
-/** Whether the person may read this page now, as a database out of the trash. */
-function isReadableDatabase(db: Db, userId: string, id: string): boolean {
-  const page = db.select({ kind: pages.kind, template: pages.template }).from(pages).where(eq(pages.id, id)).get();
-  return page?.kind === "database" && !page.template && atLeast(getPageRole(db, userId, id), "viewer");
+/** The databases that a page's content shows, the blocks it shares with other pages included where the person may read them. */
+function shownBy(db: Db, userId: string, content: unknown): Set<string> {
+  const shown = new Set<string>();
+  if (content) databasesIn(inlineSyncedBlocks(db, content as ProseMirrorNode, canReadSynced(db, userId)), shown);
+  return shown;
+}
+
+/** A page and those above it, by id. */
+const above = (db: Db, id: string | undefined): ReadonlySet<string> => new Set(id ? getChain(db, id).map((page) => page.id) : []);
+
+/**
+ * Whether a database is a template or stands in one, by its chain: its rows are samples, which would pass for real ones.
+ * The templates that the page being read is in (`reading`: it and those above it) don't count: the question is about them.
+ */
+function isSample(db: Db, chain: readonly ChainEntry[], reading: ReadonlySet<string>): boolean {
+  const others = chain.map((page) => page.id).filter((id) => !reading.has(id));
+  return !!others.length && !!db.select({ id: pages.id }).from(pages).where(and(inArray(pages.id, others), eq(pages.template, true))).limit(1).get();
+}
+
+/** Whether the person may read this page now, as a database out of the trash and of the templates. */
+function isReadableDatabase(db: Db, userId: string, id: string, reading: ReadonlySet<string> = new Set()): boolean {
+  const chain = getChain(db, id);
+  return chain[0]?.kind === "database" && !isTrashed(chain) && atLeast(roleFromChain(db, userId, chain), "viewer") && !isSample(db, chain, reading);
 }
 
 /**
@@ -125,19 +153,21 @@ export function databasesOn(db: Db, userId: string, pageIds: readonly string[]):
     if (!page) continue;
     if (page.kind === "database") found.add(id);
     if (page.kind === "row" && page.parentId) found.add(page.parentId);
-    if (page.content) databasesIn(inlineSyncedBlocks(db, page.content as ProseMirrorNode, canReadSynced(db, userId)), found);
+    for (const shown of shownBy(db, userId, page.content)) found.add(shown);
   }
   return [...found].filter((id) => isReadableDatabase(db, userId, id));
 }
 
 /**
  * The databases the person may read now, those changed last first; with `within`, only those under that page (or the
- * page itself) and those it shows.
+ * page itself) and those it shows. The database a row belongs to is not one of the row's: a question about one row
+ * must not read the others.
  */
 export function readableDatabases(db: Db, userId: string, opts: { within?: string } = {}): DatabaseNames[] {
   const { within } = opts;
   if (within && !atLeast(getPageRole(db, userId, within), "viewer")) return [];
-  const shown = within ? new Set(databasesOn(db, userId, [within])) : null;
+  const shown = within ? shownBy(db, userId, db.select({ content: pages.contentJson }).from(pages).where(eq(pages.id, within)).get()?.content) : null;
+  const reading = above(db, within);
   // Every database has a title column: found by the index of the columns rather than among all the pages.
   const all = db
     .select({ id: pages.id, title: pages.title, icon: pages.icon })
@@ -146,7 +176,6 @@ export function readableDatabases(db: Db, userId: string, opts: { within?: strin
       and(
         inArray(pages.id, db.selectDistinct({ id: databaseProperties.databaseId }).from(databaseProperties)),
         eq(pages.kind, "database"),
-        eq(pages.template, false),
         isNull(pages.deletedAt),
       ),
     )
@@ -156,7 +185,7 @@ export function readableDatabases(db: Db, userId: string, opts: { within?: strin
   for (const database of all) {
     const chain = getChain(db, database.id);
     if (shown && !shown.has(database.id) && !chain.some((page) => page.id === within)) continue;
-    if (isTrashed(chain) || !atLeast(roleFromChain(db, userId, chain), "viewer")) continue;
+    if (isTrashed(chain) || !atLeast(roleFromChain(db, userId, chain), "viewer") || isSample(db, chain, reading)) continue;
     mine.push(database);
     if (mine.length >= MAX_LISTED) break;
   }
@@ -333,7 +362,7 @@ function survey(
     const numbers = rest.slice(0, keys.sums.length);
     const chosen = rest.slice(keys.sums.length, keys.sums.length + keys.choices.length);
     const people = rest.slice(keys.sums.length + keys.choices.length);
-    const day = typeof start === "string" && /^\d{4}-\d{2}-\d{2}/.test(start) ? start.slice(0, 10) : null;
+    const day = typeof start === "string" && /^\d{4}-\d{2}-\d{2}/.test(start) ? dateText(start).slice(0, 10) : null;
     const group = state?.type === "status" ? (groups.get(String(stateValue)) ?? "todo") : stateValue === 1 ? "done" : "todo";
     const done = !!state && group === "done";
 
@@ -415,8 +444,18 @@ function numberText(prop: DatabaseProperty, value: number): string {
   return format === "currency" ? `${text} ${prop.config.currency ?? "EUR"}` : format.startsWith("percent") ? `${text}%` : text;
 }
 
-/** A date or a moment as "2027-03-04" or "2027-03-04 09:00". */
-const dateText = (iso: string) => iso.slice(0, 16).replace("T", " ");
+const two = (n: number) => String(n).padStart(2, "0");
+/** A moment on the server's clock: "2027-03-04 09:00". */
+const onClock = (at: Date) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`;
+
+/**
+ * A stored date or moment as "2027-03-04" or "2027-03-04 09:00", in the server's time zone as "today" is: a moment
+ * written with its offset ("Z", "+02:00") is converted. A day, or a time without one, stays as it was written.
+ */
+function dateText(iso: string): string {
+  const at = /T.+(?:Z|[+-]\d{2}:\d{2})$/.test(iso) ? new Date(iso) : null;
+  return at && !Number.isNaN(at.getTime()) ? onClock(at) : iso.slice(0, 16).replace("T", " ");
+}
 
 /** The names a cell's text needs. */
 interface Names {
@@ -427,6 +466,8 @@ interface Names {
 }
 
 function cellOf(prop: DatabaseProperty, value: CellValue, names: Names): string {
+  // One that nobody touched holds nothing, and isn't ticked.
+  if (prop.type === "checkbox") return value === true ? "yes" : "no";
   if (value === null || value === undefined) return "";
   if (NUMBERS.includes(prop.type)) return typeof value === "number" ? numberText(prop, value) : "";
   switch (prop.type) {
@@ -437,13 +478,14 @@ function cellOf(prop: DatabaseProperty, value: CellValue, names: Names): string 
     case "created_time":
     case "last_edited_time":
       return dateText(String(value)).slice(0, 10);
-    case "checkbox":
-      return value === true ? "yes" : "no";
     case "formula":
     case "rollup": {
       const computed = value as FormulaResult | RollupValue;
       if (computed.kind === "number" && typeof computed.value === "number") return numberText(names.rollupTargets[prop.id] ?? prop, computed.value);
       if (computed.kind === "date") return dateText(String(computed.value));
+      // The values of related rows, each as its own column gives them.
+      const target = names.rollupTargets[prop.id];
+      if ("values" in computed && target) return computed.values.map((v) => cellOf(target, v, names)).filter(Boolean).join(", ");
       return cellText(prop, value, names);
     }
     default:
@@ -474,9 +516,15 @@ function nameRelations(db: Db, relations: DatabaseProperty[], rows: DatabaseRow[
 }
 const readableAmong = (canRead: CanRead, parentId: string, ids: string[]) => canRead.children?.(parentId, ids) ?? new Set(ids.filter((id) => canRead(id)));
 
-/** These rows in full, in this order: computed columns filled in, and the names their cells need. */
-function readRows(db: Db, userId: string, databaseId: string, properties: DatabaseProperty[], ids: string[]): { rows: DatabaseRow[]; names: Names; left: string[] } {
-  const readable = readableChildren(db, userId, databaseId, ids);
+/** These rows in full, in this order: computed columns filled in, and the names their cells need. `readable`: those the person may read. */
+function readRows(
+  db: Db,
+  userId: string,
+  databaseId: string,
+  properties: DatabaseProperty[],
+  ids: string[],
+  readable: ReadonlySet<string> = readableChildren(db, userId, databaseId, ids),
+): { rows: DatabaseRow[]; names: Names; left: string[] } {
   const read = db
     .select({
       id: pages.id,
@@ -511,6 +559,26 @@ function readRows(db: Db, userId: string, databaseId: string, properties: Databa
   };
 }
 
+/**
+ * The cells of one row as the person may read them now, a line each ("Due: 2027-01-15"): what a question about its page
+ * is given of its database. Reading the row is enough, as in the app: it may be shared alone. Columns hidden on the pages
+ * of rows and in every view are left out. Null when they can't read it, or it isn't a row.
+ */
+export function readRowCells(db: Db, userId: string, rowId: string): string | null {
+  const page = db.select({ kind: pages.kind, databaseId: pages.parentId }).from(pages).where(eq(pages.id, rowId)).get();
+  if (page?.kind !== "row" || !page.databaseId || !atLeast(getPageRole(db, userId, rowId), "viewer")) return null;
+  const properties = listProperties(db, page.databaseId);
+  const visible = new Set(visibleColumns(properties, viewsOf(db, page.databaseId)));
+  const { rows, names, left } = readRows(db, userId, page.databaseId, properties, [rowId], new Set([rowId]));
+  const row = rows[0];
+  if (!row) return null;
+  return properties
+    .filter((p) => !["title", "button", "plugin"].includes(p.type) && !left.includes(p.id) && (visible.has(p) || p.config.pageVisibility !== "hide"))
+    .map((p) => ({ name: short(p.name, 60), text: short(cellOf(p, row.values[p.id] ?? null, names), MAX_OWN_CELL) }))
+    .flatMap(({ name, text }) => (text ? [`${name}: ${text}`] : []))
+    .join("\n");
+}
+
 /** The columns worth a place in the table: those that tell most when there are too many, in the database's order. */
 function tableColumns(columns: DatabaseProperty[], keys: Keys): DatabaseProperty[] {
   if (columns.length <= MAX_COLUMNS) return columns;
@@ -524,25 +592,21 @@ function tableColumns(columns: DatabaseProperty[], keys: Keys): DatabaseProperty
  * The rows of a database as the person may read them now, for a model: counts and sums over all its rows, worked out here,
  * then a table of those asked for (all of them without `conditions`), the ones not done and nearest in time first, within
  * `room` characters. Null when the person can't read the database, or it isn't one: the caller then says nothing of it.
+ * So for one in a template, unless the page the question is about (`within`) is in it too.
  */
 export function readDatabaseRows(
   db: Db,
   userId: string,
   databaseId: string,
-  opts: { conditions?: RowConditions; room?: number; now?: Date } = {},
+  opts: { conditions?: RowConditions; within?: string; room?: number; now?: Date } = {},
 ): DatabaseText | null {
-  if (typeof databaseId !== "string" || !isReadableDatabase(db, userId, databaseId)) return null;
+  if (typeof databaseId !== "string" || !isReadableDatabase(db, userId, databaseId, above(db, opts.within))) return null;
   const page = db.select({ id: pages.id, title: pages.title, icon: pages.icon, workspaceId: pages.workspaceId }).from(pages).where(eq(pages.id, databaseId)).get()!;
   const properties = listProperties(db, databaseId);
-  const views = db
-    .select({ config: databaseViews.config })
-    .from(databaseViews)
-    .where(and(eq(databaseViews.databaseId, databaseId), isNull(databaseViews.ownerBlockId)))
-    .all();
-  const visible = visibleColumns(properties, views);
+  const visible = visibleColumns(properties, viewsOf(db, databaseId));
   const keys = keysOf(visible);
   const conditions = applicable(keys, opts.conditions);
-  const today = dayIn(opts.now ?? new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+  const today = onClock(opts.now ?? new Date()).slice(0, 10);
   const found = survey(db, { id: page.id, workspaceId: page.workspaceId }, keys, { conditions, userId, today });
   const as = (text: string): DatabaseText => ({ id: page.id, title: page.title, icon: page.icon, text });
   const named = visible.map((p) => short(p.name, 60)).join(", ");

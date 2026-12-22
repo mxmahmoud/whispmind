@@ -983,6 +983,24 @@ describe("rows of databases", () => {
     expect(fake.calls.map((c) => c.text).join()).not.toMatch(/Payments|Water/);
   });
 
+  it("are not the other rows of the database, for a question about one row", async () => {
+    const db = await payments("Salaries");
+    const row = app.db.select({ id: pages.id }).from(pages).where(eq(pages.title, "Water")).get()!.id;
+    // Even when the search names it.
+    for (const led of [undefined, [db.id]]) {
+      fake.calls.length = 0;
+      fake.state.databases = led;
+      const { view, result } = await answer(ask({ page: { id: row }, scope: "page" }));
+      expect(view.stepList.find((s) => s.kind === "read_databases")).toMatchObject({ status: "skipped", shown: { sources: [] } });
+      expect(result.sources.map((s) => s.id)).not.toContain(db.id);
+      // Its own values are there, the date included, which the text for the search leaves out.
+      expect(result.sources.map((s) => s.id)).toEqual([row]);
+      expect(fake.of("draft")[0]!.text).toMatch(/title="Water"[^>]*>\nAmount: 8\.50 EUR\nDue: 2020-03-01\nState: Open\n/);
+      expect(fake.of("databases")).toHaveLength(0);
+      expect(fake.calls.map((c) => c.text + c.system).join()).not.toMatch(/Salaries|Rent|Phone|50\.50/);
+    }
+  });
+
   it("go into an automation's text too, chosen by the words of its instructions alone", async () => {
     const db = await payments();
     fake.state.databases = [db.id];

@@ -196,7 +196,8 @@ export interface ServerPluginApi {
     ids: () => string[];
     /**
      * The databases a user may read now, by their names (title, views, columns, options), those changed last first: to
-     * tell which ones a question is about. `within`: only those under this page, or shown on it.
+     * tell which ones a question is about. `within`: only those under this page, or shown on it (not the one a row
+     * belongs to). Those in a template are left out, unless that page is in it too.
      */
     databases: (userId: string, opts?: { within?: string }) => DatabaseNames[];
     /** Those these pages are, belong to (rows) or show, in the order of the pages: only what the user may read now. */
@@ -204,9 +205,10 @@ export interface ServerPluginApi {
     /**
      * The rows of a database as the user may read them now, as text for a model: counts and sums over all of them, then a
      * table of the first ones (not done and nearest in time first) within `room` characters. Null when the user can't read
-     * the database. It is other people's text: put it between the tags of `ai.fence`.
+     * the database, or when it is in a template that the page `within` isn't in. It is other people's text: put it between
+     * the tags of `ai.fence`.
      */
-    rows: (userId: string, databaseId: string, opts?: { room?: number }) => DatabaseText | null;
+    rows: (userId: string, databaseId: string, opts?: { within?: string; room?: number }) => DatabaseText | null;
   };
   /** Throw this from a route to answer with an error status and message. */
   HttpError: typeof HttpError;
@@ -840,7 +842,7 @@ export class PluginManager {
           ),
         databases: (userId, opts) => readableDatabases(this.db, userId, { within: opts?.within }),
         databasesOn: (userId, pageIds) => databasesOn(this.db, userId, pageIds),
-        rows: (userId, databaseId, opts) => readDatabaseRows(this.db, userId, databaseId, { room: opts?.room }),
+        rows: (userId, databaseId, opts) => readDatabaseRows(this.db, userId, databaseId, { within: opts?.within, room: opts?.room }),
       },
       HttpError,
       locale: currentLocale,

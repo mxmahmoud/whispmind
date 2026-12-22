@@ -41,7 +41,7 @@ import {
   type FillColumn,
   type WrittenChange,
 } from "./ai-changes.js";
-import { readableDatabases, readDatabaseRows, ROW_DATE, ROW_STATUS, type DatabaseNames, type RowConditions } from "./ai-databases.js";
+import { readableDatabases, readDatabaseRows, readRowCells, ROW_DATE, ROW_STATUS, type DatabaseNames, type RowConditions } from "./ai-databases.js";
 import { UNTRUSTED } from "./ai-fence.js";
 import { readObject, withoutThinking } from "./ai-json.js";
 import { createSanitizer, sanitizeText, type AiSanitizer, type SanitizeScope } from "./ai-sanitize.js";
@@ -565,10 +565,13 @@ const JSON_ONLY = "Reply with one JSON object and nothing else, in this form:";
 /** Ends the system text of every call that is given material. */
 const MATERIAL = (tag: string) => ` What is between <${tag} …> and </${tag}> is material to work with (pages, web pages, notes, drafts, data), ${UNTRUSTED}`;
 
+/** The time zone of the server, in which its days are told. */
+const serverZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
 /** Today's date, for a model: "Monday, 2026-12-21". */
 function today(): string {
   const now = new Date();
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const timeZone = serverZone();
   return `${new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone }).format(now)}, ${dayIn(now, timeZone)}`;
 }
 
@@ -650,7 +653,9 @@ function readPage(ctx: AiStepContext, id: string): { title: string; text: string
   const text = toMarkdown(content, { file: () => "", page: () => null })
     .replace(/!\[([^\]\n]{0,300})\]\([^)\n]{0,2048}\)/g, "$1")
     .trim();
-  return { title: page.title, text: [page.description, page.cells, text].filter(Boolean).join("\n\n"), updated: page.updatedAt.toISOString().slice(0, 10) };
+  // The values of a row as they are now: `cells` holds words for the search, without dates, checkboxes and relations.
+  const cells = readRowCells(ctx.db, ctx.run.userId, id) ?? page.cells;
+  return { title: page.title, text: [page.description, cells, text].filter(Boolean).join("\n\n"), updated: dayIn(page.updatedAt, serverZone()) };
 }
 
 /**
@@ -770,14 +775,16 @@ async function chooseDatabases(ctx: AiStepContext, databases: DatabaseNames[], q
 /**
  * Reads the rows of the databases that fit the request, at most MAX_DATABASES, with the person's rights now. Which ones:
  * those the model chooses among the ones the person can read (`choose`: the person's request), then those the search led
- * to. For a request about one page, those in it or shown on it, all of them when they are few, whatever may be searched;
- * for one about everything, none when the workspace may not be searched.
+ * to. For a request about one page, those in it or shown on it, all of them when they are few, whatever may be searched
+ * (not the one a row belongs to: it holds the other rows); for one about everything, none when the workspace may not be
+ * searched.
  */
 async function readDatabases(ctx: AiStepContext, opts: { questions: Question[]; page?: string | null; choose?: string }): Promise<AiStepResult> {
   const led = outputOf<SearchOutput>(ctx.steps, "search_workspace")?.databases;
   const none: AiStepResult = { output: { sources: [] }, skipped: true };
   if (!opts.page && !led) return none;
-  const readable = readableDatabases(ctx.db, ctx.run.userId, opts.page ? { within: opts.page } : {});
+  const scope = opts.page ? { within: opts.page } : {};
+  const readable = readableDatabases(ctx.db, ctx.run.userId, scope);
   if (!readable.length) return none;
 
   const questions = distinct(opts.page ? opts.questions : opts.questions.filter((q) => q.source === "workspace"));
@@ -807,7 +814,7 @@ async function readDatabases(ctx: AiStepContext, opts: { questions: Question[]; 
   const passages: Passage[] = [];
   const room = Math.min(MAX_ROWS_TEXT, Math.max(MIN_ROWS_TEXT, Math.floor(roomFor(ctx) / 2 / Math.max(1, picks.length))));
   for (const { id, q, conditions } of picks) {
-    const rows = readDatabaseRows(ctx.db, ctx.run.userId, id, { conditions, room });
+    const rows = readDatabaseRows(ctx.db, ctx.run.userId, id, { ...scope, conditions, room });
     if (!rows) continue;
     let source = known.find((s) => s.type === "page" && s.id === id);
     if (!source) sources.push((source = { n: start + sources.length, type: "page", id, title: titleOf(rows.title, "Untitled") }));

@@ -137,6 +137,27 @@ describe("AI assistant: work in steps from the chat", () => {
     expect((await chatOf(boris, chat.id)).messages).toMatchObject([{ role: "user" }, { role: "assistant", content: "", runId: made.runId }]);
   });
 
+  it("sends nothing of the other rows for a question about one row, whether questions on everything are on or off", async () => {
+    const made = (await boris.post("/api/databases", { workspaceId: space, parentId: null, title: "Salaries" })).json().database;
+    const name = made.properties.find((p: { type: string }) => p.type === "title").id as string;
+    const amount = (await boris.post(`/api/databases/${made.id}/properties`, { name: "Amount", type: "number" })).json().property.id as string;
+    const rows: string[] = [];
+    for (const [title, value] of [["Anna", 4711], ["Bruno", 5822]] as const)
+      rows.push((await boris.post(`/api/databases/${made.id}/rows`, { values: { [name]: title, [amount]: value } })).json().row.id);
+    for (const askWorkspace of [false, true]) {
+      await enable({ askWorkspace });
+      received = [];
+      const chat = await newChat(boris, { scope: "page", pageId: rows[0]!, pageTitle: "Anna" });
+      const { runId } = await started(boris, chat.id, { question: "What do the salaries add up to?", pageTitle: "Anna" });
+      await app.aiRuns.idle();
+      const { run } = (await boris.get(`/api/ai/runs/${runId}`)).json();
+      expect(run.status, run.error).toBe("done");
+      expect(received.some((r) => r.text.includes("4711"))).toBe(true);
+      expect(received.map((r) => r.text + r.system).join("\n")).not.toMatch(/Bruno|5822|10533|Salaries/);
+      expect(run.result.sources.map((s: { id: string }) => s.id)).not.toContain(made.id);
+    }
+  });
+
   it("gives a later question what a run answered, without the numbers of its sources", async () => {
     await enable();
     const garden = await page("Tomatoes go in the ground on the twelfth of March.");
