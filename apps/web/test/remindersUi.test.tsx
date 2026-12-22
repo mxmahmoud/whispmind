@@ -212,3 +212,33 @@ describe("a time that does not exist on this device", () => {
       expect(fromInputValue(value)).toBeNull();
   });
 });
+
+describe("a routine's notice in the feed", () => {
+  const notice = (over: Partial<CommentNotification> = {}) =>
+    entry({ kind: "system", pageId: null, pageTitle: "Watering", title: "Watering failed", link: "/routines/a1?tab=history", ...over });
+
+  it("leads its owner to the routine's history, naming the routine", () => {
+    const out = render(notice());
+    expect(out).toContain('href="/routines/a1?tab=history"');
+    expect(out).toContain("⚡ Watering · ");
+    expect(out).not.toContain("📄");
+    // A reminder is about a page, and this has none.
+    expect(out).not.toContain("data-remind-later");
+  });
+
+  it("is plain text with who sent it where a personal routine told someone else", () => {
+    const out = render(notice({ kind: "automation", pageTitle: "", link: null, actorName: "Sam", title: "Put the bins out" }));
+    expect(out).not.toContain("<a ");
+    expect(out).toContain("Put the bins out");
+    expect(out).toContain("Sam · ");
+    expect(out).not.toContain("Untitled");
+    expect(out).not.toContain("data-remind-later");
+  });
+
+  it("leaves a notice about a page as it was", () => {
+    const out = render(entry({ link: null }));
+    expect(out).toContain('href="/page/p1"');
+    expect(out).toContain("📄 Weekly plan · ");
+    expect(out).toContain('data-remind-later="n1"');
+  });
+});
