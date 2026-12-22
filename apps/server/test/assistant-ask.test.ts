@@ -7,11 +7,11 @@ import { eq } from "drizzle-orm";
 import { pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 // @ts-expect-error plain JavaScript plugin
-import { chunkText, searchTerms, words, CHUNK } from "../plugins/assistant/knowledge.js";
+import { chunkText, likeness, MAX_CONTEXT, namedDatabases, searchTerms, stem, words, CHUNK } from "../plugins/assistant/knowledge.js";
 // @ts-expect-error plain JavaScript plugin
 import { SOURCES_MARK, withoutCitations } from "../plugins/assistant/server.js";
 // @ts-expect-error plain JavaScript plugin
-import { createHelp, HELP_FILE, MAX_FEATURES, MAX_SECTIONS, parseHelp } from "../plugins/assistant/help.js";
+import { createHelp, HELP_FILE, MAX_FEATURES, MAX_HELP, MAX_SECTIONS, parseHelp } from "../plugins/assistant/help.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -398,6 +398,145 @@ describe("AI assistant: questions on everything one can read", () => {
   });
 });
 
+describe("AI assistant: questions about what is in databases", () => {
+  const STATE = {
+    options: [
+      { id: "open", name: "Open", color: "gray", group: "todo" },
+      { id: "paid", name: "Paid", color: "green", group: "done" },
+    ],
+  };
+  async function database(title: string, columns: [string, string, object?][], rows: Record<string, unknown>[]) {
+    const made = (await boris.post("/api/databases", { workspaceId: await boris.personalWorkspace(), parentId: null, title })).json().database;
+    const ids: Record<string, string> = { title: made.properties.find((p: { type: string }) => p.type === "title").id };
+    for (const [name, type, config = {}] of columns)
+      ids[name] = (await boris.post(`/api/databases/${made.id}/properties`, { name, type, config })).json().property.id;
+    for (const row of rows)
+      await boris.post(`/api/databases/${made.id}/rows`, { values: Object.fromEntries(Object.entries(row).map(([k, v]) => [ids[k], v])) });
+    return made.id as string;
+  }
+  const payments = () =>
+    database(
+      "Zahlungen",
+      [
+        ["Betrag", "currency", { currency: "CHF" }],
+        ["Fällig", "date"],
+        ["Status", "status", STATE],
+      ],
+      [
+        { title: "Miete", Betrag: 900, Fällig: { start: "2090-02-01", end: null }, Status: "open" },
+        { title: "Strom", Betrag: 60.5, Fällig: { start: "2090-01-10", end: null }, Status: "open" },
+        { title: "Telefon", Betrag: 30, Fällig: { start: "2020-01-10", end: null }, Status: "paid" },
+      ],
+    );
+
+  it("answers from the rows of the database a question names, which is the source", async () => {
+    await enable({ provider: "openai", address: `${base}/v1`, apiKey: "sk-local" });
+    const db = await payments();
+    const note = await boris.createPage(await boris.personalWorkspace(), "Notizen");
+    setText(note, "Offene Fragen: 4711 Dachziegel zählen.");
+    const a = await ask(boris, "Welche Zahlungen sind noch offen und wann sind sie fällig?");
+    expect(a.sources[0]).toEqual({ n: 1, id: db, title: "Zahlungen", icon: null, kind: "database" });
+    // It is no question about the app: no section of its help is named.
+    expect(a.help).toEqual([]);
+    const prompt = lastPrompt();
+    expect(prompt).toMatch(/^<source-[0-9a-f]{12} n="1" title="Zahlungen"[^>]* kind="database">\n/);
+    expect(prompt).toContain("This database has 3 rows.");
+    expect(prompt).toContain("| Strom | 60.50 CHF | 2090-01-10 | Open |");
+    expect(prompt).toContain('- not done (by "Status"): 2; sum of "Betrag" 960.50 CHF');
+    const { system } = { system: received.filter((r) => r.url.endsWith("/chat/completions")).pop()!.body.messages[0].content as string };
+    expect(system).toContain('A passage with kind="database"');
+    expect(system).toContain("1. Januar 2027");
+
+    // A follow-up is about the database of the question before it.
+    const b = await ask(boris, "Und wie hoch ist die Summe?", [
+      { role: "user", content: "Welche Zahlungen sind noch offen?" },
+      { role: "assistant", content: "Miete und Strom [1]." },
+    ]);
+    expect(b.sources[0]!.id).toBe(db);
+    expect(lastPrompt()).toContain("960.50 CHF");
+
+    // Found by one of its rows, and by a page that shows it.
+    const c = await ask(boris, "Strom");
+    expect(c.sources.map((s) => s.id)).toContain(db);
+    expect(lastPrompt()).toContain("| Miete | 900.00 CHF |");
+    app.db
+      .update(pages)
+      .set({ contentJson: { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: db } }] } })
+      .where(eq(pages.id, note))
+      .run();
+    expect((await ask(boris, "Dachziegel")).sources.map((s) => s.id)).toEqual([db, note]);
+    expect(lastPrompt()).toContain("4711 Dachziegel");
+  });
+
+  it("gives nothing of a database to who can't read it, not even that there is one", async () => {
+    await enable({ provider: "openai", address: `${base}/v1`, apiKey: "sk-local", appHelp: false, allowGuests: true });
+    const db = await payments();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Projekt");
+    setText(page, "Zahlungen: siehe Datenbank.");
+    app.db
+      .update(pages)
+      .set({ contentJson: { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: db } }] } })
+      .where(eq(pages.id, page))
+      .run();
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "motdepasse-alice" });
+    const invited = await boris.post(`/api/pages/${page}/guests`, { email: "gina@example.org", role: "viewer" });
+    const gina = new Client(app);
+    await gina.post(`/api/invitations/${invited.json().url.split("/invite/")[1]}/accept`, {
+      name: "Gina",
+      email: "gina@example.org",
+      password: "gina-password",
+      locale: "fr",
+    });
+    const question = "Welche Zahlungen sind noch offen?";
+    const nothing = await ask(alice, question);
+    expect(nothing.sources).toEqual([]);
+    expect(nothing.text).toContain("rien trouvé");
+    expect(received).toHaveLength(0);
+    // Gina reads the page that shows the database, but not the database.
+    expect((await ask(gina, question)).sources.map((s) => s.id)).toEqual([page]);
+    expect(lastPrompt()).not.toMatch(/Miete|Strom|kind="database"/);
+    // Once she may read it, its rows come too.
+    expect((await boris.put(`/api/pages/${db}/shares`, { userId: await gina.id(), role: "viewer" })).statusCode).toBeLessThan(300);
+    expect((await ask(gina, question)).sources.map((s) => s.id)).toEqual([db, page]);
+    expect(lastPrompt()).toContain("| Miete | 900.00 CHF |");
+  });
+
+  it("reads three databases at most, says when one is empty, and keeps to the length of a question's passages", async () => {
+    await enable({ provider: "openai", address: `${base}/v1`, apiKey: "sk-local" });
+    await database("Projects", [["Budget", "currency", { currency: "EUR" }]], []);
+    const empty = await ask(boris, "What is in projects?");
+    expect(empty.sources).toHaveLength(1);
+    expect(lastPrompt()).toContain("This database has no rows. Its columns:");
+    const rows = Array.from({ length: 40 }, (_, i) => ({ title: `Trip ${i}`, Notes: "word ".repeat(60) }));
+    for (const title of ["Trips north", "Trips south", "Trips east", "Trips west"]) await database(title, [["Notes", "text"]], rows);
+    const a = await ask(boris, "Which trips are planned?");
+    expect(a.sources.filter((s) => s.title.startsWith("Trips "))).toHaveLength(3);
+    const passages = [...lastPrompt().matchAll(/^<source-[^>]*>\n([\s\S]*?)\n<\/source-/gm)].map((m) => m[1]!);
+    expect(passages.join("").length).toBeLessThanOrEqual(MAX_CONTEXT);
+    expect(passages.filter((p) => p.startsWith("This database has 40 rows"))).toHaveLength(3);
+    expect(passages[0]).toContain("more rows aren't listed.");
+  });
+
+  it("chooses by the words of titles, views, columns and options, in any form", () => {
+    const of = (id: string, title: string, more: object = {}) => ({ id, title, views: [], columns: ["Status"], options: ["Open", "Done"], ...more });
+    const all = [
+      of("tasks", "Tasks", { columns: ["Status", "Assignee"] }),
+      of("rechnungen", "Rechnungen", { columns: ["Status", "Betrag"] }),
+      of("trips", "Reisen", { views: ["Kalender der Ausflüge"], options: ["Berge", "Meer"] }),
+      of("books", "Books"),
+    ];
+    const chosen = (q: string) => namedDatabases(q, all).map((d: { id: string }) => d.id);
+    expect(chosen("Which task is overdue?")).toEqual(["tasks"]);
+    expect(chosen("Welche Rechnung ist offen?")).toEqual(["rechnungen"]);
+    expect(chosen("Was kostet die Stromrechnung?")).toEqual(["rechnungen"]);
+    expect(chosen("Welche Ausflüge ans Meer gibt es?")).toEqual(["trips"]);
+    expect(chosen("Wie hoch ist der Betrag?")).toEqual(["rechnungen"]);
+    expect(chosen("What is the weather like?")).toEqual([]);
+    // What most databases have names none of them.
+    expect(chosen("What is the status of the roof?")).toEqual([]);
+  });
+});
+
 describe("AI assistant: help about the app itself", () => {
   /** What the last request to the model held: its system text, and its last message. */
   const lastRequest = () => {
@@ -407,7 +546,7 @@ describe("AI assistant: help about the app itself", () => {
 
   it("has a short help sheet whose sections are found in the five languages", () => {
     const raw = fs.readFileSync(HELP_FILE, "utf8");
-    expect(Buffer.byteLength(raw)).toBeLessThanOrEqual(30 * 1024);
+    expect(Buffer.byteLength(raw)).toBeLessThanOrEqual(56 * 1024);
     const sheet = parseHelp(raw);
     expect(sheet.features.length).toBeGreaterThan(500);
     expect(sheet.features.length).toBeLessThanOrEqual(MAX_FEATURES);
@@ -415,7 +554,11 @@ describe("AI assistant: help about the app itself", () => {
     expect(sheet.sections.length).toBeGreaterThanOrEqual(20);
     const ids = sheet.sections.map((s: { id: string }) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const section of sheet.sections as { id: string; keywords: string; text: string }[]) {
+    for (const section of sheet.sections as { id: string; titles: Record<string, string>; keywords: string; text: string }[]) {
+      // A title in each language, which the reader is shown.
+      expect(Object.keys(section.titles), section.id).toEqual(["en", "fr", "de", "es", "it"]);
+      for (const title of Object.values(section.titles)) expect(title.length, section.id).toBeGreaterThan(3);
+      expect(section.text).not.toContain("Titles:");
       // Words for each of the five languages, kept out of what the model is sent.
       const languages = section.keywords.split("|").map((k) => k.trim());
       expect(languages, section.id).toHaveLength(5);
@@ -437,7 +580,113 @@ describe("AI assistant: help about the app itself", () => {
     expect(found("How do I reply to a comment?")[0]).toBe("comments-and-mentions");
     expect(help.search("Combien coûte la toiture ?")).toEqual([]);
     expect(help.search("What is the price of the boat?")).toEqual([]);
-    expect(help.search("Créer une automatisation de rappel pour les factures").length).toBeLessThanOrEqual(MAX_SECTIONS);
+    const long = help.search("Wie erstelle ich eine Automation, die bei Regen Rechnungen, Kalender, Vorlagen, Startseite, Formeln und Gäste prüft?");
+    expect(long.length).toBeLessThanOrEqual(MAX_SECTIONS);
+    expect(long.reduce((n: number, s: { text: string }) => n + s.text.length, 0)).toBeLessThanOrEqual(MAX_HELP);
+    // The title is the reader's; the text stays as it is.
+    expect(help.search("Wie stelle ich eine Erinnerung ein?", { language: "de" })[0]).toMatchObject({ id: "reminders", title: "Erinnerungen", clear: true });
+  });
+
+  it("finds a section for each part of a question, whatever form its words take", () => {
+    const help = createHelp(parseHelp(fs.readFileSync(HELP_FILE, "utf8")));
+    const table: [question: string, sections: string[]][] = [
+      ["How do I add a reminder?", ["reminders"]],
+      ["How do I find a page?", ["search-and-the-command-palette"]],
+      ["Wo finde ich den Papierkorb?", ["pages-and-the-sidebar"]],
+      ["Kann eine Automation die KI fragen?", ["the-ai-step-of-automations"]],
+      ["What does thinking effort mean?", ["conversations-and-thinking-effort"]],
+      ["How do I set default values for new rows?", ["databases"]],
+      ["Can the app remind me again later?", ["reminders"]],
+      ["Can I run an automation every Monday and Thursday at 8?", ["schedules-weekdays-and-times", "automations"]],
+      ["How do I make an automation depend on the weather?", ["weather-conditions", "automations"]],
+      ["Can the assistant search the internet?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["Is there a template for bills and payments?", ["the-planning-hub-tasks-payments-appointments"]],
+      ["How do I make a page my start page?", ["home-page-widgets-and-dashboards"]],
+      ["How can I follow a calendar by its .ics address?", ["calendars"]],
+      ["Where do I find my old conversations with the assistant?", ["conversations-and-thinking-effort"]],
+      ["How do I share a page with a guest and get reminded of a deadline?", ["sharing-spaces-guests-and-groups", "reminders"]],
+      ["Can an automation ask the AI something?", ["the-ai-step-of-automations"]],
+      ["Wie stelle ich eine Erinnerung ein?", ["reminders"]],
+      ["Wie funktionieren Automationen?", ["automations"]],
+      ["Kann ich eine Automatisierung an bestimmten Wochentagen laufen lassen?", ["schedules-weekdays-and-times", "automations"]],
+      ["Können Automationen vom Wetter abhängen?", ["weather-conditions", "automations"]],
+      ["Kann der Assistent im Internet suchen?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["Wie schalte ich die Websuche ein?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["Wie verwalte ich Rechnungen und wiederkehrende Zahlungen?", ["the-planning-hub-tasks-payments-appointments"]],
+      ["Wie lege ich eine Startseite fest?", ["home-page-widgets-and-dashboards"]],
+      ["Wie abonniere ich einen Kalender per ICS-Link?", ["calendars"]],
+      ["Was bedeutet der Denkaufwand im Chat?", ["conversations-and-thinking-effort"]],
+      ["Wie teile ich eine Seite mit einem Gast?", ["sharing-spaces-guests-and-groups"]],
+      ["Kann ich eine Datenbank als CSV exportieren?", ["import-export-and-backups"]],
+      ["Wie erstelle ich eine Automation, die jeden Freitag bei schlechtem Wetter eine Erinnerung schickt?", ["schedules-weekdays-and-times", "weather-conditions", "reminders"]],
+      ["Wie stelle ich eine gelöschte Seite aus dem Papierkorb wieder her?", ["pages-and-the-sidebar"]],
+      ["Kann die KI Änderungen an meinen Seiten vorschlagen?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["Comment ajouter un rappel ?", ["reminders"]],
+      ["Comment partager une page avec un invité ?", ["sharing-spaces-guests-and-groups"]],
+      ["Peut-on lancer une automatisation certains jours de la semaine ?", ["schedules-weekdays-and-times", "automations"]],
+      ["Une automatisation peut-elle dépendre de la météo ?", ["weather-conditions", "automations"]],
+      ["L'assistant peut-il chercher sur internet ?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["Comment suivre mes factures et mes paiements ?", ["the-planning-hub-tasks-payments-appointments"]],
+      ["Comment choisir ma page de démarrage ?", ["home-page-widgets-and-dashboards"]],
+      ["Comment déplacer une page dans la corbeille ?", ["pages-and-the-sidebar"]],
+      ["Comment synchroniser un calendrier Google ?", ["calendars"]],
+      ["Où trouver mes anciennes conversations ?", ["conversations-and-thinking-effort"]],
+      ["¿Cómo sincronizo un calendario de Google?", ["calendars"]],
+      ["¿Cómo creo un recordatorio?", ["reminders"]],
+      ["¿Puedo programar una automatización los lunes y los jueves?", ["schedules-weekdays-and-times"]],
+      ["¿Pueden las automatizaciones depender de la lluvia?", ["weather-conditions", "automations"]],
+      ["¿Puede el asistente buscar en internet?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["¿Cómo llevo mis facturas y pagos?", ["the-planning-hub-tasks-payments-appointments"]],
+      ["¿Cómo comparto una página con un invitado?", ["sharing-spaces-guests-and-groups"]],
+      ["¿Cómo elijo mi página de inicio?", ["home-page-widgets-and-dashboards"]],
+      ["Come creo un'automazione?", ["automations"]],
+      ["Come imposto un promemoria?", ["reminders"]],
+      ["Posso eseguire un'automazione ogni lunedì e giovedì?", ["schedules-weekdays-and-times", "automations"]],
+      ["Le automazioni possono dipendere dalle previsioni del meteo?", ["weather-conditions", "automations"]],
+      ["L'assistente può cercare su internet?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["Come gestisco le fatture e i pagamenti?", ["the-planning-hub-tasks-payments-appointments"]],
+      ["Come condivido una pagina con un ospite?", ["sharing-spaces-guests-and-groups"]],
+      ["Come seguo un calendario con un indirizzo .ics?", ["calendars"]],
+      ["Come ripristino una versione precedente della cronologia?", ["page-history"]],
+    ];
+    expect(table.length).toBeGreaterThanOrEqual(40);
+    for (const [question, sections] of table) {
+      const found = help.search(question) as { id: string; clear: boolean }[];
+      // Each of them near the top, and one of them named under the answer.
+      expect(found.slice(0, sections.length + 2).map((s) => s.id), question).toEqual(expect.arrayContaining(sections));
+      expect(found.slice(0, 2).some((s) => s.clear && sections.includes(s.id)), question).toBe(true);
+    }
+    // Questions about someone's notes and rows: a word may lead to a section, but none is named.
+    for (const question of [
+      "Quick follow-up",
+      "Summarise the budget table",
+      "Which tasks are overdue?",
+      "When is the next appointment with the dentist?",
+      "Can Anna come on Friday?",
+      "Welche Zahlungen sind noch offen und wann sind sie fällig?",
+      "Wie hoch ist die Summe?",
+      "Wie war das Wetter im Urlaub?",
+      "Quels paiements sont en retard ?",
+      "Comment s'appelle le couvreur ?",
+      "¿Qué facturas quedan por pagar?",
+      "Quali fatture sono ancora da pagare?",
+    ])
+      expect(help.search(question).filter((s: { clear: boolean }) => s.clear), question).toEqual([]);
+  });
+
+  it("tells the forms of a word together, and the parts of a compound", () => {
+    for (const [a, b] of [
+      ["automation", "automationen"],
+      ["rechnung", "rechnungen"],
+      ["fattura", "fatture"],
+      ["pago", "pagos"],
+      ["partager", "partagee"],
+    ])
+      expect(stem(a), `${a} ${b}`).toBe(stem(b));
+    const known = new Set(["rechnung", "kalender", "form"].map(stem));
+    expect(likeness(stem("rechnungen"), known)).toBe(1);
+    expect(likeness(stem("stromrechnung"), known)).toBe(0.5);
+    expect(likeness(stem("information"), known)).toBe(0);
   });
 
   it("answers questions about the app from its help in every language, never from someone's page", async () => {
@@ -452,10 +701,10 @@ describe("AI assistant: help about the app itself", () => {
     const de = await ask(alice, "Wie stelle ich eine Erinnerung ein?");
     expect(de.status).toBe(200);
     expect(de.sources).toEqual([]);
-    expect(de.help[0]).toEqual({ id: "reminders", title: "Reminders" });
+    expect(de.help[0]).toEqual({ id: "reminders", title: "Rappels" });
     const { system, last } = lastRequest();
     // The help comes in its own tag, and the model is told what it is and what the app can do.
-    const tag = last.match(/^<(help-[0-9a-f]{12}) title="Reminders">\n/)?.[1] as string;
+    const tag = last.match(/^<(help-[0-9a-f]{12}) title="Rappels">\n/)?.[1] as string;
     expect(tag).toBeDefined();
     expect(last).toContain("New reminder");
     expect(last).not.toContain("Keywords:");
@@ -465,6 +714,7 @@ describe("AI assistant: help about the app itself", () => {
     expect(system).toContain("cite them as [Help]");
     expect(system).toContain("self-hosted workspace for notes and databases");
     expect(system).toContain("Never say that the app can do something");
+    expect(system).toContain("never that the app can't do it");
 
     expect((await ask(alice, "Comment partager une page avec un invité ?")).help[0]!.id).toBe("sharing-spaces-guests-and-groups");
     expect((await ask(alice, "¿Cómo sincronizo un calendario de Google?")).help[0]!.id).toBe("calendars");
@@ -493,7 +743,7 @@ describe("AI assistant: help about the app itself", () => {
     expect(res.statusCode).toBe(200);
     const chat = lastRequest();
     expect(chat.last).toMatch(
-      /^<(page-[0-9a-f]{12}) title="Liste">\nAcheter du pain\.\n<\/\1>\n\n<(help-[0-9a-f]{12}) title="Reminders">\n[\s\S]*<\/\2>\n\nCome imposto un promemoria\?$/,
+      /^<(page-[0-9a-f]{12}) title="Liste">\nAcheter du pain\.\n<\/\1>\n\n<(help-[0-9a-f]{12}) title="Rappels">\n[\s\S]*<\/\2>\n\nCome imposto un promemoria\?$/,
     );
     expect(chat.system).toContain("help of Whispmind");
 

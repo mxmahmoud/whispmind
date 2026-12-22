@@ -20,6 +20,21 @@ const MAX_CHUNKS = 60;
 /** Passages sent with a question, and their total length at most. */
 export const MAX_SOURCES_CHUNKS = 10;
 export const MAX_CONTEXT = 14_000;
+/** Databases whose rows go with one question, at most, and the length of their texts together (of MAX_CONTEXT). */
+export const MAX_DATABASES = 3;
+const MAX_TABLES = 9_000;
+/** The length of the rows of one that is only shown on a page found: the question may be about the rest of the page. */
+const SHOWN_TABLE = 3_000;
+/** A database is kept when it scores at least this share of the best one. */
+const NAMED_SHARE = 0.35;
+/** From this many databases on, a column or an option that more than half of them have ("status") names none of them. */
+const MANY = 4;
+/** How much more a word of a database's title tells than one of its views, columns or options. */
+const TITLED = 3;
+/** What a database is worth because the search led to it, beside its names (1 for the best named one). */
+const LED_TO = 0.6;
+/** Stands for the rows of a database that was found but not read: it must not pass for an empty one. */
+const NOT_READ = "(A database. Its rows weren't read for this question.)";
 /**
  * A passage found by words is kept when it scores at least this share of the best one the person may read; by
  * meaning, the closest passage is always somewhat close, so only those nearly as close as it are kept.
@@ -178,6 +193,71 @@ export function searchTerms(question) {
     before = w;
   }
   return [...new Set((telling.length ? telling : all).map(singular))];
+}
+
+/** Endings of plurals, cases and verbs in the five languages, the longest first. */
+const ENDINGS = ["ern", "ing", "en", "er", "em", "es", "ed", "a", "e", "i", "o", "s", "n", "x"];
+
+/**
+ * A word (as `words` gives it) without its endings, to tell the forms of a word together: Automation, Automationen and
+ * Automations; fattura and fatture; partager, partage and partagée. Rough on purpose: only to be compared with others.
+ */
+export function stem(word) {
+  let w = word;
+  for (;;) {
+    const ending = ENDINGS.find((e) => w.endsWith(e) && w.length - e.length >= 4);
+    if (!ending) return w;
+    w = w.slice(0, -ending.length);
+  }
+}
+
+/** The shortest word looked for in a longer one, and what the longer one has more at least. */
+const PART = 5;
+const REST = 4;
+/**
+ * Whether one of two stems begins or ends the other, as the parts of a German compound do ("rechnung" in
+ * "stromrechnung", "wetter" in "wetterbericht"): long enough not to find "form" in "information".
+ */
+export function compound(a, b) {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return short.length >= PART && long.length - short.length >= REST && (long.startsWith(short) || long.endsWith(short));
+}
+
+/** How well a word of a question matches one of some stems: 1 for the same word, half for a part of a compound, else 0. */
+export function likeness(term, stems) {
+  if (stems.has(term)) return 1;
+  if (term.length >= PART) for (const s of stems) if (compound(term, s)) return 0.5;
+  return 0;
+}
+
+/**
+ * The databases a question names, best first: [{ id, score }], 1 for the best one. The words of the question are looked
+ * for in the names of each (its title above all; its views, columns and options); a word that many databases hold
+ * ("status") tells little.
+ */
+export function namedDatabases(question, databases) {
+  const terms = [...new Set(searchTerms(question).map(stem))];
+  const names = databases.map((d) => ({
+    id: d.id,
+    title: new Set(words(d.title).map(stem)),
+    others: new Set(words([...d.views, ...d.columns, ...d.options].join("\n")).map(stem)),
+  }));
+  const scores = new Map();
+  for (const t of terms) {
+    const found = names.map((d) => ({ id: d.id, title: TITLED * likeness(t, d.title), other: likeness(t, d.others) }));
+    const common = names.length >= MANY && found.filter((h) => h.other > 0).length > names.length / 2;
+    const hits = found.map((h) => ({ id: h.id, like: Math.max(h.title, common ? 0 : h.other) })).filter((h) => h.like > 0);
+    const weight = Math.log(1 + (names.length - hits.length + 0.5) / (hits.length + 0.5));
+    for (const h of hits) scores.set(h.id, (scores.get(h.id) ?? 0) + h.like * weight);
+  }
+  return nearBest(scores);
+}
+
+/** The best scores first, without those far behind: [{ id, score }], 1 for the best one. */
+function nearBest(scores) {
+  const found = [...scores].map(([id, score]) => ({ id, score })).sort((a, b) => b.score - a.score);
+  const best = found[0]?.score ?? 0;
+  return found.filter((f) => f.score >= best * NAMED_SHARE).map((f) => ({ id: f.id, score: f.score / best }));
 }
 
 /** A date as the model reads it: 2027-03-04 (the server's day). */
@@ -587,5 +667,57 @@ export function createKnowledge(whispmind, cfg) {
     return { sources, passages, meaningError };
   }
 
-  return { step, status, search, save, _pages: pages };
+  /**
+   * The databases whose rows may answer a question, best first, MAX_DATABASES at most: those it names, and those its
+   * search led to (`found`: a database, one of its rows, a page that shows it). Asked of the app now, with the person's
+   * rights: the index has no part in it. `within` keeps to those under a page or shown on it. [{ id, shown }], `shown`
+   * for those that only stand on a page found.
+   */
+  function databasesFor(userId, question, found, { within } = {}) {
+    const all = whispmind.content.databases(userId, { within });
+    if (!all.length) return [];
+    const scores = new Map(namedDatabases(question, all).map((d) => [d.id, d.score]));
+    const known = new Set(all.map((d) => d.id));
+    const on = (sources) => whispmind.content.databasesOn(userId, sources.map((s) => s.id)).filter((id) => known.has(id));
+    const sure = new Set([...scores.keys(), ...on(found.sources.filter((s) => s.kind !== "page"))]);
+    on(found.sources).forEach((id, rank) => scores.set(id, (scores.get(id) ?? 0) + LED_TO / (rank + 1)));
+    return nearBest(scores)
+      .slice(0, MAX_DATABASES)
+      .map(({ id }) => ({ id, shown: !sure.has(id) }));
+  }
+
+  /**
+   * What `search` found with the rows of these databases (as `databasesFor` gives them), read now with the person's rights: a database that can't be
+   * read is left out without a word. The databases come first, then the passages of the pages that MAX_CONTEXT leaves
+   * room for; the sources are numbered anew. `kind` of a passage: "database" for rows, else none.
+   */
+  function withRows(userId, found, databases) {
+    const tables = [];
+    let left = MAX_TABLES;
+    databases.forEach(({ id, shown }, i) => {
+      const share = Math.floor(left / (databases.length - i));
+      const read = whispmind.content.rows(userId, id, { room: shown ? Math.min(share, SHOWN_TABLE) : share });
+      if (!read) return;
+      left -= read.text.length;
+      const { n: _n, ...source } = found.sources.find((s) => s.id === id) ?? { id, title: read.title, icon: read.icon, kind: "database" };
+      tables.push({ source, passage: { title: read.title, in: source.in ?? "", updated: "", kind: "database", text: read.text } });
+    });
+    const items = [...tables];
+    let length = tables.reduce((n, t) => n + t.passage.text.length, 0);
+    found.sources.forEach(({ n: _n, ...source }, i) => {
+      if (tables.some((t) => t.source.id === source.id)) return;
+      const { n: _m, ...passage } = found.passages[i];
+      const text = passage.text || (source.kind === "database" ? NOT_READ : "");
+      if (tables.length && length + text.length > MAX_CONTEXT) return;
+      length += text.length;
+      items.push({ source, passage: { ...passage, text } });
+    });
+    return {
+      ...found,
+      sources: items.map(({ source }, i) => ({ n: i + 1, ...source })),
+      passages: items.map(({ passage }, i) => ({ n: i + 1, ...passage })),
+    };
+  }
+
+  return { step, status, search, databasesFor, withRows, save, _pages: pages };
 }

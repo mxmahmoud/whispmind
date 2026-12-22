@@ -4,18 +4,25 @@
 // index of the pages: it holds nobody's notes, so it needs no rights check, and its passages are never mixed with theirs.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { searchTerms, words } from "./knowledge.js";
+import { likeness, searchTerms, stem, words } from "./knowledge.js";
 
 /** The help sheet shipped with the plugin. */
 export const HELP_FILE = fileURLToPath(new URL("./help/en.md", import.meta.url));
 /** The list of features sent with every request, at most (characters). */
 export const MAX_FEATURES = 1500;
-/** Sections of the help sent with a question, at most. */
-export const MAX_SECTIONS = 3;
-/** A section is kept when it scores at least this share of the best one. */
+/** Sections of the help sent with a question, at most, and their length together (characters). */
+export const MAX_SECTIONS = 6;
+export const MAX_HELP = 8000;
+/** The languages of the titles and of the keywords of a section, in this order. */
+const LANGUAGES = ["en", "fr", "de", "es", "it"];
+/** A section is kept when what it adds is worth at least this share of the best one. */
 const SHARE = 0.3;
+/** What a word counts once a section found before is about it: the next one is for another part of the question. */
+const AGAIN = 0.5;
 /** A word of a section's keyword line counts this many times more than one of its text. */
 const NAMED = 3;
+/** The share of a question's words that the keywords of the help must hold for it to be about the app. */
+const ABOUT = 0.33;
 
 /**
  * Words of a question that say nothing about which part of the app it is about: asking how to do something, in the
@@ -23,20 +30,86 @@ const NAMED = 3;
  */
 const NOT_TELLING = new Set(
   words(
-    "whispmind app use using make get want need possible possibly please " +
-      "faire fais peux pouvoir veux voudrais utiliser possible " +
-      "machen mache möchte will benutzen nutzen verwenden möglich bitte " +
-      "hacer hago puedo quiero usar utilizar posible " +
-      "fare faccio posso voglio usare utilizzare possibile",
-  ),
+    "whispmind app page pages seite seiten página páginas pagina pagine use using make get want need possible possibly please add create set new own work works way does " +
+      "faire fais peux pouvoir veux voudrais utiliser possible ajouter créer mettre nouveau nouvelle marche fonctionne " +
+      "machen mache möchte will benutzen nutzen verwenden möglich bitte hinzufügen erstellen erstelle anlegen lege " +
+      "stelle stellen schalte schalten einschalten ausschalten einrichten neue neuen neues eigene eigenen funktioniert geht gehen gibt man " +
+      "hacer hago puedo quiero usar utilizar posible añadir agregar crear creo nuevo nueva funciona " +
+      "fare faccio posso voglio usare utilizzare possibile aggiungere creare imposto nuovo nuova funziona",
+  ).map(stem),
 );
+/** Words of "where do I find…": about searching only when nothing else in the question tells. */
+const FINDING = new Set(words("find trouver retrouver finde finden encontrar encuentro trovare trovo").map(stem));
 /** Words for "how" that are something else in another language (the French "comment"): left out when they start a question. */
-const OPENING = new Set(["comment", "come"]);
+const OPENING = new Set(["comment", "come"].map(stem));
 
 /**
- * The sheet, read: { features, sections: [{ id, title, keywords, text }] }. The text before the first "## " heading
- * (after the "# " title) is the list of features; each section starts with "## Title", then a line "Keywords: …" (the
- * words of each language between "|"), used to find it and never sent to the model.
+ * Ways of asking what the app can do or how, in the five languages, in a sentence as `spoken` gives it. Some only at its
+ * beginning: "come" is "how" in Italian, but not in "Can Anna come?".
+ */
+const ASKS_APP = new RegExp(
+  "\\b(?:" +
+    [
+      "whispmind",
+      "(?:how|where) (?:do|can|to|does|could|should|would)",
+      "can (?:i|we|you|it|one|people|guests|the app)",
+      "is it possible",
+      "is there (?:a|any) way",
+      "what (?:is|are|does) (?:an?|the app)",
+      "^comment",
+      "(?:est ce que je|je|on) (?:peux|peut)",
+      "(?:puis|peux|peut|pouvons) (?:je|tu|on|nous)",
+      "est il possible",
+      "ou (?:trouver|puis|peut|se trouve)",
+      "qu est ce qu une?",
+      "wie (?!hoch|viele?|lange|oft|alt|teuer|weit|gross|war|ist|sind|heiss|sieht)",
+      "(?:kann|konnen|darf) (?:ich|man|wir|die app|ein|eine|gaste)",
+      "ist es moglich",
+      "gibt es (?:eine moglichkeit|einen weg|eine funktion)",
+      "wo (?:kann|finde|stelle)",
+      "was (?:ist|sind|macht) eine?",
+      "^como",
+      "(?:puedo|podemos|se puede|pueden)",
+      "es posible",
+      "donde (?:puedo|se|esta la opcion)",
+      "que es una?",
+      "^come",
+      "(?:posso|possiamo|si puo|possono)",
+      "e possibile",
+      "dove (?:posso|si|trovo)",
+      "cos e una?",
+      "what does .+ mean",
+      "que signifie",
+      "was (?:bedeutet|heisst|bewirkt)",
+      "que significa",
+      "(?:cosa|che) significa",
+    ].join("|") +
+    ")\\b",
+);
+/** "Can…" of anything: about the app when the keywords of the help hold two words of the question at least. */
+const ASKS_CAN = /\b(?:can|could|does|peut|peuvent|kann|konnen|darf|durfen|puede|pueden|puo|possono)\b/;
+/** Ways of asking about what one's pages and rows hold rather than about the app. */
+const ASKS_NOTES = new RegExp(
+  "^(?:(?:which|what|who|when|how (?:many|much|long)|list|show|summari[sz]e|quel(?:le)?s?|qui|quand|combien|montre|liste|resume[rz]?|" +
+    "welche[rsn]?|was|wer|wann|wie (?:viele?|hoch|lange)|zeige?|liste|fasse|cuanto?s?|cuantas?|cuales?|quien(?:es)?|cuando|que|muestra|resume|" +
+    "qual[ei]?|quant[oiae]|chi|quando|che|cosa|mostra|elenca|riassumi)\\b)",
+);
+
+/** A question as ASKS_APP and ASKS_NOTES read it: lower case, without accents, one space between words. */
+const spoken = (text) =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/ß/g, "ss")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/**
+ * The sheet, read: { features, sections: [{ id, title, titles, keywords, text }] }. The text before the first "## "
+ * heading (after the "# " title) is the list of features; each section starts with "## Title", then a line "Titles: …"
+ * (its title in French, German, Spanish and Italian between "|") and a line "Keywords: …" (the words of each of the five
+ * languages between "|"), used to find it and never sent to the model.
  */
 export function parseHelp(markdown) {
   const parts = String(markdown ?? "")
@@ -50,13 +123,18 @@ export function parseHelp(markdown) {
     const nl = part.indexOf("\n");
     const title = (nl < 0 ? part : part.slice(0, nl)).trim();
     let keywords = "";
+    let titles = [];
     const text = (nl < 0 ? "" : part.slice(nl + 1))
+      .replace(/^Titles:(.*)$/m, (_, line) => {
+        titles = line.split("|").map((t) => t.trim());
+        return "";
+      })
       .replace(/^Keywords:(.*)$/m, (_, line) => {
         keywords = line.trim();
         return "";
       })
       .trim();
-    return { id: slug(title), title, keywords, text };
+    return { id: slug(title), title, titles: Object.fromEntries(LANGUAGES.map((l, i) => [l, (i && titles[i - 1]) || title])), keywords, text };
   });
   return { features, sections };
 }
@@ -71,54 +149,87 @@ const slug = (title) =>
     .replace(/^-|-$/g, "");
 
 /**
- * The help, ready to be searched: `features` (the list sent with every request) and `search(question)`, the sections
- * that answer it best, at most MAX_SECTIONS: [{ id, title, text }]. A section is found only when a word of the question
- * is in its keyword line (its title holds words such as "page" or "notes", which so many questions do); its title and
- * text then rank it.
+ * The help, ready to be searched: `features` (the list sent with every request) and `search(question, { language })`,
+ * the sections that answer it, best first: [{ id, title, text, clear }], the title in that language. At most MAX_SECTIONS
+ * and MAX_HELP characters; one for each part of a question that has several. A section is found only when a word of the
+ * question is in its keyword line, in any form of it (its title holds words such as "page" or "notes", which so many
+ * questions do); its title and text then rank it. `clear` tells the sections that are surely about the question, from
+ * those a word led to by chance ("table" in "Summarise the budget table").
  */
 export function createHelp({ features, sections }) {
   const index = sections.map((s) => {
-    const named = new Set(words(s.keywords.replace(/\|/g, " ")));
-    const list = words(`${s.title}\n${s.text}`);
+    const named = new Set(searchTerms(s.keywords.replace(/\|/g, " . ")).map(stem));
+    const list = words(`${s.title}\n${s.text}`).map(stem);
     const counted = new Map();
     for (const w of list) counted.set(w, (counted.get(w) ?? 0) + 1);
     return { section: s, named, counted, length: list.length };
   });
   const average = index.reduce((sum, s) => sum + s.length, 0) / (index.length || 1) || 1;
 
-  function search(question, max = MAX_SECTIONS) {
+  function search(question, { max = MAX_SECTIONS, language = "en" } = {}) {
     const text = String(question ?? "");
     const first = words(text)[0];
-    const terms = searchTerms(text).filter((t, i) => !NOT_TELLING.has(t) && !(i === 0 && t === first && OPENING.has(t)));
+    let terms = [
+      ...new Set(
+        searchTerms(text)
+          .filter((t, i) => !(i === 0 && t === first && OPENING.has(stem(t))))
+          .map(stem),
+      ),
+    ].filter((t) => !NOT_TELLING.has(t));
+    const others = terms.filter((t) => !FINDING.has(t));
+    if (others.some((t) => index.some((s) => likeness(t, s.named) > 0))) terms = others;
     if (!terms.length || !index.length) return [];
+
+    const like = index.map((s) => new Map(terms.map((t) => [t, likeness(t, s.named)])));
     // A word found in every section tells little: its weight falls with the number of sections that hold it.
     const weight = new Map(
       terms.map((t) => {
-        const n = index.filter((s) => s.named.has(t) || s.counted.has(t)).length;
+        const n = index.filter((s, i) => like[i].get(t) > 0 || s.counted.has(t)).length;
         return [t, Math.log(1 + (index.length - n + 0.5) / (n + 0.5))];
       }),
     );
-    const found = [];
-    for (const s of index) {
-      let named = false;
-      let score = 0;
-      for (const t of terms) {
-        const w = weight.get(t);
-        if (s.named.has(t)) {
-          named = true;
-          score += NAMED * w;
-        }
-        const f = s.counted.get(t);
-        if (f) score += (w * f * 2.2) / (f + 1.2 * (0.25 + 0.75 * (s.length / average)));
-      }
-      if (named && score > 0) found.push({ s, score });
+    const left = index
+      .map((s, i) => {
+        const worth = new Map(
+          terms.map((t) => {
+            const w = weight.get(t);
+            const f = s.counted.get(t) ?? 0;
+            return [t, NAMED * w * like[i].get(t) + (w * f * 2.2) / (f + 1.2 * (0.25 + 0.75 * (s.length / average)))];
+          }),
+        );
+        return { section: s.section, named: terms.filter((t) => like[i].get(t) > 0), sure: terms.filter((t) => like[i].get(t) === 1), worth };
+      })
+      .filter((s) => s.named.length);
+
+    // The best one, then the one that adds most to it, and so on: a word a section is already about counts for less.
+    const chosen = [];
+    const covered = new Set();
+    let least = 0;
+    let length = 0;
+    while (left.length && chosen.length < max) {
+      const gain = (s) => terms.reduce((n, t) => n + s.worth.get(t) * (covered.has(t) ? AGAIN : 1), 0);
+      const ranked = left.map((s) => ({ s, gain: gain(s) })).sort((a, b) => b.gain - a.gain);
+      const { s, gain: added } = ranked[0];
+      if (!chosen.length) least = added * SHARE;
+      if (added < least || added <= 0) break;
+      left.splice(left.indexOf(s), 1);
+      if (chosen.length && length + s.section.text.length > MAX_HELP) continue;
+      length += s.section.text.length;
+      for (const t of s.named) covered.add(t);
+      chosen.push(s);
     }
-    found.sort((a, b) => b.score - a.score);
-    const least = (found[0]?.score ?? 0) * SHARE;
-    return found
-      .filter((f) => f.score >= least)
-      .slice(0, max)
-      .map(({ s }) => ({ id: s.section.id, title: s.section.title, text: s.section.text }));
+
+    const said = spoken(text);
+    const sentences = text.split(/[.,;:!?\n]+/).map(spoken);
+    const known = new Set(chosen.flatMap((s) => s.sure));
+    const app = (sentences.some((one) => ASKS_APP.test(one)) && covered.size >= terms.length * ABOUT) || (ASKS_CAN.test(said) && known.size >= 2);
+    const named = !app && !ASKS_NOTES.test(said);
+    return chosen.map(({ section, sure }) => ({
+      id: section.id,
+      title: section.titles[language] ?? section.title,
+      text: section.text,
+      clear: app || (named && sure.length >= 2),
+    }));
   }
 
   return { features: features.slice(0, MAX_FEATURES), size: sections.length, search };
