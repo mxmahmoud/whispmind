@@ -472,8 +472,10 @@ even to the owner. Everyone who sees the run sees that it is `held`, with its `o
 `GET /api/automations/:id/holds` shows it, to the owner signed in to the app: tokens, guests and plugins reach neither this
 route nor the two that decide. A hold is
 
-`{ "runId", "at", "until", "trial", "why", "preview", "seen" }`, where `preview` is plain text, holds all of the result that
-applying it writes, never cut, and is one of
+`{ "runId", "at", "until", "trial", "why", "preview", "seen" }`, where `preview` is plain text and holds all of the result that
+applying it writes, never cut. What goes into a cell or a web request is there as it is written, Markdown signs included. A
+text for a page is without them, unless something it says would be missing then. When a step uses `{{ai.sources}}`, `preview`
+has that list as `sources`. It is one of
 
 - `{ "kind": "rows", "databaseId", "titles", "cells" }`: the rows it would add (at most 10), by their titles. `cells` has a list
   for each of them, in the same order: the other cells the AI filled in, as `{ "name", "value" }` with the column's name;

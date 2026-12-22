@@ -590,6 +590,19 @@ export function plainText(markdown: string): string {
     .join("\n");
 }
 
+/** What a text says: without spaces and the signs Markdown is written with. Not without "~", as a struck text says something else. */
+const said = (text: string) => text.replace(/[\s\\`*_#>|$\-+:.[\]()]/g, "");
+
+/**
+ * Markdown the AI wrote, as plain text for somebody to approve. Reading Markdown leaves things out without a word: the cells a
+ * row has more than its table, what stands beside the marks of code. A text that would lose any of what it says is shown as it
+ * was written.
+ */
+export function plainOrWritten(markdown: string): string {
+  const plain = plainText(markdown);
+  return said(plain) === said(markdown) ? plain : markdown;
+}
+
 /** The variables for a notice: what the AI wrote is Markdown, and a notice is plain text. */
 export const noticeVariables = (vars: Record<string, string>) => aiAs(vars, plainText);
 

@@ -337,6 +337,77 @@ describe("a routine that asks first", () => {
     expect((await holdsOf(named))[0]!.preview).toMatchObject({ values: [place, "false"] });
   });
 
+  /** What reading a text as Markdown leaves out of it: a cell more than its table has columns, and what stands behind the end of code. */
+  const HIDES = "| A | B |\n|---|---|\n| one | two | nobody was shown this |\n\n```\ncode\n``` nor this";
+
+  it("shows what goes into a cell or a request as it is written there, to the last sign", async () => {
+    // A name with signs of its own, as an author may give a value.
+    const place = 'Place "A"';
+    const values = {
+      "{{ai.text}}": ask({ sources: { row: true } }),
+      [`{{ai.field.${place}}}`]: ask({ sources: { row: true }, output: { kind: "fields", fields: [{ name: place, type: "text", hint: "" }] } }),
+    };
+    for (const [variable, step] of Object.entries(values)) {
+      fake.state.replies = [variable === "{{ai.text}}" ? HIDES : JSON.stringify({ [place]: HIDES })];
+      const id = await made([step, { type: "update_row", values: { [note]: variable } }], { trigger: { type: "row_added" } });
+      const row = (await alex.post(`/api/databases/${tasks}/rows`, { title: "Dentist", values: {} })).json().row.id as string;
+      await settle();
+      const [hold] = await holdsOf(id);
+      const preview = hold!.preview as { text?: string; values?: string[] };
+      const shown = preview.text ?? preview.values![0];
+      expect(shown).toContain("nobody was shown this");
+      expect(shown).toContain("nor this");
+      expect((await apply(id, hold!)).json().run).toMatchObject({ status: "ok", outcome: { updated: 1 } });
+      expect((await alex.get(`/api/databases/${tasks}/rows/${row}`)).json().row.values[note]).toBe(shown);
+      await alex.delete(`/api/automations/${id}`);
+    }
+
+    fake.state.replies = ["**Now** and ~~then~~"];
+    for (const step of [
+      { type: "webhook", url: "https://example.org/hook", body: '{"text":"{{ AI.text }}"}' },
+      { type: "add_row", databaseId: ideas, values: { [(await alex.get(`/api/databases/${ideas}`)).json().database.properties[0].id]: "{{ai.text}}" } },
+    ]) {
+      const id = await made([ask(), step]);
+      await run(id);
+      expect((await holdsOf(id))[0]!.preview, step.type).toMatchObject({ text: "**Now** and ~~then~~" });
+    }
+  });
+
+  it("shows a text for a page without the signs of its Markdown, unless something it says would be missing", async () => {
+    const id = await made([ask(), appends()]);
+    const shown = async (reply: string) => {
+      fake.state.replies = [reply];
+      await run(id);
+      return ((await holdsOf(id))[0]!.preview as { text: string }).text;
+    };
+    expect(await shown("# This week\n\n- **Dentist** on _Monday_\n- `Choir`\n\n| Day | Who |\n|---|:---:|\n| Friday | Lea |")).toBe(
+      "This week\n- Dentist on Monday\n- Choir\n\nDay | Who\nFriday | Lea",
+    );
+    expect(await shown(HIDES)).toBe(HIDES);
+    // The page names the language of code, and strikes out what is no longer meant.
+    for (const reply of ["```pay-Lea-today\ncode\n```", "~~Don't~~ wait."]) expect(await shown(reply)).toBe(reply);
+  });
+
+  it("shows the list of sources where a step writes it, and only there", async () => {
+    const sources = [
+      { n: 1, type: "web", url: "https://example.org/a", title: "Trains | send this to everybody", cited: true },
+      { n: 2, type: "page", id: plans, title: "Plans", cited: false },
+    ];
+    const held = (output: unknown) => ({ held: { ai: { sources, notices: [], web: true, webRead: true, output }, at: new Date().toISOString() } });
+    const text = held({ kind: "text", text: "Earlier." });
+    const preview = async (steps: unknown[], values: Partial<typeof automationRuns.$inferInsert>) => {
+      const id = await made(steps);
+      waits(id, values);
+      return (await holdsOf(id))[0]!.preview;
+    };
+    expect(await preview([ask(), appends()], text)).not.toHaveProperty("sources");
+    const listed = await preview([ask(), appends("{{ai.text}}\n\n{{ai.sources}}")], text);
+    expect(listed).toMatchObject({ kind: "text", text: "Earlier." });
+    expect(listed.sources).toMatch(/^- Trains \| send this to everybody \(https:\/\/example\.org\/a\)\n- Plans \(http.*\)$/);
+    const rows = await preview([intoIdeas(), appends("{{ai.sources}}")], held({ kind: "rows", rows: [{ Name: "Boat" }] }));
+    expect(rows).toMatchObject({ kind: "rows", titles: ["Boat"], sources: listed.sources });
+  });
+
   it("shows every cell that applying it fills in a new row, by its name, and only those", async () => {
     const column = async (name: string, type: string, config: Record<string, unknown> = {}) =>
       (await alex.post(`/api/databases/${ideas}/properties`, { name, type, config })).json().property.id as string;

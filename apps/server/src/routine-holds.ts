@@ -13,7 +13,7 @@ import {
   type ButtonStep,
 } from "@whispmind/shared";
 import { z } from "zod";
-import { aiOutcome, aiVariables, plainText, proposedCells, type AiOutcome } from "./ai-step.js";
+import { aiOutcome, aiVariables, plainOrWritten, proposedCells, type AiOutcome } from "./ai-step.js";
 import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { automationRuns, type automations } from "./db/schema.js";
@@ -211,6 +211,11 @@ export const dismissTaken = (db: Db, { line }: TakenHold) => close(db, line, "di
 
 // --- Looked at ---------------------------------------------------------------------------------------------------------------
 
+/** The variables in all texts of some steps, in small letters: their case makes no difference. */
+const variablesIn = (value: unknown): string[] =>
+  typeof value === "string"
+    ? [...value.matchAll(/\{\{([^{}]+)\}\}/g)].map((m) => m[1]!.trim().toLowerCase())
+    : Object.values(value ?? {}).flatMap(variablesIn);
 
 /**
  * Where the first step that takes the AI's text puts it. A cell of the row counts as text added to the row, and a new row as
@@ -233,6 +238,22 @@ function placeOf(steps: readonly ButtonStep[], here: string | null): Pick<Extrac
  * of the result itself (ai-recipes.ts) keep it short enough.
  */
 function previewOf(db: Db, steps: readonly ButtonStep[], here: string | null, ai: AiOutcome): AutomationHoldPreview {
+  const later = steps.slice(1);
+  const vars = aiVariables(ai);
+  // The content of a page and a notice read the Markdown of a value. Anything else (a cell, a request) takes it as it is
+  // written, and so it is shown then: a named value also when it is taken with all the others, by {{ai.text}}.
+  const written = variablesIn(later.filter((step) => step.type !== "notify").map((step) => ({ ...step, content: undefined })));
+  const shown = (name: string) => {
+    const value = vars[name] ?? "";
+    const asWritten = written.includes(name.toLowerCase()) || (name.startsWith("ai.field.") && written.includes("ai.text"));
+    return asWritten ? value : plainOrWritten(value);
+  };
+  const sources = variablesIn(later).includes("ai.sources") ? shown("ai.sources") : "";
+  return { ...resultOf(db, steps, here, ai, shown), ...(sources ? { sources } : {}) };
+}
+
+/** The result itself in a preview. `shown`: a variable of the AI step as its owner is shown it. */
+function resultOf(db: Db, steps: readonly ButtonStep[], here: string | null, ai: AiOutcome, shown: (name: string) => string): AutomationHoldPreview {
   const { output } = ai.result;
   if (output.kind === "rows") {
     const asked = (steps[0] as AiStep).output;
@@ -251,12 +272,11 @@ function previewOf(db: Db, steps: readonly ButtonStep[], here: string | null, ai
       cells: rows.map((cells) => cells.filter((cell) => !isTitle(cell)).map(({ property, value }) => ({ name: property.name, value }))),
     };
   }
-  const vars = aiVariables(ai);
   if (output.kind === "fields") {
     const names = Object.keys(output.fields);
-    return { kind: "fields", names, values: names.map((name) => plainText(vars[`ai.field.${name}`] ?? "")) };
+    return { kind: "fields", names, values: names.map((name) => shown(`ai.field.${name}`)) };
   }
-  return { kind: "text", ...placeOf(steps, here), text: plainText(vars["ai.text"] ?? "") };
+  return { kind: "text", ...placeOf(steps, here), text: shown("ai.text") };
 }
 
 /** The results of a routine that wait, the latest first, for the person it runs as. Nobody else is shown any. */

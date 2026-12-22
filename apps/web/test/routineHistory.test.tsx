@@ -187,6 +187,7 @@ describe("a result that waits", () => {
     expect(box.getAttribute("class")).toContain("max-h-60");
     expect(box.getAttribute("class")).toContain("overflow-y-auto");
     expect(box.textContent).toBe("# not a heading\n[not](https://example.org) a link");
+    expect(all("[data-routine-hold-sources]", card())).toHaveLength(0);
     expect(all("a", card())).toHaveLength(0);
     expect(card().textContent).toContain("Text for the end of a page you can't open");
   });
@@ -226,6 +227,19 @@ describe("a result that waits", () => {
     // Plain text whatever a cell holds, and nothing left to count.
     expect([...all("a", card()), ...all("strong", card())]).toEqual([]);
     expect(card().textContent).not.toMatch(/and \d+ more/);
+  });
+
+  const sources = "- Trains (https://example.org/a)\n- [Plans](https://example.org/b)";
+  it.each<[string, AutomationHold["preview"]]>([
+    ["a text", { kind: "text", to: "append", pageId: "p1", text: "Earlier.", sources }],
+    ["named values", { kind: "fields", names: ["Status"], values: ["Done"], sources }],
+    ["rows", { kind: "rows", databaseId: "ideas", titles: ["Boat"], cells: [[]], sources }],
+    ["no row at all", { kind: "rows", databaseId: "ideas", titles: [], cells: [], sources }],
+  ])("shows the sources a step would write with %s, as text, in the same box", async (_, preview) => {
+    await waiting({ preview });
+    const list = one("[data-routine-hold-sources]", one(`[data-routine-hold-${preview.kind}]`, card()));
+    expect(list.textContent).toBe(`${t("ai.card.sources")}${sources}`);
+    expect(all("a", card())).toHaveLength(0);
   });
 
   it("is applied with what was seen, and then is gone", async () => {

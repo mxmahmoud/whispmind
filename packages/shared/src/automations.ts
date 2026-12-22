@@ -472,13 +472,17 @@ export interface RoutineDetail {
   refs: RoutineRefs;
 }
 
-/** A result that waits, as its owner sees it: all that applying it writes, never cut. Plain text only. */
-export type AutomationHoldPreview =
+/**
+ * A result that waits, as its owner sees it: all that applying it writes, never cut. Plain text only. `sources`: the list of what
+ * was read, when a step writes that too.
+ */
+export type AutomationHoldPreview = { sources?: string } & (
   /** `cells`: the other cells filled in, row by row in the same order as the titles, each with the name of its column. */
   | { kind: "rows"; databaseId: string; titles: string[]; cells?: { name: string; value: string }[][] }
   | { kind: "text"; to: "append" | "page" | "message"; pageId: string | null; text: string }
   /** `values`: what each of them holds, in the same order. */
-  | { kind: "fields"; names: string[]; values?: string[] };
+  | { kind: "fields"; names: string[]; values?: string[] }
+);
 
 /** One of GET /api/automations/:id/holds. Applying it sends `seen` back: refused when the routine changed since. */
 export interface AutomationHold {

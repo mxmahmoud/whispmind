@@ -60,10 +60,17 @@ function Values({ values, className = "" }: { values: { name: string; value: str
 }
 
 function Preview({ preview, proposed, label }: { preview: AutomationHoldPreview; proposed: number | undefined; label: string }) {
+  const sources = preview.sources && (
+    <div className="mt-2 first:mt-0" data-routine-hold-sources>
+      <p className="font-medium">{t("ai.card.sources")}</p>
+      {preview.sources}
+    </div>
+  );
   if (preview.kind === "text")
     return (
       <Box label={label} data-routine-hold-text>
         {preview.text}
+        {sources}
       </Box>
     );
   if (preview.kind === "fields") {
@@ -73,6 +80,7 @@ function Preview({ preview, proposed, label }: { preview: AutomationHoldPreview;
     return (
       <Box label={label} data-routine-hold-fields>
         <Values values={names.map((name, i) => ({ name, value: values[i] ?? "" }))} />
+        {sources}
       </Box>
     );
   }
@@ -80,16 +88,19 @@ function Preview({ preview, proposed, label }: { preview: AutomationHoldPreview;
   const more = (proposed ?? 0) - titles.length;
   return (
     <>
-      {titles.length > 0 && (
+      {(titles.length > 0 || sources) && (
         <Box label={label} data-routine-hold-rows>
-          <ul className="space-y-2">
-            {titles.map((title, i) => (
-              <li key={i}>
-                <p className="font-medium">{title || t("common.untitled")}</p>
-                {!!cells?.[i]?.length && <Values values={cells[i]} className="text-xs text-neutral-600 dark:text-neutral-300" />}
-              </li>
-            ))}
-          </ul>
+          {titles.length > 0 && (
+            <ul className="space-y-2">
+              {titles.map((title, i) => (
+                <li key={i}>
+                  <p className="font-medium">{title || t("common.untitled")}</p>
+                  {!!cells?.[i]?.length && <Values values={cells[i]} className="text-xs text-neutral-600 dark:text-neutral-300" />}
+                </li>
+              ))}
+            </ul>
+          )}
+          {sources}
         </Box>
       )}
       {more > 0 && <p className="text-xs text-neutral-500 dark:text-neutral-400">{t("routine.history.more", { count: more })}</p>}
