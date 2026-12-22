@@ -18,9 +18,10 @@ import {
   type TemplateFile,
   type TemplateFileAutomation,
   type AiStep,
+  tIn,
   usesAi,
 } from "@whispmind/shared";
-import { auditEvents, automationRuns, automations, databaseProperties, databaseViews, pages, serverTemplates } from "../src/db/schema.js";
+import { aiRuns, auditEvents, automationRuns, automations, databaseProperties, databaseViews, pages, serverTemplates } from "../src/db/schema.js";
 import { builtinTemplate } from "../src/gallery-builtins.js";
 import { BUILTIN_TEXT } from "../src/gallery-builtins-text.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -625,6 +626,49 @@ describe("automations in templates", () => {
     expect(await status({ ...tell, id: randomUUID() })).toBe(200);
   });
 
+  it("are written for the person using the file alone, with none of the pages or databases they read", async () => {
+    const t = await makeTemplate(boris);
+    const chosen = await boris.createPage(t.ws, "Source");
+    const step: AiStep = {
+      type: "ai",
+      instructions: "Sum up.",
+      sources: { row: false, rowUrl: null, viewId: null, workspace: false, web: false, domains: [], pages: [{ id: chosen, subpages: true }], databases: [{ id: t.database, viewId: null }] },
+      depth: "quick",
+      output: { kind: "text" },
+    };
+    app.db
+      .insert(automations)
+      .values({
+        id: randomUUID(),
+        databaseId: t.database,
+        name: "Summary",
+        trigger: { type: "schedule", frequency: "daily", interval: 1, weekdays: [1], monthDay: 1, time: "09:00", timeZone: "UTC", startDate: "2030-01-01", endDate: null },
+        steps: [step, { type: "append_page", pageId: t.sub, content: "{{ai.text}}" }],
+        access: { edit: "editors", ask: true },
+        createdBy: await boris.id(),
+      })
+      .run();
+
+    const file = (await boris.get(`/api/gallery/${t.root}/file`)).json() as TemplateFile;
+    const [carried] = file.automations!;
+    expect(carried).not.toHaveProperty("access");
+    expect((carried!.steps[0] as AiStep).sources).not.toHaveProperty("pages");
+    expect((carried!.steps[0] as AiStep).sources).not.toHaveProperty("databases");
+
+    const ws = await alice.personalWorkspace();
+    const res = await upload(alice, "/api/gallery/import", file, { workspaceId: ws });
+    expect(res.statusCode, res.body).toBe(200);
+    const [made] = automationsOf(databasesUnder(res.json().page.id).map((d) => d.id));
+    expect(made).toMatchObject({ enabled: false, createdBy: await alice.id(), access: { edit: "owner", ask: false } });
+    expect((made!.steps as AiStep[])[0]!.sources).not.toHaveProperty("pages");
+
+    // A file that brings who may change it, or what to read, is turned away as a whole.
+    const status = async (more: object) => (await upload(alice, "/api/gallery/import", { ...file, automations: [{ ...carried, ...more }] }, { workspaceId: ws })).statusCode;
+    expect(await status({ access: { edit: "editors", ask: false } })).toBe(400);
+    expect(await status({ steps: [step, carried!.steps[1]] })).toBe(400);
+    expect(await status({})).toBe(200);
+  });
+
   it("come along paused when a page is copied, and without what is hidden from someone who can't edit the original", async () => {
     const t = await automatedTemplate(boris);
     const borisId = await boris.id();
@@ -846,6 +890,28 @@ describe("the planning hub", () => {
     const links = JSON.stringify(page(hub.root).contentJson).match(/"pageId":"([^"]+)"/g) ?? [];
     expect(links.length).toBeGreaterThanOrEqual(5);
     for (const link of links) expect(page(link.slice(10, -1)).workspaceId).toBe(page(hub.root).workspaceId);
+  });
+
+  it("gives every automation it brings to the person using it alone, those without AI on and those with it off", async () => {
+    const hub = await useHub();
+    const made = automationsOf(Object.values(hub.databases));
+    expect(made).toHaveLength(13);
+    for (const a of made) expect(a.access).toEqual({ edit: "owner", ask: false });
+    expect(made.filter((a) => usesAi(a.steps as ButtonStep[])).map((a) => a.enabled)).toEqual([false, false]);
+    expect(made.filter((a) => a.enabled)).toHaveLength(10);
+  });
+
+  it("calls them routines in every language, and says where to find them", () => {
+    const routine = { en: /routine/i, de: /Routine/, fr: /routine/i, es: /rutina/i, it: /routine/i };
+    const automation = { en: /automation/i, de: /automation/i, fr: /automatisation/i, es: /automatizaci/i, it: /automazion/i };
+    for (const locale of LOCALES) {
+      for (const key of ["hub.gsRemindersText", "hub.gsSuggestionsText", "hub.gsRecurringText"] as const) {
+        expect(BUILTIN_TEXT[locale][key], `${locale} ${key}`).toMatch(routine[locale]);
+        expect(BUILTIN_TEXT[locale][key], `${locale} ${key}`).not.toMatch(automation[locale]);
+      }
+      // By the name of the entry in the sidebar.
+      expect(BUILTIN_TEXT[locale]["hub.gsRemindersText"], locale).toContain(tIn(locale, "routine.nav.title"));
+    }
   });
 
   it("gives the lists of its dashboard no tick box", async () => {
@@ -1395,5 +1461,23 @@ describe("button columns in templates and copies", () => {
     const byGuest = await gina.post("/api/gallery/use", { id, pageId: page });
     expect(byGuest.statusCode, byGuest.body).toBe(200);
     expect(buttonSteps(page)).toEqual(["update_row"]);
+  });
+});
+
+describe("runs of a personal routine in the activity list", () => {
+  it("carry its name for its owner, lead to no page, and are nobody else's to see", async () => {
+    const owner = await alice.id();
+    const originId = randomUUID();
+    app.db
+      .insert(automations)
+      .values({ id: originId, databaseId: null, name: "Weekly summary", trigger: { type: "manual" }, steps: [{ type: "notify", to: [{ kind: "runner" }], title: "Done" }], createdBy: owner })
+      .run();
+    const run = randomUUID();
+    app.db.insert(aiRuns).values({ id: run, userId: owner, origin: "automation", originId, recipe: "task", input: {}, status: "done" }).run();
+
+    const listed = async (c: Client) => (await c.get("/api/ai/runs")).json().runs as { id: string; title: string | null; pageId: string | null }[];
+    expect(await listed(alice)).toMatchObject([{ id: run, title: "Weekly summary", pageId: null }]);
+    // Not even an administrator.
+    expect(await listed(boris)).toEqual([]);
   });
 });

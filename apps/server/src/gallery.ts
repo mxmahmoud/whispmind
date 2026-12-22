@@ -25,6 +25,7 @@ import {
   TEMPLATE_FILE_VERSION,
   templateAutomationProblem,
   usesAi,
+  withoutChosenSources,
   type FilterGroup,
   type FilterNode,
   type GalleryTemplate,
@@ -41,7 +42,7 @@ import { fileStore, holdFiles } from "./files.js";
 import { encodeContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { listDescendants } from "./pages.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
-import { auditBroughtAutomations, keepsNotifySteps, renewBlockIds, withoutNotifySteps } from "./templates.js";
+import { auditBroughtAutomations, BROUGHT_ACCESS, keepsNotifySteps, renewBlockIds, withoutNotifySteps } from "./templates.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { getPageRole } from "./permissions.js";
 import { HttpError } from "./http.js";
@@ -54,7 +55,8 @@ import { HttpError } from "./http.js";
  * The ready-made templates (gallery-builtins.ts) and the server's templates (server_templates) are kept in this form.
  * The automations of its databases travel too, without what only makes sense on the server they come from (see
  * portableAutomation, and readerAutomation for someone who can't edit the database), and are added paused unless a
- * ready-made template is used in the app. One with an AI step is added paused even then.
+ * ready-made template is used in the app. One with an AI step is added paused even then. Only the person using the
+ * template may change what it brings (BROUGHT_ACCESS).
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -447,8 +449,10 @@ export async function useTemplateFile(
             name: a.name,
             enabled,
             trigger,
-            steps: remap(a.steps),
+            // A file with chosen pages or databases is refused when read; nothing written here may hold them either.
+            steps: remap(a.steps.map(withoutChosenSources)),
             conditions: a.conditions.length ? remap(a.conditions) : null,
+            access: BROUGHT_ACCESS,
             timeZone: target.timeZone ?? a.timeZone ?? null,
             createdBy: target.userId,
           })

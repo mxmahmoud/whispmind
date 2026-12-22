@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { attachments, databaseProperties, databaseViews, pages } from "../src/db/schema.js";
+import { attachments, automations, databaseProperties, databaseViews, pages } from "../src/db/schema.js";
 import type { ProseMirrorNode } from "../src/collab.js";
 import { isBlankContent } from "../src/templates.js";
+import type { AiStep, ButtonStep, TemplateFile } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -225,5 +227,115 @@ describe("duplicating a page", () => {
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     await boris.put(`/api/pages/${page}/shares`, { userId: await alice.id(), role: "viewer" });
     expect((await alice.post(`/api/pages/${page}/duplicate`)).statusCode).toBe(404);
+  });
+});
+
+describe("automations in a copy", () => {
+  /** A template page with a database whose automation reads two chosen pages and a chosen database, and asks first. */
+  async function routine(sources: Partial<{ workspace: boolean; chosen: boolean }> = { chosen: true }) {
+    const alex = await inviteUser(app, boris, { name: "Alex", email: "alex@example.com", password: "alex-password" });
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Planning");
+    const notes = await boris.createPage(ws, "Notes", root);
+    const ideas = (await boris.post("/api/databases", { workspaceId: ws, parentId: root, title: "Ideas" })).json().database.id as string;
+    // Outside the template, and out of reach of anyone but Boris.
+    const first = await boris.createPage(ws, "First source");
+    const second = await boris.createPage(ws, "Second source");
+    const list = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "Appointments" })).json().database.id as string;
+    expect((await boris.patch(`/api/pages/${root}`, { template: true })).statusCode).toBe(200);
+    expect((await boris.put(`/api/pages/${root}/shares`, { userId: await alex.id(), role: "editor" })).statusCode).toBe(200);
+    const id = randomUUID();
+    app.db
+      .insert(automations)
+      .values({
+        id,
+        databaseId: ideas,
+        name: "Summary",
+        enabled: true,
+        trigger: { type: "schedule", frequency: "daily", interval: 1, weekdays: [1], monthDay: 1, time: "09:00", timeZone: "UTC", startDate: "2030-01-01", endDate: null },
+        steps: [
+          {
+            type: "ai",
+            instructions: "Sum up.",
+            sources: {
+              row: false,
+              rowUrl: null,
+              viewId: null,
+              workspace: !!sources.workspace,
+              web: false,
+              domains: [],
+              ...(sources.chosen ? { pages: [{ id: first, subpages: true }, { id: second, subpages: false }], databases: [{ id: list, viewId: null }] } : {}),
+            },
+            depth: "quick",
+            output: { kind: "text" },
+          },
+          { type: "append_page", pageId: notes, content: "{{ai.text}}" },
+        ],
+        access: { edit: "editors", ask: true },
+        createdBy: await boris.id(),
+      })
+      .run();
+    const original = () => app.db.select().from(automations).where(eq(automations.id, id)).get()!;
+    return { alex, ws, root, notes, ideas, id, chosen: [first, second, list], original };
+  }
+
+  /** The automations of every database but the original's. */
+  const copiesOf = (id: string) => app.db.select().from(automations).all().filter((a) => a.id !== id);
+
+  it("arrive off, for the person copying alone, and without the pages and databases chosen to be read", async () => {
+    const t = await routine();
+    const before = t.original();
+
+    expect((await boris.post(`/api/pages/${t.root}/duplicate`)).statusCode).toBe(200);
+    // Someone else who may edit the original: the copy is theirs, and holds nothing of what Boris chose.
+    const blank = await t.alex.createPage(await t.alex.personalWorkspace(), "");
+    const applied = await t.alex.post(`/api/pages/${blank}/apply-template`, { templateId: t.root });
+    expect(applied.statusCode, applied.body).toBe(200);
+
+    const copies = copiesOf(t.id);
+    expect(copies.map((a) => a.createdBy).sort()).toEqual([await boris.id(), await t.alex.id()].sort());
+    for (const a of copies) {
+      expect(a).toMatchObject({ enabled: false, access: { edit: "owner", ask: false } });
+      const [ai, append] = a.steps as ButtonStep[];
+      expect(ai).toMatchObject({ type: "ai", instructions: "Sum up." });
+      expect((ai as AiStep).sources).not.toHaveProperty("pages");
+      expect((ai as AiStep).sources).not.toHaveProperty("databases");
+      expect(append).toMatchObject({ type: "append_page" });
+      for (const id of t.chosen) expect(JSON.stringify(a)).not.toContain(id);
+    }
+    expect(t.original()).toEqual(before);
+  });
+
+  it("stay off when what they read needs asking first, and say so to whoever turns them on", async () => {
+    expect((await boris.put("/api/admin/settings", { aiRuns: true, aiAutomations: true })).statusCode).toBe(200);
+    const t = await routine({ workspace: true });
+    expect((await boris.post(`/api/pages/${t.root}/duplicate`)).statusCode).toBe(200);
+    const [copy] = copiesOf(t.id);
+    // It reads everything and writes what it found to a page: saved only with "ask first", which a copy does not keep.
+    const res = await boris.post(`/api/automations/${copy!.id}/enabled`, { enabled: true });
+    expect([res.statusCode, res.json().error]).toEqual([400, "ask_required"]);
+    expect(copiesOf(t.id)[0]!.enabled).toBe(false);
+  });
+
+  it("never include a personal routine, which belongs to no database", async () => {
+    const t = await routine();
+    const personal = randomUUID();
+    app.db
+      .insert(automations)
+      .values({
+        id: personal,
+        databaseId: null,
+        name: "Only mine",
+        trigger: { type: "manual" },
+        steps: [{ type: "add_row", databaseId: t.ideas, values: {}, open: false }],
+        createdBy: await boris.id(),
+      })
+      .run();
+    expect((await boris.post(`/api/pages/${t.root}/duplicate`)).statusCode).toBe(200);
+    expect(app.db.select().from(automations).all().filter((a) => a.name === "Only mine").map((a) => a.id)).toEqual([personal]);
+    const file = await boris.get(`/api/gallery/${t.root}/file`);
+    expect(file.statusCode, file.body).toBe(200);
+    expect(file.body).not.toContain("Only mine");
+    expect((file.json() as TemplateFile).automations!.map((a) => a.name)).toEqual(["Summary"]);
   });
 });
