@@ -73,7 +73,8 @@ my_plugin/
   "settings": [
     { "key": "url", "label": "Server address", "type": "text" },
     { "key": "apiKey", "label": "API key", "type": "password", "tiedTo": ["url"], "help": "Encrypted on the server." },
-    { "key": "mode", "label": "Mode", "type": "select", "default": "simple", "options": [{ "value": "simple", "label": "Simple" }] }
+    { "key": "mode", "label": "Mode", "type": "select", "default": "simple", "options": [{ "value": "simple", "label": "Simple" }] },
+    { "key": "rows", "label": "Rows a day", "type": "number", "default": 100, "min": 0, "max": 5000 }
   ]
 }
 ```
@@ -81,6 +82,9 @@ my_plugin/
 - `id`: lowercase letters, digits and `_` (2 to 40 characters). It appears in URLs and in page content.
 - Setting types: `text`, `password`, `number`, `boolean`, `select`. Passwords are encrypted (with
   `APP_SECRET`) and never sent back to the browser.
+- `min` and `max` (numbers only, both optional): the smallest and the largest value allowed. The settings form and the
+  server refuse a number outside them, with a message that names them; the `default` must be within them. A value saved
+  before the plugin had bounds stays as it is until someone changes it, so read it with care.
 - `tiedTo` (passwords only): the other settings the secret goes with, such as the address it is sent to, the service
   or the OAuth client it belongs to. A save that changes one of them deletes the saved secret, unless the same save
   brings a new one: a key is never sent to an address it wasn't typed for. The settings form says so before saving.
@@ -369,7 +373,8 @@ text (a paragraph per blank line) or editor blocks as JSON (for instance from `w
 `whispmind.registerPagePanel({ label, icon, visible, keepOpen, resizable, badge, scope, render })` adds a round button
 at the bottom right of the screen (one per plugin), which opens a panel beside the page (over it on a phone); Escape or
 its ✕ closes it. The app draws the buttons once for the whole app; the plugin only describes the panel. The buttons and
-the panel stay above a row opened in a side peek, and using them does not close the peek.
+the panel stay above a row opened in a side peek, and using them does not close the peek. While the page's comments
+are open, in the same corner, the buttons are hidden, and the comments are in front of a panel that was open before.
 
 - `render(ctx)` draws its content, with `ctx.pageId`, `ctx.title()` and `ctx.text()` (the page as plain text, as it
   is now), `ctx.canEdit`, `ctx.insert(content)` (below the cursor, or at the end of the page; plain text or editor
@@ -392,11 +397,15 @@ The bundled assistant is the model for a chat panel: it registers with `scope: "
 a `keepOpen`, keeps its conversations in a small store apart from React (`createEngine` in
 `apps/server/plugins/assistant/client.js`, exported for tests), and draws answers with `whispmind.ui.Markdown` and its
 `cite` hook. A request that is still running when the panel closes is not aborted: the store goes on, and `badge()` is
-true until the panel is opened again.
+true until the conversation with the new answer is on screen. Opened on another one, the chat says where the answer is.
+
+When a control goes once it is used (Stop, a suggestion, the entry just deleted), give the focus to something else in the
+panel: on the page itself, Escape no longer closes the panel, and the keyboard has to start again from the top.
 
 To read a route that returns `whispmind.stream(…)` as it arrives, `whispmind.fetch(path, { method, body, signal })` gives
-the `Response` (it throws, like `whispmind.api`, when the route answers with an error); pass an `AbortController`'s
-signal to stop it. The **AI assistant** plugin uses both: [`apps/server/plugins/assistant`](../apps/server/plugins/assistant).
+the `Response` (it throws, like `whispmind.api`, when the route answers with an error: the error has the `message`,
+`status`, `code` and `details` of the server's `HttpError`); pass an `AbortController`'s signal to stop it. The
+**AI assistant** plugin uses both: [`apps/server/plugins/assistant`](../apps/server/plugins/assistant).
 
 ### The app's interface
 
@@ -418,6 +427,9 @@ dark themes included):
   returns a promise of the text typed, or `null` when it is cancelled. Use it instead of the browser's `prompt()`,
   which the macOS desktop app never shows: there it answers `null` at once. `type: "url"` gives phones the keyboard
   for addresses.
+- `ui.copyText(text)`: copies a text to the clipboard; returns a promise of `false` when the browser refused, so that
+  you can say so. Use it instead of `navigator.clipboard`, which browsers don't have at a plain `http` address (a server
+  on a home network), and call it straight from the click.
 - `ui.Markdown`: a component that draws text written in Markdown, `{ text, cite, onExternalLink, className }`, with
   the app's own look (light and dark): `h(whispmind.ui.Markdown, { text })`. It understands headings, paragraphs (line
   breaks are kept), nested bullet, numbered and to-do lists, quotes, fenced code (with a copy button), pipe tables (in
