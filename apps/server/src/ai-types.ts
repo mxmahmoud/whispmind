@@ -334,6 +334,11 @@ export interface AiRecipe {
   run(ctx: AiStepContext): Promise<AiStepResult>;
   /** The run's result from its steps, once they are all done. */
   result(steps: AiStepRecord[]): unknown;
+  /**
+   * What stands for a step that failed for good when the run can go on without it; null (or absent) when it can't: the
+   * run then fails with it.
+   */
+  without?(step: AiStepPlan): AiStepResult | null;
   /** What its owner may see of a step in the timeline (no page text); absent: nothing. */
   shown?(step: AiStepRecord): unknown;
 }

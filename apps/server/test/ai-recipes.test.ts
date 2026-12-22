@@ -747,6 +747,82 @@ describe("questions, worked out in steps", () => {
     expect(await run(question({ depth: "thorough" }))).toMatchObject({ status: "failed", error: "quota_exhausted" });
   });
 
+  it("keeps the answer when what comes after it fails for good, and says what is missing", async () => {
+    fake.state.workspace = [GARDEN];
+    const page = await boris.createPage(space, "Garden");
+    fake.replies.plan = [plan(undefined, { changes: ["append_to_page"] })];
+    const asked = { proposals: true, page: { id: page } };
+    const text = "The garden is planted in March [1].";
+    const steps = (view: { stepList: { kind: string; status: string; error: string | null }[] }) => Object.fromEntries(view.stepList.map((s) => [s.kind, [s.status, s.error]]));
+
+    fake.replies.propose = [new AiProviderError("quota_exhausted")];
+    const unsuggested = await answer(asked);
+    expect(unsuggested.result).toMatchObject({ text, proposals: 0, notices: ["suggestions_failed"] });
+    expect(unsuggested.view.error).toBeNull();
+    expect(steps(unsuggested.view)).toMatchObject({ propose: ["skipped", "quota_exhausted"], check: ["done", null] });
+
+    // The review: the suggestions are still made.
+    fake.replies.review = [new AiProviderError("refused")];
+    fake.replies.propose = [JSON.stringify({ proposals: [{ tool: "append_to_page", arguments: { page: "P1", markdown: "More" } }] })];
+    const unreviewed = await answer(asked);
+    expect(unreviewed.result).toMatchObject({ text, proposals: 1, notices: ["not_reviewed"] });
+    expect(steps(unreviewed.view)).toMatchObject({ review: ["skipped", "refused"], propose: ["done", null] });
+
+    // The corrections: the draft as it was.
+    fake.replies.review = ['{"verdict":"revise","issues":["Say which year."]}'];
+    fake.replies.revise = [new AiProviderError("key")];
+    const uncorrected = await answer(asked);
+    expect(uncorrected.result).toMatchObject({ text, proposals: 1, notices: ["not_revised"] });
+
+    // Nothing to keep yet: the run fails as before.
+    fake.replies.draft = [new AiProviderError("quota_exhausted")];
+    expect(await run(question(asked))).toMatchObject({ status: "failed", error: "quota_exhausted", result: null });
+  });
+
+  it("tries a step after the answer again before it goes on without, and ends with the answer when its time is up", async () => {
+    fake.state.workspace = [GARDEN];
+    const page = await boris.createPage(space, "Garden");
+    fake.replies.plan = [plan(undefined, { changes: ["append_to_page"] })];
+    fake.replies.propose = [new AiProviderError("down")];
+    /** Its wait is over: it goes on. */
+    const again = async (id: string) => {
+      expect(app.aiRuns.get(borisId, id)).toMatchObject({ status: "waiting", error: "down" });
+      app.db
+        .update(aiRuns)
+        .set({ notBefore: new Date(0) })
+        .where(eq(aiRuns.id, id))
+        .run();
+      app.aiRuns.wake();
+      await app.aiRuns.idle();
+    };
+    const { id } = await app.aiRuns.start(borisId, question({ proposals: true, page: { id: page } }));
+    await app.aiRuns.idle();
+    await again(id);
+    await again(id);
+    expect(fake.of("propose")).toHaveLength(3);
+    expect(app.aiRuns.get(borisId, id)).toMatchObject({ status: "done", error: null, result: { proposals: 0, notices: ["suggestions_failed"] } });
+
+    // Its time ends during the review: no call after it, the corrections and suggestions are left out too.
+    fake.calls.length = 0;
+    fake.replies.review = [new AiProviderError("down")];
+    const late = await app.aiRuns.start(borisId, question({ proposals: true, page: { id: page } }));
+    await app.aiRuns.idle();
+    const { complete } = fake.provider;
+    fake.provider.complete = (req) => new Promise((_, reject) => req.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
+    // As if the steps before had taken all but a moment of it.
+    app.db
+      .update(aiRunSteps)
+      .set({ durationMs: app.aiRuns.get(borisId, late.id)!.maxMs - 1_000 })
+      .where(eq(aiRunSteps.id, stepRow(late.id, "plan").id))
+      .run();
+    await again(late.id);
+    fake.provider.complete = complete;
+    const view = app.aiRuns.get(borisId, late.id)!;
+    expect(view).toMatchObject({ status: "done", result: { text: "The garden is planted in March [1].", proposals: 0, notices: ["not_reviewed", "suggestions_failed"] } });
+    expect(view.stepList.find((s) => s.kind === "review")).toMatchObject({ status: "skipped", error: "time_limit" });
+    expect(fake.of("propose")).toHaveLength(0);
+  });
+
   it("works with its owner's rights, also when a request made with a token woke it", async () => {
     const page = await boris.createPage(space, "Garden");
     fake.replies.plan = [plan([{ text: "When?", source: "none" }], { changes: ["append_to_page"] })];

@@ -1096,6 +1096,13 @@ interface Job {
   fine?: string[];
 }
 
+/** What the steps after the text give when they can't be done: the run goes on with the text as it is, and says so. */
+const LEFT_OUT = {
+  review: { output: { notices: ["not_reviewed"] }, skipped: true },
+  revise: { output: { notices: ["not_revised"] }, skipped: true },
+  propose: { output: { count: 0, notices: ["suggestions_failed"] }, skipped: true },
+} satisfies Partial<Record<AiRunStepKind, AiStepResult>>;
+
 /** A draft shorter than this is a small piece of work to review. */
 const SHORT_DRAFT = 3_000;
 
@@ -1123,7 +1130,7 @@ const REVIEW_FORM = '{"verdict":"ok","issues":["…"],"unsupported":["…"],"ins
 
 /** A second look at the draft, by a call that only judges it. */
 async function review(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
-  if (callsLeft(ctx, ["propose"]) < 1) return { output: { notices: ["not_reviewed"] }, skipped: true };
+  if (callsLeft(ctx, ["propose"]) < 1) return LEFT_OUT.review;
   const tag = ctx.fence.tag("material");
   const text = stepOf(ctx.steps, "draft")?.detail ?? "";
   const system =
@@ -1145,7 +1152,7 @@ async function review(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
   const given = material(ctx, tag, [...job.data, ...evidence(ctx.steps, { all: true })], roomFor(ctx, system, end));
   const user = `${given.text ? `${given.text}\n\n` : "There is no source.\n\n"}${end}`;
   const read = await askObject(ctx, { system, user, ...(text.length < SHORT_DRAFT ? { effort: lighter(ctx) } : {}) }, reviewSchema);
-  if (!read) return { output: { notices: ["not_reviewed"] }, skipped: true };
+  if (!read) return LEFT_OUT.review;
   const output: ReviewOutput = { ...read, ...(read.instructionsInSources ? { notices: ["instructions_in_sources"] } : {}) };
   return { output };
 }
@@ -1156,7 +1163,7 @@ async function revise(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
   if (review?.verdict !== "revise") return { skipped: true };
   let remarks = [...review.issues, ...review.unsupported.map((s) => `No source holds this: ${s}`)];
   // The review found the draft wrong without a word on what is: nothing can be corrected, which its reader should know.
-  if (!remarks.length) return { output: { notices: ["not_revised"] }, skipped: true };
+  if (!remarks.length) return LEFT_OUT.revise;
   let text = stepOf(ctx.steps, "draft")?.detail ?? "";
   let done = false;
   for (let tries = 0; tries < job.revisions && remarks.length; tries++) {
@@ -1176,7 +1183,7 @@ async function revise(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
     done = true;
     remarks = job.faults?.(ctx.steps, text) ?? [];
   }
-  return done ? { output: { chars: text.length }, detail: text } : { output: { notices: ["not_revised"] }, skipped: true };
+  return done ? { output: { chars: text.length }, detail: text } : LEFT_OUT.revise;
 }
 
 /** The text at the end of the steps: the corrected one, else the draft. */
@@ -1379,8 +1386,7 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
   const planned = outputOf<PlanOutput>(ctx.steps, "plan")?.changes;
   const tools = planned ?? [...CHANGE_TOOLS];
   if (!tools.length) return { output: { count: 0 }, skipped: true };
-  const none: AiStepResult = { output: { count: 0, notices: ["suggestions_failed"] }, skipped: true };
-  if (callsLeft(ctx, []) < 1) return none;
+  if (callsLeft(ctx, []) < 1) return LEFT_OUT.propose;
   const targets = changeTargets(ctx.db, {
     userId: ctx.run.userId,
     guest: ctx.run.input.guest,
@@ -1391,7 +1397,7 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
     tools,
     templates: templatesOn(ctx.settings),
   });
-  if (!targets.length) return none;
+  if (!targets.length) return LEFT_OUT.propose;
   const tag = ctx.fence.tag("material");
   const system =
     `You suggest changes to ${APP}, after their request was answered. They look at each one and apply it or not. ${JSON_ONLY}\n` +
@@ -1405,7 +1411,7 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
   const end = `Today's date: ${today()}.\n\nTheir request:\n${req.question}`;
   const room = roomFor(ctx, system, end);
   const known = describeTargets(targets, ctx.fence, tag, Math.floor(room / 2));
-  if (!known.listed.length) return none;
+  if (!known.listed.length) return LEFT_OUT.propose;
   const sources = sourcesOf(ctx.steps).filter((s) => s.url);
   const given = material(
     ctx,
@@ -1417,7 +1423,7 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
     room - known.text.length,
   );
   const changes = await askObject(ctx, { system, user: `${known.text}\n\n${given.text}\n\n${end}` }, changesSchema);
-  if (!changes) return none;
+  if (!changes) return LEFT_OUT.propose;
   const kept: Suggested = { targets: known.listed, changes };
   return { output: { count: changes.length }, detail: JSON.stringify(kept) };
 }
@@ -1517,6 +1523,8 @@ function answerRecipe(checkChange?: ChangeCheck): AiRecipe {
       const { sources, notices, web, proposals } = check!.output as Omit<AiAnswerResult, "text">;
       return { text: check!.detail ?? "", sources, notices, web, proposals };
     },
+    // The answer is written by then: better without its review or its suggestions than not at all.
+    without: ({ kind }) => (Object.hasOwn(LEFT_OUT, kind) ? LEFT_OUT[kind as keyof typeof LEFT_OUT] : null),
     shown,
   };
 }

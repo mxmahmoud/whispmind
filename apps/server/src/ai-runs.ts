@@ -42,6 +42,7 @@ import {
   providerErrorOf,
   type AiCallRequest,
   type AiCompleteResult,
+  type AiErrorKind,
   type AiProgress,
   type AiProposalDraft,
   type AiProvider,
@@ -53,6 +54,7 @@ import {
   type AiStepContext,
   type AiStepPlan,
   type AiStepRecord,
+  type AiStepResult,
 } from "./ai-types.js";
 
 /**
@@ -72,6 +74,9 @@ import {
  * - A refusal that passes (the service asks to slow down, is down, took too long) tries the step again twice, after 5 s
  *   and 30 s or the wait the service asked for (up to 2 minutes), while the run waits and leaves its place to others.
  *   The others (no credit, a refused key, an unknown model, the day's requests used up) fail the run.
+ * - A step the recipe can do without (AiRecipe.without: what comes after the answer is written) doesn't take the run
+ *   with it: when it fails for good, the run goes on without it. When the run's time ends in such a step, the steps
+ *   left make no model call any more.
  * - The AI service is provided by the assistant plugin, which restarts when its settings change: its calls under way
  *   are stopped, the step goes back to the queue without counting, and the run waits up to 10 minutes for it.
  * - Progress goes to the owner's open tabs (LiveEvent "ai_run", at most once a second); what the model is writing is
@@ -770,6 +775,8 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     } catch {}
     const turns = gate(ollama ? 1 : input.limits.callsParallel);
     let current: Current | null = null;
+    /** The run's time is up, but its answer is there: the steps left make no model call. */
+    let late = false;
     try {
       const steps = stepRecords(run.id);
       for (const step of steps) {
@@ -804,16 +811,35 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
           log: { warn: (obj, msg) => app.log.warn(obj, msg) },
           call: calls.call,
           callsLeft: () => {
+            if (late) return 0;
             const made = db.select({ calls: aiRuns.calls }).from(aiRuns).where(eq(aiRuns.id, run.id)).get()?.calls;
             return Math.max(0, input.limits.calls - (made ?? input.limits.calls));
           },
           db,
           appUrl: app.config.appUrl,
         };
-        const result = await recipe.run(ctx);
-        // Calls the step didn't wait for.
-        await calls.close();
-        if (a.controller.signal.aborted) throw a.controller.signal.reason;
+        let result: AiStepResult;
+        let failure: string | null = null;
+        try {
+          result = await recipe.run(ctx);
+          // Calls the step didn't wait for.
+          await calls.close();
+          if (a.controller.signal.aborted) throw a.controller.signal.reason;
+        } catch (err) {
+          const stop = stopOf(a, err);
+          const timeUp = stop?.why === "deadline";
+          const forGood = stop ? timeUp : !retryOf(run.id, step.seq, err);
+          const without = forGood ? recipe.without?.({ kind: step.kind, label: step.label }) : null;
+          if (!without) throw err;
+          await calls.close();
+          if (timeUp) {
+            late = true;
+            // The run goes on: what stops it from here on is new.
+            a.controller = new AbortController();
+          }
+          result = without;
+          failure = timeUp ? "time_limit" : failureOf(run, err);
+        }
         const status: AiRunStepStatus = result?.skipped ? "skipped" : "done";
         const output = result?.output ?? null;
         const detail = typeof result?.detail === "string" ? result.detail : null;
@@ -829,7 +855,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
             .get();
           if (!moved) return false;
           tx.update(aiRunSteps)
-            .set({ status, output, detail, ...spent, finishedAt: ended, error: null })
+            .set({ status, output, detail, ...spent, finishedAt: ended, error: failure })
             .where(eq(aiRunSteps.id, step.id))
             .run();
           if (proposals.length) {
@@ -938,9 +964,37 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     }
   }
 
+  /**
+   * How a step is tried again after this error: how often it was by then, and how long the run waits before. Null when
+   * it isn't: the error doesn't pass, or the step was tried often enough.
+   */
+  function retryOf(runId: string, seq: number, err: unknown): { n: number; wait: number; kind: AiErrorKind } | null {
+    const refusal = providerErrorOf(err);
+    if (!refusal || !AI_PASSING_ERRORS.includes(refusal.kind) || refusal.retryAfterMs > AI_RUN_LIMITS.retryMaxMs) return null;
+    const last = retries.get(runId);
+    const n = last?.seq === seq ? last.n + 1 : 1;
+    if (n > AI_RUN_LIMITS.retries) return null;
+    return { n, wait: refusal.retryAfterMs || AI_RUN_LIMITS.retryDelaysMs[n - 1]!, kind: refusal.kind };
+  }
+
+  /** The code (AI_RUN_ERRORS) of an error that ends a step for good. One that nobody foresaw is logged. */
+  function failureOf(run: AiRunRecord, err: unknown): string {
+    if (err instanceof AiRunLimitError || err instanceof AiAnswerError) return err.code;
+    const refusal = providerErrorOf(err);
+    if (refusal) return refusal.kind;
+    app.log.warn({ err, run: run.id }, "An AI run, or a step of it, failed");
+    return "error";
+  }
+
+  /** Why a run under way was told to stop, or null when it wasn't: something in it failed. */
+  const stopOf = (a: Active, err: unknown): RunStop | null => {
+    const reason: unknown = a.controller.signal.aborted ? a.controller.signal.reason : err;
+    return reason instanceof RunStop ? reason : null;
+  };
+
   /** A run stopped before its end: why, and what becomes of it and of its step. */
   function halt(run: AiRunRecord, a: Active, err: unknown, step: Current | null) {
-    const reason = a.controller.signal.aborted ? a.controller.signal.reason : err instanceof RunStop ? err : null;
+    const reason = stopOf(a, err);
     const now = Date.now();
     /** The step goes back to the queue (it starts again from its beginning). */
     const stepPending = (error: string | null) => {
@@ -960,7 +1014,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       }
       settle(run.id, ["running"], status, code);
     };
-    if (reason instanceof RunStop) {
+    if (reason) {
       if (reason.why === "deleted") return;
       if (reason.why === "stop") {
         // The server stops: the run starts again at its next start, as if it had waited its turn.
@@ -980,30 +1034,17 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       if (reason.why === "forbidden") return fail("failed", "forbidden");
       return fail("cancelled", reason.code ?? "cancelled");
     }
-    if (err instanceof AiRunLimitError || err instanceof AiAnswerError) return fail("failed", err.code);
-    const refusal = providerErrorOf(err);
-    if (refusal) {
-      if (AI_PASSING_ERRORS.includes(refusal.kind) && step && refusal.retryAfterMs <= AI_RUN_LIMITS.retryMaxMs) {
-        const last = retries.get(run.id);
-        const n = last?.seq === step.seq ? last.n + 1 : 1;
-        if (n <= AI_RUN_LIMITS.retries) {
-          retries.set(run.id, { seq: step.seq, n });
-          const wait = refusal.retryAfterMs || AI_RUN_LIMITS.retryDelaysMs[n - 1]!;
-          stepPending(refusal.kind);
-          const waiting = db
-            .update(aiRuns)
-            .set({ status: "waiting", error: refusal.kind, notBefore: new Date(now + wait) })
-            .where(and(eq(aiRuns.id, run.id), eq(aiRuns.status, "running")))
-            .returning({ id: aiRuns.id })
-            .get();
-          if (waiting) ping(run.id, run.userId);
-          return;
-        }
-      }
-      return fail("failed", refusal.kind);
-    }
-    app.log.warn({ err, run: run.id }, "An AI run failed");
-    fail("failed", "error");
+    const retry = step && retryOf(run.id, step.seq, err);
+    if (!retry) return fail("failed", failureOf(run, err));
+    retries.set(run.id, { seq: step.seq, n: retry.n });
+    stepPending(retry.kind);
+    const waiting = db
+      .update(aiRuns)
+      .set({ status: "waiting", error: retry.kind, notBefore: new Date(now + retry.wait) })
+      .where(and(eq(aiRuns.id, run.id), eq(aiRuns.status, "running")))
+      .returning({ id: aiRuns.id })
+      .get();
+    if (waiting) ping(run.id, run.userId);
   }
 
   // --- Starting runs -----------------------------------------------------------------------------------------------

@@ -512,6 +512,9 @@ Other limits are fixed:
   time all the same.
 - A step the service was too busy for is tried again twice, after 5 and 30 seconds or the time the service asks for. If
   it asks for more than 2 minutes, the run fails.
+- An answer that is written isn't lost to what comes after it. When the review, the corrections or the suggested changes
+  fail for good (the service refuses, or the run's time is up), the run ends without them and says so. A run of an
+  automation fails instead: nobody is there to read that its result wasn't checked.
 - A run whose turn comes more than 24 hours after it was asked for expires, whether it had started or not.
 - A run ends before its next step or model call when its owner's account is disabled, or becomes a guest where guests
   may not have runs, and when the automation it works for is gone. What was already sent to the service can't be taken
