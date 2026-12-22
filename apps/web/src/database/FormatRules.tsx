@@ -150,7 +150,7 @@ function RuleEditor({ data, rule, index, count, fresh, onChange, onMove, onDelet
         </p>
       )}
       <div className="space-y-1.5 overflow-x-auto">
-        <FilterGroupRows data={data} tree={tree} group={tree} path={[]} save={save} fresh={fresh} />
+        <FilterGroupRows data={data} tree={tree} group={tree} path={[]} save={save} fresh={fresh} keepsOne />
         <div className="flex items-center">
           <AddRuleButtons tree={tree} path={[]} save={save} fresh={fresh} ruleLabel={t("format.addCondition")} />
         </div>
