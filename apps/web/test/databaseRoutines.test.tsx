@@ -188,6 +188,17 @@ describe("the steps of a routine, as the old dialog kept them", () => {
     expect(focused().textContent.trim()).toBe(t("button.addStep"));
   });
 
+  it("give an added step the keyboard itself on a touch screen, where a field would bring up the keys", async () => {
+    await teardown();
+    setup({ small: true });
+    serve();
+    await edit({ steps: [hook] });
+    await toggleRow("what");
+    await click(named(t("button.addStep")));
+    await click(named(t("button.step.notify")));
+    expect(focused().getAttribute("data-step")).toBe("notify");
+  });
+
   it("keep the keyboard where a value of the AI step was added or removed", async () => {
     await edit({ steps: [{ ...ask, output: { kind: "fields", fields: [{ name: "Price", type: "number", hint: "" }] } }, hook] });
     await toggleRow("what");
