@@ -2,9 +2,10 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { eq } from "drizzle-orm";
 import { calcVariables, fillTemplate, type ButtonConfigInput } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
-import { instanceSettings } from "../src/db/schema.js";
+import { instanceSettings, users } from "../src/db/schema.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -514,6 +515,31 @@ describe("notify and append_page steps", () => {
     expect(byToken.statusCode, byToken.body).toBe(200);
     await app.automations.idle();
     expect((await notices(boris)).map((n) => n.title)).toEqual(["Ajoutée : Par script", "Ajoutée : Pique-nique"]);
+  });
+
+  it("call a row without a title untitled, in the language of whoever is told", async () => {
+    const alice = await member("Alice", "editor");
+    app.db.update(users).set({ locale: "de" }).where(eq(users.id, alice.id)).run();
+    const borisId = await boris.id();
+    app.db.update(users).set({ locale: "en" }).where(eq(users.id, borisId)).run();
+    const token = await tokenClient();
+    // The title by its variable, by its column's name and by its column's id.
+    const made = await automation({
+      trigger: { type: "row_added" },
+      steps: [{ type: "notify", to: [{ kind: "people", propertyId: col.Qui }], title: "Neu: {{row.title}}", body: `{{row.Nom}} / {{ROW.nom}} / {{row.${col.Nom}}} / {{row.Montant}}.` }],
+    });
+    expect(made.statusCode, made.body).toBe(200);
+    const add = async (values: Record<string, unknown>) => {
+      const res = await token("POST", `/api/databases/${db}/rows`, { values });
+      expect(res.statusCode, res.body).toBe(200);
+      await app.automations.idle();
+    };
+    await add({ [col.Qui!]: [borisId, alice.id] });
+    expect(await notices(alice.c)).toMatchObject([{ title: "Neu: Ohne Titel", excerpt: "Ohne Titel / Ohne Titel / Ohne Titel / ." }]);
+    expect(await notices(boris)).toMatchObject([{ title: "Neu: Untitled", excerpt: "Untitled / Untitled / Untitled / ." }]);
+    // A title that is there is used as it is.
+    await add({ [col.Nom!]: "Kuchen", [col.Qui!]: [alice.id], [col.Montant!]: 3 });
+    expect((await notices(alice.c))[0]).toMatchObject({ title: "Neu: Kuchen", excerpt: "Kuchen / Kuchen / Kuchen / 3." });
   });
 
   it("don't run from a public form", async () => {

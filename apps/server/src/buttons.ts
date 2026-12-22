@@ -18,6 +18,7 @@ import {
   uniqueIdText,
   type CellValue,
   t,
+  tIn,
   type ButtonConfig,
   type ChangeOrigin,
   type ButtonStep,
@@ -25,6 +26,7 @@ import {
   type DatabaseRow,
   type FormField,
   type FormulaResult,
+  type Locale,
   type RunButtonInput,
   type RunButtonResult,
 } from "@whispmind/shared";
@@ -198,6 +200,17 @@ export function cellText(prop: DatabaseProperty, value: unknown, names: Map<stri
   }
 }
 
+/** The names of these people, by id; those whose account is gone are left out. */
+export function peopleNames(db: Db, ids: readonly string[]): Map<string, string> {
+  if (!ids.length) return new Map();
+  const found = db
+    .select({ id: users.id, name: users.name })
+    .from(users)
+    .where(inArray(users.id, [...ids]))
+    .all();
+  return new Map(found.map((u) => [u.id, u.name]));
+}
+
 type Call = <T>(method: "GET" | "POST" | "PATCH", url: string, body?: unknown) => Promise<T>;
 
 /** Who the steps run as: the person clicking, or (public forms) the author of the form's link. */
@@ -319,6 +332,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     form[field.label] = answerText(field, input.form[field.id]);
     vars[`form.${field.label}`] = form[field.label]!;
   }
+  // The variables that hold the title of a page or a row: a notice says "Untitled" for one that is empty.
+  const titleVars = new Set(["page.title", "row.title", "created.title"]);
   let rowValues: Record<string, string> = {};
   /** The row as it is now, or as it was before it was removed. */
   const readRow = (properties: DatabaseProperty[]): DatabaseRow | null => {
@@ -333,16 +348,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     const properties = listProperties(db, ctx.row.databaseId);
     const row = readRow(properties);
     if (row) {
-      const people = properties.filter((p) => PEOPLE_TYPES.includes(p.type)).flatMap((p) => (row.values[p.id] as string[] | null) ?? []);
-      const names = new Map(
-        people.length
-          ? db
-              .select({ id: users.id, name: users.name })
-              .from(users)
-              .where(inArray(users.id, people))
-              .all()
-              .map((u) => [u.id, u.name])
-          : [],
+      const names = peopleNames(
+        db,
+        properties.filter((p) => PEOPLE_TYPES.includes(p.type)).flatMap((p) => (row.values[p.id] as string[] | null) ?? []),
       );
       rowValues = Object.fromEntries(properties.map((p) => [p.name, cellText(p, row.values[p.id], names)]));
       Object.assign(vars, { "row.id": row.id, "row.title": row.title, "row.url": `${base}/page/${row.id}` });
@@ -350,6 +358,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       // {{row.<column id>}} too, which a column's new name doesn't break; a column named like another's id keeps its name.
       const named = new Set(["row.id", "row.title", "row.url", ...properties.map((p) => `row.${p.name}`)].map((k) => k.toLowerCase()));
       for (const p of properties) if (!named.has(`row.${p.id}`.toLowerCase())) vars[`row.${p.id}`] = cellText(p, row.values[p.id], names);
+      const title = properties.find((p) => p.type === "title");
+      if (title) [title.name, title.id].forEach((key) => titleVars.add(`row.${key}`));
     }
   };
   loadRow();
@@ -371,6 +381,12 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       }
     });
   const fill = (text: string) => fillTemplate(formulas(text), vars);
+  /** A notice's text, in the reader's language: a page or a row without a title is "Untitled" there. */
+  const fillNotice = (text: string) => {
+    const computed = formulas(text);
+    const empty = [...titleVars].filter((name) => vars[name]?.trim() === "");
+    return (locale: Locale) => fillTemplate(computed, { ...vars, ...Object.fromEntries(empty.map((name) => [name, tIn(locale, "common.untitled")])) });
+  };
   /** A text written into a page as Markdown. */
   const markdown = (text: string) => (ctx.ai && holdsAi(text) ? aiMarkdown(formulas(text), vars, ctx.ai.scope) : fill(text));
   const created = (id: string, title: string) => {
@@ -564,8 +580,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         if (ctx.actor) recipients.delete(ctx.actor);
         const list = [...recipients];
         if (list.length > NOTIFY_RECIPIENTS_MAX) note(t("button.notifyCapped", { count: list.length - NOTIFY_RECIPIENTS_MAX, max: NOTIFY_RECIPIENTS_MAX }));
-        const title = fill(step.title);
-        const body = step.body ? fill(step.body) : "";
+        const title = fillNotice(step.title);
+        const body = step.body ? fillNotice(step.body) : "";
         let held = 0;
         for (const userId of list.slice(0, NOTIFY_RECIPIENTS_MAX)) {
           if (toldLately(app, userId, Date.now()).length >= NOTIFY_PER_HOUR) {
