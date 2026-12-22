@@ -1,0 +1,466 @@
+import { act, StrictMode, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { t } from "@whispmind/shared";
+import { FakeDocument, press, propsOf } from "./fakeDom";
+
+// The pieces the routine screens are made of, drawn for real into a page that is just enough for React, with a
+// history, a visible viewport and a server that are stand-ins.
+
+const { server } = vi.hoisted(() => {
+  // The shared UI components read the page as they load.
+  const g = globalThis as Record<string, unknown>;
+  g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
+  g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  return { server: { role: "member", asked: [] as string[], answers: {} as Record<string, () => Promise<unknown>> } };
+});
+vi.mock("../src/lib/api", async (original) => ({
+  ...(await original<object>()),
+  api: (path: string) => {
+    server.asked.push(path);
+    return server.answers[path]!();
+  },
+}));
+vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: server.role } }) }));
+
+import { useOffers, type Offers } from "../src/routines/offers";
+import { Overlay, type OverlayHandle } from "../src/routines/Overlay";
+import { RoutineEditor } from "../src/routines/RoutineEditor";
+import { SectionRow } from "../src/routines/SectionRow";
+import * as sizes from "../src/routines/sizes";
+import { StateChip } from "../src/routines/StateChip";
+import { Switch } from "../src/routines/Switch";
+
+/** The browser's history, one step behind like the real one: going back happens a moment later. */
+class FakeHistory {
+  entries: { state: any; href: string }[] = [{ state: { idx: 0 }, href: "http://app/routines" }];
+  index = 0;
+  get state() {
+    return this.entries[this.index]!.state;
+  }
+  get href() {
+    return this.entries[this.index]!.href;
+  }
+  pushState(state: unknown, _title: string, href = this.href) {
+    this.entries.splice(this.index + 1, Infinity, { state, href });
+    this.index++;
+  }
+  replaceState(state: unknown, _title: string, href = this.href) {
+    this.entries[this.index] = { state, href };
+  }
+  back() {
+    setTimeout(() => {
+      if (!this.index) return;
+      this.index--;
+      window.dispatchEvent(new Event("popstate"));
+    });
+  }
+}
+
+class FakeViewport extends EventTarget {
+  height = 700;
+  offsetTop = 0;
+  scale = 1;
+}
+
+let doc: FakeDocument;
+let history: FakeHistory;
+let viewport: FakeViewport | undefined;
+let phone: boolean;
+let root: { render: (node: ReactNode) => void; unmount: () => void } | null = null;
+
+beforeEach(() => {
+  doc = new FakeDocument();
+  history = new FakeHistory();
+  viewport = new FakeViewport();
+  phone = false;
+  server.role = "member";
+  server.asked.length = 0;
+  const media = (query: string) => ({
+    matches: query.includes("max-width") ? phone : query.includes("reduce") ? true : !phone,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  });
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal(
+    "window",
+    Object.defineProperties(Object.assign(new EventTarget(), { document: doc, history, matchMedia: media }), {
+      visualViewport: { get: () => viewport },
+      location: { get: () => ({ href: history.href }) },
+    }),
+  );
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  // What an overlay does after it is gone still needs the page.
+  await settled();
+  vi.unstubAllGlobals();
+});
+
+const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 15))));
+async function does(fn: () => void) {
+  await act(async () => fn());
+  await settled();
+}
+
+async function draw(node: ReactNode) {
+  const { createRoot } = await import("react-dom/client");
+  const box = doc.body.appendChild(doc.createElement("div"));
+  root = createRoot(box as unknown as Element);
+  const redraw = (next: ReactNode) => does(() => root!.render(next));
+  await redraw(node);
+  const all = (selector: string) => box.querySelectorAll(selector);
+  const one = (selector: string) => all(selector)[0]!;
+  return { box, all, one, redraw, dialog: () => one("[role='dialog']") };
+}
+
+const escape = () => does(() => void window.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" })));
+const browserBack = () => does(() => history.back());
+
+describe("the length of a closed routine", () => {
+  // A saved routine of a database: bar, sentence, status line, tabs, seven rows, action row.
+  const desktop = sizes.BAR + sizes.SENTENCE_LINES * sizes.SENTENCE_LINE + sizes.STATUS + sizes.TABS + 7 * sizes.ROW + sizes.ACTIONS;
+  const onPhone = sizes.BAR + sizes.SENTENCE_LINES_PHONE * sizes.SENTENCE_LINE + sizes.STATUS + sizes.TABS_PHONE + 7 * sizes.ROW_PHONE + sizes.ACTIONS;
+
+  it("fits the dialog on desktop and one screen on a phone", () => {
+    expect(desktop).toBe(568);
+    expect(desktop).toBeLessThanOrEqual(sizes.DIALOG_MAX);
+    expect(onPhone).toBe(650);
+    expect(onPhone).toBeLessThanOrEqual(sizes.PHONE_VISIBLE);
+  });
+
+  it("is what the components are drawn with", async () => {
+    for (const small of [false, true]) {
+      phone = small;
+      const page = await draw(<RoutineEditor id="new" onClose={() => {}} />);
+      expect(page.one("[data-overlay-bar]").style.height).toBe(`${sizes.BAR}px`);
+      expect(page.one("[data-overlay-actions]").style.height).toBe(`${sizes.ACTIONS}px`);
+      const rows = page.all("[data-routine-section]").map((row) => row.querySelectorAll("button")[0]!.style.height);
+      expect(rows).toEqual(Array(6).fill(`${small ? sizes.ROW_PHONE : sizes.ROW}px`));
+      const lines = small ? sizes.SENTENCE_LINES_PHONE : sizes.SENTENCE_LINES;
+      expect(page.one("[data-routine-summary]").style.height).toBe(`${lines * sizes.SENTENCE_LINE}px`);
+      if (!small) {
+        expect(page.dialog().style.maxWidth).toBe(`${sizes.DIALOG_WIDTH}px`);
+        expect(page.dialog().style.maxHeight).toBe(`min(${sizes.DIALOG_MAX}px, 100dvh - 4rem)`);
+      }
+      await act(async () => root!.unmount());
+      root = null;
+      await settled();
+    }
+  });
+});
+
+describe("the editor's frame, before it has content", () => {
+  it("draws the name, six closed rows and two buttons, and Cancel closes it", async () => {
+    const close = vi.fn();
+    const page = await draw(<RoutineEditor id="abc" onClose={close} />);
+    expect(page.dialog().getAttribute("data-routine-editor")).toBe("abc");
+    expect(page.all("[data-routine-name]")).toHaveLength(1);
+    expect(page.all("[data-routine-section]").map((row) => [row.getAttribute("data-routine-section"), row.getAttribute("data-open")])).toEqual(
+      ["when", "what", "read", "result", "told", "more"].map((id) => [id, "false"]),
+    );
+    expect(page.one("[data-overlay-actions]").querySelectorAll("button").map((b) => b.textContent)).toEqual([t("common.cancel"), t("common.save")]);
+    await does(() => press(page.one("[data-routine-cancel]")));
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
+  });
+});
+
+describe("a section row", () => {
+  const row = (open: boolean, toggle = () => {}, left = false) => (
+    <SectionRow id="when" icon={<i />} title="When" value="Every Monday at 08:00" left={left} open={open} onToggle={toggle}>
+      <input aria-label="time" />
+    </SectionRow>
+  );
+
+  it("closed, is one button with the value and draws no children", async () => {
+    const toggle = vi.fn();
+    const page = await draw(row(false, toggle));
+    const button = page.one("[aria-expanded]");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(page.one("[data-routine-section='when']").getAttribute("data-open")).toBe("false");
+    expect(page.one("[data-routine-value]").textContent).toBe("Every Monday at 08:00");
+    expect(page.all("input")).toHaveLength(0);
+    await does(() => press(button));
+    expect(toggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("open, keeps its title and shows the children in place of the value", async () => {
+    const page = await draw(row(true));
+    expect(page.one("[aria-expanded]").getAttribute("aria-expanded")).toBe("true");
+    expect(page.one("[data-routine-section='when']").getAttribute("data-open")).toBe("true");
+    expect(page.one("[aria-expanded]").textContent).toBe("When");
+    expect(page.all("[data-routine-value]")).toHaveLength(0);
+    expect(page.all("input")).toHaveLength(1);
+  });
+
+  it("shows a value that is still missing in amber, under the title on a phone", async () => {
+    const amber = async () => (await draw(row(false, () => {}, true))).one("[data-routine-value]");
+    expect((await amber()).getAttribute("class")).toContain("text-amber-700");
+    await act(async () => root!.unmount());
+    phone = true;
+    const value = await amber();
+    expect(value.parentNode!.getAttribute("class")).toContain("flex-col");
+  });
+
+  it("scrolls to the top of the overlay's body when it opens", async () => {
+    const draws = (open: boolean) => <div data-overlay-body>{row(open)}</div>;
+    const page = await draw(draws(false));
+    const [body, section] = [page.one("[data-overlay-body]"), page.one("[data-routine-section]")];
+    Object.assign(body, { getBoundingClientRect: () => ({ top: 100 }) });
+    Object.assign(section, { getBoundingClientRect: () => ({ top: 340 }) });
+    body.scrollTop = 20;
+    await page.redraw(draws(true));
+    expect(body.scrollTop).toBe(260);
+  });
+});
+
+describe("the switch", () => {
+  it("is a button, so that space and enter turn it as a press does", async () => {
+    const change = vi.fn();
+    const page = await draw(<Switch checked={false} onChange={change} label="Enabled" />);
+    const button = page.one("[role='switch']");
+    expect([button.nodeName, button.getAttribute("type")]).toEqual(["BUTTON", "button"]);
+    expect([button.getAttribute("aria-checked"), button.getAttribute("aria-label")]).toEqual(["false", "Enabled"]);
+    // The click a key press makes.
+    await does(() => press(button, 0));
+    expect(change).toHaveBeenLastCalledWith(true);
+    await page.redraw(<Switch checked onChange={change} label="Enabled" />);
+    expect(button.getAttribute("aria-checked")).toBe("true");
+    await does(() => press(button));
+    expect(change).toHaveBeenLastCalledWith(false);
+  });
+
+  it("does nothing while disabled", async () => {
+    const change = vi.fn();
+    const page = await draw(<Switch checked onChange={change} label="Enabled" disabled />);
+    const button = page.one("[role='switch']");
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(() => press(button)).toThrow();
+    expect(change).not.toHaveBeenCalled();
+  });
+});
+
+describe("the state chip", () => {
+  it("says its text in the colour of its tone", async () => {
+    const page = await draw(<StateChip tone="amber" text="Paused" />);
+    const chip = page.one("[data-tone='amber']");
+    expect(chip.textContent).toBe("Paused");
+    expect(chip.getAttribute("class")).toContain("bg-amber-100");
+  });
+});
+
+describe("the overlay", () => {
+  const frame = (props: Partial<Parameters<typeof Overlay>[0]>) => (
+    <Overlay title="Ideas" bar={<span>name</span>} header={<p data-head>sentence</p>} footer={<button type="button">ok</button>} onClose={() => {}} {...props}>
+      <p>rows</p>
+    </Overlay>
+  );
+
+  it("is a modal dialog that Escape closes once", async () => {
+    const close = vi.fn();
+    const page = await draw(frame({ onClose: close }));
+    expect([page.dialog().getAttribute("aria-modal"), page.dialog().getAttribute("aria-label")]).toEqual(["true", "Ideas"]);
+    expect(page.dialog().contains(doc.activeElement)).toBe(true);
+    await escape();
+    await escape();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes on a press beside it on desktop only", async () => {
+    for (const [small, times] of [
+      [false, 1],
+      [true, 0],
+    ] as const) {
+      phone = small;
+      const close = vi.fn();
+      const page = await draw(frame({ onClose: close }));
+      const backdrop = page.dialog().parentNode!;
+      const at = { clientWidth: 1000 };
+      await does(() => propsOf(backdrop).onMouseDown({ target: at, currentTarget: at, clientX: 10 }));
+      expect(close).toHaveBeenCalledTimes(times);
+      await act(async () => root!.unmount());
+      root = null;
+      await settled();
+    }
+  });
+
+  it("draws a back arrow only where there is somewhere to go back to, and calls that", async () => {
+    const [close, back] = [vi.fn(), vi.fn()];
+    const page = await draw(frame({ onClose: close }));
+    expect(page.all("[data-overlay-back]")).toHaveLength(0);
+    await page.redraw(frame({ onClose: close, onBack: back }));
+    const arrow = page.one("[data-overlay-back]");
+    expect(arrow.getAttribute("aria-label")).toBe(t("common.back"));
+    await does(() => press(arrow));
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
+    expect(history.index).toBe(0);
+  });
+
+  it("keeps the header in place, except on a phone that asks for it to scroll away", async () => {
+    const inBody = (page: Awaited<ReturnType<typeof draw>>) => page.one("[data-overlay-body]").contains(page.one("[data-head]"));
+    const page = await draw(frame({ headerScrolls: true }));
+    expect(inBody(page)).toBe(false);
+    await act(async () => root!.unmount());
+    root = null;
+    await settled();
+    phone = true;
+    const small = await draw(frame({ headerScrolls: true }));
+    expect(inBody(small)).toBe(true);
+    await small.redraw(frame({ headerScrolls: false }));
+    expect(inBody(small)).toBe(false);
+  });
+
+  it("is as high as what a phone shows above its keyboard", async () => {
+    phone = true;
+    const page = await draw(frame({}));
+    expect([page.dialog().style.height, page.dialog().style.top]).toEqual(["700px", "0"]);
+    const change = (type: string, next: Partial<FakeViewport>) => does(() => void (Object.assign(viewport!, next), viewport!.dispatchEvent(new Event(type))));
+    await change("resize", { height: 380 });
+    expect(page.dialog().style.height).toBe("380px");
+    await change("scroll", { offsetTop: 40 });
+    expect(page.dialog().style.top).toBe("40px");
+    // Zoomed in with two fingers: magnified, not squeezed.
+    await change("resize", { scale: 2, height: 190, offsetTop: 90 });
+    expect([page.dialog().style.height, page.dialog().style.top]).toEqual(["380px", "0"]);
+  });
+
+  it("takes the whole height where the browser doesn't say what is visible", async () => {
+    phone = true;
+    viewport = undefined;
+    const page = await draw(frame({}));
+    expect(page.dialog().style.height).toBe("100dvh");
+  });
+
+  it("is closed by the browser's Back, and leaves the history as it found it", async () => {
+    const at: number[] = [];
+    await draw(frame({ onClose: () => at.push(history.index) }));
+    // Its own entry, at the same address and with what the router keeps.
+    expect([history.index, history.href, history.state.idx]).toEqual([1, "http://app/routines", 0]);
+    await browserBack();
+    expect(at).toEqual([0]);
+  });
+
+  it("takes its entry out of the history before it says it closed", async () => {
+    const at: number[] = [];
+    await draw(frame({ onClose: () => at.push(history.index) }));
+    await escape();
+    expect(at).toEqual([0]);
+  });
+
+  it("takes its entry with it when it is taken away", async () => {
+    const page = await draw(frame({}));
+    await page.redraw(<p />);
+    expect(history.index).toBe(0);
+  });
+
+  it("has one entry when drawn twice at once, and stays open", async () => {
+    const close = vi.fn();
+    await draw(<StrictMode>{frame({ onClose: close })}</StrictMode>);
+    expect([history.index, history.entries.length]).toEqual([1, 2]);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("asks before the person leaves, and stays when the answer is no", async () => {
+    let yes = false;
+    const close = vi.fn();
+    const asked = vi.fn(async () => yes);
+    const page = await draw(frame({ onClose: close, onBack: vi.fn(), canClose: asked }));
+    await escape();
+    await does(() => press(page.one("[data-overlay-back]")));
+    await browserBack();
+    expect(asked).toHaveBeenCalledTimes(3);
+    expect(close).not.toHaveBeenCalled();
+    // Back took the entry: it is there again for the next time.
+    expect(history.index).toBe(1);
+    yes = true;
+    await browserBack();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
+  });
+
+  it("lets its owner close it without a question, and change the address under it", async () => {
+    const close = vi.fn();
+    const handle: { current: OverlayHandle | null } = { current: null };
+    await draw(frame({ onClose: close, canClose: () => false, handle }));
+    await does(() => handle.current!.navigate(() => history.replaceState({ idx: 0 }, "", "http://app/routines/a1")));
+    expect([history.index, history.entries.map((e) => e.href)]).toEqual([1, ["http://app/routines/a1", "http://app/routines/a1"]]);
+    expect(close).not.toHaveBeenCalled();
+    await does(() => handle.current!.close());
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
+  });
+
+  it("is not closed by a way to another address", async () => {
+    const close = vi.fn();
+    await draw(frame({ onClose: close }));
+    await does(() => {
+      history.pushState(null, "", "http://app/account");
+      window.dispatchEvent(new Event("popstate"));
+    });
+    expect(close).not.toHaveBeenCalled();
+  });
+});
+
+describe("what this server offers", () => {
+  const info = { available: true, automations: true, web: true, budget: null, usage: { open: 0, openMax: 2, usedHour: 0, perHour: 10, usedDay: 0, perDay: 20 } };
+  const answer = <T,>() => {
+    let give!: (value: T) => void;
+    const promise = new Promise<T>((done) => (give = done));
+    return { give, promise };
+  };
+  let seen: (Offers | undefined)[];
+  function Probe() {
+    seen.push(useOffers());
+    return null;
+  }
+  const probe = () => {
+    seen = [];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return draw(
+      <QueryClientProvider client={client}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+  };
+
+  it("is unknown until both have answered", async () => {
+    const [ai, policy] = [answer<object>(), answer<object>()];
+    server.answers = { "/ai/info": () => ai.promise, "/buttons/webhook-policy": () => policy.promise };
+    await probe();
+    expect(seen.at(-1)).toBeUndefined();
+    await does(() => ai.give(info));
+    expect(seen.at(-1)).toBeUndefined();
+    await does(() => policy.give({ weather: true }));
+    expect(seen.at(-1)).toEqual({ ai: true, web: true, weather: true });
+  });
+
+  it("has no AI for routines where the server offers none to them", async () => {
+    server.answers = {
+      "/ai/info": async () => ({ ...info, automations: false, web: false }),
+      "/buttons/webhook-policy": async () => ({ weather: false }),
+    };
+    await probe();
+    expect(seen.at(-1)).toEqual({ ai: false, web: false, weather: false });
+  });
+
+  it("counts a request that fails as a no", async () => {
+    server.answers = {
+      "/ai/info": async () => Promise.reject(new Error("down")),
+      "/buttons/webhook-policy": async () => ({ weather: true }),
+    };
+    await probe();
+    expect(seen.at(-1)).toEqual({ ai: false, web: false, weather: true });
+  });
+
+  it("never asks for the AI for a guest", async () => {
+    server.role = "guest";
+    server.answers = { "/buttons/webhook-policy": async () => ({ weather: true }) };
+    await probe();
+    expect(seen.at(-1)).toEqual({ ai: false, web: false, weather: true });
+    expect(server.asked).toEqual(["/buttons/webhook-policy"]);
+  });
+});

@@ -1,0 +1,8 @@
+/* The routine overlay takes the whole screen on a phone: its bar and its buttons stay clear of the notch and of the
+   home indicator. Its height there is set in Overlay.tsx from what is visible above the keyboard. */
+@media (max-width: 767px) {
+  .nt-backdrop > .nt-dialog.rt-phone {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
