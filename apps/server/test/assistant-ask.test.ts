@@ -575,6 +575,24 @@ describe("AI assistant: questions about what is in databases", () => {
       ["What is on the shopping list?", "Einkaufsliste"],
       ["Was muss ich heute einkaufen?", "Lista della spesa"],
       ["Qu'est-ce qu'il y a sur la liste de courses ?", "Shopping"],
+      // Small words that several languages have: "del", "al", "mi" and "ha" are Italian too, "tres" is Spanish too.
+      ["Mostra le spese del mese", "Ausgaben"],
+      ["Mostra le fatture del mese", "Rechnungen"],
+      ["Mi mostri le fatture del mese?", "Bills"],
+      ["Mi mostri gli appuntamenti del mese?", "Termine"],
+      ["Elenca le attività del progetto", "Tasks"],
+      ["Riassumi le note del progetto", "Notizen"],
+      ["Che appuntamenti ha Anna al lavoro?", "Termine"],
+      ["¿Qué receta lleva tres huevos?", "Rezepte"],
+      // Or that stand in a name.
+      ["Show invoices of Café de la Paix", "Rechnungen"],
+      // English words that others use too.
+      ["Welche Tasks sind überfällig?", "Aufgaben"],
+      ["Welche Events sind im Mai?", "Veranstaltungen"],
+      ["Welche Meetings habe ich in der Woche?", "Besprechungen"],
+      ["Wann ist das Teammeeting?", "Réunions"],
+      ["Quali task sono in ritardo?", "Aufgaben"],
+      ["Quels meetings ai-je cette semaine ?", "Besprechungen"],
     ];
     for (const [question, title] of table) expect(choose(question, ["Garden", "Bücher", title, "Pflanzen"]), `${question} ${title}`).toEqual([title]);
 

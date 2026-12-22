@@ -126,7 +126,7 @@ const SMALL_WORDS = [
     "the an and or but of to in on at for from by with about as into is are was were be been being am do does did",
     "have has had this that these those it its they them their there here what which who whom whose when where why how",
     "can could should would will shall might must not if then than so such you we me my your yours our ours his her",
-    "hers us theirs any some",
+    "hers us theirs any some per",
   ],
   [
     // French
@@ -134,6 +134,7 @@ const SMALL_WORDS = [
     "est sont était étaient être suis ont avait avons avez ce cet cette ces ça cela ceci il elle ils elles on nous vous",
     "je tu te se moi toi lui eux leur leurs mon ma ta tes sa ses notre nos votre vos que qu qui quoi dont où quand",
     "lorsque pourquoi combien comme quel quelle quels quelles lequel laquelle lesquels lesquelles ne pas très aussi si me",
+    "as es non ci",
   ],
   [
     // German
@@ -142,6 +143,7 @@ const SMALL_WORDS = [
     "haben hatte hatten wird werden wurde wurden kann können soll sollen muss müssen dies diese dieser dieses diesem",
     "diesen er sie wir ihr ich du mich dich sich mir dir uns euch mein dein unser was wer wen wem wo wann wie warum",
     "wieso welche welcher welches welchen nicht kein keine keines auch noch nur schon als dass ob wenn in an so was",
+    "es des da her will los",
   ],
   [
     // Spanish
@@ -149,7 +151,7 @@ const SMALL_WORDS = [
     "estar está están estaba fue fueron ha han hay había este esta estos estas ese esa esos esas esto eso lo yo él",
     "ella ellos ellas nosotros vosotros usted ustedes mi mis tus su sus nuestro nuestra nuestros nuestras qué quien",
     "quién quienes cual cuál cuales cuándo cuando dónde donde cómo como cuánto cuanto cuánta cuántos cuántas porque",
-    "sí también más muy ya la de un en que se si le les te me",
+    "sí también más muy ya la de un en que se si le les te me tu ti nos vos has uno ni entre cosa tres",
   ],
   [
     // Italian
@@ -157,7 +159,7 @@ const SMALL_WORDS = [
     "nello nella nei negli nelle sul sullo sulla sui sugli sulle coi tra sono siamo erano essere ho hai hanno abbiamo",
     "avete aveva questo questa questi queste quello quella quelli quelle ci ti vi li io lei noi voi loro mio tuo tua",
     "suo sua nostro che chi cui cosa qual quale quali quando perché quanto quanti quanta non anche più molto già",
-    "la le il un una con in si se te me",
+    "la le il lo un una con in si se te me del al su mi tu lui ha so sa ne ce qui quel",
   ],
 ].map((lines) => new Set(tokens(lines.join(" "))));
 /** The place of German among them. */
@@ -165,14 +167,15 @@ const GERMAN = 2;
 const STOP_WORDS = new Set(SMALL_WORDS.flatMap((list) => [...list]));
 
 /**
- * The languages a question can be in, in the order of SMALL_WORDS, by its small words: true for each of them unless two
- * at least tell. "Quand se termine le bail ?" is French, so its "termine" is no German appointment.
+ * The languages a question can be in, in the order of SMALL_WORDS: true for each of them unless another one has two more
+ * of its small words at least. "Quand se termine le bail ?" is French, so its "termine" is no German appointment. One
+ * word more doesn't tell, it can stand in a name: "Show invoices of Café de la Paix" is English.
  */
 function languagesOf(question) {
   const said = [...new Set(tokens(question))];
   const counts = SMALL_WORDS.map((list) => said.filter((w) => list.has(w)).length);
   const most = Math.max(...counts);
-  return counts.map((n) => most < 2 || n === most);
+  return counts.map((n) => most - n < 2);
 }
 
 /**
@@ -256,18 +259,19 @@ export function likeness(term, stems) {
  * What databases are commonly called, in the app's five languages (English | French | German | Spanish | Italian): a
  * question about "tasks" finds the database "Aufgaben". Only for choosing databases, by their titles. The words of one
  * line mean the same; those of the lines beside it nearly do, and count when no title holds one of the first. Every form
- * of a word is given, without a plural "s" ("rendez" for "rendez-vous", whose "vous" is a small word).
+ * of a word is given, without a plural "s" ("rendez" for "rendez-vous", whose "vous" is a small word), and the English
+ * words that others use too ("Welche Tasks", "quali meeting"). Not "todo": it is the Spanish word for "all".
  */
 const SAME_THINGS = [
-  ["task | tâche | Aufgabe Aufgaben | tarea | attività compito compiti"],
+  ["task | tâche | Aufgabe Aufgaben Task | tarea | attività compito compiti task"],
   [
     "payment | paiement | Zahlung Zahlungen | pago | pagamento pagamenti",
     "bill invoice | facture | Rechnung Rechnungen | factura recibo | fattura fatture bolletta bollette",
   ],
   [
     "appointment | rendez rdv | Termin Termine Terminen | cita | appuntamento appuntamenti",
-    "meeting | réunion | Besprechung Besprechungen Sitzung Sitzungen | reunión reuniones | riunione riunioni",
-    "event | événement évènement | Veranstaltung Veranstaltungen Ereignis Ereignisse | evento | evento eventi",
+    "meeting | réunion meeting | Besprechung Besprechungen Sitzung Sitzungen Meeting | reunión reuniones | riunione riunioni meeting",
+    "event | événement évènement | Veranstaltung Veranstaltungen Ereignis Ereignisse Event | evento | evento eventi",
     "calendar | calendrier agenda | Kalender Kalendern | calendario agenda | calendario calendari agenda",
   ],
   ["contact | contact | Kontakt Kontakte Kontakten | contacto | contatto contatti"],
