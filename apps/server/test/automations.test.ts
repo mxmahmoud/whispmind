@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { asc, eq, like } from "drizzle-orm";
-import { dateRunKey, dateTriggerTimes, dateTriggerWindow, dayIn, zonedInstant, type ChangeOrigin, type WeatherForecast } from "@whispmind/shared";
+import { dateRunKey, dateTriggerTimes, dateTriggerWindow, dayIn, NOTIFY_TITLE_MAX, zonedInstant, type ChangeOrigin, type WeatherForecast } from "@whispmind/shared";
 import { removedRow } from "../src/automations.js";
 import { aiRuns, auditEvents, automationNotices, automationRuns, automations, pages, users } from "../src/db/schema.js";
 import { HttpError } from "../src/http.js";
@@ -843,7 +843,8 @@ describe("routines without a database", () => {
     expect(paused.excerpt).not.toContain("database");
     expect(inFeed(id).map((n) => n.key).sort()).toEqual([`failed:${failed}`, `paused:${id}`]);
     const logged = app.db.select().from(auditEvents).where(like(auditEvents.action, "automation.%")).all();
-    expect(logged).toMatchObject([{ action: "automation.paused", targetId: id, details: { personal: true } }]);
+    // Its name is its owner's alone.
+    expect(logged).toMatchObject([{ action: "automation.paused", targetId: id, targetLabel: null, details: { personal: true } }]);
     expect(await titles()).toEqual([]);
     expect(await feed(boris)).toEqual([]);
   });
@@ -895,6 +896,39 @@ describe("routines without a database", () => {
     expect(lines(odd).at(-1)).toMatchObject({ status: "skipped", error: "nothing" });
     expect((await boris.put(`/api/automations/${odd}`, { name: "Autre", trigger: list[1].trigger, steps: list[1].steps })).statusCode).toBe(400);
     expect(stored(odd).trigger).toEqual({ type: "full_moon", at: 3 });
+  });
+
+  it("lists a step it can't read in its place, and refuses to save it back instead of losing it", async () => {
+    const short = (await boris.post(`/api/databases/${db}/properties`, { name: "A", type: "text", config: {} })).json().property.id as string;
+    const steps = [
+      { type: "add_row", databaseId: db, values: {} },
+      { type: "notify", to: [{ kind: "users", userIds: [alexId] }], title: "{{row.A}}".repeat(20) },
+      { type: "update_row", values: { [note]: "vue" } },
+    ];
+    const body = { name: "Relance", trigger: { type: "row_added" }, steps };
+    const id = (await automation(body)).json().automation.id as string;
+    // The steps follow the column's new name, which makes the title longer than a title may be.
+    const renamed = await boris.patch(`/api/databases/${db}/properties/${short}`, { name: "A column with a much longer name than before" });
+    expect(renamed.statusCode, renamed.body).toBe(200);
+    const kept = stored(id).steps as { type: string; title?: string }[];
+    expect(kept[1]!.title!.length).toBeGreaterThan(NOTIFY_TITLE_MAX);
+
+    const listed = async (c: Client) => (await c.get(`/api/databases/${db}/automations`)).json().automations[0];
+    const seen = await listed(boris);
+    expect(seen).toMatchObject({ id, enabled: true, trigger: { type: "row_added" } });
+    // Nothing of what is stored goes with it, to an editor either.
+    expect(seen.steps).toEqual([expect.objectContaining({ type: "add_row" }), { type: "unreadable" }, expect.objectContaining({ type: "update_row" })]);
+    await boris.put(`/api/pages/${db}/shares`, { userId: alexId, role: "viewer" });
+    expect((await listed(alex)).steps.map((s: { type: string }) => s.type)).toEqual(["add_row", "unreadable", "update_row"]);
+
+    const refused = await boris.put(`/api/automations/${id}`, { name: "Renamed", trigger: seen.trigger, steps: seen.steps });
+    expect([refused.statusCode, refused.json().error]).toEqual([400, "invalid_input"]);
+    expect(stored(id)).toMatchObject({ name: "Relance", steps: kept });
+    // Turning it off and on keeps the step too, and other steps take its place when someone says so.
+    for (const enabled of [false, true]) expect((await boris.post(`/api/automations/${id}/enabled`, { enabled })).statusCode).toBe(200);
+    expect(stored(id).steps).toEqual(kept);
+    expect((await boris.put(`/api/automations/${id}`, { ...body, steps: [seen.steps[0], seen.steps[2]] })).statusCode).toBe(200);
+    expect((await listed(boris)).steps.map((s: { type: string }) => s.type)).toEqual(["add_row", "update_row"]);
   });
 
   it("tells its owner of rain at a place, only when it is forecast", async () => {
@@ -1009,6 +1043,9 @@ describe("routines without a database", () => {
       ["automation.disabled", { personal: true }],
       ["automation.deleted", { personal: true }],
     ]);
+    // Administrators read the log: it doesn't tell them what somebody's own routine is called.
+    expect(logged.map((e) => [e.targetId, e.targetLabel])).toEqual(logged.map(() => [id, null]));
+    expect((await boris.get("/api/admin/audit/export")).body).not.toMatch(/Morning|Evening/);
   });
 
   it("names its AI runs to its owner, with no page to open", async () => {

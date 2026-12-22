@@ -1,9 +1,10 @@
 import type { Part } from "./types.js";
 
-// What the engine says of a routine that has no database, in its notices and in the history of its runs, and the name of a
-// trigger it can't read (automation.trigger.<type>).
+// What the engine says of a routine that has no database, in its notices and in the history of its runs, and the names of a
+// trigger and of a step it can't read (automation.trigger.<type>, button.step.<type>).
 const en = {
   "automation.trigger.unreadable": "Can't be read by this version",
+  "button.step.unreadable": "Can't be read by this version",
   "routine.notice.from": "From {name}",
   "routine.notice.guestOwner": "Guests can't have routines of their own.",
   "routine.notice.noParent": "This step doesn't say where to create the page: choose a page.",
@@ -15,6 +16,7 @@ export const rt03 = {
   en,
   de: {
     "automation.trigger.unreadable": "Für diese Version nicht lesbar",
+    "button.step.unreadable": "Für diese Version nicht lesbar",
     "routine.notice.from": "Von {name}",
     "routine.notice.guestOwner": "Gäste können keine eigenen Routinen haben.",
     "routine.notice.noParent": "Dieser Schritt nennt keinen Ort für die neue Seite: Wähle eine Seite.",
@@ -23,6 +25,7 @@ export const rt03 = {
   },
   fr: {
     "automation.trigger.unreadable": "Illisible pour cette version",
+    "button.step.unreadable": "Illisible pour cette version",
     "routine.notice.from": "De {name}",
     "routine.notice.guestOwner": "Les invités ne peuvent pas avoir leurs propres routines.",
     "routine.notice.noParent": "Cette étape ne dit pas où créer la page : choisissez une page.",
@@ -31,6 +34,7 @@ export const rt03 = {
   },
   es: {
     "automation.trigger.unreadable": "Esta versión no puede leerlo",
+    "button.step.unreadable": "Esta versión no puede leerlo",
     "routine.notice.from": "De {name}",
     "routine.notice.guestOwner": "Los invitados no pueden tener rutinas propias.",
     "routine.notice.noParent": "Este paso no indica dónde crear la página: elige una página.",
@@ -39,6 +43,7 @@ export const rt03 = {
   },
   it: {
     "automation.trigger.unreadable": "Illeggibile per questa versione",
+    "button.step.unreadable": "Illeggibile per questa versione",
     "routine.notice.from": "Da {name}",
     "routine.notice.guestOwner": "Gli ospiti non possono avere routine proprie.",
     "routine.notice.noParent": "Questo passaggio non dice dove creare la pagina: scegli una pagina.",

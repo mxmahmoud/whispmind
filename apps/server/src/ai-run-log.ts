@@ -3,7 +3,7 @@ import { and, count, eq, sum } from "drizzle-orm";
 import { aiRunErrorKey, isLocale, tIn, DEFAULT_LOCALE, type Locale } from "@whispmind/shared";
 import type { AiRunEvent } from "./ai-runs.js";
 import type { AiRunRecord } from "./ai-types.js";
-import { aiRunTarget, audit } from "./audit.js";
+import { aiRunTarget, audit, automationTarget } from "./audit.js";
 import { aiRunProposals, aiRunSteps, automations, users } from "./db/schema.js";
 
 /**
@@ -26,7 +26,10 @@ export function watchAiRuns(app: FastifyInstance): () => void {
 function record({ db }: FastifyInstance, { type, run }: AiRunEvent) {
   // The person the run works for, with their rights: also the one an automation runs as.
   const actor = db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.id, run.userId)).get() ?? null;
-  const automation = run.origin === "automation" ? db.select({ name: automations.name }).from(automations).where(eq(automations.id, run.originId)).get()?.name : null;
+  const automation =
+    run.origin === "automation"
+      ? db.select({ id: automations.id, name: automations.name, databaseId: automations.databaseId }).from(automations).where(eq(automations.id, run.originId)).get()
+      : null;
   const details: Record<string, unknown> = { via: run.origin };
   if (run.origin === "automation") details.automation = run.originId;
   if (type === "finished") {
@@ -40,7 +43,7 @@ function record({ db }: FastifyInstance, { type, run }: AiRunEvent) {
       .get()?.ms;
     if (worked) details.durationMs = Number(worked);
   }
-  audit(db, null, { action: type === "started" ? "ai.run_started" : "ai.run_finished", actor, target: aiRunTarget(run, automation), details });
+  audit(db, null, { action: type === "started" ? "ai.run_started" : "ai.run_finished", actor, target: aiRunTarget(run, automation && automationTarget(automation).label), details });
 }
 
 async function tell(app: FastifyInstance, run: AiRunRecord) {

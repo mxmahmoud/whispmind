@@ -167,6 +167,12 @@ export const auditPlace = (a: Pick<AutomationRow, "databaseId">): { database: st
  */
 const UNREADABLE_TRIGGER = { type: "unreadable" } as unknown as AutomationTrigger;
 
+/**
+ * The same for a step, in its place among the others: left out of the list, it would be gone for good with the next save.
+ * It says nothing of what is stored, which may hold an address or name people.
+ */
+const UNREADABLE_STEP = { type: "unreadable" } as unknown as ButtonStep;
+
 const STATUSES = new Set<string>(AUTOMATION_RUN_STATUSES);
 const REASONS = new Set<string>(AUTOMATION_SKIP_REASONS);
 
@@ -236,8 +242,8 @@ export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimi
     trigger: trigger.success ? trigger.data : UNREADABLE_TRIGGER,
     conditions: readConditions(a.conditions) ?? [],
     timeZone: a.timeZone ?? null,
-    // A step that can't be read is left out: it fails the run, which says so.
-    steps: steps.flatMap((step) => buttonStepSchema.safeParse(step).data ?? []),
+    // The run of an automation with a step that can't be read fails (stepsOf).
+    steps: steps.map((step) => buttonStepSchema.safeParse(step).data ?? UNREADABLE_STEP),
     access: accessOf(a),
     createdBy: a.createdBy,
     createdByName: author?.name ?? "?",

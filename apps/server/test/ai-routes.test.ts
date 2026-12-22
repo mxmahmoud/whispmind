@@ -582,6 +582,17 @@ describe("the activity log", () => {
     expect(await log("category=ai&q=Ideas")).toHaveLength(2);
   });
 
+  it("doesn't name a routine that is somebody's own", async () => {
+    await settings({ aiAutomations: true });
+    const own = await automation(aliceId, "Hidden name");
+    app.db.update(automations).set({ databaseId: null }).where(eq(automations.id, own)).run();
+    const id = await ran(aliceId, { origin: "automation", originId: own, originKey: "line-1", recipe: "task" });
+    const events = await log();
+    expect(events.map((e) => e.action)).toEqual(["ai.run_finished", "ai.run_started"]);
+    for (const e of events) expect(e).toMatchObject({ actor: { name: "Alice" }, target: { type: "ai_run", id, label: null }, details: { via: "automation", automation: own } });
+    expect((await boris.get("/api/admin/audit/export")).body).not.toContain("Hidden name");
+  });
+
   it("names its lines in all five languages", () => {
     expect([...AUDIT_CATEGORIES.ai]).toEqual(["ai.run_started", "ai.run_finished", "ai.run_stopped", "ai.proposal_applied"]);
     for (const locale of LOCALES) {

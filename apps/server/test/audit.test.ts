@@ -205,7 +205,7 @@ describe("automation lines", () => {
   it("writes lines with the automation as target, and finds them by family, action and words", async () => {
     const ws = await boris.personalWorkspace();
     const db = await boris.createPage(ws, "Payments");
-    const automation = { id: "11111111-1111-4111-8111-111111111111", name: "Reminder: due date" };
+    const automation = { id: "11111111-1111-4111-8111-111111111111", name: "Reminder: due date", databaseId: db };
     for (const action of AUTOMATION_ACTIONS) {
       audit(app.db, null, {
         action,
@@ -231,7 +231,7 @@ describe("automation lines", () => {
   });
 
   it("downloads them with the label and the target type", async () => {
-    audit(app.db, null, { action: "automation.enabled", target: automationTarget({ id: "a1", name: "=SUM(1)" }) });
+    audit(app.db, null, { action: "automation.enabled", target: automationTarget({ id: "a1", name: "=SUM(1)", databaseId: "d1" }) });
     const res = await boris.get("/api/admin/audit/export?category=automations&sep=semicolon");
     expect(res.statusCode).toBe(200);
     const lines = res.body.replace(/^\uFEFF/, "").trim().split("\r\n");
@@ -239,8 +239,9 @@ describe("automation lines", () => {
     expect(lines[1]).toContain(";Automatisation activée;automation.enabled;automation;'=SUM(1);;");
   });
 
-  it("names an automation without a name by its id only", () => {
-    expect(automationTarget({ id: "a1", name: "" })).toEqual({ type: "automation", id: "a1", label: null });
+  it("names an automation without a name, and one that is somebody's own, by its id only", () => {
+    expect(automationTarget({ id: "a1", name: "", databaseId: "d1" })).toEqual({ type: "automation", id: "a1", label: null });
+    expect(automationTarget({ id: "a1", name: "Water the plants", databaseId: null })).toEqual({ type: "automation", id: "a1", label: null });
   });
 });
 

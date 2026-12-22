@@ -82,7 +82,9 @@ describe("notices of routines in the feed", () => {
 
     await alex.post("/api/comments/notifications/read", { ids: [first] });
     expect((await feed(alex))[0]!.read).toBe(true);
-    await addRoutineNotice(app, { automationId: id, userId: alexId, key: "failed:r2", kind: "system", title: "Another run" });
+    const between = (await addRoutineNotice(app, { automationId: id, userId: alexId, key: "failed:r2", kind: "system", title: "Another run" }))!;
+    // The feed goes by the time, to the millisecond: this one is surely older than the one that comes next.
+    app.db.update(automationNotices).set({ createdAt: new Date(Date.now() - 60_000) }).where(eq(automationNotices.id, between)).run();
     expect(await addRoutineNotice(app, { automationId: id, userId: alexId, key: "failed:r1", kind: "system", title: "Once more" })).toBe(first);
     expect((await feed(alex)).map((n) => [n.title, n.excerpt, n.read])).toEqual([
       ["Once more", "", false],
