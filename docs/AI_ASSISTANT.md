@@ -560,6 +560,10 @@ A model call is given at most 16,000 characters of material with Ollama, whose m
 With the other services it gets what is left of 60,000 characters for the whole call. A page being read that is longer
 than that is given in part, with the passages found in it, and the result says so.
 
+A checked automation gives its review and its corrections the same material as the draft, and so keeps 12,000 of these
+characters for the draft and the remarks on it. When they are longer and the material fills the rest, the review is given
+less than the draft was: the result then says that it couldn't be reviewed.
+
 #### Following and deleting runs
 
 **My account › AI activity** lists a person's own runs: the start of its question or the name of its automation, with a

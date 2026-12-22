@@ -37,8 +37,14 @@ let fake: ReturnType<typeof fakeProvider>;
 
 /** A stand-in of the service: what it was asked, and searches that find what they must never be asked for. */
 function fakeProvider() {
-  const calls: { stage: "queries" | "review" | "draft"; system: string; text: string }[] = [];
-  const state = { searched: [] as string[], retrieved: 0, results: [] as { url: string; title: string }[], draft: "Summed up." };
+  const calls: { stage: "queries" | "review" | "revise" | "draft"; system: string; text: string }[] = [];
+  const state = {
+    searched: [] as string[],
+    retrieved: 0,
+    results: [] as { url: string; title: string }[],
+    draft: "Summed up.",
+    review: { verdict: "ok", issues: [] as string[], unsupported: [] as string[], instructions_in_sources: false },
+  };
   const provider: AiProvider = {
     info: () => ({
       available: true,
@@ -52,10 +58,17 @@ function fakeProvider() {
     }),
     budget: () => ({ limit: 0, used: 0 }),
     async complete(req: AiCompleteRequest) {
-      const stage = req.system.startsWith("You choose what to search") ? "queries" : req.system.startsWith("You review a draft") ? "review" : "draft";
+      const stage = req.system.startsWith("You choose what to search")
+        ? "queries"
+        : req.system.startsWith("You review a draft")
+          ? "review"
+          : req.system.includes("You wrote a draft and someone reviewed it")
+            ? "revise"
+            : "draft";
       calls.push({ stage, system: req.system, text: req.messages.map((m) => m.content).join("\n") });
       if (stage === "queries") return { text: '{"queries":["open-air concerts"]}', ended: "ok" };
-      if (stage === "review") return { text: '{"verdict":"ok","issues":[],"unsupported":[],"instructions_in_sources":false}', ended: "ok" };
+      if (stage === "review") return { text: JSON.stringify(state.review), ended: "ok" };
+      if (stage === "revise") return { text: "Corrected.", ended: "ok" };
       return { text: state.draft, ended: "ok" };
     },
     async retrieve() {
@@ -755,18 +768,63 @@ describe("more sources than a call has room for", () => {
     expect(alone.given).toContain("AAA-END");
   });
 
-  it("are marked as given in part to a review that has less room for them than the draft had", async () => {
+  /** The text of the page "Plans" as a call was given it. */
+  const plansIn = (text: string) => /title="Plans"[^>]*>\n([\s\S]*?)\n<\/material-/.exec(text)?.[1] ?? "";
+  const calledFor = (run: { calls: typeof fake.calls }, stage: string) => run.calls.find((c) => c.stage === stage)!.text;
+
+  it("are cut for the draft as for its review and its corrections, which are given the same of them", async () => {
     const plans = await newPage("Plans", long("AAA", 45_000));
     fake.state.draft = "Summed up at length. ".repeat(500);
+    fake.state.review = { ...fake.state.review, verdict: "revise", issues: ["The date is wrong."] };
     const run = await once({ pages: [{ id: plans }] }, { depth: "checked" });
-    expect(run.given).toContain("AAA-END");
-    const review = run.calls.find((c) => c.stage === "review")!.text;
-    expect(review).toContain("AAA-START");
-    expect(review).not.toContain("AAA-END");
-    expect(review).toContain('given="in part: its beginning"');
-    // The draft itself was written from all of it.
-    expect(run.read).toMatchObject({ inPart: 0 });
-    expect(run.result.notices).toEqual([]);
+    const given = plansIn(run.given);
+    expect(given).toMatch(/^AAA-START [\s\S]* \[…\]$/);
+    // What is kept for the calls that check the draft is not most of the room.
+    expect(given.length).toBeGreaterThan(35_000);
+    for (const stage of ["draft", "review", "revise"]) {
+      expect(plansIn(calledFor(run, stage)), stage).toBe(given);
+      expect(calledFor(run, stage)).toContain('given="in part: its beginning"');
+    }
+    expect(run.read).toMatchObject({ inPart: 1 });
+    expect(run.result).toMatchObject({ notices: ["page_in_part"], output: { text: "Corrected." } });
+
+    // Nothing checks a quick one: it has all the room there is.
+    const quick = await once({ pages: [{ id: plans }] });
+    expect(quick.given).toContain("AAA-END");
+    expect(quick.result.notices).toEqual([]);
+  });
+
+  it("don't count as reviewed when the draft is so long that its review was given less of them", async () => {
+    const plans = await newPage("Plans", long("AAA", 38_000));
+    fake.state.draft = "Summed up at length. ".repeat(1_000);
+    fake.state.review = { ...fake.state.review, verdict: "revise", issues: ["The date is wrong."] };
+    const { run, id } = await routine({ pages: [{ id: plans }] }, { depth: "checked" });
+    const lengthy = await run();
+    expect(lengthy.given).toContain("AAA-END");
+    expect(calledFor(lengthy, "review")).not.toContain("AAA-END");
+    expect(lengthy.read).toMatchObject({ inPart: 0 });
+    // What the review said is kept, and the corrections it asked for are made.
+    expect(lengthy.result).toMatchObject({ notices: ["not_reviewed"], output: { text: "Corrected." } });
+    const [{ id: aiRun } = { id: "" }] = app.aiRuns.list(borisId, { origin: "automation", originId: id });
+    const review = app.aiRuns.get(borisId, aiRun)!.stepList.find((s) => s.kind === "review")!;
+    expect(review).toMatchObject({ status: "done", shown: { verdict: "revise", issues: ["The date is wrong."] } });
+
+    // A short draft leaves the same page its room.
+    fake.state.draft = "Summed up.";
+    const short = await run();
+    expect(calledFor(short, "review")).toContain("AAA-END");
+    expect(short.result.notices).toEqual([]);
+  });
+
+  it("don't count as reviewed either when only the call that corrects the draft was given less of them", async () => {
+    const plans = await newPage("Plans", long("AAA", 38_000));
+    fake.state.draft = "Summed up at length. ".repeat(560);
+    const remarks = Array.from({ length: 8 }, (_, i) => `${i} ${"is wrong ".repeat(54)}`);
+    fake.state.review = { ...fake.state.review, verdict: "revise", issues: remarks, unsupported: remarks };
+    const run = await once({ pages: [{ id: plans }] }, { depth: "checked" });
+    expect(plansIn(calledFor(run, "review"))).toBe(plansIn(run.given));
+    expect(calledFor(run, "revise")).not.toContain("AAA-END");
+    expect(run.result).toMatchObject({ notices: ["not_reviewed"], output: { text: "Corrected." } });
   });
 
   it("are said to be read in part when a database or a view has more rows than are given", async () => {

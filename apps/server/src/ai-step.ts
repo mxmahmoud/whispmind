@@ -24,7 +24,7 @@ import {
 } from "@whispmind/shared";
 import { canFill, type FillColumn } from "./ai-changes.js";
 import { readRows } from "./ai-databases.js";
-import { scopeOfSources } from "./ai-recipes.js";
+import { scopeOfSources, type TaskResult } from "./ai-recipes.js";
 import { createSanitizer, endsInTag, type SanitizeScope } from "./ai-sanitize.js";
 import { blockLivesIn, inScope, isSource, scopeSet } from "./ai-scope.js";
 import { webDomain } from "./ai-web.js";
@@ -385,15 +385,15 @@ export function aiFailure(code: string | null): { reason: AutomationSkipReason |
 
 /** What an AI step worked out, and what its texts may link to. */
 export interface AiOutcome {
-  result: AiTaskResult;
+  result: TaskResult;
   scope: SanitizeScope;
 }
 
 /** The result of an AI run as the steps use it; null when it isn't one. */
 export function aiOutcome(result: unknown, appUrl: string): AiOutcome | null {
-  const read = result as Partial<AiTaskResult> | null;
+  const read = result as Partial<TaskResult> | null;
   if (!read || typeof read !== "object" || !read.output || !Array.isArray(read.sources) || !Array.isArray(read.notices)) return null;
-  return { result: read as AiTaskResult, scope: scopeOfSources(read.sources, appUrl) };
+  return { result: read as TaskResult, scope: scopeOfSources(read.sources, appUrl) };
 }
 
 /**

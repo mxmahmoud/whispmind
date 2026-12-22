@@ -136,7 +136,7 @@ export function readsBeyondRow(steps: readonly ButtonStep[]): boolean {
 
 /**
  * readsBeyondRow and not resultStaysWithOwner: such a run is reviewed (depth "checked"), and held when the review finds
- * instructions in what it read.
+ * instructions in what it read or could not be made.
  */
 export function mustCheck(steps: readonly ButtonStep[]): boolean {
   return readsBeyondRow(steps) && !resultStaysWithOwner(steps);

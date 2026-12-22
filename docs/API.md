@@ -458,8 +458,8 @@ A run stops after its AI step, and keeps the result until its owner decides, whe
 - the automation asks first (`access.ask`) and there is something to decide (see below);
 - the run is a trial; or
 - the AI step reads more than its own row, its result goes further than to the owner, and the review of the result found text
-  addressed to an AI in what was read, or could not be made. `why` is then `instructions` or `unchecked`, also for one that asks
-  first and for a trial.
+  addressed to an AI in what was read, or could not be made, or not against all that the result was written from (long sources
+  and a long result together). `why` is then `instructions` or `unchecked`, also for one that asks first and for a trial.
 
 An automation that asks first doesn't ask about nothing. When the result holds no row, or no text and no value, and no step
 would write or send something of its own all the same (words around the result, a new page or row, a webhook), the run ends as

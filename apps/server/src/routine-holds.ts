@@ -69,14 +69,15 @@ function writesNothing(steps: readonly ButtonStep[], ai: AiOutcome): boolean {
 /**
  * Why a result waits, or null when its steps run at once. What the review says of it comes before the other reasons, as the
  * owner has to know it when they look at the result: that something the run read holds instructions for an AI, or that a result
- * which has to be checked could not be. Such a one waits whatever is in it, as does that of a trial, which is there to be
+ * which has to be checked could not be, or not against all it was written from. So does one that says nothing of a review: its
+ * run began before it had to be checked. Such a one waits whatever is in it, as does that of a trial, which is there to be
  * looked at; one that waits only because the routine asks first has to hold something to decide on.
  */
 export function whyHeld(steps: readonly ButtonStep[], { ask, trial }: Asks, ai: AiOutcome): Hold["why"] | null {
-  const { notices } = ai.result;
+  const { notices, reviewed } = ai.result;
   const checked = mustCheck(steps);
   if (notices.includes("instructions_in_sources") && (checked || ask || trial)) return "instructions";
-  if (notices.includes("not_reviewed") && checked) return "unchecked";
+  if (checked && (!reviewed || notices.includes("not_reviewed"))) return "unchecked";
   if (trial) return "trial";
   return ask && !writesNothing(steps, ai) ? "ask" : null;
 }

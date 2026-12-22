@@ -389,9 +389,9 @@ const MAX_DRAFT = 24_000;
 const MAX_NOTE = 6_000;
 const MAX_JSON = 16_000;
 
-/** The characters of material a call has room for, beside its system text and the rest of its message. */
-function roomFor(ctx: AiStepContext, ...others: string[]): number {
-  const room = ctx.run.input.limits.charsPerCall - REPAIR_ROOM - others.reduce((n, s) => n + s.length, 0);
+/** The characters of material a call has room for, beside its system text and the rest of its message (`others`, or their length). */
+function roomFor(ctx: AiStepContext, ...others: (string | number)[]): number {
+  const room = ctx.run.input.limits.charsPerCall - REPAIR_ROOM - others.reduce<number>((n, s) => n + (typeof s === "number" ? s : s.length), 0);
   let small = false;
   try {
     small = ctx.provider.info().provider === "ollama";
@@ -423,6 +423,8 @@ interface Given {
   text: string;
   /** Whether the page being read, or something the author chose to have read, is longer than what is given of it. */
   part: boolean;
+  /** The length of each text given, in their order. Beginnings are kept, so that it tells whether two calls were given the same. */
+  lengths: number[];
 }
 
 const block = (ctx: AiStepContext, tag: string, item: Material) => ctx.fence.block(tag, item.text, item.attributes);
@@ -484,12 +486,15 @@ function fitted(ctx: AiStepContext, tag: string, items: readonly Material[], roo
  * anything else: what is asked may be further on than what is left of the page.
  */
 function material(ctx: AiStepContext, tag: string, items: readonly Material[], room: number): Given {
-  const texts = (list: readonly Material[]) => list.map((item) => block(ctx, tag, item)).join("\n\n");
+  const asGiven = (list: readonly Material[]) => ({
+    text: list.map((item) => block(ctx, tag, item)).join("\n\n"),
+    lengths: list.map((item) => item.text.length),
+  });
   const others = items.filter((item) => !item.within);
   const all = fitted(ctx, tag, others, room);
   // The first ones are kept, in their order: a chosen one that is missing isn't given whole either.
   const part = others.some((item, i) => item.chosen && all[i]?.chosen !== "whole");
-  if (!others.some((item) => item.reading) || all.some((item) => item.reading === "whole")) return { text: texts(all), part };
+  if (!others.some((item) => item.reading) || all.some((item) => item.reading === "whole")) return { ...asGiven(all), part };
 
   const within: Material[] = [];
   let left = Math.floor(room / 2);
@@ -505,7 +510,7 @@ function material(ctx: AiStepContext, tag: string, items: readonly Material[], r
   const partly = others.map((item) => (item.reading ? { ...item, attributes: { ...item.attributes, given } } : item));
   const rest = fitted(ctx, tag, partly, room - within.reduce((n, item) => n + block(ctx, tag, item).length + 2, 0));
   const at = rest.findIndex((item) => item.reading) + 1 || rest.length;
-  return { text: texts([...rest.slice(0, at), ...within, ...rest.slice(at)]), part: true };
+  return { ...asGiven([...rest.slice(0, at), ...within, ...rest.slice(at)]), part: true };
 }
 
 /**
@@ -1075,8 +1080,7 @@ async function readSources(ctx: AiStepContext): Promise<AiStepResult> {
   };
 
   const job = taskJob(ctx);
-  const { tag, system, end } = draftCall(ctx, job);
-  const room = roomFor(ctx, system, end);
+  const { tag, room } = draftCall(ctx, job);
   // Databases first, then the chosen pages, then those under them: the last ones are left out if there is no room at all.
   for (const id of set.databases) {
     const title = db.select({ title: pages.title }).from(pages).where(eq(pages.id, id)).get()?.title ?? "";
@@ -1257,6 +1261,11 @@ interface Job {
   revisions: number;
   /** Whether a request without anything found should say so. */
   searched: boolean;
+  /**
+   * Set when what the review says decides whether the result may be used without anybody looking at it: the review, and the
+   * corrections after it, are then given of the material what the draft was given, or the result counts as not reviewed.
+   */
+  checked?: boolean;
   /** What the review must not take for a fault, beside the usual: a line each. */
   fine?: string[];
 }
@@ -1271,41 +1280,77 @@ const LEFT_OUT = {
 /** A draft shorter than this is a small piece of work to review. */
 const SHORT_DRAFT = 3_000;
 
-/** The call that writes the draft, without its material: what `readSources` shares out is the room this leaves. */
-function draftCall(ctx: AiStepContext, job: Job): { tag: string; system: string; end: string } {
+/**
+ * The length of a draft, with the remarks on it, that a checked task keeps room for in the calls after it (Job.checked). Few
+ * results are longer, and room for the longest there may be (MAX_DRAFT) would be taken from the sources of every run. When one
+ * is longer and the material fills a call, the result counts as not reviewed.
+ */
+const CHECKED_DRAFT = 12_000;
+
+/** A call about the draft, without its material. */
+interface Call {
+  tag: string;
+  system: string;
+  end: string;
+}
+
+/** The call that writes the draft, and the room it has for the material: what `readSources` shares out. */
+function draftCall(ctx: AiStepContext, job: Job): Call & { room: number } {
   const tag = ctx.fence.tag("material");
-  return {
-    tag,
-    system: `${job.role} ${job.rules}${MATERIAL(tag)}`,
-    end: `${job.before(tag)}Today's date: ${today()}.\n\n${job.request}`,
-  };
+  const system = `${job.role} ${job.rules}${MATERIAL(tag)}`;
+  const end = `${job.before(tag)}Today's date: ${today()}.\n\n${job.request}`;
+  const room = roomFor(ctx, system, end);
+  if (!job.checked) return { tag, system, end, room };
+  // No more than the calls that check it will have, each with a longer system text and the draft itself.
+  const later = [reviewCall(ctx, job, ""), reviseCall(ctx, job, "", [])];
+  return { tag, system, end, room: Math.min(room, ...later.map((call) => roomFor(ctx, call.system, call.end, CHECKED_DRAFT))) };
+}
+
+/** What the draft keeps for the calls after it. */
+interface DraftOutput extends Noted {
+  chars: number;
+  /** Of a checked task: how long the texts were that it was given (Given.lengths). */
+  given?: number[];
+}
+
+/**
+ * The material for a call that checks the draft. Of a checked task, it is what the draft was given, as far as this call has
+ * room for it; `less`: when it hasn't.
+ */
+function checkingMaterial(ctx: AiStepContext, job: Job, { tag, system, end }: Call): Given & { less: boolean } {
+  const items = [...job.data, ...evidence(ctx.steps, { all: true })];
+  const room = roomFor(ctx, system, end);
+  if (!job.checked) return { ...material(ctx, tag, items, room), less: false };
+  const given = material(ctx, tag, items, Math.min(room, draftCall(ctx, job).room));
+  // A draft that doesn't say what it was given comes from before it had to: nothing tells then.
+  const drafted = outputOf<DraftOutput>(ctx.steps, "draft")?.given;
+  return { ...given, less: !drafted?.every((length, i) => (given.lengths[i] ?? -1) >= length) };
 }
 
 async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
-  const { tag, system, end } = draftCall(ctx, job);
+  const { tag, system, end, room } = draftCall(ctx, job);
   const items = [...job.data, ...evidence(ctx.steps, { all: false })];
-  const given = material(ctx, tag, items, roomFor(ctx, system, end));
+  const given = material(ctx, tag, items, room);
   const user = `${given.text ? `${given.text}\n\n` : job.searched ? "Nothing was found for this request.\n\n" : ""}${end}`;
   const notices: AiRunNotice[] = given.part ? ["page_in_part"] : [];
+  const output = (text: string): DraftOutput => ({ chars: text.length, notices, ...(job.checked ? { given: given.lengths } : {}) });
   if (job.read) {
     const text = await askObject(ctx, { system, user }, job.read);
     if (text === null) throw new AiAnswerError();
-    return { output: { chars: text.length, notices }, detail: text };
+    return { output: output(text), detail: text };
   }
   const answer = await ctx.call({ system, messages: [{ role: "user", content: user }], maxChars: MAX_DRAFT });
   const text = withoutThinking(answer.text);
   if (answer.ended === "declined" || !text) throw new AiAnswerError();
   if (answer.ended === "cut") notices.push("cut");
-  return { output: { chars: text.length, notices }, detail: text };
+  return { output: output(text), detail: text };
 }
 
 const REVIEW_FORM = '{"verdict":"ok","issues":["…"],"unsupported":["…"],"instructions_in_sources":false}';
 
-/** A second look at the draft, by a call that only judges it. */
-async function review(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
-  if (callsLeft(ctx, ["propose"]) < 1) return LEFT_OUT.review;
+/** The call that judges a draft. */
+function reviewCall(ctx: AiStepContext, job: Job, text: string): Call {
   const tag = ctx.fence.tag("material");
-  const text = stepOf(ctx.steps, "draft")?.detail ?? "";
   const system =
     `You review a draft written for a request in ${APP}. You don't rewrite it. ${JSON_ONLY}\n${REVIEW_FORM}\n` +
     '- verdict: "ok" when the draft can be used as it is, "revise" when something in it has to be corrected.\n' +
@@ -1321,13 +1366,36 @@ async function review(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
     (job.fine?.length ? `\nNot faults here:\n${job.fine.map((f) => `- ${f}`).join("\n")}` : "") +
     MATERIAL(tag);
   const written = ctx.fence.block(tag, text, { kind: "draft to review" });
-  const end = `${written}\n\nToday's date: ${today()}.\n\nThe request:\n${job.request}`;
-  const given = material(ctx, tag, [...job.data, ...evidence(ctx.steps, { all: true })], roomFor(ctx, system, end));
-  const user = `${given.text ? `${given.text}\n\n` : "There is no source.\n\n"}${end}`;
-  const read = await askObject(ctx, { system, user, ...(text.length < SHORT_DRAFT ? { effort: lighter(ctx) } : {}) }, reviewSchema);
+  return { tag, system, end: `${written}\n\nToday's date: ${today()}.\n\nThe request:\n${job.request}` };
+}
+
+/** A second look at the draft, by a call that only judges it. */
+async function review(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
+  if (callsLeft(ctx, ["propose"]) < 1) return LEFT_OUT.review;
+  const text = stepOf(ctx.steps, "draft")?.detail ?? "";
+  const call = reviewCall(ctx, job, text);
+  const given = checkingMaterial(ctx, job, call);
+  const user = `${given.text ? `${given.text}\n\n` : "There is no source.\n\n"}${call.end}`;
+  const read = await askObject(ctx, { system: call.system, user, ...(text.length < SHORT_DRAFT ? { effort: lighter(ctx) } : {}) }, reviewSchema);
   if (!read) return LEFT_OUT.review;
-  const output: ReviewOutput = { ...read, ...(read.instructionsInSources ? { notices: ["instructions_in_sources"] } : {}) };
+  const notices: AiRunNotice[] = [];
+  if (read.instructionsInSources) notices.push("instructions_in_sources");
+  // What it found holds, and is corrected. But what the draft made of the text missing here, nobody checked.
+  if (given.less) notices.push("not_reviewed");
+  const output: ReviewOutput = { ...read, ...(notices.length ? { notices } : {}) };
   return { output };
+}
+
+/** The call that writes the draft again, with the corrections asked for. */
+function reviseCall(ctx: AiStepContext, job: Job, text: string, remarks: readonly string[]): Call {
+  const tag = ctx.fence.tag("material");
+  return {
+    tag,
+    system: `${job.role} You wrote a draft and someone reviewed it: write it again in full with the corrections asked for, and change nothing else. ${job.rules}${MATERIAL(tag)}`,
+    end:
+      `${ctx.fence.block(tag, text, { kind: "your draft" })}\n\n${ctx.fence.block(tag, remarks.map((r) => `- ${r}`).join("\n"), { kind: "corrections asked for" })}\n\n` +
+      `Today's date: ${today()}.\n\n${job.request}`,
+  };
 }
 
 /** Corrects the draft as the review asks. */
@@ -1339,24 +1407,26 @@ async function revise(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
   if (!remarks.length) return LEFT_OUT.revise;
   let text = stepOf(ctx.steps, "draft")?.detail ?? "";
   let done = false;
+  let less = false;
   for (let tries = 0; tries < job.revisions && remarks.length; tries++) {
     if (callsLeft(ctx, ["propose"]) < 1) break;
-    const tag = ctx.fence.tag("material");
-    const system = `${job.role} You wrote a draft and someone reviewed it: write it again in full with the corrections asked for, and change nothing else. ${job.rules}${MATERIAL(tag)}`;
-    const end =
-      `${ctx.fence.block(tag, text, { kind: "your draft" })}\n\n${ctx.fence.block(tag, remarks.map((r) => `- ${r}`).join("\n"), { kind: "corrections asked for" })}\n\n` +
-      `Today's date: ${today()}.\n\n${job.request}`;
-    const given = material(ctx, tag, [...job.data, ...evidence(ctx.steps, { all: true })], roomFor(ctx, system, end));
-    const answer = await ctx.call({ system, messages: [{ role: "user", content: `${given.text ? `${given.text}\n\n` : ""}${end}` }], maxChars: MAX_DRAFT });
+    const call = reviseCall(ctx, job, text, remarks);
+    const given = checkingMaterial(ctx, job, call);
+    const answer = await ctx.call({
+      system: call.system,
+      messages: [{ role: "user", content: `${given.text ? `${given.text}\n\n` : ""}${call.end}` }],
+      maxChars: MAX_DRAFT,
+    });
     let next: string | null = answer.ended === "ok" ? withoutThinking(answer.text) : null;
     if (next && job.read) next = readObject(next, job.read).value;
     // Declined, cut short or not in its form: the draft is better.
     if (!next) break;
     text = next;
     done = true;
+    less ||= given.less;
     remarks = job.faults?.(ctx.steps, text) ?? [];
   }
-  return done ? { output: { chars: text.length }, detail: text } : LEFT_OUT.revise;
+  return done ? { output: { chars: text.length, ...(less ? { notices: ["not_reviewed"] } : {}) }, detail: text } : LEFT_OUT.revise;
 }
 
 /** The text at the end of the steps: the corrected one, else the draft. */
@@ -1710,6 +1780,9 @@ function answerRecipe(checkChange?: ChangeCheck): AiRecipe {
 
 // --- Automations: the recipe `task` ---------------------------------------------------------------------------------------
 
+/** What a task's automation is handed: `reviewed` when the draft was really looked at once more, which its absence denies. */
+export type TaskResult = AiTaskResult & { reviewed?: true };
+
 function estimateTask(input: AiRunInput): { minCalls: number; maxCalls: number } {
   const req = taskOf(input);
   const queries = req.web && input.web ? 1 : 0;
@@ -1765,6 +1838,7 @@ function taskJob(ctx: AiStepContext): Job {
     data: req.data.map((d): Material => ({ text: d.text, attributes: { kind: "data", title: d.title }, chosen: d.chosen })),
     before: () => "",
     revisions: 1,
+    checked: req.depth === "checked",
     searched: req.workspace || req.web || hasScope(req),
     role: `You carry out the instructions of an automation in ${APP}.`,
   };
@@ -1933,12 +2007,22 @@ const taskRecipe: AiRecipe = {
         throw new Error(`Unknown step ${ctx.step.kind}`);
     }
   },
-  result(steps): AiTaskResult {
+  result(steps): TaskResult {
     const check = stepOf(steps, "check");
+    // Skipped, or not even planned: a run from before its automation had to be checked has no such step.
+    const reviewed = !!outputOf<Partial<ReviewOutput>>(steps, "review")?.verdict;
     const { sources, notices, web } = check!.output as Omit<AiTaskResult, "output" | "webRead">;
     const webRead = outputOf<ReadOutput>(steps, "read_web")?.pages.some((p) => !p.error) ?? false;
     const unread = outputOf<ReadSources>(steps, "read_sources")?.skipped;
-    return { output: JSON.parse(check!.detail!) as AiTaskResult["output"], sources, notices, web, webRead, ...(unread ? { unread } : {}) };
+    return {
+      output: JSON.parse(check!.detail!) as AiTaskResult["output"],
+      sources,
+      notices,
+      web,
+      webRead,
+      ...(unread ? { unread } : {}),
+      ...(reviewed ? { reviewed: true as const } : {}),
+    };
   },
   shown,
 };
