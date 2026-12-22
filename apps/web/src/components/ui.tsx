@@ -129,6 +129,7 @@ export function Modal({
   children,
   wide,
   closeRef,
+  guard,
 }: {
   title: string;
   onClose: () => void;
@@ -136,17 +137,23 @@ export function Modal({
   wide?: boolean;
   /** Filled with the animated close, to close from outside (after a submit). */
   closeRef?: React.MutableRefObject<(() => void) | null>;
+  /**
+   * Asked where the person leaves (Cancel, Escape, a press beside it): calls `close` once the dialog may go, so that
+   * what was typed is not dropped without a word. `closeRef` closes without asking.
+   */
+  guard?: (close: () => void) => void;
 }) {
   const { closing, close } = useClosing(onClose);
   if (closeRef) closeRef.current = close;
+  const leave = guard ? () => guard(close) : close;
   const dialog = useRef<HTMLDivElement>(null);
-  useDialogFocus(dialog, close);
+  useDialogFocus(dialog, leave);
   return (
     <div
       // No margin: drawn in a list with space between its entries, it would leave a strip of the window uncovered.
       className="nt-backdrop fixed inset-0 z-50 m-0 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/30 p-4 pt-[10vh]"
       data-closing={closing || undefined}
-      onMouseDown={(e) => pressedBeside(e) && close()}
+      onMouseDown={(e) => pressedBeside(e) && leave()}
     >
       <div
         ref={dialog}
@@ -157,7 +164,7 @@ export function Modal({
         className={`nt-dialog w-full ${wide ? "max-w-xl" : "max-w-md"} rounded-xl border border-neutral-200 bg-white p-5 shadow-xl outline-none dark:border-neutral-800 dark:bg-neutral-900`}
       >
         <h2 className="mb-4 text-lg font-semibold">{title}</h2>
-        <ModalCloseContext.Provider value={close}>{children}</ModalCloseContext.Provider>
+        <ModalCloseContext.Provider value={leave}>{children}</ModalCloseContext.Provider>
       </div>
     </div>
   );

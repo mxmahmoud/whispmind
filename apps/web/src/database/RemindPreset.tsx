@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import { Trash2, Zap } from "lucide-react";
 import {
   DATE_OFFSET_UNITS,
   DATE_TRIGGER_TIME,
@@ -14,20 +16,141 @@ import {
 import { api } from "../lib/api";
 import { useSession } from "../lib/session";
 import { askConfirm, showAlert } from "../lib/confirm";
+import { keepPage } from "../lib/leaving";
 import { Button, CancelButton, Modal, Select } from "../components/ui";
 import { GROUND, HINT, LABEL, showInBody, TOUCH } from "../buttons/StepParts";
 import { Switch } from "../routines/Switch";
 import { ConditionsEditor } from "./AutomationConditions";
 import { OFFSET_CHOICES, choiceOffset, clampOffset, conditionsFor, conditionsProblem, offsetChoice, offsetMax, takesOver, validTime } from "./automationForm";
-import { automationsKey, peopleColumns, remindBody, remindForm, reminderOf, withWho, type RemindForm } from "./remindPreset";
+import { automationsKey, peopleColumns, remindBody, remindChanged, remindForm, reminderOf, withWho, type RemindForm } from "./remindPreset";
 
 /** One height for all, lists and texts, so that fields side by side stand on one line. On a phone they fill it. */
 const field = "h-11 max-w-full max-md:grow md:h-9";
 const input = `rounded-md border border-neutral-300 bg-white px-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900 ${field}`;
 
+/** Marks the entry the dialog adds to the browser's history. */
+const MARK = "ntRemind";
+
+/**
+ * The ways out of the dialog, as the overlay of a routine has them (routines/Overlay.tsx): with something changed it
+ * asks first, and the browser's Back closes the dialog and leaves the database page where it is. `close` closes the
+ * dialog with its animation; `leave` takes its entry out of the history, and then calls what comes next.
+ */
+function useWaysOut(changed: () => boolean, close: () => void) {
+  const latest = useRef({ changed, close });
+  latest.current = { changed, close };
+  const [ways] = useState(() => {
+    let address = "";
+    let below: Record<string, unknown> | null = null;
+    /** The browser is on its way back, sent by `leave`. */
+    let going = false;
+    /** The person has agreed to go further than this dialog. */
+    let free = false;
+    let asking = false;
+    let gone = false;
+    let release: ReturnType<typeof setTimeout> | undefined;
+    const onTop = () => !!window.history.state?.[MARK];
+    const elsewhere = () => new URL(window.location.href).pathname !== new URL(address).pathname;
+    const take = () => {
+      if (!onTop()) window.history.pushState({ ...window.history.state, [MARK]: true }, "", address);
+    };
+    /** Staying, after Back or a longer step in the history asked: the page's entry, where that is gone, and the dialog's. */
+    const keep = () => {
+      if (elsewhere()) {
+        const idx = window.history.state?.idx;
+        window.history.pushState({ ...below, ...(typeof idx === "number" ? { idx: idx + 1 } : {}) }, "", address);
+      }
+      take();
+    };
+    /** Calls `go` once the person may leave: at once when nothing was changed. */
+    const ask = (go: () => void) => {
+      if (asking) return;
+      if (!latest.current.changed()) return go();
+      asking = true;
+      void askConfirm(t("common.discardChanges"), { confirmLabel: t("common.discard"), danger: true }).then((yes) => {
+        asking = false;
+        // Taken away while the question was on screen: there is nothing left to leave.
+        if (gone) return;
+        if (!yes) return keep();
+        if (!elsewhere()) return go();
+        // The browser has gone elsewhere already: the app follows it.
+        free = true;
+        window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+      });
+    };
+    const leave = (then: () => void) => {
+      if (going) return;
+      if (!onTop()) return then();
+      going = true;
+      let timer: ReturnType<typeof setTimeout> | undefined = undefined;
+      const left = () => {
+        clearTimeout(timer);
+        window.removeEventListener("popstate", left);
+        going = false;
+        then();
+      };
+      window.addEventListener("popstate", left);
+      // Should the browser not say that it went back, leaving must still happen.
+      timer = setTimeout(left, 1000);
+      window.history.back();
+    };
+    /** Hears of Back before the router does (lib/leaving.ts): true holds the step back from the app. */
+    const moved = () => {
+      if (going || free) return false;
+      if (!elsewhere()) {
+        if (!onTop()) ask(latest.current.close);
+        return false;
+      }
+      if (!latest.current.changed()) return false;
+      ask(() => {});
+      return true;
+    };
+    return {
+      ask,
+      leave,
+      mount() {
+        if (!window.history?.pushState) return undefined;
+        clearTimeout(release);
+        gone = false;
+        if (!address) {
+          address = window.location.href;
+          below = window.history.state;
+        }
+        take();
+        const stop = keepPage({ link: (_href, go) => ask(() => leave(go)), moved });
+        // Reloading or closing the tab: only the browser can ask then.
+        const hold = (e: Event) => latest.current.changed() && e.preventDefault();
+        window.addEventListener("beforeunload", hold);
+        return () => {
+          gone = true;
+          stop();
+          window.removeEventListener("beforeunload", hold);
+          // Taken off the page without being left: its entry goes with it. Drawn again at once (strict mode), it stays.
+          release = setTimeout(() => {
+            if (onTop() && !going) window.history.back();
+          });
+        };
+      },
+    };
+  });
+  useEffect(() => ways.mount(), [ways]);
+  return ways;
+}
+
+/**
+ * A condition's value is passed on after a pause in typing, or when its field is left: the field being typed in is left
+ * for a moment, so that what was typed just now counts as a change.
+ */
+function passOnTyping() {
+  const at = document.activeElement as HTMLElement | null;
+  if (at?.nodeName !== "INPUT" || !at.closest("[data-remind-form]") || !at.blur) return;
+  flushSync(() => at.blur());
+  at.focus({ preventScroll: true });
+}
+
 /**
  * "Remind before…" on a date column. Makes one normal automation, "when the date arrives, tell these people", or
- * shows the one made before so it can be changed or removed. It is listed under Routines like any other.
+ * shows the one made before, by its name, so it can be changed or removed. It is listed under Routines like any other.
  */
 export function RemindPreset({ data, column, onClose }: { data: DatabaseData; column: DatabaseProperty; onClose: () => void }) {
   const { user } = useSession();
@@ -35,11 +158,30 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
     queryKey: automationsKey(data.id),
     queryFn: async () => (await api<{ automations: Automation[] }>(`/databases/${data.id}/automations`)).automations,
   });
+  const navigate = useNavigate();
   const closeRef = useRef<(() => void) | null>(null);
+  /** Whether the form holds something that is not saved, noted by the form as it is drawn. */
+  const changed = useRef(false);
+  const ways = useWaysOut(
+    () => {
+      if (!changed.current) passOnTyping();
+      return changed.current;
+    },
+    () => closeRef.current?.(),
+  );
+  const openRoutine = (id: string) => ways.ask(() => ways.leave(() => navigate(`/routines/${id}`)));
   return (
-    <Modal title={t("remind.title")} onClose={onClose} closeRef={closeRef}>
+    <Modal title={t("remind.title")} onClose={() => ways.leave(onClose)} closeRef={closeRef} guard={ways.ask}>
       {list.isSuccess ? (
-        <ReminderForm data={data} column={column} existing={reminderOf(list.data, column, user?.id)} onClose={onClose} closeRef={closeRef} />
+        <ReminderForm
+          data={data}
+          column={column}
+          existing={reminderOf(list.data, column, user?.id)}
+          onClose={onClose}
+          closeRef={closeRef}
+          changed={changed}
+          onOpen={openRoutine}
+        />
       ) : (
         <p className="text-sm text-neutral-500 dark:text-neutral-400">{list.isError ? (list.error instanceof Error ? list.error.message : String(list.error)) : t("common.loading")}</p>
       )}
@@ -53,16 +195,23 @@ function ReminderForm({
   existing,
   onClose,
   closeRef,
+  changed,
+  onOpen,
 }: {
   data: DatabaseData;
   column: DatabaseProperty;
   existing: Automation | null;
   onClose: () => void;
   closeRef: React.MutableRefObject<(() => void) | null>;
+  changed: React.MutableRefObject<boolean>;
+  /** Opens the routine where everything about it can be changed. */
+  onOpen: (id: string) => void;
 }) {
   const qc = useQueryClient();
   const { user } = useSession();
-  const [form, setForm] = useState<RemindForm>(() => remindForm(existing, data.properties));
+  const [initial] = useState<RemindForm>(() => remindForm(existing, data.properties));
+  const [form, setForm] = useState(initial);
+  changed.current = remindChanged(initial, form);
   const [customOffset, setCustomOffset] = useState(() => offsetChoice(form.offset) === "custom");
   const [saving, setSaving] = useState(false);
   const people = peopleColumns(data.properties);
@@ -105,7 +254,8 @@ function ReminderForm({
   };
 
   const remove = async () => {
-    if (!existing || !(await askConfirm(t("remind.confirmRemove"), { danger: true }))) return;
+    // The whole routine goes, also one written by hand with a name and a text of its own: the question names it.
+    if (!existing || !(await askConfirm(t("remind.confirmRemove", { name: existing.name }), { danger: true, confirmLabel: t("remind.confirmRemoveButton") }))) return;
     await finish(() => api(`/automations/${existing.id}`, { method: "DELETE" }));
   };
 
@@ -122,7 +272,28 @@ function ReminderForm({
     >
       {/* The side padding keeps the focus rings from being cut at the edge of what scrolls. */}
       <div ref={body} className={`min-h-0 space-y-4 overflow-y-auto overscroll-contain px-3 py-0.5 ${TOUCH} ${GROUND}`} data-remind-body>
-        <p className={HINT}>{t("routine.remind.help", { column: column.name })}</p>
+        {existing ? (
+          // Which routine Save and the bin are about, and the way to the rest of it. On a phone as high as the two lines
+          // of the introduction, which a routine that is there does without.
+          <Link
+            to={`/routines/${existing.id}`}
+            onClick={(e) => {
+              // In a new tab nothing is left behind.
+              if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              onOpen(existing.id);
+            }}
+            className="flex items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 max-md:-mt-0.5 max-md:mb-1.5 max-md:min-h-11"
+            data-remind-routine
+          >
+            <Zap size={14} aria-hidden className="shrink-0 text-neutral-500 dark:text-neutral-400" />
+            {/* Two lines fit the height of the row on a phone: the name is how somebody knows which routine this is. */}
+            <span className="line-clamp-2 min-w-0 leading-tight [overflow-wrap:anywhere]">{t("remind.routine", { name: existing.name })}</span>
+            <span className="ml-auto shrink-0 font-medium text-blue-600 dark:text-blue-400">{t("common.open")}</span>
+          </Link>
+        ) : (
+          <p className={HINT}>{t("routine.remind.help", { column: column.name })}</p>
+        )}
 
         <section className="space-y-2" data-remind-who>
           <div>

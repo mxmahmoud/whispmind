@@ -1,3 +1,4 @@
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocaleResolver, t, type Automation, type DatabaseData, type DatabaseProperty } from "@whispmind/shared";
 
@@ -13,6 +14,11 @@ const server = vi.hoisted(() => ({
   list: [] as unknown[],
   writes: [] as { method: string; path: string; body?: Record<string, unknown> }[],
   questions: [] as string[],
+  options: [] as unknown[],
+  /** The answers to the questions, in order; "yes" when none is left. */
+  answers: [] as boolean[],
+  /** While set, a question is answered only with what it resolves to: it is still on the screen. */
+  onScreen: null as Promise<boolean> | null,
 }));
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
@@ -26,12 +32,16 @@ vi.mock("../src/lib/api", async (original) => ({
   },
 }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
-vi.mock("../src/lib/confirm", () => ({ askConfirm: async (message: string) => (server.questions.push(message), true), showAlert: async () => {} }));
+vi.mock("../src/lib/confirm", () => ({
+  askConfirm: async (message: string, options?: unknown) => (server.questions.push(message), server.options.push(options), server.onScreen ?? server.answers.shift() ?? true),
+  showAlert: async () => {},
+}));
 
 import { RemindPreset } from "../src/database/RemindPreset";
 import { LABEL } from "../src/buttons/StepParts";
+import { watchHistory } from "../src/lib/leaving";
 import { FakeNode, press, propsOf } from "./fakeDom";
-import { doc, does, draw, settled, setup, teardown } from "./routineStandIn";
+import { address, doc, does, draw, history, key, settled, setup, teardown } from "./routineStandIn";
 
 const column = { id: "date", name: "Date", type: "date", config: {} } as unknown as DatabaseProperty;
 const data = { id: "db1", title: "Appointments", properties: [{ id: "title", name: "Name", type: "title", config: {} }, column], views: [], rows: [], people: {} } as unknown as DatabaseData;
@@ -76,8 +86,13 @@ const pressInForm = async (node: FakeNode) => {
 
 beforeEach(() => {
   setup();
+  // As main.tsx does before the app is drawn: the Back button is heard of here first.
+  watchHistory();
   server.writes.length = 0;
   server.questions.length = 0;
+  server.options.length = 0;
+  server.answers.length = 0;
+  server.onScreen = null;
   close.mockClear();
   setLocaleResolver(() => "en");
 });
@@ -162,12 +177,13 @@ describe("the dialog of a reminder before a date", () => {
     expect(server.writes[0]!.body).toMatchObject({ enabled: false });
   });
 
-  it("says once, in the introduction, where a reminder that is there is listed too", async () => {
-    await open([reminder]);
+  it("says once, in the introduction, where a new reminder is listed too", async () => {
+    await open();
     const text = doc.body.textContent;
     expect(text).toContain(t("routine.remind.help", { column: "Date" }));
     expect(text).not.toContain("Automations");
     expect(text.split("under Routines")).toHaveLength(2);
+    expect(doc.body.querySelector("[data-remind-routine]")).toBeNull();
   });
 
   it("saves a new reminder and one that is there, and closes", async () => {
@@ -226,10 +242,11 @@ describe("the dialog of a reminder before a date", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it("asks before it removes a reminder", async () => {
-    await open([reminder]);
+  it("asks before it removes a reminder, and names the routine that goes", async () => {
+    await open([{ ...reminder, name: "Pack the suitcase" }]);
     await does(() => propsOf(button(t("remind.remove"))).onClick());
-    expect(server.questions).toEqual([t("remind.confirmRemove")]);
+    expect(server.questions).toEqual(["Remove the routine “Pack the suitcase”?"]);
+    expect(server.options).toEqual([{ danger: true, confirmLabel: "Remove routine" }]);
     expect(server.writes).toMatchObject([{ method: "DELETE", path: "/automations/a1" }]);
     expect(close).toHaveBeenCalledTimes(1);
   });
@@ -239,5 +256,174 @@ describe("the dialog of a reminder before a date", () => {
     await does(() => propsOf(button(t("common.cancel"))).onClick());
     expect(server.writes).toEqual([]);
     expect(close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a reminder that is a routine already", () => {
+  const own = { ...reminder, name: "Pack the suitcase" };
+  const link = () => one("[data-remind-routine]");
+  const follow = () =>
+    does(() => {
+      const event = { button: 0, defaultPrevented: false, preventDefault: () => void (event.defaultPrevented = true) };
+      propsOf(link()).onClick(event);
+    });
+
+  it("is named, with a way to open it where everything about it is changed", async () => {
+    await open([own]);
+    expect(link().textContent).toContain("Pack the suitcase");
+    expect(link().textContent).toContain(t("common.open"));
+    expect(link().getAttribute("href")).toBe("/routines/a1");
+    // A finger's height on a phone.
+    expect(classes(link())).toContain("max-md:min-h-11");
+    // In the place of the introduction, so that the dialog is no taller than before.
+    expect(doc.body.textContent).not.toContain(t("routine.remind.help", { column: "Date" }));
+    await follow();
+    expect(address()).toBe("/routines/a1");
+    // The entry the dialog added to the history is gone by then: Back leads to the database.
+    expect(history.index).toBe(0);
+    expect(server.questions).toEqual([]);
+  });
+
+  it("asks before the way there drops what was changed", async () => {
+    await open([own]);
+    await does(() => propsOf(one("[role='switch']")).onClick());
+    server.answers.push(false);
+    await follow();
+    expect(server.questions).toEqual([t("common.discardChanges")]);
+    expect(address()).toBe("/");
+    await follow();
+    expect(address()).toBe("/routines/a1");
+  });
+});
+
+/** The ways out of the dialog a person has. */
+const WAYS: [string, () => Promise<unknown>][] = [
+  ["Cancel", () => does(() => propsOf(button(t("common.cancel"))).onClick())],
+  ["Escape", () => key("Escape")],
+  [
+    "a press beside it",
+    () =>
+      does(() => {
+        const backdrop = one("[role='dialog']").parentNode!;
+        const beside = { clientWidth: 100 };
+        propsOf(backdrop).onMouseDown({ target: beside, currentTarget: beside, clientX: 0 });
+      }),
+  ],
+  ["Back", () => does(() => history.back())],
+];
+const timeField = () => one("[data-remind-when]").all().find((n) => propsOf(n).name === "time")!;
+const anotherTime = () => does(() => propsOf(timeField()).onChange({ target: { value: "07:30" } }));
+
+describe("leaving the reminder dialog", () => {
+  it.each(WAYS)("is at once when nothing was changed: %s", async (_, leave) => {
+    await open([reminder]);
+    await leave();
+    await settled();
+    expect(server.questions).toEqual([]);
+    expect(close).toHaveBeenCalledTimes(1);
+    // Where the person was: the database page, with no entry of the dialog left behind.
+    expect(history.index).toBe(0);
+    expect(address()).toBe("/");
+  });
+
+  it.each(WAYS)("asks once before it drops what was typed: %s", async (_, leave) => {
+    await open([reminder]);
+    await anotherTime();
+    server.answers.push(false);
+    await leave();
+    await settled();
+    expect(server.questions).toEqual([t("common.discardChanges")]);
+    expect(server.options).toEqual([{ confirmLabel: t("common.discard"), danger: true }]);
+    expect(close).not.toHaveBeenCalled();
+    expect(propsOf(timeField()).value).toBe("07:30");
+    // Still over the database page, with its entry in the history, and Back asks again.
+    expect(history.index).toBe(1);
+    await leave();
+    await settled();
+    expect(server.questions).toHaveLength(2);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
+    expect(server.writes).toEqual([]);
+  });
+
+  it("asks for another recipient and for a condition, and not once they are as they were", async () => {
+    const who = { id: "who", name: "Who", type: "person", config: {} } as unknown as DatabaseProperty;
+    await open([], { ...data, properties: [...data.properties, who] });
+    const recipient = () => one("[data-remind-who]").all().find((n) => n.nodeName === "SELECT")!;
+    server.answers.push(false, false);
+    await does(() => propsOf(recipient()).onChange({ target: { value: "people" } }));
+    await key("Escape");
+    await does(() => propsOf(recipient()).onChange({ target: { value: "runner" } }));
+    await does(() => press(one("[data-add-row-condition]")));
+    await key("Escape");
+    expect(server.questions).toEqual([t("common.discardChanges"), t("common.discardChanges")]);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("puts the database page back where a second Back went further while the question was up", async () => {
+    history.entries = [{ state: { idx: 0 }, href: "http://app/before" }, { state: { idx: 1 }, href: "http://app/page/db1" }];
+    history.index = 1;
+    await open([reminder]);
+    await anotherTime();
+    let answer: (yes: boolean) => void = () => {};
+    server.onScreen = new Promise((done) => (answer = done));
+    await does(() => history.back());
+    await does(() => history.back());
+    expect(history.href).toBe("http://app/before");
+    expect(server.questions).toHaveLength(1);
+    await does(() => answer(false));
+    // The page, and above it the entry of the dialog again.
+    expect(history.entries.slice(1).map((e) => e.href)).toEqual(["http://app/page/db1", "http://app/page/db1"]);
+    expect(history.index).toBe(2);
+    server.onScreen = null;
+    await key("Escape");
+    await settled();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.href).toBe("http://app/page/db1");
+    expect(history.index).toBe(1);
+  });
+
+  it("counts what is still being typed in a condition", async () => {
+    const conditions = [{ type: "row", filter: { mode: "and", children: [{ propertyId: "title", operator: "contains", value: "one" }] } }] as unknown as Automation["conditions"];
+    Object.assign(FakeNode.prototype, {
+      blur(this: FakeNode) {
+        this.ownerDocument.activeElement = this.ownerDocument.body;
+        propsOf(this).onBlur?.();
+      },
+    });
+    await open([{ ...reminder, conditions }]);
+    const value = () => one("[data-remind-body]").querySelectorAll("input").find((n) => n.getAttribute("aria-label") === t("filter.value"))!;
+    value().focus();
+    server.answers.push(false);
+    // Escape at once, within the pause the field waits for before it passes on what was typed.
+    await act(async () => propsOf(value()).onChange({ target: { value: "once" } }));
+    await act(async () => void window.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" })));
+    await settled();
+    expect(server.questions).toEqual([t("common.discardChanges")]);
+    expect(close).not.toHaveBeenCalled();
+    expect(propsOf(value()).value).toBe("once");
+    expect(doc.activeElement).toBe(value());
+  });
+
+  it("asks nothing after Save", async () => {
+    await open([reminder]);
+    await anotherTime();
+    await submit();
+    await settled();
+    expect(server.questions).toEqual([]);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
+  });
+
+  it("lets the browser ask before the tab is closed, only with something changed", async () => {
+    await open([reminder]);
+    const closing = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(closing()).toBe(false);
+    await anotherTime();
+    expect(closing()).toBe(true);
   });
 });
