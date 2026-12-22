@@ -450,6 +450,38 @@ describe("what an AI step is given", () => {
     expect((await values(res.json().row.id))[cols.Summary!]).toBe("Summed up.");
   });
 
+  it("says the currency of amounts, which only their columns know", async () => {
+    const payments = await newDatabase("Payments", [
+      ["Amount", "currency", { currency: "CHF", decimals: 2 }],
+      ["Tip", "currency"],
+      ["Seats", "number"],
+      ["Twice", "formula", { expression: 'prop("Amount") * 2', formulaFormat: "currency", currency: "USD" }],
+      ["Kind", "formula", { expression: 'if(prop("Seats") > 1, "group", "single")', formulaFormat: "currency", currency: "USD" }],
+    ]);
+    const row = await boris.post(`/api/databases/${payments.id}/rows`, {
+      title: "Hall",
+      values: { [payments.ids.Amount!]: 12.5, [payments.ids.Tip!]: 3, [payments.ids.Seats!]: 40 },
+    });
+    // A row that links to it, with its amounts listed, added up and counted.
+    const plans = await newDatabase("Plans", [["Payment", "relation", { databaseId: payments.id }]]);
+    for (const [name, rollupFunction] of [["Listed", "show_original"], ["Sum", "sum"], ["Number", "count_all"]] as const) {
+      const config = { relationPropertyId: plans.ids.Payment, targetPropertyId: payments.ids.Amount, rollupFunction };
+      const res = await boris.post(`/api/databases/${plans.id}/properties`, { name, type: "rollup", config });
+      expect(res.statusCode, res.body).toBe(200);
+    }
+    await boris.post(`/api/databases/${plans.id}/rows`, { title: "Party", values: { [plans.ids.Payment!]: [row.json().row.id] } });
+
+    const given = async (viewId: string) => {
+      const id = await made({ steps: [step({ sources: { row: false, viewId } }), { type: "update_row", values: { [cols.Summary!]: "{{ai.text}}" } }] });
+      await addRow("Now");
+      await settle();
+      await boris.delete(`/api/automations/${id}`);
+      return fake.calls.at(-1)!.text;
+    };
+    expect(await given(payments.ids.view!)).toContain(": Hall; Amount: 12.5 CHF; Tip: 3 EUR; Seats: 40; Twice: 25 USD; Kind: group\n");
+    expect(await given(plans.ids.view!)).toMatch(/Listed: 12\.5 CHF; Sum: 12\.5 CHF; Number: 1\n/);
+  });
+
   it("treats the answer of a public form as data, and never reads the address it holds", async () => {
     const pagesOf = await site("<html><body><h1>Lake festival</h1><p>Every June, by the water.</p></body></html>");
     await app.close();

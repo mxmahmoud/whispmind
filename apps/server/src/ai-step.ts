@@ -13,10 +13,13 @@ import {
   type AiTaskResult,
   type AutomationSkipReason,
   type ButtonStep,
+  type CellValue,
   type DatabaseProperty,
   type DatabaseRow,
+  type FormulaResult,
   type MessageKey,
   type RelatedRow,
+  type RollupValue,
   type ViewConfig,
 } from "@whispmind/shared";
 import { canFill, type FillColumn } from "./ai-changes.js";
@@ -130,13 +133,32 @@ interface CellNames {
   rollupTargets: Record<string, DatabaseProperty | null>;
 }
 
+/**
+ * A cell as text. An amount says its currency ("12.5 EUR"), which its column knows and the cell doesn't: the columns of
+ * currencies, formulas shown as one, and rollups of either (a count of amounts is no amount).
+ */
+function valueText(p: DatabaseProperty, value: CellValue, names: CellNames): string {
+  const text = cellText(p, value, names).trim();
+  let source: DatabaseProperty | null = p;
+  if (p.type === "rollup") {
+    const result = value as RollupValue | null;
+    const target = names.rollupTargets[p.id] ?? null;
+    if (target && result?.kind === "list") return result.values.flatMap((v) => valueText(target, v, names) || []).join(", ");
+    if (result?.kind !== "number") return text;
+    source = target;
+  } else if (p.type === "formula" && (value as FormulaResult | null)?.kind !== "number") return text;
+  const amount = source?.type === "currency" || (source?.type === "formula" && source.config.formulaFormat === "currency");
+  // The euro when the column names no currency, as in the app.
+  return text && amount ? `${text} ${source!.config.currency ?? "EUR"}` : text;
+}
+
 /** A row's cells as lines "Column: value", empty ones left out. */
 function cellLines(row: DatabaseRow, columns: readonly DatabaseProperty[], names: CellNames): string[] {
   return columns.flatMap((p) => {
     if (p.type === "button" || p.type === "plugin") return [];
     const value = p.type === "title" ? row.title : row.values[p.id];
     const end = p.type === "date" && value && typeof value === "object" && "end" in value ? value.end : null;
-    const text = cellText(p, value ?? null, names).trim();
+    const text = valueText(p, value ?? null, names);
     return text ? [`${p.name}: ${text}${end ? ` – ${end}` : ""}`] : [];
   });
 }
