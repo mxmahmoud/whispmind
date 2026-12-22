@@ -223,7 +223,7 @@ export const TEXTS = {
       bad_address: "son adresse est illisible. Elle commence par https:// ou http://.",
       bad_answer: "sa réponse est inutilisable.",
       engines: "aucun de ses moteurs de recherche n'a répondu ({detail}).",
-      json_off: "il a refusé la recherche. Son settings.yml doit indiquer « json » sous search.formats.",
+      json_off: "il a refusé la recherche. Son settings.yml doit indiquer « json » sous search.formats.",
       key: "il demande une clé, ou a refusé celle qui lui a été donnée.",
       limiter: "il n'accepte plus de recherches pour le moment. Si cela persiste, son limiter.toml doit laisser passer ce serveur (pass_ip).",
       no_address: "il n'a pas encore d'adresse.",

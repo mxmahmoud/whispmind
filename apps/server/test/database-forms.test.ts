@@ -96,16 +96,16 @@ describe("database forms", () => {
     // Required questions, checked values.
     const missing = await anon.post(`/api/database-forms/${form.token}`, { now: NOW, answers: { [title.id]: "Alice" } });
     expect(missing.statusCode).toBe(400);
-    expect(missing.json().message).toBe("Merci de répondre à « E-mail ».");
+    expect(missing.json().message).toBe("Merci de répondre à «\u00a0E-mail\u00a0».");
     const badEmail = await anon.post(`/api/database-forms/${form.token}`, { now: NOW, answers: { [title.id]: "Alice", [email.id]: "pas-un-mail" } });
-    expect(badEmail.json().message).toBe("La réponse à « E-mail » n'est pas valide.");
+    expect(badEmail.json().message).toBe("La réponse à «\u00a0E-mail\u00a0» n'est pas valide.");
 
     // Coming: the meal is asked, and required.
     const noMeal = await anon.post(`/api/database-forms/${form.token}`, {
       now: NOW,
       answers: { [title.id]: "Alice", [email.id]: "alice@example.org", [coming.id]: true },
     });
-    expect(noMeal.json().message).toBe("Merci de répondre à « Repas ».");
+    expect(noMeal.json().message).toBe("Merci de répondre à «\u00a0Repas\u00a0».");
     const sent = await anon.post(`/api/database-forms/${form.token}`, {
       now: NOW,
       answers: { [title.id]: "Alice", [email.id]: "alice@example.org", [coming.id]: true, [guests.id]: "3", [meal.id]: "veg" },

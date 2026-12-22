@@ -87,7 +87,7 @@ describe("buttons", () => {
 
     const missing = await run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" }, form: { f2: 12 } });
     expect(missing.statusCode).toBe(400);
-    expect(missing.json().message).toBe("« Quoi » est obligatoire.");
+    expect(missing.json().message).toBe("«\u00a0Quoi\u00a0» est obligatoire.");
 
     const res = await run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" }, form: { f1: "Boulangerie", f2: "4,20", f3: true } });
     expect(res.statusCode, res.body).toBe(200);

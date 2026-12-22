@@ -296,7 +296,7 @@ describe("column default values", () => {
     const refused = await constrain([col.Note!]);
     expect(refused.statusCode).toBe(400);
     expect(refused.json().error).toBe("default_unique");
-    expect(refused.json().message).toBe("« Note » ne peut pas à la fois rester unique et avoir une valeur par défaut.");
+    expect(refused.json().message).toBe("«\u00a0Note\u00a0» ne peut pas à la fois rester unique et avoir une valeur par défaut.");
 
     const code = (await addProp(db, "Code", "text")).id;
     expect((await constrain([code])).statusCode).toBe(200);

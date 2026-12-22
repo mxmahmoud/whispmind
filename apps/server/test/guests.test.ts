@@ -48,7 +48,7 @@ describe("inviting a guest from a page", () => {
     expect(body).toMatchObject({ shared: false, invitation: { email: "gina@dehors.fr", role: "commenter" } });
     expect(body.emailed).toBe(true);
     await app.mailer.idle();
-    expect(mails[0]).toMatchObject({ to: "gina@dehors.fr", subject: "Boris partage « Projet client » avec vous" });
+    expect(mails[0]).toMatchObject({ to: "gina@dehors.fr", subject: "Boris partage «\u00a0Projet client\u00a0» avec vous" });
     expect(mails[0]!.text).toContain(body.url);
 
     const sharing = (await boris.get(`/api/pages/${page}/shares`)).json();

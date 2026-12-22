@@ -109,7 +109,7 @@ describe("calculation golden results", () => {
       fs.writeFileSync(fixture, text);
     }
     const golden = JSON.parse(fs.readFileSync(fixture, "utf8"));
-    const named = / Propriété : « [^»]+ »\.$/;
+    const named = / Propriété : «\s[^»]+\s»\.$/;
     let renamed = 0;
     for (const [db, rows] of Object.entries(out)) for (const [row, cells] of Object.entries(rows)) for (const [name, value] of Object.entries(cells)) {
       const before = golden[db][row][name];
