@@ -1,0 +1,569 @@
+import { act, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
+import { FakeDocument, FakeNode, press } from "./fakeDom";
+
+// The routines home drawn for real into a page that is just enough for React, with a history and a server that are
+// stand-ins.
+
+const { server, seen } = vi.hoisted(() => {
+  // The shared UI components read the page as they load.
+  const g = globalThis as Record<string, unknown>;
+  g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
+  g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  return {
+    server: {
+      role: "member",
+      offers: { ai: true, web: true, weather: true },
+      asked: [] as { path: string; method: string; body?: unknown }[],
+      lists: {} as Record<string, unknown>,
+      refuse: {} as Record<string, [number, string, string]>,
+    },
+    /** What the editor was opened with, latest last. */
+    seen: [] as { id: string; starter?: string; databaseId?: string }[],
+  };
+});
+
+vi.mock("../src/lib/api", async (original) => {
+  const real = await original<typeof import("../src/lib/api")>();
+  return {
+    ...real,
+    api: async (path: string, init: { method?: string; body?: unknown } = {}) => {
+      server.asked.push({ path, method: init.method ?? "GET", body: init.body });
+      const refused = server.refuse[path];
+      if (refused) throw new real.ApiError(...refused);
+      const usage = { open: 0, openMax: 1, usedDay: 0, perDay: 10, usedHour: 0, perHour: 5 };
+      if (path === "/ai/info") return { available: server.offers.ai, automations: server.offers.ai, web: server.offers.web, budget: null, usage };
+      if (path === "/buttons/webhook-policy") return { weather: server.offers.weather };
+      if (path.startsWith("/automations/")) return {};
+      return server.lists[path] ?? { routines: [], refs: { pages: {}, views: {}, people: {} }, nextCursor: null };
+    },
+  };
+});
+vi.mock("../src/lib/session", () => ({
+  useSession: () => ({ user: { id: "u1", name: "Alex", role: server.role }, needsSetup: false, loading: false }),
+}));
+vi.mock("../src/routines/RoutineEditor", async (original) => {
+  const { RoutineEditor } = await original<typeof import("../src/routines/RoutineEditor")>();
+  return {
+    RoutineEditor: (props: Parameters<typeof RoutineEditor>[0]) => {
+      seen.push(props);
+      return <RoutineEditor {...props} />;
+    },
+  };
+});
+
+// Only the routes of the app are of interest here, not what its other pages hold.
+vi.mock("../src/components/AppShell", async () => {
+  const { Outlet } = await import("react-router-dom");
+  return { AppShell: () => <Outlet /> };
+});
+vi.mock("../src/pages/SetupPage", () => ({ SetupPage: () => null }));
+vi.mock("../src/pages/PasswordPages", () => ({ ForgotPasswordPage: () => null, ResetPasswordPage: () => null }));
+vi.mock("../src/pages/LoginPage", () => ({ LoginPage: () => null }));
+vi.mock("../src/pages/InvitePage", () => ({ InvitePage: () => null }));
+vi.mock("../src/pages/HomePage", () => ({ HomePage: () => null, GuestHomePage: () => null }));
+vi.mock("../src/pages/AdminPage", () => ({ AdminPage: () => null }));
+vi.mock("../src/pages/SetupAssistant", () => ({ SetupAssistantPage: () => null }));
+vi.mock("../src/pages/PagePage", () => ({ PagePage: () => null }));
+vi.mock("../src/pages/WorkspacePage", () => ({ WorkspacePage: () => null }));
+vi.mock("../src/pages/TrashPage", () => ({ TrashPage: () => null }));
+vi.mock("../src/pages/RemindersPage", () => ({ RemindersPage: () => null }));
+vi.mock("../src/components/QuickCapture", () => ({ CapturePage: () => null }));
+vi.mock("../src/pages/PublicPage", () => ({ PublicPage: () => null }));
+vi.mock("../src/lib/site", () => ({ domainSiteToken: () => null }));
+vi.mock("../src/pages/AccountPage", () => ({ AccountPage: () => null }));
+vi.mock("../src/pages/OauthAuthorizePage", () => ({ OauthAuthorizePage: () => null }));
+vi.mock("../src/pages/PublicFormPage", () => ({ PublicFormPage: () => null }));
+vi.mock("../src/pages/DatabaseFormPage", () => ({ DatabaseFormPage: () => null }));
+vi.mock("../src/pages/LibraryPage", () => ({ LibraryPage: () => null }));
+vi.mock("../src/pages/SyncPage", () => ({ SyncPage: () => null }));
+vi.mock("../src/tasks/TasksPage", () => ({ TasksPage: () => null }));
+
+import { App } from "../src/App";
+import { groupRoutines, relativeDay, rowState, secondLine } from "../src/routines/listText";
+import { NewRoutineButton, startersFor } from "../src/routines/NewRoutineChooser";
+import { RoutinesList } from "../src/routines/RoutinesList";
+import { RoutinesPage } from "../src/routines/RoutinesPage";
+
+/** The browser's history, one step behind like the real one: going back happens a moment later. */
+class FakeHistory {
+  entries: { state: any; href: string }[] = [{ state: { idx: 0 }, href: "http://app/routines" }];
+  index = 0;
+  get state() {
+    return this.entries[this.index]!.state;
+  }
+  get href() {
+    return this.entries[this.index]!.href;
+  }
+  pushState(state: unknown, _title: string, href = this.href) {
+    this.entries.splice(this.index + 1, Infinity, { state, href });
+    this.index++;
+  }
+  replaceState(state: unknown, _title: string, href = this.href) {
+    this.entries[this.index] = { state, href };
+  }
+  back() {
+    setTimeout(() => {
+      if (!this.index) return;
+      this.index--;
+      window.dispatchEvent(new Event("popstate"));
+    });
+  }
+}
+
+let doc: FakeDocument;
+let history: FakeHistory;
+let phone: boolean;
+let client: QueryClient;
+let root: { render: (node: ReactNode) => void; unmount: () => void } | null = null;
+
+beforeEach(() => {
+  doc = new FakeDocument();
+  history = new FakeHistory();
+  phone = false;
+  server.role = "member";
+  server.offers = { ai: true, web: true, weather: true };
+  server.asked.length = 0;
+  server.lists = {};
+  server.refuse = {};
+  seen.length = 0;
+  const media = (query: string) => ({
+    matches: query.includes("max-width") ? phone : query.includes("reduce") ? true : !phone,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  });
+  // A menu measures the button it opens from.
+  Object.assign(FakeNode.prototype, { getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) });
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("HTMLElement", FakeNode);
+  vi.stubGlobal(
+    "window",
+    Object.defineProperties(Object.assign(new EventTarget(), { document: doc, history, matchMedia: media, innerWidth: 1280, innerHeight: 800 }), {
+      location: { get: () => ({ href: history.href }) },
+    }),
+  );
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  // What an overlay does after it is gone still needs the page.
+  await settled();
+  client.clear();
+  vi.unstubAllGlobals();
+});
+
+const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+async function does(fn: () => void) {
+  await act(async () => fn());
+  await settled();
+}
+
+let address = "";
+function Where() {
+  const { pathname, search } = useLocation();
+  address = pathname + search;
+  return null;
+}
+
+/** Draws into the page; what is drawn at the end of the page (menus, overlays) is found too. */
+async function draw(node: ReactNode, at = "/routines") {
+  const { createRoot } = await import("react-dom/client");
+  const box = doc.body.appendChild(doc.createElement("div"));
+  root = createRoot(box as unknown as Element);
+  await does(() =>
+    root!.render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[at]}>
+          {node}
+          <Where />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ),
+  );
+  const all = (selector: string) => doc.body.querySelectorAll(selector);
+  const one = (selector: string) => {
+    const found = all(selector)[0];
+    if (!found) throw new Error(`there is no ${selector}`);
+    return found;
+  };
+  const rows = () => all("[data-routine]").map((row) => row.getAttribute("data-routine"));
+  return { all, one, rows, text: () => doc.body.textContent };
+}
+
+const can = { edit: true, pause: true, turnOn: true, run: true, delete: true };
+const none = { edit: false, pause: false, turnOn: false, run: false, delete: false };
+function routine(id: string, over: Partial<RoutineSummary> = {}): RoutineSummary {
+  return {
+    id,
+    name: id,
+    databaseId: null,
+    enabled: true,
+    pausedReason: null,
+    mine: true,
+    ownerName: "Alex",
+    trigger: { type: "schedule" },
+    nextRunAt: null,
+    lastRun: null,
+    holds: 0,
+    can,
+    reduced: false,
+    ...over,
+  };
+}
+const ran = (over: Partial<NonNullable<RoutineSummary["lastRun"]>> = {}) => ({
+  id: "run1",
+  at: new Date().toISOString(),
+  status: "ok" as const,
+  reason: null,
+  outcome: null,
+  ...over,
+});
+const refs: RoutineRefs = { pages: { db1: { title: "Appointments", icon: null, kind: "database" } }, views: {}, people: {} };
+const listOf = (routines: RoutineSummary[], nextCursor: string | null = null) => ({ routines, refs, nextCursor });
+
+const list = (databaseId?: string, onOpen: (id: string, starter?: string) => void = () => {}) => <RoutinesList databaseId={databaseId} onOpen={onOpen} />;
+
+describe("what a row says", () => {
+  it("is paused before waiting, waiting before failed, and failed before anything else", () => {
+    const failed = ran({ status: "error" });
+    expect(rowState(routine("a", { pausedReason: "errors", enabled: false, holds: 1, lastRun: failed }))).toBe("paused");
+    expect(rowState(routine("a", { holds: 1, lastRun: failed }))).toBe("held");
+    expect(rowState(routine("a", { lastRun: failed, enabled: false }))).toBe("failed");
+    expect(rowState(routine("a", { trigger: { type: "manual" }, enabled: false }))).toBe("manual");
+    expect(rowState(routine("a", { enabled: false }))).toBe("off");
+    expect(rowState(routine("a"))).toBe("on");
+  });
+
+  it("groups what needs a look and sorts both groups by name", () => {
+    const { attention, others } = groupRoutines([
+      routine("Water plants"),
+      routine("backup", { holds: 1 }),
+      routine("Archive", { enabled: false }),
+      routine("Report", { lastRun: ran({ status: "error" }) }),
+      routine("Alarm", { pausedReason: "errors", enabled: false }),
+    ]);
+    expect(attention.map((r) => r.id)).toEqual(["Alarm", "backup", "Report"]);
+    expect(others.map((r) => r.id)).toEqual(["Archive", "Water plants"]);
+  });
+
+  it("puts a day as today, yesterday, the weekday within a week, and a date before that", () => {
+    const now = new Date(2026, 11, 22, 12, 0);
+    const day = (d: number, m = 11, y = 2026) => relativeDay(new Date(y, m, d, 23, 0).toISOString(), now);
+    expect(day(22)).toBe("today");
+    // A clock a little ahead must not say "tomorrow".
+    expect(day(23)).toBe("today");
+    expect(day(21)).toBe("yesterday");
+    expect(day(19)).toBe(t("routine.list.onDay", { day: "Saturday" }));
+    expect(day(1)).toBe("Dec 1");
+    expect(day(1, 11, 2025)).toBe("Dec 1, 2025");
+  });
+
+  it("names the database on the home page only, whom it runs as, and the last run in counts", () => {
+    const r = routine("a", {
+      databaseId: "db1",
+      mine: false,
+      ownerName: "Sam",
+      trigger: { type: "row_added" },
+      lastRun: ran({ outcome: { rows: 3, told: 1 } }),
+    });
+    const last = t("routine.list.last", { result: t("routine.list.rows", { count: 3 }), day: "today" });
+    const parts = [t("routine.list.when.row_added"), t("routine.list.runsAs", { name: "Sam" }), last];
+    expect(secondLine(r, { refs, inDatabase: false })).toBe(["Appointments", ...parts].join(" · "));
+    expect(secondLine(r, { refs, inDatabase: true })).toBe(parts.join(" · "));
+    expect(secondLine({ ...r, ownerName: null }, { refs, inDatabase: true })).toContain(t("routine.list.someone"));
+  });
+
+  it("says what a run came to, or that one is at work", () => {
+    const line = (over: Partial<RoutineSummary>) => secondLine(routine("a", over), { refs, inDatabase: false });
+    const last = (result: string) => t("routine.list.last", { result, day: "today" });
+    expect(line({ lastRun: ran({ outcome: { told: 2 } }) })).toContain(last(t("routine.list.told", { count: 2 })));
+    expect(line({ lastRun: ran() })).toContain(last(t("routine.list.done")));
+    expect(line({ lastRun: ran({ status: "error" }) })).toContain(last(t("routine.list.failed")));
+    expect(line({ lastRun: ran({ status: "skipped" }) })).toContain(last(t("routine.list.skipped")));
+    expect(line({ holds: 1, lastRun: ran({ status: "held" }) })).toContain(last(t("routine.list.waiting", { count: 1 })));
+    expect(line({ lastRun: ran({ status: "running" }) })).toContain(t("automation.state.running"));
+    expect(line({ lastRun: ran({ status: "queued" }) })).not.toContain("last:");
+    expect(line({})).toBe(t("routine.list.when.schedule"));
+  });
+});
+
+describe("the list", () => {
+  const some = () => [
+    routine("weekly", { name: "Weekly review", holds: 1, lastRun: ran({ status: "held" }) }),
+    routine("monthly", { name: "Monthly overview", enabled: false }),
+    routine("rain", { name: "Rain", enabled: false, pausedReason: "errors" }),
+    routine("backup", { name: "Backup", lastRun: ran({ status: "error" }) }),
+    routine("events", { name: "Events" }),
+  ];
+
+  it("shows what needs a look first, each state's chip, and greys what is off", async () => {
+    server.lists["/automations"] = listOf(some());
+    const page = await draw(list());
+    expect(page.all("[data-routines-list]")).toHaveLength(1);
+    expect(page.rows()).toEqual(["backup", "rain", "weekly", "events", "monthly"]);
+    expect(page.all("h2").map((h) => h.textContent)).toEqual([t("routine.list.attention"), t("routine.list.all")]);
+    const state = (id: string) => page.one(`[data-routine='${id}']`).getAttribute("data-routine-state");
+    expect(["backup", "rain", "weekly", "events", "monthly"].map(state)).toEqual(["failed", "paused", "held", "on", "off"]);
+    const chip = (id: string) => page.one(`[data-routine='${id}']`).querySelectorAll("[data-tone]").map((c) => c.textContent);
+    expect(["backup", "rain", "weekly", "events", "monthly"].map(chip)).toEqual([
+      [t("routine.state.failed")],
+      [t("routine.state.paused")],
+      [t("routine.state.held")],
+      [],
+      [t("routine.state.off")],
+    ]);
+    const greyed = (id: string) => page.one(`[data-routine='${id}']`).querySelectorAll("button")[0]!.getAttribute("class")!.includes("opacity-50");
+    expect(["rain", "events", "monthly"].map(greyed)).toEqual([false, false, true]);
+  });
+
+  it("has no headings while nothing needs a look", async () => {
+    server.lists["/automations"] = listOf([routine("Events")]);
+    const page = await draw(list());
+    expect(page.all("h2")).toHaveLength(0);
+  });
+
+  it("opens a routine when its row is pressed", async () => {
+    server.lists["/automations"] = listOf([routine("events")]);
+    const open = vi.fn();
+    const page = await draw(list(undefined, open));
+    await does(() => press(page.one("[data-routine='events']").querySelectorAll("button")[0]));
+    expect(open).toHaveBeenCalledWith("events");
+  });
+
+  it("asks for the database's list, says whom someone else's runs as and draws no switch without the right", async () => {
+    server.lists["/automations?database=db1"] = listOf([
+      routine("theirs", { databaseId: "db1", mine: false, ownerName: "Sam", can: none }),
+      routine("pausable", { databaseId: "db1", mine: false, ownerName: "Sam", can: { ...none, pause: true } }),
+    ]);
+    const page = await draw(list("db1"));
+    expect(server.asked.map((a) => a.path)).toContain("/automations?database=db1");
+    expect(page.one("[data-routine='theirs']").textContent).toContain(t("routine.list.runsAs", { name: "Sam" }));
+    expect(page.one("[data-routine='theirs']").textContent).not.toContain("Appointments");
+    expect(page.one("[data-routine='theirs']").querySelectorAll("[data-routine-switch]")).toHaveLength(0);
+    expect(page.one("[data-routine='pausable']").querySelectorAll("[data-routine-switch]")).toHaveLength(1);
+  });
+
+  it("has Run now in place of the switch for one only by hand, which calls the run route", async () => {
+    server.lists["/automations"] = listOf([
+      routine("hand", { trigger: { type: "manual" } }),
+      routine("locked", { trigger: { type: "manual" }, mine: false, can: none }),
+    ]);
+    const page = await draw(list());
+    expect(page.all("[data-routine-switch]")).toHaveLength(0);
+    expect(page.one("[data-routine='hand']").querySelectorAll("[data-routine-run-now]")).toHaveLength(1);
+    expect(page.one("[data-routine='locked']").querySelectorAll("[data-routine-run-now]")).toHaveLength(0);
+    const button = page.one("[data-routine-run-now]");
+    expect(button.getAttribute("aria-label")).toBe(t("automation.runNow"));
+    await does(() => press(button));
+    expect(server.asked).toContainEqual({ path: "/automations/hand/run", method: "POST", body: undefined });
+    // The lists are read again, to show the run.
+    expect(server.asked.filter((a) => a.path === "/automations")).toHaveLength(2);
+  });
+
+  it("keeps Run now resting and asks again every few seconds while a run is on its way", async () => {
+    server.lists["/automations"] = listOf([routine("hand", { trigger: { type: "manual" }, lastRun: ran({ status: "running" }) })]);
+    const page = await draw(list());
+    expect(page.one("[data-routine-run-now]").hasAttribute("disabled")).toBe(true);
+    expect(page.one("[data-routine='hand']").textContent).toContain(t("automation.state.running"));
+    const query = client.getQueryCache().find({ queryKey: ["routines"] })!;
+    const interval = query.observers[0]!.options.refetchInterval as (q: typeof query) => number | false;
+    expect(interval(query)).toBe(5000);
+    await act(async () => void client.setQueryData(["routines"], { pages: [listOf([routine("hand")])], pageParams: [null] }));
+    expect(interval(query)).toBe(false);
+  });
+
+  it("turns a routine off through the enabled route", async () => {
+    server.lists["/automations"] = listOf([routine("events")]);
+    const page = await draw(list());
+    await does(() => press(page.one("[role='switch']")));
+    expect(server.asked).toContainEqual({ path: "/automations/events/enabled", method: "POST", body: { enabled: false } });
+  });
+
+  it("shows the server's refusal as text", async () => {
+    server.lists["/automations"] = listOf([routine("events", { enabled: false })]);
+    server.refuse["/automations/events/enabled"] = [409, "not_owner", "Only its owner can turn it on."];
+    const page = await draw(list());
+    await does(() => press(page.one("[role='switch']")));
+    expect(page.one("[role='alert']").textContent).toBe("Only its owner can turn it on.");
+    expect(page.rows()).toEqual(["events"]);
+  });
+
+  it("opens a routine instead of turning on one the caller may only pause", async () => {
+    server.lists["/automations"] = listOf([routine("theirs", { enabled: false, mine: false, can: { ...none, pause: true } })]);
+    const open = vi.fn();
+    const page = await draw(list(undefined, open));
+    await does(() => press(page.one("[role='switch']")));
+    expect(open).toHaveBeenCalledWith("theirs");
+    expect(server.asked.filter((a) => a.method === "POST")).toHaveLength(0);
+  });
+
+  it("loads the next page from the cursor", async () => {
+    server.lists["/automations"] = listOf([routine("a")], "next one");
+    server.lists["/automations?cursor=next+one"] = listOf([routine("b")]);
+    const page = await draw(list());
+    const more = page.all("button").find((b) => b.textContent === t("routine.list.showMore"))!;
+    await does(() => press(more));
+    expect(page.rows()).toEqual(["a", "b"]);
+    expect(page.all("button").map((b) => b.textContent)).not.toContain(t("routine.list.showMore"));
+  });
+
+  it("shows why it could not be read", async () => {
+    server.refuse["/automations"] = [403, "forbidden", "Not for you."];
+    const page = await draw(list());
+    expect(page.text()).toBe("Not for you.");
+  });
+});
+
+describe("the ways to begin", () => {
+  const shown = (page: Awaited<ReturnType<typeof draw>>) => page.all("[data-routine-starter]").map((b) => b.getAttribute("data-routine-starter"));
+  const everything = ["times", "remind", "added", "weekly", "rain", "web", "summary"];
+
+  it("are only those that need nothing while the server has not said what it offers", () => {
+    expect(startersFor(undefined, false)).toMatchObject({ hidden: false });
+    expect(startersFor(undefined, false).starters.map((s) => s.id)).toEqual(["times", "remind", "added", "weekly"]);
+    expect(startersFor({ ai: true, web: false, weather: false }, false).starters.map((s) => s.id)).toEqual([
+      "times",
+      "remind",
+      "added",
+      "weekly",
+      "summary",
+    ]);
+  });
+
+  it("stand in place of an empty list: seven where the server allows all, and nothing about hidden ones", async () => {
+    const open = vi.fn();
+    const page = await draw(list(undefined, open));
+    expect(page.all("[data-routine-chooser]")).toHaveLength(1);
+    expect(page.text()).toContain(t("routine.home.empty"));
+    expect(shown(page)).toEqual(everything);
+    expect(page.text()).toContain(t("routine.home.repeatHint", { button: t("recurrence.button") }));
+    expect(page.text()).not.toContain(t("routine.home.moreStarters"));
+    await does(() => press(page.one("[data-routine-starter='rain']")));
+    expect(open).toHaveBeenLastCalledWith("new", "rain");
+    await does(() => press(page.one("[data-routine-scratch]")));
+    expect(open).toHaveBeenLastCalledWith("new", undefined);
+  });
+
+  it("are four where neither AI nor the weather is allowed, with a line about the others", async () => {
+    server.offers = { ai: false, web: false, weather: false };
+    const page = await draw(list());
+    expect(shown(page)).toEqual(["times", "remind", "added", "weekly"]);
+    expect(page.text()).toContain(t("routine.home.moreStarters"));
+  });
+
+  it("are a row a week and from scratch for a guest in a database's list", async () => {
+    server.role = "guest";
+    const page = await draw(list("db1"));
+    expect(shown(page)).toEqual(["weekly"]);
+    expect(page.all("[data-routine-scratch]")).toHaveLength(1);
+    expect(page.text()).not.toContain(t("routine.home.moreStarters"));
+    expect(server.asked.map((a) => a.path)).not.toContain("/ai/info");
+  });
+
+  it("come in a menu under the button, which a choice closes", async () => {
+    const open = vi.fn();
+    const page = await draw(<NewRoutineButton onOpen={open} />);
+    await does(() => press(page.one("[data-routine-new]")));
+    expect(page.all("[role='menu']")).toHaveLength(1);
+    expect(page.all("[role='menuitem']")).toHaveLength(everything.length + 1);
+    expect(doc.activeElement.getAttribute("data-routine-starter")).toBe("times");
+    await does(() => press(page.one("[data-routine-starter='times']")));
+    expect(open).toHaveBeenCalledWith("new", "times");
+    expect(page.all("[role='menu']")).toHaveLength(0);
+  });
+});
+
+describe("the routines page", () => {
+  const home = <RoutinesPage />;
+
+  it("has its title, the button and the list, and no routine open", async () => {
+    server.lists["/automations"] = listOf([routine("events")]);
+    const page = await draw(home);
+    expect(page.all("[data-routines-home]")).toHaveLength(1);
+    expect(page.all("[data-routine-new]")).toHaveLength(1);
+    expect(page.text()).toContain(t("routine.home.subtitle"));
+    expect(page.all("[data-routine-editor]")).toHaveLength(0);
+    expect(page.one("[data-routines-home]").getAttribute("class")).toContain("pb-24");
+  });
+
+  it("opens the routine its address names over the list, and closing goes to the list", async () => {
+    server.lists["/automations"] = listOf([routine("events")]);
+    const page = await draw(home, "/routines/abc");
+    expect(page.one("[data-routine-editor]").getAttribute("data-routine-editor")).toBe("abc");
+    expect(page.rows()).toEqual(["events"]);
+    await does(() => press(page.one("[data-routine-cancel]")));
+    expect(address).toBe("/routines");
+    expect(page.all("[data-routine-editor]")).toHaveLength(0);
+  });
+
+  it("hands the starter in the address to the editor", async () => {
+    const page = await draw(home, "/routines/new?starter=rain");
+    expect(page.one("[data-routine-editor]").getAttribute("data-routine-editor")).toBe("new");
+    expect(seen.at(-1)).toMatchObject({ id: "new", starter: "rain" });
+  });
+
+  it("opens a row's routine at its address", async () => {
+    server.lists["/automations"] = listOf([routine("events")]);
+    const page = await draw(home);
+    await does(() => press(page.one("[data-routine='events']").querySelectorAll("button")[0]));
+    expect(address).toBe("/routines/events");
+    expect(page.one("[data-routine-editor]").getAttribute("data-routine-editor")).toBe("events");
+  });
+
+  it("closes the sheet of a phone before it opens what was chosen", async () => {
+    phone = true;
+    server.lists["/automations"] = listOf([routine("events")]);
+    const page = await draw(home);
+    await does(() => press(page.one("[data-routine-new]")));
+    expect(page.all("[role='dialog']")).toHaveLength(1);
+    expect(history.index).toBe(1);
+    await does(() => press(page.one("[data-routine-starter='times']")));
+    expect(address).toBe("/routines/new?starter=times");
+    expect(seen.at(-1)).toMatchObject({ id: "new", starter: "times" });
+    expect(page.all("[data-routine-chooser]")).toHaveLength(0);
+    // One entry, the editor's: the sheet's is gone.
+    expect(history.index).toBe(1);
+  });
+});
+
+describe("the routes of routines", () => {
+  const open = async (at: string) => {
+    const page = await draw(<App />, at);
+    // The page is loaded when it is first asked for.
+    await settled();
+    await settled();
+    return page;
+  };
+
+  it("draw the list, with a routine over it at /routines/:id", async () => {
+    server.lists["/automations"] = listOf([routine("events")]);
+    const page = await open("/routines/abc");
+    expect(page.all("[data-routines-home]")).toHaveLength(1);
+    expect(page.one("[data-routine-editor]").getAttribute("data-routine-editor")).toBe("abc");
+  });
+
+  it("do not exist for a guest", async () => {
+    server.role = "guest";
+    const page = await open("/routines/abc");
+    expect(address).toBe("/");
+    expect(page.all("[data-routines-home]")).toHaveLength(0);
+  });
+});
+
+describe("the code of routines", () => {
+  it("is not part of the first load: the app loads the page lazily, the doors to it import nothing of it", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const read = (file: string) => readFileSync(join(__dirname, "../src", file), "utf8");
+    for (const file of ["components/SidebarShortcuts.tsx", "components/appActions.tsx", "components/TabBar.tsx", "pages/RemindersPage.tsx"])
+      expect([file, /"(\.\.?\/)+routines\//.test(read(file))]).toEqual([file, false]);
+    const app = read("App.tsx");
+    expect(app.match(/"\.\/routines\/[^"]*"/g)).toEqual(['"./routines/RoutinesPage"']);
+    expect(app).toContain('lazy(() => import("./routines/RoutinesPage")');
+  });
+});

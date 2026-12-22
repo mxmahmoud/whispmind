@@ -1,0 +1,43 @@
+import { createPortal } from "react-dom";
+import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom";
+import { t } from "@whispmind/shared";
+import { NewRoutineButton } from "./NewRoutineChooser";
+import { RoutineEditor } from "./RoutineEditor";
+import { RoutinesList } from "./RoutinesList";
+
+/** Whether nothing of the app lies behind the current entry of the history, so that Back would leave it. */
+function atFirstEntry(key: string): boolean {
+  // The router numbers its entries; the key of the first one is the fallback.
+  const index = (window.history?.state as { idx?: unknown } | null)?.idx;
+  return typeof index === "number" ? index === 0 : key === "default";
+}
+
+/**
+ * The home of the caller's routines. The address says whether one is open over the list: /routines/new (with
+ * ?starter=<id>) or /routines/<id>, so that Back closes it and a notification can link to it.
+ */
+export function RoutinesPage() {
+  const navigate = useNavigate();
+  const { key } = useLocation();
+  const opened = useMatch("/routines/:routineId")?.params.routineId;
+  const [search] = useSearchParams();
+
+  const open = (id: string, starter?: string) =>
+    navigate(`/routines/${encodeURIComponent(id)}${starter ? `?starter=${encodeURIComponent(starter)}` : ""}`);
+  const close = () => (atFirstEntry(key) ? navigate("/routines", { replace: true }) : navigate(-1));
+
+  return (
+    // Room under the list: the assistant's round button must not cover the last row's switch.
+    <div className="mx-auto max-w-3xl px-5 pt-8 pb-24 sm:px-8 sm:pt-12" data-routines-home>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="max-w-full grow text-2xl font-bold [overflow-wrap:anywhere]">{t("routine.nav.title")}</h1>
+        <NewRoutineButton onOpen={open} />
+      </div>
+      <p className="mt-2 mb-6 text-sm text-neutral-500">{t("routine.home.subtitle")}</p>
+      <RoutinesList onOpen={open} />
+      {opened &&
+        // At the end of the page: the fade of a change of address would otherwise hold the overlay inside the content.
+        createPortal(<RoutineEditor id={opened} starter={search.get("starter") ?? undefined} onClose={close} />, document.body)}
+    </div>
+  );
+}
