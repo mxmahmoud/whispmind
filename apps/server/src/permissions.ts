@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { atLeast, maxRole, WORKSPACE_ROLE_TO_PAGE_ROLE, type PageKind, type PageRole, type WorkspaceRole } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
-import { effectivePagePermissions, effectiveWorkspaceMembers, groupMembers, pages } from "./db/schema.js";
+import { effectivePagePermissions, effectiveWorkspaceMembers, groupMembers, pages, publicLinks } from "./db/schema.js";
 import { notFound } from "./http.js";
 import { getPageMeta } from "./pages.js";
 import { currentTokenScope, scopeAllows } from "./api-tokens.js";
@@ -117,6 +117,32 @@ export function getPageRole(db: Db, userId: string, pageId: string, opts: { incl
   if (chain.length === 0) return null;
   if (!opts.includeTrashed && isTrashed(chain)) return null;
   return roleFromChain(db, userId, chain);
+}
+
+export interface PageReaders {
+  /** The accounts with a role on the page, disabled ones and guests too. */
+  accounts: ReadonlySet<string>;
+  /** Whether a public link publishes the page or one above it, with or without a password or an end date. */
+  link: boolean;
+}
+
+/**
+ * Everyone who can open a page: the other way round of getPageRole, for all people at once. It says what is so, whoever asks:
+ * the spaces of an API token don't narrow it. In doubt it counts one too many, as it is asked before something is written
+ * where these people read it.
+ */
+export function readersOf(db: Db, pageId: string): PageReaders {
+  const chain = getChain(db, pageId);
+  if (!chain.length) return { accounts: new Set(), link: false };
+  const ids = chain.map((page) => page.id);
+  const members = db
+    .selectDistinct({ id: effectiveWorkspaceMembers.userId })
+    .from(effectiveWorkspaceMembers)
+    .where(eq(effectiveWorkspaceMembers.workspaceId, chain[0]!.workspaceId))
+    .all();
+  const shared = db.selectDistinct({ id: effectivePagePermissions.userId }).from(effectivePagePermissions).where(inArray(effectivePagePermissions.pageId, ids)).all();
+  const link = db.select({ pageId: publicLinks.pageId }).from(publicLinks).where(inArray(publicLinks.pageId, ids)).limit(1).get();
+  return { accounts: new Set([...members, ...shared].map(({ id }) => id)), link: !!link };
 }
 
 /**

@@ -126,6 +126,14 @@ export function resultStaysWithOwner(steps: readonly ButtonStep[]): boolean {
 }
 
 /**
+ * Nothing that these steps work out leaves the person they run as: each tells only them, but for a first AI step whose text
+ * goes nowhere else. Links that are opened, addresses that are called, cells, pages, rows and notices to others all do.
+ */
+export function staysWithRunner(steps: readonly ButtonStep[]): boolean {
+  return steps.every(tellsOwnerOnly) || resultStaysWithOwner(steps);
+}
+
+/**
  * The first step is an AI step that reads more than the row that set it off: chosen pages or databases, a view
  * (`viewId`), or everything (`workspace`). Not: `row`, `rowUrl`, the web.
  */

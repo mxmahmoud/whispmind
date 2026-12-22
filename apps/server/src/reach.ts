@@ -1,0 +1,223 @@
+import { eq } from "drizzle-orm";
+import { DEFAULT_LOCALE, filterGroupLeaves, formulaReferences, isFilterGroup, isLocale, parseFormula, t, tIn, type DatabaseProperty } from "@whispmind/shared";
+import { canReadAs, listProperties, type CanRead } from "./databases.js";
+import type { Db } from "./db/index.js";
+import { pages } from "./db/schema.js";
+import { HttpError } from "./http.js";
+import { getPageMeta } from "./pages.js";
+import { readersOf, type PageReaders } from "./permissions.js";
+import { relatedReferences } from "./property-guard.js";
+import { badCalculation } from "./query-rows.js";
+import type { UserRow } from "./users.js";
+
+/**
+ * How far a value reaches that is worked out from the columns of a database: a relation, a rollup or a formula takes from
+ * another one, which not everybody who reads the result may open. It is told by how the columns are set up, never by what
+ * their cells hold, since that must not be hinted at.
+ *
+ * An AI step leaves such values out of what it reads (columnsOutside). A step of a button or an automation that names one
+ * fails (reachOf): an empty cell or a 0 in its place would be wrong, and nobody would know.
+ */
+
+// --- What a column is worked out from -----------------------------------------------------------------------------------------
+
+/** Whether the rows of a database may be read by a relation. `from`: the database that the relation is a column of. */
+type MayFollow = (databaseId: string, from: string) => boolean;
+
+interface Column {
+  p: DatabaseProperty;
+  /** The database it is a column of. */
+  home: string;
+  /** Of a relation that may not be followed: the database it leads to. */
+  beyond: string | null;
+}
+
+/**
+ * The columns of a database, and of those that its relations lead to as far as they may be followed. A column that a formula
+ * reads of a related row is known by its name only, and so is looked for in all of them.
+ */
+function columnsFrom(propertiesOf: (databaseId: string) => DatabaseProperty[], databaseId: string, may: MayFollow) {
+  const columns = new Map<string, Column>();
+  const reached = new Set([databaseId]);
+  // Goes on with the databases added on the way.
+  for (const home of reached) {
+    for (const p of propertiesOf(home)) {
+      const target = (p.type === "relation" && p.config.databaseId) || null;
+      const follows = target !== null && may(target, home);
+      if (follows) reached.add(target);
+      columns.set(p.id, { p, home, beyond: follows ? null : target });
+    }
+  }
+
+  const named = (names: string[], home?: string) => [...columns.values()].filter((c) => names.includes(c.p.name) && (!home || c.home === home)).map((c) => c.p.id);
+  /** The columns that a formula names, on a row of `home`. */
+  const inFormula = (expression: string | undefined, home: string): string[] => {
+    if (!expression?.trim()) return [];
+    try {
+      const formula = parseFormula(expression);
+      return [...named(formulaReferences(formula), home), ...named(relatedReferences(formula))];
+    } catch {
+      // One that can't be read has no value for anybody.
+      return [];
+    }
+  };
+  const from = remember((id: string): string[] => {
+    const column = columns.get(id);
+    if (!column) return [];
+    const { p, home } = column;
+    const { relationPropertyId, targetPropertyId, rollupDateProperty, rollupFilter, expression } = p.config;
+    if (p.type === "formula") return inFormula(expression, home);
+    if (p.type !== "rollup") return [];
+    const conditions = rollupFilter ? filterGroupLeaves(isFilterGroup(rollupFilter) ? rollupFilter : { mode: "and", children: [rollupFilter] }) : [];
+    return [relationPropertyId, targetPropertyId, rollupDateProperty, ...conditions.map((f) => f.propertyId)].filter((one) => !!one) as string[];
+  });
+  /** These columns, and all that they are worked out from. */
+  const behind = (ids: Iterable<string>): Column[] => {
+    const seen = new Set(ids);
+    for (const id of seen) from(id).forEach((one) => seen.add(one));
+    return [...seen].flatMap((id) => columns.get(id) ?? []);
+  };
+  return { columns, inFormula, behind };
+}
+
+type Columns = ReturnType<typeof columnsFrom>;
+
+/** `make`, asked once for each id. */
+function remember<T>(make: (id: string) => T): (id: string) => T {
+  const known = new Map<string, T>();
+  return (id) => {
+    if (!known.has(id)) known.set(id, make(id));
+    return known.get(id)!;
+  };
+}
+
+/**
+ * The columns that take something, by themselves or by way of others, from a database that somebody can read (`readable`) but
+ * that has no part in what is read now (`within`): those of the database, and of the ones it leads to.
+ */
+export function columnsOutside(db: Db, databaseId: string, within: CanRead, readable: CanRead): ReadonlySet<string> {
+  const { columns, behind } = columnsFrom((id) => listProperties(db, id), databaseId, (id) => within(id));
+  const leading = new Set([...columns].filter(([, { beyond }]) => beyond !== null && readable(beyond)).map(([id]) => id));
+  if (!leading.size) return leading;
+  return new Set([...columns.keys()].filter((id) => behind([id]).some(({ p }) => leading.has(p.id))));
+}
+
+// --- What the steps of a button or an automation may take from ------------------------------------------------------------------
+
+/** The error of a step that needs a value from where not everyone may read who can read what it writes. */
+export const BEYOND_READERS = "beyond_readers";
+
+export interface Reach {
+  /** The rights to work out a formula with, on a row of this database; throws when it needs more than it may take. */
+  ofFormula(databaseId: string, expression: string): CanRead;
+  /**
+   * The same for a calculation over the rows of a database that the runner can open. `ids`: the columns it goes by, its own
+   * and those of the conditions. `columns`: all of the database that have to be worked out for it. These rights throw where
+   * others say no, which would leave a cell empty.
+   */
+  ofCalculation(databaseId: string, ids: readonly string[]): { canRead: CanRead; columns: ReadonlySet<string> };
+}
+
+/**
+ * What the computed values of steps may take from when others than the `runner` learn of them. They are worked out with the
+ * runner's rights, and whoever may edit a column or a view that they name decides what they read. So a database is taken from
+ * only when the runner can read it, and everyone who can open the database it is reached from can open it too: link by link,
+ * from the `place` the steps belong to on.
+ *
+ * `page`: where the runner is, which they can open; a place they can't open isn't named to them. `mayTell`: whether steps that
+ * only tell the runner are a way out.
+ */
+export function reachOf(db: Db, runner: UserRow, { place, page, mayTell }: { place: string; page: string; mayTell: boolean }): Reach {
+  const readable = canReadAs(db, runner.id);
+  // Read once for all the steps.
+  const readers = remember<PageReaders>((id) => readersOf(db, id));
+
+  /**
+   * Whether everyone who can open a page can open this database, by a role on it: whom a link shows the page has none, and a
+   * link to the database isn't known to all.
+   */
+  const everyone = remember((from) => remember((to) => !readers(from).link && [...readers(from).accounts].every((id) => readers(to).accounts.has(id))));
+  const allOpen = (from: string, to: string): boolean => to === from || to === place || everyone(from)(to);
+
+  const refusal = (from: string, to: string) => {
+    const locale = isLocale(runner.locale) ? runner.locale : DEFAULT_LOCALE;
+    // Short enough for the notice that says why a routine failed.
+    const titleOf = (id: string) => (getPageMeta(db, id)?.title || tIn(locale, "common.untitled")).replace(/^(.{79}).{2,}$/su, "$1…");
+    const names = { place: titleOf(readable(from) ? from : page), database: titleOf(to) };
+    const why = tIn(locale, readers(from).link ? "button.valuesPublic" : "button.valuesNotShared", names);
+    return new HttpError(403, BEYOND_READERS, mayTell ? `${why} ${tIn(locale, "button.valuesOnlyYou")}` : why);
+  };
+
+  /**
+   * What a value is worked out from that starts at the columns `start` gives of `home`; throws when it needs a database that the
+   * runner can read and the rule keeps out. `as`: the page whose readers count for what `home` leads to.
+   */
+  const take = (home: string, as: string, start: (columns: Columns) => string[]) => {
+    const propertiesOf = remember((id: string) => listProperties(db, id));
+    // Most values come from the row's own cells: then nobody's rights have to be looked up.
+    const own = columnsFrom(propertiesOf, home, () => false);
+    const plain = own.behind(start(own));
+    if (plain.every(({ beyond }) => !beyond)) return { behind: plain, taken: () => false };
+
+    const source = (id: string) => (id === home ? as : id);
+    const leads = remember((id: string) =>
+      [...new Set(propertiesOf(id).flatMap((p) => (p.type === "relation" && p.config.databaseId) || []))].filter((target) => readable(target)),
+    );
+    // The databases left out though one relation may be followed into them, each with the page that keeps it out.
+    const dropped = new Map<string, string>();
+    const reachedNow = (without?: string) => {
+      const reached = new Set([home]);
+      for (const from of reached) for (const to of leads(from)) if (to !== without && !dropped.has(to) && allOpen(source(from), to)) reached.add(to);
+      return reached;
+    };
+    let reached = reachedNow();
+    /**
+     * A database with two ways into it, one of which not everybody can go. A way back from what is only reached through it
+     * doesn't count: whoever reads there doesn't have to read here, and a value that goes that way is refused by itself.
+     */
+    const doubtful = () => {
+      for (const from of reached)
+        for (const to of leads(from))
+          if (reached.has(to) && !dropped.has(to) && !allOpen(source(from), to) && (to === home ? from === home : reachedNow(to).has(from))) return { from, to };
+      return null;
+    };
+    for (let found = doubtful(); found; found = doubtful()) {
+      dropped.set(found.to, source(found.from));
+      reached = reachedNow();
+    }
+
+    const taken = (id: string) => reached.has(id) && !dropped.has(id);
+    const columns = columnsFrom(propertiesOf, home, (to, from) => taken(to) && allOpen(source(from), to));
+    const behind = columns.behind(start(columns));
+    for (const { beyond, home: from } of behind) {
+      if (beyond && readable(beyond)) throw refusal(allOpen(source(from), beyond) ? dropped.get(beyond)! : source(from), beyond);
+    }
+    return { behind, taken };
+  };
+
+  return {
+    ofFormula(databaseId, expression) {
+      const { taken } = take(databaseId, place, (columns) => columns.inFormula(expression, databaseId));
+      // What the runner can't read themselves fails as it is worked out, like the same formula in a column.
+      return (id) => taken(id) && readable(id);
+    },
+    ofCalculation(databaseId, ids) {
+      if (!allOpen(place, databaseId)) throw refusal(place, databaseId);
+      const { behind, taken } = take(databaseId, databaseId, () => [...ids]);
+      // The runner can't read it: they aren't told what it is.
+      const lost = behind.find(({ beyond }) => beyond);
+      if (lost) throw new HttpError(400, "bad_calculation", t("formula.error.columnInError", { name: lost.p.name }));
+      const canRead: CanRead = Object.assign(
+        (id: string) => {
+          if (taken(id)) return true;
+          // Asked of a row too, when a condition names one.
+          const found = db.select({ kind: pages.kind, parentId: pages.parentId }).from(pages).where(eq(pages.id, id)).get();
+          if (found?.kind === "database") throw badCalculation();
+          return !!found?.parentId && taken(found.parentId) && readable(id);
+        },
+        { children: (parentId: string, rows: readonly string[]) => (taken(parentId) ? readable.children!(parentId, rows) : new Set<string>()) },
+      );
+      return { canRead, columns: new Set(behind.flatMap(({ p, home }) => (home === databaseId ? [p.id] : []))) };
+    },
+  };
+}

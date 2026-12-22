@@ -2,7 +2,9 @@ import { eq, inArray, or } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
   aiNoticeKey,
+  allViewFilters,
   buttonConfigSchema,
+  CALC_FUNCTIONS,
   calcVariables,
   cellFromText,
   DEFAULT_LOCALE,
@@ -11,6 +13,7 @@ import {
   intlLocale,
   isCalendarDay,
   isLocale,
+  isRelationIdentityOperator,
   FORMULA_TEMPLATE,
   namesAiResult,
   NOTIFY_PER_HOUR,
@@ -19,7 +22,9 @@ import {
   parseCalcVariable,
   PEOPLE_TYPES,
   RESULT_VARIABLE,
+  staysWithRunner,
   type AutomationRunOutcome,
+  type CalcFunction,
   type CalcResult,
   uniqueIdText,
   type CellValue,
@@ -39,10 +44,13 @@ import {
 import type { Db } from "./db/index.js";
 import { databaseForms, databaseViews, pages, publicForms, users } from "./db/schema.js";
 import { readContent, type Collab, type ProseMirrorNode } from "./collab.js";
-import { canReadAs, evaluateExpression, listProperties, getRowPage, toRow } from "./databases.js";
+import { canReadAs, evaluateExpression, findView, listProperties, getRowPage, toRow } from "./databases.js";
 import { getPageMeta } from "./pages.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
 import { HttpError, notFound } from "./http.js";
+import { withLocale } from "./i18n.js";
+import { badCalculation, calculate, findProperty, matchingRows } from "./query-rows.js";
+import { BEYOND_READERS, reachOf, type Reach } from "./reach.js";
 import { knownUserIds, type UserRow } from "./users.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { originHeader } from "./origin.js";
@@ -52,7 +60,7 @@ import { addNotification, countTold, toldLately } from "./notifications.js";
 import { addRoutineNotice } from "./routine-notices.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { addAiRows } from "./ai-rows.js";
-import { aiAddress, aiMarkdown, aiUrlCell, aiVariables, holdsAi, noticeVariables, type AiOutcome } from "./ai-step.js";
+import { aiAddress, aiMarkdown, aiUrlCell, aiVariables, conditionsOf, holdsAi, noticeVariables, type AiOutcome } from "./ai-step.js";
 import { sanitizeText } from "./ai-sanitize.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -144,6 +152,13 @@ export interface ButtonContext {
   /** Null for the steps of a personal routine, which has no page: `routine` says which one it is. */
   pageId: string | null;
   /**
+   * Where the steps belong: the database of an automation or of a button's column, the page a button is in. Who can open it
+   * decides what {{= }} and {{calc…}} may take from (reach.ts). Absent: `pageId`.
+   */
+  place?: string | null;
+  /** The steps as they were saved, when those of `config` are a trial's: they say who learns of what the steps work out. */
+  saved?: readonly ButtonStep[];
+  /**
    * The row, if any. `removed`: a row gone to the trash, as it was just before (automations.ts, rowRemoved). Its values
    * are read from there, since the row itself no longer is; {{= }} formulas can't read it, and steps can't change it.
    */
@@ -191,6 +206,7 @@ export function resolveButton(app: FastifyInstance, user: UserRow, source: RunBu
     return {
       config,
       pageId: page.id,
+      place: page.id,
       row: page.kind === "row" && page.parentId ? { databaseId: page.parentId, id: page.id } : null,
       source: noticeKey("button", source.blockId),
       actor: user.id,
@@ -203,6 +219,7 @@ export function resolveButton(app: FastifyInstance, user: UserRow, source: RunBu
   return {
     config: buttonConfigSchema.parse(prop.config.button ?? {}),
     pageId: page.id,
+    place: source.databaseId,
     row: { databaseId: source.databaseId, id: page.id },
     source: noticeKey("button", source.propertyId),
     actor: user.id,
@@ -419,6 +436,13 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   const result: RunButtonResult = { open: null, created: [] };
   const done = ctx.done ?? nothingDone();
   const note = (text: string) => (result.notes ??= []).push(text);
+  const place = ctx.place ?? ctx.pageId;
+  /**
+   * What {{= }} and {{calc…}} may take from, as others read what the steps write. Null when nobody but the runner learns of it:
+   * then all that they can read, as it is without a place, which has no row and no views.
+   */
+  const reach: Reach | null =
+    place === null || staysWithRunner(ctx.saved ?? config.steps) ? null : reachOf(db, user, { place, page: ctx.pageId ?? place, mayTell: !!ctx.routine });
   /**
    * {{= formula}}: computed as a formula column of the current row would be, e.g. {{= dateAdd(prop("Due"), 1, "weeks")}}.
    * Someone without an account gets none: a formula reads the row's columns.
@@ -426,7 +450,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   const compute = (expression: string): string => {
     if (anonymous) return "";
     try {
-      return formulaText(evaluateExpression(db, expression, ctx.row ?? null, canReadAs(db, user.id)));
+      const canRead = reach && ctx.row ? reach.ofFormula(ctx.row.databaseId, expression) : canReadAs(db, user.id);
+      return formulaText(evaluateExpression(db, expression, ctx.row ?? null, canRead));
     } catch (err) {
       if (err instanceof FormulaError) throw new HttpError(400, "bad_formula", t("button.formulaFailed", { expression: expression.trim(), message: err.message }));
       throw err;
@@ -517,6 +542,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         // "me" is nobody for an answer without an account.
         if (prop.type === "person") value = (value as string[]).filter(Boolean).map((v) => (UUID.test(v) ? v : findUser(db, v)));
       } catch (err) {
+        // It says what has to be shared, and nothing of a value.
+        if (err instanceof HttpError && err.code === BEYOND_READERS) throw err;
         // These errors say the value, and everyone who can open the database reads them in the automation's log. What an
         // AI wrote may rest on pages that only the automation's author can read.
         if (ctx.ai && text.includes("{{")) throw new HttpError(400, "invalid_value", t("error.invalidValue", { name: prop.name }));
@@ -528,12 +555,39 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   };
 
   /**
+   * One calculation over the rows that a view keeps, as the query route answers it to the runner; when others learn of it, only
+   * from what they may open as well.
+   */
+  const calculation = (databaseId: string, viewId: string, { column, fn }: { column: string | null; fn: string }): CalcResult | null => {
+    if (!getPageRole(db, user.id, databaseId)) throw notFound();
+    const view = findView(db, databaseId, viewId);
+    if (!view) throw notFound();
+    const properties = listProperties(db, databaseId);
+    const prop = column === null ? null : findProperty(properties, column);
+    if (prop === undefined) throw new HttpError(400, "unknown_property", t("error.unknownColumnName", { name: column! }));
+    if (!(CALC_FUNCTIONS as readonly string[]).includes(fn)) throw badCalculation();
+    const naming = allViewFilters(view.config).filter((f) => isRelationIdentityOperator(f.operator));
+    const goesBy = [...conditionsOf(view.config), ...naming].map((f) => f.propertyId);
+    const may = reach?.ofCalculation(databaseId, prop ? [prop.id, ...goesBy] : goesBy);
+    const { rows, rollupTargets } = matchingRows(db, {
+      databaseId,
+      properties,
+      view,
+      // In any order: it changes nothing for a calculation, and may go by columns that nothing else needs.
+      conditions: { ...view.config, sorts: [] },
+      reader: { id: user.id, canRead: may?.canRead ?? canReadAs(db, user.id) },
+      ...(may ? { columns: properties.filter((p) => may.columns.has(p.id)) } : {}),
+    });
+    return calculate(rollupTargets, prop, fn as CalcFunction, rows);
+  };
+
+  /**
    * {{calc.<view>.<column>.<function>}}: the calculation, over the view's filtered rows, as the runner reads them
    * (the same answer as the table's column calculation); empty when the view has no rows. A view that is gone, or a
    * calculation the column cannot make, fails the step before it writes anything. Not for someone without an account, nor
    * for a personal routine, which has no database whose views it could name: there they are empty.
    */
-  const calculations = async (step: ButtonStep) => {
+  const calculations = (step: ButtonStep) => {
     if (anonymous || ctx.pageId === null) return;
     for (const name of calcVariables(JSON.stringify(step))) {
       if (name in vars) continue;
@@ -541,11 +595,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       if (!parsed) throw new HttpError(400, "bad_calculation", t("button.calcBad", { name }));
       const view = db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, parsed.viewId)).get();
       if (!view) throw new HttpError(404, "not_found", t("button.calcMissing", { name }));
-      const { calc } = await call<{ calc: CalcResult | null }>("POST", address`/databases/${view.databaseId}/query`, {
-        viewId: parsed.viewId,
-        calc: { propertyId: parsed.propertyId, fn: parsed.fn },
-      });
-      vars[name] = calcText(calc);
+      // In the runner's language, whoever set the steps off: a condition may compare texts that are worked out.
+      const locale = isLocale(user.locale) ? user.locale : DEFAULT_LOCALE;
+      vars[name] = calcText(withLocale(locale, () => calculation(view.databaseId, parsed.viewId, { column: parsed.propertyId, fn: parsed.fn })));
     }
   };
 
@@ -566,7 +618,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   };
 
   const run = async (step: ButtonStep, index: number) => {
-    await calculations(step);
+    calculations(step);
     switch (step.type) {
       case "ai": {
         const { ai } = ctx;
@@ -616,12 +668,13 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         const parent = getPageMeta(db, parentId);
         if (!parent) throw notFound();
         const title = fill(step.title).trim().slice(0, 500);
+        // Before the page is made: a formula in it may fail, which must not leave an empty one behind.
+        const content = step.content ? markdown(step.content) : "";
         const byModel = holdsModelText(step.title);
         const { page: made } = await call<{ page: { id: string; title: string } }>("POST", "/pages", { workspaceId: parent.workspaceId, parentId, title });
         done.pages.push({ id: made.id, named: !byModel });
         done.place = made.id;
         if (step.templateId) await call("POST", address`/pages/${made.id}/apply-template`, { templateId: step.templateId });
-        const content = step.content ? markdown(step.content) : "";
         if (content.trim()) await call("POST", address`/pages/${made.id}/content`, { markdown: content });
         const final = db.select({ title: pages.title }).from(pages).where(eq(pages.id, made.id)).get();
         created(made.id, final?.title ?? title, byModel);

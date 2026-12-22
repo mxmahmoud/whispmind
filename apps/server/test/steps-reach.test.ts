@@ -1,0 +1,663 @@
+import { randomUUID } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { eq } from "drizzle-orm";
+import { AI_RUN_LIMITS, staysWithRunner, type AutomationRun, type ButtonStep, type DatabaseProperty } from "@whispmind/shared";
+import type { AiProvider } from "../src/ai-types.js";
+import { evaluateExpression, listProperties } from "../src/databases.js";
+import { pages, users } from "../src/db/schema.js";
+import { readersOf } from "../src/permissions.js";
+import { matchingRows } from "../src/query-rows.js";
+import { reachOf } from "../src/reach.js";
+import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
+
+/**
+ * What the computed values of steps, {{= formula}} and {{calc…}}, may take from: they are worked out with the rights of the
+ * person the steps run as, and written where others read them. Alex owns Tickets, which Kim edits, and Customers, which Kim
+ * can't open; Lee is there for what only some may open.
+ */
+
+let app: FastifyInstance;
+let admin: Client;
+let alex: Client;
+let kim: Client;
+let lee: Client;
+let kimId: string;
+let leeId: string;
+
+const limits = AI_RUN_LIMITS as unknown as { automationCoolDownMs: number };
+const coolDown = limits.automationCoolDownMs;
+
+beforeEach(async () => {
+  limits.automationCoolDownMs = 0;
+  app = await makeApp();
+  admin = await setupAdmin(app);
+  const member = (name: string) => inviteUser(app, admin, { name, email: `${name.toLowerCase()}@example.com`, password: "a-long-password", locale: "en" });
+  [alex, kim, lee] = [await member("Alex"), await member("Kim"), await member("Lee")];
+  [kimId, leeId] = [await kim.id(), await lee.id()];
+});
+afterEach(async () => {
+  limits.automationCoolDownMs = coolDown;
+  await app.close();
+});
+
+const NAME = "CUSTOMER-NAME";
+const PHONE = "CUSTOMER-PHONE";
+const CREDIT = 7103771;
+/** What Kim may read nowhere: anything of the customer, and that there is a database of that name. */
+const HIDDEN = /CUSTOMER-|7103771|Customers/;
+const TO_PHONE = 'prop("Customer").map(current.prop("Phone")).join(", ")';
+
+interface Made {
+  id: string;
+  view: string;
+  /** Column ids by name; "title" too. */
+  col: Record<string, string>;
+}
+async function newDatabase(title: string, columns: [name: string, type: string, config?: Record<string, unknown>][] = [], client = alex, parentId: string | null = null): Promise<Made> {
+  const res = await client.post("/api/databases", { workspaceId: await client.personalWorkspace(), parentId, title });
+  expect(res.statusCode, res.body).toBe(200);
+  const { id, properties, views } = res.json().database as { id: string; properties: DatabaseProperty[]; views: { id: string }[] };
+  const made: Made = { id, view: views[0]!.id, col: { title: properties.find((p) => p.type === "title")!.id } };
+  for (const [name, type, config] of columns) await newColumn(made, name, type, config, client);
+  return made;
+}
+async function newColumn(db: Made, name: string, type: string, config: Record<string, unknown> = {}, client = alex) {
+  const res = await client.post(`/api/databases/${db.id}/properties`, { name, type, config });
+  expect(res.statusCode, res.body).toBe(200);
+  db.col[name] = res.json().property.id;
+}
+const cellsOf = (db: Made, values: Record<string, unknown>) => Object.fromEntries(Object.entries(values).map(([name, value]) => [db.col[name]!, value]));
+async function newRow(db: Made, title: string, values: Record<string, unknown> = {}, client = alex): Promise<string> {
+  const res = await client.post(`/api/databases/${db.id}/rows`, { title, values: cellsOf(db, values) });
+  expect(res.statusCode, res.body).toBe(200);
+  return res.json().row.id;
+}
+async function change(client: Client, db: Made, row: string, values: Record<string, unknown>) {
+  const res = await client.patch(`/api/databases/${db.id}/rows/${row}`, { values: cellsOf(db, values) });
+  expect(res.statusCode, res.body).toBe(200);
+}
+async function setFormula(client: Client, db: Made, name: string, expression: string) {
+  const res = await client.patch(`/api/databases/${db.id}/properties/${db.col[name]}`, { config: { expression } });
+  expect(res.statusCode, res.body).toBe(200);
+}
+const filterView = async (client: Client, db: Made, filters: unknown[]) => {
+  const res = await client.patch(`/api/databases/${db.id}/views/${db.view}`, { config: { filters } });
+  expect(res.statusCode, res.body).toBe(200);
+};
+async function share(id: string, userId: string, role = "viewer", client = alex) {
+  const res = await client.put(`/api/pages/${id}/shares`, { userId, role });
+  expect(res.statusCode, res.body).toBe(200);
+}
+const publish = async (id: string) => expect((await alex.put(`/api/pages/${id}/public-link`, {})).statusCode).toBe(200);
+const cell = async (client: Client, db: Made, row: string, name: string) => (await client.get(`/api/databases/${db.id}/rows/${row}`)).json().row.values[db.col[name]!] ?? null;
+const textOf = async (client: Client, page: string) => (await client.get(`/api/pages/${page}/content`)).json().markdown as string;
+const noticesOf = async (client: Client) => (await client.get("/api/comments/notifications")).json().notifications as { title: string; excerpt: string }[];
+
+/** Customers with one customer, and Tickets with one ticket about it, which Kim edits. */
+async function tickets() {
+  const customers = await newDatabase("Customers", [
+    ["Phone", "text"],
+    ["Credit", "number"],
+  ]);
+  const customer = await newRow(customers, NAME, { Phone: PHONE, Credit: CREDIT });
+  const db = await newDatabase("Tickets", [
+    ["Note", "text"],
+    ["Summary", "text"],
+    ["Amount", "number"],
+    ["Info", "formula", { expression: 'prop("Note")' }],
+    ["Customer", "relation", { databaseId: customers.id }],
+  ]);
+  const throughCustomer = { relationPropertyId: db.col.Customer };
+  await newColumn(db, "Phones", "rollup", { ...throughCustomer, targetPropertyId: customers.col.Phone, rollupFunction: "show_original" });
+  await newColumn(db, "Credits", "rollup", { ...throughCustomer, targetPropertyId: customers.col.Credit, rollupFunction: "sum" });
+  // A relation between the rows of the database itself.
+  await newColumn(db, "Before", "relation", { databaseId: db.id });
+  await share(db.id, kimId, "editor");
+  expect((await kim.get(`/api/databases/${customers.id}`)).statusCode).toBe(404);
+  const earlier = await newRow(db, "Earlier", { Note: "NOTE-BEFORE", Amount: 2 });
+  const row = await newRow(db, "Ticket", { Note: "NOTE", Amount: 21, Customer: [customer], Before: [earlier] });
+  // The app shows Kim nothing of the customer.
+  expect((await kim.get(`/api/databases/${db.id}`)).body).not.toMatch(HIDDEN);
+  return { db, row, customers, customer };
+}
+
+const onChange = { type: "row_changed", propertyIds: [] as string[] };
+const manual = { type: "manual" };
+const runner = { kind: "runner" };
+const setSummary = (db: Made, text: string) => ({ type: "update_row", values: { [db.col.Summary!]: text } });
+const append = (pageId: string | null, content: string) => ({ type: "append_page", pageId, content });
+const tell = (to: unknown[], title: string, body = "") => ({ type: "notify", to, title, body });
+
+/** A routine of Alex's, or of `client`'s, that every editor of its database may see whole. */
+async function routine(db: Made, steps: unknown[], trigger: Record<string, unknown> = onChange, client = alex): Promise<string> {
+  const res = await client.post(`/api/databases/${db.id}/automations`, { name: "Sum up", enabled: true, access: { edit: "editors", ask: false }, trigger, steps });
+  expect(res.statusCode, res.body).toBe(200);
+  return res.json().automation.id;
+}
+async function settle() {
+  for (let i = 0; i < 3; i++) {
+    await app.automations.idle();
+    await app.aiRuns.idle();
+  }
+}
+const lastRun = async (id: string, client = alex) => ((await client.get(`/api/automations/${id}`)).json().automation.runs as AutomationRun[])[0];
+async function byHand(id: string, more: Record<string, unknown> = {}, client = alex) {
+  const res = await client.post(`/api/automations/${id}/run`, more);
+  expect(res.statusCode, res.body).toBe(200);
+  await settle();
+  return lastRun(id, client);
+}
+
+const SHARE = "Not everyone who can open “Tickets” can open “Customers”, so this step can't use values from it. Share “Customers” with them first.";
+const ONLY_YOU = "Or let the steps only notify you.";
+const refused = { status: "error", error: `Step 1: ${SHARE} ${ONLY_YOU}` };
+
+describe("a formula in a routine's step", () => {
+  it("takes nothing from a database that not every reader can open, and says so to its owner alone", async () => {
+    const { db, row, customers } = await tickets();
+    const id = await routine(db, [setSummary(db, '{{= prop("Info")}}')]);
+    await change(kim, db, row, { Amount: 1 });
+    await settle();
+    expect(await cell(kim, db, row, "Summary")).toBe("NOTE");
+
+    await setFormula(kim, db, "Info", TO_PHONE);
+    await change(kim, db, row, { Amount: 2 });
+    await settle();
+    expect(await lastRun(id)).toMatchObject(refused);
+    // Not even emptied.
+    expect(await cell(kim, db, row, "Summary")).toBe("NOTE");
+    expect(JSON.stringify(await noticesOf(alex))).toContain(SHARE);
+
+    // Kim learns that it failed, and nothing of why.
+    expect(await lastRun(id, kim)).toMatchObject({ status: "error", error: null, note: null });
+    const seen = [
+      await kim.get(`/api/automations/${id}?runs=20`),
+      await kim.get(`/api/databases/${db.id}/automations?runs=20`),
+      await kim.get("/api/automations"),
+      await kim.get("/api/comments/notifications"),
+      await kim.get(`/api/databases/${db.id}`),
+    ];
+    for (const res of seen) expect(res.body).not.toMatch(HIDDEN);
+    expect((await admin.get("/api/admin/audit")).body).not.toMatch(HIDDEN);
+
+    await share(customers.id, kimId);
+    await change(kim, db, row, { Amount: 3 });
+    await settle();
+    expect(await lastRun(id)).toMatchObject({ status: "ok", error: null });
+    expect(await cell(kim, db, row, "Summary")).toBe(PHONE);
+  });
+
+  it("is refused before the step writes anything, also when it reads a column of another one's name", async () => {
+    const { db, row } = await tickets();
+    const doubled = await routine(db, [setSummary(db, '{{= prop("Amount") * 2}}')]);
+    await change(kim, db, row, { Note: "one" });
+    await settle();
+    expect(await cell(kim, db, row, "Summary")).toBe("42");
+    await newColumn(db, "Amount", "formula", { expression: 'prop("Customer").map(current.prop("Credit")).sum()' }, kim);
+    await change(kim, db, row, { Note: "two" });
+    await settle();
+    expect(await lastRun(doubled)).toMatchObject(refused);
+    expect(await cell(kim, db, row, "Summary")).toBe("42");
+  });
+
+  it("is refused in every text of a step, and leaves no page behind", async () => {
+    const { db, row } = await tickets();
+    const board = await alex.createPage(await alex.personalWorkspace(), "Board");
+    const value = `{{= ${TO_PHONE}}}`;
+    const steps = [
+      { type: "create_page", parentId: board, title: "Digest", content: value, open: false },
+      { type: "create_page", parentId: board, title: value, content: "", open: false },
+      { type: "add_row", databaseId: db.id, values: { [db.col.title!]: "New", [db.col.Summary!]: value } },
+      append(null, value),
+      tell([{ kind: "users", userIds: [kimId] }], "Digest", value),
+      { type: "webhook", url: "https://hooks.example.com/", body: value },
+    ];
+    for (const step of steps) {
+      const id = await routine(db, [step]);
+      await change(alex, db, row, { Amount: Math.random() });
+      await settle();
+      expect(await lastRun(id), JSON.stringify(step)).toMatchObject(refused);
+      await alex.delete(`/api/automations/${id}`);
+    }
+    expect(app.db.select().from(pages).where(eq(pages.parentId, board)).all()).toEqual([]);
+    expect((await alex.get(`/api/databases/${db.id}`)).json().database.rows).toHaveLength(2);
+    expect(await textOf(kim, row)).toBe("");
+    expect(JSON.stringify(await noticesOf(kim))).not.toMatch(HIDDEN);
+  });
+
+  it("goes by the names of columns and what they lead to, not by what the cells hold", async () => {
+    const { db, row } = await tickets();
+    const id = await routine(db, [setSummary(db, `{{= if(prop("Amount") > 1000, ${TO_PHONE}, "few")}}`)]);
+    for (const values of [{ Amount: 1 }, { Customer: [] }]) {
+      await change(alex, db, row, values);
+      await settle();
+      expect(await lastRun(id)).toMatchObject(refused);
+    }
+  });
+
+  it("holds link by link: what a reader of the database in between can't open stays out", async () => {
+    const { db, row, customers, customer } = await tickets();
+    const regions = await newDatabase("Regions", [["Head", "text"]]);
+    const north = await newRow(regions, "North", { Head: "REGION-HEAD" });
+    await newColumn(customers, "Region", "relation", { databaseId: regions.id });
+    await newColumn(customers, "Heads", "formula", { expression: 'prop("Region").map(current.prop("Head")).join(", ")' });
+    await change(alex, customers, customer, { Region: [north] });
+    for (const id of [customers.id, regions.id]) await share(id, kimId);
+    // Everyone who opens Tickets opens all three. Lee opens only Customers.
+    await share(customers.id, leeId);
+    await newColumn(db, "Far", "formula", { expression: 'prop("Customer").map(current.prop("Heads")).join(", ")' });
+
+    const far = await routine(db, [setSummary(db, '{{= prop("Far")}}')]);
+    await change(alex, db, row, { Amount: 1 });
+    await settle();
+    expect(await lastRun(far)).toMatchObject({ status: "error", error: expect.stringContaining("Not everyone who can open “Customers” can open “Regions”") });
+    // Nor by another way, while the one through Customers is there.
+    await newColumn(db, "Region", "relation", { databaseId: regions.id });
+    await change(alex, db, row, { Region: [north] });
+    await alex.delete(`/api/automations/${far}`);
+    const direct = await routine(db, [setSummary(db, '{{= prop("Region")}}')]);
+    await change(alex, db, row, { Amount: 2 });
+    await settle();
+    expect(await lastRun(direct)).toMatchObject({ status: "error", error: expect.stringContaining("Not everyone who can open “Customers” can open “Regions”") });
+    expect(await cell(alex, db, row, "Summary")).toBeNull();
+    // Customers itself is open to all of them.
+    await alex.delete(`/api/automations/${direct}`);
+    await routine(db, [setSummary(db, '{{= prop("Phones")}}')]);
+    await change(alex, db, row, { Amount: 3 });
+    await settle();
+    expect(await cell(kim, db, row, "Summary")).toBe(PHONE);
+
+    await share(regions.id, leeId);
+    await routine(db, [append(null, '{{= prop("Far")}} of {{= prop("Region")}}')]);
+    await change(alex, db, row, { Amount: 4 });
+    await settle();
+    expect(await textOf(kim, row)).toBe("REGION-HEAD of North");
+  });
+
+  it("isn't kept from a database by a relation that leads back into it", async () => {
+    const { db, row, customers, customer } = await tickets();
+    // Lee opens Regions, which lists its customers, and not Customers.
+    const regions = await newDatabase("Regions", [["Members", "relation", { databaseId: customers.id }]]);
+    await newColumn(regions, "Reached at", "formula", { expression: 'prop("Members").map(current.prop("Phone")).join(", ")' });
+    const north = await newRow(regions, "North", { Members: [customer] });
+    await newColumn(customers, "Region", "relation", { databaseId: regions.id });
+    await change(alex, customers, customer, { Region: [north] });
+    for (const id of [customers.id, regions.id]) await share(id, kimId);
+    await share(regions.id, leeId);
+    const good = await routine(db, [setSummary(db, '{{= prop("Phones")}} {{= prop("Customer").map(current.prop("Region")).join(", ")}}')]);
+    await change(alex, db, row, { Amount: 1 });
+    await settle();
+    expect(await lastRun(good)).toMatchObject({ status: "ok" });
+    expect(await cell(kim, db, row, "Summary")).toBe(`${PHONE} North`);
+    await alex.delete(`/api/automations/${good}`);
+    // The way back itself is one that Lee can't go.
+    const back = await routine(db, [setSummary(db, '{{= prop("Customer").map(current.prop("Region").map(current.prop("Reached at"))).join(", ")}}')]);
+    await change(alex, db, row, { Amount: 2 });
+    await settle();
+    expect(await lastRun(back)).toMatchObject({ status: "error", error: expect.stringContaining("Not everyone who can open “Regions” can open “Customers”") });
+  });
+
+  it("counts whoever a group brings, and everyone where a link publishes the place", async () => {
+    const { db, row, customers } = await tickets();
+    const group = (await admin.post("/api/admin/groups", { name: "Support" })).json().group.id as string;
+    await admin.put(`/api/admin/groups/${group}/members`, { userId: kimId });
+    const res = await alex.put(`/api/pages/${customers.id}/group-shares`, { groupId: group, role: "viewer" });
+    expect(res.statusCode, res.body).toBe(200);
+    const id = await routine(db, [setSummary(db, '{{= prop("Phones")}}')]);
+    await change(alex, db, row, { Amount: 1 });
+    await settle();
+    expect(await lastRun(id)).toMatchObject({ status: "ok" });
+    expect(await cell(kim, db, row, "Summary")).toBe(PHONE);
+
+    await change(alex, db, row, { Summary: "" });
+    await settle();
+    expect(await cell(kim, db, row, "Summary")).toBe(PHONE);
+    // Every account can open both databases now, and whoever has the link opens one of them.
+    await publish(db.id);
+    await alex.patch(`/api/databases/${db.id}/rows/${row}`, { values: cellsOf(db, { Summary: "before" }) });
+    await settle();
+    expect(await lastRun(id)).toMatchObject({
+      status: "error",
+      error: `Step 1: “Tickets” can be opened with a public link, so this step can't use values from “Customers”. Turn the link off first. ${ONLY_YOU}`,
+    });
+    expect(await cell(kim, db, row, "Summary")).toBe("before");
+    // Its own columns are what the link shows.
+    await alex.delete(`/api/automations/${id}`);
+    await routine(db, [setSummary(db, '{{= prop("Info") + "/" + prop("Before").map(current.prop("Note")).join(", ")}}')]);
+    await change(alex, db, row, { Amount: 2 });
+    await settle();
+    expect(await cell(kim, db, row, "Summary")).toBe("NOTE/NOTE-BEFORE");
+  });
+
+  it("counts a link that publishes a page above it", async () => {
+    const above = await alex.createPage(await alex.personalWorkspace(), "Above");
+    const others = await newDatabase("Others", [["Word", "text"]]);
+    const db = await newDatabase("Below", [["Summary", "text"], ["Note", "text"], ["Other", "relation", { databaseId: others.id }]], alex, above);
+    const row = await newRow(db, "Row", { Other: [await newRow(others, "OTHER")] });
+    const id = await routine(db, [setSummary(db, '{{= prop("Other")}}')]);
+    await change(alex, db, row, { Note: "1" });
+    await settle();
+    expect(await cell(alex, db, row, "Summary")).toBe("OTHER");
+    await publish(above);
+    await change(alex, db, row, { Note: "2" });
+    await settle();
+    expect(await lastRun(id)).toMatchObject({ status: "error", error: expect.stringContaining("“Below” can be opened with a public link") });
+  });
+});
+
+describe("a calculation in a routine's step", () => {
+  /** A page that Kim reads. */
+  async function report() {
+    const page = await alex.createPage(await alex.personalWorkspace(), "Report");
+    await share(page, kimId);
+    return page;
+  }
+
+  it("counts no rows by a value that not every reader may open", async () => {
+    const { db } = await tickets();
+    const page = await report();
+    const id = await routine(db, [append(page, `Open: {{calc.${db.view}.count_all}}`)], manual);
+    expect(await byHand(id)).toMatchObject({ status: "ok" });
+    expect(await textOf(kim, page)).toBe("Open: 2");
+    // A right guess and a wrong one end the same way.
+    for (const value of [PHONE, "CUSTOMER-FAX"]) {
+      await filterView(kim, db, [{ propertyId: db.col.Phones, operator: "contains", value }]);
+      expect(await byHand(id)).toMatchObject(refused);
+    }
+    // Nor in a group of conditions, one of which would do.
+    const either = [{ propertyId: db.col.Amount, operator: "gt", value: 0 }, { mode: "and", children: [{ propertyId: db.col.Phones, operator: "is_empty" }] }];
+    expect((await kim.patch(`/api/databases/${db.id}/views/${db.view}`, { config: { filterGroup: { mode: "or", children: either } } })).statusCode).toBe(200);
+    expect(await byHand(id)).toMatchObject(refused);
+    expect(await textOf(kim, page)).toBe("Open: 2");
+    // A condition without a value keeps no row out, and asks for none.
+    await filterView(kim, db, [{ propertyId: db.col.Phones, operator: "contains", value: "" }, { propertyId: db.col.Amount, operator: "gt", value: 10 }]);
+    expect(await byHand(id)).toMatchObject({ status: "ok" });
+    expect(await textOf(kim, page)).toBe("Open: 2\n\nOpen: 1");
+  });
+
+  it("makes no sum over cells that not every reader may open, and no 0 of them", async () => {
+    const { db, customers } = await tickets();
+    await newColumn(db, "Said", "formula", { expression: 'prop("Customer").map(current.prop("Credit")).sum()' }, kim);
+    const page = await report();
+    const calc = (name: string, fn: string) => `{{calc.${db.view}.${db.col[name]}.${fn}}}`;
+    const sum = await routine(db, [append(page, `Sum: ${calc("Credits", "sum")}`)], manual);
+    expect(await byHand(sum)).toMatchObject(refused);
+    // As in the other ways to name one, and a column by its name.
+    for (const value of [calc("Said", "sum"), calc("Phones", "count_values"), calc("Customer", "count_values"), `{{calc.${db.view}.Credits.sum}}`]) {
+      const id = await routine(db, [append(page, value)], onChange);
+      await newRow(db, "Another", { Amount: 0 });
+      const row = (await alex.get(`/api/databases/${db.id}`)).json().database.rows[0].id as string;
+      await change(alex, db, row, { Amount: Math.random() });
+      await settle();
+      expect(await lastRun(id), value).toMatchObject(refused);
+      await alex.delete(`/api/automations/${id}`);
+    }
+    expect(await textOf(kim, page)).toBe("");
+    await share(customers.id, kimId);
+    expect(await byHand(sum)).toMatchObject({ status: "ok" });
+    expect(await textOf(kim, page)).toBe(`Sum: ${CREDIT}`);
+  });
+
+  it("reads a view elsewhere only where everyone who can open the routine's database can", async () => {
+    const { db } = await tickets();
+    const costs = await newDatabase("Costs", [["Cost", "number"]]);
+    await newRow(costs, "Rent", { Cost: 700 });
+    const page = await report();
+    const id = await routine(db, [append(page, `{{calc.${costs.view}.${costs.col.Cost}.sum}} in {{calc.${costs.view}.count_all}}`)], manual);
+    expect(await byHand(id)).toMatchObject({ status: "error", error: expect.stringContaining("Not everyone who can open “Tickets” can open “Costs”") });
+    expect(await textOf(kim, page)).toBe("");
+    await share(costs.id, kimId);
+    expect(await byHand(id)).toMatchObject({ status: "ok" });
+    expect(await textOf(kim, page)).toBe("700 in 1");
+  });
+
+  it("fails too where the routine's owner can't open what it reads, without naming it", async () => {
+    const { db, row } = await tickets();
+    const id = await routine(db, [append(null, `{{calc.${db.view}.${db.col.Credits}.sum}}`)], onChange, kim);
+    await change(kim, db, row, { Amount: 1 });
+    await settle();
+    expect(await lastRun(id, kim)).toMatchObject({ status: "error", error: "Step 1: The column “Customer” has an error." });
+    await kim.delete(`/api/automations/${id}`);
+    const formula = await routine(db, [append(null, '{{= prop("Credits")}}')], onChange, kim);
+    await change(kim, db, row, { Amount: 2 });
+    await settle();
+    const run = await lastRun(formula, kim);
+    expect(run).toMatchObject({ status: "error", error: expect.stringContaining("has an error") });
+    expect(run!.error).not.toMatch(HIDDEN);
+    expect(await textOf(alex, row)).toBe("");
+  });
+
+  it("holds a condition that names a row to the same rule", async () => {
+    const { db, customers, customer } = await tickets();
+    const page = await report();
+    const id = await routine(db, [append(page, `{{calc.${db.view}.count_all}}`)], manual);
+    await filterView(alex, db, [{ propertyId: db.col.Customer, operator: "contains_id", value: customer }]);
+    expect(await byHand(id)).toMatchObject(refused);
+    await share(customers.id, kimId);
+    expect(await byHand(id)).toMatchObject({ status: "ok" });
+    expect(await textOf(kim, page)).toBe("1");
+  });
+});
+
+describe("steps that tell only the person they run as", () => {
+  it("are those that tell nobody else and write nowhere", () => {
+    const told = tell([runner], "Digest") as ButtonStep;
+    const ask = (kind: string) => ({ type: "ai", output: { kind } }) as unknown as ButtonStep;
+    for (const steps of [[told], [told, told], [ask("text"), told], [ask("text")]]) expect(staysWithRunner(steps), JSON.stringify(steps)).toBe(true);
+    const leaving = [
+      tell([runner, { kind: "users", userIds: [kimId] }], "Digest"),
+      tell([{ kind: "people", propertyId: "who", fallback: "runner" }], "Digest"),
+      { type: "open", url: "/page/x" },
+      { type: "webhook", url: "https://hooks.example.com/" },
+      append(null, "x"),
+      { type: "update_row", values: {} },
+    ] as unknown as ButtonStep[];
+    for (const step of leaving) expect(staysWithRunner([told, step]), JSON.stringify(step)).toBe(false);
+    for (const steps of [[ask("rows")], [ask("fields"), told], [told, ask("text")]]) expect(staysWithRunner(steps), JSON.stringify(steps)).toBe(false);
+  });
+
+  it("are worked out with all that person may read, and tried out the same way", async () => {
+    const { db, row } = await tickets();
+    const id = await routine(db, [tell([runner], "Digest", `{{= prop("Phones")}} {{calc.${db.view}.${db.col.Credits}.sum}}`)]);
+    await change(kim, db, row, { Amount: 1 });
+    await settle();
+    expect(await lastRun(id)).toMatchObject({ status: "ok" });
+    const told = () => noticesOf(alex).then((all) => all.filter((n) => n.title === "Digest").map((n) => n.excerpt));
+    expect(await told()).toEqual([`${PHONE} ${CREDIT}`]);
+    await alex.post(`/api/comments/notifications/read-all`);
+    expect(await byHand(id, { trial: true, rowId: row })).toMatchObject({ status: "ok", outcome: { trial: true } });
+    expect(await told()).toContain(`${PHONE} ${CREDIT}`);
+    expect(JSON.stringify(await noticesOf(kim))).not.toMatch(HIDDEN);
+  });
+
+  it("aren't those of a trial, which only tells its owner in place of the others", async () => {
+    const { db, row } = await tickets();
+    const id = await routine(db, [tell([runner, { kind: "users", userIds: [kimId] }], "Digest", '{{= prop("Phones")}}')]);
+    expect(await byHand(id, { trial: true, rowId: row })).toMatchObject({ ...refused, outcome: { trial: true } });
+    await change(alex, db, row, { Amount: 1 });
+    await settle();
+    expect(await lastRun(id)).toMatchObject(refused);
+    expect(JSON.stringify(await noticesOf(alex))).not.toContain(PHONE);
+  });
+});
+
+describe("the steps after an AI step", () => {
+  const provider: AiProvider = {
+    info: () => ({ available: true, provider: "anthropic", model: "test-model", service: "anthropic", guests: false, efforts: ["default"], search: true, searchHost: null }),
+    budget: () => ({ limit: 0, used: 0 }),
+    complete: async () => ({ text: "Summed up.", ended: "ok" }),
+    retrieve: async () => ({ sources: [], passages: [] }),
+    search: async () => ({ results: [] }),
+  };
+
+  it("follow the same rule, and say why", async () => {
+    expect((await admin.put("/api/admin/settings", { aiRuns: true, aiAutomations: true })).statusCode).toBe(200);
+    app.aiRuns.provide(provider);
+    const { db, row } = await tickets();
+    const ask = { type: "ai", instructions: "Sum it up.", sources: {} };
+    const id = await routine(db, [ask, setSummary(db, '{{ai.text}} {{= prop("Phones")}}')]);
+    await change(kim, db, row, { Amount: 1 });
+    await settle();
+    expect(await lastRun(id)).toMatchObject({ status: "error", error: `Step 2: ${SHARE} ${ONLY_YOU}` });
+    expect(await cell(kim, db, row, "Summary")).toBeNull();
+    await alex.delete(`/api/automations/${id}`);
+
+    const own = await routine(db, [ask, tell([runner], "Digest", '{{ai.text}} {{= prop("Phones")}}')]);
+    await change(kim, db, row, { Amount: 2 });
+    await settle();
+    expect(await lastRun(own)).toMatchObject({ status: "ok" });
+    expect(JSON.stringify(await noticesOf(alex))).toContain(`Summed up. ${PHONE}`);
+  });
+});
+
+describe("a button", () => {
+  const NOW = "2026-11-02T08:30";
+  const press = (client: Client, source: Record<string, unknown>) => client.post("/api/buttons/run", { now: NOW, source });
+  /** A button column that Kim sets up in Tickets. */
+  async function buttonIn(db: Made, steps: unknown[]) {
+    await newColumn(db, `Button ${randomUUID()}`, "button", { button: { label: "Go", steps } }, kim);
+    return Object.values(db.col).at(-1)!;
+  }
+
+  it("in a column takes nothing from what not every reader of its database can open, whoever presses it", async () => {
+    const { db, row, customers } = await tickets();
+    const button = { kind: "column", databaseId: db.id, rowId: row, propertyId: await buttonIn(db, [setSummary(db, `{{= ${TO_PHONE}}}`)]) };
+    const answer = await press(alex, button);
+    expect(answer.statusCode, answer.body).toBe(403);
+    // Whoever presses a button isn't told by it, so that is no way out here.
+    expect(answer.json().message).toBe(`Step 1: ${SHARE}`);
+    const byCalc = await press(alex, { ...button, propertyId: await buttonIn(db, [setSummary(db, `{{calc.${db.view}.${db.col.Credits}.sum}}`)]) });
+    expect(byCalc.json().message).toBe(`Step 1: ${SHARE}`);
+    expect(await cell(kim, db, row, "Summary")).toBeNull();
+    // Opened in the presser's browser, on somebody's server.
+    const opens = await press(alex, { ...button, propertyId: await buttonIn(db, [{ type: "open", url: `https://example.com/?q={{= ${TO_PHONE}}}` }]) });
+    expect(opens.statusCode).toBe(403);
+    // Kim, who can't open it, isn't told its name.
+    const hers = await press(kim, button);
+    expect(hers.statusCode).toBe(400);
+    expect(hers.body).not.toMatch(HIDDEN);
+
+    const telling = { ...button, propertyId: await buttonIn(db, [tell([runner], "Digest", `{{= ${TO_PHONE}}}`)]) };
+    expect((await press(alex, telling)).statusCode).toBe(200);
+    expect(JSON.stringify(await noticesOf(kim))).not.toMatch(HIDDEN);
+
+    await share(customers.id, kimId);
+    expect((await press(alex, button)).statusCode).toBe(200);
+    expect(await cell(kim, db, row, "Summary")).toBe(PHONE);
+  });
+
+  it("names no database to someone who can press it and not open that", async () => {
+    const { db, row, customers } = await tickets();
+    const button = { kind: "column", databaseId: db.id, rowId: row, propertyId: await buttonIn(db, [setSummary(db, '{{= prop("Phones")}}')]) };
+    // Lee opens this one ticket, and Customers.
+    await share(row, leeId, "editor");
+    await share(customers.id, leeId);
+    const refusal = await press(lee, button);
+    expect(refusal.statusCode).toBe(403);
+    expect(refusal.json().message).toContain("Not everyone who can open “Ticket” can open “Customers”");
+    expect(refusal.body).not.toContain("Tickets");
+  });
+
+  /** A page with one button in its content. */
+  async function pageWithButton(page: string, steps: unknown[]) {
+    const content = { type: "doc", content: [{ type: "buttonBlock", attrs: { id: "go", config: { label: "Go", steps } } }] };
+    const res = await alex.put(`/api/pages/${page}/content`, { content });
+    expect(res.statusCode, res.body).toBe(200);
+    return { kind: "block", pageId: page, blockId: "go" };
+  }
+
+  it("in a page goes by who can open the page", async () => {
+    const { db } = await tickets();
+    const board = await alex.createPage(await alex.personalWorkspace(), "Board");
+    const count = await pageWithButton(board, [append(board, `{{calc.${db.view}.count_all}}`)]);
+    expect((await press(alex, count)).statusCode).toBe(200);
+    expect(await textOf(alex, board)).toMatch(/2$/);
+    await share(board, leeId);
+    expect((await press(alex, count)).json().message).toBe("Step 1: Not everyone who can open “Board” can open “Tickets”, so this step can't use values from it. Share “Tickets” with them first.");
+    await share(db.id, leeId);
+    expect((await press(alex, count)).statusCode).toBe(200);
+  });
+
+  it("in a row's page gives that row's own values to whoever can open only that page", async () => {
+    const { db, row } = await tickets();
+    await share(row, leeId);
+    expect((await lee.get(`/api/databases/${db.id}`)).statusCode).toBe(404);
+    const own = await pageWithButton(row, [setSummary(db, '{{= prop("Info") + prop("Amount")}}')]);
+    expect((await press(alex, own)).statusCode).toBe(200);
+    expect(await cell(alex, db, row, "Summary")).toBe("NOTE21");
+    // Another row of the database is nothing Lee can open.
+    const other = await pageWithButton(row, [setSummary(db, '{{= prop("Before")}}')]);
+    expect((await press(alex, other)).json().message).toContain("Not everyone who can open “Ticket” can open “Tickets”");
+    // Lee may press it, and isn't told what the database is called.
+    await share(row, leeId, "editor");
+    const refusal = await press(lee, other);
+    expect(refusal.statusCode).toBeGreaterThanOrEqual(400);
+    expect(refusal.body).not.toContain("Tickets");
+  });
+});
+
+describe("the rights that a value is read with", () => {
+  it("hold by themselves: a reading that asks for more than was named fails, and leaves nothing empty", async () => {
+    const { db, row, customers } = await tickets();
+    const user = app.db.select().from(users).where(eq(users.name, "Alex")).get()!;
+    const reach = reachOf(app.db, user, { place: db.id, page: db.id, mayTell: true });
+    // As if the column had been changed after it was looked at.
+    const canRead = reach.ofFormula(db.id, 'prop("Before")');
+    expect(evaluateExpression(app.db, 'prop("Before")', { databaseId: db.id, id: row }, canRead)).toEqual({ kind: "list", value: ["Earlier"] });
+    expect(() => evaluateExpression(app.db, 'prop("Customer")', { databaseId: db.id, id: row }, canRead)).toThrow("has an error");
+
+    const { canRead: strict, columns } = reach.ofCalculation(db.id, [db.col.Before!]);
+    expect([...columns]).toEqual([db.col.Before]);
+    expect(strict(db.id)).toBe(true);
+    expect(() => strict(customers.id)).toThrow("This calculation is not available");
+    const properties = listProperties(app.db, db.id);
+    const read = { databaseId: db.id, properties, view: undefined, conditions: {}, reader: { id: user.id, canRead: strict } };
+    expect(matchingRows(app.db, { ...read, columns: properties.filter((p) => columns.has(p.id)) }).rows).toHaveLength(2);
+    expect(() => matchingRows(app.db, read)).toThrow("This calculation is not available");
+  });
+
+  it("count everyone with a role, also who has no use of it now", async () => {
+    const { db, customers } = await tickets();
+    const [alexId, all] = [await alex.id(), () => [...readersOf(app.db, db.id).accounts].sort()];
+    expect(all()).toEqual([alexId, kimId].sort());
+    expect([...readersOf(app.db, customers.id).accounts]).toEqual([alexId]);
+    app.db.update(users).set({ disabled: true }).where(eq(users.id, kimId)).run();
+    expect(all()).toEqual([alexId, kimId].sort());
+    expect(readersOf(app.db, db.id).link).toBe(false);
+    await publish(db.id);
+    expect(readersOf(app.db, db.id).link).toBe(true);
+  });
+});
+
+describe("what stays as it was", () => {
+  it("gives a row's stored cells and nothing that is worked out: no formula, no rollup, a relation as ids", async () => {
+    const { db, row, customer } = await tickets();
+    await routine(db, [setSummary(db, "[{{row.Info}}|{{row.Phones}}|{{row.Credits}}|{{row.Customer}}|{{row.Note}}]")]);
+    await change(kim, db, row, { Amount: 1 });
+    await settle();
+    expect(await cell(kim, db, row, "Summary")).toBe(`[|||${customer}|NOTE]`);
+  });
+
+  it("works out what the row and its database hold themselves", async () => {
+    const { db, row } = await tickets();
+    await newColumn(db, "Notes before", "rollup", { relationPropertyId: db.col.Before, targetPropertyId: db.col.Note, rollupFunction: "show_original" });
+    const steps = [setSummary(db, `{{= prop("Info")}} {{= prop("Notes before")}} {{= prop("Before")}} {{calc.${db.view}.${db.col.Amount}.sum}} {{= 1 + 1}}`)];
+    const id = await routine(db, steps);
+    await change(kim, db, row, { Amount: 21 });
+    await change(kim, db, row, { Amount: 22 });
+    await settle();
+    expect(await lastRun(id)).toMatchObject({ status: "ok" });
+    expect(await cell(kim, db, row, "Summary")).toBe("NOTE NOTE-BEFORE Earlier 24 2");
+  });
+
+  it("works out what a relation leads to where everyone can open both databases", async () => {
+    const { db, row, customers } = await tickets();
+    await share(customers.id, kimId);
+    await filterView(kim, db, [{ propertyId: db.col.Phones, operator: "contains", value: PHONE }]);
+    await routine(db, [setSummary(db, `{{= prop("Customer")}} {{= prop("Phones")}} {{calc.${db.view}.${db.col.Credits}.sum}} {{calc.${db.view}.count_all}}`)]);
+    await change(kim, db, row, { Amount: 1 });
+    await settle();
+    expect(await cell(kim, db, row, "Summary")).toBe(`${NAME} ${PHONE} ${CREDIT} 1`);
+  });
+});

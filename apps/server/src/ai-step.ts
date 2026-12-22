@@ -7,12 +7,8 @@ import {
   applyView,
   cellText,
   fillTemplate,
-  filterGroupLeaves,
-  formulaReferences,
   hasOptions,
-  isFilterGroup,
   isRelationIdentityOperator,
-  parseFormula,
   t,
   usesAi,
   VALUELESS_OPERATORS,
@@ -57,7 +53,7 @@ import { toMarkdown } from "./markdown.js";
 import { parseMarkdown } from "./markdown-in.js";
 import { changeOrigin } from "./origin.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
-import { relatedReferences } from "./property-guard.js";
+import { columnsOutside } from "./reach.js";
 import { getInstanceSettings } from "./settings.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 import type { UserRow } from "./users.js";
@@ -288,57 +284,10 @@ function viewText(
 }
 
 /** The conditions a view applies, those left without a value apart. */
-const conditionsOf = ({ simpleFilters, filters, filterGroup }: ViewConfig) =>
+export const conditionsOf = ({ simpleFilters, filters, filterGroup }: ViewConfig) =>
   allViewFilters(filterGroup ? { simpleFilters, filterGroup } : { simpleFilters, filters }).filter(
     (f) => VALUELESS_OPERATORS.includes(f.operator) || (f.value !== null && f.value !== undefined && f.value !== ""),
   );
-
-/**
- * The columns that take something, by themselves or by way of others, from a database that the author can read (`readable`) but
- * that has no part in what is read now (`within`): those of the database, and of the ones it leads to. Told by what they lead
- * to, never by what their cells hold, since that must not be hinted at. A column that a formula reads of a related row is known
- * by its name only, and so is looked for in all of them.
- */
-function columnsOutside(db: Db, databaseId: string, within: CanRead, readable: CanRead): ReadonlySet<string> {
-  const outside = new Set<string>();
-  const columns: { p: DatabaseProperty; home: string }[] = [];
-  const reached = new Set([databaseId]);
-  // Goes on with the databases added on the way.
-  for (const home of reached) {
-    for (const p of listProperties(db, home)) {
-      columns.push({ p, home });
-      const target = p.type === "relation" ? p.config.databaseId : null;
-      if (!target) continue;
-      if (within(target)) reached.add(target);
-      else if (readable(target)) outside.add(p.id);
-    }
-  }
-  if (!outside.size) return outside;
-
-  const named = (names: string[], home?: string) => columns.filter((c) => names.includes(c.p.name) && (!home || c.home === home)).map((c) => c.p.id);
-  /** The columns that this one is worked out from. */
-  const from = ({ p, home }: (typeof columns)[number]): (string | null | undefined)[] => {
-    const { relationPropertyId, targetPropertyId, rollupDateProperty, rollupFilter, expression } = p.config;
-    if (p.type === "rollup") {
-      const conditions = rollupFilter ? filterGroupLeaves(isFilterGroup(rollupFilter) ? rollupFilter : { mode: "and", children: [rollupFilter] }) : [];
-      return [relationPropertyId, targetPropertyId, rollupDateProperty, ...conditions.map((f) => f.propertyId)];
-    }
-    if (p.type !== "formula" || !expression?.trim()) return [];
-    try {
-      const formula = parseFormula(expression);
-      return [...named(formulaReferences(formula), home), ...named(relatedReferences(formula))];
-    } catch {
-      // One that can't be read has no value for anybody.
-      return [];
-    }
-  };
-  const computed = columns.map((column) => ({ id: column.p.id, from: from(column) }));
-  for (let before = 0; outside.size > before; ) {
-    before = outside.size;
-    for (const { id, from } of computed) if (from.some((one) => !!one && outside.has(one))) outside.add(id);
-  }
-  return outside;
-}
 
 interface ViewRows {
   text: string;

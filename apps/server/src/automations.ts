@@ -735,12 +735,16 @@ export function createAutomations(app: FastifyInstance) {
   ): Promise<string | null> {
     // A removed row is in the trash: its notices lead to the database. A personal routine has neither.
     const pageId = rowId && !opts.removed ? rowId : a.databaseId;
+    const saved = stepsOf(a);
     const result = await runButton(
       app,
       runnerOf(author),
       {
-        config: { label: a.name, color: "default", steps: opts.trial ? triedSteps(stepsOf(a)) : stepsOf(a), form: null },
+        config: { label: a.name, color: "default", steps: opts.trial ? triedSteps(saved) : saved, form: null },
         pageId,
+        place: a.databaseId,
+        // A trial tells only its owner, and still fails where the run itself would.
+        saved,
         row: rowId && a.databaseId ? { databaseId: a.databaseId, id: rowId, ...(opts.removed ? { removed: opts.removed } : {}) } : null,
         // Notices about removed rows all lead to the database: named by the row too, each keeps its own entry in
         // the feed instead of replacing the one about the row removed before.
