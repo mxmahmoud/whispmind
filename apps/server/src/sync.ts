@@ -16,7 +16,8 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  *   uploaded before a push); a name is kept from the side that renamed the file last;
  * - comment threads and comments are kept whole from the side that changed them last. On a server, a push can only
  *   add, change or delete its own comments;
- * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton).
+ * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton), nor sets up
+ *   a column as the app itself would refuse it to the person who pushes (see refusedColumn).
  *
  * People are sent along with the changes that name them (`users`): the desktop app creates a disabled account for
  * each one it doesn't know, so that comments keep their author.
@@ -24,7 +25,9 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * Changes applied from a peer are recorded with its id as `origin`, so they aren't sent back to it.
  */
 import { randomBytes } from "node:crypto";
-import { hasRelationIdentityFilters, renamedFilename, type ButtonStep } from "@whispmind/shared";
+import { atLeast, hasRelationIdentityFilters, renamedFilename, type ButtonStep } from "@whispmind/shared";
+import { relationTargetRole, typeChangeRefusal } from "./column-rules.js";
+import { getPageRole } from "./permissions.js";
 import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
 import * as Y from "yjs";
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
@@ -476,6 +479,29 @@ function pushedButton(config: Record<string, unknown>, stored: unknown): Record<
   return unchanged ? config : { ...config, button: { ...(config.button as object), steps: kept } };
 }
 
+/**
+ * Whether the app would refuse a pushed column to the person who pushes it, by the rules of its own column routes:
+ * - a stored column doesn't become the title, or one that needs settings of its own, nor the other way round;
+ * - a relation leads to a database they can read, one they can edit when it is two-way (a value written here is then written
+ *   there too), and it stays with that database. Only what is new is asked about: others go on changing the rest of a relation
+ *   whose database they can't open.
+ * Neither the lock nor the trash counts for that database: a relation made before its database was locked or removed comes
+ * after that news, as pages go first.
+ */
+function refusedColumn(db: Db, pusher: string, column: SyncColumn, stored: Pick<SyncColumn, "type" | "config"> | undefined): boolean {
+  if (stored && typeChangeRefusal(stored.type, column.type)) return true;
+  if (column.type !== "relation") return false;
+  const named = (config: Record<string, unknown> | undefined, key: "databaseId" | "twinPropertyId") => config?.[key] || null;
+  const [target, twin] = [named(column.config, "databaseId"), named(column.config, "twinPropertyId")];
+  const [storedTarget, storedTwin] = [named(stored?.config, "databaseId"), named(stored?.config, "twinPropertyId")];
+  if (storedTarget && target !== storedTarget) return true;
+  if (target === storedTarget && (!twin || twin === storedTwin)) return false;
+  // One that isn't there is refused like one they can't open: the answer tells nobody which of the two it is.
+  if (typeof target !== "string") return true;
+  const kind = db.select({ kind: pages.kind }).from(pages).where(eq(pages.id, target)).get()?.kind;
+  return kind !== "database" || !atLeast(getPageRole(db, pusher, target, { includeTrashed: true }), relationTargetRole(!!twin));
+}
+
 /** Merges the incoming fields and cells into the page as it is here. Returns the fields to write, or null if nothing changes. */
 export function mergePage(
   local: SyncPage,
@@ -544,7 +570,7 @@ export interface ApplyOptions {
   fetchFile?: (id: string) => Promise<Buffer | null>;
   /** The people the changes name: those unknown here get a disabled account (the desktop app only). */
   users?: SyncUser[];
-  /** Who pushed the changes, on a server: comments other than theirs are left alone. */
+  /** Who pushed the changes, on a server: comments other than theirs are left alone, and columns are held to their rights. */
   pusher?: string;
   /** Explicit peer capability, required only for identity-filter view mutations on the server. */
   relationIdentityFilters?: boolean;
@@ -803,6 +829,7 @@ export async function applyChanges(
             // A column or a view stays in its database: an id that names one of another database, maybe of another
             // space, changes nothing.
             if (row && row.databaseId !== col.databaseId) continue;
+            if (opts.pusher && c.entity === "property" && refusedColumn(db, opts.pusher, col, row)) continue;
             // Historically the HTTP push stripped linked owner fields. Preserve that path for legacy
             // views; identity views retain their exact verified owner tuple.
             const config = opts.pusher && c.entity === "property" ? pushedButton(col.config, row?.config ?? null) : col.config;

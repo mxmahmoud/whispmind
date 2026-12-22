@@ -13,7 +13,6 @@ import {
   updatePropertyInput,
   updateViewInput,
   createViewInput,
-  STRUCTURAL_TYPES,
   renameFormulaReference,
   atLeast,
   type CellValue,
@@ -104,6 +103,7 @@ import { t } from "@whispmind/shared";
 import { fromAutomation, removedRows, rowSnapshot, serverTimeZone } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
+import { relationTargetRole, typeChangeRefusal } from "../column-rules.js";
 import { assertUnlocked } from "../locks.js";
 import { checkRoleLinks, keepOneParent, roleTwin, setStructure, shiftDependents } from "../subitems.js";
 import { recordActivity } from "../api-tokens.js";
@@ -696,7 +696,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (input.type === "relation") {
       if (!config.databaseId) throw new HttpError(400, "relation_target", t("error.relationTarget"));
       // Linking needs to see the other database; a two-way link also adds a column there.
-      requireDatabase(db, user.id, config.databaseId, input.twoWay ? "editor" : "viewer", { structure: input.twoWay });
+      requireDatabase(db, user.id, config.databaseId, relationTargetRole(!!input.twoWay), { structure: input.twoWay });
       if (input.twoWay) twin = { databaseId: config.databaseId, id: randomUUID() };
     } else {
       delete config.databaseId;
@@ -757,12 +757,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       checkNotifySteps(req, user, input.config.button.steps);
       checkNotifyColumns(properties, input.config.button.steps);
     }
-    if (input.type && input.type !== prop.type && (prop.type === "title" || input.type === "title")) {
-      throw new HttpError(400, "title_type", t("error.titleType"));
-    }
-    if (input.type && input.type !== prop.type && (STRUCTURAL_TYPES.includes(prop.type) || STRUCTURAL_TYPES.includes(input.type))) {
-      throw new HttpError(400, "structural_type", t("error.structuralType"));
-    }
+    const refusal = input.type ? typeChangeRefusal(prop.type, input.type) : null;
+    if (refusal) throw new HttpError(400, refusal, t(refusal === "title_type" ? "error.titleType" : "error.structuralType"));
     if (input.type && input.type !== prop.type) assertNotConstrained(db, req.params.id, prop, "changing its type");
     if (input.config && prop.type === "relation") {
       // The related database and the twin column are fixed once created.
