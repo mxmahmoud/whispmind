@@ -11,10 +11,20 @@ import { routineErrorText, useRunRoutine } from "./api";
  * itself, else the "⋯" menu.
  */
 
-/** Rows offered for a trial besides "the newest": enough to find one that was just added. */
+/** Rows offered for a trial besides the one the server takes by itself: enough to find one that was just added. */
 const ROWS_OFFERED = 50;
 
-function RowDialog({ rows, onCancel, onStart }: { rows: readonly DatabaseRow[]; onCancel: () => void; onStart: (rowId?: string) => void }) {
+function RowDialog({
+  rows,
+  dated,
+  onCancel,
+  onStart,
+}: {
+  rows: readonly DatabaseRow[];
+  dated: boolean;
+  onCancel: () => void;
+  onStart: (rowId?: string) => void;
+}) {
   const [rowId, setRowId] = useState("");
   const newest = [...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, ROWS_OFFERED);
   return (
@@ -22,7 +32,7 @@ function RowDialog({ rows, onCancel, onStart }: { rows: readonly DatabaseRow[]; 
       <div className="space-y-3" data-routine-try-row>
         <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("routine.trial.note")}</p>
         <Select className="w-full max-md:min-h-11" aria-label={t("editor.row")} value={rowId} onChange={(e) => setRowId(e.target.value)}>
-          <option value="">{t("routine.trial.newest")}</option>
+          <option value="">{t(dated ? "routine.trial.nextDate" : "routine.trial.changedLast")}</option>
           {newest.map((row) => (
             <option key={row.id} value={row.id}>
               {row.title || t("common.untitled")}
@@ -66,6 +76,7 @@ export function useTrial({
   id,
   offered,
   rows,
+  dated = false,
   dirty,
   save,
   started,
@@ -74,6 +85,8 @@ export function useTrial({
   offered: boolean;
   /** The rows to choose from, for a routine about rows; null for any other. */
   rows: readonly DatabaseRow[] | null;
+  /** It is about a date: the server then takes the row whose date comes next, and else the one changed last. */
+  dated?: boolean;
   dirty: boolean;
   /** Saves what was changed and leaves the routine on or off as it was; false when nothing was saved. */
   save: () => Promise<boolean>;
@@ -109,6 +122,6 @@ export function useTrial({
     available: offered && !!id && refused !== id,
     pending,
     start: () => (rows ? setAsking(true) : void go()),
-    dialog: asking && rows ? <RowDialog rows={rows} onCancel={() => setAsking(false)} onStart={(rowId) => void go(rowId)} /> : null,
+    dialog: asking && rows ? <RowDialog rows={rows} dated={dated} onCancel={() => setAsking(false)} onStart={(rowId) => void go(rowId)} /> : null,
   };
 }

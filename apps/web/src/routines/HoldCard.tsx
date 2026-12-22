@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { dateTimeFormat, intlLocale, t, type AutomationHold, type AutomationHoldPreview, type RoutineRefs } from "@whispmind/shared";
 import { Button } from "../components/ui";
+import { AiRunLine } from "./AiRunLine";
 
 /*
  * A result that waits for its owner's OK. All of it comes from a model, which may have read the web or other people's
@@ -28,8 +29,8 @@ function holdTitle(preview: AutomationHoldPreview, proposed: number | undefined,
 }
 
 /**
- * Holds all that applying would write, however long: it scrolls in its own box, so that Apply stays on the screen, and takes the
- * focus for the arrow keys.
+ * Holds all that applying would write, however long: it scrolls in its own box, which leaves room on the screen for the head
+ * above it and for Apply under it, and takes the focus for the arrow keys.
  */
 function Box({ label, children, ...marks }: { label: string; children: ReactNode; [mark: `data-${string}`]: boolean }) {
   return (
@@ -37,7 +38,7 @@ function Box({ label, children, ...marks }: { label: string; children: ReactNode
       role="group"
       aria-labelledby={label}
       tabIndex={0}
-      className="max-h-60 overflow-y-auto overscroll-contain rounded-md border border-neutral-200 p-2 text-sm break-words whitespace-pre-wrap dark:border-neutral-800"
+      className="max-h-[max(8rem,min(45dvh,100dvh_-_28rem))] overflow-y-auto overscroll-contain rounded-md border border-neutral-200 p-2 text-sm break-words whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 md:max-h-52 dark:border-neutral-800"
       {...marks}
     >
       {children}
@@ -108,11 +109,18 @@ function Preview({ preview, proposed, label }: { preview: AutomationHoldPreview;
   );
 }
 
+/** Why a result is held although nobody asked for that. */
+const REASONS = { instructions: "routine.history.instructions", unchecked: "routine.hold.unchecked" } as const;
+
 export function HoldCard({
   hold,
   proposed,
   refs,
   busy,
+  answer,
+  aiRunId = null,
+  open = false,
+  onToggle = () => {},
   onApply,
   onDismiss,
 }: {
@@ -122,53 +130,52 @@ export function HoldCard({
   refs: RoutineRefs;
   /** An answer is on its way, for this card or another. */
   busy: boolean;
+  /** The answer that is on its way for this one: its button says so. */
+  answer?: "apply" | "dismiss" | null;
+  /** The AI run the result is from, which the head of the card opens. */
+  aiRunId?: string | null;
+  open?: boolean;
+  onToggle?: () => void;
   onApply: () => void;
   onDismiss: () => void;
 }) {
   const label = useId();
   const title = holdTitle(hold.preview, proposed, refs);
+  const reason = hold.why === "instructions" || hold.why === "unchecked" ? REASONS[hold.why] : null;
   return (
-    <section
-      aria-labelledby={label}
-      className="space-y-2 rounded-lg border border-blue-300 p-3 dark:border-blue-800"
-      data-routine-hold={hold.runId}
-    >
-      <div>
+    // Its frame stands out by its padding, as that of an open row does: its text is on the edge of all the others.
+    <section aria-labelledby={label} className="-mx-3 rounded-lg border border-blue-300 p-[11px] dark:border-blue-800" data-routine-hold={hold.runId}>
+      <AiRunLine
+        aiRunId={aiRunId}
+        open={open}
+        onToggle={onToggle}
+        rest={
+          <div className="mt-2 space-y-2">
+            <Preview preview={hold.preview} proposed={proposed} label={label} />
+            {reason && (
+              <p role="note" className="text-sm text-amber-700 dark:text-amber-400">
+                {t(reason)}
+              </p>
+            )}
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+              {t("routine.history.until", { date: dateTimeFormat({ dateStyle: "medium" }).format(new Date(hold.until)) })}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" className="max-md:min-h-11" disabled={busy} onClick={onDismiss} data-routine-hold-dismiss>
+                {t(answer === "dismiss" ? "routine.hold.dismissing" : "ai.changes.dismiss")}
+              </Button>
+              <Button type="button" className="max-md:min-h-11" disabled={busy} onClick={onApply} data-routine-hold-apply>
+                {t(answer === "apply" ? "ai.changes.status.applying" : "ai.changes.apply")}
+              </Button>
+            </div>
+          </div>
+        }
+      >
         <h3 id={label} className="text-sm font-medium break-words">
           {hold.trial ? t("routine.trial.result", { result: title }) : title}
         </h3>
         <p className="text-xs text-neutral-500 dark:text-neutral-400">{momentText(hold.at)}</p>
-      </div>
-      {hold.why === "instructions" && (
-        <p role="note" className="text-sm text-amber-700 dark:text-amber-400">
-          {t("routine.history.instructions")}
-        </p>
-      )}
-      {hold.why === "unchecked" && (
-        <p role="note" className="text-sm text-amber-700 dark:text-amber-400">
-          {t("routine.hold.unchecked")}
-        </p>
-      )}
-      <Preview preview={hold.preview} proposed={proposed} label={label} />
-      <p className="text-xs text-neutral-500 dark:text-neutral-400">
-        {t("routine.history.until", { date: dateTimeFormat({ dateStyle: "medium" }).format(new Date(hold.until)) })}
-      </p>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" className="max-md:min-h-11" disabled={busy} onClick={onDismiss} data-routine-hold-dismiss>
-          {t("ai.changes.dismiss")}
-        </Button>
-        {/* Bordered, not filled: the one filled button of the screen is Save. */}
-        <Button
-          type="button"
-          variant="ghost"
-          className="border border-neutral-300 max-md:min-h-11 dark:border-neutral-700"
-          disabled={busy}
-          onClick={onApply}
-          data-routine-hold-apply
-        >
-          {t("ai.changes.apply")}
-        </Button>
-      </div>
+      </AiRunLine>
     </section>
   );
 }

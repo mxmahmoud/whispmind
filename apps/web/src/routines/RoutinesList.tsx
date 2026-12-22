@@ -1,18 +1,45 @@
 import { useEffect, useMemo, useRef } from "react";
+import { useQueries } from "@tanstack/react-query";
 import { Play } from "lucide-react";
-import { t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
+import { t, usesAi, type RoutineDetail, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { SkeletonLines } from "../components/Skeleton";
 import { Button, ErrorText } from "../components/ui";
+import { api } from "../lib/api";
 import { useIsMobile } from "../lib/mobile";
-import { useRoutineEnabled, useRunRoutine } from "./api";
+import { routineKey, useRoutineEnabled, useRunRoutine } from "./api";
+import type { EditorTab } from "./EditorHeader";
 import { useRoutines, type RoutinePage } from "./listApi";
 import { CHIPS, chipText, groupRoutines, isLive, isOff, rowState, secondLine } from "./listText";
 import { NewRoutineChooser } from "./NewRoutineChooser";
+import { useAiOff } from "./offers";
 import { StateChip } from "./StateChip";
 import { Switch } from "./Switch";
 
-/** Opens one routine, or a new one (from a starter, or from scratch). */
-export type OpenRoutine = (id: string, starter?: string) => void;
+/** Opens one routine, or a new one (from a starter, or from scratch). `tab`: at which it opens, the settings unless said. */
+export type OpenRoutine = (id: string, starter?: string, tab?: EditorTab) => void;
+
+/** How long it is known whether a routine uses AI. A change made here is known at once. */
+const USES_AI_MS = 5 * 60_000;
+
+/**
+ * Those of the routines that do nothing because AI is off for them. The list doesn't say which use AI, so each that would
+ * run is asked for, once, and only where the server has said that AI is off.
+ */
+function useSkipped(routines: readonly RoutineSummary[]): ReadonlySet<string> {
+  const off = useAiOff();
+  const running = off ? routines.filter((r) => ["on", "manual"].includes(rowState(r))) : [];
+  const known = (r: RoutineSummary) => r.lastRun?.reason === "ai_off";
+  const answers = useQueries({
+    queries: running.map((r) => ({
+      queryKey: [...routineKey(r.id), "usesAi"],
+      queryFn: async () => usesAi((await api<RoutineDetail>(`/automations/${r.id}?runs=1`)).automation.steps),
+      // The steps of a reduced one are not to be seen.
+      enabled: !r.reduced && !known(r),
+      staleTime: USES_AI_MS,
+    })),
+  });
+  return new Set(running.filter((r, i) => known(r) || answers[i]?.data).map((r) => r.id));
+}
 
 /** The names the pages of the list came with, in one. */
 function namesOf(pages: readonly RoutinePage[]): RoutineRefs {
@@ -46,6 +73,7 @@ export function RoutinesList({ databaseId, onOpen, onRan }: { databaseId?: strin
   const pages = list.data?.pages;
   const refs = useMemo(() => namesOf(pages ?? []), [pages]);
   const routines = pages?.flatMap((p) => p.routines) ?? [];
+  const skipped = useSkipped(routines);
   // What needs a look stands first, so it must not wait behind "Show more": the second page is read at once. At the
   // server's 50 a page that is everything one person may own; a database with more has the button for the rest.
   const readOn = list.hasNextPage && pages?.length === 1 && !list.isError;
@@ -80,7 +108,7 @@ export function RoutinesList({ databaseId, onOpen, onRan }: { databaseId?: strin
           {g.title && <h2 className="mb-1 px-1 text-xs text-neutral-500 dark:text-neutral-400">{g.title}</h2>}
           <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
             {g.rows.map((r) => (
-              <Row key={r.id} routine={r} refs={refs} inDatabase={!!databaseId} onOpen={onOpen} onRan={ran} />
+              <Row key={r.id} routine={r} skipped={skipped.has(r.id)} refs={refs} inDatabase={!!databaseId} onOpen={onOpen} onRan={ran} />
             ))}
           </ul>
         </section>
@@ -101,12 +129,15 @@ export function RoutinesList({ databaseId, onOpen, onRan }: { databaseId?: strin
  */
 function Row({
   routine: r,
+  skipped,
   refs,
   inDatabase,
   onOpen,
   onRan,
 }: {
   routine: RoutineSummary;
+  /** It uses AI, which is off for routines. */
+  skipped: boolean;
   refs: RoutineRefs;
   inDatabase: boolean;
   onOpen: OpenRoutine;
@@ -116,26 +147,28 @@ function Row({
   const toggle = useRoutineEnabled();
   const run = useRunRoutine();
   const name = r.name || t("routine.list.untitled");
-  const chip = CHIPS[rowState(r)];
+  const state = rowState(r, skipped);
+  const chip = CHIPS[state];
   const phone = useIsMobile();
   const manual = r.trigger.type === "manual";
   // While the change is on its way, the switch already shows it.
   const on = toggle.isPending ? toggle.variables.enabled : r.enabled;
   const error = toggle.error ?? run.error;
   return (
-    <li className="px-1 py-1.5 sm:px-2" data-routine={r.id} data-routine-state={rowState(r)}>
+    <li className="px-1 py-1.5 sm:px-2" data-routine={r.id} data-routine-state={state}>
       <div className="flex min-h-13 items-center gap-2">
         <button
           type="button"
           className="min-w-0 flex-1 rounded-md px-2 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60"
-          onClick={() => onOpen(r.id)}
+          // What waits for an OK is decided in the history.
+          onClick={() => (state === "held" ? onOpen(r.id, undefined, "history") : onOpen(r.id))}
         >
           {/* The chip stays beside the name, so that every row has two lines: the name is what gives way. */}
           <span className="flex items-center gap-2">
             <span className={`min-w-0 truncate text-sm ${isOff(r) ? "text-neutral-500 dark:text-neutral-400" : ""}`}>{name}</span>
             {chip && <StateChip tone={chip.tone} text={chipText(chip, phone)} />}
           </span>
-          <span className="block truncate text-xs text-neutral-500 dark:text-neutral-400">{secondLine(r, { refs, inDatabase, starting: run.isPending })}</span>
+          <span className="block truncate text-xs text-neutral-500 dark:text-neutral-400">{secondLine(r, { refs, inDatabase, starting: run.isPending, phone })}</span>
         </button>
         {manual
           ? r.can.run && (

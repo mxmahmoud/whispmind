@@ -1,6 +1,6 @@
 import { act, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
+import { BrowserRouter, MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALES, setLocaleResolver, t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
@@ -23,6 +23,8 @@ const { server, seen } = vi.hoisted(() => {
       /** A request for one of these paths is answered only once it is resolved: it is on its way. */
       held: {} as Record<string, Promise<void>>,
       questions: [] as string[],
+      /** The answers to them, in order; "yes" when none is left. */
+      answers: [] as (boolean | Promise<boolean>)[],
     },
     /** What the editor was opened with, latest last. */
     seen: [] as { id: string; starter?: string; databaseId?: string }[],
@@ -54,7 +56,7 @@ vi.mock("../src/lib/confirm", async (original) => ({
   ...(await original<object>()),
   askConfirm: (message: string) => {
     server.questions.push(message);
-    return Promise.resolve(true);
+    return Promise.resolve(server.answers.shift() ?? true);
   },
 }));
 vi.mock("../src/routines/RoutineEditor", async (original) => {
@@ -94,10 +96,12 @@ vi.mock("../src/pages/LibraryPage", () => ({ LibraryPage: () => null }));
 vi.mock("../src/pages/SyncPage", () => ({ SyncPage: () => null }));
 vi.mock("../src/tasks/TasksPage", () => ({ TasksPage: () => null }));
 
+import { goToPage } from "../src/ai/links";
 import { App } from "../src/App";
+import { watchHistory } from "../src/lib/leaving";
 import { groupRoutines, relativeDay, rowState, secondLine } from "../src/routines/listText";
 import { NewRoutineButton, startersFor } from "../src/routines/NewRoutineChooser";
-import { RoutinesList } from "../src/routines/RoutinesList";
+import { RoutinesList, type OpenRoutine } from "../src/routines/RoutinesList";
 import { RoutinesPage } from "../src/routines/RoutinesPage";
 
 // The fake page looks for attributes and tags; an overlay that opens over another also looks for menus by their class.
@@ -154,6 +158,7 @@ beforeEach(() => {
   server.refuse = {};
   server.held = {};
   server.questions.length = 0;
+  server.answers.length = 0;
   seen.length = 0;
   const media = (query: string) => ({
     matches: query.includes("max-width") ? phone : query.includes("reduce") ? true : !phone,
@@ -170,6 +175,9 @@ beforeEach(() => {
       location: { get: () => new URL(history.href) },
     }),
   );
+  vi.stubGlobal("PopStateEvent", class extends Event {});
+  // As the app does as it starts, before there is a router.
+  watchHistory();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 });
@@ -260,7 +268,7 @@ const ran = (over: Partial<NonNullable<RoutineSummary["lastRun"]>> = {}) => ({
 const refs: RoutineRefs = { pages: { db1: { title: "Appointments", icon: null, kind: "database" } }, views: {}, people: {} };
 const listOf = (routines: RoutineSummary[], nextCursor: string | null = null) => ({ routines, refs, nextCursor });
 
-const list = (databaseId?: string, onOpen: (id: string, starter?: string) => void = () => {}) => <RoutinesList databaseId={databaseId} onOpen={onOpen} />;
+const list = (databaseId?: string, onOpen: OpenRoutine = () => {}) => <RoutinesList databaseId={databaseId} onOpen={onOpen} />;
 
 describe("what a row says", () => {
   it("is paused before waiting, waiting before failed, and failed before anything else", () => {
@@ -271,6 +279,15 @@ describe("what a row says", () => {
     expect(rowState(routine("a", { trigger: { type: "manual" }, enabled: false }))).toBe("manual");
     expect(rowState(routine("a", { enabled: false }))).toBe("off");
     expect(rowState(routine("a"))).toBe("on");
+  });
+
+  it("is without AI only where it would run otherwise and nothing went wrong with it", () => {
+    const failed = ran({ status: "error" });
+    expect(rowState(routine("a"), true)).toBe("aiOff");
+    expect(rowState(routine("a", { trigger: { type: "manual" }, enabled: false }), true)).toBe("aiOff");
+    expect(rowState(routine("a", { enabled: false }), true)).toBe("off");
+    expect(rowState(routine("a", { holds: 1 }), true)).toBe("held");
+    expect(rowState(routine("a", { lastRun: failed }), true)).toBe("failed");
   });
 
   it("groups what needs a look and sorts both groups by name", () => {
@@ -325,7 +342,7 @@ describe("what a row says", () => {
     expect(line({ lastRun: ran({ outcome: { told: 2 } }) })).toContain(last(t("routine.list.told", { count: 2 })));
     expect(line({ lastRun: ran() })).toContain(last(t("routine.list.done")));
     expect(line({ lastRun: ran({ status: "skipped" }) })).toContain(last(t("routine.list.skipped")));
-    expect(line({ holds: 1, lastRun: ran({ status: "held" }) })).toContain(last(t("routine.list.waiting", { count: 1 })));
+    expect(line({ lastRun: ran({ status: "held" }) })).toContain(last(t("routine.list.waitingOk")));
     expect(line({ lastRun: ran({ status: "running" }) })).toContain(t("automation.state.running"));
     expect(line({ lastRun: ran({ status: "queued" }) })).not.toContain("last:");
     expect(line({})).toBe(t("routine.list.when.schedule"));
@@ -336,6 +353,19 @@ describe("what a row says", () => {
     expect(line({ rows: 3, pages: 1, told: 2 })).toBe("At set times · last: 3 rows added, today");
     expect(line({ pages: 1, appended: 2, updated: 1 })).toBe("At set times · last: 1 page created, today");
     expect(line({ appended: 2, updated: 1 })).toBe("At set times · last: text added to 2 pages, today");
+  });
+
+  it("does not say again that a result waits where the chip says it, nor how many", () => {
+    const waits = routine("a", { holds: 3, lastRun: ran({ status: "held", outcome: { hold: { proposed: 5, until: "", why: "ask", state: "open" } } }) });
+    expect(secondLine(waits, { refs, inDatabase: false })).toBe("At set times");
+    // Paused, the chip speaks of that.
+    expect(secondLine({ ...waits, pausedReason: "errors" }, { refs, inDatabase: false })).toBe("At set times · last: waiting for an OK, today");
+  });
+
+  it("is on a phone when it runs, alone", () => {
+    const r = routine("a", { databaseId: "db1", mine: false, ownerName: "Sam", trigger: { type: "row_added" }, lastRun: ran({ outcome: { rows: 3 } }) });
+    for (const over of [{}, { lastRun: ran({ status: "running" }) }, { lastRun: ran({ status: "error" }) }])
+      expect(secondLine({ ...r, ...over }, { refs, inDatabase: false, phone: true })).toBe(t("routine.list.when.row_added"));
   });
 
   it("does not say again that the last run failed where the chip says it", () => {
@@ -418,6 +448,74 @@ describe("the list", () => {
     const page = await draw(list(undefined, open));
     await does(() => press(page.one("[data-routine='events']").querySelectorAll("button")[0]));
     expect(open).toHaveBeenCalledWith("events");
+  });
+
+  it("opens the history of one that waits for an OK, and the settings of any other", async () => {
+    server.lists["/automations"] = listOf(some());
+    const page = await draw(<RoutinesPage />);
+    for (const [id, at] of [
+      ["weekly", "/routines/weekly?tab=history"],
+      ["backup", "/routines/backup"],
+    ] as const) {
+      await does(() => press(page.one(`[data-routine='${id}']`).querySelectorAll("button")[0]));
+      expect(address).toBe(at);
+    }
+  });
+
+  it("draws the second line of a phone without what the last run did", async () => {
+    const lines = async () => {
+      server.lists["/automations"] = listOf([routine("events", { lastRun: ran({ outcome: { rows: 2 } }) })]);
+      const page = await draw(list());
+      const text = page.one("[data-routine='events']").querySelectorAll("button")[0]!.children.at(-1)!.textContent;
+      await act(async () => root!.unmount());
+      client.clear();
+      return text;
+    };
+    expect(await lines()).toBe("At set times · last: 2 rows added, today");
+    phone = true;
+    expect(await lines()).toBe("At set times");
+  });
+
+  describe("where AI is off", () => {
+    const withSteps = (id: string, ...types: string[]) => ({ ...stored(id), automation: { ...stored(id).automation, steps: types.map((type) => ({ type })) } });
+    const chip = (page: Awaited<ReturnType<typeof draw>>, id: string) => page.one(`[data-routine='${id}']`).querySelectorAll("[data-tone]").map((c) => [c.getAttribute("data-tone"), c.textContent]);
+    const askedFor = () => server.asked.map((a) => a.path).filter((path) => path.startsWith("/automations/"));
+    beforeEach(() => {
+      server.lists["/automations"] = listOf([
+        routine("digest"),
+        routine("bins"),
+        routine("off", { enabled: false }),
+        routine("theirs", { mine: false, reduced: true }),
+        routine("skipped", { lastRun: ran({ status: "skipped", reason: "ai_off" }) }),
+      ]);
+      server.lists["/automations/digest?runs=1"] = withSteps("digest", "ai", "notify");
+      server.lists["/automations/bins?runs=1"] = withSteps("bins", "notify");
+    });
+
+    it.each([
+      [false, "AI is off"],
+      [true, "AI is off"],
+    ])("a routine with AI says so in grey (phone: %s), and is asked for only when that isn't known", async (small, text) => {
+      phone = small;
+      server.offers.ai = false;
+      const page = await draw(list());
+      expect(chip(page, "digest")).toEqual([["neutral", text]]);
+      expect(chip(page, "skipped")).toEqual([["neutral", text]]);
+      expect(chip(page, "bins")).toEqual([]);
+      expect(chip(page, "off")).toEqual([["neutral", t("routine.state.off")]]);
+      expect(chip(page, "theirs")).toEqual([]);
+      expect(askedFor()).toEqual(["/automations/digest?runs=1", "/automations/bins?runs=1"]);
+    });
+
+    it.each([
+      ["AI is on", () => {}],
+      ["the server did not say", () => void (server.refuse["/ai/info"] = [500, "internal", "Down"])],
+    ])("nothing is said nor asked while %s", async (_what, arrange) => {
+      arrange();
+      const page = await draw(list());
+      expect(page.all("[data-tone]").map((c) => c.textContent)).toEqual([t("routine.state.off")]);
+      expect(askedFor()).toEqual([]);
+    });
   });
 
   it("asks for the database's list, says whom someone else's runs as and draws no switch without the right", async () => {
@@ -678,29 +776,30 @@ describe("the routines page", () => {
   });
 });
 
-describe("a Run now of the list that is answered late", () => {
-  const stored = (id: string) => ({
-    automation: {
-      id,
-      databaseId: null,
-      name: id,
-      enabled: false,
-      pausedReason: null,
-      trigger: { type: "manual" },
-      conditions: [],
-      timeZone: "UTC",
-      steps: [{ type: "webhook", url: "https://example.org/hook" }],
-      access: { edit: "owner", ask: false },
-      createdBy: "u1",
-      createdByName: "Alex",
-      runs: [],
-    },
-    can,
-    reduced: false,
-    nextRunAt: null,
-    refs,
-  });
+/** A routine as its own route gives it, run only by hand. */
+const stored = (id: string) => ({
+  automation: {
+    id,
+    databaseId: null,
+    name: id,
+    enabled: false,
+    pausedReason: null,
+    trigger: { type: "manual" },
+    conditions: [],
+    timeZone: "UTC",
+    steps: [{ type: "webhook", url: "https://example.org/hook" }],
+    access: { edit: "owner", ask: false },
+    createdBy: "u1",
+    createdByName: "Alex",
+    runs: [],
+  },
+  can,
+  reduced: false,
+  nextRunAt: null,
+  refs,
+});
 
+describe("a Run now of the list that is answered late", () => {
   /** The home page with two routines run by hand, "Run now" of the first pressed and not yet answered. */
   async function pressed() {
     server.lists["/automations"] = listOf(["a", "b"].map((id) => routine(id, { trigger: { type: "manual" } })));
@@ -842,6 +941,128 @@ describe("going from one routine to another while one is open", () => {
   });
 });
 
+describe("leaving a routine with something unsaved", () => {
+  /** The home page with the routine "a" open, reached from the start page, and its name changed. */
+  async function changed({ untouched = false } = {}) {
+    history.entries = [
+      { state: { idx: 0, key: "first" }, href: "http://app/" },
+      { state: { idx: 1, key: "second" }, href: "http://app/routines" },
+    ];
+    history.index = 1;
+    server.lists["/automations"] = listOf(["a", "b"].map((id) => routine(id, { trigger: { type: "manual" } })));
+    for (const id of ["a", "b"]) server.lists[`/automations/${id}?runs=20`] = stored(id);
+    const page = await draw(
+      <Routes>
+        <Route path="/routines/:routineId?" element={<RoutinesPage />} />
+        <Route path="*" element={<p data-elsewhere />} />
+      </Routes>,
+      "/routines",
+      true,
+    );
+    await does(() => press(page.one("[data-routine='a']").querySelectorAll("button")[0]));
+    await settled();
+    const name = () => page.one("[data-routine-name]");
+    if (!untouched) await does(() => void propsOf(name()).onChange({ target: { value: "Water the plants" } }));
+    const go = async (way: () => void) => {
+      await does(way);
+      await settled();
+    };
+    const kept = () => {
+      expect(address).toBe("/routines/a");
+      expect(history.href).toBe("http://app/routines/a");
+      expect(propsOf(name()).value).toBe("Water the plants");
+    };
+    return { page, go, kept, name };
+  }
+
+  const ways: [string, () => void, string][] = [
+    ["a link in a run", () => goToPage("/page/rules"), "/page/rules"],
+    ["the search of the app", () => void follow("/page/rules"), "/page/rules"],
+    ["a way to another routine", () => void follow("/routines/b"), "/routines/b"],
+    ["a way that replaces the address", () => void follow("/account", { replace: true }), "/account"],
+    ["the browser's Back", () => history.back(), "/routines"],
+    ["a longer way back", () => history.go(-3), "/"],
+  ];
+
+  it.each(ways)("asks first on %s, and stays or goes as answered", async (_way, leave, to) => {
+    const { page, go, kept } = await changed();
+    server.answers.push(false);
+    await go(leave);
+    expect(server.questions).toEqual([t("common.discardChanges")]);
+    kept();
+    // Asked again, and in no other place than before.
+    if (to === "/") return;
+    await go(leave);
+    expect(server.questions).toHaveLength(2);
+    expect(address).toBe(to);
+    expect(history.href).toBe(`http://app${to}`);
+    expect(page.all("[data-routine-editor]").map((e) => e.getAttribute("data-routine-editor"))).toEqual(to === "/routines/b" ? ["b"] : []);
+  });
+
+  it("goes a longer way back once that is agreed to", async () => {
+    const { page, go } = await changed();
+    await go(() => history.go(-3));
+    expect(server.questions).toHaveLength(1);
+    expect(address).toBe("/");
+    expect(page.all("[data-elsewhere]")).toHaveLength(1);
+  });
+
+  it("can still be closed in one step after staying on a longer way back", async () => {
+    const { page, go } = await changed();
+    server.answers.push(false);
+    await go(() => history.go(-3));
+    await go(() => press(page.one("[data-routine-cancel]")));
+    expect(page.all("[data-routine-editor]")).toHaveLength(0);
+    expect(address).toBe("/");
+  });
+
+  it("keeps it while Back is pressed again under the question", async () => {
+    const { go, kept } = await changed();
+    let answer: (yes: boolean) => void = () => {};
+    server.answers.push(new Promise((done) => (answer = done)));
+    await go(() => history.back());
+    await go(() => history.back());
+    expect(address).toBe("/routines/a");
+    expect(server.questions).toHaveLength(1);
+    await go(() => answer(false));
+    kept();
+  });
+
+  it("leads back to the routine from the page a link opened", async () => {
+    const { page, go } = await changed();
+    await go(() => goToPage("/page/rules"));
+    await go(() => history.back());
+    expect(address).toBe("/routines/a");
+    expect(page.one("[data-routine-editor]").getAttribute("data-routine-editor")).toBe("a");
+  });
+
+  it.each(ways)("asks nothing on %s when nothing was changed", async (_way, leave, to) => {
+    const { go } = await changed({ untouched: true });
+    await go(leave);
+    expect(server.questions).toEqual([]);
+    expect(address).toBe(to);
+  });
+
+  it("asks nothing for another tab of the same routine", async () => {
+    const { go, name } = await changed();
+    await go(() => void follow("/routines/a?tab=history"));
+    expect(server.questions).toEqual([]);
+    expect(propsOf(name()).value).toBe("Water the plants");
+  });
+
+  it("has the browser ask before the page is loaded anew, only while there is something to lose", async () => {
+    const unload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const { go, name } = await changed();
+    expect(unload()).toBe(true);
+    await go(() => propsOf(name()).onChange({ target: { value: "a" } }));
+    expect(unload()).toBe(false);
+  });
+});
+
 describe("the routes of routines", () => {
   const open = async (at: string) => {
     const page = await draw(<App />, at);
@@ -863,6 +1084,16 @@ describe("the routes of routines", () => {
     const page = await open("/routines/abc");
     expect(address).toBe("/");
     expect(page.all("[data-routines-home]")).toHaveLength(0);
+  });
+});
+
+describe("the start of the app", () => {
+  it("watches the browser's history before the router does, which would take a page with unsaved changes away", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const main = readFileSync(join(__dirname, "../src/main.tsx"), "utf8");
+    expect(main.indexOf("\nwatchHistory();")).toBeGreaterThan(0);
+    expect(main.indexOf("\nwatchHistory();")).toBeLessThan(main.indexOf("createRoot("));
   });
 });
 

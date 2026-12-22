@@ -12,6 +12,8 @@ export const TABS = 40;
 export const TABS_PHONE = 44;
 export const ROW = 48;
 export const ROW_PHONE = 56;
+/** The head of an open row, on both: its title alone, with 12 px under it before the first field. */
+export const ROW_OPEN = 44;
 export const ACTIONS = 60;
 export const DIALOG_WIDTH = 640;
 export const DIALOG_MAX = 640;

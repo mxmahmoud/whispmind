@@ -126,15 +126,22 @@ describe("trying it", () => {
     expect(runs()).toHaveLength(0);
   });
 
-  it("asks which row for a routine about rows, the newest unless another is chosen", async () => {
+  it("asks which row for a routine about rows, and says which one it takes otherwise", async () => {
     more.rows = rows;
     await open(onRows);
     await click(one("[data-routine-try]"));
     expect(runs()).toHaveLength(0);
     const list = one("select", one("[data-routine-try-row]"));
-    expect(list.options.map((o) => o.textContent)).toEqual([t("routine.trial.newest"), "Newer", "Older"]);
+    expect(list.options.map((o) => o.textContent)).toEqual(["The row changed last", "Newer", "Older"]);
     await click(one("[data-routine-try-start]"));
     expect(runs().map((c) => c.body)).toEqual([{ trial: true }]);
+  });
+
+  it("says that a routine about a date takes the row with the next one", async () => {
+    more.rows = rows;
+    await open({ ...onRows, trigger: { type: "date_reached", propertyId: "date" } });
+    await click(one("[data-routine-try]"));
+    expect(one("select", one("[data-routine-try-row]")).options[0]!.textContent).toBe("The row with the next date");
   });
 
   it("tries with the row that was chosen", async () => {

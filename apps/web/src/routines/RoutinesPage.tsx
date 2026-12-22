@@ -4,7 +4,7 @@ import { useLocation, useMatch, useNavigate, useSearchParams } from "react-route
 import { t } from "@whispmind/shared";
 import { NewRoutineButton } from "./NewRoutineChooser";
 import { RoutineEditor } from "./RoutineEditor";
-import { RoutinesList } from "./RoutinesList";
+import { RoutinesList, type OpenRoutine } from "./RoutinesList";
 
 /** Whether nothing of the app lies behind the current entry of the history, so that Back would leave it. */
 function atFirstEntry(key: string): boolean {
@@ -23,8 +23,8 @@ export function RoutinesPage() {
   const opened = useMatch("/routines/:routineId")?.params.routineId;
   const [search] = useSearchParams();
 
-  const open = (id: string, starter?: string) =>
-    navigate(`/routines/${encodeURIComponent(id)}${starter ? `?starter=${encodeURIComponent(starter)}` : ""}`);
+  const open: OpenRoutine = (id, starter, tab) =>
+    void navigate(`/routines/${encodeURIComponent(id)}${starter ? `?starter=${encodeURIComponent(starter)}` : tab ? `?tab=${tab}` : ""}`);
   const close = () => (atFirstEntry(key) ? navigate("/routines", { replace: true }) : navigate(-1));
   // As things are when a run is answered, which is seconds after the button was pressed.
   const covered = useRef(false);

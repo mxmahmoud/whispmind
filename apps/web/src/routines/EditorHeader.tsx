@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type MutableRefObject, type ReactNode } from "react";
 import { t } from "@whispmind/shared";
 import { useIsMobile } from "../lib/mobile";
 import { SENTENCE_LINE, SENTENCE_LINES, SENTENCE_LINES_PHONE, STATUS, TABS, TABS_PHONE } from "./sizes";
@@ -12,13 +12,16 @@ const TAB_NAMES = [
 
 /**
  * What stands under the bar of a routine: the sentence that says what it does (text, never a control), the line that says
- * why a saved one isn't running by itself or whom it runs as, and the two tabs. It holds no state: on a phone it moves in
- * the page while a row is open and is drawn anew.
+ * why a saved one isn't running by itself, whom it runs as or that a result waits, and the two tabs. It holds no state: on
+ * a phone it moves in the page while a row is open and is drawn anew.
  */
 export function EditorHeader({
   sentence,
   steady,
+  height,
+  keepHeight,
   status,
+  onStatus,
   statusEnd,
   tab,
   onTab,
@@ -26,7 +29,13 @@ export function EditorHeader({
   sentence: { text: string; left: string | null } | null;
   /** The sentence has the room of its longest form, so that the rows below don't move while it grows as it is typed. */
   steady: boolean;
+  /** The height the sentence was last drawn with, held by the owner for `keepHeight`. */
+  height: MutableRefObject<number>;
+  /** It keeps that height (a row is open under it, on a phone): typing there does not move the row, and leaves no hole. */
+  keepHeight: boolean;
   status?: string | null;
+  /** The status line leads somewhere: it is a button then. */
+  onStatus?: () => void;
   /** At the end of the status line: the one control of that moment. */
   statusEnd?: ReactNode;
   /** Null: no tabs (not saved yet, or only the history can be seen). */
@@ -35,11 +44,20 @@ export function EditorHeader({
 }) {
   const phone = useIsMobile();
   const room = SENTENCE_LINE * (phone ? SENTENCE_LINES_PHONE : SENTENCE_LINES);
+  const text = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (!keepHeight) height.current = text.current?.getBoundingClientRect?.().height ?? 0;
+  });
+  // Not drawn before (opened at a row at once): there is nothing to keep.
+  const kept = keepHeight ? height.current : 0;
+  const size = kept ? { height: kept, WebkitLineClamp: Math.round(kept / SENTENCE_LINE) } : steady ? { height: room } : { minHeight: SENTENCE_LINE };
   return (
     <>
       <p
-        className={`overflow-hidden text-sm text-neutral-600 dark:text-neutral-400 ${phone ? "line-clamp-3" : "line-clamp-2"}`}
-        style={{ ...(steady ? { height: room } : { minHeight: SENTENCE_LINE }), lineHeight: `${SENTENCE_LINE}px` }}
+        ref={text}
+        // Without a line of its own under it, the sentence needs some room before the body.
+        className={`overflow-hidden text-sm text-neutral-600 dark:text-neutral-400 ${phone ? "line-clamp-3" : "line-clamp-2"} ${tab || status ? "" : "mb-3"}`}
+        style={{ ...size, lineHeight: `${SENTENCE_LINE}px` }}
         data-routine-summary
       >
         {sentence?.text}
@@ -52,7 +70,19 @@ export function EditorHeader({
       </p>
       {status && (
         <div className="flex items-center justify-between gap-3 text-sm text-neutral-600 dark:text-neutral-400" style={{ minHeight: STATUS }} data-routine-status>
-          <span className="min-w-0 py-1.5">{status}</span>
+          {onStatus ? (
+            // As high as a finger on a phone, without making the line higher.
+            <button
+              type="button"
+              onClick={onStatus}
+              className="-mx-2 min-w-0 rounded-md px-2 text-left font-medium text-blue-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-neutral-400/60 max-md:-my-1.5 max-md:min-h-11 dark:text-blue-400"
+              data-routine-waits
+            >
+              {status}
+            </button>
+          ) : (
+            <span className="min-w-0 py-1.5">{status}</span>
+          )}
           {statusEnd}
         </div>
       )}

@@ -14,9 +14,9 @@ vi.mock("../src/lib/confirm", () => ({ askConfirm: (message: string) => standIn.
 import { ApiError } from "../src/lib/api";
 import { secondLine } from "../src/routines/listText";
 import { RoutineEditor } from "../src/routines/RoutineEditor";
-import { propsOf } from "./fakeDom";
+import { FakeNode, propsOf } from "./fakeDom";
 import {
-  address, all, automation, button, choose, chosen, click, does, doc, draw, history, key, one, openRows, radio, rows, section, setup, standIn, status, store, summary, teardown, toggleRow, type, value,
+  address, all, automation, button, choose, chosen, click, does, doc, draw, history, key, one, openRows, radio, radios, rows, section, setup, standIn, status, store, summary, teardown, toggleRow, type, value,
 } from "./routineStandIn";
 
 const close = vi.fn();
@@ -328,11 +328,34 @@ describe("a saved routine", () => {
     setup({ small: true });
     await open(automation());
     expect(room().height).toBeFalsy();
-    // Out of sight above an open row: it has its height before something is typed there.
-    await toggleRow("what");
-    expect(room().height).toBe("66px");
-    await toggleRow("what");
+    await type(name(), "Plants");
     expect(room().height).toBeFalsy();
+  });
+
+  it("keeps the height the sentence has when a row opens on a phone, however much is typed there", async () => {
+    await teardown();
+    setup({ small: true });
+    // As a browser would: as many lines as the words need, unless a height is set.
+    Object.assign(FakeNode.prototype, {
+      getBoundingClientRect(this: FakeNode) {
+        const height = this.hasAttribute("data-routine-summary") ? parseInt(String(this.style.height || 22 * Math.ceil(this.textContent.length / 50))) : 0;
+        return { top: 0, bottom: height, left: 0, right: 0, width: 0, height };
+      },
+    });
+    const room = () => [one("[data-routine-summary]").style.height, one("[data-routine-summary]").style.WebkitLineClamp];
+    await open(automation());
+    expect(summary().length).toBeLessThan(50);
+    await toggleRow("told");
+    expect(room()).toEqual(["22px", "1"]);
+    await choose(radios(section("told")).at(-1) ?? all("input", section("told"))[0]);
+    expect(room()).toEqual(["22px", "1"]);
+    await toggleRow("told");
+    expect(one("[data-routine-summary]").style.height).toBeFalsy();
+  });
+
+  it("opens with the focus on the dialog, not in its name", async () => {
+    await open(automation());
+    expect(doc.activeElement).toBe(one("[role='dialog']"));
   });
 
   it("has its name on the edge of the sentence, except behind a back arrow", async () => {

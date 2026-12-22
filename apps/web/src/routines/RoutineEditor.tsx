@@ -29,7 +29,7 @@ import {
   type RoutineForm,
   type SectionId,
 } from "./form";
-import { History } from "./History";
+import { History, useWaiting } from "./History";
 import { useOffers } from "./offers";
 import { Overlay, useOverlayClose, type OverlayHandle } from "./Overlay";
 import { RoutineMenu, type RoutineMenuItem } from "./RoutineMenu";
@@ -59,6 +59,15 @@ const written = (form: RoutineForm) => asWritten({ ...form, enabled: false, want
 
 /** What a save would send, apart from whether it is on: two forms that send the same are the same routine. */
 const sent = (form: RoutineForm) => JSON.stringify({ ...bodyOf(form), enabled: false });
+
+/**
+ * The parts of a routine whose change dismisses the results that wait, which are results of the routine as it was. Compared
+ * as the server does it, but for the order of the keys: a text that was emptied counts too.
+ */
+const answered = ({ trigger, steps, access }: Record<"trigger" | "steps" | "access", unknown>) =>
+  JSON.stringify({ trigger, steps, access }, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+  );
 
 /** A message that tells nobody but its owner: it is on from the start, as is what runs only by hand. */
 const onlyOwner = (form: RoutineForm) => form.kind === "message" && !!form.message.to?.length && form.message.to.every((to) => to.kind === "runner");
@@ -200,7 +209,7 @@ const TOUCH =
 /** Lists have the ground of the text fields around them, not that of the open row. */
 const GROUND = "[&_select]:bg-white dark:[&_select]:bg-neutral-900";
 
-const nameField = "h-10 max-md:h-11 w-full min-w-0 rounded-md border px-3 text-sm font-medium outline-none focus:border-neutral-500 bg-white dark:bg-neutral-900";
+const nameField = "h-10 max-md:h-11 w-full min-w-0 rounded-md border px-3 text-sm font-medium text-ellipsis outline-none focus:border-neutral-500 bg-white dark:bg-neutral-900";
 
 interface RoutineEditorProps {
   id: string | "new";
@@ -210,6 +219,8 @@ interface RoutineEditorProps {
   starter?: string;
   /** A run started before it was opened: the history opens at it. */
   run?: string;
+  /** The tab it opens at, where no address says so. */
+  tab?: EditorTab;
   onClose: () => void;
   /** Back to the list the routine was opened from, where that list is in the same dialog. */
   onBack?: () => void;
@@ -231,7 +242,7 @@ export function RoutineEditor(props: RoutineEditorProps) {
  * Its name, the sentence that says what it does, and one row for each thing to set, one of them open at a time. A saved
  * one adds its switch, a menu, the status line and the history.
  */
-function Editor({ id, databaseId, starter, run: ran, onClose, onBack, onMade }: RoutineEditorProps & { onMade: (id: string) => void }) {
+function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", onClose, onBack, onMade }: RoutineEditorProps & { onMade: (id: string) => void }) {
   const user = useSession().user;
   const offers = useOffers();
   const navigate = useNavigate();
@@ -262,7 +273,7 @@ function Editor({ id, databaseId, starter, run: ran, onClose, onBack, onMade }: 
   const [justSaved, setJustSaved] = useState(false);
   const [picked, setPicked] = useState<RoutineRefs["pages"]>({});
   const asked = params.get("tab") === "history" ? "history" : "settings";
-  const [tab, setTab] = useState<EditorTab>(ran ? "history" : asked);
+  const [tab, setTab] = useState<EditorTab>(ran || asked === "history" ? "history" : opened);
   // The address asks for a tab when it changes; a run given on opening has its own.
   const askedBefore = useRef(asked);
   useEffect(() => {
@@ -274,6 +285,7 @@ function Editor({ id, databaseId, starter, run: ran, onClose, onBack, onMade }: 
   const [focus, setFocus] = useState<string | null>(ran ?? null);
   const [tried, setTried] = useState<string | null>(null);
   const phone = useIsMobile();
+  const sentenceHeight = useRef(0);
 
   if (!draft && user && offers) {
     if (!routineId) {
@@ -326,6 +338,7 @@ function Editor({ id, databaseId, starter, run: ran, onClose, onBack, onMade }: 
   const enabled = toggle.isPending ? toggle.variables.enabled : !!automation?.enabled;
   const manual = automation?.trigger.type === "manual";
   const mine = !!automation && automation.createdBy === user?.id;
+  const waiting = useWaiting(gone ? null : routineId, detail, mine).data ?? [];
   const ownerName = automation && !mine ? automation.createdByName : null;
   const takeover = () => t("routine.editor.takeover", { name: ownerName || t("routine.sentence.someone") });
 
@@ -368,6 +381,9 @@ function Editor({ id, databaseId, starter, run: ran, onClose, onBack, onMade }: 
     if (!draft || !user || save.isPending) return null;
     const { form } = draft;
     if (automation && takesOver(automation, user) && !(await askConfirm(takeover(), { confirmLabel: t("common.save") }))) return null;
+    const dismisses = automation && waiting.length > 0 && answered({ access: automation.access, ...bodyOf(form) }) !== answered(automation);
+    if (dismisses && !(await askConfirm(t("routine.hold.saveDismisses", { count: waiting.length }), { confirmLabel: t("routine.hold.saveAndDismiss") })))
+      return null;
     const unfinished = leftToDo(form, { database }).length > 0;
     const onAfter = how === "trial" && automation ? enabledAfterTrial(form, automation, unfinished) : enabledOnSave(form, automation, unfinished);
     const next = { ...form, enabled: how === "on" || onAfter };
@@ -469,8 +485,15 @@ function Editor({ id, databaseId, starter, run: ran, onClose, onBack, onMade }: 
   }
 
   const canClose = () => !dirty || askConfirm(t("common.discardChanges"), { confirmLabel: t("common.discard"), danger: true });
+  // Reloading or closing the tab: only the browser can ask then, in its own words.
+  useEffect(() => {
+    if (!dirty) return;
+    const hold = (e: Event) => e.preventDefault();
+    window.addEventListener("beforeunload", hold);
+    return () => window.removeEventListener("beforeunload", hold);
+  }, [dirty]);
 
-  const noAi = !!offers && !offers.ai;
+  const noAi = !!offers?.aiOff;
   const trial = useTrial({
     id: automation?.id ?? null,
     // Of a saved message or task, for the person it runs as. A removed row can't be tried with, nor AI while it is off.
@@ -485,6 +508,7 @@ function Editor({ id, databaseId, starter, run: ran, onClose, onBack, onMade }: 
       !isUnreadable(form.when) &&
       form.when.type !== "row_removed",
     rows: form && !isUnreadable(form.when) && hasRow(form.when) ? (database?.rows ?? []) : null,
+    dated: form?.when.type === "date_reached",
     dirty,
     save: async () => !!(await write("trial")),
     started: (runId) => {
@@ -499,8 +523,11 @@ function Editor({ id, databaseId, starter, run: ran, onClose, onBack, onMade }: 
 
   const items: RoutineMenuItem[] = [];
   if (automation && can.run && !reduced) items.push({ id: "run-now", label: t("automation.runNow"), run: () => void runNow() });
-  // While it is on there is no status line: the trial is listed here then.
-  if (trial.available && enabled && !manual && !trying) items.push({ id: "try", label: t("routine.trial.button"), run: trial.start });
+  const history = routineId && (reduced || tab === "history");
+  const waits = history ? 0 : waiting.length;
+  // While it is on there is no status line, and the one about a result that waits has its own way: the trial is listed here.
+  const trialInMenu = (enabled && !manual) || waits > 0;
+  if (trial.available && trialInMenu && !trying) items.push({ id: "try", label: t("routine.trial.button"), run: trial.start });
   if (automation && can.delete) items.push({ id: "delete", label: t("common.delete"), danger: true, run: () => void destroy() });
 
   const shownName = form?.name ?? automation?.name ?? "";
@@ -557,6 +584,7 @@ function Editor({ id, databaseId, starter, run: ran, onClose, onBack, onMade }: 
   /** Why it doesn't run by itself; first of all that it is someone else's, then that it does nothing although it is on. */
   function statusText(): string | null {
     if (!automation || reduced) return null;
+    if (waits) return t("routine.hold.waits", { count: waits });
     if (can.edit && !can.turnOn) return takeover();
     if (enabled && noAi && usesAi(automation.steps)) return t("routine.editor.aiOff");
     if (manual) return t("routine.editor.manual");
@@ -579,7 +607,6 @@ function Editor({ id, databaseId, starter, run: ran, onClose, onBack, onMade }: 
       }
     : null;
 
-  const history = routineId && (reduced || tab === "history");
   const loading = !history && !shownForm;
 
   return (
@@ -596,31 +623,37 @@ function Editor({ id, databaseId, starter, run: ran, onClose, onBack, onMade }: 
         header={
           <EditorHeader
             sentence={sentence}
-            // Only what can still grow needs the room. On a phone an open row lets the header scroll out of sight: it
-            // keeps one height there, so that the first letter typed does not move the row.
-            steady={!routineId || dirty || (!form && !reduced) || (phone && open !== null)}
+            // Only what can still grow needs the room. On a phone it grows out of sight, above an open row, and keeps the
+            // height it had there.
+            steady={!routineId || (dirty && !phone) || (!form && !reduced)}
+            height={sentenceHeight}
+            keepHeight={phone && open !== null}
             status={statusText()}
-            statusEnd={trial.available ? <TrialButton disabled={trying || save.isPending} onClick={trial.start} /> : null}
+            onStatus={waits ? () => showRun(waiting[0]!.runId) : undefined}
+            statusEnd={trial.available && !waits ? <TrialButton disabled={trying || save.isPending} onClick={trial.start} /> : null}
             tab={routineId && !reduced ? tab : null}
             onTab={setTab}
           />
         }
         footer={
-          reduced ? (
-            <Leave label={t("common.close")} onClose={onClose} />
-          ) : (
-            <>
-              {refusal && !refusal.section && (
-                <p role="alert" className="mr-auto line-clamp-2 min-w-0 text-sm text-red-600 dark:text-red-400">
-                  {refusal.text}
-                </p>
-              )}
-              <Leave label={t("common.cancel")} onClose={onClose} />
-              <Button type="button" disabled={!form || gone || save.isPending || !can.edit} onClick={() => void submit()} data-routine-save>
-                {t("common.save")}
-              </Button>
-            </>
-          )
+          <>
+            {!reduced && refusal && !refusal.section && (
+              <p role="alert" className="mr-auto line-clamp-2 min-w-0 text-sm text-red-600 dark:text-red-400">
+                {refusal.text}
+              </p>
+            )}
+            {/* With nothing to save, the one strong button is that of what there is to decide in the history. */}
+            {reduced || (history && !dirty) ? (
+              <Leave label={t("common.close")} onClose={onClose} />
+            ) : (
+              <>
+                <Leave label={t("common.cancel")} onClose={onClose} />
+                <Button type="button" disabled={!form || gone || save.isPending || !can.edit} onClick={() => void submit()} data-routine-save>
+                  {t("common.save")}
+                </Button>
+              </>
+            )}
+          </>
         }
       >
         {history ? (

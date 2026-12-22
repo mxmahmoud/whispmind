@@ -20,6 +20,8 @@ export const more = {
   rows: [] as DatabaseRow[],
   /** While set, "Run now" is answered only once it is resolved: the request is on its way. */
   run: null as Promise<void> | null,
+  /** The same for "Apply" and "Dismiss". */
+  decide: null as Promise<void> | null,
 };
 
 const summaryOf = (a: ReturnType<typeof standIn.routines.get> & object): RoutineSummary => ({
@@ -43,6 +45,7 @@ export function serve() {
   more.holds = [];
   more.rows = [];
   more.run = null;
+  more.decide = null;
   standIn.api = async (path: string, init: { method?: string; body?: any } = {}) => {
     const method = init.method ?? "GET";
     const [route, query] = path.split("?") as [string, string?];
@@ -70,6 +73,7 @@ export function serve() {
     if (decided) {
       note();
       refused();
+      await more.decide;
       more.holds = more.holds.filter((h) => h.runId !== decided[1]);
       return decided[2] === "apply" ? { run: {} } : { ok: true };
     }

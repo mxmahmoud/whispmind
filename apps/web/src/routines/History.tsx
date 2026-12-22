@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
-import { t, type AutomationHold, type AutomationRun, type RoutineRefs } from "@whispmind/shared";
-import { RunCard } from "../ai/RunCard";
-import { Button } from "../components/ui";
+import { t, usesAi, type AutomationHold, type AutomationRun, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
 import { canRunAgain, durationText, liveRun } from "../database/automationForm";
 import { showAlert } from "../lib/confirm";
 import { useSession } from "../lib/session";
+import { AiRunLine } from "./AiRunLine";
 import { routineErrorText, useApplyHold, useDismissHold, useHolds, useRoutine, useRunRoutine } from "./api";
 import { HoldCard, momentText } from "./HoldCard";
 import { outcomeText } from "./summary";
@@ -18,17 +17,45 @@ const DONE = ["rows", "pages", "appended", "updated", "told"] as const;
 
 /** A run in words from its codes and counts alone. */
 function runText(run: AutomationRun): string {
+  // The server says no more than that it waits: behind other runs, or for the minute between two runs of one routine.
+  if (run.status === "queued") return t("routine.history.queued");
   const text = outcomeText(run);
   if (run.status !== "error" || !DONE.some((key) => run.outcome?.[key])) return text;
   const { trial: _trial, ...counts } = run.outcome!;
   return `${text} · ${outcomeText({ status: "ok", reason: null, outcome: counts })}`;
 }
 
-const small = "px-2 py-1 text-xs max-md:min-h-11";
+/** When it ran, for how long where that is worth saying, and the row it was about. */
+function whenText(run: AutomationRun): string {
+  const ms = liveRun(run) ? 0 : (run.durationMs ?? 0);
+  return [
+    momentText(run.at),
+    ...(ms >= 1000 ? [durationText(Math.round(ms / 1000) * 1000)] : []),
+    ...(run.rowId ? [run.rowTitle || t("common.untitled")] : []),
+  ].join(" · ");
+}
 
 /**
- * The tab "History" of a saved routine: the results that wait for an OK, then one line for each run kept. What a run
- * read and wrote is shown to the person it ran as alone; everyone else who sees the routine has codes and counts.
+ * The results of a routine that wait for its owner's OK. They are the owner's own: nobody else asks for them, and guests
+ * have none; nor is it asked where nothing can wait. A run that came to wait since they were read has them read again.
+ */
+export function useWaiting(id: string | null, detail: RoutineDetail | undefined, mine: boolean) {
+  const guest = useSession().user?.role === "guest";
+  const { steps = [], runs = [] } = detail?.automation ?? {};
+  const held = runs.filter((r) => r.status === "held");
+  const holds = useHolds(mine && !guest && detail && !detail.reduced && (usesAi(steps) || held.length > 0) ? id : null);
+  const { data, refetch } = holds;
+  const unlisted = data ? held.filter((r) => !data.some((h) => h.runId === r.id)).map((r) => r.id).join() : "";
+  useEffect(() => {
+    // The editor and its history both look: one request is enough.
+    if (unlisted) void refetch({ cancelRefetch: false });
+  }, [unlisted, refetch]);
+  return holds;
+}
+
+/**
+ * The tab "History" of a saved routine: the results that wait for an OK, then one line for each other run kept. What a
+ * run read and wrote is shown to the person it ran as alone; everyone else who sees the routine has codes and counts.
  */
 export function History({
   id,
@@ -57,8 +84,9 @@ export function History({
   const reduced = !!query.data?.reduced;
   const runs = automation?.runs ?? [];
 
-  // Results that wait are the owner's own: nobody else asks for them, and guests have none.
-  const holds = useHolds(mine && !reduced && user?.role !== "guest" ? id : null);
+  const holds = useWaiting(id, automation ? query.data : undefined, mine);
+  // One with a card has no line too; until the cards are there, nothing is drawn for it, to be taken away again.
+  const listed = runs.filter((r) => r.status !== "held" || !(holds.data ? holds.data.some((h) => h.runId === r.id) : holds.isLoading));
   const apply = useApplyHold();
   const dismiss = useDismissHold();
   const again = useRunRoutine();
@@ -66,13 +94,6 @@ export function History({
   const [refused, setRefused] = useState<string | null>(null);
   /** The run whose AI run is shown. */
   const [shown, setShown] = useState<string | null>(null);
-
-  // A run that came to wait since the holds were read: read them again, to draw its card.
-  const unlisted = holds.data ? runs.filter((r) => r.status === "held" && !holds.data.some((h) => h.runId === r.id)).map((r) => r.id).join() : "";
-  const refetch = holds.refetch;
-  useEffect(() => {
-    if (unlisted) void refetch();
-  }, [unlisted, refetch]);
 
   // The run asked for is brought into sight once, and once more should its card come later.
   const target = focus ?? params.get("run");
@@ -116,92 +137,93 @@ export function History({
     );
 
   const deciding = apply.isPending || dismiss.isPending;
+  const answerOf = (runId: string) =>
+    apply.isPending && apply.variables.runId === runId ? "apply" : dismiss.isPending && dismiss.variables.runId === runId ? "dismiss" : null;
+  const toggle = (runId: string) => setShown(shown === runId ? null : runId);
   // A failed request for the holds matters only where a run says that one waits.
   const problem = refused ?? (holds.error && runs.some((r) => r.status === "held") ? routineErrorText(holds.error) : null);
 
   return (
+    // The edge of the sentence and the tabs above is that of everything here.
     <div className="space-y-3 px-3 py-2">
       {problem && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {problem}
         </p>
       )}
-      {holds.data?.map((hold) => (
-        <div key={hold.runId} ref={place(`hold:${hold.runId}`)}>
-          <HoldCard
-            hold={hold}
-            proposed={runs.find((r) => r.id === hold.runId)?.outcome?.hold?.proposed}
-            refs={refs}
-            busy={deciding}
-            onApply={() => void decide(hold, "apply")}
-            onDismiss={() => void decide(hold, "dismiss")}
-          />
-        </div>
-      ))}
-      {runs.length === 0 ? (
-        <p className="text-sm text-neutral-500 dark:text-neutral-400">{t("ai.admin.runsNone")}</p>
-      ) : (
+      {holds.data?.map((hold) => {
+        const run = runs.find((r) => r.id === hold.runId);
+        return (
+          <div key={hold.runId} ref={place(`hold:${hold.runId}`)}>
+            <HoldCard
+              hold={hold}
+              proposed={run?.outcome?.hold?.proposed}
+              refs={refs}
+              busy={deciding}
+              answer={answerOf(hold.runId)}
+              aiRunId={run?.aiRunId}
+              open={shown === hold.runId}
+              onToggle={() => toggle(hold.runId)}
+              onApply={() => void decide(hold, "apply")}
+              onDismiss={() => void decide(hold, "dismiss")}
+            />
+          </div>
+        );
+      })}
+      {runs.length === 0 && !holds.data?.length && <p className="text-sm text-neutral-500 dark:text-neutral-400">{t("ai.admin.runsNone")}</p>}
+      {listed.length > 0 && (
         <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
-          {runs.map((run) => {
+          {listed.map((run) => {
             const live = liveRun(run);
-            const offerAgain = !reduced && canRunAgain(automation, run, user);
-            const details = !reduced && run.aiRunId;
+            // Why it failed may name what it read or wrote: for the person it runs as.
+            const why = mine && !reduced ? (run.error ?? run.note) : null;
             return (
               <li
                 key={run.id}
                 ref={place(`run:${run.id}`)}
-                className={`space-y-1 px-1 py-2 ${run.id === target ? "rounded-md bg-blue-50 dark:bg-blue-950/40" : ""}`}
+                className={`-mx-3 px-3 py-2 ${run.id === target ? "rounded-md bg-blue-50 dark:bg-blue-950/40" : ""}`}
                 data-routine-run={run.id}
                 data-run-status={run.status}
               >
-                <div className="flex items-baseline gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
-                      {momentText(run.at)}
-                      {run.rowId && ` · ${run.rowTitle || t("common.untitled")}`}
-                    </p>
-                    <p className={`text-sm break-words ${run.status === "error" ? "text-red-600 dark:text-red-400" : ""}`}>
-                      {live && <Loader2 size={12} className="mr-1 inline animate-spin motion-reduce:animate-none" aria-hidden />}
-                      {runText(run)}
-                    </p>
-                  </div>
-                  {!live && run.durationMs !== null && <span className="shrink-0 text-xs text-neutral-500 dark:text-neutral-400">{durationText(run.durationMs)}</span>}
-                </div>
-                {live && (run.id === trial || run.outcome?.trial) && (
-                  <p role="status" className="text-xs text-neutral-500 dark:text-neutral-400">
-                    {t("routine.trial.note")} {t("routine.trial.working")}
-                  </p>
-                )}
-                {/* Why it failed may name what it read or wrote: for the person it runs as. */}
-                {mine && !reduced && (run.error || run.note) && (
-                  <p className="text-xs break-words text-neutral-600 dark:text-neutral-400">{run.error ?? run.note}</p>
-                )}
-                {(offerAgain || details) && (
-                  <div className="flex flex-wrap gap-1">
-                    {offerAgain && (
-                      <Button type="button" variant="ghost" className={small} disabled={again.isPending} onClick={() => void runAgain(run)} data-routine-run-again>
-                        {t("automation.runAgain")}
-                      </Button>
-                    )}
-                    {details && (
-                      <Button
+                <AiRunLine
+                  aiRunId={reduced ? null : run.aiRunId}
+                  open={shown === run.id}
+                  onToggle={() => toggle(run.id)}
+                  aside={
+                    !reduced &&
+                    canRunAgain(automation, run, user) && (
+                      <button
                         type="button"
-                        variant="ghost"
-                        className={small}
-                        aria-expanded={shown === run.id}
-                        onClick={() => setShown(shown === run.id ? null : run.id)}
-                        data-ai-run-toggle
+                        // Above what the line covers. As high as a finger on a phone, while what is drawn of it is no higher
+                        // than the two lines beside it.
+                        className="group/again z-10 inline-flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 disabled:cursor-not-allowed disabled:opacity-50 max-md:-my-1 max-md:min-h-11"
+                        disabled={again.isPending}
+                        onClick={() => void runAgain(run)}
+                        data-routine-run-again
                       >
-                        {t(shown === run.id ? "automation.aiRunHide" : "automation.aiRunShow")}
-                      </Button>
-                    )}
-                  </div>
-                )}
-                {shown === run.id && details && (
-                  <div data-routine-ai-run>
-                    <RunCard runId={details} />
-                  </div>
-                )}
+                        <span className="rounded-md border border-neutral-200 px-2.5 py-1.5 text-xs font-medium group-hover/again:bg-neutral-100 dark:border-neutral-700 dark:group-hover/again:bg-neutral-800">
+                          {t("automation.runAgain")}
+                        </span>
+                      </button>
+                    )
+                  }
+                  below={
+                    <>
+                      {live && (run.id === trial || run.outcome?.trial) && (
+                        <p role="status" className="text-xs text-neutral-500 dark:text-neutral-400">
+                          {t("routine.trial.note")} {t("routine.trial.working")}
+                        </p>
+                      )}
+                      {why && <p className="text-xs break-words text-neutral-600 dark:text-neutral-400">{why}</p>}
+                    </>
+                  }
+                >
+                  <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{whenText(run)}</p>
+                  <p className={`text-sm break-words ${run.status === "error" ? "text-red-600 dark:text-red-400" : ""}`}>
+                    {live && <Loader2 size={12} className="mr-1 inline animate-spin motion-reduce:animate-none" aria-hidden />}
+                    {runText(run)}
+                  </p>
+                </AiRunLine>
               </li>
             );
           })}

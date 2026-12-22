@@ -24,6 +24,8 @@ vi.mock("../src/lib/api", async (original) => ({
 }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: server.role } }) }));
 
+import { goToPage } from "../src/ai/links";
+import { ApiError } from "../src/lib/api";
 import { useOffers, type Offers } from "../src/routines/offers";
 import { Overlay, type OverlayHandle } from "../src/routines/Overlay";
 import { RoutineEditor } from "../src/routines/RoutineEditor";
@@ -90,6 +92,7 @@ beforeEach(() => {
       location: { get: () => ({ href: history.href }) },
     }),
   );
+  vi.stubGlobal("PopStateEvent", class extends Event {});
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 });
 afterEach(async () => {
@@ -226,6 +229,9 @@ describe("a section row", () => {
     expect(page.one("[aria-expanded]").getAttribute("aria-expanded")).toBe("true");
     expect(page.one("[data-routine-section='when']").getAttribute("data-open")).toBe("true");
     expect(page.one("[aria-expanded]").textContent).toBe("When");
+    // The head is only as high as a finger, and the fields begin right under it.
+    expect(page.one("[aria-expanded]").style.height).toBe(`${sizes.ROW_OPEN}px`);
+    expect(page.one("input").parentNode!.getAttribute("class")!.split(" ")).toEqual(["px-3", "pb-3"]);
     expect(page.all("[data-routine-value]")).toHaveLength(0);
     expect(page.all("input")).toHaveLength(1);
   });
@@ -277,6 +283,8 @@ describe("a section row", () => {
     Object.assign(section, { getBoundingClientRect: () => ({ top: 340 - at }) });
     await page.redraw(draws(true));
     expect([at, observed.on]).toEqual([200, 1]);
+    // What closed above it must not have the browser move the body: that would look like the person scrolling.
+    expect(body.style.overflowAnchor).toBe("none");
     end = 600;
     grow();
     expect(at).toBe(240);
@@ -284,6 +292,7 @@ describe("a section row", () => {
     at = 300;
     grow();
     expect([at, observed.off]).toEqual([300, 1]);
+    expect(body.style.overflowAnchor).toBe("");
     await page.redraw(draws(false));
     expect(observed.on).toBe(1);
   });
@@ -504,20 +513,71 @@ describe("the overlay", () => {
 
   it("asks before the person leaves, and stays when the answer is no", async () => {
     let yes = false;
-    const close = vi.fn();
+    const [close, back] = [vi.fn(), vi.fn()];
     const asked = vi.fn(async () => yes);
-    const page = await draw(frame({ onClose: close, onBack: vi.fn(), canClose: asked }));
+    const page = await draw(frame({ onClose: close, onBack: back, canClose: asked }));
     await escape();
     await does(() => press(page.one("[data-overlay-back]")));
     await browserBack();
     expect(asked).toHaveBeenCalledTimes(3);
-    expect(close).not.toHaveBeenCalled();
+    expect(back).not.toHaveBeenCalled();
     // Back took the entry: it is there again for the next time.
     expect(history.index).toBe(1);
     yes = true;
     await browserBack();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
+    expect(history.index).toBe(0);
+  });
+
+  it.each([
+    ["Escape", escape],
+    ["the browser's Back", browserBack],
+  ])("goes one step back by %s where there is one", async (_way, leave) => {
+    const [close, back] = [vi.fn(), vi.fn()];
+    await draw(frame({ onClose: close, onBack: back }));
+    await leave();
+    expect([back.mock.calls.length, close.mock.calls.length, history.index]).toEqual([1, 0, 0]);
+  });
+
+  it("is closed by a press beside it, also where there is a step back", async () => {
+    const [close, back] = [vi.fn(), vi.fn()];
+    const page = await draw(frame({ onClose: close, onBack: back }));
+    const at = { clientWidth: 1000 };
+    await does(() => propsOf(page.dialog().parentNode!).onMouseDown({ target: at, currentTarget: at, clientX: 10 }));
+    expect([back.mock.calls.length, close.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it("takes the focus itself, not its first field", async () => {
+    const page = await draw(frame({ bar: <input aria-label="name" /> }));
+    expect(doc.activeElement).toBe(page.dialog());
+  });
+
+  it("asks before a link in it leads to another page, whose Back then finds no trace of the overlay", async () => {
+    let yes = false;
+    const asked = vi.fn(async () => yes);
+    await draw(frame({ canClose: asked }));
+    await does(() => goToPage("http://app/page/rules"));
+    expect([asked.mock.calls.length, history.href, history.index]).toEqual([1, "http://app/routines", 1]);
+    yes = true;
+    await does(() => goToPage("http://app/page/rules"));
+    expect(history.entries.map((e) => e.href)).toEqual(["http://app/routines", "http://app/page/rules"]);
+    expect(history.index).toBe(1);
+  });
+
+  it("closes for a link to the page under it", async () => {
+    const close = vi.fn();
+    await draw(frame({ onClose: close }));
+    await does(() => goToPage("http://app/routines"));
     expect(close).toHaveBeenCalledTimes(1);
     expect(history.index).toBe(0);
+  });
+
+  it("leaves links alone once it is gone", async () => {
+    const page = await draw(frame({ canClose: () => false }));
+    await page.redraw(<p />);
+    await does(() => goToPage("http://app/page/rules"));
+    expect(history.href).toBe("http://app/page/rules");
   });
 
   it("lets its owner close it without a question, and change the address under it", async () => {
@@ -613,7 +673,7 @@ describe("what this server offers", () => {
     await does(() => ai.give(info));
     expect(seen.at(-1)).toBeUndefined();
     await does(() => policy.give({ weather: true }));
-    expect(seen.at(-1)).toEqual({ ai: true, web: true, weather: true });
+    expect(seen.at(-1)).toEqual({ ai: true, web: true, weather: true, aiOff: false });
   });
 
   it("has no AI for routines where the server offers none to them", async () => {
@@ -622,23 +682,32 @@ describe("what this server offers", () => {
       "/buttons/webhook-policy": async () => ({ weather: false }),
     };
     await probe();
-    expect(seen.at(-1)).toEqual({ ai: false, web: false, weather: false });
+    expect(seen.at(-1)).toEqual({ ai: false, web: false, weather: false, aiOff: true });
   });
 
-  it("counts a request that fails as a no", async () => {
+  it("has none either where the server knows nothing of AI", async () => {
     server.answers = {
-      "/ai/info": async () => Promise.reject(new Error("down")),
+      "/ai/info": async () => Promise.reject(new ApiError(404, "not_found", "Not found")),
       "/buttons/webhook-policy": async () => ({ weather: true }),
     };
     await probe();
-    expect(seen.at(-1)).toEqual({ ai: false, web: false, weather: true });
+    expect(seen.at(-1)).toEqual({ ai: false, web: false, weather: true, aiOff: true });
+  });
+
+  it("hides nothing for a request that fails, and does not say that AI is off", async () => {
+    server.answers = {
+      "/ai/info": async () => Promise.reject(new Error("down")),
+      "/buttons/webhook-policy": async () => Promise.reject(new Error("down")),
+    };
+    await probe();
+    expect(seen.at(-1)).toEqual({ ai: true, web: true, weather: true, aiOff: false });
   });
 
   it("never asks for the AI for a guest", async () => {
     server.role = "guest";
     server.answers = { "/buttons/webhook-policy": async () => ({ weather: true }) };
     await probe();
-    expect(seen.at(-1)).toEqual({ ai: false, web: false, weather: true });
+    expect(seen.at(-1)).toEqual({ ai: false, web: false, weather: true, aiOff: false });
     expect(server.asked).toEqual(["/buttons/webhook-policy"]);
   });
 });

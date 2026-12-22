@@ -2,10 +2,11 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "@whispmind/shared";
 import { Button } from "../components/ui";
+import type { EditorTab } from "./EditorHeader";
 import { NewRoutineButton } from "./NewRoutineChooser";
 import { Overlay, useOverlayClose } from "./Overlay";
 import { RoutineEditor } from "./RoutineEditor";
-import { RoutinesList } from "./RoutinesList";
+import { RoutinesList, type OpenRoutine } from "./RoutinesList";
 
 /** What is open over the list: a saved routine, or a new one with its ready-made start. */
 interface Opened {
@@ -13,6 +14,7 @@ interface Opened {
   starter?: string;
   /** A run that was just started from the list: the history opens at it. */
   run?: string;
+  tab?: EditorTab;
 }
 
 function Close({ onClose }: { onClose: () => void }) {
@@ -26,11 +28,11 @@ function Close({ onClose }: { onClose: () => void }) {
 
 /**
  * The routines of one database, opened from its view bar: the list, and in its place the routine that was chosen, with
- * the way back in its bar. The page's address stays the database's.
+ * the way back in its bar, which Escape and the browser's Back take too. The page's address stays the database's.
  */
 export function DatabaseRoutines({ databaseId, onClose }: { databaseId: string; onClose: () => void }) {
   const [opened, setOpened] = useState<Opened | null>(null);
-  const open = (id: string, starter?: string) => setOpened({ id, starter });
+  const open: OpenRoutine = (id, starter, tab) => setOpened({ id, starter, tab });
   const choosing = useRef(false);
 
   // At the end of the page, over whatever scrolls or fades in the database.
@@ -42,6 +44,7 @@ export function DatabaseRoutines({ databaseId, onClose }: { databaseId: string; 
         databaseId={databaseId}
         starter={opened.starter}
         run={opened.run}
+        tab={opened.tab}
         onClose={onClose}
         onBack={() => setOpened(null)}
       />

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { AiInfo } from "@whispmind/shared";
 import { aiInfoQuery } from "../ai/hooks";
 import { api } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -10,12 +11,24 @@ export interface Offers {
   web: boolean;
   /** A routine may depend on the weather forecast. */
   weather: boolean;
+  /** The server has said that AI in routines is off: only then is it said to anybody. */
+  aiOff?: boolean;
+}
+
+/** Whether an answer says that routines have no AI (null: there is nothing of it here). No answer says nothing. */
+const saysOff = (info: AiInfo | null | undefined) => info !== undefined && !(info?.available && info.automations);
+
+/** Whether the server has said that this person's routines run without AI. Guests, who have none, are not told so. */
+export function useAiOff(): boolean {
+  const guest = useSession().user?.role === "guest";
+  const { data } = useQuery({ ...aiInfoQuery, enabled: !guest });
+  return !guest && saysOff(data);
 }
 
 /**
  * What this server lets this person use in a routine, from the two requests the app makes elsewhere too (and shares
  * the answers of). Undefined until both have answered, so that nothing is offered and then taken back. A request that
- * fails counts as answered with "no".
+ * failed says nothing about what is allowed: nothing is hidden for it, and the server refuses what it does not allow.
  */
 export function useOffers(): Offers | undefined {
   // Guests have no AI in routines: it isn't asked for them.
@@ -27,6 +40,10 @@ export function useOffers(): Offers | undefined {
     staleTime: 60_000,
   });
   if ((!guest && info.isPending) || policy.isPending) return undefined;
-  const ai = guest ? null : info.data;
-  return { ai: !!ai?.available && !!ai.automations, web: !!ai?.web, weather: !!policy.data?.weather };
+  return {
+    ai: !guest && !saysOff(info.data),
+    web: !guest && (info.data === undefined || !!info.data?.web),
+    weather: !policy.data || !!policy.data.weather,
+    aiOff: !guest && saysOff(info.data),
+  };
 }
