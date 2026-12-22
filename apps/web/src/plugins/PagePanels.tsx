@@ -56,12 +56,13 @@ export function PagePanels({ all, host, pages, touch }: { all: Panels; host: Hos
   const current = panels.find((p) => p.id === open);
 
   // The page it is about is gone (another page was opened, or the row it was opened beside closed): the panel closes,
-  // because what it said was about that page, unless it isn't about one page.
+  // because what it said was about that page, unless it isn't about one page. One that stays open in full size (a chat
+  // about everything, whose source was opened) would hide the page: it goes back to the size before.
   const pageIds = pages.map((p) => p.pageId).join("\n");
-  useEffect(
-    () => setOpen((id) => (keeps(allNow.current, id) || anchoredPage(pagesNow.current.pages, pagesNow.current.anchor) ? id : null)),
-    [pageIds],
-  );
+  useEffect(() => {
+    setOpen((id) => (keeps(allNow.current, id) || anchoredPage(pagesNow.current.pages, pagesNow.current.anchor) ? id : null));
+    setSize((s) => (s.size === "full" ? toggleFull(s) : s));
+  }, [pageIds]);
   // A panel that stays open is hidden while no page is there (the next one is loading); it goes if none comes.
   const shown = !!current;
   useEffect(() => {
@@ -119,7 +120,7 @@ export function PagePanels({ all, host, pages, touch }: { all: Panels; host: Hos
         <div data-peek-keep className={`fixed right-5 bottom-5 flex flex-col gap-2 pb-[env(safe-area-inset-bottom)] print:hidden ${BUTTONS_LAYER}`}>
           {panels.map(({ id, panel }) => {
             const news = panel.badge?.() ?? false;
-            const label = news ? t("panel.news", { label: panel.label }) : panel.label;
+            const label = news ? t(news === "working" ? "panel.working" : "panel.news", { label: panel.label }) : panel.label;
             return (
               <button
                 key={id}

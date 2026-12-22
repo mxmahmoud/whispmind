@@ -120,8 +120,11 @@ interface PanelBase {
    * The size is remembered on this device. Without it the panel keeps its one, small size.
    */
   resizable?: boolean;
-  /** A dot on the round button while it returns true (an answer is waiting…). Read again after `refresh()`. */
-  badge?: () => boolean;
+  /**
+   * A dot on the round button while it returns true (an answer is waiting…) or "working" (nothing to see yet): the
+   * button's name says which. Read again after `refresh()`.
+   */
+  badge?: () => boolean | "working";
 }
 
 /** A round button at the bottom right of pages, which opens a panel beside the page (a chat…). */
