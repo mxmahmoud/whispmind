@@ -421,7 +421,7 @@ export const TEXTS = {
     escape: "Esc para cerrar",
     chat: "Asistente de IA",
     chatHello: "Pregunte lo que quiera sobre esta página: un resumen, lo que queda por hacer, un borrador para añadir…",
-    chatHint: "Una pregunta sobre esta página…",
+    chatHint: "Sobre esta página…",
     chatSent: "Esta página se envía a {name} ({model}) con cada pregunta.",
     chatSentLocal: "Esta página se envía al modelo de {host} ({model}) con cada pregunta.",
     chatCut: "Solo se envía el principio de la página ({max} caracteres).",
