@@ -339,7 +339,7 @@ describe("setting up an AI step", () => {
     const seen = await alice.get(`/api/databases/${db}/automations`);
     expect(seen.body).not.toContain("SECRET-INSTRUCTIONS");
     expect(seen.body).not.toContain("example.org");
-    expect((await listed(id, alice)).steps).toEqual([{ ...buttonStepSchema.parse(step({ instructions: "x", sources: {} })), instructions: "" }]);
+    expect((await listed(id, alice)).steps).toEqual([{ type: "ai" }]);
 
     // An editor reads the step, but the AI run stays its owner's.
     await boris.put(`/api/pages/${db}/shares`, { userId: await alice.id(), role: "editor" });

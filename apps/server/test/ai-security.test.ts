@@ -473,8 +473,13 @@ describe("rights", () => {
       await settle();
       const log = await alice.get(`/api/databases/${id}/automations?runs=20`);
       const [run] = (log.json().automations as Automation[]).find((a) => a.id === auto.id)!.runs;
-      expect(run).toMatchObject({ status: "error", error: expect.stringContaining(tIn("fr", "error.invalidValue", { name: column })) });
+      // A reader learns that it failed; what failed is told to whoever may change it, without the model's words.
+      expect(run).toMatchObject({ status: "error", error: null });
       expect(log.body).not.toContain("leave the company");
+      const own = await boris.get(`/api/databases/${id}/automations?runs=20`);
+      const [told] = (own.json().automations as Automation[]).find((a) => a.id === auto.id)!.runs;
+      expect(told).toMatchObject({ status: "error", error: expect.stringContaining(tIn("fr", "error.invalidValue", { name: column })) });
+      expect(own.body).not.toContain("leave the company");
       await boris.delete(`/api/automations/${auto.id}`);
     }
 

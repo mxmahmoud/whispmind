@@ -687,7 +687,7 @@ describe("automations in templates", () => {
     // no weather, nothing written where she can't read; neither in a copy nor in a template file.
     expect((await boris.put(`/api/pages/${t.root}/shares`, { userId: t.alice, role: "viewer" })).statusCode).toBe(200);
     const shown = (await alice.get(`/api/databases/${t.database}/automations`)).json().automations as { name: string; steps: ButtonStep[] }[];
-    expect(shown.find((a) => a.name === "Prévenir")!.steps).toEqual([{ type: "notify", to: [], title: "" }]);
+    expect(shown.find((a) => a.name === "Prévenir")!.steps).toEqual([{ type: "notify" }]);
     const hidden = [t.outside, "example.org", "Town", '"users"', '"notify"', "Tâche {{row.title}}", "Merci de vérifier"];
     const ws = await alice.personalWorkspace();
     const used = await alice.post("/api/gallery/use", { id: t.root, workspaceId: ws });
@@ -1196,7 +1196,7 @@ describe("the planning hub", () => {
     expect(automationsOf([tell.databaseId!]).find((a) => a.id === tell.id)!.enabled).toBe(false);
   });
 
-  it("has its automations that notify people turned on by a member, never by a guest", async () => {
+  it("has its automations that notify people turned on by their owner only, and never by a guest", async () => {
     const { page: shared, gina } = await guestPage();
     const res = await gina.post("/api/gallery/use", { id: "builtin:hub", pageId: shared, timeZone: "UTC" });
     expect(res.statusCode, res.body).toBe(200);
@@ -1209,9 +1209,11 @@ describe("the planning hub", () => {
     expect(refused.statusCode).toBe(403);
     expect(refused.json().error).toBe("guest_forbidden");
     expect((await enable(gina, stamp.id)).statusCode).toBe(200);
-    // Boris, a member who may edit it, may.
-    expect((await enable(boris, tell.id)).statusCode).toBe(200);
-    expect(automationsOf([tell.databaseId!]).find((a) => a.id === tell.id)!.enabled).toBe(true);
+    // Nor by Boris, a member who may edit the page: it runs as Gina, and only its owner turns a routine on.
+    const other = await enable(boris, tell.id);
+    expect(other.statusCode).toBe(409);
+    expect(other.json().error).toBe("not_owner");
+    expect(automationsOf([tell.databaseId!]).find((a) => a.id === tell.id)!.enabled).toBe(false);
   });
 
   it("ships two automations that ask the AI, switched off: a summary of the tasks due soon, and events nearby", () => {

@@ -459,7 +459,7 @@ describe("notify and append_page steps", () => {
     // Someone who can't edit the database sees that a step notifies, not whom or what.
     await boris.put(`/api/workspaces/${team}/members`, { userId: alice.id, role: "viewer" });
     const seen = (await alice.c.get(`/api/databases/${db}/automations`)).json().automations[0].steps;
-    expect(seen).toEqual([{ type: "notify", to: [], title: "" }]);
+    expect(seen).toEqual([{ type: "notify" }]);
   });
 
   it("from a button: one entry per row and button, unread again on each click, never for the person clicking", async () => {

@@ -576,7 +576,13 @@ describe("automation queue", () => {
       { action: "automation.changed", actorId: borisId, ...target, label: "Relance douce", details: { database: db, keys: ["name", "steps"] } },
       { action: "automation.disabled", actorId: borisId, ...target, label: "Relance douce", details: { database: db } },
       { action: "automation.enabled", actorId: borisId, ...target, label: "Relance douce", details: { database: db } },
-      { action: "automation.changed", actorId: aliceId, ...target, label: "Relance douce", details: { database: db, keys: ["runsAs"] } },
+      {
+        action: "automation.changed",
+        actorId: aliceId,
+        ...target,
+        label: "Relance douce",
+        details: { database: db, keys: ["access", "runsAs"], ranAs: borisId },
+      },
       {
         action: "automation.created",
         actorId: borisId,

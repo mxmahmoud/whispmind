@@ -885,7 +885,7 @@ describe("routines without a database", () => {
     expect(res.statusCode, res.body).toBe(200);
     const list = res.json().automations;
     expect(list).toMatchObject([
-      { id: good, enabled: true, trigger: { type: "row_added" }, access: { edit: "owner", ask: false }, runs: [{ status: "ok", outcome: null }] },
+      { id: good, enabled: true, trigger: { type: "row_added" }, access: { edit: "owner", ask: false }, runs: [{ status: "ok", outcome: { updated: 1 } }] },
       // What can't be read of who may change it lets nobody but the owner in.
       { id: odd, enabled: false, trigger: { type: "unreadable" }, access: { edit: "owner", ask: true }, runs: [{ id: "past", status: "error", outcome: { rows: 2 } }] },
     ]);
