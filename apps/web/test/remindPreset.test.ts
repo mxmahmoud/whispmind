@@ -15,10 +15,12 @@ import {
 import {
   FREQUENCY_CHOICES,
   choicePatch,
+  clampCount,
   dayOfMonth,
   fixedInterval,
   frequencyChoice,
   monthOf,
+  shownChoice,
   startPatch,
 } from "../src/components/recurrenceChoice";
 import { recurrenceText, ScheduleFields } from "../src/components/RecurrenceDialog";
@@ -158,6 +160,32 @@ describe("yearly and quarterly", () => {
     // A day every year has is named as it is.
     expect(recurrenceText(rule({ interval: 12, startDate: "2026-02-10", monthDay: 28 }))).toContain("28");
     expect(recurrenceText(rule({ interval: 2 }))).toContain(t("recurrence.every.monthly", { count: 2 }));
+  });
+
+  it("stay out of the way while the months of a monthly rule are typed", () => {
+    // 36 passes by 3, and 12 is a number of months like any other once "monthly" was chosen.
+    for (const interval of [3, 36, 12, 1]) expect(shownChoice("monthly", rule({ interval }))).toBe("monthly");
+    // A rule that is opened says what it is, and another choice is shown at once.
+    expect(shownChoice("quarterly", rule({ interval: 3 }))).toBe("quarterly");
+    expect(shownChoice("weekly", rule({ interval: 12 }))).toBe("yearly");
+    expect(shownChoice("monthly", rule({ frequency: "weekly", interval: 3 }))).toBe("weekly");
+    // From "every 3 months" typed by hand: to quarterly, or on to weekly with the number kept.
+    const typed = rule({ interval: 3 });
+    expect(choicePatch("quarterly", typed, "monthly")).toEqual({ frequency: "monthly", interval: 3 });
+    expect(choicePatch("weekly", typed, "monthly")).toEqual({ frequency: "weekly", interval: 3 });
+    expect(choicePatch("monthly", typed, "monthly")).toEqual({});
+    // Every 12 months on a day chosen by hand: another start day leaves that day alone.
+    expect(startPatch(rule({ interval: 12 }), "2026-05-02", "monthly")).toEqual({ startDate: "2026-05-02" });
+  });
+
+  it("read a typed number, in range, and nothing from an emptied field", () => {
+    expect(clampCount("36", 52)).toBe(36);
+    expect(clampCount("60", 52)).toBe(52);
+    expect(clampCount("0", 52)).toBe(1);
+    expect(clampCount("-4", 31)).toBe(1);
+    expect(clampCount("", 52)).toBeNull();
+    expect(clampCount(" ", 52)).toBeNull();
+    expect(clampCount("x", 52)).toBeNull();
   });
 
   it("show the interval only for the choices that need it", () => {

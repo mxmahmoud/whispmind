@@ -22,6 +22,19 @@ export function frequencyChoice(rule: Frequency): FrequencyChoice {
   return "monthly";
 }
 
+/**
+ * What the choice shows while a rule is being changed. Monthly, once `chosen`, stays monthly: its interval is typed, and
+ * passes by 3 on the way to 36.
+ */
+export const shownChoice = (chosen: FrequencyChoice, rule: Frequency): FrequencyChoice =>
+  chosen === "monthly" && rule.frequency === "monthly" ? "monthly" : frequencyChoice(rule);
+
+/** A number typed in a field, kept between 1 and `max`; null when it is none (an emptied field). */
+export function clampCount(typed: string, max: number): number | null {
+  const n = typed.trim() ? Math.round(Number(typed)) : NaN;
+  return Number.isFinite(n) ? Math.min(max, Math.max(1, n)) : null;
+}
+
 /** Whether the interval is part of the choice (so it is not asked for). */
 export const fixedInterval = (choice: FrequencyChoice) => choice === "quarterly" || choice === "yearly";
 
@@ -44,9 +57,9 @@ type Fields = Pick<RecurrenceRule, "frequency" | "interval" | "monthDay" | "star
 /**
  * What changes when another choice is made. Quarterly and yearly are monthly with an interval of 3 or 12; yearly
  * repeats on the day of its start date, in that month. Leaving one of them starts again from an interval of 1.
+ * `was` is the choice shown until now.
  */
-export function choicePatch(choice: FrequencyChoice, rule: Fields): Partial<Fields> {
-  const was = frequencyChoice(rule);
+export function choicePatch(choice: FrequencyChoice, rule: Fields, was = frequencyChoice(rule)): Partial<Fields> {
   if (choice === was) return {};
   const interval = fixedInterval(was) ? 1 : rule.interval;
   if (choice === "quarterly") return { frequency: "monthly", interval: QUARTER_MONTHS };
@@ -58,7 +71,7 @@ export function choicePatch(choice: FrequencyChoice, rule: Fields): Partial<Fiel
 }
 
 /** A new start day: a yearly rule runs on its day of the month, so that follows. */
-export function startPatch(rule: Fields, startDate: string): Partial<Fields> {
-  const day = frequencyChoice(rule) === "yearly" ? dayOfMonth(startDate) : null;
+export function startPatch(rule: Fields, startDate: string, choice = frequencyChoice(rule)): Partial<Fields> {
+  const day = choice === "yearly" ? dayOfMonth(startDate) : null;
   return day ? { startDate, monthDay: day } : { startDate };
 }

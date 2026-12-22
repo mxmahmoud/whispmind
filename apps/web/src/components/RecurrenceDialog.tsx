@@ -6,7 +6,7 @@ import { api } from "../lib/api";
 import { useDatabase } from "../database/hooks";
 import { PagePicker } from "../buttons/ButtonEditor";
 import { Button, CancelButton, Modal, Select } from "./ui";
-import { FREQUENCY_CHOICES, choicePatch, fixedInterval, frequencyChoice, monthOf, startPatch } from "./recurrenceChoice";
+import { FREQUENCY_CHOICES, choicePatch, clampCount, fixedInterval, frequencyChoice, monthOf, shownChoice, startPatch } from "./recurrenceChoice";
 
 export const recurrenceKey = (templateId: string) => ["recurrence", templateId] as const;
 
@@ -67,18 +67,54 @@ function scheduleField(label: string, control: React.ReactNode, help?: string) {
   );
 }
 
+/**
+ * A whole number from 1 to `max`. While it is typed the field holds what is typed, also nothing; a number too large is
+ * brought in range, and an empty field gets its last number back, when it is left.
+ */
+function CountInput({ value, max, name, className, onChange }: { value: number; max: number; name: string; className: string; onChange: (value: number) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <input
+      type="number"
+      required
+      min={1}
+      max={max}
+      name={name}
+      className={className}
+      value={typed ?? value}
+      onChange={(e) => {
+        setTyped(e.target.value);
+        const n = clampCount(e.target.value, max);
+        if (n !== null) onChange(n);
+      }}
+      onBlur={() => setTyped(null)}
+    />
+  );
+}
+
 /** When something repeats: every N days, weeks (on some days) or months (on a day), at a time, from a day. */
 export function ScheduleFields<R extends ScheduleRule>({ rule, set }: { rule: R; set: (patch: Partial<ScheduleRule>) => void }) {
   const input = fieldInput;
   const field = scheduleField;
-  // Quarterly and yearly are stored as monthly, every 3 or 12 months (see recurrenceChoice.ts).
-  const choice = frequencyChoice(rule);
+  // Quarterly and yearly are stored as monthly, every 3 or 12 months (see recurrenceChoice.ts): which of them it is
+  // follows from the rule when the form opens, and from what is chosen here after that.
+  const [chosen, setChosen] = useState(() => frequencyChoice(rule));
+  const choice = shownChoice(chosen, rule);
   return (
     <>
       <div className="flex flex-wrap gap-4">
         {field(
           t("recurrence.frequency"),
-          <Select className="py-2" value={choice} onChange={(e) => set(choicePatch(e.target.value as (typeof FREQUENCY_CHOICES)[number], rule))} name="frequency">
+          <Select
+            className="py-2"
+            value={choice}
+            onChange={(e) => {
+              const next = e.target.value as (typeof FREQUENCY_CHOICES)[number];
+              setChosen(next);
+              set(choicePatch(next, rule, choice));
+            }}
+            name="frequency"
+          >
             {FREQUENCY_CHOICES.map((c) => (
               <option key={c} value={c}>
                 {t(`recurrence.${c}` as MessageKey)}
@@ -90,15 +126,7 @@ export function ScheduleFields<R extends ScheduleRule>({ rule, set }: { rule: R;
           field(
             t("recurrence.interval"),
             <span className="flex items-center gap-2">
-              <input
-                type="number"
-                min={1}
-                max={52}
-                name="interval"
-                className={`${input} w-16`}
-                value={rule.interval}
-                onChange={(e) => set({ interval: Math.min(52, Math.max(1, Number(e.target.value) || 1)) })}
-              />
+              <CountInput name="interval" max={52} className={`${input} w-16`} value={rule.interval} onChange={(interval) => set({ interval })} />
               {t(`recurrence.unit.${rule.frequency}`, { count: rule.interval })}
             </span>,
           )}
@@ -136,20 +164,12 @@ export function ScheduleFields<R extends ScheduleRule>({ rule, set }: { rule: R;
         choice !== "yearly" &&
         field(
           t("recurrence.monthDay"),
-          <input
-            type="number"
-            min={1}
-            max={31}
-            name="monthDay"
-            className={`${input} w-20`}
-            value={rule.monthDay}
-            onChange={(e) => set({ monthDay: Math.min(31, Math.max(1, Number(e.target.value) || 1)) })}
-          />,
+          <CountInput name="monthDay" max={31} className={`${input} w-20`} value={rule.monthDay} onChange={(monthDay) => set({ monthDay })} />,
           rule.monthDay > 28 ? t("recurrence.monthDayHelp") : undefined,
         )}
       {field(
         t("recurrence.startDate"),
-        <input type="date" required name="startDate" className={input} value={rule.startDate} onChange={(e) => set(startPatch(rule, e.target.value))} />,
+        <input type="date" required name="startDate" className={input} value={rule.startDate} onChange={(e) => set(startPatch(rule, e.target.value, choice))} />,
         [choice === "yearly" ? t("recurrence.yearlyHelp") : choice === "quarterly" ? t("recurrence.quarterlyHelp") : "", t("recurrence.timeZone", { zone: rule.timeZone })]
           .filter(Boolean)
           .join(" "),
