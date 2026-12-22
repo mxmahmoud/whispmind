@@ -240,6 +240,49 @@ describe("a text that has no room", () => {
     expect([line.style.WebkitLineClamp, line.style.height, line.style.minHeight]).toEqual(["3", undefined, "22px"]);
   });
 
+  it("is tried whole again when its width changes in the same layout, as when a phone is turned", async () => {
+    let turn = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(changed: () => void) {
+          const before = turn;
+          turn = () => (before(), changed());
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    phone = true;
+    let room = 60;
+    Object.defineProperties(FakeNode.prototype, {
+      clientWidth: { configurable: true, get: () => room },
+      scrollWidth: {
+        configurable: true,
+        get(this: FakeNode) {
+          return Math.max(room, (this.children[0] ?? this).textContent.length);
+        },
+      },
+    });
+    const [whole, value] = ["Reads 1 page and adds rows. Tells you and Kim.", "New rows in Ideas. Changes nothing else."];
+    const page = await draw(
+      <>
+        {header(whole)}
+        {row(value)}
+      </>,
+    );
+    const seen = () => {
+      const line = page.one("[data-routine-summary]");
+      return [(line.children[0] ?? line).textContent, page.one("[data-routine-value]").textContent];
+    };
+    const at = (width: number) => act(async () => ((room = width), turn()));
+    expect(seen()).toEqual([whole, value]);
+    await at(30);
+    expect(seen()).toEqual(["Adds rows. Tells Kim.", "New rows in Ideas"]);
+    await at(60);
+    expect(seen()).toEqual([whole, value]);
+  });
+
   it("is not judged by the height a row open on a phone leaves it", async () => {
     roomFor(30);
     phone = true;
@@ -321,14 +364,17 @@ describe("a section row", () => {
     vi.stubGlobal(
       "ResizeObserver",
       class {
-        constructor(changed: () => void) {
-          grow = changed;
-        }
-        observe() {
+        // The closed row watches the width of its value too: that is another matter.
+        fields = false;
+        constructor(private changed: () => void) {}
+        observe(el: FakeNode) {
+          if (el.hasAttribute("data-routine-value")) return;
+          this.fields = true;
+          grow = this.changed;
           observed.on++;
         }
         disconnect() {
-          observed.off++;
+          if (this.fields) observed.off++;
         }
       },
     );
