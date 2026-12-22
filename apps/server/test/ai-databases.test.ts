@@ -199,11 +199,11 @@ describe("the rows of a database, for a model", () => {
     expect(hers).toContain(`Some of its columns aren't given here: "Wrong", "Supplier", "From".`);
     expect(hers).not.toMatch(/SECRET|Suppliers|Hidden/);
 
-    // Of some of the rows only, that is what is said.
+    // Of some of the rows only, that is what is said: "Fence", which isn't one of them, has a person.
     await newRow(db, { title: "Fence", Fällig: on("2027-01-10"), Zuständig: [borisId], Notes: "Oak", Supplier: [await newRow(suppliers, { title: "Wood" })] });
     expect(empty(textOf(db.id))).toEqual(['No value in any row: "Étiquettes". This column exists, but nothing is entered in it.']);
     expect(empty(textOf(db.id, borisId, { date: "after_today" }))).toEqual([
-      'No value in any of these rows: "Étiquettes", "Zuständig", "Notes", "Later", "Supplier". These columns exist, but nothing is entered in them.',
+      'No value in any of these rows: "Étiquettes", "Zuständig", "Notes", "Later", "Supplier". These columns exist, and other rows may hold a value in them.',
     ]);
   });
 
@@ -241,6 +241,8 @@ describe("the rows of a database, for a model", () => {
     expect(text).toContain('- "Done" not ticked: 300; sum of "Hours" 300');
     expect(text).toContain(`${ROWS_SHOWN} of the 301 rows, those with "Done" not ticked first:`);
     expect(text).toContain(`${301 - ROWS_SHOWN} more rows aren't listed.`);
+    // What is empty in the rows looked at isn't said to be so in the others.
+    expect(text).toContain('No value in any of these rows: "Étiquettes". This column exists, and other rows may hold a value in it.');
     expect(text).not.toContain("| Row 0 |");
     for (const row of table(text)) expect(row.length).toBeLessThan(400);
     // Less room: fewer rows, the same counts.

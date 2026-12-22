@@ -674,8 +674,12 @@ export function readDatabaseRows(
   const columns = tableColumns(filled, keys);
   const empty = visible.filter((p) => !filled.includes(p) && ![...left, ...untold].includes(p.id) && !shown.some((r) => holdsValue(r.values[p.id])));
   const absent = visible.filter((p) => !columns.includes(p) && !empty.includes(p));
-  const where = shown.length < found.total ? "of these rows" : "row";
-  const exist = empty.length > 1 ? "These columns exist, but nothing is entered in them." : "This column exists, but nothing is entered in it.";
+  const [these, them] = empty.length > 1 ? ["These columns exist", "them"] : ["This column exists", "it"];
+  // Of the rows that weren't looked at, all that can be said is that they may hold a value.
+  const [where, exist] =
+    shown.length < found.total
+      ? ["of these rows", `${these}, and other rows may hold a value in ${them}.`]
+      : ["row", `${these}, but nothing is entered in ${them}.`];
   const about = [
     ...(empty.length ? [`No value in any ${where}: ${namesOf(empty)}. ${exist}`] : []),
     ...(absent.length ? [`Some of its columns aren't given here: ${namesOf(absent)}.`] : []),
