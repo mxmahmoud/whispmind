@@ -35,10 +35,10 @@ In **Administration › Plugins › AI assistant**:
 | Guests may use it too | Off by default: only members, not people invited from outside on a page. |
 | Questions on everything one can read | On by default: adds **Everything** to the chat (see below). Off, the chat is about the open page only. |
 | Help about the app | On by default: the chats also answer questions about Whispmind itself, from a short built-in help (sections in their own tag, cited as **Help**) and a list of the app's features of at most 1,500 characters sent with each question. Nothing of anyone's pages goes into the help. |
-| Web search | None by default. The service AI runs search the web with: **SearXNG, or a compatible server**, or **Brave Search**. See [Web search for AI runs](#web-search-for-ai-runs). |
+| Web search | None by default. The service AI runs search the web with: **SearXNG, or a compatible server**, **Brave Search** or **DeepSeek Search**. See [Web search for AI runs](#web-search-for-ai-runs). |
 | Address of the web search | SearXNG only: its address (`https://search.example.org`), with its path if it has one, or the address of its search page. Parameters are kept (`https://search.example.org/search?engines=wikipedia`). An address with a user name and password in it is refused. |
 | The web search may be on the local network | Off by default. On: the address above may be this server or its local network. It holds for this address only: pages on the local network are never read, even when a search finds them. |
-| API key for the web search | Brave Search: the key of your account there. SearXNG: empty, unless its address asks for a key (sent as `Authorization: Bearer …`). Kept encrypted and never shown again. Changing the service or the address of the web search deletes it, unless a new one is typed in the same save. |
+| API key for the web search | Brave Search: the key of your account there. DeepSeek Search: empty if the assistant's model is at `api.deepseek.com`, whose key is then used; else the key of your account there. SearXNG: empty, unless its address asks for a key (sent as `Authorization: Bearer …`). Kept encrypted and never shown again. Changing the service or the address of the web search deletes it, unless a new one is typed in the same save. |
 | Keep conversations | On by default: conversations with the assistant can be kept on the server and picked up again (see [Conversations](#conversations)). Off: no new conversation is kept and none of those kept can be asked in; their authors can still read and delete them. |
 | Delete conversations after (days) | 0 (the default): conversations are kept until their author deletes them. Otherwise a conversation nothing was written in for so many days is deleted (checked every hour). |
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
@@ -389,7 +389,7 @@ id), `effort` (the level each use really gets: `quick`, `chat`, `runs`), `effort
 `scope`: `person` or `server`), `too_fast`, `key`, `model`, `down`, `timeout` (the service took more than a minute to
 begin its answer) or `refused`, with `retryAfter` in seconds when it is known.
 
-Administrators also get `web` from `GET /info`: null without a web search service, else `service` (`searx` or `brave`),
+Administrators also get `web` from `GET /info`: null without a web search service, else `service` (`searx`, `brave` or `deepseek`),
 `host`, `ready` (whether its settings can work), `error` (what is wrong with them, or why the last search failed, in
 English; null when all is well) and `reason`, the same as `{ code, detail }`: a code the app translates, such as
 `no_address`, `key`, `quota`, `unreachable` or `timeout`, and sometimes a `detail`, such as `HTTP 503`.
@@ -462,10 +462,15 @@ sent.
 **Brave Search.** Create a key at <https://api-dashboard.search.brave.com> and paste it as the API key. It is sent to
 `api.search.brave.com` only. Searches are billed by Brave.
 
-In both cases:
+**DeepSeek Search.** If the assistant's model is at `https://api.deepseek.com`, there is nothing more to set: its key is
+used for the search too. Otherwise create a key at <https://platform.deepseek.com> and paste it as the API key for the
+web search. It is sent to `api.deepseek.com` only. DeepSeek bills each search that finds something, from the same balance
+as its models.
+
+In all cases:
 
 - The service gets a few search words (120 characters at most), made from the request alone before anything else is
-  read, and the language of the run. It never gets the text of a page.
+  read, and the language of the run (DeepSeek Search isn't told it). It never gets the text of a page.
 - It gives back addresses with their titles and a few lines of each. The server then reads up to 3 of the pages for each
   question itself, within the allowed and refused domains. When lists of domains are set, more results are asked for,
   since some will be left out.

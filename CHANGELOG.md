@@ -100,8 +100,8 @@ Changed).
 - A run can suggest changes: a new page, text added to a page, up to 20 new rows, changed cells, or a ready-made
   template. Nothing is written before the person who asked applies it, with the rights they have then, and a change that
   would replace or empty a value has to be looked at first.
-- Runs can search the web, once administrators allow it: with a SearXNG server of your own or Brave Search with your
-  key, set in the plugin's settings. The server reads the public pages found itself, within lists of allowed and refused
+- Runs can search the web, once administrators allow it: with a SearXNG server of your own, or Brave Search or
+  DeepSeek Search with your key, set in the plugin's settings. The server reads the public pages found itself, within lists of allowed and refused
   domains, and never a page on the local network. Guests' runs never search the web.
 - Automations can start with an "Ask the AI" step, once AI runs and AI in automations are both on. It follows its
   author's instructions, reads what they choose (the row, an address in it, a view, their pages, the web), and gives the

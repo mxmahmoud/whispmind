@@ -1,7 +1,8 @@
 // The web search of AI runs: the search service the administrator set up is asked with a few words, and gives back
-// addresses with their titles and a few lines of each. Two kinds of service: a server that answers as SearXNG does, at
-// the administrator's address, and Brave Search, with a key. Nothing here reads the pages found (the server does, see
-// ai-web.ts), and the key goes to the service only: it is taken out of the errors, which administrators and the log see.
+// addresses with their titles and a few lines of each. Three kinds of service: a server that answers as SearXNG does, at
+// the administrator's address, and Brave Search and DeepSeek Search, with a key. Nothing here reads the pages found (the
+// server does, see ai-web.ts), and the key goes to the service only: it is taken out of the errors, which administrators
+// and the log see.
 
 /** Where Brave Search is asked. Its key goes to no other address. */
 export const BRAVE_URL = "https://api.search.brave.com/res/v1/web/search";
@@ -9,6 +10,8 @@ export const BRAVE_URL = "https://api.search.brave.com/res/v1/web/search";
 const BRAVE_VERSION = "2023-10-11";
 /** Languages Brave is asked for results in: those of the app. In any other, it is asked in its own default. */
 const BRAVE_LANGUAGES = new Set(["en", "fr", "de", "es", "it"]);
+/** Where DeepSeek is asked. The key goes to no other address. */
+export const DEEPSEEK_URL = "https://api.deepseek.com/v1/tools/search";
 
 /** The time a service has for its whole answer (ms): SearXNG waits for several engines itself. */
 export const SEARCH_MS = 15_000;
@@ -35,13 +38,16 @@ const failure = (kind, message, code, { detail, retryAfterMs = 0 } = {}) =>
  * The search service of the settings: { service, host, problem, error, reason, search }, or null when there is none.
  * `problem` says why it can't be used as it is set up (null when it can), `error` why the last search didn't work (null
  * when it did), and `reason` is the same as { code, detail }: all are for administrators. `net` is the plugin API's:
- * { request, isPrivateAddress }.
+ * { request, isPrivateAddress }. `model` is the assistant's own service, { base, apiKey }: DeepSeek takes the same key
+ * for its models and its search, so the model's serves both when the model is there.
  */
-export function createSearch(settings, net) {
+export function createSearch(settings, net, model = null) {
   const id = settings.webService;
-  if (id !== "searx" && id !== "brave") return null;
-  const key = typeof settings.webKey === "string" ? settings.webKey.trim() : "";
-  const service = id === "brave" ? brave(key) : searx(settings.webAddress, key, settings.webAllowPrivate === true, net);
+  if (id !== "searx" && id !== "brave" && id !== "deepseek") return null;
+  const own = typeof settings.webKey === "string" ? settings.webKey.trim() : "";
+  const key = own || (id === "deepseek" && atDeepSeek(model?.base) ? model.apiKey : "");
+  const service =
+    id === "brave" ? brave(key) : id === "deepseek" ? deepseek(key) : searx(settings.webAddress, key, settings.webAllowPrivate === true, net);
   /** What may be said of an error: a service could repeat the key it was sent. */
   const said = (message) => (key ? message.split(key).join("…") : message).slice(0, 300);
   let error = null;
@@ -58,8 +64,8 @@ export function createSearch(settings, net) {
     const most = Math.min(MOST_RESULTS, Math.max(1, Math.floor(Number(max)) || 1));
     if (!words) return { results: [] };
     try {
-      const { url, headers } = service.request(words, { most, language: /^[a-z]{2}/i.exec(language ?? "")?.[0].toLowerCase() ?? null });
-      const json = await answer(net, url, { headers, allowPrivate: service.allowPrivate, signal }, service.refusal);
+      const { url, ...sent } = service.request(words, { most, language: /^[a-z]{2}/i.exec(language ?? "")?.[0].toLowerCase() ?? null });
+      const json = await answer(net, url, { ...sent, allowPrivate: service.allowPrivate, signal }, service.refusal);
       const results = service.results(json).filter((r) => typeof r.url === "string" && /^https?:\/\//i.test(r.url));
       error = null;
       reason = null;
@@ -92,10 +98,17 @@ export function createSearch(settings, net) {
  * The JSON answer of a service. A redirection isn't followed: the key and the words go to the address the
  * administrator gave, and nowhere else. `refusal(status, body, headers)` gives the error of an answer that isn't one.
  */
-async function answer(net, url, { headers, allowPrivate, signal }, refusal) {
+async function answer(net, url, { headers, allowPrivate, signal, method, body }, refusal) {
   let res;
   try {
-    res = await net.request(url, { headers: { "user-agent": USER_AGENT, ...headers }, allowPrivate, signal, timeoutMs: SEARCH_MS, maxBytes: SEARCH_BYTES });
+    res = await net.request(url, {
+      ...(method ? { method, body } : {}),
+      headers: { "user-agent": USER_AGENT, ...headers },
+      allowPrivate,
+      signal,
+      timeoutMs: SEARCH_MS,
+      maxBytes: SEARCH_BYTES,
+    });
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
     if (why === "timeout") throw failure("timeout", "the search service took too long to answer", "timeout");
@@ -121,7 +134,7 @@ function parsed(raw) {
   }
 }
 
-/** The refusals both services say the same way. */
+/** The refusals the services say the same way. */
 function commonRefusal(status) {
   const detail = `HTTP ${status}`;
   if (status >= 500) return failure("down", `the search service is unavailable (${detail})`, "unavailable", { detail });
@@ -263,6 +276,49 @@ function brave(key) {
         title: r?.title,
         snippet: [r?.description, ...(Array.isArray(r?.extra_snippets) ? r.extra_snippets : [])].filter((s) => typeof s === "string").join("\n"),
       })),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// DeepSeek Search (https://api-docs.deepseek.com/guides/search)
+
+/** Whether an address is DeepSeek's own, over https: where a key given for the model may go for a search too. */
+function atDeepSeek(base) {
+  try {
+    return new URL(base).origin === new URL(DEEPSEEK_URL).origin;
+  } catch {
+    return false;
+  }
+}
+
+function deepseek(key) {
+  return {
+    host: new URL(DEEPSEEK_URL).host,
+    problem: key ? null : { code: "no_key", message: "the search service has no key" },
+    allowPrivate: false,
+    words: (query) => query,
+    // The language isn't told: DeepSeek only knows it as a filter (lang:de), which would hide every other page.
+    request: (words, { most }) => ({
+      url: new URL(DEEPSEEK_URL),
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify({ query: words, count: most }),
+    }),
+    refusal: (status, _raw, headers) => {
+      if (status === 401) return failure("key", "the search service refused the key (HTTP 401)", "key");
+      if (status === 402) return failure("quota_exhausted", "the search service's account has no credit left (HTTP 402)", "quota");
+      if (status === 408) return failure("timeout", "the search service took too long to answer (HTTP 408)", "timeout");
+      if (status === 429) {
+        const wait = seconds(headers["retry-after"]);
+        return failure("rate_limited", "the search service takes no more searches for the moment (HTTP 429)", "rate_limited", { retryAfterMs: wait || 1000 });
+      }
+      return commonRefusal(status);
+    },
+    // `summary` is written for a model to read, `snippet` (shorter) for a list of results.
+    results: (json) => {
+      if (!Array.isArray(json.results)) throw failure("refused", "the answer of the search service has no results in it", "bad_answer");
+      return json.results.map((r) => ({ url: r?.url, title: r?.title, snippet: r?.summary || r?.snippet }));
+    },
   };
 }
 
