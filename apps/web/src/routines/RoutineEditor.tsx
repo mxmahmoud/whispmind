@@ -21,6 +21,7 @@ import {
   isUnreadable,
   keptAfterSave,
   leftToDo,
+  needsWeather,
   newForm,
   rowsFor,
   stepsOf,
@@ -499,9 +500,19 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
   }, [dirty]);
 
   const noAi = !!offers?.aiOff;
+  const noWeather = offers?.weather === false;
+  /** Why each of its runs is skipped, as it was saved. */
+  const skipped = !automation
+    ? null
+    : noAi && usesAi(automation.steps)
+      ? "routine.editor.aiOff"
+      : noWeather && needsWeather(automation.conditions)
+        ? "routine.editor.weatherOff"
+        : null;
   const trial = useTrial({
     id: automation?.id ?? null,
-    // Of a saved message or task, for the person it runs as. A removed row can't be tried with, nor AI while it is off.
+    // Of a saved message or task, for the person it runs as. A removed row can't be tried with, nor AI or the weather
+    // while it is off.
     offered:
       mine &&
       !reduced &&
@@ -510,6 +521,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
       !!form &&
       form.kind !== "steps" &&
       !(noAi && form.kind === "task") &&
+      !(noWeather && needsWeather(form.conditions)) &&
       !isUnreadable(form.when) &&
       form.when.type !== "row_removed",
     rows: form && !isUnreadable(form.when) && hasRow(form.when) ? (database?.rows ?? []) : null,
@@ -591,7 +603,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     if (!automation || reduced) return null;
     if (waits) return t("routine.hold.waits", { count: waits });
     if (can.edit && !can.turnOn) return takeover();
-    if (enabled && noAi && usesAi(automation.steps)) return t("routine.editor.aiOff");
+    if (enabled && skipped) return t(skipped);
     if (manual) return t("routine.editor.manual");
     if (enabled) return null;
     return t(automation.pausedReason ? "routine.editor.paused" : justSaved ? "routine.editor.savedOff" : "routine.editor.off");
@@ -604,8 +616,8 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
         refs,
         database,
         offers,
-        // Of the schedule as it is stored: a changed one has no next time yet.
-        nextRunAt: automation?.enabled && draft && JSON.stringify(draft.form.when) === JSON.stringify(draft.base.when) ? (detail?.nextRunAt ?? null) : null,
+        // Of the schedule as it is stored: a changed one has no next time yet, and one that is skipped has none either.
+        nextRunAt: automation?.enabled && !skipped && draft && JSON.stringify(draft.form.when) === JSON.stringify(draft.base.when) ? (detail?.nextRunAt ?? null) : null,
         mine: automation ? mine : true,
         ownerName,
         reduced,

@@ -318,6 +318,41 @@ describe("a saved routine", () => {
     expect(all("[data-routine-status]")).toHaveLength(0);
   });
 
+  it("that needs the weather says that it is skipped while the weather is off, and no next time", async () => {
+    const conditions = [{ type: "weather", place: { name: "Harbour", latitude: 1, longitude: 2 }, day: 1, is: "rain" }] as Automation["conditions"];
+    const trigger = { type: "schedule", frequency: "daily", interval: 1, weekdays: [], monthDay: 1, time: "07:00", startDate: "2020-01-06", endDate: null, timeZone: "UTC" } as Automation["trigger"];
+    const next = { nextRunAt: "2027-01-04T07:00:00.000Z" };
+    const show = async (patch: Partial<Automation>, weather: boolean) => {
+      standIn.weather = weather;
+      standIn.detail.set("r1", next);
+      await open(automation({ enabled: true, trigger, conditions, ...patch }));
+    };
+    await show({}, false);
+    expect(status()).toBe(t("routine.editor.weatherOff"));
+    // A trial would be skipped too.
+    expect(all("[data-routine-try]")).toHaveLength(0);
+    await toggleRow("when");
+    expect(section("when").textContent).toContain(t("widget.weatherOff"));
+    expect(all("[data-routine-next]")).toHaveLength(0);
+    await teardown();
+    setup();
+    await show({ enabled: false }, false);
+    expect(status()).toBe(t("routine.editor.off"));
+    await teardown();
+    setup();
+    // One that doesn't ask for the weather goes on as before.
+    await show({ conditions: [] }, false);
+    expect(all("[data-routine-status]")).toHaveLength(0);
+    await toggleRow("when");
+    expect(all("[data-routine-next]")).toHaveLength(1);
+    await teardown();
+    setup();
+    await show({}, true);
+    expect(all("[data-routine-status]")).toHaveLength(0);
+    await toggleRow("when");
+    expect(all("[data-routine-next]")).toHaveLength(1);
+  });
+
   it("gives the sentence the room of its longest form only while it can grow", async () => {
     const room = () => one("[data-routine-summary]").style;
     await open(automation());

@@ -4,12 +4,12 @@ import { t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { SkeletonLines } from "../components/Skeleton";
 import { Button, ErrorText } from "../components/ui";
 import { useIsMobile } from "../lib/mobile";
-import { useRoutineEnabled, useRunRoutine } from "./api";
+import { useOpenedRoutine, useRoutineEnabled, useRunRoutine } from "./api";
 import type { EditorTab } from "./EditorHeader";
 import { useRoutines, type RoutinePage } from "./listApi";
-import { CHIPS, chipText, groupRoutines, isLive, isOff, rowState, secondLine } from "./listText";
+import { CHIPS, chipText, groupRoutines, isLive, isOff, rowState, secondLine, waitsForWeather } from "./listText";
 import { NewRoutineChooser } from "./NewRoutineChooser";
-import { useAiOff } from "./offers";
+import { useAiOff, useWeatherOff } from "./offers";
 import { StateChip } from "./StateChip";
 import { Switch } from "./Switch";
 
@@ -59,6 +59,7 @@ export function RoutinesList({
   const refs = useMemo(() => namesOf(pages ?? []), [pages]);
   const routines = pages?.flatMap((p) => p.routines) ?? [];
   const aiOff = useAiOff();
+  const weatherOff = useWeatherOff();
   // What needs a look stands first, so it must not wait behind "Show more": the second page is read at once. At the
   // server's 50 a page that is everything one person may own; a database with more has the button for the rest.
   const readOn = list.hasNextPage && pages?.length === 1 && !list.isError;
@@ -95,7 +96,7 @@ export function RoutinesList({
           {g.title && <h2 className="mb-1 px-1 text-xs text-neutral-500 dark:text-neutral-400">{g.title}</h2>}
           <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
             {g.rows.map((r) => (
-              <Row key={r.id} routine={r} noAi={aiOff && r.usesAi} refs={refs} inDatabase={!!databaseId} onOpen={onOpen} onRan={ran} />
+              <Row key={r.id} routine={r} noAi={aiOff && r.usesAi} weatherOff={weatherOff} refs={refs} inDatabase={!!databaseId} onOpen={onOpen} onRan={ran} />
             ))}
           </ul>
         </section>
@@ -117,6 +118,7 @@ export function RoutinesList({
 function Row({
   routine: r,
   noAi,
+  weatherOff,
   refs,
   inDatabase,
   onOpen,
@@ -125,6 +127,7 @@ function Row({
   routine: RoutineSummary;
   /** It uses AI, which is off for routines. */
   noAi: boolean;
+  weatherOff: boolean;
   refs: RoutineRefs;
   inDatabase: boolean;
   onOpen: OpenRoutine;
@@ -134,7 +137,8 @@ function Row({
   const toggle = useRoutineEnabled();
   const run = useRunRoutine();
   const name = r.name || t("routine.list.untitled");
-  const state = rowState(r, noAi);
+  const opened = useOpenedRoutine(r.id);
+  const state = rowState(r, noAi, weatherOff && waitsForWeather(r, opened));
   const chip = CHIPS[state];
   const phone = useIsMobile();
   const manual = r.trigger.type === "manual";

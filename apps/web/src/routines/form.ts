@@ -81,6 +81,9 @@ export interface LeftItem {
 /** A stored trigger or step this version can't read arrives as `{ type: "unreadable" }`, which the types don't list. */
 export const isUnreadable = (part: { type: string }): boolean => part.type === "unreadable";
 
+/** Whether it runs only with a certain forecast: without the weather each of its runs is skipped. */
+export const needsWeather = (conditions: readonly { type: string }[]): boolean => conditions.some((c) => c.type === "weather");
+
 export const hasUnreadable = (form: RoutineForm): boolean => isUnreadable(form.when) || (form.kind === "steps" && form.steps.some(isUnreadable));
 
 const AI_TEXT = "{{ai.text}}";

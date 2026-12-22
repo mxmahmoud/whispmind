@@ -1,24 +1,31 @@
-import { collator, intlLocale, t, type MessageKey, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
+import { collator, intlLocale, t, type MessageKey, type RoutineDetail, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { pageTitle } from "../lib/tree";
-import { isUnreadable } from "./form";
+import { isUnreadable, needsWeather } from "./form";
 import type { ChipTone } from "./StateChip";
 import { capital, listLine } from "./summary";
 
 /** What a row of the list says it is. */
-export type RowState = "on" | "off" | "failed" | "paused" | "held" | "manual" | "aiOff";
+export type RowState = "on" | "off" | "failed" | "paused" | "held" | "manual" | "aiOff" | "weatherOff";
 
 /**
  * What needs a person comes first: a routine only by hand is one of those too, when something went wrong with it. `noAi`:
- * it uses AI, which is off for routines, so that it does nothing although it is on.
+ * it uses AI, which is off for routines, so that it does nothing although it is on. `noWeather`: the same for the forecast.
  */
-export function rowState(r: RoutineSummary, noAi = false): RowState {
+export function rowState(r: RoutineSummary, noAi = false, noWeather = false): RowState {
   if (r.pausedReason) return "paused";
   if (r.holds > 0) return "held";
   if (r.lastRun?.status === "error") return "failed";
-  if (noAi && (r.enabled || r.trigger.type === "manual")) return "aiOff";
+  if ((noAi || noWeather) && (r.enabled || r.trigger.type === "manual")) return noAi ? "aiOff" : "weatherOff";
   if (r.trigger.type === "manual") return "manual";
   return r.enabled ? "on" : "off";
 }
+
+/**
+ * Whether it waits for a forecast, as far as that is known here. The list isn't told: a routine that was opened before
+ * says it itself (`opened`), another one by its last run, which was skipped because there was no forecast.
+ */
+export const waitsForWeather = (r: RoutineSummary, opened?: RoutineDetail): boolean =>
+  opened?.automation ? needsWeather(opened.automation.conditions) : r.lastRun?.reason === "weather_unavailable";
 
 interface Chip {
   tone: ChipTone;
@@ -33,6 +40,7 @@ export const CHIPS: Record<RowState, Chip | null> = {
   manual: null,
   off: { tone: "neutral", key: "routine.state.off", short: "routine.state.off" },
   aiOff: { tone: "neutral", key: "routine.state.aiOff", short: "routine.state.aiOff" },
+  weatherOff: { tone: "neutral", key: "routine.state.weatherOff", short: "routine.state.weatherOff" },
   failed: { tone: "red", key: "routine.state.failed", short: "routine.list.failed" },
   paused: { tone: "red", key: "routine.state.paused", short: "recurrence.paused" },
   held: { tone: "blue", key: "routine.state.held", short: "routine.state.yourOk" },

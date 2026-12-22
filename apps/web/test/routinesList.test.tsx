@@ -291,6 +291,14 @@ describe("what a row says", () => {
     expect(rowState(routine("a", { lastRun: failed }), true)).toBe("failed");
   });
 
+  it("is without the weather in the same way, after AI where both are off", () => {
+    expect(rowState(routine("a"), false, true)).toBe("weatherOff");
+    expect(rowState(routine("a", { trigger: { type: "manual" }, enabled: false }), false, true)).toBe("weatherOff");
+    expect(rowState(routine("a"), true, true)).toBe("aiOff");
+    expect(rowState(routine("a", { enabled: false }), false, true)).toBe("off");
+    expect(rowState(routine("a", { lastRun: ran({ status: "error" }) }), false, true)).toBe("failed");
+  });
+
   it("groups what needs a look and sorts both groups by name", () => {
     const { attention, others } = groupRoutines([
       routine("Water plants"),
@@ -435,6 +443,49 @@ describe("the list", () => {
       client.clear();
     }
     setLocaleResolver(() => "en");
+  });
+
+  describe("where the weather is off", () => {
+    const chip = (page: Awaited<ReturnType<typeof draw>>, id: string) => page.one(`[data-routine='${id}']`).querySelectorAll("[data-tone]").map((c) => [c.getAttribute("data-tone"), c.textContent]);
+    const skipped = ran({ status: "skipped", reason: "weather_unavailable" });
+    const detail = (conditions: object[]) => ({ automation: { id: "umbrella", conditions, steps: [], runs: [] }, can, reduced: false, nextRunAt: null, refs });
+    beforeEach(() => {
+      server.offers.weather = false;
+      server.lists["/automations"] = listOf([
+        routine("umbrella", { lastRun: skipped }),
+        routine("theirs", { mine: false, reduced: true, can: none, lastRun: skipped }),
+        routine("off", { enabled: false, lastRun: skipped }),
+        routine("bins", { lastRun: ran({ status: "skipped", reason: "conditions" }) }),
+      ]);
+    });
+
+    it.each([false, true])("a routine whose last run had no forecast says so in grey (phone: %s), and no routine is asked for", async (small) => {
+      phone = small;
+      const page = await draw(list());
+      expect(chip(page, "umbrella")).toEqual([["neutral", t("routine.state.weatherOff")]]);
+      expect(chip(page, "theirs")).toEqual([["neutral", t("routine.state.weatherOff")]]);
+      expect(chip(page, "off")).toEqual([["neutral", t("routine.state.off")]]);
+      expect(chip(page, "bins")).toEqual([]);
+      expect(server.asked.map((a) => a.path).filter((path) => path.startsWith("/automations/"))).toEqual([]);
+    });
+
+    it("the routine itself says whether it needs the weather, once it was opened", async () => {
+      const page = await draw(list());
+      // The condition was taken out since that run.
+      await does(() => void client.setQueryData(["routine", "umbrella"], detail([])));
+      expect(chip(page, "umbrella")).toEqual([]);
+      // Another got one, and had no run yet.
+      await does(() => void client.setQueryData(["routine", "bins"], detail([{ type: "weather" }])));
+      expect(chip(page, "bins")).toEqual([["neutral", t("routine.state.weatherOff")]]);
+    });
+
+    it.each([
+      ["the weather is on", () => void (server.offers.weather = true)],
+      ["the server did not say", () => void (server.refuse["/buttons/webhook-policy"] = [500, "internal", "Down"])],
+    ])("nothing is said while %s", async (_what, arrange) => {
+      arrange();
+      expect(chip(await draw(list()), "umbrella")).toEqual([]);
+    });
   });
 
   it("has no headings while nothing needs a look", async () => {

@@ -25,6 +25,19 @@ export function useAiOff(): boolean {
   return !guest && saysOff(data);
 }
 
+/** What the server says of the weather; more is in the answer, which the app asks for elsewhere too. */
+const policyQuery = {
+  queryKey: ["webhook-policy"],
+  queryFn: () => api<{ weather?: boolean }>("/buttons/webhook-policy"),
+  staleTime: 60_000,
+};
+
+/** Whether the server has said that the weather is off. */
+export function useWeatherOff(): boolean {
+  const { data } = useQuery(policyQuery);
+  return !!data && !data.weather;
+}
+
 /**
  * What this server lets this person use in a routine, from the two requests the app makes elsewhere too (and shares
  * the answers of). Undefined until both have answered, so that nothing is offered and then taken back. A request that
@@ -34,11 +47,7 @@ export function useOffers(): Offers | undefined {
   // Guests have no AI in routines: it isn't asked for them.
   const guest = useSession().user?.role === "guest";
   const info = useQuery({ ...aiInfoQuery, enabled: !guest });
-  const policy = useQuery({
-    queryKey: ["webhook-policy"],
-    queryFn: () => api<{ weather?: boolean }>("/buttons/webhook-policy"),
-    staleTime: 60_000,
-  });
+  const policy = useQuery(policyQuery);
   if ((!guest && info.isPending) || policy.isPending) return undefined;
   return {
     ai: !guest && !saysOff(info.data),
