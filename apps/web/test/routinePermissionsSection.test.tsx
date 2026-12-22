@@ -140,7 +140,7 @@ describe("the permissions of a database's routine", () => {
     const open = form({ owned: false });
     const task = { ...open.task, sources: { ...NO_AI_SOURCES, workspace: true } };
     const row = await draw({ ...open, task }, { mine: false, ownerName: "Sam" });
-    expect(row.rollup()).toBe("Reads everything Sam can open · changes Ideas · tells Sam, Kim, and 1 person");
+    expect(row.rollup()).toBe("Reads everything Sam can read · changes Ideas · tells Sam, Kim, and 1 person");
   });
 
   it("counts everything, the row, a page added to and an address called, never naming the address", async () => {

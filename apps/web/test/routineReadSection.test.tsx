@@ -137,7 +137,7 @@ describe("what a routine may read", () => {
     const theirs = reading({ workspace: true }, { owned: false });
     const row = await draw(theirs, { mine: false, ownerName: "Sam" });
     expect(row.all("[data-read-as-you]")[0]!.textContent).toBe("Runs as Sam, with their rights.");
-    expect(row.all("[data-read-everything]")[0]!.textContent).toBe("Everything Sam can open");
+    expect(row.all("[data-read-everything]")[0]!.textContent).toBe("Everything Sam can read");
     await act(async () => root!.unmount());
     const unnamed = await draw(theirs, { mine: false, ownerName: null });
     expect(unnamed.all("[data-read-as-you]")[0]!.textContent).toBe("Runs as someone else, with their rights.");

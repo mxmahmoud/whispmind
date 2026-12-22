@@ -382,7 +382,7 @@ describe("someone else's routine that this person may change", () => {
 
   it("names its owner where the owner's own says you", () => {
     expect(sentence(theirs({ sources: everything, result: rows, told }), refs(false), names)).toBe(
-      "Every Thursday at 08:00: reads everything Sam can open, searches the web, and adds up to 5 rows to Ideas. Asks Sam first.",
+      "Every Thursday at 08:00: reads everything Sam can read, searches the web, and adds up to 5 rows to Ideas. Asks Sam first.",
     );
     expect(sentence(theirs({ sources: { ...NO_AI_SOURCES, web: true }, result: rows, told: { ...told, to: [runner, people("u3")] } }), refs(false), names)).toBe(
       "Every Thursday at 08:00: searches the web and adds up to 5 rows to Ideas. Tells Sam and 1 person.",
@@ -390,7 +390,7 @@ describe("someone else's routine that this person may change", () => {
     expect(sentence(message([runner], { when: schedule({}), owned: false }), refs(false), names)).toBe("Every Thursday at 08:00: sends Sam a message.");
     expect(sentence(message([runner], { when: schedule({}), owned: false }), refs(false), { now: NOW })).toContain("sends someone else a message");
     const form = theirs({ sources: everything });
-    expect(closedLine("read", form, refs(false), names)).toBe("Everything Sam can open, the web");
+    expect(closedLine("read", form, refs(false), names)).toBe("Everything Sam can read, the web");
     expect(closedLine("told", form, refs(false), names)).toBe("Sam");
     expect(stepLine({ type: "notify", to: [runner, people("u3")], title: "" }, refs(false), undefined, { owner: "Sam" })).toBe("Notify Sam and 1 person");
   });
@@ -482,7 +482,7 @@ describe("a run of History", () => {
   it("says what was done in counts", () => {
     expect(run("ok", { rows: 3, told: 2, untold: 1 })).toBe("3 rows added, 2 people told, 1 person not told");
     expect(run("ok", { appended: 1 })).toBe("Text added to 1 page");
-    expect(run("ok", { pages: 1, updated: 2, unread: 1 })).toBe("1 page added, 2 rows changed, 1 source not read");
+    expect(run("ok", { pages: 1, updated: 2, unread: 1 })).toBe("1 page created, 2 rows changed, 1 source not read");
     expect(run("ok")).toBe("Done");
     expect(run("ok", { rows: 1, trial: true })).toBe("Trial: 1 row added");
   });

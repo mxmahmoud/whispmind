@@ -236,7 +236,7 @@ describe("automation lines", () => {
     expect(res.statusCode).toBe(200);
     const lines = res.body.replace(/^\uFEFF/, "").trim().split("\r\n");
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toContain(";Automatisation activée;automation.enabled;automation;'=SUM(1);;");
+    expect(lines[1]).toContain(";Routine activée;automation.enabled;automation;'=SUM(1);;");
   });
 
   it("names an automation without a name, and one that is somebody's own, by its id only", () => {

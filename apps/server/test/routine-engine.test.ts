@@ -582,7 +582,7 @@ describe("{{result}}", () => {
     expect(await says([append])).toBe("[Text added to Weekly summary]");
     expect(await says([create])).toMatch(/^\[New page Week of \d{4}-\d\d-\d\d\]$/);
     expect(await says([addsIdea("Two"), addsIdea("Three"), append])).toBe("[2 new rows in Ideas, text added to Weekly summary]");
-    expect(await says([create, create])).toBe("[2 pages added]");
+    expect(await says([create, create])).toBe("[2 pages created]");
     const nameless = await alex.createPage(home, "");
     expect(await says([{ ...append, pageId: nameless }])).toBe("[Text added to Untitled]");
     app.db.update(users).set({ locale: "de" }).where(eq(users.id, alexId)).run();
@@ -595,7 +595,7 @@ describe("{{result}}", () => {
     const page = await alex.createPage(home, "Weekly summary");
     expect(await says([ask(), { type: "append_page", pageId: page, content: "{{ai.text}}" }])).toBe("[Text added to Weekly summary]");
     // A page the model gave its title to, as steps saved before that was refused may.
-    expect(await says([ask(), { type: "create_page", parentId: page, title: "{{ai.text}}", content: "" }])).toBe("[1 page added]");
+    expect(await says([ask(), { type: "create_page", parentId: page, title: "{{ai.text}}", content: "" }])).toBe("[1 page created]");
     expect(await says([ask(), addsIdea("{{ai.text}}")])).toBe("[1 new row in Ideas]");
   });
 });
@@ -668,7 +668,7 @@ describe("a notify step that holds what a model wrote", () => {
     const page = await alex.createPage(home, "Journal");
     await share(page, eveId, "viewer");
     const copied = { type: "create_page", parentId: page, title: "On {{created.title}}" };
-    expect(await heard([ask(), addsIdea("{{ai.text}}"), copied], secret)).toEqual(["N: On MODEL-SECRET", "N: 1 row added, 1 page added", "N: 1 new row in Ideas, 1 page added"]);
+    expect(await heard([ask(), addsIdea("{{ai.text}}"), copied], secret)).toEqual(["N: On MODEL-SECRET", "N: 1 row added, 1 page created", "N: 1 new row in Ideas, 1 page created"]);
     // The author's own titles are told as they are.
     expect(await heard([ask(), addsIdea("{{ai.text}}"), addsIdea("Kites")], secret)).toEqual(["N: Kites", "N: Kites", "N: Kites"]);
     expect(JSON.stringify([await feed(sam), await feed(eve)])).not.toContain("MODEL");
@@ -980,12 +980,12 @@ describe("what the owner hears of runs that don't work", () => {
     await share(tasks, samId, "editor");
     const id = routine({ name: "Copy", steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] });
     await addRow("Bins");
-    expect(await feed(alex)).toMatchObject([{ kind: "system", title: "Automation “Copy” failed", excerpt: expect.stringContaining("Step 1"), link: `/routines/${id}?tab=history` }]);
+    expect(await feed(alex)).toMatchObject([{ kind: "system", title: "Routine “Copy” failed", excerpt: expect.stringContaining("Step 1"), link: `/routines/${id}?tab=history` }]);
     expect(await feed(sam)).toEqual([]);
     // A message to its owner alone that can't be made fails the same way.
     const message = personal({ name: "Morning", steps: [tell({ title: "{{= nonsense(}}" })] });
     expect(await run(message)).toMatchObject({ status: "error" });
-    expect((await feed(alex)).map((n) => n.title)).toContain("Automation “Morning” failed");
+    expect((await feed(alex)).map((n) => n.title)).toContain("Routine “Morning” failed");
   });
 
   it("goes on to those with the full role on the database when the owner can't run it any more, without the reason", async () => {
@@ -1002,7 +1002,7 @@ describe("what the owner hears of runs that don't work", () => {
     expect(stored(id)).toMatchObject({ enabled: false, pausedReason: "errors" });
     for (const client of [alex, eve.client]) {
       const notices = await feed(client);
-      expect(notices).toMatchObject([{ kind: "system", pageId: tasks, title: "Automation “Copy” was paused", excerpt: expect.stringContaining("take it over") }]);
+      expect(notices).toMatchObject([{ kind: "system", pageId: tasks, title: "Routine “Copy” was paused", excerpt: expect.stringContaining("take it over") }]);
       expect(JSON.stringify(notices)).not.toContain("no longer has an account");
     }
     expect(await feed(zoe.client)).toEqual([]);
@@ -1067,6 +1067,6 @@ describe("what the owner hears of runs that don't work", () => {
 
     // Paused after five, someone who can take it over hears of it.
     for (let i = 0; i < 4; i++) await run(tells);
-    expect(await feed(alex)).toMatchObject([{ pageId: tasks, title: "Automation “Tidy up” was paused" }]);
+    expect(await feed(alex)).toMatchObject([{ pageId: tasks, title: "Routine “Tidy up” was paused" }]);
   });
 });

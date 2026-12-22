@@ -831,7 +831,7 @@ describe("routines without a database", () => {
     expect(lines(id).find((l) => l.id === failed)).toMatchObject({ status: "error", error: "Guests can't have routines of their own." });
     expect(inFeed(id)).toMatchObject([{ userId: alexId, key: `failed:${failed}`, kind: "system" }]);
     expect(await feed(alex)).toMatchObject([
-      { kind: "system", pageId: null, link: `/routines/${id}?tab=history`, pageTitle: "Morning", title: "Automation “Morning” failed", excerpt: expect.stringContaining("Guests can't have routines") },
+      { kind: "system", pageId: null, link: `/routines/${id}?tab=history`, pageTitle: "Morning", title: "Routine “Morning” failed", excerpt: expect.stringContaining("Guests can't have routines") },
     ]);
 
     // After five in a row it is paused, says so without naming a database, and the log says it is somebody's own.
@@ -865,7 +865,7 @@ describe("routines without a database", () => {
     app.db.update(automations).set({ steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] }).where(eq(automations.id, id)).run();
     await addRow("Eau");
     await settle();
-    expect((await feed(boris))[0]).toMatchObject({ kind: "system", pageId: null, link: `/routines/${id}?tab=history`, pageTitle: "Relance", title: "L'automatisation « Relance » a échoué" });
+    expect((await feed(boris))[0]).toMatchObject({ kind: "system", pageId: null, link: `/routines/${id}?tab=history`, pageTitle: "Relance", title: "La routine « Relance » a échoué" });
     expect(await feed(alex)).toHaveLength(1);
   });
 
