@@ -36,7 +36,7 @@ export function startersFor(offers: Offers | undefined, guest: boolean) {
 
 const row =
   "flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm outline-none hover:bg-neutral-100 focus-visible:bg-neutral-100 dark:hover:bg-neutral-800 dark:focus-visible:bg-neutral-800";
-const note = "px-3 py-2 text-xs text-neutral-500";
+const note = "px-3 py-2 text-xs text-neutral-500 dark:text-neutral-400";
 
 /** The starters, "Start from scratch" and where pages that repeat are set up. `menu`: drawn in a menu of its own. */
 export function NewRoutineChooser({ onChoose, menu = false }: { onChoose: (starter?: string) => void; menu?: boolean }) {
@@ -84,7 +84,7 @@ function ChooserMenu({ anchor, onClose, onChoose }: { anchor: HTMLElement; onClo
     list[to]?.focus();
   };
   return (
-    <Popover anchor={anchor} onClose={onClose} width={420}>
+    <Popover anchor={anchor} onClose={onClose} width={420} align="end">
       <div ref={menu} role="menu" aria-label={t("routine.home.new")} onKeyDown={keys}>
         <NewRoutineChooser menu onChoose={onChoose} />
       </div>

@@ -16,8 +16,26 @@ export function outgrown(top: number, height: number, anchor: Pick<DOMRect, "top
   return bottom > windowHeight || (top < anchor.top && bottom > anchor.top);
 }
 
+/** The left of a panel: where its anchor begins, or (`end`) so that it ends where its anchor does. Never out of the window. */
+export function panelLeft(anchor: Pick<DOMRect, "left" | "right">, width: number, windowWidth: number, align: "start" | "end" = "start"): number {
+  return Math.max(8, Math.min(align === "end" ? anchor.right - width : anchor.left, windowWidth - width - 8));
+}
+
 /** Floating panel anchored under an element. Closes on outside click and Escape. */
-export function Popover({ anchor, onClose, children, width: wanted = 260 }: { anchor: HTMLElement | null; onClose: () => void; children: ReactNode; width?: number }) {
+export function Popover({
+  anchor,
+  onClose,
+  children,
+  width: wanted = 260,
+  align = "start",
+}: {
+  anchor: HTMLElement | null;
+  onClose: () => void;
+  children: ReactNode;
+  width?: number;
+  /** `end`: the right edges line up, for a button at the right of its page. */
+  align?: "start" | "end";
+}) {
   // Never wider than a phone screen.
   const width = Math.min(wanted, window.innerWidth - 16);
   const ref = useRef<HTMLDivElement>(null);
@@ -29,7 +47,7 @@ export function Popover({ anchor, onClose, children, width: wanted = 260 }: { an
       const r = anchor.getBoundingClientRect();
       const top = panelTop(r, ref.current?.offsetHeight ?? 200, window.innerHeight);
       setPos((p) => {
-        const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+        const left = panelLeft(r, width, window.innerWidth, align);
         return p && p.left === left && p.top === top ? p : { left, top };
       });
     };
@@ -49,7 +67,7 @@ export function Popover({ anchor, onClose, children, width: wanted = 260 }: { an
       observer?.disconnect();
       growth?.disconnect();
     };
-  }, [anchor, width]);
+  }, [anchor, width, align]);
 
   useEffect(() => {
     if (ref.current && anchor instanceof HTMLElement) openedFrom(ref.current, anchor);
