@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Play } from "lucide-react";
 import { t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { SkeletonLines } from "../components/Skeleton";
@@ -30,6 +30,13 @@ export function RoutinesList({ databaseId, onOpen }: { databaseId?: string; onOp
   const pages = list.data?.pages;
   const refs = useMemo(() => namesOf(pages ?? []), [pages]);
   const routines = pages?.flatMap((p) => p.routines) ?? [];
+  // What needs a look stands first, so it must not wait behind "Show more": the second page is read at once. At the
+  // server's 50 a page that is everything one person may own; a database with more has the button for the rest.
+  const readOn = list.hasNextPage && pages?.length === 1 && !list.isError;
+  const { fetchNextPage, isFetching } = list;
+  useEffect(() => {
+    if (readOn && !isFetching) void fetchNextPage();
+  }, [readOn, isFetching, fetchNextPage]);
   if (list.isPending) return <SkeletonLines />;
   // Nothing to show but the reason; with rows from before, they stay and the reason goes under them.
   if (!pages) return <ErrorText error={list.error} />;
@@ -63,8 +70,8 @@ export function RoutinesList({ databaseId, onOpen }: { databaseId?: string; onOp
         </section>
       ))}
       <ErrorText error={list.error} />
-      {list.hasNextPage && (
-        <Button type="button" variant="ghost" className="min-h-11" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+      {list.hasNextPage && !readOn && (
+        <Button type="button" variant="ghost" className="min-h-11" disabled={list.isFetchingNextPage} onClick={() => void fetchNextPage()}>
           {t("routine.list.showMore")}
         </Button>
       )}
@@ -93,8 +100,9 @@ function Row({ routine: r, refs, inDatabase, onOpen }: { routine: RoutineSummary
           className={`min-w-0 flex-1 rounded-md px-2 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 ${isOff(r) ? "opacity-50" : ""}`}
           onClick={() => onOpen(r.id)}
         >
-          <span className="flex items-center gap-2">
-            <span className="truncate text-sm">{name}</span>
+          {/* A long chip goes under the name instead of taking its room: on a phone the rows must stay apart. */}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="max-w-full truncate text-sm">{name}</span>
             {chip && <StateChip tone={chip.tone} text={t(chip.key)} />}
           </span>
           <span className="block truncate text-xs text-neutral-500">{secondLine(r, { refs, inDatabase, starting: run.isPending })}</span>

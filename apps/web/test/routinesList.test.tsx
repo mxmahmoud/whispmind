@@ -1,6 +1,6 @@
 import { act, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { BrowserRouter, MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press } from "./fakeDom";
@@ -98,19 +98,22 @@ class FakeHistory {
   get href() {
     return this.entries[this.index]!.href;
   }
-  pushState(state: unknown, _title: string, href = this.href) {
-    this.entries.splice(this.index + 1, Infinity, { state, href });
+  pushState(state: unknown, _title: string, href = "") {
+    this.entries.splice(this.index + 1, Infinity, { state, href: new URL(href, this.href).href });
     this.index++;
   }
-  replaceState(state: unknown, _title: string, href = this.href) {
-    this.entries[this.index] = { state, href };
+  replaceState(state: unknown, _title: string, href = "") {
+    this.entries[this.index] = { state, href: new URL(href, this.href).href };
   }
-  back() {
+  go(delta: number) {
     setTimeout(() => {
-      if (!this.index) return;
-      this.index--;
+      if (!this.entries[this.index + delta]) return;
+      this.index += delta;
       window.dispatchEvent(new Event("popstate"));
     });
+  }
+  back() {
+    this.go(-1);
   }
 }
 
@@ -142,7 +145,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "window",
     Object.defineProperties(Object.assign(new EventTarget(), { document: doc, history, matchMedia: media, innerWidth: 1280, innerHeight: 800 }), {
-      location: { get: () => ({ href: history.href }) },
+      location: { get: () => new URL(history.href) },
     }),
   );
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -170,18 +173,24 @@ function Where() {
   return null;
 }
 
-/** Draws into the page; what is drawn at the end of the page (menus, overlays) is found too. */
-async function draw(node: ReactNode, at = "/routines") {
+/**
+ * Draws into the page; what is drawn at the end of the page (menus, overlays) is found too. With `browser`, the router
+ * is the app's own kind, on the stand-in history, and `at` doesn't count.
+ */
+async function draw(node: ReactNode, at = "/routines", browser = false) {
   const { createRoot } = await import("react-dom/client");
   const box = doc.body.appendChild(doc.createElement("div"));
   root = createRoot(box as unknown as Element);
+  const inside = (
+    <>
+      {node}
+      <Where />
+    </>
+  );
   await does(() =>
     root!.render(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={[at]}>
-          {node}
-          <Where />
-        </MemoryRouter>
+        {browser ? <BrowserRouter window={window}>{inside}</BrowserRouter> : <MemoryRouter initialEntries={[at]}>{inside}</MemoryRouter>}
       </QueryClientProvider>,
     ),
   );
@@ -278,6 +287,13 @@ describe("what a row says", () => {
     expect(secondLine({ ...r, ownerName: null }, { refs, inDatabase: true })).toContain(t("routine.list.someone"));
   });
 
+  it("still names a database that has no title, and says nothing of one it may not name", () => {
+    const untitled: RoutineRefs = { ...refs, pages: { db1: { title: "", icon: null, kind: "database" } } };
+    const when = t("routine.list.when.schedule");
+    expect(secondLine(routine("a", { databaseId: "db1" }), { refs: untitled, inDatabase: false })).toBe(`${t("common.untitled")} · ${when}`);
+    expect(secondLine(routine("a", { databaseId: "gone" }), { refs, inDatabase: false })).toBe(when);
+  });
+
   it("says what a run came to, or that one is at work", () => {
     const line = (over: Partial<RoutineSummary>) => secondLine(routine("a", over), { refs, inDatabase: false });
     const last = (result: string) => t("routine.list.last", { result, day: "today" });
@@ -319,6 +335,15 @@ describe("the list", () => {
     ]);
     const greyed = (id: string) => page.one(`[data-routine='${id}']`).querySelectorAll("button")[0]!.getAttribute("class")!.includes("opacity-50");
     expect(["rain", "events", "monthly"].map(greyed)).toEqual([false, false, true]);
+  });
+
+  it("lets a chip that does not fit beside the name go under it, not squeeze the name", async () => {
+    server.lists["/automations"] = listOf([routine("events", { lastRun: ran({ status: "error" }) })]);
+    const page = await draw(list());
+    const chip = page.one("[data-tone]");
+    const line = chip.parentNode as FakeNode;
+    expect(line.getAttribute("class")).toContain("flex-wrap");
+    expect(line.textContent).toBe(`events${t("routine.state.failed")}`);
   });
 
   it("has no headings while nothing needs a look", async () => {
@@ -402,14 +427,45 @@ describe("the list", () => {
     expect(server.asked.filter((a) => a.method === "POST")).toHaveLength(0);
   });
 
-  it("loads the next page from the cursor", async () => {
+  const showMore = (page: Awaited<ReturnType<typeof draw>>) => page.all("button").find((b) => b.textContent === t("routine.list.showMore"));
+  const pagesAsked = () => server.asked.map((a) => a.path).filter((path) => path.startsWith("/automations"));
+
+  it("reads the second page at once, so that what needs a look there is not hidden", async () => {
     server.lists["/automations"] = listOf([routine("a")], "next one");
-    server.lists["/automations?cursor=next+one"] = listOf([routine("b")]);
+    server.lists["/automations?cursor=next+one"] = listOf([routine("z", { pausedReason: "errors", enabled: false })]);
     const page = await draw(list());
-    const more = page.all("button").find((b) => b.textContent === t("routine.list.showMore"))!;
-    await does(() => press(more));
+    await settled();
+    expect(page.rows()).toEqual(["z", "a"]);
+    expect(page.all("h2")[0]!.textContent).toBe(t("routine.list.attention"));
+    expect(showMore(page)).toBeUndefined();
+  });
+
+  it("loads the pages after those from the cursor, when asked", async () => {
+    server.lists["/automations"] = listOf([routine("a")], "next one");
+    server.lists["/automations?cursor=next+one"] = listOf([routine("b")], "third");
+    server.lists["/automations?cursor=third"] = listOf([routine("c")]);
+    const page = await draw(list());
+    await settled();
     expect(page.rows()).toEqual(["a", "b"]);
-    expect(page.all("button").map((b) => b.textContent)).not.toContain(t("routine.list.showMore"));
+    expect(pagesAsked()).toHaveLength(2);
+    await does(() => press(showMore(page)));
+    expect(page.rows()).toEqual(["a", "b", "c"]);
+    expect(showMore(page)).toBeUndefined();
+  });
+
+  it("does not keep asking for a second page that fails, and offers it again", async () => {
+    server.lists["/automations"] = listOf([routine("a")], "next");
+    server.refuse["/automations?cursor=next"] = [500, "internal", "Something broke."];
+    const page = await draw(list());
+    await settled();
+    await settled();
+    expect(pagesAsked()).toEqual(["/automations", "/automations?cursor=next"]);
+    expect(page.rows()).toEqual(["a"]);
+    expect(page.text()).toContain("Something broke.");
+    delete server.refuse["/automations?cursor=next"];
+    server.lists["/automations?cursor=next"] = listOf([routine("b")]);
+    await does(() => press(showMore(page)));
+    expect(page.rows()).toEqual(["a", "b"]);
   });
 
   it("shows why it could not be read", async () => {
@@ -499,6 +555,37 @@ describe("the routines page", () => {
     await does(() => press(page.one("[data-routine-cancel]")));
     expect(address).toBe("/routines");
     expect(page.all("[data-routine-editor]")).toHaveLength(0);
+  });
+
+  /** The list, reached from another page of the app: something lies behind it in the history. */
+  async function cameFromElsewhere() {
+    history.entries = [
+      { state: { idx: 0, key: "first" }, href: "http://app/reminders" },
+      { state: { idx: 1, key: "second" }, href: "http://app/routines" },
+    ];
+    history.index = 1;
+    server.lists["/automations"] = listOf([routine("events")]);
+    const page = await draw(home, "/routines", true);
+    await does(() => press(page.one("[data-routine='events']").querySelectorAll("button")[0]));
+    expect(address).toBe("/routines/events");
+    // The router's entry for the routine, and on it the one the overlay adds for Back.
+    expect(history.index).toBe(3);
+    return page;
+  }
+
+  it.each([
+    ["Cancel", (page: Awaited<ReturnType<typeof draw>>) => press(page.one("[data-routine-cancel]"))],
+    ["the browser's Back", () => window.history.back()],
+  ])("goes back to the list by %s: one step, and no entry added", async (_name, leave) => {
+    const page = await cameFromElsewhere();
+    await does(() => leave(page));
+    await settled();
+    expect(address).toBe("/routines");
+    expect(page.all("[data-routine-editor]")).toHaveLength(0);
+    // On the list's own entry: not replaced over the routine's (2), not one too far back (0).
+    expect(history.index).toBe(1);
+    await does(() => window.history.back());
+    expect(address).toBe("/reminders");
   });
 
   it("hands the starter in the address to the editor", async () => {

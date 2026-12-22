@@ -1,4 +1,5 @@
 import { collator, intlLocale, t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
+import { pageTitle } from "../lib/tree";
 import type { ChipTone } from "./StateChip";
 
 /** What a row of the list says it is. */
@@ -78,7 +79,9 @@ export function secondLine(
   r: RoutineSummary,
   { refs, inDatabase, starting = false, now = new Date() }: { refs: RoutineRefs; inDatabase: boolean; starting?: boolean; now?: Date },
 ): string {
-  const database = !inDatabase && r.databaseId ? refs.pages[r.databaseId]?.title : undefined;
+  // An untitled database is still named: without a name its routine would read like a personal one.
+  const ref = !inDatabase && r.databaseId ? refs.pages[r.databaseId] : undefined;
+  const database = ref && pageTitle(ref.title);
   const run = r.lastRun;
   const state = starting
     ? t("automation.state.running")
