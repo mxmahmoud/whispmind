@@ -11,7 +11,7 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 
-import { fieldVariables, formulaExample, resultVariables, VariableFields, variableNames } from "../src/buttons/InsertVariable";
+import { fieldVariables, formulaExample, resultVariables, TemplateFree, VariableFields, variableNames } from "../src/buttons/InsertVariable";
 import { TemplateInput } from "../src/buttons/StepsEditor";
 import { Modal } from "../src/components/ui";
 
@@ -200,6 +200,24 @@ describe("the Insert variable button", () => {
     await escape();
     await settled();
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("stays where it is while a control without variables takes the focus, so that the click there lands", async () => {
+    const page = await draw(
+      <VariableFields names={NAMES}>
+        <TemplateInput label="Title" value="" onChange={() => {}} />
+        <TemplateFree>
+          <input type="checkbox" aria-label="Quietly" />
+        </TemplateFree>
+      </VariableFields>,
+    );
+    await page.focus("Title");
+    await page.open();
+    const button = page.buttons()[0];
+    const around = page.field("Quietly").parentNode!;
+    await does(() => propsOf(around).onFocus());
+    expect(page.buttons()[0]).toBe(button);
+    expect(page.list()).toHaveLength(1);
   });
 
   it("is not drawn around fields that take nothing", async () => {

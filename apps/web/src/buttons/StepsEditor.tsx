@@ -654,7 +654,7 @@ export function NotifyTargets({
                 onChange={(e) => setTarget(i, ofKind(e.target.value as NotifyTarget["kind"]))}
               >
                 {(inAutomation || target.kind === "runner") && <option value="runner">{t("button.notifyRunner")}</option>}
-                <option value="people">{t("button.notifyPeople")}</option>
+                {(rowDb || target.kind === "people") && <option value="people">{t("button.notifyPeople")}</option>}
                 <option value="users">{t("button.notifyUsers")}</option>
               </Select>
               {target.kind === "people" &&

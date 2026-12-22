@@ -123,6 +123,14 @@ async function draw(steps: ButtonStep[], props: Partial<StepsEditorProps> = {}) 
   };
 }
 
+/** What the first notify target can be changed to. */
+const targetKinds = (box: FakeNode) =>
+  box
+    .querySelectorAll("[data-notify-target]")[0]!
+    .all()
+    .find((n) => n.nodeName === "SELECT")!
+    .options.map((o) => o.textContent);
+
 describe("the list of steps", () => {
   it("adds, removes and moves, and hands back the whole list", async () => {
     const list = await draw([add, hook, tell]);
@@ -149,6 +157,12 @@ describe("the list of steps", () => {
     expect(list.named(t("button.step.update_row"))).toBeUndefined();
     await list.press(list.named(t("button.step.notify")));
     expect(list.changes.at(-1)).toEqual([{ type: "notify", to: [{ kind: "runner" }], title: "" }]);
+    expect(targetKinds(list.box)).toEqual([t("button.notifyRunner"), t("button.notifyUsers")]);
+  });
+
+  it("keeps a stored people target readable where there is no database", async () => {
+    const list = await draw([{ type: "notify", to: [{ kind: "people", propertyId: "p_who", fallback: "none" }], title: "" }], { data: null, hasRow: false });
+    expect(targetKinds(list.box)).toContain(t("button.notifyPeople"));
   });
 
   it("tells a database's people where there is a row", async () => {

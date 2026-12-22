@@ -114,10 +114,14 @@ export function VariableFields({ names, formula, children }: VariableOffer & { c
   return <InsertContext.Provider value={target}>{children}</InsertContext.Provider>;
 }
 
-/** Fields where variables make no sense: focusing them forgets the last text field. */
+/**
+ * Fields where variables make no sense: with a list pinned elsewhere, focusing them forgets the last text field. A button
+ * drawn at a field stays: it writes into its own field only, and taking it away as the mouse goes down would move
+ * everything below, so that the click misses.
+ */
 export function TemplateFree({ children }: { children: ReactNode }) {
   const target = useContext(InsertContext);
-  return <div onFocus={() => target?.forget()}>{children}</div>;
+  return <div onFocus={() => !target?.offer && target?.forget()}>{children}</div>;
 }
 
 /**
