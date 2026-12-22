@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CloudSun, Plus, Search, Trash2, TriangleAlert } from "lucide-react";
 import {
   AUTOMATION_CONDITIONS_MAX,
   WEATHER_CONDITIONS,
   WEATHER_DAYS_MAX,
+  filterGroupLeaves,
   pruneFilterGroup,
   t,
   type AutomationCondition,
@@ -19,6 +20,8 @@ import {
 import { api, ApiError } from "../lib/api";
 import { HINT, LABEL } from "../buttons/StepParts";
 import { Select } from "../components/ui";
+import { focusIsLost } from "../lib/dialogFocus";
+import { useNextFocus } from "../lib/nextFocus";
 import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, type SaveTree } from "./Filters";
 import {
   canAddCondition,
@@ -127,24 +130,34 @@ function ConditionFrame({ label, onRemove, children, name }: { label: string; on
   );
 }
 
+/** On a phone the fields are 44 px high: "Where", "And" or "Or" stands in the middle of the line it leads. */
+const LEADS =
+  "max-md:[&_[data-filter-lead]]:flex max-md:[&_[data-filter-lead]]:min-h-11 max-md:[&_[data-filter-lead]]:items-center max-md:[&_[data-filter-lead]]:justify-end max-md:[&_[data-filter-lead]]:pt-0";
+
 /** The row matches a filter, written as a view's filter is: "Me" is the person the automation runs as. */
 function RowConditionEditor({ data, condition, onChange, onRemove }: { data: DatabaseData; condition: RowCondition; onChange: (c: RowCondition) => void; onRemove: () => void }) {
   // Only the columns that hold their own values: the server refuses the others.
   const scope = conditionData(data);
   const tree: FilterGroup = condition.filter;
   const fresh = () => (scope.properties[0] ? newFilter(scope.properties[0], scope) : null);
-  // A condition keeps at least one rule: removing the last one leaves it as it is (remove the condition instead).
+  const adding = useRef<HTMLDivElement>(null);
+  const focusNext = useNextFocus();
+  // A condition keeps at least one rule: the last one has nothing that removes it (remove the condition instead).
   const save: SaveTree = (edit) => {
     const next = pruneFilterGroup(edit(tree), () => true);
-    if (next) onChange({ ...condition, filter: next });
+    if (!next) return;
+    onChange({ ...condition, filter: next });
+    // The X pressed may be gone with its rule, or as the one rule left has none.
+    if (filterGroupLeaves(next).length < filterGroupLeaves(tree).length)
+      focusNext(() => (focusIsLost() ? adding.current?.querySelector("button") : null));
   };
   return (
     <ConditionFrame label={t("automation.conditionRow")} onRemove={onRemove} name="row">
       <IdentityOperatorsContext.Provider value={false}>
-        <div className="space-y-1.5 overflow-x-auto">
-          <FilterGroupRows data={scope} tree={tree} group={tree} path={[]} save={save} fresh={fresh} />
+        <div className={`space-y-1.5 overflow-x-auto ${LEADS}`}>
+          <FilterGroupRows data={scope} tree={tree} group={tree} path={[]} save={save} fresh={fresh} keepsOne />
           {/* On a phone the words of both take two lines in some languages: they begin beside their sign. */}
-          <div className="flex items-center text-xs [&_button]:text-left">
+          <div ref={adding} className="flex items-center text-xs [&_button]:text-left">
             <AddRuleButtons tree={tree} path={[]} save={save} fresh={fresh} ruleLabel={t("format.addCondition")} />
           </div>
         </div>

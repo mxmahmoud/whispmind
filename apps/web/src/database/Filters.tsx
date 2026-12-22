@@ -40,6 +40,7 @@ import { formatDateString, parseNumberInput } from "./format";
 import { useUserDirectory } from "../lib/queries";
 import { dbKey, useDatabase, viewMutationKey } from "./hooks";
 import { useOnline } from "../lib/api";
+import { forInputMethod } from "../lib/confirm";
 import { pageTitle } from "../lib/tree";
 
 /**
@@ -567,20 +568,22 @@ export function AddRuleButtons({ tree, path, save, fresh, ruleLabel = t("filter.
 }
 
 /** The rules and nested groups of one group, each led by "Where" or the group's "And"/"Or". */
-export function FilterGroupRows({ data, tree, group, path, save, fresh }: {
+export function FilterGroupRows({ data, tree, group, path, save, fresh, keepsOne = false }: {
   data: DatabaseData;
   tree: FilterGroup;
   group: FilterGroup;
   path: FilterPath;
   save: SaveTree;
   fresh: () => ViewFilter | null;
+  /** The tree can't be without a rule: what would take the last one has no X, which could do nothing. */
+  keepsOne?: boolean;
 }) {
   const properties = data.properties.filter((p) => p.type !== "button");
   return <>
     {group.children.map((node, i) => {
       const at = [...path, i];
       const lead = (
-        <div className="w-14 shrink-0 self-start pt-1 text-right text-neutral-500">
+        <div className="w-14 shrink-0 self-start pt-1 text-right text-neutral-500" data-filter-lead>
           {i === 0 ? (
             t("filter.where")
           ) : i === 1 ? (
@@ -600,7 +603,7 @@ export function FilterGroupRows({ data, tree, group, path, save, fresh }: {
           )}
         </div>
       );
-      const remove = (label: string) => (
+      const remove = (label: string) => (!keepsOne || pruneFilterGroup(removeNode(tree, at), () => true)) && (
         <button
           type="button"
           aria-label={label}
@@ -615,7 +618,7 @@ export function FilterGroupRows({ data, tree, group, path, save, fresh }: {
           <div key={i} role="group" aria-label={t("filter.groupNumber", { n: at.map((j) => j + 1).join(".") })} className="flex items-start gap-1.5">
             {lead}
             <div className="min-w-0 flex-1 space-y-1.5 rounded border border-neutral-200 bg-neutral-50 p-1.5 dark:border-neutral-700 dark:bg-neutral-800/40">
-              <FilterGroupRows data={data} tree={tree} group={node} path={at} save={save} fresh={fresh} />
+              <FilterGroupRows data={data} tree={tree} group={node} path={at} save={save} fresh={fresh} keepsOne={keepsOne} />
               <div className="flex items-center">
                 <AddRuleButtons tree={tree} path={at} save={save} fresh={fresh} />
               </div>
@@ -686,7 +689,7 @@ function AdvancedFilterCondition({ prop, kind, filter, onChange }: {
 
 // ---------- Values ----------
 
-/** Text typed in a filter, saved after a short pause so each key press doesn't save the view. */
+/** Text typed in a filter, saved after a short pause so each key press doesn't save the view, or at once with Enter. */
 function DebouncedInput({ value, onChange, numeric }: { value: string; onChange: (v: string | number | null) => void; numeric?: boolean }) {
   const [text, setText] = useState(value);
   // Follow a value changed elsewhere (a removed sibling taking this row's place, another client), but never
@@ -704,6 +707,13 @@ function DebouncedInput({ value, onChange, numeric }: { value: string; onChange:
     const n = parseNumberInput(s);
     onChange(n === null || Number.isNaN(n) ? null : n);
   };
+  /** Passes on what still waits for its pause, once: `value` may read otherwise than what was typed ("2.50"). */
+  const flush = () => {
+    clearTimeout(timer.current);
+    // Only a real edit: an unchanged blur (focus leaving for "remove", say) must not save a stale copy.
+    if (typing && text !== value) commit(text);
+    else setTyping(false);
+  };
   useEffect(() => () => clearTimeout(timer.current), []);
   return (
     <input
@@ -719,12 +729,10 @@ function DebouncedInput({ value, onChange, numeric }: { value: string; onChange:
         const v = e.target.value;
         timer.current = setTimeout(() => commit(v), 350);
       }}
-      onBlur={() => {
-        clearTimeout(timer.current);
-        // Only a real edit: an unchanged blur (focus leaving for "remove", say) must not save a stale copy.
-        if (text !== value) commit(text);
-        else setTyping(false);
-      }}
+      // In a reminder Enter also sends the form, right after this: what was typed is part of it. The Enter that ends an
+      // input method's word sends nothing.
+      onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && flush()}
+      onBlur={flush}
       className={`${control} w-full`}
     />
   );

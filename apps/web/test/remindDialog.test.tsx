@@ -209,9 +209,8 @@ describe("the dialog of a reminder before a date", () => {
     expect(rules()).toEqual(["two", "three", "four"]);
     await pressInForm(named(t("filter.removeGroup"))[0]!);
     expect(rules()).toEqual(["two"]);
-    // The last rule stays: the condition as a whole has a button of its own.
-    await pressInForm(named(t("filter.remove"))[0]!);
-    expect(rules()).toEqual(["two"]);
+    // The last rule has no X: the condition as a whole has a button of its own.
+    expect(named(t("filter.remove"))).toHaveLength(0);
     await pressInForm(named(t("format.addCondition"))[0]!);
     expect(rules()).toEqual(["two", ""]);
     await pressInForm(named(t("filter.addGroup"))[0]!);
