@@ -24,11 +24,14 @@ export const feedReminderBody = (n: Pick<CommentNotification, "title" | "excerpt
 /** One entry of the feed: a mention or reply, or a notice from an automation, a button or Whispmind itself. */
 export function FeedEntry({
   n,
+  guest = false,
   onOpen,
   onRemindLater,
   menuOpen = false,
 }: {
   n: CommentNotification;
+  /** The reader is a guest. */
+  guest?: boolean;
   onOpen?: () => void;
   onRemindLater?: (anchor: HTMLElement) => void;
   /** Its menu "Remind me later" is open. */
@@ -37,8 +40,10 @@ export function FeedEntry({
   const fresh = !n.read || (n as { wasUnread?: boolean }).wasUnread;
   // A notice from an automation or from Whispmind itself, not a person's mention or reply.
   const notice = n.kind === "automation" || n.kind === "system";
+  // A guest has no Routines page (App.tsx): a link there would only drop them on their start page.
+  const link = guest && n.link?.startsWith("/routines/") ? null : n.link;
   // Where it leads: its own address (a routine's history), else its page. A notice about neither leads nowhere.
-  const to = n.link || (n.pageId ? (n.threadId ? `/page/${n.pageId}?comment=${n.threadId}` : `/page/${n.pageId}`) : null);
+  const to = link || (n.pageId ? (n.threadId ? `/page/${n.pageId}?comment=${n.threadId}` : `/page/${n.pageId}`) : null);
   // What it is about: the page or the routine, or, where the reader may see neither, who sent it.
   const about = n.pageId
     ? `${n.pageIcon ?? "📄"} ${pageTitle(n.pageTitle)}`
@@ -103,7 +108,7 @@ export function FeedEntry({
  * The feed: mentions and replies in comments, mentions in pages, and notices from automations, buttons and
  * Whispmind itself. They count as read once seen here.
  */
-function CommentNotifications() {
+function CommentNotifications({ guest }: { guest: boolean }) {
   const notifications = useCommentNotifications();
   const qc = useQueryClient();
   const [later, setLater] = useState<{ entry: CommentNotification; anchor: HTMLElement } | null>(null);
@@ -135,6 +140,7 @@ function CommentNotifications() {
           <FeedEntry
             key={n.id}
             n={n}
+            guest={guest}
             onOpen={() => {
               if (n.read) return;
               qc.setQueryData<CommentNotification[]>(commentNotificationsKey, (old) => old?.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
@@ -281,7 +287,7 @@ export function RemindersPage() {
     <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-12">
       <RemindersHeader guest={guest} onNew={() => setDialog({ kind: "new" })} />
       <PushSwitch />
-      <CommentNotifications />
+      <CommentNotifications guest={guest} />
       {reminders.isSuccess && list.length === 0 && <p className="text-neutral-500">{t("reminders.empty")}</p>}
       {[
         { title: t("reminders.due"), items: due },

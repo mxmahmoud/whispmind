@@ -27,11 +27,11 @@ const entry = (over: Partial<CommentNotification> = {}): CommentNotification => 
   ...over,
 });
 
-const render = (n: CommentNotification) =>
+const render = (n: CommentNotification, guest = false) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <ul>
-        <FeedEntry n={n} />
+        <FeedEntry n={n} guest={guest} />
       </ul>
     </MemoryRouter>,
   );
@@ -233,6 +233,15 @@ describe("a routine's notice in the feed", () => {
     expect(out).toContain("Sam · ");
     expect(out).not.toContain("Untitled");
     expect(out).not.toContain("data-remind-later");
+  });
+
+  it("is plain text for a guest, who has no page of routines to be led to", () => {
+    const out = render(notice(), true);
+    expect(out).not.toContain("<a ");
+    expect(out).toContain("Watering failed");
+    expect(out).toContain("⚡ Watering · ");
+    // Their notices about pages lead there as before.
+    expect(render(entry({ link: null }), true)).toContain('href="/page/p1"');
   });
 
   it("leaves a notice about a page as it was", () => {
