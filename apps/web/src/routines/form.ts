@@ -210,16 +210,28 @@ export function bodyOf(form: RoutineForm): AutomationSaveInput {
 
 /* ---------- Changing what it does ---------- */
 
-/** Whether "What it does" can be switched: back from fixed steps only while they still have that form's shape. */
+const readsNothing = (s: AiStepSources) => !s.workspace && !s.web && !s.row && !s.rowUrl && !s.viewId && !s.pages?.length && !s.databases?.length;
+
+/** A task in words as a new routine has it: no words, nothing to read and no place for its result. */
+const isEmptyTask = ({ instructions, sources, result }: TaskForm) => !instructions.trim() && readsNothing(sources) && result.to === "message";
+
+/** The one step of a new message with nothing written in it. */
+const isBlankStep = (steps: readonly ButtonStep[]) => steps.length === 1 && JSON.stringify(steps[0]) === JSON.stringify(runnerStep());
+
+/**
+ * Whether "What it does" can be switched: back from fixed steps only while they still have that form's shape, or hold
+ * nothing that could be lost.
+ */
 export function canUseKind(form: RoutineForm, kind: RoutineFormKind): boolean {
-  return kind === form.kind || kind === "steps" || form.kind !== "steps" || routineFormOf(form.steps) === kind;
+  return kind === form.kind || kind === "steps" || form.kind !== "steps" || routineFormOf(form.steps) === kind || isBlankStep(form.steps);
 }
 
+/** Switches "What it does". A task that holds nothing yet becomes the step of a message: nobody asked for an AI step. */
 export function withKind(form: RoutineForm, kind: RoutineFormKind): RoutineForm {
   if (kind === form.kind || !canUseKind(form, kind)) return form;
-  if (kind === "steps") return { ...form, kind, steps: stepsOf(form) };
+  if (kind === "steps") return { ...form, kind, steps: form.kind === "task" && isEmptyTask(form.task) ? [form.message] : stepsOf(form) };
   if (form.kind !== "steps") return { ...form, kind };
-  return kind === "message" ? { ...form, kind, message: form.steps[0] as NotifyStep } : { ...form, kind, task: taskOf(form.steps)! };
+  return kind === "message" ? { ...form, kind, message: form.steps[0] as NotifyStep } : { ...form, kind, task: taskOf(form.steps) ?? form.task };
 }
 
 /*
@@ -302,8 +314,6 @@ export function keptAfterSave(typed: RoutineForm, saved: RoutineForm, sent: Rout
 }
 
 /* ---------- What is still missing ---------- */
-
-const readsNothing = (s: AiStepSources) => !s.workspace && !s.web && !s.row && !s.rowUrl && !s.viewId && !s.pages?.length && !s.databases?.length;
 
 const nobody = (step: NotifyStep) =>
   !step.to?.length || step.to.some((t) => (t.kind === "people" && !t.propertyId) || (t.kind === "users" && !t.userIds.length));

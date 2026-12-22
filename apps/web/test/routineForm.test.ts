@@ -270,6 +270,32 @@ describe("what the form does", () => {
     expect(canUseKind(own, "task")).toBe(false);
   });
 
+  it("turns a task that holds nothing into the one step a new message has", () => {
+    const empty = newForm(ALEX, ALL);
+    const steps = withKind(empty, "steps");
+    expect(steps.steps).toEqual(stepsOf(withKind(empty, "message")));
+    // Nothing was filled in, so nothing is lost on the way back.
+    expect(canUseKind(steps, "task")).toBe(true);
+    expect(withKind(steps, "task")).toMatchObject({ kind: "task", task: empty.task });
+    const told = { ...steps, steps: [notify()] };
+    expect(canUseKind(told, "task")).toBe(false);
+    // A step of a message that was written before is kept.
+    const message = notify() as Extract<ButtonStep, { type: "notify" }>;
+    expect(withKind({ ...empty, message }, "steps").steps).toEqual([message]);
+  });
+
+  it("keeps the AI step of a task that holds words, something to read or a place", () => {
+    const empty = newForm(ALEX, ALL);
+    const { task } = empty;
+    const held = [
+      { ...empty, task: { ...task, instructions: "Sum up." } },
+      { ...empty, task: { ...task, sources: { ...task.sources, web: true } } },
+      withResult(empty, { to: "append", pageId: "pg1" }),
+      newForm(ALEX, ALL, { starter: "web" }),
+    ];
+    for (const form of held) expect(withKind(form, "steps").steps).toEqual(stepsOf(form));
+  });
+
   it("says what was done, not what the model wrote, once the result has a place", () => {
     const task = newForm(ALEX, ALL);
     const placed = withResult(task, { to: "append", pageId: "pg1" });
@@ -313,7 +339,8 @@ describe("what the form does", () => {
   });
 
   it("edits the sources of fixed steps that begin with an AI step", () => {
-    const steps = withKind(newForm(ALEX, ALL), "steps");
+    const task = newForm(ALEX, ALL);
+    const steps = withKind({ ...task, task: { ...task.task, instructions: "Sum up." } }, "steps");
     const changed = withSources(steps, { ...NO_AI_SOURCES, web: true });
     expect(sourcesOf(changed)).toMatchObject({ web: true });
     expect(changed.steps[0]).toMatchObject({ sources: { web: true } });

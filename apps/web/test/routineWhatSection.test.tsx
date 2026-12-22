@@ -60,6 +60,18 @@ describe("the three choices", () => {
     expect(radio("steps")!.hasAttribute("disabled")).toBe(false);
   });
 
+  it("turns a task that holds nothing into one step that tells you, and back while that is untouched", async () => {
+    await create();
+    await choose(radio("steps"));
+    expect(folded().map((s) => s.getAttribute("data-step"))).toEqual(["notify"]);
+    expect(one("[data-step-head]").textContent).toContain("Notify you");
+    expect(radio("task")!.hasAttribute("disabled")).toBe(false);
+    await choose(radio("task"));
+    await type(one("textarea"), "Sum up what is new.");
+    await choose(radio("steps"));
+    expect(folded().map((s) => s.getAttribute("data-step"))).toEqual(["ai", "notify"]);
+  });
+
   it("gives a guest no choice, only the steps", async () => {
     standIn.user = { ...standIn.user, role: "guest" };
     await create();
