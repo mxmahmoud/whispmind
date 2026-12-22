@@ -1,8 +1,10 @@
 import { useRef, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
-import { AI_STEP_DATABASES_MAX, AI_STEP_PAGES_MAX, t, type AiStepSources, type RoutineRefs } from "@whispmind/shared";
+import { AI_STEP_DATABASES_MAX, AI_STEP_PAGES_MAX, t, type AiStepSources, type DatabaseData, type RoutineRefs } from "@whispmind/shared";
 import { hasRow } from "../../database/automationForm";
-import { useDatabase } from "../../database/hooks";
+import { dbKey } from "../../database/hooks";
+import { api } from "../../lib/api";
 import { PageGlyph } from "../../lib/icons";
 import { useNextFocus } from "../../lib/nextFocus";
 import { sourcesOf, withSources } from "../form";
@@ -53,7 +55,22 @@ function Head({ icon, name, children }: { icon: ReactNode; name: string; childre
   );
 }
 
-/** A chosen database: all its rows, or those of one of its views (listed from the database the app loads anyway). */
+/**
+ * The views of a database, read once: useDatabase would ask for it with all its rows again every few seconds for as long
+ * as the row is open. What the app already holds of it is taken as it is.
+ */
+function useViews(id: string): { id: string; name: string }[] {
+  const held = useQueryClient().getQueryData<DatabaseData>(dbKey(id))?.views;
+  const read = useQuery({
+    queryKey: ["database-views", id],
+    queryFn: async () => (await api<{ database: DatabaseData }>(`/databases/${id}`)).database.views.map((v) => ({ id: v.id, name: v.name })),
+    enabled: !!id && !held,
+    staleTime: 60_000,
+  });
+  return held ?? read.data ?? [];
+}
+
+/** A chosen database: all its rows, or those of one of its views. */
 function DatabaseCard({
   id,
   viewId,
@@ -64,13 +81,12 @@ function DatabaseCard({
   id: string;
   viewId: string | null;
   refs: RoutineRefs;
-  onView: (view: { id: string; name: string } | null) => void;
+  onView: (viewId: string | null) => void;
   onRemove: () => void;
 }) {
   const known = refs.pages[id];
   const name = known ? known.title || t("common.untitled") : t("routine.place.unknown");
-  const data = useDatabase(known ? id : "").data;
-  const views = data?.views ?? [];
+  const views = useViews(known ? id : "");
   const missing = viewId && !views.some((v) => v.id === viewId) ? viewId : null;
   return (
     <li className={card} data-source-database={id}>
@@ -79,10 +95,7 @@ function DatabaseCard({
           className="h-11 max-w-[45%] min-w-0 rounded-md bg-transparent text-xs text-neutral-600 outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:text-neutral-400"
           aria-label={t("routine.read.which", { name })}
           value={viewId ?? ""}
-          onChange={(e) => {
-            const view = views.find((v) => v.id === e.target.value);
-            onView(view ? { id: view.id, name: view.name } : null);
-          }}
+          onChange={(e) => onView(e.target.value || null)}
         >
           <option value="">{t("routine.read.allRows")}</option>
           {views.map((v) => (
@@ -201,10 +214,7 @@ export function Read({ form, set, ctx }: SectionProps) {
                 id={database.id}
                 viewId={database.viewId}
                 refs={ctx.refs}
-                onView={(view) => {
-                  if (view) ctx.refs.views[view.id] = { name: view.name, databaseId: database.id };
-                  change(withList(sources, "databases", databases.map((d) => (d.id === database.id ? { ...d, viewId: view?.id ?? null } : d))));
-                }}
+                onView={(viewId) => change(withList(sources, "databases", databases.map((d) => (d.id === database.id ? { ...d, viewId } : d))))}
                 onRemove={() => removed(withList(sources, "databases", databases.filter((d) => d.id !== database.id)))}
               />
             ))}

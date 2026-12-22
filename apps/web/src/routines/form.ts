@@ -219,9 +219,15 @@ export function withKind(form: RoutineForm, kind: RoutineFormKind): RoutineForm 
   return kind === "message" ? { ...form, kind, message: form.steps[0] as NotifyStep } : { ...form, kind, task: taskOf(form.steps)! };
 }
 
+/*
+ * Only the owner's save carries `access`; anyone else's takes the routine over and keeps what is stored. So their form
+ * is never changed there, or "Ask me first" would show as on although the save does not turn it on.
+ */
+const sendsAccess = (form: RoutineForm) => form.owned && !form.guest;
+
 /** A change that makes "Ask me first" required turns it on, so that it stays on if the requirement goes again. */
 function turnedOn(before: RoutineForm, after: RoutineForm): RoutineForm {
-  return askRequired(stepsOf(after)) && !askRequired(stepsOf(before)) ? { ...after, access: { ...after.access, ask: true } } : after;
+  return sendsAccess(after) && askRequired(stepsOf(after)) && !askRequired(stepsOf(before)) ? { ...after, access: { ...after.access, ask: true } } : after;
 }
 
 /**
@@ -260,7 +266,7 @@ export function sourcesOf(form: RoutineForm): AiStepSources | null {
 export function withSources(form: RoutineForm, sources: AiStepSources): RoutineForm {
   const before = sourcesOf(form);
   if (!before) return form;
-  const access = sources.workspace && !before.workspace ? { ...form.access, ask: true } : form.access;
+  const access = sendsAccess(form) && sources.workspace && !before.workspace ? { ...form.access, ask: true } : form.access;
   if (form.kind === "task") return { ...form, access, task: { ...form.task, sources } };
   return { ...form, access, steps: form.steps.map((s, i) => (i === 0 && s.type === "ai" ? { ...s, sources } : s)) };
 }

@@ -4,6 +4,7 @@ import {
   AI_STEP_ROWS_MAX,
   t,
   type MessageKey,
+  type NotifyStep,
   type PageGroupShare,
   type PageShare,
   type PendingGuest,
@@ -12,7 +13,7 @@ import {
 } from "@whispmind/shared";
 import { api } from "../../lib/api";
 import { usePage, useWorkspaces } from "../../lib/queries";
-import { withResult } from "../form";
+import { withResult, withTold } from "../form";
 import { PlaceField } from "../PlaceField";
 import type { ChosenPlace } from "../SourceChooser";
 import { AskFirst } from "./AskFirst";
@@ -36,26 +37,35 @@ const blank: Record<Where, TaskResult> = {
   message: { to: "message" },
 };
 
+/** The notice kept from before, with "Quietly" as it was last switched: that can be done in between too. */
+function restored(kept: NotifyStep | null, now: NotifyStep | null): NotifyStep | null {
+  if (!kept || !now) return kept;
+  const next = { ...kept };
+  delete next.quiet;
+  return now.quiet ? { ...next, quiet: true } : next;
+}
+
 /**
- * Whether only the person looking can open a page, as far as the app's own answers about it show: in their private
- * space, shared with nobody and published nowhere (nor by a link of a page above it that covers its sub-pages).
- * Anything not yet known, or not to be found out, counts as "others may".
+ * Whether only the person looking can open a page, as far as what the app already holds shows: in their private space,
+ * shared with nobody and published nowhere (nor by a link of a page above it that covers its sub-pages). Anything not
+ * held counts as "others may". Nothing is asked for here: asking for a page counts as a visit to it.
  */
 function useOnlyMine(pageId: string): boolean {
-  const page = usePage(pageId).data;
+  const page = usePage(pageId, false).data;
   const workspaces = useWorkspaces().data;
   const inOwnSpace = page?.role === "full" && !!workspaces?.some((w) => w.id === page.workspaceId && w.kind === "personal");
   // The same keys as the sharing dialog, so that both see one answer.
   const sharing = useQuery({
     queryKey: ["shares", pageId],
     queryFn: () => api<{ shares: PageShare[]; groupShares: PageGroupShare[]; pendingGuests: PendingGuest[] }>(`/pages/${pageId}/shares`),
-    enabled: inOwnSpace,
+    enabled: false,
   });
   const path = inOwnSpace ? [pageId, ...page.breadcrumb.map((p) => p.id)] : [];
   const links = useQueries({
     queries: path.map((id) => ({
       queryKey: ["public-link", id],
       queryFn: () => api<{ link: PublicLinkInfo | null }>(`/pages/${id}/public-link`),
+      enabled: false,
     })),
   });
   const shared = sharing.data;
@@ -75,14 +85,20 @@ function SeenBy({ pageId }: { pageId: string }) {
 /** The row "Where the result goes": the four choices, the place of the chosen one and "Ask me first". */
 export function Result({ form, set, ctx }: SectionProps) {
   const group = useId();
-  // What each choice held, so that looking at another one and coming back loses nothing.
+  // What each choice held, and who was told of a result with a place, so that looking at another choice and coming
+  // back loses nothing while the row is open. An arrow key is enough to pass through one.
   const held = useRef<Partial<Record<Where, TaskResult>>>({});
+  const heldTold = useRef<NotifyStep | null | undefined>(undefined);
   if (form.kind !== "task") return null;
   const { result } = form.task;
   const change = (next: TaskResult) => set(withResult(form, next));
   const choose = (to: Where) => {
     held.current[result.to] = result;
-    change(held.current[to] ?? blank[to]);
+    // "Only into the message" tells the owner alone: the notice set up for a result with a place waits here.
+    if (result.to !== "message") heldTold.current = form.task.told;
+    const after = withResult(form, held.current[to] ?? blank[to]);
+    const kept = result.to === "message" ? heldTold.current : undefined;
+    set(kept === undefined ? after : withTold(after, restored(kept, after.task.told)));
   };
   const picked = (place: ChosenPlace, next: TaskResult) => {
     rememberPlace(ctx.refs, place);

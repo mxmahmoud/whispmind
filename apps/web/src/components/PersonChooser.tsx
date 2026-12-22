@@ -22,6 +22,7 @@ export function PersonChooser({
   placeholder,
   excluded,
   groups,
+  byEmail = true,
 }: {
   candidates: UserDirectoryEntry[];
   value: string;
@@ -31,6 +32,8 @@ export function PersonChooser({
   excluded?: Set<string>;
   /** Groups that can be picked. */
   groups?: GroupSummary[];
+  /** Off where only the listed people can be taken: nobody is then looked up by e-mail address. */
+  byEmail?: boolean;
 }) {
   const [found, setFound] = useState<UserDirectoryEntry[]>([]);
   const [typing, setTyping] = useState(false);
@@ -108,7 +111,7 @@ export function PersonChooser({
                 {u.name} ({u.email})
               </option>
             ))}
-            <option value={BY_EMAIL}>{t("share.byEmail")}</option>
+            {byEmail && <option value={BY_EMAIL}>{t("share.byEmail")}</option>}
           </optgroup>
           <optgroup label={t("group.label")}>
             {groups.map((g) => (
@@ -125,7 +128,7 @@ export function PersonChooser({
               {u.name} ({u.email})
             </option>
           ))}
-          <option value={BY_EMAIL}>{t("share.byEmail")}</option>
+          {byEmail && <option value={BY_EMAIL}>{t("share.byEmail")}</option>}
         </>
       )}
     </Select>

@@ -49,6 +49,9 @@ const en = {
   "routine.rights.calls": "calls another service",
   "routine.rights.tells": "tells {who}",
   "routine.rights.you": "you",
+  "routine.rights.them": "the person it runs as",
+  "routine.rights.readsAll": "reads everything the person it runs as can",
+  "routine.rights.guest": "Guests can't change this.",
 } as const;
 
 export const rt11 = {
@@ -102,6 +105,9 @@ export const rt11 = {
     "routine.rights.calls": "ruft einen anderen Dienst auf",
     "routine.rights.tells": "benachrichtigt {who}",
     "routine.rights.you": "dich",
+    "routine.rights.them": "die ausführende Person",
+    "routine.rights.readsAll": "liest alles, was die ausführende Person lesen kann",
+    "routine.rights.guest": "Als Gast kannst du das nicht ändern.",
   },
   fr: {
     "routine.read.asYou": "S'exécute en votre nom, avec vos droits. Elle ne peut jamais lire ou modifier plus que vous.",
@@ -152,6 +158,9 @@ export const rt11 = {
     "routine.rights.calls": "appelle un autre service",
     "routine.rights.tells": "avis pour {who}",
     "routine.rights.you": "vous",
+    "routine.rights.them": "la personne au nom de qui elle s'exécute",
+    "routine.rights.readsAll": "lit tout ce que peut lire la personne au nom de qui elle s'exécute",
+    "routine.rights.guest": "En tant qu'invité, vous ne pouvez pas changer ceci.",
   },
   es: {
     "routine.read.asYou": "Se ejecuta como tú, con tus permisos. Nunca puede leer ni cambiar más que tú.",
@@ -202,6 +211,9 @@ export const rt11 = {
     "routine.rights.calls": "llama a otro servicio",
     "routine.rights.tells": "aviso para {who}",
     "routine.rights.you": "ti",
+    "routine.rights.them": "la persona como la que se ejecuta",
+    "routine.rights.readsAll": "lee todo lo que puede leer la persona como la que se ejecuta",
+    "routine.rights.guest": "Como invitado no puedes cambiar esto.",
   },
   it: {
     "routine.read.asYou": "Viene eseguita a tuo nome, con i tuoi permessi. Non può mai leggere o modificare più di te.",
@@ -252,5 +264,8 @@ export const rt11 = {
     "routine.rights.calls": "chiama un altro servizio",
     "routine.rights.tells": "avviso per {who}",
     "routine.rights.you": "te",
+    "routine.rights.them": "la persona a nome della quale viene eseguita",
+    "routine.rights.readsAll": "legge tutto ciò che può leggere la persona a nome della quale viene eseguita",
+    "routine.rights.guest": "Come ospite non puoi cambiarlo.",
   },
 } satisfies Part<typeof en>;

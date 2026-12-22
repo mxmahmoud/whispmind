@@ -1,5 +1,7 @@
 import { useId } from "react";
 import { intlLocale, t, type AutomationAccess, type MessageKey, type NotifyTarget, type RoutineRefs } from "@whispmind/shared";
+import { hasRow } from "../../database/automationForm";
+import { useUserDirectory } from "../../lib/queries";
 import { sourcesOf, stepsOf, type RoutineForm } from "../form";
 import type { EditorContext, SectionProps } from "./types";
 
@@ -21,12 +23,16 @@ function placeName(refs: RoutineRefs, id: string): string {
 function reads(form: RoutineForm, refs: RoutineRefs): string | null {
   const sources = sourcesOf(form);
   if (!sources) return null;
-  if (sources.workspace) return andList([t("routine.sentence.readsAll"), ...(sources.web ? [t("routine.sentence.searches")] : [])]);
+  if (sources.workspace) {
+    const all = t(form.owned ? "routine.sentence.readsAll" : "routine.rights.readsAll");
+    return andList([all, ...(sources.web ? [t("routine.sentence.searches")] : [])]);
+  }
   const what = unique([
     ...(sources.pages ?? []).map((p) => placeName(refs, p.id)),
     ...(sources.databases ?? []).map((d) => placeName(refs, d.id)),
     ...(sources.viewId ? [t("routine.read.view", { name: refs.views[sources.viewId]?.name ?? t("routine.read.unknownView") })] : []),
-    ...(sources.row || sources.rowUrl ? [t("routine.sentence.theRow")] : []),
+    // Without a row (a schedule) there is none to read, and a save leaves it out.
+    ...((sources.row || sources.rowUrl) && hasRow(form.when) ? [t("routine.sentence.theRow")] : []),
     ...(sources.web ? [t("routine.line.web")] : []),
   ]);
   return what.length ? t("routine.rights.reads", { what: andList(what) }) : null;
@@ -58,14 +64,20 @@ function changes(form: RoutineForm, refs: RoutineRefs): { places: string[]; call
   return { places: unique(places), ...found };
 }
 
-/** Whom the steps tell: the owner, people by name (those without one by their number), the people of a column. */
-function tells(form: RoutineForm, ctx: EditorContext): string[] {
-  const targets: NotifyTarget[] = stepsOf(form).flatMap((step) => (step.type === "notify" ? (step.to ?? []) : []));
-  const ids = unique(targets.flatMap((target) => (target.kind === "users" ? target.userIds : [])));
-  const unnamed = ids.filter((id) => !ctx.refs.people[id]).length;
+const targetsOf = (form: RoutineForm): NotifyTarget[] => stepsOf(form).flatMap((step) => (step.type === "notify" ? (step.to ?? []) : []));
+const chosenIn = (targets: NotifyTarget[]) => unique(targets.flatMap((target) => (target.kind === "users" ? target.userIds : [])));
+
+/**
+ * Whom the steps tell: the one it runs as, people by name (those without one by their number), the people of a column.
+ * `nameOf`: the name of a person, for those this viewer may know.
+ */
+function tells(form: RoutineForm, ctx: EditorContext, nameOf: (id: string) => string | undefined): string[] {
+  const targets = targetsOf(form);
+  const names = chosenIn(targets).map(nameOf);
+  const unnamed = names.filter((name) => !name).length;
   return [
-    ...(targets.some((target) => target.kind === "runner") ? [t("routine.rights.you")] : []),
-    ...ids.flatMap((id) => (ctx.refs.people[id] ? [ctx.refs.people[id].name] : [])),
+    ...(targets.some((target) => target.kind === "runner") ? [t(form.owned ? "routine.rights.you" : "routine.rights.them")] : []),
+    ...names.flatMap((name) => (name ? [name] : [])),
     ...(unnamed ? [t("routine.sentence.people", { count: unnamed })] : []),
     ...unique(
       targets.flatMap((target) => {
@@ -79,10 +91,10 @@ function tells(form: RoutineForm, ctx: EditorContext): string[] {
 }
 
 /** "Reads … · changes … · tells …", from the form and the names this person may see. */
-function rollup(form: RoutineForm, ctx: EditorContext): string {
+function rollup(form: RoutineForm, ctx: EditorContext, nameOf: (id: string) => string | undefined): string {
   const read = reads(form, ctx.refs);
   const written = changes(form, ctx.refs);
-  const told = tells(form, ctx);
+  const told = tells(form, ctx, nameOf);
   const nothing = !written.writes && !written.calls && !written.unreadable;
   const parts = [
     ...(read ? [read] : []),
@@ -103,6 +115,8 @@ function rollup(form: RoutineForm, ctx: EditorContext): string {
  */
 export function Permissions({ form, set, ctx }: SectionProps) {
   const group = useId();
+  // Someone picked just now is in the directory and not yet in the names the server sent.
+  const directory = useUserDirectory(form.databaseId !== null && !form.guest && chosenIn(targetsOf(form)).length > 0);
   if (form.databaseId === null) return null;
   const owner = form.owned && !form.guest;
   return (
@@ -125,9 +139,9 @@ export function Permissions({ form, set, ctx }: SectionProps) {
           </label>
         ))}
       </fieldset>
-      {!owner && <p className="text-xs text-neutral-500">{t("routine.rights.ownerDecides")}</p>}
+      {!owner && <p className="text-xs text-neutral-500">{t(form.owned ? "routine.rights.guest" : "routine.rights.ownerDecides")}</p>}
       <p className="rounded-md bg-neutral-100 px-3 py-2 text-sm text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300" data-rights-rollup>
-        {rollup(form, ctx)}
+        {rollup(form, ctx, (id) => directory.data?.find((u) => u.id === id)?.name ?? ctx.refs.people[id]?.name)}
       </p>
     </div>
   );

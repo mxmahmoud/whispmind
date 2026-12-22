@@ -53,7 +53,7 @@ export function AskFirst({ form, set }: Pick<SectionProps, "form" | "set">) {
         <>
           {t("routine.where.askHint")}
           {required && <span className="block">{t("routine.where.askRequired")}</span>}
-          {!required && !owner && <span className="block">{t("routine.rights.ownerDecides")}</span>}
+          {!required && !owner && <span className="block">{t(form.owned ? "routine.rights.guest" : "routine.rights.ownerDecides")}</span>}
         </>
       }
       checked={asksFirst(form)}

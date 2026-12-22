@@ -22,10 +22,6 @@ const { server } = vi.hoisted(() => {
   return {
     server: {
       found: [] as SearchResult[],
-      // What the server answers about one page: its space, its sharing and its public link.
-      workspaceId: "mine",
-      shares: [] as object[],
-      link: null as object | null,
       asked: [] as string[],
     },
   };
@@ -36,9 +32,6 @@ vi.mock("../src/lib/api", async (original) => ({
     server.asked.push(path);
     if (path === "/pages/templates") return { pages: [] };
     if (path === "/workspaces") return { workspaces: [{ id: "mine", name: "Private", kind: "personal", role: "owner" }, { id: "team", name: "Team", kind: "shared", role: "editor" }] };
-    if (path.endsWith("/shares")) return { shares: server.shares, groupShares: [], pendingGuests: [] };
-    if (path.endsWith("/public-link")) return { link: server.link };
-    if (path.startsWith("/pages/")) return { page: { id: path.split("/")[2], workspaceId: server.workspaceId, role: "full", breadcrumb: [] } };
     const params = new URLSearchParams(path.split("?")[1]);
     return { results: server.found.filter((r) => !params.get("kind") || r.kind === params.get("kind")) };
   },
@@ -64,9 +57,6 @@ let root: { render: (node: ReactNode) => void; unmount: () => void } | null = nu
 beforeEach(() => {
   doc = new FakeDocument();
   server.found = [hit("p1", "Weekly summary", "page"), hit("db1", "Ideas", "database")];
-  server.workspaceId = "mine";
-  server.shares = [];
-  server.link = null;
   server.asked.length = 0;
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, matchMedia: () => ({ matches: true }) }));
@@ -86,16 +76,19 @@ async function does(fn: () => void) {
   await wait(20);
 }
 
-async function draw(first: RoutineForm, ctx: Partial<EditorContext> = {}) {
+async function draw(first: RoutineForm, ctx: Partial<EditorContext> = {}, prime?: (client: QueryClient) => void) {
   const { createRoot } = await import("react-dom/client");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  prime?.(client);
   const box = doc.body.appendChild(doc.createElement("div"));
   const state = { form: first };
+  let patch: (next: Partial<RoutineForm>) => void = () => {};
   const context: EditorContext = { user, refs: emptyRefs(), database: null, offers, nextRunAt: null, mine: true, reduced: false, ...ctx };
   function Held() {
     const [current, setCurrent] = useState(first);
     state.form = current;
-    return <Result form={current} set={(patch) => setCurrent((f) => ({ ...f, ...patch }))} ctx={context} />;
+    patch = (next) => setCurrent((f) => ({ ...f, ...next }));
+    return <Result form={current} set={patch} ctx={context} />;
   }
   root = createRoot(box as unknown as Element);
   await does(() => root!.render(<QueryClientProvider client={client}><Held /></QueryClientProvider>));
@@ -106,6 +99,7 @@ async function draw(first: RoutineForm, ctx: Partial<EditorContext> = {}) {
     all,
     state,
     context,
+    patch: (next: Partial<RoutineForm>) => patch(next),
     ask,
     text: () => box.textContent,
     choose: (to: string) => does(() => propsOf(all(`[data-result-choice='${to}']`)[0]).onChange()),
@@ -190,34 +184,65 @@ describe("where the result goes", () => {
     expect(other.text()).toContain(t("routine.rights.ownerDecides"));
   });
 
-  it("says who sees the result unless the place is surely private", async () => {
-    const place = { ...form().task, result: { to: "append" as const, pageId: "p1" } };
-    const mine = await draw(form({ task: place }));
+  /** What the app holds once the page was opened and its sharing looked at. */
+  const held =
+    ({ workspaceId = "mine", shares = [] as object[], link = null as object | null, sharing = true } = {}) =>
+    (client: QueryClient) => {
+      client.setQueryData(["page", "p1"], { id: "p1", workspaceId, role: "full", breadcrumb: [] });
+      if (!sharing) return;
+      client.setQueryData(["shares", "p1"], { shares, groupShares: [], pendingGuests: [] });
+      client.setQueryData(["public-link", "p1"], { link });
+    };
+  const appendTo = (pageId: string) => form({ task: { ...form().task, result: { to: "append", pageId } } });
+
+  it("says who sees the result unless what the app holds shows the place is private", async () => {
+    const mine = await draw(appendTo("p1"), {}, held());
     expect(mine.all("[data-result-seen]")).toHaveLength(0);
-    for (const change of [
-      () => (server.workspaceId = "team"),
-      () => (server.shares = [{ userId: "u2" }]),
-      () => (server.link = { includeSubpages: false }),
-    ]) {
+    for (const other of [{ workspaceId: "team" }, { shares: [{ userId: "u2" }] }, { link: { includeSubpages: false } }, { sharing: false }]) {
       await act(async () => root!.unmount());
-      server.workspaceId = "mine";
-      server.shares = [];
-      server.link = null;
-      change();
-      const row = await draw(form({ task: place }));
+      const row = await draw(appendTo("p1"), {}, held(other));
       expect(row.all("[data-result-seen]")[0]!.textContent).toBe(t("routine.where.visible"));
     }
   });
 
-  it("says who sees it while that isn't known, and asks nothing before a place is chosen", async () => {
-    server.workspaceId = "elsewhere";
-    const row = await draw(form({ task: { ...form().task, result: { to: "append", pageId: "p9" } } }));
+  it("says who sees it while that isn't known, without asking for the page", async () => {
+    const row = await draw(appendTo("p9"));
     expect(row.all("[data-result-seen]")).toHaveLength(1);
+    // Asking for a page would list it under "Recently visited".
+    expect(server.asked.filter((path) => path.startsWith("/pages/"))).toEqual([]);
     await act(async () => root!.unmount());
-    server.asked.length = 0;
-    const empty = await draw(form({ task: { ...form().task, result: { to: "append", pageId: "" } } }));
+    const empty = await draw(appendTo(""));
     expect(empty.all("[data-result-seen]")).toHaveLength(0);
-    expect(server.asked).toEqual([]);
+  });
+
+  it("keeps who is told while another choice is looked at, the message too", async () => {
+    const told = { type: "notify" as const, to: [{ kind: "runner" as const }, { kind: "users" as const, userIds: ["u2"] }], title: "News", body: "Look", when: "changed" as const };
+    const task = { ...form().task, result: { to: "rows" as const, databaseId: "db1", max: 5, values: {} }, told };
+    const row = await draw(form({ task }));
+    await row.choose("message");
+    expect(row.state.form.task.told).toEqual({ type: "notify", to: [{ kind: "runner" }], title: "News", body: "{{ai.text}}" });
+    await row.choose("append");
+    expect(row.state.form.task.told).toEqual(told);
+    await row.choose("message");
+    await row.choose("rows");
+    expect(row.state.form.task.told).toEqual(told);
+
+    // "Quietly" switched in between stays as it was last set.
+    await row.choose("message");
+    const now = row.state.form.task.told!;
+    await act(async () => row.patch({ task: { ...row.state.form.task, told: { ...now, quiet: true } } }));
+    await row.choose("rows");
+    expect(row.state.form.task.told).toEqual({ ...told, quiet: true });
+  });
+
+  it("keeps Ask me first as stored for someone whose save cannot change it", async () => {
+    const task = { ...form().task, sources: { ...NO_AI_SOURCES, workspace: true } };
+    const row = await draw(form({ task, owned: false }));
+    await row.choose("append");
+    expect(row.ask()!.getAttribute("aria-checked")).toBe("true");
+    await row.choose("message");
+    expect(row.ask()!.getAttribute("aria-checked")).toBe("false");
+    expect(row.state.form.access.ask).toBe(false);
   });
 
   it("never shows an id for a place without a name", async () => {

@@ -105,13 +105,16 @@ describe("who is told", () => {
     await row.person("u2");
     await row.person("u3");
     expect(row.state.form.message.to).toEqual([{ kind: "runner" }, { kind: "users", userIds: ["u2", "u3"] }]);
-    expect(row.context.refs.people.u2).toEqual({ name: "Kim" });
+    // The names it was given stay as they are: the form is the only thing a row changes.
+    expect(row.context.refs.people).toEqual({});
     expect(row.text()).toContain("Kim");
     expect(row.line()).toBe("You and 2 people");
     expect(row.text()).toContain(t("routine.told.peopleText"));
     // Neither yourself nor the ones chosen are offered again.
     expect(row.offered()).not.toContain("u1");
     expect(row.offered()).not.toContain("u2");
+    // Nor anyone by e-mail address: a save refuses someone who is not in the directory.
+    expect(row.offered()).not.toContain("__email__");
     await row.remove("u2");
     await row.remove("u3");
     expect(row.state.form.message.to).toEqual([{ kind: "runner" }]);

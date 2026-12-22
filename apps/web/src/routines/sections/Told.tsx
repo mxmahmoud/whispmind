@@ -84,8 +84,6 @@ export function Told({ form, set, ctx }: SectionProps) {
   const canAdd = !ownerOnly && chosen.length < NOTIFY_RECIPIENTS_MAX && (usersAt >= 0 || targets.length < NOTIFY_TARGETS_MAX);
   const add = (id: string) => {
     if (!id) return;
-    const name = directory.data?.find((u) => u.id === id)?.name;
-    if (name) ctx.refs.people[id] = { name };
     tell(
       usersAt < 0
         ? [...targets, { kind: "users", userIds: [id] }]
@@ -139,7 +137,9 @@ export function Told({ form, set, ctx }: SectionProps) {
           )}
           {canAdd && (
             <div ref={chooser} className="flex [&_button]:min-h-11 [&_input]:min-h-11 [&_select]:min-h-11" data-told-add>
+              {/* A save refuses someone who is not in this list, so nobody is looked up by address here. */}
               <PersonChooser
+                byEmail={false}
                 candidates={(directory.data ?? []).filter((u) => u.id !== ctx.user.id)}
                 excluded={new Set([ctx.user.id, ...chosen])}
                 value=""

@@ -20,16 +20,17 @@ const { server } = vi.hoisted(() => {
   const g = globalThis as Record<string, unknown>;
   g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-  return { server: { found: [] as SearchResult[] } };
+  return { server: { found: [] as SearchResult[], asked: [] as string[] } };
 });
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
   api: async (path: string) => {
+    server.asked.push(path);
     if (path === "/pages/templates") return { pages: [] };
+    if (path.startsWith("/databases/")) return { database };
     const params = new URLSearchParams(path.split("?")[1]);
     return { results: server.found.filter((r) => !params.get("kind") || r.kind === params.get("kind")) };
   },
-  apiIfChanged: async () => ({ data: { database }, etag: null, nativeGeneration: null }),
 }));
 
 import type { RoutineForm } from "../src/routines/form";
@@ -62,6 +63,7 @@ let root: { render: (node: ReactNode) => void; unmount: () => void } | null = nu
 beforeEach(() => {
   doc = new FakeDocument();
   server.found = [hit("p_new", "Ideas", "page"), hit("db1", "Appointments", "database")];
+  server.asked.length = 0;
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, matchMedia: () => ({ matches: true }) }));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -80,9 +82,10 @@ async function does(fn: () => void) {
   await wait(20);
 }
 
-async function draw(first: RoutineForm, ctx: Partial<EditorContext> = {}) {
+async function draw(first: RoutineForm, ctx: Partial<EditorContext> = {}, prime?: (client: QueryClient) => void) {
   const { createRoot } = await import("react-dom/client");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  prime?.(client);
   const box = doc.body.appendChild(doc.createElement("div"));
   const state = { form: first };
   const context: EditorContext = { user, refs: emptyRefs(), database: null, offers, nextRunAt: null, mine: true, reduced: false, ...ctx };
@@ -100,6 +103,7 @@ async function draw(first: RoutineForm, ctx: Partial<EditorContext> = {}) {
   return {
     box,
     all,
+    client,
     state,
     context,
     text: () => box.textContent,
@@ -158,9 +162,24 @@ describe("what a routine may read", () => {
     expect(row.all("option").map((o) => o.textContent)).toEqual([t("routine.read.allRows"), "Soon"]);
     await row.choose("select", "v_soon");
     expect(sourcesOfTask(row.state.form).databases).toEqual([{ id: "db1", viewId: "v_soon" }]);
-    expect(refs.views.v_soon).toEqual({ name: "Soon", databaseId: "db1" });
     await row.choose("select", "");
     expect(sourcesOfTask(row.state.form).databases).toEqual([{ id: "db1", viewId: null }]);
+    // The names it was given stay as they are: the form is the only thing a row changes.
+    expect(refs.views).toEqual({});
+  });
+
+  it("reads the views of a chosen database once, without the query that keeps asking for its rows", async () => {
+    const refs = emptyRefs();
+    refs.pages.db1 = { title: "Appointments", icon: null, kind: "database" };
+    const row = await draw(reading({ databases: [{ id: "db1", viewId: null }] }), { refs });
+    expect(server.asked).toEqual(["/databases/db1"]);
+    expect(row.client.getQueryCache().find({ queryKey: ["database", "db1"], exact: true })).toBeUndefined();
+    await act(async () => root!.unmount());
+
+    server.asked.length = 0;
+    const held = await draw(reading({ databases: [{ id: "db1", viewId: null }] }), { refs }, (client) => client.setQueryData(["database", "db1"], database));
+    expect(held.all("option").map((o) => o.textContent)).toEqual([t("routine.read.allRows"), "Soon"]);
+    expect(server.asked).toEqual([]);
   });
 
   it("offers no sixth page and no fourth database, and says the limit", async () => {
@@ -254,6 +273,26 @@ describe("what a routine may read", () => {
     await row.press("[data-read-scope]");
     await row.flip("ask");
     expect(row.state.form.access.ask).toBe(false);
+  });
+
+  it("keeps Ask me first as stored for someone whose save cannot change it", async () => {
+    const step: AiStep = { type: "ai", instructions: "Sum up.", sources: { ...NO_AI_SOURCES, pages: [{ id: "a", subpages: false }] }, depth: "quick", output: { kind: "fields", fields: [{ name: "Note", type: "text", hint: "" }] } };
+    const fixed = { kind: "steps" as const, steps: [step, { type: "update_row" as const, values: {} }], databaseId: "db1", when: { type: "row_added" as const } };
+    for (const [over, why] of [
+      [{ owned: false }, "routine.rights.ownerDecides"],
+      [{ guest: true }, "routine.rights.guest"],
+    ] as const) {
+      const row = await draw(form({ ...fixed, ...over, access: { edit: "editors", ask: false } }));
+      await row.press("[data-read-scope]");
+      // Required while it reads everything: the server turns it on then, whoever saves.
+      expect(row.toggle("ask")!.getAttribute("aria-checked")).toBe("true");
+      await row.press("[data-read-scope]");
+      expect(row.toggle("ask")!.getAttribute("aria-checked")).toBe("false");
+      expect(row.state.form.access.ask).toBe(false);
+      expect(row.toggle("ask")!.hasAttribute("disabled")).toBe(true);
+      expect(row.text()).toContain(t(why));
+      await act(async () => root!.unmount());
+    }
   });
 
   it("is not drawn for fixed steps without an AI step, and has no Ask me first for a task", async () => {
