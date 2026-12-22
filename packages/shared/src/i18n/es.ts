@@ -659,6 +659,7 @@ export const es: Catalogue = {
   "automation.skip.changed": "Omitida: la automatización se cambió o se desactivó mientras la IA trabajaba.",
   "automation.skip.conditions": "Omitida: no se cumplieron las condiciones.",
   "automation.skip.loop_guard": "Omitida: ya se ejecutó demasiadas veces para esta fila.",
+  "automation.skip.no_web": "Omitida: no se pudo leer ninguna página web, así que no se añadió nada.",
   "automation.skip.provider_unavailable": "Omitida: el servicio de IA no estaba disponible.",
   "automation.skip.weather_unavailable": "Omitida: no había ninguna previsión disponible.",
   "automation.starter.added.name": "Filas nuevas",

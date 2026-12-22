@@ -311,6 +311,7 @@ export const AUTOMATION_SKIP_REASONS = [
   "budget",
   "loop_guard",
   "changed",
+  "no_web",
 ] as const;
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number];
 

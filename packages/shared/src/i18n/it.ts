@@ -658,6 +658,7 @@ export const it: Catalogue = {
   "automation.skip.changed": "Saltata: l'automazione è stata modificata o disattivata mentre l'IA lavorava.",
   "automation.skip.conditions": "Saltata: le condizioni non erano soddisfatte.",
   "automation.skip.loop_guard": "Saltata: è già stata eseguita troppe volte per questa riga.",
+  "automation.skip.no_web": "Saltata: non è stato possibile leggere nessuna pagina web, quindi non è stato aggiunto nulla.",
   "automation.skip.provider_unavailable": "Saltata: il servizio di IA non era disponibile.",
   "automation.skip.weather_unavailable": "Saltata: non era disponibile nessuna previsione.",
   "automation.starter.added.name": "Nuove righe",

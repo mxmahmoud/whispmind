@@ -658,6 +658,7 @@ export const fr: Messages = {
   "automation.skip.changed": "Ignorée : l'automatisation a été modifiée ou désactivée pendant que l'IA travaillait.",
   "automation.skip.conditions": "Ignorée : les conditions n'étaient pas remplies.",
   "automation.skip.loop_guard": "Ignorée : elle s'est déjà exécutée trop souvent pour cette ligne.",
+  "automation.skip.no_web": "Ignorée : aucune page web n'a pu être lue, rien n'a donc été ajouté.",
   "automation.skip.provider_unavailable": "Ignorée : le service d'IA n'était pas disponible.",
   "automation.skip.weather_unavailable": "Ignorée : aucune prévision n'était disponible.",
   "automation.starter.added.name": "Nouvelles lignes",

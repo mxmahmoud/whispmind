@@ -373,6 +373,7 @@ const SKIP_TEXTS: Record<AutomationSkipReason, MessageKey> = {
   budget: "automation.skip.budget",
   loop_guard: "automation.skip.loop_guard",
   changed: "automation.skip.changed",
+  no_web: "automation.skip.no_web",
 };
 
 /** What a run's state adds to its line: where it stands, or why it was skipped. Null for a run that went through or failed. */

@@ -659,6 +659,7 @@ export const de: Catalogue = {
   "automation.skip.changed": "Übersprungen: Die Automation wurde geändert oder ausgeschaltet, während die KI arbeitete.",
   "automation.skip.conditions": "Übersprungen: Die Bedingungen trafen nicht zu.",
   "automation.skip.loop_guard": "Übersprungen: Sie lief für diese Zeile schon zu oft.",
+  "automation.skip.no_web": "Übersprungen: Keine Webseite konnte gelesen werden, daher wurde nichts hinzugefügt.",
   "automation.skip.provider_unavailable": "Übersprungen: Der KI-Dienst war nicht erreichbar.",
   "automation.skip.weather_unavailable": "Übersprungen: Es lag keine Vorhersage vor.",
   "automation.starter.added.name": "Neue Zeilen",

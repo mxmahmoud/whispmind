@@ -14,7 +14,7 @@ import {
 } from "@whispmind/shared";
 import { createAiRuns } from "../src/ai-runs.js";
 import { linkKey } from "../src/ai-rows.js";
-import { aiAddress, aiMarkdown, aiUrlCell } from "../src/ai-step.js";
+import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb } from "../src/ai-step.js";
 import { AiProviderError, type AiProvider } from "../src/ai-types.js";
 import { createAutomations } from "../src/automations.js";
 import { aiRuns, automationRuns, automations, pages } from "../src/db/schema.js";
@@ -757,6 +757,58 @@ describe("rows an AI step adds", () => {
     await settle();
     expect(await rowsOf(db)).toHaveLength(4);
     expect(runsOf(id)).toHaveLength(2);
+  });
+
+  it("adds nothing, and says why, when no web page could be read", async () => {
+    const [good, empty] = [await site("<html><body><p>Concerts in the park.</p></body></html>"), await site("Nothing here.", 404)];
+    await app.close();
+    await start({ testPrivateOrigins: [good.origin, empty.origin] });
+    await settings({ aiWeb: true });
+    fake.state.replies = [JSON.stringify({ rows: [{ [cols.title!]: "From memory" }] })];
+    const id = await made({
+      trigger: { type: "schedule", frequency: "weekly", weekdays: [1], time: "08:00", timeZone: "Europe/Paris", startDate: "2099-01-05" },
+      steps: [
+        step({ instructions: "Find concerts.", sources: { web: true }, ...rows() }),
+        { type: "notify", to: [{ kind: "runner" }], title: "{{ai.count}} new" },
+      ],
+    });
+    const run = async () => {
+      await boris.post(`/api/automations/${id}/run`);
+      await settle();
+      return (await listed(id)).runs[0]!;
+    };
+    const skipped = { status: "skipped", reason: "no_web", error: null };
+    // The search finds nothing, finds pages that can't be read, or administrators don't allow the web any more.
+    expect(await run()).toMatchObject(skipped);
+    found = [{ url: `${empty.origin}/gone`, title: "Gone" }];
+    expect(await run()).toMatchObject(skipped);
+    await settings({ aiWeb: false });
+    expect(await run()).toMatchObject(skipped);
+    expect(await rowsOf(db)).toEqual([]);
+    // The steps after it don't run, and it is no failure of the automation.
+    expect((await boris.get("/api/comments/notifications")).json().notifications).toEqual([]);
+    expect(await listed(id)).toMatchObject({ enabled: true, pausedReason: null });
+
+    await settings({ aiWeb: true });
+    found = [{ url: `${good.origin}/park`, title: "Park" }];
+    expect(await run()).toMatchObject({ status: "ok", reason: null });
+    expect((await rowsOf(db)).map((r) => r.title)).toEqual(["From memory"]);
+  });
+
+  it("knows a result without the web it was to come from", () => {
+    const rowsStep = buttonStepSchema.parse(step({ ...rows() }));
+    const webStep = buttonStepSchema.parse(step({ sources: { web: true }, ...rows() }));
+    const textStep = buttonStepSchema.parse(step({ sources: { web: true } }));
+    const [read, none, failed] = [
+      { web: true, notices: ["web_failed"] },
+      { web: false, notices: ["nothing_found"] },
+      { web: false, notices: ["web_failed"] },
+    ];
+    expect([read, none, failed, null].map((r) => lacksWeb(webStep, r))).toEqual([false, true, true, true]);
+    // The address in the row's own column, when there was one.
+    expect([read, none, failed, null].map((r) => lacksWeb(rowsStep, r))).toEqual([false, false, true, false]);
+    // A text is told what is missing, and may say so.
+    expect([none, failed].map((r) => lacksWeb(textStep, r))).toEqual([false, false]);
   });
 
   it("leaves out a row that a unique column refuses, and adds none without the right to", async () => {

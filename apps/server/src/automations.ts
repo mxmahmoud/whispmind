@@ -58,7 +58,7 @@ import { getPageRole } from "./permissions.js";
 import { actingAs, caller, cellText, peopleNames, publicFormFills, runButton } from "./buttons.js";
 import type { AiRuns } from "./ai-runs.js";
 import type { AiRunRecord } from "./ai-types.js";
-import { AI_STEP_PROBLEMS, aiFailure, aiOutcome, aiStepRequest, aiStepsAllowed, type AiOutcome } from "./ai-step.js";
+import { AI_STEP_PROBLEMS, aiFailure, aiOutcome, aiStepRequest, aiStepsAllowed, lacksWeb, type AiOutcome } from "./ai-step.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { HttpError } from "./http.js";
 import { withLocale } from "./i18n.js";
@@ -785,6 +785,7 @@ export function createAutomations(app: FastifyInstance) {
       // Turned off or taken over meanwhile (see abandon, which ends those it can at once).
       if ((!a.enabled && !opts.manual) || author.id !== run.userId) reason = "changed";
       else if (isGuest(author)) throw guestForbidden();
+      else if (lacksWeb(stepsOf(a)[0], run.result)) reason = "no_web";
       else {
         const at = opts.at ?? new Date();
         note = await asAuthor(author, async () => {

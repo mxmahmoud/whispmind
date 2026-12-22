@@ -652,6 +652,7 @@ export const en = {
   "automation.skip.changed": "Skipped: the automation was changed or turned off while the AI was working.",
   "automation.skip.conditions": "Skipped: the conditions did not hold.",
   "automation.skip.loop_guard": "Skipped: it already ran too often for this row.",
+  "automation.skip.no_web": "Skipped: no web page could be read, so nothing was added.",
   "automation.skip.provider_unavailable": "Skipped: the AI service was not available.",
   "automation.skip.weather_unavailable": "Skipped: no forecast was available.",
   "automation.starter.added.name": "New rows",

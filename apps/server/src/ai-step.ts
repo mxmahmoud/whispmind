@@ -281,6 +281,18 @@ export function aiOutcome(result: unknown, appUrl: string): AiOutcome | null {
   return { result: read as AiTaskResult, scope: scopeOfSources(read.sources, appUrl) };
 }
 
+/**
+ * Whether an AI step was to add rows from the web, but its run got nothing from there: no search result, or no page
+ * that could be read. What it worked out all the same would come from the model's memory.
+ */
+export function lacksWeb(step: ButtonStep | undefined, result: unknown): boolean {
+  if (step?.type !== "ai" || step.output.kind !== "rows") return false;
+  const { web, notices } = (result ?? {}) as Partial<AiTaskResult>;
+  // The address of the row's own column is only missed when there was one to read.
+  const missed = Array.isArray(notices) && (notices.includes("web_failed") || notices.includes("web_off"));
+  return web !== true && (step.sources.web || missed);
+}
+
 /** The gathered sources as a Markdown list of links. */
 function sourceList(sources: readonly AiRunSource[], origin: string): string {
   return sources
