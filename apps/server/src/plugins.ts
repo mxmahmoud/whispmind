@@ -36,6 +36,7 @@ import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { t, type AiRunView } from "@whispmind/shared";
 import { unpackPluginArchive } from "./plugin-install.js";
+import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, type DatabaseText } from "./ai-databases.js";
 import { aiFence, type AiFence } from "./ai-fence.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
 import type { AiProvider, AiRunStart } from "./ai-types.js";
@@ -182,7 +183,8 @@ export interface ServerPluginApi {
   };
   /**
    * The text of every page, to build an index of one's own (the AI assistant's questions on everything one can read).
-   * What a plugin reads here must only be shown to users through `pages.readable`.
+   * What a plugin reads with `changed` must only be shown to users through `pages.readable`; the databases and their rows
+   * are given as the user may read them.
    */
   content: {
     /**
@@ -192,6 +194,19 @@ export interface ServerPluginApi {
     changed: (after: { updatedAt: number; id: string } | null, limit?: number) => PluginContentPage[];
     /** Ids of all the pages, databases and rows out of the trash (to forget the others). */
     ids: () => string[];
+    /**
+     * The databases a user may read now, by their names (title, views, columns, options), those changed last first: to
+     * tell which ones a question is about. `within`: only those under this page, or shown on it.
+     */
+    databases: (userId: string, opts?: { within?: string }) => DatabaseNames[];
+    /** Those these pages are, belong to (rows) or show, in the order of the pages: only what the user may read now. */
+    databasesOn: (userId: string, pageIds: string[]) => string[];
+    /**
+     * The rows of a database as the user may read them now, as text for a model: counts and sums over all of them, then a
+     * table of the first ones (not done and nearest in time first) within `room` characters. Null when the user can't read
+     * the database. It is other people's text: put it between the tags of `ai.fence`.
+     */
+    rows: (userId: string, databaseId: string, opts?: { room?: number }) => DatabaseText | null;
   };
   /** Throw this from a route to answer with an error status and message. */
   HttpError: typeof HttpError;
@@ -823,6 +838,9 @@ export class PluginManager {
           (this.db.$client.prepare(`SELECT id FROM pages WHERE deleted_at IS NULL AND template = 0 AND kind <> 'block'`).all() as { id: string }[]).map(
             (r) => r.id,
           ),
+        databases: (userId, opts) => readableDatabases(this.db, userId, { within: opts?.within }),
+        databasesOn: (userId, pageIds) => databasesOn(this.db, userId, pageIds),
+        rows: (userId, databaseId, opts) => readDatabaseRows(this.db, userId, databaseId, { room: opts?.room }),
       },
       HttpError,
       locale: currentLocale,

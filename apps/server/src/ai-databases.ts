@@ -1,0 +1,603 @@
+import { createHash } from "node:crypto";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  atLeast,
+  cellText,
+  daysBetween,
+  dayIn,
+  hasOptions,
+  shiftDate,
+  statusGroupOf,
+  type CellValue,
+  type DatabaseProperty,
+  type DatabaseRow,
+  type DateValue,
+  type FormulaResult,
+  type RelatedRow,
+  type RollupValue,
+  type ViewConfig,
+} from "@whispmind/shared";
+import type { ProseMirrorNode } from "./collab.js";
+import { canReadAs, collectPeople, enrichRows, listProperties, toProperty, toRow, type CanRead } from "./databases.js";
+import type { Db } from "./db/index.js";
+import { databaseProperties, databaseViews, pages } from "./db/schema.js";
+import { getChain, getPageRole, isTrashed, readableChildren, roleFromChain } from "./permissions.js";
+import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
+
+/**
+ * Databases as an AI is given them: which ones a person may read, by their names (to choose those a question is about),
+ * and the rows of one as text, with a table. Everything is read from the workspace at that moment, with the person's
+ * rights (permissions.ts), never from an index: a database they can't read is as good as none, and its name is said
+ * nowhere. What is given back holds other people's text: it goes between the tags of a request (ai-fence.ts).
+ *
+ * A question must not cost more in a large database than in a small one: counts and sums come from one light pass over
+ * the few cells they need, kept until a row changes, and only the rows shown are read in full.
+ */
+
+/** Databases listed for a person at most, those changed last first. */
+const MAX_LISTED = 500;
+/** Option names listed of a database at most. */
+const MAX_OPTIONS = 200;
+/** Rows of a database read in full for one question, at most, and rows shown of them. */
+export const ROWS_READ = 200;
+export const ROWS_SHOWN = 60;
+/** Columns of the table, and the longest cell, at most. */
+const MAX_COLUMNS = 14;
+const MAX_CELL = 160;
+/** The longest text of a database, when no other is asked for. */
+const DEFAULT_ROOM = 10_000;
+/** Options told apart in the counts of a column, and columns that are. */
+const MAX_COUNTED = 12;
+const MAX_CHOICES = 3;
+/** Columns added up. */
+const MAX_SUMS = 3;
+/** A related database with more rows than this isn't loaded for a rollup: its column is left out, relations are named. */
+const RELATED_ROWS = 2_000;
+
+/** A database by its names: what a question may call it, or something in it. */
+export interface DatabaseNames {
+  id: string;
+  title: string;
+  icon: string | null;
+  views: string[];
+  /** Without the title column, which every database has, and the columns that every view hides. */
+  columns: string[];
+  /** Of its select and status columns. */
+  options: string[];
+}
+
+/** Simple conditions on the rows of a database: a closed list, which text can't widen. */
+export const ROW_STATUS = ["open", "todo", "in_progress", "done"] as const;
+export const ROW_DATE = ["before_today", "today", "after_today"] as const;
+export interface RowConditions {
+  /** By its first status column, else its first checkbox ("open": not done). */
+  status?: (typeof ROW_STATUS)[number];
+  /** By its date column (the one that reads like a due date, else the first). */
+  date?: (typeof ROW_DATE)[number];
+  /** Rows that name the person who asks, in a person column. */
+  person?: "me";
+}
+
+/** The rows of a database, for a model. */
+export interface DatabaseText {
+  id: string;
+  title: string;
+  icon: string | null;
+  text: string;
+}
+
+// --- Which databases ---------------------------------------------------------------------------------------------------
+
+/** The columns of a database that at least one of its own views shows, without those that hold no value. */
+function visibleColumns(properties: DatabaseProperty[], views: readonly { config: unknown }[]): DatabaseProperty[] {
+  const hidden = views.map((v) => new Set(((v.config as ViewConfig | null)?.columns ?? []).filter((c) => c.hidden).map((c) => c.propertyId)));
+  return properties.filter(
+    (p) => p.type === "title" || (p.type !== "button" && p.type !== "plugin" && !(hidden.length && hidden.every((ids) => ids.has(p.id)))),
+  );
+}
+
+/** The databases a page's content shows: databases in it, linked views, and widgets over one. */
+function databasesIn(content: ProseMirrorNode, into: Set<string>) {
+  const { attrs } = content;
+  if (attrs) {
+    const shown: unknown[] = content.type === "databaseBlock" ? [attrs.pageId] : [attrs.databaseId];
+    if (Array.isArray(attrs.sources)) for (const source of attrs.sources) shown.push((source as { databaseId?: unknown } | null)?.databaseId);
+    for (const id of shown) if (typeof id === "string" && id) into.add(id);
+  }
+  for (const child of content.content ?? []) databasesIn(child, into);
+}
+
+/** Whether the person may read this page now, as a database out of the trash. */
+function isReadableDatabase(db: Db, userId: string, id: string): boolean {
+  const page = db.select({ kind: pages.kind, template: pages.template }).from(pages).where(eq(pages.id, id)).get();
+  return page?.kind === "database" && !page.template && atLeast(getPageRole(db, userId, id), "viewer");
+}
+
+/**
+ * The databases that these pages are, belong to (as rows) or show, in the order of the pages: only what the person may
+ * read now, pages and databases.
+ */
+export function databasesOn(db: Db, userId: string, pageIds: readonly string[]): string[] {
+  const found = new Set<string>();
+  for (const id of new Set(pageIds)) {
+    if (typeof id !== "string" || !atLeast(getPageRole(db, userId, id), "viewer")) continue;
+    const page = db.select({ kind: pages.kind, parentId: pages.parentId, content: pages.contentJson }).from(pages).where(eq(pages.id, id)).get();
+    if (!page) continue;
+    if (page.kind === "database") found.add(id);
+    if (page.kind === "row" && page.parentId) found.add(page.parentId);
+    if (page.content) databasesIn(inlineSyncedBlocks(db, page.content as ProseMirrorNode, canReadSynced(db, userId)), found);
+  }
+  return [...found].filter((id) => isReadableDatabase(db, userId, id));
+}
+
+/**
+ * The databases the person may read now, those changed last first; with `within`, only those under that page (or the
+ * page itself) and those it shows.
+ */
+export function readableDatabases(db: Db, userId: string, opts: { within?: string } = {}): DatabaseNames[] {
+  const { within } = opts;
+  if (within && !atLeast(getPageRole(db, userId, within), "viewer")) return [];
+  const shown = within ? new Set(databasesOn(db, userId, [within])) : null;
+  // Every database has a title column: found by the index of the columns rather than among all the pages.
+  const all = db
+    .select({ id: pages.id, title: pages.title, icon: pages.icon })
+    .from(pages)
+    .where(
+      and(
+        inArray(pages.id, db.selectDistinct({ id: databaseProperties.databaseId }).from(databaseProperties)),
+        eq(pages.kind, "database"),
+        eq(pages.template, false),
+        isNull(pages.deletedAt),
+      ),
+    )
+    .orderBy(sql`${pages.updatedAt} desc`, asc(pages.id))
+    .all();
+  const mine: typeof all = [];
+  for (const database of all) {
+    const chain = getChain(db, database.id);
+    if (shown && !shown.has(database.id) && !chain.some((page) => page.id === within)) continue;
+    if (isTrashed(chain) || !atLeast(roleFromChain(db, userId, chain), "viewer")) continue;
+    mine.push(database);
+    if (mine.length >= MAX_LISTED) break;
+  }
+  if (!mine.length) return [];
+  const ids = mine.map((d) => d.id);
+  const properties = db.select().from(databaseProperties).where(inArray(databaseProperties.databaseId, ids)).orderBy(asc(databaseProperties.position)).all();
+  const views = db
+    .select({ databaseId: databaseViews.databaseId, name: databaseViews.name, config: databaseViews.config })
+    .from(databaseViews)
+    .where(and(inArray(databaseViews.databaseId, ids), isNull(databaseViews.ownerBlockId)))
+    .orderBy(asc(databaseViews.position))
+    .all();
+  return mine.map((database) => {
+    const own = views.filter((v) => v.databaseId === database.id);
+    const columns = visibleColumns(properties.filter((p) => p.databaseId === database.id).map(toProperty), own);
+    const options = columns.flatMap((p) => (hasOptions(p.type) ? (p.config.options ?? []).map((o) => o.name) : []));
+    return { ...database, views: own.map((v) => v.name), columns: columns.filter((p) => p.type !== "title").map((p) => p.name), options: [...new Set(options)].slice(0, MAX_OPTIONS) };
+  });
+}
+
+// --- What tells the rows apart ---------------------------------------------------------------------------------------------
+
+const NUMBERS = ["number", "currency", "percent"];
+/** What the name of a date column that says when something is due holds, in the app's languages, without accents. */
+const DUE = /due|deadline|until|fallig|frist|termin|echeance|venc|scaden/;
+
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/** The columns that order, count and add up the rows of a database. */
+interface Keys {
+  /** Tells whether a row is done, as the progress of sub-items does (rowDone): the first status column, else the first checkbox. */
+  state: DatabaseProperty | undefined;
+  date: DatabaseProperty | undefined;
+  sums: DatabaseProperty[];
+  /** Counted by option: the status first. */
+  choices: DatabaseProperty[];
+  people: DatabaseProperty[];
+}
+
+function keysOf(columns: DatabaseProperty[]): Keys {
+  // The ids go in the path of a JSON value.
+  const usable = columns.filter((p) => !/["\\]/.test(p.id));
+  const dates = usable.filter((p) => p.type === "date");
+  const state = usable.find((p) => p.type === "status") ?? usable.find((p) => p.type === "checkbox");
+  return {
+    state,
+    date: dates.find((p) => DUE.test(plain(p.name))) ?? dates[0],
+    sums: [...usable.filter((p) => p.type === "currency"), ...usable.filter((p) => p.type === "number")].slice(0, MAX_SUMS),
+    choices: [...usable.filter((p) => p.type === "status"), ...usable.filter((p) => p.type === "select")].slice(0, MAX_CHOICES),
+    people: usable.filter((p) => p.type === "person"),
+  };
+}
+
+/** Rows counted together, and what their numbers come to. */
+interface Tally {
+  label: string;
+  count: number;
+  /** For each column of `Keys.sums`: what it comes to, and how many rows have a value. */
+  sums: { total: number; values: number }[];
+}
+const tally = (label: string, keys: Keys): Tally => ({ label, count: 0, sums: keys.sums.map(() => ({ total: 0, values: 0 })) });
+function count(into: Tally, numbers: readonly unknown[]) {
+  into.count++;
+  for (const [i, value] of numbers.entries()) {
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    into.sums[i]!.total += value;
+    into.sums[i]!.values++;
+  }
+}
+
+/** What one pass over the rows of a database tells: how many, their sums, and which ones come first. */
+interface Survey {
+  total: number;
+  matching: number;
+  /** The rows asked for, the ones not done and with the nearest date first; ROWS_READ at most. */
+  first: string[];
+  /** Counts and sums, a line each. */
+  figures: string[];
+}
+
+/** The last surveys: a question asked again, or about the same database, goes over no row while none changed. */
+const MAX_SURVEYS = 100;
+const surveys = new WeakMap<Db, Map<string, Survey>>();
+
+/** The conditions a database can be asked: without those on a column it doesn't have. A checkbox is ticked or it isn't. */
+function applicable(keys: Keys, conditions: RowConditions = {}): RowConditions {
+  const status = keys.state?.type === "checkbox" && conditions.status !== "done" ? "open" : conditions.status;
+  return {
+    ...(conditions.status && keys.state ? { status } : {}),
+    ...(conditions.date && keys.date ? { date: conditions.date } : {}),
+    ...(conditions.person && keys.people.length ? { person: conditions.person } : {}),
+  };
+}
+
+const quoted = (p: DatabaseProperty | undefined) => `"${short(p?.name ?? "", 60)}"`;
+
+/** Rows that aren't done, or are, in words: a checkbox may say something else than "done". */
+const stateText = ({ state }: Keys, status: string) =>
+  state?.type === "checkbox" ? `${quoted(state)} ${status === "done" ? "ticked" : "not ticked"}` : status === "open" ? "not done" : status.replace("_", " ");
+
+/** The rows asked for, in words. */
+function describe(keys: Keys, conditions: RowConditions): string {
+  const { status, date, person } = conditions;
+  return [
+    ...(status ? [stateText(keys, status)] : []),
+    ...(date ? [`${quoted(keys.date)} ${date === "today" ? "is today" : date === "before_today" ? "before today" : "after today"}`] : []),
+    ...(person ? ["naming the person who asks"] : []),
+  ].join(", ");
+}
+
+/**
+ * Goes once over the rows of a database (found by the index of their parent), reading only the cells that order, count
+ * and add them up. Kept until a row, a column or the day changes: any change of a row moves its sync clock.
+ */
+function survey(
+  db: Db,
+  page: { id: string; workspaceId: string },
+  keys: Keys,
+  opts: { conditions: RowConditions; userId: string; today: string },
+): Survey {
+  const { conditions, today } = opts;
+  const version = db.get(sql`select count(*), total(sync_clock), max(sync_clock), max(updated_at) from pages where parent_id = ${page.id}`);
+  const asker = conditions.person ? opts.userId : null;
+  const key = createHash("sha1").update(JSON.stringify([page, version, keys, conditions, asker, today])).digest("base64");
+  let kept = surveys.get(db);
+  if (!kept) surveys.set(db, (kept = new Map()));
+  const known = kept.get(key);
+  if (known) {
+    // The last used stays the longest.
+    kept.delete(key);
+    kept.set(key, known);
+    return known;
+  }
+
+  const cells = [
+    keys.state ? `$."${keys.state.id}"` : null,
+    keys.date ? `$."${keys.date.id}".start` : null,
+    ...keys.sums.map((p) => `$."${p.id}"`),
+    ...keys.choices.map((p) => `$."${p.id}"`),
+    ...(asker ? keys.people.map((p) => `$."${p.id}"`) : []),
+  ];
+  const rows = db.$client
+    .prepare(
+      `SELECT id, position, created_at, ${cells.map((path) => (path ? "json_extract(props, ?)" : "NULL")).join(", ")}
+         FROM pages
+        WHERE parent_id = ? AND kind = 'row' AND template = 0 AND deleted_at IS NULL AND workspace_id = ?`,
+    )
+    .raw(true)
+    .iterate(...cells.filter((path) => path !== null), page.id, page.workspaceId) as IterableIterator<unknown[]>;
+
+  const { state, date } = keys;
+  const groups = new Map((state?.config.options ?? []).map((o) => [o.id, statusGroupOf(o)]));
+  const [week, days30, month] = [shiftDate(today, 7), shiftDate(today, 30), today.slice(0, 7)];
+  const on = quoted(date);
+  const open = state ? `${stateText(keys, "open")}, ` : "";
+  const all = tally("all rows", keys);
+  const asked = tally(`the rows asked for (${describe(keys, conditions)})`, keys);
+  const undone = tally(state?.type === "status" ? `not done (by ${quoted(state)})` : stateText(keys, "open"), keys);
+  const dated: { tally: Tally; test: (day: string | null) => boolean }[] = [
+    { tally: tally(`${open}${on} before today`, keys), test: (day) => !!day && day < today },
+    { tally: tally(`${open}${on} today`, keys), test: (day) => day === today },
+    { tally: tally(`${open}${on} from today to ${week}`, keys), test: (day) => !!day && day >= today && day <= week },
+    { tally: tally(`${open}${on} from today to ${days30}`, keys), test: (day) => !!day && day >= today && day <= days30 },
+    { tally: tally(`${open}${on} in the month ${month}`, keys), test: (day) => !!day && day.startsWith(month) },
+    { tally: tally(`${open}without ${on}`, keys), test: (day) => !day },
+  ];
+  const choices = keys.choices.map(() => new Map<string, Tally>());
+  const order: { id: string; done: boolean; away: number; position: number; createdAt: number }[] = [];
+  for (const [id, position, createdAt, stateValue, start, ...rest] of rows) {
+    const numbers = rest.slice(0, keys.sums.length);
+    const chosen = rest.slice(keys.sums.length, keys.sums.length + keys.choices.length);
+    const people = rest.slice(keys.sums.length + keys.choices.length);
+    const day = typeof start === "string" && /^\d{4}-\d{2}-\d{2}/.test(start) ? start.slice(0, 10) : null;
+    const group = state?.type === "status" ? (groups.get(String(stateValue)) ?? "todo") : stateValue === 1 ? "done" : "todo";
+    const done = !!state && group === "done";
+
+    count(all, numbers);
+    if (!done) {
+      count(undone, numbers);
+      for (const one of dated) if (one.test(day)) count(one.tally, numbers);
+    }
+    for (const [i, value] of chosen.entries()) {
+      const option = typeof value === "string" ? value : "";
+      let one = choices[i]!.get(option);
+      if (!one) choices[i]!.set(option, (one = tally("", keys)));
+      count(one, numbers);
+    }
+
+    if (conditions.status && (conditions.status === "open" ? done : group !== conditions.status)) continue;
+    if (conditions.date === "before_today" && !(day && day < today)) continue;
+    if (conditions.date === "today" && day !== today) continue;
+    if (conditions.date === "after_today" && !(day && day > today)) continue;
+    if (asker && !people.some((value) => typeof value === "string" && value.includes(`"${asker}"`))) continue;
+    count(asked, numbers);
+    order.push({
+      id: String(id),
+      done,
+      away: day ? Math.abs(daysBetween(today, day)) : Number.POSITIVE_INFINITY,
+      position: Number(position),
+      createdAt: Number(createdAt),
+    });
+  }
+  order.sort((a, b) => Number(a.done) - Number(b.done) || (a.away === b.away ? 0 : a.away - b.away) || a.position - b.position || a.createdAt - b.createdAt);
+
+  const money = (one: Tally) =>
+    keys.sums.flatMap((p, i) => (all.sums[i]!.values ? [`${quoted(p)} ${one.sums[i]!.values ? numberText(p, one.sums[i]!.total) : "none"}`] : []));
+  const said = (one: Tally) => `- ${[`${one.label}: ${one.count}`, ...(one.count ? money(one) : [])].join("; sum of ")}`;
+  const figures = all.count
+    ? [
+        said(all),
+        ...(Object.keys(conditions).length ? [said(asked)] : []),
+        ...(state ? [said(undone)] : []),
+        ...(date ? dated.map((one) => said(one.tally)) : []),
+        ...keys.choices.flatMap((p, i) => {
+          const names = new Map((p.config.options ?? []).map((o) => [o.id, o.name]));
+          const counted = [...choices[i]!].map(([id, one]) => ({ ...one, label: names.get(id) ?? "" })).sort((a, b) => b.count - a.count);
+          const first = keys.sums.findIndex((_, j) => all.sums[j]!.values > 0);
+          const parts = counted.slice(0, MAX_COUNTED).map((one) => {
+            const total = first >= 0 && one.sums[first]!.values ? ` (${numberText(keys.sums[first]!, one.sums[first]!.total)})` : "";
+            return `${one.label ? short(one.label, 40) : "none"} ${one.count}${total}`;
+          });
+          const left = counted.length - parts.length;
+          return parts.length ? [`- by ${quoted(p)}: ${parts.join(", ")}${left > 0 ? `, and ${left} more` : ""}`] : [];
+        }),
+      ]
+    : [];
+  const result: Survey = { total: all.count, matching: asked.count, first: order.slice(0, ROWS_READ).map((r) => r.id), figures };
+  kept.set(key, result);
+  if (kept.size > MAX_SURVEYS) kept.delete(kept.keys().next().value!);
+  return result;
+}
+
+// --- The rows as text --------------------------------------------------------------------------------------------------
+
+/** One line of text of at most `max` characters. */
+function short(text: string, max: number): string {
+  const one = text.replace(/\s+/g, " ").trim();
+  if (one.length <= max) return one;
+  let end = max - 1;
+  const last = one.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end--;
+  return `${one.slice(0, end)}…`;
+}
+
+/** A number as its column means it: with its currency, or as a percentage. Point and digits only: the reader's language isn't known here. */
+function numberText(prop: DatabaseProperty, value: number): string {
+  const format = prop.type === "formula" ? (prop.config.formulaFormat ?? "number") : prop.type;
+  const digits = prop.config.decimals ?? (format === "currency" ? 2 : undefined);
+  const amount = format === "percent_ratio" ? value * 100 : value;
+  // Without the last digits of a sum of fractions (0.1 + 0.2).
+  const text = digits === undefined ? String(Math.round(amount * 1e6) / 1e6) : amount.toFixed(digits);
+  return format === "currency" ? `${text} ${prop.config.currency ?? "EUR"}` : format.startsWith("percent") ? `${text}%` : text;
+}
+
+/** A date or a moment as "2027-03-04" or "2027-03-04 09:00". */
+const dateText = (iso: string) => iso.slice(0, 16).replace("T", " ");
+
+/** The names a cell's text needs. */
+interface Names {
+  properties: DatabaseProperty[];
+  people: Record<string, string>;
+  related: Record<string, RelatedRow>;
+  rollupTargets: Record<string, DatabaseProperty | null>;
+}
+
+function cellOf(prop: DatabaseProperty, value: CellValue, names: Names): string {
+  if (value === null || value === undefined) return "";
+  if (NUMBERS.includes(prop.type)) return typeof value === "number" ? numberText(prop, value) : "";
+  switch (prop.type) {
+    case "date": {
+      const { start, end } = value as DateValue;
+      return end ? `${dateText(start)} to ${dateText(end)}` : dateText(start);
+    }
+    case "created_time":
+    case "last_edited_time":
+      return dateText(String(value)).slice(0, 10);
+    case "checkbox":
+      return value === true ? "yes" : "no";
+    case "formula":
+    case "rollup": {
+      const computed = value as FormulaResult | RollupValue;
+      if (computed.kind === "number" && typeof computed.value === "number") return numberText(names.rollupTargets[prop.id] ?? prop, computed.value);
+      if (computed.kind === "date") return dateText(String(computed.value));
+      return cellText(prop, value, names);
+    }
+    default:
+      return cellText(prop, value, names);
+  }
+}
+
+const rowsIn = (db: Db, databaseId: string) => db.get<{ n: number }>(sql`select count(*) as n from pages where parent_id = ${databaseId}`)?.n ?? 0;
+
+/** The titles of the rows that relation cells hold, of databases the person can read; the others' ids are taken out. */
+function nameRelations(db: Db, relations: DatabaseProperty[], rows: DatabaseRow[], canRead: CanRead): Record<string, RelatedRow> {
+  const related: Record<string, RelatedRow> = {};
+  for (const p of relations) {
+    const target = p.config.databaseId;
+    const ids = [...new Set(rows.flatMap((r) => (Array.isArray(r.values[p.id]) ? (r.values[p.id] as string[]) : [])))];
+    const readable = target && canRead(target) ? readableAmong(canRead, target, ids) : new Set<string>();
+    for (let i = 0; i < ids.length; i += 500) {
+      const found = db
+        .select({ id: pages.id, title: pages.title, icon: pages.icon })
+        .from(pages)
+        .where(and(inArray(pages.id, ids.slice(i, i + 500)), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
+        .all();
+      for (const r of found) if (readable.has(r.id)) related[r.id] = { title: r.title, icon: r.icon, databaseId: target! };
+    }
+    for (const r of rows) if (Array.isArray(r.values[p.id])) r.values[p.id] = (r.values[p.id] as string[]).filter((id) => related[id]);
+  }
+  return related;
+}
+const readableAmong = (canRead: CanRead, parentId: string, ids: string[]) => canRead.children?.(parentId, ids) ?? new Set(ids.filter((id) => canRead(id)));
+
+/** These rows in full, in this order: computed columns filled in, and the names their cells need. */
+function readRows(db: Db, userId: string, databaseId: string, properties: DatabaseProperty[], ids: string[]): { rows: DatabaseRow[]; names: Names; left: string[] } {
+  const readable = readableChildren(db, userId, databaseId, ids);
+  const read = db
+    .select({
+      id: pages.id,
+      title: pages.title,
+      icon: pages.icon,
+      props: pages.props,
+      cover: pages.cover,
+      coverPosition: pages.coverPosition,
+      createdAt: pages.createdAt,
+      updatedAt: pages.updatedAt,
+      createdBy: pages.createdBy,
+      updatedBy: pages.updatedBy,
+      position: pages.position,
+    })
+    .from(pages)
+    .where(and(inArray(pages.id, [...readable]), eq(pages.parentId, databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
+    .all();
+  const place = new Map(ids.map((id, i) => [id, i]));
+  const rows = read.map((r) => toRow(r, properties)).sort((a, b) => place.get(a.id)! - place.get(b.id)!);
+
+  const canRead = canReadAs(db, userId);
+  const relations = properties.filter((p) => p.type === "relation");
+  // A rollup reads all the rows of the database it is about: left out when there are too many of them.
+  const large = relations.some((p) => p.config.databaseId && rowsIn(db, p.config.databaseId) > RELATED_ROWS);
+  const computed = large ? properties.filter((p) => p.type !== "relation" && p.type !== "rollup") : properties;
+  const { related, rollupTargets } = enrichRows(db, computed, rows, canRead, true);
+  const titles = large ? { ...related, ...nameRelations(db, relations, rows, canRead) } : related;
+  return {
+    rows,
+    names: { properties, people: collectPeople(db, properties, rows, rollupTargets), related: titles, rollupTargets },
+    left: large ? properties.filter((p) => p.type === "rollup").map((p) => p.id) : [],
+  };
+}
+
+/** The columns worth a place in the table: those that tell most when there are too many, in the database's order. */
+function tableColumns(columns: DatabaseProperty[], keys: Keys): DatabaseProperty[] {
+  if (columns.length <= MAX_COLUMNS) return columns;
+  const first = new Set([keys.state?.id, keys.date?.id, ...keys.sums.map((p) => p.id), ...keys.choices.map((p) => p.id), ...keys.people.map((p) => p.id)]);
+  const rank = (p: DatabaseProperty) => (p.type === "title" ? 0 : first.has(p.id) ? 1 : 2);
+  const kept = new Set([...columns].sort((a, b) => rank(a) - rank(b)).slice(0, MAX_COLUMNS));
+  return columns.filter((p) => kept.has(p));
+}
+
+/**
+ * The rows of a database as the person may read them now, for a model: counts and sums over all its rows, worked out here,
+ * then a table of those asked for (all of them without `conditions`), the ones not done and nearest in time first, within
+ * `room` characters. Null when the person can't read the database, or it isn't one: the caller then says nothing of it.
+ */
+export function readDatabaseRows(
+  db: Db,
+  userId: string,
+  databaseId: string,
+  opts: { conditions?: RowConditions; room?: number; now?: Date } = {},
+): DatabaseText | null {
+  if (typeof databaseId !== "string" || !isReadableDatabase(db, userId, databaseId)) return null;
+  const page = db.select({ id: pages.id, title: pages.title, icon: pages.icon, workspaceId: pages.workspaceId }).from(pages).where(eq(pages.id, databaseId)).get()!;
+  const properties = listProperties(db, databaseId);
+  const views = db
+    .select({ config: databaseViews.config })
+    .from(databaseViews)
+    .where(and(eq(databaseViews.databaseId, databaseId), isNull(databaseViews.ownerBlockId)))
+    .all();
+  const visible = visibleColumns(properties, views);
+  const keys = keysOf(visible);
+  const conditions = applicable(keys, opts.conditions);
+  const today = dayIn(opts.now ?? new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+  const found = survey(db, { id: page.id, workspaceId: page.workspaceId }, keys, { conditions, userId, today });
+  const as = (text: string): DatabaseText => ({ id: page.id, title: page.title, icon: page.icon, text });
+  const named = visible.map((p) => short(p.name, 60)).join(", ");
+  if (!found.total) return as(`This database has no rows. Its columns: ${short(named, 600)}.`);
+
+  const asked = describe(keys, conditions);
+  const intro = [
+    `This database has ${found.total} ${found.total === 1 ? "row" : "rows"}${asked ? `, ${found.matching} of them asked for (${asked})` : ""}. Today is ${today}.`,
+    "Counted and added up by the app over all its rows, also those not listed:",
+    ...found.figures,
+  ];
+  if (!found.first.length) return as([...intro, "None of its rows is one asked for."].join("\n"));
+
+  // Numbers worked out by formulas are added up only when every row is read.
+  const formulas = visible.filter((p) => p.type === "formula" || p.type === "rollup");
+  const whole = found.matching <= ROWS_READ && formulas.length > 0;
+  const { rows, names, left } = readRows(db, userId, databaseId, properties, found.first.slice(0, whole ? ROWS_READ : ROWS_SHOWN));
+  if (whole) {
+    for (const p of formulas.filter((one) => !left.includes(one.id)).slice(0, MAX_SUMS)) {
+      const values = rows.flatMap((r) => {
+        const v = r.values[p.id] as FormulaResult | RollupValue | null;
+        return v?.kind === "number" && typeof v.value === "number" ? [v.value] : [];
+      });
+      const total = values.reduce((n, v) => n + v, 0);
+      if (values.length) intro.push(`- sum of ${quoted(p)} over the rows ${asked ? "asked for" : "in all"}: ${numberText(names.rollupTargets[p.id] ?? p, total)}`);
+    }
+  }
+
+  const shown = rows.slice(0, ROWS_SHOWN);
+  const texts = new Map(shown.map((r) => [r, new Map(visible.map((p) => [p.id, short(cellOf(p, r.values[p.id] ?? null, names), MAX_CELL)]))]));
+  // A column that says nothing in the rows shown takes no place (a checkbox always says something).
+  const filled = visible.filter((p) => p.type === "title" || (!left.includes(p.id) && shown.some((r) => texts.get(r)!.get(p.id))));
+  const columns = tableColumns(filled, keys);
+  const lineOf = (cells: string[]) => `| ${cells.map((c) => c.replace(/\|/g, "\\|")).join(" | ")} |`;
+  const table = [lineOf(columns.map((p) => short(p.name, 60) || "-")), `|${columns.map(() => "---|").join("")}`];
+  const ordered = [...(keys.state ? [keys.state.type === "checkbox" ? `those with ${stateText(keys, "open")} first` : "those not done first"] : []), ...(keys.date ? [`${quoted(keys.date)} nearest to today first`] : [])].join(", then ");
+  const room = Math.max(1_000, opts.room ?? DEFAULT_ROOM);
+  // With the lines around the table, which say how many rows it holds.
+  let length = intro.reduce((n, l) => n + l.length + 1, 0) + table.reduce((n, l) => n + l.length + 1, 0) + ordered.length + 300;
+  let given = 0;
+  for (const r of shown) {
+    const cells = texts.get(r)!;
+    const next = lineOf(columns.map((p) => (p.type === "title" ? cells.get(p.id) || "Untitled" : cells.get(p.id)!)));
+    // One row is always given.
+    if (given && length + next.length + 1 > room) break;
+    table.push(next);
+    length += next.length + 1;
+    given++;
+  }
+  const missing = found.matching - given;
+  const which = asked ? "rows asked for" : "rows";
+  const notes = [
+    ...(missing > 0 ? [`${missing} more ${which} aren't listed.`] : []),
+    ...(columns.length < filled.length || left.length ? ["Some of its columns aren't given."] : []),
+  ];
+  const heading = `${missing > 0 ? `${given} of the ${found.matching} ${which}` : `The ${found.matching} ${which}`}${ordered ? `, ${ordered}` : ""}:`;
+  return as([...intro, "", heading, ...table, ...notes].join("\n"));
+}
