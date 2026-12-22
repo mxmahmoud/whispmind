@@ -87,9 +87,18 @@ export function fillColumns(properties: readonly DatabaseProperty[], values: Rec
 }
 
 /**
- * Checks an automation's AI step as it is saved, or turned on: set up by a member, in the app, where administrators
- * allow it; never by a guest, nor by a script or an agent (a run costs requests and reads what its author can read).
- * What it reads and writes to must be the author's to read and to edit. A null `databaseId`: an automation of no
+ * Who may set up an AI step, or turn on an automation with one: a member, in the app; never a guest, nor a script or an
+ * agent (a run costs requests and reads what its author can read).
+ */
+export function checkAiAuthor(req: FastifyRequest, user: UserRow, steps: readonly { type: string }[]) {
+  if (!usesAi(steps)) return;
+  if (isGuest(user)) throw guestForbidden();
+  if (changeOrigin(req).origin !== "person") throw new HttpError(403, "ai_token", t("automation.aiToken"));
+}
+
+/**
+ * Checks an automation's AI step as it is saved, or turned on: by someone who may (checkAiAuthor), where administrators
+ * allow it. What it reads and writes to must be the author's to read and to edit. A null `databaseId`: an automation of no
  * database, which has no row, and so no column of one to check.
  *
  * A chosen page or database that can't be read gets one answer, whatever the reason: whether it exists, is in the trash
@@ -98,8 +107,7 @@ export function fillColumns(properties: readonly DatabaseProperty[], values: Rec
 export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: string | null, steps: readonly ButtonStep[]) {
   if (!usesAi(steps)) return;
   const { db } = req.server;
-  if (isGuest(user)) throw guestForbidden();
-  if (changeOrigin(req).origin !== "person") throw new HttpError(403, "ai_token", t("automation.aiToken"));
+  checkAiAuthor(req, user, steps);
   if (!aiStepsAllowed(db)) throw new HttpError(400, "ai_off", t("automation.aiOff"));
   const problem = aiStepProblem(steps);
   if (problem) throw new HttpError(400, "bad_step", t(AI_STEP_PROBLEMS[problem]));

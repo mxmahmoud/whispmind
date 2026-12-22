@@ -166,6 +166,8 @@ export const auditPlace = (a: Pick<AutomationRow, "databaseId">): { database: st
  * an app that sends it back is refused instead of saving another one in its place.
  */
 const UNREADABLE_TRIGGER = { type: "unreadable" } as unknown as AutomationTrigger;
+/** An automation's trigger, or what stands for one that can't be read (UNREADABLE_TRIGGER). */
+export const triggerOf = (a: Pick<AutomationRow, "trigger">): AutomationTrigger => automationTriggerSchema.safeParse(a.trigger).data ?? UNREADABLE_TRIGGER;
 
 /**
  * The same for a step, in its place among the others: left out of the list, it would be gone for good with the next save.
@@ -177,9 +179,17 @@ const STATUSES = new Set<string>(AUTOMATION_RUN_STATUSES);
 const REASONS = new Set<string>(AUTOMATION_SKIP_REASONS);
 
 /** A run's status as stored; runs from before the log held one are told apart by their error. */
-function runStatus(r: { status: string | null; error: string | null }): AutomationRunStatus {
+export function runStatus(r: { status: string | null; error: string | null }): AutomationRunStatus {
   return r.status && STATUSES.has(r.status) ? (r.status as AutomationRunStatus) : r.error ? "error" : "ok";
 }
+
+/** Why a run was skipped, which its error column keeps; null for any other run. */
+export const skipReason = (r: { status: string | null; error: string | null }): AutomationSkipReason | null =>
+  runStatus(r) !== "skipped" ? null : r.error && REASONS.has(r.error) ? (r.error as AutomationSkipReason) : "nothing";
+
+/** Why the server paused an automation, as far as this version knows the reason. */
+export const pausedReasonOf = (a: Pick<AutomationRow, "pausedReason">): AutomationPausedReason | null =>
+  (AUTOMATION_PAUSED_REASONS as readonly string[]).includes(a.pausedReason ?? "") ? (a.pausedReason as AutomationPausedReason) : null;
 
 /**
  * An automation with its latest runs, as `viewerId` sees it: the AI runs of its AI step are named to their owner only. A
@@ -238,7 +248,7 @@ export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimi
     databaseId: a.databaseId,
     name: a.name,
     enabled: a.enabled && trigger.success,
-    pausedReason: (AUTOMATION_PAUSED_REASONS as readonly string[]).includes(a.pausedReason ?? "") ? (a.pausedReason as AutomationPausedReason) : null,
+    pausedReason: pausedReasonOf(a),
     trigger: trigger.success ? trigger.data : UNREADABLE_TRIGGER,
     conditions: readConditions(a.conditions) ?? [],
     timeZone: a.timeZone ?? null,
@@ -259,7 +269,7 @@ export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimi
         // run was skipped.
         error: status === "error" ? r.error : null,
         note: status === "ok" ? r.error : null,
-        reason: status === "skipped" ? (r.error && REASONS.has(r.error) ? (r.error as AutomationSkipReason) : "nothing") : null,
+        reason: skipReason(r),
         status,
         durationMs: r.durationMs,
         outcome: r.outcome ?? null,
