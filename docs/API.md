@@ -410,7 +410,7 @@ automation holds, `{ "pages", "views", "people" }` by id: `{ "title", "icon", "k
 
 A line of `routines` has `id`, `name`, `databaseId`, `enabled`, `pausedReason`, `mine`, `ownerName` (`null` for someone you
 don't know), `trigger`, `nextRunAt`, `lastRun` (`id`, `at`, `status`, `reason` and `outcome`, or `null`), `holds` (results
-that wait for your OK), `can` and `reduced`.
+that wait for your OK), `can`, `reduced` and `usesAi` (one of its steps asks an AI).
 
 ### Runs
 

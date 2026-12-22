@@ -254,6 +254,7 @@ function routine(id: string, over: Partial<RoutineSummary> = {}): RoutineSummary
     holds: 0,
     can,
     reduced: false,
+    usesAi: false,
     ...over,
   };
 }
@@ -477,44 +478,40 @@ describe("the list", () => {
   });
 
   describe("where AI is off", () => {
-    const withSteps = (id: string, ...types: string[]) => ({ ...stored(id), automation: { ...stored(id).automation, steps: types.map((type) => ({ type })) } });
     const chip = (page: Awaited<ReturnType<typeof draw>>, id: string) => page.one(`[data-routine='${id}']`).querySelectorAll("[data-tone]").map((c) => [c.getAttribute("data-tone"), c.textContent]);
     const askedFor = () => server.asked.map((a) => a.path).filter((path) => path.startsWith("/automations/"));
     beforeEach(() => {
       server.lists["/automations"] = listOf([
-        routine("digest"),
+        routine("digest", { usesAi: true }),
         routine("bins"),
-        routine("off", { enabled: false }),
-        routine("theirs", { mine: false, reduced: true }),
-        routine("skipped", { lastRun: ran({ status: "skipped", reason: "ai_off" }) }),
+        routine("off", { enabled: false, usesAi: true }),
+        routine("theirs", { mine: false, reduced: true, can: none, usesAi: true }),
+        routine("theirBins", { mine: false, reduced: true, can: none }),
       ]);
-      server.lists["/automations/digest?runs=1"] = withSteps("digest", "ai", "notify");
-      server.lists["/automations/bins?runs=1"] = withSteps("bins", "notify");
     });
 
     it.each([
       [false, "AI is off"],
       [true, "AI is off"],
-    ])("a routine with AI says so in grey (phone: %s), and is asked for only when that isn't known", async (small, text) => {
+    ])("a routine with AI says so in grey (phone: %s), someone else's too, and no routine is asked for", async (small, text) => {
       phone = small;
       server.offers.ai = false;
       const page = await draw(list());
       expect(chip(page, "digest")).toEqual([["neutral", text]]);
-      expect(chip(page, "skipped")).toEqual([["neutral", text]]);
+      expect(chip(page, "theirs")).toEqual([["neutral", text]]);
       expect(chip(page, "bins")).toEqual([]);
+      expect(chip(page, "theirBins")).toEqual([]);
       expect(chip(page, "off")).toEqual([["neutral", t("routine.state.off")]]);
-      expect(chip(page, "theirs")).toEqual([]);
-      expect(askedFor()).toEqual(["/automations/digest?runs=1", "/automations/bins?runs=1"]);
+      expect(askedFor()).toEqual([]);
     });
 
     it.each([
       ["AI is on", () => {}],
       ["the server did not say", () => void (server.refuse["/ai/info"] = [500, "internal", "Down"])],
-    ])("nothing is said nor asked while %s", async (_what, arrange) => {
+    ])("nothing is said while %s", async (_what, arrange) => {
       arrange();
       const page = await draw(list());
       expect(page.all("[data-tone]").map((c) => c.textContent)).toEqual([t("routine.state.off")]);
-      expect(askedFor()).toEqual([]);
     });
   });
 

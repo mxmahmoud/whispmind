@@ -257,6 +257,12 @@ function readCursor(cursor: string): Place {
 }
 
 /**
+ * Whether a routine has an AI step, asked where it is stored: its steps can hold long texts, which a list has no use for.
+ * An entry that is no object, which only a later version could have written, is no such step.
+ */
+const asksAi = sql`EXISTS (SELECT 1 FROM json_each(${automations.steps}) step WHERE CASE step.type WHEN 'object' THEN json_extract(step.value, '$.type') END = 'ai')`.mapWith(Boolean);
+
+/**
  * One page of the routines of a database, or of the person's own when `databaseId` is null: those of a database only
  * while they can read it. The caller has checked that they may ask.
  *
@@ -286,6 +292,7 @@ export function listRoutines(
       trigger: automations.trigger,
       access: automations.access,
       createdBy: automations.createdBy,
+      usesAi: asksAi,
     })
     .from(automations)
     .where(listed)
@@ -365,6 +372,7 @@ export function listRoutines(
         holds,
         can: rights,
         reduced,
+        usesAi: a.usesAi,
       };
     }),
     refs: refsFor(db, user, { pages: page.flatMap(({ a }) => a.databaseId ?? []) }),

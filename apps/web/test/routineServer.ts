@@ -1,4 +1,4 @@
-import type { AutomationHold, DatabaseRow, RoutineSummary } from "@whispmind/shared";
+import { usesAi, type AutomationHold, type DatabaseRow, type RoutineSummary } from "@whispmind/shared";
 import { FakeNode } from "./fakeDom";
 import { DATABASE, standIn } from "./routineStandIn";
 
@@ -38,6 +38,7 @@ const summaryOf = (a: ReturnType<typeof standIn.routines.get> & object): Routine
   holds: 0,
   can: { edit: true, pause: true, turnOn: true, run: true, delete: true },
   reduced: false,
+  usesAi: usesAi(a.steps),
 });
 
 /** Takes the requests named here; everything else goes to the stand-in of the overlay. */

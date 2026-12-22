@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useRef } from "react";
-import { useQueries } from "@tanstack/react-query";
 import { Play } from "lucide-react";
-import { t, usesAi, type RoutineDetail, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
+import { t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { SkeletonLines } from "../components/Skeleton";
 import { Button, ErrorText } from "../components/ui";
-import { api } from "../lib/api";
 import { useIsMobile } from "../lib/mobile";
-import { routineKey, useRoutineEnabled, useRunRoutine } from "./api";
+import { useRoutineEnabled, useRunRoutine } from "./api";
 import type { EditorTab } from "./EditorHeader";
 import { useRoutines, type RoutinePage } from "./listApi";
 import { CHIPS, chipText, groupRoutines, isLive, isOff, rowState, secondLine } from "./listText";
@@ -17,29 +15,6 @@ import { Switch } from "./Switch";
 
 /** Opens one routine, or a new one (from a starter, or from scratch). `tab`: at which it opens, the settings unless said. */
 export type OpenRoutine = (id: string, starter?: string, tab?: EditorTab) => void;
-
-/** How long it is known whether a routine uses AI. A change made here is known at once. */
-const USES_AI_MS = 5 * 60_000;
-
-/**
- * Those of the routines that do nothing because AI is off for them. The list doesn't say which use AI, so each that would
- * run is asked for, once, and only where the server has said that AI is off.
- */
-function useSkipped(routines: readonly RoutineSummary[]): ReadonlySet<string> {
-  const off = useAiOff();
-  const running = off ? routines.filter((r) => ["on", "manual"].includes(rowState(r))) : [];
-  const known = (r: RoutineSummary) => r.lastRun?.reason === "ai_off";
-  const answers = useQueries({
-    queries: running.map((r) => ({
-      queryKey: [...routineKey(r.id), "usesAi"],
-      queryFn: async () => usesAi((await api<RoutineDetail>(`/automations/${r.id}?runs=1`)).automation.steps),
-      // The steps of a reduced one are not to be seen.
-      enabled: !r.reduced && !known(r),
-      staleTime: USES_AI_MS,
-    })),
-  });
-  return new Set(running.filter((r, i) => known(r) || answers[i]?.data).map((r) => r.id));
-}
 
 /** The names the pages of the list came with, in one. */
 function namesOf(pages: readonly RoutinePage[]): RoutineRefs {
@@ -73,7 +48,7 @@ export function RoutinesList({ databaseId, onOpen, onRan }: { databaseId?: strin
   const pages = list.data?.pages;
   const refs = useMemo(() => namesOf(pages ?? []), [pages]);
   const routines = pages?.flatMap((p) => p.routines) ?? [];
-  const skipped = useSkipped(routines);
+  const aiOff = useAiOff();
   // What needs a look stands first, so it must not wait behind "Show more": the second page is read at once. At the
   // server's 50 a page that is everything one person may own; a database with more has the button for the rest.
   const readOn = list.hasNextPage && pages?.length === 1 && !list.isError;
@@ -108,7 +83,7 @@ export function RoutinesList({ databaseId, onOpen, onRan }: { databaseId?: strin
           {g.title && <h2 className="mb-1 px-1 text-xs text-neutral-500 dark:text-neutral-400">{g.title}</h2>}
           <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
             {g.rows.map((r) => (
-              <Row key={r.id} routine={r} skipped={skipped.has(r.id)} refs={refs} inDatabase={!!databaseId} onOpen={onOpen} onRan={ran} />
+              <Row key={r.id} routine={r} noAi={aiOff && r.usesAi} refs={refs} inDatabase={!!databaseId} onOpen={onOpen} onRan={ran} />
             ))}
           </ul>
         </section>
@@ -129,7 +104,7 @@ export function RoutinesList({ databaseId, onOpen, onRan }: { databaseId?: strin
  */
 function Row({
   routine: r,
-  skipped,
+  noAi,
   refs,
   inDatabase,
   onOpen,
@@ -137,7 +112,7 @@ function Row({
 }: {
   routine: RoutineSummary;
   /** It uses AI, which is off for routines. */
-  skipped: boolean;
+  noAi: boolean;
   refs: RoutineRefs;
   inDatabase: boolean;
   onOpen: OpenRoutine;
@@ -147,7 +122,7 @@ function Row({
   const toggle = useRoutineEnabled();
   const run = useRunRoutine();
   const name = r.name || t("routine.list.untitled");
-  const state = rowState(r, skipped);
+  const state = rowState(r, noAi);
   const chip = CHIPS[state];
   const phone = useIsMobile();
   const manual = r.trigger.type === "manual";

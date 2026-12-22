@@ -461,6 +461,8 @@ export interface RoutineSummary {
   can: RoutineRights;
   /** The caller may not change it, and is shown its name, state, type of trigger and runs in counts only. */
   reduced: boolean;
+  /** One of its steps asks an AI. Also said in the reduced view, which shows the types of the steps to the same people. */
+  usesAi: boolean;
 }
 
 /** GET /api/automations/:id. */

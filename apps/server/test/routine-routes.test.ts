@@ -721,6 +721,7 @@ describe("the list", () => {
       holds: 2,
       can: { edit: true, pause: true, turnOn: true, run: true, delete: true },
       reduced: false,
+      usesAi: false,
     } satisfies RoutineSummary);
     expect(second).toMatchObject({ id: off, enabled: false, nextRunAt: null, lastRun: { id: "skipped", status: "skipped", reason: "budget", outcome: null }, holds: 0 });
     // Results wait for their owner: nobody else is told how many.
@@ -728,6 +729,27 @@ describe("the list", () => {
     // One whose trigger can't be read is off.
     const odd = stored({ name: "Zed", trigger: { type: "full_moon" } });
     expect((await list()).routines.at(-1)).toMatchObject({ id: odd, enabled: false, trigger: { type: "unreadable" }, nextRunAt: null, can: { run: false } });
+  });
+
+  it("says which ask an AI, also to those who may not change them, and nothing else of the steps", async () => {
+    const secret = "Not for the list";
+    const own = (values: Parameters<typeof stored>[0]) => stored({ databaseId: db, access: { edit: "owner", ask: false }, ...values });
+    own({ name: "1 asks", steps: [ai({}, { instructions: secret }), tell([runner])] });
+    // The word alone, where it is not the type of a step, says nothing.
+    own({ name: "2 only says so", steps: [tell([runner], "ai", { body: '{"type":"ai"}' }), { ...adds("ai"), values: { type: "ai" } }] });
+    own({ name: "3 empty", steps: [] });
+    own({ name: "4 of a later version", steps: ["ai", null, 7, { kind: "ai" }, { type: "ai", later: secret }] });
+    for (const client of [alex, lea]) {
+      const res = await client.get(`/api/automations?database=${db}`);
+      expect(res.body).not.toContain(secret);
+      const reduced = client === lea;
+      expect((res.json() as Page).routines.map((r) => [r.name, r.usesAi, r.reduced])).toEqual([
+        ["1 asks", true, reduced],
+        ["2 only says so", false, reduced],
+        ["3 empty", false, reduced],
+        ["4 of a later version", true, reduced],
+      ]);
+    }
   });
 
   it("puts what needs a look first, then goes by name, and pages through more than a hundred", async () => {
