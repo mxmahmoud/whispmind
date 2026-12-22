@@ -81,13 +81,15 @@ function block(b: Block, key: number, env: Env, tight: boolean): ReactNode {
     case "code":
       return <CodeBlock key={key} lang={b.lang} text={b.text} />;
     case "table":
+      // Words stay whole and a column keeps a readable width, whatever the text around it says about breaking words: a
+      // table too wide for its place scrolls sideways in it.
       return (
         <div key={key} className="my-2 max-w-full overflow-x-auto first:mt-0 last:mb-0">
-          <table className="min-w-full border-collapse text-sm">
+          <table className="min-w-full border-collapse text-sm break-normal">
             <thead>
               <tr>
                 {b.header.map((cell, c) => (
-                  <th key={c} style={{ textAlign: b.align[c] ?? undefined }} className="border border-neutral-200 bg-neutral-50 px-2 py-1 text-left font-semibold dark:border-neutral-700 dark:bg-neutral-800">
+                  <th key={c} style={{ textAlign: b.align[c] ?? undefined }} className="min-w-20 border border-neutral-200 bg-neutral-50 px-2 py-1 text-left font-semibold dark:border-neutral-700 dark:bg-neutral-800">
                     {inlines(cell, env, `${key}h${c}`)}
                   </th>
                 ))}
@@ -97,7 +99,7 @@ function block(b: Block, key: number, env: Env, tight: boolean): ReactNode {
               {b.rows.map((row, r) => (
                 <tr key={r}>
                   {row.map((cell, c) => (
-                    <td key={c} style={{ textAlign: b.align[c] ?? undefined }} className="border border-neutral-200 px-2 py-1 align-top dark:border-neutral-700">
+                    <td key={c} style={{ textAlign: b.align[c] ?? undefined }} className="min-w-20 border border-neutral-200 px-2 py-1 align-top dark:border-neutral-700">
                       {inlines(cell, env, `${key}r${r}c${c}`)}
                     </td>
                   ))}

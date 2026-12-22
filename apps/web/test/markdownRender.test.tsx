@@ -45,6 +45,14 @@ describe("the Markdown component", () => {
     expect(out.match(/href=/g)).toHaveLength(2);
   });
 
+  it("keeps the words of a table whole and its columns readable, whatever the text around it says", () => {
+    const out = html("| Owner | Due |\n|---|---|\n| Ada | 12 March |");
+    expect(out).toMatch(/<div class="[^"]*overflow-x-auto[^"]*"><table class="[^"]*\bbreak-normal\b/);
+    const cells = out.match(/<t[hd][ >][^>]*/g)!;
+    expect(cells).toHaveLength(4);
+    for (const cell of cells) expect(cell).toMatch(/\bmin-w-20\b/);
+  });
+
   it("draws lists, tables in a scroller, quotes, code and a copy button", () => {
     const out = html("- [x] done\n- open\n  - sub\n\n| a | b |\n|:-:|--:|\n| 1 | 2 |\n\n> quote\n\n```ts\nlet a = 1;\n```\n\n**bold** ~~gone~~ `code`");
     expect(out).toContain('type="checkbox"');
