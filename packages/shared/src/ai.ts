@@ -288,8 +288,9 @@ export interface AiStepShown {
     /** Chosen sources that could not be read (no access any more, in the trash, a template): a count, never a name. */
     skipped: number;
     /**
-     * Pages under a chosen page that were not read (past the limit of 20, or without room for even a part of them), and columns
-     * and synced blocks left out of the row the run is about, as only its owner may be able to open what they lead to.
+     * Pages under a chosen page that were not read (past the limit of 20, or without room for even a part of them), columns and
+     * synced blocks left out of the row the run is about, and columns left out of the views it reads: what they hold comes from a
+     * place that others may not read, or that the run's owner didn't choose.
      */
     leftOut: number;
     /** Sources read in part because they did not fit. */
