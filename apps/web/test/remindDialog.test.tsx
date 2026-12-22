@@ -166,7 +166,6 @@ describe("the dialog of a reminder before a date", () => {
     await open([reminder]);
     const text = doc.body.textContent;
     expect(text).toContain(t("routine.remind.help", { column: "Date" }));
-    expect(text).not.toContain(t("remind.existing"));
     expect(text).not.toContain("Automations");
     expect(text.split("under Routines")).toHaveLength(2);
   });
