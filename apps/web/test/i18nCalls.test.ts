@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { en } from "../../../packages/shared/src/i18n/en";
 
-// Texts whose braces are meant to be shown as they are (LaTeX), not filled in.
-const LITERAL_BRACES = new Set(["math.hint"]);
+// Texts whose braces are meant to be shown as they are (LaTeX, the variables a step's text can use), not filled in.
+const LITERAL_BRACES = new Set(["math.hint", "automation.aiInstructionsHint"]);
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
