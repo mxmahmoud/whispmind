@@ -17,8 +17,8 @@ export const rt12 = {
   },
   fr: {
     "gallery.routinesLeft": {
-      one: "{count} routine n'a pas suivi : pour la copier, il faut pouvoir la modifier.",
-      other: "{count} routines n'ont pas suivi : pour les copier, il faut pouvoir les modifier.",
+      one: "{count} routine n'a pas été copiée : pour la copier, il faut pouvoir la modifier.",
+      other: "{count} routines n'ont pas été copiées : pour les copier, il faut pouvoir les modifier.",
     },
   },
   es: {
