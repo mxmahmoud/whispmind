@@ -1,4 +1,13 @@
-import { AI_STEP_DOMAINS_MAX, aiStepProblem, NO_AI_SOURCES, type AiStep, type ButtonStep, type MessageKey } from "@whispmind/shared";
+import {
+  AI_STEP_DOMAINS_MAX,
+  AI_STEP_VARIABLES,
+  aiStepProblem,
+  NO_AI_SOURCES,
+  type AiInfo,
+  type AiStep,
+  type ButtonStep,
+  type MessageKey,
+} from "@whispmind/shared";
 
 /*
  * The pure parts of the editor of an automation's AI step (AiStepEditor.tsx, ButtonEditor.tsx). No React here, so they
@@ -13,6 +22,15 @@ export const newAiStep = (hasRow: boolean): AiStep => ({
   depth: "quick",
   output: { kind: "text" },
 });
+
+/**
+ * Why an AI step would be skipped as things stand on the server, as the key of its message: AI steps are turned off, or
+ * no service is set up. Null when it can run, and while that isn't known yet.
+ */
+export function aiStepWarning(info: Pick<AiInfo, "automations" | "available"> | null | undefined): MessageKey | null {
+  if (info === undefined) return null;
+  return !info?.automations ? "automation.aiOff" : !info.available ? "automation.aiNoService" : null;
+}
 
 /** Whether a step can swap places with its neighbour (`by`: -1 up, 1 down). The AI step stays first. */
 export function canMoveStep(steps: readonly ButtonStep[], index: number, by: -1 | 1): boolean {
@@ -33,8 +51,46 @@ export function aiVariableNames(steps: readonly ButtonStep[]): string[] {
   return ["ai.text", ...fields.map((name) => `ai.field.${name}`), "ai.sources"];
 }
 
-/** The websites typed one per line (or with commas), without doubles, at most as many as a step keeps. */
-export const domainsFromText = (text: string): string[] => [...new Set(text.split(/[\s,;]+/).filter(Boolean))].slice(0, AI_STEP_DOMAINS_MAX);
+/**
+ * A list of websites as typed: one per line (or with commas), without doubles. A space separates none: words that are no
+ * website stay together, and the server's refusal names them as they were typed.
+ */
+export const websitesFromText = (text: string): string[] => [
+  ...new Set(
+    text
+      .split(/[\r\n,;]+/)
+      .map((site) => site.trim())
+      .filter(Boolean),
+  ),
+];
+
+/** The websites of a step, at most as many as it keeps. */
+export const domainsFromText = (text: string): string[] => websitesFromText(text).slice(0, AI_STEP_DOMAINS_MAX);
+
+/** Every text in a step, however deep. */
+function textsOf(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  return value && typeof value === "object" ? Object.values(value).flatMap(textsOf) : [];
+}
+
+/**
+ * The first {{ai.…}} variable of the steps that the AI step doesn't give: one of its values was renamed or taken out, it
+ * gives something else now, or it is gone. Nothing would be written in its place. Null when there is none.
+ */
+export function unknownAiVariable(steps: readonly ButtonStep[]): { step: number; variable: string } | null {
+  const ai = steps[0]?.type === "ai";
+  const known = new Set((ai ? [...AI_STEP_VARIABLES, ...aiVariableNames(steps)] : []).map((name) => name.toLowerCase()));
+  for (const [i, step] of steps.entries()) {
+    // What the AI step's instructions may hold is checked with the rest of it.
+    if (step.type === "ai") continue;
+    for (const text of textsOf(step))
+      for (const [, raw] of text.matchAll(/\{\{([^{}]+)\}\}/g)) {
+        const name = raw!.trim();
+        if (/^ai\./i.test(name) && !known.has(name.toLowerCase())) return { step: i + 1, variable: `{{${name}}}` };
+      }
+  }
+  return null;
+}
 
 /** What stops saving the steps because of their AI step, as the key of its message; null when nothing does. */
 export function aiStepFormProblem(steps: readonly ButtonStep[]): MessageKey | null {

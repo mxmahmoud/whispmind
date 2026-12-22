@@ -48,8 +48,9 @@ run records that error, and the button editor says so under the address.
 A **Notify people** step tells up to three groups of people: the people of a person column of the current row, people
 you choose, or, in an automation, you (the person it runs as). In an automation you can also choose to be told yourself
 when the column is empty. The notice has a title (empty: the page's name) and an optional text, both with variables. A
-row or page without a title is called "Untitled" in them, in the language of the person told. The notice appears under
-**Notifications** and opens the page or row. It also goes to the devices where notifications are turned on, and by
+row or page without a title is called "Untitled" in them, in the language of the person told. Both are plain text: what
+an [AI step](#ai-step) wrote loses its Markdown signs, and a link shows its address behind its text. The notice appears
+under **Notifications** and opens the page or row. It also goes to the devices where notifications are turned on, and by
 e-mail unless the person turned off **Notifications from automations and buttons** in their account.
 
 - Only people who can see the page or row are told. The others are skipped without a message.
@@ -92,7 +93,7 @@ Texts may hold variables between double braces, inserted by clicking them under 
 | `{{form.<field>}}` | An answer to the form, by field name. |
 | `{{created.title}}`, `{{created.url}}`, `{{created.id}}` | The last page or row a step created. |
 | `{{calc.<viewId>.<propertyId>.<function>}}` | A calculation (sum, average, count_values…) over the rows of a database view, filtered as the view is, as the person running it can read them; `{{calc.<viewId>.count_all}}` counts rows. Empty when the view has no rows. A view that no longer exists fails the step. Not for public forms. |
-| `{{ai.text}}`, `{{ai.field.<name>}}`, `{{ai.count}}`, `{{ai.sources}}` | After an [AI step](#ai-step): its text (for values, one line each; for rows, the titles added), a value by its name, the number of rows it added (0 for a text or values), and the pages it used as a list of links. |
+| `{{ai.text}}`, `{{ai.field.<name>}}`, `{{ai.count}}`, `{{ai.sources}}` | After an [AI step](#ai-step): its text (for values, a list with one entry each, yes and no in the author's language; for rows, the titles added), a value by its name (a yes/no value is `true` or `false`), the number of rows it added (0 for a text or values), and the pages it used as a list of links. |
 
 ### Formulas
 
@@ -206,14 +207,16 @@ guests can't, nor can API tokens and connected apps, which can't turn such an au
   values, let the step read the row: they are given to the AI as data, never as instructions.
 - **What it reads**: the row that set the automation off (with its page's text), the address in one of the row's URL
   columns, the rows of a view (the first 200), the pages you can read, and the web, limited to up to 20 domains if you
-  like.
+  like: one per line, each a full domain or an address. An entry that isn't one is refused when you save.
 - **Depth**: quick, or checked (a review and a correction).
 - **Result**: a text, up to 10 named values (text, number, date, URL, yes/no), or up to 10 rows added to a database you
   can edit.
 
 To set one up, open the database's automations, add a step and choose **Ask the AI**. It goes first and stays there, and
-is offered only where AI in automations is allowed. The steps after it offer its variables. On a schedule there is no
-row to read. A text or named values are only kept if a later step uses them; rows are added by the AI step itself.
+is offered only where AI in automations is allowed. The steps after it offer its variables, first in the list. A step
+with a variable the AI step doesn't give (a value was renamed, or the result is of another kind now) can't be saved: the
+message names the step and the variable. On a schedule there is no row to read. A text or named values are only kept if
+a later step uses them; rows are added by the AI step itself.
 
 **Addresses and public forms.** While a public form fills in the URL column, the step reads no address in it, whoever
 added the row: a copy of an answer can't be told from a row someone typed. To have the addresses that members enter
@@ -231,10 +234,11 @@ server.
 
 The automation runs with the rights of the person who set it up and uses their requests of the day. An automation starts
 one AI run at a time, about a minute apart: rows added together take turns. When the requests or the runs of the day are
-used up, or the service doesn't answer, the run is skipped, which never pauses the automation. It is also skipped when
-the step is to add rows from the web and no web page could be read: nothing is added, the steps after it don't run, and
-the log says why. What the search service says of a page that couldn't be read isn't enough for rows; a text or values
-may still use it.
+used up, the service doesn't answer, or an administrator turned AI steps off, the run is skipped, which never pauses the
+automation; the list of automations says beforehand when AI steps are off or have no service. A run is also skipped when
+the step is to add rows from the web and no web page could be read: the AI isn't asked for any, nothing is added, the
+steps after it don't run, and the log says why. What the search service says of a page that couldn't be read isn't
+enough for rows; a text or values may still use it.
 
 A change made by an API token can still set off an automation with an AI step that a member turned on: it runs as that
 member, with their budget. People who can only read the database see that there is an AI step, but not its instructions.
@@ -274,17 +278,19 @@ schedule, and other automations use the server's. Formulas (`{{= today()}}`) sti
 
 The window of an automation has three parts. **When** sets the trigger: for a date, how long before it and the time of
 day for dates without a time; for triggers that watch rows, **Changes made by** people, forms, connected services, apps
-and agents, or recurring templates (all of them by default; only the first three for a removed row). **Only if** holds the conditions: a row condition is
-written like a view filter, and a weather condition finds its place by name through the server. **Do** lists the steps.
-**Time zone** offers the server's time zone, the device's, or the one already saved; a new automation starts in the time
-zone of the device that creates it.
+and agents, or recurring templates (all of them by default; only the first three for a removed row). **Only if** holds
+the conditions: a row condition is written like a view filter, and a weather condition finds its place by name through
+the server. **Do** lists the steps. Choosing another trigger keeps the steps. One the new trigger can't have, such as a
+change of the row on a schedule, stays in the list, and saving says what to change; an AI step on a schedule is saved
+without the row it read. **Time zone** offers the server's time zone, the device's, or the one already saved; a new
+automation starts in the time zone of the device that creates it.
 
 An automation runs as the person who saved it last, and the list says who that is. Saving someone else's automation asks
 first, as it then runs as you. **Run now** shows on a scheduled automation for the person it runs as and for
-administrators. The list shows the last run of each automation, also while it is queued, running or waiting, and why a
-run was skipped. An automation that was paused after repeated errors is marked, with **Turn on again**. With no
-automation yet, three examples help to start: a reminder a day before a date, a notice about new rows, and a weekly
-reminder.
+administrators. The list shows the last run of each automation, also while it is queued, running or waiting, how long it
+took, and why a run was skipped. An automation that was paused after repeated errors is marked, with **Turn on again**.
+With no automation yet, three examples help to start: a reminder a day before a date, a notice about new rows, and a
+weekly reminder.
 
 ### Runs
 

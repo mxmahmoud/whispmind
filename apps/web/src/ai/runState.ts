@@ -164,7 +164,8 @@ export function taskAnswer(result: unknown): AiAnswerResult | null {
   const r = result as Partial<AiTaskResult> | null | undefined;
   const output = r?.output;
   if (!output || !Array.isArray(r.sources) || !Array.isArray(r.notices)) return null;
-  const line = (value: unknown) => (value === null || value === undefined ? "–" : String(value).replace(/\s+/g, " "));
+  const line = (value: unknown) =>
+    value === null || value === undefined ? "–" : typeof value === "boolean" ? t(value ? "common.yes" : "common.no") : String(value).replace(/\s+/g, " ");
   const text =
     output.kind === "text"
       ? String(output.text ?? "")

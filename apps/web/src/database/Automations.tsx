@@ -7,10 +7,12 @@ import {
   intlLocale,
   isRowTrigger,
   t,
+  usesAi,
   type Automation,
   type AutomationCondition,
   type AutomationRun,
   type AutomationTrigger,
+  type ButtonStep,
   type DatabaseData,
   type DatabaseProperty,
   type MessageKey,
@@ -23,7 +25,8 @@ import { ButtonEditor } from "../buttons/ButtonEditor";
 import { recurrenceText, ScheduleFields } from "../components/RecurrenceDialog";
 import { askConfirm, showAlert } from "../lib/confirm";
 import { ConditionsEditor } from "./AutomationConditions";
-import { aiStepFormProblem } from "../buttons/aiStepForm";
+import { aiStepFormProblem, aiStepWarning, unknownAiVariable } from "../buttons/aiStepForm";
+import { aiInfoQuery } from "../ai/hooks";
 import { RunCard } from "../ai/RunCard";
 import {
   OFFSET_CHOICES,
@@ -39,6 +42,7 @@ import {
   conditionsProblem,
   conditionVariables,
   defaultTrigger,
+  durationText,
   hasLiveRun,
   incompleteProblem,
   initialSteps,
@@ -55,6 +59,7 @@ import {
   personOf,
   runStateKey,
   starterDraft,
+  stepsFor,
   takesOver,
   toggleOrigin,
   triggerColumns,
@@ -91,6 +96,10 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
     // A run that is waiting or on its way changes by itself: keep looking until none is.
     refetchInterval: (query) => (hasLiveRun(query.state.data) ? 3000 : false),
   });
+  // Whether the AI steps of the list can run: told before one is skipped. Guests have no AI steps, and aren't told of them.
+  const guest = user?.role === "guest";
+  const aiInfo = useQuery({ ...aiInfoQuery, enabled: !guest && !!list.data?.some((a) => usesAi(a.steps)) }).data;
+  const aiWarning = guest ? null : aiStepWarning(aiInfo);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [running, setRunning] = useState<string | null>(null);
   // The automation whose last AI run is shown.
@@ -119,7 +128,6 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
   if (editing)
     return <AutomationEditor data={data} automation={editing.automation} draft={editing.draft} onDone={() => (setEditing(null), void refresh())} />;
 
-  const guest = user?.role === "guest";
   return (
     <Modal title={t("automation.title")} onClose={onClose} wide>
       <p className="mb-3 text-sm text-neutral-500">{t("automation.help")}</p>
@@ -189,6 +197,11 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
                   </Button>
                 </div>
               )}
+              {aiWarning && usesAi(a.steps) && (
+                <p role="note" className="mt-1 pl-6 text-xs text-amber-700 dark:text-amber-400" data-automation-ai={aiWarning}>
+                  {t(aiWarning)}
+                </p>
+              )}
               <p className="mt-1 pl-6 text-xs text-neutral-500" data-automation-author>
                 {t("automation.runsAs", { name: a.createdByName })}
               </p>
@@ -202,7 +215,7 @@ export function AutomationsDialog({ data, onClose }: { data: DatabaseData; onClo
                       : last.rowId
                         ? t(failed ? "automation.lastRunFailed" : "automation.lastRun", { when: when(last.at), row: last.rowTitle || t("common.untitled") })
                         : t(failed ? "automation.lastRunFailedAt" : "automation.lastRunAt", { when: when(last.at) })}
-                    {!liveRun(last) && last.durationMs !== null && ` (${last.durationMs} ms)`}
+                    {!liveRun(last) && last.durationMs !== null && ` (${durationText(last.durationMs)})`}
                     {!liveRun(last) && state && ` ${t(state)}`}
                     {last.error && ` ${last.error}`}
                     {last.note && ` ${last.note}`}
@@ -301,15 +314,15 @@ function AutomationEditor({ data, automation, draft, onDone }: { data: DatabaseD
   const prop = "propertyId" in trigger ? data.properties.find((p) => p.id === trigger.propertyId) : undefined;
   const device = browserTimeZone();
 
+  const [steps, setSteps] = useState<ButtonStep[]>(() => initialSteps(automation?.steps ?? draft?.steps, trigger, data.id));
+
   const setType = (type: TriggerType) => {
+    const next = defaultTrigger(type, data.properties, trigger);
     setCustomOffset(false);
-    setTrigger(defaultTrigger(type, data.properties, trigger));
+    setTrigger(next);
+    setSteps((written) => stepsFor(written, trigger, next, data.id));
   };
 
-  const kind = trigger.type === "schedule" ? "schedule" : trigger.type === "row_removed" ? "removed" : "row";
-  // The first kind the editor shows may start from an example; once another is chosen, the steps start over for it.
-  const [firstKind] = useState(kind);
-  const steps = draft && kind === firstKind ? draft.steps : initialSteps(automation, trigger, data.id);
   const asOther = takesOver(automation, user);
 
   const head = (
@@ -484,30 +497,33 @@ function AutomationEditor({ data, automation, draft, onDone }: { data: DatabaseD
 
   return (
     <ButtonEditor
-      // On a schedule there is no row, and a removed row can't be changed: the steps start again for each.
-      key={kind}
-      initial={{ label: name, color: "default", steps, form: null }}
-      rowDatabaseId={kind === "schedule" ? null : data.id}
+      initial={{ label: name, color: "default", steps: [], form: null }}
+      // On a schedule there is no row.
+      rowDatabaseId={trigger.type === "schedule" ? null : data.id}
       pageId={null}
       defaultLabel=""
       automation={{
         title: automation ? t("automation.edit") : t("automation.new"),
         head,
+        steps,
+        setSteps,
         stepsTitle: t("automation.do"),
         databaseId: data.id,
         variables: conditionVariables(conditionsFor(trigger, conditions)),
       }}
       onClose={onDone}
       onSave={async (config) => {
+        const body = automationBody({ name, enabled: automation?.enabled ?? true, trigger, conditions, timeZone, steps: config.steps });
         const problem =
-          incompleteProblem(trigger, config.steps) ??
-          triggerStepsProblem(trigger, config.steps) ??
-          aiStepFormProblem(config.steps) ??
-          conditionsProblem(conditionsFor(trigger, conditions), data);
+          incompleteProblem(trigger, body.steps) ??
+          triggerStepsProblem(trigger, body.steps) ??
+          aiStepFormProblem(body.steps) ??
+          conditionsProblem(body.conditions, data);
         if (problem) return void showAlert(t(problem));
+        const unknown = unknownAiVariable(body.steps);
+        if (unknown) return void showAlert(t("automation.aiUnknownVariable", unknown));
         // Saving makes the person saving the one it runs as, with their access.
         if (asOther && !(await askConfirm(t("automation.confirmTakeOver", { name: automation!.createdByName })))) return;
-        const body = automationBody({ name, enabled: automation?.enabled ?? true, trigger, conditions, timeZone, steps: config.steps });
         try {
           await api(automation ? `/automations/${automation.id}` : `/databases/${data.id}/automations`, { method: automation ? "PUT" : "POST", body });
           onDone();

@@ -626,6 +626,7 @@ export const es: Catalogue = {
   "automation.aiRunShow": "Mostrar la ejecución de IA",
   "automation.aiSources": "Qué puede leer",
   "automation.aiTextHint": "Usa {{ai.text}} en los pasos siguientes, y {{ai.sources}} para lo que ha leído.",
+  "automation.aiUnknownVariable": "El paso {step} usa {variable}, que ningún paso de IA proporciona. Elige otra variable o quítala.",
   "automation.aiViewChoice": "Vista",
   "automation.aiViewDatabase": "Base de datos de la vista",
   "automation.aiViewNone": "Ninguna vista",

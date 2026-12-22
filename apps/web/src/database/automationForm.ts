@@ -6,6 +6,7 @@ import {
   FILTER_OPERATORS_BY_KIND,
   filterGroupLeaves,
   filterKind,
+  intlLocale,
   isActiveFilter,
   isRowTrigger,
   t,
@@ -337,7 +338,7 @@ export const needsRow = (s: ButtonStep) =>
   (s.type === "notify" && s.to.some((target) => target.kind === "people")) ||
   (s.type === "ai" && (s.sources.row || !!s.sources.rowUrl));
 
-/** An AI step as a schedule can run it: without what it read of a row. The steps after it keep using its result. */
+/** An AI step as a schedule runs it: without what it reads of a row. The steps after it keep using its result. */
 const withoutRow = (s: ButtonStep): ButtonStep => (s.type === "ai" ? { ...s, sources: { ...s.sources, row: false, rowUrl: null } } : s);
 
 /** A step that would be refused for this trigger, as the message to show; null when they fit. */
@@ -347,19 +348,35 @@ export function triggerStepsProblem(trigger: AutomationTrigger, steps: ButtonSte
   return null;
 }
 
-/** What the steps start as: those saved when they fit the trigger, else one that fits. */
-export function initialSteps(automation: Automation | null, trigger: AutomationTrigger, databaseId: string): ButtonStep[] {
-  const saved = automation?.steps ?? [];
-  if (trigger.type === "schedule") {
-    const fits = saved.map(withoutRow).filter((s) => !needsRow(s));
-    if (automation && fits.length) return fits;
-    return [{ type: "add_row", databaseId, values: {}, open: false }];
+/** What a trigger gives the steps: a row, a row that is removed (read only), or none (a schedule). */
+const rowOf = (trigger: AutomationTrigger): "row" | "removed" | "none" => (trigger.type === "schedule" ? "none" : trigger.type === "row_removed" ? "removed" : "row");
+
+/** The step to start from, with nothing written in it. */
+function firstStep(trigger: AutomationTrigger, databaseId: string): ButtonStep {
+  switch (rowOf(trigger)) {
+    case "none":
+      return { type: "add_row", databaseId, values: {}, open: false };
+    case "removed":
+      return { type: "notify", to: [{ kind: "runner" }], title: "" };
+    case "row":
+      return { type: "update_row", values: {} };
   }
-  if (trigger.type === "row_removed") {
-    const fits = saved.filter((s) => !changesRemovedRow(s));
-    return fits.length ? fits : [{ type: "notify", to: [{ kind: "runner" }], title: "" }];
-  }
-  return automation && automation.trigger.type !== "schedule" && saved.length ? saved : [{ type: "update_row", values: {} }];
+}
+
+/** What the steps start as: those saved or of an example, else one that fits the trigger. */
+export const initialSteps = (written: readonly ButtonStep[] | undefined, trigger: AutomationTrigger, databaseId: string): ButtonStep[] =>
+  written?.length ? [...written] : [firstStep(trigger, databaseId)];
+
+/**
+ * The steps once another trigger is chosen. What someone wrote stays, also a step the new trigger can't have: they are
+ * told when they save (triggerStepsProblem), or go back to the trigger they had. Only the empty step to start from gives
+ * way to the one of the new trigger.
+ */
+export function stepsFor(steps: readonly ButtonStep[], from: AutomationTrigger, to: AutomationTrigger, databaseId: string): ButtonStep[] {
+  if (rowOf(from) === rowOf(to)) return [...steps];
+  const empty = JSON.stringify(firstStep(from, databaseId));
+  const written = steps.filter((s) => JSON.stringify(s) !== empty);
+  return written.length ? written : [firstStep(to, databaseId)];
 }
 
 /* ---------- Runs ---------- */
@@ -393,6 +410,18 @@ export function runStateKey(run: Pick<AutomationRun, "status" | "reason">): Mess
   }
 }
 
+/** How long a run took: "92 ms", "4.2 sec", "1 min 42 sec". */
+export function durationText(ms: number): string {
+  const unit = (value: number, name: "millisecond" | "second" | "minute", maximumFractionDigits = 0) =>
+    new Intl.NumberFormat(intlLocale(), { style: "unit", unit: name, unitDisplay: "short", maximumFractionDigits }).format(value);
+  if (ms < 1000) return unit(ms, "millisecond");
+  if (ms < 9950) return unit(ms / 1000, "second", 1);
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return unit(seconds, "second");
+  const rest = seconds % 60;
+  return unit(Math.floor(seconds / 60), "minute") + (rest ? ` ${unit(rest, "second")}` : "");
+}
+
 /** Whether a run is still on its way: the list keeps asking while one is. */
 export const liveRun = (run: Pick<AutomationRun, "status"> | undefined) => run?.status === "queued" || run?.status === "running" || run?.status === "waiting";
 
@@ -424,13 +453,17 @@ export interface AutomationForm {
   steps: ButtonStep[];
 }
 
-/** What is sent: the conditions always (an empty list removes them), the time zone as chosen (null is the server's). */
+/**
+ * What is sent: the conditions always (an empty list removes them), the time zone as chosen (null is the server's). On a
+ * schedule an AI step has no row to read, so that part of it is left out here and not in the form: it comes back with a
+ * trigger that has one.
+ */
 export function automationBody(form: AutomationForm) {
   return {
     name: form.name.trim(),
     enabled: form.enabled,
     trigger: form.trigger,
-    steps: form.steps,
+    steps: form.trigger.type === "schedule" ? form.steps.map(withoutRow) : form.steps,
     conditions: conditionsFor(form.trigger, form.conditions),
     timeZone: form.trigger.type === "schedule" ? null : form.timeZone,
   };

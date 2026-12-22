@@ -619,6 +619,7 @@ export const en = {
   "automation.aiRunShow": "Show the AI run",
   "automation.aiSources": "What it may read",
   "automation.aiTextHint": "Use {{ai.text}} in the steps after this one, and {{ai.sources}} for what it read.",
+  "automation.aiUnknownVariable": "Step {step} uses {variable}, which no AI step gives. Choose another variable, or take it out.",
   "automation.aiViewChoice": "View",
   "automation.aiViewDatabase": "Database of the view",
   "automation.aiViewNone": "No view",

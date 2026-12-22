@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import {
@@ -19,8 +19,10 @@ import {
 import { api } from "../lib/api";
 import { pageIcon } from "../lib/icons";
 import { aiInfoQuery } from "../ai/hooks";
+import { CountInput } from "../components/CountInput";
 import { Button, Select } from "../components/ui";
-import { domainsFromText } from "./aiStepForm";
+import { fieldToFill, FOCUS_RING, useNextFocus } from "../lib/nextFocus";
+import { aiStepWarning, domainsFromText } from "./aiStepForm";
 
 const inputClass =
   "w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
@@ -69,10 +71,21 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
   const urlColumns = (rowDb?.properties ?? []).filter((p) => p.type === "url");
   // Without the web on this server it can't be chosen, but what was saved can still be taken off.
   const web = !!info?.web;
+  const problem = aiStepWarning(info);
+  const values = useRef<HTMLDivElement>(null);
+  const focusNext = useNextFocus();
+  const addField = (fields: Fields) => {
+    setOutput({ kind: "fields", fields: [...fields, emptyField()] });
+    focusNext(() => fieldToFill(values.current?.querySelectorAll("[data-ai-field]")[fields.length]));
+  };
+  const removeField = (fields: Fields, i: number) => {
+    setOutput({ kind: "fields", fields: fields.filter((_, k) => k !== i) });
+    focusNext(() => values.current?.querySelector<HTMLElement>("[data-ai-add-field]"));
+  };
 
   const label = (text: string, input: ReactNode) => (
     <label className="block text-sm">
-      <span className="mb-0.5 block text-xs text-neutral-500">{text}</span>
+      <span className="mb-0.5 block text-xs text-neutral-500 dark:text-neutral-400">{text}</span>
       {input}
     </label>
   );
@@ -82,7 +95,7 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
       {text}
     </label>
   );
-  const hint = (text: string) => <p className="text-xs text-neutral-500">{text}</p>;
+  const hint = (text: string) => <p className="text-xs text-neutral-500 dark:text-neutral-400">{text}</p>;
   const warning = (text: string) => (
     <p className="text-xs text-amber-700 dark:text-amber-400" role="note">
       {text}
@@ -97,7 +110,7 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
 
   return (
     <div className="space-y-3" data-ai-step>
-      {info === null || (info && !info.automations) ? warning(t("automation.aiOff")) : info && !info.available ? warning(t("automation.aiNoService")) : null}
+      {problem && warning(t(problem))}
       <div className="space-y-1">
         {label(t("automation.aiInstructions"), instructions)}
         {hint(t("automation.aiInstructionsHint"))}
@@ -126,7 +139,7 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
           )}
 
           <div>
-            <span className="mb-0.5 block text-xs text-neutral-500">{t("automation.aiViewRows")}</span>
+            <span className="mb-0.5 block text-xs text-neutral-500 dark:text-neutral-400">{t("automation.aiViewRows")}</span>
             <div className="flex flex-wrap gap-2">
               <Select
                 value={viewDatabase}
@@ -160,7 +173,7 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
             {check(sources.web, (next) => setSources({ web: next }), t("automation.aiWeb"), !web && !sources.web)}
             {info && hint(t(web ? "automation.aiWebHint" : "automation.aiWebOff"))}
           </div>
-          {(sources.web || !!sources.rowUrl || sources.domains.length > 0) && (
+          {(sources.web || (hasRow && !!sources.rowUrl) || sources.domains.length > 0) && (
             <div className="space-y-1">
               {label(
                 t("automation.aiDomains"),
@@ -216,11 +229,11 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
 
       {output.kind === "fields" &&
         plain(
-          <div className="space-y-2" data-ai-fields>
+          <div ref={values} className="space-y-2" data-ai-fields>
             {output.fields.map((field, i) => {
               const set = (patch: Partial<Fields[number]>) => setOutput({ ...output, fields: output.fields.map((f, k) => (k === i ? { ...f, ...patch } : f)) });
               return (
-                <div key={i} className="flex flex-wrap items-center gap-2" data-ai-field>
+                <div key={i} tabIndex={-1} className={`flex flex-wrap items-center gap-2 rounded-md ${FOCUS_RING}`} data-ai-field>
                   <input
                     className={`${inputClass} min-w-28 flex-1`}
                     value={field.name}
@@ -247,10 +260,10 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
                   {output.fields.length > 1 && (
                     <button
                       type="button"
-                      className="rounded p-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                      className="rounded p-1 text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
                       title={t("automation.aiRemoveField")}
                       aria-label={t("automation.aiRemoveField")}
-                      onClick={() => setOutput({ ...output, fields: output.fields.filter((_, k) => k !== i) })}
+                      onClick={() => removeField(output.fields, i)}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -259,7 +272,7 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
               );
             })}
             {output.fields.length < AI_STEP_FIELDS_MAX && (
-              <Button type="button" variant="ghost" onClick={() => setOutput({ ...output, fields: [...output.fields, emptyField()] })}>
+              <Button type="button" variant="ghost" onClick={() => addField(output.fields)} data-ai-add-field>
                 <Plus size={14} /> {t("automation.aiAddField")}
               </Button>
             )}
@@ -280,21 +293,14 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
               )}
               {label(
                 t("automation.aiRowsMax"),
-                <input
-                  type="number"
-                  className={`${inputClass} w-24`}
-                  min={1}
-                  max={AI_STEP_ROWS_MAX}
-                  value={output.max}
-                  onChange={(e) => setOutput({ ...output, max: Math.min(AI_STEP_ROWS_MAX, Math.max(1, Math.trunc(e.target.valueAsNumber) || 1)) })}
-                />,
+                <CountInput className={`${inputClass} w-24`} max={AI_STEP_ROWS_MAX} value={output.max} onChange={(max) => setOutput({ ...output, max })} />,
               )}
             </div>,
           )}
           {hint(t("automation.aiRowsHint"))}
           {target && (
             <>
-              <span className="block text-xs text-neutral-500">{t("automation.aiRowsValues")}</span>
+              <span className="block text-xs text-neutral-500 dark:text-neutral-400">{t("automation.aiRowsValues")}</span>
               {columnValues(target, output.values, (values) => setOutput({ ...output, values }))}
             </>
           )}

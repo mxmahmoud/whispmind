@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import {
@@ -14,6 +14,7 @@ import {
   NOTIFY_TITLE_MAX,
   PEOPLE_TYPES,
   t,
+  usesAi,
   type ButtonConfig,
   type ButtonStep,
   type ButtonStepType,
@@ -34,6 +35,7 @@ import { PropertyIcon } from "../database/icons";
 import { BUTTON_STYLES } from "./ButtonAction";
 import { copyText, randomId } from "../lib/browser";
 import { useDialogFocus } from "../lib/dialogFocus";
+import { fieldToFill, FOCUS_RING, useNextFocus } from "../lib/nextFocus";
 import { pageIcon } from "../lib/icons";
 import { LinkProtection } from "../components/LinkProtection";
 import { PersonChooser } from "../components/PersonChooser";
@@ -76,13 +78,15 @@ function TemplateInput({
   const onFocus = () =>
     focus((text) => {
       const el = ref.current;
+      // Its step went, or can't be filled in with the trigger chosen since.
+      if (!el) return;
       const current = latest.current.value;
-      const start = el?.selectionStart ?? current.length;
-      const end = el?.selectionEnd ?? current.length;
+      const start = el.selectionStart ?? current.length;
+      const end = el.selectionEnd ?? current.length;
       latest.current.onChange(current.slice(0, start) + text + current.slice(end));
       requestAnimationFrame(() => {
-        el?.focus();
-        el?.setSelectionRange(start + text.length, start + text.length);
+        el.focus();
+        el.setSelectionRange(start + text.length, start + text.length);
       });
     }, only);
   const props = {
@@ -160,6 +164,9 @@ export function ButtonEditor({
   automation?: {
     title: string;
     head: ReactNode;
+    /** Its steps, which it keeps itself: they depend on what sets it off (those of `initial` aren't used). */
+    steps: ButtonStep[];
+    setSteps: (change: (steps: ButtonStep[]) => ButtonStep[]) => void;
     /** The heading of the steps, when "Steps" is not the word (an automation says "Do"). */
     stepsTitle?: string;
     /** The database the automation belongs to (a schedule has no current row). */
@@ -169,6 +176,8 @@ export function ButtonEditor({
   };
 }) {
   const [config, setConfig] = useState<ButtonConfig>(initial);
+  const steps = automation ? automation.steps : config.steps;
+  const setSteps = automation ? automation.setSteps : (change: (steps: ButtonStep[]) => ButtonStep[]) => setConfig((c) => ({ ...c, steps: change(c.steps) }));
   const [adding, setAdding] = useState(false);
   // Guests can't set up steps that notify people (the server refuses them too).
   const guest = useQueryClient().getQueryData<PublicUser | null>(["me"])?.role === "guest";
@@ -183,19 +192,29 @@ export function ButtonEditor({
     },
     insert: (text: string) => target.current?.(text),
   };
+  /** Inserts a text: as the mouse goes down, so that the field keeps the focus, or by a key (a click without a mouse). */
+  const inserting = (text: string) => ({
+    onMouseDown: (e: MouseEvent) => {
+      e.preventDefault();
+      insertCtx.insert(text);
+    },
+    onClick: (e: MouseEvent) => {
+      if (e.detail === 0) insertCtx.insert(text);
+    },
+  });
   const rowDb = useQuery({
     queryKey: ["database", rowDatabaseId],
     queryFn: async () => (await api<{ database: DatabaseData }>(`/databases/${rowDatabaseId}`)).database,
     enabled: !!rowDatabaseId,
   });
 
-  const setStep = (i: number, step: ButtonStep) => setConfig((c) => ({ ...c, steps: c.steps.map((s, k) => (k === i ? step : s)) }));
+  const setStep = (i: number, step: ButtonStep) => setSteps((all) => all.map((s, k) => (k === i ? step : s)));
   const moveStep = (i: number, by: number) =>
-    setConfig((c) => {
-      const steps = [...c.steps];
-      const [s] = steps.splice(i, 1);
-      steps.splice(i + by, 0, s!);
-      return { ...c, steps };
+    setSteps((all) => {
+      const next = [...all];
+      const [s] = next.splice(i, 1);
+      next.splice(i + by, 0, s!);
+      return next;
     });
   // After a step is removed, or put before the others, the field last focused may stand for another step: the next
   // click on a variable writes nowhere until a field is chosen again.
@@ -203,9 +222,15 @@ export function ButtonEditor({
     target.current = null;
     setOnly(null);
   };
+  // The keyboard goes on where a step was added or removed: the button pressed for it is gone.
+  const stepList = useRef<HTMLOListElement>(null);
+  const addArea = useRef<HTMLDivElement>(null);
+  const focusNext = useNextFocus();
+  const focusAdding = () => focusNext(() => addArea.current?.querySelector<HTMLElement>("button"));
   const removeStep = (i: number) => {
     forgetField();
-    setConfig((c) => ({ ...c, steps: c.steps.filter((_, k) => k !== i) }));
+    setSteps((all) => all.filter((_, k) => k !== i));
+    focusAdding();
   };
   const fields = config.form?.fields ?? [];
   const setFields = (f: FormField[]) => setConfig((c) => ({ ...c, form: f.length ? { title: c.form?.title ?? "", fields: f } : null }));
@@ -214,24 +239,26 @@ export function ButtonEditor({
   const dialog = useRef<HTMLDivElement>(null);
   useDialogFocus(dialog, close);
   const variables = [
+    // First what is worked out for these steps: the box shows two or three lines on a phone.
+    ...aiVariableNames(steps),
     ...BUTTON_VARIABLES.filter((v) => rowDatabaseId || !v.startsWith("row.")),
     ...(rowDb.data?.properties ?? []).filter((p) => p.type !== "button").map((p) => `row.${p.name}`),
     ...fields.map((f) => `form.${f.label}`),
     ...(automation?.variables ?? []),
-    ...aiVariableNames(config.steps),
   ].filter((v) => !only || only.includes(v));
   const offered = STEP_TYPES.filter(
     (type) =>
       (type !== "update_row" || rowDatabaseId) &&
       !(automation && type === "open") &&
       !(guest && type === "notify") &&
-      (type !== "ai" || (!!automation && aiOffered && !guest && !config.steps.some((s) => s.type === "ai"))),
+      (type !== "ai" || (!!automation && aiOffered && !guest && !usesAi(steps))),
   );
   const addStep = (type: ButtonStepType) => {
     const step = newStep(type, rowDb.data ?? null, !!automation, !!rowDatabaseId);
     if (type === "ai") forgetField();
-    setConfig((c) => ({ ...c, steps: type === "ai" ? [step, ...c.steps] : [...c.steps, step] }));
+    setSteps((all) => (type === "ai" ? [step, ...all] : [...all, step]));
     setAdding(false);
+    focusNext(() => fieldToFill(stepList.current?.children[type === "ai" ? 0 : steps.length]));
   };
 
   return (
@@ -324,19 +351,19 @@ export function ButtonEditor({
 
             <section>
               <h3 className="mb-2 text-sm font-semibold">{automation?.stepsTitle ?? t("button.steps")}</h3>
-              {config.steps.length === 0 && <p className="mb-2 text-xs text-neutral-500">{t(automation ? "automation.stepsHint" : "button.stepsHint")}</p>}
-              <ol className="space-y-2">
-                {config.steps.map((s, i) => (
-                  <li key={i} className="rounded-lg border border-neutral-200 p-3 dark:border-neutral-700" data-step={s.type}>
+              {steps.length === 0 && <p className="mb-2 text-xs text-neutral-500">{t(automation ? "automation.stepsHint" : "button.stepsHint")}</p>}
+              <ol ref={stepList} className="space-y-2">
+                {steps.map((s, i) => (
+                  <li key={i} tabIndex={-1} className={`rounded-lg border border-neutral-200 p-3 dark:border-neutral-700 ${FOCUS_RING}`} data-step={s.type}>
                     <div className="mb-2 flex items-center gap-2">
                       <span className="text-sm font-medium">
                         {i + 1}. {t(`button.step.${s.type}` as MessageKey)}
                       </span>
                       <span className="flex-1" />
-                      <IconButton label={t("button.moveUp")} disabled={!canMoveStep(config.steps, i, -1)} onClick={() => moveStep(i, -1)}>
+                      <IconButton label={t("button.moveUp")} disabled={!canMoveStep(steps, i, -1)} onClick={() => moveStep(i, -1)}>
                         <ArrowUp size={14} />
                       </IconButton>
-                      <IconButton label={t("button.moveDown")} disabled={!canMoveStep(config.steps, i, 1)} onClick={() => moveStep(i, 1)}>
+                      <IconButton label={t("button.moveDown")} disabled={!canMoveStep(steps, i, 1)} onClick={() => moveStep(i, 1)}>
                         <ArrowDown size={14} />
                       </IconButton>
                       <IconButton label={t("button.removeStep")} onClick={() => removeStep(i)}>
@@ -355,21 +382,31 @@ export function ButtonEditor({
                   </li>
                 ))}
               </ol>
-              {adding ? (
-                <div className="mt-2 flex flex-wrap gap-1" data-add-step>
-                  {offered.map((type) => (
-                    <Button key={type} type="button" variant="ghost" className="border border-neutral-200 dark:border-neutral-700" onClick={() => addStep(type)}>
-                      {t(`button.step.${type}` as MessageKey)}
+              <div ref={addArea}>
+                {adding ? (
+                  <div className="mt-2 flex flex-wrap gap-1" data-add-step>
+                    {offered.map((type) => (
+                      <Button key={type} type="button" variant="ghost" className="border border-neutral-200 dark:border-neutral-700" onClick={() => addStep(type)}>
+                        {t(`button.step.${type}` as MessageKey)}
+                      </Button>
+                    ))}
+                  </div>
+                ) : (
+                  steps.length < 20 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="mt-1"
+                      onClick={() => {
+                        setAdding(true);
+                        focusAdding();
+                      }}
+                    >
+                      <Plus size={14} /> {t("button.addStep")}
                     </Button>
-                  ))}
-                </div>
-              ) : (
-                config.steps.length < 20 && (
-                  <Button type="button" variant="ghost" className="mt-1" onClick={() => setAdding(true)}>
-                    <Plus size={14} /> {t("button.addStep")}
-                  </Button>
-                )
-              )}
+                  )
+                )}
+              </div>
             </section>
           </div>
           <div className="border-t border-neutral-200 px-4 py-2 sm:px-5 dark:border-neutral-800">
@@ -379,10 +416,7 @@ export function ButtonEditor({
                 <button
                   key={v}
                   type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    insertCtx.insert(`{{${v}}}`);
-                  }}
+                  {...inserting(`{{${v}}}`)}
                   className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-700 hover:bg-blue-100 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-blue-950"
                 >
                   {v}
@@ -393,10 +427,7 @@ export function ButtonEditor({
                   type="button"
                   title={t("button.formulaVariable")}
                   aria-label={t("button.formulaVariable")}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    insertCtx.insert(rowDatabaseId ? '{{= dateAdd(prop(""), 1, "weeks")}}' : '{{= dateAdd(today(), 1, "weeks")}}');
-                  }}
+                  {...inserting(rowDatabaseId ? '{{= dateAdd(prop(""), 1, "weeks")}}' : '{{= dateAdd(today(), 1, "weeks")}}')}
                   className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-700 hover:bg-blue-100 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-blue-950"
                   data-formula-variable
                 >
@@ -409,7 +440,7 @@ export function ButtonEditor({
               <Button type="button" variant="ghost" onClick={close}>
                 {t("common.cancel")}
               </Button>
-              <Button type="button" onClick={() => onSave(withoutEmptyTargets(config))}>
+              <Button type="button" onClick={() => onSave(withoutEmptyTargets({ ...config, steps }))}>
                 {t("common.save")}
               </Button>
             </div>
@@ -569,7 +600,7 @@ function StepEditor({
       return rowDb ? (
         <ColumnValues properties={rowDb.properties} values={step.values} onChange={(values) => onChange({ ...step, values })} />
       ) : (
-        <p className="text-xs text-amber-700 dark:text-amber-400">{t("button.noRowHint")}</p>
+        <p className="text-xs text-amber-700 dark:text-amber-400">{t(inAutomation && !hasRow ? "automation.scheduleNoRow" : "button.noRowHint")}</p>
       );
     case "create_page":
       return (

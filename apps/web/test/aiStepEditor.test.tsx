@@ -90,13 +90,13 @@ describe("the editor of an AI step", () => {
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>
         <ButtonEditor
-          initial={{ label: "", color: "default", steps, form: null }}
+          initial={{ label: "", color: "default", steps: [], form: null }}
           rowDatabaseId={null}
           pageId={null}
           defaultLabel=""
           onSave={() => {}}
           onClose={() => {}}
-          automation={{ title: "Automation", head: null, databaseId: "db1" }}
+          automation={{ title: "Automation", head: null, databaseId: "db1", steps, setSteps: () => {} }}
         />
       </QueryClientProvider>,
     );

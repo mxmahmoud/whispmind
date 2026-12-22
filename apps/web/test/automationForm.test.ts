@@ -25,6 +25,7 @@ import {
   conditionsProblem,
   conditionVariables,
   defaultTrigger,
+  durationText,
   hasLiveRun,
   incompleteProblem,
   initialSteps,
@@ -43,6 +44,7 @@ import {
   REMOVING_ORIGINS,
   runStateKey,
   starterDraft,
+  stepsFor,
   takesOver,
   toggleOrigin,
   triggerStepsProblem,
@@ -394,17 +396,30 @@ describe("steps that fit the trigger", () => {
     expect(incompleteProblem(schedule, [notify])).toBeNull();
   });
 
-  it("starts steps that fit", () => {
-    const row = saved({ steps: [updateRow, notify, toPeople] });
-    expect(initialSteps(null, rowAdded, "db1")).toEqual([updateRow]);
-    expect(initialSteps(row, rowAdded, "db1")).toEqual(row.steps);
-    expect(initialSteps(null, { type: "row_removed" }, "db1")).toEqual([notify]);
-    expect(initialSteps(row, { type: "row_removed" }, "db1")).toEqual([notify, toPeople]);
-    expect(initialSteps(row, schedule, "db1")).toEqual([notify]);
-    expect(initialSteps(null, schedule, "db1")).toEqual([{ type: "add_row", databaseId: "db1", values: {}, open: false }]);
-    // A row automation whose only steps cannot run on a schedule starts over with one that can.
-    expect(initialSteps(saved({ steps: [updateRow] }), schedule, "db1")).toEqual([{ type: "add_row", databaseId: "db1", values: {}, open: false }]);
-    expect(initialSteps(saved({ steps: [updateRow] }), { type: "row_removed" }, "db1")).toEqual([notify]);
+  it("starts with the steps saved, else with one that fits", () => {
+    const addRow = { type: "add_row", databaseId: "db1", values: {}, open: false } as const;
+    expect(initialSteps(undefined, rowAdded, "db1")).toEqual([updateRow]);
+    expect(initialSteps([], { type: "row_removed" }, "db1")).toEqual([notify]);
+    expect(initialSteps(undefined, schedule, "db1")).toEqual([addRow]);
+    expect(initialSteps([notify, toPeople], rowAdded, "db1")).toEqual([notify, toPeople]);
+  });
+
+  it("keeps what was written when another trigger is chosen, and starts over from an empty step only", () => {
+    const addRow = { type: "add_row", databaseId: "db1", values: {}, open: false } as const;
+    const written: ButtonStep = { type: "update_row", values: { p_status: "Done" } };
+    const removed: AutomationTrigger = { type: "row_removed" };
+    // The step to start from, untouched, makes way for the one of the new trigger, there and back.
+    expect(stepsFor([updateRow], rowAdded, schedule, "db1")).toEqual([addRow]);
+    expect(stepsFor([addRow], schedule, rowAdded, "db1")).toEqual([updateRow]);
+    expect(stepsFor([updateRow], rowAdded, removed, "db1")).toEqual([notify]);
+    expect(stepsFor([updateRow, toPeople], rowAdded, schedule, "db1")).toEqual([toPeople]);
+    // Steps the new trigger can't have stay too: saving says so.
+    expect(stepsFor([written, toPeople], rowAdded, schedule, "db1")).toEqual([written, toPeople]);
+    expect(triggerStepsProblem(schedule, [written, toPeople])).toBe("automation.scheduleNoRow");
+    expect(stepsFor([written], rowAdded, removed, "db1")).toEqual([written]);
+    expect(triggerStepsProblem(removed, [written])).toBe("automation.removedNoChange");
+    // Another trigger of rows changes nothing, not even an empty step.
+    expect(stepsFor([updateRow, notify], rowAdded, { type: "date_reached", propertyId: "p_due" }, "db1")).toEqual([updateRow, notify]);
   });
 });
 
@@ -420,11 +435,17 @@ describe("run states", () => {
   it("give every skip reason its own text, and the old one for a skip without a reason", () => {
     expect(runStateKey(run({ status: "skipped", reason: null }))).toBe("automation.skipped");
     expect(runStateKey(run({ status: "skipped", reason: "nothing" }))).toBe("automation.skipped");
-    for (const reason of ["conditions", "weather_unavailable", "busy", "provider_unavailable", "budget", "loop_guard"] as const) {
+    for (const reason of ["conditions", "weather_unavailable", "busy", "provider_unavailable", "ai_off", "budget", "loop_guard", "changed", "no_web"] as const) {
       const key = runStateKey(run({ status: "skipped", reason }));
       expect(key).toBe(`automation.skip.${reason}`);
       expect(t(key!)).not.toBe(key);
     }
+  });
+
+  it("give the time of a run in the unit one would say it in", () => {
+    expect([0, 92, 999].map(durationText)).toEqual(["0 ms", "92 ms", "999 ms"]);
+    expect([1000, 4240, 9949].map(durationText)).toEqual(["1 sec", "4.2 sec", "9.9 sec"]);
+    expect([9950, 48_213, 59_600, 102_000, 3_725_000].map(durationText)).toEqual(["10 sec", "48 sec", "1 min", "1 min 42 sec", "62 min 5 sec"]);
   });
 
   it("keep the list refreshing while the latest run of any automation is on its way", () => {

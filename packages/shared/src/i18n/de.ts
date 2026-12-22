@@ -625,6 +625,7 @@ export const de: Catalogue = {
   "automation.aiRunShow": "KI-Ausführung anzeigen",
   "automation.aiSources": "Was er lesen darf",
   "automation.aiTextHint": "Verwende {{ai.text}} in den Schritten danach und {{ai.sources}} für das, was er gelesen hat.",
+  "automation.aiUnknownVariable": "Schritt {step} verwendet {variable}, aber kein KI-Schritt liefert diesen Wert. Wähle eine andere Variable oder entferne sie.",
   "automation.aiViewChoice": "Ansicht",
   "automation.aiViewDatabase": "Datenbank der Ansicht",
   "automation.aiViewNone": "Keine Ansicht",

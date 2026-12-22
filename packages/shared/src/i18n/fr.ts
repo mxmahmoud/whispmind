@@ -624,6 +624,7 @@ export const fr: Messages = {
   "automation.aiRunShow": "Afficher l'exécution d'IA",
   "automation.aiSources": "Ce qu'elle peut lire",
   "automation.aiTextHint": "Utilisez {{ai.text}} dans les étapes suivantes, et {{ai.sources}} pour ce qu'elle a lu.",
+  "automation.aiUnknownVariable": "L'étape {step} utilise {variable}, qu'aucune étape d'IA ne fournit. Choisissez une autre variable ou retirez-la.",
   "automation.aiViewChoice": "Vue",
   "automation.aiViewDatabase": "Base de la vue",
   "automation.aiViewNone": "Aucune vue",

@@ -5,8 +5,9 @@ import { intlLocale, t, type MessageKey, type PageDetail, type Recurrence, type 
 import { api } from "../lib/api";
 import { useDatabase } from "../database/hooks";
 import { PagePicker } from "../buttons/ButtonEditor";
+import { CountInput } from "./CountInput";
 import { Button, CancelButton, Modal, Select } from "./ui";
-import { FREQUENCY_CHOICES, choicePatch, clampCount, fixedInterval, frequencyChoice, monthOf, shownChoice, startPatch } from "./recurrenceChoice";
+import { FREQUENCY_CHOICES, choicePatch, fixedInterval, frequencyChoice, monthOf, shownChoice, startPatch } from "./recurrenceChoice";
 
 export const recurrenceKey = (templateId: string) => ["recurrence", templateId] as const;
 
@@ -64,31 +65,6 @@ function scheduleField(label: string, control: React.ReactNode, help?: string) {
       {control}
       {help && <p className="mt-1 text-xs text-neutral-500">{help}</p>}
     </div>
-  );
-}
-
-/**
- * A whole number from 1 to `max`. While it is typed the field holds what is typed, also nothing; a number too large is
- * brought in range, and an empty field gets its last number back, when it is left.
- */
-function CountInput({ value, max, name, className, onChange }: { value: number; max: number; name: string; className: string; onChange: (value: number) => void }) {
-  const [typed, setTyped] = useState<string | null>(null);
-  return (
-    <input
-      type="number"
-      required
-      min={1}
-      max={max}
-      name={name}
-      className={className}
-      value={typed ?? value}
-      onChange={(e) => {
-        setTyped(e.target.value);
-        const n = clampCount(e.target.value, max);
-        if (n !== null) onChange(n);
-      }}
-      onBlur={() => setTyped(null)}
-    />
   );
 }
 
