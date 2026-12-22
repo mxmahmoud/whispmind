@@ -258,6 +258,18 @@ describe("what saving checks", () => {
     expect(await answer(gina.post(url, { ...body, steps: [ai()], access }))).toEqual([403, "guest_forbidden"]);
   });
 
+  it("lets a call the server makes for the owner, a plugin's say, send back only the access that is stored", async () => {
+    const access = { edit: "owner", ask: false };
+    const { id } = await made(inDatabase({ steps: [adds()], access }));
+    const before = row(id);
+    const inside = { [INTERNAL_HEADER]: INTERNAL_SECRET, [ACT_AS_HEADER]: alexId, [ORIGIN_HEADER]: "integration:calendar" };
+    const put = (more: Body) => answer(script("PUT", `/api/automations/${id}`, inside, { name: "By a plugin", trigger: { type: "row_added" }, steps: [adds()], ...more }));
+    expect(await put({ access: { edit: "editors", ask: false } })).toEqual([403, "access_token"]);
+    expect(row(id)).toEqual(before);
+    expect(await put({ access })).toEqual(OK);
+    expect(row(id)).toMatchObject({ name: "By a plugin", access, createdBy: alexId });
+  });
+
   it("stops at a hundred routines of one person, for new ones only", async () => {
     const id = stored();
     for (let i = 1; i < ROUTINE_LIMITS.perPerson; i++) stored({ name: `Routine ${i}` });

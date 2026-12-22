@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { and, asc, eq } from "drizzle-orm";
-import { AI_RUN_LIMITS, NOTIFY_PER_HOUR, ROUTINE_LIMITS, type AutomationRunOutcome, type ChangeOrigin, type DatabaseProperty } from "@whispmind/shared";
+import { AI_RUN_LIMITS, NOTIFY_PER_HOUR, NOTIFY_RECIPIENTS_MAX, ROUTINE_LIMITS, tIn, type AutomationRunOutcome, type ChangeOrigin, type DatabaseProperty } from "@whispmind/shared";
 import type { AiProvider } from "../src/ai-types.js";
 import { AUTOMATION_HEADER, LOOP_RUNS, PAUSE_AFTER, rowSnapshot } from "../src/automations.js";
-import { aiRuns, automationNotices, automationRuns, automations, pageMentions, users } from "../src/db/schema.js";
+import { aiRuns, automationNotices, automationRuns, automations, pageMentions, users, workspaceMembers } from "../src/db/schema.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { countTold } from "../src/notifications.js";
 import { originHeader } from "../src/origin.js";
@@ -519,6 +519,19 @@ describe("what a notify step tells about", () => {
     }
     expect((await told(alex)).slice(0, 4).map((n) => n.title).sort()).toEqual(["News:", "News:", "News: Summed up.", "News: Summed up."]);
     expect(kept(sam.id)).toHaveLength(2);
+  });
+
+  it("reaches twenty of the people a column names, and counts the others", async () => {
+    const ids = Array.from({ length: NOTIFY_RECIPIENTS_MAX + 5 }, (_, i) => `reader-${i}`);
+    app.db.insert(users).values(ids.map((id) => ({ id, name: id, email: `${id}@example.com`, passwordHash: "-" }))).run();
+    app.db.insert(workspaceMembers).values(ids.map((userId) => ({ userId, workspaceId: home, role: "viewer" as const }))).run();
+    const id = routine({ steps: [tell({ to: [{ kind: "people", propertyId: col.Who, fallback: "none" }] })] });
+    // Alex adds the row, and is none of those it names: nobody is left out for having done it.
+    const row = await addRow("Party", { [col.Who!]: ids });
+    expect(lines(id)).toMatchObject([{ status: "ok", outcome: { told: 20, untold: 5 }, error: tIn("en", "button.notifyCapped", { count: 5, max: 20 }) }]);
+    const reached = app.db.select().from(pageMentions).where(and(eq(pageMentions.pageId, row), eq(pageMentions.kind, "automation"))).all();
+    expect(new Set(reached.map((n) => n.userId))).toEqual(new Set(ids.slice(0, 20)));
+    expect(reached).toHaveLength(20);
   });
 
   it("is told quietly where the step says so, with a page and without one", async () => {

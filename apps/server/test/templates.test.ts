@@ -431,7 +431,7 @@ describe("somebody else's routines in a copy", () => {
       trigger: { type: "property_changed", propertyId: d.title, to: null },
       steps: [{ type: "add_row", databaseId: d.id, values: { [d.title]: VALUE }, open: false }],
     });
-    const ids = [
+    const ids: string[] = [
       add({
         steps: [
           { type: "ai", instructions: INSTRUCTION, sources: { row: true, rowUrl: null, viewId: null, workspace: false, web: false, domains: [] }, depth: "quick", output: { kind: "text" } },
