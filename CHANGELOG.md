@@ -14,593 +14,206 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+What to know before upgrading: migrations 0077 to 0079 run at the first start; they only add columns, indexes and
+tables, and existing data stays as it is. AI runs (work in steps), AI steps in automations and web searches are off
+until an administrator turns them on. Two things of the AI assistant are on: conversations are now kept on the server,
+and questions about Whispmind are answered from a built-in help ("Keep conversations" and "Help about the app" in the
+plugin's settings). Claude models may answer more slowly and cost more than before unless you choose an effort (see
+Changed).
+
 ### Added
 
-- AI assistant: while the model thinks before its first word, the selection panel and the chat show "Thinking…" with
-  the time waited (screen readers hear "Thinking…" once). What the model thinks is never shown or kept.
-- CalDAV calendar: a calendar can be followed by its address (an .ics link, such as the secret address many calendars
-  offer for sharing), read only, into a database's date column, with no CalDAV account. The address is read every 15
-  minutes: new and changed events become rows, and an event removed from the calendar, or cancelled, sends its row to
-  the trash. The address is kept encrypted and never shown again, and the first import of a big calendar runs in the
-  background. The plugin goes to version 1.2.0 (docs/CALDAV.md).
-- The Database rows block can show up to three extra columns (a due date or an owner, for example) after each row's
-  title, read only; choose them in the block's settings. The dashboard widget tools and API take them as a
-  `properties` list.
-- Plugins can draw Markdown with `whispmind.ui.Markdown`: headings, nested lists and to-do lists, quotes, code with a
-  copy button, tables, bold, italics, strikethrough and links. Raw HTML is shown as text, images become labelled links,
-  only web, e-mail and page links are followed, and a link to another site shows its host and asks before it opens.
-- Plugin panels (the round buttons at the bottom right) can be made wider or full size. Escape steps back one size,
-  then closes the panel, and the size is remembered per panel on the device. A panel can also show a dot on its button,
-  and can be set to appear on every screen of the app, databases included (docs/PLUGINS.md).
-- Migration 0077 adds the database columns that custom reminders, notices from automations, automation conditions,
-  time zones and pausing, and a start page of one's choice will use. Nothing changes for existing data.
-- AI assistant: a thinking effort for each use ("Thinking effort: selection menu", "Thinking effort: chat"), from
-  "Service default" (nothing sent, the service decides) through Off, Low, Medium and High to Maximum. Each service is
-  told in its own terms: Claude's effort and adaptive thinking, the reasoning_effort of OpenAI's reasoning models,
-  DeepSeek's thinking, a compatible server's reasoning_effort when "How a compatible server is told the effort" says
-  so, and Ollama's think (a level for GPT-OSS models). A level a service lacks becomes the nearest one below. In a
-  conversation, people may choose Fast, Thorough or Maximum, up to the "Highest effort a person may choose" (High by
-  default). Guests always get the administrator's level. A heavier effort still counts as one request
-  (docs/AI_ASSISTANT.md).
-- AI assistant: "Requests per day for the whole server", a limit for everyone and every use together next to the one
-  per person (0: no limit).
-- Reminders no longer need a date in a page. A person can add one about any page they can read (viewer is enough), or,
-  without a page, about a new note put in their inbox; guests choose a page shared with them. Each person can have 500
-  such reminders not done yet. Any reminder, including one set on a date, can be put off until later, up to a year
-  ahead: saving the page keeps it put off, and a new date in the page ends it (`POST`, `PATCH`,
-  `DELETE /api/reminders`, `POST /api/reminders/:id/snooze`).
-- The Notifications page has a "New reminder" button, and the reminders you added can be changed or deleted there. The
-  text of a reminder that is already due can be changed without choosing a new time. Guests, who have no inbox, add
-  theirs from a page or from the feed.
-- "Later" on a due reminder: in an hour, tomorrow at 9:00, next week at 9:00, or any date up to a year ahead. A
-  reminder put off shows again in an open app and as a notification when its new time comes.
-- "Remind me about this page…" in a page's menu in the sidebar, and an optional reminder time in quick capture: the
-  note goes to the inbox with a reminder about it.
-- Notices from automations and buttons show in the Notifications page's feed with a bell, a title, a text and their
-  page, and any entry of the feed can become a reminder with "Remind me later".
-- When the server's clock is more than ten minutes behind the last reminder sent, reminders wait until it is right,
-  for half an hour at most, and the server logs it. If the clock is still behind after half an hour, the time stored
-  is taken to be the wrong one and set back, so the next start does not wait again. This can happen on a small board
-  without a clock battery that starts with an old time.
-- The notification feed can hold notices about a page or row, sent by automations, by buttons and by Whispmind itself,
-  beside mentions and replies. A newer notice about the same thing replaces the older one and shows as unread again.
-  Read notices are removed after 90 days, and at most 500 are kept per person.
-- A new e-mail choice in My account, "Notifications from automations and buttons, and notices about your automations".
-  It is on by default, also for existing accounts.
-- Migration 0078 adds a store where plugins can keep small records per person, grouped by kind and parent. Deleting an
-  account removes its records.
-- Plugins can keep small records for each person in Whispmind's database with `whispmind.records` (a chat and its
-  messages, for example), with no files or tables of their own. Each plugin sees only its own records. They are
-  deleted with the person's account and kept when the plugin is turned off or uninstalled. A plugin may keep up to
-  1 MB a record, and 20,000 records and 20 MB per person (docs/PLUGINS.md).
-- Plugins can ask with `whispmind.pages.exists` whether a page is still there, in the trash or not, so what they keep
-  about a page can wait while it is in the trash and be deleted once it is deleted for good.
-- Buttons and automations can notify people: the people of a person column of the row, chosen people, or the
-  automation's author. They are told under Notifications, on their devices and by e-mail, if they can see the page or
-  row. Nobody is told about their own change or click. Each button or automation keeps one entry per page and person,
-  which the next notice replaces and marks unread again (docs/BUTTONS.md).
-- A new step for buttons and automations, "Add to a page", adds text (Markdown) at the end of a chosen page or of the
-  current page or row, with the rights of the person the steps run as.
-- A person gets at most 30 notices an hour from buttons and automations, and one step tells at most 20 people. Those
-  held back are noted in the automation's run, which still counts as a success.
-- Automations: a "date reached" trigger can go off minutes, hours, days or weeks before a date, up to a year, at a
-  chosen time of day for dates without a time (09:00 by default). Days and weeks follow the calendar of the automation's
-  time zone, so a change of summer time keeps the time of day (docs/BUTTONS.md).
-- "Remind before…" in the menu of a date column. A short form (who is told, how long before, time of day, only if)
-  sets up an ordinary automation that tells people before the date arrives, and the same form changes or removes your
-  own reminder on that column. Guests can't set up reminders.
-- Quarterly and Yearly in the repeat dialog of templates and in the schedule of automations. They are stored as
-  monthly repeats every 3 or 12 months, so the API is unchanged; in a month too short for the day, the last day is
-  used.
-- Automations can hold up to five "only if" conditions that must all hold: filters over the row (with "me" meaning the
-  person the automation runs as), and the weather forecast at a place for today or one of the next four days (rain,
-  snow, storm, wet, dry, or a temperature above or below a value). Weather conditions need the weather turned on by an
-  administrator.
-- Automations that watch rows can be limited to changes made by people, forms, connected services (plugins), agents (API
-  tokens and MCP) or schedules.
-- Automations can run when a row is removed. Removing rows from a database (one or many at once) or moving a row to the
-  trash as a page sets off "When a row is removed" automations on each row. They read the row as it was (their
-  conditions, {{row.*}} variables and the people of its person columns) and can't change it. Their notices lead to the
-  database, one entry per row. The request answers once their runs are done, or after 2 seconds.
-- A calendar sync that moves a row to the trash, for example for an event cancelled in Google Calendar, counts as a
-  connected service's removal. A "When a row is removed" automation can therefore tell the row's people about a
-  cancelled appointment, and can be limited to removals by people, connected services or agents.
-- An automation can have its own time zone for {{today}}, {{now}}, relative dates in its conditions and the days of its
-  date triggers.
-- Steps of automations can read {{row.<column id>}}, which keeps working after a column is renamed, and, with a weather
-  condition, {{weather.date}}, {{weather.summary}}, {{weather.max}}, {{weather.min}} and {{weather.place}}.
-- The automations window is laid out as "When", "Only if" and "Do". "When" sets how long before a date (on the day, 1
-  day, 2 days, 1 week, or any number of minutes, hours, days or weeks) and the time of day, and for triggers that watch
-  rows, the kinds of change that count; "Only if" holds up to five row or weather conditions, with a place search for
-  the weather; a time zone choice starts new automations in the device's zone. The API takes the same fields
-  (`trigger.offset`, `trigger.time`, `trigger.from`, `conditions`, `timeZone`; docs/API.md).
-- "Run now" runs a scheduled automation once, for the person it runs as or an administrator
-  (`POST /api/automations/:id/run`, 6 a minute; not with API tokens).
-- The automations list shows who each automation runs as, the runs that are queued, running or waiting, why a run was
-  skipped, and a mark on an automation paused after repeated errors, with "Turn on again". With no automation yet, it
-  offers three examples to start from: a reminder a day before a date, a notice about new rows, and a weekly reminder.
-- Automation runs go through a queue. Each run shows in the run log at once as queued, then as running while its steps
-  run. Changes people make and "Run now" go before dates and schedules. Automations that call a webhook or check the
-  weather run in a lane of their own, which holds at most 20 waiting runs; further runs are skipped as "busy", and dates
-  wait for a later check.
-- An automation that fails five times in a row is paused, and the person it runs as is told; the first failure after a
-  good run tells them too. Skipped runs don't count as failures.
-- A loop guard skips an automation that already ran six times on the same row in the past hour, also when many rows loop
-  at once.
-- The activity log records changes to a database's automations (created, changed with the names of the settings changed,
-  turned on, turned off, deleted, and paused after five failures in a row) under a new "Automations" filter. Single runs
-  stay in each automation's own run log.
-- Choose a page or a database as your start page: "Use as my start page" in a page's menu in the sidebar opens it
-  instead of your personal home, and "Back to my personal home" undoes it. If the page goes to the trash or you lose
-  access to it, your personal home opens until it is back.
-- AI assistant: it answers questions about Whispmind itself from a built-in help, in every language of the interface,
-  and cites it as Help. The help is the same for everyone and holds nothing of anyone's pages; the setting "Help about
-  the app" turns it off.
-- AI assistant: conversations about a page or about everything can be kept on the server, through new plugin routes
-  (`/api/plugins/assistant/chats`; `/chat` and `/ask` take a `chatId`), so that they can be picked up again on any
-  device. Only their author sees them. A question and its answer are kept when the answer ends, also when it is stopped.
-  A conversation about a page is hidden while its page can't be read and is deleted with the page. Administrators have
-  the settings "Keep conversations" and "Delete conversations after (days)" (docs/AI_ASSISTANT.md).
-- AI assistant chat: a History view lists your saved conversations (about this page or about everything first, then the
-  others). Open one, rename it, delete it or delete them all. A conversation about another page opens that page with the
-  chat still beside it, and opening the one still being written keeps the live answer and its Stop button. With "Keep
-  conversations" off, the saved ones can still be read, renamed or deleted, but not continued. The plugin goes to
-  version 1.8.1.
-- AI assistant chat: answers are shown as formatted text (headings, lists, tables, code with a copy button, links that
-  ask before leaving the app). The help sections used are named under the answer, and pages you can no longer read keep
-  their number and title without a link.
-- AI assistant chat: a menu in its header chooses the thinking effort (Standard, Fast, Thorough, Maximum, as far as the
-  service offers them). The choice is kept with the conversation and the footer names it. Administrators are told once
-  that the selection menu now uses the model's own effort.
-- AI assistant chat: it opens on databases and on screens with no page, where it asks about everything. It can be made
-  wider or fill the window, an answer goes on being written when the chat is closed, and a dot on the button says when
-  one has come.
-- Database columns can have a default value that new rows start with: a value for text, number, currency, percent,
-  select, multi-select, status, checkbox, link, e-mail and phone columns, "Person who adds the row" for person columns,
-  and today or some days later for date columns. Set it under "Default value" in the column's menu (docs/DATABASES.md).
-- Rows added by public forms, buttons, automations, recurring templates, the API, MCP and plugins get the columns'
-  default values too; a value given, or a cell of the row template, wins over the default. CSV and Notion imports and
-  the desktop sync don't apply them.
-- `POST /api/databases/:id/rows` takes an optional `today` (YYYY-MM-DD, the caller's own day), which default dates count
-  from; the app, forms, buttons, automations and recurring templates send their own day.
-- Templates, template files and copies of pages carry the automations of their databases. Automations from a template
-  file, a server template, a copied page or an API token are added paused and run as the person who used the template or
-  made the copy. A ready-made template used in the app keeps the on/off state it sets.
-- The template gallery sends the browser's time zone for the automations a template brings. Their schedules start the
-  day the template is used and keep their length. The gallery says how many automations were added paused, and shows how
-  many automations a template comes with.
-- `POST /api/gallery/use` takes `timeZone` and `automations: "paused"` and answers `automations: { added, paused }`.
-  `POST /api/gallery/import` takes a `timeZone` form field and answers the same count.
-- A "Planning hub" ready-made template, listed under Work and under Personal, in all five languages: tasks, payments,
-  appointments, and ideas and events, with a dashboard and a "Getting started" page. Its reminders (the day before a
-  deadline, before and on a payment's due day, an hour before an appointment), a notice when a task is given to
-  someone, the payment date stamped when a payment is marked paid, the next payment of a monthly, quarterly or yearly
-  payment, and a planned idea added to the appointments come on when it is used in the app; the weekly review is added
-  paused. The sample rows name nobody, so using the template notifies no one (docs/EDITOR.md).
-- The activity log records the automations a template or a copy adds, noting where they came from and the API token
-  used, if any.
-- The MCP tools `create_database_property` and `update_database_property` can set or remove a column's default value,
-  and `use_template` reports how many automations it added and paused.
-- "Use as my start page" (or "Back to my personal home") and "Remind me about this page…" are also in the page header's
-  menu and in the command palette. Templates are no longer offered as a start page.
-- Groundwork for assistant runs: database tables for runs, their steps and the changes they propose (migration 0079).
-- Groundwork for assistant runs: a page reader on the server. It reads only public http(s) addresses on the default
-  ports, never the local network (also after each of at most 3 redirections), within the allowed and refused domains;
-  an IP address in those lists counts however it is typed. It reads 300 KB and 10 seconds at most, HTML and plain text
-  only, in time in proportion to the page's size whatever its markup, and returns at most 8,000 characters of the
-  visible text, without scripts, hidden parts, images, addresses or invisible characters. The server reads 2 pages at a
-  time.
-- Groundwork for assistant runs: one core fence for the text of pages, web results and rows given to a model (the
-  assistant plugin uses it too, with a tag drawn at random for each request that a text can't close), and a cleaner for
-  text a model writes. The cleaner removes images and keeps their text, keeps a link only when it leads to an address
-  the run gathered or to a page it retrieved, accepts in a url cell only a gathered address, and removes HTML that could
-  load or open something, read as a browser reads it. In document blocks, plugin blocks (such as embeds) become their
-  text, and any other block attribute that holds an address is removed.
-- Groundwork for assistant runs: an engine that works through a run's steps in the background. A run goes on with its
-  next step after a restart, fails after three interruptions, and never hands its result over twice. It keeps to its
-  model calls, its working time and the text a call may send, and starts keep to the limits per person, conversation and
-  automation, also after runs are deleted. When the service is busy, a step is tried again twice; when it refuses one of
-  several calls made at once, the others are stopped. While the assistant plugin restarts, runs wait for it for up to
-  ten minutes. A run ends when its owner's account is disabled or may no longer have runs. Each automation keeps its
-  last 20 finished runs.
-- Groundwork for assistant runs: server settings, with every switch off by default: runs from the chat, AI automations,
-  runs for guests and reading the web, with allowed and refused domains (an entry that isn't a domain is refused). They
-  also set the runs a day per person and per automation author (10 each), the model calls (12) and minutes of work (20)
-  of a run, the runs (1) and calls (2) at work at once, and the days what a run read is kept (7). Turning runs off
-  stops those under way at once. Settings that can't be read keep every AI switch off (docs/AI_ASSISTANT.md).
-- Groundwork for assistant runs: the live events channel tells only a run's owner that it moved on, at most once a
-  second for each run, and the web app then reloads it.
-- Groundwork for assistant runs: the assistant plugin gives runs its model, its search in the pages a person may read
-  (all of them, or one page and what is under it at that moment) and the built-in help. Each model call counts as one
-  request of the person's day and of the server's, at most 30 a minute per person, and is given back when the service
-  refuses it. With Ollama or a server of your own, a call may wait at least two minutes for its answer to begin.
-- Groundwork for assistant runs: a run plans what to find out, searches the pages, the help and, if allowed, the web,
-  writes a text with numbered sources, reviews and corrects it, and checks its links and references. An automation's
-  instructions can be worked out the same way into a text, typed values or rows for the columns of a database. The
-  result says what its reader should know, for example that it was not reviewed, that nothing was found, that a long
-  page was only read in part, or that a source holds instructions meant for an AI. A run always works with its owner's
-  own rights.
-- Groundwork for assistant runs: a run can suggest changes (a new page, text added to a page, new or changed rows, a
-  ready-made template), only where the person may make them. Nothing is changed by the run itself.
-- Groundwork for assistant runs: routes under `/api/ai` with which a person sees what they may start and how much they
-  have left, previews a run before it starts, and reads, stops and deletes their own runs. Administrators can list
-  everyone's runs under `/api/admin/ai`, without any of their text, and stop them. While AI runs are turned
-  off they answer 404, except for reading and deleting one's own runs, and API tokens can't use them
-  (docs/AI_ASSISTANT.md).
-- Groundwork for assistant runs: the owner of a run from the chat gets a notification on their devices when it is over,
-  only while no Whispmind tab of theirs is open. It doesn't show the question or the answer, and no e-mail is sent.
-- Activity log: a new "AI runs" filter shows when a run started and ended, whose it is, whether it came from the chat or
-  from an automation, how it ended, its model calls and the time it worked, and which administrator stopped it. What was
-  asked or answered is never logged.
-- AI assistant: administrators can set a thinking effort for AI runs ("Thinking effort: AI runs"), apart from the
-  selection menu's and the chat's. The plugin goes to version 1.9.0 (docs/AI_ASSISTANT.md).
-- Plugins can provide the AI service that runs use (`whispmind.ai.provide`), start, follow, stop and delete the runs of
-  a person's conversations (`whispmind.ai.runs`), and keep untrusted text apart from a request (`whispmind.ai.fence`). A
-  request made with an API token can't start runs (docs/PLUGINS.md).
-- Plugins can ask for a page and everything under it as they are at that moment, with `whispmind.pages.within`, and end
-  a request of `whispmind.net.request` while it is under way, with its `signal` option (docs/PLUGINS.md).
-- AI assistant: a web search service for AI runs, set in Administration › Plugins › AI assistant (plugin version
-  1.10.0): a SearXNG-compatible server at your address, or Brave Search with your own key. None is set by default, and
-  runs only use it once administrators allow the web for them; guests never do. The service gets a few search words, and
-  the server then reads the pages found itself. A server on the local network has to be allowed by its own setting
-  (docs/AI_ASSISTANT.md).
-- AI assistant: `GET /api/plugins/assistant/info` tells administrators whether the web search service can be used, and
-  why it can't or why the last search failed.
-- AI assistant: the changes a run suggests can be looked at, applied or dismissed by the person who asked. The preview
-  shows what would be written beside what is there now, and marks what replaces or empties a cell. A suggestion can
-  create a page, add to a page, add up to 20 rows, change a row, or start from a ready-made template with its
-  automations paused; it never shares, deletes or administers anything. Nothing is written before its owner applies it,
-  with the rights they have at that moment, and each suggestion is decided once.
-- Suggested changes that a person applies carry the AI assistant's name in My account's activity and in the page
-  history, and the administrators' activity log records them with what they did (a new page, rows added…). Automations
-  count them as changes made by an agent.
-- Plugins that start AI runs get the app's interface for them (`whispmind.ui.ai`): the consent asked before a run,
-  with its steps and cost; a timeline of its steps with Stop and Try again; the answer with its sources and notices; and
-  suggested changes to preview, apply or dismiss. A change that would empty or replace a value is shown before it can be
-  applied (docs/PLUGINS.md).
-- Automations can start with an AI step: it follows the instructions of the person who set it up, reading what they
-  choose (the row, an address in the row, a view, their pages, the web), and gives the steps after it a text or named
-  values as variables. It is off until an administrator allows AI runs and AI in automations. Members set it up in the
-  app; guests and API tokens can't (docs/BUTTONS.md).
-- An AI step can add rows to a database, up to 10 at a time: values are fitted to the columns, the author can set
-  columns themselves, and an item whose link or title is already there is left out.
-- The API can run an automation's failed or skipped run again on the same row (`POST /api/automations/:id/run` with
-  `runId`), for the person the automation runs as or an administrator.
-- AI assistant chat: a longer question can be worked out in steps, about a page or about everything you can read, where
-  an administrator allows AI runs and conversations are kept. You choose "Work in steps" and Standard or Thorough, see
-  what may be read before it starts, and can close the app while it works: a dot on the round button tells you about the
-  answer. The plugin goes to version 1.11.0 (docs/AI_ASSISTANT.md).
-- AI assistant chat: "Work this out in steps" under a direct answer asks the same question again as work in steps, and a
-  request that looks like a bigger task gets a hint.
-- Administration has an "AI" section for AI runs: the switches (runs, AI steps in automations, guests, web), the allowed
-  and refused web domains, the limits of runs, the state of the web search service, and everyone's runs without their
-  text, which administrators can stop (docs/AI_ASSISTANT.md).
-- My account has an "AI activity" list of one's own AI runs: stop those under way, and delete one or all of them with
-  their answers and suggested changes. Each run is named by the start of its question or by its automation, with a link
-  to the page or database it came from while you can open it (docs/AI_ASSISTANT.md).
-- In a database's automations, members can set up the "Ask the AI" step (instructions, what it may read, its depth, and a
-  text, named values or new rows as the result), where an administrator allows AI in automations (docs/BUTTONS.md).
-- The list of automations can run a failed or skipped run again, and shows the last AI run to the person it works for.
-- The Planning hub template has two automations that ask the AI, switched off: a Monday summary of the open tasks due
-  soon, and a weekly web search for events nearby, added as new ideas marked as suggested (docs/EDITOR.md).
-- MCP: `create_database_automation` and `update_database_automation` take `conditions` and `timeZone`. An update that
-  leaves them out keeps those saved, and an empty list removes the conditions.
+- "Planning hub", a ready-made template under Work and under Personal, in all five languages: tasks, payments,
+  appointments, and ideas and events, with a dashboard and a "Getting started" page. Its automations remind you of
+  deadlines, due payments and appointments, tell people about tasks given to them, stamp the payment date and add the
+  next payment of a repeating one. The weekly review and two automations that ask the AI come turned off
+  (docs/EDITOR.md).
+- Reminders without a date in a page: add one about any page you can read, or about a new note in your inbox, with "New
+  reminder" on the Notifications page, "Remind me about this page…" in a page's menus and the command palette, or a time
+  in quick capture. "Later" puts any reminder off, by up to a year. Each person can have 500 of their own not done yet.
+  The routes are `POST`, `PATCH` and `DELETE /api/reminders` and `POST /api/reminders/:id/snooze`, not for API tokens
+  (docs/EDITOR.md, docs/API.md).
+- Choose the page or database Whispmind opens with: "Use as my start page" in a page's menus or the command palette, and
+  "Back to my personal home" to undo it. When that page is in the trash or no longer shared with you, your personal home
+  opens. Guests have no start page.
+- Buttons and automations have two new steps. "Notify people" tells the people of a person column, chosen people or the
+  automation's author, if they can see the page: in the notification feed, on their devices and by e-mail. A person gets
+  at most 30 such notices an hour, a step tells at most 20 people, and only members signed in to the app can set one up.
+  "Add to a page" adds Markdown text at the end of a chosen page or of the current one (docs/BUTTONS.md).
+- The notification feed holds these notices, with a title and a link to their page, beside mentions and replies. A newer
+  notice about the same thing replaces the older one, and "Remind me later" makes a reminder of any entry. Read notices
+  go after 90 days, and at most 500 are kept per person. My account has an e-mail choice for them, on by default, also
+  for existing accounts.
+- Automations can go off before a date: minutes, hours, days or weeks, up to a year, at a chosen time of day for dates
+  without a time (09:00 by default). "Remind before…" in the menu of a date column sets up such a reminder in a short
+  form.
+- Automations can run when a row is removed (moved to the trash, also by a calendar sync). Their steps read the row as
+  it was. The request that removes the row answers once they are done, or after 2 seconds.
+- Automations can have up to five "Only if" conditions, on the row or on the weather forecast at a place (once an
+  administrator has turned the weather on), and can count only the changes made by people, forms, connected services,
+  agents (API tokens and MCP) or schedules.
+- Automations can have a time zone of their own. Steps can read `{{row.<column id>}}` and, with a weather condition,
+  `{{weather.summary}}`, `{{weather.max}}` and others. Schedules and repeating templates offer Quarterly and Yearly.
+- "Run now" for scheduled automations and "Run again" for a failed or skipped run (`POST /api/automations/:id/run`, 6 a
+  minute, not for API tokens). The list of automations shows who each one runs as, the runs that wait or are under way
+  and why one was skipped, and offers examples to start from.
+- Columns can have a default value for new rows: a value for text, number, currency, percent, select, multi-select,
+  status, checkbox, link, e-mail and phone columns, the person who adds the row for person columns, today or up to 365
+  days later for date columns. It also fills rows added by forms, buttons, automations, recurring templates, the API,
+  MCP and plugins, but not by CSV and Notion imports or the desktop sync. A value given, or one of the row template,
+  wins. A column that must be unique can't have one (400 `default_unique`; docs/DATABASES.md).
+- Templates, template files and copies of pages carry the automations of their databases. They are added paused and run
+  as the person who made the copy; only a ready-made template used in the app keeps the ones it turns on, except those
+  with an AI step. `POST /api/gallery/use` and `POST /api/gallery/import` take a `timeZone` for their schedules and
+  answer how many automations were `added` and `paused`; the first also takes `automations: "paused"`.
+- The Database rows block can show up to three more columns after each row's title (`properties` in the dashboard widget
+  tools and API).
+- CalDAV calendar 1.2.1: a calendar can be followed by its address (an .ics link), read only and with no CalDAV account.
+  It is read every 15 minutes into a database: a new event becomes a row, a changed one updates it, and one removed or
+  cancelled sends it to the trash. The address is kept encrypted. The setting "Allow servers on the local network" now
+  also decides whether people may type such addresses on the local network or over plain `http://` (docs/CALDAV.md).
+- AI assistant 1.12.2: conversations are kept on the server, seen by their author only, and can be picked up on any
+  device under "History", where they can be renamed and deleted. A conversation about a page is hidden while its author
+  can't read the page and deleted with the page. Administrators can turn this off ("Keep conversations") or have old
+  ones deleted ("Delete conversations after (days)"; docs/AI_ASSISTANT.md).
+- AI assistant: the chat opens on every screen, databases included, and can be made wider or fill the window. Answers,
+  also those of the selection menu, are shown as formatted text with tables and code, and a link to another site asks
+  before it opens. An answer goes on being written when the chat is closed, and a dot on the button says when it has
+  come.
 - AI assistant: questions about what is in databases ("Which payments are still open, and what do they add up to?") are
-  answered from their rows, with counts and sums that Whispmind works out over all rows, and the database is named as
-  the source. Rows are read with your rights at that moment (docs/AI_ASSISTANT.md).
-- Work in steps has a step that reads the rows of up to three databases that fit the request. A question may take one
-  model call more for it: 3 to 6 at Standard, 3 to 12 at Thorough. About one row, a run is given all the values of that
-  row as they are now, and nothing of the other rows of its database.
-- Plugins can list the databases a person may read and get their rows as text for a model (`content.databases`,
-  `content.databasesOn`, `content.rows`; docs/PLUGINS.md).
-- Plugins can give a number setting a smallest and a largest value (`min` and `max` in the manifest). The form and the
-  server refuse other numbers and name the bounds (docs/PLUGINS.md).
-- Plugins can copy text with `whispmind.ui.copyText`, also at a plain http address, and get the `details` of the
-  server's errors in their browser code (docs/PLUGINS.md).
-- API: the answer to adding, changing or copying a row says `automationsRan` when steps of automations ran for the
-  change, as other rows may then have changed too (docs/API.md).
-- Suggested changes name where they go: the page, the row with its database, the database or the space, in the list and
-  in the preview.
-- Suggested changes say what was left out of them: whole changes, rows past the 20th, and values that don't fit their
-  column.
+  answered from the rows of up to three databases, read with your rights at that moment, with counts and sums that
+  Whispmind works out. Those rows are sent to the AI service with the question.
+- AI assistant: questions about Whispmind itself are answered from a built-in help, in the five languages of the
+  interface, and cite it as Help.
+- AI assistant: a thinking effort for the selection menu, the chat and AI runs, from "Service default" through Off, Low,
+  Medium and High to Maximum, told to each service in its own terms. In a conversation, people can choose Fast, Thorough
+  or Maximum, up to the highest effort administrators allow (High by default). While the model thinks, the panel and the
+  chat show "Thinking…" with the time waited.
+- AI assistant: "Requests per day for the whole server" limits everyone and every use together (0, the default, for no
+  limit).
+- AI runs, once an administrator turns them on in the new Administration › AI: with "Work in steps", the chat plans a
+  longer question, reads the pages, databases and help it needs, writes an answer with numbered sources, then reviews
+  and corrects it. A card shows the steps, the most model calls and what may be read before it starts. The run works on
+  the server, so the app can be closed, and it survives a restart. Limits by default: 10 runs a day per person, 12 model
+  calls and 20 minutes of work a run, one run at a time on the server. What a run read is kept for 7 days
+  (docs/AI_ASSISTANT.md).
+- A run can suggest changes: a new page, text added to a page, up to 20 new rows, changed cells, or a ready-made
+  template. Nothing is written before the person who asked applies it, with the rights they have then, and a change that
+  would replace or empty a value has to be looked at first.
+- Runs can search the web, once administrators allow it: with a SearXNG server of your own or Brave Search with your
+  key, set in the plugin's settings. The server reads the public pages found itself, within lists of allowed and refused
+  domains, and never a page on the local network. Guests' runs never search the web.
+- Automations can start with an "Ask the AI" step, once AI runs and AI in automations are both on. It follows its
+  author's instructions, reads what they choose (the row, an address in it, a view, their pages, the web), and gives the
+  steps after it a text or named values, or adds up to 10 rows to a database. Members set it up in the app, never guests
+  or API tokens (docs/BUTTONS.md).
+- My account › AI activity lists your own AI runs, to stop or delete them. Administration › AI holds the switches and
+  limits and lists everyone's runs without their text. Their routes are under `/api/ai` and `/api/admin/ai`, closed to
+  API tokens.
+- The activity log has two new filters: "Automations" (created, changed, turned on or off, deleted, paused after errors)
+  and "AI runs" (started, ended, stopped by an administrator, a suggested change applied). What was asked or answered is
+  never logged.
+- MCP: `create_database_automation` and `update_database_automation` take the trigger for removed rows, the time before
+  a date, whose changes count, `conditions` and `timeZone`; `create_database_property` and `update_database_property`
+  take a default value; `use_template` says how many automations it added and paused, always paused here (docs/MCP.md).
+- API: `POST /api/databases/:id/rows` takes `today`, the day default dates count from, and the answers to adding,
+  changing or copying a row say `automationsRan` when steps of automations ran, as other rows may then have changed too
+  (docs/API.md).
+- Plugins can use new host functions: `ui.Markdown`, `ui.copyText` and `ui.ai` to show text, copy it and show AI runs;
+  `records` to keep small records per person in the database; `pages.exists` and `pages.within`; `content.databases`,
+  `content.databasesOn` and `content.rows` to read rows as text; `ai.provide`, `ai.runs` and `ai.fence`; and `signal` in
+  `net.request`. A panel (`registerPagePanel`) can be `resizable`, have a `badge` and appear on every screen
+  (`scope: "app"`), a number setting can have a `min` and a `max`, and errors carry their `details` (docs/PLUGINS.md).
 
 ### Changed
 
-- Plugin panels now live in the app shell instead of in each page, so there is one set of round buttons for the whole
-  app. They stay usable while a row is open in a side peek, and using them no longer closes the peek; a panel opened
-  beside a page stays open when a row is opened over that page. Other panels behave as before: beside pages with text,
-  closing when another page is opened unless the plugin keeps them open.
-- Pointing a Database rows block at another database clears its extra columns, which belong to the previous database.
-- CalDAV calendar: the setting "Allow servers on the local network" also decides whether people may follow calendar
-  addresses on the local network or over plain `http://`, even when the administrator fixed a CalDAV server.
-- AI assistant: Claude is no longer asked for a low effort on every request. "Service default" leaves the effort to
-  the model, which can be slower and cost more. To keep the speed of earlier versions for the selection menu, choose
-  Low under "Thinking effort: selection menu".
-- AI assistant: at a higher effort an answer may take longer: 1.5 times the longest time at Medium, twice at High, 4
-  times at Maximum, an hour at most. A service that stays silent while its model thinks is waited for longer (5
-  minutes at High, 10 at Maximum). At Maximum, Claude models that can write 128,000 tokens are allowed to.
-- AI assistant: a service's rate limit and a spent quota or credit now get different messages, and the refusal says
-  how long to wait when the service gives that. A rate limit that only links to the service's billing page, or that
-  gives a time to wait, is told as a rate limit. A service or model that refuses the effort is asked once more without
-  it, and from then on until the settings change.
-- Reminders that came due more than a day earlier while the server was stopped are no longer dropped without a word.
-  Each person gets one notification that names them (and one e-mail, if they receive reminders by e-mail), and they
-  stay listed as due. A reminder whose time was moved to more than a day ago is only listed.
-- When a device does not take a notification (for example, its push service is briefly unreachable), it is tried again
-  three times within ten minutes, that device alone. The e-mail is still sent once.
-- Automations on a schedule refuse, when saved, the steps that need the current row: changing the row, adding to the
-  row's page, and notifying the people of one of its columns.
-- An automation watching a select or status option matches the option by its id, so renaming the option keeps it
-  working.
-- A run skipped because its conditions did not hold, or because no forecast was available, is logged as skipped with its
-  reason and does not count as a failure. A row change whose conditions do not hold leaves no line in the log.
-- Changing an automation through the API keeps the conditions and the time zone the request leaves out.
-- Saving someone else's automation in the automations window asks first, because it then runs as the person saving. A
-  trigger on an option is saved by the option's id.
-- After a restart, automation runs that were still queued run after all. Runs the stop cut off are logged as failed,
-  with an explanation in the language of the automation's author, and are not run again.
-- Saving an automation turned on clears its "paused after repeated errors" mark, as turning it on does.
-- Automation run logs keep runs for 400 days at most. The minute check reads a date automation's rows again only when
-  they or it changed, when a time it waits for comes, or every 15 minutes.
-- A column that must stay unique can't have a default value, and `PUT /api/databases/:id/unique-constraints` refuses a
-  column that has one (400 `default_unique`).
-- AI assistant chat: a full conversation, one still being written in another window, saved conversations that take up
-  all the room, and the limit of 500 conversations each say so and offer the way on, and a question the server refused
-  is put back in the text box.
-- AI assistant: the answers of the selection panel use the same formatted text as the chat.
-- `GET /api/home` also returns `personalPageId` and `custom`, and `PUT /api/home` sets or clears the start page (native
-  session).
-- Automations: a trigger on a removed row offers only the changes made by people, connected services, and apps and
-  agents under "Changes made by"; forms and schedules never remove rows.
-- "Add a weather condition" shows in the automations window only while an administrator has the weather turned on.
-  Weather conditions already saved stay visible and can be changed. Signed-in people learn only whether the weather is
-  on (`GET /api/buttons/webhook-policy` also answers `weather`).
-- AI assistant: when the service takes more than a minute to begin its answer, the error's `details.kind` is now
-  `timeout` instead of `down`. The message is the same.
-- Changing an automation's trigger, steps or author, or turning it off, stops the AI work it is waiting for; that run is
-  logged as skipped.
-- Deleting a conversation of the AI assistant, or all of them, also deletes the work in steps in them, with its answers
-  and suggested changes.
-- AI assistant: the built-in help covers work in steps, web search, suggested changes and the AI step of automations, and
-  administrators see in the chat why the web search doesn't work.
-- The guided tour, the README and the website say what is sent to the AI service without a click once an administrator
-  allows it: by automations with an AI step, and by the search by meaning. The plugin's description names the
-  automations.
-- MCP: the descriptions of the automation tools name the trigger for removed rows, the time before a date, and whose
-  changes a trigger may count.
-- AI assistant: the built-in help also covers weekdays and schedules, weather conditions, your own reminders, start
-  pages, the planning hub and calendars followed by their address, and says how to create a page. It finds the right
-  sections for more ways of asking in all five languages, and one for each part of a question.
-- AI assistant: only sections of the help that are clearly about the question are named under an answer, with a title
-  in your language.
-- AI assistant: answers are asked to write dates the way their language does.
-- Work in steps: the review of a short answer uses one thinking effort less than the answer, but not less than the
-  lowest one administrators chose.
-- AI assistant: the number settings refuse impossible values, such as a negative number of requests or more than 3,600
-  seconds. The plugin goes to version 1.12.0.
-- AI assistant chat: the dot for a new answer stays until its conversation is on screen. Opened on another one, the
-  chat names that conversation and offers to open it, and the history marks it.
-- While AI runs are turned off, you can still read and delete your own earlier runs, also in old conversations. Their
-  suggested changes can be read, but not applied.
-- An automation's AI step that adds rows from the web adds nothing when it could read no web page. The run is logged as
-  skipped, with the reason, instead of adding ideas from the model's memory or from the few words a search says of a
-  page (docs/BUTTONS.md).
-- AI steps are given the currency of amounts, for currency columns, formulas shown as a currency and rollups of them.
-- Automations: the trigger on a Person column offers the people to choose from, and the list of automations shows their
-  names instead of ids.
-- The editor of an automation offers the variables of the forecast once a weather condition is set.
-- The steps of automations and buttons show select and status options by name, and the planning hub's automations refer
-  to columns by name.
-- The activity log says which database an automation belongs to, when the reader can open it, and marks automations
-  without a name.
-- Imported HTML is read with the exact names of styles: text that Word marks as bold only for scripts written from
-  right to left is no longer bold.
-- While a run works, the round button of the AI assistant says "at work"; "something new" is only said for an answer not
-  looked at yet.
-- AI assistant chat: the thinking effort of a conversation and the depth of work in steps have visible names.
-- While AI runs are turned off, their routes answer 404 with the code `ai_runs_off` and a text that says so, instead of
-  `not_found`.
-- The preview of a suggested change keeps its buttons in sight, counts the rows to add, and fits on a phone.
-- A suggestion that was applied only in part can still be looked at, with the rows already added marked.
-- Pages, rows and databases inside a template are no longer suggested as places for changes, unless the page being read
-  is in that template.
-- The refusal of a value that must be unique names the columns and the row in the reader's language. The ids are in
-  `details` of the API's answer, and the MCP tools add them to their message (docs/API.md).
-- Choosing another trigger for an automation keeps its steps, including the instructions of an AI step. Saving says
-  which step doesn't fit the new trigger (docs/BUTTONS.md).
-- An automation whose AI step can't run because an administrator turned AI steps off says so, and the list of
-  automations says it beforehand.
-- Named values of an AI step added to a page as `{{ai.text}}` are a list, with yes and no in the author's language.
-- An AI step that is to add rows from the web stops before writing any when no web page could be read, and its card no
-  longer shows rows that were not added.
-- The list of automations gives the time the last run took in seconds or minutes from one second on.
-- The lists of websites for AI runs take one entry per line (or separated by commas) and refuse text that is no domain
-  or address, such as a single word.
-- A step that uses a variable its AI step doesn't give can't be saved; the message names the step and the variable.
-- The variables of an AI step come first in the list of variables.
-- AI assistant: questions about Whispmind with several parts ("on weekdays or in bad weather, and can it search the
-  web?") get the section of the help that fits each part best.
-- AI assistant: a database named in another of the app's languages is found too: "Which tasks are overdue?" finds
-  "Aufgaben". This works for common names such as tasks, payments, appointments, contacts, projects, notes, ideas and
-  shopping (docs/AI_ASSISTANT.md).
-- Closing the editor of an automation or a button (Escape, Cancel or a click beside it) asks first when there are
-  unsaved changes (docs/BUTTONS.md).
+- AI assistant: Claude models are no longer asked for a low effort. With "Service default" the model decides, which can
+  be slower and cost more. To keep the speed of 6.1.0 for the selection menu, choose Low under "Thinking effort:
+  selection menu".
+- AI assistant: a rate limit and a spent quota or credit get different messages, with the time to wait when the service
+  gives it. The number settings refuse a longest time outside 10 to 3,600 seconds and negative numbers.
+- Automations run through a queue, and each run shows in the log at once as queued, then as running. Those that call a
+  webhook, check the weather or ask the AI have a lane of their own, where at most 20 runs wait; further ones are
+  skipped as "busy". Runs still queued when the server stops run after the restart, and runs cut off are logged as
+  failed.
+- An automation that fails five times in a row is paused, and the person it runs as is told, also at the first failure
+  after a good run. An automation that already ran six times on the same row within an hour is skipped, which stops
+  loops.
+- `{{today}}` and `{{now}}` in scheduled automations follow the time zone of the schedule. They followed the server's,
+  as `{{= today()}}` in a formula still does.
+- An automation that waits for a select or status option keeps working when the option is renamed: the option is saved
+  by its id. Automations of 6.1.0 hold the name until they are saved again.
+- Renaming a column also updates the steps of the database's automations and button columns that name it, in `prop()`
+  and in `{{row.<column name>}}`, also when the rename comes through the desktop sync (docs/BUTTONS.md).
+- Automation runs are kept for 400 days at most. The runs in the API have `id`, `aiRunId`, `reason` and `note`, and
+  their `status` can also be `queued`, `running` or `waiting`. `PUT /api/automations/:id` keeps the conditions and the
+  time zone a request leaves out.
+- The automations window is laid out as "When", "Only if" and "Do". Changing the trigger keeps the steps, saving says
+  which step or value is missing, and saving someone else's automation asks first, as it then runs as you. Closing the
+  editor of an automation or a button with unsaved changes asks too.
+- Reminders that came due more than a day earlier while the server was stopped are no longer dropped: each person gets
+  one notification that names them, and they stay listed as due. A device that doesn't take a notification is tried
+  again three times within ten minutes.
+- Upcoming events no longer lists rows whose status is in the Done group, and keeps names readable in a narrow column.
+- Plugin panels (the round buttons at the bottom right) belong to the app and no longer to each page: they stay usable
+  while a row is open beside the page, and using them no longer closes it.
+- The refusal of a value that must be unique names the columns and the row in the reader's language. The API gives the
+  ids in `details` (`constraintId`, `propertyIds`, `row`) instead of in the message, and the MCP tools add them to
+  theirs.
+- Too many requests in a short time are answered in the person's language, with the code `too_many_requests` instead of
+  `request_error`.
+- `GET /api/home` also returns `personalPageId` and `custom`, `PUT /api/home` sets the start page, and
+  `GET /api/buttons/webhook-policy` also says whether the `weather` is on.
+- Importing a database export checks its column settings: unknown ones are left out, and unreadable ones block the
+  import.
+- Dialogs keep the keyboard focus while they are open and give it back to where it was when they close.
 
 ### Fixed
 
-- AI assistant: a reverse proxy no longer cuts an answer whose model thinks for a long time before writing. Until the
-  first word, the server sends a short mark every 10 seconds. It recognises Anthropic's thinking, the
-  `reasoning_content` of DeepSeek and other compatible servers, and Ollama's thinking; a service that sends nothing
-  while it thinks gets the marks too.
-- AI assistant: answers of Mistral's reasoning models, which arrive in pieces, are read correctly instead of being
-  lost.
-- A page with a custom icon no longer shows the icon's id in the title of its reminder notifications.
-- Dates and schedules of automations no longer go off early or twice when the server's clock is behind; they wait until
-  it is right, for 30 minutes at most, and the server logs it.
-- Renaming a column now updates the steps of the database's automations and button columns: `prop()` in their
-  `{{= formula}}` parts and `{{row.<column name>}}` variables follow the new name, also when the rename comes through
-  the desktop sync. A Planning hub's next payment keeps being made after its Due column is renamed (docs/BUTTONS.md).
-- Merging select options moves a default value that named a merged option to the target option, and converting a
-  column carries its default value along, or drops one that no longer fits.
-- Importing a database export reads column settings as the app saves them: unknown settings are left out, unreadable
-  ones block the import, and a default value the column doesn't take, or one on a unique column, is dropped.
-- Automation summaries and the choice of a target value show an option's name; an option deleted since is described
-  as such instead of showing its internal id.
-- An image import keeps to its time limit when the server's clock is corrected while it runs.
-- The list of changes made with API tokens and by the assistant keeps their order when the server's clock is corrected.
-- An automation that is turned off, changed or deleted while its AI step gathers what to read no longer asks the AI, and
-  an AI run whose automation is gone makes no further requests.
-- Changes to a plugin at the same moment no longer leave an older copy of it running with the previous settings, and a
-  plugin that is turned off, replaced or removed while it is still stopping stays stopped.
-- A file named only in a private conversation with the assistant, or in an AI run, can be deleted. Before, it was refused
-  as still in use.
-- AI assistant: a database is no longer treated as empty, and numbers of unrelated pages are no longer added up in its
-  place.
-- Work in steps: a run that suggests changes no longer says that nothing was done or that it can't change anything.
-- Work in steps: tasks and requests to people in notes are no longer reported as instructions hidden in a source.
-- In rows added by an automation's AI step, the review no longer objects to links given as source numbers, and the
-  pages those rows link to are marked as used.
-- The round button of the AI assistant no longer covers Send in the comments panel, and comments opened beside the chat
-  come in front of it.
-- AI assistant chat: the keyboard stays in the chat after History, Stop, Send, a suggestion or a deleted conversation,
-  so Escape still closes it.
-- AI assistant chat: Copy under an answer works on servers opened at a plain http address, and says when the browser
-  refuses.
-- AI assistant chat: tables in answers keep their words whole and scroll sideways when they are too wide.
-- AI assistant chat: a full conversation says so once, and starting a new one keeps the question that was typed.
-- AI assistant chat: when the AI service or the server says how long to wait, the chat shows the time.
-- AI assistant chat: small grey text is readable in the dark look, and the bar at the top stays on one row when the
-  thinking effort is shown.
-- A number among a plugin's settings can be emptied to type another one, and long addresses in the help of a setting
-  are no longer cut on phones.
-- CalDAV calendar: the tabs of the set-up keep the keyboard focus, and its text fields line up with the lists beside
-  them. The plugin goes to version 1.2.1.
-- A dialog taller than the window scrolls. On small screens, the last buttons of the list of automations and of "Remind
-  before…" could not be reached.
-- Dialogs keep the keyboard: the focus goes into a dialog as it opens, Tab stays in it, Escape closes the one on top,
-  and closing it gives the focus back to where it was.
-- A dialog opened from a column's menu covers the whole window; a strip of it stayed uncovered.
-- After a template with automations is used, the notice about them has the focus. Keys typed there went into the new
-  page's title.
-- A small menu that grows after it opened, such as Later with its date field, no longer runs out of the window.
-- The menu Later of a reminder and of a notification works by keyboard: arrow keys, Home, End, Tab and Escape.
-- Editing a postponed reminder shows the time it was postponed to.
-- Enter in quick capture no longer drops a reminder date that is filled in by half; the browser points at the field, as
-  with the Add button.
-- In quick capture and in the reminder dialog, the message about an earlier try goes away with the next change.
-- On phones, a reminder's buttons are under its text, its time is always readable, and long headings and addresses no
-  longer run out of the page.
-- When marking a reminder as done or changing an e-mail setting fails, the app says so and shows what is still the
-  case.
-- In the repeat dialog, typing a number of months such as 36 no longer turns the choice into Quarterly on the way, and
-  a number field can be emptied while typing.
-- Home opens at once after the page chosen as start page was moved to the trash or is no longer shared.
-- The app no longer asks the server for a guest's start page, which guests don't have.
-- A checkbox of a public database form that the visitor did not tick is never stored as ticked, even when its column's
-  default value or the row template says so.
+- AI assistant: a reverse proxy no longer cuts an answer while the model thinks for a long time: the server sends a
+  short mark every 10 seconds until the first word.
+- AI assistant: answers of Mistral's reasoning models, which arrive in pieces, are read correctly.
+- AI assistant: Copy under an answer works on servers opened at a plain `http://` address, and small grey text is
+  readable in the dark look.
 - An automation that waits for a person in a Person column goes off when that person is added to the cell, also next to
-  others, and when the person was saved by name.
-- Rows that an automation adds or changes right after an edit show in the table at once, without reloading the page.
-- Saving an automation says what is missing: a step, the database, the webhook address or whom to notify.
-- Notices about a row or page without a title call it "Untitled", in the language of the person told.
-- Filter rules and the conditions of automations wrap in narrow windows, so dates and values stay readable.
-- Long automation names show in full in the list, and German group headings keep the capital letter of the column's
-  name.
-- Texts about reminders, notifications, automation steps and the weather fit what the app does now.
-- Planning hub: a repeating payment set back to Open and marked Paid again no longer creates a second next payment. The
-  new date "Next one added on" on the payment records it (docs/EDITOR.md).
-- Upcoming events keeps names readable in a narrow column, and no longer lists rows whose status is in the Done group,
-  such as paid payments and finished tasks.
-- The settings of a Database rows block stay beside the block after you choose its database, instead of jumping to the
-  corner of the window.
-- Planning hub: key figures and lists are no longer cut or wrapped, and Getting started says where to type the calendar
-  commands.
-- HTML files with elements nested thousands of levels deep can be imported. Elements deeper than 100 levels are read
-  without the ones around them.
-- When an administrator turns AI runs off, the AI assistant's chat says so: on the consent that is open, on a run that
-  was stopped by it, and when a run is started.
-- AI assistant chat: stopping a run keeps the keyboard focus on its card, so that Escape still reaches the chat.
-- AI assistant chat: the text box goes back to one line once a run has started.
-- AI assistant chat: the buttons of the consent for work in steps stay in view while the card fills in, and sending the
-  same question again keeps the card with what was chosen on it.
-- AI assistant chat: a second run in a conversation that has one at work is refused before the consent, and the question
-  stays in the text box.
-- A run that waits for the AI service says in the chat that it goes on by itself, instead of asking to try again.
-- A chat in full size goes back to its size before when another page is opened from it, instead of hiding that page.
-- On a phone, the steps opened while a run works are closed again once it is over, and step numbers of two digits are no
-  longer cut.
-- The card of a run takes the whole width of the chat, and the number and site of a source stay beside a long title.
-- An applied change shows at once in the person's open tabs, also in a row open as a page.
-- The written answer of a run from the chat is kept when the review, the corrections or the suggested changes after it
-  fail, when the run's time ends, and when the AI service goes away and doesn't come back (docs/AI_ASSISTANT.md).
-- Pressing Apply twice, or deciding on a suggestion in two tabs, no longer shows an error, and a suggestion that changed
-  since it was shown gives one message instead of two.
-- A suggestion whose page, row or database is gone says so, still shows what it would have written, and no longer offers
-  to apply it.
-- Red buttons, error texts and small grey text of suggested changes have enough contrast in the dark look.
-- Notices from automations show what an AI step wrote as plain text instead of raw Markdown.
-- Too many requests in a short time are refused in the person's language instead of in English.
-- Administration describes problems of the web search service in the reader's language, and names the service when it
-  has no address.
-- Variables in the editor of buttons and automations can be inserted with the keyboard.
-- The keyboard focus is kept after adding or removing a step or a value of an AI step, and after stopping or deleting AI
-  runs. The Stop button in Administration names the person whose run it stops.
-- The most rows an AI step may add can be typed over.
-- My account › AI activity says that its count of runs is of those started from the chat.
-- Small grey text and links in AI activity, AI administration and the AI step editor have more contrast in the dark
-  look.
-- AI assistant: asked about a column that nobody filled in, the assistant is told that the column exists and is empty,
-  so that it no longer answers that there is no such column.
-- In My account and Administration, an AI run that waits says that it goes on by itself, and a cancelled one says why
-  when that is known.
-- AI assistant chat: administrators read what is wrong with the web search service in their language instead of in
-  English. The plugin goes to version 1.12.2.
-- Administration no longer asks for the list of AI runs after AI runs are turned off.
+  others. A person's name never set it off.
+- Rows that an automation adds or changes right after an edit show in the table without reloading the page.
+- Dates and schedules of automations no longer go off at wrong times when the server's clock is behind, as on a small
+  board without a clock battery. Automations and reminders wait until it is right, for 30 minutes at most, and the
+  server logs it.
+- A checkbox of a public database form that the visitor did not tick is stored as not ticked, also when the row template
+  ticks it.
+- Reminder notifications no longer show the internal id of a page's custom icon, and the app says so when marking a
+  reminder as done or changing an e-mail choice fails.
+- In the editor of buttons and automations, variables can be inserted with the keyboard, and long names of automations
+  show in full in the list.
+- A dialog taller than the window scrolls, so that its last buttons can be reached, and one opened from a column's menu
+  covers the whole window.
+- A small menu that grows after it opened no longer runs out of the window, and the settings of a Database rows block
+  stay beside the block after you choose its database.
+- The number fields of the repeat dialog and of plugin settings can be emptied to type another number, and long
+  addresses in the help of a setting are no longer cut on phones.
+- Filter rules wrap in narrow windows, red buttons and error texts have enough contrast in the dark look, and German
+  group headings keep the capital letter of the column's name.
+- Changing a plugin twice at the same moment no longer leaves an older copy of it running, and a plugin turned off while
+  it is still stopping stays off.
+- An image import keeps to its time limit, and the list of changes made with API tokens to its order, when the server's
+  clock is corrected.
+- In imported HTML, text that Word marks as bold only for scripts written from right to left is no longer bold.
 
 ### Security
 
-- Steps that notify people can't be set up with an API token or by a guest, in automations or in button columns. They
-  never run from a public form, a guest's click on such a button tells nobody, and people who can't edit a database see
-  only that such a step exists, not whom it tells or what.
-- The origin of a row change (a person, a form, a plugin, an agent or a schedule) is taken from an internal header only
-  when the request carries the server's own secret. Changes made with API tokens always count as an agent's.
-- Template files never carry webhooks, links to open, people chosen by name or weather places. A file whose automations
-  name a page, column, database or person outside the file is refused. Someone who copies a page or exports it as a
-  template file but can't edit its database gets its automations cleaned the same way, and without notify steps, which
-  the automations list hides from them.
-- Turning an automation on is now checked like saving it: one whose steps notify people is turned on by a member in
-  the app, never by a guest or with an API token, and with a token only when its steps stay within the token's spaces.
-- Templates, copies and database imports made by a guest or with an API token bring button columns without their steps
-  that notify people.
-- A desktop sync push no longer adds or changes, on the server, button steps that notify people. A notify step changed
-  on the computer keeps the server's version, in its place, instead of being removed.
-- A desktop sync push can no longer move a column or a view of a database in another space into the pushed space; such a
-  change is ignored.
-- What an AI run reads can't choose what it searches for or which pages its suggested changes are about. Images, and
-  links to addresses the run didn't gather, are removed from what it writes.
-- The key of the web search is stored encrypted, deleted when its service or address changes, sent to that service only
-  and taken out of error messages. Redirections of a search service aren't followed.
-- Suggested changes are limited to a closed list of five tools whatever is stored. Their arguments and texts are checked
-  again when they are applied, and neither API tokens, plugins nor the AI run itself can apply one.
-- What a row, a form answer, a page or a web page says reaches an AI step as data only: its instructions accept no
-  variables but the date and time, no address is read from a column that a public form fills in, and what the AI wrote
-  can't add images, link to addresses the run didn't gather, or choose the server a webhook calls.
-- The rows, page text and address given to an automation's AI run are cleared after the days set for what AI runs read
-  (`aiRunKeepDays`), as the texts its steps read are.
-- An automation with an AI step that comes from a template is always added paused, also from a ready-made template used in
-  the app.
-- Text in Markdown (an import, a public form's answer, a model's answer) can no longer crash or hold up the server with
-  very deep nesting, long runs of spaces, line separator characters, or very wide tables and marked text. Quotes, lists
-  and toggles are read up to 20 levels deep, and bold, italics and other marks up to 10; what is deeper stays as text.
-- When a value written by an AI step doesn't fit a column, the automation's run log names the column only. It used to
-  show the value to everyone who can open the database.
-- Deleting an account stops its AI runs at once, including a request to the AI service that is under way.
-- Addresses of a local NAT64 network (`64:ff9b:1::/48`) count as local ones: link previews, image imports and webhooks
-  can't reach them unless the local network is allowed.
-- Importing an HTML file takes time in proportion to its size. A file with thousands of tags or comments never closed,
-  or a style repeated thousands of times, could hold up the whole server.
-- A small HTML file with tables of very uneven rows can no longer use up the server's memory when it is imported. Once
-  its tables would need more than 50,000 empty cells in all, those that would pass the limit become paragraphs.
+- Turning an automation on with an API token is checked like saving it: its steps must stay within the token's spaces.
+- A desktop sync push can no longer move a column or a view of another database, possibly in another space, into the
+  database it names.
+- Markdown text (an import, a public form's answer, a model's answer) can no longer crash or hold up the server with
+  very deep nesting, long runs of spaces, or very wide tables. Quotes, lists and toggles are read up to 20 levels deep,
+  and bold, italics and other marks up to 10; what is deeper stays as text.
+- Importing an HTML file takes time in proportion to its size; one with thousands of tags never closed could hold up the
+  whole server. Elements deeper than 100 levels are read without the ones around them, and tables that would need more
+  than 50,000 empty cells in a file become paragraphs.
+- Addresses of a local NAT64 network (`64:ff9b:1::/48`) count as local ones, so link previews, image imports and
+  webhooks can't reach them unless the local network is allowed.
 
 ## [6.1.0] - 2026-12-19
 
