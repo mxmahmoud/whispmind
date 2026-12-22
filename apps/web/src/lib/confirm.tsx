@@ -321,7 +321,7 @@ function AppDialog({
         ) : (
           <p {...messageProps}>{message}</p>
         )}
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex justify-end gap-2 max-md:[&_button]:min-h-11">
           {spec.kind !== "alert" && (
             <Button type="button" variant="ghost" onClick={clicked(false)} data-confirm-cancel>
               {t("common.cancel")}
