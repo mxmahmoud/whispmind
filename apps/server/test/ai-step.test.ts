@@ -15,7 +15,7 @@ import {
 } from "@whispmind/shared";
 import { createAiRuns } from "../src/ai-runs.js";
 import { linkKey } from "../src/ai-rows.js";
-import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb } from "../src/ai-step.js";
+import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb, plainText } from "../src/ai-step.js";
 import { AiProviderError, type AiProvider } from "../src/ai-types.js";
 import { createAutomations } from "../src/automations.js";
 import { aiRuns, automationRuns, automations, pages } from "../src/db/schema.js";
@@ -644,7 +644,7 @@ describe("what the steps after it use", () => {
       [cols.Link!]: "https://maps.example/?q=Lake%20%26%20park%20p",
     });
     expect(hook.seen).toEqual([
-      { url: "/hook/Lake%20%26%20park%20p", body: JSON.stringify({ text: "Place: Lake & park p\nSeats: 120\nWhen: 2027-06-05\nFree: true" }) },
+      { url: "/hook/Lake%20%26%20park%20p", body: JSON.stringify({ text: "- Place: Lake & park p\n- Seats: 120\n- When: 2027-06-05\n- Free: Oui" }) },
     ]);
 
     // An AI never chooses the server a webhook calls, nor an address of its own for a column.
@@ -659,6 +659,42 @@ describe("what the steps after it use", () => {
     expect(hook.seen).toHaveLength(1);
     expect(await values(next)).toMatchObject({ [cols.Count!]: 7 });
     expect((await values(next))[cols.Link!] ?? null).toBeNull();
+  });
+
+  it("adds named values to a page as a list, with yes and no in the author's language", async () => {
+    const fields = ["Purpose", "Paid", "Count"].map((name, i) => ({ name, type: ["text", "boolean", "number"][i], hint: "" }));
+    fake.state.replies = [JSON.stringify({ fields: { Purpose: "Rent\nfor the hall", Paid: false, Count: 3 } })];
+    await made({ steps: [step({ output: { kind: "fields", fields } }), { type: "append_page", pageId: null, content: "{{ai.text}}" }] });
+    const row = await addRow("Hall");
+    await settle();
+    const { markdown } = (await boris.get(`/api/pages/${row}/content`)).json() as { markdown: string };
+    expect(markdown.trim()).toBe("- Purpose: Rent\n  for the hall\n- Paid: Non\n- Count: 3");
+  });
+
+  it("gives a notice what the AI wrote as plain text, and the author's own words as they are", async () => {
+    fake.state.replies = ["## Summary\n\n**Three payments** are due, see [the list](https://evil.example/):\n\n| Name | Amount |\n|---|---:|\n| Hall | 120 |\n\n- [ ] Pay `them`"];
+    const id = await made({
+      trigger: { type: "schedule", frequency: "weekly", weekdays: [1], time: "08:00", timeZone: "Europe/Paris", startDate: "2099-01-05" },
+      steps: [step({ sources: { row: false } }), { type: "notify", to: [{ kind: "runner" }], title: "{{ai.text}}", body: "**For you**, _{{user}} * 2_\n{{ai.text}}" }],
+    });
+    await boris.post(`/api/automations/${id}/run`);
+    await settle();
+    expect(lines(id)).toMatchObject([{ status: "ok" }]);
+    const [notice] = (await boris.get("/api/comments/notifications")).json().notifications as { title: string; excerpt: string }[];
+    expect(notice!.excerpt).toBe("**For you**, _Boris * 2_\nSummary\nThree payments are due, see the list:\n\nName | Amount\nHall | 120\n\n[ ] Pay them");
+    expect(notice!.title).toMatch(/^Summary Three payments are due, see the list: Name \| Amount/);
+  });
+
+  it("reads Markdown as plain text", () => {
+    expect(plainText("# Title\nOne line\nand another, *with* ~~marks~~ and __more__")).toBe("Title\nOne line\nand another, with marks and more");
+    expect(plainText("1. First\n2. Second\n   - Inside\n   - Also\n3. Third")).toBe("1. First\n2. Second\n   - Inside\n   - Also\n3. Third");
+    expect(plainText("See [the page](https://example.org/a_b_c) or <https://example.org/>, [https://example.org/x](https://example.org/x)")).toContain(
+      "See the page (https://example.org/a_b_c)",
+    );
+    expect(plainText("[**Bold** link](https://example.org/a)")).toBe("Bold link (https://example.org/a)");
+    expect(plainText("> Quoted\n\n```\ncode **here**\n```\n\n---\n\nEnd")).toBe("Quoted\n\ncode **here**\n\nEnd");
+    // Values stay as they are: an address, a number, a date, words without marks.
+    for (const value of ["", "https://example.org/_a_*b*", "12", "2027-06-05", "true", "Lake & park", "3 * 4 = 12", "a_name_here"]) expect(plainText(value), value).toBe(value);
   });
 
   it("keeps the AI's values a part of the author's addresses", () => {
@@ -791,6 +827,9 @@ describe("rows an AI step adds", () => {
     await settings({ aiWeb: false });
     expect(await run()).toMatchObject(skipped);
     expect(await rowsOf(db)).toEqual([]);
+    // No rows are worked out either: the card of a run would show some that were never added.
+    expect(fake.calls).toEqual([]);
+    expect(runsOf(id).map((r) => (r.result as AiTaskResult).output)).toEqual(Array(4).fill({ kind: "rows", rows: [] }));
     // The steps after it don't run, and it is no failure of the automation.
     expect((await boris.get("/api/comments/notifications")).json().notifications).toEqual([]);
     expect(await listed(id)).toMatchObject({ enabled: true, pausedReason: null });
@@ -880,7 +919,19 @@ describe("budget and service", () => {
     fake.state.replies = [new AiProviderError("daily_limit")];
     expect(await last("Used up on the way")).toEqual(["skipped", "budget"]);
     await settings({ aiAutomations: false });
-    expect(await last("Turned off by administrators")).toEqual(["skipped", "provider_unavailable"]);
+    expect(await last("Turned off by administrators")).toEqual(["skipped", "ai_off"]);
+    await settings({ aiAutomations: true, aiRuns: false });
+    expect(await last("All runs turned off")).toEqual(["skipped", "ai_off"]);
+    await settings({ aiRuns: true });
+    // Turned off while the AI is at work.
+    const late = held();
+    fake.state.replies = [late.reply];
+    const row = await addRow("Stopped by administrators");
+    await until(() => fake.calls.at(-1)!.text.includes("Stopped by administrators"));
+    await settings({ aiAutomations: false });
+    late.open();
+    await settle();
+    expect(lines(id).find((l) => l.rowId === row)).toMatchObject({ status: "skipped", error: "ai_off" });
     await settings({ aiAutomations: true });
     // None of these counts towards a pause; what is wrong with the setup does.
     fake.state.replies = [new AiProviderError("key")];

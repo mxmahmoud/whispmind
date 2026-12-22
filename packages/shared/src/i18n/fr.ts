@@ -664,6 +664,7 @@ export const fr: Messages = {
   "automation.lastRunFailed": "Échec le {when}, sur « {row} » :",
   "automation.lastRunFailedAt": "Échec le {when} :",
   "automation.skipped": "Rien à exécuter.",
+  "automation.skip.ai_off": "Ignorée : un administrateur a désactivé les étapes d'IA.",
   "automation.skip.budget": "Ignorée : le budget d'IA est épuisé.",
   "automation.skip.busy": "Ignorée : trop d'exécutions étaient en attente.",
   "automation.skip.changed": "Ignorée : l'automatisation a été modifiée ou désactivée pendant que l'IA travaillait.",

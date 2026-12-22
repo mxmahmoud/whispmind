@@ -1803,8 +1803,31 @@ describe("an automation's instructions", () => {
     shows.seen.length = 0;
     const elsewhere = await taskResult({ web: true, rowUrl: `${shows.origin}/own`, domains: ["example.org"], output: { kind: "rows", max: 3, columns } });
     expect(shows.seen).toEqual([]);
-    expect(elsewhere.result.notices).toContain("nothing_found");
     expect(elsewhere.result).toMatchObject({ web: false, webRead: false });
+  });
+
+  it("write no rows, and ask for none, when no web page could be read for them", async () => {
+    const shows = await site((_req, res) => void res.writeHead(500).end());
+    await withWeb(shows.origin);
+    fake.state.results = [{ url: `${shows.origin}/down`, title: "Down", snippet: "Shows in June, says the search." }];
+    const rows = { kind: "rows", max: 3, columns: [{ id: "t", name: "Title", type: "title" }] };
+    const cases: [object, number][] = [
+      [{ web: true, depth: "checked" }, 1],
+      [{ web: false, depth: "quick", rowUrl: `${shows.origin}/own` }, 0],
+    ];
+    for (const [over, calls] of cases) {
+      const { view, result } = await taskResult({ ...over, output: rows });
+      // The words to search for are all a model was asked.
+      expect(view.calls).toBe(calls);
+      expect(view.stepList.filter((s) => s.kind === "draft" || s.kind === "review").map((s) => s.status)).not.toContain("done");
+      expect(result).toMatchObject({ output: { kind: "rows", rows: [] }, webRead: false });
+      expect(result.notices).toContain("web_failed");
+      expect(result.notices).not.toContain("nothing_found");
+    }
+    expect(fake.of("draft")).toEqual([]);
+    // A text and values, which name what they rest on, are still worked out.
+    expect((await taskResult({ web: true })).result.output.kind).not.toBe("rows");
+    expect(fake.of("draft")).toHaveLength(1);
   });
 
   it("tell pages read from what the search says of pages that couldn't be", async () => {

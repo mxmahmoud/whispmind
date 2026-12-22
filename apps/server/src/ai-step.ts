@@ -33,6 +33,7 @@ import { databaseViews, pages } from "./db/schema.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { HttpError, notFound } from "./http.js";
 import { toMarkdown } from "./markdown.js";
+import { parseMarkdown } from "./markdown-in.js";
 import { changeOrigin } from "./origin.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
 import { getInstanceSettings } from "./settings.js";
@@ -249,7 +250,7 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
 /** Ends that say nothing about the automation: the service or an administrator's limits kept it from working. */
 const SKIPPED: Record<string, AutomationSkipReason> = {
   provider_unavailable: "provider_unavailable",
-  runs_off: "provider_unavailable",
+  runs_off: "ai_off",
   rate_limited: "provider_unavailable",
   too_fast: "provider_unavailable",
   down: "provider_unavailable",
@@ -310,7 +311,11 @@ function sourceList(sources: readonly AiRunSource[], origin: string): string {
     .join("\n");
 }
 
-/** The variables an AI step gives: {{ai.text}}, {{ai.field.<name>}}, {{ai.count}} (rows added, set as they are) and {{ai.sources}}. */
+/**
+ * The variables an AI step gives: {{ai.text}}, {{ai.field.<name>}}, {{ai.count}} (rows added, set as they are) and
+ * {{ai.sources}}. Named values are {{ai.text}} too, as a Markdown list to read: yes and no in the author's language,
+ * while {{ai.field.<name>}} gives true or false, as a checkbox column takes them.
+ */
 export function aiVariables({ result, scope }: AiOutcome): Record<string, string> {
   const sanitizer = createSanitizer(scope);
   const { output } = result;
@@ -321,7 +326,9 @@ export function aiVariables({ result, scope }: AiOutcome): Record<string, string
     for (const [name, value] of Object.entries(output.fields)) {
       const text = value === null ? "" : typeof value === "string" ? (sanitizer.url(value) ?? sanitizer.text(value)) : String(value);
       vars[`ai.field.${name}`] = text;
-      if (text) lines.push(`${name}: ${text}`);
+      const said = typeof value === "boolean" ? t(value ? "common.yes" : "common.no") : text;
+      // The other lines of a longer value stay in its item of the list.
+      if (said) lines.push(`- ${name}: ${said.replace(/\n/g, "\n  ")}`);
     }
     vars["ai.text"] = lines.join("\n");
   }
@@ -372,6 +379,81 @@ export function aiAddress(text: string, vars: Record<string, string>): string | 
 export function aiUrlCell(text: string, vars: Record<string, string>, scope: SanitizeScope): string | null {
   return createSanitizer(scope).url(fillTemplate(text, vars)) ?? aiAddress(text, vars);
 }
+
+/**
+ * A line of a Markdown document as plain text: the signs of its marks are gone, and a link is its text with its address
+ * behind it, unless the text is the address.
+ */
+function plainLine(nodes: readonly ProseMirrorNode[] = []): string {
+  const linkOf = (node: ProseMirrorNode | undefined) => node?.marks?.find((m) => m.type === "link")?.attrs?.href;
+  let line = "";
+  let label = "";
+  for (const [i, node] of nodes.entries()) {
+    const text = node.type === "hardBreak" ? "\n" : node.type === "mathInline" ? String(node.attrs?.latex ?? "") : (node.text ?? "");
+    line += text;
+    const href = linkOf(node);
+    if (!href) continue;
+    label += text;
+    // A link with a bold word in it is several nodes.
+    if (linkOf(nodes[i + 1]) === href) continue;
+    if (label.trim() !== href) line += ` (${href})`;
+    label = "";
+  }
+  return line;
+}
+
+/** A block of a Markdown document as plain text: a line for each paragraph, item of a list and row of a table. */
+function plainBlock(node: ProseMirrorNode): string {
+  const inner = node.content ?? [];
+  switch (node.type) {
+    case "paragraph":
+    case "heading":
+    case "codeBlock":
+      return plainLine(inner);
+    case "mathBlock":
+      return String(node.attrs?.latex ?? "");
+    case "image":
+      return String(node.attrs?.alt ?? "");
+    case "tableRow":
+      return inner.map((cell) => plainBlock(cell).replace(/\s+/g, " ").trim()).join(" | ");
+    case "bulletList":
+    case "orderedList":
+    case "taskList":
+      return inner
+        .map((item, i) => {
+          const mark = node.type === "orderedList" ? `${Number(node.attrs?.start ?? 1) + i}. ` : node.type === "taskList" ? (item.attrs?.checked ? "[x] " : "[ ] ") : "- ";
+          return mark + plainBlock(item).replace(/\n/g, `\n${" ".repeat(mark.length)}`);
+        })
+        .join("\n");
+    default:
+      return inner.map(plainBlock).filter(Boolean).join("\n");
+  }
+}
+
+/** Markdown the AI wrote as the plain text of a notice, which shows its signs as they are typed. */
+export function plainText(markdown: string): string {
+  // An address by itself has no marks, only signs of its own ("https://example.org/_a_").
+  if (/^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(markdown.trim())) return markdown;
+  // Each line stays one: Markdown would join those of a paragraph.
+  const lines = markdown.split("\n").map((line) => (line.trim() ? `${line.trimEnd()}  ` : ""));
+  let text = "";
+  let before = "";
+  for (const block of parseMarkdown(lines.join("\n")).content ?? []) {
+    const plain = plainBlock(block);
+    if (!plain) continue;
+    // An empty line between two parts, but not after a heading.
+    if (text) text += before === "heading" ? "\n" : "\n\n";
+    text += plain;
+    before = block.type;
+  }
+  return text
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .join("\n");
+}
+
+/** The variables for a notice: what the AI wrote is Markdown, and a notice is plain text. */
+export const noticeVariables = (vars: Record<string, string>) => aiAs(vars, plainText);
 
 /** A link or an image that ends before a text does. */
 const CLOSED_LINK = /!?\[[^[\]]*\]\([^()]*\)/g;

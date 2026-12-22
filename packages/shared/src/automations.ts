@@ -299,8 +299,9 @@ export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number];
 
 /**
  * Why a run was skipped. None counts as a failure: nothing left to run (only links to open), the conditions didn't
- * hold, no forecast, too much waiting work, no AI service, a spent budget, too many runs for one row, or the automation
- * was changed or turned off while its AI step was at work.
+ * hold, no forecast, too much waiting work, no AI service, AI steps turned off by an administrator, a spent budget, too
+ * many runs for one row, the automation was changed or turned off while its AI step was at work, or no web page could be
+ * read for the rows it was to add.
  */
 export const AUTOMATION_SKIP_REASONS = [
   "nothing",
@@ -308,6 +309,7 @@ export const AUTOMATION_SKIP_REASONS = [
   "weather_unavailable",
   "busy",
   "provider_unavailable",
+  "ai_off",
   "budget",
   "loop_guard",
   "changed",

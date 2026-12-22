@@ -664,6 +664,7 @@ export const it: Catalogue = {
   "automation.lastRunFailed": "Non riuscita {when}, su «{row}»:",
   "automation.lastRunFailedAt": "Non riuscita {when}:",
   "automation.skipped": "Niente da eseguire.",
+  "automation.skip.ai_off": "Saltata: un amministratore ha disattivato i passaggi IA.",
   "automation.skip.budget": "Saltata: il budget dell'IA è esaurito.",
   "automation.skip.busy": "Saltata: c'erano troppe esecuzioni in attesa.",
   "automation.skip.changed": "Saltata: l'automazione è stata modificata o disattivata mentre l'IA lavorava.",

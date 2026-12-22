@@ -370,6 +370,7 @@ const SKIP_TEXTS: Record<AutomationSkipReason, MessageKey> = {
   weather_unavailable: "automation.skip.weather_unavailable",
   busy: "automation.skip.busy",
   provider_unavailable: "automation.skip.provider_unavailable",
+  ai_off: "automation.skip.ai_off",
   budget: "automation.skip.budget",
   loop_guard: "automation.skip.loop_guard",
   changed: "automation.skip.changed",

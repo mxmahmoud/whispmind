@@ -665,6 +665,7 @@ export const de: Catalogue = {
   "automation.lastRunFailed": "Fehlgeschlagen {when}, für „{row}“:",
   "automation.lastRunFailedAt": "Fehlgeschlagen {when}:",
   "automation.skipped": "Nichts auszuführen.",
+  "automation.skip.ai_off": "Übersprungen: Ein Administrator hat KI-Schritte ausgeschaltet.",
   "automation.skip.budget": "Übersprungen: Das KI-Budget ist aufgebraucht.",
   "automation.skip.busy": "Übersprungen: Zu viele Ausführungen warteten.",
   "automation.skip.changed": "Übersprungen: Die Automation wurde geändert oder ausgeschaltet, während die KI arbeitete.",

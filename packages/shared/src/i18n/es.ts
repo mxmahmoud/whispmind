@@ -665,6 +665,7 @@ export const es: Catalogue = {
   "automation.lastRunFailed": "Falló {when}, en «{row}»:",
   "automation.lastRunFailedAt": "Falló {when}:",
   "automation.skipped": "Nada que ejecutar.",
+  "automation.skip.ai_off": "Omitida: un administrador desactivó los pasos de IA.",
   "automation.skip.budget": "Omitida: el presupuesto de IA está agotado.",
   "automation.skip.busy": "Omitida: había demasiadas ejecuciones en espera.",
   "automation.skip.changed": "Omitida: la automatización se cambió o se desactivó mientras la IA trabajaba.",

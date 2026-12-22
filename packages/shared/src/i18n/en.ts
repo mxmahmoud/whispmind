@@ -658,6 +658,7 @@ export const en = {
   "automation.lastRunFailed": "Failed {when}, on “{row}”:",
   "automation.lastRunFailedAt": "Failed {when}:",
   "automation.skipped": "Nothing to run.",
+  "automation.skip.ai_off": "Skipped: an administrator turned AI steps off.",
   "automation.skip.budget": "Skipped: the AI budget is used up.",
   "automation.skip.busy": "Skipped: too many runs were waiting.",
   "automation.skip.changed": "Skipped: the automation was changed or turned off while the AI was working.",

@@ -45,7 +45,7 @@ import { getInstanceSettings } from "./settings.js";
 import { addNotification } from "./notifications.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { addAiRows } from "./ai-rows.js";
-import { aiAddress, aiMarkdown, aiUrlCell, aiVariables, holdsAi, type AiOutcome } from "./ai-step.js";
+import { aiAddress, aiMarkdown, aiUrlCell, aiVariables, holdsAi, noticeVariables, type AiOutcome } from "./ai-step.js";
 import { sanitizeText } from "./ai-sanitize.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -381,11 +381,12 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       }
     });
   const fill = (text: string) => fillTemplate(formulas(text), vars);
-  /** A notice's text, in the reader's language: a page or a row without a title is "Untitled" there. */
+  /** A notice's text, in the reader's language: a page or a row without a title is "Untitled" there. It is plain text. */
   const fillNotice = (text: string) => {
     const computed = formulas(text);
+    const known = ctx.ai && holdsAi(text) ? noticeVariables(vars) : vars;
     const empty = [...titleVars].filter((name) => vars[name]?.trim() === "");
-    return (locale: Locale) => fillTemplate(computed, { ...vars, ...Object.fromEntries(empty.map((name) => [name, tIn(locale, "common.untitled")])) });
+    return (locale: Locale) => fillTemplate(computed, { ...known, ...Object.fromEntries(empty.map((name) => [name, tIn(locale, "common.untitled")])) });
   };
   /** A text written into a page as Markdown. */
   const markdown = (text: string) => (ctx.ai && holdsAi(text) ? aiMarkdown(formulas(text), vars, ctx.ai.scope) : fill(text));

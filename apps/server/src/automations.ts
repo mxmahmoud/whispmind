@@ -675,7 +675,7 @@ export function createAutomations(app: FastifyInstance) {
     const problem = aiStepProblem(steps);
     if (problem) throw new Error(t(AI_STEP_PROBLEMS[problem]));
     if (isGuest(author)) throw guestForbidden();
-    if (!aiStepsAllowed(db)) return "provider_unavailable";
+    if (!aiStepsAllowed(db)) return "ai_off";
     const step = steps[0] as AiStep;
     let row: DatabaseRow | null = opts.removed ?? null;
     if (rowId && !row) {
@@ -716,7 +716,9 @@ export function createAutomations(app: FastifyInstance) {
       const details = err.details as { limit?: unknown; retryAfter?: unknown } | undefined;
       if (err.code === "ai_run_limit" && details?.limit === "cool_down") return hold(a, rowId, lineId, opts, Number(details.retryAfter) * 1000 || 1000);
       if (err.statusCode === 429) return "budget";
-      if (err.statusCode === 404 || err.code === "ai_unavailable") return "provider_unavailable";
+      if (err.code === "ai_unavailable") return "provider_unavailable";
+      // Turned off, or its author disabled, since the checks above.
+      if (err.statusCode === 404) return aiStepsAllowed(db) ? "provider_unavailable" : "ai_off";
       throw err;
     }
   }

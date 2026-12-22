@@ -1643,6 +1643,18 @@ function linksOf(req: TaskRequest, output: AiTaskResult["output"]): unknown[] {
   return output.rows.flatMap((row) => columns.map((c) => row[c.id]));
 }
 
+/**
+ * Whether the rows were to come from the web, but no page could be read there. The automation then adds none (ai-step.ts,
+ * lacksWeb), so none are written: no call is made for them, and the run doesn't show rows that were never added.
+ */
+function withoutWeb(ctx: AiStepContext): boolean {
+  const req = taskOf(ctx.run.input);
+  if (req.output.kind !== "rows") return false;
+  const read = outputOf<ReadOutput>(ctx.steps, "read_web");
+  if (read?.pages.some((p) => !p.error)) return false;
+  return req.web || (!!req.rowUrl && (!ctx.run.input.web || !!read?.notices?.includes("web_failed")));
+}
+
 function checkTask(ctx: AiStepContext): AiStepResult {
   const req = taskOf(ctx.run.input);
   const sources = sourcesOf(ctx.steps);
@@ -1689,7 +1701,8 @@ function checkTask(ctx: AiStepContext): AiStepResult {
   const linked = new Set(linksOf(req, output));
   const cited = new Set(sources.filter((s) => s.url && linked.has(s.url)).map((s) => s.n));
   const { removed, ...base } = closing(ctx, [sanitizer], { cited, removed: 0 }, [
-    ...((req.workspace || req.web) && !sources.length ? (["nothing_found"] as const) : []),
+    // Without a web page there are no rows either: nothing "rests on what the model knows".
+    ...(withoutWeb(ctx) ? (ctx.run.input.web ? (["web_failed"] as const) : []) : (req.workspace || req.web) && !sources.length ? (["nothing_found"] as const) : []),
     ...((req.web || req.rowUrl) && !ctx.run.input.web ? (["web_off"] as const) : []),
   ]);
   return { output: { ...base, proposals: 0, removed }, detail: JSON.stringify(output) };
@@ -1728,9 +1741,9 @@ const taskRecipe: AiRecipe = {
       case "read_web":
         return readWeb(ctx, req.web, { address: req.rowUrl, only: req.domains });
       case "draft":
-        return draft(ctx, taskJob(ctx));
+        return withoutWeb(ctx) ? { output: { chars: 0, notices: [] }, detail: "[]", skipped: true } : draft(ctx, taskJob(ctx));
       case "review":
-        return review(ctx, taskJob(ctx));
+        return withoutWeb(ctx) ? { skipped: true } : review(ctx, taskJob(ctx));
       case "revise":
         return revise(ctx, taskJob(ctx));
       case "check":
