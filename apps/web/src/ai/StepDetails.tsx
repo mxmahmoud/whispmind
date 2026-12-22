@@ -66,6 +66,7 @@ export function stepDetails(step: Pick<AiRunStepView, "kind" | "shown">): ReactN
       return texts.length ? items(texts) : null;
     }
     case "search_workspace":
+    case "read_databases":
     case "search_help": {
       const { sources = [] } = shown as AiStepShown["search_workspace"];
       if (!sources.length) return <p>{t("ai.card.nothingFound")}</p>;

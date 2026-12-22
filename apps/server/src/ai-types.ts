@@ -32,6 +32,8 @@ export interface AiProviderInfo {
   efforts: string[];
   /** The effort runs use when the person chose none (the plugin's `effortRuns`). */
   runEffort?: AiEffortLevel;
+  /** The lowest effort administrators chose for any use (none chosen: absent): a lighter step doesn't go below it. */
+  lowestEffort?: AiEffortLevel;
   /** Whether it can search the web (a search service is set in the plugin). */
   search: boolean;
   /** The host of the search service, for the consent card ("searches through search.example.org"). */
@@ -90,7 +92,20 @@ export interface AiRetrieveRequest {
   /** Only this page (and what is under it). */
   pageId?: string;
   source: "workspace" | "help";
+  /** The language the person reads ("de"): the titles of the help are given in it. */
+  language?: string;
   signal?: AbortSignal;
+}
+
+export interface AiRetrieveResult {
+  sources: unknown[];
+  passages: AiPassage[];
+  /**
+   * The databases whose rows may answer the question (their ids), best first: those it names, and those its passages led
+   * to. The run reads their rows itself, with the person's rights then. Absent where the workspace may not be searched:
+   * a run then reads no database but those of the page it is about.
+   */
+  databases?: string[];
 }
 
 export interface AiSearchRequest {
@@ -116,7 +131,7 @@ export interface AiProvider {
   /** Asks the model. Throws an error with a `kind` (AiErrorKind) and maybe `retryAfterMs` when the service refuses. */
   complete(req: AiCompleteRequest): Promise<AiCompleteResult>;
   /** Passages of the pages the person may read, or of the app's help (rights checked for each page). */
-  retrieve?(req: AiRetrieveRequest): Promise<{ sources: unknown[]; passages: AiPassage[] }>;
+  retrieve?(req: AiRetrieveRequest): Promise<AiRetrieveResult>;
   /** Results of the web search service (addresses the run may then read). */
   search?(req: AiSearchRequest): Promise<{ results: { url: string; title: string; snippet?: string }[] }>;
 }

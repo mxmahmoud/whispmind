@@ -380,6 +380,7 @@ export const fr: Messages = {
   "ai.step.plan": "Préparation du plan",
   "ai.step.propose": "Préparation des modifications suggérées",
   "ai.step.queries": "Choix des recherches",
+  "ai.step.read_databases": "Lecture des bases de données",
   "ai.step.read_web": "Lecture de pages web",
   "ai.step.review": "Relecture du texte",
   "ai.step.revise": "Correction du texte",

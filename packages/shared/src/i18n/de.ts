@@ -381,6 +381,7 @@ export const de: Catalogue = {
   "ai.step.plan": "Vorgehen planen",
   "ai.step.propose": "Änderungsvorschläge vorbereiten",
   "ai.step.queries": "Suchbegriffe wählen",
+  "ai.step.read_databases": "Datenbanken lesen",
   "ai.step.read_web": "Webseiten lesen",
   "ai.step.review": "Text prüfen",
   "ai.step.revise": "Text korrigieren",

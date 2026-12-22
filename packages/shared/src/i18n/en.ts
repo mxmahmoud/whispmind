@@ -378,6 +378,7 @@ export const en = {
   "ai.step.plan": "Planning",
   "ai.step.propose": "Preparing suggested changes",
   "ai.step.queries": "Choosing what to search for",
+  "ai.step.read_databases": "Reading the databases",
   "ai.step.read_web": "Reading web pages",
   "ai.step.review": "Reviewing the text",
   "ai.step.revise": "Correcting the text",

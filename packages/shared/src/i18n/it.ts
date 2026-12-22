@@ -380,6 +380,7 @@ export const it: Catalogue = {
   "ai.step.plan": "Preparazione del piano",
   "ai.step.propose": "Preparazione delle modifiche suggerite",
   "ai.step.queries": "Scelta delle ricerche",
+  "ai.step.read_databases": "Lettura dei database",
   "ai.step.read_web": "Lettura di pagine web",
   "ai.step.review": "Revisione del testo",
   "ai.step.revise": "Correzione del testo",

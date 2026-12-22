@@ -132,6 +132,11 @@ describe("AI assistant: the service it gives to AI runs", () => {
     expect(deepseek).not.toBe(compatible);
     // The effort of runs as the service takes it: DeepSeek has no medium.
     expect(deepseek.info()).toMatchObject({ service: "deepseek", guests: true, efforts: ["default", "fast", "thorough", "max"], runEffort: "high" });
+    // The lowest of the levels chosen for a use: a lighter step of a run doesn't go below it.
+    expect(deepseek.info().lowestEffort).toBe("high");
+    expect(compatible.info()).not.toHaveProperty("lowestEffort");
+    const levels = await enable({ effortQuick: "low", effortChat: "default", effortRuns: "medium" });
+    expect(levels.info().lowestEffort).toBe("low");
     expect(JSON.stringify([compatible.info(), deepseek.info()])).not.toContain(KEY);
 
     // Without a key, it is there but can't be used; turned off, there is none.
@@ -429,6 +434,17 @@ describe("AI assistant: the service it gives to AI runs", () => {
     expect(help.passages[0]).toMatchObject({ id: "reminders", title: "Reminders" });
     expect(help.passages[0]!.text.length).toBeGreaterThan(50);
     expect(help.sources[0]).toEqual({ id: "reminders", title: "Reminders" });
+    const german = await service.retrieve!({ userId: aliceId, query: "Wie stelle ich eine Erinnerung ein?", source: "help", language: "de" });
+    expect(german.sources[0]).toEqual({ id: "reminders", title: "Erinnerungen" });
+    // The databases whose rows may answer, for the run to read: those the person may read, those of one page apart.
+    const db = (await boris.post("/api/databases", { workspaceId: ws, parentId: trip, title: "Zygomatiques" })).json().database.id as string;
+    const databases = async (userId: string, pageId?: string) =>
+      (await service.retrieve!({ userId, query: "zygomatique", pageId, source: "workspace" })).databases;
+    expect(await databases(borisId)).toEqual([db]);
+    expect(await databases(borisId, trip)).toEqual([db]);
+    expect(await databases(borisId, packing)).toEqual([]);
+    expect(await databases(aliceId)).toEqual([]);
+    expect(help).not.toHaveProperty("databases");
     expect(await service.retrieve!({ userId: borisId, query: "  ", source: "workspace" })).toEqual({ sources: [], passages: [] });
     expect(await service.retrieve!({ userId: borisId, query: "zygomatique", source: "elsewhere" as "help" })).toEqual({ sources: [], passages: [] });
     // No model is asked, and nothing counts.

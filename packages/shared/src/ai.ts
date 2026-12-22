@@ -166,7 +166,8 @@ export type AiTaskDepth = (typeof AI_TASK_DEPTHS)[number];
 /**
  * The kinds of steps, in the order they may come (a run has only some of them):
  * - plan: what has to be found out (a question); queries: what to search the web for (an automation);
- * - search_workspace, search_help, search_web: passages and results found; read_web: the pages read;
+ * - search_workspace, search_help, search_web: passages and results found; read_databases: the rows of the databases
+ *   that fit the request; read_web: the pages read;
  * - note: notes on each sub-question; draft, review, revise: the text, its review, the corrections;
  * - propose: suggested changes; check: links, references and suggested changes checked by the server.
  */
@@ -174,6 +175,7 @@ export const AI_RUN_STEP_KINDS = [
   "plan",
   "queries",
   "search_workspace",
+  "read_databases",
   "search_help",
   "search_web",
   "read_web",
@@ -268,6 +270,7 @@ export interface AiStepShown {
   plan: { questions: { text: string; source: "workspace" | "help" | "web" | "none"; query: string }[]; outline: string[] };
   queries: { queries: string[] };
   search_workspace: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
+  read_databases: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
   search_help: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
   search_web: { searches: { query: string; results: { url: string; title: string }[]; failed: boolean }[] };
   /** `error`: a code of ai-web.ts (timeout, http_status…) for a page that couldn't be read. */
