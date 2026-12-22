@@ -437,25 +437,56 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   const done = ctx.done ?? nothingDone();
   const note = (text: string) => (result.notes ??= []).push(text);
   const place = ctx.place ?? ctx.pageId;
+  /** Nobody but the runner learns what {{= }} and {{calc…}} give: then they take from all that the runner can read. */
+  const stays = staysWithRunner(ctx.saved ?? config.steps);
   /**
-   * What {{= }} and {{calc…}} may take from, as others read what the steps write. Null when nobody but the runner learns of it:
-   * then all that they can read, as it is without a place, which has no row and no views.
+   * What they may take from, as others read what the steps write. Null where nobody else learns anything: of a button that tells
+   * only whoever presses it, and without a place, which has no row and no views.
    */
-  const reach: Reach | null =
-    place === null || staysWithRunner(ctx.saved ?? config.steps) ? null : reachOf(db, user, { place, page: ctx.pageId ?? place, mayTell: !!ctx.routine });
+  const reach: Reach | null = place === null || (stays && !ctx.routine) ? null : reachOf(db, user, { place, page: ctx.pageId ?? place, mayTell: !!ctx.routine });
+  /**
+   * Works out a value with the rights that `ask` gives, or with all those of the runner (null).
+   *
+   * How a routine's run went is shown to everyone who can open its database, also when its steps tell only its owner, and
+   * whoever may edit a column or a view that a step names chooses when that fails. So a value that not all of them may open never
+   * fails the run: what went wrong with it stands in the owner's notice, in its place.
+   */
+  const workOut = <R>(ask: (reach: Reach) => R, work: (rights: R | null) => string): string => {
+    if (!reach) return work(null);
+    let rights: R | null = null;
+    try {
+      rights = ask(reach);
+    } catch (err) {
+      if (!stays || !(err instanceof HttpError)) throw err;
+      if (err.code === BEYOND_READERS) {
+        try {
+          return work(null);
+        } catch (failure) {
+          return failure instanceof Error ? failure.message : String(failure);
+        }
+      }
+      // What the runner can't open themselves: worked out without it.
+    }
+    return work(rights);
+  };
   /**
    * {{= formula}}: computed as a formula column of the current row would be, e.g. {{= dateAdd(prop("Due"), 1, "weeks")}}.
    * Someone without an account gets none: a formula reads the row's columns.
    */
   const compute = (expression: string): string => {
     if (anonymous) return "";
-    try {
-      const canRead = reach && ctx.row ? reach.ofFormula(ctx.row.databaseId, expression) : canReadAs(db, user.id);
-      return formulaText(evaluateExpression(db, expression, ctx.row ?? null, canRead));
-    } catch (err) {
-      if (err instanceof FormulaError) throw new HttpError(400, "bad_formula", t("button.formulaFailed", { expression: expression.trim(), message: err.message }));
-      throw err;
-    }
+    const row = ctx.row ?? null;
+    return workOut(
+      (within) => (row ? within.ofFormula(row.databaseId, expression) : null),
+      (canRead) => {
+        try {
+          return formulaText(evaluateExpression(db, expression, row, canRead ?? canReadAs(db, user.id)));
+        } catch (err) {
+          if (err instanceof FormulaError) throw new HttpError(400, "bad_formula", t("button.formulaFailed", { expression: expression.trim(), message: err.message }));
+          throw err;
+        }
+      },
+    );
   };
   let formulaCount = 0;
   /**
@@ -558,7 +589,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
    * One calculation over the rows that a view keeps, as the query route answers it to the runner; when others learn of it, only
    * from what they may open as well.
    */
-  const calculation = (databaseId: string, viewId: string, { column, fn }: { column: string | null; fn: string }): CalcResult | null => {
+  const calculation = (databaseId: string, viewId: string, { column, fn }: { column: string | null; fn: string }): string => {
     if (!getPageRole(db, user.id, databaseId)) throw notFound();
     const view = findView(db, databaseId, viewId);
     if (!view) throw notFound();
@@ -568,17 +599,21 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     if (!(CALC_FUNCTIONS as readonly string[]).includes(fn)) throw badCalculation();
     const naming = allViewFilters(view.config).filter((f) => isRelationIdentityOperator(f.operator));
     const goesBy = [...conditionsOf(view.config), ...naming].map((f) => f.propertyId);
-    const may = reach?.ofCalculation(databaseId, prop ? [prop.id, ...goesBy] : goesBy);
-    const { rows, rollupTargets } = matchingRows(db, {
-      databaseId,
-      properties,
-      view,
-      // In any order: it changes nothing for a calculation, and may go by columns that nothing else needs.
-      conditions: { ...view.config, sorts: [] },
-      reader: { id: user.id, canRead: may?.canRead ?? canReadAs(db, user.id) },
-      ...(may ? { columns: properties.filter((p) => may.columns.has(p.id)) } : {}),
-    });
-    return calculate(rollupTargets, prop, fn as CalcFunction, rows);
+    return workOut(
+      (within) => within.ofCalculation(databaseId, prop ? [prop.id, ...goesBy] : goesBy),
+      (may) => {
+        const { rows, rollupTargets } = matchingRows(db, {
+          databaseId,
+          properties,
+          view,
+          // In any order: it changes nothing for a calculation, and may go by columns that nothing else needs.
+          conditions: { ...view.config, sorts: [] },
+          reader: { id: user.id, canRead: may?.canRead ?? canReadAs(db, user.id) },
+          ...(may ? { columns: properties.filter((p) => may.columns.has(p.id)) } : {}),
+        });
+        return calcText(calculate(rollupTargets, prop, fn as CalcFunction, rows));
+      },
+    );
   };
 
   /**
@@ -597,7 +632,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       if (!view) throw new HttpError(404, "not_found", t("button.calcMissing", { name }));
       // In the runner's language, whoever set the steps off: a condition may compare texts that are worked out.
       const locale = isLocale(user.locale) ? user.locale : DEFAULT_LOCALE;
-      vars[name] = calcText(withLocale(locale, () => calculation(view.databaseId, parsed.viewId, { column: parsed.propertyId, fn: parsed.fn })));
+      vars[name] = withLocale(locale, () => calculation(view.databaseId, parsed.viewId, { column: parsed.propertyId, fn: parsed.fn }));
     }
   };
 

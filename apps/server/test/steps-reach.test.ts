@@ -482,6 +482,86 @@ describe("steps that tell only the person they run as", () => {
   });
 });
 
+describe("how a run went, which everyone who can open its database is shown", () => {
+  /** All that Kim is told of the latest run but when it was and how long it took. */
+  const seenByKim = async (id: string) => {
+    const { status, reason, error, note, outcome } = (await lastRun(id, kim))!;
+    return { status, reason, error, note, outcome };
+  };
+  const digest = async () => (await noticesOf(alex)).find((n) => n.title === "Digest")?.excerpt;
+  /** 1 where the customer's phone number holds `guess`, else what `other` gives. */
+  const guessing = (guess: string, other: string) => `if(contains(${TO_PHONE}, "${guess}"), 1, ${other})`;
+  const RIGHT = PHONE.slice(0, -2);
+  const WRONG = "CUSTOMER-XX";
+  const OUT_OF_RANGE = 'dateAdd(now(), 10 ^ 300, "hours")';
+
+  it("says nothing of a value that they can't open, and its owner is told what went wrong with it", async () => {
+    const { db, row } = await tickets();
+    // The one ticket about the customer.
+    await filterView(alex, db, [{ propertyId: db.col.Customer, operator: "is_not_empty" }]);
+    const failed = 'Formula “prop("Info")”: ';
+    const unfit = "This calculation is not available for this column.";
+    const cases: [body: string, other: string, told: string][] = [
+      ['{{= prop("Info")}}', "1 / 0", `${failed}Division by zero.`],
+      ['{{= prop("Info")}}', OUT_OF_RANGE, `${failed}The formula can't be worked out with these values.`],
+      [`{{calc.${db.view}.${db.col.Info}.sum}}`, '"none"', unfit],
+      [`{{calc.${db.view}.Info.average}}`, "true", unfit],
+    ];
+    for (const [body, other, told] of cases) {
+      const id = await routine(db, [tell([runner], "Digest", body)]);
+      for (const [guess, says] of [[RIGHT, "1"], [WRONG, told]] as const) {
+        await setFormula(kim, db, "Info", guessing(guess, other));
+        await change(kim, db, row, { Note: randomUUID() });
+        await settle();
+        expect(await seenByKim(id), `${body} ${guess}`).toEqual({ status: "ok", reason: null, error: null, note: null, outcome: { told: 1 } });
+        expect(await digest(), `${body} ${guess}`).toBe(says);
+      }
+      await alex.delete(`/api/automations/${id}`);
+    }
+  });
+
+  it("doesn't hang on a column that no step names", async () => {
+    const { db, row } = await tickets();
+    const steps = [[tell([runner], "Digest", '{{= prop("Amount")}}')], [setSummary(db, "Seen on {{today}}")], [setSummary(db, '{{= prop("Amount")}}')]];
+    for (const [i, step] of steps.entries()) {
+      const id = await routine(db, step);
+      const seen = [];
+      for (const [n, guess] of [RIGHT, WRONG].entries()) {
+        await setFormula(kim, db, "Info", guessing(guess, OUT_OF_RANGE));
+        await change(kim, db, row, { Amount: 10 * i + n });
+        await settle();
+        seen.push(await seenByKim(id));
+      }
+      expect(seen[0]).toMatchObject({ status: "ok" });
+      expect(seen[1]).toEqual(seen[0]);
+      await alex.delete(`/api/automations/${id}`);
+    }
+    // It is the error of its cells, and the rest of the database can be read.
+    const res = await alex.get(`/api/databases/${db.id}`);
+    expect(res.statusCode).toBe(200);
+    const shown = (res.json().database.rows as { id: string; values: Record<string, unknown> }[]).find((r) => r.id === row)!;
+    expect(shown.values[db.col.Info!]).toEqual({ kind: "error", value: "The formula can't be worked out with these values." });
+    expect(shown.values[db.col.Note!]).toBe("NOTE");
+  });
+
+  it("is still a failure when what went wrong is open to all of them", async () => {
+    const { db, row } = await tickets();
+    const id = await routine(db, [tell([runner], "Digest", '{{= prop("Info")}}')]);
+    await setFormula(kim, db, "Info", 'prop("Amount") / 0');
+    await change(kim, db, row, { Amount: 1 });
+    await settle();
+    expect(await lastRun(id)).toMatchObject({ status: "error", error: 'Step 1: Formula “prop("Info")”: Division by zero.' });
+    expect(await seenByKim(id)).toMatchObject({ status: "error", error: null, outcome: {} });
+    expect(await digest()).toBeUndefined();
+    // A calculation over what the owner can't open themselves tells them nothing of it, as before.
+    const own = await routine(db, [tell([runner], "Digest", `Credits: {{calc.${db.view}.${db.col.Credits}.count_values}}`)], onChange, kim);
+    await change(alex, db, row, { Amount: 2 });
+    await settle();
+    expect(await lastRun(own, kim)).toMatchObject({ status: "ok", error: null });
+    expect(JSON.stringify(await noticesOf(kim))).not.toMatch(HIDDEN);
+  });
+});
+
 describe("the steps after an AI step", () => {
   const provider: AiProvider = {
     info: () => ({ available: true, provider: "anthropic", model: "test-model", service: "anthropic", guests: false, efforts: ["default"], search: true, searchHost: null }),
