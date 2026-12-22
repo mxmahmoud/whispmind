@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMatch, useNavigate, useSearchParams } from "react-router-dom";
 import { t, type Automation, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
+import { unknownAiVariable } from "../buttons/aiStepForm";
+import { written as asWritten } from "../buttons/ButtonEditor";
 import { Button } from "../components/ui";
-import { takesOver } from "../database/automationForm";
+import { canRunNow, hasRow, liveRun, takesOver } from "../database/automationForm";
 import { useDatabaseList } from "../database/hooks";
 import { api, ApiError } from "../lib/api";
 import { askConfirm, showAlert } from "../lib/confirm";
@@ -35,6 +37,7 @@ import { sectionsFor } from "./sections/order";
 import type { EditorContext } from "./sections/types";
 import { PickedPlaceContext, type ChosenPlace } from "./SourceChooser";
 import { Switch } from "./Switch";
+import { TrialButton, useTrial } from "./Trial";
 import { closedLine, reducedSentence, sentenceParts } from "./summary";
 import { needsDatabase, whenChoiceOf } from "./when";
 
@@ -51,7 +54,7 @@ interface Refusal {
 }
 
 /** The form as compared to tell whether something was changed: the switch and the name's outer spaces don't count. */
-const written = (form: RoutineForm) => JSON.stringify({ ...form, enabled: false, wantsRead: false, name: form.name.trim() });
+const written = (form: RoutineForm) => asWritten({ ...form, enabled: false, wantsRead: false, name: form.name.trim() });
 
 /** What a save would send, apart from whether it is on: two forms that send the same are the same routine. */
 const sent = (form: RoutineForm) => JSON.stringify({ ...bodyOf(form), enabled: false });
@@ -65,6 +68,15 @@ function enabledOnSave(form: RoutineForm, server: Automation | null, left: boole
   // A routine that ran only by hand and gets a time or a change now starts like a new one.
   if (server && server.trigger.type !== "manual") return server.enabled;
   return !left && onlyOwner(form);
+}
+
+/**
+ * Whether it is on after the save before a trial: as before. One that ran only by hand does not start running by
+ * itself for having been tried.
+ */
+function enabledAfterTrial(form: RoutineForm, server: Automation, left: boolean): boolean {
+  if (form.when.type === "manual") return enabledOnSave(form, server, left);
+  return server.trigger.type !== "manual" && server.enabled;
 }
 
 /** The row a refusal of the server's belongs to (the codes of the save checks); null: none in particular. */
@@ -194,6 +206,7 @@ export function RoutineEditor({
   id,
   databaseId,
   starter,
+  run: ran,
   onClose,
   onBack,
 }: {
@@ -202,6 +215,8 @@ export function RoutineEditor({
   databaseId?: string;
   /** The ready-made start a new routine is made from. */
   starter?: string;
+  /** A run started before it was opened: the history opens at it. */
+  run?: string;
   onClose: () => void;
   /** Back to the list the routine was opened from, where that list is in the same dialog. */
   onBack?: () => void;
@@ -236,8 +251,17 @@ export function RoutineEditor({
   const [justSaved, setJustSaved] = useState(false);
   const [picked, setPicked] = useState<RoutineRefs["pages"]>({});
   const asked = params.get("tab") === "history" ? "history" : "settings";
-  const [tab, setTab] = useState<EditorTab>(asked);
-  useEffect(() => setTab(asked), [asked]);
+  const [tab, setTab] = useState<EditorTab>(ran ? "history" : asked);
+  // The address asks for a tab when it changes; a run given on opening has its own.
+  const askedBefore = useRef(asked);
+  useEffect(() => {
+    if (askedBefore.current === asked) return;
+    askedBefore.current = asked;
+    setTab(asked);
+  }, [asked]);
+  /** The run the history is to show, and the one that was started as a trial. */
+  const [focus, setFocus] = useState<string | null>(ran ?? null);
+  const [tried, setTried] = useState<string | null>(null);
 
   if (draft && draft.form.id !== routineId) {
     // Another routine was asked for while this one was open.
@@ -245,6 +269,8 @@ export function RoutineEditor({
     setOpen(null);
     setRefusal(null);
     setJustSaved(false);
+    setFocus(null);
+    setTried(null);
   } else if (!draft && user && offers) {
     if (!routineId) {
       const form = newForm(user, offers, { databaseId, starter });
@@ -290,7 +316,7 @@ export function RoutineEditor({
     edit: true,
     pause: !!automation,
     turnOn: !!automation,
-    run: !!automation && (automation.trigger.type === "schedule" || automation.trigger.type === "manual"),
+    run: !!automation && canRunNow(automation, user),
     delete: !!automation,
   };
   const enabled = toggle.isPending ? toggle.variables.enabled : !!automation?.enabled;
@@ -328,14 +354,25 @@ export function RoutineEditor({
   }
 
   /**
-   * Writes the form. `turnOn`: the switch asked for it. Resolves to null when nothing was saved, and else says whether
-   * something was typed meanwhile, which is then still to be saved.
+   * Writes the form. `how`: "on" when the switch asked for it, "trial" before a trial, which changes nothing about
+   * whether it is on. Resolves to null when nothing was saved, and else says whether something was typed meanwhile,
+   * which is then still to be saved.
    */
-  async function write(turnOn = false): Promise<{ typed: boolean } | null> {
+  async function write(how: "save" | "on" | "trial" = "save"): Promise<{ typed: boolean } | null> {
     if (!draft || !user || save.isPending) return null;
     const { form } = draft;
     if (automation && takesOver(automation, user) && !(await askConfirm(takeover(), { confirmLabel: t("common.save") }))) return null;
-    const next = { ...form, enabled: turnOn || enabledOnSave(form, automation, leftToDo(form, { database }).length > 0) };
+    const unfinished = leftToDo(form, { database }).length > 0;
+    const onAfter = how === "trial" && automation ? enabledAfterTrial(form, automation, unfinished) : enabledOnSave(form, automation, unfinished);
+    const next = { ...form, enabled: how === "on" || onAfter };
+    // A value the AI step no longer gives would be written out as it stands: the server does not look for that.
+    const unknown = form.kind === "steps" ? unknownAiVariable(form.steps) : null;
+    if (unknown) {
+      setRefusal({ section: "what", text: t("automation.aiUnknownVariable", unknown) });
+      setTab("settings");
+      setOpen("what");
+      return null;
+    }
     setRefusal(null);
     const before = edits.current;
     let stored: Automation;
@@ -377,7 +414,7 @@ export function RoutineEditor({
         setTab("settings");
         return setOpen(form && rowsFor(form).includes(first.section) ? first.section : "what");
       }
-      if (dirty) return void (await write(true));
+      if (dirty) return void (await write("on"));
     }
     setRefusal(null);
     try {
@@ -386,6 +423,12 @@ export function RoutineEditor({
       if (form) refuse(error, form);
       else void showAlert(routineErrorText(error));
     }
+  }
+
+  /** The history, at the run that was just started. */
+  function showRun(runId: string | null) {
+    setFocus(runId);
+    setTab("history");
   }
 
   async function runNow() {
@@ -398,8 +441,7 @@ export function RoutineEditor({
       if (dirty && !(await write())) return;
     }
     try {
-      await run.mutateAsync({ id: automation.id });
-      setTab("history");
+      showRun(await run.mutateAsync({ id: automation.id }));
     } catch (error) {
       void showAlert(routineErrorText(error));
     }
@@ -420,10 +462,29 @@ export function RoutineEditor({
 
   const canClose = () => !dirty || askConfirm(t("common.discardChanges"), { confirmLabel: t("common.discard"), danger: true });
 
+  const mine = !!automation && automation.createdBy === user?.id;
+  const trial = useTrial({
+    id: automation?.id ?? null,
+    // Of a saved message or task, for the person it runs as. A removed row can't be tried with.
+    offered:
+      mine && !reduced && !gone && user?.role !== "guest" && !!form && form.kind !== "steps" && !isUnreadable(form.when) && form.when.type !== "row_removed",
+    rows: form && !isUnreadable(form.when) && hasRow(form.when) ? (database?.rows ?? []) : null,
+    dirty,
+    save: async () => !!(await write("trial")),
+    started: (runId) => {
+      setTried(runId);
+      showRun(runId);
+    },
+  });
+  // One trial at a time.
+  const trying = trial.pending || !!automation?.runs.some((r) => liveRun(r) && (r.outcome?.trial || r.id === tried));
+
   if (!user) return null;
 
   const items: RoutineMenuItem[] = [];
   if (automation && can.run && !reduced) items.push({ id: "run-now", label: t("automation.runNow"), run: () => void runNow() });
+  // While it is on there is no status line: the trial is listed here then.
+  if (trial.available && enabled && !manual && !trying) items.push({ id: "try", label: t("routine.trial.button"), run: trial.start });
   if (automation && can.delete) items.push({ id: "delete", label: t("common.delete"), danger: true, run: () => void destroy() });
 
   const shownName = form?.name ?? automation?.name ?? "";
@@ -512,7 +573,15 @@ export function RoutineEditor({
         headerScrolls={open !== null}
         attributes={{ "data-routine-editor": routineId ?? "new" }}
         bar={bar}
-        header={<EditorHeader sentence={sentence} status={status} tab={routineId && !reduced ? tab : null} onTab={setTab} />}
+        header={
+          <EditorHeader
+            sentence={sentence}
+            status={status}
+            statusEnd={trial.available ? <TrialButton disabled={trying || save.isPending} onClick={trial.start} /> : null}
+            tab={routineId && !reduced ? tab : null}
+            onTab={setTab}
+          />
+        }
         footer={
           reduced ? (
             <Leave label={t("common.close")} onClose={onClose} />
@@ -532,7 +601,7 @@ export function RoutineEditor({
         }
       >
         {history ? (
-          <History id={routineId} mine={ctx?.mine ?? false} />
+          <History id={routineId} mine={mine} refs={refs} focus={focus} trial={tried} onRun={showRun} />
         ) : loading ? (
           <p className={`p-3 text-sm ${query.error ? "text-red-600 dark:text-red-400" : "text-neutral-500"}`}>
             {query.error ? routineErrorText(query.error) : t("common.loading")}
@@ -565,6 +634,7 @@ export function RoutineEditor({
           })
         )}
       </Overlay>
+      {trial.dialog}
     </PickedPlaceContext.Provider>
   );
 }

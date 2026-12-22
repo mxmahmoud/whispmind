@@ -279,7 +279,11 @@ export const openRows = () => all("[data-routine-section]").filter((row) => row.
 export const toggleRow = (id: string) => click(all("button", section(id))[0]);
 export const value = (id: string) => one("[data-routine-value]", section(id)).textContent;
 export const summary = () => one("[data-routine-summary]").textContent;
-export const status = () => one("[data-routine-status]")?.textContent ?? null;
+/** What the status line says, without the control at its end. */
+export const status = () => {
+  const line = one("[data-routine-status]");
+  return line ? one("span", line).textContent : null;
+};
 export const button = (label: string) => all("button").find((b) => b.textContent === label);
 
 // React sets the type of an input as a property, so it is read from what React holds.

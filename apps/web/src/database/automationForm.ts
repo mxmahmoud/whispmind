@@ -30,13 +30,13 @@ import {
 } from "@whispmind/shared";
 
 /*
- * The pure parts of the automations dialog (Automations.tsx, AutomationConditions.tsx): what a form holds, what it
- * saves, and what it says about a saved automation. No React here, so they can be tested alone.
+ * The pure parts of the form of a routine (routines/, AutomationConditions.tsx): what a trigger, a condition and the
+ * steps may hold, what is saved, and who may run it. No React here, so they can be tested alone.
  */
 
 /* ---------- Triggers ---------- */
 
-export type TriggerType = AutomationTrigger["type"];
+type TriggerType = AutomationTrigger["type"];
 
 /** Whether a trigger is about a row. A schedule and "only by hand" have none: no step and no condition can read one. */
 export const hasRow = (trigger: AutomationTrigger): boolean => trigger.type !== "schedule" && trigger.type !== "manual";
@@ -45,7 +45,7 @@ export const hasRow = (trigger: AutomationTrigger): boolean => trigger.type !== 
 export const watchable = (p: DatabaseProperty) => !COMPUTED_TYPES.includes(p.type);
 
 /** The columns a trigger of this type may name. */
-export const triggerColumns = (type: TriggerType, properties: DatabaseProperty[]) =>
+const triggerColumns = (type: TriggerType, properties: DatabaseProperty[]) =>
   type === "date_reached" ? properties.filter((p) => p.type === "date") : type === "property_changed" ? properties.filter(watchable) : [];
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -218,39 +218,6 @@ export function optionName(prop: DatabaseProperty | undefined, value: string, pe
   return optionOf(prop, value)?.name ?? t("automation.optionGone");
 }
 
-/** "When a row is added", "2 days before the date in Due arrives (People, Forms only)"… A schedule is told by its caller. */
-export function whenText(trigger: AutomationTrigger, properties: DatabaseProperty[], people: readonly Named[] = []): string {
-  const column = (id: string) => properties.find((p) => p.id === id);
-  let when: string;
-  if (trigger.type === "row_added") when = t("automation.when.row_added");
-  else if (trigger.type === "row_removed") when = t("automation.when.row_removed");
-  else if (trigger.type === "schedule") when = t("automation.trigger.schedule");
-  else if (trigger.type === "manual") when = t("automation.trigger.manual");
-  else if (trigger.type === "row_changed") {
-    // Without listed columns any column a person fills in counts.
-    const names = trigger.propertyIds.map((id) => column(id)?.name ?? "?");
-    when = names.length
-      ? t("automation.when.changes", { column: new Intl.ListFormat(intlLocale(), { type: "disjunction" }).format(names) })
-      : t("routine.line.rowChanged");
-  }
-  else if (trigger.type === "date_reached") {
-    const name = column(trigger.propertyId)?.name ?? "?";
-    when = trigger.offset?.n
-      ? t("automation.when.date_before", { offset: offsetText(trigger.offset), column: name })
-      : t("automation.when.date_reached", { column: name });
-  } else {
-    const prop = column(trigger.propertyId);
-    const name = prop?.name ?? "?";
-    when = trigger.to ? t("automation.when.becomes", { column: name, value: optionName(prop, trigger.to, people) }) : t("automation.when.changes", { column: name });
-  }
-  if (!isRowTrigger(trigger) || !trigger.from?.length) return when;
-  const counted = originsOf(trigger);
-  if (counted.length === originChoices(trigger).length) return when;
-  // Origins that can't set this trigger off (saved through the API) still say what was asked for.
-  const who = counted.length ? counted : CHANGE_ORIGINS.filter((o) => trigger.from!.includes(o));
-  return t("automation.when.by", { when, who: who.map((o) => t(ORIGIN_LABELS[o])).join(", ") });
-}
-
 /* ---------- Time zone ---------- */
 
 /** The zones to offer: the server's (null), this device's, and the one saved when it is another. */
@@ -377,10 +344,6 @@ function firstStep(trigger: AutomationTrigger, databaseId: string | null): Butto
   }
 }
 
-/** What the steps start as: those saved or of an example, else one that fits the trigger. */
-export const initialSteps = (written: readonly ButtonStep[] | undefined, trigger: AutomationTrigger, databaseId: string | null): ButtonStep[] =>
-  written?.length ? [...written] : [firstStep(trigger, databaseId)];
-
 /**
  * The steps once another trigger is chosen. What someone wrote stays, also a step the new trigger can't have: they are
  * told when they save (triggerStepsProblem), or go back to the trigger they had. Only the empty step to start from gives
@@ -452,13 +415,13 @@ export const hasLiveRun = (list: readonly Pick<Automation, "runs">[] | undefined
 
 type Viewer = Pick<PublicUser, "id" | "role"> | null | undefined;
 
-/** "Run now" is for a schedule, and for the person it runs as or an administrator. */
+/** "Run now" is for a routine that has no row, and for the person it runs as: nobody else starts it by hand. */
 export const canRunNow = (a: Pick<Automation, "trigger" | "createdBy">, user: Viewer) =>
-  a.trigger.type === "schedule" && !!user && (a.createdBy === user.id || user.role === "admin");
+  (a.trigger.type === "schedule" || a.trigger.type === "manual") && !!user && a.createdBy === user.id;
 
-/** "Run again" is for a run that failed or was skipped, and for the person it runs as or an administrator. */
+/** "Run again" is for a run that failed or was skipped, and for the person it runs as. */
 export const canRunAgain = (a: Pick<Automation, "createdBy">, run: Pick<AutomationRun, "status"> | undefined, user: Viewer) =>
-  (run?.status === "error" || run?.status === "skipped") && !!user && (a.createdBy === user.id || user.role === "admin");
+  (run?.status === "error" || run?.status === "skipped") && !!user && a.createdBy === user.id;
 
 /** Saving makes the person saving the one it runs as, so someone else's asks first. */
 export const takesOver = (a: Pick<Automation, "createdBy"> | null, user: Viewer) => !!a && !!user && a.createdBy !== user.id;
@@ -490,42 +453,7 @@ export function automationBody(form: AutomationForm) {
   };
 }
 
-/* ---------- Examples to start from ---------- */
-
-export const STARTERS = ["remind", "added", "weekly"] as const;
-export type StarterId = (typeof STARTERS)[number];
-
-export interface Draft {
-  name: string;
-  trigger: AutomationTrigger;
-  steps: ButtonStep[];
-}
+/* ---------- Variables ---------- */
 
 /** `{{row.<column>}}`, by the column's name unless the name would break the placeholder. */
 export const rowVariable = (p: DatabaseProperty) => `{{row.${/[{}]/.test(p.name) ? p.id : p.name}}}`;
-
-/** An example to start from, ready to edit; null when the database lacks what it needs (a date column). */
-export function starterDraft(id: StarterId, data: Pick<DatabaseData, "properties">, now = new Date(), zone = browserTimeZone()): Draft | null {
-  const title = data.properties.find((p) => p.type === "title");
-  const named = title ? rowVariable(title) : "";
-  if (id === "remind") {
-    const date = data.properties.find((p) => p.type === "date");
-    if (!date) return null;
-    return {
-      name: t("automation.starter.remind.name"),
-      trigger: { type: "date_reached", propertyId: date.id, offset: { n: 1, unit: "days" } },
-      steps: [{ type: "notify", to: [{ kind: "runner" }], title: t("automation.starter.remind.notice", { title: named }).trim() }],
-    };
-  }
-  if (id === "added")
-    return {
-      name: t("automation.starter.added.name"),
-      trigger: { type: "row_added" },
-      steps: [{ type: "notify", to: [{ kind: "runner" }], title: t("automation.starter.added.notice", { title: named }).trim() }],
-    };
-  return {
-    name: t("automation.starter.weekly.name"),
-    trigger: { ...(defaultTrigger("schedule", data.properties, undefined, now, zone) as Extract<AutomationTrigger, { type: "schedule" }>), weekdays: [1], time: "08:00" },
-    steps: [{ type: "notify", to: [{ kind: "runner" }], title: t("automation.starter.weekly.notice") }],
-  };
-}

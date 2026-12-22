@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import {
   ArrowUpDown,
   ChevronLeft,
@@ -55,7 +55,6 @@ import {
 import { Popover } from "./Popover";
 import { NewPropertyPicker, PropertySettings } from "./PropertySettings";
 import { TemplatesMenu } from "./TemplatesMenu";
-import { AutomationsDialog } from "./Automations";
 import { FormDialog } from "./FormDialog";
 import { PropertyIcon } from "./icons";
 import { AddFilterMenu, FilterBar, newFilter, type FilterFocus } from "./Filters";
@@ -69,6 +68,9 @@ import { askConfirm, showAlert } from "../lib/confirm";
 import { useIsMobile } from "../lib/mobile";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
+
+// Loaded when the tool is first used: a database page must not carry the editor of routines before that.
+const DatabaseRoutines = lazy(() => import("../routines/DatabaseRoutines").then((m) => ({ default: m.DatabaseRoutines })));
 
 export const viewTypeLabel = (type: ViewType) => t(`view.${type}` as MessageKey);
 
@@ -158,7 +160,7 @@ export function ViewBar({
 
   // What this view type and this person's role offer, in the order shown.
   const popover = (kind: PopoverKind) => (anchor: HTMLElement) => setMenu({ kind, anchor });
-  const routines: ViewTool = { kind: "automations", icon: Zap, label: t("automation.button"), marker: "data-automations-button", open: () => setAutomations(true) };
+  const routines: ViewTool = { kind: "automations", icon: Zap, label: t("routine.nav.title"), marker: "data-automations-button", open: () => setAutomations(true) };
   const tools: ViewTool[] = [];
   if (editable) {
     tools.push(
@@ -257,7 +259,11 @@ export function ViewBar({
         </div>
       )}
       {menu?.kind === "templates" && <TemplatesMenu data={data} anchor={menu.anchor} onClose={close} />}
-      {automations && <AutomationsDialog data={data} onClose={() => setAutomations(false)} />}
+      {automations && (
+        <Suspense fallback={null}>
+          <DatabaseRoutines databaseId={data.id} onClose={() => setAutomations(false)} />
+        </Suspense>
+      )}
       {formOpen && <FormDialog data={data} onClose={() => setFormOpen(false)} />}
       {menu?.kind === "more" && actions && (
         <Popover anchor={menu.anchor} onClose={close} width={editable ? 300 : 260}>

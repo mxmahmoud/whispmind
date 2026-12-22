@@ -19,7 +19,7 @@ vi.mock("../src/lib/mobile", async (original) => ({ ...(await original<object>()
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
   api: async (path: string) => {
-    if (path.endsWith("/automations")) return { automations: [] };
+    if (path.startsWith("/automations")) return { routines: [], refs: { pages: {}, views: {}, people: {} }, nextCursor: null };
     if (path.endsWith("/form")) return { form: null, available: true };
     return { users: [], pages: [], results: [] };
   },
@@ -27,6 +27,8 @@ vi.mock("../src/lib/api", async (original) => ({
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 
 import { ViewBar } from "../src/database/ViewBar";
+// The view bar loads it when the tool is first used; loaded here already, so that no test waits for that.
+import "../src/routines/DatabaseRoutines";
 
 // The fake page looks for attributes and tags only; menus and dialogs are also found by their class.
 const matches = FakeNode.prototype.matches;
@@ -163,7 +165,7 @@ describe("a database's tools on a phone", () => {
       t("format.button"),
       t("row.properties"),
       t("template.button"),
-      t("automation.button"),
+      t("routine.nav.title"),
       t("dbForm.button"),
     ]);
     for (const row of bar.rows()) expect(classes(row)).toContain("min-h-11");
@@ -271,7 +273,7 @@ describe("a database's tools on a phone", () => {
 
   it("leaves a locked database's strip with its routines and the list button", async () => {
     const bar = await draw({ data: database({ locked: true }), editable: false });
-    expect(bar.buttons()).toEqual([t("automation.button"), ""]);
+    expect(bar.buttons()).toEqual([t("routine.nav.title"), ""]);
     expect(bar.strip().children[0]!.hasAttribute("data-automations-button")).toBe(true);
     expect(bar.more().hasAttribute("data-view-more")).toBe(false);
     await bar.openMore();
@@ -293,7 +295,7 @@ describe("a database's tools on a wider screen", () => {
       t("format.button"),
       t("row.properties"),
       t("template.button"),
-      t("automation.button"),
+      t("routine.nav.title"),
       t("dbForm.button"),
       "",
     ]);

@@ -25,6 +25,8 @@ export function RoutinesPage() {
   const open = (id: string, starter?: string) =>
     navigate(`/routines/${encodeURIComponent(id)}${starter ? `?starter=${encodeURIComponent(starter)}` : ""}`);
   const close = () => (atFirstEntry(key) ? navigate("/routines", { replace: true }) : navigate(-1));
+  // "Run now" in the list: the routine opens with its history, at the new run.
+  const ran = (id: string, runId: string) => navigate(`/routines/${encodeURIComponent(id)}?tab=history&run=${encodeURIComponent(runId)}`);
 
   return (
     // Room under the list: the assistant's round button must not cover the last row's switch.
@@ -34,7 +36,7 @@ export function RoutinesPage() {
         <NewRoutineButton onOpen={open} />
       </div>
       <p className="mt-2 mb-6 text-sm text-neutral-500">{t("routine.home.subtitle")}</p>
-      <RoutinesList onOpen={open} />
+      <RoutinesList onOpen={open} onRan={ran} />
       {opened &&
         // At the end of the page: the fade of a change of address would otherwise hold the overlay inside the content.
         createPortal(<RoutineEditor id={opened} starter={search.get("starter") ?? undefined} onClose={close} />, document.body)}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Play } from "lucide-react";
 import { t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { SkeletonLines } from "../components/Skeleton";
@@ -22,11 +22,25 @@ function namesOf(pages: readonly RoutinePage[]): RoutineRefs {
   };
 }
 
+/** A run that "Run now" of the list started. */
+export type RanRoutine = (id: string, runId: string) => void;
+
 /**
  * The routines of the caller, or of one database (`databaseId`): those that need a look first, then the others by
  * name. An empty list shows the ways to begin in place.
  */
-export function RoutinesList({ databaseId, onOpen }: { databaseId?: string; onOpen: OpenRoutine }) {
+export function RoutinesList({ databaseId, onOpen, onRan }: { databaseId?: string; onOpen: OpenRoutine; onRan?: RanRoutine }) {
+  // A run that answers after the list was left must not pull the person back.
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const ran: RanRoutine = (id, runId) => {
+    if (here.current) onRan?.(id, runId);
+  };
   const list = useRoutines(databaseId);
   const pages = list.data?.pages;
   const refs = useMemo(() => namesOf(pages ?? []), [pages]);
@@ -65,7 +79,7 @@ export function RoutinesList({ databaseId, onOpen }: { databaseId?: string; onOp
           {g.title && <h2 className="mb-1 px-1 text-xs text-neutral-500">{g.title}</h2>}
           <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
             {g.rows.map((r) => (
-              <Row key={r.id} routine={r} refs={refs} inDatabase={!!databaseId} onOpen={onOpen} />
+              <Row key={r.id} routine={r} refs={refs} inDatabase={!!databaseId} onOpen={onOpen} onRan={ran} />
             ))}
           </ul>
         </section>
@@ -84,7 +98,19 @@ export function RoutinesList({ databaseId, onOpen }: { databaseId?: string; onOp
  * One routine: name, state and second line, which open it, and at the right end its switch, or "Run now" for one only
  * by hand. What the caller may not do is not drawn.
  */
-function Row({ routine: r, refs, inDatabase, onOpen }: { routine: RoutineSummary; refs: RoutineRefs; inDatabase: boolean; onOpen: OpenRoutine }) {
+function Row({
+  routine: r,
+  refs,
+  inDatabase,
+  onOpen,
+  onRan,
+}: {
+  routine: RoutineSummary;
+  refs: RoutineRefs;
+  inDatabase: boolean;
+  onOpen: OpenRoutine;
+  onRan: RanRoutine;
+}) {
   // The overlay's own requests: they also refresh the routine as it was opened before.
   const toggle = useRoutineEnabled();
   const run = useRunRoutine();
@@ -118,7 +144,9 @@ function Row({ routine: r, refs, inDatabase, onOpen }: { routine: RoutineSummary
                 aria-label={t("automation.runNow")}
                 title={t("automation.runNow")}
                 disabled={run.isPending || isLive(r)}
-                onClick={() => run.mutate({ id: r.id })}
+                // Not the callbacks of `mutate`: the row may be drawn anew, in the other group, before it is answered.
+                // A refusal is shown under the row.
+                onClick={() => void run.mutateAsync({ id: r.id }).then((runId) => runId && onRan(r.id, runId), () => undefined)}
                 data-routine-run-now
               >
                 <Play size={14} aria-hidden />

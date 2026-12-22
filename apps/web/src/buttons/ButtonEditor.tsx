@@ -31,7 +31,7 @@ const newId = () => randomId().slice(0, 8);
  * What is written in the editor, to tell whether something was changed: the order of the keys doesn't count, and a
  * setting left empty is the same as one never filled in.
  */
-const written = (value: unknown) =>
+export const written = (value: unknown) =>
   JSON.stringify(value, (_key, v: unknown) =>
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(

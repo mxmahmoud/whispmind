@@ -15,7 +15,7 @@ import { CountInput } from "../../components/CountInput";
 import { FREQUENCY_CHOICES, fixedInterval, frequencyChoice, shownChoice, weekdayName, type FrequencyChoice } from "../../components/recurrenceChoice";
 import { Select } from "../../components/ui";
 import { WeatherConditionEditor } from "../../database/AutomationConditions";
-import { TargetValue } from "../../database/Automations";
+import { TargetValue } from "../../database/TargetValue";
 import { clampOffset, localDate, namedPeople, offsetMax, validTime, watchable } from "../../database/automationForm";
 import { useIsMobile } from "../../lib/mobile";
 import { useUserDirectory } from "../../lib/queries";

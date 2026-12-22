@@ -16,9 +16,9 @@ import {
   type RowTrigger,
 } from "@whispmind/shared";
 import {
-  STARTERS,
   automationBody,
   canAddCondition,
+  canRunAgain,
   canRunNow,
   choiceOffset,
   clampOffset,
@@ -31,7 +31,6 @@ import {
   hasLiveRun,
   hasRow,
   incompleteProblem,
-  initialSteps,
   initialZone,
   namedPeople,
   newRowCondition,
@@ -46,13 +45,11 @@ import {
   personOf,
   REMOVING_ORIGINS,
   runStateKey,
-  starterDraft,
   stepsFor,
   takesOver,
   toggleOrigin,
   triggerStepsProblem,
   validTime,
-  whenText,
   withOrigins,
   withWeatherIs,
   zoneChoices,
@@ -219,18 +216,9 @@ describe("with or without a row", () => {
     expect(body.timeZone).toBe("Europe/Paris");
   });
 
-  it("starts without a database with a message to the person, which needs none", () => {
-    for (const trigger of [schedule, { type: "manual" } as const]) {
-      expect(initialSteps(undefined, trigger, null)).toEqual([{ type: "notify", to: [{ kind: "runner" }], title: "" }]);
-      expect(stepsFor(initialSteps(undefined, schedule, null), schedule, trigger, null)).toEqual(initialSteps(undefined, trigger, null));
-    }
-  });
-
-  it("says what a change of some columns, of any, and a start by hand set off", () => {
-    const says = (trigger: AutomationTrigger) => whenText(trigger, properties);
-    expect(says({ type: "manual" })).toBe(t("automation.trigger.manual"));
-    expect(says({ type: "row_changed", propertyIds: [] })).toBe(t("routine.line.rowChanged"));
-    expect(says({ type: "row_changed", propertyIds: ["p_status", "p_due"] })).toBe(t("automation.when.changes", { column: "Status or Due" }));
+  it("keeps a message to the person, which needs no database, between a schedule and a start by hand", () => {
+    const told: ButtonStep = { type: "notify", to: [{ kind: "runner" }], title: "" };
+    for (const trigger of [schedule, { type: "manual" } as const]) expect(stepsFor([told], schedule, trigger, null)).toEqual([told]);
   });
 });
 
@@ -279,44 +267,33 @@ describe("changes made by a removed row", () => {
     expect(withOrigins(removed, ["person", "form"])).toEqual({ type: "row_removed", from: ["person"] });
   });
 
-  it("says only what was asked for, and nothing when all that can remove a row count", () => {
-    expect(whenText(removed, properties)).toBe(t("automation.when.row_removed"));
-    expect(whenText({ type: "row_removed", from: ["person", "integration", "agent"] }, properties)).toBe(t("automation.when.row_removed"));
-    expect(whenText({ type: "row_removed", from: ["person"] }, properties)).toBe(t("automation.when.by", { when: t("automation.when.row_removed"), who: t("automation.origin.person") }));
-    // Saved through the API with an origin that never removes rows: the summary still names it.
-    expect(whenText({ type: "row_removed", from: ["form"] }, properties)).toBe(t("automation.when.by", { when: t("automation.when.row_removed"), who: t("automation.origin.form") }));
-  });
 });
 
-describe("what a trigger says", () => {
+describe("the names of values", () => {
   it("names the option by its name when the trigger holds its id, and by what was saved otherwise", () => {
     expect(optionName(status, "o_done")).toBe("Done");
     // A name saved by an older automation counts the way the server reads it: without case or outer spaces.
     expect(optionName(status, " done ")).toBe("Done");
     // The option was deleted: no name to give, and never its id.
     expect(optionName(status, "o_gone")).toBe(t("automation.optionGone"));
-    expect(whenText({ type: "property_changed", propertyId: "p_status", to: "o_gone" }, properties)).toBe(t("automation.when.becomes", { column: "Status", value: t("automation.optionGone") }));
     // A column without options holds free text: shown as written.
     expect(optionName(prop("p_note", "Note", "text"), "Paid")).toBe("Paid");
     expect(optionName(undefined, "o_done")).toBe("o_done");
-    expect(whenText({ type: "property_changed", propertyId: "p_status", to: "o_done" }, properties)).toBe(t("automation.when.becomes", { column: "Status", value: "Done" }));
-    expect(whenText({ type: "property_changed", propertyId: "p_status", to: null }, properties)).toBe(t("automation.when.changes", { column: "Status" }));
   });
 
   it("names the person a person column takes, never by an id", () => {
     const lea = { id: "1f0d5c1e-8a53-4b52-9a0e-2f7b1f2c3d4e", name: "Léa Martin", email: "lea@example.com" };
     const gone = "9b7a6c5d-1111-4222-8333-abcdefabcdef";
-    const becomes = (to: string, people = [lea]) => whenText({ type: "property_changed", propertyId: "p_owner", to }, properties, people);
-    expect(becomes(lea.id)).toBe(t("automation.when.becomes", { column: "Owner", value: "Léa Martin" }));
+    const named = (to: string, people = [lea]) => optionName(owner, to, people);
+    expect(named(lea.id)).toBe("Léa Martin");
     // Saved as a name typed by hand: read as the server reads it.
-    expect(becomes(" léa martin ")).toBe(t("automation.when.becomes", { column: "Owner", value: "Léa Martin" }));
+    expect(named(" léa martin ")).toBe("Léa Martin");
     // Nobody the reader can see, or a name that is nobody's.
-    expect(becomes(gone)).toBe(t("automation.when.becomes", { column: "Owner", value: t("automation.unknownPerson") }));
-    expect(becomes(lea.id, [])).toBe(t("automation.when.becomes", { column: "Owner", value: t("automation.unknownPerson") }));
-    expect(becomes("Somebody")).toBe(t("automation.when.becomes", { column: "Owner", value: "Somebody" }));
+    expect(named(gone)).toBe(t("automation.unknownPerson"));
+    expect(named(lea.id, [])).toBe(t("automation.unknownPerson"));
+    expect(named("Somebody")).toBe("Somebody");
     expect(personOf([lea], "Somebody")).toBeUndefined();
   });
-
   it("knows the people listed and those in the rows, and tells two of the same name apart", () => {
     const listed = [
       { id: "u1", name: "Léa Martin", email: "lea@example.com" },
@@ -326,21 +303,6 @@ describe("what a trigger says", () => {
     expect(namedPeople(listed, { u3: "Bo Ferreira", u9: "Someone who left" })).toEqual([...listed, { id: "u9", name: "Someone who left" }]);
     expect(namedPeople(undefined, undefined)).toEqual([]);
     expect(listed.map((p) => personLabel(listed, p))).toEqual(["Léa Martin (lea@example.com)", "Léa Martin (lea.martin@example.org)", "Bo Ferreira"]);
-  });
-
-  it("says how long before a date", () => {
-    expect(whenText({ type: "date_reached", propertyId: "p_due" }, properties)).toBe(t("automation.when.date_reached", { column: "Due" }));
-    expect(whenText({ type: "date_reached", propertyId: "p_due", offset: { n: 2, unit: "days" } }, properties)).toBe("2 days before the date in Due");
-  });
-
-  it("tells when only some origins count", () => {
-    expect(whenText({ type: "row_added", from: ["person", "form"] }, properties)).toBe("When a row is added (People, Forms only)");
-    expect(whenText(rowAdded, properties)).toBe(t("automation.when.row_added"));
-    expect(whenText({ type: "row_removed" }, properties)).toBe(t("automation.when.row_removed"));
-  });
-
-  it("does not fail on a column that is gone", () => {
-    expect(whenText({ type: "date_reached", propertyId: "gone" }, properties)).toContain("?");
   });
 });
 
@@ -443,14 +405,6 @@ describe("steps that fit the trigger", () => {
     expect(incompleteProblem(schedule, [notify])).toBeNull();
   });
 
-  it("starts with the steps saved, else with one that fits", () => {
-    const addRow = { type: "add_row", databaseId: "db1", values: {}, open: false } as const;
-    expect(initialSteps(undefined, rowAdded, "db1")).toEqual([updateRow]);
-    expect(initialSteps([], { type: "row_removed" }, "db1")).toEqual([notify]);
-    expect(initialSteps(undefined, schedule, "db1")).toEqual([addRow]);
-    expect(initialSteps([notify, toPeople], rowAdded, "db1")).toEqual([notify, toPeople]);
-  });
-
   it("keeps what was written when another trigger is chosen, and starts over from an empty step only", () => {
     const addRow = { type: "add_row", databaseId: "db1", values: {}, open: false } as const;
     const written: ButtonStep = { type: "update_row", values: { p_status: "Done" } };
@@ -507,13 +461,28 @@ describe("who an automation runs as", () => {
   const me = { id: "u1", role: "member" as const };
   const admin = { id: "u9", role: "admin" as const };
 
-  it("offers Run now for a schedule, to its author and to an administrator", () => {
-    const timed = saved({ trigger: schedule });
-    expect(canRunNow(timed, me)).toBe(true);
-    expect(canRunNow(timed, admin)).toBe(true);
-    expect(canRunNow(timed, { id: "u2", role: "member" })).toBe(false);
-    expect(canRunNow(timed, null)).toBe(false);
-    expect(canRunNow(saved({ trigger: rowAdded }), me)).toBe(false);
+  it("offers Run now for a routine without a row, to the person it runs as alone", () => {
+    for (const trigger of [schedule, { type: "manual" } as const]) {
+      const timed = saved({ trigger });
+      expect(canRunNow(timed, me)).toBe(true);
+      // An administrator no longer runs what another person set up.
+      expect(canRunNow(timed, admin)).toBe(false);
+      expect(canRunNow(timed, { id: "u2", role: "member" })).toBe(false);
+      expect(canRunNow(timed, null)).toBe(false);
+    }
+    const withRow: AutomationTrigger[] = [rowAdded, { type: "row_changed", propertyIds: [] }, { type: "date_reached", propertyId: "p_due" }];
+    for (const trigger of withRow)
+      expect(canRunNow(saved({ trigger }), me)).toBe(false);
+  });
+
+  it("offers Run again for a failed or skipped run, to the person it runs as alone", () => {
+    for (const status of ["error", "skipped"] as const) {
+      expect(canRunAgain(saved(), { status }, me)).toBe(true);
+      expect(canRunAgain(saved(), { status }, admin)).toBe(false);
+      expect(canRunAgain(saved(), { status }, null)).toBe(false);
+    }
+    for (const status of ["ok", "queued", "running", "waiting", "held"] as const) expect(canRunAgain(saved(), { status }, me)).toBe(false);
+    expect(canRunAgain(saved(), undefined, me)).toBe(false);
   });
 
   it("asks before saving makes the person saving the one it runs as", () => {
@@ -551,40 +520,5 @@ describe("what is saved", () => {
     expect(initialZone(null, "Europe/Paris")).toBe("Europe/Paris");
     expect(initialZone(saved({ timeZone: null }), "Europe/Paris")).toBeNull();
     expect(initialZone(saved({ timeZone: "Asia/Tokyo" }), "Europe/Paris")).toBe("Asia/Tokyo");
-  });
-});
-
-describe("examples to start from", () => {
-  it("are accepted by the server's schema, filled in", () => {
-    for (const id of STARTERS) {
-      const draft = starterDraft(id, database, new Date(2026, 10, 2), "Europe/Paris")!;
-      expect(draft, id).not.toBeNull();
-      const body = automationBody({ ...draft, enabled: true, conditions: [], timeZone: "Europe/Paris" });
-      expect(automationInput.safeParse(body).success, id).toBe(true);
-      expect(triggerStepsProblem(draft.trigger, draft.steps), id).toBeNull();
-    }
-  });
-
-  it("remind a day before the first date column, naming the row by its title column", () => {
-    const draft = starterDraft("remind", database)!;
-    expect(draft.trigger).toEqual({ type: "date_reached", propertyId: "p_due", offset: { n: 1, unit: "days" } });
-    expect(draft.steps).toEqual([{ type: "notify", to: [{ kind: "runner" }], title: "Tomorrow: {{row.Name}}" }]);
-  });
-
-  it("need a date column to remind, and nothing for the others", () => {
-    const noDate = { properties: [title, status] };
-    expect(starterDraft("remind", noDate)).toBeNull();
-    expect(starterDraft("added", noDate)).not.toBeNull();
-    expect(starterDraft("weekly", noDate)).not.toBeNull();
-  });
-
-  it("refer to a column whose name would break a placeholder by its id", () => {
-    const odd = { properties: [prop("p_odd", "A {b}", "title"), due] };
-    expect(starterDraft("added", odd)!.steps[0]).toMatchObject({ title: "New row: {{row.p_odd}}" });
-  });
-
-  it("run a weekly one on Monday morning, on this device's clock", () => {
-    const draft = starterDraft("weekly", database, new Date(2026, 10, 4), "Asia/Tokyo")!;
-    expect(draft.trigger).toMatchObject({ type: "schedule", frequency: "weekly", weekdays: [1], time: "08:00", timeZone: "Asia/Tokyo", startDate: "2026-11-04" });
   });
 });
