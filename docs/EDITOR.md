@@ -415,16 +415,17 @@ file was uploaded to when that is another one; neither may be locked. Guests can
 
 It is refused while anything else still shows the file: another page, a page or a row in the trash, a cover or an
 icon, a template, a comment, a mini-site's image… The message names the pages you can see; the others are only
-counted. Older versions of pages don't count: they show the file missing afterwards. In the desktop app, the files of
-a space kept in sync with a server are deleted on the server, and the app follows. Each deletion is in the activity
-log. While a backup or an export is being written, the deleted file is kept until it is done.
+counted. Older versions of pages don't count: they show the file missing afterwards. Nor do people's
+conversations with the AI assistant, or the work it did in steps. In the desktop app, the files of a space kept in sync
+with a server are deleted on the server, and the app follows. Each deletion is in the activity log. While a backup or an
+export is being written, the deleted file is kept until it is done.
 
 **Files nothing shows any more** (blocks deleted, cells emptied, covers removed or replaced, images dropped before they
 were placed, files uploaded through the API or MCP and never placed in a page) are deleted on their own: the server
 looks for them a minute after it starts, then every 6 hours, and deletes those still unused 7 days later. A file stays as long as something may bring it back or show it: an older
 version of a page (and so **Restore this block**), a page or a row in the trash, a template (row templates too), a
 synced block, a comment, a highlight of a PDF, an import that may be repeated (images from addresses, Notion), a
-mini-site, or the data of a plugin. Pages being edited count as they are on screen. Nothing is deleted while a backup
+mini-site, the data of a plugin, or what the AI assistant worked out in steps. Pages being edited count as they are on screen. Nothing is deleted while a backup
 or an export reads the files, nor while a plugin that didn't come with Whispmind is installed or has left data behind:
 the files are then only noted. The server can't see the copies devices keep offline: a block put back after more than
 7 days offline shows its file missing, unless an older version of the page still kept the file. An administrator can

@@ -369,6 +369,12 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   as such instead of showing its internal id.
 - An image import keeps to its time limit when the server's clock is corrected while it runs.
 - The list of changes made with API tokens and by the assistant keeps their order when the server's clock is corrected.
+- An automation that is turned off, changed or deleted while its AI step gathers what to read no longer asks the AI, and
+  an AI run whose automation is gone makes no further requests.
+- Changes to a plugin at the same moment no longer leave an older copy of it running with the previous settings, and a
+  plugin that is turned off, replaced or removed while it is still stopping stays stopped.
+- A file named only in a private conversation with the assistant, or in an AI run, can be deleted. Before, it was refused
+  as still in use.
 
 ### Security
 
@@ -402,6 +408,14 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   (`aiRunKeepDays`), as the texts its steps read are.
 - An automation with an AI step that comes from a template is always added paused, also from a ready-made template used in
   the app.
+- Text in Markdown (an import, a public form's answer, a model's answer) can no longer crash or hold up the server with
+  very deep nesting, long runs of spaces, line separator characters, or very wide tables and marked text. Quotes, lists
+  and toggles are read up to 20 levels deep, and bold, italics and other marks up to 10; what is deeper stays as text.
+- When a value written by an AI step doesn't fit a column, the automation's run log names the column only. It used to
+  show the value to everyone who can open the database.
+- Deleting an account stops its AI runs at once, including a request to the AI service that is under way.
+- Addresses of a local NAT64 network (`64:ff9b:1::/48`) count as local ones: link previews, image imports and webhooks
+  can't reach them unless the local network is allowed.
 
 ## [6.1.0] - 2026-12-19
 

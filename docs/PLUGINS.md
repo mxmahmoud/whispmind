@@ -207,7 +207,8 @@ throws an `HttpError` with a message in the user's language: 413 `record_too_lar
 (`details.limit` is `"records"` or `"bytes"`). A record replaced by one no larger is always kept. Check `usage` before
 work whose result must not be lost. A kind is 1 to 64 letters, digits, `_`, `.`, `:` or `-`; an id is 1 to 200
 characters without control characters. Records are stored as plain JSON, like page content: keep passwords and tokens
-in `userSecrets`, and check `pages.readable` before showing a user what a record says about a page.
+in `userSecrets`, and check `pages.readable` before showing a user what a record says about a page. A record that names
+an attached file keeps it from the clean-up of unused files, but doesn't stop people from deleting it on purpose.
 
 ### Example: syncing with another service
 

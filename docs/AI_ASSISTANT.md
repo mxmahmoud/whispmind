@@ -293,6 +293,9 @@ copy the budget here".
 - When an answer is inserted in a page, its images become links: an image is fetched from its address as soon as the
   page is shown, which could carry what the answer was written from to another server.
 - When you leave (the panel closed, **Stop**, another page), the request to the service ends at once.
+- Text can still influence what an answer says. A page, a web page or a row that others can edit may hold wrong or
+  misleading statements, and an answer that also draws on your own pages may repeat them. Look at the sources an answer
+  names, and at each suggested change before you apply it.
 
 ## When the service refuses
 
@@ -462,7 +465,8 @@ Other limits are fixed:
   it asks for more than 2 minutes, the run fails.
 - A run whose turn comes more than 24 hours after it was asked for expires, whether it had started or not.
 - A run ends before its next step or model call when its owner's account is disabled, or becomes a guest where guests
-  may not have runs.
+  may not have runs, and when the automation it works for is gone. What was already sent to the service can't be taken
+  back.
 
 Automations start AI runs with their [AI step](BUTTONS.md#ai-step), once `aiRuns` and `aiAutomations` are on. Such a run
 belongs to the person the automation runs as, counts in `aiAutomationsPerDay` and in their requests of the day, and is
@@ -492,7 +496,8 @@ than that is given in part, with the passages found in it, and the result says s
 While AI runs are on, **My account › AI activity** lists a person's own runs: where each came from (the chat or an
 automation), how it went, when, and how many model calls it made. A run under way can be stopped there. One run, or all
 of them, can be deleted: its answer and suggested changes are removed for good, also from the conversation it belongs
-to, and changes already applied stay.
+to, and changes already applied stay. Deleting an account stops its runs at once, also a request to the AI service that
+is under way, and deletes them.
 
 **Administration › AI** lists the latest 50 runs of everyone: whose they are, where they came from, how they go, their
 model calls and the time they worked, never what was asked or answered. An administrator can stop a run there.

@@ -229,6 +229,13 @@ used up, or the service doesn't answer, the run is skipped, which never pauses t
 A change made by an API token can still set off an automation with an AI step that a member turned on: it runs as that
 member, with their budget. People who can only read the database see that there is an AI step, but not its instructions.
 
+**What others can see.** The step reads with its author's rights, so its result may rest on pages that other people can't
+open. Everyone who can open the database sees what the next steps write there. If a value from the AI doesn't fit a
+column, the run log names the column, not the value.
+
+A text the AI wrote into a row is an ordinary value from then on: another automation that uses it as `{{row.…}}` treats
+it like text that a person typed. Don't build the server part of a webhook's address from such a column.
+
 ### Only if
 
 An automation can hold up to five conditions. All of them must hold for its steps to run.
@@ -282,7 +289,8 @@ happened: check what it did.
 
 Automations with an AI step also run in the slow lane. While the AI works, the run is **waiting** and holds up no other
 automation. If the automation is turned off, or its trigger, steps or author change meanwhile, the AI is stopped and the
-run is logged as skipped.
+run is logged as skipped. When that happens while the AI step still gathers what to read, nothing is sent to the AI
+service.
 
 After a restart, a waiting run goes on once its AI run is done. If the server stopped while the result was being handed
 over, the run is logged as failed and isn't repeated by itself.

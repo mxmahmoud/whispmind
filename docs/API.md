@@ -134,7 +134,9 @@ Changes show at once to people who have the page open.
 Markdown understood: headings (`#` to `###`), paragraphs, **bold**, *italic*, ~~strike~~, `code`, links, bulleted,
 numbered and to-do lists (`- [ ]`, `- [x]`, nested by indentation), quotes, code blocks with their language, tables,
 images (`![alt](https://…)`), dividers (`---`). Links and images must point to `http(s)://`, `mailto:` or the
-server's files (`/api/attachments/…`).
+server's files (`/api/attachments/…`). Quotes, lists and toggles are read up to 20 levels within each other, and bold,
+italic and other marks up to 10; what is nested deeper is kept as plain text. Imported Markdown files are
+read the same way.
 
 The JSON form takes the editor's blocks only (toggles, callouts, columns, dates, links to pages…); read a page's
 `content` to see how they are written. A date with a reminder keeps it only if the reminder is yours. A person is
