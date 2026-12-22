@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { Editor } from "@tiptap/core";
 import { t } from "@whispmind/shared";
 import { Button, useClosing } from "../components/ui";
+import { focusToRestore } from "./focus";
 
 // The app's own dialogs, used instead of the browser's confirm(), alert() and prompt(): the macOS desktop app
 // (WKWebView) shows none of them. There confirm() answers false at once, alert() shows nothing and prompt() answers
@@ -151,42 +151,6 @@ function show(entry: Entry) {
     gone();
   };
   root.render(<AppDialog message={entry.message} spec={entry.spec} onAnswer={answer} onClosed={gone} />);
-}
-
-/** The page's editor, as TipTap keeps itself on its element. */
-const editorOf = (el: HTMLElement | null) => {
-  const editor = (el as (HTMLElement & { editor?: Editor }) | null)?.editor;
-  return editor && !editor.isDestroyed ? editor : null;
-};
-
-/**
- * Notes where the focus is, to give it back once the dialog is answered.
- *
- * The page's editor gets it back through its view, which shows its own selection again: ProseMirror keeps it while the
- * dialog has the focus, through the changes made meanwhile (a collaborator's, a file put in). The browser's selection,
- * noted now, would be out of date by then (a text node written again moves it to the node's start), and the editor
- * would take it for its own.
- *
- * Another editable area gets its selection back as it was: given the focus again, the browser puts the caret at its
- * start (WebKit also drops the selection when the dialog takes the focus).
- */
-export function focusToRestore(): () => void {
-  const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const selection = focused?.isContentEditable && !editorOf(focused) ? document.getSelection() : null;
-  const ranges = selection ? Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i).cloneRange()) : [];
-  return () => {
-    if (!focused?.isConnected) return;
-    const editor = editorOf(focused);
-    if (editor) {
-      editor.view.focus();
-      return;
-    }
-    focused.focus({ preventScroll: true });
-    if (!ranges.length || !ranges.every((r) => focused.contains(r.commonAncestorContainer))) return;
-    const now = document.getSelection();
-    now?.removeAllRanges();
-    for (const range of ranges) now?.addRange(range);
-  };
 }
 
 function AppDialog({

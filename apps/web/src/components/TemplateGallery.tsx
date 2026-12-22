@@ -11,6 +11,7 @@ import { workspaceName } from "../lib/labels";
 import { pickFiles } from "../editor/upload";
 import { Button, ErrorText, Select, useClosing } from "./ui";
 import { markNewPage } from "../lib/newPage";
+import { useDialogFocus } from "../lib/dialogFocus";
 
 /*
  * The template gallery: the ready-made templates, those shared with the whole server, and the template pages of
@@ -101,13 +102,13 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
   // Once used: how many automations came paused, said before the dialog closes.
   const [paused, setPaused] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
 
+  // The search, not the first field: that may be the choice of the space.
   useEffect(() => {
     if (window.matchMedia?.("(hover: hover)").matches) searchRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && close();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [close]);
+  }, []);
+  useDialogFocus(dialog, close);
 
   const all = useMemo(
     () => (gallery.data?.templates ?? []).filter((tpl) => !(intoPage && tpl.source === "space" && tpl.id === intoPage.pageId)),
@@ -130,7 +131,8 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
       if (!automations?.paused) close();
       else setPaused(automations.paused);
       if (!intoPage) {
-        markNewPage(pageId);
+        // Ready to be named, unless the notice about its automations is still in front: its button has the focus.
+        if (!automations?.paused) markNewPage(pageId);
         navigate(`/page/${pageId}`);
       }
     } catch (err) {
@@ -170,9 +172,12 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
       onMouseDown={(e) => e.target === e.currentTarget && close()}
     >
       <div
+        ref={dialog}
         role="dialog"
+        aria-modal="true"
         aria-label={t("gallery.title")}
-        className="nt-dialog flex max-h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-800 dark:bg-neutral-900"
+        tabIndex={-1}
+        className="nt-dialog flex max-h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl outline-none dark:border-neutral-800 dark:bg-neutral-900"
         data-template-gallery
       >
         {/* Header: title, where the template goes, search. */}

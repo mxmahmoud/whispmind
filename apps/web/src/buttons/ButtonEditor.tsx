@@ -33,6 +33,7 @@ import { Button, ErrorText, Select, useClosing } from "../components/ui";
 import { PropertyIcon } from "../database/icons";
 import { BUTTON_STYLES } from "./ButtonAction";
 import { copyText, randomId } from "../lib/browser";
+import { useDialogFocus } from "../lib/dialogFocus";
 import { pageIcon } from "../lib/icons";
 import { LinkProtection } from "../components/LinkProtection";
 import { PersonChooser } from "../components/PersonChooser";
@@ -208,6 +209,8 @@ export function ButtonEditor({
   const setFields = (f: FormField[]) => setConfig((c) => ({ ...c, form: f.length ? { title: c.form?.title ?? "", fields: f } : null }));
 
   const { closing, close } = useClosing(onClose);
+  const dialog = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialog, close);
   const variables = [
     ...BUTTON_VARIABLES.filter((v) => rowDatabaseId || !v.startsWith("row.")),
     ...(rowDb.data?.properties ?? []).filter((p) => p.type !== "button").map((p) => `row.${p.name}`),
@@ -230,15 +233,18 @@ export function ButtonEditor({
 
   return (
     <div
-      className="nt-backdrop fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-2 sm:p-4 sm:pt-[6vh]"
+      // No margin, as in Modal: it is also drawn among the fields of a column's menu.
+      className="nt-backdrop fixed inset-0 z-50 m-0 flex items-start justify-center overflow-y-auto bg-black/30 p-2 sm:p-4 sm:pt-[6vh]"
       data-closing={closing || undefined}
       onMouseDown={(e) => e.target === e.currentTarget && close()}
     >
       <div
+        ref={dialog}
         role="dialog"
+        aria-modal="true"
         aria-label={automation?.title ?? t("button.settings")}
-        className="nt-dialog flex max-h-[calc(100dvh-16px)] w-full max-w-2xl flex-col rounded-xl border border-neutral-200 bg-white shadow-xl sm:max-h-[88vh] dark:border-neutral-800 dark:bg-neutral-900"
-        onKeyDown={(e) => e.key === "Escape" && close()}
+        tabIndex={-1}
+        className="nt-dialog flex max-h-[calc(100dvh-16px)] w-full max-w-2xl flex-col rounded-xl border border-neutral-200 bg-white shadow-xl outline-none sm:max-h-[88vh] dark:border-neutral-800 dark:bg-neutral-900"
         data-button-editor
       >
         <InsertContext.Provider value={insertCtx}>
