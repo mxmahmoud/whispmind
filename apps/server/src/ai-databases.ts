@@ -326,7 +326,7 @@ function survey(
   const { conditions, today } = opts;
   const version = db.get(sql`select count(*), total(sync_clock), max(sync_clock), max(updated_at) from pages where parent_id = ${page.id}`);
   const asker = conditions.person ? opts.userId : null;
-  const key = createHash("sha1").update(JSON.stringify([page, version, keys, conditions, asker, today])).digest("base64");
+  const key = createHash("sha256").update(JSON.stringify([page, version, keys, conditions, asker, today])).digest("base64");
   let kept = surveys.get(db);
   if (!kept) surveys.set(db, (kept = new Map()));
   const known = kept.get(key);
@@ -684,7 +684,8 @@ export function readDatabaseRows(
     ...(empty.length ? [`No value in any ${where}: ${namesOf(empty)}. ${exist}`] : []),
     ...(absent.length ? [`Some of its columns aren't given here: ${namesOf(absent)}.`] : []),
   ];
-  const lineOf = (cells: string[]) => `| ${cells.map((c) => c.replace(/\|/g, "\\|")).join(" | ")} |`;
+  // Backslashes too: a value with "\|" in it would end its cell otherwise, and go on as the next column.
+  const lineOf = (cells: string[]) => `| ${cells.map((c) => c.replace(/[\\|]/g, "\\$&")).join(" | ")} |`;
   const table = [lineOf(columns.map((p) => short(p.name, 60) || "-")), `|${columns.map(() => "---|").join("")}`];
   const ordered = [...(keys.state ? [keys.state.type === "checkbox" ? `those with ${stateText(keys, "open")} first` : "those not done first"] : []), ...(keys.date ? [`${quoted(keys.date)} nearest to today first`] : [])].join(", then ");
   const room = Math.max(1_000, opts.room ?? DEFAULT_ROOM);

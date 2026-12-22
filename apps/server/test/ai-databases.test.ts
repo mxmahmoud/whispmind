@@ -144,7 +144,7 @@ describe("the rows of a database, for a model", () => {
       ["Note", "text"],
       ["Internal", "text"],
     ]);
-    const kept = await newRow(db, { title: "Kept", Note: "A | b\nsecond line", Internal: "MARGIN" });
+    const kept = await newRow(db, { title: "Kept", Note: "A | b\nsecond line \\| c", Internal: "MARGIN" });
     const gone = await newRow(db, { title: "Gone", Note: "TRASHED" });
     const template = await newRow(db, { title: "Model", Note: "TEMPLATE" });
     app.db.update(pages).set({ template: true }).where(eq(pages.id, template)).run();
@@ -155,7 +155,7 @@ describe("the rows of a database, for a model", () => {
     const text = textOf(db.id);
     expect(text).toContain("This database has 1 row.");
     // A cell is one line, and its bars don't start another cell.
-    expect(text).toContain("| Kept | A \\| b second line |");
+    expect(text).toContain("| Kept | A \\| b second line \\\\\\| c |");
     expect(text).not.toMatch(/MARGIN|Internal|TRASHED|Gone|TEMPLATE|Model/);
     expect(readableDatabases(app.db, borisId)[0]!.columns).not.toContain("Internal");
     // The last row in the trash: an empty database.
