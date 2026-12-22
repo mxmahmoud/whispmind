@@ -35,7 +35,7 @@ import { aiInfoQuery } from "../ai/hooks";
 import { AiStepEditor } from "./AiStepEditor";
 import { canMoveStep, newAiStep } from "./aiStepForm";
 import { formulaExample, InsertContext, InsertVariable, resultVariables, TemplateFree, VariableFields, variableNames } from "./InsertVariable";
-import { AddButton, BehindInfo, CHOICE, GROUND, HINT, LABEL, PersonChip, RemoveButton, showInBody, toTopOfBody } from "./StepParts";
+import { AddButton, BehindInfo, CHOICE, GROUND, HINT, LABEL, PersonChip, RemoveButton, showInBody, TOUCH, toTopOfBody } from "./StepParts";
 
 export const inputClass =
   "w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
@@ -173,9 +173,18 @@ export function StepsEditor(props: StepsEditorProps) {
   );
 }
 
-/** On a phone, every control of an open folded step is large enough to tap. */
-const TOUCH =
-  "max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_select]:min-h-11 max-md:[&_input:not([type=checkbox])]:min-h-11 max-md:[&_label:has([type=checkbox])]:min-h-11";
+/**
+ * Whether the routine's database could not be loaded: gone, not shared with this person, or no connection. The overlay
+ * asks for it, under this key; here only what became of that is looked at.
+ */
+function useDatabaseFailed(databaseId: string | null, folded = false): boolean {
+  const asked = useQuery({
+    queryKey: ["database", databaseId, "routine"],
+    queryFn: async () => (await api<{ database: DatabaseData }>(`/databases/${databaseId}`)).database,
+    enabled: false,
+  });
+  return folded && asked.isError;
+}
 
 function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesElsewhere, line, pageId = null, databaseId }: StepsEditorProps) {
   const [adding, setAdding] = useState(false);
@@ -188,6 +197,8 @@ function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesEl
   const target = useContext(InsertContext);
   // The columns of the row, which steps without one can't use.
   const rowDb = hasRow ? data : null;
+  const ownDb = databaseId ?? data?.id ?? null;
+  const failed = useDatabaseFailed(ownDb, folded) && !data;
 
   const setStep = (i: number, step: ButtonStep) => onChange(steps.map((s, k) => (k === i ? step : s)));
   // The keyboard goes on where a step was added, removed or moved: the button pressed for it is gone.
@@ -242,7 +253,8 @@ function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesEl
       pageId={pageId}
       inAutomation={automation}
       hasRow={hasRow}
-      databaseId={databaseId ?? data?.id ?? null}
+      databaseId={ownDb}
+      failed={failed}
       sourcesElsewhere={sourcesElsewhere}
       result={automation ? resultVariables(steps, i) : undefined}
       compact={folded}
@@ -308,7 +320,10 @@ function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesEl
               <button
                 type="button"
                 aria-expanded={isOpen}
-                onClick={() => setOpen(isOpen ? null : i)}
+                onClick={() => {
+                  setOpen(isOpen ? null : i);
+                  setAdding(false);
+                }}
                 className="flex h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 focus-visible:ring-inset"
                 data-step-head
               >
@@ -336,7 +351,13 @@ function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesEl
                   aria-expanded={adding}
                   onClick={() => {
                     setAdding(!adding);
-                    if (!adding) focusNext(() => addArea.current?.querySelector<HTMLElement>("[data-add-step]")?.querySelector<HTMLElement>("button"));
+                    if (adding) return;
+                    // One thing open at a time: the choices take the room of the step that was.
+                    setOpen(null);
+                    focusNext(() => {
+                      showInBody(addArea.current);
+                      return addArea.current?.querySelector("[data-add-step]")?.querySelector("button");
+                    });
                   }}
                   data-add-step-toggle
                 >
@@ -405,6 +426,7 @@ function StepEditor({
   inAutomation,
   hasRow,
   databaseId,
+  failed = false,
   sourcesElsewhere,
   result,
   compact = false,
@@ -419,6 +441,8 @@ function StepEditor({
   hasRow: boolean;
   /** The database of the automation or of the row, if any. */
   databaseId: string | null;
+  /** That database could not be loaded. */
+  failed?: boolean;
   sourcesElsewhere?: boolean;
   /** {{result}}, where a notify step may tell what was written. */
   result?: readonly string[];
@@ -491,7 +515,7 @@ function StepEditor({
         </div>
       );
     case "update_row":
-      if (compact && !rowDb) return <NoRow hasRow={hasRow} databaseId={databaseId} />;
+      if (compact && !rowDb) return <NoRow hasRow={hasRow} databaseId={databaseId} failed={failed} />;
       return rowDb ? (
         <ColumnValues properties={rowDb.properties} values={step.values} onChange={(values) => onChange({ ...step, values })} compact={compact} />
       ) : (
@@ -559,7 +583,18 @@ function StepEditor({
     case "notify":
       return (
         <div className="space-y-2">
-          <NotifyTargets step={step} onChange={onChange} rowDb={rowDb} inAutomation={inAutomation} compact={compact} hasRow={hasRow} />
+          <NotifyTargets
+            step={step}
+            onChange={onChange}
+            rowDb={rowDb}
+            inAutomation={inAutomation}
+            compact={compact}
+            hasRow={hasRow}
+            failed={failed}
+            // As the server does it: it looks at the row, at what a step before this one wrote, or at the database. A
+            // routine that has none of them has no page to check, and tells everyone chosen.
+            checked={hasRow || !!databaseId || !!result}
+          />
           {field(
             t("button.notifyTitle"),
             <TemplateInput
@@ -686,10 +721,14 @@ function OpensLine({ onRemove }: { onRemove: (step: HTMLElement | null) => void 
   );
 }
 
-/** Why a step about the current row shows no columns: the routine has no row, no database yet, or it still loads. */
-function NoRow({ hasRow, databaseId }: { hasRow: boolean; databaseId: string | null }) {
-  if (hasRow && databaseId) return <p className={HINT}>{t("common.loading")}</p>;
-  return <p className="text-xs text-amber-700 dark:text-amber-400">{t(hasRow ? "routine.left.database" : "routine.step.noRow")}</p>;
+/** One line about what is wrong with an open step. */
+const Wrong = ({ text }: { text: MessageKey }) => <p className="text-xs text-amber-700 dark:text-amber-400">{t(text)}</p>;
+
+/** Why a step about the current row shows no columns: no row, no database yet, one that can't be opened or still loads. */
+function NoRow({ hasRow, databaseId, failed }: { hasRow: boolean; databaseId: string | null; failed: boolean }) {
+  if (!hasRow) return <Wrong text="routine.step.noRow" />;
+  if (!databaseId) return <Wrong text="routine.left.database" />;
+  return failed ? <Wrong text="routine.step.noDatabase" /> : <p className={HINT}>{t("common.loading")}</p>;
 }
 
 /**
@@ -703,6 +742,8 @@ export function NotifyTargets({
   inAutomation,
   compact = false,
   hasRow = !!rowDb,
+  failed = false,
+  checked = true,
 }: {
   step: NotifyStep;
   onChange: (s: ButtonStep) => void;
@@ -712,6 +753,10 @@ export function NotifyTargets({
   compact?: boolean;
   /** The steps have a current row, also while its database loads. */
   hasRow?: boolean;
+  /** The database of that row could not be loaded. */
+  failed?: boolean;
+  /** Only those who can open a page are told: the row, what was written, or the database. */
+  checked?: boolean;
 }) {
   const directory = useUserDirectory();
   const columns = peopleColumns(rowDb);
@@ -752,7 +797,7 @@ export function NotifyTargets({
         <div ref={list} className="space-y-2" data-notify-targets>
           <div>
             <span className="block text-sm font-medium">{t("button.notifyTarget")}</span>
-            <p className={HINT}>{t("routine.step.toldHint")}</p>
+            {checked && <p className={HINT}>{t("routine.step.toldHint")}</p>}
           </div>
           {step.to.map((target, i) => (
             <div key={i} className="space-y-2" data-notify-target={target.kind}>
@@ -787,8 +832,8 @@ export function NotifyTargets({
                   />
                 )}
               </div>
-              {target.kind === "people" && !columns.length && (!hasRow || rowDb) && (
-                <p className="text-xs text-amber-700 dark:text-amber-400">{t(hasRow ? "button.notifyNoPeopleColumn" : "routine.step.noRow")}</p>
+              {target.kind === "people" && !columns.length && (!hasRow || rowDb || failed) && (
+                <Wrong text={!hasRow ? "routine.step.noRow" : failed ? "routine.step.noDatabase" : "button.notifyNoPeopleColumn"} />
               )}
               {target.kind === "people" && inAutomation && (
                 <label className="block text-sm">

@@ -11,11 +11,15 @@ vi.hoisted(() => {
 });
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
-  api: async (path: string, init?: object) => (path === "/databases/wide" ? { database: WIDE } : standIn.api(path, init)),
+  api: async (path: string, init?: object) => {
+    if (path === "/databases/db1" && gone) throw new ApiError(404, "not_found", "Not found");
+    return path === "/databases/wide" ? { database: WIDE } : standIn.api(path, init);
+  },
 }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: standIn.user }) }));
 vi.mock("../src/lib/confirm", () => ({ askConfirm: (message: string) => standIn.confirm(message), showAlert: (message: string) => standIn.alert(message) }));
 
+import { ApiError } from "../src/lib/api";
 import { NewRoutineButton } from "../src/routines/NewRoutineChooser";
 import { RoutineEditor } from "../src/routines/RoutineEditor";
 import { FakeNode } from "./fakeDom";
@@ -28,7 +32,11 @@ const WIDE = {
   properties: Array.from({ length: 15 }, (_, i) => ({ id: `c${i}`, name: i ? `Column ${i}` : "Name", type: i ? "text" : "title", config: {}, position: i })),
 } as unknown as DatabaseData;
 
+/** The routine's own database was deleted, or is no longer shared with the person. */
+let gone = false;
+
 beforeEach(() => {
+  gone = false;
   setup();
   setLocaleResolver(() => "en");
 });
@@ -90,6 +98,64 @@ describe("a step that opens", () => {
     const was = body.scrollTop;
     await click(head(1));
     expect(body.scrollTop).toBe(was);
+  });
+});
+
+describe("adding a step", () => {
+  const BODY = { top: 100, height: 300 };
+  const area = () => one("[data-add-step-toggle]").parentNode!.parentNode!;
+
+  /** The button at `at` px of what scrolls, with its choices under it. */
+  function layOut(at: number, height: number) {
+    Object.assign(FakeNode.prototype, {
+      getBoundingClientRect(this: FakeNode) {
+        const body = one("[data-overlay-body]");
+        const [top, size] = this === body ? [BODY.top, BODY.height] : this === area() ? [BODY.top + at - body.scrollTop, height] : [0, 0];
+        return { top, bottom: top + size, left: 0, right: 0, width: 0, height: size };
+      },
+    });
+  }
+  const seen = () => {
+    const { top, bottom } = (area() as unknown as Element).getBoundingClientRect();
+    return top >= BODY.top && bottom <= BODY.top + BODY.height;
+  };
+
+  it("shows the button with all its choices, wherever it stood", async () => {
+    await open([addRow({}), { type: "notify", to: [{ kind: "runner" }], title: "Done" }], "what");
+    const body = one("[data-overlay-body]");
+    const toggle = one("[data-add-step-toggle]");
+    // At the lower edge, its choices would open under it.
+    layOut(280, 240);
+    body.scrollTop = 0;
+    await click(toggle);
+    expect(all("[data-add-step]")).toHaveLength(1);
+    expect(body.scrollTop).toBe(220);
+    expect(seen()).toBe(true);
+    await click(toggle);
+    // The step that folds for it was above it: it moves up, out of sight.
+    layOut(280, 240);
+    body.scrollTop = 900;
+    await click(toggle);
+    expect(seen()).toBe(true);
+    await click(toggle);
+    // In sight already: nothing moves.
+    layOut(280, 240);
+    body.scrollTop = 250;
+    await click(toggle);
+    expect(body.scrollTop).toBe(250);
+  });
+});
+
+describe("a routine whose database can't be opened", () => {
+  it("says so in the step that changes the row, and does not load for good", async () => {
+    gone = true;
+    store(automation({ databaseId: "db1", trigger: { type: "row_added" }, steps: [{ type: "update_row", values: { title: "New" } }, addRow({})] }));
+    await draw(<RoutineEditor id="r1" onClose={() => {}} />, "/routines/r1");
+    await toggleRow("what");
+    await click(head(0));
+    const step = one("[data-routine-step='0']");
+    expect(step.textContent).toContain(t("routine.step.noDatabase"));
+    expect(step.textContent).not.toContain(t("common.loading"));
   });
 });
 

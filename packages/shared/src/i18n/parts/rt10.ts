@@ -49,6 +49,7 @@ const en = {
   "routine.step.opens": "Opens it afterwards",
   "routine.step.toldHint": "Only those who can open the page or row, and never for their own change.",
   "routine.step.noRow": "This needs a row, and this routine has none.",
+  "routine.step.noDatabase": "This database can't be opened.",
   "routine.step.webhooksOff": "Webhooks are turned off on this server: this step fails.",
 } as const;
 
@@ -102,6 +103,7 @@ export const rt10 = {
     "routine.step.opens": "Wird danach geöffnet",
     "routine.step.toldHint": "Nur wer die Seite oder Zeile öffnen kann, und nie bei eigenen Änderungen.",
     "routine.step.noRow": "Das braucht eine Zeile, und diese Routine hat keine.",
+    "routine.step.noDatabase": "Diese Datenbank lässt sich nicht öffnen.",
     "routine.step.webhooksOff": "Webhooks sind auf diesem Server ausgeschaltet: Dieser Schritt schlägt fehl.",
   },
   fr: {
@@ -152,6 +154,7 @@ export const rt10 = {
     "routine.step.opens": "L'ouvre ensuite",
     "routine.step.toldHint": "Seulement ceux qui peuvent ouvrir la page ou la ligne, jamais pour leur propre modification.",
     "routine.step.noRow": "Il faut une ligne, et cette routine n'en a pas.",
+    "routine.step.noDatabase": "Cette base de données ne peut pas être ouverte.",
     "routine.step.webhooksOff": "Les webhooks sont désactivés sur ce serveur : cette étape échoue.",
   },
   es: {
@@ -202,6 +205,7 @@ export const rt10 = {
     "routine.step.opens": "La abre después",
     "routine.step.toldHint": "Solo quien puede abrir la página o la fila, y nunca por sus propios cambios.",
     "routine.step.noRow": "Esto necesita una fila, y esta rutina no tiene ninguna.",
+    "routine.step.noDatabase": "Esta base de datos no se puede abrir.",
     "routine.step.webhooksOff": "Los webhooks están desactivados en este servidor: este paso falla.",
   },
   it: {
@@ -252,6 +256,7 @@ export const rt10 = {
     "routine.step.opens": "La apre dopo",
     "routine.step.toldHint": "Solo chi può aprire la pagina o la riga, e mai per le proprie modifiche.",
     "routine.step.noRow": "Serve una riga, e questa routine non ne ha.",
+    "routine.step.noDatabase": "Questo database non si può aprire.",
     "routine.step.webhooksOff": "I webhook sono disattivati su questo server: questo passaggio non riesce.",
   },
 } satisfies Part<typeof en>;

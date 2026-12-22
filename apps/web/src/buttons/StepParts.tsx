@@ -6,6 +6,9 @@ import { t } from "@whispmind/shared";
 
 /** Around fields shared with other screens: lists stand on the same white as text fields, and grey words are readable in the dark. */
 export const GROUND = "[&_select]:bg-white dark:[&_select]:bg-neutral-900 dark:[&_.text-neutral-500]:text-neutral-400";
+/** Around the same fields: on a phone, every control is large enough to tap, and a sign stands in the middle of its button. */
+export const TOUCH =
+  "max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_select]:min-h-11 max-md:[&_input:not([type=checkbox])]:min-h-11 max-md:[&_label:has([type=checkbox])]:min-h-11 max-md:[&_button[aria-label]]:inline-flex max-md:[&_button[aria-label]]:items-center max-md:[&_button[aria-label]]:justify-center";
 /** The name above a field. */
 export const LABEL = "mb-0.5 block text-xs text-neutral-500 dark:text-neutral-400";
 /** One line of help. */
@@ -27,13 +30,17 @@ export function toTopOfBody(part: Element | null | undefined) {
   body.scrollTop += part.getBoundingClientRect().top - body.getBoundingClientRect().top;
 }
 
-/** Scrolls the overlay's body down just far enough to show the end of a part, but never past its start. */
-export function showInBody(part: Element | null | undefined) {
-  const body = part?.closest("[data-overlay-body]");
+/**
+ * Scrolls the overlay's body, or the one given, just far enough to show a part: down to its end, but never past its
+ * start, and up to its start where that is out of sight.
+ */
+export function showInBody(part: Element | null | undefined, body = part?.closest("[data-overlay-body]")) {
   if (!part || !body?.getBoundingClientRect) return;
   const [inner, outer] = [part.getBoundingClientRect(), body.getBoundingClientRect()];
-  const below = Math.min(inner.bottom - outer.bottom, inner.top - outer.top);
-  if (below > 0) body.scrollTop += below;
+  const start = inner.top - outer.top;
+  const end = inner.bottom - outer.bottom;
+  if (start < 0) body.scrollTop += start;
+  else if (end > 0) body.scrollTop += Math.min(end, start);
 }
 
 /** "+ …": adds something here, drawn as in the row "What it may read". */

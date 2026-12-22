@@ -94,10 +94,12 @@ async function does(fn: () => void) {
   await settled();
 }
 
-async function draw(steps: ButtonStep[], props: Partial<StepsEditorProps> = {}) {
+/** `prime`: what the overlay around the steps has asked the server for already. */
+async function draw(steps: ButtonStep[], props: Partial<StepsEditorProps> = {}, prime?: (client: QueryClient) => Promise<unknown>) {
   const { createRoot } = await import("react-dom/client");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(["ai-info"], info);
+  await prime?.(client);
   const changes: ButtonStep[][] = [];
   function Held() {
     const [held, setHeld] = useState(steps);
@@ -289,6 +291,21 @@ describe("folded steps", () => {
     expect(list.box.querySelectorAll("[data-add-step]")).toHaveLength(0);
     expect(list.open()).toEqual(["false", "true"]);
   });
+
+  it("fold the open one for the kinds of step, and put those away when one is opened", async () => {
+    const list = await draw([hook, tell], { folded: true });
+    const kinds = () => list.box.querySelectorAll("[data-add-step]");
+    await list.press(list.head(1));
+    await list.press(list.named(t("button.addStep")));
+    expect(list.open()).toEqual(["false", "false"]);
+    expect(kinds()).toHaveLength(1);
+    expect(list.focused()).toBe(kinds()[0]!.querySelectorAll("button")[0]);
+    await list.press(list.head(0));
+    expect(list.open()).toEqual(["true", "false"]);
+    expect(kinds()).toHaveLength(0);
+    // Nothing was changed by looking.
+    expect(list.changes).toEqual([]);
+  });
 });
 
 /** The columns that have a line of their own. */
@@ -381,8 +398,8 @@ describe("the values of an open folded step", () => {
 });
 
 describe("an open folded step", () => {
-  const opened = async (step: ButtonStep, props: Partial<StepsEditorProps> = {}) => {
-    const list = await draw([step], { folded: true, ...props });
+  const opened = async (step: ButtonStep, props: Partial<StepsEditorProps> = {}, prime?: (client: QueryClient) => Promise<unknown>) => {
+    const list = await draw([step], { folded: true, ...props }, prime);
     await list.press(list.head(0));
     return list;
   };
@@ -428,6 +445,70 @@ describe("an open folded step", () => {
     const people = await opened({ type: "notify", to: [{ kind: "people", propertyId: "p_who", fallback: "none" }], title: "" }, { data: null, hasRow: false });
     expect(people.box.textContent).toContain(t("routine.step.noRow"));
     expect(people.box.textContent).not.toContain(t("button.noRowHint"));
+  });
+
+  describe("about a row of a database that isn't there yet", () => {
+    const waiting = { data: null, hasRow: true, databaseId: "db1" };
+    const change: ButtonStep = { type: "update_row", values: {} };
+    const toPeople: ButtonStep = { type: "notify", to: [{ kind: "people", propertyId: "p_who", fallback: "none" }], title: "" };
+    /** What the overlay's own request for the database came to. */
+    const asked = (answer: () => Promise<unknown>) => async (client: QueryClient) => {
+      const request = client.fetchQuery({ queryKey: ["database", "db1", "routine"], queryFn: answer }).catch(() => {});
+      await Promise.race([request, new Promise((done) => setTimeout(done, 5))]);
+    };
+    const refused = asked(() => Promise.reject(new Error("Not found")));
+    const running = asked(() => new Promise(() => {}));
+    const failed = t("routine.step.noDatabase");
+
+    it("says that it loads only while it does", async () => {
+      const list = await opened(change, waiting, running);
+      expect(list.box.textContent).toContain(t("common.loading"));
+      expect(list.box.textContent).not.toContain(failed);
+    });
+
+    it("says that it can't be opened once that is known", async () => {
+      const list = await opened(change, waiting, refused);
+      expect(list.box.textContent).toContain(failed);
+      expect(list.box.textContent).not.toContain(t("common.loading"));
+    });
+
+    it("says it in a message for the people of a column too", async () => {
+      const list = await opened(toPeople, waiting, refused);
+      expect(list.box.textContent.split(failed)).toHaveLength(2);
+      // Not that the database has no such column: nobody knows.
+      expect(list.box.textContent).not.toContain(t("button.notifyNoPeopleColumn"));
+      await act(async () => root!.unmount());
+      const early = await opened(toPeople, waiting, running);
+      expect(early.box.textContent).not.toContain(failed);
+    });
+
+    it("says nothing of it while an earlier answer is there", async () => {
+      const list = await opened(change, { databaseId: "db1" }, refused);
+      expect(list.box.textContent).not.toContain(failed);
+      expect(list.box.querySelectorAll("[data-column-values]")).toHaveLength(1);
+    });
+  });
+
+  it("says that only readers are told where there is a page to read, and else nothing", async () => {
+    const hint = t("routine.step.toldHint");
+    const told: ButtonStep = { type: "notify", to: [{ kind: "users", userIds: ["u2"] }], title: "News" };
+    const says = async (steps: ButtonStep[], props: Partial<StepsEditorProps>) => {
+      const list = await draw(steps, { folded: true, ...props });
+      await list.press(list.head(steps.indexOf(told)));
+      const text = list.box.textContent;
+      await act(async () => root!.unmount());
+      expect(text).toContain(t("button.notifyTarget"));
+      return text.includes(hint);
+    };
+    const personal = { data: null, hasRow: false, databaseId: null };
+    expect(await says([told], personal)).toBe(false);
+    expect(await says([hook, told], personal)).toBe(false);
+    // What is written afterwards is not what it tells about.
+    expect(await says([told, row({})], personal)).toBe(false);
+    expect(await says([row({}), told], personal)).toBe(true);
+    // The row, or the database of a routine at set times.
+    expect(await says([told], {})).toBe(true);
+    expect(await says([told], { hasRow: false, databaseId: "db1" })).toBe(true);
   });
 
   it("keeps the longer help behind a button", async () => {
