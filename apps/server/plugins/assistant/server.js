@@ -638,7 +638,7 @@ export function activate(whispmind) {
           // told that Low keeps that speed.
           ...(dialect === "anthropic" && efforts.quick === "default" ? { effortHint: true } : {}),
           // The search service of AI runs: whether it can be used, and what is wrong with it or with the last search.
-          web: web ? { service: web.service, host: web.host, ready: canSearch, error: web.problem ?? web.error } : null,
+          web: web ? { service: web.service, host: web.host, ready: canSearch, error: web.problem ?? web.error, reason: web.reason } : null,
         }
       : {}),
     workspace: knowledge

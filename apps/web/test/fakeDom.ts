@@ -82,6 +82,7 @@ export class FakeNode {
   addEventListener() {}
   removeEventListener() {}
   scrollTo() {}
+  setSelectionRange() {}
   focus() {
     if (this.isConnected && !this.hasAttribute("disabled")) this.ownerDocument.activeElement = this;
   }
@@ -89,13 +90,32 @@ export class FakeNode {
   all(): FakeNode[] {
     return this.childNodes.flatMap((n) => (n.nodeType === 1 ? [n, ...n.all()] : []));
   }
-  /** Knows `[attribute]` and `tag:not(:disabled)`, no more. */
+  get children(): FakeNode[] {
+    return this.childNodes.filter((n) => n.nodeType === 1);
+  }
+  get nextElementSibling(): FakeNode | null {
+    const all = this.parentNode?.children ?? [];
+    return all[all.indexOf(this) + 1] ?? null;
+  }
+  get previousElementSibling(): FakeNode | null {
+    const all = this.parentNode?.children ?? [];
+    return all[all.indexOf(this) - 1] ?? null;
+  }
+  /** Knows `[attribute]`, `[attribute='value']`, `tag`, `tag:not(:disabled)` and lists of them, no more. */
+  matches(selector: string): boolean {
+    return selector.split(/,\s*/).some((one) => {
+      const [, attribute, value] = /^\[([\w-]+)(?:='([^']*)')?\]$/.exec(one) ?? [];
+      if (attribute) return value === undefined ? this.hasAttribute(attribute) : this.getAttribute(attribute) === value;
+      const [, tag, enabled] = /^(\w+)(:not\(:disabled\))?$/.exec(one) ?? [];
+      if (!tag) throw new Error(`the fake page can't look for ${one}`);
+      return this.nodeName === tag.toUpperCase() && !(enabled && this.hasAttribute("disabled"));
+    });
+  }
+  closest(selector: string): FakeNode | null {
+    return this.matches(selector) ? this : (this.parentNode?.closest(selector) ?? null);
+  }
   querySelectorAll(selector: string) {
-    const attribute = /^\[([\w-]+)\]$/.exec(selector)?.[1];
-    if (attribute) return this.all().filter((n) => n.hasAttribute(attribute));
-    const tag = /^(\w+):not\(:disabled\)$/.exec(selector)?.[1];
-    if (!tag) throw new Error(`the fake page can't look for ${selector}`);
-    return this.all().filter((n) => n.nodeName === tag.toUpperCase() && !n.hasAttribute("disabled"));
+    return this.all().filter((n) => n.matches(selector));
   }
   querySelector(selector: string) {
     return this.querySelectorAll(selector)[0] ?? null;
@@ -119,11 +139,17 @@ export class FakeDocument {
   removeEventListener() {}
 }
 
-/** Clicks an element: what React has for its click is called. */
-export function press(node: FakeNode | undefined) {
-  if (!node) throw new Error("there is nothing to press");
+/** What React holds for an element: its attributes and what it calls. */
+export function propsOf(node: FakeNode | undefined): Record<string, any> {
+  if (!node) throw new Error("there is no such element");
   const key = Object.keys(node).find((k) => k.startsWith("__reactProps$"));
-  const props = key ? (node as unknown as Record<string, { onClick?: (event: { currentTarget: FakeNode }) => void; disabled?: boolean }>)[key] : undefined;
-  if (!props?.onClick || props.disabled) throw new Error(`"${node.textContent}" can't be pressed`);
-  props.onClick({ currentTarget: node });
+  return key ? (node as unknown as Record<string, Record<string, any>>)[key]! : {};
+}
+
+/** Clicks an element: what React has for its click is called. A key press is a click too, with `detail` 0. */
+export function press(node: FakeNode | undefined, detail = 1) {
+  if (!node) throw new Error("there is nothing to press");
+  const props = propsOf(node);
+  if (!props.onClick || props.disabled) throw new Error(`"${node.textContent}" can't be pressed`);
+  props.onClick({ currentTarget: node, target: node, detail, preventDefault: () => {} });
 }

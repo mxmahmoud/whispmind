@@ -2,12 +2,15 @@
  * "My account › AI activity": one's own AI runs, to see how they went, go back to where they came from, stop those
  * under way and delete them, one or all.
  */
+import { useRef, type MouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { aiRunErrorKey, intlLocale, isOpenAiRun, t, type AiOwnRun, type AiRunOrigin, type AiRunStatus, type AiRunUsage } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { AI_RUNS_KEY } from "../lib/live";
 import { askConfirm } from "../lib/confirm";
+import { focusIsLost } from "../lib/dialogFocus";
+import { FOCUS_RING } from "../lib/nextFocus";
 import { Button, ErrorText } from "../components/ui";
 import { aiRunsApi } from "./api";
 import { effortName } from "./EffortPicker";
@@ -31,6 +34,9 @@ export const canStopRun = (run: { status: AiRunStatus; cancelRequested: boolean 
   isOpenAiRun(run.status) && run.status !== "delivering" && !run.cancelRequested;
 
 export const runDate = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
+
+/** The entry of a list a button is in. It takes the focus of a button that goes away once pressed (Stop, Delete). */
+export const entryOf = (button: Element) => button.closest<HTMLElement>("li");
 
 /**
  * The person's runs, and whether the section is worth showing: they may start runs, or have some to delete, also from
@@ -79,60 +85,73 @@ export function AiActivity({ runs, usage }: { runs: AiOwnRun[] | undefined; usag
   const remove = useMutation({ mutationFn: (id: string) => aiRunsApi.remove(id), onSettled: refresh });
   const removeAll = useMutation({ mutationFn: () => api<{ deleted: number }>("/ai/runs", { method: "DELETE" }), onSettled: refresh });
   const busy = remove.isPending || removeAll.isPending;
+  const section = useRef<HTMLDivElement>(null);
+
+  const stopRun = (id: string, e: MouseEvent<HTMLButtonElement>) => {
+    entryOf(e.currentTarget)?.focus();
+    stop.mutate(id);
+  };
+  const deleteRun = async (id: string, e: MouseEvent<HTMLButtonElement>) => {
+    const entry = entryOf(e.currentTarget);
+    if (!(await askConfirm(t("ai.activity.deleteConfirm"), { danger: true, confirmLabel: t("common.delete") }))) return;
+    // To the entry while it is deleted, then to the one that takes its place.
+    const next = (entry?.nextElementSibling ?? entry?.previousElementSibling) as HTMLElement | null | undefined;
+    entry?.focus();
+    remove.mutate(id, {
+      onSuccess: () => {
+        if (focusIsLost() || entry?.contains(document.activeElement)) (next?.isConnected ? next : section.current)?.focus();
+      },
+    });
+  };
+  const deleteAll = async () => {
+    if (!(await askConfirm(t("ai.activity.deleteAllConfirm"), { danger: true, confirmLabel: t("ai.activity.deleteAll") }))) return;
+    section.current?.focus();
+    removeAll.mutate();
+  };
 
   return (
-    <div className="text-sm" data-ai-activity>
+    <div ref={section} tabIndex={-1} className={`rounded-lg text-sm ${FOCUS_RING}`} data-ai-activity>
       <p className="mb-3 text-neutral-600 dark:text-neutral-400">{t("ai.activity.help")}</p>
-      {usage && <p className="mb-3 text-neutral-500">{t("ai.consent.runs", { used: usage.usedDay, limit: usage.perDay })}</p>}
-      {runs && !runs.length && <p className="text-neutral-500">{t("ai.activity.none")}</p>}
+      {usage && <p className="mb-3 text-neutral-500 dark:text-neutral-400">{t("ai.activity.chatRuns", { used: usage.usedDay, limit: usage.perDay })}</p>}
+      {runs && !runs.length && <p className="text-neutral-500 dark:text-neutral-400">{t("ai.activity.none")}</p>}
       {!!runs?.length && (
         <>
           <ul className="max-h-96 divide-y divide-neutral-200 overflow-y-auto rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
             {runs.map((run) => {
               const problem = runProblemText(run);
               return (
-                <li key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2" data-ai-activity-run={run.status}>
+                <li
+                  key={run.id}
+                  tabIndex={-1}
+                  className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 focus-visible:ring-inset ${FOCUS_RING}`}
+                  data-ai-activity-run={run.status}
+                >
                   <div className="min-w-0 flex-1 basis-60">
                     <RunName run={run} />
                     <p>
                       {run.title !== null && <>{originText(run.origin)} · </>}
                       {runStatusText(run)}
                     </p>
-                    <p className="text-xs text-neutral-500">
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">
                       {runDate(run.createdAt)} · {t("ai.activity.calls", { calls: run.calls, max: run.maxCalls })}
                       {run.effort !== "default" && <> · {t("ai.effort.used", { level: effortName(run.effort) })}</>}
                     </p>
-                    {problem && <p className="text-xs break-words text-neutral-500">{problem}</p>}
+                    {problem && <p className="text-xs break-words text-neutral-500 dark:text-neutral-400">{problem}</p>}
                   </div>
                   {canStopRun(run) && (
-                    <Button variant="ghost" disabled={stop.isPending} onClick={() => stop.mutate(run.id)} data-ai-activity-stop>
+                    <Button variant="ghost" disabled={stop.isPending} onClick={(e) => stopRun(run.id, e)} data-ai-activity-stop>
                       {t("ai.card.stop")}
                     </Button>
                   )}
-                  <Button
-                    variant="danger"
-                    disabled={busy}
-                    onClick={async () => {
-                      if (await askConfirm(t("ai.activity.deleteConfirm"), { danger: true, confirmLabel: t("common.delete") })) remove.mutate(run.id);
-                    }}
-                    data-ai-activity-delete
-                  >
+                  <Button variant="danger" disabled={busy} onClick={(e) => void deleteRun(run.id, e)} data-ai-activity-delete>
                     {t("common.delete")}
                   </Button>
                 </li>
               );
             })}
           </ul>
-          {runs.length >= AI_ACTIVITY_LIMIT && <p className="mt-2 text-neutral-500">{t("ai.activity.latest", { count: runs.length })}</p>}
-          <Button
-            variant="danger"
-            className="mt-2 -ml-3"
-            disabled={busy}
-            onClick={async () => {
-              if (await askConfirm(t("ai.activity.deleteAllConfirm"), { danger: true, confirmLabel: t("ai.activity.deleteAll") })) removeAll.mutate();
-            }}
-            data-ai-activity-delete-all
-          >
+          {runs.length >= AI_ACTIVITY_LIMIT && <p className="mt-2 text-neutral-500 dark:text-neutral-400">{t("ai.activity.latest", { count: runs.length })}</p>}
+          <Button variant="danger" className="mt-2 -ml-3" disabled={busy} onClick={() => void deleteAll()} data-ai-activity-delete-all>
             {t("ai.activity.deleteAll")}
           </Button>
         </>

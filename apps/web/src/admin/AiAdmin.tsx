@@ -17,9 +17,10 @@ import {
 } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { askConfirm } from "../lib/confirm";
-import { hostList } from "../lib/imageImportHosts";
+import { FOCUS_RING } from "../lib/nextFocus";
+import { websitesFromText } from "../buttons/aiStepForm";
 import { Button, ErrorText } from "../components/ui";
-import { canStopRun, originText, runDate, runProblemText, runStatusText } from "../ai/AiActivity";
+import { canStopRun, entryOf, originText, runDate, runProblemText, runStatusText } from "../ai/AiActivity";
 import { AI_INFO_KEY } from "../ai/hooks";
 import { formatElapsed } from "../ai/runState";
 
@@ -82,16 +83,48 @@ export function listPatch(draft: ListDraft): Partial<InstanceSettings> {
   const patch: Partial<Record<ListKey, string[]>> = {};
   for (const { key } of AI_WEB_LISTS) {
     const typed = draft[key];
-    if (typed !== undefined) patch[key] = hostList(typed);
+    if (typed !== undefined) patch[key] = websitesFromText(typed.toLowerCase());
   }
   return patch;
 }
+
+/**
+ * Why the search service can't be used, or didn't answer the last search, as the plugin names it (`reason.code`,
+ * plugins/assistant/web.js). `{detail}` is a status, or words of the service or of the system.
+ */
+const SEARCH_ERRORS = [
+  "no_address",
+  "bad_address",
+  "password_address",
+  "private_address",
+  "no_key",
+  "key",
+  "plan",
+  "quota",
+  "json_off",
+  "refused",
+  "redirected",
+  "rate_limited",
+  "limiter",
+  "unreachable",
+  "unavailable",
+  "timeout",
+  "bad_answer",
+  "engines",
+] as const;
 
 /** What the assistant plugin says of itself to administrators (GET /api/plugins/assistant/info). */
 export interface AssistantService {
   available?: boolean;
   configured?: boolean;
-  web?: { service: string; host: string | null; ready: boolean; error: string | null } | null;
+  /** `error` is technical and in English; `reason` is the same as a code to translate, when it has one. */
+  web?: { service: string; host: string | null; ready: boolean; error: string | null; reason?: { code: string; detail?: string } | null } | null;
+}
+
+/** What is wrong with the search service, in the reader's language; the plugin's own words for what has no text here. */
+export function searchErrorText(web: Pick<NonNullable<AssistantService["web"]>, "error" | "reason">): string {
+  const code = SEARCH_ERRORS.find((known) => known === web.reason?.code);
+  return code ? t(`ai.admin.searchError.${code}`, { detail: web.reason?.detail ?? "" }) : (web.error ?? "");
 }
 
 /** Scrolls to a section of Administration, as its menu does. */
@@ -111,7 +144,7 @@ function showAssistantSettings(e: MouseEvent) {
 
 function AssistantLink() {
   return (
-    <a href="#plugins" onClick={showAssistantSettings} className="text-blue-600 hover:underline" data-ai-plugin-link>
+    <a href="#plugins" onClick={showAssistantSettings} className="text-blue-600 hover:underline dark:text-blue-400" data-ai-plugin-link>
       {t("ai.admin.pluginLink")}
     </a>
   );
@@ -144,13 +177,15 @@ export function SaveResult({ outcome, part }: { outcome: SaveOutcome; part: Save
 function SearchStatus({ web }: { web: AssistantService["web"] }) {
   if (web === undefined) return null;
   const problem = !!web && (!!web.error || !web.ready);
+  // A service of one's own without an address has no host yet.
+  const host = web ? web.host || (web.service === "searx" ? "SearXNG" : web.service) : "";
   return (
-    <p className={`mt-1 ml-6 ${problem || !web ? "text-amber-700 dark:text-amber-400" : "text-neutral-500"}`} data-ai-search>
+    <p className={`mt-1 ml-6 ${problem || !web ? "text-amber-700 dark:text-amber-400" : "text-neutral-500 dark:text-neutral-400"}`} data-ai-search>
       {!web
         ? t("ai.admin.searchNone")
         : web.error
-          ? t("ai.admin.searchProblem", { host: web.host ?? web.service, error: web.error })
-          : t(web.ready ? "ai.admin.searchHost" : "ai.admin.searchNotReady", { host: web.host ?? web.service })}
+          ? t("ai.admin.searchProblem", { host, error: searchErrorText(web) })
+          : t(web.ready ? "ai.admin.searchHost" : "ai.admin.searchNotReady", { host })}
     </p>
   );
 }
@@ -220,7 +255,7 @@ export function AiAdmin() {
   return (
     <section data-ai-admin>
       <h2 className="mb-1 text-lg font-semibold">{t("ai.admin.title")}</h2>
-      <p className="mb-1 text-sm text-neutral-500">{t("ai.admin.intro")}</p>
+      <p className="mb-1 text-sm text-neutral-500 dark:text-neutral-400">{t("ai.admin.intro")}</p>
       <p className="mb-4 text-sm">
         <AssistantLink />
       </p>
@@ -247,7 +282,7 @@ export function AiAdmin() {
                 />
                 <span>
                   <span className="block font-medium">{t(label)}</span>
-                  <span className="block text-neutral-500">{t(help)}</span>
+                  <span className="block text-neutral-500 dark:text-neutral-400">{t(help)}</span>
                 </span>
               </label>
               {key === "aiWeb" && <SearchStatus web={service.data?.web} />}
@@ -265,7 +300,7 @@ export function AiAdmin() {
           {AI_WEB_LISTS.map(({ key, label, help }) => (
             <label key={key} className="block">
               <span className="block font-medium">{t(label)}</span>
-              <span className="mb-1 block text-neutral-500">{t(help)}</span>
+              <span className="mb-1 block text-neutral-500 dark:text-neutral-400">{t(help)}</span>
               <textarea
                 className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 font-mono text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800"
                 rows={4}
@@ -309,7 +344,7 @@ export function AiAdmin() {
                   }}
                   data-ai-setting={field.key}
                 />
-                <span className="block text-neutral-500">{t(field.help, help[field.key])}</span>
+                <span className="block text-neutral-500 dark:text-neutral-400">{t(field.help, help[field.key])}</span>
               </label>
             );
           })}
@@ -343,31 +378,41 @@ export function AiAdminRuns() {
   return (
     <div className="mt-6 border-t border-neutral-200 pt-6 text-sm dark:border-neutral-800">
       <h3 className="mb-1 font-medium">{t("ai.admin.runs")}</h3>
-      <p className="mb-2 text-neutral-500">{t("ai.admin.runsHelp", { count: AI_ADMIN_RUNS })}</p>
-      {runs.data && !runs.data.length && <p className="text-neutral-500">{t("ai.admin.runsNone")}</p>}
+      <p className="mb-2 text-neutral-500 dark:text-neutral-400">{t("ai.admin.runsHelp", { count: AI_ADMIN_RUNS })}</p>
+      {runs.data && !runs.data.length && <p className="text-neutral-500 dark:text-neutral-400">{t("ai.admin.runsNone")}</p>}
       <ul className="max-h-96 divide-y divide-neutral-200 overflow-y-auto dark:divide-neutral-800" data-ai-admin-runs>
         {runs.data?.map((run) => {
           const problem = runProblemText(run);
+          const name = run.person.name || run.person.email;
           return (
-            <li key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2" data-ai-admin-run={run.status}>
+            <li
+              key={run.id}
+              tabIndex={-1}
+              className={`flex flex-wrap items-center gap-x-3 gap-y-1 py-2 focus-visible:ring-inset ${FOCUS_RING}`}
+              data-ai-admin-run={run.status}
+            >
               <div className="min-w-0 flex-1 basis-60">
                 <p className="break-words">
-                  <span className="font-medium">{run.person.name || run.person.email}</span>
-                  {run.person.name && <span className="text-neutral-500"> {run.person.email}</span>}
+                  <span className="font-medium">{name}</span>
+                  {run.person.name && <span className="text-neutral-500 dark:text-neutral-400"> {run.person.email}</span>}
                 </p>
-                <p className="text-xs text-neutral-500">
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">
                   {originText(run.origin)} · {runStatusText(run)} · {runDate(run.createdAt)} · {t("ai.activity.calls", { calls: run.calls, max: run.maxCalls })} ·{" "}
                   {t("ai.admin.worked", { time: formatElapsed(run.durationMs) })}
                 </p>
-                {problem && <p className="text-xs break-words text-neutral-500">{problem}</p>}
+                {problem && <p className="text-xs break-words text-neutral-500 dark:text-neutral-400">{problem}</p>}
               </div>
               {canStopRun(run) && (
                 <Button
                   variant="danger"
                   disabled={stop.isPending}
-                  onClick={async () => {
-                    const name = run.person.name || run.person.email;
-                    if (await askConfirm(t("ai.admin.stopConfirm", { name }), { danger: true, confirmLabel: t("ai.card.stop") })) stop.mutate(run.id);
+                  aria-label={t("ai.admin.stopRun", { name })}
+                  onClick={async (e) => {
+                    const entry = entryOf(e.currentTarget);
+                    if (!(await askConfirm(t("ai.admin.stopConfirm", { name }), { danger: true, confirmLabel: t("ai.card.stop") }))) return;
+                    // The button goes away with the run's work.
+                    entry?.focus();
+                    stop.mutate(run.id);
                   }}
                   data-ai-admin-stop
                 >

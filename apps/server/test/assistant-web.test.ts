@@ -116,19 +116,19 @@ describe("web search: which service there is", () => {
   });
 
   it("isn't offered while its settings can't work, and tells administrators why", async () => {
-    const cases: [Record<string, unknown>, string][] = [
-      [{ webService: "searx", webAddress: null }, "the search service has no address"],
-      [{ webService: "searx", webAddress: "search.example.org" }, "the address of the search service can't be read"],
-      [{ webService: "searx", webAddress: "ftp://search.example.org" }, "the address of the search service must start with https:// or http://"],
-      [{ webService: "searx", webAddress: "https://me:secret@search.example.org" }, "the address of the search service holds a password"],
-      [{ webService: "brave", webAddress: null }, "the search service has no key"],
+    const cases: [Record<string, unknown>, string, string][] = [
+      [{ webService: "searx", webAddress: null }, "the search service has no address", "no_address"],
+      [{ webService: "searx", webAddress: "search.example.org" }, "the address of the search service can't be read", "bad_address"],
+      [{ webService: "searx", webAddress: "ftp://search.example.org" }, "the address of the search service must start with https:// or http://", "bad_address"],
+      [{ webService: "searx", webAddress: "https://me:secret@search.example.org" }, "the address of the search service holds a password", "password_address"],
+      [{ webService: "brave", webAddress: null }, "the search service has no key", "no_key"],
     ];
     const member = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "motdepasse-alice" });
-    for (const [values, error] of cases) {
+    for (const [values, error, code] of cases) {
       const service = await enable(values);
       expect(service.info(), error).toMatchObject({ available: true, search: false, searchHost: null });
       expect(service.search).toBeUndefined();
-      expect((await info()).web).toMatchObject({ service: values.webService, ready: false, error });
+      expect((await info()).web).toMatchObject({ service: values.webService, ready: false, error, reason: { code } });
       expect(JSON.stringify(await info())).not.toContain("secret");
       // The people who use the assistant aren't told.
       expect(await info(member)).not.toHaveProperty("web");
@@ -137,7 +137,7 @@ describe("web search: which service there is", () => {
 
   it("names the host of the service that is asked", async () => {
     expect((await searx()).info()).toMatchObject({ search: true, searchHost: new URL(base).host });
-    expect((await info()).web).toEqual({ service: "searx", host: new URL(base).host, ready: true, error: null });
+    expect((await info()).web).toEqual({ service: "searx", host: new URL(base).host, ready: true, error: null, reason: null });
     // An address left from the other service isn't Brave's.
     const brave = await enable({ webService: "brave", webAddress: base, webKey: KEY });
     expect(brave.info()).toMatchObject({ search: true, searchHost: "api.search.brave.com" });
@@ -204,16 +204,16 @@ describe("web search: a SearXNG server", () => {
 
   it("says why it didn't work, in kinds the engine knows", async () => {
     const service = await searx();
-    const cases: [http.RequestListener, string, RegExp][] = [
-      [json({}, 403), "refused", /search\.formats/],
-      [json({}, 401), "key", /HTTP 401/],
-      [json({}, 429), "rate_limited", /limiter\.toml/],
-      [json({ error: "search error" }, 500), "down", /HTTP 500/],
-      [json({ error: "No query" }, 400), "refused", /HTTP 400/],
-      [json({}, 302, { location: `${base}/elsewhere` }), "refused", /another address \(HTTP 302\)/],
-      [json("<!doctype html><title>Search</title>"), "refused", /didn't answer in JSON/],
-      [json([]), "refused", /didn't answer in JSON/],
-      [json({ query: "x" }), "refused", /no results in it/],
+    const cases: [http.RequestListener, string, RegExp, { code: string; detail?: unknown }][] = [
+      [json({}, 403), "refused", /search\.formats/, { code: "json_off" }],
+      [json({}, 401), "key", /HTTP 401/, { code: "key" }],
+      [json({}, 429), "rate_limited", /limiter\.toml/, { code: "limiter" }],
+      [json({ error: "search error" }, 500), "down", /HTTP 500/, { code: "unavailable", detail: "HTTP 500" }],
+      [json({ error: "No query" }, 400), "refused", /HTTP 400/, { code: "refused", detail: "HTTP 400" }],
+      [json({}, 302, { location: `${base}/elsewhere` }), "refused", /another address \(HTTP 302\)/, { code: "redirected", detail: "HTTP 302" }],
+      [json("<!doctype html><title>Search</title>"), "refused", /didn't answer in JSON/, { code: "bad_answer" }],
+      [json([]), "refused", /didn't answer in JSON/, { code: "bad_answer" }],
+      [json({ query: "x" }), "refused", /no results in it/, { code: "bad_answer" }],
       [
         json({
           results: [],
@@ -224,8 +224,9 @@ describe("web search: a SearXNG server", () => {
         }),
         "down",
         /wikipedia: timeout, other: CAPTCHA/,
+        { code: "engines", detail: "wikipedia: timeout, other: CAPTCHA" },
       ],
-      [json(" ".repeat(SEARCH_BYTES + 10)), "refused", /too long/],
+      [json(" ".repeat(SEARCH_BYTES + 10)), "refused", /too long/, { code: "bad_answer" }],
       [
         (_req, res) => {
           res.writeHead(200, { "content-length": "1000" });
@@ -234,14 +235,18 @@ describe("web search: a SearXNG server", () => {
         },
         "down",
         /in the middle/,
+        { code: "bad_answer" },
       ],
-      [(_req, res) => res.destroy(), "down", /can't be reached/],
+      [(_req, res) => res.destroy(), "down", /can't be reached/, { code: "unreachable", detail: expect.any(String) }],
     ];
-    for (const [answer, kind, message] of cases) {
+    for (const [answer, kind, message, reason] of cases) {
       reply = answer;
       const said = await refusal(service.search!(wanted()));
       expect(said, String(message)).toMatchObject({ kind, message: expect.stringMatching(message) });
-      expect((await info()).web).toMatchObject({ ready: true, error: said.message });
+      // The same for administrators, in words and as a code their page translates.
+      const { web } = await info();
+      expect(web).toMatchObject({ ready: true, error: said.message });
+      expect(web.reason, String(message)).toEqual(reason);
     }
     // A redirection isn't followed.
     expect(received.map((r) => r.path)).not.toContain("/elsewhere");
@@ -253,7 +258,7 @@ describe("web search: a SearXNG server", () => {
     expect(await service.search!(wanted())).toEqual({ results: [] });
     reply = json({ results: [{ url: "https://a.example/", title: "A" }], unresponsive_engines: [["other", "timeout"]] });
     expect((await service.search!(wanted())).results).toHaveLength(1);
-    expect((await info()).web.error).toBeNull();
+    expect((await info()).web).toMatchObject({ error: null, reason: null });
   });
 });
 
@@ -263,7 +268,7 @@ describe("web search: the local network", () => {
     const service = await searx({ webAllowPrivate: false });
     expect(service.info()).toMatchObject({ search: false, searchHost: null });
     expect(service.search).toBeUndefined();
-    expect((await info()).web).toMatchObject({ ready: false, error: expect.stringContaining("local network") });
+    expect((await info()).web).toMatchObject({ ready: false, error: expect.stringContaining("local network"), reason: { code: "private_address" } });
     for (const address of ["http://192.168.1.20:8080", "http://[::1]:8080", "http://2130706433", "http://[::ffff:10.0.0.1]"]) {
       expect((await searx({ webAddress: address, webAllowPrivate: false })).search, address).toBeUndefined();
     }
@@ -395,6 +400,7 @@ describe("web search: its key", () => {
     ];
     expect(JSON.stringify(everything)).not.toContain(KEY);
     expect((await info()).web.error).toBe(said.message);
+    expect((await info()).web.reason).toEqual({ code: "engines", detail: "proxy: Bearer … refused" });
   });
 
   it("is dropped when the service or its address changes, so that it never goes elsewhere", async () => {

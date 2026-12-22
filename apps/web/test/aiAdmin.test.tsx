@@ -95,6 +95,8 @@ describe("Administration › AI", () => {
     expect(listPatch({ aiWebDeny: "Example.org\n\n *.example.net , example.com" })).toEqual({
       aiWebDeny: ["example.org", "*.example.net", "example.com"],
     });
+    // Words that are no domain stay together: the server refuses them as they were typed, instead of saving each.
+    expect(listPatch({ aiWebDeny: "not a domain!!\nexample.org" })).toEqual({ aiWebDeny: ["not a domain!!", "example.org"] });
     // Emptying a list is a change too.
     expect(listPatch({ aiWebAllow: "" })).toEqual({ aiWebAllow: [] });
     expect(listPatch({})).toEqual({});
@@ -108,6 +110,21 @@ describe("Administration › AI", () => {
     expect(html).toContain("search.example.org: no address");
     // The plugin's page is where the service and the model are chosen.
     expect(html).toContain("data-ai-plugin-link");
+  });
+
+  it("says what is wrong with the search service in the reader's language, also when it has no address", () => {
+    const status = (web: object) => /data-ai-search[^>]*>([^<]*)</.exec(render(AiAdmin, {}, adminData(true, { configured: true, web })))![1];
+    setLocaleResolver(() => "de");
+    try {
+      const none = { service: "searx", host: "", ready: false, error: "the search service has no address", reason: { code: "no_address" } };
+      expect(status(none)).toBe("Suchdienst SearXNG: Er hat noch keine Adresse.");
+      const down = { service: "searx", host: "search.example.org", ready: true, error: "the search service is unavailable (HTTP 503)", reason: { code: "unavailable", detail: "HTTP 503" } };
+      expect(status(down)).toBe("Suchdienst search.example.org: Er ist nicht verfügbar (HTTP 503).");
+      // One without a text here is shown as the plugin words it.
+      expect(status({ ...down, error: "odd", reason: { code: "toString" } })).toBe("Suchdienst search.example.org: odd");
+    } finally {
+      setLocaleResolver(() => "en");
+    }
   });
 
   it("reads the assistant's state again after a change of plugins", async () => {
@@ -147,6 +164,8 @@ describe("Administration › AI", () => {
     expect(count(html, "data-ai-admin-run=")).toBe(4);
     expect(count(html, "data-ai-admin-stop")).toBe(1);
     expect(html).toContain("sam@example.com");
+    // Read without what is beside it, the button says whose run it stops.
+    expect(html).toContain('aria-label="Stop the run of Sam"');
     expect(html).toContain("2 of 12");
     expect(html).toContain("1:15");
     expect(html).toContain("The run reached the most model calls a run may make.");
@@ -161,7 +180,8 @@ describe("My account › AI activity", () => {
     expect(count(html, "data-ai-activity-delete=")).toBe(3);
     expect(count(html, "data-ai-activity-stop")).toBe(1);
     expect(count(html, "data-ai-activity-delete-all")).toBe(1);
-    expect(html).toContain("3 of 10");
+    // Only those of the chat are counted.
+    expect(html).toContain("started from the chat in the last 24 hours: 3 of 10");
     expect(html).toContain("The AI service took too long to answer.");
   });
 
