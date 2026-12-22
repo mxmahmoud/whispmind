@@ -76,6 +76,11 @@ function pagesUnder(db: Db, id: string): string[] {
   return under;
 }
 
+/** Whether a synced block was made in this page, also inside another block made there: whoever reads the page reads it. */
+export function blockLivesIn(db: Db, blockId: string, pageId: string): boolean {
+  return getChain(db, blockId).find((page) => page.kind !== "block")?.id === pageId;
+}
+
 /** What the person's choice comes to now. Nothing of a page's text is read for it. */
 export function scopeSet(db: Db, userId: string, scope: ChosenSources): ScopeSet {
   const all = { databases: new Set(scope.databases.map((d) => d.id)), pages: new Set(scope.pages.map((p) => p.id)) };

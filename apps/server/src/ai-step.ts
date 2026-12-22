@@ -26,10 +26,10 @@ import { canFill, type FillColumn } from "./ai-changes.js";
 import { readRows } from "./ai-databases.js";
 import { scopeOfSources } from "./ai-recipes.js";
 import { createSanitizer, endsInTag, type SanitizeScope } from "./ai-sanitize.js";
-import { inScope, isSource, scopeSet } from "./ai-scope.js";
+import { blockLivesIn, inScope, isSource, scopeSet } from "./ai-scope.js";
 import { webDomain } from "./ai-web.js";
 import type { ProseMirrorNode } from "./collab.js";
-import { canReadAs, collectPeople, enrichRows, listProperties } from "./databases.js";
+import { canReadAs, collectPeople, enrichRows, listProperties, type CanRead } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { databaseViews, pages } from "./db/schema.js";
 import { guestForbidden, isGuest } from "./guests.js";
@@ -177,31 +177,58 @@ function valueText(p: DatabaseProperty, value: CellValue, names: CellNames): str
   return text && amount ? `${text} ${source!.config.currency ?? "EUR"}` : text;
 }
 
+/** A cell as text, with the last day of a date that has one. */
+function dayOrValue(p: DatabaseProperty, value: CellValue, names: CellNames): string {
+  const end = p.type === "date" && value && typeof value === "object" && "end" in value ? value.end : null;
+  const text = valueText(p, value, names);
+  return text && end ? `${text} – ${end}` : text;
+}
+
 /** A row's cells as lines "Column: value", empty ones left out. */
 function cellLines(row: DatabaseRow, columns: readonly DatabaseProperty[], names: CellNames): string[] {
   return columns.flatMap((p) => {
     if (p.type === "button" || p.type === "plugin") return [];
-    const value = p.type === "title" ? row.title : row.values[p.id];
-    const end = p.type === "date" && value && typeof value === "object" && "end" in value ? value.end : null;
-    const text = valueText(p, value ?? null, names);
-    return text ? [`${p.name}: ${text}${end ? ` – ${end}` : ""}`] : [];
+    const text = dayOrValue(p, (p.type === "title" ? row.title : row.values[p.id]) ?? null, names);
+    return text ? [`${p.name}: ${text}`] : [];
   });
 }
 
-/** The row as its author reads it: its cells, computed ones included, and (unless it was removed) its page's text. */
-function rowData(db: Db, author: UserRow, databaseId: string, row: DatabaseRow, removed: boolean): string {
+/**
+ * The row that set the automation off: its cells, computed ones included, and (unless it was removed) its page's text. As its
+ * author reads it when the result stays with them. Otherwise as every reader of the row does: what the author's rights alone
+ * open, others would learn from the result, though nobody checked it (mustCheck takes the row for harmless). So nothing comes
+ * from another database, by a relation, a rollup or a formula, whoever added that column, nor from a synced block of another
+ * page. `leftOut`: how many columns and blocks held something of that kind.
+ */
+function rowData(db: Db, { author, removed, staysWithOwner }: AiStepInput, databaseId: string, row: DatabaseRow): { text: string; leftOut: number } {
   const properties = listProperties(db, databaseId);
-  const rows = [{ ...row, values: { ...row.values } }];
-  const { related, rollupTargets } = enrichRows(db, properties, rows, canReadAs(db, author.id));
-  const people = collectPeople(db, properties, rows, rollupTargets);
-  const cells = cellLines(rows[0]!, properties, { properties, people, related, rollupTargets }).join("\n");
+  // Worked out for each reader from the row as it was given: a removed one can't be read again.
+  const linesFor = (canRead: CanRead) => {
+    const rows = [{ ...row, values: { ...row.values } }];
+    const { related, rollupTargets } = enrichRows(db, properties, rows, canRead);
+    const people = collectPeople(db, properties, rows, rollupTargets);
+    return cellLines(rows[0]!, properties, { properties, people, related, rollupTargets });
+  };
+  const readable = canReadAs(db, author.id);
+  const all = linesFor(readable);
+  const leadsOut = properties.some((p) => p.type === "relation" && p.config.databaseId !== databaseId);
+  const cells = staysWithOwner || !leadsOut ? all : linesFor((id) => id === databaseId && readable(id));
+
   const page = removed ? null : db.select({ content: pages.contentJson }).from(pages).where(eq(pages.id, row.id)).get();
-  const content = page?.content ? inlineSyncedBlocks(db, page.content as ProseMirrorNode, canReadSynced(db, author.id)) : null;
+  const readableBlock = canReadSynced(db, author.id);
+  const blocksLeft = new Set<string>();
+  const given = (id: string) => {
+    if (!readableBlock(id)) return false;
+    if (staysWithOwner || blockLivesIn(db, id, row.id)) return true;
+    blocksLeft.add(id);
+    return false;
+  };
+  const content = page?.content ? inlineSyncedBlocks(db, page.content as ProseMirrorNode, given) : null;
   // Without the addresses of images and files: they lead nowhere outside this server.
   const text = toMarkdown(content, { file: () => "", page: () => null })
     .replace(/!\[([^\]\n]{0,300})\]\([^)\n]{0,2048}\)/g, "$1")
     .trim();
-  return [cells, text].filter(Boolean).join("\n\n").slice(0, ROW_CHARS);
+  return { text: [cells.join("\n"), text].filter(Boolean).join("\n\n").slice(0, ROW_CHARS), leftOut: all.length - cells.length + blocksLeft.size };
 }
 
 /** Calls the API as the author (buttons.ts, caller). */
@@ -273,6 +300,11 @@ export interface AiStepInput {
   /** The row that set the automation off, as it is now, or as it was before it was removed. */
   row: DatabaseRow | null;
   removed: boolean;
+  /**
+   * Whether the automation's author alone learns the result (resultStaysWithOwner, on all of its steps). They are given their
+   * row as they read it then; without a word on it, only what every reader of the row reads too (rowData).
+   */
+  staysWithOwner?: boolean;
   /** Whether the address in the row may be read: not while a public form fills in its column. */
   mayReadUrl: () => boolean;
   /** The time the automation runs at, "2026-11-18T09:00" in its time zone. */
@@ -284,13 +316,16 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
   const { sources, output } = step;
   const { row } = input;
   const data: { title: string; text: string; chosen?: "whole" | "part" }[] = [];
-  if (sources.row && row && input.databaseId) data.push({ title: "The row that set the automation off", text: rowData(db, input.author, input.databaseId, row, input.removed) });
+  const own = sources.row && row && input.databaseId ? rowData(db, input, input.databaseId, row) : null;
+  if (own) data.push({ title: "The row that set the automation off", text: own.text });
   if (sources.viewId && input.databaseId) data.push({ title: "Rows of a view", text: await viewData(db, input.call, sources.viewId) });
   // The chosen pages and databases go as ids: the run reads them itself. Only a view needs its author to be asked for.
   const scope = {
     pages: sources.pages ?? [],
     databases: (sources.databases ?? []).filter((d) => !d.viewId).map(({ id }) => ({ id })),
     skipped: 0,
+    // Told with what the run didn't read of the chosen sources: a count, for its owner alone.
+    ...(own?.leftOut ? { leftOut: own.leftOut } : {}),
   };
   const views = (sources.databases ?? []).flatMap(({ id, viewId }) => (viewId ? [{ id, viewId }] : []));
   if (views.length) {

@@ -181,6 +181,8 @@ const taskRequest = z.object({
         .max(AI_STEP_DATABASES_MAX)
         .default([]),
       skipped: z.number().int().min(0).max(AI_STEP_DATABASES_MAX).default(0),
+      /** How much of the row that set the automation off isn't in `data`, since its other readers can't read it (ai-step.ts). */
+      leftOut: z.number().int().min(0).optional(),
     })
     .default({ pages: [], databases: [], skipped: 0 }),
   /** Whether to look in the pages the author may read. */
@@ -1118,7 +1120,7 @@ async function readSources(ctx: AiStepContext): Promise<AiStepResult> {
     sources: sources.filter((s) => given.some((one) => one.id === s.id)),
     read: given.map(({ id, passage }) => ({ n: passage.n, id, title: passage.title })),
     skipped,
-    leftOut: set.leftOut + unread,
+    leftOut: set.leftOut + unread + (scope.leftOut ?? 0),
     inPart,
     ...(inPart || unread ? { notices: ["page_in_part"] } : {}),
   };
@@ -1893,7 +1895,8 @@ const taskRecipe: AiRecipe = {
       ...(req.workspace ? (["search_workspace", "read_databases"] as const) : []),
       ...(web ? (["search_web"] as const) : []),
       ...(web || (req.rowUrl && input.web) ? (["read_web"] as const) : []),
-      ...(hasScope(req) ? (["read_sources"] as const) : []),
+      // Also only to say how much of the row was left out.
+      ...(hasScope(req) || req.scope?.leftOut ? (["read_sources"] as const) : []),
       "draft",
       ...(req.depth === "checked" ? (["review", "revise"] as const) : []),
       "check",
