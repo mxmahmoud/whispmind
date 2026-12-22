@@ -1356,7 +1356,8 @@ const CSS = `
 .ai-hello { color: var(--ai-grey); margin-bottom: 4px; }
 .ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ai-chip { border: 1px solid rgba(124,58,237,.35); color: inherit; background: rgba(124,58,237,.06); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
-.ai-chip:hover { background: rgba(124,58,237,.14); }
+.ai-chip:hover:not(:disabled) { background: rgba(124,58,237,.14); }
+.ai-chip:disabled { opacity: .5; cursor: default; }
 .ai-panel-wrap { display: flex; flex-direction: column; height: 100%; }
 .ai-scope { display: flex; align-items: center; gap: 8px; padding: 8px 14px 0; font-size: 12px; color: var(--ai-grey); }
 .ai-scope-tabs { display: inline-flex; border: 1px solid rgba(128,128,128,.35); border-radius: 8px; padding: 2px; gap: 2px; }

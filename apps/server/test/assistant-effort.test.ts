@@ -463,6 +463,11 @@ describe("AI assistant: effort per use", () => {
     expect((await alice.get(`${A}/info`)).json()).not.toHaveProperty("effortHint");
     await enable({ effortQuick: "low" });
     expect((await boris.get(`${A}/info`)).json()).not.toHaveProperty("effortHint");
+    // No key yet: there is no earlier speed to compare with.
+    await enable({ apiKey: null, effortQuick: "default" });
+    const fresh = (await boris.get(`${A}/info`)).json();
+    expect(fresh).toMatchObject({ service: "anthropic", configured: false });
+    expect(fresh).not.toHaveProperty("effortHint");
   });
 
   it("asks again without the effort when a server refuses it, and remembers", async () => {
