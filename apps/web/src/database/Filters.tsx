@@ -623,21 +623,24 @@ export function FilterGroupRows({ data, tree, group, path, save, fresh }: {
       const prop = data.properties.find((p) => p.id === node.propertyId);
       const kind = prop ? filterKind(prop, data) : "text";
       return (
-        <div key={i} role="group" aria-label={t("filter.number", { n: at.map((j) => j + 1).join(".") })} className="flex items-center gap-1.5">
+        <div key={i} role="group" aria-label={t("filter.number", { n: at.map((j) => j + 1).join(".") })} className="flex items-start gap-1.5">
           {lead}
-          <select
-            aria-label={t("rollup.property")}
-            value={node.propertyId}
-            onChange={(e) => save((current) => replaceNode(current, at, newFilter(data.properties.find((x) => x.id === e.target.value)!, data)))}
-            className={`${control} w-36 min-w-0`}
-          >
-            {properties.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <AdvancedFilterCondition key={node.propertyId} prop={prop} kind={kind} filter={node} onChange={(next) => save((current) => replaceNode(current, at, next))} />
+          {/* In a narrow dialog the condition and its value go on to further lines, instead of a value too narrow to read. */}
+          <div className="flex min-w-0 flex-1 flex-wrap items-start gap-1.5">
+            <select
+              aria-label={t("rollup.property")}
+              value={node.propertyId}
+              onChange={(e) => save((current) => replaceNode(current, at, newFilter(data.properties.find((x) => x.id === e.target.value)!, data)))}
+              className={`${control} w-36 min-w-0`}
+            >
+              {properties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <AdvancedFilterCondition key={node.propertyId} prop={prop} kind={kind} filter={node} onChange={(next) => save((current) => replaceNode(current, at, next))} />
+          </div>
           {remove(t("filter.remove"))}
         </div>
       );
@@ -669,11 +672,11 @@ function AdvancedFilterCondition({ prop, kind, filter, onChange }: {
       {!operators.includes(editing.operator) && <option disabled value={editing.operator}>{operatorLabel(editing.operator)}</option>}
       {operators.map(op => <option key={op} value={op}>{operatorLabel(op)}</option>)}
     </select>
-    <div className="min-w-0 flex-1">
-      {prop && !VALUELESS_OPERATORS.includes(editing.operator) && (
+    {prop && !VALUELESS_OPERATORS.includes(editing.operator) && (
+      <div className="min-w-32 flex-1">
         <FilterValue compact prop={prop} kind={kind} filter={editing} onChange={value => { setDraft(null); onChange({ ...editing, value }); }} />
-      )}
-    </div>
+      </div>
+    )}
   </>;
 }
 
@@ -784,12 +787,12 @@ function SingleDateValue({ value, onChange, compact }: { value: ViewFilter["valu
   const today = localDay(new Date());
   return (
     <div className="space-y-1.5">
-      <div className="flex gap-1">
+      <div className="flex flex-wrap gap-1">
         <select
           aria-label={t("filter.value")}
           value={relative ? String(value) : day ? "exact" : ""}
           onChange={(e) => onChange(e.target.value === "exact" ? (day ?? today) : e.target.value || null)}
-          className={`${control} min-w-0 flex-1`}
+          className={`${control} min-w-28 flex-1`}
         >
           {!relative && !day && <option value="">{t("common.choose")}</option>}
           {RELATIVE_DATES.map((r) => (
@@ -805,7 +808,7 @@ function SingleDateValue({ value, onChange, compact }: { value: ViewFilter["valu
             aria-label={t("filter.exactDate")}
             value={day}
             onChange={(e) => onChange(e.target.value || null)}
-            className={`${control} min-w-0 flex-1`}
+            className={`${control} min-w-28 flex-1`}
           />
         )}
       </div>
@@ -841,13 +844,13 @@ function DateRangeValue({ value, onChange, compact }: { value: ViewFilter["value
   const set = (a: string | null, b: string | null) => onChange(a && b ? formatDateRange(a, b) : a || b ? `${a ?? b}/` : null);
   if (compact)
     return (
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         <input
           type="date"
           aria-label={t("filter.start")}
           value={isDay(start) ? start : ""}
           onChange={(e) => set(e.target.value || null, end)}
-          className={`${control} min-w-0 flex-1`}
+          className={`${control} min-w-28 flex-1`}
         />
         <span className="text-neutral-400">→</span>
         <input
@@ -855,7 +858,7 @@ function DateRangeValue({ value, onChange, compact }: { value: ViewFilter["value
           aria-label={t("filter.end")}
           value={isDay(end) ? end : ""}
           onChange={(e) => set(start, e.target.value || null)}
-          className={`${control} min-w-0 flex-1`}
+          className={`${control} min-w-28 flex-1`}
         />
       </div>
     );
@@ -897,12 +900,12 @@ function RelativeDateValue({ value, onChange, compact }: { value: ViewFilter["va
   const bounds = relativePeriodBounds(formatRelativePeriod(period));
   return (
     <div className="space-y-1.5">
-      <div className="flex gap-1">
+      <div className="flex flex-wrap gap-1">
         <select
           aria-label={t("filter.dirLabel")}
           value={period.direction}
           onChange={(e) => set({ direction: e.target.value as RelativePeriod["direction"] })}
-          className={`${control} min-w-0 flex-1 font-medium`}
+          className={`${control} min-w-20 flex-1 font-medium`}
         >
           {RELATIVE_DIRECTIONS.map((d) => (
             <option key={d} value={d}>
@@ -931,7 +934,7 @@ function RelativeDateValue({ value, onChange, compact }: { value: ViewFilter["va
           aria-label={t("filter.unitLabel")}
           value={period.unit}
           onChange={(e) => set({ unit: e.target.value as RelativePeriod["unit"] })}
-          className={`${control} min-w-0 flex-1`}
+          className={`${control} min-w-20 flex-1`}
         >
           {RELATIVE_UNITS.map((u) => (
             <option key={u} value={u}>
