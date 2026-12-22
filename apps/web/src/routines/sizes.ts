@@ -2,7 +2,10 @@
 // them up, so that a closed routine keeps fitting a 640 px dialog on desktop and one screen on a phone.
 
 export const BAR = 56;
-/** One line of the summary sentence: it takes two on desktop and three on a phone at most. */
+/**
+ * One line of the summary sentence: it takes two on desktop and three on a phone at most. A routine whose sentence does
+ * not fit even without what its rows say again gets one more.
+ */
 export const SENTENCE_LINE = 22;
 export const SENTENCE_LINES = 2;
 export const SENTENCE_LINES_PHONE = 3;

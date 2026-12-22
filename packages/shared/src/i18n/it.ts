@@ -3039,6 +3039,7 @@ export const it: Catalogue = {
   "routine.sentence.someone": "un'altra persona",
   "routine.sentence.steps": { one: "esegue {count} passaggio", other: "esegue {count} passaggi" },
   "routine.sentence.tells": "Avvisa {who}.",
+  "routine.sentence.tellsOthers": "Avvisa {who}.",
   "routine.sentence.tellsQuietly": "Avvisa {who} in silenzio.",
   "routine.sentence.tellsYou": "Ti avvisa.",
   "routine.sentence.tellsYouQuietly": "Ti avvisa in silenzio.",

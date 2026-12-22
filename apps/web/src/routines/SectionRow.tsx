@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { toTopOfBody } from "../buttons/StepParts";
 import { useIsMobile } from "../lib/mobile";
+import { useTight } from "./fit";
 import { settle } from "./settle";
 import { ROW, ROW_OPEN, ROW_PHONE } from "./sizes";
 
@@ -14,6 +15,7 @@ export function SectionRow({
   icon,
   title,
   value,
+  brief = value,
   left,
   open,
   onToggle,
@@ -22,7 +24,9 @@ export function SectionRow({
   id: string;
   icon: ReactNode;
   title: string;
-  value: ReactNode;
+  value: string;
+  /** The same in fewer words, for where the whole value would be cut. */
+  brief?: string;
   /** Something is still missing here: the value is shown in amber. */
   left?: boolean;
   open: boolean;
@@ -32,6 +36,7 @@ export function SectionRow({
   const phone = useIsMobile();
   const region = useId();
   const row = useRef<HTMLDivElement>(null);
+  const { ref: shownAt, tight } = useTight<HTMLSpanElement>(value, open);
 
   // An open row starts at the top of the overlay's body, so that as much of it as possible is in sight, also once fields
   // that load late give the body the height it lacked to bring the head up.
@@ -39,8 +44,8 @@ export function SectionRow({
 
   const valueClass = `truncate text-sm ${left ? "text-amber-700 dark:text-amber-400" : "text-neutral-500 dark:text-neutral-400"}`;
   const shown = !open && (
-    <span className={`${valueClass} ${phone ? "" : "min-w-0 flex-1"}`} data-routine-value>
-      {value}
+    <span ref={shownAt} className={`${valueClass} ${phone ? "" : "min-w-0 flex-1"}`} data-routine-value>
+      {tight ? brief : value}
     </span>
   );
   const Chevron = open ? ChevronDown : ChevronRight;

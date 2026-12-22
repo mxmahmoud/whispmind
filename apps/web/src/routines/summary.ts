@@ -50,6 +50,11 @@ export interface SummaryOptions {
 export interface SentenceOptions extends SummaryOptions {
   /** Someone else's routine the viewer may not change. */
   reduced?: boolean;
+  /**
+   * For where the whole sentence has no room: without what is read, which the row "What it may read" says in the same
+   * words, and without "you" among those told where it asks first, which tells its owner anyway.
+   */
+  short?: boolean;
 }
 
 export interface ClosedLineOptions extends SummaryOptions {
@@ -218,12 +223,14 @@ function addressed(
   you: MessageKey,
   self: MessageKey,
   general: MessageKey,
+  /** `general` where "you" is not among them, in the languages that say it shorter then. */
+  without = general,
 ): string | null {
   const rest = others(targets, properties, self === "routine.sentence.toYou");
   const runner = tellsRunner(targets);
   if (runner && !rest.length && !owner) return t(you);
   const who = [...(runner ? [owner ?? t(self)] : []), ...rest];
-  return who.length ? t(general, { who: andList(who) }) : null;
+  return who.length ? t(runner && !owner ? general : without, { who: andList(who) }) : null;
 }
 
 /* ---------- What it reads and does ---------- */
@@ -249,7 +256,7 @@ function resultText(form: RoutineForm, refs: RoutineRefs): string | null {
 }
 
 /** What it does, without a full stop; null while there is nothing to say. */
-function whatText(form: RoutineForm, refs: RoutineRefs, opts: SummaryOptions): string | null {
+function whatText(form: RoutineForm, refs: RoutineRefs, opts: SentenceOptions): string | null {
   const { properties } = opts;
   const owner = ownerOf(form, opts);
   if (form.kind === "steps") return form.steps.length ? t("routine.sentence.steps", { count: form.steps.length }) : null;
@@ -264,6 +271,7 @@ function whatText(form: RoutineForm, refs: RoutineRefs, opts: SummaryOptions): s
   const { sources } = form.task;
   const read = sources.workspace ? [] : readItems(sources, hasRow(form.when));
   const result = resultText(form, refs);
+  if (opts.short && result) return result;
   const parts = [
     ...(sources.workspace ? [owner ? t("routine.sentence.readsAllOf", { name: owner }) : t("routine.sentence.readsAll")] : []),
     ...(read.length ? [t("routine.sentence.reads", { what: andList(read) })] : []),
@@ -274,7 +282,7 @@ function whatText(form: RoutineForm, refs: RoutineRefs, opts: SummaryOptions): s
 }
 
 /** The sentences after the colon: whether it asks first, and who hears of a task. */
-function toldText(form: RoutineForm, opts: SummaryOptions): string[] {
+function toldText(form: RoutineForm, opts: SentenceOptions): string[] {
   if (form.kind !== "task" && form.kind !== "steps") return [];
   const { properties } = opts;
   const owner = ownerOf(form, opts);
@@ -283,9 +291,10 @@ function toldText(form: RoutineForm, opts: SummaryOptions): string[] {
   const parts = ask ? [owner ? t("routine.sentence.asksOther", { name: owner }) : t("routine.sentence.asks")] : [];
   // Who asks first tells its owner anyway, so that alone is not said twice.
   if (told && !(ask && !told.quiet && told.to.every((target) => target.kind === "runner"))) {
+    const to = opts.short && ask ? told.to.filter((target) => target.kind !== "runner") : told.to;
     const text = told.quiet
-      ? addressed(told.to, properties, owner, "routine.sentence.tellsYouQuietly", "routine.sentence.youTold", "routine.sentence.tellsQuietly")
-      : addressed(told.to, properties, owner, "routine.sentence.tellsYou", "routine.sentence.youTold", "routine.sentence.tells");
+      ? addressed(to, properties, owner, "routine.sentence.tellsYouQuietly", "routine.sentence.youTold", "routine.sentence.tellsQuietly")
+      : addressed(to, properties, owner, "routine.sentence.tellsYou", "routine.sentence.youTold", "routine.sentence.tells", "routine.sentence.tellsOthers");
     if (text) parts.push(text);
   }
   return parts;

@@ -596,7 +596,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
   const sentence = reduced
     ? { text: reducedSentence(detail!.automation.trigger.type, detail!.automation.createdByName), left: null }
     : form
-      ? sentenceParts(form, refs, { properties, ownerName })
+      ? { ...sentenceParts(form, refs, { properties, ownerName }), short: sentenceParts(form, refs, { properties, ownerName, short: true }).text }
       : null;
   /** Why it doesn't run by itself; first of all that it is someone else's, then that it does nothing although it is on. */
   function statusText(): string | null {
@@ -690,6 +690,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
                 icon={<Icon size={16} />}
                 title={t(title)}
                 value={refused ?? closedLine(section, shownForm!, refs, { properties, ownerName, short: phone })}
+                brief={refused ?? closedLine(section, shownForm!, refs, { properties, ownerName, short: true })}
                 left={!!refused || left.some((l) => l.section === section)}
                 open={open === section}
                 onToggle={() => setOpen(open === section ? null : section)}

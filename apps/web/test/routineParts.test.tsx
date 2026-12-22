@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "@whispmind/shared";
-import { FakeDocument, press, propsOf } from "./fakeDom";
+import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
 
 // The pieces the routine screens are made of, drawn for real into a page that is just enough for React, with a
 // history, a visible viewport and a server that are stand-ins.
@@ -26,6 +26,7 @@ vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", na
 
 import { goToPage } from "../src/ai/links";
 import { ApiError } from "../src/lib/api";
+import { EditorHeader } from "../src/routines/EditorHeader";
 import { useOffers, type Offers } from "../src/routines/offers";
 import { Overlay, type OverlayHandle } from "../src/routines/Overlay";
 import { RoutineEditor } from "../src/routines/RoutineEditor";
@@ -190,6 +191,60 @@ describe("the length of a closed routine", () => {
       root = null;
       await settled();
     }
+  });
+});
+
+describe("a text that has no room", () => {
+  /** What the page says of a text: it fits in `room` letters. */
+  const roomFor = (room: number) => {
+    const size = (whole: boolean) => ({
+      configurable: true,
+      get(this: FakeNode) {
+        const drawn = this.children.length ? this.children[0]!.textContent : this.textContent;
+        return whole ? drawn.length : Math.min(drawn.length, room);
+      },
+    });
+    Object.defineProperties(FakeNode.prototype, { scrollWidth: size(true), clientWidth: size(false) });
+  };
+  afterEach(() => {
+    delete (FakeNode.prototype as { scrollWidth?: number }).scrollWidth;
+    delete (FakeNode.prototype as { clientWidth?: number }).clientWidth;
+  });
+  const row = (value: string) => (
+    <SectionRow id="result" icon={<i />} title="Where the result goes" value={value} brief="New rows in Ideas" open={false} onToggle={() => {}} />
+  );
+  const header = (text: string, over: object = {}) => (
+    <EditorHeader sentence={{ text, short: "Adds rows. Tells Kim.", left: null }} steady={false} height={{ current: 0 }} keepHeight={false} {...over} />
+  );
+
+  it("is drawn in fewer words in a closed row, and whole where it fits", async () => {
+    roomFor(30);
+    const page = await draw(row("New rows in Ideas. Changes nothing else."));
+    expect(page.one("[data-routine-value]").textContent).toBe("New rows in Ideas");
+    await act(async () => root!.unmount());
+    root = null;
+    const fits = await draw(row("New rows in a database"));
+    expect(fits.one("[data-routine-value]").textContent).toBe("New rows in a database");
+  });
+
+  it("is the short sentence over the rows, the whole one staying for a pointer and a screen reader", async () => {
+    roomFor(30);
+    const whole = "Reads 1 page and adds rows. Tells you and Kim.";
+    const page = await draw(header(whole));
+    const line = page.one("[data-routine-summary]");
+    const [seen, heard] = line.children;
+    expect([seen!.textContent, seen!.getAttribute("aria-hidden")]).toEqual(["Adds rows. Tells Kim.", "true"]);
+    expect([heard!.textContent, heard!.getAttribute("class")]).toEqual([whole, "sr-only"]);
+    expect(line.getAttribute("title")).toBe(whole);
+    // One line more, should the short one need it, and no fixed height that would leave a hole.
+    expect([line.style.WebkitLineClamp, line.style.height, line.style.minHeight]).toEqual(["3", undefined, "22px"]);
+  });
+
+  it("is not judged by the height a row open on a phone leaves it", async () => {
+    roomFor(30);
+    phone = true;
+    const page = await draw(header("Reads 1 page and adds rows. Tells you and Kim.", { height: { current: 22 }, keepHeight: true }));
+    expect(page.one("[data-routine-summary]").children).toHaveLength(0);
   });
 });
 

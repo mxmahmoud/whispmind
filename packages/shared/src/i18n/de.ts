@@ -3045,6 +3045,7 @@ export const de: Catalogue = {
   "routine.sentence.someone": "jemand anderes",
   "routine.sentence.steps": { one: "führt {count} Schritt aus", other: "führt {count} Schritte aus" },
   "routine.sentence.tells": "Benachrichtigt {who}.",
+  "routine.sentence.tellsOthers": "Benachrichtigt {who}.",
   "routine.sentence.tellsQuietly": "Benachrichtigt {who} leise.",
   "routine.sentence.tellsYou": "Benachrichtigt dich.",
   "routine.sentence.tellsYouQuietly": "Benachrichtigt dich leise.",

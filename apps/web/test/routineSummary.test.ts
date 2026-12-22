@@ -141,6 +141,31 @@ describe("the sentence", () => {
     expect(say(form(true), true)).toBe(german);
   });
 
+  it("has a shorter form without what the rows say again: what is read, and you where it asks you first", () => {
+    const who = { kind: "people" as const, propertyId: "p_who", fallback: "none" as const };
+    const long = (to: NotifyStep["to"], ask = true) =>
+      task(
+        {
+          sources: { ...NO_AI_SOURCES, web: true, row: true, pages: [{ id: "a", subpages: false }] },
+          result: { to: "rows", databaseId: "ideas", max: 5, values: {} },
+          told: { type: "notify", to, title: "", body: "{{result}}" },
+        },
+        { databaseId: "appointments", when: { type: "row_added" }, access: { edit: "owner", ask } },
+      );
+    const short = (form: RoutineForm, over: object = {}) =>
+      sentence(form, refs(false), { properties: [...columns(false), { id: "p_who", name: "Who", type: "person", config: {}, position: 2 }], now: NOW, short: true, ...over });
+    expect(short(long([runner, who]), { short: false })).toBe(
+      "When a row is added to Appointments: reads 1 page and the row, searches the web, and adds up to 5 rows to Ideas. Asks you first. Tells you and the people in Who.",
+    );
+    expect(short(long([runner, who]))).toBe("When a row is added to Appointments: adds up to 5 rows to Ideas. Asks you first. Tells the people in Who.");
+    expect(short(long([runner, who], false))).toBe("When a row is added to Appointments: adds up to 5 rows to Ideas. Tells you and the people in Who.");
+    // Nothing is left out of a sentence that says no more than its rows need it to.
+    for (const [, form] of EXAMPLES.slice(1, 3)) expect(sentence(form(false), refs(false), { now: NOW, short: true })).toBe(sentence(form(false), refs(false), { now: NOW }));
+    setLocaleResolver(() => "fr");
+    expect(short(long([runner, who]))).toBe("Quand une ligne est ajoutée à « Appointments » : ajoute jusqu'à 5 lignes à « Ideas ». Vous demande d'abord. Prévient toutes les personnes de « Who ».");
+    expect(short(long([runner, who], false))).toContain("Envoie une notification à vous et toutes les personnes de « Who ».");
+  });
+
   it("leaves no placeholder in any language", () => {
     for (const locale of LOCALES) {
       setLocaleResolver(() => locale);

@@ -3014,6 +3014,7 @@ export const en = {
   "routine.sentence.someone": "someone else",
   "routine.sentence.steps": { one: "runs {count} step", other: "runs {count} steps" },
   "routine.sentence.tells": "Tells {who}.",
+  "routine.sentence.tellsOthers": "Tells {who}.",
   "routine.sentence.tellsQuietly": "Tells {who} quietly.",
   "routine.sentence.tellsYou": "Tells you.",
   "routine.sentence.tellsYouQuietly": "Tells you quietly.",
