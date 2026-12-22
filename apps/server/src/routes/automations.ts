@@ -6,12 +6,14 @@ import {
   automationSaveInput,
   automationTriggerSchema,
   buttonStepSchema,
+  calcVariables,
   COMPUTED_TYPES,
   filterGroupLeaves,
   isActiveFilter,
   isRelationIdentityOperator,
   isTimeZone,
   namesAiResult,
+  parseCalcVariable,
   readConditions,
   RESULT_VARIABLE,
   ROUTINE_LIMITS,
@@ -28,7 +30,7 @@ import {
   type RoutineRights,
 } from "@whispmind/shared";
 import { z } from "zod";
-import { automationRuns, automations } from "../db/schema.js";
+import { automationRuns, automations, databaseViews } from "../db/schema.js";
 import { forbidden, HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { listProperties } from "../databases.js";
@@ -210,7 +212,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
 
   /**
    * An automation runs later as whoever saved it, with all their rights. Saved with an API token, its steps may
-   * therefore only name databases, pages and templates the token reaches: a token never sets up work outside its spaces.
+   * therefore only name databases, pages and templates the token reaches: a token never sets up work outside its spaces. The
+   * same goes for the views whose calculations they write ({{calc.<view>…}}), which are read with the owner's rights as well.
    */
   function checkTargets(req: FastifyRequest, userId: string, steps: readonly ButtonStep[]) {
     if (!req.tokenScope) return;
@@ -221,6 +224,13 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       if (step.type === "create_page") targets.push(step.parentId, step.templateId);
       if (step.type === "append_page") targets.push(step.pageId);
       if (step.type === "ai" && step.output.kind === "rows") targets.push(step.output.databaseId);
+    }
+    // Found as the run finds them (buttons.ts). One that is no calculation, or whose view is gone, reads nothing: the run fails
+    // and says which it was, as before.
+    for (const name of calcVariables(JSON.stringify(steps))) {
+      const viewId = parseCalcVariable(name)?.viewId;
+      const view = viewId && db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, viewId)).get();
+      if (view) targets.push(view.databaseId);
     }
     for (const id of targets) if (id && !getPageRole(db, userId, id)) throw notFound();
   }

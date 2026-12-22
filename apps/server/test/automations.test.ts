@@ -1062,3 +1062,70 @@ describe("routines without a database", () => {
     expect(Object.fromEntries(list.map((r) => [r.id, [r.title, r.pageId]]))).toEqual({ r1: ["Morning", null], r2: [null, null] });
   });
 });
+
+describe("calculations in the steps a token saves", () => {
+  let team: string;
+  let shared: string;
+  /** A database of the team's space with its view, and the view of the database "Factures", in another space. */
+  let near: string;
+  let far: string;
+  let bearer: { authorization: string };
+
+  beforeEach(async () => {
+    team = (await boris.post("/api/workspaces", { name: "Team" })).json().workspace.id;
+    const made = (await boris.post("/api/databases", { workspaceId: team, parentId: null, title: "Journal" })).json().database;
+    shared = made.id;
+    near = made.views[0].id;
+    far = (await boris.get(`/api/databases/${db}`)).json().database.views[0].id;
+    // A token for the team's space alone, whose routines all the same run with every right of its owner.
+    const { token } = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [team], readOnly: false, expiresInDays: null })).json();
+    bearer = { authorization: `Bearer ${token}` };
+  });
+
+  const body = (view: string, more: Record<string, unknown> = {}) => ({
+    trigger: { type: "row_added" },
+    steps: [{ type: "append_page", pageId: null, content: `Total: {{ CALC.${view}.count_all }}` }],
+    ...more,
+  });
+  const byToken = async (method: string, url: string, sent: unknown) => {
+    const res = await new Client(app).request(method, url, sent, bearer);
+    return [res.statusCode, res.json().error];
+  };
+  const NOT_FOUND = [404, "not_found"];
+  const OK = [200, undefined];
+  const stored = (id: string) => app.db.select().from(automations).where(eq(automations.id, id)).get()!;
+  /** Set up by the person themselves, in the app, who may name a view of any database they can read. */
+  const inApp = async (view: string, more: Record<string, unknown> = {}) => {
+    const res = await boris.post(`/api/databases/${shared}/automations`, body(view, more));
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json().automation.id as string;
+  };
+
+  it("name views of its own spaces only when it creates an automation", async () => {
+    const url = `/api/databases/${shared}/automations`;
+    expect(await byToken("POST", url, body(far))).toEqual(NOT_FOUND);
+    // Also behind one that it may name.
+    const both = { type: "append_page", pageId: null, content: `{{calc.${near}.count_all}} of {{calc.${far}.count_all}}` };
+    expect(await byToken("POST", url, body(near, { steps: [both] }))).toEqual(NOT_FOUND);
+    expect(app.db.select().from(automations).all()).toEqual([]);
+    expect(await byToken("POST", url, body(near))).toEqual(OK);
+  });
+
+  it("name views of its own spaces only when it changes one", async () => {
+    const id = await inApp(near);
+    const { steps } = stored(id);
+    expect(await byToken("PUT", `/api/automations/${id}`, body(far))).toEqual(NOT_FOUND);
+    expect(stored(id).steps).toEqual(steps);
+    expect(await byToken("PUT", `/api/automations/${id}`, body(near, { name: "Total" }))).toEqual(OK);
+  });
+
+  it("name views of its own spaces only when it turns one on", async () => {
+    const beyond = await inApp(far, { enabled: false });
+    expect(await byToken("POST", `/api/automations/${beyond}/enabled`, { enabled: true })).toEqual(NOT_FOUND);
+    expect(stored(beyond).enabled).toBe(false);
+    const within = await inApp(near, { enabled: false });
+    expect(await byToken("POST", `/api/automations/${within}/enabled`, { enabled: true })).toEqual(OK);
+    // The person turns on what they may read themselves.
+    expect((await boris.post(`/api/automations/${beyond}/enabled`, { enabled: true })).statusCode).toBe(200);
+  });
+});

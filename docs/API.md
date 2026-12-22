@@ -358,7 +358,8 @@ a database, or to one person alone (a *personal* one, whose `databaseId` is `nul
 last saved it, and what it changes doesn't set off other automations.
 
 An automation saved with a token still runs as you, with all your rights. Its steps may therefore only name
-databases, pages and templates in the token's spaces: anything else is answered with 404.
+databases, pages and templates in the token's spaces, and only calculate (`{{calc.<view>…}}`) over views of databases in
+them: anything else is answered with 404.
 
 ### Who may do what
 
@@ -510,7 +511,7 @@ One saved before a rule existed goes on as it is until then. The first rule that
 | 400 | `bad_step`, `bad_condition`, `weather_off` | A step or a condition that can't work with this trigger or this database: on a schedule or by hand, `update_row`, `append_page` without a `pageId`, a `people` target and the AI sources `row` and `rowUrl`; a `people` target that is no person column; an `ai` step that isn't the first step, or names a view or a column it can't read. |
 | 400 | `ai_off` | An `ai` step while AI runs or AI in automations are off. |
 | 400 | `unknown_source` | A chosen page or database of an `ai` step that you can't read, is in the trash or is a template, or a view of another database. They are not told apart. |
-| 404 | `not_found` | An `ai` step adds rows to a database you can't edit; with a token, a step names something outside its spaces. |
+| 404 | `not_found` | An `ai` step adds rows to a database you can't edit; with a token, a step names something outside its spaces, or calculates over a view it can't reach. |
 | 400 | `unknown_person` | A `users` target names someone who isn't in your directory. |
 | 400 | `ask_needs_ai` | `access.ask` without an `ai` step, or with the trigger `row_removed`. |
 | 400 | `ask_required` | The `ai` step reads everything you can read (`workspace`), its result goes further than to you, and `access.ask` is off. |
