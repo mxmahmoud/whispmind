@@ -106,7 +106,7 @@ export const rt14 = {
     "routine.line.appendRow": "Ajouter du texte à la page de la ligne",
     "routine.line.changesNothing": "Ne change rien.",
     "routine.line.changesNothingElse": "Ne change rien d'autre.",
-    "routine.line.editorsShort": "Toute personne pouvant modifier la base de données",
+    "routine.line.editorsShort": "Quiconque peut modifier la base de données",
   },
   es: {
     "routine.history.kept": "Se conservan las últimas 20 ejecuciones.",
