@@ -420,7 +420,7 @@ const MAX_HTML = WEB_FETCH.maxBytes;
  * size: a page made of them would hold up the whole server for seconds. Only those after the last "-->" (or "]]>")
  * can be unclosed, so the rest of the page is left as it is.
  */
-function unclosedAsText(html: string): string {
+export function unclosedAsText(html: string): string {
   for (const [open, close] of [
     ["<!--", "-->"],
     ["<![CDATA[", "]]>"],
