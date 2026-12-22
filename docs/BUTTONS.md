@@ -197,7 +197,8 @@ wait until you apply the result (see [Results that wait for your OK](ROUTINES.md
 
 **The row.** The AI is given the row's values and the text of its page. When the result goes anywhere but to you, what
 comes from other databases (relations, rollups and formulas that read them) and synced blocks made on other pages are
-left out, as you may be the only one who can open those. When only you are told, the row is given as you read it.
+left out, as you may be the only one who can open those. The same is left out of the rows of a view that an older
+routine reads. When only you are told, the row and the view are given as you read them.
 
 **Addresses in a row.** A routine set up in an earlier version, or one that came with a template, may also open the web
 address in one of the row's URL columns. This can be taken out, but no longer added. The address is not opened

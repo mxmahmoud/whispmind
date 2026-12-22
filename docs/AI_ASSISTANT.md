@@ -597,7 +597,8 @@ own, in its owner's name and with their rights at that moment.
   could not be made or saw less than the draft did. Until then nothing is written. Only the owner is shown the result.
   See [Results that wait for your OK](ROUTINES.md#results-that-wait-for-your-ok).
 - **Who learns the result.** The model's text is sent in messages to the owner only. When the result goes to others, the
-  row the routine is about is given to the model without what comes from other databases and pages.
+  row the routine is about, and the rows of a view that an older routine reads, are given to the model without what
+  comes from other databases and pages.
 
 #### Following and deleting runs
 

@@ -428,7 +428,7 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   | `conditions` | Its conditions didn't hold. |
   | `weather_unavailable` | There was no forecast. |
   | `busy` | Too many runs were waiting. |
-  | `ai_off` | Administrators turned AI runs or AI in automations off. |
+  | `ai_off` | Administrators turned AI runs or AI in routines off. |
   | `provider_unavailable` | The AI service can't be used. |
   | `budget` | The AI requests or runs of the day are used up. |
   | `no_web` | Its AI step was to add rows from the web but could read no web page. |
@@ -577,7 +577,7 @@ One saved before a rule existed goes on as it is until then. The first rule that
 | 400 | `needs_database` | A personal automation with a trigger or a condition about rows, `update_row`, `create_page` without `parentId`, `append_page` without `pageId`, a `people` target, or an AI source `row`, `rowUrl` or `viewId`. |
 | 400 | `bad_time_zone`, `bad_trigger`, `no_weekday` | An unknown time zone; a trigger whose column doesn't exist or doesn't fit, or that ends before it starts; a weekly schedule without a day. |
 | 400 | `bad_step`, `bad_condition`, `weather_off` | A step or a condition that can't work with this trigger or this database: on a schedule or by hand, `update_row`, `append_page` without a `pageId`, a `people` target and the AI sources `row` and `rowUrl`; a `people` target that is no person column; an `ai` step that isn't the first step, or names a view or a column it can't read. |
-| 400 | `ai_off` | An `ai` step while AI runs or AI in automations are off. |
+| 400 | `ai_off` | An `ai` step while AI runs or AI in routines are off. |
 | 400 | `unknown_source` | A chosen page or database of an `ai` step that you can't read, is in the trash or is a template, or a view of another database. They are not told apart. |
 | 404 | `not_found` | An `ai` step adds rows to a database you can't edit; with a token, a step names something outside its spaces, or calculates over a view it can't reach. |
 | 400 | `unknown_person` | A `users` target names someone who isn't in your directory. |
@@ -649,11 +649,14 @@ at least the "commenter" role.
 | `PATCH /api/comments/:id` | Changes your comment: `{ "body" }`. |
 | `DELETE /api/comments/:id` | Deletes your comment; the last one of a thread deletes the thread. |
 
-People mentioned, and the others taking part in a thread when it gets a reply, receive a notification (in the
-app's Notifications, and on their devices when they turned notifications on). Notifications themselves
+People mentioned, and the others taking part in a thread when it gets a reply, receive a notification (in the app's
+Notifications, and on their devices when they turned notifications on). Notifications themselves
 (`/api/comments/notifications`) are read in the app only: a token doesn't reach them, as they cover every space. Each
 entry has a `kind`: `mention` and `reply` for comments, `page_mention` for a mention in a page, and `automation` or
-`system` for a notice about a page, which also carries a `title`.
+`system` for a notice, which also carries a `title`: what a notify step of a button or a routine says, or what the
+server reports about a routine. A notice is usually about a page. One of a routine can be about none: then `pageId` is
+`null`, and `link` is where it opens in the app (`/routines/<id>?tab=history`, for the routine's owner), or `null` when
+it is not a link.
 
 Reminders belong to each person and need a native session; a token doesn't reach them. `GET /api/reminders` lists
 those not done yet, soonest first. Each one has `source` (`mention` for a date in a page, `custom` for one the person

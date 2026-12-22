@@ -44,8 +44,8 @@ The steps, their variables and formulas, the conditions and the AI step are desc
   where administrators allow it.
 - **Routines** in the bar above a database's view lists those of that database, whoever owns them. The button is there
   for people who can edit the database, guests included; in a linked view, also for those who can edit the page the view
-  is on. On a phone it is behind **More**, with the database's other tools. Someone else's routine says "runs as" and
-  that person's name.
+  is on: if they can only read the database, they see the list and can't add a routine. On a phone it is behind
+  **More**, with the database's other tools. Someone else's routine says "runs as" and that person's name.
 - **Remind before…** in the menu of a date column sets up a reminder in a short form (see [Remind before a
   date](#remind-before-a-date)).
 
@@ -177,8 +177,9 @@ How much is read has limits:
 Longer sources are read in part, and the history says how many.
 
 **The row, when others see the result.** When the result goes anywhere but to you, the AI is given the row without
-titles and values from other databases and without synced blocks of other pages. You may be the only one who can open
-those, and the result would tell. When only you are told, it is given the row as you read it.
+titles and values from other databases and without synced blocks of other pages. The rows of a view that an older
+routine reads are given without those values too. You may be the only one who can open them, and the result would tell.
+When only you are told, the row and the view are given as you read them.
 
 ### Where the result goes
 
@@ -348,8 +349,8 @@ changing the rows it changes. It runs on the other rows as usual.
   one that has no database. (Whoever runs the server can still read its data folder and its backups.)
 - **Everyone who can read a database** may know which routines it has: the name, the owner if they know that person,
   whether it is on, what kind of thing sets it off, and how its runs went. Not what it asks, reads, tells or calls. The
-  button **Routines** is not shown to people who can only read (see [Where routines are](#where-routines-are)): they get
-  this list through the API or MCP.
+  button **Routines** is not shown to people who can only read the database, except in a linked view on a page they can
+  edit (see [Where routines are](#where-routines-are)). They also get this list through the API or MCP.
 - **Taking a routine over.** When someone else who may change a routine saves it, or turns it on, Whispmind asks first:
   from then on it runs as them, with their rights, and only they may change it. Results that waited are dismissed, and
   the reasons of earlier failures are removed. Pausing never changes whose it is.
