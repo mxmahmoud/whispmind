@@ -759,9 +759,13 @@ export class PluginManager {
 
   // --- Lifecycle --------------------------------------------------------------------------------
 
-  /** Starts a plugin with its settings as they are now, in the place of the one that runs (two changes at a time). */
+  /**
+   * Starts a plugin with its settings as they are now, in the place of the one that runs (two changes at a time). Not one
+   * that was turned off, replaced or removed while the one before it took its time to stop.
+   */
   private async activate(p: Installed) {
     while (p.runtime) await this.deactivate(p);
+    if (this.installed.get(p.manifest.id) !== p || !this.isEnabled(p)) return;
     const runtime: Runtime = { routes: [], timers: [], formulas: [] };
     p.runtime = runtime;
     p.error = null;
@@ -889,6 +893,7 @@ export class PluginManager {
     runtime.withdrawAi = aiRunsOf(this.db)?.provide(runtime.ai);
   }
 
+  /** Stops the plugin that runs. Another change may start it again while it stops: `while (p.runtime)` until none runs. */
   private async deactivate(p: Installed) {
     const r = p.runtime;
     if (!r) return;
@@ -1047,7 +1052,7 @@ export class PluginManager {
       let dest = existing?.dir ?? path.join(root, id);
       for (let n = 2; taken.has(dest); n++) dest = path.join(root, `${id}-${n}`);
 
-      if (existing) await this.deactivate(existing);
+      while (existing?.runtime) await this.deactivate(existing);
       const old = path.join(work, "old");
       if (fs.existsSync(dest)) fs.renameSync(dest, old);
       try {
@@ -1076,7 +1081,7 @@ export class PluginManager {
     if (p.builtin || path.dirname(path.resolve(p.dir)) !== root) {
       throw new HttpError(409, "builtin_plugin", t("plugins.installError.builtinUninstall"));
     }
-    await this.deactivate(p);
+    while (p.runtime) await this.deactivate(p);
     this.installed.delete(id);
     if (this.row(id)) this.db.update(plugins).set({ enabled: false }).where(eq(plugins.id, id)).run();
     fs.rmSync(p.dir, { recursive: true, force: true });
@@ -1091,7 +1096,7 @@ export class PluginManager {
     for (const p of [...this.installed.values()]) {
       if (p.builtin) continue;
       if (!fs.existsSync(path.join(p.dir, "manifest.json"))) {
-        await this.deactivate(p);
+        while (p.runtime) await this.deactivate(p);
         this.installed.delete(p.manifest.id);
         out.removed.push(p.manifest.id);
         continue;

@@ -343,6 +343,48 @@ describe("a plugin's AI service", () => {
     expect(engine.provider()).toBeNull();
   });
 
+  it("stays off when its plugin is turned off or removed while another change waits for it to stop", async () => {
+    const running = new Set<number>();
+    /** Lets the instance that is stopping go on. */
+    const stops: (() => void)[] = [];
+    let starts = 0;
+    starting.alpha = (w) => {
+      const n = ++starts;
+      running.add(n);
+      w.ai.provide(service(`alpha ${n}`).provider);
+      return async () => {
+        await new Promise<void>((resolve) => stops.push(resolve));
+        running.delete(n);
+      };
+    };
+    // Two restarts at the same moment: one starts an instance, which the other then waits for to stop.
+    await setOn("alpha");
+    const restarts = [setOn("alpha"), setOn("alpha")];
+    await until(() => stops.length === 1);
+    await Promise.race(restarts);
+    stops[0]!();
+    await until(() => stops.length === 2);
+    await setOn("alpha", false);
+    stops[1]!();
+    await Promise.all(restarts);
+    expect([running.size, starts]).toEqual([0, 2]);
+    expect(engine.provider()).toBeNull();
+
+    // Turned on again while it is removed: what was started goes with it.
+    stops.length = 0;
+    await setOn("alpha");
+    const removed = app.plugins.uninstall("alpha");
+    await until(() => stops.length === 1);
+    await setOn("alpha");
+    expect(running.size).toBe(2);
+    stops[0]!();
+    await until(() => stops.length === 2);
+    stops[1]!();
+    await removed;
+    expect(running.size).toBe(0);
+    expect(engine.provider()).toBeNull();
+  });
+
   it("is used by the runs once the plugin has started, one at a time, until it stops", async () => {
     const [a, b] = [service("a"), service("b")];
     let start = () => {};
