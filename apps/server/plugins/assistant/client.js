@@ -727,9 +727,10 @@ export function besideChat({ here, others }, id) {
 export const focusLost = (held, now, body) => !!held && (!held.isConnected || !!held.disabled) && (!now || now === body || now === held);
 
 /**
- * The conversation with a new answer to point at from the one on screen (`S`, null when there is nothing to ask about):
- * the latest of `answers` (see `unseen` of the engine), else the one of a run not looked at (`run`). Null when that is
- * the one on screen, or the one an empty chat about the same thing is about to show (see `resume`).
+ * The conversation with a new answer to point at from the one the chat is on (`S`, null when there is nothing to ask
+ * about): the latest of `answers` (see `unseen` of the engine), else the one of a run not looked at (`run`). Null when
+ * that is the one the chat is on, also under the history, or the one an empty chat about the same thing is about to show
+ * (see `resume`).
  */
 export function newsElsewhere(answers, run, S) {
   const shown = (c) => !!S && (c.session === S || (!!c.id && c.id === S.chatId));
@@ -774,7 +775,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     for (const l of [...listeners]) l();
   };
   const noticeOf = (error) => ({ kind: failureKind(error), text: describe(error) });
-  // The session on screen (null while the chat is closed), and those whose answer came while they were not, the latest last.
+  // The session on screen (null while the chat is closed, or shows the history), and those whose answer came while they
+  // were not, the latest last.
   let onScreen = null;
   const unseen = new Set();
   const sameChat = (a, b) => !!a && !!b && (a === b || (!!a.chatId && a.chatId === b.chatId));
@@ -1154,7 +1156,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     touch: bump,
     session,
     peek: (key) => sessions.get(key) ?? null,
-    /** Says which session is on screen now (null: the chat is closed). Returns whether it had an answer not seen yet. */
+    /**
+     * Says which session is on screen now (null: the chat is closed, or shows the history). Returns whether it had an
+     * answer not seen yet.
+     */
     show(S) {
       onScreen = S;
       return !!S && seen(S);
@@ -1627,8 +1632,9 @@ export async function activate(whispmind) {
   } catch {
     // No storage: the page.
   }
-  /** Until when the chat follows a change of page (it was opened on a conversation about another one). */
+  /** Until when the chat follows a change of page (it was opened on a conversation about another one), and to which page. */
   let followUntil = 0;
+  let followTo = null;
   /** What the chat was about when it was last drawn (page, all or null): the panel stays open from page to page for "all". */
   let lastAbout = null;
   let panelHandle = null;
@@ -1838,6 +1844,8 @@ export async function activate(whispmind) {
         await problem(e);
       }
     };
+    // Also an answer that came since the list was read, or in the conversation under the history.
+    const answered = new Set(engine.unseen().map((c) => c.id));
     const row = (c) => {
       const where = c.scope === "all" ? T.scopeAll : c.pageTitle || T.untitledPage;
       // Conversations kept before the administrator turned keeping off can still be read.
@@ -1852,7 +1860,7 @@ export async function activate(whispmind) {
           h(
             "span",
             { className: "ai-hsub" },
-            [where, whenText(c.updatedAt, Date.now(), whispmind.locale), c.run === "working" ? T.runWorking : c.run === "unseen" ? T.runNew : c.busy ? T.writing : ""]
+            [where, whenText(c.updatedAt, Date.now(), whispmind.locale), c.run === "working" ? T.runWorking : c.run === "unseen" || answered.has(c.id) ? T.runNew : c.busy ? T.writing : ""]
               .filter(Boolean)
               .join(" · "),
           ),
@@ -1888,13 +1896,13 @@ export async function activate(whispmind) {
 
   /**
    * The chat of the round button: questions about the page open (answers to insert in it), or, with `about` "all", about
-   * all the pages one can read, the pages cited under each answer. `S` is the conversation (see createEngine).
+   * all the pages one can read, the pages cited under each answer. `S` is the conversation (see createEngine). `view`
+   * says whether it is shown ("chat"), or the history in its place ("history"); `onView` asks for the other.
    */
-  function Chat({ S, ctx, about, canAll, onOpenChat }) {
+  function Chat({ S, ctx, about, canAll, view, onView, onOpenChat }) {
     useEngine();
     const [draft, setDraft] = React.useState("");
     const [copied, setCopied] = React.useState(-1);
-    const [view, setView] = React.useState("chat");
     const list = React.useRef(null);
     const box = React.useRef(null);
     const root = React.useRef(null);
@@ -2016,11 +2024,8 @@ export async function activate(whispmind) {
         S,
         about,
         canAll,
-        onBack: () => setView("chat"),
-        onOpen: (c) => {
-          setView("chat");
-          onOpenChat(c);
-        },
+        onBack: () => onView("chat"),
+        onOpen: onOpenChat,
       });
     }
 
@@ -2088,7 +2093,7 @@ export async function activate(whispmind) {
             },
             efforts.map((e) => h("option", { key: e, value: e }, EFFORT_NAMES[e])),
           ),
-        barButton(T.history, "M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5", { "data-assistant-history": "", onClick: () => setView("history") }),
+        barButton(T.history, "M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5", { "data-assistant-history": "", onClick: () => onView("history") }),
         barButton(T.newChat, "M12 5v14M5 12h14", { "data-assistant-new": "", disabled: S.running || S.starting || (!S.messages.length && !S.chatId), onClick: startOver }),
       ),
       info?.effortHint &&
@@ -2210,7 +2215,7 @@ export async function activate(whispmind) {
             { className: "ai-notice", role: "alert" },
             h("span", null, S.notice.text),
             (S.notice.kind === "gone" || S.notice.kind === "off") && h("button", { type: "button", className: "ai-btn", onClick: startOver }, T.newChat),
-            (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => setView("history") }, T.history),
+            (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => onView("history") }, T.history),
           ),
         runs.offered &&
           h(
@@ -2293,16 +2298,24 @@ export async function activate(whispmind) {
       if (about && pending) void engine.resume(key, about, ctx.pageId);
     }, [key, pending]);
     const S = about ? engine.session(key, about, ctx.pageId) : null;
-    // An answer that came meanwhile is seen once its conversation is the one shown, not when the chat opens on another.
+    // The key the history is open over: about another page, or about everything, the chat itself is shown.
+    const [historyOver, setHistoryOver] = React.useState(null);
+    const view = historyOver === key ? "history" : "chat";
+    const setView = (next) => setHistoryOver(next === "history" ? key : null);
+    React.useEffect(() => setHistoryOver(null), [key]);
+    // An answer that came meanwhile is seen once its conversation is the one shown: not under the history, not when the
+    // chat opens on another, and not in passing, on the way to the page of another.
     React.useEffect(() => {
-      if (engine.show(S)) panelHandle?.refresh();
+      if (followTo === ctx.pageId || Date.now() >= followUntil) followTo = null;
+      if (engine.show(view === "chat" && !followTo ? S : null)) panelHandle?.refresh();
     });
     React.useEffect(() => () => void engine.show(null), []);
     /**
      * Opens a conversation of the history, or one with a new answer: here, or on its own page, which the person is taken
-     * to. One the chat still has (`live`) is shown as it is.
+     * to. One the chat still has (`live`) is shown as it is. The history, if it is open, makes way for it.
      */
     const openChat = (c) => {
+      setView("chat");
       if (c.scope === "all") {
         if (!c.live) void engine.open("all", "all", null, c.id);
         setScope("all");
@@ -2313,6 +2326,7 @@ export async function activate(whispmind) {
       if (c.pageId !== ctx.pageId || !canPage) {
         // The chat goes with the person: it stays open on the other page, which shows the conversation.
         followUntil = Date.now() + 5000;
+        followTo = c.pageId;
         goTo(c.pageId);
       }
     };
@@ -2352,7 +2366,7 @@ export async function activate(whispmind) {
             T.newsOpen,
           ),
         ),
-      S ? h(Chat, { key, S, ctx, about, canAll, onOpenChat: openChat }) : h("div", { className: "ai-hello", style: { padding: 14 } }, T.noScope),
+      S ? h(Chat, { key, S, ctx, about, canAll, view, onView: setView, onOpenChat: openChat }) : h("div", { className: "ai-hello", style: { padding: 14 } }, T.noScope),
     );
   }
 
