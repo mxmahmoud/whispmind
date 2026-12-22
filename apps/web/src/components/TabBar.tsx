@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
-import { Bell, Copy, Home, Inbox, Library, ListChecks, Pin, PinOff, Plus, RefreshCw, Settings, Trash2, User, Users, Waypoints, X } from "lucide-react";
+import { Bell, Copy, Home, Inbox, Library, ListChecks, Pin, PinOff, Plus, RefreshCw, Settings, Trash2, User, Users, Waypoints, X, Zap } from "lucide-react";
 import { t, type PageSummary } from "@whispmind/shared";
 import {
   activate,
@@ -149,6 +149,7 @@ function usePlace(path: string, pages: Map<string, PageSummary>): { title: strin
   const places: Record<string, [string, ReactNode]> = {
     "/": [t("home.title"), <Home size={14} key="i" />],
     "/tasks": [t("tasks.title"), <ListChecks size={14} key="i" />],
+    "/routines": [t("routine.nav.title"), <Zap size={14} key="i" />],
     "/pages": [t("library.title"), <Library size={14} key="i" />],
     "/graph": [t("graph.title"), <Waypoints size={14} key="i" />],
     "/reminders": [t("reminders.title"), <Bell size={14} key="i" />],
@@ -158,7 +159,8 @@ function usePlace(path: string, pages: Map<string, PageSummary>): { title: strin
     "/sync": [t("sync.title"), <RefreshCw size={14} key="i" />],
     "/admin": [t("admin.title"), <Settings size={14} key="i" />],
   };
-  const [title, glyph] = places[pathname.replace(/(.)\/$/, "$1")] ?? [pathname, null];
+  // A routine that is open is still the place "Routines".
+  const [title, glyph] = places[pathname.replace(/^(\/routines)\/.*/, "$1").replace(/(.)\/$/, "$1")] ?? [pathname, null];
   return { title, icon: icon(glyph) };
 }
 

@@ -23,6 +23,7 @@ import {
   Trash2,
   User,
   Waypoints,
+  Zap,
 } from "lucide-react";
 import { localeLabel, LOCALES, currentLocale, t, type Locale, type PageDetail, type PageSummary, type WorkspaceSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
@@ -149,10 +150,10 @@ export function useAppActions({
       { id: "space.new", title: () => t("workspace.new"), keywords: () => create, section: "create", icon: <Plus size={16} />, run: newSpace },
     );
 
-    const go = (id: string, to: string, label: () => string, icon: React.ReactNode, when?: () => boolean): Action => ({
+    const go = (id: string, to: string, label: () => string, icon: React.ReactNode, when?: () => boolean, words?: () => string): Action => ({
       id: `go:${id}`,
       title: () => t("palette.goTo", { place: label() }),
-      keywords: () => t("palette.kwGo"),
+      keywords: () => (words ? `${t("palette.kwGo")} ${words()}` : t("palette.kwGo")),
       section: "go",
       icon,
       when,
@@ -162,6 +163,7 @@ export function useAppActions({
       go("home", "/", () => t("home.title"), <Home size={16} />),
       go("reminders", "/reminders", () => t("reminders.title"), <Bell size={16} />),
       go("tasks", "/tasks", () => t("tasks.title"), <ListChecks size={16} />, () => !guest),
+      go("routines", "/routines", () => t("routine.nav.title"), <Zap size={16} />, () => !guest, () => t("routine.nav.search")),
       go("library", "/pages", () => t("library.title"), <Library size={16} />, () => !guest),
       go("graph", "/graph", () => t("graph.title"), <Waypoints size={16} />, () => !guest),
       go("trash", "/trash", () => t("trash.title"), <Trash2 size={16} />, () => !guest),
