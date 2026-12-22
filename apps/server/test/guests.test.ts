@@ -170,6 +170,14 @@ describe("what a guest sees", () => {
       gina.post(`/api/databases/${page}/image%2Dimports`, { items: [] }),
       gina.post(`/api/databases/${page}/cover-imports`, { items: [] }),
       gina.post(`/api/databases/${page}/cover-import%73`, { items: [] }),
+      // Routines of their own, and results that wait for an OK.
+      gina.post("/api/automations", {}),
+      gina.post("/api/automation%73/", {}),
+      gina.get("/api/automations"),
+      gina.get("/api/automations/x/holds"),
+      gina.post("/api/automations/x/hold%73", {}),
+      gina.post("/api/automations/x/runs/y/apply", {}),
+      gina.post("/api/automations/x/runs/y/dismis%73", {}),
     ];
     for (const res of await Promise.all(refused)) {
       expect(res.statusCode, `${res.raw.req.method} ${res.raw.req.url}`).toBe(403);

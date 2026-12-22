@@ -564,7 +564,8 @@ describe("automation triggers, conditions and time zones", () => {
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     await boris.put(`/api/pages/${db}/shares`, { userId: await alice.id(), role: "viewer" });
     const seen = (await alice.get(`/api/databases/${db}/automations`)).json().automations;
-    expect(seen[0].conditions[0]).toMatchObject({ type: "weather", is: "rain", place: { name: "" } });
+    // Someone who may not change it learns that there is a condition, and nothing of what it asks.
+    expect(seen[0].conditions).toEqual([{ type: "weather" }]);
     expect(JSON.stringify(seen)).not.toContain("Lyon");
   });
 
@@ -629,7 +630,7 @@ describe("automation triggers, conditions and time zones", () => {
     expect(await values(scripted.json().row.id)).toMatchObject({ [note]: null, [statut]: null });
   });
 
-  it("runs a scheduled automation now, for the person it runs as or an administrator", async () => {
+  it("runs a scheduled automation now, for the person it runs as alone", async () => {
     const schedule = { type: "schedule", frequency: "weekly", weekdays: [1], time: "08:00", timeZone: "Europe/Paris", startDate: "2027-01-04" };
     const weekly = await made({ enabled: false, trigger: schedule, steps: [{ type: "add_row", databaseId: db, values: { [note]: "maintenant" } }] });
     const res = await boris.post(`/api/automations/${weekly}/run`, {});
@@ -641,14 +642,14 @@ describe("automation triggers, conditions and time zones", () => {
     const onRow = await made({ trigger: { type: "row_added" }, steps: [{ type: "update_row", values: {} }] });
     expect((await boris.post(`/api/automations/${onRow}/run`, {})).json().error).toBe("not_scheduled");
 
-    // Another editor may not run it as its author; an administrator may run theirs.
+    // Another editor may not run it as its author, nor an administrator theirs.
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     await boris.put(`/api/pages/${db}/shares`, { userId: await alice.id(), role: "editor" });
     expect((await alice.post(`/api/automations/${weekly}/run`, {})).statusCode).toBe(403);
     const theirs = { trigger: schedule, steps: [{ type: "add_row", databaseId: db, values: {} }] };
     const hers = (await alice.post(`/api/databases/${db}/automations`, theirs)).json().automation.id;
     expect((await alice.post(`/api/automations/${hers}/run`, {})).statusCode).toBe(200);
-    expect((await boris.post(`/api/automations/${hers}/run`, {})).statusCode).toBe(200);
+    expect((await boris.post(`/api/automations/${hers}/run`, {})).json().error).toBe("not_author");
     // Not with an API token, nor for a reader.
     const token = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [ws], readOnly: false, expiresInDays: null })).json().token as string;
     expect((await new Client(app).post(`/api/automations/${weekly}/run`, {}, { authorization: `Bearer ${token}` })).statusCode).toBe(403);
@@ -905,7 +906,7 @@ describe("routines without a database", () => {
       { type: "notify", to: [{ kind: "users", userIds: [alexId] }], title: "{{row.A}}".repeat(20) },
       { type: "update_row", values: { [note]: "vue" } },
     ];
-    const body = { name: "Relance", trigger: { type: "row_added" }, steps };
+    const body = { name: "Relance", enabled: true, trigger: { type: "row_added" }, steps };
     const id = (await automation(body)).json().automation.id as string;
     // The steps follow the column's new name, which makes the title longer than a title may be.
     const renamed = await boris.patch(`/api/databases/${db}/properties/${short}`, { name: "A column with a much longer name than before" });
