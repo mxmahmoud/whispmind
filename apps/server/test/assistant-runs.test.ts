@@ -238,7 +238,8 @@ describe("AI assistant: work in steps from the chat", () => {
     await boris.post(`/api/pages/${garden}/restore`);
 
     await boris.put("/api/admin/settings", { aiRuns: false });
-    expect((await start(boris, chat.id)).statusCode).toBe(404);
+    const off = await start(boris, chat.id);
+    expect([off.statusCode, off.json().error]).toEqual([404, "ai_runs_off"]);
     expect(runRows()).toHaveLength(0);
     expect((await chatOf(boris, chat.id)).messages).toEqual([]);
 
@@ -356,24 +357,23 @@ describe("AI assistant: work in steps, in the browser", () => {
     const { engine } = engineWith((path, init) => {
       if (path === "/chats" && init?.method === "POST") return { chat: { id: "c1", title: "" } };
       if (path === "/runs") {
-        if (gone || S.messages.length) throw refusal("not_found", "Not found.");
+        if (gone) throw refusal("not_found", "Not found.");
+        if (S.messages.length) throw refusal("ai_runs_off", "An administrator turned AI runs off.");
         return { chat: { id: "c1", title: "Plan the garden" }, runId: "run-1", messages };
       }
-      if (path === "/chats/c1" && gone) throw refusal("not_found", "Not found.");
-      return { chat: { id: "c1" }, messages };
+      return {};
     });
     const S = engine.session("page:p1", "page", "p1");
     await engine.startRun(S, "Plan the garden", CHOICE);
 
-    // Runs turned off: "not found" too, but the conversation is there.
-    const off = await engine.startRun(S, "Plan the year", CHOICE).catch((e: unknown) => e);
-    expect(off).not.toHaveProperty("chatGone");
+    // Runs turned off: the conversation is there.
+    await expect(engine.startRun(S, "Plan the year", CHOICE)).rejects.toMatchObject({ code: "ai_runs_off" });
     expect(S).toMatchObject({ chatId: "c1", title: "Plan the garden" });
     expect(S.messages).toHaveLength(2);
 
     // Deleted in another window: the session starts again, so that the next question can be asked.
     gone = true;
-    await expect(engine.startRun(S, "Plan the year", CHOICE)).rejects.toMatchObject({ code: "not_found", chatGone: true });
+    await expect(engine.startRun(S, "Plan the year", CHOICE)).rejects.toMatchObject({ code: "not_found" });
     expect(S).toMatchObject({ chatId: null, title: "", messages: [], starting: false });
   });
 

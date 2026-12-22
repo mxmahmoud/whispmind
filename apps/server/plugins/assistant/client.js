@@ -107,6 +107,7 @@ const TEXTS = {
     readOnly: "Conversations are not saved on this server any more: you can read this one, but not continue it.",
     chatFull: "This conversation is full ({max} messages). Start a new conversation to go on.",
     busyNote: "An answer is still being written in this conversation…",
+    runBusy: "A run is already at work in this conversation: wait for it to end, or stop it.",
     helpFrom: "From the help of the app: {titles}",
     gone: "No longer available to you",
     loading: "Loading…",
@@ -213,6 +214,7 @@ const TEXTS = {
     readOnly: "Les conversations ne sont plus enregistrées sur ce serveur : vous pouvez lire celle-ci, mais pas la poursuivre.",
     chatFull: "Cette conversation est pleine ({max} messages). Commencez une nouvelle conversation pour continuer.",
     busyNote: "Une réponse est encore en cours d'écriture dans cette conversation…",
+    runBusy: "Une exécution est déjà en cours dans cette conversation : attendez qu'elle se termine, ou arrêtez-la.",
     helpFrom: "Tiré de l'aide de l'application : {titles}",
     gone: "Vous n'y avez plus accès",
     loading: "Chargement…",
@@ -319,6 +321,7 @@ const TEXTS = {
     readOnly: "Unterhaltungen werden auf diesem Server nicht mehr gespeichert: Du kannst diese lesen, aber nicht fortsetzen.",
     chatFull: "Diese Unterhaltung ist voll ({max} Nachrichten). Beginne eine neue Unterhaltung, um weiterzumachen.",
     busyNote: "In dieser Unterhaltung wird noch eine Antwort geschrieben…",
+    runBusy: "In dieser Unterhaltung läuft schon eine Ausführung: Warte, bis sie endet, oder halte sie an.",
     helpFrom: "Aus der Hilfe der App: {titles}",
     gone: "Für dich nicht mehr verfügbar",
     loading: "Lädt…",
@@ -425,6 +428,7 @@ const TEXTS = {
     readOnly: "Las conversaciones ya no se guardan en este servidor: puede leer esta, pero no continuarla.",
     chatFull: "Esta conversación está llena ({max} mensajes). Empiece una conversación nueva para continuar.",
     busyNote: "Todavía se está escribiendo una respuesta en esta conversación…",
+    runBusy: "Ya hay una ejecución en curso en esta conversación: espere a que termine o deténgala.",
     helpFrom: "De la ayuda de la aplicación: {titles}",
     gone: "Ya no está disponible para usted",
     loading: "Cargando…",
@@ -531,6 +535,7 @@ const TEXTS = {
     readOnly: "Le conversazioni non vengono più salvate su questo server: puoi leggere questa, ma non continuarla.",
     chatFull: "Questa conversazione è piena ({max} messaggi). Inizia una nuova conversazione per continuare.",
     busyNote: "In questa conversazione si sta ancora scrivendo una risposta…",
+    runBusy: "In questa conversazione c'è già un'esecuzione in corso: attendi che finisca, oppure fermala.",
     helpFrom: "Dalla guida dell'app: {titles}",
     gone: "Non più disponibile per te",
     loading: "Caricamento…",
@@ -951,13 +956,6 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     void api(`/chats/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
   }
 
-  /** Whether the server no longer has the conversation for this person; false when that can't be told. */
-  const isGone = (id) =>
-    api(`/chats/${encodeURIComponent(id)}`).then(
-      () => false,
-      (e) => e?.code === "not_found",
-    );
-
   /**
    * Starts work in steps on a question, with what the person agreed to (`choice`), in the session's conversation, made
    * first when it is new: the server keeps the question and the run's id, which the chat shows as the run's card.
@@ -985,12 +983,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       return true;
     } catch (e) {
       if (created) discard(S);
-      // A conversation and runs turned off are both answered "not found": read the conversation to tell which.
-      else if (failureKind(e) === "gone" && (await isGone(S.chatId))) {
+      else if (failureKind(e) === "gone") {
         S.chatId = null;
         S.title = "";
         S.messages = [];
-        e.chatGone = true;
       }
       if (failureKind(e) === "full") S.full = true;
       throw e;
@@ -1252,6 +1248,7 @@ const CSS = `
 .ai-chat-inner { display: flex; flex-direction: column; gap: 10px; max-width: 860px; margin: 0 auto; }
 .ai-msg-user { align-self: flex-end; max-width: 85%; background: #7c3aed; color: #fff; border-radius: 14px 14px 4px 14px; padding: 6px 11px; white-space: pre-wrap; word-break: break-word; }
 .ai-msg-bot { align-self: flex-start; max-width: 100%; }
+.ai-msg-run { align-self: stretch; }
 .ai-msg-bot .ai-answer { font-size: 14px; max-height: none; overflow: visible; }
 .ai-msg-bot .ai-state { color: var(--ai-grey); font-size: 12px; }
 .ai-msg-tools { display: flex; gap: 4px; margin-top: 4px; }
@@ -1283,6 +1280,7 @@ const CSS = `
 .ai-bar-icon { display: none; }
 @container (max-width: 519px) { .ai-bar-menu .ai-bar-icon { display: block; } .ai-bar-menu .ai-bar-label { display: none; } }
 .ai-bar-title { flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13px; }
+.ai-bar-effort { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
 .ai-select { border: 1px solid rgba(128,128,128,.35); border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 13px; background: transparent; color: inherit; max-width: 130px; }
 .ai-select option { color: #171717; }
 .ai-small { font-size: 12px; padding: 2px 8px; }
@@ -1705,10 +1703,11 @@ export async function activate(whispmind) {
     if (m.runId)
       return h(
         "div",
-        { className: "ai-msg-bot", "aria-live": "off" },
+        { className: "ai-msg-bot ai-msg-run", "aria-live": "off" },
         ai &&
           h(ai.RunCard, {
             runId: m.runId,
+            onWorking: (working) => tools.working(m.runId, working),
             onRetry: onSteps ? () => onSteps(index) : undefined,
             actions: (result) => [
               ctx.canEdit &&
@@ -1917,10 +1916,11 @@ export async function activate(whispmind) {
       }
     });
 
-    // The newest text is in view, unless the reader has scrolled up to read.
-    React.useEffect(() => {
+    const toEnd = () => {
       if (stick.current) list.current?.scrollTo({ top: list.current.scrollHeight });
-    });
+    };
+    // The newest text is in view, unless the reader has scrolled up to read.
+    React.useEffect(toEnd);
     React.useEffect(() => {
       if (view === "chat") box.current?.focus({ preventScroll: true });
     }, [view, S]);
@@ -1932,25 +1932,57 @@ export async function activate(whispmind) {
       held.current = null;
       root.current?.focus({ preventScroll: true });
     });
+    // The text box is as tall as what is in it (the styles set the most), whoever put it there or took it out.
+    React.useLayoutEffect(() => {
+      if (!box.current) return;
+      box.current.style.height = "auto";
+      if (draft) box.current.style.height = `${box.current.scrollHeight}px`;
+    }, [draft, view]);
 
     const full = engine.isFull(S);
     const readOnly = engine.isReadOnly(S);
     const blocked = !info?.configured || S.running || S.starting || S.loading || S.busy || full || readOnly;
     // Work in steps: what the app says may be started, in a conversation kept on the server (the run's answer is its).
     // `ai` never changes while the app is open, so the hook is called on every draw or on none.
-    const aiInfo = ai ? ai.useAiInfo().data : null;
-    const runs = ai && info?.configured && info.chats?.keep && !readOnly ? ai.runAvailability(aiInfo) : { offered: false, blocked: null };
+    const aiInfo = ai ? ai.useAiInfo() : null;
+    const withRuns = !!ai && !!info?.configured && !!info.chats?.keep && !readOnly;
+    const runs = withRuns ? ai.runAvailability(aiInfo.data) : { offered: false, blocked: null };
     const [mode, setMode] = React.useState(answerMode);
     const [depth, setDepth] = React.useState(runDepth);
     const stepsOn = runs.offered && !runs.blocked;
     // Changes may be suggested to someone who may edit what they are about: about everything, the server lists only that.
     const canEdit = about === "all" || !!ctx.canEdit;
     const pageData = () => (about === "page" ? { title: ctx.title() } : {});
+    // The consent asked for. It stays when runs are turned off meanwhile: the card says so.
+    const offer = withRuns ? S.offer : null;
+    const card = React.useRef(null);
+    // It grows once its steps and numbers are there, without the chat being drawn again: its buttons are kept in view.
+    React.useEffect(() => {
+      if (!card.current || typeof ResizeObserver === "undefined") return;
+      const watch = new ResizeObserver(toEnd);
+      watch.observe(card.current);
+      return () => watch.disconnect();
+    }, [offer?.id, view]);
+    // The runs at work, as their cards say (see RunCard).
+    const atWork = React.useRef(new Set());
+    /** Whether a run is at work in the conversation: it takes no other until that one is over. Says so. */
+    const runAtWork = () => {
+      if (!S.messages.some((m) => atWork.current.has(m.runId))) return false;
+      S.notice = { kind: "running", text: T.runBusy };
+      engine.touch();
+      return true;
+    };
     const openOffer = (question) => {
       const q = question?.trim();
-      if (!q) return;
+      if (!q || runAtWork()) return;
       stick.current = true;
-      S.offer = { id: ++offers, question: q };
+      // Asked again as it is: the card on screen, with what was chosen on it.
+      if (offer?.question === q && offer.depth === depth && offer.effort === S.effort) {
+        toEnd();
+        card.current?.querySelector("[data-ai-offer]")?.focus({ preventScroll: true });
+        return;
+      }
+      S.offer = { id: ++offers, question: q, depth, effort: S.effort };
       engine.touch();
     };
     const closeOffer = () => {
@@ -1968,16 +2000,16 @@ export async function activate(whispmind) {
     /** Sends a question to be worked out in steps: after the consent, unless it isn't asked again here. */
     const askInSteps = (question) => {
       const q = question.trim();
-      if (!q || blocked) return;
+      if (!q || blocked || runAtWork()) return;
       const kept = agreed.get(S.chatId);
       // Agreed for one depth: another one, chosen since in another conversation, is asked about.
       if (kept?.depth !== depth || ai.needsConsent(ai.consentMemory.has(S.chatId), false)) return openOffer(q);
       const choice = { depth, web: false, proposals: kept.proposals && canEdit, effort: kept.effort };
       startSteps(q, choice).catch((e) => {
-        const notice = { kind: failureKind(e), text: describe(e) };
-        // "gone" with the conversation still there: AI runs were turned off meanwhile.
-        S.notice = notice.kind === "gone" && !e?.chatGone ? { ...notice, kind: "error" } : notice;
+        S.notice = { kind: failureKind(e), text: describe(e) };
         engine.touch();
+        // Turned off meanwhile: work in steps is no longer offered.
+        if (e?.code === "ai_runs_off") void aiInfo.refetch();
       });
     };
     const ask = async (question) => {
@@ -1987,13 +2019,12 @@ export async function activate(whispmind) {
       stick.current = true;
       // A question answered directly: the consent asked for another one goes.
       S.offer = null;
-      if (box.current) box.current.style.height = "auto";
       const result = await engine.send(S, q, about === "page" ? { title: ctx.title(), text: (ctx.text?.() ?? "").slice(0, MAX_PAGE) } : {});
       if (result.restore) setDraft((now) => now || q);
     };
     /** Sends what is typed or suggested, the way the composer says. */
     const submit = (question) => (stepsOn && mode === "steps" ? askInSteps(question) : void ask(question));
-    const hinted = stepsOn && mode === "direct" && !blocked && !S.offer && ai.looksComplex({ text: draft, scope: about });
+    const hinted = stepsOn && mode === "direct" && !blocked && !offer && ai.looksComplex({ text: draft, scope: about });
     const retry = () => {
       const q = [...S.messages].reverse().find((m) => m.role === "user")?.content;
       if (q) void ask(q);
@@ -2016,6 +2047,14 @@ export async function activate(whispmind) {
         }
         setCopied(i);
         setTimeout(() => setCopied(-1), 1500);
+      },
+      /** A card says whether its run is at work. */
+      working: (runId, working) => {
+        if (working) return void atWork.current.add(runId);
+        atWork.current.delete(runId);
+        if (S.notice?.kind !== "running") return;
+        S.notice = null;
+        engine.touch();
       },
     };
 
@@ -2048,7 +2087,7 @@ export async function activate(whispmind) {
       (info?.configured && info.web?.error ? ` ${fill(T.webError, { error: info.web.error })}` : "") +
       (info?.configured && !info.chats?.keep && !S.chatId && S.messages.length ? ` ${T.notKept}` : "");
 
-    const started = S.messages.length > 0 || S.loading || !!S.offer;
+    const started = S.messages.length > 0 || S.loading || !!offer;
     // What is typed stays in the text box: it may be the question a full conversation had no room for.
     const startOver = () => engine.fresh(S.key);
     /** A button of the bar: its name, or an icon where the thinking effort leaves no room for the name. */
@@ -2079,19 +2118,22 @@ export async function activate(whispmind) {
         h("span", { className: "ai-bar-title", title: S.title }, S.title || ""),
         efforts.length > 1 &&
           h(
-            "select",
-            {
-              className: "ai-select",
-              "aria-label": T.effortLabel,
-              title: T.effortLabel,
-              value: S.effort,
-              onChange: (e) => {
-                // Work in steps at another effort is asked about again.
-                if (S.chatId) ai?.consentMemory.forget(S.chatId);
-                void engine.setEffort(S, e.target.value);
+            "label",
+            { className: "ai-bar-effort" },
+            T.effortLabel,
+            h(
+              "select",
+              {
+                className: "ai-select",
+                value: S.effort,
+                onChange: (e) => {
+                  // Work in steps at another effort is asked about again.
+                  if (S.chatId) ai?.consentMemory.forget(S.chatId);
+                  void engine.setEffort(S, e.target.value);
+                },
               },
-            },
-            efforts.map((e) => h("option", { key: e, value: e }, EFFORT_NAMES[e])),
+              efforts.map((e) => h("option", { key: e, value: e }, EFFORT_NAMES[e])),
+            ),
           ),
         barButton(T.history, "M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5", { "data-assistant-history": "", onClick: () => onView("history") }),
         barButton(T.newChat, "M12 5v14M5 12h14", { "data-assistant-new": "", disabled: S.running || S.starting || (!S.messages.length && !S.chatId), onClick: startOver }),
@@ -2164,21 +2206,28 @@ export async function activate(whispmind) {
             });
           }),
           S.busy && h("div", { className: "ai-state", role: "status" }, T.busyNote),
-          S.offer &&
-            runs.offered &&
+          offer &&
             h(
               "div",
-              { key: "offer", "aria-live": "off" },
+              {
+                key: "offer",
+                ref: card,
+                "aria-live": "off",
+                // A choice on the card may make it longer: nothing moves under the hand of the person then.
+                onChange: () => {
+                  stick.current = false;
+                },
+              },
               h(ai.RunOffer, {
-                key: S.offer.id,
-                question: S.offer.question,
+                key: offer.id,
+                question: offer.question,
                 page: about === "page" ? { id: ctx.pageId } : null,
                 scope: about,
                 canEdit,
-                initial: { depth, effort: S.effort },
+                initial: { depth: offer.depth, effort: offer.effort },
                 onStart: async ({ dontAskAgain, ...choice }) => {
                   // A refusal stays on the card, which shows it.
-                  await startSteps(S.offer.question, choice);
+                  await startSteps(offer.question, choice);
                   if (dontAskAgain) {
                     ai.consentMemory.remember(S.chatId);
                     agreed.set(S.chatId, { depth: choice.depth, proposals: choice.proposals, effort: choice.effort });
@@ -2252,11 +2301,7 @@ export async function activate(whispmind) {
             value: draft,
             placeholder: about === "all" ? T.askHint : T.chatHint,
             "aria-label": about === "all" ? T.askHint : T.chatHint,
-            onChange: (e) => {
-              setDraft(e.target.value);
-              e.target.style.height = "auto";
-              e.target.style.height = `${e.target.scrollHeight}px`;
-            },
+            onChange: (e) => setDraft(e.target.value),
             onKeyDown: (e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
@@ -2376,8 +2421,8 @@ export async function activate(whispmind) {
     scope: "app",
     resizable: true,
     visible: () => !!info?.available,
-    // An answer that came while its conversation was not on screen, or a run at work or with an answer not looked at.
-    badge: () => engine.unseen().length > 0 || activity.working || activity.unseen,
+    // An answer that came while its conversation was not on screen, or a run with an answer not looked at, or at work.
+    badge: () => engine.unseen().length > 0 || activity.unseen || (activity.working && "working"),
     // Questions on everything go on while one opens the pages cited, and a conversation chosen in the history goes to its page.
     keepOpen: () => lastAbout === "all" || Date.now() < followUntil,
     render: (ctx) => h(Panel, { ctx }),

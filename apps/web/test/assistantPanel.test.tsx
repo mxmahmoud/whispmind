@@ -84,7 +84,7 @@ describe("the assistant's chat panel", () => {
     expect(html).toContain("data-assistant-history");
     expect(html).toMatch(/data-assistant-new[^>]*disabled/);
     // The effort menu lists what the server offers, by name.
-    expect(html).toMatch(/<select[^>]*aria-label="Effort"/);
+    expect(html).toMatch(/<label[^>]*>Effort<select/);
     for (const name of ["Standard", "Fast", "Thorough", "Maximum"]) expect(html).toContain(`>${name}</option>`);
     expect(html).toContain("Effort: Standard");
     expect(html).toContain("sent to Anthropic (model-1)");
@@ -146,8 +146,9 @@ describe("the assistant's chat panel", () => {
     const { panel } = await load({}, ai);
     expect(draw(panel, pageCtx)).toContain('data-stub="mode"');
     expect(panel.badge()).toBe(false);
+    // Nothing to see yet: the button says that it is at work.
     watched({ working: true, unseen: false });
-    expect(panel.badge()).toBe(true);
+    expect(panel.badge()).toBe("working");
     watched({ working: false, unseen: false });
     expect(panel.badge()).toBe(false);
 
