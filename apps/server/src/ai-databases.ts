@@ -124,13 +124,13 @@ function shownBy(db: Db, userId: string, content: unknown): Set<string> {
 }
 
 /** A page and those above it, by id. */
-const above = (db: Db, id: string | undefined): ReadonlySet<string> => new Set(id ? getChain(db, id).map((page) => page.id) : []);
+export const above = (db: Db, id: string | undefined): ReadonlySet<string> => new Set(id ? getChain(db, id).map((page) => page.id) : []);
 
 /**
- * Whether a database is a template or stands in one, by its chain: its rows are samples, which would pass for real ones.
- * The templates that the page being read is in (`reading`: it and those above it) don't count: the question is about them.
+ * Whether a database, or another page, is a template or stands in one, by its chain: its rows are samples, which would
+ * pass for real ones. The templates that the page being read is in (`reading`: it and those above it) don't count: the question is about them.
  */
-function isSample(db: Db, chain: readonly ChainEntry[], reading: ReadonlySet<string>): boolean {
+export function isSample(db: Db, chain: readonly ChainEntry[], reading: ReadonlySet<string>): boolean {
   const others = chain.map((page) => page.id).filter((id) => !reading.has(id));
   return !!others.length && !!db.select({ id: pages.id }).from(pages).where(and(inArray(pages.id, others), eq(pages.template, true))).limit(1).get();
 }

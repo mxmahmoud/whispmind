@@ -1,7 +1,17 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
-import { t, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type CellValue, type MessageKey } from "@whispmind/shared";
+import {
+  t,
+  type AiLeftOut,
+  type AiProposalCell,
+  type AiProposalChange,
+  type AiProposalPlace,
+  type AiProposalPreview,
+  type AiRunProposalView,
+  type CellValue,
+  type MessageKey,
+} from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 import { formatValue } from "../database/format";
@@ -10,6 +20,10 @@ import { aiRunKey } from "../lib/live";
 import { aiRunsApi } from "./api";
 import { goToPage } from "./links";
 import { Sheet } from "./Sheet";
+
+/** Small grey text, and red text, that can be read in both themes. */
+const FAINT = "text-neutral-500 dark:text-neutral-400";
+const RED = "text-red-600 dark:text-red-400";
 
 const TOOLS: Readonly<Record<string, MessageKey>> = {
   create_page: "ai.changes.tool.create_page",
@@ -53,7 +67,7 @@ export function ProposalList({ runId, proposals, web, locked = false }: Proposal
         {t("ai.changes.title", { count: proposals.length })}
       </p>
       {web && <p className="text-xs text-amber-700 dark:text-amber-400">{t("ai.changes.web")}</p>}
-      {locked && proposals.some((p) => p.status === "open") && <p className="text-xs text-neutral-500">{t("ai.changes.off")}</p>}
+      {locked && proposals.some((p) => p.status === "open") && <p className={`text-xs ${FAINT}`}>{t("ai.changes.off")}</p>}
       <ul className="space-y-2">
         {proposals.map((p) => (
           <Proposal key={p.id} runId={runId} proposal={p} locked={locked} />
@@ -73,6 +87,14 @@ export function giveFocusBack(button: HTMLButtonElement, item: HTMLElement | nul
   (button.isConnected && !button.disabled ? button : item)?.focus();
 }
 
+const hasCode = (e: unknown, ...codes: string[]) => e instanceof ApiError && codes.includes(e.code);
+/** Things changed since the preview was made: it is shown again, and says so itself. */
+const asksToLookAgain = (e: unknown) => hasCode(e, "proposal_changed", "proposal_overwrites");
+/** Decided already, by a second press or in another tab, is no failure: the item then shows what became of it. */
+const unlessDecided = (e: unknown) => {
+  if (!hasCode(e, "proposal_decided")) throw e;
+};
+
 function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunProposalView; locked: boolean }) {
   const qc = useQueryClient();
   /** The preview on screen. `changed`: it is shown again because things changed since it was first shown. */
@@ -81,7 +103,12 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
   const item = useRef<HTMLLIElement>(null);
   /** The button of the list last pressed. */
   const pressed = useRef<HTMLButtonElement | null>(null);
-  const refresh = () => qc.invalidateQueries({ queryKey: aiRunKey(runId) });
+  /** Set while it is being decided, at once: a second press may come before the buttons are switched off. */
+  const deciding = useRef(false);
+  const decided = async () => {
+    await qc.invalidateQueries({ queryKey: aiRunKey(runId) });
+    deciding.current = false;
+  };
   const look = async () => aiRunsApi.proposalPreview(runId, proposal.id);
 
   const apply = useMutation({
@@ -89,26 +116,27 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
     mutationFn: async (seen: AiProposalPreview | null) => {
       const current = seen ?? (await look());
       if (!seen && !appliesAtOnce(current)) return void setShown({ preview: current, changed: false });
-      await aiRunsApi.applyProposal(runId, proposal.id, current.revision);
+      // What it wrote shows in every open tab, this one too: the server tells them (lib/live.ts).
+      await aiRunsApi.applyProposal(runId, proposal.id, current.revision).catch(unlessDecided);
       setShown(null);
-      // What was written shows in the lists and databases that are open.
-      void qc.invalidateQueries({ queryKey: ["database"] });
-      void qc.invalidateQueries({ queryKey: ["pages"] });
     },
     onError: async (e) => {
-      // Something changed since it was looked at: it is shown again as things are now.
-      if (e instanceof ApiError && (e.code === "proposal_changed" || e.code === "proposal_overwrites")) {
-        const now = await look().catch(() => null);
-        setShown(now && { preview: now, changed: true });
-      }
+      if (!asksToLookAgain(e)) return;
+      const now = await look().catch(() => null);
+      setShown(now && { preview: now, changed: true });
     },
-    onSettled: refresh,
+    onSettled: decided,
   });
   const dismiss = useMutation({
-    mutationFn: () => aiRunsApi.dismissProposal(runId, proposal.id),
+    mutationFn: () => aiRunsApi.dismissProposal(runId, proposal.id).catch(unlessDecided),
     onSuccess: () => setShown(null),
-    onSettled: refresh,
+    onSettled: decided,
   });
+  const decide = (start: () => void) => {
+    if (deciding.current) return;
+    deciding.current = true;
+    start();
+  };
   const show = useMutation({
     mutationFn: look,
     onSuccess: (p) => setShown({ preview: p, changed: false }),
@@ -140,40 +168,76 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
         busy={busy || show.isPending}
         error={preview ? null : error}
         onPreview={(button) => press(button, () => show.mutate())}
-        onApply={(button) => press(button, () => apply.mutate(null))}
-        onDismiss={(button) => press(button, () => dismiss.mutate())}
+        onApply={(button) => press(button, () => decide(() => apply.mutate(null)))}
+        onDismiss={(button) => press(button, () => decide(() => dismiss.mutate()))}
       />
       {preview && (
-        <Sheet title={changeName(proposal.tool)} onClose={close} wide>
-          <ProposalPreviewBody preview={preview} />
-          {shown.changed && (
-            <p role="alert" className="mt-2 text-sm text-amber-700 dark:text-amber-400">
-              {t("ai.changes.changedSince")}
-            </p>
-          )}
-          <ErrorText error={error} />
-          <div className="mt-4 flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={close}>
-              {t("common.close")}
-            </Button>
-            {proposal.status === "open" && (
-              <>
-                <Button type="button" variant="ghost" disabled={busy} onClick={() => dismiss.mutate()}>
+        <Sheet
+          title={changeName(proposal.tool)}
+          onClose={close}
+          wide
+          footer={
+            <>
+              {/* Beside the buttons, in sight however long the change is. */}
+              <div className="basis-full empty:hidden">
+                {shown.changed && (
+                  <p role="alert" className="text-sm text-amber-700 dark:text-amber-400">
+                    {t("ai.changes.changedSince")}
+                  </p>
+                )}
+                <ErrorText error={asksToLookAgain(error) ? null : error} />
+              </div>
+              <Button type="button" variant="ghost" onClick={close}>
+                {t("common.close")}
+              </Button>
+              {proposal.status === "open" && (
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => decide(() => dismiss.mutate())}>
                   {t("ai.changes.dismiss")}
                 </Button>
-                <Button type="button" variant={preview.overwrites ? "danger" : "primary"} disabled={busy || !!preview.problem} onClick={() => apply.mutate(preview)}>
+              )}
+              {/* Without its place, it can't be applied any more. */}
+              {proposal.status === "open" && preview.place && (
+                <Button type="button" variant={preview.overwrites ? "danger" : "primary"} disabled={busy || !!preview.problem} onClick={() => decide(() => apply.mutate(preview))}>
                   {preview.overwrites ? t("ai.changes.applyReplace") : t("ai.changes.apply")}
                 </Button>
-              </>
-            )}
-          </div>
+              )}
+            </>
+          }
+        >
+          <ProposalPreviewBody preview={preview} />
         </Sheet>
       )}
     </li>
   );
 }
 
-/** One suggestion in the list: what it is, the model's line about it (plain text), and what was done with it. */
+/** Where a change goes, by name: "In the row Order the soil (Garden tasks)". */
+function Place({ place }: { place: AiProposalPlace }) {
+  return (
+    <p className="break-words">
+      <span className={FAINT}>{t(`ai.changes.place.${place.kind}`)} </span>
+      <span className="font-medium">
+        {place.icon} {place.title || t("common.untitled")}
+      </span>
+      {place.database !== undefined && <span className={FAINT}> ({place.database || t("common.untitled")})</span>}
+    </p>
+  );
+}
+
+/** What of the model's change isn't in it, which its line may still promise. */
+function LeftOut({ left }: { left: AiLeftOut | null }) {
+  if (!left) return null;
+  return (
+    <p className="text-xs break-words text-amber-700 dark:text-amber-400" data-left-out>
+      {left.rows > 0 && t("ai.changes.leftRows", { count: left.rows })} {left.columns.length > 0 && t("ai.changes.leftColumns", { columns: left.columns.join(", ") })}
+    </p>
+  );
+}
+
+/**
+ * One suggestion in the list: what it is and where, the model's line about it (plain text), and what was done with it.
+ * One that couldn't be applied can still be looked at.
+ */
 export function ProposalItem({
   proposal,
   locked,
@@ -191,15 +255,20 @@ export function ProposalItem({
   onApply: (button: HTMLButtonElement) => void;
   onDismiss: (button: HTMLButtonElement) => void;
 }) {
-  const open = proposal.status === "open";
+  const { status, place } = proposal;
+  const open = status === "open";
+  const gone = open && !place && proposal.targetId !== null;
   const small = "px-2 py-1 text-xs";
   return (
-    <div className="rounded-md border border-neutral-200 p-2 dark:border-neutral-700" data-proposal={proposal.status}>
+    <div className="rounded-md border border-neutral-200 p-2 dark:border-neutral-700" data-proposal={status}>
       <p className="font-medium">{changeName(proposal.tool)}</p>
+      {place && <Place place={place} />}
+      {gone && <p className={RED}>{t("error.aiProposalGone")}</p>}
       {proposal.summary && <p className="break-words text-neutral-600 dark:text-neutral-400">{proposal.summary}</p>}
+      <LeftOut left={proposal.leftOut} />
       {!open && (
-        <p className={`text-xs ${proposal.status === "failed" ? "text-red-600" : "text-neutral-500"}`}>
-          {t(`ai.changes.status.${proposal.status as "applying" | "applied" | "dismissed" | "failed"}`)}
+        <p className={`text-xs break-words ${status === "failed" ? RED : FAINT}`}>
+          {t(`ai.changes.status.${status}`)}
           {proposal.error && `: ${proposal.error}`}
           {proposal.appliedRef && (
             <>
@@ -219,17 +288,21 @@ export function ProposalItem({
           )}
         </p>
       )}
-      {open && !locked && (
+      {(open || status === "failed") && !locked && (
         <div className="mt-1 flex flex-wrap gap-1">
           <Button type="button" variant="ghost" className={small} disabled={busy} onClick={(e) => onPreview(e.currentTarget)}>
             {t("ai.changes.preview")}
           </Button>
-          <Button type="button" className={small} disabled={busy} onClick={(e) => onApply(e.currentTarget)}>
-            {t("ai.changes.apply")}
-          </Button>
-          <Button type="button" variant="ghost" className={small} disabled={busy} onClick={(e) => onDismiss(e.currentTarget)}>
-            {t("ai.changes.dismiss")}
-          </Button>
+          {open && !gone && (
+            <Button type="button" className={small} disabled={busy} onClick={(e) => onApply(e.currentTarget)}>
+              {t("ai.changes.apply")}
+            </Button>
+          )}
+          {open && (
+            <Button type="button" variant="ghost" className={small} disabled={busy} onClick={(e) => onDismiss(e.currentTarget)}>
+              {t("ai.changes.dismiss")}
+            </Button>
+          )}
         </div>
       )}
       <ErrorText error={error} />
@@ -244,35 +317,34 @@ function cellText(cell: AiProposalCell, value: CellValue): string {
   return text === "" ? t("ai.changes.empty") : text;
 }
 
-/** The place, the changes and the warnings of a suggestion. */
+/** The place, the changes and the warnings of a suggestion; for one that couldn't be applied, why, and what is there of it. */
 export function ProposalPreviewBody({ preview }: { preview: AiProposalPreview }) {
-  const { place } = preview;
+  const { place, proposal } = preview;
+  const open = proposal.status === "open";
+  const rows = preview.changes.filter((c) => c.kind === "row").length;
   return (
     <div className="space-y-3 text-sm">
       {preview.web && <p className="text-xs text-amber-700 dark:text-amber-400">{t("ai.changes.web")}</p>}
-      {place && (
-        <p>
-          <span className="text-neutral-500">{t(`ai.changes.place.${place.kind}`)} </span>
-          <span className="font-medium">
-            {place.icon} {place.title || t("common.untitled")}
-          </span>
-        </p>
-      )}
-      {preview.overwrites > 0 && (
+      {place && <Place place={place} />}
+      {proposal.status === "failed" && proposal.error && <p className={`break-words ${RED}`}>{proposal.error}</p>}
+      {rows > 1 && <p>{t("ai.changes.rowCount", { count: rows })}</p>}
+      <LeftOut left={proposal.leftOut} />
+      {open && preview.overwrites > 0 && (
         <p role="alert" className="flex items-start gap-2 rounded-md border border-red-300 bg-red-50 p-2 font-medium text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
           <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
           {t("ai.changes.overwrites", { count: preview.overwrites })}
         </p>
       )}
+      {open && preview.problem && <p className={RED}>{preview.problem}</p>}
       {preview.changes.map((change, i) => (
-        <Change key={i} change={change} />
+        <Change key={i} change={change} open={open} added={i < proposal.added} />
       ))}
-      {preview.problem && <p className="text-red-600">{preview.problem}</p>}
     </div>
   );
 }
 
-function Change({ change }: { change: AiProposalChange }) {
+/** `open`: it can still be applied, so what would be lost stands out. `added`: a row that is there already. */
+function Change({ change, open, added }: { change: AiProposalChange; open: boolean; added: boolean }) {
   const box = "rounded-md border border-neutral-200 p-2 dark:border-neutral-700";
   switch (change.kind) {
     case "page":
@@ -289,12 +361,12 @@ function Change({ change }: { change: AiProposalChange }) {
         <div className="space-y-2">
           {change.end && (
             <div>
-              <p className="text-xs text-neutral-500">{t("ai.changes.pageEnds")}</p>
-              <p className="break-words whitespace-pre-wrap text-neutral-500">{change.end}</p>
+              <p className={`text-xs ${FAINT}`}>{t("ai.changes.pageEnds")}</p>
+              <p className={`break-words whitespace-pre-wrap ${FAINT}`}>{change.end}</p>
             </div>
           )}
           <div>
-            <p className="text-xs text-neutral-500">{t("ai.changes.added")}</p>
+            <p className={`text-xs ${FAINT}`}>{t("ai.changes.added")}</p>
             <div className={box}>
               <Markdown text={change.markdown} />
             </div>
@@ -303,11 +375,12 @@ function Change({ change }: { change: AiProposalChange }) {
       );
     case "row":
       return (
-        <div className={box}>
-          <dl className="grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-3 gap-y-1">
+        <div className={box} data-added={added || undefined}>
+          {added && <p className="mb-1 text-xs font-medium text-green-700 dark:text-green-400">{t("ai.changes.alreadyAdded")}</p>}
+          <dl className="grid grid-cols-[minmax(6rem,30%)_1fr] gap-x-3 gap-y-1">
             {change.cells.map((cell) => (
               <div key={cell.property.id} className="contents">
-                <dt className="text-neutral-500">{cell.property.name}</dt>
+                <dt className={`min-w-0 break-words ${FAINT}`}>{cell.property.name}</dt>
                 <dd className="min-w-0 break-words">{cellText(cell, cell.proposed)}</dd>
               </div>
             ))}
@@ -317,17 +390,18 @@ function Change({ change }: { change: AiProposalChange }) {
       );
     case "cells":
       return (
-        <table className="w-full border-collapse text-left">
+        // Columns of a fixed width, whose longest words are broken: what a cell would hold stays in sight on a phone.
+        <table className="w-full table-fixed border-collapse text-left [overflow-wrap:anywhere]">
           <thead>
-            <tr className="text-xs text-neutral-500">
-              <th className="py-1 pr-2 font-normal">{t("ai.changes.column")}</th>
+            <tr className={`text-xs ${FAINT}`}>
+              <th className="w-[28%] py-1 pr-2 font-normal">{t("ai.changes.column")}</th>
               <th className="py-1 pr-2 font-normal">{t("ai.changes.now")}</th>
               <th className="py-1 font-normal">{t("ai.changes.after")}</th>
             </tr>
           </thead>
           <tbody>
             {change.cells.map((cell) => {
-              const lost = cell.effect === "replace" || cell.effect === "clear";
+              const lost = open && (cell.effect === "replace" || cell.effect === "clear");
               return (
                 <tr key={cell.property.id} data-effect={cell.effect} className={`border-t border-neutral-200 align-top dark:border-neutral-700 ${lost ? "bg-red-50 dark:bg-red-950/50" : ""}`}>
                   <th scope="row" className="py-1 pr-2 font-normal">
@@ -335,8 +409,8 @@ function Change({ change }: { change: AiProposalChange }) {
                     {/* In words as well as in colour. */}
                     {lost && <span className="block text-xs font-medium text-red-700 dark:text-red-300">{t(cell.effect === "clear" ? "ai.changes.emptied" : "ai.changes.replaced")}</span>}
                   </th>
-                  <td className="py-1 pr-2 break-words">{lost ? <del>{cellText(cell, cell.current)}</del> : cellText(cell, cell.current)}</td>
-                  <td className={`py-1 break-words ${lost ? "font-semibold" : cell.effect === "same" ? "text-neutral-500" : ""}`}>{cellText(cell, cell.proposed)}</td>
+                  <td className="py-1 pr-2">{lost ? <del>{cellText(cell, cell.current)}</del> : cellText(cell, cell.current)}</td>
+                  <td className={`py-1 ${lost ? "font-semibold" : cell.effect === "same" ? FAINT : ""}`}>{cellText(cell, cell.proposed)}</td>
                 </tr>
               );
             })}
@@ -357,7 +431,7 @@ function Change({ change }: { change: AiProposalChange }) {
               </li>
             ))}
           </ul>
-          {change.automations > 0 && <p className="mt-1 text-xs text-neutral-500">{t("ai.changes.automationsPaused", { count: change.automations })}</p>}
+          {change.automations > 0 && <p className={`mt-1 text-xs ${FAINT}`}>{t("ai.changes.automationsPaused", { count: change.automations })}</p>}
         </div>
       );
   }

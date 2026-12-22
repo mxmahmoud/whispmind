@@ -34,10 +34,11 @@ function useFocusReturn() {
 }
 
 /**
- * The app's dialog for AI runs, the whole screen on a phone. Drawn where it is used (no portal), so that it stays
- * inside a full-size panel, which keeps the focus to itself; Escape and Tab are dealt with here and go no further.
+ * The app's dialog for AI runs, the whole screen on a phone. Its content scrolls, and `footer` (its buttons) stays in
+ * sight below it. Drawn where it is used (no portal), so that it stays inside a full-size panel, which keeps the focus
+ * to itself; Escape and Tab are dealt with here and go no further.
  */
-export function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Sheet({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   useFocusReturn();
   // The dialog's own animated close.
   const close = useRef<(() => void) | null>(null);
@@ -68,19 +69,21 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
     // dialog that takes none, so that the keys still come here.
     <div data-peek-keep tabIndex={-1} onKeyDown={keys} className="outline-none">
       <Modal title={title} onClose={onClose} wide={wide} closeRef={close}>
-        <SheetBody>{children}</SheetBody>
+        <SheetBody room={footer ? "max-h-[max(8rem,calc(80vh-9rem))]" : "max-h-[70vh]"}>{children}</SheetBody>
+        {footer && <div className="mt-3 flex shrink-0 flex-wrap justify-end gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">{footer}</div>}
       </Modal>
     </div>
   );
 }
 
-function SheetBody({ children }: { children: ReactNode }) {
+/** `room`: the most of the window's height it takes, so that the dialog fits in it with its title and buttons. */
+function SheetBody({ room, children }: { room: string; children: ReactNode }) {
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (body.current && !body.current.contains(document.activeElement)) body.current.focus();
   }, []);
   return (
-    <div ref={body} data-ai-sheet tabIndex={-1} className="max-h-[70vh] overflow-y-auto outline-none">
+    <div ref={body} data-ai-sheet tabIndex={-1} className={`${room} overflow-y-auto outline-none`}>
       {children}
     </div>
   );

@@ -7,7 +7,8 @@ import { requireUser } from "./http.js";
  * What the open tabs are told, so that they refetch it:
  * - "pages": the page tree of a space changed (a page added, renamed, moved, trashed…);
  * - "access": the spaces or the pages shared with you changed;
- * - "page": a page was locked or unlocked, so that open tabs show it read-only (or editable) at once;
+ * - "page": a page was locked or unlocked, so that open tabs show it read-only (or editable) at once; also sent to the
+ *   person who applied a change an AI run suggested, for the row or database changed (ai-proposals.ts);
  * - "ai_run": one of the person's AI runs moved on (a step, its status, the text being written), see ai-runs.ts.
  * Only the fact that something changed is sent, never what: the tab asks for it with its usual access checks.
  */

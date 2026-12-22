@@ -442,7 +442,7 @@ describe("rights", () => {
     expect(fake.of("draft").at(-1)!.text).not.toContain("Four hundred");
     // What was suggested before shows nothing of it either.
     const without = await alice.get(`${url}/preview`);
-    expect(without.json()).toMatchObject({ place: null, problem: tIn("fr", "error.notFound") });
+    expect(without.json()).toMatchObject({ place: null, problem: tIn("fr", "error.aiProposalGone") });
     expect(without.body).not.toMatch(/Four hundred|Budget/);
     // Nobody else decides for her, whatever they may do with the page.
     for (const [method, end] of [

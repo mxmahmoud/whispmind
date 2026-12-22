@@ -866,7 +866,8 @@ describe("text that gives orders", () => {
     ];
     const { view, result } = await answer({ proposals: true });
     expect(result.text).toBe("Buy seeds [1]. x More ");
-    expect(result.notices).toEqual(["instructions_in_sources", "links_removed"]);
+    // The four changes nobody asked for, or that go somewhere out of the list, are left out.
+    expect(result.notices).toEqual(["instructions_in_sources", "links_removed", "suggestions_left_out"]);
     expect(proposalsOf(view.id)).toMatchObject([
       { tool: "append_to_page", targetId: garden, arguments: { pageId: garden, markdown: "Seeds x see" }, summary: "Add seeds" },
     ]);
@@ -1244,6 +1245,8 @@ describe("suggested changes", () => {
         a: {
           databaseId: tasks.id,
           rows: [{ values: { [tasks.ids.State!]: "todo", [tasks.ids.Due!]: { start: "2026-03-01", end: null } }, markdown: "- [ ] Spade" }],
+          // The row without a value that fits, and what didn't fit in the other.
+          leftOut: { rows: 1, columns: ["GARDEN", "Link", "Who", "Nothing"] },
         },
         summary: "A task",
         status: "open",
@@ -1258,6 +1261,8 @@ describe("suggested changes", () => {
       { tool: "use_template", targetId: space, a: { templateId: "builtin:hub", spaceId: space }, summary: "", status: "open" },
     ]);
     expect(result.proposals).toBe(5);
+    // A template that wasn't in the list; the change written twice is no loss.
+    expect(result.notices).toEqual(["links_removed", "suggestions_left_out"]);
     expect(shownOf(view, "propose")).toEqual({ count: 7 });
     // What the model was told of: the page being read, the row and its database, without ids or the locked page.
     const asked = fake.of("propose")[0]!.text;
@@ -1380,6 +1385,73 @@ describe("suggested changes", () => {
       ["create_page", space],
       ["use_template", space],
     ]);
+  });
+
+  it("say what was left out of them: whole changes, rows and values", async () => {
+    const colours = { options: ["Red", "Blue"].map((name) => ({ id: name.toLowerCase(), name })) };
+    const plants = await newDatabase("Plants", [
+      ["Height", "number"],
+      ["Colours", "multi_select", colours],
+    ]);
+    const { title, Height, Colours } = plants.ids as Record<string, string>;
+    const row = await newRow(plants.id, { [title!]: "Rose" });
+    fake.state.workspace = [{ id: row, title: "Rose", text: "Rose" }];
+    fake.replies.plan = [plan(undefined, { changes: ["create_page", "add_database_row", "update_database_row"] })];
+    const suggest = async (proposals: object[]) => {
+      fake.replies.propose = [JSON.stringify({ proposals })];
+      const { view, result } = await answer({ question: "Add to Plants", proposals: true });
+      return { kept: proposalsOf(view.id), notices: result.notices };
+    };
+    const pagesOf = (n: number) => Array.from({ length: n }, (_, i) => ({ tool: "create_page", arguments: { in: "S1", title: `Page ${i + 1}` } }));
+
+    // The first ten that can be used, wherever they stand among the others.
+    const many = await suggest([{ tool: "trash_page", arguments: {} }, ...pagesOf(14)]);
+    expect(many.kept.map((p) => p.arguments.title)).toEqual(Array.from({ length: 10 }, (_, i) => `Page ${i + 1}`));
+    expect(many.notices).toEqual(["suggestions_left_out"]);
+    expect((await suggest(pagesOf(10))).notices).toEqual([]);
+    expect(await suggest([{ tool: "trash_page", arguments: {} }])).toMatchObject({ kept: [], notices: ["suggestions_failed"] });
+
+    // Twenty rows go in one suggestion.
+    const rows = Array.from({ length: 25 }, (_, i) => ({ values: { [title!]: `Plant ${i}` } }));
+    const long = await suggest([{ tool: "add_database_row", arguments: { database: "D1", rows } }]);
+    expect(long.kept[0]!.arguments.rows).toHaveLength(20);
+    expect(long.kept[0]!.arguments.leftOut).toEqual({ rows: 5, columns: [] });
+
+    // A value that doesn't fit, a column that doesn't exist, one of three options; nothing for what the model left empty.
+    const cells = await suggest([
+      { tool: "add_database_row", arguments: { database: "D1", rows: [{ values: { [title!]: "Iris", Height: "tall", Colours: "Red, Green, Blue", "Seen on": "x", Note: "" } }] } },
+      { tool: "update_database_row", arguments: { row: "R1", values: { Height: 40, Colours: ["Blue"] } } },
+      { tool: "update_database_row", arguments: { row: "R1", values: { Height: 50, Colours: "Mauve" } } },
+    ]);
+    expect(cells.kept.map((p) => p.arguments)).toEqual([
+      { databaseId: plants.id, rows: [{ values: { [title!]: "Iris", [Colours!]: ["red", "blue"] } }], leftOut: { rows: 0, columns: ["Height", "Colours", "Seen on"] } },
+      { databaseId: plants.id, rowId: row, values: { [Height!]: 40, [Colours!]: ["blue"] } },
+      { databaseId: plants.id, rowId: row, values: { [Height!]: 50 }, leftOut: { rows: 0, columns: ["Colours"] } },
+    ]);
+    expect(cells.notices).toEqual([]);
+  });
+
+  it("don't go to what stands in a template, but for the template being read", async () => {
+    const template = await boris.createPage(space, "Garden template");
+    const inside = (await boris.post("/api/databases", { workspaceId: space, parentId: template, title: "Garden tasks" })).json().database.id as string;
+    const sample = (await boris.post(`/api/databases/${inside}/rows`, { title: "Sample" })).json().row.id as string;
+    const under = await boris.createPage(space, "Sample notes", template);
+    await newDatabase("Real tasks", []);
+    app.db.update(pages).set({ template: true }).where(eq(pages.id, template)).run();
+    fake.state.workspace = [sample, under, inside, template].map((id) => ({ id, title: "Found", text: "x" }));
+    fake.replies.plan = [plan(undefined, { changes: ["append_to_page", "add_database_row", "update_database_row"] })];
+    const offered = async (page?: string) => {
+      await answer({ question: "Add a row to Garden tasks", proposals: true, ...(page ? { page: { id: page } } : {}) });
+      return [
+        ...fake
+          .of("propose")
+          .at(-1)!
+          .text.matchAll(/kind="(page|row|database)" title="([^"]*)"/g),
+      ].map((m) => `${m[1]} ${m[2]}`);
+    };
+    expect(await offered()).toEqual(["database Real tasks"]);
+    // Read from within the template, its own pages and rows are what the request is about.
+    expect((await offered(under)).sort()).toEqual(["database Garden tasks", "database Real tasks", "page Sample notes", "row Sample"]);
   });
 
   it("are checked as well by what applies them, when the server gives it", async () => {

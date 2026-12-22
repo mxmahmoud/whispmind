@@ -206,7 +206,8 @@ export function aiStepKey(kind: string | null | undefined): MessageKey {
  *   web_failed: a web search didn't work, or none of the pages found could be read;
  * - links_removed: images, or links to addresses the run didn't gather, were taken out;
  * - references_removed: references to sources that don't exist were taken out;
- * - suggestions_failed: changes were asked for, but none could be suggested.
+ * - suggestions_failed: changes were asked for, but none could be suggested; suggestions_left_out: some of those the
+ *   model wrote couldn't be used, or were too many.
  */
 export const AI_RUN_NOTICES = [
   "instructions_in_sources",
@@ -222,6 +223,7 @@ export const AI_RUN_NOTICES = [
   "links_removed",
   "references_removed",
   "suggestions_failed",
+  "suggestions_left_out",
 ] as const;
 export type AiRunNotice = (typeof AI_RUN_NOTICES)[number];
 
@@ -350,6 +352,24 @@ export interface AiRunView extends AiRunSummary {
   maxMs: number;
 }
 
+/** Where a suggested change goes: the space or page something is added to, the row or the database changed. */
+export interface AiProposalPlace {
+  kind: "space" | "page" | "row" | "database";
+  id: string;
+  title: string;
+  icon: string | null;
+  /** The name of a row's database, when its owner can read it. */
+  database?: string;
+}
+
+/** What of a suggested change couldn't be used, and isn't in it. */
+export interface AiLeftOut {
+  /** New rows: too many for one suggestion, or without a value that fits. */
+  rows: number;
+  /** Names of the columns whose values, or some of them, didn't fit or that the database doesn't have. */
+  columns: string[];
+}
+
 /** A change a run suggests, as its owner sees it in the run (what exactly it would write comes with its preview). */
 export interface AiRunProposalView {
   id: string;
@@ -358,11 +378,17 @@ export interface AiRunProposalView {
   tool: string;
   /** The page, row or database it is about, if any. */
   targetId: string | null;
+  /** The same by name, as it is now; null when it is gone or its owner can't read it any more. */
+  place: AiProposalPlace | null;
   /** One line, written by the model: to show as plain text only. */
   summary: string;
+  /** Null when all the model wrote is in it. */
+  leftOut: AiLeftOut | null;
   status: AiProposalStatus;
   /** What applying it made or changed: the id of a page, a row or, for several rows, their database (all open at /page/:id). */
   appliedRef: string | null;
+  /** Rows added before one was refused (they are the first of the suggestion's rows); 0 for anything else. */
+  added: number;
   /** Why it couldn't be applied, or not wholly: a sentence in its owner's language, to show as is. */
   error: string | null;
   createdAt: string;
@@ -401,8 +427,8 @@ export type AiProposalChange =
 /** GET /api/ai/runs/:id/proposals/:pid/preview: what a suggested change would write, beside what is there now. */
 export interface AiProposalPreview {
   proposal: AiRunProposalView;
-  /** Where it goes: the space or page something is added to, the row or the database changed; null when out of reach. */
-  place: { kind: "space" | "page" | "row" | "database"; id: string; title: string; icon: string | null } | null;
+  /** Null when out of reach: it can't be applied then. */
+  place: AiProposalPlace | null;
   /** One, or one per row to add; may be none when it can't be applied any more (`problem` says why). */
   changes: AiProposalChange[];
   /** Cells whose current value would be lost (`replace` and `clear`). Not 0: say so beside the button that applies it. */

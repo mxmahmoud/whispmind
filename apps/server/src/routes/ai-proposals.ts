@@ -52,7 +52,7 @@ export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
   app.get<ProposalParams>("/runs/:id/proposals/:pid/preview", async (req): Promise<AiProposalPreview> => {
     const { user, proposal, run } = own(req);
     const { change: _change, ...shown } = currentChange(app, user.id, run, proposal);
-    return { proposal: proposalView(proposal), ...shown, web: run.web };
+    return { proposal: proposalView(db, user.id, proposal), ...shown, web: run.web };
   });
 
   // Answers with the suggestion as it is afterwards, also when it was refused: its status is then "failed", and its
@@ -72,14 +72,21 @@ export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
     // A change that is known not to work isn't tried; for any other, the route it goes through has the last word.
     const applied = now.change ? await applyChange(app, user.id, now.change) : { done: 0, total: 1, ref: null, error: now.problem };
     const error = applied.error === null ? null : applied.done ? t("error.aiProposalPartly", { done: applied.done, total: applied.total, reason: applied.error }) : applied.error;
-    const outcome = { status: error === null ? ("applied" as const) : ("failed" as const), appliedRef: applied.ref, error, decidedAt: new Date() };
+    const outcome = {
+      status: error === null ? ("applied" as const) : ("failed" as const),
+      appliedRef: applied.ref,
+      error,
+      decidedAt: new Date(),
+      // Which of its rows are there: its owner can still look at the others.
+      ...(error !== null && applied.done ? { arguments: { ...proposal.arguments, added: applied.done } } : {}),
+    };
     db.update(aiRunProposals).set(outcome).where(eq(aiRunProposals.id, proposal.id)).run();
     if (applied.done) {
       const rows = applied.total > 1 ? { rows: applied.done } : {};
       audit(db, req, { action: "ai.proposal_applied", target: aiRunTarget({ id: proposal.runId }), details: { tool: proposal.tool, ...rows } });
     }
     tell(user.id, proposal.runId);
-    return { proposal: proposalView({ ...proposal, ...outcome }) };
+    return { proposal: proposalView(db, user.id, { ...proposal, ...outcome }) };
   });
 
   app.post<ProposalParams>("/runs/:id/proposals/:pid/dismiss", async (req): Promise<{ proposal: AiRunProposalView }> => {
@@ -92,6 +99,6 @@ export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
       .get();
     if (!row) throw decided();
     tell(user.id, proposal.runId);
-    return { proposal: proposalView(row) };
+    return { proposal: proposalView(db, user.id, row) };
   });
 };

@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
-import { atLeast, BUILTIN_TEMPLATES, hasOptions, isSingleOption, valueSchema, type Locale, type PropertyType } from "@whispmind/shared";
+import { atLeast, BUILTIN_TEMPLATES, hasOptions, isSingleOption, valueSchema, type AiLeftOut, type Locale, type PropertyType } from "@whispmind/shared";
+import { above, isSample } from "./ai-databases.js";
 import type { AiFence } from "./ai-fence.js";
 import type { AiSanitizer } from "./ai-sanitize.js";
 import type { AiProposalDraft, AiStepContext } from "./ai-types.js";
@@ -7,7 +8,7 @@ import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { pages, workspaces } from "./db/schema.js";
 import { builtinTemplate } from "./gallery-builtins.js";
-import { CAN_CREATE_ROOT_PAGES, getPageRole, getWorkspaceRole, memberWorkspaceIds } from "./permissions.js";
+import { CAN_CREATE_ROOT_PAGES, getChain, getPageRole, getWorkspaceRole, memberWorkspaceIds } from "./permissions.js";
 
 /**
  * Changes a model may suggest (the `propose` and `check` steps of ai-recipes.ts). The server lists what the person may
@@ -31,6 +32,7 @@ const MAX_DATABASES = 6;
 const MAX_SPACES = 8;
 const MAX_COLUMNS = 40;
 const MAX_TITLE = 300;
+const MAX_NAME = 100;
 const MAX_TEXT_CELL = 5_000;
 const MAX_MARKDOWN = 20_000;
 /** Databases looked at to find those the person can change, the last changed first. */
@@ -90,6 +92,7 @@ export const fold = (text: string) =>
  * one being read first) that they may edit and that aren't locked; the databases of the rows among them, for their
  * columns, and those new rows may go to (the one being read, those the request names, those found, then the ones changed
  * last); the spaces they may add pages to; the ready-made templates. Only the request and what the server found decide.
+ * What is a template or stands in one is left out: its rows and pages are samples (but for the template being read).
  */
 export function changeTargets(
   db: Db,
@@ -115,6 +118,8 @@ export function changeTargets(
   let reading: string | null = null;
   /** The databases of the rows listed: without their columns, no change to these rows can be written. */
   const needed = new Set<string>();
+  const around = above(db, opts.current ?? undefined);
+  const inTemplate = (id: string) => isSample(db, getChain(db, id), around);
 
   const ids = [...new Set(opts.pageIds)].slice(0, 100);
   const rows = ids.length
@@ -137,7 +142,7 @@ export function changeTargets(
   let listed = 0;
   for (const id of ids) {
     const page = byId.get(id);
-    if (!page || page.template || page.kind === "block" || !isEditor(db, userId, id)) continue;
+    if (!page || page.template || page.kind === "block" || !isEditor(db, userId, id) || inTemplate(id)) continue;
     const database = page.kind === "database" ? id : page.kind === "row" ? page.parentId : null;
     if (database) found.push(database);
     if (id === opts.current) reading = database;
@@ -181,7 +186,7 @@ export function changeTargets(
     }
     const chosen = new Set<string>();
     for (const id of [...places, ...needed]) {
-      if (chosen.has(id) || (chosen.size >= MAX_DATABASES && !needed.has(id)) || !isEditor(db, userId, id)) continue;
+      if (chosen.has(id) || (chosen.size >= MAX_DATABASES && !needed.has(id)) || !isEditor(db, userId, id) || inTemplate(id)) continue;
       chosen.add(id);
     }
     for (const id of chosen) {
@@ -329,6 +334,17 @@ export function yesNo(value: unknown): boolean | null {
 
 const oneLine = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max).trim();
 
+/** The options a model wrote for a multi_select, as a list or as a text ("Red, Blue"). */
+const choicesOf = (value: unknown): unknown[] =>
+  Array.isArray(value)
+    ? value
+    : typeof value === "string"
+      ? value
+          .split(",")
+          .map((v) => v.trim())
+          .filter(Boolean)
+      : [];
+
 /** What turning values into cells needs of the run. */
 export interface CellContext {
   sanitizer: AiSanitizer;
@@ -355,7 +371,7 @@ export function cellOf(column: FillColumn, value: unknown, ctx: CellContext): un
     cell = start ? { start, end: end && end >= start ? end : null } : null;
   } else if (isSingleOption(type)) cell = option(value);
   else if (type === "multi_select") {
-    const ids = (Array.isArray(value) ? value : typeof value === "string" ? value.split(",").map((v) => v.trim()) : []).map(option).filter((id) => id !== null);
+    const ids = choicesOf(value).map(option).filter((id) => id !== null);
     cell = ids.length ? [...new Set(ids)] : null;
   } else if (type === "url") {
     const n = text ? /^\s*\[?(\d{1,3})\]?\s*$/.exec(text) : null;
@@ -369,18 +385,26 @@ export function cellOf(column: FillColumn, value: unknown, ctx: CellContext): un
   return parsed.success ? parsed.data : null;
 }
 
+/** Whether a model gave nothing for a cell. */
+const isBlank = (value: unknown) => value === null || value === undefined || (typeof value === "string" && !value.trim()) || (Array.isArray(value) && !value.length);
+
 /**
  * The cells a model gave by column name, by column id. Unknown columns and values that don't fit are left out; a null
- * empties a cell when `empty` is set (a row that exists), and is left out of a new row.
+ * empties a cell when `empty` is set (a row that exists), and is left out of a new row. `lost` is told the name of each
+ * column whose value, or a part of it, was left out.
  */
-export function cellsOf(columns: readonly FillColumn[], values: unknown, ctx: CellContext, empty = false): Record<string, unknown> {
+export function cellsOf(columns: readonly FillColumn[], values: unknown, ctx: CellContext, empty = false, lost?: (name: string) => void): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (!values || typeof values !== "object" || Array.isArray(values)) return out;
   for (const [name, value] of Object.entries(values)) {
     const column = columns.find((c) => c.id === name) ?? columns.find((c) => fold(c.name) === fold(name));
-    if (!column || column.id in out) continue;
-    const cell = cellOf(column, value, ctx);
-    if (cell !== null || (empty && value === null && column.type !== "title")) out[column.id] = cell;
+    if (column && column.id in out) continue;
+    const cell = column ? cellOf(column, value, ctx) : null;
+    if (column && (cell !== null || (empty && value === null && column.type !== "title"))) out[column.id] = cell;
+    // Nothing given for a new row is nothing lost; in a row that exists, it was meant to empty the cell.
+    else if (empty || !isBlank(value)) lost?.(column?.name ?? name);
+    // Of several options, those the column doesn't have.
+    if (column && Array.isArray(cell) && cell.length < new Set(choicesOf(value).map((v) => fold(String(v)))).size) lost?.(column.name);
   }
   return out;
 }
@@ -392,10 +416,14 @@ export interface WrittenChange {
   summary: string;
 }
 
+/** The keys of a new row that aren't columns, when a model wrote its cells beside them. */
+const ROW_KEYS = ["database", "rows", "markdown"];
+
 /**
  * A change a model wrote, as the tool's arguments, or null when it can't be one: a tool out of the catalogue or that
  * the plan didn't ask for (`tools`), a target that isn't in the list or that the person may no longer change, nothing
- * left once cleaned. The arguments of `add_database_row` hold a list, one call of the tool for each of its `rows`.
+ * left once cleaned. The arguments of `add_database_row` hold a list, one call of the tool for each of its `rows`. What
+ * was left out of rows and cells is kept with them (`leftOut`, an AiLeftOut), for the person to know.
  */
 export function changeOf(
   db: Db,
@@ -417,6 +445,12 @@ export function changeOf(
   const markdown = (value: unknown) => (typeof value === "string" ? ctx.sanitizer.text(value.slice(0, MAX_MARKDOWN)).trim() : "");
   const title = (value: unknown) => (typeof value === "string" ? oneLine(ctx.sanitizer.text(value), MAX_TITLE) : "");
   const draft = (targetId: string, made: Record<string, unknown>): AiProposalDraft => ({ tool, targetId, arguments: made, summary: title(change.summary) });
+  /** The columns whose values were left out, by name (one the model made up, by its name for it). */
+  const lost = new Set<string>();
+  const leftOut = (rows: number): { leftOut?: AiLeftOut } => {
+    const columns = [...lost].map((name) => oneLine(ctx.sanitizer.text(name), MAX_NAME)).filter(Boolean).slice(0, MAX_COLUMNS);
+    return rows || columns.length ? { leftOut: { rows, columns } } : {};
+  };
 
   switch (tool) {
     case "create_page": {
@@ -448,19 +482,19 @@ export function changeOf(
         .map((row: unknown) => {
           // {"values": {…}, "markdown": "…"}, or the cells alone.
           const one = row && typeof row === "object" && !Array.isArray(row) ? (row as Record<string, unknown>) : {};
-          const values = cellsOf(database.columns, one.values ?? one, ctx);
+          const values = cellsOf(database.columns, one.values ?? one, ctx, false, (name) => (one.values || !ROW_KEYS.includes(name)) && lost.add(name));
           const body = markdown(one.markdown);
           return { values, ...(body ? { markdown: body } : {}) };
         })
         .filter((row) => Object.keys(row.values).length > 0);
-      return rows.length ? draft(database.id, { databaseId: database.id, rows }) : null;
+      return rows.length ? draft(database.id, { databaseId: database.id, rows, ...leftOut(given.length - rows.length) }) : null;
     }
     case "update_database_row": {
       const row = target(args.row, "row");
       const database = row && opts.targets.find((t) => t.kind === "database" && t.id === row.databaseId);
       if (!row || database?.kind !== "database") return null;
-      const values = cellsOf(database.columns, args.values, ctx, true);
-      return Object.keys(values).length ? draft(row.id, { databaseId: row.databaseId, rowId: row.id, values }) : null;
+      const values = cellsOf(database.columns, args.values, ctx, true, (name) => lost.add(name));
+      return Object.keys(values).length ? draft(row.id, { databaseId: row.databaseId, rowId: row.id, values, ...leftOut(0) }) : null;
     }
     case "use_template": {
       const template = target(args.template, "template");

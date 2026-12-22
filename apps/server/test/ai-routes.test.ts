@@ -388,9 +388,13 @@ describe("a person's own runs", () => {
         seq,
         tool: "create_page",
         targetId: "page-1",
+        // No page of that name (any more).
+        place: null,
         summary: `Create the page Idea ${seq}`,
+        leftOut: null,
         status: "open",
         appliedRef: null,
+        added: 0,
         error: null,
         createdAt: expect.any(String),
         decidedAt: null,

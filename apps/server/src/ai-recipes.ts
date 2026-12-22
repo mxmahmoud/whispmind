@@ -540,9 +540,10 @@ const databasesSchema = objectSchema<{ n: number; conditions: RowConditions }[]>
   });
 });
 
+/** Every change the model wrote, also those past MAX_CHANGES: `check` keeps the first ones that can be used. */
 const changesSchema = objectSchema<WrittenChange[]>((o) => {
   if (!Array.isArray(o.proposals)) return "proposals";
-  return o.proposals.slice(0, MAX_CHANGES).flatMap((item: unknown) => {
+  return o.proposals.flatMap((item: unknown) => {
     if (!item || typeof item !== "object") return [];
     const { tool, arguments: args, summary, ...rest } = item as Record<string, unknown>;
     return [
@@ -1444,11 +1445,17 @@ async function checkAnswer(ctx: AiStepContext, checkChange?: ChangeCheck): Promi
   const changes = createSanitizer(scope);
   const cells: CellContext = { sanitizer: changes, address: (n) => sources.find((s) => s.n === n)?.url };
   const proposals: AiProposalDraft[] = [];
+  let left = 0;
   for (const change of suggested?.changes ?? []) {
+    if (proposals.length >= MAX_CHANGES) {
+      left++;
+      continue;
+    }
     const clean = { ...change, arguments: withoutReferences(change.arguments) as Record<string, unknown> };
     let draft = changeOf(ctx.db, { userId: ctx.run.userId, targets: suggested!.targets, tools: planned ?? CHANGE_TOOLS }, clean, cells);
     if (draft && checkChange) draft = await checkChange(ctx.run.userId, draft);
-    if (draft && !proposals.some((p) => p.tool === draft.tool && JSON.stringify(p.arguments) === JSON.stringify(draft.arguments))) proposals.push(draft);
+    if (!draft) left++;
+    else if (!proposals.some((p) => p.tool === draft.tool && JSON.stringify(p.arguments) === JSON.stringify(draft.arguments))) proposals.push(draft);
   }
   stopIfAborted(ctx);
 
@@ -1456,7 +1463,7 @@ async function checkAnswer(ctx: AiStepContext, checkChange?: ChangeCheck): Promi
   const { removed, ...base } = closing(ctx, [sanitizer, changes], settled, [
     ...(looked && !sources.length ? (["nothing_found"] as const) : []),
     ...(req.web && !ctx.run.input.web ? (["web_off"] as const) : []),
-    ...(suggested?.changes.length && !proposals.length ? (["suggestions_failed"] as const) : []),
+    ...(left ? ([proposals.length ? "suggestions_left_out" : "suggestions_failed"] as const) : []),
   ]);
   return { output: { ...base, proposals: proposals.length, removed }, detail: settled.text, proposals };
 }

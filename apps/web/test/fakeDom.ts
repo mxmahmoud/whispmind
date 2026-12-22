@@ -123,7 +123,7 @@ export class FakeDocument {
 export function press(node: FakeNode | undefined) {
   if (!node) throw new Error("there is nothing to press");
   const key = Object.keys(node).find((k) => k.startsWith("__reactProps$"));
-  const props = key ? (node as unknown as Record<string, { onClick?: () => void; disabled?: boolean }>)[key] : undefined;
+  const props = key ? (node as unknown as Record<string, { onClick?: (event: { currentTarget: FakeNode }) => void; disabled?: boolean }>)[key] : undefined;
   if (!props?.onClick || props.disabled) throw new Error(`"${node.textContent}" can't be pressed`);
-  props.onClick();
+  props.onClick({ currentTarget: node });
 }

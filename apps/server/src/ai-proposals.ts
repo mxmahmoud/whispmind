@@ -14,6 +14,7 @@ import {
   valueSchema,
   type AiCellEffect,
   type AiProposalCell,
+  type AiProposalPlace,
   type AiProposalPreview,
   type AiRunProposalView,
   type AiRunSource,
@@ -30,12 +31,12 @@ import type { Db } from "./db/index.js";
 import { aiRunProposals, aiRuns, pages, users, workspaces } from "./db/schema.js";
 import { templateContents } from "./gallery.js";
 import { builtinTemplate, isBuiltinTemplate } from "./gallery-builtins.js";
-import { HttpError, notFound } from "./http.js";
+import { HttpError } from "./http.js";
 import { ACT_AS_HEADER, AGENT_HEADER, ASSISTANT_AGENT, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { lockedError } from "./locks.js";
 import { ApiError, apiCaller, collectTools, type CollectedTool } from "./mcp.js";
 import { originHeader } from "./origin.js";
-import { CAN_CREATE_ROOT_PAGES, getWorkspaceRole, requirePageRole } from "./permissions.js";
+import { CAN_CREATE_ROOT_PAGES, getChain, getPageRole, getWorkspaceRole, isTrashed, requirePageRole, roleFromChain } from "./permissions.js";
 import { getInstanceSettings } from "./settings.js";
 
 /**
@@ -56,12 +57,23 @@ const id = z.string().min(1).max(200);
 const markdown = z.string().min(1).optional();
 const values = z.record(id, z.unknown()).refine((v) => Object.keys(v).length > 0);
 
-/** The arguments as they are kept (ai-changes.ts makes them): those of the tool, but for the rows, which go together. */
+/** What is kept beside the arguments of rows and cells, and isn't sent to the tool. */
+const BESIDE = {
+  /** An AiLeftOut: what of the model's change isn't in it. */
+  leftOut: z.strictObject({ rows: z.number().int().min(0), columns: z.array(z.string()) }).optional(),
+  /** Rows added before one was refused. */
+  added: z.number().int().min(0).optional(),
+};
+
+/**
+ * The arguments as they are kept (ai-changes.ts makes them): those of the tool, but for the rows, which go together, and
+ * what is noted BESIDE them.
+ */
 const KEPT = {
   create_page: z.strictObject({ spaceId: id, parentId: id.optional(), title: z.string().min(1), icon: z.string().optional(), markdown }),
   append_to_page: z.strictObject({ pageId: id, markdown: z.string().min(1) }),
-  add_database_row: z.strictObject({ databaseId: id, rows: z.array(z.strictObject({ values, markdown })).min(1).max(MAX_CHANGE_ROWS) }),
-  update_database_row: z.strictObject({ databaseId: id, rowId: id, values }),
+  add_database_row: z.strictObject({ databaseId: id, rows: z.array(z.strictObject({ values, markdown })).min(1).max(MAX_CHANGE_ROWS), ...BESIDE }),
+  update_database_row: z.strictObject({ databaseId: id, rowId: id, values, leftOut: BESIDE.leftOut }),
   // Only a ready-made template, and only as a new page.
   use_template: z.strictObject({ templateId: z.string().refine((v) => v.startsWith("builtin:") && isBuiltinTemplate(v.slice(8))), spaceId: id }),
 } satisfies Record<ChangeTool, z.ZodType>;
@@ -69,8 +81,14 @@ const KEPT = {
 type Change = { [T in ChangeTool]: { tool: T; args: z.infer<(typeof KEPT)[T]> } }[ChangeTool];
 
 /** The calls a change is made of: one, or one for each row to add. */
-const callsOf = (change: Change): Record<string, unknown>[] =>
-  change.tool === "add_database_row" ? change.args.rows.map((row) => ({ databaseId: change.args.databaseId, ...row })) : [change.args];
+function callsOf(change: Change): Record<string, unknown>[] {
+  if (change.tool === "add_database_row") return change.args.rows.map((row) => ({ databaseId: change.args.databaseId, ...row }));
+  if (change.tool === "update_database_row") {
+    const { leftOut: _, ...args } = change.args;
+    return [args];
+  }
+  return [change.args];
+}
 
 /** The tools with nobody to act for: they say whether arguments are theirs, and make no request. */
 let checkers: ReadonlyMap<string, CollectedTool> | null = null;
@@ -109,10 +127,27 @@ export interface CurrentChange extends Pick<AiProposalPreview, "place" | "change
   change: Change | null;
 }
 
+/** The page, row or database is in the trash, deleted, or no longer shared with them; the space, no longer theirs. */
+const gone = () => new HttpError(409, "proposal_gone", t("error.aiProposalGone"));
 const outdated = () => new HttpError(409, "proposal_outdated", t("error.aiProposalOutdated"));
 const noRights = () => new HttpError(403, "forbidden", t("error.aiProposalRights"));
 
 const isEmpty = (value: CellValue) => value === null || value === undefined || value === "" || value === false || (Array.isArray(value) && !value.length);
+
+/** A page, row, database or space by its names, as this person sees it; null when it is gone or they can't read it. */
+function placeOf(db: Db, userId: string, id: string): AiProposalPlace | null {
+  const chain = getChain(db, id);
+  const page = chain[0];
+  if (page) {
+    if (isTrashed(chain) || !roleFromChain(db, userId, chain)) return null;
+    const kind = page.kind === "database" || page.kind === "row" ? page.kind : "page";
+    // A row may be shared without its database.
+    const database = kind === "row" && roleFromChain(db, userId, chain.slice(1)) ? { database: chain[1]!.title } : {};
+    return { kind, id, title: page.title, icon: page.icon, ...database };
+  }
+  const space = getWorkspaceRole(db, userId, id) && db.select({ name: workspaces.name, kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, id)).get();
+  return space ? { kind: "space", id, title: space.kind === "personal" ? t("workspace.personal") : space.name, icon: null } : null;
+}
 
 /** What a cell loses or gains. An unticked box counts as empty: ticking it takes nothing away. */
 function effectOf(property: DatabaseProperty, current: CellValue, proposed: CellValue): AiCellEffect {
@@ -148,8 +183,9 @@ const lastLines = (text: string) => text.trimEnd().split("\n").slice(-4).join("\
 
 /**
  * What a suggestion would do now, for its owner to look at before applying it, and to apply: the place, what it writes
- * beside what is there, and why it can't be made, if so. It shows nothing the person can't read (any more). Rights and
- * locks are looked at here to say so in time and in plain words; the route that makes the change checks them itself.
+ * beside what is there, and why it can't be made, if so. It shows nothing the person can't read (any more), but still
+ * what it would have written where that is gone. Rights and locks are looked at here to say so in time and in plain
+ * words; the route that makes the change checks them itself.
  */
 export function currentChange(app: FastifyInstance, userId: string, run: ProposalRun, kept: { tool: string; arguments: unknown }): CurrentChange {
   const { db } = app;
@@ -159,20 +195,22 @@ export function currentChange(app: FastifyInstance, userId: string, run: Proposa
   /** What the change rests on besides its own arguments (columns, the values it replaces): a difference asks for another look. */
   let seen: unknown = null;
 
-  /** A page they can read (404 otherwise); `refuse` is thrown after what they may see of it was shown. */
+  /**
+   * A page they can read, or could before it went to the trash (`trashed`: what it holds isn't shown any more).
+   * `refuse` is thrown after what they may see of it was shown.
+   */
   function pageAt(pageId: string, opts: { locks: boolean }) {
-    const { page, role } = requirePageRole(db, userId, pageId, "viewer");
-    const kind = page.kind === "database" || page.kind === "row" ? page.kind : "page";
-    out.place = { kind, id: page.id, title: page.title, icon: page.icon };
-    const refuse = !atLeast(role, "editor") ? noRights() : opts.locks && page.locked ? lockedError(page.kind) : null;
-    return { page, refuse };
+    if (!getPageRole(db, userId, pageId, { includeTrashed: true })) throw gone();
+    const { page, role, chain } = requirePageRole(db, userId, pageId, "viewer", { includeTrashed: true });
+    const trashed = isTrashed(chain);
+    out.place = placeOf(db, userId, pageId);
+    const refuse = trashed ? gone() : !atLeast(role, "editor") ? noRights() : opts.locks && page.locked ? lockedError(page.kind) : null;
+    return { page, trashed, refuse };
   }
   function spaceAt(spaceId: string) {
-    const role = getWorkspaceRole(db, userId, spaceId);
-    const space = role && db.select({ name: workspaces.name, kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, spaceId)).get();
-    if (!space) throw notFound();
-    out.place = { kind: "space", id: spaceId, title: space.kind === "personal" ? t("workspace.personal") : space.name, icon: null };
-    if (!CAN_CREATE_ROOT_PAGES.includes(role)) throw noRights();
+    out.place = placeOf(db, userId, spaceId);
+    if (!out.place) throw gone();
+    if (!CAN_CREATE_ROOT_PAGES.includes(getWorkspaceRole(db, userId, spaceId)!)) throw noRights();
   }
   function cellsShown(cells: [DatabaseProperty, CellValue][], current: Record<string, CellValue>): AiProposalCell[] {
     return cells.map(([property, proposed]) => {
@@ -200,10 +238,11 @@ export function currentChange(app: FastifyInstance, userId: string, run: Proposa
         return { tool: "create_page", args: { ...made, ...(body ? { markdown: body } : {}) } };
       }
       case "append_to_page": {
-        const { page, refuse } = pageAt(change.args.pageId, { locks: true });
-        if (page.kind === "database") throw outdated();
         const body = clean(change.args.markdown);
-        out.changes = [{ kind: "append", end: lastLines(prosemirrorToText(readContent(app.collab, db, page.id))), markdown: body }];
+        out.changes = [{ kind: "append", end: "", markdown: body }];
+        const { page, trashed, refuse } = pageAt(change.args.pageId, { locks: true });
+        if (page.kind === "database") throw outdated();
+        if (!trashed) out.changes = [{ kind: "append", end: lastLines(prosemirrorToText(readContent(app.collab, db, page.id))), markdown: body }];
         if (refuse) throw refuse;
         return { tool: "append_to_page", args: { pageId: page.id, markdown: body } };
       }
@@ -219,10 +258,15 @@ export function currentChange(app: FastifyInstance, userId: string, run: Proposa
         return { tool: "add_database_row", args: { databaseId: page.id, rows: made } };
       }
       case "update_database_row": {
-        const { page, refuse } = pageAt(change.args.rowId, { locks: true });
+        const { page, trashed, refuse } = pageAt(change.args.rowId, { locks: true });
         if (page.kind !== "row" || page.template || page.parentId !== change.args.databaseId) throw outdated();
         const properties = listProperties(db, page.parentId);
         const cells = cellsNow(properties, change.args.values, sanitizer);
+        if (trashed) {
+          // Only what it would have written: what the row held isn't shown any more.
+          out.changes = [{ kind: "row", cells: cellsShown(cells, {}), markdown: "" }];
+          throw gone();
+        }
         const row = toRow(db.select().from(pages).where(eq(pages.id, page.id)).get()!, properties);
         const shown = cellsShown(cells, row.values);
         out.changes = [{ kind: "cells", cells: shown }];
@@ -306,24 +350,33 @@ export async function applyChange(app: FastifyInstance, userId: string, change: 
   }
   const { args } = change;
   const about = "rowId" in args ? args.rowId : "pageId" in args ? args.pageId : "databaseId" in args ? args.databaseId : null;
+  // The person's open tabs read again what was changed, as when a page is locked elsewhere. They hear of new pages anyway.
+  const changed = made.length ? [about, "databaseId" in args ? args.databaseId : null] : [];
+  for (const pageId of new Set(changed)) if (pageId) app.liveEvents.notify(userId, { type: "page", pageId });
   // One row or page made: that one; several rows: their database.
   const ref = !made.length ? null : calls.length === 1 && made[0] ? made[0] : about;
   return { done: made.length, total: calls.length, ref, error };
 }
 
 /** A suggestion as its owner sees it in the run. */
-export const proposalView = (p: typeof aiRunProposals.$inferSelect): AiRunProposalView => ({
-  id: p.id,
-  seq: p.seq,
-  tool: p.tool,
-  targetId: p.targetId,
-  summary: p.summary,
-  status: p.status,
-  appliedRef: p.appliedRef,
-  error: p.error,
-  createdAt: p.createdAt.toISOString(),
-  decidedAt: p.decidedAt?.toISOString() ?? null,
-});
+export function proposalView(db: Db, userId: string, p: typeof aiRunProposals.$inferSelect): AiRunProposalView {
+  const { leftOut, added } = z.object(BESIDE).safeParse(p.arguments).data ?? {};
+  return {
+    id: p.id,
+    seq: p.seq,
+    tool: p.tool,
+    targetId: p.targetId,
+    place: p.targetId === null ? null : placeOf(db, userId, p.targetId),
+    summary: p.summary,
+    leftOut: leftOut ?? null,
+    status: p.status,
+    appliedRef: p.appliedRef,
+    added: added ?? 0,
+    error: p.error,
+    createdAt: p.createdAt.toISOString(),
+    decidedAt: p.decidedAt?.toISOString() ?? null,
+  };
+}
 
 /**
  * At start: a change being applied when the server stopped is given up, and says so. It isn't made again: part of it

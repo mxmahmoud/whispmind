@@ -221,7 +221,7 @@ describe("a suggested page or text", () => {
     expect(await preview(s, alice)).toMatchObject({ place: { kind: "space", id: team, title: "Garden team" }, problem: null });
     expect(await preview(suggest("create_page", { spaceId: space, title: "Beds" }))).toMatchObject({ place: { kind: "space", title: fr("workspace.personal") } });
     // Someone else's own space, whatever was stored.
-    expect(await preview(suggest("create_page", { spaceId: space, title: "Beds" }, { userId: aliceId }), alice)).toMatchObject({ place: null, problem: fr("error.notFound") });
+    expect(await preview(suggest("create_page", { spaceId: space, title: "Beds" }, { userId: aliceId }), alice)).toMatchObject({ place: null, problem: fr("error.aiProposalGone") });
 
     expect((await boris.put(`/api/workspaces/${team}/members`, { userId: aliceId, role: "viewer" })).statusCode).toBeLessThan(300);
     expect(await preview(s, alice)).toMatchObject({ place: { kind: "space", id: team }, problem: fr("error.aiProposalRights") });
@@ -367,14 +367,119 @@ describe("suggested rows and cells", () => {
     const add = (...codes: string[]) => suggest("add_database_row", { databaseId: plants.id, rows: codes.map((c) => ({ values: { [title!]: c, [Code!]: c } })) });
     const s = add("A", "A", "B");
     const done = await applied(s);
-    expect(done).toMatchObject({ status: "failed", appliedRef: plants.id });
-    expect(done.error).toContain(fr("error.aiProposalPartly", { done: 1, total: 3, reason: "" }).trim());
+    expect(done).toMatchObject({ status: "failed", appliedRef: plants.id, added: 1 });
+    // In words for people: the columns and the row by name, no ids.
+    const reason = fr("error.uniqueTaken", { columns: "Code", row: "A" });
+    expect(done.error).toBe(fr("error.aiProposalPartly", { done: 1, total: 3, reason }));
     expect((await rowsOf(plants.id)).map((r) => r.title)).toEqual(["A"]);
+    // The rows that aren't there can still be looked at, and which one is.
+    const after = await preview(s);
+    expect(after.proposal).toEqual(done);
+    expect(after.changes.map((c) => c.kind === "row" && c.cells[0]!.proposed)).toEqual(["A", "A", "B"]);
+    expect(code(await apply(s, { revision: after.revision }))).toEqual([409, "proposal_decided"]);
     const log = (await boris.get("/api/admin/audit?category=ai")).json().events as AuditEvent[];
     expect(log.map((e) => e.details)).toEqual([{ tool: "add_database_row", rows: 1 }]);
     // Nothing added: nothing in the log.
-    expect(await applied(add("A"))).toMatchObject({ status: "failed", appliedRef: null });
+    expect(await applied(add("A"))).toMatchObject({ status: "failed", appliedRef: null, added: 0, error: reason });
     expect((await boris.get("/api/admin/audit?category=ai")).json().events).toHaveLength(1);
+  });
+});
+
+describe("where a suggestion goes", () => {
+  /** A suggestion with the page, row or database it is about, as the run lists it. */
+  const listed = async (s: Suggested, targetId: string, client = boris) => {
+    app.db.update(aiRunProposals).set({ targetId }).where(eq(aiRunProposals.id, s.id)).run();
+    return ((await client.get(`/api/ai/runs/${s.runId}`)).json().proposals as AiRunProposalView[])[0]!;
+  };
+
+  it("is told by name in the list, a row with its database, as its owner may see them", async () => {
+    const tasks = await database("Garden tasks", [["Note", "text"]]);
+    const row = await newRow(tasks.id, { [tasks.ids.title!]: "Order the soil" });
+    const update = (userId = borisId) => suggest("update_database_row", { databaseId: tasks.id, rowId: row, values: { [tasks.ids.Note!]: "x" } }, { userId });
+    const place = { kind: "row", id: row, title: "Order the soil", icon: null, database: "Garden tasks" };
+    expect(await listed(update(), row)).toMatchObject({ place, leftOut: null, added: 0 });
+    expect((await preview(update())).place).toEqual(place);
+    expect((await listed(suggest("create_page", { spaceId: team, title: "Beds" }), team)).place).toEqual({ kind: "space", id: team, title: "Garden team", icon: null });
+
+    // Only the row is shared with Alice: she isn't told the name of its database. Then nothing is.
+    await share(row, "editor");
+    const own = update(aliceId);
+    expect((await listed(own, row, alice)).place).toEqual({ kind: "row", id: row, title: "Order the soil", icon: null });
+    await boris.delete(`/api/pages/${row}/shares/${aliceId}`);
+    const res = await alice.get(`/api/ai/runs/${own.runId}`);
+    expect(res.json().proposals[0]).toMatchObject({ targetId: row, place: null });
+    expect(res.body).not.toMatch(/Order the soil|Garden tasks/);
+  });
+
+  it("may be gone: the suggestion says so, shows what it would have written, and nothing of what was there", async () => {
+    const tasks = await database("Garden tasks", [["Note", "text"]]);
+    const { title, Note } = tasks.ids as Record<string, string>;
+    const row = await newRow(tasks.id, { [title!]: "Order the soil", [Note!]: "Written before" });
+    const page = await boris.createPage(team, "Garden");
+    await boris.post(`/api/pages/${page}/content`, { markdown: "Written before" });
+    const made: [string, Suggested, RegExp][] = [
+      [row, suggest("update_database_row", { databaseId: tasks.id, rowId: row, values: { [Note!]: "Suggested" } }), /Suggested/],
+      [page, suggest("append_to_page", { pageId: page, markdown: "Suggested" }), /Suggested/],
+      [tasks.id, suggest("add_database_row", { databaseId: tasks.id, rows: [{ values: { [title!]: "Suggested" } }] }), /Suggested/],
+    ];
+    const count = pageCount();
+    for (const [target, s, written] of made) {
+      const { revision } = await preview(s);
+      expect((await boris.delete(`/api/pages/${target}`)).statusCode).toBeLessThan(300);
+      expect(await listed(s, target)).toMatchObject({ status: "open", place: null });
+      const res = await boris.get(`${s.url}/preview`);
+      expect(res.json()).toMatchObject({ place: null, problem: fr("error.aiProposalGone"), overwrites: 0 });
+      expect(JSON.stringify(res.json().changes)).toMatch(written);
+      expect(res.body).not.toContain("Written before");
+      // What the person looked at is no longer so: not applied without another look, nor with one.
+      expect(code(await apply(s, { revision }))).toEqual([409, "proposal_changed"]);
+      expect(await applied(s)).toMatchObject({ status: "failed", error: fr("error.aiProposalGone") });
+    }
+    // Deleted for good: a text to add is still there to read.
+    const s = suggest("append_to_page", { pageId: page, markdown: "Suggested" });
+    app.db.delete(pages).where(eq(pages.id, page)).run();
+    expect(await preview(s)).toMatchObject({ place: null, problem: fr("error.aiProposalGone"), changes: [{ kind: "append", end: "", markdown: "Suggested" }] });
+    expect(pageCount()).toBe(count - 1);
+  });
+
+  it("is told to the person's open tabs once it is changed, and to nobody else's", async () => {
+    const told: string[] = [];
+    const notify = app.liveEvents.notify;
+    app.liveEvents.notify = (userId, event) => {
+      if (event.type === "page") told.push(`${userId === borisId ? "Boris" : userId}:${event.pageId}`);
+      notify(userId, event);
+    };
+    const tasks = await database("Garden tasks", [["Note", "text"]]);
+    const row = await newRow(tasks.id, { [tasks.ids.title!]: "Dig" });
+    const page = await boris.createPage(team, "Garden");
+    told.length = 0;
+    const update = { databaseId: tasks.id, rowId: row, values: { [tasks.ids.Note!]: "x" } };
+    await applied(suggest("update_database_row", update));
+    expect(told.splice(0)).toEqual([`Boris:${row}`, `Boris:${tasks.id}`]);
+    await applied(suggest("add_database_row", { databaseId: tasks.id, rows: [{ values: { [tasks.ids.title!]: "Sow" } }] }));
+    expect(told.splice(0)).toEqual([`Boris:${tasks.id}`]);
+    await applied(suggest("append_to_page", { pageId: page, markdown: "More" }));
+    expect(told.splice(0)).toEqual([`Boris:${page}`]);
+    // Nothing was written: nothing to read again.
+    await boris.patch(`/api/pages/${page}`, { locked: true });
+    told.length = 0;
+    expect(await applied(suggest("append_to_page", { pageId: page, markdown: "More" }))).toMatchObject({ status: "failed" });
+    expect(told).toEqual([]);
+  });
+
+  it("keeps what was left out of it beside its arguments, which the tool isn't given", async () => {
+    const tasks = await database("Garden tasks", [["Note", "text"]]);
+    const { title, Note } = tasks.ids as Record<string, string>;
+    const row = await newRow(tasks.id, { [title!]: "Dig" });
+    const leftOut = { rows: 0, columns: ["Due"] };
+    const draft = { tool: "update_database_row", arguments: { databaseId: tasks.id, rowId: row, values: { [Note!]: "x" }, leftOut } };
+    expect(await proposalCheck()(borisId, draft)).toEqual(draft);
+    const s = suggest(draft.tool, draft.arguments);
+    expect((await preview(s)).proposal.leftOut).toEqual(leftOut);
+    expect(await applied(s)).toMatchObject({ status: "applied", leftOut });
+    const add = suggest("add_database_row", { databaseId: tasks.id, rows: [{ values: { [title!]: "Sow" } }], leftOut: { rows: 5, columns: [] } });
+    expect(await applied(add)).toMatchObject({ status: "applied", leftOut: { rows: 5, columns: [] } });
+    expect((await rowsOf(tasks.id)).map((r) => r.title)).toEqual(["Dig", "Sow"]);
   });
 });
 
@@ -415,7 +520,7 @@ describe("the rights to apply", () => {
     for (const id of [tasks.id, page]) await boris.delete(`/api/pages/${id}/shares/${aliceId}`);
     for (const s of made()) {
       const res = await alice.get(`${s.url}/preview`);
-      expect(res.json()).toMatchObject({ place: null, problem: fr("error.notFound") });
+      expect(res.json()).toMatchObject({ place: null, problem: fr("error.aiProposalGone") });
       expect(res.body).not.toMatch(/Secret plan|The last line|Garden|Tasks/);
     }
   });

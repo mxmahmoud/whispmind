@@ -26,6 +26,14 @@ export const refreshTree = (qc: QueryClient, workspaceId?: string) =>
     qc.invalidateQueries({ queryKey: keys.home }),
   ]);
 
+/** Refetches a page changed elsewhere, open as a page, as a row with its properties, or as a database. */
+export const refreshPage = (qc: QueryClient, pageId: string) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: keys.page(pageId) }),
+    qc.invalidateQueries({ queryKey: ["database-row", pageId] }),
+    qc.invalidateQueries({ queryKey: ["database", pageId] }),
+  ]);
+
 /**
  * Listens to the server for changes made by others (a page added to a shared space, a new share…) and refetches
  * what they change, so the sidebar is up to date without reloading. Also the progress of the person's AI runs.
@@ -49,9 +57,8 @@ export function useLiveEvents(signedIn: boolean) {
     source.onmessage = (e) => {
       const event = JSON.parse(e.data) as LiveEvent;
       if (event.type === "pages") void refreshTree(qc, event.workspaceId);
-      // Locked or unlocked elsewhere: the page (or database) shows read-only, or editable again, at once.
-      else if (event.type === "page")
-        void Promise.all([qc.invalidateQueries({ queryKey: keys.page(event.pageId) }), qc.invalidateQueries({ queryKey: ["database", event.pageId] })]);
+      // Locked or unlocked elsewhere, or a suggested change applied: the page, row or database is shown as it is now.
+      else if (event.type === "page") void refreshPage(qc, event.pageId);
       // An AI run moved on: what shows it reads it again.
       else if (event.type === "ai_run") {
         void refreshRuns(event.runId);

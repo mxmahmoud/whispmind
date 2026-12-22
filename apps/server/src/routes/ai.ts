@@ -15,6 +15,7 @@ import {
   type AiRunProposalView,
   type AiRunSummary,
 } from "@whispmind/shared";
+import { proposalView } from "../ai-proposals.js";
 import type { AiProvider, AiProviderInfo } from "../ai-types.js";
 import { aiRunsOff } from "../ai-runs.js";
 import { aiRunTarget, audit } from "../audit.js";
@@ -211,25 +212,14 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /** The changes a run suggests, in the order it made them. The caller has checked whose run it is. */
-  const proposalsOf = (runId: string): AiRunProposalView[] =>
+  const proposalsOf = (userId: string, runId: string): AiRunProposalView[] =>
     db
-      .select({
-        id: aiRunProposals.id,
-        seq: aiRunProposals.seq,
-        tool: aiRunProposals.tool,
-        targetId: aiRunProposals.targetId,
-        summary: aiRunProposals.summary,
-        status: aiRunProposals.status,
-        appliedRef: aiRunProposals.appliedRef,
-        error: aiRunProposals.error,
-        createdAt: aiRunProposals.createdAt,
-        decidedAt: aiRunProposals.decidedAt,
-      })
+      .select()
       .from(aiRunProposals)
       .where(eq(aiRunProposals.runId, runId))
       .orderBy(asc(aiRunProposals.seq))
       .all()
-      .map((p) => ({ ...p, createdAt: p.createdAt.toISOString(), decidedAt: p.decidedAt?.toISOString() ?? null }));
+      .map((p) => proposalView(db, userId, p));
 
   // Someone else's run is answered as one that doesn't exist, to administrators too. Reading a finished run marks it seen.
   // `runsOn`: while AI runs are off, what it suggests can be read, but neither applied nor dismissed.
@@ -237,7 +227,7 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const run = app.aiRuns.get(user.id, req.params.id, { seen: true });
     if (!run) throw notFound();
-    return { run, proposals: proposalsOf(run.id), runsOn: getInstanceSettings(db).aiRuns };
+    return { run, proposals: proposalsOf(user.id, run.id), runsOn: getInstanceSettings(db).aiRuns };
   });
 
   // A run that is over (or handing over its result) stays as it is: `cancelled` is false.

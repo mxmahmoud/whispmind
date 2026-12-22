@@ -11,6 +11,7 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 
+import { Button, ErrorText } from "../src/components/ui";
 import { appliesAtOnce, giveFocusBack, ProposalItem, ProposalPreviewBody } from "../src/ai/ProposalList";
 import { watchRuns, WATCH_GAP_MS } from "../src/ai/hooks";
 import { RunCard, RunTimeline } from "../src/ai/RunCard";
@@ -269,16 +270,19 @@ const proposal: AiRunProposalView = {
   seq: 0,
   tool: "update_database_row",
   targetId: "row1",
+  place: { kind: "row", id: "row1", title: "Roof", icon: null, database: "House <i>jobs</i>" },
   summary: "<b>Tidy</b> the row",
+  leftOut: null,
   status: "open",
   appliedRef: null,
+  added: 0,
   error: null,
   createdAt: ago(0),
   decidedAt: null,
 };
 const preview = (over: Partial<AiProposalPreview> = {}): AiProposalPreview => ({
   proposal,
-  place: { kind: "row", id: "row1", title: "Roof", icon: null },
+  place: proposal.place,
   changes: [
     {
       kind: "cells",
@@ -297,8 +301,12 @@ const preview = (over: Partial<AiProposalPreview> = {}): AiProposalPreview => ({
 });
 
 describe("suggested changes", () => {
+  const item = (over: Partial<AiRunProposalView>, locked = false) =>
+    renderToStaticMarkup(createElement(ProposalItem, { proposal: { ...proposal, ...over }, locked, busy: false, error: null, onPreview: () => {}, onApply: () => {}, onDismiss: () => {} }));
+  const body = (over: Partial<AiProposalPreview> = {}) => renderToStaticMarkup(createElement(ProposalPreviewBody, { preview: preview(over) }));
+
   it("shows a value that would be lost beside what takes its place", () => {
-    const html = renderToStaticMarkup(createElement(ProposalPreviewBody, { preview: preview() }));
+    const html = body();
     expect(html).toContain("2 values that are there now would be lost.");
     expect(html).toContain("<del>Keep the receipt</del>");
     expect(html).toContain('data-effect="clear"');
@@ -309,6 +317,77 @@ describe("suggested changes", () => {
     expect(html).toContain("<del>Yes</del>");
     expect(html).toContain(">No</td>");
     expect(html).toContain("Based on web content");
+  });
+
+  it("says where a change goes, in the list and in the preview", () => {
+    for (const html of [item({}), body()]) {
+      expect(html).toContain("In the row </span>");
+      expect(html).toContain("Roof</span>");
+      expect(html).toContain("(House &lt;i&gt;jobs&lt;/i&gt;)");
+    }
+    // The name of the database is left out when its reader can't open it.
+    expect(item({ place: { kind: "row", id: "row1", title: "Roof", icon: null } })).not.toContain("(");
+    expect(item({ place: { kind: "space", id: "s1", title: "", icon: null } })).toContain("In the space </span>");
+  });
+
+  it("offers only to look or to dismiss once the place is gone", () => {
+    const gone = item({ place: null });
+    expect(gone).toContain("What this change was meant for is gone or no longer shared with you.");
+    expect(gone).toContain(">Preview</button>");
+    expect(gone).toContain(">Dismiss</button>");
+    expect(gone).not.toContain(">Apply</button>");
+    // Kept without a target, or dismissed since: nothing to say.
+    expect(item({ place: null, targetId: null })).not.toContain("is gone");
+    expect(item({ place: null, status: "dismissed" })).not.toContain("is gone");
+  });
+
+  it("says what was left out of a change", () => {
+    const left = { leftOut: { rows: 5, columns: ["Due", "<b>Who</b>"] } };
+    for (const html of [item(left), body({ proposal: { ...proposal, ...left } })]) {
+      expect(html).toContain("5 more rows were left out.");
+      expect(html).toContain("Values that don&#x27;t fit were left out of: Due, &lt;b&gt;Who&lt;/b&gt;.");
+    }
+    expect(item({ leftOut: { rows: 0, columns: ["Due"] } })).not.toContain("more row");
+    expect(item({})).not.toContain("left out");
+  });
+
+  const rows: AiProposalPreview["changes"] = ["Dig", "Sow", "Water"].map((name) => ({
+    kind: "row",
+    cells: [{ property: column("t", "Name"), current: null, proposed: name, effect: "fill" }],
+    markdown: "",
+  }));
+
+  it("counts the rows, and marks those added before one was refused", () => {
+    const open = body({ changes: rows, overwrites: 0 });
+    expect(open).toContain("3 rows");
+    expect(open).not.toContain("Already added");
+    const failed = { ...proposal, status: "failed" as const, error: "1 of 3 added.", added: 1 };
+    const partly = body({ proposal: failed, changes: rows, overwrites: 0 });
+    expect(partly).toContain("1 of 3 added.");
+    expect(partly.match(/Already added/g)).toHaveLength(1);
+    expect(partly.indexOf("Already added")).toBeLessThan(partly.indexOf("Dig"));
+    expect(partly.indexOf("Dig")).toBeLessThan(partly.indexOf("Sow"));
+    // It can be looked at from the list, and no more than that.
+    const listed = item({ ...failed });
+    expect(listed).toContain(">Preview</button>");
+    for (const label of ["Apply", "Dismiss"]) expect(listed).not.toContain(`>${label}</button>`);
+    expect(item({ ...failed }, true)).not.toContain("</button>");
+    // Nothing is lost any more by a change that was refused.
+    expect(body({ proposal: failed })).not.toContain("would be lost");
+    expect(body({ proposal: failed })).not.toContain("<del>");
+  });
+
+  it("keeps what a cell would hold in sight on a phone, and can be read in the dark", () => {
+    const html = body({ problem: "Locked" });
+    expect(html).toMatch(/<table class="[^"]*table-fixed[^"]*overflow-wrap:anywhere/);
+    for (const markup of [html, item({ status: "failed", error: "No." }), item({ place: null }), body({ changes: rows })]) {
+      for (const [, classes] of markup.matchAll(/class="([^"]*)"/g)) {
+        if (/(^| )text-neutral-500/.test(classes!)) expect(classes).toContain("dark:text-neutral-400");
+        if (/(^| )text-red-600/.test(classes!)) expect(classes).toContain("dark:text-red-400");
+      }
+    }
+    expect(renderToStaticMarkup(createElement(Button, { variant: "danger" }, "Delete"))).toContain("dark:text-red-400");
+    expect(renderToStaticMarkup(createElement(ErrorText, { error: new Error("No.") }))).toContain("dark:text-red-400");
   });
 
   it("is applied from the list only when nothing is lost and nothing stands in the way", () => {
@@ -337,8 +416,6 @@ describe("suggested changes", () => {
   });
 
   it("lists a change with its buttons while open, and what became of it after", () => {
-    const item = (over: Partial<AiRunProposalView>, locked = false) =>
-      renderToStaticMarkup(createElement(ProposalItem, { proposal: { ...proposal, ...over }, locked, busy: false, error: null, onPreview: () => {}, onApply: () => {}, onDismiss: () => {} }));
     const open = item({});
     expect(open).toContain("Change a row");
     expect(open).toContain("&lt;b&gt;Tidy&lt;/b&gt; the row");

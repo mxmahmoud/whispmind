@@ -571,22 +571,33 @@ A run started with suggested changes never writes anything itself. What it sugge
 | `use_template` | A new page from a ready-made template, its automations paused |
 
 - The list is closed: no suggestion can share, delete or administer anything, whatever is stored.
+- A run keeps at most 10 suggestions, the first ones that can be used. What was left out is said: under the answer for
+  whole suggestions, and with a suggestion for rows past the 20th or without a value that fits, and for the columns
+  whose values don't fit.
+- Templates, and the pages, rows and databases in them, are not suggested as places for changes. A question about a page
+  in a template may still lead to changes of what is in that template.
+- Each suggestion names the page, row (with its database), database or space it goes to.
 - The arguments are checked with the tool's own schema when the change is suggested and again when it is applied. The
   texts are cleaned both times, with the sources of the run.
 - The request is made as the owner, through the same routes as in the app: their rights and the locks at that moment
   decide.
 - The preview shows the present value of each cell beside the suggested one. A change that replaces or empties cells
   can't be applied without having been looked at, and a change since then asks for another look.
+- When the page, row or database is in the trash, deleted or no longer shared with the owner, the suggestion says so and
+  can only be looked at or dismissed.
 - When a column, an option or the place is no longer what it was, the whole change is refused; no part of it is left out
   silently.
 - Rows are added one after the other. If one is refused, those before it stay, and the suggestion says how many were
-  added.
+  added. A suggestion that couldn't be applied can't be tried again, but its preview stays, with the rows already added
+  marked: the others can be copied from there.
+- The owner's open tabs show an applied change at once.
 - A change being applied when the server stops is marked as failed at the next start and isn't made again: part of it
   may be there.
 
-My account's activity and the page history name the AI assistant for these changes, and the activity log of
-administrators records `ai.proposal_applied` with the tool, without any text. For automations they are changes made by
-an agent.
+My account's activity names the AI assistant for these changes, and so does the page history for text added to a page.
+The history keeps no values of cells: those a suggestion replaced or emptied can't be brought back from it, which is why
+the preview shows them first. The activity log of administrators records `ai.proposal_applied` with the tool, without
+any text. For automations they are changes made by an agent.
 
 ### Routes of AI runs
 
@@ -599,10 +610,10 @@ through the plugin's `POST /api/plugins/assistant/runs` (see [For developers](#f
 | `GET /api/ai/info` | members; guests with `aiRunGuests` | Whether a service is available, the efforts to choose from, whether runs may read the web and through which host, the limits, and what is left for the day and the hour. `budget.scope` says whose requests of the day are counted: `person`, or `server` once everyone's are used up. |
 | `POST /api/ai/runs/preview` | the same | The steps a run would take, its model calls and its time at most. The model isn't asked and nothing is stored. |
 | `GET /api/ai/runs` | the owner | Their runs, latest first (`origin`, `originId`, `open`, `unseen`, `limit` up to 200), also while `aiRuns` is off. Each has a `title` (the start of the question, or the automation's name) and a `pageId` (the page asked about, or the automation's database); both are null when there is none or the owner can't read it any more. |
-| `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests, also while `aiRuns` is off (`runsOn` is then false, and the suggestions can only be read). Reading a finished run marks it seen. |
+| `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests, also while `aiRuns` is off (`runsOn` is then false, and the suggestions can only be read). Each suggestion has `place` (the page, row, database or space it goes to, by name; null when that is gone or out of the owner's reach), `leftOut` (`rows` and `columns` that aren't in it, or null) and `added` (rows added before one was refused). Reading a finished run marks it seen. |
 | `POST /api/ai/runs/:id/cancel` | the owner | Stops a run that isn't over. |
 | `DELETE /api/ai/runs/:id`, `DELETE /api/ai/runs` | the owner | Deletes a run, or all of them (`origin` and `originId` narrow it), with their answers. A run at work is stopped first. |
-| `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place`, `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `problem` (why it can't be applied as things are, or null) and `revision`. |
+| `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `problem` (why it can't be applied as things are, or null) and `revision`. |
 | `POST /api/ai/runs/:id/proposals/:pid/apply` | the owner, in the app | Applies it once. Body: `{ revision }`, that of the preview looked at. Answers 200 with the suggestion as it is afterwards; when it was refused, its status is `failed` and `error` says why. |
 | `POST /api/ai/runs/:id/proposals/:pid/dismiss` | the owner | Dismisses it. |
 | `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or automation, status, model calls and time worked. No text of the run (`open`, `limit`). |
