@@ -1,4 +1,6 @@
 // English messages: the reference catalogue. Other languages must have the same keys.
+import { parts } from "./parts/index.js";
+
 export const en = {
   "account.addPhoto": "Add a photo",
   "account.appearance": "Appearance",
@@ -3820,4 +3822,5 @@ export const en = {
   "workspace.roleOf": "Role of {name}",
   "workspace.settings": "Space settings",
   "workspace.shared": "Shared space",
+  ...parts.en,
 } as const;

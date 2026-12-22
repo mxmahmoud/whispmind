@@ -1,3 +1,4 @@
+import { parts } from "./parts/index.js";
 import type { Messages } from "./types.js";
 
 export const fr: Messages = {
@@ -3850,4 +3851,5 @@ export const fr: Messages = {
   "workspace.roleOf": "Rôle de {name}",
   "workspace.settings": "Paramètres de l'espace",
   "workspace.shared": "Espace partagé",
+  ...parts.fr,
 };

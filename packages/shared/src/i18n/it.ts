@@ -1,4 +1,5 @@
 // Italian catalogue. Missing texts are shown in English; `pnpm i18n:check` lists them (see docs/TRANSLATING.md).
+import { parts } from "./parts/index.js";
 import type { Catalogue } from "./types.js";
 
 export const it: Catalogue = {
@@ -3846,4 +3847,5 @@ export const it: Catalogue = {
   "workspace.roleOf": "Ruolo di {name}",
   "workspace.settings": "Impostazioni dello spazio",
   "workspace.shared": "Spazio condiviso",
+  ...parts.it,
 };
