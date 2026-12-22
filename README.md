@@ -318,8 +318,9 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
     you ([docs/MAP.md](docs/MAP.md));
   - "AI assistant" (off by default): summarise, translate, improve or continue a selection, or ask about it, chat
     about a page or about everything one can read (the answer cites the pages, rights checked), with your own key
-    (Anthropic, OpenAI, Mistral) or a model on your network (Ollama); nothing is sent without a click
-    ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
+    (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). When an administrator allows it, the chat works
+    longer questions out in steps, and automations can ask the AI. Nothing is sent without a click, except by
+    automations that someone set up with an AI step ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
 
 ### Import, export and backups
 

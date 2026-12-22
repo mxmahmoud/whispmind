@@ -111,7 +111,7 @@ loses nothing.
 | What | Where |
 | --- | --- |
 | Automations (a row added, a column changed, a date reached) | `automations.ts`, steps shared with buttons in `buttons.ts` |
-| AI runs (started by the AI step of automations) | `ai-runs.ts`, see [AI runs](#ai-runs) |
+| AI runs (started by the assistant's chat and the AI step of automations) | `ai-runs.ts`, see [AI runs](#ai-runs) |
 | Recurring templates | `recurrences.ts` |
 | Reminders, notifications, e-mails | `reminders.ts`, `notifications.ts`, `mentions.ts`, `mail.ts` |
 | Text of attached files (PDF, OCR) for search | `extract.ts` |

@@ -204,6 +204,10 @@ guests can't, nor can API tokens and connected apps, which can't turn such an au
 - **Result**: a text, up to 10 named values (text, number, date, URL, yes/no), or up to 10 rows added to a database you
   can edit.
 
+To set one up, open the database's automations, add a step and choose **Ask the AI**. It goes first and stays there, and
+is offered only where AI in automations is allowed. The steps after it offer its variables. On a schedule there is no
+row to read. A text or named values are only kept if a later step uses them; rows are added by the AI step itself.
+
 **Addresses and public forms.** While a public form fills in the URL column, the step reads no address in it, whoever
 added the row: a copy of an answer can't be told from a row someone typed. To have the addresses that members enter
 read, keep them in a column the form doesn't ask for. Rows keep no trace of where their values came from, so an address
@@ -283,8 +287,10 @@ run is logged as skipped.
 After a restart, a waiting run goes on once its AI run is done. If the server stopped while the result was being handed
 over, the run is logged as failed and isn't repeated by itself.
 
-Whoever the automation runs as, or an administrator, can run a failed or skipped run again, on the same row
-(`POST /api/automations/:id/run` with `{ "runId": "…" }`; not with an API token).
+Whoever the automation runs as, or an administrator, can run a failed or skipped run again, on the same row, with **Run
+again** under the last run in the list of automations (`POST /api/automations/:id/run` with `{ "runId": "…" }`; not with
+an API token). When the last run asked the AI, **Show the AI run** opens its steps and its result there, for the person
+it works for only.
 
 ### Failures and pauses
 
@@ -317,7 +323,9 @@ not shown to them. A template file with an AI step is refused when the step name
 the file.
 
 Template files and the gallery's templates carry automations the same way (see [Template
-gallery](EDITOR.md#template-gallery)). Only a ready-made template used in the app keeps its automations on.
+gallery](EDITOR.md#template-gallery)). Only a ready-made template used in the app keeps its automations on. An automation
+with an AI step is added paused even then: it runs with the requests and the access of whoever turns it on, who should
+read its instructions first.
 
 Copies, templates and database imports made by a guest or with an API token bring button columns without their notify
 steps. Each automation a template or a copy brings is written in the activity log as "Automation created", marked

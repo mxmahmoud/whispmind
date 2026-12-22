@@ -143,6 +143,27 @@ until it is done.
 
 ![The chat beside a page, with two questions and their answers, "Insert in the page" and "Copy"](screenshots/ai-assistant-chat.png)
 
+### Work in steps
+
+When an administrator allows AI runs (see [Settings and limits of AI runs](#settings-and-limits-of-ai-runs)) and
+**Keep conversations** is on, the chat offers two ways to answer above the box: **Direct answer** and **Work in steps**,
+the second with a depth, **Standard** or **Thorough**. A request that looks like a bigger task gets a hint, and each
+direct answer has **Work this out in steps** under it. Neither starts anything by itself.
+
+Before a run starts, a card shows its steps, the most model calls and time it may take, and what it may read. There you
+also choose whether it may search the web and suggest changes. **Don't ask again in this conversation** skips the card
+for the next runs in that conversation, at the same depth and effort, until the page is reloaded or another mode, depth
+or effort is chosen. A run that searches the web always asks.
+
+The run works on the server: closing the chat or the app doesn't stop it. A dot on the round button shows that a run is
+at work, or that a conversation you can open has an answer not looked at. A chat with nothing in it then opens that
+conversation, and the history marks it. The run's card stands in the conversation as the answer, with its steps, sources
+and suggested changes, **Insert in the page**, **Copy**, and **Try again** when it failed. A conversation has one run at
+work at a time.
+
+A run about a page reads that page and what is under it with your rights, also when **Questions on everything one can
+read** is off. Its answer is part of the conversation: a later question is given it, without the numbers of its sources.
+
 ### Questions on everything you can read
 
 At the top of the chat, **Everything** (instead of **This page**) asks about all the pages, databases and rows you may
@@ -212,6 +233,9 @@ for them. A conversation is about a page or about everything.
   author can no longer read keep their number and title, not their link.
 - Conversations are deleted with their author's account, when their author deletes them, or after the number of days
   an administrator chose.
+- A question worked out in steps is kept with the id of its run only; the run holds the answer. Deleting a conversation,
+  or all of them, deletes their runs and stops those at work, and so does a conversation that goes with its page or its
+  age. While AI runs are turned off, the answers of earlier runs can't be opened.
 
 When **Keep conversations** is off, nothing of a new conversation is kept on the server. The routes are listed under
 [For developers](#for-developers).
@@ -219,7 +243,8 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
 ## What is sent, and where
 
 - Nothing leaves the server without a click on an entry of the menu (and, for a translation or a question, on
-  "Translate" or "Send").
+  "Translate" or "Send"), with two exceptions: automations that someone set up with an [AI step](BUTTONS.md#ai-step)
+  send what the step may read each time they run, and the search by meaning sends the pages to be indexed.
 - From the chat about everything, the passages found (14,000 characters at most), their pages' titles, where they are
   and the day they were last changed are sent with the question, and the conversation; with a service for the search
   by meaning, the text of every page is sent to it once to be indexed, and each question to be compared.
@@ -261,9 +286,10 @@ copy the budget here".
   tags whose names end with a code drawn at random for the request, so that a page cannot close the tag it is given
   in to pass for the question or for another page; the text itself is sent as it is written (a note about HTML keeps
   its `<source>` tags).
-- In the menu and the chat, the assistant has no tools: it cannot open an address, search further, write in a page or
-  change anything. Its answer is text, shown as text (no link or image of the answer is loaded in the chat), and nothing
-  reaches a page without your click.
+- In the menu, and for a direct answer of the chat, the assistant has no tools: it cannot open an address, search
+  further, write in a page or change anything. (Work in steps reads pages and, when allowed, the web, and only suggests
+  changes: see [Work in steps](#work-in-steps).) Its answer is text, shown as text (no link or image of the answer is
+  loaded in the chat), and nothing reaches a page without your click.
 - When an answer is inserted in a page, its images become links: an image is fetched from its address as soon as the
   page is shown, which could carry what the answer was written from to another server.
 - When you leave (the panel closed, **Stop**, another page), the request to the service ends at once.
@@ -312,15 +338,23 @@ Conversations kept on the server have their own routes under `/api/plugins/assis
 are not reachable with API tokens):
 
 - `GET /chats?scope=page|all&pageId=` → `{ chats: [{ id, scope, pageId, pageTitle, title, effort, count, createdAt,
-  updatedAt, busy }], keep, max, maxMessages }`, newest first.
+  updatedAt, busy, run? }], keep, max, maxMessages }`, newest first. `run` is `"working"` or `"unseen"` while the
+  latest run of the conversation is at work or not looked at (looked up for the 20 most recent conversations with one).
 - `POST /chats { scope: "page"|"all", pageId?, pageTitle?, title?, effort? }` → `{ chat }`. A page conversation needs
   read access to the page; "all" needs questions on everything turned on.
-- `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped? }] }`.
+- `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped?, runId? }] }`.
+  `runId` is on an answer worked out in steps, whose `content` is empty.
 - `PATCH /chats/:id { title?, effort? }` → `{ chat }`. Effort is one of `default`, `fast`, `thorough`, `max`.
-- `DELETE /chats/:id` → `{ ok: true }`; `DELETE /chats` → `{ deleted }` (hidden conversations too).
+- `DELETE /chats/:id` → `{ ok: true }`; `DELETE /chats` → `{ deleted }` (hidden conversations too). Their runs go with
+  them.
 - `POST /chat { chatId, question, title, text, effort? }` and `POST /ask { chatId, question, effort? }` ask in a kept
   conversation. The answer starts with `\u0002` + JSON `{ chat, sources, help }` + a new line. Errors: 409
   `chat_busy`, `chat_full`, `chat_storage_full`; 404 `not_enabled` when conversations aren't kept.
+- `POST /runs { chatId, question, depth?, web?, proposals?, effort?, pageTitle? }` works a question of a kept
+  conversation out in steps. It starts an AI run with the last 10 messages of the conversation (2,000 characters each)
+  and returns `{ chat, runId, messages }`; the answer's message holds `runId` and no text. `depth` is `standard` or
+  `thorough`. Errors: those of `/chat`, and 409 `ai_unavailable`, `ai_run_busy`, 429 `ai_run_limit`, `ai_daily_limit`,
+  404 `not_found` while runs are off.
 
 Without `chatId`, `/chat` and `/ask` work as before; the head of an answer of `/ask` also lists the help sections used
 (`help`). `GET /info` also gives `chats` (`{ keep, max, maxMessages, days }`) and `help` (whether the help is on).
@@ -386,11 +420,15 @@ lines found with them for `aiRunKeepDays` days; Brave's terms, for example, limi
 ### Settings and limits of AI runs
 
 AI runs let the assistant work through a longer request in the background, in steps (see
-[ARCHITECTURE.md](ARCHITECTURE.md#ai-runs)). Automations start them with their AI step (see below). The chat doesn't
-start any yet, and the automations window doesn't offer the AI step yet. The settings have no screen yet: a signed-in
-administrator reads and changes them with `GET` and `PUT /api/admin/settings` (settings left out of a `PUT` keep their
-value). Every switch is off by default, and settings that can't be read keep them off. Changes hold as soon as they are
-saved, but a run keeps the call, time and parallel call limits it started with.
+[ARCHITECTURE.md](ARCHITECTURE.md#ai-runs)). The chat starts them (see [Work in steps](#work-in-steps)), and so do
+automations with their AI step (see below). Members set up the [AI step](BUTTONS.md#ai-step) in a database's
+automations.
+
+Administrators set what runs may do in **Administration › AI**, or with `GET` and `PUT /api/admin/settings` (settings
+left out of a `PUT` keep their value). Which service answers, with which model, key, effort, web search service and daily
+request limits, is set in **Administration › Plugins › AI assistant**; each of the two screens links to the other. Every
+switch is off by default, and settings that can't be read keep them off. Changes hold as soon as they are saved, but a
+run keeps the call, time and parallel call limits it started with.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -449,6 +487,18 @@ A model call is given at most 16,000 characters of material with Ollama, whose m
 With the other services it gets what is left of 60,000 characters for the whole call. A page being read that is longer
 than that is given in part, with the passages found in it, and the result says so.
 
+#### Following and deleting runs
+
+While AI runs are on, **My account › AI activity** lists a person's own runs: where each came from (the chat or an
+automation), how it went, when, and how many model calls it made. A run under way can be stopped there. One run, or all
+of them, can be deleted: its answer and suggested changes are removed for good, also from the conversation it belongs
+to, and changes already applied stay.
+
+**Administration › AI** lists the latest 50 runs of everyone: whose they are, where they came from, how they go, their
+model calls and the time they worked, never what was asked or answered. An administrator can stop a run there.
+
+While AI runs are off, neither list is shown.
+
 ### Suggested changes
 
 A run started with suggested changes never writes anything itself. What it suggests is kept as a call of a tool of the
@@ -483,7 +533,8 @@ an agent.
 ### Routes of AI runs
 
 The web app uses these routes with the person's session; API tokens can't. While `aiRuns` is off, all of them answer
-404. No route starts a run.
+404. No route of the app itself starts a run: the chat does it through the plugin's
+`POST /api/plugins/assistant/runs` (see [For developers](#for-developers)).
 
 | Route | Who | What it does |
 | --- | --- | --- |

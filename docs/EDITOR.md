@@ -225,9 +225,15 @@ Tasks, Payments, Appointments, and Ideas and events.
   shorter month (31 January, 28 February, 28 March). It goes to the person who used the template, since the
   Responsible column starts with the person who adds a row. A repeating payment with no due day creates no next
   payment.
-- The "Create the next payment" automations name the Due column of Payments. If you rename that column, edit those
-  three automations as well.
+- The three "Create the next payment" automations read the Due column of Payments, and follow it when you rename it (see
+  [Renaming a column](BUTTONS.md#renaming-a-column)).
 - "Every Monday, add the weekly review" is added paused. Check it, then turn it on in the Tasks automations.
+- Two automations ask the AI and are added paused: "Weekly summary of open tasks" (Tasks), every Monday, and "Weekly:
+  look for public events nearby" (Ideas and events). They notify the person who turned them on. Turning them on needs AI
+  runs and AI in automations to be allowed, and the second also needs web search (see
+  [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)). Before turning the second one on, replace the text
+  in square brackets in its instructions with your town or area. What it finds is added as new ideas marked as
+  suggested, 5 at most each time.
 - Used with an API token, from an imported file or a server template, all automations are added paused (the gallery
   says how many).
 - Rename the databases, columns and options to suit you and delete the sample rows. The "Getting started" page explains

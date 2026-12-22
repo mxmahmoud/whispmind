@@ -207,8 +207,7 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   runs for guests and reading the web, with allowed and refused domains (an entry that isn't a domain is refused). They
   also set the runs a day per person and per automation author (10 each), the model calls (12) and minutes of work (20)
   of a run, the runs (1) and calls (2) at work at once, and the days what a run read is kept (7). Turning runs off
-  stops those under way at once. Settings that can't be read keep every AI switch off. They have no screen yet
-  (docs/AI_ASSISTANT.md).
+  stops those under way at once. Settings that can't be read keep every AI switch off (docs/AI_ASSISTANT.md).
 - Groundwork for assistant runs: the live events channel tells only a run's owner that it moved on, at most once a
   second for each run, and the web app then reloads it.
 - Groundwork for assistant runs: the assistant plugin gives runs its model, its search in the pages a person may read
@@ -254,7 +253,7 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Suggested changes that a person applies carry the AI assistant's name in My account's activity and in the page
   history, and the administrators' activity log records them with what they did (a new page, rows added…). Automations
   count them as changes made by an agent.
-- Groundwork for assistant runs: plugins get the interface of runs (`whispmind.ui.ai`): the consent asked before a run,
+- Plugins that start AI runs get the app's interface for them (`whispmind.ui.ai`): the consent asked before a run,
   with its steps and cost; a timeline of its steps with Stop and Try again; the answer with its sources and notices; and
   suggested changes to preview, apply or dismiss. A change that would empty or replace a value is shown before it can be
   applied (docs/PLUGINS.md).
@@ -266,6 +265,22 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   columns themselves, and an item whose link or title is already there is left out.
 - The API can run an automation's failed or skipped run again on the same row (`POST /api/automations/:id/run` with
   `runId`), for the person the automation runs as or an administrator.
+- AI assistant chat: a longer question can be worked out in steps, about a page or about everything you can read, where
+  an administrator allows AI runs and conversations are kept. You choose "Work in steps" and Standard or Thorough, see
+  what may be read before it starts, and can close the app while it works: a dot on the round button tells you about the
+  answer. The plugin goes to version 1.11.0 (docs/AI_ASSISTANT.md).
+- AI assistant chat: "Work this out in steps" under a direct answer asks the same question again as work in steps, and a
+  request that looks like a bigger task gets a hint.
+- Administration has an "AI" section for AI runs: the switches (runs, AI steps in automations, guests, web), the allowed
+  and refused web domains, the limits of runs, the state of the web search service, and everyone's runs without their
+  text, which administrators can stop (docs/AI_ASSISTANT.md).
+- My account has an "AI activity" list of one's own AI runs while runs are on: stop those under way, and delete one or
+  all of them with their answers and suggested changes (docs/AI_ASSISTANT.md).
+- In a database's automations, members can set up the "Ask the AI" step (instructions, what it may read, its depth, and a
+  text, named values or new rows as the result), where an administrator allows AI in automations (docs/BUTTONS.md).
+- The list of automations can run a failed or skipped run again, and shows the last AI run to the person it works for.
+- The Planning hub template has two automations that ask the AI, switched off: a Monday summary of the open tasks due
+  soon, and a weekly web search for events nearby, added as new ideas marked as suggested (docs/EDITOR.md).
 - MCP: `create_database_automation` and `update_database_automation` take `conditions` and `timeZone`. An update that
   leaves them out keeps those saved, and an empty list removes the conditions.
 
@@ -324,6 +339,11 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   `timeout` instead of `down`. The message is the same.
 - Changing an automation's trigger, steps or author, or turning it off, stops the AI work it is waiting for; that run is
   logged as skipped.
+- Deleting a conversation of the AI assistant, or all of them, also deletes the work in steps in them, with its answers
+  and suggested changes.
+- AI assistant: the built-in help covers work in steps, web search, suggested changes and the AI step of automations, and
+  administrators see in the chat why the web search doesn't work.
+- The plugin's description and the guided tour say that automations with an AI step send text without a click.
 - MCP: the descriptions of the automation tools name the trigger for removed rows, the time before a date, and whose
   changes a trigger may count.
 
@@ -348,6 +368,7 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Automation summaries and the choice of a target value show an option's name; an option deleted since is described
   as such instead of showing its internal id.
 - An image import keeps to its time limit when the server's clock is corrected while it runs.
+- The list of changes made with API tokens and by the assistant keeps their order when the server's clock is corrected.
 
 ### Security
 
@@ -379,6 +400,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   can't add images, link to addresses the run didn't gather, or choose the server a webhook calls.
 - The rows, page text and address given to an automation's AI run are cleared after the days set for what AI runs read
   (`aiRunKeepDays`), as the texts its steps read are.
+- An automation with an AI step that comes from a template is always added paused, also from a ready-made template used in
+  the app.
 
 ## [6.1.0] - 2026-12-19
 

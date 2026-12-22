@@ -95,7 +95,9 @@ See [Single sign-on](../../docs/SSO.md) and [Securing your instance](../../docs/
   Embeds, Nextcloud, Google Calendar, CalDAV calendars, Ratings, Test management, Map and an AI assistant. Others
   install from a .zip in Administration › Plugins, with no restart.
 - **AI assistant** (off by default): summarise, translate, improve or ask about a selection, or ask about everything
-  you can read with the pages cited, with your own key or a model on your network. Nothing is sent without a click.
+  you can read with the pages cited, with your own key or a model on your network. Longer questions can be worked out in
+  steps when an administrator allows it. Nothing is sent without a click, except by automations that someone set up with
+  an AI step.
 - **REST API** with personal tokens, and a built-in **MCP server** for AI agents.
 
 See [Writing plugins](../../docs/PLUGINS.md), [CalDAV calendars](../../docs/CALDAV.md), [AI assistant](../../docs/AI_ASSISTANT.md), [REST API](../../docs/API.md)
