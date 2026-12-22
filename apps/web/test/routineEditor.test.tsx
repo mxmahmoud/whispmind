@@ -332,27 +332,6 @@ describe("a saved routine", () => {
     expect(room().height).toBeFalsy();
   });
 
-  it("keeps the height the sentence has when a row opens on a phone, however much is typed there", async () => {
-    await teardown();
-    setup({ small: true });
-    // As a browser would: as many lines as the words need, unless a height is set.
-    Object.assign(FakeNode.prototype, {
-      getBoundingClientRect(this: FakeNode) {
-        const height = this.hasAttribute("data-routine-summary") ? parseInt(String(this.style.height || 22 * Math.ceil(this.textContent.length / 50))) : 0;
-        return { top: 0, bottom: height, left: 0, right: 0, width: 0, height };
-      },
-    });
-    const room = () => [one("[data-routine-summary]").style.height, one("[data-routine-summary]").style.WebkitLineClamp];
-    await open(automation());
-    expect(summary().length).toBeLessThan(50);
-    await toggleRow("told");
-    expect(room()).toEqual(["22px", "1"]);
-    await choose(radios(section("told")).at(-1) ?? all("input", section("told"))[0]);
-    expect(room()).toEqual(["22px", "1"]);
-    await toggleRow("told");
-    expect(one("[data-routine-summary]").style.height).toBeFalsy();
-  });
-
   it("opens with the focus on the dialog, not in its name", async () => {
     await open(automation());
     expect(doc.activeElement).toBe(one("[role='dialog']"));
@@ -419,6 +398,54 @@ describe("a saved routine", () => {
     expect(rows()).toEqual([]);
     await click(one("[data-routine-tab='settings']"));
     expect(rows()).toEqual(["when", "what", "told", "more"]);
+  });
+});
+
+describe("the sentence on a phone", () => {
+  const line = () => one("[data-routine-summary]");
+  /** How high the sentence is drawn. */
+  const height = () => (line() as unknown as Element).getBoundingClientRect().height;
+  let perLine: number;
+  const needs = () => 22 * Math.min(3, Math.ceil(summary().length / perLine));
+  beforeEach(async () => {
+    perLine = 50;
+    await teardown();
+    setup({ small: true });
+    // As a browser would: as many lines as the words need, up to three, unless a height is set.
+    Object.assign(FakeNode.prototype, {
+      getBoundingClientRect(this: FakeNode) {
+        const height = this.hasAttribute("data-routine-summary") ? parseInt(String(this.style.height || needs())) : 0;
+        return { top: 0, bottom: height, left: 0, right: 0, width: 0, height };
+      },
+    });
+  });
+
+  it("keeps the height the sentence has when a row opens, however much is typed there", async () => {
+    await open(automation());
+    expect(summary().length).toBeLessThan(50);
+    expect(height()).toBe(22);
+    await toggleRow("told");
+    expect(height()).toBe(22);
+    await choose(radios(section("told")).at(-1) ?? all("input", section("told"))[0]);
+    expect([line().style.height, line().style.WebkitLineClamp]).toEqual(["22px", "1"]);
+    await toggleRow("told");
+    expect(line().style.height).toBeFalsy();
+  });
+
+  it("leaves no room under the sentence of a new routine either, and shows all of it again at the next row", async () => {
+    await create();
+    // It fills one line now, and grows to a second one with the message.
+    perLine = summary().length;
+    expect(height()).toBe(22);
+    await toggleRow("what");
+    expect(height()).toBe(22);
+    await type(all("textarea", section("what"))[0], "Look for events nearby");
+    expect([height(), needs()]).toEqual([22, 44]);
+    // Another row opens in its place: the page moves anyway, and the sentence takes what it needs by now.
+    await toggleRow("told");
+    expect(height()).toBe(44);
+    await toggleRow("told");
+    expect([!!line().style.height, height()]).toEqual([false, 44]);
   });
 });
 

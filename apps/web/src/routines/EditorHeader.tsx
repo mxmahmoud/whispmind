@@ -48,7 +48,7 @@ export function EditorHeader({
   useLayoutEffect(() => {
     if (!keepHeight) height.current = text.current?.getBoundingClientRect?.().height ?? 0;
   });
-  // Not drawn before (opened at a row at once): there is nothing to keep.
+  // Where nothing could be measured there is nothing to keep.
   const kept = keepHeight ? height.current : 0;
   const size = kept ? { height: kept, WebkitLineClamp: Math.round(kept / SENTENCE_LINE) } : steady ? { height: room } : { minHeight: SENTENCE_LINE };
   return (

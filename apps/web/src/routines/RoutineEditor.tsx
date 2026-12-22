@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMatch, useNavigate, useSearchParams } from "react-router-dom";
 import { t, usesAi, type Automation, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
@@ -286,6 +286,11 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
   const [tried, setTried] = useState<string | null>(null);
   const phone = useIsMobile();
   const sentenceHeight = useRef(0);
+  /** The row the sentence was last drawn over at its own height. */
+  const drawnOver = useRef(open);
+  useLayoutEffect(() => {
+    drawnOver.current = open;
+  }, [open]);
 
   if (!draft && user && offers) {
     if (!routineId) {
@@ -623,11 +628,11 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
         header={
           <EditorHeader
             sentence={sentence}
-            // Only what can still grow needs the room. On a phone it grows out of sight, above an open row, and keeps the
-            // height it had there.
-            steady={!routineId || (dirty && !phone) || (!form && !reduced)}
+            // Only what can still grow needs the room. On a phone it grows over an open row only: there it keeps the height
+            // it has as that row opens.
+            steady={(!phone && (!routineId || dirty)) || (!form && !reduced)}
             height={sentenceHeight}
-            keepHeight={phone && open !== null}
+            keepHeight={phone && open !== null && open === drawnOver.current}
             status={statusText()}
             onStatus={waits ? () => showRun(waiting[0]!.runId) : undefined}
             statusEnd={trial.available && !waits ? <TrialButton disabled={trying || save.isPending} onClick={trial.start} /> : null}

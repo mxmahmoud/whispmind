@@ -176,9 +176,13 @@ describe("the length of a closed routine", () => {
       expect(page.one("[data-overlay-actions]").style.height).toBe(`${sizes.ACTIONS}px`);
       const rows = page.all("[data-routine-section]").map((row) => row.querySelectorAll("button")[0]!.style.height);
       expect(rows).toEqual(Array(6).fill(`${small ? sizes.ROW_PHONE : sizes.ROW}px`));
-      const lines = small ? sizes.SENTENCE_LINES_PHONE : sizes.SENTENCE_LINES;
-      expect(page.one("[data-routine-summary]").style.height).toBe(`${lines * sizes.SENTENCE_LINE}px`);
-      if (!small) {
+      const sentence = page.one("[data-routine-summary]");
+      if (small) {
+        // As high as its words, and never higher than counted above.
+        expect(sentence.style.height).toBeFalsy();
+        expect(sentence.getAttribute("class")).toContain(`line-clamp-${sizes.SENTENCE_LINES_PHONE}`);
+      } else {
+        expect(sentence.style.height).toBe(`${sizes.SENTENCE_LINES * sizes.SENTENCE_LINE}px`);
         expect(page.dialog().style.maxWidth).toBe(`${sizes.DIALOG_WIDTH}px`);
         expect(page.dialog().style.maxHeight).toBe(`min(${sizes.DIALOG_MAX}px, 100dvh - 4rem)`);
       }
