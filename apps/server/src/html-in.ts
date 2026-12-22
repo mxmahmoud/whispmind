@@ -81,8 +81,11 @@ const KEPT_OPEN = new Set([
 ]);
 /** Elements one inside the other, at most: what lies deeper is read without the elements around it. Real pages stay far below. */
 const MAX_DEPTH = 100;
-/** Empty cells added to a table whose rows are not equally long, at most: a page couldn't hold more, and a short file could ask for millions. */
-const MAX_FILLED_CELLS = 50_000;
+/** Empty cells added to the tables of a file whose rows are not equally long, at most: a page couldn't hold more, and a short file could ask for millions. */
+const MAX_BLANK_CELLS = 50_000;
+
+/** The options of one reading, and what is left of its MAX_BLANK_CELLS. */
+type Opts = HtmlInOptions & { blankCells: number };
 
 const tagOf = (el: HTMLElement) => el.rawTagName?.toLowerCase() ?? "";
 const linkMark = (href: string): Mark => ({ type: "link", attrs: { href, target: "_blank", rel: "noopener noreferrer nofollow", class: null } });
@@ -180,7 +183,8 @@ function innermost(el: HTMLElement): Node[] {
 }
 
 /** An HTML page (another tool's export, a saved web page, a Word document once converted) as the editor's JSON. */
-export function parseHtml(html: string, o: HtmlInOptions = {}): HtmlPage {
+export function parseHtml(html: string, options: HtmlInOptions = {}): HtmlPage {
+  const o: Opts = { ...options, blankCells: MAX_BLANK_CELLS };
   const root = htmlTree(html);
   const body = root.querySelector("body") ?? root;
 
@@ -246,7 +250,7 @@ function styleMarks(el: HTMLElement): Mark[] {
 const withMarks = (marks: Mark[], more: Mark[]) => [...marks, ...more.filter((m) => !marks.some((x) => x.type === m.type))];
 
 /** Nodes as a mix of inline nodes and blocks; toBlocks and toInline sort them out where they land. */
-function convert(nodes: Node[], marks: Mark[], o: HtmlInOptions): ProseMirrorNode[] {
+function convert(nodes: Node[], marks: Mark[], o: Opts): ProseMirrorNode[] {
   const out: ProseMirrorNode[] = [];
   for (const node of nodes) {
     if (node instanceof TextNode) {
@@ -261,7 +265,7 @@ function convert(nodes: Node[], marks: Mark[], o: HtmlInOptions): ProseMirrorNod
   return out;
 }
 
-function element(el: HTMLElement, marks: Mark[], o: HtmlInOptions): ProseMirrorNode[] {
+function element(el: HTMLElement, marks: Mark[], o: Opts): ProseMirrorNode[] {
   const tag = tagOf(el);
   const children = (m = marks) => convert(el.childNodes, m, o);
   const blocks = () => toBlocks(children(marks.filter((m) => m.type === "link")));
@@ -390,7 +394,7 @@ function equation(el: HTMLElement): ProseMirrorNode[] {
   return [{ type: display ? "mathBlock" : "mathInline", attrs: { latex } }];
 }
 
-function anchor(el: HTMLElement, marks: Mark[], o: HtmlInOptions): ProseMirrorNode[] {
+function anchor(el: HTMLElement, marks: Mark[], o: Opts): ProseMirrorNode[] {
   const href = (el.getAttribute("href") ?? "").trim();
   if (!href || href.startsWith("#") || /^(javascript|data|vbscript):/i.test(href)) return convert(el.childNodes, marks, o);
   if (SAFE_URL.test(href)) return convert(el.childNodes, [...marks.filter((m) => m.type !== "link"), linkMark(href)], o);
@@ -416,7 +420,7 @@ function fileBlock(file: ImportedFile, alt = ""): ProseMirrorNode {
   return { type: "fileAttachment", attrs: { url: file.url, name: file.name, size: file.size, mimeType: file.mimeType } };
 }
 
-function image(src: string, alt: string, o: HtmlInOptions): ProseMirrorNode[] {
+function image(src: string, alt: string, o: Opts): ProseMirrorNode[] {
   src = src.trim();
   if (!src) return [];
   if (/^https?:\/\//i.test(src)) return [{ type: "image", attrs: { src, alt: alt || null } }];
@@ -430,7 +434,7 @@ function image(src: string, alt: string, o: HtmlInOptions): ProseMirrorNode[] {
   return file ? [fileBlock(file, alt)] : [];
 }
 
-function media(src: string, o: HtmlInOptions): ProseMirrorNode[] {
+function media(src: string, o: Opts): ProseMirrorNode[] {
   src = src.trim();
   if (!src) return [];
   if (/^https?:\/\//i.test(src)) return [{ type: "paragraph", content: [{ type: "text", text: src, marks: [linkMark(src)] }] }];
@@ -451,7 +455,7 @@ function checkbox(li: HTMLElement): HTMLElement | null {
   return null;
 }
 
-function list(el: HTMLElement, ordered: boolean, o: HtmlInOptions): ProseMirrorNode[] {
+function list(el: HTMLElement, ordered: boolean, o: Opts): ProseMirrorNode[] {
   const items = el.childNodes.filter((c): c is HTMLElement => c instanceof HTMLElement && c.rawTagName?.toLowerCase() === "li");
   // Toggle lists of other tools' exports hold a <details> per item.
   if (hasClass(el, "toggle")) return items.flatMap((li) => toBlocks(convert(li.childNodes, [], o)));
@@ -491,7 +495,7 @@ function tableRows(el: HTMLElement): HTMLElement[] {
   return out;
 }
 
-function table(el: HTMLElement, o: HtmlInOptions): ProseMirrorNode[] {
+function table(el: HTMLElement, o: Opts): ProseMirrorNode[] {
   const rows = tableRows(el);
   if (!rows.length) return [];
   const cells = rows.map((tr) =>
@@ -509,8 +513,10 @@ function table(el: HTMLElement, o: HtmlInOptions): ProseMirrorNode[] {
     width = Math.max(width, r.length);
     held += r.length;
   }
-  // Rows too uneven to make a table of: their texts, one after the other.
-  if (width * cells.length - held > MAX_FILLED_CELLS) return cells.flatMap((r) => r.flatMap((c) => c.content.filter((p) => p.content?.length)));
+  // Rows too uneven to make a table of, in this table or with those before it: their texts, one after the other.
+  const blank = width * cells.length - held;
+  if (blank > o.blankCells) return cells.flatMap((r) => r.flatMap((c) => c.content.filter((p) => p.content?.length)));
+  o.blankCells -= blank;
   return [
     {
       type: "table",
@@ -533,7 +539,7 @@ function flattenToParagraphs(n: ProseMirrorNode): ProseMirrorNode[] {
   return (n.content ?? []).flatMap(flattenToParagraphs);
 }
 
-function figure(el: HTMLElement, o: HtmlInOptions): ProseMirrorNode[] {
+function figure(el: HTMLElement, o: Opts): ProseMirrorNode[] {
   if (hasClass(el, "callout")) {
     // An icon, then the text: a callout.
     const divs = el.childNodes.filter((c): c is HTMLElement => c instanceof HTMLElement);
@@ -579,7 +585,7 @@ function figure(el: HTMLElement, o: HtmlInOptions): ProseMirrorNode[] {
   );
 }
 
-function columns(el: HTMLElement, o: HtmlInOptions): ProseMirrorNode[] {
+function columns(el: HTMLElement, o: Opts): ProseMirrorNode[] {
   const cols = el.childNodes
     .filter((c): c is HTMLElement => c instanceof HTMLElement)
     .map((c) => toBlocks(convert(c.childNodes, [], o)))

@@ -355,6 +355,24 @@ describe("HTML made to slow the import down", () => {
     expect(find(usual, "tableCell")).toHaveLength(20 * 201);
   });
 
+  it("counts the cells to fill up over all tables of a file", () => {
+    // Each of them would need 49,284 empty cells, fewer than a file may ask for.
+    const uneven = `<table><tr>${"<td>a</td>".repeat(223)}</tr>${"<tr><td>b</td></tr>".repeat(222)}</table>`;
+    const apart = parseHtml(uneven.repeat(60) + "<p>after</p>").doc;
+    expect(find(apart, "table")).toHaveLength(1);
+    expect(find(apart, "tableCell")).toHaveLength(223 * 223);
+    // The others keep their texts.
+    expect(apart.content).toHaveLength(1 + 59 * (223 + 222) + 1);
+    const inside = parseHtml(`<table>${`<tr><td>${uneven}</td></tr>`.repeat(60)}</table>`).doc;
+    expect(find(inside, "tableCell")).toHaveLength(60);
+    expect(find(inside, "paragraph").length).toBeLessThan(223 * 223 + 60 * 445);
+    // A table with rows of the same length needs none, wherever it is.
+    const even = `<table>${`<tr>${"<td>a</td>".repeat(5)}</tr>`.repeat(4)}</table>`;
+    expect(find(parseHtml(uneven.repeat(3) + even).doc, "table")).toHaveLength(2);
+    // The next file starts anew.
+    expect(find(parseHtml(uneven).doc, "table")).toHaveLength(1);
+  });
+
   it("reads the marks of an inline style, whatever is around them", () => {
     const marks = (style: string) => parseHtml(`<p><span style="${style}">x</span></p>`).doc.content![0]!.content![0]!.marks?.map((m) => m.type) ?? [];
     expect(marks("font-weight:700;font-style:italic;text-decoration:underline")).toEqual(["bold", "italic", "underline"]);
