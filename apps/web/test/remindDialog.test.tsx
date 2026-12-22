@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocaleResolver, t, type Automation, type DatabaseData, type DatabaseProperty } from "@whispmind/shared";
+
+vi.hoisted(() => {
+  // The shared UI components read the page as they load.
+  const g = globalThis as Record<string, unknown>;
+  g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
+  g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+});
+
+// The server: what it lists, and what was asked of it.
+const server = vi.hoisted(() => ({
+  list: [] as unknown[],
+  writes: [] as { method: string; path: string; body?: Record<string, unknown> }[],
+  questions: [] as string[],
+}));
+vi.mock("../src/lib/api", async (original) => ({
+  ...(await original<object>()),
+  api: async (path: string, init: { method?: string; body?: Record<string, unknown> } = {}) => {
+    if (init.method) {
+      server.writes.push({ method: init.method, path, body: init.body });
+      return { ok: true };
+    }
+    return path === "/buttons/webhook-policy" ? { weather: false } : { automations: server.list };
+  },
+}));
+vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
+vi.mock("../src/lib/confirm", () => ({ askConfirm: async (message: string) => (server.questions.push(message), true), showAlert: async () => {} }));
+
+import { RemindPreset } from "../src/database/RemindPreset";
+import { propsOf, type FakeNode } from "./fakeDom";
+import { doc, does, draw, settled, setup, teardown } from "./routineStandIn";
+
+const column = { id: "date", name: "Date", type: "date", config: {} } as unknown as DatabaseProperty;
+const data = { id: "db1", title: "Appointments", properties: [{ id: "title", name: "Name", type: "title", config: {} }, column], views: [], rows: [], people: {} } as unknown as DatabaseData;
+
+const reminder = {
+  id: "a1",
+  databaseId: "db1",
+  name: "Reminder: Date",
+  enabled: true,
+  pausedReason: null,
+  trigger: { type: "date_reached", propertyId: "date" },
+  conditions: [],
+  timeZone: "UTC",
+  steps: [{ type: "notify", to: [{ kind: "runner" }], title: "Soon" }],
+  access: { edit: "owner", ask: false },
+  createdBy: "u1",
+  createdByName: "Alex",
+  runs: [],
+} as unknown as Automation;
+
+const close = vi.fn();
+const one = (selector: string, under: FakeNode = doc.body) => {
+  const found = under.querySelector(selector);
+  if (!found) throw new Error(`there is no ${selector}`);
+  return found;
+};
+const button = (label: string) => doc.body.querySelectorAll("button").find((b) => b.textContent === label)!;
+const classes = (node: FakeNode) => (node.getAttribute("class") ?? "").split(" ");
+const open = async (list: Automation[] = []) => {
+  server.list = list;
+  await draw(<RemindPreset data={data} column={column} onClose={close} />, "/");
+  await settled();
+};
+/** The fake page submits no form by itself: what Enter or Save would do. */
+const submit = () => does(() => propsOf(one("[data-remind-form]")).onSubmit({ preventDefault: () => {} }));
+
+beforeEach(() => {
+  setup();
+  server.writes.length = 0;
+  server.questions.length = 0;
+  close.mockClear();
+  setLocaleResolver(() => "en");
+});
+afterEach(async () => {
+  await teardown();
+  setLocaleResolver(() => "en");
+});
+
+describe("the dialog of a reminder before a date", () => {
+  it("scrolls its fields and keeps the buttons under them, inside the height of the window", async () => {
+    await open([reminder]);
+    const body = one("[data-remind-body]");
+    const actions = one("[data-remind-actions]");
+    expect(classes(body)).toEqual(expect.arrayContaining(["overflow-y-auto", "min-h-0"]));
+    expect(body.contains(actions)).toBe(false);
+    expect(body.contains(one("[data-remind-who]"))).toBe(true);
+    expect(body.contains(one("[data-remind-when]"))).toBe(true);
+    const form = one("[data-remind-form]");
+    expect(classes(form)).toEqual(expect.arrayContaining(["flex", "flex-col", "max-h-[calc(100dvh-10vh-6.5rem)]"]));
+    expect(classes(actions)).toEqual(expect.arrayContaining(["shrink-0", "max-md:[&_button]:min-h-11"]));
+    for (const label of [t("remind.remove"), t("common.cancel"), t("common.save")]) expect(actions.contains(button(label))).toBe(true);
+    // Like the other dialogs, Save has no icon.
+    expect(button(t("common.save")).children).toHaveLength(0);
+    expect(propsOf(button(t("common.save"))).type).toBe("submit");
+  });
+
+  it("turns the reminder on and off with a switch that has a name, not with a checkbox", async () => {
+    await open();
+    const theSwitch = one("[role='switch']");
+    expect(theSwitch.getAttribute("aria-label")).toBe("Reminder on");
+    expect(theSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(doc.body.querySelectorAll("input").filter((i) => propsOf(i).type === "checkbox")).toHaveLength(0);
+    await does(() => propsOf(theSwitch).onClick());
+    expect(one("[role='switch']").getAttribute("aria-checked")).toBe("false");
+    await submit();
+    expect(server.writes[0]!.body).toMatchObject({ enabled: false });
+  });
+
+  it("says once, in the introduction, where a reminder that is there is listed too", async () => {
+    await open([reminder]);
+    const text = doc.body.textContent;
+    expect(text).toContain(t("routine.remind.help", { column: "Date" }));
+    expect(text).not.toContain(t("remind.existing"));
+    expect(text).not.toContain("Automations");
+    expect(text.split("under Routines")).toHaveLength(2);
+  });
+
+  it("saves a new reminder and one that is there, and closes", async () => {
+    await open();
+    await submit();
+    expect(server.writes).toMatchObject([{ method: "POST", path: "/databases/db1/automations", body: { name: "Reminder: Date", enabled: true } }]);
+    expect(close).toHaveBeenCalledTimes(1);
+    await teardown();
+
+    setup();
+    server.writes.length = 0;
+    close.mockClear();
+    await open([reminder]);
+    await submit();
+    expect(server.writes).toMatchObject([{ method: "PUT", path: "/automations/a1" }]);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks before it removes a reminder", async () => {
+    await open([reminder]);
+    await does(() => propsOf(button(t("remind.remove"))).onClick());
+    expect(server.questions).toEqual([t("remind.confirmRemove")]);
+    expect(server.writes).toMatchObject([{ method: "DELETE", path: "/automations/a1" }]);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("changes nothing on Cancel", async () => {
+    await open([reminder]);
+    await does(() => propsOf(button(t("common.cancel"))).onClick());
+    expect(server.writes).toEqual([]);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+});

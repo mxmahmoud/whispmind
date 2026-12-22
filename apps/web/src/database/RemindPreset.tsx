@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellRing } from "lucide-react";
 import {
   DATE_OFFSET_UNITS,
   DATE_TRIGGER_TIME,
@@ -15,6 +14,7 @@ import { api } from "../lib/api";
 import { useSession } from "../lib/session";
 import { askConfirm, showAlert } from "../lib/confirm";
 import { Button, CancelButton, Modal, Select } from "../components/ui";
+import { Switch } from "../routines/Switch";
 import { ConditionsEditor } from "./AutomationConditions";
 import { OFFSET_CHOICES, choiceOffset, clampOffset, conditionsFor, conditionsProblem, offsetChoice, offsetMax, takesOver, validTime } from "./automationForm";
 import { automationsKey, peopleColumns, remindBody, remindForm, reminderOf, withWho, type RemindForm } from "./remindPreset";
@@ -93,124 +93,128 @@ function ReminderForm({
   };
 
   return (
+    // Never taller than what the dialog leaves of the window: the fields scroll, and Save stays in sight. The height is
+    // what is left under the dialog's place (10vh), its padding, its title and the margin below it.
     <form
-      className="space-y-5"
+      className="-mx-1 flex max-h-[calc(100dvh-10vh-6.5rem)] flex-col"
       data-remind-form
       onSubmit={(e) => {
         e.preventDefault();
         void save();
       }}
     >
-      <p className="text-sm text-neutral-500">{t("remind.help", { column: column.name })}</p>
+      {/* The side padding keeps the focus rings from being cut at the edge of what scrolls. */}
+      <div className="min-h-0 space-y-5 overflow-y-auto overscroll-contain px-1 py-0.5" data-remind-body>
+        <p className="text-sm text-neutral-500">{t("routine.remind.help", { column: column.name })}</p>
 
-      <section className="space-y-2" data-remind-who>
-        <h3 className="text-sm font-semibold">{t("button.notifyTarget")}</h3>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select className="py-2" value={form.who.kind} aria-label={t("button.notifyTarget")} onChange={(e) => setForm(withWho(form, e.target.value as "runner" | "people", data.properties))}>
-            <option value="runner">{t("button.notifyRunner")}</option>
-            {people.length > 0 && <option value="people">{t("button.notifyPeople")}</option>}
-          </Select>
-          {form.who.kind === "people" && (
-            <Select
-              className="py-2"
-              value={form.who.propertyId}
-              aria-label={t("automation.column")}
-              onChange={(e) => form.who.kind === "people" && set({ who: { ...form.who, propertyId: e.target.value } })}
-            >
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+        <section className="space-y-2" data-remind-who>
+          <h3 className="text-sm font-semibold">{t("button.notifyTarget")}</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select className="py-2" value={form.who.kind} aria-label={t("button.notifyTarget")} onChange={(e) => setForm(withWho(form, e.target.value as "runner" | "people", data.properties))}>
+              <option value="runner">{t("button.notifyRunner")}</option>
+              {people.length > 0 && <option value="people">{t("button.notifyPeople")}</option>}
             </Select>
-          )}
-        </div>
-        {form.who.kind === "people" && (
-          <label className="flex flex-wrap items-center gap-2 text-xs text-neutral-600 dark:text-neutral-400">
-            {t("button.notifyColumnEmpty")}
-            <Select
-              value={form.who.fallback}
-              aria-label={t("button.notifyColumnEmpty")}
-              onChange={(e) => form.who.kind === "people" && set({ who: { ...form.who, fallback: e.target.value as "runner" | "none" } })}
-            >
-              <option value="none">{t("button.notifyFallbackNone")}</option>
-              <option value="runner">{t("button.notifyFallbackRunner")}</option>
-            </Select>
-          </label>
-        )}
-      </section>
-
-      <section className="space-y-1" data-remind-when>
-        <h3 className="text-sm font-semibold">{t("automation.trigger")}</h3>
-        <div className="flex flex-wrap items-end gap-3 text-sm">
-          <label>
-            <span className="mb-1 block font-medium">{t("automation.offset")}</span>
-            <Select
-              className="py-2"
-              value={customOffset ? "custom" : offsetChoice(form.offset)}
-              onChange={(e) => {
-                const choice = e.target.value as (typeof OFFSET_CHOICES)[number];
-                setCustomOffset(choice === "custom");
-                set({ offset: choiceOffset(choice, form.offset) });
-              }}
-            >
-              {OFFSET_CHOICES.map((choice) => (
-                <option key={choice} value={choice}>
-                  {t(`automation.offset.${choice}` as MessageKey)}
-                </option>
-              ))}
-            </Select>
-          </label>
-          {customOffset && form.offset && (
-            <span className="flex items-center gap-2" data-remind-offset>
-              <input
-                type="number"
-                className={`${small} w-24`}
-                min={1}
-                max={offsetMax(form.offset.unit)}
-                value={form.offset.n}
-                aria-label={t("automation.offset")}
-                onChange={(e) => set({ offset: clampOffset(e.target.valueAsNumber, form.offset!.unit) })}
-              />
+            {form.who.kind === "people" && (
               <Select
-                className="py-1.5"
-                value={form.offset.unit}
-                aria-label={t("automation.offset.unit")}
-                onChange={(e) => set({ offset: clampOffset(form.offset!.n, e.target.value as (typeof DATE_OFFSET_UNITS)[number]) })}
+                className="py-2"
+                value={form.who.propertyId}
+                aria-label={t("automation.column")}
+                onChange={(e) => form.who.kind === "people" && set({ who: { ...form.who, propertyId: e.target.value } })}
               >
-                {DATE_OFFSET_UNITS.map((unit) => (
-                  <option key={unit} value={unit}>
-                    {t(`automation.offsetUnit.${unit}` as MessageKey, { count: form.offset!.n })}
+                {people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
                   </option>
                 ))}
               </Select>
-              <span className="text-neutral-500">{t("automation.offset.before")}</span>
-            </span>
+            )}
+          </div>
+          {form.who.kind === "people" && (
+            <label className="flex flex-wrap items-center gap-2 text-xs text-neutral-600 dark:text-neutral-400">
+              {t("button.notifyColumnEmpty")}
+              <Select
+                value={form.who.fallback}
+                aria-label={t("button.notifyColumnEmpty")}
+                onChange={(e) => form.who.kind === "people" && set({ who: { ...form.who, fallback: e.target.value as "runner" | "none" } })}
+              >
+                <option value="none">{t("button.notifyFallbackNone")}</option>
+                <option value="runner">{t("button.notifyFallbackRunner")}</option>
+              </Select>
+            </label>
           )}
-          <label>
-            <span className="mb-1 block font-medium">{t("automation.time")}</span>
-            <input
-              type="time"
-              className={small}
-              name="time"
-              value={form.time ?? DATE_TRIGGER_TIME}
-              onChange={(e) => set({ time: validTime(e.target.value) ? e.target.value : undefined })}
-            />
-          </label>
-        </div>
-        <p className="text-xs text-neutral-500">{t("automation.dateHelp")}</p>
-      </section>
+        </section>
 
-      <ConditionsEditor data={data} trigger={trigger} conditions={form.conditions} onChange={(conditions) => set({ conditions })} />
+        <section className="space-y-1" data-remind-when>
+          <h3 className="text-sm font-semibold">{t("automation.trigger")}</h3>
+          <div className="flex flex-wrap items-end gap-3 text-sm">
+            <label>
+              <span className="mb-1 block font-medium">{t("automation.offset")}</span>
+              <Select
+                className="py-2"
+                value={customOffset ? "custom" : offsetChoice(form.offset)}
+                onChange={(e) => {
+                  const choice = e.target.value as (typeof OFFSET_CHOICES)[number];
+                  setCustomOffset(choice === "custom");
+                  set({ offset: choiceOffset(choice, form.offset) });
+                }}
+              >
+                {OFFSET_CHOICES.map((choice) => (
+                  <option key={choice} value={choice}>
+                    {t(`automation.offset.${choice}` as MessageKey)}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            {customOffset && form.offset && (
+              <span className="flex items-center gap-2" data-remind-offset>
+                <input
+                  type="number"
+                  className={`${small} w-24`}
+                  min={1}
+                  max={offsetMax(form.offset.unit)}
+                  value={form.offset.n}
+                  aria-label={t("automation.offset")}
+                  onChange={(e) => set({ offset: clampOffset(e.target.valueAsNumber, form.offset!.unit) })}
+                />
+                <Select
+                  className="py-1.5"
+                  value={form.offset.unit}
+                  aria-label={t("automation.offset.unit")}
+                  onChange={(e) => set({ offset: clampOffset(form.offset!.n, e.target.value as (typeof DATE_OFFSET_UNITS)[number]) })}
+                >
+                  {DATE_OFFSET_UNITS.map((unit) => (
+                    <option key={unit} value={unit}>
+                      {t(`automation.offsetUnit.${unit}` as MessageKey, { count: form.offset!.n })}
+                    </option>
+                  ))}
+                </Select>
+                <span className="text-neutral-500">{t("automation.offset.before")}</span>
+              </span>
+            )}
+            <label>
+              <span className="mb-1 block font-medium">{t("automation.time")}</span>
+              <input
+                type="time"
+                className={small}
+                name="time"
+                value={form.time ?? DATE_TRIGGER_TIME}
+                onChange={(e) => set({ time: validTime(e.target.value) ? e.target.value : undefined })}
+              />
+            </label>
+          </div>
+          <p className="text-xs text-neutral-500">{t("automation.dateHelp")}</p>
+        </section>
 
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={form.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
-        {t("automation.enabled")}
-      </label>
-      {existing && <p className="text-xs text-neutral-500">{t("remind.existing")}</p>}
-      {takesOver(existing, user) && <p className="text-xs text-neutral-500">{`${t("automation.runsAs", { name: existing!.createdByName })} ${t("automation.runsAsChange")}`}</p>}
+        <ConditionsEditor data={data} trigger={trigger} conditions={form.conditions} onChange={(conditions) => set({ conditions })} />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="flex w-fit cursor-pointer items-center gap-1 text-sm">
+          <Switch checked={form.enabled} onChange={(enabled) => set({ enabled })} label={t("routine.remind.enabled")} />
+          {t("routine.remind.enabled")}
+        </label>
+        {takesOver(existing, user) && <p className="text-xs text-neutral-500">{`${t("automation.runsAs", { name: existing!.createdByName })} ${t("automation.runsAsChange")}`}</p>}
+      </div>
+
+      <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-neutral-200 px-1 pt-3 max-md:[&_button]:min-h-11 dark:border-neutral-800" data-remind-actions>
         <span>
           {existing && (
             <Button type="button" variant="danger" disabled={saving} onClick={() => void remove()} data-remind-remove>
@@ -218,10 +222,11 @@ function ReminderForm({
             </Button>
           )}
         </span>
-        <span className="flex gap-2">
+        {/* At the right end also where the row is too narrow for all three and this pair wraps below Remove. */}
+        <span className="ml-auto flex gap-2">
           <CancelButton onClose={onClose} />
           <Button type="submit" disabled={saving}>
-            <BellRing size={14} /> {t("common.save")}
+            {t("common.save")}
           </Button>
         </span>
       </div>
