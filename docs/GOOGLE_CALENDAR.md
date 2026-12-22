@@ -116,10 +116,10 @@ calendar can be synced together only once.
   in a database". A row added for a new event sets off a routine for added rows, a changed one a routine for changed
   rows, and a row the sync moves to the trash a routine for removed rows, which can tell the row's people about a
   cancelled appointment. A repeating event counts once, at its first date. The first sync adds all events as new rows
-  and can reach the limit of 60 runs an hour; those beyond it are skipped and not made up for later. Routines see the
-  sync's changes as a connected service's: limit a routine to changes by people (**More options › Changes made by**)
-  when it should not react to the sync. A row you remove in Whispmind sets it off once: its event, deleted by the sync,
-  comes back from Google cancelled and sets nothing off again.
+  and can reach the limit of 60 runs an hour; those beyond it are skipped and not made up for later, so turn such a
+  routine on after the first sync. Routines see the sync's changes as a connected service's: limit a routine to changes
+  by people (**More options › Changes made by**) when it should not react to the sync. A row you remove in Whispmind
+  sets it off once: its event, deleted by the sync, comes back from Google cancelled and sets nothing off again.
 - Removing a row's date deletes its event in Google, and the row stays. A row sent to the trash loses its event too;
   restored, it gets it back.
 - An event is never made twice for the same row: when an answer from Google is lost, or after a sync was stopped and

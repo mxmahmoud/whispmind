@@ -395,8 +395,9 @@ Each routine a template or a copy brings is written in the activity log, marked 
   Runs by hand and trials count.
 - Past a limit, runs are skipped, and the history says so once. Skipped changes are not made up for later. A date or a
   schedule still runs when the limit no longer holds, if that is within a day.
-- **The first sync of a large calendar** adds its entries as new rows and can reach the limit of an hour. Turn the
-  routine on after the first sync, or let it count only changes made by people.
+- **The first sync of a large calendar** adds its entries as new rows and can reach the limit of an hour. Turn a routine
+  that should react to the calendar on after the first sync. One that shouldn't react to it can count only changes made
+  by people.
 - Times are looked at once a minute; nothing is more exact than that.
 - Runs that use the AI, the weather or a webhook share one queue, and the server works on one AI run at a time unless
   administrators allow more: slow services that one person's routines call can delay other people's.
