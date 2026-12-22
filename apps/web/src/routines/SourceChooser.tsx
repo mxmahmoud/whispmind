@@ -17,6 +17,22 @@ export interface ChosenPlace {
 /** At most this many are listed: the list stands inside an open row. */
 const SHOWN = 10;
 
+/** One kind of place from the app's search. */
+const searchFor = async (q: string, kind: ChosenPlace["kind"]) =>
+  (await api<{ results: SearchResult[] }>(`/search?${new URLSearchParams({ q, kind, limit: "30" })}`)).results;
+
+/**
+ * Each kind is asked for by itself: the server stops at its limit, and the many rows with the same words must not use it
+ * up. The two lists are merged by turns, so that the best of each is near the top.
+ */
+async function searchPlaces(q: string, only?: ChosenPlace["kind"]): Promise<SearchResult[]> {
+  if (only) return searchFor(q, only);
+  const [databases, pages] = await Promise.all([searchFor(q, "database"), searchFor(q, "page")]);
+  return Array.from({ length: Math.max(databases.length, pages.length) }, (_, i) => [databases[i], pages[i]])
+    .flat()
+    .filter((r) => r !== undefined);
+}
+
 const isPlace = (r: SearchResult): r is SearchResult & ChosenPlace => r.kind === "page" || r.kind === "database";
 
 /**
@@ -47,8 +63,7 @@ export function SourceChooser({
   const searching = !!query || !!only;
   const search = useQuery({
     queryKey: ["source-chooser", query, only ?? null],
-    queryFn: async () =>
-      (await api<{ results: SearchResult[] }>(`/search?${new URLSearchParams({ q: query, ...(only ? { kind: only } : {}), limit: "30" })}`)).results,
+    queryFn: () => searchPlaces(query, only),
     enabled: searching,
     placeholderData: keepPreviousData,
   });
@@ -58,12 +73,17 @@ export function SourceChooser({
   const hidden = new Set([...exclude, ...(templates.data ?? []).map((p) => p.id)]);
   const results = (ready ? (search.data ?? []) : [])
     .filter(isPlace)
-    // A file of a page can match as well as the page: it is listed once.
-    .filter((r, i, all) => !hidden.has(r.id) && (!only || r.kind === only) && all.findIndex((o) => o.id === r.id) === i)
+    .filter((r) => !hidden.has(r.id))
     .slice(0, SHOWN);
+  // Whether the list answers what is in the field now, and not what stood there a moment ago.
+  const current = query === input.trim() && !search.isPlaceholderData;
 
   const [active, setActive] = useState(0);
-  useEffect(() => setActive(0), [query]);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    setActive(0);
+    if (list.current) list.current.scrollTop = 0;
+  }, [query]);
   const listId = useId();
   const field = useRef<HTMLInputElement>(null);
   // Ready to type, except where that would bring up a keyboard over the list.
@@ -86,10 +106,14 @@ export function SourceChooser({
     if (e.target !== field.current) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      setActive((i) => Math.max(0, Math.min(results.length - 1, i + (e.key === "ArrowDown" ? 1 : -1))));
+      const next = Math.max(0, Math.min(results.length - 1, active + (e.key === "ArrowDown" ? 1 : -1)));
+      setActive(next);
+      // The list scrolls by itself: the highlight must not leave what can be seen.
+      list.current?.children[next]?.scrollIntoView?.({ block: "nearest" });
     } else if (e.key === "Enter") {
       e.preventDefault();
-      const chosen = results[active];
+      // An Enter faster than the search is dropped: it would take something nobody has seen as the answer.
+      const chosen = current ? results[active] : undefined;
       if (chosen) pick(chosen);
     }
   };
@@ -112,7 +136,7 @@ export function SourceChooser({
           onChange={(e) => setInput(e.target.value)}
         />
       </label>
-      <ul id={listId} role="listbox" aria-label={label} className="max-h-72 overflow-y-auto empty:hidden">
+      <ul ref={list} id={listId} role="listbox" aria-label={label} className="max-h-72 overflow-y-auto empty:hidden">
         {results.map((r, i) => (
           <li key={r.id} role="presentation">
             <button
@@ -138,7 +162,7 @@ export function SourceChooser({
           </li>
         ))}
       </ul>
-      {ready && search.isSuccess && !search.isFetching && query === input.trim() && results.length === 0 && (
+      {ready && search.isSuccess && !search.isFetching && current && results.length === 0 && (
         <p className="px-2 py-1 text-sm text-neutral-500">{t("routine.place.none")}</p>
       )}
       <ErrorText error={search.error} />

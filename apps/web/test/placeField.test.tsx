@@ -10,15 +10,20 @@ const { server } = vi.hoisted(() => {
   const g = globalThis as Record<string, unknown>;
   g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-  return { server: { asked: [] as string[] } };
+  // `answers` stands in for the usual results; `held` keeps every search waiting until it is let go.
+  return { server: { asked: [] as string[], answers: null as SearchResult[] | null, held: null as Promise<void> | null } };
 });
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
   api: async (path: string) => {
     server.asked.push(path);
     if (path === "/pages/templates") return { pages: [{ id: "tpl" } as PageSummary] };
-    const kind = new URLSearchParams(path.split("?")[1]).get("kind");
-    return { results: kind ? found.filter((r) => r.kind === kind) : found };
+    await server.held;
+    // As the server does: one kind if asked for, and no more than the limit.
+    const params = new URLSearchParams(path.split("?")[1]);
+    const kind = params.get("kind");
+    const all = server.answers ?? found;
+    return { results: (kind ? all.filter((r) => r.kind === kind) : all).slice(0, Number(params.get("limit"))) };
   },
 }));
 
@@ -31,8 +36,6 @@ const found = [
   hit("row", "A row", "row"),
   hit("tpl", "Template", "page"),
   hit("d1", "Appointments", "database"),
-  // A file of the page matched as well as the page itself.
-  { ...hit("p1", "Ideas", "page"), file: { id: "f1", name: "ideas.pdf" } },
   hit("p2", "", "page"),
 ];
 
@@ -41,6 +44,8 @@ let root: { render: (node: ReactNode) => void; unmount: () => void } | null = nu
 beforeEach(() => {
   doc = new FakeDocument();
   server.asked.length = 0;
+  server.answers = null;
+  server.held = null;
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, matchMedia: () => ({ matches: true }) }));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -86,13 +91,20 @@ async function draw(node: ReactNode) {
 }
 
 describe("the chooser of a page or database", () => {
-  it("lists nothing before something is typed, then pages and databases, no rows, templates or doubles", async () => {
+  it("lists nothing before something is typed, then pages and databases, no rows or templates", async () => {
     const chooser = await draw(<SourceChooser onPick={() => {}} />);
     expect(chooser.results()).toEqual([]);
     await chooser.type("a");
-    expect(chooser.results()).toEqual(["p1", "d1", "p2"]);
-    expect(server.asked).toContain("/search?q=a&limit=30");
+    expect(chooser.results()).toEqual(["d1", "p1", "p2"]);
+    expect(server.asked.filter((path) => path.startsWith("/search"))).toEqual(["/search?q=a&kind=database&limit=30", "/search?q=a&kind=page&limit=30"]);
     expect(chooser.text()).toContain(t("common.untitled"));
+  });
+
+  it("offers a page although more rows than the server answers with match better", async () => {
+    server.answers = [...Array.from({ length: 30 }, (_, i) => hit(`r${i}`, "Alex", "row")), hit("alex", "Alex", "page")];
+    const chooser = await draw(<SourceChooser onPick={() => {}} />);
+    await chooser.type("Alex");
+    expect(chooser.results()).toEqual(["alex"]);
   });
 
   it("asks for one kind only, and lists it at once", async () => {
@@ -116,10 +128,45 @@ describe("the chooser of a page or database", () => {
     await chooser.key("ArrowDown");
     expect(chooser.all("[data-source-result]").map((n) => n.getAttribute("aria-selected"))).toEqual(["false", "true", "false"]);
     await chooser.key("Enter");
-    expect(picked).toEqual([{ id: "d1", title: "Appointments", icon: null, kind: "database" }]);
+    expect(picked).toEqual([{ id: "p1", title: "Ideas", icon: null, kind: "page" }]);
     // A result has 44 px to tap, and is a button of its own.
     expect(chooser.all("[data-source-result]")[0]!.getAttribute("class")).toContain("min-h-11");
     expect(chooser.input().getAttribute("class")).toContain("min-h-11");
+  });
+
+  it("scrolls the entry the arrows reach into view", async () => {
+    const chooser = await draw(<SourceChooser onPick={() => {}} />);
+    await chooser.type("a");
+    const seen: string[] = [];
+    for (const row of chooser.all("[data-source-result]"))
+      Object.assign(row.parentNode!, { scrollIntoView: (options: { block: string }) => seen.push(`${row.getAttribute("data-source-result")} ${options.block}`) });
+    await chooser.key("ArrowDown");
+    await chooser.key("ArrowDown");
+    await chooser.key("ArrowUp");
+    expect(seen).toEqual(["p1 nearest", "p2 nearest", "p1 nearest"]);
+  });
+
+  it("takes no Enter before the list answers what is typed", async () => {
+    server.answers = [hit("d2", "Recently changed", "database"), hit("d3", "Ideas", "database")];
+    const picked: string[] = [];
+    const chooser = await draw(<SourceChooser only="database" onPick={(p) => picked.push(p.id)} />);
+    expect(chooser.results()).toEqual(["d2", "d3"]);
+    let answer = () => {};
+    server.held = new Promise<void>((done) => (answer = done));
+    const enter = () =>
+      act(async () => propsOf(chooser.all("[data-source-chooser]")[0]).onKeyDown({ key: "Enter", target: chooser.input(), preventDefault: () => {} }));
+    // Before the pause in typing has passed.
+    await act(async () => propsOf(chooser.input()).onChange({ target: { value: "Ideas" } }));
+    await enter();
+    // Asked, and not answered: the old list still stands.
+    await wait(200);
+    expect(chooser.results()).toEqual(["d2", "d3"]);
+    await enter();
+    expect(picked).toEqual([]);
+    server.answers = [hit("d3", "Ideas", "database")];
+    await does(answer);
+    await chooser.key("Enter");
+    expect(picked).toEqual(["d3"]);
   });
 
   it("takes Escape: clears what was typed, or closes where it can be closed, and otherwise leaves it", async () => {
