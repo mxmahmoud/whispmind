@@ -161,7 +161,9 @@ Quick capture (Ctrl+Alt+N) has an optional **Remind me** time too: the note goes
 is added.
 
 A reminder that is due has a **Later** button: in 1 hour, tomorrow at 9:00, next week at 9:00, or another date and time
-up to a year ahead. It goes off again then, in the app and as a notification on your devices.
+up to a year ahead. It goes off again then, in the app and as a notification on your devices. The menu also works by
+keyboard: the arrow keys go through the times, Enter takes one, Escape closes it. Editing a postponed reminder starts
+from the time it was postponed to; changing only its text keeps that time.
 
 Notices sent by automations and buttons, and by Whispmind itself, appear in the feed of the **Notifications** page next
 to mentions and replies, with a bell, a title, a text and their page. Each entry has **Remind me later**, which makes a
@@ -199,12 +201,12 @@ A click on a template shows what it holds (its subpages and databases, with thei
 fills the empty page (its title is kept) or makes the new page, with every subpage, database, view, row template and
 file. Using a template again makes a new copy: pages already made from it don't change.
 
-A template can come with **automations** for its databases (the details say how many). They run as the person who uses
-the template and are added **paused**: the gallery says how many were added that way. Check what each one does, then
-turn it on in the database's automations. Only a ready-made template used in the app keeps the on/off state it was made
-with. A template used through an API token, or asked for with `automations: "paused"`, is added paused too. Their times
-and schedules follow your browser's time zone. A schedule starts on the day you use the template, and one with a last
-day keeps its length.
+A template can come with **automations** for its databases (for ready-made templates and those of the server, the
+details say how many). They run as the person who uses the template and are added **paused**: the gallery says how many
+were added that way. Check what each one does, then turn it on in the database's automations. Only a ready-made
+template used in the app keeps the on/off state it was made with. A template used through an API token, or asked for
+with `automations: "paused"`, is added paused too. Their times and schedules follow your browser's time zone. A
+schedule starts on the day you use the template, and one with a last day keeps its length.
 
 ### Planning hub
 

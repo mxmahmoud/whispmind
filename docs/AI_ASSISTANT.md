@@ -44,6 +44,10 @@ In **Administration › Plugins › AI assistant**:
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
 | Model, address and API key for the search by meaning | Empty for the defaults: `nomic-embed-text` (Ollama), `text-embedding-3-small` (OpenAI), `mistral-embed` (Mistral), `voyage-4` (Voyage); the address of the model above when it is the same service, and its key when it is also the same address. Its own key is deleted when the service or the address of the search by meaning changes, and also when those of the model change, since with the same service and no address of its own it goes to the model's address; unless a new one is typed in the same save. |
 
+The number settings refuse values out of range when they are saved: the longest time for an answer is between 10 and
+3,600 seconds, conversations are deleted after 0 to 3,650 days, and the other numbers are 0 or more. Emptying a number
+and saving brings its default back.
+
 ### Other services: DeepSeek, OpenRouter, Groq…
 
 Services whose API follows OpenAI's work with **OpenAI, or a compatible server**, their address and your key:
@@ -121,7 +125,10 @@ With **Keep conversations** on, the conversation is saved on the server and can 
 **History** at the top of the chat lists your conversations, those about this page (or about everything, when that is
 what the chat shows) first, then the others, the most recent first. Choose one to continue it. **Rename** and **Delete**
 act on one conversation (deleting asks first), **Delete all** on all of them. A conversation about another page opens
-that page, with the chat still open beside it. **New conversation** starts again; the old one stays in the history.
+that page, with the chat still open beside it. **New conversation** starts again; the old one stays in the history, and
+what you have typed and not sent stays in the text field. In the small panel, **History** and **New conversation** are
+shown as icons (a clock with an arrow, a plus) when the menu of the thinking effort is there; the wider sizes show
+their names.
 Choosing the conversation that is being written in right now keeps the answer on screen, with its **Stop** button. With
 **Keep conversations** off, new conversations stay only while the app is open, per page, as before, and the chat says
 so. Conversations saved earlier can still be opened and read, renamed or deleted, but not continued: the chat offers a
@@ -129,11 +136,15 @@ new conversation instead.
 
 The chat can be made wider (the button next to the close button) or fill the window; the size is remembered on the
 device, and Escape leaves the full size first. It also opens on databases and on screens with no page, where it asks
-about everything (when **Questions on everything one can read** is on). An answer goes on being written when you close
-the chat, and a dot on the round button tells you when one has come. Answers are shown as formatted text: headings,
+about everything (when **Questions on everything one can read** is on). Answers are shown as formatted text: headings,
 lists, tables, quotes, code with a copy button, bold and italics. Nothing in an answer can run, an image is shown as a
 link with its label, and a link to another site names its address and asks before it opens. The sections of the help
 that are clearly about the question are named under the answer, in your language.
+
+An answer goes on being written when you close the chat, and a dot on the round button tells you when one has come. The
+dot stays until you have the conversation on screen: when the chat opens on another page or on **Everything**, a line at
+the top names the conversation with the new answer, and **Open** takes you there. The history marks it as **New
+answer**. The same goes for the answer of a run you have not looked at.
 
 When the service offers a choice, a menu in the header of the chat sets the **thinking effort** of the next questions:
 **Standard** (the administrator's setting), **Fast**, **Thorough** or **Maximum**. The choice is kept with the
@@ -171,7 +182,9 @@ When you let a run suggest changes, its answer says what is suggested below it. 
 effort less than writing it, but never less than the lowest effort administrators chose for any use.
 
 A run about a page reads that page and what is under it with your rights, and the databases in it or shown on it, also
-when **Questions on everything one can read** is off. Its answer is part of the conversation: a later question is given it, without the numbers of its sources.
+when **Questions on everything one can read** is off. About a row, it reads the page of that row with its values as they
+are now, and not the other rows of its database, unless the row's page shows a view of it. Its answer is part of the
+conversation: a later question is given it, without the numbers of its sources.
 
 ### Questions on everything you can read
 
@@ -198,7 +211,9 @@ its rows, and the database is the source:
   before today, today, in the next 7 and 30 days, in this month, and by option. A database without rows says so.
 - **Rights**: the rows are read at that moment with your rights, never from the index. A database you may not read is
   neither read nor named. Columns that every view hides, row templates and rows in the trash are left out, and a relation
-  to a database you may not read stays empty.
+  to a database you may not read stays empty. Databases in a template are left out as well, since their rows are samples;
+  a run about a page of that template reads them.
+- **Dates**: "today", what is overdue and the times given are those of the server's time zone (the `TZ` of the server).
 
 How the passages are found:
 
@@ -222,9 +237,9 @@ How the passages are found:
   read (out of the 1,000 pages that match best): a page you may not read doesn't push one of yours out. The chat in
   the app keeps the conversation on the server (see [Conversations](#conversations)), or only in your browser while
   **Keep conversations** is off.
-  When nothing is found, neither in the pages and databases nor in the help, the assistant says so without asking the model: searching by words only, that is the answer to a question about
-  something none of your pages hold; the search by meaning always finds the closest passages, and the model then says
-  when they don't hold the answer.
+  When nothing is found, neither in the pages and databases nor in the help, the assistant says so without asking the
+  model: searching by words only, that is the answer to a question about something none of your pages hold; the search by
+  meaning always finds the closest passages, and the model then says when they don't hold the answer.
 - **What the model is given**: each passage with its page's title, the database or page it belongs to and the day it
   was last changed, then today's date and the question, so that "the last meeting" or "what is due this week" can be
   answered, and so that between two pages that disagree the newer one is preferred. Answers write dates the way their
@@ -261,7 +276,8 @@ for them. A conversation is about a page or about everything.
   an administrator chose.
 - A question worked out in steps is kept with the id of its run only; the run holds the answer. Deleting a conversation,
   or all of them, deletes their runs and stops those at work, and so does a conversation that goes with its page or its
-  age. While AI runs are turned off, the answers of earlier runs can't be opened.
+  age. While AI runs are turned off, the answers of earlier runs can still be read and deleted;
+  the changes they suggest can't be applied.
 
 When **Keep conversations** is off, nothing of a new conversation is kept on the server. The routes are listed under
 [For developers](#for-developers).
@@ -273,8 +289,8 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   send what the step may read each time they run, and the search by meaning sends the pages to be indexed.
 - From the chat about everything, the passages found and the rows of the databases that fit (14,000 characters at most,
   of which 9,000 for rows), their pages' titles, where they are and the day they were last changed are sent with the
-  question, and the conversation; with a service for the search
-  by meaning, the text of every page is sent to it once to be indexed, and each question to be compared.
+  question, and the conversation; with a service for the search by meaning, the text of every page is sent to it once to
+  be indexed, and each question to be compared.
 - With **Help about the app** on, each chat question also carries a short list of the app's features and, when the
   question may be about the app, up to six sections of the built-in help (the same for everyone, never anyone's pages).
 - A run worked out in steps also sends the titles, views and columns of up to 40 databases you may read, for the model to
@@ -445,8 +461,9 @@ In both cases:
   question itself, within the allowed and refused domains. When lists of domains are set, more results are asked for,
   since some will be left out.
 - Redirections of the service aren't followed: give its final address.
-- A search that doesn't work doesn't stop the run: the answer is written without it, and says so. Administrators find
-  the reason in the server's log and in `web.error` of `GET /api/plugins/assistant/info`.
+- A search that doesn't work doesn't stop the run: the answer is written without it, and says so. Only an automation's
+  AI step that adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). Administrators find the
+  reason in the server's log and in `web.error` of `GET /api/plugins/assistant/info`.
 - Searches don't count as requests of the day.
 
 Check the terms of the service you choose. A run keeps the titles and addresses found as long as it exists, and the
@@ -467,7 +484,7 @@ run keeps the call, time and parallel call limits it started with.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `aiRuns` | off | Runs may be started. Turning it off stops the runs under way at once and cancels those that wait. |
+| `aiRuns` | off | Runs may be started. Turning it off stops the runs under way at once and cancels those that wait. People can still read and delete their own earlier runs. |
 | `aiAutomations` | off | Automations may start runs (`aiRuns` must be on too). Turning it off does the same to their runs only. |
 | `aiRunGuests` | off | Guests may start runs from the chat, if the assistant plugin lets guests use it. They never start runs of automations, and their runs never read the web. |
 | `aiWeb` | off | Runs may read public web pages. |
@@ -525,16 +542,17 @@ than that is given in part, with the passages found in it, and the result says s
 
 #### Following and deleting runs
 
-While AI runs are on, **My account › AI activity** lists a person's own runs: where each came from (the chat or an
-automation), how it went, when, and how many model calls it made. A run under way can be stopped there. One run, or all
-of them, can be deleted: its answer and suggested changes are removed for good, also from the conversation it belongs
-to, and changes already applied stay. Deleting an account stops its runs at once, also a request to the AI service that
-is under way, and deletes them.
+**My account › AI activity** lists a person's own runs: the start of its question or the name of its automation, with a
+link to the page or database it came from while that can be opened, how it went, when, and how many model calls it made.
+A run under way can be stopped there. One run, or all of them, can be deleted: its answer and suggested changes are
+removed for good, also from the conversation it belongs to, and changes already applied stay. Deleting an account stops
+its runs at once, also a request to the AI service that is under way, and deletes them.
 
 **Administration › AI** lists the latest 50 runs of everyone: whose they are, where they came from, how they go, their
 model calls and the time they worked, never what was asked or answered. An administrator can stop a run there.
 
-While AI runs are off, neither list is shown.
+While AI runs are off, the administrators' list isn't shown. People still see their own list if it holds runs, to read
+and delete them.
 
 ### Suggested changes
 
@@ -569,16 +587,16 @@ an agent.
 
 ### Routes of AI runs
 
-The web app uses these routes with the person's session; API tokens can't. While `aiRuns` is off, all of them answer
-404. No route of the app itself starts a run: the chat does it through the plugin's
-`POST /api/plugins/assistant/runs` (see [For developers](#for-developers)).
+The web app uses these routes with the person's session; API tokens can't. While `aiRuns` is off, they answer 404,
+except the routes that list, read and delete one's own runs. No route of the app itself starts a run: the chat does it
+through the plugin's `POST /api/plugins/assistant/runs` (see [For developers](#for-developers)).
 
 | Route | Who | What it does |
 | --- | --- | --- |
 | `GET /api/ai/info` | members; guests with `aiRunGuests` | Whether a service is available, the efforts to choose from, whether runs may read the web and through which host, the limits, and what is left for the day and the hour. `budget.scope` says whose requests of the day are counted: `person`, or `server` once everyone's are used up. |
 | `POST /api/ai/runs/preview` | the same | The steps a run would take, its model calls and its time at most. The model isn't asked and nothing is stored. |
-| `GET /api/ai/runs` | the owner | Their runs, latest first (`origin`, `originId`, `open`, `unseen`, `limit` up to 200). |
-| `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests. Reading a finished run marks it seen. |
+| `GET /api/ai/runs` | the owner | Their runs, latest first (`origin`, `originId`, `open`, `unseen`, `limit` up to 200), also while `aiRuns` is off. Each has a `title` (the start of the question, or the automation's name) and a `pageId` (the page asked about, or the automation's database); both are null when there is none or the owner can't read it any more. |
+| `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests, also while `aiRuns` is off (`runsOn` is then false, and the suggestions can only be read). Reading a finished run marks it seen. |
 | `POST /api/ai/runs/:id/cancel` | the owner | Stops a run that isn't over. |
 | `DELETE /api/ai/runs/:id`, `DELETE /api/ai/runs` | the owner | Deletes a run, or all of them (`origin` and `originId` narrow it), with their answers. A run at work is stopped first. |
 | `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place`, `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `problem` (why it can't be applied as things are, or null) and `revision`. |
@@ -613,8 +631,8 @@ The plugin registers its service with `whispmind.ai.provide` when it starts:
 - `retrieve(request)` finds passages in the pages the person may read, or in one page and what is under it at that
   moment, and in the built-in help (titles in the `language` of the request). It finds nothing in a source the
   administrator turned off. For pages, `databases` lists the ids of the databases whose rows may answer, best first: the
-  run reads them itself, with the person's rights at that moment. It is absent when questions on everything are off, and a
-  run about everything then reads no database.
+  run reads them itself, with the person's rights at that moment. It is absent when questions on everything are off, and
+  a run about everything then reads no database.
 - `search(request)` asks the web search service for up to `max` results: their address, title and a few lines, as plain
   text. It is there only when a service is set up and can be used; `info()` then says `search: true` and gives its host.
   `language` is the one the person reads. Its errors carry the same kinds as those of `complete`, never the service's

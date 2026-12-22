@@ -224,8 +224,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   ready-made template), only where the person may make them. Nothing is changed by the run itself.
 - Groundwork for assistant runs: routes under `/api/ai` with which a person sees what they may start and how much they
   have left, previews a run before it starts, and reads, stops and deletes their own runs. Administrators can list
-  everyone's runs under `/api/admin/ai`, without any of their text, and stop them. All of them answer 404 while AI runs
-  are turned off, and API tokens can't use them (docs/AI_ASSISTANT.md).
+  everyone's runs under `/api/admin/ai`, without any of their text, and stop them. While AI runs are turned
+  off they answer 404, except for reading and deleting one's own runs, and API tokens can't use them
+  (docs/AI_ASSISTANT.md).
 - Groundwork for assistant runs: the owner of a run from the chat gets a notification on their devices when it is over,
   only while no Whispmind tab of theirs is open. It doesn't show the question or the answer, and no e-mail is sent.
 - Activity log: a new "AI runs" filter shows when a run started and ended, whose it is, whether it came from the chat or
@@ -274,8 +275,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Administration has an "AI" section for AI runs: the switches (runs, AI steps in automations, guests, web), the allowed
   and refused web domains, the limits of runs, the state of the web search service, and everyone's runs without their
   text, which administrators can stop (docs/AI_ASSISTANT.md).
-- My account has an "AI activity" list of one's own AI runs while runs are on: stop those under way, and delete one or
-  all of them with their answers and suggested changes (docs/AI_ASSISTANT.md).
+- My account has an "AI activity" list of one's own AI runs: stop those under way, and delete one or all of them with
+  their answers and suggested changes. Each run is named by the start of its question or by its automation, with a link
+  to the page or database it came from while you can open it (docs/AI_ASSISTANT.md).
 - In a database's automations, members can set up the "Ask the AI" step (instructions, what it may read, its depth, and a
   text, named values or new rows as the result), where an administrator allows AI in automations (docs/BUTTONS.md).
 - The list of automations can run a failed or skipped run again, and shows the last AI run to the person it works for.
@@ -283,6 +285,20 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   soon, and a weekly web search for events nearby, added as new ideas marked as suggested (docs/EDITOR.md).
 - MCP: `create_database_automation` and `update_database_automation` take `conditions` and `timeZone`. An update that
   leaves them out keeps those saved, and an empty list removes the conditions.
+- AI assistant: questions about what is in databases ("Which payments are still open, and what do they add up to?") are
+  answered from their rows, with counts and sums that Whispmind works out over all rows, and the database is named as
+  the source. Rows are read with your rights at that moment (docs/AI_ASSISTANT.md).
+- Work in steps has a step that reads the rows of up to three databases that fit the request. A question may take one
+  model call more for it: 3 to 6 at Standard, 3 to 12 at Thorough. About one row, a run is given all the values of that
+  row as they are now, and nothing of the other rows of its database.
+- Plugins can list the databases a person may read and get their rows as text for a model (`content.databases`,
+  `content.databasesOn`, `content.rows`; docs/PLUGINS.md).
+- Plugins can give a number setting a smallest and a largest value (`min` and `max` in the manifest). The form and the
+  server refuse other numbers and name the bounds (docs/PLUGINS.md).
+- Plugins can copy text with `whispmind.ui.copyText`, also at a plain http address, and get the `details` of the
+  server's errors in their browser code (docs/PLUGINS.md).
+- API: the answer to adding, changing or copying a row says `automationsRan` when steps of automations ran for the
+  change, as other rows may then have changed too (docs/API.md).
 
 ### Changed
 
@@ -343,9 +359,38 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   and suggested changes.
 - AI assistant: the built-in help covers work in steps, web search, suggested changes and the AI step of automations, and
   administrators see in the chat why the web search doesn't work.
-- The plugin's description and the guided tour say that automations with an AI step send text without a click.
+- The guided tour, the README and the website say what is sent to the AI service without a click once an administrator
+  allows it: by automations with an AI step, and by the search by meaning. The plugin's description names the
+  automations.
 - MCP: the descriptions of the automation tools name the trigger for removed rows, the time before a date, and whose
   changes a trigger may count.
+- AI assistant: the built-in help also covers weekdays and schedules, weather conditions, your own reminders, start
+  pages, the planning hub and calendars followed by their address, and says how to create a page. It finds the right
+  sections for more ways of asking in all five languages, and one for each part of a question.
+- AI assistant: only sections of the help that are clearly about the question are named under an answer, with a title
+  in your language.
+- AI assistant: answers are asked to write dates the way their language does.
+- Work in steps: the review of a short answer uses one thinking effort less than the answer, but not less than the
+  lowest one administrators chose.
+- AI assistant: the number settings refuse impossible values, such as a negative number of requests or more than 3,600
+  seconds. The plugin goes to version 1.12.0.
+- AI assistant chat: the dot for a new answer stays until its conversation is on screen. Opened on another one, the
+  chat names that conversation and offers to open it, and the history marks it.
+- While AI runs are turned off, you can still read and delete your own earlier runs, also in old conversations. Their
+  suggested changes can be read, but not applied.
+- An automation's AI step that adds rows from the web adds nothing when it could read no web page. The run is logged as
+  skipped, with the reason, instead of adding ideas from the model's memory or from the few words a search says of a
+  page (docs/BUTTONS.md).
+- AI steps are given the currency of amounts, for currency columns, formulas shown as a currency and rollups of them.
+- Automations: the trigger on a Person column offers the people to choose from, and the list of automations shows their
+  names instead of ids.
+- The editor of an automation offers the variables of the forecast once a weather condition is set.
+- The steps of automations and buttons show select and status options by name, and the planning hub's automations refer
+  to columns by name.
+- The activity log says which database an automation belongs to, when the reader can open it, and marks automations
+  without a name.
+- Imported HTML is read with the exact names of styles: text that Word marks as bold only for scripts written from
+  right to left is no longer bold.
 
 ### Fixed
 
@@ -375,6 +420,69 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   plugin that is turned off, replaced or removed while it is still stopping stays stopped.
 - A file named only in a private conversation with the assistant, or in an AI run, can be deleted. Before, it was refused
   as still in use.
+- AI assistant: a database is no longer treated as empty, and numbers of unrelated pages are no longer added up in its
+  place.
+- Work in steps: a run that suggests changes no longer says that nothing was done or that it can't change anything.
+- Work in steps: tasks and requests to people in notes are no longer reported as instructions hidden in a source.
+- In rows added by an automation's AI step, the review no longer objects to links given as source numbers, and the
+  pages those rows link to are marked as used.
+- The round button of the AI assistant no longer covers Send in the comments panel, and comments opened beside the chat
+  come in front of it.
+- AI assistant chat: the keyboard stays in the chat after History, Stop, Send, a suggestion or a deleted conversation,
+  so Escape still closes it.
+- AI assistant chat: Copy under an answer works on servers opened at a plain http address, and says when the browser
+  refuses.
+- AI assistant chat: tables in answers keep their words whole and scroll sideways when they are too wide.
+- AI assistant chat: a full conversation says so once, and starting a new one keeps the question that was typed.
+- AI assistant chat: when the AI service or the server says how long to wait, the chat shows the time.
+- AI assistant chat: small grey text is readable in the dark look, and the bar at the top stays on one row when the
+  thinking effort is shown.
+- A number among a plugin's settings can be emptied to type another one, and long addresses in the help of a setting
+  are no longer cut on phones.
+- CalDAV calendar: the tabs of the set-up keep the keyboard focus, and its text fields line up with the lists beside
+  them. The plugin goes to version 1.2.1.
+- A dialog taller than the window scrolls. On small screens, the last buttons of the list of automations and of "Remind
+  before…" could not be reached.
+- Dialogs keep the keyboard: the focus goes into a dialog as it opens, Tab stays in it, Escape closes the one on top,
+  and closing it gives the focus back to where it was.
+- A dialog opened from a column's menu covers the whole window; a strip of it stayed uncovered.
+- After a template with automations is used, the notice about them has the focus. Keys typed there went into the new
+  page's title.
+- A small menu that grows after it opened, such as Later with its date field, no longer runs out of the window.
+- The menu Later of a reminder and of a notification works by keyboard: arrow keys, Home, End, Tab and Escape.
+- Editing a postponed reminder shows the time it was postponed to.
+- Enter in quick capture no longer drops a reminder date that is filled in by half; the browser points at the field, as
+  with the Add button.
+- In quick capture and in the reminder dialog, the message about an earlier try goes away with the next change.
+- On phones, a reminder's buttons are under its text, its time is always readable, and long headings and addresses no
+  longer run out of the page.
+- When marking a reminder as done or changing an e-mail setting fails, the app says so and shows what is still the
+  case.
+- In the repeat dialog, typing a number of months such as 36 no longer turns the choice into Quarterly on the way, and
+  a number field can be emptied while typing.
+- Home opens at once after the page chosen as start page was moved to the trash or is no longer shared.
+- The app no longer asks the server for a guest's start page, which guests don't have.
+- A checkbox of a public database form that the visitor did not tick is never stored as ticked, even when its column's
+  default value or the row template says so.
+- An automation that waits for a person in a Person column goes off when that person is added to the cell, also next to
+  others, and when the person was saved by name.
+- Rows that an automation adds or changes right after an edit show in the table at once, without reloading the page.
+- Saving an automation says what is missing: a step, the database, the webhook address or whom to notify.
+- Notices about a row or page without a title call it "Untitled", in the language of the person told.
+- Filter rules and the conditions of automations wrap in narrow windows, so dates and values stay readable.
+- Long automation names show in full in the list, and German group headings keep the capital letter of the column's
+  name.
+- Texts about reminders, notifications, automation steps and the weather fit what the app does now.
+- Planning hub: a repeating payment set back to Open and marked Paid again no longer creates a second next payment. The
+  new date "Next one added on" on the payment records it (docs/EDITOR.md).
+- Upcoming events keeps names readable in a narrow column, and no longer lists rows whose status is in the Done group,
+  such as paid payments and finished tasks.
+- The settings of a Database rows block stay beside the block after you choose its database, instead of jumping to the
+  corner of the window.
+- Planning hub: key figures and lists are no longer cut or wrapped, and Getting started says where to type the calendar
+  commands.
+- HTML files with elements nested thousands of levels deep can be imported. Elements deeper than 100 levels are read
+  without the ones around them.
 
 ### Security
 
@@ -416,6 +524,10 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Deleting an account stops its AI runs at once, including a request to the AI service that is under way.
 - Addresses of a local NAT64 network (`64:ff9b:1::/48`) count as local ones: link previews, image imports and webhooks
   can't reach them unless the local network is allowed.
+- Importing an HTML file takes time in proportion to its size. A file with thousands of tags or comments never closed,
+  or a style repeated thousands of times, could hold up the whole server.
+- A small HTML file with tables of very uneven rows can no longer use up the server's memory when it is imported. Once
+  its tables would need more than 50,000 empty cells in all, those that would pass the limit become paragraphs.
 
 ## [6.1.0] - 2026-12-19
 

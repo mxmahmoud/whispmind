@@ -231,7 +231,10 @@ server.
 
 The automation runs with the rights of the person who set it up and uses their requests of the day. An automation starts
 one AI run at a time, about a minute apart: rows added together take turns. When the requests or the runs of the day are
-used up, or the service doesn't answer, the run is skipped, which never pauses the automation.
+used up, or the service doesn't answer, the run is skipped, which never pauses the automation. It is also skipped when
+the step is to add rows from the web and no web page could be read: nothing is added, the steps after it don't run, and
+the log says why. What the search service says of a page that couldn't be read isn't enough for rows; a text or values
+may still use it.
 
 A change made by an API token can still set off an automation with an AI step that a member turned on: it runs as that
 member, with their budget. People who can only read the database see that there is an AI step, but not its instructions.

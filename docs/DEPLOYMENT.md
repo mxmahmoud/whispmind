@@ -528,6 +528,8 @@ How files become pages:
   Markdown reads back as it was.
 - HTML and Word keep headings, lists, tables, images, links, bold and italic; formatting the editor doesn't
   have is left out.
+- HTML elements nested more than 100 levels deep are read without the elements around them. Rows shorter than others in
+  their table are filled up with empty cells, at most 50,000 in a file: tables that would need more become paragraphs.
 
 The report at the end counts the pages, databases, rows, files and links made, and lists what was **imported
 differently** (embedded content kept as a link, forms or navigation menus left out, files too large…): open a line

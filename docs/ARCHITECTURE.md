@@ -148,10 +148,21 @@ conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of an automat
 - **Web.** Whether a step may use the web is worked out again when it starts (`ctx.run.input.web`), and the step itself
   has to check it.
 - **Recipes.** `ai-recipes.ts` holds the two recipes. `answer`, for a question in the chat: plan, passages of the pages,
-  of the help and of the web, notes on each sub-question (thorough only), draft, review, corrections, suggested changes,
-  check. `task`, for an automation's instructions: web searches to make, pages and web pages, draft (a text, values or
-  rows), review and corrections (checked only), check. The server decides every step and models get no tools. The plan
-  and the web searches are made from the person's or the author's own words, before anything is read.
+  rows of databases, passages of the help and of the web, notes on each sub-question (thorough only), draft, review,
+  corrections, suggested changes, check. `task`, for an automation's instructions: web searches to make, pages, rows of
+  databases and web pages, draft (a text, values or rows), review and corrections (checked only), check. The server
+  decides every step and models get no tools. The plan and the web searches are made from the person's or the author's
+  own words, before anything is read.
+- **Rows of databases.** `ai-databases.ts` lists the databases a person may read and gives the rows of one as text, for
+  runs and, through `whispmind.content`, for the assistant's chat. Rights are read at that moment. Counts and sums come
+  from one pass over the few cells they need, kept in memory until a row changes; at most 200 rows are read in full and
+  60 shown. In `answer`, the model chooses among at most 40 databases by number, with conditions from a closed list
+  (`ROW_STATUS`, `ROW_DATE`, `person: "me"`). The server drops anything else in its answer, so that a title written by
+  someone else can at most have another readable database read. No call is made for it when calls run short, when the
+  pages aren't searched, or when a page has three databases or fewer; `task` never makes one. A run about one page reads
+  only the databases under it or shown on it: for a row, its own cells (`readRowCells`) and not its database, which holds
+  the other rows. Databases in a template are left out, unless the page is in it. Moments stored with an offset are given
+  in the server's time zone, in which "today" is worked out.
 - **What a step keeps.** `output` holds titles, addresses and counts, shown in the timeline through the recipe's
   `shown()`. The texts read or written are the step's `detail`, which later steps can use and which is cleared after
   `aiRunKeepDays`. What an automation gave its run to read (`request.data` and `request.rowUrl` in the run's `input`) is
@@ -181,7 +192,8 @@ conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of an automat
 - **Progress.** The phase and the last 4,000 characters being written are kept in memory only. The owner's tabs get an
   `ai_run` live event with the run's id, at most once a second for each run, and read the run again.
 - **Routes, log and notices.** `routes/ai.ts` holds the routes of a person's own runs (`/api/ai`) and those of
-  administrators (`/api/admin/ai`), which give no text of a run. `ai-run-log.ts` listens to the engine (`app.aiRuns.on`)
+  administrators (`/api/admin/ai`), which give no text of a run. While AI runs are off they answer 404, except for
+  listing, reading and deleting one's own runs. `ai-run-log.ts` listens to the engine (`app.aiRuns.on`)
   and writes the lines of the activity log and the push that tells an owner without an open tab that a run from the chat
   is over. A run deleted before it was over is reported to the listeners as cancelled.
 - **Applying a suggested change.** `ai-proposals.ts` works out what a suggestion would do now (for the preview and for
