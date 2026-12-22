@@ -200,9 +200,12 @@ choisissez pas d'effort (voir « Modifications »).
 - Ce que l'IA a écrit n'est envoyé qu'au propriétaire de la routine. Une étape qui l'envoie à d'autres prévient
   maintenant le propriétaire à leur place, et ne peut plus être enregistrée ainsi : écrivez vous-même le texte des
   autres, ou utilisez `{{result}}`. Il ne peut pas non plus servir de titre à une nouvelle page.
+- Un avis d'une routine qui contient ce que l'IA a écrit parvient maintenant au propriétaire de la routine aussi quand
+  c'est sa propre modification qui l'a déclenchée.
 - Quand d'autres peuvent voir son résultat, une étape d'IA qui travaille sur sa propre ligne ou sur une vue d'une base
   de données ne reçoit plus les titres et les valeurs d'autres bases de données, ni les blocs synchronisés créés sur
-  d'autres pages.
+  d'autres pages. Ces valeurs ne décident pas non plus des lignes d'une vue qu'elle reçoit, ni de leur ordre : une vue
+  filtrée sur l'une d'elles ne donne aucune ligne, et un tri sur l'une d'elles n'a aucun effet.
 - La raison d'un échec n'est donnée qu'au propriétaire de la routine. Tous les autres, scripts et agents compris, voient
   comment l'exécution s'est passée, en codes et en chiffres (`error` et `note` sont `null` pour eux), et ces textes sont
   supprimés quand quelqu'un reprend la routine.
@@ -216,6 +219,9 @@ choisissez pas d'effort (voir « Modifications »).
   l'ouvrir le reçoivent. Avant, il menait à la base de données de la routine.
 - Le résultat d'une formule dans le texte d'une étape est inséré tel quel : une variable écrite dans une cellule n'est
   plus remplacée.
+- Un bouton ou une routine dont une étape a besoin d'une valeur d'une base de données que certaines des personnes qui
+  peuvent ouvrir son emplacement ne peuvent pas ouvrir échoue désormais avant que cette étape n'écrive quoi que ce soit,
+  et dit seulement à la personne au nom de qui l'étape s'exécute quelle base de données partager.
 - Les messages disant qu'une routine a échoué ou a été mise en pause ouvrent son historique, et comptent dans les 30
   notifications qu'une personne reçoit par heure.
 - `POST /api/automations/:id/run` renvoie aussi l'exécution lancée dans `run` (`{ "id" }`, ou `null`).
@@ -280,13 +286,17 @@ choisissez pas d'effort (voir « Modifications »).
   ne retire jamais l'étape sans le dire.
 - Une routine déclenchée par une requête faite avec un jeton d'API s'exécute avec les droits de son propriétaire et
   n'échoue plus en dehors des espaces du jeton.
-- Dans une condition d'une routine ou de « Rappeler avant une date », appuyer sur Entrée juste après la saisie
-  n'enregistre plus le texte sans ses dernières lettres.
+- Quand une routine ne peut pas s'exécuter parce que son propriétaire n'a plus le droit de modifier la base de données
+  ou n'a plus de compte, la raison donnée dans l'avis et dans l'historique est maintenant dans la langue du propriétaire
+  au lieu d'être toujours en anglais.
+- Dans une vue liée, les personnes qui peuvent seulement lire la base de données ne se voient plus proposer une nouvelle
+  routine qu'elles ne pourraient pas enregistrer.
 - Assistant IA : un proxy inverse ne coupe plus une réponse pendant que le modèle réfléchit longtemps : le serveur
   envoie une courte marque toutes les 10 secondes jusqu'au premier mot.
 - Assistant IA : les réponses des modèles de raisonnement de Mistral, qui arrivent en morceaux, sont lues correctement.
 - Assistant IA : Copier sous une réponse fonctionne sur les serveurs ouverts à une adresse en simple `http://`, et le
   petit texte gris est lisible dans l'apparence sombre.
+- Assistant IA : en espagnol, l'indication dans le champ de la discussion tient sur un écran de téléphone.
 - Une routine qui attend une personne dans une colonne Personne se déclenche quand cette personne est ajoutée à la
   cellule, même à côté d'autres. Le nom d'une personne ne la déclenchait jamais.
 - Les lignes qu'une routine ajoute ou modifie juste après une modification apparaissent dans le tableau sans recharger
@@ -298,7 +308,15 @@ choisissez pas d'effort (voir « Modifications »).
   cochée, même quand le modèle de ligne la coche.
 - Les notifications de rappel ne montrent plus l'identifiant interne de l'icône personnalisée d'une page, et
   l'application le dit quand marquer un rappel comme terminé ou changer un choix d'e-mail échoue.
+- Le texte gris de la page Notifications est plus lisible en mode sombre.
+- Pour un fichier que Whispmind a supprimé de lui-même, le journal d'activité indique « Automatiquement » au lieu de «
+  Personne inconnue ».
 - Dans l'éditeur des boutons et des routines, les variables peuvent être insérées au clavier.
+- Dans l'éditeur des boutons et des routines, une colonne formule ou agrégation est maintenant proposée comme une valeur
+  calculée par une formule. Avant, sa valeur était toujours vide.
+- Une étape qui crée une page ne laisse plus de page vide quand une formule de son contenu échoue.
+- Une formule dont la date est hors limites n'empêche plus d'ouvrir toute la base de données ; l'erreur reste dans sa
+  cellule.
 - Une fenêtre plus haute que l'écran défile, pour que ses derniers boutons soient accessibles, et une fenêtre ouverte
   depuis le menu d'une colonne couvre tout l'écran.
 - Un petit menu qui grandit après son ouverture ne sort plus de la fenêtre, et les réglages d'un bloc Lignes d'une base
@@ -325,12 +343,22 @@ choisissez pas d'effort (voir « Modifications »).
   de ces routines.
 - Un jeton d'API ne peut plus enregistrer ni activer une automatisation qui calcule sur une vue d'une base de données
   hors des espaces du jeton.
+- Les formules (`{{= ...}}`) et les calculs (`{{calc…}}`) des étapes des boutons et des routines n'utilisent plus les
+  valeurs d'une autre base de données que si toutes les personnes qui peuvent ouvrir l'emplacement du bouton ou de la
+  routine peuvent aussi ouvrir cette base, sauf quand les étapes ne font que prévenir la personne au nom de qui elles
+  s'exécutent. Dans les versions précédentes, quelqu'un qui pouvait modifier une base partagée pouvait faire écrire par
+  une telle étape des valeurs d'une base privée à un endroit où il pouvait les lire.
 - Une étape d'IA n'ouvre plus une adresse web que la synchronisation d'un calendrier ou un autre service connecté vient
   de mettre dans une ligne, ni une adresse dont on ne sait pas qui l'a mise là.
 - Activer une automatisation avec un jeton d'API est vérifié comme l'enregistrer : ses étapes doivent rester dans les
   espaces du jeton.
 - Un envoi de la synchronisation de l'application de bureau ne peut plus déplacer une colonne ou une vue d'une autre
   base, peut-être dans un autre espace, vers la base qu'il nomme.
+- Un envoi de la synchronisation de l'application de bureau ne peut plus créer une colonne que l'application elle-même
+  refuserait à la personne qui l'envoie : une relation vers une base qu'elle ne peut pas ouvrir, une relation à double
+  sens vers une base qu'elle ne peut pas modifier, une autre base pour une relation existante, ou une formule, une
+  relation, une agrégation ou un bouton à la place d'une autre colonne. Dans les versions précédentes, les éditeurs d'un
+  espace pouvaient le faire.
 - Un texte Markdown (un import, la réponse d'un formulaire public, la réponse d'un modèle) ne peut plus faire tomber ni
   bloquer le serveur avec une imbrication très profonde, de longues suites d'espaces ou de très larges tableaux. Les
   citations, les listes et les blocs repliables sont lus jusqu'à 20 niveaux de profondeur, et le gras, l'italique et les

@@ -191,8 +191,12 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
 - Lo que escribió la IA se envía solo al propietario de la rutina. Un paso que lo envía a otras personas avisa ahora al
   propietario en su lugar, y ya no se puede guardar así: escribe tú el texto de los demás, o usa `{{result}}`. Tampoco
   puede ser el título de una página nueva.
+- Un aviso de una rutina que contiene lo que escribió la IA llega ahora al propietario de la rutina también cuando fue
+  su propio cambio el que la disparó.
 - Cuando otros pueden ver su resultado, un paso de IA que trabaja con su propia fila o con una vista de una base de
-  datos ya no recibe títulos ni valores de otras bases de datos, ni bloques sincronizados creados en otras páginas.
+  datos ya no recibe títulos ni valores de otras bases de datos, ni bloques sincronizados creados en otras páginas. Esos
+  valores tampoco deciden qué filas de una vista recibe, ni en qué orden: una vista que filtra por uno de ellos no da
+  ninguna fila, y ordenar por uno de ellos no tiene efecto.
 - El motivo por el que falló una ejecución se dice solo al propietario de la rutina. Todos los demás, scripts y agentes
   incluidos, ven cómo fue en códigos y números (`error` y `note` son `null` para ellos), y esos textos se eliminan
   cuando alguien se hace cargo de la rutina.
@@ -206,6 +210,9 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
   pueden abrirla. Antes llevaba a la base de datos de la propia rutina.
 - El resultado de una fórmula en el texto de un paso se inserta tal cual: una variable escrita en una celda ya no se
   rellena.
+- Un botón o una rutina cuyo paso necesita un valor de una base de datos que no todas las personas que pueden abrir su
+  lugar pueden abrir falla ahora antes de que ese paso escriba nada, y dice solo a la persona en cuyo nombre se ejecuta
+  qué base de datos hay que compartir.
 - Los avisos de que una rutina ha fallado o se ha puesto en pausa abren su historial, y cuentan para los 30 avisos que
   una persona recibe por hora.
 - `POST /api/automations/:id/run` responde también con la ejecución que inició en `run` (`{ "id" }`, o `null`).
@@ -268,14 +275,17 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
   sin avisar.
 - Una rutina disparada por una solicitud con un token de API se ejecuta con los permisos de su propietario, y ya no
   falla fuera de los espacios del token.
-- En una condición de una rutina o de «Recordar antes de una fecha», pulsar Intro justo después de escribir ya no guarda
-  el texto sin sus últimas letras.
+- Cuando una rutina no puede ejecutarse porque su propietario ya no puede editar la base de datos o ya no tiene cuenta,
+  el motivo del aviso y del historial aparece ahora en el idioma del propietario en lugar de siempre en inglés.
+- En una vista vinculada, a las personas que solo pueden leer la base de datos ya no se les ofrece una rutina nueva que
+  no podrían guardar.
 - Asistente de IA: un proxy inverso ya no corta una respuesta mientras el modelo piensa mucho tiempo: el servidor envía
   una breve marca cada 10 segundos hasta la primera palabra.
 - Asistente de IA: las respuestas de los modelos de razonamiento de Mistral, que llegan por partes, se leen
   correctamente.
 - Asistente de IA: Copiar bajo una respuesta funciona en servidores abiertos con una dirección `http://` sin cifrar, y
   el texto gris pequeño se lee bien en el aspecto oscuro.
+- Asistente de IA: en español, la indicación del campo del chat cabe en la pantalla de un teléfono.
 - Una rutina que espera a una persona en una columna de personas se dispara cuando esa persona se añade a la celda,
   también junto a otras. El nombre de una persona nunca la disparaba.
 - Las filas que una rutina añade o cambia justo después de una edición aparecen en la tabla sin recargar la página.
@@ -286,7 +296,14 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
   cuando la plantilla de fila la marca.
 - Las notificaciones de recordatorios ya no muestran el identificador interno del icono personalizado de una página, y
   la aplicación lo dice cuando falla marcar un recordatorio como hecho o cambiar una opción de correo.
+- El texto gris de la página Notificaciones se lee mejor en el modo oscuro.
+- Para un archivo que Whispmind eliminó por sí solo, el registro de actividad dice «Automáticamente» en lugar de
+  «Persona desconocida».
 - En el editor de botones y rutinas, las variables pueden insertarse con el teclado.
+- En el editor de botones y rutinas, una columna de fórmula o de rollup se ofrece ahora como un valor que calcula una
+  fórmula. Antes, su valor salía siempre vacío.
+- Un paso que crea una página ya no deja una página vacía cuando falla una fórmula de su contenido.
+- Una fórmula cuya fecha está fuera de los límites ya no impide abrir toda la base de datos; el error queda en su celda.
 - Un cuadro de diálogo más alto que la ventana se desplaza, para que se alcancen sus últimos botones, y uno abierto
   desde el menú de una columna cubre toda la ventana.
 - Un menú pequeño que crece después de abrirse ya no se sale de la ventana, y los ajustes de un bloque Filas de base de
@@ -313,12 +330,21 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
   rutinas.
 - Un token de API ya no puede guardar ni activar una automatización que calcula sobre una vista de una base de datos
   fuera de los espacios del token.
+- Las fórmulas (`{{= ...}}`) y los cálculos (`{{calc…}}`) de los pasos de botones y rutinas solo usan ya valores de otra
+  base de datos cuando todas las personas que pueden abrir el lugar del botón o de la rutina pueden abrir también esa
+  base de datos, salvo cuando los pasos solo avisan a la persona en cuyo nombre se ejecutan. En versiones anteriores,
+  quien podía editar una base de datos compartida podía hacer que un paso así escribiera valores de una base privada
+  donde pudiera leerlos.
 - Un paso de IA ya no abre una dirección web que la sincronización de un calendario u otro servicio conectado acaba de
   poner en una fila, ni una cuando no se sabe quién la puso ahí.
 - Activar una automatización con un token de API se comprueba como guardarla: sus pasos tienen que quedarse en los
   espacios del token.
 - Un envío de la sincronización de escritorio ya no puede mover una columna o una vista de otra base de datos, quizá de
   otro espacio, a la base de datos que nombra.
+- Un envío de la sincronización de escritorio ya no puede crear una columna que la propia aplicación negaría a quien la
+  envía: una relación con una base de datos que no puede abrir, una relación bidireccional con una que no puede editar,
+  otra base de datos para una relación existente, o una fórmula, una relación, un rollup o un botón en lugar de otra
+  columna. En versiones anteriores, los editores de un espacio podían hacerlo.
 - Un texto en Markdown (una importación, la respuesta de un formulario público, la respuesta de un modelo) ya no puede
   hacer caer ni bloquear el servidor con un anidamiento muy profundo, largas series de espacios o tablas muy anchas. Las
   citas, las listas y los desplegables se leen hasta 20 niveles de profundidad, y la negrita, la cursiva y otras marcas

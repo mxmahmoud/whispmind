@@ -178,8 +178,12 @@ Changed).
 - What the AI wrote is sent to the routine's owner only. A step that sends it to other people now tells the owner
   instead, and can't be saved again like that: write the others' text yourself, or use `{{result}}`. It can't be the
   title of a new page either.
+- A notice of a routine that holds what the AI wrote now also reaches the routine's owner when their own change set the
+  routine off.
 - When others can see its result, an AI step that works on its own row or on a view of a database is no longer given
-  titles and values from other databases, nor synced blocks made on other pages.
+  titles and values from other databases, nor synced blocks made on other pages. Such values don't decide either which
+  rows of a view it is given, or in which order: a view that filters by one gives no rows, and a sort by one has no
+  effect.
 - Why a run failed is told to the routine's owner only. Everyone else, scripts and agents included, sees how it went in
   codes and counts (`error` and `note` are `null` for them), and these texts are deleted when somebody takes the routine
   over.
@@ -191,6 +195,8 @@ Changed).
 - The message of a routine without a row leads to the page or database it wrote to, and only people who can open that
   get it. Before, it led to the routine's own database.
 - The result of a formula in a step's text is put in as it is: a variable written in a cell is no longer filled in.
+- A button or routine whose step needs a value from a database that not everyone who can open its place can open now
+  fails before that step writes anything, and tells only the person it runs as which database to share.
 - Notices that a routine failed or was paused open its history, and count towards the 30 notices a person gets in an
   hour.
 - `POST /api/automations/:id/run` also answers the `run` it started (`{ "id" }`, or `null`).
@@ -247,13 +253,15 @@ Changed).
   whole list from loading. It is shown as unreadable, and saving never removes the step unnoticed.
 - A routine set off by a request with an API token runs with its owner's rights, and no longer fails outside the token's
   spaces.
-- In a condition of a routine or of "Remind before a date", pressing Enter right after typing no longer saves the text
-  without its last letters.
+- When a routine can't run because its owner may no longer edit the database or no longer has an account, the reason in
+  the notice and in the history is now in the owner's language instead of always English.
+- In a linked view, people who can only read the database are no longer offered a new routine that they could not save.
 - AI assistant: a reverse proxy no longer cuts an answer while the model thinks for a long time: the server sends a
   short mark every 10 seconds until the first word.
 - AI assistant: answers of Mistral's reasoning models, which arrive in pieces, are read correctly.
 - AI assistant: Copy under an answer works on servers opened at a plain `http://` address, and small grey text is
   readable in the dark look.
+- AI assistant: in Spanish, the hint in the chat field fits a phone screen.
 - A routine that waits for a person in a Person column goes off when that person is added to the cell, also next to
   others. A person's name never set it off.
 - Rows that a routine adds or changes right after an edit show in the table without reloading the page.
@@ -264,7 +272,14 @@ Changed).
   ticks it.
 - Reminder notifications no longer show the internal id of a page's custom icon, and the app says so when marking a
   reminder as done or changing an e-mail choice fails.
+- The grey text on the Notifications page is easier to read in the dark look.
+- The activity log says "Automatically", not "Unknown person", for a file that Whispmind deleted by itself.
 - In the editor of buttons and routines, variables can be inserted with the keyboard.
+- In the editor of buttons and routines, a formula or rollup column is now offered as a value that a formula works out.
+  Before, its value always came out empty.
+- A step that creates a page no longer leaves an empty page behind when a formula in its content fails.
+- A formula whose date is out of range no longer keeps the whole database from opening; the error stands in its own
+  cell.
 - A dialog taller than the window scrolls, so that its last buttons can be reached, and one opened from a column's menu
   covers the whole window.
 - A small menu that grows after it opened no longer runs out of the window, and the settings of a Database rows block
@@ -287,11 +302,19 @@ Changed).
   change. They showed that person the instructions, recipients and addresses of those routines.
 - An API token can no longer save or turn on an automation that calculates over a view of a database outside the token's
   spaces.
+- Formulas (`{{= ...}}`) and calculations (`{{calc…}}`) in the steps of buttons and routines now use values from another
+  database only when everyone who can open the button's or routine's place can open that database too, except where the
+  steps only notify the person they run as. In earlier versions, somebody who could edit a shared database could have
+  such a step write values from a private one where they could read them.
 - An AI step no longer opens a web address that a calendar sync or another connected service has just put into a row,
   nor one when it isn't known who put it there.
 - Turning an automation on with an API token is checked like saving it: its steps must stay within the token's spaces.
 - A desktop sync push can no longer move a column or a view of another database, possibly in another space, into the
   database it names.
+- A desktop sync push can no longer set up a column that the app itself would refuse to the person who pushes: a
+  relation into a database they can't open, a two-way relation into one they can't edit, another database for an
+  existing relation, or a formula, relation, rollup or button in place of another column. Editors of a space could do
+  this in earlier versions.
 - Markdown text (an import, a public form's answer, a model's answer) can no longer crash or hold up the server with
   very deep nesting, long runs of spaces, or very wide tables. Quotes, lists and toggles are read up to 20 levels deep,
   and bold, italics and other marks up to 10; what is deeper stays as text.

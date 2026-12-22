@@ -193,8 +193,12 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
 - Ciò che ha scritto l'IA viene inviato solo al proprietario della routine. Un passaggio che lo invia ad altre persone
   avvisa ora il proprietario al loro posto, e non può più essere salvato così: scrivi tu il testo per gli altri, o usa
   `{{result}}`. Non può nemmeno essere il titolo di una nuova pagina.
+- Un avviso di una routine che contiene ciò che ha scritto l'IA arriva ora al proprietario della routine anche quando è
+  stata una sua modifica a farla scattare.
 - Quando altri possono vedere il suo risultato, un passaggio di IA che lavora sulla propria riga o su una vista di un
-  database non riceve più titoli e valori di altri database, né blocchi sincronizzati creati in altre pagine.
+  database non riceve più titoli e valori di altri database, né blocchi sincronizzati creati in altre pagine. Questi
+  valori non decidono nemmeno quali righe di una vista riceve, né in che ordine: una vista che filtra per uno di essi
+  non dà nessuna riga, e un ordinamento per uno di essi non ha effetto.
 - Il motivo per cui un'esecuzione non è riuscita viene detto solo al proprietario della routine. Tutti gli altri, script
   e agenti compresi, vedono com'è andata in codici e numeri (`error` e `note` sono `null` per loro), e questi testi
   vengono eliminati quando qualcuno prende in carico la routine.
@@ -208,6 +212,9 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
   aprirli. Prima portava al database della routine stessa.
 - Il risultato di una formula nel testo di un passaggio viene inserito così com'è: una variabile scritta in una cella
   non viene più compilata.
+- Un pulsante o una routine il cui passaggio ha bisogno di un valore di un database che non tutti quelli che possono
+  aprire il suo luogo possono aprire ora fallisce prima che quel passaggio scriva qualcosa, e dice solo alla persona per
+  conto della quale viene eseguito quale database condividere.
 - Gli avvisi che una routine non è riuscita o è stata messa in pausa aprono la sua cronologia, e contano tra i 30 avvisi
   che una persona riceve all'ora.
 - `POST /api/automations/:id/run` risponde anche con l'esecuzione avviata in `run` (`{ "id" }`, o `null`).
@@ -272,13 +279,16 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
   non toglie mai il passaggio senza dirlo.
 - Una routine fatta scattare da una richiesta con un token API viene eseguita con i diritti del suo proprietario, e non
   fallisce più fuori dagli spazi del token.
-- In una condizione di una routine o di «Ricorda prima di una data», premere Invio subito dopo aver digitato non salva
-  più il testo senza le ultime lettere.
+- Quando una routine non può essere eseguita perché il suo proprietario non può più modificare il database o non ha più
+  un account, il motivo nell'avviso e nella cronologia è ora nella lingua del proprietario invece che sempre in inglese.
+- In una vista collegata, a chi può solo leggere il database non viene più proposta una nuova routine che non potrebbe
+  salvare.
 - Assistente IA: un proxy inverso non interrompe più una risposta mentre il modello ragiona a lungo: il server invia un
   breve segno ogni 10 secondi fino alla prima parola.
 - Assistente IA: le risposte dei modelli di ragionamento di Mistral, che arrivano a pezzi, vengono lette correttamente.
 - Assistente IA: Copia sotto una risposta funziona sui server aperti a un semplice indirizzo `http://`, e il testo
   grigio piccolo è leggibile nell'aspetto scuro.
+- Assistente IA: in spagnolo, il suggerimento nel campo della chat sta nello schermo di un telefono.
 - Una routine che aspetta una persona in una colonna Persona scatta quando quella persona viene aggiunta alla cella,
   anche accanto ad altre. Il nome di una persona non la faceva mai scattare.
 - Le righe che una routine aggiunge o modifica subito dopo una modifica compaiono nella tabella senza ricaricare la
@@ -290,7 +300,15 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
   quando il modello di riga la spunta.
 - Le notifiche dei promemoria non mostrano più l'identificativo interno dell'icona personalizzata di una pagina, e l'app
   lo dice quando segnare un promemoria come fatto o cambiare una scelta per le e-mail non riesce.
+- Il testo grigio della pagina Notifiche si legge meglio nel tema scuro.
+- Per un file che Whispmind ha eliminato da sé, il registro delle attività dice «Automaticamente» invece di «Persona
+  sconosciuta».
 - Nell'editor di pulsanti e routine, le variabili possono essere inserite con la tastiera.
+- Nell'editor di pulsanti e routine, una colonna formula o rollup è ora proposta come valore calcolato da una formula.
+  Prima il suo valore risultava sempre vuoto.
+- Un passaggio che crea una pagina non lascia più una pagina vuota quando una formula nel suo contenuto fallisce.
+- Una formula la cui data è fuori dai limiti non impedisce più di aprire l'intero database; l'errore resta nella sua
+  cella.
 - Una finestra di dialogo più alta della finestra scorre, così che i suoi ultimi pulsanti siano raggiungibili, e una
   aperta dal menu di una colonna copre tutta la finestra.
 - Un piccolo menu che cresce dopo l'apertura non esce più dalla finestra, e le impostazioni di un blocco Righe di
@@ -315,12 +333,21 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
   non può modificare. Mostravano a quella persona le istruzioni, i destinatari e gli indirizzi di quelle routine.
 - Un token API non può più salvare né attivare un'automazione che calcola su una vista di un database fuori dagli spazi
   del token.
+- Le formule (`{{= ...}}`) e i calcoli (`{{calc…}}`) nei passaggi di pulsanti e routine usano ormai valori di un altro
+  database solo quando tutti quelli che possono aprire il luogo del pulsante o della routine possono aprire anche quel
+  database, tranne quando i passaggi avvisano soltanto la persona per conto della quale vengono eseguiti. Nelle versioni
+  precedenti, chi poteva modificare un database condiviso poteva far scrivere a un passaggio del genere valori di un
+  database privato dove poteva leggerli.
 - Un passaggio di IA non apre più un indirizzo web che la sincronizzazione di un calendario o un altro servizio
   collegato ha appena messo in una riga, né uno quando non si sa chi l'ha messo lì.
 - L'attivazione di un'automazione con un token API viene controllata come il salvataggio: i suoi passaggi devono restare
   negli spazi del token.
 - Un invio della sincronizzazione desktop non può più spostare una colonna o una vista di un altro database, magari di
   un altro spazio, nel database che nomina.
+- Un invio della sincronizzazione desktop non può più creare una colonna che l'app stessa rifiuterebbe a chi lo invia:
+  una relazione verso un database che non può aprire, una relazione bidirezionale verso uno che non può modificare, un
+  altro database per una relazione esistente, oppure una formula, una relazione, un rollup o un pulsante al posto di
+  un'altra colonna. Nelle versioni precedenti potevano farlo gli editor di uno spazio.
 - Un testo Markdown (un'importazione, la risposta di un modulo pubblico, la risposta di un modello) non può più far
   cadere né bloccare il server con un annidamento molto profondo, lunghe serie di spazi o tabelle molto larghe.
   Citazioni, elenchi ed elenchi comprimibili vengono letti fino a 20 livelli di profondità, e grassetto, corsivo e altri

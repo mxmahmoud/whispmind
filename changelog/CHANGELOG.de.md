@@ -194,9 +194,12 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
 - Was die KI geschrieben hat, wird nur dem Besitzer der Routine gesendet. Ein Schritt, der es an andere sendet,
   benachrichtigt jetzt stattdessen den Besitzer und lässt sich so nicht mehr speichern: Schreib den Text für die anderen
   selbst oder nimm `{{result}}`. Auch Titel einer neuen Seite kann es nicht sein.
+- Eine Benachrichtigung einer Routine, die enthält, was die KI geschrieben hat, erreicht den Besitzer der Routine jetzt
+  auch dann, wenn seine eigene Änderung die Routine ausgelöst hat.
 - Können andere das Ergebnis sehen, bekommt ein KI-Schritt, der mit seiner eigenen Zeile oder mit einer Ansicht einer
   Datenbank arbeitet, keine Titel und Werte aus anderen Datenbanken mehr und keine synchronisierten Blöcke anderer
-  Seiten.
+  Seiten. Solche Werte bestimmen auch nicht, welche Zeilen einer Ansicht er bekommt und in welcher Reihenfolge: Eine
+  Ansicht, die nach einem solchen Wert filtert, liefert keine Zeilen, und eine Sortierung danach wirkt nicht.
 - Warum ein Lauf fehlgeschlagen ist, erfährt nur der Besitzer der Routine. Alle anderen, auch Skripte und Agenten, sehen
   in Codes und Zahlen, wie er ausging (`error` und `note` sind für sie `null`), und diese Texte werden gelöscht, wenn
   jemand die Routine übernimmt.
@@ -210,6 +213,9 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   diese öffnen kann, bekommt sie. Vorher führte sie zur eigenen Datenbank der Routine.
 - Das Ergebnis einer Formel im Text eines Schritts wird eingesetzt, wie es ist: Eine Variable, die in einer Zelle steht,
   wird nicht mehr ausgefüllt.
+- Eine Schaltfläche oder Routine, deren Schritt einen Wert aus einer Datenbank braucht, die nicht alle öffnen können,
+  die den Ort der Schaltfläche oder Routine öffnen können, scheitert jetzt, bevor dieser Schritt etwas schreibt, und
+  sagt nur der Person, in deren Namen er läuft, welche Datenbank freizugeben ist.
 - Mitteilungen, dass eine Routine fehlgeschlagen ist oder pausiert wurde, öffnen ihren Verlauf und zählen zu den 30
   Benachrichtigungen, die eine Person pro Stunde bekommt.
 - `POST /api/automations/:id/run` antwortet auch mit dem gestarteten Lauf in `run` (`{ "id" }` oder `null`).
@@ -273,13 +279,16 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   Schritt nie unbemerkt.
 - Eine Routine, die durch eine Anfrage mit einem API-Token ausgelöst wird, läuft mit den Rechten ihres Besitzers und
   scheitert nicht mehr außerhalb der Bereiche des Tokens.
-- In einer Bedingung einer Routine oder von „Vor einem Datum erinnern“ speichert die Eingabetaste direkt nach dem Tippen
-  den Text nicht mehr ohne seine letzten Buchstaben.
+- Kann eine Routine nicht laufen, weil ihr Besitzer die Datenbank nicht mehr bearbeiten darf oder kein Konto mehr hat,
+  steht der Grund in der Benachrichtigung und im Verlauf jetzt in der Sprache des Besitzers statt immer auf Englisch.
+- In einer verknüpften Ansicht wird Personen, die die Datenbank nur lesen können, keine neue Routine mehr angeboten, die
+  sie nicht speichern könnten.
 - KI-Assistent: Ein Reverse-Proxy bricht eine Antwort nicht mehr ab, während das Modell lange nachdenkt: Der Server
   sendet bis zum ersten Wort alle 10 Sekunden ein kurzes Zeichen.
 - KI-Assistent: Antworten der Reasoning-Modelle von Mistral, die in Teilen ankommen, werden richtig gelesen.
 - KI-Assistent: „Kopieren“ unter einer Antwort funktioniert auf Servern, die unter einer einfachen `http://`-Adresse
   geöffnet werden, und kleiner grauer Text ist im dunklen Design lesbar.
+- KI-Assistent: Auf Spanisch passt der Hinweis im Eingabefeld des Chats auf einen Handybildschirm.
 - Eine Routine, die auf eine Person in einer Personen-Spalte wartet, löst aus, wenn diese Person in die Zelle kommt,
   auch neben anderen. Der Name einer Person hat sie nie ausgelöst.
 - Zeilen, die eine Routine direkt nach einer Änderung hinzufügt oder ändert, erscheinen in der Tabelle, ohne dass die
@@ -291,7 +300,15 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   angekreuzt gespeichert, auch wenn die Zeilenvorlage es ankreuzt.
 - Benachrichtigungen zu Erinnerungen zeigen nicht mehr die interne Kennung des eigenen Symbols einer Seite, und die App
   sagt es, wenn das Erledigen einer Erinnerung oder das Ändern einer E-Mail-Einstellung fehlschlägt.
+- Der graue Text auf der Seite „Benachrichtigungen“ ist im dunklen Design besser lesbar.
+- Das Aktivitätsprotokoll nennt bei einer Datei, die Whispmind von selbst gelöscht hat, „Automatisch“ statt „Unbekannte
+  Person“.
 - Im Editor von Buttons und Routinen lassen sich Variablen mit der Tastatur einfügen.
+- Im Editor von Schaltflächen und Routinen wird eine Formel- oder Rollup-Spalte jetzt als Wert angeboten, den eine
+  Formel berechnet. Bisher kam ihr Wert immer leer heraus.
+- Ein Schritt, der eine Seite erstellt, lässt keine leere Seite mehr zurück, wenn eine Formel in ihrem Inhalt scheitert.
+- Eine Formel, deren Datum außerhalb des möglichen Bereichs liegt, verhindert nicht mehr, dass sich die ganze Datenbank
+  öffnen lässt; der Fehler steht in seiner Zelle.
 - Ein Dialog, der höher als das Fenster ist, lässt sich scrollen, sodass seine letzten Schaltflächen erreichbar sind,
   und einer, der aus dem Menü einer Spalte geöffnet wird, deckt das ganze Fenster ab.
 - Ein kleines Menü, das nach dem Öffnen wächst, ragt nicht mehr aus dem Fenster, und die Einstellungen eines Blocks
@@ -316,12 +333,22 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   erstellt, nicht ändern darf. Sie zeigten dieser Person die Anweisungen, Empfänger und Adressen dieser Routinen.
 - Ein API-Token kann keine Automation mehr speichern oder einschalten, die über eine Ansicht einer Datenbank außerhalb
   der Bereiche des Tokens rechnet.
+- Formeln (`{{= ...}}`) und Berechnungen (`{{calc…}}`) in den Schritten von Schaltflächen und Routinen verwenden Werte
+  aus einer anderen Datenbank nur noch, wenn alle, die den Ort der Schaltfläche oder Routine öffnen können, auch diese
+  Datenbank öffnen können, außer wenn die Schritte nur die Person benachrichtigen, in deren Namen sie laufen. In
+  früheren Versionen konnte jemand, der eine geteilte Datenbank bearbeiten durfte, einen solchen Schritt Werte aus einer
+  privaten Datenbank dorthin schreiben lassen, wo er sie lesen konnte.
 - Ein KI-Schritt öffnet keine Webadresse mehr, die eine Kalender-Synchronisierung oder ein anderer verbundener Dienst
   gerade in eine Zeile geschrieben hat, und keine, bei der nicht bekannt ist, wer sie eingetragen hat.
 - Das Einschalten einer Automation mit einem API-Token wird geprüft wie das Speichern: Ihre Schritte müssen in den
   Bereichen des Tokens bleiben.
 - Eine Übertragung der Desktop-Synchronisierung kann keine Spalte oder Ansicht einer anderen Datenbank, womöglich aus
   einem anderen Bereich, mehr in die Datenbank verschieben, die sie nennt.
+- Eine Übertragung der Desktop-Synchronisierung kann keine Spalte mehr einrichten, die die App selbst der übertragenden
+  Person verweigern würde: eine Relation in eine Datenbank, die sie nicht öffnen kann, eine beidseitige Relation in
+  eine, die sie nicht bearbeiten kann, eine andere Datenbank für eine vorhandene Relation oder eine Formel, Relation,
+  ein Rollup oder eine Schaltfläche anstelle einer anderen Spalte. In früheren Versionen konnten das Bearbeiter eines
+  Bereichs.
 - Markdown-Text (ein Import, die Antwort eines öffentlichen Formulars, die Antwort eines Modells) kann den Server nicht
   mehr mit sehr tiefer Verschachtelung, langen Reihen von Leerzeichen oder sehr breiten Tabellen abstürzen lassen oder
   aufhalten. Zitate, Listen und Aufklapplisten werden bis zu 20 Ebenen tief gelesen, Fett, Kursiv und andere
