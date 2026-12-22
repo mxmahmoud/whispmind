@@ -320,20 +320,22 @@ and fixed steps. Both are off at first:
 - **AI in routines** (**Administration › AI**), together with AI runs: a routine may then give a task to the AI, on its
   owner's requests of the day. What it reads for the task is sent to the AI service each time it runs. Web searches need
   the web allowed there too, and a search service (see
-  [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)). A routine that reads pages, databases or
-  everything, and whose result other people see, is checked by the AI before it writes. That takes two to four model
-  calls instead of one: keep it in mind when you set the requests per day.
+  [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)). A routine that reads chosen pages or databases, a
+  view or everything, and whose result goes anywhere but to its owner, is checked by the AI before it writes. That takes
+  two to four model calls instead of one: keep it in mind when you set the requests per day. A routine that reads only
+  its own row or the web is not checked; its owner can have it ask first.
 - **The weather** (**Administration › Security**): a routine may then depend on the forecast at a place. The server asks
   Open-Meteo for it; the place is known to the routine's owner and to those who may change it.
 
 Turning a switch off skips the routines that need it, and their owners are told after three skipped runs in a row. The
 routines stay as they are and go on once the switch is on again.
 
-Administrators have no list of everyone's routines. Those of a database show to the people who can open it. A routine
-without a database is its owner's alone: administrators can't see it, change it, turn it off or run it in the app. The
-activity log says that one was made, changed or paused, without its name, and the list of AI runs shows whose runs there
-were, without their text. Disabling an account stops that person's routines: their runs fail, and each is paused after
-five.
+Administrators have no list of everyone's routines. Those of a database are listed above it for the people who can edit
+it. People who can only read it get, through the API or MCP, their names, whether they are on and how their runs went,
+not what they do. A routine without a database is its owner's alone: administrators can't see it, change it, turn it off
+or run it in the app. The activity log says that one was made, changed or paused, without its name, and the list of AI
+runs shows whose runs there were, without their text. Disabling an account stops that person's routines: their runs
+fail, and each is paused after five.
 
 What one person's routines can use up is limited: 100 routines a person; 200 runs of a routine in 24 hours, and 60 in an
 hour when changes in a database set it off; 30 notices a person gets in an hour. Runs are counted in windows that begin

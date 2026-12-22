@@ -179,10 +179,12 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
 - API: una nuova automazione che interroga l'IA, avvisa qualcuno che non è il suo proprietario o chiama un webhook parte
   disattivata quando la richiesta non dice nulla di `enabled`. Gli script che ne creano una con un webhook devono
   inviare `"enabled": true` perché venga eseguita subito. Un `PUT` senza `enabled` la lascia com'era.
-- Una routine il cui passaggio di IA legge una vista, o altro oltre alla propria riga, e scrive dove altri possono
-  leggere viene ora sempre controllata: l'IA rivede la bozza e la corregge. Servono da due a quattro chiamate al modello
-  invece di una, e più tempo. Quando la revisione trova in ciò che è stato letto un testo rivolto a un'IA, o non può
-  essere fatta, il risultato aspetta l'OK del proprietario.
+- Una routine il cui passaggio di IA legge pagine o database scelti, una vista o tutto ciò che puoi leggere viene ora
+  sempre controllata, a meno che il suo risultato vada solo al suo proprietario: l'IA rivede la bozza e la corregge.
+  Servono da due a quattro chiamate al modello invece di una, e più tempo. Quando la revisione trova in ciò che è stato
+  letto un testo rivolto a un'IA, o non può essere fatta, il risultato aspetta l'OK del proprietario. Una routine che
+  legge solo la propria riga o il web non viene controllata: attiva «Chiedimi prima» per vedere il suo risultato prima
+  che venga scritto qualcosa.
 - Ciò che ha scritto l'IA viene inviato solo al proprietario della routine. Un passaggio che lo invia ad altre persone
   avvisa ora il proprietario al loro posto, e non può più essere salvato così: scrivi tu il testo per gli altri, o usa
   `{{result}}`. Non può nemmeno essere il titolo di una nuova pagina.
@@ -222,8 +224,8 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
 - Le routine passano per una coda, e ogni esecuzione compare subito nella cronologia, prima in attesa del suo turno, poi
   in corso. Quelle che chiamano un webhook, controllano il meteo o interrogano l'IA hanno una coda propria, dove
   aspettano al massimo 20 esecuzioni; le successive vengono saltate perché troppe sono in attesa. Le esecuzioni ancora
-  in coda quando il server si ferma vengono fatte dopo il riavvio, e quelle interrotte sono registrate come non
-  riuscite.
+  in coda quando il server si ferma vengono fatte dopo il riavvio, quelle in cui l'IA è al lavoro proseguono, e quelle
+  interrotte a metà dei loro passaggi sono registrate come non riuscite.
 - Una routine che non riesce cinque volte di seguito viene messa in pausa, e la persona a nome della quale viene
   eseguita viene avvisata, anche al primo errore dopo un'esecuzione riuscita. Una routine già eseguita sei volte sulla
   stessa riga in un'ora viene saltata, il che ferma i cicli.

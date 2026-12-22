@@ -166,10 +166,11 @@ Changed).
 - API: a new automation that asks the AI, tells anyone but its owner or calls a webhook starts turned off when the
   request doesn't say `enabled`. Scripts that create one with a webhook have to send `"enabled": true` for it to run at
   once. A `PUT` that leaves `enabled` out keeps it as it was.
-- A routine whose AI step reads a view, or anything else beyond its own row, and writes where others can read is now
-  always checked: the AI reviews the draft and corrects it. That takes two to four model calls instead of one, and
-  longer. When the review finds text addressed to an AI in what was read, or can't be made, the result waits for the
-  owner's OK.
+- A routine whose AI step reads chosen pages or databases, a view or everything you can read is now always checked,
+  unless its result goes to its owner alone: the AI reviews the draft and corrects it. That takes two to four model
+  calls instead of one, and longer. When the review finds text addressed to an AI in what was read, or can't be made,
+  the result waits for the owner's OK. A routine that reads only its own row or the web is not checked: turn on "Ask me
+  first" to look at its result before anything is written.
 - What the AI wrote is sent to the routine's owner only. A step that sends it to other people now tells the owner
   instead, and can't be saved again like that: write the others' text yourself, or use `{{result}}`. It can't be the
   title of a new page either.
@@ -204,8 +205,8 @@ Changed).
   gives it. The number settings refuse a longest time outside 10 to 3,600 seconds and negative numbers.
 - Routines run through a queue, and each run shows in the history at once as waiting for its turn, then as running.
   Those that call a webhook, check the weather or ask the AI have a lane of their own, where at most 20 runs wait;
-  further ones are skipped as "busy". Runs still queued when the server stops run after the restart, and runs cut off
-  are logged as failed.
+  further ones are skipped as "busy". Runs still queued when the server stops run after the restart, those whose AI is
+  at work go on, and those cut off in the middle of their steps are logged as failed.
 - A routine that fails five times in a row is paused, and the person it runs as is told, also at the first failure after
   a good run. A routine that already ran six times on the same row within an hour is skipped, which stops loops.
 - `{{today}}` and `{{now}}` in routines at set times follow the time zone of the schedule. They followed the server's,

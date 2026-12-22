@@ -180,10 +180,12 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
 - API: Eine neue Automation, die die KI fragt, andere als ihren Besitzer benachrichtigt oder einen Webhook aufruft, ist
   zunächst aus, wenn die Anfrage nichts zu `enabled` sagt. Skripte, die eine mit einem Webhook anlegen, müssen
   `"enabled": true` senden, damit sie gleich läuft. Ein `PUT` ohne `enabled` lässt es, wie es war.
-- Eine Routine, deren KI-Schritt eine Ansicht oder anderes über ihre eigene Zeile hinaus liest und dorthin schreibt, wo
-  andere lesen können, wird jetzt immer geprüft: Die KI sieht den Entwurf durch und korrigiert ihn. Das braucht zwei bis
-  vier Modellaufrufe statt einem und dauert länger. Findet die Prüfung im Gelesenen Text, der sich an eine KI richtet,
-  oder ist sie nicht möglich, wartet das Ergebnis auf das OK des Besitzers.
+- Eine Routine, deren KI-Schritt ausgewählte Seiten oder Datenbanken, eine Ansicht oder alles liest, was du lesen
+  kannst, wird jetzt immer geprüft, außer wenn ihr Ergebnis nur an ihren Besitzer geht: Die KI sieht den Entwurf durch
+  und korrigiert ihn. Das braucht zwei bis vier Modellaufrufe statt einem und dauert länger. Findet die Prüfung im
+  Gelesenen Text, der sich an eine KI richtet, oder ist sie nicht möglich, wartet das Ergebnis auf das OK des Besitzers.
+  Eine Routine, die nur ihre eigene Zeile oder das Web liest, wird nicht geprüft: Schalte „Mich vorher fragen“ ein, um
+  ihr Ergebnis anzusehen, bevor etwas geschrieben wird.
 - Was die KI geschrieben hat, wird nur dem Besitzer der Routine gesendet. Ein Schritt, der es an andere sendet,
   benachrichtigt jetzt stattdessen den Besitzer und lässt sich so nicht mehr speichern: Schreib den Text für die anderen
   selbst oder nimm `{{result}}`. Auch Titel einer neuen Seite kann es nicht sein.
@@ -223,7 +225,8 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
 - Routinen laufen durch eine Warteschlange, und jeder Lauf erscheint sofort im Verlauf, erst als wartend, dann als
   laufend. Die, die einen Webhook aufrufen, das Wetter prüfen oder die KI fragen, haben eine eigene Schlange, in der
   höchstens 20 Läufe warten; weitere werden übersprungen, weil zu viele warten. Läufe, die beim Anhalten des Servers
-  noch warten, laufen nach dem Neustart, und abgebrochene werden als fehlgeschlagen festgehalten.
+  noch warten, laufen nach dem Neustart, solche, deren KI gerade arbeitet, gehen weiter, und mitten in ihren Schritten
+  abgebrochene werden als fehlgeschlagen festgehalten.
 - Eine Routine, die fünfmal in Folge fehlschlägt, wird pausiert, und die Person, als die sie läuft, erfährt es, ebenso
   beim ersten Fehler nach einem gelungenen Lauf. Eine Routine, die innerhalb einer Stunde schon sechsmal für dieselbe
   Zeile lief, wird übersprungen, was Schleifen beendet.

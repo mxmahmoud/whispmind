@@ -178,10 +178,11 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
 - API: una automatización nueva que pregunta a la IA, avisa a alguien que no es su propietario o llama a un webhook
   empieza desactivada cuando la solicitud no dice nada de `enabled`. Los scripts que crean una con un webhook tienen que
   enviar `"enabled": true` para que se ejecute enseguida. Un `PUT` sin `enabled` lo deja como estaba.
-- Una rutina cuyo paso de IA lee una vista, o cualquier cosa más allá de su propia fila, y escribe donde otros pueden
-  leer se comprueba ahora siempre: la IA revisa el borrador y lo corrige. Eso requiere de dos a cuatro llamadas al
-  modelo en lugar de una, y más tiempo. Cuando la revisión encuentra en lo leído un texto dirigido a una IA, o no se
-  puede hacer, el resultado espera el visto bueno del propietario.
+- Una rutina cuyo paso de IA lee páginas o bases de datos elegidas, una vista o todo lo que puedes leer se comprueba
+  ahora siempre, salvo que su resultado vaya solo a su propietario: la IA revisa el borrador y lo corrige. Eso requiere
+  de dos a cuatro llamadas al modelo en lugar de una, y más tiempo. Cuando la revisión encuentra en lo leído un texto
+  dirigido a una IA, o no se puede hacer, el resultado espera el visto bueno del propietario. Una rutina que solo lee su
+  propia fila o la web no se comprueba: activa «Preguntarme antes» para ver su resultado antes de que se escriba nada.
 - Lo que escribió la IA se envía solo al propietario de la rutina. Un paso que lo envía a otras personas avisa ahora al
   propietario en su lugar, y ya no se puede guardar así: escribe tú el texto de los demás, o usa `{{result}}`. Tampoco
   puede ser el título de una página nueva.
@@ -221,8 +222,8 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
 - Las rutinas pasan por una cola, y cada ejecución aparece enseguida en el historial, primero esperando su turno y luego
   en curso. Las que llaman a un webhook, consultan el tiempo o preguntan a la IA tienen una cola propia, en la que
   esperan como mucho 20 ejecuciones; las siguientes se omiten porque hay demasiadas en espera. Las ejecuciones que aún
-  esperan cuando se detiene el servidor se hacen tras el reinicio, y las que se cortaron quedan registradas como
-  fallidas.
+  esperan cuando se detiene el servidor se hacen tras el reinicio, aquellas cuya IA está trabajando continúan, y las que
+  se cortaron en mitad de sus pasos quedan registradas como fallidas.
 - Una rutina que falla cinco veces seguidas se pone en pausa, y se avisa a la persona en cuyo nombre se ejecuta, también
   en el primer fallo después de una ejecución correcta. Una rutina que ya se ejecutó seis veces en la misma fila en una
   hora se omite, lo que detiene los bucles.

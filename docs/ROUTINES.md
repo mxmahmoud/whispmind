@@ -42,8 +42,10 @@ The steps, their variables and formulas, the conditions and the AI step are desc
   yours in the databases you can read. **New routine** offers ready-made starts, such as a reminder before a date or a
   message when a row is added, and "Start from scratch". A start that needs the AI, the web or the weather shows only
   where administrators allow it.
-- **Routines** in the bar above a database's view lists those of that database, whoever owns them. On a phone it is
-  behind **More**, with the database's other tools. Someone else's routine says "runs as" and that person's name.
+- **Routines** in the bar above a database's view lists those of that database, whoever owns them. The button is there
+  for people who can edit the database, guests included; in a linked view, also for those who can edit the page the view
+  is on. On a phone it is behind **More**, with the database's other tools. Someone else's routine says "runs as" and
+  that person's name.
 - **Remind before…** in the menu of a date column sets up a reminder in a short form (see [Remind before a
   date](#remind-before-a-date)).
 
@@ -51,7 +53,7 @@ What needs a look stands first in the list: a routine paused after errors, one w
 result waits for your OK.
 
 A routine without a database is yours alone: nobody else sees it, administrators included. Guests have no Routines page
-and no routines of their own; they reach those of a database they can open from the database.
+and no routines without a database; they reach those of a database they can edit from the bar above it.
 
 ## Setting one up
 
@@ -259,9 +261,10 @@ The result of a task or an AI step waits when
 - the routine asks first and there is something to decide. When the AI found nothing, and nothing else would be written
   or sent, the run simply ends;
 - the run is a trial;
-- something it read held text addressed to an AI, or the result could not be [checked](#how-a-result-is-checked), or not
-  against everything it was written from. This holds for routines that read more than their own row and whose result
-  others see, also when they don't ask first.
+- the [check of the result](#how-a-result-is-checked) found text addressed to an AI in what was read, or could not be
+  made, or not against everything the result was written from. Only a routine that reads chosen pages or databases, a
+  view or everything, and whose result goes anywhere but to you, is checked, also when it doesn't ask first. One that
+  reads only its own row or the web is not.
 
 You get a notice that leads to the history. It doesn't say what the result is. (After 30 notices in an hour you get
 none, but the list still says "Waiting for your OK".) The history shows all that would be written: the whole text, every
@@ -275,11 +278,14 @@ and then tells the people the routine names; after a trial, only you. **Dismiss*
 
 ### How a result is checked
 
-When a routine reads chosen pages or databases, a view or everything, and its result goes to others, the server always
-has the AI review the draft against what was read, and correct it if need be. Such a run takes longer and makes two to
-four model calls instead of one; with a web search, three to five instead of two or three. A routine that reads only its
-own row or the web, or that tells only you, isn't checked this way. In fixed steps, an AI step can also be set to
-"Reviewed and corrected".
+When a routine reads chosen pages or databases, a view or everything, and its result goes anywhere but to you, the
+server always has the AI review the draft against what was read, and correct it if need be. Such a run takes longer and
+makes two to four model calls instead of one; with a web search, three to five instead of two or three.
+
+A routine that reads only its own row or the web, or that tells only you, isn't checked this way. Web pages, and rows
+that others fill in, can hold text meant to steer the AI: turn on **Ask me first** to look at the result before anything
+is written. In fixed steps, an AI step can also be set to "Reviewed and corrected". Its draft is then corrected, but
+that alone doesn't make the result wait.
 
 ## History
 
@@ -312,10 +318,14 @@ schedule is tried again a minute later. While the AI works on a task, the queue 
 A routine starts one AI run at a time, about a minute apart: rows added together take turns. A second change to a row
 that still waits for its turn adds no run of its own.
 
-If the server stops, runs that had not started run after the restart. One that was under way is logged as failed and not
-repeated, as part of its steps may have happened: check what it did. A time that comes while the server is off still
-runs once, within a day. When the server's clock is behind the runs already logged, dates and schedules wait until it is
-right, for 30 minutes at most.
+If the server stops, runs that had not started run after the restart, and results that wait for your OK go on waiting. A
+run whose AI is still at work goes on too, and writes its result once: there is no need to start it again. It is given
+up when more than a day has passed since the AI was asked, or when the server stopped three times during its work. A run
+whose steps were being carried out, or whose AI result was just being handed over, is logged as failed and not repeated,
+as part of its steps may have happened: check what it did.
+
+A time that comes while the server is off still runs once, within a day. When the server's clock is behind the runs
+already logged, dates and schedules wait until it is right, for 30 minutes at most.
 
 ### Failures and pauses
 
@@ -336,8 +346,10 @@ changing the rows it changes. It runs on the other rows as usual.
 
 - **Administrators have no special rights here.** They can't run or turn on another person's routine, and they can't see
   one that has no database. (Whoever runs the server can still read its data folder and its backups.)
-- **Everyone who can read a database** sees which routines it has: the name, the owner if they know that person, whether
-  it is on, what kind of thing sets it off, and how its runs went. Not what it asks, reads, tells or calls.
+- **Everyone who can read a database** may know which routines it has: the name, the owner if they know that person,
+  whether it is on, what kind of thing sets it off, and how its runs went. Not what it asks, reads, tells or calls. The
+  button **Routines** is not shown to people who can only read (see [Where routines are](#where-routines-are)): they get
+  this list through the API or MCP.
 - **Taking a routine over.** When someone else who may change a routine saves it, or turns it on, Whispmind asks first:
   from then on it runs as them, with their rights, and only they may change it. Results that waited are dismissed, and
   the reasons of earlier failures are removed. Pausing never changes whose it is.

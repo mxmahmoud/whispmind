@@ -188,10 +188,12 @@ choisissez pas d'effort (voir « Modifications »).
   webhook est désactivée au départ quand la requête ne dit rien de `enabled`. Les scripts qui en créent une avec un
   webhook doivent envoyer `"enabled": true` pour qu'elle s'exécute aussitôt. Un `PUT` sans `enabled` la laisse comme
   elle était.
-- Une routine dont l'étape d'IA lit une vue, ou autre chose au-delà de sa propre ligne, et écrit là où d'autres peuvent
-  lire est maintenant toujours vérifiée : l'IA relit le brouillon et le corrige. Cela demande deux à quatre appels au
-  modèle au lieu d'un, et plus de temps. Quand la relecture trouve dans ce qui a été lu un texte adressé à une IA, ou ne
-  peut pas se faire, le résultat attend l'accord du propriétaire.
+- Une routine dont l'étape d'IA lit des pages ou des bases de données choisies, une vue ou tout ce que vous pouvez lire
+  est maintenant toujours vérifiée, sauf si son résultat ne va qu'à son propriétaire : l'IA relit le brouillon et le
+  corrige. Cela demande deux à quatre appels au modèle au lieu d'un, et plus de temps. Quand la relecture trouve dans ce
+  qui a été lu un texte adressé à une IA, ou ne peut pas se faire, le résultat attend l'accord du propriétaire. Une
+  routine qui ne lit que sa propre ligne ou le web n'est pas vérifiée : activez « Me demander d'abord » pour voir son
+  résultat avant que quoi que ce soit ne soit écrit.
 - Ce que l'IA a écrit n'est envoyé qu'au propriétaire de la routine. Une étape qui l'envoie à d'autres prévient
   maintenant le propriétaire à leur place, et ne peut plus être enregistrée ainsi : écrivez vous-même le texte des
   autres, ou utilisez `{{result}}`. Il ne peut pas non plus servir de titre à une nouvelle page.
@@ -231,8 +233,8 @@ choisissez pas d'effort (voir « Modifications »).
 - Les routines passent par une file d'attente, et chaque exécution apparaît aussitôt dans l'historique, d'abord en
   attente de son tour, puis en cours. Celles qui appellent un webhook, consultent la météo ou interrogent l'IA ont leur
   propre file, où 20 exécutions au plus attendent ; les suivantes sont ignorées parce que trop d'exécutions attendaient.
-  Les exécutions encore en attente quand le serveur s'arrête ont lieu après le redémarrage, et celles qui ont été
-  coupées sont notées comme échouées.
+  Les exécutions encore en attente quand le serveur s'arrête ont lieu après le redémarrage, celles dont l'IA est au
+  travail continuent, et celles qui ont été coupées au milieu de leurs étapes sont notées comme échouées.
 - Une routine qui échoue cinq fois de suite est mise en pause, et la personne au nom de qui elle s'exécute est prévenue,
   comme au premier échec après une bonne exécution. Une routine qui s'est déjà exécutée six fois sur la même ligne en
   une heure est ignorée, ce qui arrête les boucles.

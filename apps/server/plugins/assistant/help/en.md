@@ -202,7 +202,8 @@ Titles: Routines | Routinen | Rutinas | Routine
 Keywords: routine, routines, automation, automations, automate, automated, automatic, automatically, trigger, triggers, workflow, rule, rules, condition, conditions, pause, paused | routine, routines, automatisation, automatisations, automatiser, automatique, automatiques, automatiquement, déclencheur, déclencher, règle, règles, condition, conditions, pause | Routine, Routinen, Automation, Automationen, Automatisierung, Automatisierungen, automatisieren, automatisiert, automatisch, automatische, Auslöser, auslösen, Regel, Regeln, Bedingung, Bedingungen, pausiert, angehalten | rutina, rutinas, automatización, automatizaciones, automatizar, automático, automática, automáticas, automáticamente, disparador, regla, reglas, condición, condiciones, pausada | routine, automazione, automazioni, automatizzare, automatico, automatica, automatiche, automaticamente, attivatore, regola, regole, condizione, condizioni, pausa
 
 - A routine is something Whispmind does by itself (formerly "automation"). "Routines" in the sidebar lists your own;
-  "Routines" above a database (on a phone under "More") lists that database's. "New routine" offers ready-made starts.
+  "Routines" above a database (on a phone under "More") lists that database's, for people who can edit it. "New routine"
+  offers ready-made starts.
 - "When": at set times, before or on a date, when something changes in a database (a row is added, changes or is
   removed, a column becomes a value), when certain weather is forecast, or only by hand. Under "More options": "Only if"
   (up to five conditions) and "Changes made by" (people, forms, connected services, agents).
@@ -266,7 +267,10 @@ Keywords: AI step, ask the AI, instructions | étape IA, demander à l'IA, instr
   the end of a page, a new page each time, or only a message to you. What the AI wrote is sent to nobody else: others
   are told where the result is.
 - "Ask me first" keeps the result in the routine's "History" until you press "Apply", for 14 days. It is needed when the
-  routine reads everything. A result also waits when a source held text meant for an AI, or it could not be checked.
+  routine reads everything.
+- When a routine reads chosen pages, databases or everything, and its result goes anywhere but to you, the AI also
+  checks the result, which then waits if the check finds text meant for an AI, or can't be made. A routine that reads
+  only its row or the web isn't checked: turn on "Ask me first" to see its result before it is written.
 - It runs with the rights and the daily requests of its owner, at most 20 times a day. Guests and API tokens can't set
   it up.
 - An administrator has to allow AI runs and AI in routines (Administration › AI).
