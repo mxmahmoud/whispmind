@@ -3285,7 +3285,7 @@ export const de: Catalogue = {
   "tour.art.tomorrow": "morgen",
   "tour.art.translate": "Übersetzen in…",
   "tour.art.widgets": "Widgets",
-  "tour.assistant.body": "Deine Administration hat den KI-Assistenten eingeschaltet. Nichts wird ohne Klick gesendet, und nur der Text, den du wählst.",
+  "tour.assistant.body": "Deine Administration hat den KI-Assistenten eingeschaltet. Nichts wird ohne Klick gesendet, außer durch Automationen, die jemand mit einem KI-Schritt eingerichtet hat.",
   "tour.assistant.tipChat": "Der runde <b>✨</b>-Knopf unten rechts auf einer Seite öffnet einen Chat über sie.",
   "tour.assistant.tipSelection": "Markiere Text, dann <b>✨ KI</b>: zusammenfassen, übersetzen, Stil verbessern, fortsetzen oder eine Frage stellen.",
   "tour.assistant.title": "Der KI-Assistent",

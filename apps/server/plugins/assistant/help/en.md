@@ -192,6 +192,8 @@ Keywords: automation, automations, automate, automatic, automatically, notified,
 - Nobody is notified of their own change. A person gets at most 30 notices an hour from buttons and automations.
 - With AI runs and AI in automations allowed, an automation can start with one "Ask the AI" step: it follows your
   instructions on the row, a view, pages or the web, and gives a text, values or new rows to the steps after it.
+- "Run again" in the list repeats a failed or skipped run. The Planning hub template brings two automations that ask
+  the AI, switched off.
 - AI agents connected through MCP can manage automations too, without webhook or notify steps.
 
 ## Templates

@@ -3282,7 +3282,7 @@ export const es: Catalogue = {
   "tour.art.tomorrow": "mañana",
   "tour.art.translate": "Traducir a…",
   "tour.art.widgets": "Widgets",
-  "tour.assistant.body": "Tu administrador ha activado el asistente de IA. No se envía nada sin un clic, y solo el texto que eliges.",
+  "tour.assistant.body": "Tu administrador ha activado el asistente de IA. No se envía nada sin un clic, salvo por las automatizaciones que alguien haya creado con un paso de IA.",
   "tour.assistant.tipChat": "El botón redondo <b>✨</b> abajo a la derecha de una página abre un chat sobre ella.",
   "tour.assistant.tipSelection": "Selecciona texto y luego <b>✨ IA</b>: resumir, traducir, mejorar la redacción, continuar o hacer una pregunta.",
   "tour.assistant.title": "El asistente de IA",

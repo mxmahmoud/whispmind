@@ -3258,7 +3258,7 @@ export const en = {
   "tour.art.tomorrow": "tomorrow",
   "tour.art.translate": "Translate to…",
   "tour.art.widgets": "Widgets",
-  "tour.assistant.body": "Your administrator turned on the AI assistant. Nothing is sent without a click, and only the text you choose.",
+  "tour.assistant.body": "Your administrator turned on the AI assistant. Nothing is sent without a click, except by automations that someone set up with an AI step.",
   "tour.assistant.tipChat": "The round <b>✨</b> button at the bottom right of a page opens a chat about it.",
   "tour.assistant.tipSelection": "Select text, then <b>✨ AI</b>: summarise, translate, improve the writing, continue, or ask a question.",
   "tour.assistant.title": "The AI assistant",
