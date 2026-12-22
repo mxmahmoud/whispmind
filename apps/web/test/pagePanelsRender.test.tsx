@@ -77,3 +77,43 @@ describe("a panel in full size that goes with the person from page to page", () 
     }
   });
 });
+
+describe("an open panel", () => {
+  it("takes the whole screen of a phone, clear of the notch and the home bar, and keeps its sizes on a desktop", async () => {
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, setTimeout, clearTimeout }));
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    try {
+      const { createRoot } = await import("react-dom/client");
+      const chat = { label: "Chat", scope: "app", resizable: true, render: () => "Messages" };
+      const panels = [{ id: "chat", panel: chat }] as unknown as typeof all;
+      const box = doc.body.appendChild(doc.createElement("div"));
+      const root = createRoot(box as unknown as Element);
+      await act(async () => root.render(<PagePanels all={panels} host={host} pages={[host]} touch={false} />));
+      const click = (what: string) => act(async () => press(box.querySelector(what)!));
+      const classes = () => box.querySelector("[data-panel-size]")!.getAttribute("class")!.split(" ");
+      // What the box carries for a phone (below the md breakpoint), and for a desktop (from it on).
+      const phone = () => classes().filter((c) => c.startsWith("max-md:"));
+      const desktop = () => classes().filter((c) => c.startsWith("md:"));
+      const whole = ["max-md:inset-0", "max-md:h-dvh", "max-md:pt-[env(safe-area-inset-top)]", "max-md:pb-[env(safe-area-inset-bottom)]"];
+
+      await click("[data-page-panel]");
+      expect(phone()).toEqual(whole);
+      expect(desktop()).toEqual(["md:right-5", "md:bottom-5", "md:h-[min(640px,calc(100dvh-6rem))]", "md:w-[400px]", "md:rounded-xl", "md:border"]);
+
+      // The buttons of the panel's head are large enough for a finger.
+      const head = box.querySelector("[data-panel-head]")!.querySelectorAll("button");
+      expect(head).toHaveLength(3);
+      for (const button of head) expect(button.getAttribute("class")!.split(" ")).toEqual(expect.arrayContaining(["max-md:h-11", "max-md:w-11"]));
+
+      await click("[data-panel-wide]");
+      expect(box.querySelector("[data-panel-size]")!.getAttribute("data-panel-size")).toBe("wide");
+      expect(phone()).toEqual(whole);
+      expect(desktop()).toEqual(["md:top-5", "md:right-5", "md:bottom-5", "md:w-[min(720px,calc(100vw-2.5rem))]", "md:rounded-xl", "md:border"]);
+      await act(async () => root.unmount());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
