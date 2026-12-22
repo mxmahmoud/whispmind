@@ -2803,6 +2803,78 @@ describe("MCP server", () => {
     await client.close();
   });
 
+  /** A database of the team with one automation of Boris that is off, and Alex in the team with the role given. */
+  async function routineOfBoris(role: "viewer" | "editor", steps: (databaseId: string) => Promise<object[]> | object[]) {
+    const alex = await inviteUser(app, boris, { name: "Alex", email: "alex@example.com", password: "alex-password" });
+    expect((await boris.put("/api/workspaces/" + team + "/members", { userId: await alex.id(), role })).statusCode).toBe(200);
+    const databaseId = (await boris.post("/api/databases", { workspaceId: team, parentId: null, title: "Appointments" })).json().database.id as string;
+    const made = await boris.post(`/api/databases/${databaseId}/automations`, {
+      name: "Remind",
+      enabled: false,
+      trigger: { type: "row_added" },
+      steps: await steps(databaseId),
+    });
+    expect(made.statusCode, made.body).toBe(200);
+    const bearer = async (readOnly: boolean) =>
+      (await alex.post("/api/tokens", { name: "Agent", workspaceIds: [team], readOnly, expiresInDays: null })).json().token as string;
+    return { databaseId, automationId: made.json().automation.id as string, bearer };
+  }
+
+  it("lists an automation to a viewer as the server shows it to them", async () => {
+    const t = await routineOfBoris("viewer", async () => [
+      { type: "notify", to: [{ kind: "users", userIds: [await boris.id()] }], title: "Private words", body: "More private words" },
+      { type: "webhook", url: "https://example.org/private-hook" },
+    ]);
+    const client = await connect(await t.bearer(true));
+    const listed = await call(client, "list_database_automations", { databaseId: t.databaseId });
+    expect(listed.error, listed.text).toBe(false);
+    const [automation] = listed.json().automations;
+    expect(automation).toMatchObject({ id: t.automationId, name: "Remind", enabled: false });
+    expect(automation.steps.map((s: { type: string }) => s.type)).toEqual(["notify", "webhook"]);
+    for (const hidden of ["Private words", "private words", "private-hook", "userIds"]) expect(listed.text).not.toContain(hidden);
+    await client.close();
+  });
+
+  it("creates an automation that only runs by hand", async () => {
+    const client = await connect(await token([team], false));
+    const databaseId = (await boris.post("/api/databases", { workspaceId: team, parentId: null, title: "Ideas" })).json().database.id as string;
+    const made = await call(client, "create_database_automation", { databaseId, trigger: { type: "manual" }, steps: [{ type: "add_row", databaseId, values: {} }] });
+    expect(made.error, made.text).toBe(false);
+    expect(made.json().automation).toMatchObject({ trigger: { type: "manual" }, enabled: true });
+    await client.close();
+  });
+
+  it("offers no tool that sets who may change an automation, and names the triggers an agent may write", async () => {
+    const client = await connect(await token([team], false));
+    const { tools } = await client.listTools();
+    for (const tool of tools) expect(Object.keys(tool.inputSchema.properties ?? {}), tool.name).not.toContain("access");
+    const create = tools.find((t) => t.name === "create_database_automation")!;
+    for (const type of ["manual", "row_changed"]) expect(create.description).toContain(`\`${type}\``);
+    // The steps an agent may write are still the first three.
+    const written = JSON.stringify(create.inputSchema.properties!.steps);
+    for (const type of ["notify", "webhook", "append_page"]) expect(written).not.toContain(`"${type}"`);
+
+    // Sent anyway, it is not taken.
+    const databaseId = (await boris.post("/api/databases", { workspaceId: team, parentId: null, title: "Ideas" })).json().database.id as string;
+    const asked = { edit: "owner", ask: true };
+    const made = await call(client, "create_database_automation", { databaseId, trigger: { type: "row_added" }, steps: [{ type: "add_row", databaseId, values: {} }], access: asked });
+    expect(made.error, made.text).toBe(false);
+    expect(made.json().automation.access).not.toEqual(asked);
+    await client.close();
+  });
+
+  it("refuses to turn on someone else's automation", async () => {
+    // Steps a token may otherwise turn on, so that nothing but the owner is in the way.
+    const t = await routineOfBoris("editor", (databaseId) => [{ type: "add_row", databaseId, values: {} }]);
+    const bearer = await t.bearer(false);
+    const client = await connect(bearer);
+    const res = await call(client, "update_database_automation", { databaseId: t.databaseId, automationId: t.automationId, enabled: true });
+    expect(res.error, res.text).toBe(true);
+    const direct = await app.inject({ method: "POST", url: `/api/automations/${t.automationId}/enabled`, payload: { enabled: true }, headers: { authorization: "Bearer " + bearer } });
+    expect([direct.statusCode, direct.json().error]).toEqual([409, "not_owner"]);
+    await client.close();
+  });
+
   it("reports API errors to the agent", async () => {
     const client = await connect(await token([personal], false));
     const res = await call(client, "read_page", { pageId: "nope" });
