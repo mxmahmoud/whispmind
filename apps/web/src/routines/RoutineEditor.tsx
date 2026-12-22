@@ -1,35 +1,168 @@
-import { Bell, Clock, Eye, Inbox, List, SlidersHorizontal } from "lucide-react";
-import { t } from "@whispmind/shared";
+import { useEffect, useRef, useState } from "react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { useMatch, useNavigate, useSearchParams } from "react-router-dom";
+import { t, type Automation, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
 import { Button } from "../components/ui";
-import { Overlay, useOverlayClose } from "./Overlay";
+import { takesOver } from "../database/automationForm";
+import { useDatabaseList } from "../database/hooks";
+import { api, ApiError } from "../lib/api";
+import { askConfirm, showAlert } from "../lib/confirm";
+import { useUserDirectory } from "../lib/queries";
+import { useSession } from "../lib/session";
+import { routineErrorText, useDeleteRoutine, useRoutine, useRoutineEnabled, useRunRoutine, useSaveRoutine } from "./api";
+import { EditorHeader, type EditorTab } from "./EditorHeader";
+import { bodyOf, formOf, hasUnreadable, isUnreadable, leftToDo, newForm, rowsFor, stepsOf, type RoutineForm, type SectionId } from "./form";
+import { History } from "./History";
+import { useOffers } from "./offers";
+import { Overlay, useOverlayClose, type OverlayHandle } from "./Overlay";
+import { RoutineMenu, type RoutineMenuItem } from "./RoutineMenu";
 import { SectionRow } from "./SectionRow";
-import { SENTENCE_LINE, SENTENCE_LINES, SENTENCE_LINES_PHONE } from "./sizes";
-import { useIsMobile } from "../lib/mobile";
+import { sectionsFor } from "./sections/order";
+import type { EditorContext } from "./sections/types";
+import { PickedPlaceContext, type ChosenPlace } from "./SourceChooser";
+import { Switch } from "./Switch";
+import { closedLine, reducedSentence, sentenceParts } from "./summary";
+import { needsDatabase, whenChoiceOf } from "./when";
 
-const ROWS = [
-  ["when", Clock],
-  ["what", List],
-  ["read", Eye],
-  ["result", Inbox],
-  ["told", Bell],
-  ["more", SlidersHorizontal],
-] as const;
+/** The routine as it is being changed, and as it was when last read or saved. */
+interface Draft {
+  form: RoutineForm;
+  base: RoutineForm;
+}
 
-function Cancel({ onClose }: { onClose: () => void }) {
+/** What the server refused, at the row it belongs to; null: at the action row. */
+interface Refusal {
+  section: SectionId | null;
+  text: string;
+}
+
+/** The form as compared to tell whether something was changed: the switch and the name's outer spaces don't count. */
+const written = (form: RoutineForm) => JSON.stringify({ ...form, enabled: false, wantsRead: false, name: form.name.trim() });
+
+/** What a save would send, apart from whether it is on: two forms that send the same are the same routine. */
+const sent = (form: RoutineForm) => JSON.stringify({ ...bodyOf(form), enabled: false });
+
+/** A message that tells nobody but its owner: it is on from the start, as is what runs only by hand. */
+const onlyOwner = (form: RoutineForm) => form.kind === "message" && !!form.message.to?.length && form.message.to.every((to) => to.kind === "runner");
+
+/** Whether a save turns the routine on. `server`: the routine as stored; null for a new one. */
+function enabledOnSave(form: RoutineForm, server: Automation | null, left: boolean): boolean {
+  if (form.when.type === "manual") return !left;
+  // A routine that ran only by hand and gets a time or a change now starts like a new one.
+  if (server && server.trigger.type !== "manual") return server.enabled;
+  return !left && onlyOwner(form);
+}
+
+/** The row a refusal of the server's belongs to (the codes of the save checks); null: none in particular. */
+function refusalSection(code: string, form: RoutineForm, first: SectionId | undefined): SectionId | null {
+  switch (code) {
+    case "invalid_input":
+      return isUnreadable(form.when) ? "when" : hasUnreadable(form) ? "what" : null;
+    case "guest_forbidden":
+    case "ai_in_title":
+    case "bad_step":
+    case "bad_url":
+    case "webhooks_off":
+    case "ai_off":
+    case "bad_calculation":
+    case "bad_formula":
+    case "no_page":
+      return "what";
+    case "access_token":
+    case "not_owner_access":
+      return "permissions";
+    case "needs_database":
+      return needsDatabase(whenChoiceOf(form.when, form.conditions)) && !form.databaseId ? "when" : "what";
+    case "unknown_source":
+      return rowsFor(form).includes("read") ? "read" : "what";
+    case "unknown_person":
+      return rowsFor(form).includes("told") ? "told" : "what";
+    case "ask_needs_ai":
+    case "ask_required":
+      return form.kind === "task" ? "result" : "read";
+    case "ai_text_to_others":
+      return form.kind === "steps" ? "what" : "told";
+    case "bad_trigger":
+    case "no_weekday":
+      return "when";
+    case "bad_time_zone":
+    case "invalid_value":
+      return "more";
+    case "bad_condition":
+    case "weather_off":
+      return whenChoiceOf(form.when, form.conditions) === "weather" ? "when" : "more";
+    case "incomplete":
+      return first ?? null;
+    default:
+      return null;
+  }
+}
+
+/** The pages and databases the form names, to be named in turn. */
+function placeIds(form: RoutineForm): string[] {
+  const ids = [form.databaseId];
+  for (const step of stepsOf(form)) {
+    const s = step as {
+      databaseId?: string;
+      parentId?: string | null;
+      pageId?: string | null;
+      sources?: { databases?: string[]; pages?: string[] };
+      output?: { databaseId?: string; pageId?: string; parentId?: string };
+    };
+    ids.push(s.databaseId ?? null, s.parentId ?? null, s.pageId ?? null, s.output?.databaseId ?? null, s.output?.pageId ?? null, s.output?.parentId ?? null);
+    ids.push(...(s.sources?.databases ?? []), ...(s.sources?.pages ?? []));
+  }
+  return [...new Set(ids.filter((id): id is string => !!id))];
+}
+
+/**
+ * Names for the ids of the form: what the server sent with the routine, what was picked since, and the databases and
+ * pages this browser already has. Nothing is asked for just to name it: opening a page counts as a visit.
+ */
+function useRefs(form: RoutineForm | null, stored: RoutineRefs | undefined, picked: RoutineRefs["pages"], database: DatabaseData | null): RoutineRefs {
+  const databases = useDatabaseList(!!form);
+  const pages: RoutineRefs["pages"] = {};
+  for (const d of databases.data ?? []) pages[d.id] = { title: d.title, icon: d.icon, kind: "database" };
+  if (database) pages[database.id] = { title: database.title, icon: database.icon, kind: "database" };
+  Object.assign(pages, picked, stored?.pages);
+  const unnamed = form ? placeIds(form).filter((id) => !pages[id]) : [];
+  const known = useQueries({
+    queries: unnamed.map((id) => ({
+      queryKey: ["page", id],
+      queryFn: async () => (await api<{ page: { id: string; title: string; icon: string | null } }>(`/pages/${id}`)).page,
+      enabled: false,
+    })),
+  });
+  for (const { data } of known) if (data) pages[data.id] = { title: data.title, icon: data.icon, kind: "page" };
+
+  const trigger = form?.when;
+  const person = trigger?.type === "property_changed" && database?.properties.find((p) => p.id === trigger.propertyId)?.type === "person";
+  const directory = useUserDirectory(!!person);
+  const people: RoutineRefs["people"] = {};
+  if (person) for (const u of directory.data ?? []) people[u.id] = { name: u.name };
+  return { pages, views: stored?.views ?? {}, people: { ...people, ...stored?.people } };
+}
+
+/** Leaves as Escape does, so that changes are asked about. */
+function Leave({ label, onClose }: { label: string; onClose: () => void }) {
   const close = useOverlayClose(onClose);
   return (
     <Button type="button" variant="ghost" onClick={close} data-routine-cancel>
-      {t("common.cancel")}
+      {label}
     </Button>
   );
 }
 
+const nameField = "h-10 w-full min-w-0 rounded-md border px-3 text-sm font-medium outline-none focus:border-neutral-500 bg-white dark:bg-neutral-900";
+
 /**
- * One routine, opened over the list. So far only its frame, with empty places for the name, the sentence and the rows:
- * enough to open it and to measure it.
+ * One routine, opened over the list: its name, the sentence that says what it does, and one row for each thing to set,
+ * one of them open at a time. A saved one adds its switch, a menu, the status line and the history.
  */
 export function RoutineEditor({
   id,
+  databaseId,
+  starter,
   onClose,
   onBack,
 }: {
@@ -42,34 +175,342 @@ export function RoutineEditor({
   /** Back to the list the routine was opened from, where that list is in the same dialog. */
   onBack?: () => void;
 }) {
-  const phone = useIsMobile();
+  const user = useSession().user;
+  const offers = useOffers();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const atHome = !!useMatch("/routines/:routineId");
+  const handle = useRef<OverlayHandle | null>(null);
+
+  // A new routine gets its id with the first save.
+  const [created, setCreated] = useState<string | null>(null);
+  const routineId = id !== "new" ? id : created;
+  const [gone, setGone] = useState(false);
+  const query = useRoutine(gone ? null : routineId);
+  // A deleted routine stays on screen while the overlay closes. An answer without a routine counts as none.
+  const kept = useRef<RoutineDetail | undefined>(undefined);
+  if (query.data?.automation?.id === routineId) kept.current = query.data;
+  const detail = kept.current && kept.current.automation.id === routineId ? kept.current : undefined;
+  const [saved, setSaved] = useState<Automation | null>(null);
+  const automation = detail?.automation ?? (saved && saved.id === routineId ? saved : null);
+  const reduced = !!detail?.reduced;
+
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [open, setOpen] = useState<SectionId | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
+  const [picked, setPicked] = useState<RoutineRefs["pages"]>({});
+  const asked = params.get("tab") === "history" ? "history" : "settings";
+  const [tab, setTab] = useState<EditorTab>(asked);
+  useEffect(() => setTab(asked), [asked]);
+
+  if (draft && draft.form.id !== routineId) {
+    // Another routine was asked for while this one was open.
+    setDraft(null);
+    setOpen(null);
+    setRefusal(null);
+    setJustSaved(false);
+  } else if (!draft && user && offers) {
+    if (!routineId) {
+      const form = newForm(user, offers, { databaseId, starter });
+      setDraft({ form, base: form });
+    } else if (detail && !detail.reduced) {
+      const form = formOf(detail.automation, user);
+      setDraft({ form, base: form });
+    }
+  } else if (draft && user && detail && !detail.reduced && written(draft.form) === written(draft.base)) {
+    // Changed elsewhere while nothing was changed here: show it as it is now.
+    const now = formOf(detail.automation, user);
+    if (sent(now) !== sent(draft.base)) setDraft({ form: now, base: now });
+  }
+
+  const form = draft?.form ?? null;
+  const dirty = !!draft && !gone && written(draft.form) !== written(draft.base);
+
+  const databaseOfForm = form?.databaseId ?? null;
+  const databaseQuery = useQuery({
+    // Its own copy: the database page keeps more than this request answers under ["database", id].
+    queryKey: ["database", databaseOfForm, "routine"],
+    queryFn: async () => (await api<{ database: DatabaseData }>(`/databases/${databaseOfForm}`)).database,
+    enabled: !!databaseOfForm,
+  });
+  const database = databaseOfForm && databaseQuery.data?.properties ? databaseQuery.data : null;
+  const refs = useRefs(form, detail?.refs, picked, database);
+
+  const save = useSaveRoutine();
+  const toggle = useRoutineEnabled();
+  const run = useRunRoutine();
+  const remove = useDeleteRoutine();
+
+  const name = useRef<HTMLInputElement>(null);
+  // Once, when the fields of a new routine are there.
+  const focusName = !!draft && id === "new";
+  useEffect(() => {
+    if (focusName) name.current?.focus();
+  }, [focusName]);
+
+  const properties = database?.properties;
+  const left = form ? leftToDo(form, { database }) : [];
+  const can = detail?.can ?? {
+    edit: true,
+    pause: !!automation,
+    turnOn: !!automation,
+    run: !!automation && (automation.trigger.type === "schedule" || automation.trigger.type === "manual"),
+    delete: !!automation,
+  };
+  const enabled = toggle.isPending ? toggle.variables.enabled : !!automation?.enabled;
+  const manual = automation?.trigger.type === "manual";
+  const takeover = () => t("routine.editor.takeover", { name: automation?.createdByName || t("routine.sentence.someone") });
+
+  const set = (patch: Partial<RoutineForm>) => {
+    setRefusal(null);
+    setDraft((d) => d && { ...d, form: { ...d.form, ...patch } });
+  };
+
+  /** Opens the row a message belongs to; a row that isn't drawn has its message at the action row. */
+  function refuse(error: unknown, of: RoutineForm) {
+    const code = error instanceof ApiError ? error.code : "";
+    if (code === "not_owner") return void showAlert(takeover());
+    const rows = rowsFor(of);
+    let section = refusalSection(code, of, leftToDo(of, { database })[0]?.section);
+    if (section && !rows.includes(section)) section = rows.includes("what") ? "what" : null;
+    setRefusal({ section, text: routineErrorText(error) });
+    if (section) {
+      setTab("settings");
+      setOpen(section);
+    }
+  }
+
+  /** Writes the form. `turnOn`: the switch asked for it. Resolves to whether it was saved. */
+  async function write(turnOn = false): Promise<boolean> {
+    if (!draft || !user || save.isPending) return false;
+    const { form } = draft;
+    if (automation && takesOver(automation, user) && !(await askConfirm(takeover(), { confirmLabel: t("common.save") }))) return false;
+    const next = { ...form, enabled: turnOn || enabledOnSave(form, automation, leftToDo(form, { database }).length > 0) };
+    setRefusal(null);
+    let stored: Automation;
+    try {
+      stored = await save.mutateAsync({ id: form.id, databaseId: form.databaseId, body: bodyOf(next) });
+    } catch (error) {
+      refuse(error, form);
+      return false;
+    }
+    const read = formOf(stored, user);
+    // Fixed steps stay fixed steps on screen, also where they now have the shape of a short form.
+    const after: RoutineForm = form.kind === "steps" ? { ...read, kind: "steps", steps: stored.steps } : read;
+    setSaved(stored);
+    setDraft({ form: after, base: after });
+    if (!form.id) {
+      setCreated(stored.id);
+      setJustSaved(true);
+      // On the routines' own page the address becomes the routine's; in a database's dialog there is none.
+      if (atHome && !onBack) handle.current?.navigate(() => navigate(`/routines/${stored.id}`, { replace: true }));
+    }
+    return true;
+  }
+
+  async function submit() {
+    // The first save stays, to be tried and turned on; a later one is done.
+    const first = !draft?.form.id;
+    if ((await write()) && !first) handle.current?.close(onBack);
+  }
+
+  async function switchTo(on: boolean) {
+    if (!automation) return;
+    setJustSaved(false);
+    if (on) {
+      if (!can.turnOn) return void showAlert(takeover());
+      const first = left[0];
+      if (first) {
+        setTab("settings");
+        return setOpen(form && rowsFor(form).includes(first.section) ? first.section : "what");
+      }
+      if (dirty) return void (await write(true));
+    }
+    setRefusal(null);
+    try {
+      await toggle.mutateAsync({ id: automation.id, enabled: on });
+    } catch (error) {
+      if (form) refuse(error, form);
+      else void showAlert(routineErrorText(error));
+    }
+  }
+
+  async function runNow() {
+    if (!automation) return;
+    const off = !automation.enabled && !manual;
+    if (off || dirty) {
+      const question = [off ? t("routine.editor.runOnce") : "", dirty ? t("routine.editor.saveFirst") : ""].filter(Boolean).join(" ");
+      if (!(await askConfirm(question, { confirmLabel: t("automation.runNow") }))) return;
+      // What runs is what is stored.
+      if (dirty && !(await write())) return;
+    }
+    try {
+      await run.mutateAsync({ id: automation.id });
+      setTab("history");
+    } catch (error) {
+      void showAlert(routineErrorText(error));
+    }
+  }
+
+  async function destroy() {
+    if (!routineId) return;
+    if (!(await askConfirm(t("routine.editor.confirmDelete"), { confirmLabel: t("common.delete"), danger: true }))) return;
+    setGone(true);
+    try {
+      await remove.mutateAsync(routineId);
+    } catch (error) {
+      setGone(false);
+      return void showAlert(routineErrorText(error));
+    }
+    handle.current?.close(onBack);
+  }
+
+  const canClose = () => !dirty || askConfirm(t("common.discardChanges"), { confirmLabel: t("common.discard"), danger: true });
+
+  if (!user) return null;
+
+  const items: RoutineMenuItem[] = [];
+  if (automation && can.run && !reduced) items.push({ id: "run-now", label: t("automation.runNow"), run: () => void runNow() });
+  if (automation && can.delete) items.push({ id: "delete", label: t("common.delete"), danger: true, run: () => void destroy() });
+
+  const shownName = form?.name ?? automation?.name ?? "";
+  const bar = (
+    <>
+      <div className="min-w-0 flex-1">
+        {reduced ? (
+          <h2 className="truncate text-sm font-semibold" data-routine-name>
+            {shownName || t("routine.list.untitled")}
+          </h2>
+        ) : (
+          <input
+            ref={name}
+            className={`${nameField} ${routineId ? "border-transparent hover:border-neutral-300 dark:hover:border-neutral-700" : "border-neutral-300 dark:border-neutral-700"}`}
+            aria-label={t("routine.editor.name")}
+            placeholder={t("routine.editor.name")}
+            maxLength={100}
+            value={shownName}
+            readOnly={!form}
+            onChange={(e) => set({ name: e.target.value })}
+            data-routine-name
+          />
+        )}
+      </div>
+      {automation &&
+        (manual
+          ? can.run &&
+            !reduced && (
+              <Button type="button" variant="ghost" className="shrink-0 whitespace-nowrap max-md:min-h-11" disabled={run.isPending} onClick={() => void runNow()} data-routine-run-now>
+                {t("automation.runNow")}
+              </Button>
+            )
+          : (can.turnOn || can.pause) && (
+              <span className="inline-flex shrink-0" data-routine-switch>
+                <Switch
+                  checked={enabled}
+                  label={shownName || t("routine.list.untitled")}
+                  disabled={toggle.isPending || save.isPending || (reduced && !enabled && !can.turnOn)}
+                  onChange={(on) => void switchTo(on)}
+                />
+              </span>
+            ))}
+      {items.length > 0 && <RoutineMenu items={items} />}
+    </>
+  );
+
+  const sentence = reduced
+    ? { text: reducedSentence(detail!.automation.trigger.type, detail!.automation.createdByName), left: null }
+    : form
+      ? sentenceParts(form, refs, { properties })
+      : null;
+  const status =
+    !automation || reduced
+      ? null
+      : manual
+        ? t("routine.editor.manual")
+        : enabled
+          ? null
+          : t(automation.pausedReason ? "routine.editor.paused" : justSaved ? "routine.editor.savedOff" : "routine.editor.off");
+
+  const shownForm = form && { ...form, enabled: !!automation?.enabled };
+  const ctx: EditorContext | null = offers
+    ? {
+        user,
+        refs,
+        database,
+        offers,
+        // Of the schedule as it is stored: a changed one has no next time yet.
+        nextRunAt: automation?.enabled && draft && JSON.stringify(draft.form.when) === JSON.stringify(draft.base.when) ? (detail?.nextRunAt ?? null) : null,
+        mine: automation ? automation.createdBy === user.id : true,
+        reduced,
+      }
+    : null;
+
+  const history = routineId && (reduced || tab === "history");
+  const loading = !history && !shownForm;
+
   return (
-    <Overlay
-      title={t("automation.name")}
-      onClose={onClose}
-      onBack={onBack}
-      attributes={{ "data-routine-editor": id }}
-      bar={
-        <input
-          className="h-10 w-full min-w-0 rounded-md border border-neutral-300 bg-white px-3 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800"
-          aria-label={t("automation.name")}
-          placeholder={t("automation.name")}
-          data-routine-name
-        />
-      }
-      header={<div style={{ height: SENTENCE_LINE * (phone ? SENTENCE_LINES_PHONE : SENTENCE_LINES) }} data-routine-summary />}
-      footer={
-        <>
-          <Cancel onClose={onClose} />
-          <Button type="button" disabled data-routine-save>
-            {t("common.save")}
-          </Button>
-        </>
-      }
-    >
-      {ROWS.map(([section, Icon]) => (
-        <SectionRow key={section} id={section} icon={<Icon size={16} />} title="" value="" open={false} onToggle={() => {}} />
-      ))}
-    </Overlay>
+    <PickedPlaceContext.Provider value={(place: ChosenPlace) => setPicked((p) => ({ ...p, [place.id]: { title: place.title, icon: place.icon, kind: place.kind } }))}>
+      <Overlay
+        title={shownName || t(routineId ? "routine.list.untitled" : "routine.home.new")}
+        onClose={onClose}
+        onBack={onBack}
+        handle={handle}
+        canClose={canClose}
+        headerScrolls={open !== null}
+        attributes={{ "data-routine-editor": routineId ?? "new" }}
+        bar={bar}
+        header={<EditorHeader sentence={sentence} status={status} tab={routineId && !reduced ? tab : null} onTab={setTab} />}
+        footer={
+          reduced ? (
+            <Leave label={t("common.close")} onClose={onClose} />
+          ) : (
+            <>
+              {refusal && !refusal.section && (
+                <p role="alert" className="mr-auto line-clamp-2 min-w-0 text-sm text-red-600 dark:text-red-400">
+                  {refusal.text}
+                </p>
+              )}
+              <Leave label={t("common.cancel")} onClose={onClose} />
+              <Button type="button" disabled={!form || gone || save.isPending || !can.edit} onClick={() => void submit()} data-routine-save>
+                {t("common.save")}
+              </Button>
+            </>
+          )
+        }
+      >
+        {history ? (
+          <History id={routineId} mine={ctx?.mine ?? false} />
+        ) : loading ? (
+          <p className={`p-3 text-sm ${query.error ? "text-red-600 dark:text-red-400" : "text-neutral-500"}`}>
+            {query.error ? routineErrorText(query.error) : t("common.loading")}
+          </p>
+        ) : (
+          ctx &&
+          sectionsFor(shownForm!).map(({ id: section, icon: Icon, title, Fields }) => {
+            const refused = refusal?.section === section ? refusal.text : null;
+            return (
+              <SectionRow
+                key={section}
+                id={section}
+                icon={<Icon size={16} />}
+                title={t(title)}
+                value={refused ?? closedLine(section, shownForm!, refs, { properties })}
+                left={!!refused || left.some((l) => l.section === section)}
+                open={open === section}
+                onToggle={() => setOpen(open === section ? null : section)}
+              >
+                {refused && (
+                  <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
+                    {refused}
+                  </p>
+                )}
+                <Fields form={shownForm!} set={set} ctx={ctx} />
+              </SectionRow>
+            );
+          })
+        )}
+      </Overlay>
+    </PickedPlaceContext.Provider>
   );
 }

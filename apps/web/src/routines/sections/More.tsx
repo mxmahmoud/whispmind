@@ -1,6 +1,192 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  AUTOMATION_CONDITIONS_MAX,
+  isRowTrigger,
+  t,
+  type AutomationCondition,
+  type DatabaseData,
+  type MessageKey,
+  type RowTrigger,
+  type ScheduleTrigger,
+  type WeatherCondition,
+} from "@whispmind/shared";
+import { domainsFromText } from "../../buttons/aiStepForm";
+import { VariableFields, variableNames } from "../../buttons/InsertVariable";
+import { ColumnValues } from "../../buttons/StepsEditor";
+import { CountInput } from "../../components/CountInput";
+import { fixedInterval, frequencyChoice, shownChoice } from "../../components/recurrenceChoice";
+import { Select } from "../../components/ui";
+import { ConditionsEditor } from "../../database/AutomationConditions";
+import { ORIGIN_LABELS, browserTimeZone, conditionsFor, hasRow, originChoices, originsOf, toggleOrigin, zoneChoices } from "../../database/automationForm";
+import { api } from "../../lib/api";
+import { sourcesOf, withSources } from "../form";
+import { whenChoiceOf, withSchedule, withStartDate, withTimeZone } from "../when";
 import type { SectionProps } from "./types";
 
-/** The row "More options". Draws nothing yet. */
-export function More(_props: SectionProps): null {
-  return null;
+const input =
+  "rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 max-md:min-h-11 dark:border-neutral-700 dark:bg-neutral-900";
+const label = "mb-0.5 block text-xs text-neutral-500";
+
+/** The row "More options": what few routines need. Only what applies to this one is drawn. */
+export function More(props: SectionProps) {
+  const { form, ctx } = props;
+  const { when } = form;
+  const sources = sourcesOf(form);
+  const result = form.kind === "task" ? form.task.result : null;
+  return (
+    <div className="space-y-3">
+      <Conditions {...props} />
+      {when.type === "schedule" && <Schedule {...props} />}
+      {isRowTrigger(when) && <Origins {...props} trigger={when} />}
+      <Zone {...props} />
+      {result?.to === "rows" && result.databaseId && <FixedValues {...props} databaseId={result.databaseId} database={ctx.database} />}
+      {sources?.web && <Websites {...props} />}
+    </div>
+  );
+}
+
+/** "Only if". The forecast that makes the weather choice is set under "When" and stays out of this list. */
+function Conditions({ form, set, ctx }: SectionProps) {
+  const { when } = form;
+  const forecast =
+    whenChoiceOf(when, form.conditions) === "weather" ? form.conditions.find((c): c is WeatherCondition => c.type === "weather") : undefined;
+  const others = form.conditions.filter((c) => c !== forecast);
+  // A row can only be tested once its columns are known: without them the editor would drop such a condition.
+  if (form.databaseId && !ctx.database) return null;
+  const data = hasRow(when) ? ctx.database : null;
+  if (!data && !ctx.offers.weather && !conditionsFor(when, others).length) return null;
+  const change = (next: AutomationCondition[]) =>
+    set({ conditions: forecast ? [forecast, ...next.slice(0, AUTOMATION_CONDITIONS_MAX - 1)] : next });
+  return <ConditionsEditor data={data} trigger={when} conditions={others} onChange={change} />;
+}
+
+/** Every N, the day it starts and the day it ends. */
+function Schedule({ form, set }: SectionProps) {
+  const rule = form.when as ScheduleTrigger;
+  // Monthly stays monthly while its interval is typed: it passes 3 on the way to 36.
+  const [chosen] = useState(() => frequencyChoice(rule));
+  const every = !fixedInterval(shownChoice(chosen, rule));
+  return (
+    <div className="flex flex-wrap gap-3">
+      {every && (
+        <label>
+          <span className={label}>{t("recurrence.interval")}</span>
+          <span className="flex items-center gap-2 text-sm">
+            <CountInput name="interval" max={52} className={`${input} w-16`} value={rule.interval} onChange={(interval) => set(withSchedule(form, { interval }))} />
+            {t(`recurrence.unit.${rule.frequency}` as MessageKey, { count: rule.interval })}
+          </span>
+        </label>
+      )}
+      <label>
+        <span className={label}>{t("recurrence.startDate")}</span>
+        <input type="date" name="startDate" className={input} defaultValue={rule.startDate} onChange={(e) => e.target.value && set(withStartDate(form, e.target.value))} />
+      </label>
+      <label>
+        <span className={label}>{t("automation.scheduleEnd")}</span>
+        <input
+          type="date"
+          name="endDate"
+          className={input}
+          min={rule.startDate}
+          value={rule.endDate ?? ""}
+          onChange={(e) => set(withSchedule(form, { endDate: e.target.value || null }))}
+        />
+      </label>
+    </div>
+  );
+}
+
+/** Whose changes set it off. */
+function Origins({ form, set, trigger }: SectionProps & { trigger: RowTrigger }) {
+  return (
+    <fieldset>
+      <legend className={label}>{t("automation.by")}</legend>
+      <div className="flex flex-wrap gap-1">
+        {originChoices(trigger).map((origin) => {
+          const on = originsOf(trigger).includes(origin);
+          return (
+            <button
+              key={origin}
+              type="button"
+              aria-pressed={on}
+              data-origin={origin}
+              onClick={() => set({ when: toggleOrigin(form.when as RowTrigger, origin) })}
+              className={`min-h-11 rounded-md border px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 md:min-h-8 ${
+                on
+                  ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
+                  : "border-neutral-300 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+              }`}
+            >
+              {t(ORIGIN_LABELS[origin])}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+/** The time zone days and times count in. A schedule always names one; anything else may count in the server's. */
+function Zone({ form, set }: SectionProps) {
+  const schedule = form.when.type === "schedule" ? form.when : null;
+  const current = form.timeZone ?? schedule?.timeZone ?? null;
+  const choices = zoneChoices(current, browserTimeZone()).filter((zone) => !schedule || zone !== null);
+  return (
+    <label className="block">
+      <span className={label}>{t("automation.timeZone")}</span>
+      <Select className="max-w-full max-md:min-h-11" value={current ?? ""} onChange={(e) => set(withTimeZone(form, e.target.value || null))} data-routine-zone>
+        {choices.map((zone) => (
+          <option key={zone ?? ""} value={zone ?? ""}>
+            {zone ?? t("automation.timeZoneServer")}
+          </option>
+        ))}
+      </Select>
+    </label>
+  );
+}
+
+/** What is written into every row the task adds, whatever the AI works out. */
+function FixedValues({ form, set, ctx, databaseId }: SectionProps & { databaseId: string; database: DatabaseData | null }) {
+  const own = ctx.database?.id === databaseId ? ctx.database : null;
+  const loaded = useQuery({
+    queryKey: ["database", databaseId, "routine"],
+    queryFn: async () => (await api<{ database: DatabaseData }>(`/databases/${databaseId}`)).database,
+    enabled: !own,
+  });
+  const target = own ?? loaded.data;
+  const { task } = form;
+  if (!target || task.result.to !== "rows") return null;
+  const result = task.result;
+  return (
+    <div>
+      <span className={label}>{t("automation.aiRowsValues")}</span>
+      <VariableFields names={variableNames({ steps: [], hasRow: hasRow(form.when), properties: hasRow(form.when) ? ctx.database?.properties : [] })}>
+        <ColumnValues properties={target.properties} values={result.values} onChange={(values) => set({ task: { ...task, result: { ...result, values } } })} />
+      </VariableFields>
+    </div>
+  );
+}
+
+/** The only websites a search may read. */
+function Websites({ form, set }: SectionProps) {
+  const sources = sourcesOf(form)!;
+  // The text as typed: a list read back from it would take away the line break just entered.
+  const [text, setText] = useState(() => (sources.domains ?? []).join("\n"));
+  return (
+    <label className="block">
+      <span className={label}>{t("automation.aiDomains")}</span>
+      <textarea
+        rows={3}
+        className={`${input} w-full`}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          set(withSources(form, { ...sources, domains: domainsFromText(e.target.value) }));
+        }}
+        data-routine-domains
+      />
+      <span className="block text-xs text-neutral-500">{t("automation.aiDomainsHint")}</span>
+    </label>
+  );
 }

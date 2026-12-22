@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { t, type PageSummary, type SearchResult } from "@whispmind/shared";
@@ -13,6 +13,9 @@ export interface ChosenPlace {
   icon: string | null;
   kind: "page" | "database";
 }
+
+/** Told of every page and database picked, so that the routine's overlay can name it before the server has. */
+export const PickedPlaceContext = createContext<((place: ChosenPlace) => void) | null>(null);
 
 /** At most this many are listed: the list stands inside an open row. */
 const SHOWN = 10;
@@ -91,7 +94,12 @@ export function SourceChooser({
     if (window.matchMedia?.("(hover: hover)").matches) field.current?.focus();
   }, []);
 
-  const pick = (r: ChosenPlace) => onPick({ id: r.id, title: r.title, icon: r.icon, kind: r.kind });
+  const remember = useContext(PickedPlaceContext);
+  const pick = (r: ChosenPlace) => {
+    const place: ChosenPlace = { id: r.id, title: r.title, icon: r.icon, kind: r.kind };
+    remember?.(place);
+    onPick(place);
+  };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       // With nothing to close and nothing typed, the key is the dialog's.

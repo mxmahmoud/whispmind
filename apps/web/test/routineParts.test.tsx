@@ -1,5 +1,6 @@
 import { act, StrictMode, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "@whispmind/shared";
 import { FakeDocument, press, propsOf } from "./fakeDom";
@@ -119,6 +120,39 @@ async function draw(node: ReactNode) {
 const escape = () => does(() => void window.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" })));
 const browserBack = () => does(() => history.back());
 
+/** The editor inside what the app gives it, with a server that has AI and one routine of a task in words. */
+function inApp(editor: ReactNode) {
+  const task = {
+    type: "ai",
+    instructions: "Sum up the week",
+    sources: { workspace: false, web: true, row: false, rowUrl: false, pages: [], databases: [] },
+    output: { kind: "text" },
+  };
+  const schedule = { type: "schedule", frequency: "daily", interval: 1, weekdays: [1], monthDay: 1, time: "08:00", startDate: "2020-01-06", endDate: null, timeZone: "UTC" };
+  const automation = {
+    id: "abc", databaseId: null, name: "Digest", enabled: false, pausedReason: null, trigger: schedule, conditions: [], timeZone: "UTC",
+    steps: [task, { type: "notify", to: [{ kind: "runner" }], title: "", body: "{{ai.text}}" }],
+    access: { edit: "owner", ask: false }, createdBy: "u1", createdByName: "Alex", runs: [],
+  };
+  Object.assign(server.answers, {
+    "/ai/info": async () => ({ available: true, automations: true, web: true, budget: null, usage: { open: 0, openMax: 2, usedDay: 0, perDay: 20, usedHour: 0, perHour: 10 } }),
+    "/buttons/webhook-policy": async () => ({ weather: true }),
+    "/databases": async () => ({ databases: [] }),
+    "/automations/abc?runs=20": async () => ({
+      automation,
+      can: { edit: true, pause: true, turnOn: true, run: true, delete: true },
+      reduced: false,
+      nextRunAt: null,
+      refs: { pages: {}, views: {}, people: {} },
+    }),
+  });
+  return (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>{editor}</MemoryRouter>
+    </QueryClientProvider>
+  );
+}
+
 describe("the length of a closed routine", () => {
   // A saved routine of a database: bar, sentence, status line, tabs, seven rows, action row.
   const desktop = sizes.BAR + sizes.SENTENCE_LINES * sizes.SENTENCE_LINE + sizes.STATUS + sizes.TABS + 7 * sizes.ROW + sizes.ACTIONS;
@@ -134,7 +168,7 @@ describe("the length of a closed routine", () => {
   it("is what the components are drawn with", async () => {
     for (const small of [false, true]) {
       phone = small;
-      const page = await draw(<RoutineEditor id="new" onClose={() => {}} />);
+      const page = await draw(inApp(<RoutineEditor id="new" onClose={() => {}} />));
       expect(page.one("[data-overlay-bar]").style.height).toBe(`${sizes.BAR}px`);
       expect(page.one("[data-overlay-actions]").style.height).toBe(`${sizes.ACTIONS}px`);
       const rows = page.all("[data-routine-section]").map((row) => row.querySelectorAll("button")[0]!.style.height);
@@ -152,10 +186,10 @@ describe("the length of a closed routine", () => {
   });
 });
 
-describe("the editor's frame, before it has content", () => {
+describe("the editor's frame", () => {
   it("draws the name, six closed rows and two buttons, and Cancel closes it", async () => {
     const close = vi.fn();
-    const page = await draw(<RoutineEditor id="abc" onClose={close} />);
+    const page = await draw(inApp(<RoutineEditor id="abc" onClose={close} />));
     expect(page.dialog().getAttribute("data-routine-editor")).toBe("abc");
     expect(page.all("[data-routine-name]")).toHaveLength(1);
     expect(page.all("[data-routine-section]").map((row) => [row.getAttribute("data-routine-section"), row.getAttribute("data-open")])).toEqual(
