@@ -588,8 +588,10 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Params: { id: string; runId: string } }>("/automations/:id/runs/:runId/apply", async (req): Promise<{ run: AutomationRun }> => {
     const row = ofOwner(req, req.params.id, "turnOn");
     const { seen } = parseBody(applyInput, req.body);
-    const run = await app.automations.applyHold(row, req.params.runId, seen);
-    audit(db, req, { action: "ai.proposal_applied", target: automationTarget(row), details: { ...auditPlace(row), run: req.params.runId } });
+    // Logged as its steps begin: a result that isn't applied after all changed nothing.
+    const run = await app.automations.applyHold(row, req.params.runId, seen, () =>
+      audit(db, req, { action: "ai.proposal_applied", target: automationTarget(row), details: { ...auditPlace(row), run: req.params.runId } }),
+    );
     if (!run) throw notFound();
     return { run };
   });

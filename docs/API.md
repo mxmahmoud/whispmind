@@ -443,20 +443,27 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
 - `outcome`: what it did, in counts and codes only, or null: `rows` added, `pages` created, `appended` (pages added to),
   `updated` (rows changed), `told` and `untold` (people), `unread` (chosen sources that couldn't be read), `trial` (`true` for a
   trial), and `hold` for a result that waits or did: `{ "proposed", "until", "why", "state" }`, with the number of rows it
-  would add (1 for anything else), the last moment to apply it, why it waits (`ask`, `trial` or `instructions`) and `open`,
-  `applied`, `dismissed` or `expired`. A count that is left out was not recorded.
+  would add (1 for anything else), the last moment to apply it, why it waits (`ask`, `trial`, `instructions` or `unchecked`)
+  and `open`, `applied`, `dismissed` or `expired`. A count that is left out was not recorded.
 
 `pausedReason` is `errors` after five failed runs in a row, else `null`. A result that waits counts neither as a failure nor as
-a run that went well.
+a run that went well, and neither does a trial, however it ends. Nor does a run whose row went to the trash while its AI step
+worked: it writes nothing and ends as `error`, and its owner gets no notice.
 
 ### Results that wait, and trials
 
 A run stops after its AI step, and keeps the result until its owner decides, when
 
-- the automation asks first (`access.ask`);
+- the automation asks first (`access.ask`) and there is something to decide (see below);
 - the run is a trial; or
 - the AI step reads more than its own row, its result goes further than to the owner, and the review of the result found text
-  addressed to an AI in what was read. `why` is then `instructions`, also for one that asks first and for a trial.
+  addressed to an AI in what was read, or could not be made. `why` is then `instructions` or `unchecked`, also for one that asks
+  first and for a trial.
+
+An automation that asks first doesn't ask about nothing. When the result holds no row, or no text and no value, and no step
+would write or send something of its own all the same (words around the result, a new page or row, a webhook), the run ends as
+`ok` without waiting, as if the result had been applied: a `notify` step with `"when": "changed"` stays silent, any other tells.
+A trial waits also with such a result, and so does one that is `instructions` or `unchecked`.
 
 Until then no step after the AI step runs: nothing is written and nobody is told, except the owner, who gets a notice that
 leads to the history and says nothing of the result. The result is never sent with an automation, its runs or a list, not
@@ -474,9 +481,10 @@ route nor the two that decide. A hold is
 
 An applied result does what the run would have done: `{{today}}`, `{{now}}` and the forecast are those of the run, not those of
 the day it is applied, and other people are told then. It sets off no other automation, and the activity log keeps who applied
-it (`ai.proposal_applied`, with the run's id). A result can be applied once, for 14 days. It is dismissed when the trigger, the
-steps, `access` or the owner change, but not when the automation is only renamed or turned off; after any save, `seen` has to be
-fetched again. At most 20 results of an automation wait at once.
+it (`ai.proposal_applied`, with the run's id), once its steps begin: not when the server stops or the automation is deleted
+before its turn. A result can be applied once, for 14 days. It is dismissed when the trigger, the steps, `access` or the owner
+change, but not when the automation is only renamed or turned off; after any save, `seen` has to be fetched again. At most 20
+results of an automation wait at once.
 
 A **trial** (`POST /api/automations/:id/run` with `{ "trial": true }`) runs once, whether the automation is on, off or paused:
 

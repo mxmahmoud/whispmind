@@ -374,7 +374,7 @@ export interface AutomationRunOutcome {
   unread?: number;
   trial?: true;
   /** Its AI result waited, or waits, for an OK until `until` (ISO): how much it holds, why it waited, what became of it. */
-  hold?: { proposed: number; until: string; why: "ask" | "trial" | "instructions"; state: "open" | "applied" | "dismissed" | "expired" };
+  hold?: { proposed: number; until: string; why: "ask" | "trial" | "instructions" | "unchecked"; state: "open" | "applied" | "dismissed" | "expired" };
 }
 
 export interface AutomationRun {
@@ -487,7 +487,7 @@ export interface AutomationHold {
   at: string;
   until: string;
   trial: boolean;
-  why: "ask" | "trial" | "instructions";
+  why: "ask" | "trial" | "instructions" | "unchecked";
   preview: AutomationHoldPreview;
   seen: string;
 }

@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { and, asc, eq } from "drizzle-orm";
 import { AI_RUN_LIMITS, NOTIFY_PER_HOUR, ROUTINE_LIMITS, type AutomationRunOutcome, type ChangeOrigin, type DatabaseProperty } from "@whispmind/shared";
 import type { AiProvider } from "../src/ai-types.js";
-import { AUTOMATION_HEADER, LOOP_RUNS, rowSnapshot } from "../src/automations.js";
+import { AUTOMATION_HEADER, LOOP_RUNS, PAUSE_AFTER, rowSnapshot } from "../src/automations.js";
 import { aiRuns, automationNotices, automationRuns, automations, pageMentions, users } from "../src/db/schema.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { countTold } from "../src/notifications.js";
@@ -36,10 +36,10 @@ let fake: ReturnType<typeof fakeProvider>;
 
 const REVIEWED = '{"verdict":"ok","issues":[],"unsupported":[],"instructions_in_sources":false}';
 
-/** A stand-in for the AI service: its answers in turn (the last one is kept), and what it was asked. */
+/** A stand-in for the AI service: its answers in turn (the last one is kept), what it was asked, and what happens meanwhile. */
 function fakeProvider() {
   const calls: { system: string; text: string }[] = [];
-  const state = { replies: ["Summed up."], budget: { limit: 0, used: 0 } };
+  const state = { replies: ["Summed up."], budget: { limit: 0, used: 0 }, meanwhile: async () => {} };
   const provider: AiProvider = {
     info: () => ({
       available: true,
@@ -54,6 +54,7 @@ function fakeProvider() {
     budget: () => state.budget,
     async complete(req) {
       calls.push({ system: req.system, text: req.messages.map((m) => m.content).join("\n") });
+      await state.meanwhile();
       return { text: state.replies.length > 1 ? state.replies.shift()! : state.replies[0]!, ended: "ok" };
     },
     retrieve: async () => ({ sources: [], passages: [] }),
@@ -698,6 +699,40 @@ describe("how deep an AI step is asked", () => {
     expect(await run(message)).toMatchObject({ status: "ok", outcome: { told: 1 } });
     expect(depths(message)).toEqual(["quick"]);
     expect(fake.calls).toHaveLength(2);
+  });
+});
+
+describe("a row that goes to the trash while the AI works", () => {
+  const about = () => [ask(reads({ row: true })), addsIdea("{{row.title}}: {{ai.text}}"), tell()];
+  const rowsOf = async () => (await alex.get(`/api/databases/${tasks}`)).json().database.rows as { id: string }[];
+  beforeEach(() => {
+    fake.state.meanwhile = async () => {
+      for (const { id } of await rowsOf()) expect((await alex.delete(`/api/pages/${id}`)).statusCode).toBe(200);
+    };
+  });
+
+  it("is written nothing about, and neither asked about nor a failure of the routine", async () => {
+    const id = routine({ steps: about() });
+    const asks = routine({ steps: about(), access: { edit: "owner", ask: true } });
+    for (let i = 0; i < PAUSE_AFTER; i++) await addRow(`Dentist ${i}`);
+    expect(await rowsOf()).toEqual([]);
+    for (const each of [id, asks]) {
+      expect(states(each)).toEqual(Array(PAUSE_AFTER).fill("error: The row of this run no longer exists."));
+      // Without a duration, a run counts for nothing after a restart either.
+      expect(lines(each).map((l) => [l.durationMs, l.held, l.outcome])).toEqual(Array(PAUSE_AFTER).fill([null, null, null]));
+      expect(stored(each)).toMatchObject({ enabled: true, pausedReason: null });
+    }
+    expect(await titlesOf(ideas)).toEqual([]);
+    expect(await feed(alex)).toEqual([]);
+  });
+
+  it("is what a routine about removed rows is for", async () => {
+    const id = routine({ trigger: { type: "row_removed" }, steps: about() });
+    const row = await addRow("Dentist");
+    expect((await alex.delete(`/api/pages/${row}`)).statusCode).toBe(200);
+    await settle();
+    expect(states(id)).toEqual(["ok"]);
+    expect(await titlesOf(ideas)).toEqual(["Dentist: Summed up."]);
   });
 });
 

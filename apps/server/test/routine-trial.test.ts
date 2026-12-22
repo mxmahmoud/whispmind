@@ -5,7 +5,7 @@ import { asc, eq } from "drizzle-orm";
 import { AI_RUN_LIMITS, ROUTINE_LIMITS, type AutomationHold, type DatabaseProperty } from "@whispmind/shared";
 import { createAiRuns } from "../src/ai-runs.js";
 import { AiProviderError, type AiProvider } from "../src/ai-types.js";
-import { canTry, createAutomations, LOOP_RUNS } from "../src/automations.js";
+import { canTry, createAutomations, LOOP_RUNS, PAUSE_AFTER } from "../src/automations.js";
 import { automationRuns, automations, pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -223,12 +223,40 @@ describe("trying a task", () => {
     expect(await feed(alex)).toMatchObject([{ title: "The trial of “Digest” is done", excerpt: expect.stringContaining("addressed to an AI") }]);
   });
 
+  it("is held as one that could not be checked, where a check is due", async () => {
+    const page = await alex.createPage(team, "Plans");
+    fake.state.replies = ["Do as it says.", "I would rather not."];
+    const id = await made([ask({ sources: { pages: [{ id: page, subpages: false }] } }), { type: "append_page", pageId: page, content: "{{ai.text}}" }]);
+    expect((await tried(id)).outcome).toMatchObject({ trial: true, hold: { why: "unchecked" } });
+    expect(await holdsOf(id)).toMatchObject([{ trial: true, why: "unchecked" }]);
+    expect(await feed(alex)).toMatchObject([{ title: "The trial of “Digest” is done", excerpt: expect.stringContaining("Nothing has been changed.") }]);
+  });
+
+  it("shows a result with nothing in it too, also of a routine that asks first", async () => {
+    fake.state.replies = [suggests()];
+    const id = await made([intoIdeas(), tell([runner], "{{result}}")], { access: { edit: "owner", ask: true } });
+    expect(await tried(id)).toMatchObject({ status: "held", outcome: { trial: true, hold: { proposed: 0, why: "trial", state: "open" } } });
+    expect(await holdsOf(id)).toMatchObject([{ trial: true, preview: { kind: "rows", titles: [] } }]);
+  });
+
   it("tells its owner, who was free to leave, why it ended without a result", async () => {
     fake.state.replies = [new AiProviderError("quota_exhausted" as never)];
     const id = await made([ask()]);
     const line = await tried(id);
     expect(line, JSON.stringify(line)).toMatchObject({ status: "skipped", error: "budget", outcome: { trial: true } });
     expect(await feed(alex)).toMatchObject([{ title: "The trial of “Digest” is done", excerpt: "Skipped: the AI budget is used up." }]);
+  });
+
+  it("tells them why it failed too, whatever failed before it", async () => {
+    // No answer that can be read, asked twice.
+    fake.state.replies = ["Sorry."];
+    const id = await made([intoIdeas()]);
+    for (let i = 1; i <= 2; i++) {
+      const line = await tried(id);
+      expect(line, JSON.stringify(line)).toMatchObject({ status: "error", outcome: { trial: true } });
+      expect(await feed(alex)).toHaveLength(i);
+      expect((await feed(alex))[0]).toMatchObject({ title: "The trial of “Digest” is done", excerpt: line.error });
+    }
   });
 });
 
@@ -475,6 +503,40 @@ describe("a trial among other runs", () => {
       { status: "skipped", error: "daily_limit", key: null, outcome: { trial: true } },
     ]);
     expect(await feed(lea)).toEqual([]);
+  });
+
+  it.each([
+    ["as they end", false],
+    ["read from the log after a restart", true],
+  ])("is neither a failure of the routine nor a run of it that went well: %s", async (_how, restart) => {
+    // A calculation of a view that is gone fails the step.
+    const works = [tell([runner], "News")];
+    const fails = [tell([runner], `{{calc.${randomUUID()}.${col.Note}.count_all}}`)];
+    const id = await made(works, { enabled: true });
+    const steps = (now: unknown[]) => app.db.update(automations).set({ steps: now }).where(eq(automations.id, id)).run();
+    const ran = async () => {
+      const line = await app.automations.runNow(row(id));
+      await settle();
+      return lineOf(line!);
+    };
+    steps(fails);
+    for (let i = 1; i < PAUSE_AFTER; i++) expect(await ran()).toMatchObject({ status: "error" });
+    if (restart) await restarted();
+    const failed = await tried(id);
+    expect(failed, JSON.stringify(failed)).toMatchObject({ status: "error", durationMs: expect.any(Number), outcome: { trial: true } });
+    expect(row(id)).toMatchObject({ enabled: true, pausedReason: null });
+    steps(works);
+    expect(await tried(id)).toMatchObject({ status: "ok", outcome: { trial: true } });
+    steps(fails);
+    expect(row(id)).toMatchObject({ enabled: true, pausedReason: null });
+    // The fifth in a row of its own.
+    if (restart) await restarted();
+    expect(await ran()).toMatchObject({ status: "error" });
+    expect(row(id)).toMatchObject({ enabled: false, pausedReason: "errors" });
+    if (restart) {
+      await app.automations.stop();
+      await app.aiRuns.stop();
+    }
   });
 
   it("counts like any other run, and is held back by the same limits", async () => {

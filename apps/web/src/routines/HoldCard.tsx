@@ -105,6 +105,11 @@ export function HoldCard({
           {t("routine.history.instructions")}
         </p>
       )}
+      {hold.why === "unchecked" && (
+        <p role="note" className="text-sm text-amber-700 dark:text-amber-400">
+          {t("routine.hold.unchecked")}
+        </p>
+      )}
       <Preview preview={hold.preview} proposed={proposed} label={label} />
       <p className="text-xs text-neutral-500 dark:text-neutral-400">
         {t("routine.history.until", { date: dateTimeFormat({ dateStyle: "medium" }).format(new Date(hold.until)) })}

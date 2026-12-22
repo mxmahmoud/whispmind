@@ -176,6 +176,11 @@ describe("a result that waits", () => {
     expect(card().textContent).toContain(t("routine.history.instructions"));
   });
 
+  it("says that a result could not be checked, and nothing of instructions", async () => {
+    await waiting({ why: "unchecked" });
+    expect(all("[role='note']", card()).map((note) => note.textContent)).toEqual(["This result could not be checked, so it waits for your OK."]);
+  });
+
   it("shows a text in a box of its own height, as text", async () => {
     await waiting({ preview: { kind: "text", to: "append", pageId: "p1", text: "# not a heading\n[not](https://example.org) a link" } });
     const box = one("[data-routine-hold-text]", card());

@@ -6,7 +6,6 @@ import {
   ROUTINE_LIMITS,
   t,
   type AiStep,
-  type AiTaskResult,
   type AutomationHold,
   type AutomationHoldPreview,
   type AutomationRunOutcome,
@@ -44,17 +43,42 @@ export interface Asks {
   trial: boolean;
 }
 
-/** Whether a run may end up waiting: one that asks, and one whose result is held when the review finds instructions. */
+/** Whether a run may end up waiting: one that asks, and one whose result is held when the review finds instructions, or fails. */
 export const mayHold = (steps: readonly ButtonStep[], { ask, trial }: Asks) => ask || trial || mustCheck(steps);
 
+/** Whether a text of a step comes out empty with these values of the AI step. Any other variable, or formula, counts as text. */
+const comesOutEmpty = (text: string, vars: Record<string, string>) =>
+  !text.replace(/\{\{([^{}]+)\}\}/g, (variable, name: string) => vars[name.trim()] ?? variable).trim();
+
 /**
- * Why a result waits, or null when its steps run at once. That something the run read holds instructions for an AI comes
- * before the other reasons: it is what the owner has to know when they look at the result.
+ * Whether the steps would write nothing with this result: it holds no row, or no text and no value, and none of them would add
+ * a text, a page or a row of its own, or call an address, all the same. Whom they tell doesn't count.
  */
-export function whyHeld(steps: readonly ButtonStep[], { ask, trial }: Asks, result: AiTaskResult): Hold["why"] | null {
-  const warned = result.notices.includes("instructions_in_sources");
-  if (!ask && !trial && !(warned && mustCheck(steps))) return null;
-  return warned ? "instructions" : trial ? "trial" : "ask";
+function writesNothing(steps: readonly ButtonStep[], ai: AiOutcome): boolean {
+  const { output } = ai.result;
+  const vars = aiVariables(ai);
+  if (output.kind === "rows" ? output.rows.length : vars["ai.text"]!.trim()) return false;
+  return steps.slice(1).every((step) => {
+    if (step.type === "append_page") return comesOutEmpty(step.content, vars);
+    // Texts that come out empty leave their cells as they are.
+    if (step.type === "update_row") return Object.values(step.values).every((text) => comesOutEmpty(text, vars));
+    return step.type === "notify";
+  });
+}
+
+/**
+ * Why a result waits, or null when its steps run at once. What the review says of it comes before the other reasons, as the
+ * owner has to know it when they look at the result: that something the run read holds instructions for an AI, or that a result
+ * which has to be checked could not be. Such a one waits whatever is in it, as does that of a trial, which is there to be
+ * looked at; one that waits only because the routine asks first has to hold something to decide on.
+ */
+export function whyHeld(steps: readonly ButtonStep[], { ask, trial }: Asks, ai: AiOutcome): Hold["why"] | null {
+  const { notices } = ai.result;
+  const checked = mustCheck(steps);
+  if (notices.includes("instructions_in_sources") && (checked || ask || trial)) return "instructions";
+  if (notices.includes("not_reviewed") && checked) return "unchecked";
+  if (trial) return "trial";
+  return ask && !writesNothing(steps, ai) ? "ask" : null;
 }
 
 /** Whether as many results of a routine wait as may, those included that its runs at work may still bring. */
