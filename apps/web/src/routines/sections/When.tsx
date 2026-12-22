@@ -206,7 +206,8 @@ function Times(props: SectionProps) {
         <TimeField label={t("automation.time")} value={rule.time} onChange={(time) => validTime(time) && set(withSchedule(form, { time }))} />
       </div>
       {rule.frequency === "weekly" && (
-        <div className="grid grid-cols-7 gap-1" role="group" aria-label={t("recurrence.weekdays")} data-weekdays>
+        // On the narrowest phones the gaps give way, so that each day stays as wide as a finger.
+        <div className="grid grid-cols-7 gap-1 max-[374px]:gap-[1.5px]" role="group" aria-label={t("recurrence.weekdays")} data-weekdays>
           {[1, 2, 3, 4, 5, 6, 0].map((day) => {
             const on = rule.weekdays.includes(day);
             return (

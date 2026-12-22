@@ -6,6 +6,7 @@ import { menuStep } from "../components/ReminderDialog";
 import { Button } from "../components/ui";
 import { Popover } from "../database/Popover";
 import { focusIsLost } from "../lib/dialogFocus";
+import { keepPage } from "../lib/leaving";
 import { useIsMobile } from "../lib/mobile";
 import { useSession } from "../lib/session";
 import { useOffers, type Offers } from "./offers";
@@ -91,6 +92,25 @@ function ChooserMenu({ anchor, onClose, onChoose }: { anchor: HTMLElement; onClo
       if (focusIsLost()) anchor.focus({ preventScroll: true });
     };
   }, [anchor]);
+  // The browser's Back closes the choices alone, as on a phone: the step it took is taken forward again.
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    /** The router numbers its entries. */
+    const here: unknown = window.history?.state?.idx;
+    let closed = false;
+    return keepPage({
+      moved: () => {
+        if (closed) return false;
+        closed = true;
+        latest.current();
+        // Forward leads to what was open before: the app goes there.
+        if (window.history.state?.idx > Number(here)) return false;
+        window.history.go(1);
+        return true;
+      },
+    });
+  }, []);
   const keys = (e: KeyboardEvent) => {
     if (e.key === "Tab") {
       // The menu is drawn at the end of the page: Tab closes it and goes on from the button.

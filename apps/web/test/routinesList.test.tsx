@@ -98,7 +98,7 @@ vi.mock("../src/tasks/TasksPage", () => ({ TasksPage: () => null }));
 
 import { goToPage } from "../src/ai/links";
 import { App } from "../src/App";
-import { watchHistory } from "../src/lib/leaving";
+import { leaveFor, watchHistory } from "../src/lib/leaving";
 import { groupRoutines, relativeDay, rowState, secondLine } from "../src/routines/listText";
 import { moreStarters, NewRoutineButton, startersFor } from "../src/routines/NewRoutineChooser";
 import { RoutinesList, type OpenRoutine } from "../src/routines/RoutinesList";
@@ -761,6 +761,31 @@ describe("the ways to begin", () => {
     await does(() => press(page.one("[data-routine-starter='times']")));
     expect(open).toHaveBeenCalledWith("new", "times");
     expect(page.all("[role='menu']")).toHaveLength(0);
+  });
+
+  it("close at the browser's Back, which leaves the page where it is", async () => {
+    history.entries = [
+      { state: { idx: 0, key: "first" }, href: "http://app/reminders" },
+      { state: { idx: 1, key: "second" }, href: "http://app/routines" },
+    ];
+    history.index = 1;
+    const page = await draw(<NewRoutineButton onOpen={() => {}} />, "/routines", true);
+    await does(() => press(page.one("[data-routine-new]")));
+    await does(() => window.history.back());
+    await settled();
+    expect(page.all("[role='menu']")).toHaveLength(0);
+    expect([address, history.index]).toEqual(["/routines", 1]);
+    // The next one is the page's again.
+    await does(() => window.history.back());
+    expect(address).toBe("/reminders");
+  });
+
+  it("hold no link back", async () => {
+    const page = await draw(<NewRoutineButton onOpen={() => {}} />, "/routines", true);
+    await does(() => press(page.one("[data-routine-new]")));
+    const go = vi.fn();
+    leaveFor("/page/rules", go);
+    expect(go).toHaveBeenCalledTimes(1);
   });
 });
 

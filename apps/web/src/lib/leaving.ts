@@ -3,8 +3,8 @@
 
 /** Something over the page that is asked before the page under it changes. */
 export interface PageKeeper {
-  /** A link is followed: `go` goes there, now or once the person has agreed. */
-  link: (href: string, go: () => void) => void;
+  /** A link is followed: `go` goes there, now or once the person has agreed. Left out by what has nothing to lose. */
+  link?: (href: string, go: () => void) => void;
   /** The browser has moved in its history, and nobody else has heard of it yet: true holds that back from the app. */
   moved: () => boolean;
 }
@@ -23,8 +23,8 @@ export function keepPage(keeper: PageKeeper): () => void {
 
 /** Goes to another page of the app, once what lies over this one lets it. */
 export function leaveFor(href: string, go: () => void) {
-  const keeper = keepers.at(-1);
-  if (keeper) keeper.link(href, go);
+  const keeper = keepers.filter((k) => k.link).at(-1);
+  if (keeper?.link) keeper.link(href, go);
   else go();
 }
 

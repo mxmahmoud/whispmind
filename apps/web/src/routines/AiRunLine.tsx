@@ -6,6 +6,17 @@ import { showInBody } from "../buttons/StepParts";
 import { settle } from "./settle";
 
 /**
+ * On a phone what can be pressed in the opened AI run is as high as a finger, its texts staying as small as they are: not
+ * the numbers inside its text, which would break up the lines. "Show steps" takes no more room than before; it lies over
+ * the edge of the line above it, which is pressed too. The first source of a list lies over the end of its heading.
+ */
+const TOUCH = [
+  "max-md:[&_button:enabled:not([aria-label])]:min-h-11",
+  "max-md:[&_button[aria-controls]]:relative max-md:[&_button[aria-controls]]:-my-1.5",
+  "max-md:[&_p+ul:has(button:enabled:not([aria-label]))]:-mt-3",
+].join(" ");
+
+/**
  * A run in the history, or the head of a result that waits: pressed anywhere, it opens what the AI did under it. A run
  * without an AI run, or one that isn't the reader's to open, is text alone.
  */
@@ -62,7 +73,7 @@ export function AiRunLine({
       </div>
       {rest}
       {shown && (
-        <div className={rest ? "mt-3 border-t border-neutral-200 pt-3 dark:border-neutral-800" : "pt-2"} data-routine-ai-run>
+        <div className={`${TOUCH} ${rest ? "mt-3 border-t border-neutral-200 pt-3 dark:border-neutral-800" : "pt-2"}`} data-routine-ai-run>
           <RunCard runId={aiRunId} />
         </div>
       )}
