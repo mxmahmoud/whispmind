@@ -3300,7 +3300,7 @@ export const fr: Messages = {
   "tour.art.tomorrow": "demain",
   "tour.art.translate": "Traduire en…",
   "tour.art.widgets": "Widgets",
-  "tour.assistant.body": "Votre administrateur a activé l'assistant IA. Rien ne part sans un clic, sauf par les automatisations mises en place avec une étape d'IA.",
+  "tour.assistant.body": "Votre administrateur a activé l'assistant IA. Rien ne part sans un clic, sauf par les automatisations mises en place avec une étape d'IA et par la recherche par le sens, une fois qu'un administrateur les autorise.",
   "tour.assistant.tipChat": "Le bouton rond <b>✨</b> en bas à droite d'une page ouvre une discussion à son sujet.",
   "tour.assistant.tipSelection": "Sélectionnez du texte, puis <b>✨ IA</b> : résumer, traduire, améliorer le style, continuer ou poser une question.",
   "tour.assistant.title": "L'assistant IA",

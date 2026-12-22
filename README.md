@@ -320,7 +320,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
     about a page or about everything one can read (the answer cites the pages, rights checked), with your own key
     (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). When an administrator allows it, the chat works
     longer questions out in steps, and automations can ask the AI. Nothing is sent without a click, except by
-    automations that someone set up with an AI step ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
+    automations that someone set up with an AI step and by the search by meaning, which indexes the pages, once an
+    administrator allows them ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
 
 ### Import, export and backups
 
