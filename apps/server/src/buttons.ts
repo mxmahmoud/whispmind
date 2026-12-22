@@ -170,8 +170,8 @@ export interface ButtonContext {
   source?: string;
   /**
    * The person whose own action set the steps off, if any: the click, or their change to a row that set off an
-   * automation. A notify step never tells them about it. Null when no person did it themselves: a form's answer, an
-   * API token, an integration or a schedule.
+   * automation. A notify step never tells them about it, except an automation's owner what its AI step wrote. Null when no
+   * person did it themselves: a form's answer, an API token, an integration or a schedule.
    */
   actor?: string | null;
   /** More variables for the steps, e.g. an automation's {{weather.summary}}; the others win over them. */
@@ -784,8 +784,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         // What a model wrote is the runner's alone. A step saved before that was checked tells them in place of the others.
         const holdsAiText = !!ctx.routine && texts.some(namesAiResult);
         if (holdsAiText && recipients.size) recipients.add(user.id);
-        // Nobody is told about what they did themselves.
-        if (ctx.actor) recipients.delete(ctx.actor);
+        // Nobody is told about what they did themselves. What the AI wrote is not that: after the owner's own change it still
+        // reaches them, who would find it in the routine's history only.
+        if (ctx.actor && !(holdsAiText && ctx.actor === user.id)) recipients.delete(ctx.actor);
         // What the notice leads to. A button's: its page or row. A routine's: the row it is about (its database, once the row is
         // removed), else what its steps wrote to, else its database; a personal routine that wrote nothing has no page to
         // tell about.

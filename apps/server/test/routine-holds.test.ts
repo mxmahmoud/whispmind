@@ -500,6 +500,19 @@ describe("a routine that asks first", () => {
     expect((await apply(id, hold!)).json().run).toMatchObject({ status: "ok", rowId: row, rowTitle: "Dentist", outcome: { updated: 1 } });
     expect(await cell()).toBe("Summed up.");
   });
+
+  it("tells its owner that a result waits after their own change too, and what it says once they let it", async () => {
+    const id = await made([ask({ sources: { row: true } }), { type: "update_row", values: { [note]: "{{ai.text}}" } }, tell(undefined, { title: "Digest", body: "{{ai.text}}" })], {
+      trigger: { type: "row_added" },
+    });
+    await alex.post(`/api/databases/${tasks}/rows`, { title: "Dentist", values: {} });
+    await settle();
+    expect(await feed(alex)).toMatchObject([{ kind: "system", title: "“Digest” waits for your OK" }]);
+    expect(pushes.map((p) => p.endpoint)).toEqual(["https://push.example.com/alex"]);
+    const [hold] = await holdsOf(id);
+    expect((await apply(id, hold!)).json().run).toMatchObject({ status: "ok", outcome: { updated: 1, told: 1 } });
+    expect((await feed(alex)).find((n) => n.kind === "automation")).toMatchObject({ title: "Digest", excerpt: "Summed up." });
+  });
 });
 
 describe("a result that is applied", () => {

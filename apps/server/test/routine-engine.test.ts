@@ -615,6 +615,35 @@ describe("a notify step that holds what a model wrote", () => {
     expect(await told(sam)).toMatchObject([{ title: "Digest is ready", pageId: tasks }]);
   });
 
+  it("reaches the owner after their own change too, which any other notice is not sent for", async () => {
+    const { client: sam, id: samId } = await person("Sam");
+    await alex.put(`/api/workspaces/${home}/members`, { userId: samId, role: "editor" });
+    const onChange = (...steps: unknown[]) => routine({ trigger: { type: "row_changed", propertyIds: [col.Note!] }, steps });
+    const row = await addRow("Bins");
+    const heard = async (id: string, by = alex) => {
+      expect((await by.patch(`/api/databases/${tasks}/rows/${row}`, { values: { [col.Note!]: randomUUID() } })).statusCode).toBe(200);
+      await settle();
+      change(id, { enabled: false });
+      const { status, outcome } = lines(id).at(-1)!;
+      const said = await Promise.all([alex, sam].map(async (c) => (await told(c)).filter((n) => !n.read).map((n) => `${n.title}: ${n.excerpt}`)));
+      for (const c of [alex, sam]) await c.post("/api/comments/notifications/read", {});
+      return { status, outcome, alex: said[0], sam: said[1] };
+    };
+    const both = { to: [{ kind: "runner" }, { kind: "users", userIds: [samId] }] };
+    const answer = { title: "Digest", body: "{{ai.text}}" };
+    expect(await heard(onChange(ask(), tell(answer)))).toEqual({ status: "ok", outcome: { told: 1 }, alex: ["Digest: Summed up."], sam: [] });
+    expect(pushes.map((p) => p.endpoint)).toEqual(["https://push.example.com/alex"]);
+    // The author's own words say nothing new to whoever made the change, with an AI step before them or not.
+    for (const before of [[ask()], []]) expect(await heard(onChange(...before, tell({ body: "Look" })))).toEqual({ status: "ok", outcome: {}, alex: [], sam: [] });
+    // The others hear those words, and never the answer: a step saved before that was refused tells the owner in their place.
+    expect(await heard(onChange(ask(), tell(both)))).toEqual({ status: "ok", outcome: { told: 1 }, alex: [], sam: ["Done: "] });
+    for (const to of [both, toPeople(samId)])
+      expect(await heard(onChange(ask(), tell({ ...to, ...answer })))).toEqual({ status: "ok", outcome: { told: 1, untold: 1 }, alex: ["Digest: Summed up."], sam: [] });
+    // After Sam's change the owner is told as ever, and Sam not.
+    expect(await heard(onChange(ask(), tell({ ...both, ...answer })), sam)).toMatchObject({ alex: ["Digest: Summed up."], sam: [] });
+    expect(await heard(onChange(tell(both)), sam)).toEqual({ status: "ok", outcome: { told: 1 }, alex: ["Done: "], sam: [] });
+  });
+
   it("is not made by a cell that names its variable: a formula's result is put in as it is", async () => {
     const { client: sam, id: samId } = await person("Sam");
     await share(tasks, samId, "viewer");
