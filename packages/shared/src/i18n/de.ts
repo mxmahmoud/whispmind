@@ -228,7 +228,7 @@ export const de: Catalogue = {
   "ai.admin.searchNotReady": "Suchdienst {host}: noch nicht nutzbar.",
   "ai.admin.searchProblem": "Suchdienst {host}: {error}",
   "ai.admin.stopConfirm": "Die Ausführung von {name} anhalten?",
-  "ai.admin.stopRun": "Anhalten: Ausführung von {name}",
+  "ai.admin.stopRun": "Ausführung von {name} anhalten",
   "ai.admin.title": "KI-Ausführungen",
   "ai.admin.web": "Ausführungen dürfen das Web durchsuchen und lesen",
   "ai.admin.webHelp": "Suchbegriffe und Seitenadressen verlassen dann diesen Server. Der Suchdienst wird im Plugin „KI-Assistent“ gewählt. Nie für Gäste.",
