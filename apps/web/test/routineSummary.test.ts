@@ -162,7 +162,7 @@ describe("the sentence", () => {
     const lost = task({ sources: NO_AI_SOURCES, result: { to: "append", pageId: "3f9c-secret" }, told: null }, { when: schedule({}) });
     expect(say(lost)).toBe("Every Thursday at 08:00: writes at the end of a page you can't open.");
     setLocaleResolver(() => "de");
-    expect(say(lost, true)).toBe("Jeden Donnerstag um 08:00: schreibt ans Ende von einer für dich gesperrten Seite.");
+    expect(say(lost, true)).toBe("Jeden Donnerstag um 08:00: schreibt ans Ende von einer Seite, die du nicht öffnen kannst.");
   });
 
   it("never shows the weather place, the instruction, an address or an id", () => {
@@ -216,7 +216,7 @@ describe("the sentence", () => {
       expect(say(form).includes("Asks you first.")).toBe(asks);
     }
     setLocaleResolver(() => "de");
-    expect(say(forms[0]![0], true)).toBe("Jeden Donnerstag um 08:00: liest alle für dich lesbaren Inhalte und fügt bis zu 5 Zeilen zu „Ideen“ hinzu. Fragt dich vorher.");
+    expect(say(forms[0]![0], true)).toBe("Jeden Donnerstag um 08:00: liest alles, was du lesen kannst und fügt bis zu 5 Zeilen zu „Ideen“ hinzu. Fragt dich vorher.");
   });
 
   it("names a column's people in the form each sentence needs", () => {
@@ -266,7 +266,7 @@ describe("the closed rows", () => {
     expect(line("what", form)).toBe("Write what it should do");
     expect(line("result", form)).toBe("Choose a database");
     setLocaleResolver(() => "de");
-    expect(line("what", form, true)).toBe("Schreib, was sie tun soll");
+    expect(line("what", form, true)).toBe("Aufgabe schreiben");
     expect(line("result", form, true)).toBe("Datenbank wählen");
   });
 
