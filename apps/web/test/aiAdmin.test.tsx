@@ -1,8 +1,9 @@
 import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_INSTANCE_SETTINGS, instanceSettingsInput, setLocaleResolver, type AiAdminRun, type AiRunSummary } from "@whispmind/shared";
+import { DEFAULT_INSTANCE_SETTINGS, instanceSettingsInput, setLocaleResolver, type AiAdminRun, type AiOwnRun } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load.
 vi.hoisted(() => {
@@ -19,11 +20,13 @@ import { refreshPluginData } from "../src/pages/PluginsAdmin";
 function render<P extends object>(node: FunctionComponent<P>, props: P, data: [readonly unknown[], unknown][] = []) {
   const client = new QueryClient();
   for (const [key, value] of data) client.setQueryData(key, value);
-  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(node, props)));
+  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, createElement(node, props))));
 }
 
-const summary = (over: Partial<AiRunSummary>): AiRunSummary => ({
+const summary = (over: Partial<AiOwnRun>): AiOwnRun => ({
   id: "r1",
+  title: "What is planned?",
+  pageId: null,
   origin: "chat",
   originId: "c1",
   recipe: "answer",
@@ -160,6 +163,21 @@ describe("My account › AI activity", () => {
     expect(count(html, "data-ai-activity-delete-all")).toBe(1);
     expect(html).toContain("3 of 10");
     expect(html).toContain("The AI service took too long to answer.");
+  });
+
+  it("names each run, with a link to where it came from while that can be opened", () => {
+    const runs = [
+      summary({ id: "a", title: "What is <b>planned</b>?", pageId: "p1" }),
+      summary({ id: "b", origin: "automation", title: "Ideas for the week", pageId: null }),
+      summary({ id: "c", origin: "automation", title: null }),
+    ];
+    const html = render(AiActivity, { runs });
+    expect(count(html, "<a ")).toBe(1);
+    expect(html).toMatch(/<a [^>]*href="\/page\/p1"[^>]*>What is &lt;b&gt;planned&lt;\/b&gt;\?<\/a>/);
+    expect(html).toContain("Chat · Done");
+    expect(html).toContain("Ideas for the week");
+    // Without a name, where it came from stands in for it, once.
+    expect(count(html, "Automation")).toBe(2);
   });
 
   it("says so when there are none", () => {

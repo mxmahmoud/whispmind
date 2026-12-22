@@ -329,6 +329,14 @@ export interface AiRunSummary {
   seenAt: string | null;
 }
 
+/** GET /api/ai/runs: a run in its owner's list, with what tells it from the others. Nobody else gets this. */
+export interface AiOwnRun extends AiRunSummary {
+  /** The start of the question, or the name of the automation; null when there is none, or it can't be read any more. */
+  title: string | null;
+  /** The page the question was about, or the automation's database, while it exists and its owner may read it (opens at /page/:id). */
+  pageId: string | null;
+}
+
 /** A run with its steps, as its owner sees it. */
 export interface AiRunView extends AiRunSummary {
   stepList: AiRunStepView[];

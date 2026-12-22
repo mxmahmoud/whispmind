@@ -307,12 +307,14 @@ describe("suggested changes", () => {
   });
 
   it("lists a change with its buttons while open, and what became of it after", () => {
-    const item = (over: Partial<AiRunProposalView>) =>
-      renderToStaticMarkup(createElement(ProposalItem, { proposal: { ...proposal, ...over }, busy: false, error: null, onPreview: () => {}, onApply: () => {}, onDismiss: () => {} }));
+    const item = (over: Partial<AiRunProposalView>, locked = false) =>
+      renderToStaticMarkup(createElement(ProposalItem, { proposal: { ...proposal, ...over }, locked, busy: false, error: null, onPreview: () => {}, onApply: () => {}, onDismiss: () => {} }));
     const open = item({});
     expect(open).toContain("Change a row");
     expect(open).toContain("&lt;b&gt;Tidy&lt;/b&gt; the row");
     for (const label of ["Preview", "Apply", "Dismiss"]) expect(open).toContain(`>${label}</button>`);
+    expect(item({}, true)).toContain("Change a row");
+    expect(item({}, true)).not.toContain("</button>");
     const applied = item({ status: "applied", appliedRef: "row1" });
     expect(applied).toContain("Applied");
     expect(applied).toContain('href="/page/row1"');
@@ -333,10 +335,23 @@ describe("a run as a message of the conversation", () => {
     expect(message(undefined)).toContain("Loading…");
     expect(message(null)).toContain("This run isn&#x27;t here any more.");
     const done = run({ status: "done", stepList: [step(0, "propose", "done")], result: { text: "Done.", sources: [], notices: [], web: true, proposals: 1 } });
-    const html = message({ run: done, proposals: [proposal] });
+    const html = message({ run: done, proposals: [proposal], runsOn: true });
     expect(html).toContain("Suggested changes (1)");
     expect(html).toContain("Based on web content");
     expect(html).toContain(">Preview</button>");
+    expect(html).not.toContain("AI runs are turned off");
+  });
+
+  it("still shows its answer while AI runs are turned off, and offers nothing that would be refused", () => {
+    const result = { text: "The answer.", sources: [], notices: [], web: false, proposals: 1 };
+    const done = run({ status: "done", stepList: [step(0, "propose", "done")], result });
+    const html = message({ run: done, proposals: [proposal], runsOn: false });
+    expect(html).toContain("The answer.");
+    expect(html).toContain("Suggested changes (1)");
+    expect(html).toContain("AI runs are turned off: these can be read, but not applied.");
+    for (const label of ["Preview", "Apply", "Dismiss"]) expect(html).not.toContain(`>${label}</button>`);
+    // Nothing is left to apply: nothing to say about it.
+    expect(message({ run: done, proposals: [{ ...proposal, status: "dismissed" }], runsOn: false })).not.toContain("AI runs are turned off");
   });
 });
 

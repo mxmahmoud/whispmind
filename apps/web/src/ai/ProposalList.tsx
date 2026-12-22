@@ -36,13 +36,15 @@ export interface ProposalListProps {
   proposals: readonly AiRunProposalView[];
   /** The run read web pages: what it suggests is said to rest on them. */
   web?: boolean;
+  /** AI runs are turned off: the suggestions are only there to read. */
+  locked?: boolean;
 }
 
 /**
  * The changes a run suggests. Nothing changes until its owner applies one: each can be looked at first, applied or
  * dismissed, and the server checks their rights again.
  */
-export function ProposalList({ runId, proposals, web }: ProposalListProps) {
+export function ProposalList({ runId, proposals, web, locked = false }: ProposalListProps) {
   const title = useId();
   if (!proposals.length) return null;
   return (
@@ -51,9 +53,10 @@ export function ProposalList({ runId, proposals, web }: ProposalListProps) {
         {t("ai.changes.title", { count: proposals.length })}
       </p>
       {web && <p className="text-xs text-amber-700 dark:text-amber-400">{t("ai.changes.web")}</p>}
+      {locked && proposals.some((p) => p.status === "open") && <p className="text-xs text-neutral-500">{t("ai.changes.off")}</p>}
       <ul className="space-y-2">
         {proposals.map((p) => (
-          <Proposal key={p.id} runId={runId} proposal={p} />
+          <Proposal key={p.id} runId={runId} proposal={p} locked={locked} />
         ))}
       </ul>
     </section>
@@ -70,7 +73,7 @@ export function giveFocusBack(button: HTMLButtonElement, item: HTMLElement | nul
   (button.isConnected && !button.disabled ? button : item)?.focus();
 }
 
-function Proposal({ runId, proposal }: { runId: string; proposal: AiRunProposalView }) {
+function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunProposalView; locked: boolean }) {
   const qc = useQueryClient();
   /** The preview on screen. `changed`: it is shown again because things changed since it was first shown. */
   const [shown, setShown] = useState<{ preview: AiProposalPreview; changed: boolean } | null>(null);
@@ -133,6 +136,7 @@ function Proposal({ runId, proposal }: { runId: string; proposal: AiRunProposalV
     <li ref={item} tabIndex={-1} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60">
       <ProposalItem
         proposal={proposal}
+        locked={locked}
         busy={busy || show.isPending}
         error={preview ? null : error}
         onPreview={(button) => press(button, () => show.mutate())}
@@ -172,6 +176,7 @@ function Proposal({ runId, proposal }: { runId: string; proposal: AiRunProposalV
 /** One suggestion in the list: what it is, the model's line about it (plain text), and what was done with it. */
 export function ProposalItem({
   proposal,
+  locked,
   busy,
   error,
   onPreview,
@@ -179,6 +184,7 @@ export function ProposalItem({
   onDismiss,
 }: {
   proposal: AiRunProposalView;
+  locked?: boolean;
   busy: boolean;
   error: unknown;
   onPreview: (button: HTMLButtonElement) => void;
@@ -213,7 +219,7 @@ export function ProposalItem({
           )}
         </p>
       )}
-      {open && (
+      {open && !locked && (
         <div className="mt-1 flex flex-wrap gap-1">
           <Button type="button" variant="ghost" className={small} disabled={busy} onClick={(e) => onPreview(e.currentTarget)}>
             {t("ai.changes.preview")}

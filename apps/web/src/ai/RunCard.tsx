@@ -37,7 +37,7 @@ export function RunCard({ runId, onRetry, actions }: RunCardProps) {
       onRetry={onRetry}
       actions={actions}
       error={cancel.error}
-      changes={(result) => <ProposalList runId={runId} proposals={data.proposals} web={result.web} />}
+      changes={(result) => <ProposalList runId={runId} proposals={data.proposals} web={result.web} locked={!data.runsOn} />}
     />
   );
 }

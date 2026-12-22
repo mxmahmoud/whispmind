@@ -123,13 +123,17 @@ async function automation(userId: string, name = "Ideas for the week") {
 const code = (res: { statusCode: number; json(): { error?: string } }) => [res.statusCode, res.json().error];
 const log = async (query = "category=ai") => ((await boris.get(`/api/admin/audit?${query}`)).json() as { events: AuditEvent[] }).events;
 
-/** Every route, with a body where one is needed. */
-const ROUTES = (id: string): [method: string, url: string, body?: unknown][] => [
+/** The routes that need AI runs to be on, with a body where one is needed. */
+const RUNNING_ROUTES = (id: string): [method: string, url: string, body?: unknown][] => [
   ["GET", "/api/ai/info"],
   ["POST", "/api/ai/runs/preview", { request: { question: "Why?" } }],
+  ["POST", `/api/ai/runs/${id}/cancel`, {}],
+];
+/** Every route of a person's. */
+const ROUTES = (id: string): [method: string, url: string, body?: unknown][] => [
+  ...RUNNING_ROUTES(id),
   ["GET", "/api/ai/runs"],
   ["GET", `/api/ai/runs/${id}`],
-  ["POST", `/api/ai/runs/${id}/cancel`, {}],
   ["DELETE", `/api/ai/runs/${id}`],
   ["DELETE", "/api/ai/runs"],
 ];
@@ -175,16 +179,38 @@ afterEach(async () => {
 });
 
 describe("who may use the AI routes", () => {
-  it("answers 404 everywhere while AI runs are off, and 401 without an account", async () => {
-    const id = await ran(aliceId);
+  it("answers 404 while AI runs are off, but for one's own earlier runs, and 401 without an account", async () => {
+    const id = await ran(aliceId, {}, 1);
+    const other = await ran(aliceId);
+    const [proposal] = (await alice.get(`/api/ai/runs/${id}`)).json().proposals as { id: string }[];
+    const suggested = `/api/ai/runs/${id}/proposals/${proposal!.id}`;
+    const applying: [method: string, url: string, body?: unknown][] = [
+      ["GET", `${suggested}/preview`],
+      ["POST", `${suggested}/apply`, {}],
+      ["POST", `${suggested}/dismiss`, {}],
+    ];
     const nobody = new Client(app);
     for (const [method, url, body] of [...ROUTES(id), ...ADMIN_ROUTES(id)]) expect([url, ...code(await nobody.request(method, url, body))]).toEqual([url, 401, "unauthorized"]);
     await settings({ aiRuns: false });
     for (const who of [alice, boris]) {
-      for (const [method, url, body] of [...ROUTES(id), ...ADMIN_ROUTES(id)]) expect([method, url, ...code(await who.request(method, url, body))]).toEqual([method, url, 404, "not_found"]);
+      for (const [method, url, body] of [...RUNNING_ROUTES(id), ...applying, ...ADMIN_ROUTES(id)]) {
+        expect([method, url, ...code(await who.request(method, url, body))]).toEqual([method, url, 404, "not_found"]);
+      }
     }
-    // Nothing was deleted by a route that is off.
-    expect(app.db.select().from(aiRuns).all()).toHaveLength(1);
+    // Nobody else gets at them now either.
+    expect(code(await boris.get(`/api/ai/runs/${id}`))).toEqual([404, "not_found"]);
+    expect(code(await boris.delete(`/api/ai/runs/${id}`))).toEqual([404, "not_found"]);
+    expect((await boris.get("/api/ai/runs")).json()).toEqual({ runs: [] });
+    expect((await boris.delete("/api/ai/runs")).json()).toEqual({ deleted: 0 });
+    expect(app.db.select().from(aiRuns).all()).toHaveLength(2);
+
+    // Their owner lists, reads and deletes them.
+    expect((await alice.get("/api/ai/runs")).json().runs.map((r: { id: string }) => r.id)).toEqual([other, id]);
+    const read = (await alice.get(`/api/ai/runs/${id}`)).json();
+    expect(read).toMatchObject({ run: { id, result: { text: ANSWER } }, proposals: [{ status: "open" }], runsOn: false });
+    expect((await alice.delete(`/api/ai/runs/${id}`)).json()).toEqual({ ok: true });
+    expect((await alice.delete("/api/ai/runs")).json()).toEqual({ deleted: 1 });
+    expect(app.db.select().from(aiRuns).all()).toEqual([]);
   });
 
   it("shows a run to its owner only, not to administrators either", async () => {
@@ -374,6 +400,51 @@ describe("a person's own runs", () => {
     expect((await alice.get(`/api/ai/runs?origin=chat&originId=${res.run.originId}`)).json().runs).toHaveLength(1);
     expect((await alice.get("/api/ai/runs?origin=automation")).json().runs).toEqual([]);
     for (const query of ["limit=0", "limit=1000", "open=maybe", "origin=mail"]) expect(code(await alice.get(`/api/ai/runs?${query}`))).toEqual([400, "invalid_input"]);
+  });
+
+  it("names each run, and says where it came from while that can be read", async () => {
+    await settings({ aiAutomations: true });
+    const ws = (await boris.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    const page = await boris.createPage(ws, "Plans");
+    await boris.put(`/api/pages/${page}/shares`, { userId: aliceId, role: "viewer" });
+    const about = (text: string) => ({ request: { question: text, page: { id: page, title: "Plans" } } });
+    const long = await ran(aliceId, about(`  What is\n\nplanned ${"and when ".repeat(200)}?`));
+    const everything = await ran(aliceId);
+    const own = await automation(aliceId, "Ideas for the week");
+    const database = app.db.select().from(automations).where(eq(automations.id, own)).get()!.databaseId;
+    const read = (role: string) => boris.put(`/api/pages/${database}/shares`, { userId: aliceId, role });
+    expect((await read("viewer")).statusCode).toBe(200);
+    const auto = await ran(aliceId, { origin: "automation", originId: own, originKey: "1", recipe: "task" });
+    const removed = await automation(aliceId, "Not there any more");
+    const gone = await ran(aliceId, { origin: "automation", originId: removed, originKey: "1", recipe: "task" });
+    app.db.delete(automations).where(eq(automations.id, removed)).run();
+    type Named = { id: string; title: string | null; pageId: string | null };
+    const list = async () => new Map(((await alice.get("/api/ai/runs")).json().runs as Named[]).map((r) => [r.id, [r.title, r.pageId]]));
+
+    let runs = await list();
+    const [title, pageId] = runs.get(long)!;
+    expect(title).toMatch(/^What is planned and when .*…$/);
+    expect(title!.length).toBeLessThanOrEqual(120);
+    expect(pageId).toBe(page);
+    expect(runs.get(everything)).toEqual([SECRET, null]);
+    expect(runs.get(auto)).toEqual(["Ideas for the week", database]);
+    expect(runs.get(gone)).toEqual([null, null]);
+
+    // In the trash, nothing opens any more. The name says what the run was.
+    await boris.delete(`/api/pages/${database}`);
+    expect((await list()).get(auto)).toEqual(["Ideas for the week", null]);
+    // Without access, neither the name nor the address of the automation is given; one's own question still is.
+    await boris.post(`/api/pages/${database}/restore`);
+    expect((await list()).get(auto)).toEqual(["Ideas for the week", database]);
+    for (const id of [page, database]) expect((await boris.delete(`/api/pages/${id}/shares/${aliceId}`)).statusCode).toBe(200);
+    runs = await list();
+    expect(runs.get(auto)).toEqual([null, null]);
+    expect(runs.get(long)).toEqual([title, null]);
+
+    // Administrators see none of it.
+    const seen = await boris.get("/api/admin/ai/runs");
+    expect(seen.body).not.toContain("planned");
+    expect(seen.body).not.toContain(page);
   });
 
   it("deletes one run, those of a conversation, or all of them", async () => {

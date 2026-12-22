@@ -1,9 +1,10 @@
 /**
- * "My account › AI activity": one's own AI runs, to see how they went, stop those under way and delete them, one or
- * all. The list holds no text of what was asked or answered (see AiRunSummary).
+ * "My account › AI activity": one's own AI runs, to see how they went, go back to where they came from, stop those
+ * under way and delete them, one or all.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { aiRunErrorKey, intlLocale, isOpenAiRun, t, type AiRunOrigin, type AiRunStatus, type AiRunSummary, type AiRunUsage } from "@whispmind/shared";
+import { Link } from "react-router-dom";
+import { aiRunErrorKey, intlLocale, isOpenAiRun, t, type AiOwnRun, type AiRunOrigin, type AiRunStatus, type AiRunUsage } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { AI_RUNS_KEY } from "../lib/live";
 import { askConfirm } from "../lib/confirm";
@@ -32,8 +33,8 @@ export const canStopRun = (run: { status: AiRunStatus; cancelRequested: boolean 
 export const runDate = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
 
 /**
- * The person's runs, and whether the section is worth showing: they may start runs, or have some to delete. With AI
- * runs off the server answers 404 to both, which hides it.
+ * The person's runs, and whether the section is worth showing: they may start runs, or have some to delete, also from
+ * before AI runs were turned off.
  */
 export function useAiActivity() {
   const info = useQuery(aiInfoQuery);
@@ -47,7 +48,23 @@ export function useAiActivity() {
   return { shown: !!info.data || !!runs.data?.length, runs: runs.data, usage: info.data?.usage };
 }
 
-export function AiActivity({ runs, usage }: { runs: AiRunSummary[] | undefined; usage?: AiRunUsage }) {
+/** What a run was about, as a link to where it came from while that can be opened. */
+function RunName({ run }: { run: AiOwnRun }) {
+  const name = run.title ?? originText(run.origin);
+  return (
+    <p className="line-clamp-2 font-medium break-words">
+      {run.pageId ? (
+        <Link to={`/page/${encodeURIComponent(run.pageId)}`} className="underline decoration-neutral-400 underline-offset-2">
+          {name}
+        </Link>
+      ) : (
+        name
+      )}
+    </p>
+  );
+}
+
+export function AiActivity({ runs, usage }: { runs: AiOwnRun[] | undefined; usage?: AiRunUsage }) {
   const qc = useQueryClient();
   /** After a change: the list, any card of the run that is on screen, what is left today and the chat's dot. */
   const refresh = async () => {
@@ -76,8 +93,10 @@ export function AiActivity({ runs, usage }: { runs: AiRunSummary[] | undefined; 
               return (
                 <li key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2" data-ai-activity-run={run.status}>
                   <div className="min-w-0 flex-1 basis-60">
+                    <RunName run={run} />
                     <p>
-                      <span className="font-medium">{originText(run.origin)}</span> · {runStatusText(run)}
+                      {run.title !== null && <>{originText(run.origin)} · </>}
+                      {runStatusText(run)}
                     </p>
                     <p className="text-xs text-neutral-500">
                       {runDate(run.createdAt)} · {t("ai.activity.calls", { calls: run.calls, max: run.maxCalls })}

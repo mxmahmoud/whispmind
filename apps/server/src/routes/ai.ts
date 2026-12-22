@@ -10,15 +10,18 @@ import {
   LOCALES,
   type AiAdminRun,
   type AiInfo,
+  type AiOwnRun,
   type AiRunPreview,
   type AiRunProposalView,
+  type AiRunSummary,
 } from "@whispmind/shared";
 import type { AiProvider, AiProviderInfo } from "../ai-types.js";
 import { aiRunTarget, audit } from "../audit.js";
-import { aiRunProposals, aiRuns, aiRunSteps, users } from "../db/schema.js";
+import { aiRunProposals, aiRuns, aiRunSteps, automations, users } from "../db/schema.js";
 import { guestForbidden, isGuest } from "../guests.js";
 import { notFound, parseBody, requireAdmin, requireUser } from "../http.js";
 import { importCaller } from "../image-import.js";
+import { getPageRole } from "../permissions.js";
 import { getInstanceSettings } from "../settings.js";
 import type { UserRow } from "../users.js";
 
@@ -27,7 +30,8 @@ import type { UserRow } from "../users.js";
  * their own runs, which they read, stop and delete. No route here starts a run: the assistant plugin does, for a
  * question in the chat, and an automation's `ai` step. API tokens reach none of these routes (api-tokens.ts).
  *
- * With AI runs turned off, every route answers 404, as if it didn't exist.
+ * With AI runs turned off, the routes answer 404, as if they didn't exist, but for one's own earlier runs: they hold
+ * their owner's questions and answers, who can still list, read and delete them.
  */
 
 /** The signed-in person, on a server where administrators have turned AI runs on (404 otherwise). */
@@ -86,6 +90,18 @@ const deleteQuery = z.strictObject({
 
 type RunParams = { Params: { id: string } };
 
+/** Characters of a question shown in a list. */
+const TITLE_MAX = 120;
+
+/** The start of a question on one line; null when there is none. */
+function startOf(question: unknown): string | null {
+  if (typeof question !== "string") return null;
+  const chars = [...question.replace(/\s+/g, " ").trim()];
+  if (chars.length <= TITLE_MAX) return chars.join("") || null;
+  const start = chars.slice(0, TITLE_MAX - 1).join("");
+  return `${start.trimEnd()}…`;
+}
+
 /** Texts of a run stay out of the browser's copies for offline use: they are gone once it is deleted. */
 const keepPrivate = (app: FastifyInstance) =>
   app.addHook("onRequest", async (_req, reply) => {
@@ -134,9 +150,63 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
     return { ...preview, searchHost: preview.web ? preview.searchHost : null };
   });
 
+  /** A person's own runs, with what each was about and the page to go back to. The caller gives nobody else's. */
+  function withTitles(user: UserRow, runs: AiRunSummary[]): AiOwnRun[] {
+    if (!runs.length) return [];
+    const asked = new Map(
+      db
+        .select({
+          id: aiRuns.id,
+          // Its start only: a question may be long, and the list is read again each time a run moves on.
+          question: sql<unknown>`substr(json_extract(${aiRuns.input}, '$.request.question'), 1, ${4 * TITLE_MAX})`,
+          pageId: sql<unknown>`json_extract(${aiRuns.input}, '$.request.page.id')`,
+        })
+        .from(aiRuns)
+        .where(
+          and(
+            eq(aiRuns.origin, "chat"),
+            inArray(
+              aiRuns.id,
+              runs.map((r) => r.id),
+            ),
+          ),
+        )
+        .all()
+        .map((r) => [r.id, r]),
+    );
+    const from = new Map(
+      db
+        .select({ id: automations.id, name: automations.name, databaseId: automations.databaseId })
+        .from(automations)
+        .where(
+          inArray(
+            automations.id,
+            runs.filter((r) => r.origin === "automation").map((r) => r.originId),
+          ),
+        )
+        .all()
+        .map((a) => [a.id, a]),
+    );
+    const roles = new Map<string, boolean>();
+    /** Whether they may read a page: to open it, or (`trashed`) to know what it holds. */
+    const readable = (id: string, trashed = false) => {
+      const key = `${id} ${trashed}`;
+      if (!roles.has(key)) roles.set(key, !!getPageRole(db, user.id, id, { includeTrashed: trashed }));
+      return roles.get(key)!;
+    };
+    return runs.map((run) => {
+      if (run.origin === "automation") {
+        const a = from.get(run.originId);
+        return { ...run, title: (a && readable(a.databaseId, true) && a.name.trim()) || null, pageId: a && readable(a.databaseId) ? a.databaseId : null };
+      }
+      const { question, pageId } = asked.get(run.id) ?? {};
+      return { ...run, title: startOf(question), pageId: typeof pageId === "string" && readable(pageId) ? pageId : null };
+    });
+  }
+
   app.get("/runs", async (req) => {
-    const user = requireAiRuns(app, req);
-    return { runs: app.aiRuns.list(user.id, parseBody(listQuery, req.query)) };
+    const user = requireUser(req);
+    return { runs: withTitles(user, app.aiRuns.list(user.id, parseBody(listQuery, req.query))) };
   });
 
   /** The changes a run suggests, in the order it made them. The caller has checked whose run it is. */
@@ -161,11 +231,12 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
       .map((p) => ({ ...p, createdAt: p.createdAt.toISOString(), decidedAt: p.decidedAt?.toISOString() ?? null }));
 
   // Someone else's run is answered as one that doesn't exist, to administrators too. Reading a finished run marks it seen.
+  // `runsOn`: while AI runs are off, what it suggests can be read, but neither applied nor dismissed.
   app.get<RunParams>("/runs/:id", async (req) => {
-    const user = requireAiRuns(app, req);
+    const user = requireUser(req);
     const run = app.aiRuns.get(user.id, req.params.id, { seen: true });
     if (!run) throw notFound();
-    return { run, proposals: proposalsOf(run.id) };
+    return { run, proposals: proposalsOf(run.id), runsOn: getInstanceSettings(db).aiRuns };
   });
 
   // A run that is over (or handing over its result) stays as it is: `cancelled` is false.
@@ -179,14 +250,14 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
 
   // For good, with its answer, its steps and what it suggested; one at work is stopped first.
   app.delete<RunParams>("/runs/:id", async (req) => {
-    const user = requireAiRuns(app, req);
+    const user = requireUser(req);
     if (!app.aiRuns.delete(user.id, { id: req.params.id })) throw notFound();
     return { ok: true };
   });
 
   // All one's runs, or those of the chat, of one conversation or of one automation.
   app.delete("/runs", async (req) => {
-    const user = requireAiRuns(app, req);
+    const user = requireUser(req);
     return { deleted: app.aiRuns.delete(user.id, parseBody(deleteQuery, req.query)) };
   });
 };
