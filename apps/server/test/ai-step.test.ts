@@ -355,6 +355,35 @@ describe("setting up an AI step", () => {
   });
 });
 
+describe("an AI step with chosen pages and databases", () => {
+  it("keeps them as they were chosen, and shows them to nobody who can't change the automation", async () => {
+    const plans = await boris.createPage(space, "Plans");
+    const other = await newDatabase("Rules", []);
+    const sources = { row: true, pages: [{ id: plans, subpages: true }], databases: [{ id: db }, { id: other.id, viewId: other.ids.view }] };
+    const id = await made({ steps: [step({ sources })] });
+    expect((await listed(id)).steps[0]).toMatchObject({
+      sources: {
+        pages: [{ id: plans, subpages: true }],
+        databases: [
+          { id: db, viewId: null },
+          { id: other.id, viewId: other.ids.view },
+        ],
+      },
+    });
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.org", password: "alice-password" });
+    await boris.put(`/api/pages/${db}/shares`, { userId: await alice.id(), role: "viewer" });
+    const seen = await alice.get(`/api/databases/${db}/automations`);
+    expect(seen.json().automations).toHaveLength(1);
+    for (const secret of [plans, other.id, other.ids.view]) expect(seen.body).not.toContain(secret);
+
+    // Changed by someone who can edit the database but can't read what was chosen: the run would be theirs.
+    await boris.put(`/api/pages/${db}/shares`, { userId: await alice.id(), role: "editor" });
+    const taken = await alice.put(`/api/automations/${id}`, body({ steps: [step({ sources })] }));
+    expect(code(taken)).toEqual([400, "unknown_source"]);
+    expect((await listed(id)).createdBy).toBe(borisId);
+  });
+});
+
 describe("an AI step in a template file or a copy", () => {
   it("names only what the file holds", () => {
     const column = (id: string, type: string) => ({ id, databaseId: "d1", name: id, type, config: {} });

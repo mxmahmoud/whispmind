@@ -1,0 +1,800 @@
+import { randomUUID } from "node:crypto";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { and, eq } from "drizzle-orm";
+import {
+  AI_RUN_LIMITS,
+  AI_STEP_DATABASES_MAX,
+  AI_STEP_PAGES_MAX,
+  buttonStepSchema,
+  ROUTINE_LIMITS,
+  type AiStep,
+  type AiStepShown,
+  type AiTaskResult,
+  type DatabaseProperty,
+} from "@whispmind/shared";
+import { inScope, scopeSet } from "../src/ai-scope.js";
+import { aiStepRequest } from "../src/ai-step.js";
+import type { AiCompleteRequest, AiProvider } from "../src/ai-types.js";
+import { caller } from "../src/buttons.js";
+import { aiRuns, aiRunSteps, pages, users } from "../src/db/schema.js";
+import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
+
+/**
+ * What a routine's AI step reads when its author chose pages and databases: those, and nothing they lead to. Each way
+ * something else could come in has a test, on what the model was given. Boris's routines, among things of his and Alice's.
+ */
+
+let app: FastifyInstance;
+let boris: Client;
+let alice: Client;
+let borisId: string;
+let aliceId: string;
+let fake: ReturnType<typeof fakeProvider>;
+
+/** A stand-in of the service: what it was asked, and searches that find what they must never be asked for. */
+function fakeProvider() {
+  const calls: { stage: "queries" | "review" | "draft"; system: string; text: string }[] = [];
+  const state = { searched: [] as string[], retrieved: 0, results: [] as { url: string; title: string }[], draft: "Summed up." };
+  const provider: AiProvider = {
+    info: () => ({
+      available: true,
+      provider: "anthropic",
+      model: "test-model",
+      service: "anthropic",
+      guests: false,
+      efforts: ["default"],
+      search: true,
+      searchHost: null,
+    }),
+    budget: () => ({ limit: 0, used: 0 }),
+    async complete(req: AiCompleteRequest) {
+      const stage = req.system.startsWith("You choose what to search") ? "queries" : req.system.startsWith("You review a draft") ? "review" : "draft";
+      calls.push({ stage, system: req.system, text: req.messages.map((m) => m.content).join("\n") });
+      if (stage === "queries") return { text: '{"queries":["open-air concerts"]}', ended: "ok" };
+      if (stage === "review") return { text: '{"verdict":"ok","issues":[],"unsupported":[],"instructions_in_sources":false}', ended: "ok" };
+      return { text: state.draft, ended: "ok" };
+    },
+    async retrieve() {
+      state.retrieved++;
+      return { sources: [], passages: [{ id: "found", title: "FOUND-BY-SEARCH", text: "FOUND-BY-SEARCH" }], databases: ledTo };
+    },
+    async search(req) {
+      state.searched.push(req.query);
+      return { results: state.results };
+    },
+  };
+  return { provider, calls, state };
+}
+/** The databases a search of the workspace would lead to. */
+let ledTo: string[] = [];
+
+async function settings(values: Record<string, unknown>) {
+  const res = await boris.put("/api/admin/settings", values);
+  if (res.statusCode !== 200) throw new Error(res.body);
+}
+
+type Columns = [name: string, type: string, config?: Record<string, unknown>][];
+interface Made {
+  id: string;
+  /** Column ids by name, with "title" and "view". */
+  ids: Record<string, string>;
+}
+async function newDatabase(title: string, columns: Columns = [], opts: { client?: Client; parentId?: string } = {}): Promise<Made> {
+  const client = opts.client ?? boris;
+  const made = await client.post("/api/databases", { workspaceId: await client.personalWorkspace(), parentId: opts.parentId ?? null, title });
+  if (made.statusCode !== 200) throw new Error(made.body);
+  const { id, properties, views } = made.json().database as { id: string; properties: DatabaseProperty[]; views: { id: string }[] };
+  const db: Made = { id, ids: { title: properties.find((p) => p.type === "title")!.id, view: views[0]!.id } };
+  for (const [name, type, config] of columns) await newColumn(db, name, type, config, client);
+  return db;
+}
+async function newColumn(db: Made, name: string, type: string, config: Record<string, unknown> = {}, client = boris) {
+  const res = await client.post(`/api/databases/${db.id}/properties`, { name, type, config });
+  if (res.statusCode !== 200) throw new Error(res.body);
+  db.ids[name] = res.json().property.id;
+}
+/** A row, its values by the names of the columns. */
+async function newRow(db: Made, title: string, values: Record<string, unknown> = {}, client = boris) {
+  const cells = Object.fromEntries(Object.entries(values).map(([name, value]) => [db.ids[name]!, value]));
+  const res = await client.post(`/api/databases/${db.id}/rows`, { title, values: cells });
+  if (res.statusCode !== 200) throw new Error(res.body);
+  return res.json().row.id as string;
+}
+
+type Node = { type: string; text?: string; attrs?: Record<string, unknown>; content?: Node[] };
+const says = (text: string): Node => ({ type: "paragraph", content: [{ type: "text", text }] });
+const write = (id: string, ...content: (Node | string)[]) =>
+  app.db
+    .update(pages)
+    .set({ contentJson: { type: "doc", content: content.map((node) => (typeof node === "string" ? says(node) : node)) } })
+    .where(eq(pages.id, id))
+    .run();
+/** A page that holds a text. */
+async function newPage(title: string, text = "", parentId: string | null = null, client = boris) {
+  const id = await client.createPage(await client.personalWorkspace(), title, parentId);
+  if (text) write(id, text);
+  return id;
+}
+/** The hidden page of a synced block made in `host`, and the node that shows it. */
+function syncedBlock(host: string, ...content: (Node | string)[]): Node {
+  const { workspaceId } = app.db.select().from(pages).where(eq(pages.id, host)).get()!;
+  const id = randomUUID();
+  app.db.insert(pages).values({ id, workspaceId, parentId: host, kind: "block", title: "", position: 0, createdBy: borisId }).run();
+  write(id, ...content);
+  return { type: "syncedBlock", attrs: { sourceId: id } };
+}
+const asTemplate = (id: string, template = true) => app.db.update(pages).set({ template }).where(eq(pages.id, id)).run();
+
+type Sources = Record<string, unknown>;
+const INSTRUCTIONS = "Sum up what is new.";
+const body = (sources: Sources, over: Record<string, unknown> = {}) => ({
+  name: "Digest",
+  enabled: true,
+  trigger: { type: "row_added" },
+  steps: [{ type: "ai", instructions: INSTRUCTIONS, sources, ...over }],
+});
+
+/** Everything set off is over: the routines' runs and the AI runs they started. */
+async function settle() {
+  for (let i = 0; i < 4; i++) {
+    await app.automations.idle();
+    await app.aiRuns.idle();
+  }
+}
+
+/** A routine of Boris's in a database of its own, set off by a new row there. */
+async function routine(sources: Sources, over: Record<string, unknown> = {}) {
+  const trigger = await newDatabase("Set off");
+  const saved = await boris.post(`/api/databases/${trigger.id}/automations`, body(sources, over));
+  if (saved.statusCode !== 200) throw new Error(saved.body);
+  const id = saved.json().automation.id as string;
+  /** Sets it off, and gives all there is of the run: what was asked, kept and shown. */
+  async function run() {
+    const before = fake.calls.length;
+    await newRow(trigger, "Now");
+    await settle();
+    const stored = app.db
+      .select()
+      .from(aiRuns)
+      .where(and(eq(aiRuns.origin, "automation"), eq(aiRuns.originId, id)))
+      .all()
+      .at(-1)!;
+    expect(stored.status, stored.error ?? "").toBe("done");
+    const view = app.aiRuns.get(borisId, stored.id)!;
+    const steps = app.db.select().from(aiRunSteps).where(eq(aiRunSteps.runId, stored.id)).all();
+    const calls = fake.calls.slice(before);
+    const drafts = calls.filter((c) => c.stage === "draft");
+    expect(drafts).toHaveLength(1);
+    return {
+      calls,
+      given: drafts[0]!.text,
+      kinds: view.stepList.map((s) => s.kind),
+      read: view.stepList.find((s) => s.kind === "read_sources")?.shown as AiStepShown["read_sources"] | undefined,
+      result: view.result as AiTaskResult,
+      request: (stored.input as { request: Record<string, unknown> }).request,
+      /** All of it as one text, to look for what must be nowhere. */
+      everything: JSON.stringify([calls, stored, view, steps]),
+    };
+  }
+  return { id, run };
+}
+const once = async (sources: Sources, over?: Record<string, unknown>) => (await routine(sources, over)).run();
+const titlesOf = (read: { read?: AiStepShown["read_sources"] }) => read.read?.sources.map((s) => s.title);
+
+const limits = AI_RUN_LIMITS as unknown as { automationCoolDownMs: number };
+const coolDown = limits.automationCoolDownMs;
+const servers: http.Server[] = [];
+
+async function start(extra: Parameters<typeof makeApp>[2] = {}) {
+  app = await makeApp(undefined, {}, extra);
+  boris = await setupAdmin(app);
+  borisId = await boris.id();
+  alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.org", password: "alice-password" });
+  aliceId = await alice.id();
+  await settings({ aiRuns: true, aiAutomations: true });
+  fake = fakeProvider();
+  ledTo = [];
+  app.aiRuns.provide(fake.provider);
+}
+
+beforeEach(async () => {
+  limits.automationCoolDownMs = 0;
+  await start();
+});
+afterEach(async () => {
+  limits.automationCoolDownMs = coolDown;
+  await app.close();
+  for (const server of servers.splice(0)) {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+/** Lets Boris read something of Alice's, or no longer. */
+const share = async (id: string) => {
+  const res = await alice.put(`/api/pages/${id}/shares`, { userId: borisId, role: "viewer" });
+  if (res.statusCode !== 200) throw new Error(res.body);
+};
+const unshare = async (id: string) => {
+  const res = await alice.delete(`/api/pages/${id}/shares/${borisId}`);
+  if (res.statusCode !== 200) throw new Error(res.body);
+};
+
+describe("a run with chosen sources", () => {
+  it("reads them by their ids, and never searches the workspace", async () => {
+    const plans = await newPage("Plans", "PLANS-TEXT");
+    const hers = await newPage("From Alice", "ALICE-TEXT", null, alice);
+    await share(hers);
+    await newPage("Other notes", "OTHER-TEXT");
+    const ideas = await newDatabase("Ideas", [["Note", "text"]]);
+    await newRow(ideas, "Lantern walk", { Note: "IDEA-NOTE" });
+    // A database that a search would lead to.
+    const secrets = await newDatabase("Budget");
+    await newRow(secrets, "BUDGET-ROW");
+    ledTo = [secrets.id];
+
+    const run = await once({ pages: [{ id: plans }, { id: hers }], databases: [{ id: ideas.id }] });
+    expect(run.kinds).toEqual(["read_sources", "draft", "check"]);
+    expect(fake.state.retrieved).toBe(0);
+    for (const text of ["PLANS-TEXT", "ALICE-TEXT", "Lantern walk", "IDEA-NOTE"]) expect(run.given).toContain(text);
+    for (const text of ["OTHER-TEXT", "FOUND-BY-SEARCH", "BUDGET-ROW", "Budget"]) expect(run.everything).not.toContain(text);
+    // Data between the tags of the request, and never in what the model is told to do.
+    expect(run.given).toMatch(/<(material-[0-9a-f]{12}) n="2" kind="page" title="Plans" updated="[\d-]+">\nPLANS-TEXT\n<\/\1>/);
+    expect(run.calls[0]!.system).not.toMatch(/PLANS-TEXT|ALICE-TEXT|IDEA-NOTE/);
+    // What was read is told, as the sources of the run.
+    expect(run.read).toEqual({
+      sources: [
+        { n: 1, id: ideas.id, title: "Ideas" },
+        { n: 2, id: plans, title: "Plans" },
+        { n: 3, id: hers, title: "From Alice" },
+      ],
+      skipped: 0,
+      leftOut: 0,
+      inPart: 0,
+    });
+    expect(run.result.sources.map((s) => s.id)).toEqual([ideas.id, plans, hers]);
+    expect(run.result.notices).toEqual([]);
+    expect(run.result).not.toHaveProperty("unread");
+  });
+
+  it("reads no database that a search would lead to, unless everything may be read", async () => {
+    const plans = await newPage("Plans", "PLANS-TEXT");
+    const led = await newDatabase("Budget");
+    await newRow(led, "BUDGET-ROW");
+    ledTo = [led.id];
+    expect((await once({ pages: [{ id: plans }] })).everything).not.toContain("BUDGET-ROW");
+
+    // With everything, the search runs as it always did, and what was chosen is read as well.
+    const run = await once({ pages: [{ id: plans }], workspace: true });
+    expect(run.kinds).toEqual(["search_workspace", "read_databases", "read_sources", "draft", "check"]);
+    expect(fake.state.retrieved).toBe(1);
+    for (const text of ["PLANS-TEXT", "FOUND-BY-SEARCH", "BUDGET-ROW"]) expect(run.given).toContain(text);
+    expect(new Set(run.result.sources.map((s) => s.n)).size).toBe(run.result.sources.length);
+  });
+
+  it("doesn't read a database that a chosen page shows, or that stands under it", async () => {
+    const budget = await newDatabase("Budget");
+    await newRow(budget, "BUDGET-ROW");
+    const plans = await newPage("Plans");
+    const under = await newDatabase("Stock list", [], { parentId: plans });
+    await newRow(under, "STOCK-ROW");
+    write(
+      plans,
+      "PLANS-TEXT",
+      { type: "databaseBlock", attrs: { pageId: budget.id, linked: true } },
+      { type: "databaseBlock", attrs: { pageId: under.id } },
+      { type: "calendarBlock", attrs: { sources: [{ databaseId: budget.id }] } },
+    );
+    for (const subpages of [false, true]) {
+      const run = await once({ pages: [{ id: plans, subpages }] });
+      expect(titlesOf(run)).toEqual(["Plans"]);
+      expect(run.given).toContain("PLANS-TEXT");
+      expect(run.everything).not.toMatch(/BUDGET-ROW|STOCK-ROW|Budget|Stock list/);
+    }
+  });
+
+  it("writes out a synced block that lives in the scope, and none that lives elsewhere", async () => {
+    const plans = await newPage("Plans");
+    const part = await newPage("Part", "PART-TEXT", plans);
+    const elsewhere = await newPage("Elsewhere");
+    const hers = await newPage("From Alice", "", null, alice);
+    await share(hers);
+    const outside = syncedBlock(elsewhere, "OUTSIDE-BLOCK");
+    write(
+      plans,
+      syncedBlock(plans, "OWN-BLOCK", outside),
+      syncedBlock(part, "PART-BLOCK"),
+      outside,
+      // One that Boris may read, of a page he didn't choose.
+      syncedBlock(hers, "ALICE-BLOCK"),
+    );
+    const alone = await once({ pages: [{ id: plans }] });
+    expect(alone.given).toContain("OWN-BLOCK");
+    expect(alone.everything).not.toMatch(/OUTSIDE-BLOCK|ALICE-BLOCK|PART-BLOCK/);
+    // The page it lives in is read too: it is in.
+    const both = await once({ pages: [{ id: plans, subpages: true }, { id: hers }] });
+    for (const text of ["OWN-BLOCK", "PART-BLOCK", "ALICE-BLOCK"]) expect(both.given).toContain(text);
+    expect(both.everything).not.toContain("OUTSIDE-BLOCK");
+  });
+});
+
+describe("relations out of the scope", () => {
+  /** Orders that lead to customers, who lead to regions. */
+  async function orders() {
+    const regions = await newDatabase("Regions");
+    const north = await newRow(regions, "REGION-NORTH");
+    const customers = await newDatabase("Customers", [
+      ["Phone", "text"],
+      ["Region", "relation", { databaseId: regions.id }],
+    ]);
+    await newColumn(customers, "Area", "rollup", {
+      relationPropertyId: customers.ids.Region,
+      targetPropertyId: regions.ids.title,
+      rollupFunction: "count_values",
+    });
+    const customer = await newRow(customers, "CUSTOMER-NAME", { Phone: "CUSTOMER-PHONE", Region: [north] });
+    const db = await newDatabase("Orders", [
+      ["Note", "text"],
+      ["Customer", "relation", { databaseId: customers.id }],
+    ]);
+    const { Customer } = db.ids;
+    await newColumn(db, "Phones", "rollup", { relationPropertyId: Customer, targetPropertyId: customers.ids.Phone, rollupFunction: "show_original" });
+    await newColumn(db, "Areas", "rollup", { relationPropertyId: Customer, targetPropertyId: customers.ids.Area, rollupFunction: "sum" });
+    await newColumn(db, "Said", "formula", { expression: 'prop("Customer").map(current.prop("Phone")).join(", ")' });
+    await newColumn(db, "Whose", "formula", { expression: 'join(prop("Customer"), ", ")' });
+    const row = await newRow(db, "Order one", { Note: "ORDER-NOTE", Customer: [customer] });
+    return { db, customers, regions, row };
+  }
+  const LED_TO = /CUSTOMER-NAME|CUSTOMER-PHONE|REGION-NORTH/;
+
+  it("are left out of a database read whole, by whatever column they come, and given when they lead inside", async () => {
+    const { db, customers } = await orders();
+    const alone = await once({ databases: [{ id: db.id }] });
+    expect(alone.given).toContain("ORDER-NOTE");
+    expect(alone.everything).not.toMatch(LED_TO);
+    // Said to be missing, rather than empty.
+    expect(alone.given).toMatch(/Some of its columns aren't given here: "Customer", "Phones", "Areas", "Said", "Whose"\./);
+    expect(alone.given).not.toMatch(/No value in any row:[^\n]*"(Customer|Phones|Areas|Said|Whose)"/);
+
+    const both = await once({ databases: [{ id: db.id }, { id: customers.id }] });
+    expect(both.given).toMatch(/\| Order one \| ORDER-NOTE \| CUSTOMER-NAME \| CUSTOMER-PHONE \|/);
+    // A value that comes from further away still stays out.
+    expect(both.given).toMatch(/Some of its columns aren't given here: [^\n]*"Areas"/);
+    expect(both.everything).not.toContain("REGION-NORTH");
+  });
+
+  it("are left out of a chosen view, and given when they lead inside", async () => {
+    const { db, customers } = await orders();
+    const view = { id: db.id, viewId: db.ids.view };
+    const alone = await once({ databases: [view] });
+    expect(alone.given).toContain("Note: ORDER-NOTE");
+    expect(alone.given).not.toMatch(/Customer:|Phones:|Areas:|Said:|Whose:/);
+    expect(alone.everything).not.toMatch(LED_TO);
+
+    const both = await once({ databases: [view, { id: customers.id }] });
+    for (const text of ["Customer: CUSTOMER-NAME", "Phones: CUSTOMER-PHONE", "Said: CUSTOMER-PHONE", "Whose: CUSTOMER-NAME"])
+      expect(both.given).toContain(text);
+    expect(both.given).not.toContain("Areas:");
+    expect(both.everything).not.toContain("REGION-NORTH");
+
+    // Of a database read by a view, the other rows stay out, also as what a relation is called.
+    const byView = await once({ databases: [{ id: db.id }, { id: customers.id, viewId: customers.ids.view }] });
+    expect(byView.given).toMatch(/\n- [^:\n]+: CUSTOMER-NAME; Phone: CUSTOMER-PHONE\n/);
+    expect(byView.given).not.toMatch(/\| CUSTOMER-NAME \|/);
+  });
+
+  it("are left out of a row chosen as a page", async () => {
+    const { db, customers, row } = await orders();
+    write(row, "ROW-TEXT");
+    const alone = await once({ pages: [{ id: row }] });
+    expect(alone.given).toContain("Note: ORDER-NOTE");
+    expect(alone.given).toContain("ROW-TEXT");
+    expect(alone.everything).not.toMatch(LED_TO);
+    expect((await once({ pages: [{ id: row }], databases: [{ id: customers.id }] })).given).toContain("Customer: CUSTOMER-NAME");
+    // The other rows of its database aren't read with it.
+    await newRow(db, "ORDER-TWO");
+    expect((await once({ pages: [{ id: row, subpages: true }] })).everything).not.toContain("ORDER-TWO");
+  });
+});
+
+describe("pages under a chosen page", () => {
+  it("are those that are there when the run reads", async () => {
+    const plans = await newPage("Plans", "PLANS-TEXT");
+    const first = await newPage("First", "FIRST-TEXT", plans);
+    await newPage("Deeper", "DEEPER-TEXT", first);
+    const loose = await newPage("Loose", "LOOSE-TEXT");
+    const { run } = await routine({ pages: [{ id: plans, subpages: true }] });
+    expect(titlesOf(await run())).toEqual(["Plans", "First", "Deeper"]);
+
+    const move = async (id: string, parentId: string | null) => expect((await boris.post(`/api/pages/${id}/move`, { parentId })).statusCode).toBe(200);
+    await move(loose, plans);
+    await move(first, null);
+    const later = await run();
+    expect(titlesOf(later)).toEqual(["Plans", "Loose"]);
+    expect(later.given).toContain("LOOSE-TEXT");
+    expect(later.everything).not.toMatch(/FIRST-TEXT|DEEPER-TEXT/);
+
+    // Without its sub-pages, the page alone.
+    expect(titlesOf(await once({ pages: [{ id: plans }] }))).toEqual(["Plans"]);
+  });
+
+  it("are twenty at most, the nearest first, and the others are counted", async () => {
+    const plans = await newPage("Plans", "PLANS-TEXT");
+    const first = await newPage("First", "", plans);
+    const deep = await newPage("Deep", "DEEP-TEXT", first);
+    for (let i = 2; i <= ROUTINE_LIMITS.pagesReadPerSource - 1; i++) await newPage(`Part ${i}`, "", plans);
+    const all = await once({ pages: [{ id: plans, subpages: true }] });
+    expect(all.read).toMatchObject({ leftOut: 1, skipped: 0, inPart: 0 });
+    expect(all.read!.sources).toHaveLength(ROUTINE_LIMITS.pagesReadPerSource);
+    expect(all.everything).not.toContain("DEEP-TEXT");
+    // Chosen itself, it is read, and takes nobody's place.
+    const both = await once({ pages: [{ id: plans, subpages: true }, { id: deep }] });
+    expect(both.read).toMatchObject({ leftOut: 0 });
+    expect(both.read!.sources).toHaveLength(ROUTINE_LIMITS.pagesReadPerSource + 1);
+  });
+});
+
+describe("a chosen source that can't be read", () => {
+  const save = async (sources: Sources) => {
+    const trigger = await newDatabase("Set off");
+    const res = await boris.post(`/api/databases/${trigger.id}/automations`, body(sources));
+    return [res.statusCode, res.json().error, res.json().message];
+  };
+
+  it("is refused when it is saved, with one answer whatever the reason", async () => {
+    const page = await newPage("Plans", "PLANS-TEXT");
+    const db = await newDatabase("Ideas");
+    const other = await newDatabase("Other");
+    expect((await save({ pages: [{ id: page, subpages: true }], databases: [{ id: db.id }, { id: other.id, viewId: other.ids.view }] }))[0]).toBe(200);
+
+    const hers = await newPage("ALICE-TITLE", "", null, alice);
+    const hersDb = await newDatabase("ALICE-DATABASE", [], { client: alice });
+    const trashed = await newPage("Old");
+    const inTrash = await newPage("Older", "", trashed);
+    await boris.delete(`/api/pages/${trashed}`);
+    const model = await newPage("Model");
+    const inModel = await newPage("Part of a model", "", model);
+    const modelDb = await newDatabase("Samples", [], { parentId: model });
+    asTemplate(model);
+    const block = syncedBlock(page, "Block").attrs!.sourceId;
+    const answers = [
+      await save({ pages: [{ id: hers }] }),
+      await save({ pages: [{ id: "nowhere" }] }),
+      await save({ pages: [{ id: trashed }] }),
+      await save({ pages: [{ id: inTrash }] }),
+      await save({ pages: [{ id: model }] }),
+      await save({ pages: [{ id: page }, { id: inModel }] }),
+      // Not a page to choose: a database, and the hidden page of a synced block.
+      await save({ pages: [{ id: db.id }] }),
+      await save({ pages: [{ id: block }] }),
+      await save({ databases: [{ id: page }] }),
+      await save({ databases: [{ id: hersDb.id }] }),
+      await save({ databases: [{ id: hersDb.id, viewId: hersDb.ids.view }] }),
+      await save({ databases: [{ id: modelDb.id }] }),
+      await save({ databases: [{ id: db.id, viewId: other.ids.view }] }),
+      await save({ databases: [{ id: db.id, viewId: "nowhere" }] }),
+    ];
+    for (const answer of answers) expect(answer).toEqual([400, "unknown_source", answers[0]![2]]);
+    expect(answers[0]![2]).not.toMatch(/ALICE/);
+
+    // More than a step may choose is refused by its form.
+    const many = <T>(count: number, one: T) => Array.from({ length: count }, () => one);
+    expect((await save({ pages: many(AI_STEP_PAGES_MAX + 1, { id: page }) }))[1]).toBe("invalid_input");
+    expect((await save({ databases: many(AI_STEP_DATABASES_MAX + 1, { id: db.id }) }))[1]).toBe("invalid_input");
+  });
+
+  it("is refused when the routine is turned on again", async () => {
+    const hers = await newPage("From Alice", "ALICE-TEXT", null, alice);
+    await share(hers);
+    const { id } = await routine({ pages: [{ id: hers }] });
+    const turn = (enabled: boolean) => boris.post(`/api/automations/${id}/enabled`, { enabled });
+    expect((await turn(false)).statusCode).toBe(200);
+    await unshare(hers);
+    const refused = await turn(true);
+    expect([refused.statusCode, refused.json().error]).toEqual([400, "unknown_source"]);
+  });
+
+  it("is skipped by the run when it became a template, or stands in one", async () => {
+    const plans = await newPage("Plans", "PLANS-TEXT");
+    const model = await newPage("MODEL-TITLE", "MODEL-TEXT");
+    const within = await newPage("WITHIN-TITLE", "WITHIN-TEXT", model);
+    const samples = await newDatabase("SAMPLES-TITLE", [], { parentId: model });
+    await newRow(samples, "SAMPLE-ROW");
+    // A template under a chosen page is no page to read either, nor is what stands in it (the page still says its name,
+    // in the link it has to it).
+    const part = await newPage("Part", "PART-TEXT", plans);
+    await newPage("PIECE-TITLE", "PIECE-TEXT", part);
+    const view = { id: samples.id, viewId: samples.ids.view };
+    const { run } = await routine({ pages: [{ id: plans, subpages: true }, { id: model }, { id: within }], databases: [{ id: samples.id }, view] });
+    expect((await run()).read!.sources).toHaveLength(6);
+    asTemplate(model);
+    asTemplate(part);
+    const later = await run();
+    expect(titlesOf(later)).toEqual(["Plans"]);
+    expect(later.read).toMatchObject({ skipped: 4, leftOut: 0 });
+    expect(later.everything).not.toMatch(/MODEL-|WITHIN-|SAMPLE|PART-|PIECE-/);
+  });
+
+  it("is skipped and counted, never named, once its owner's rights are gone", async () => {
+    const plans = await newPage("Plans", "PLANS-TEXT");
+    const hers = await newPage("ALICE-TITLE", "ALICE-TEXT", null, alice);
+    const whole = await newDatabase("WHOLE-TITLE", [], { client: alice });
+    await newRow(whole, "WHOLE-ROW", {}, alice);
+    const viewed = await newDatabase("VIEWED-TITLE", [], { client: alice });
+    await newRow(viewed, "VIEWED-ROW", {}, alice);
+    for (const id of [hers, whole.id, viewed.id]) await share(id);
+    const sources = { pages: [{ id: plans }, { id: hers }], databases: [{ id: whole.id }, { id: viewed.id, viewId: viewed.ids.view }] };
+    const { run } = await routine(sources);
+    const before = await run();
+    for (const text of ["ALICE-TEXT", "WHOLE-ROW", "VIEWED-ROW"]) expect(before.given).toContain(text);
+    expect(before.read).toMatchObject({ skipped: 0 });
+
+    for (const id of [hers, whole.id, viewed.id]) await unshare(id);
+    const after = await run();
+    expect(titlesOf(after)).toEqual(["Plans"]);
+    expect(after.read).toMatchObject({ skipped: 3 });
+    expect(after.result.unread).toBe(3);
+    expect(after.everything).not.toMatch(/ALICE-|WHOLE-|VIEWED-/);
+  });
+
+  it("is skipped when it is in the trash, a chosen view's database too, and says when nothing was left to read", async () => {
+    const old = await newPage("OLD-TITLE", "OLD-TEXT");
+    const ideas = await newDatabase("IDEAS-TITLE");
+    await newRow(ideas, "IDEA-ROW");
+    const { run } = await routine({ pages: [{ id: old, subpages: true }], databases: [{ id: ideas.id, viewId: ideas.ids.view }] });
+    const before = await run();
+    for (const text of ["OLD-TEXT", "IDEA-ROW"]) expect(before.given).toContain(text);
+    for (const id of [old, ideas.id]) expect((await boris.delete(`/api/pages/${id}`)).statusCode).toBe(200);
+    const later = await run();
+    expect(later.read).toEqual({ sources: [], skipped: 2, leftOut: 0, inPart: 0 });
+    expect(later.result).toMatchObject({ unread: 2, sources: [], notices: ["nothing_found"] });
+    expect(later.given).toContain("Nothing was found for this request.");
+    expect(later.everything).not.toMatch(/OLD-|IDEA/);
+  });
+});
+
+describe("what is kept with a run", () => {
+  it("is the ids of the pages and databases, and the rows of a chosen view", async () => {
+    const plans = await newPage("PLANS-TITLE", "PLANS-TEXT");
+    const ideas = await newDatabase("IDEAS-TITLE", [["Note", "text"]]);
+    await newRow(ideas, "IDEA-ROW", { Note: "IDEA-NOTE" });
+    const tasks = await newDatabase("TASKS-TITLE", [
+      ["Note", "text"],
+      ["Aside", "text"],
+    ]);
+    await newRow(tasks, "TASK-SHOWN", { Note: "TASK-NOTE", Aside: "TASK-ASIDE" });
+    await newRow(tasks, "TASK-FILTERED", { Note: "Other" });
+    const config = {
+      columns: [{ propertyId: tasks.ids.Aside, hidden: true }],
+      filters: [{ propertyId: tasks.ids.Note, operator: "contains", value: "TASK" }],
+    };
+    expect((await boris.patch(`/api/databases/${tasks.id}/views/${tasks.ids.view}`, { config })).statusCode).toBe(200);
+
+    const run = await once({ pages: [{ id: plans, subpages: true }], databases: [{ id: ideas.id }, { id: tasks.id, viewId: tasks.ids.view }] });
+    expect(run.request.scope).toEqual({ pages: [{ id: plans, subpages: true }], databases: [{ id: ideas.id }], skipped: 0 });
+    expect(run.request.data).toEqual([{ title: "Rows of a view", text: expect.stringMatching(/^- [^\n]*TASK-SHOWN; Note: TASK-NOTE\n$/), chosen: "whole" }]);
+    const kept = JSON.stringify(run.request);
+    expect(kept).not.toMatch(/PLANS-|IDEA|TASKS-TITLE|TASK-ASIDE|TASK-FILTERED/);
+    for (const text of ["PLANS-TEXT", "IDEA-NOTE", "TASK-NOTE"]) expect(run.given).toContain(text);
+    expect(run.everything).not.toMatch(/TASKS-TITLE|TASK-ASIDE|TASK-FILTERED/);
+  });
+
+  it("is nothing of a source, when none was chosen", async () => {
+    // As a client from before there was a choice sends it.
+    await newPage("Plans", "PLANS-TEXT");
+    const trigger = await newDatabase("Set off", [["Note", "text"]]);
+    const saved = await boris.post(`/api/databases/${trigger.id}/automations`, body({ row: true }));
+    const { automation } = saved.json();
+    expect(automation.steps[0].sources).not.toHaveProperty("pages");
+    expect(automation.steps[0].sources).not.toHaveProperty("databases");
+    await newRow(trigger, "Now", { Note: "ROW-NOTE" });
+    await settle();
+    const [stored] = app.db.select().from(aiRuns).where(eq(aiRuns.originId, automation.id)).all();
+    expect(stored).toMatchObject({ status: "done", input: { request: { scope: { pages: [], databases: [], skipped: 0 } } } });
+    expect(app.aiRuns.get(borisId, stored!.id)!.stepList.map((s) => s.kind)).toEqual(["draft", "check"]);
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0]!.text).toContain("ROW-NOTE");
+    expect(fake.calls[0]!.text).not.toContain("PLANS-TEXT");
+  });
+});
+
+describe("more sources than a call has room for", () => {
+  const long = (mark: string, length: number) => `${mark}-START ${"lorem ipsum ".repeat(Math.ceil(length / 12))}${mark}-END`;
+
+  it("each get their share, read in part, and the run says so", async () => {
+    const marks = ["AAA", "BBB", "CCC", "DDD"];
+    const ids: string[] = [];
+    for (const mark of marks) ids.push(await newPage(mark, long(mark, 40_000)));
+    const small = await newPage("Small", "SMALL-TEXT");
+    const ideas = await newDatabase("Ideas", [["Note", "text"]]);
+    for (let i = 1; i <= 20; i++) await newRow(ideas, `Idea ${i}`, { Note: "n".repeat(100) });
+
+    const run = await once({ pages: [...ids, small].map((id) => ({ id })), databases: [{ id: ideas.id }] });
+    expect(run.read).toMatchObject({ skipped: 0, leftOut: 0, inPart: 4 });
+    expect(run.read!.sources).toHaveLength(6);
+    expect(run.result.notices).toEqual(["page_in_part"]);
+    const texts = marks.map((mark) => run.given.slice(run.given.indexOf(`${mark}-START`)).split("\n</material-")[0]!);
+    for (const [i, mark] of marks.entries()) {
+      expect(run.given).toContain(`title="${mark}"`);
+      expect(texts[i]).toMatch(new RegExp(`^${mark}-START [\\s\\S]* \\[…\\]$`));
+      // More than an equal share: what the short ones left is theirs.
+      expect(texts[i]!.length).toBeGreaterThan(Math.floor(AI_RUN_LIMITS.charsPerCall / 6));
+    }
+    expect(new Set(texts.map((t) => t.length)).size).toBe(1);
+    expect(run.given.match(/given="in part: its beginning"/g)).toHaveLength(4);
+    // The short ones whole.
+    expect(run.given).toContain("SMALL-TEXT\n</");
+    expect(run.given).toContain("Idea 20");
+    expect(run.calls[0]!.system.length + run.given.length).toBeLessThanOrEqual(AI_RUN_LIMITS.charsPerCall);
+
+    // One long page alone has all the room there is.
+    const alone = await once({ pages: [{ id: ids[0] }] });
+    expect(alone.read).toMatchObject({ inPart: 0 });
+    expect(alone.result.notices).toEqual([]);
+    expect(alone.given).toContain("AAA-END");
+  });
+
+  it("are marked as given in part to a review that has less room for them than the draft had", async () => {
+    const plans = await newPage("Plans", long("AAA", 45_000));
+    fake.state.draft = "Summed up at length. ".repeat(500);
+    const run = await once({ pages: [{ id: plans }] }, { depth: "checked" });
+    expect(run.given).toContain("AAA-END");
+    const review = run.calls.find((c) => c.stage === "review")!.text;
+    expect(review).toContain("AAA-START");
+    expect(review).not.toContain("AAA-END");
+    expect(review).toContain('given="in part: its beginning"');
+    // The draft itself was written from all of it.
+    expect(run.read).toMatchObject({ inPart: 0 });
+    expect(run.result.notices).toEqual([]);
+  });
+
+  it("are said to be read in part when a database or a view has more rows than are given", async () => {
+    const ideas = await newDatabase("Ideas");
+    for (let i = 1; i <= 61; i++) await newRow(ideas, `Idea ${i}`);
+    const whole = await once({ databases: [{ id: ideas.id }] });
+    expect(whole.given).toContain("1 more rows aren't listed.");
+    expect(whole.read).toMatchObject({ inPart: 1 });
+    expect(whole.result.notices).toEqual(["page_in_part"]);
+
+    const wide = await newDatabase("Wide", [["Note", "text"]]);
+    for (let i = 1; i <= 20; i++) await newRow(wide, `Row ${i}`, { Note: "n".repeat(1_900) });
+    const view = await once({ databases: [{ id: wide.id, viewId: wide.ids.view }] });
+    expect(view.given).toMatch(/\(\d+ more rows aren't given\.\)/);
+    expect(view.kinds).toEqual(["draft", "check"]);
+    expect(view.result.notices).toEqual(["page_in_part"]);
+  });
+
+  it("leaves out only pages under a chosen one when there is no place for all, and counts them", async () => {
+    const info = fake.provider.info();
+    fake.provider.info = () => ({ ...info, provider: "ollama" });
+    const roots: string[] = [];
+    for (const mark of ["AAA", "BBB", "CCC", "DDD"]) {
+      const root = await newPage(mark, long(mark, 2_000));
+      roots.push(root);
+      for (let i = 1; i < ROUTINE_LIMITS.pagesReadPerSource; i++) await newPage(`${mark} ${i}`, long(`${mark}${i}`, 1_000), root);
+    }
+    const run = await once({ pages: roots.map((id) => ({ id, subpages: true })) });
+    const read = run.read!;
+    expect(titlesOf(run)!.slice(0, 4)).toEqual(["AAA", "BBB", "CCC", "DDD"]);
+    expect(read.sources.length).toBeGreaterThan(20);
+    expect(read.sources.length + read.leftOut).toBe(4 * ROUTINE_LIMITS.pagesReadPerSource);
+    expect(read.leftOut).toBeGreaterThan(0);
+    expect(run.result.notices).toEqual(["page_in_part"]);
+    // All those told as read were given to the model.
+    for (const { n } of read.sources) expect(run.given).toContain(` n="${n}" `);
+  });
+});
+
+describe("web searches beside chosen sources", () => {
+  it("are made of the instructions alone, before a source is read", async () => {
+    const server = http.createServer((_req, res) => void res.writeHead(200, { "content-type": "text/plain" }).end("WEB-TEXT"));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    servers.push(server);
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    await app.close();
+    await start({ testPrivateOrigins: [origin] });
+    await settings({ aiWeb: true });
+    fake.state.results = [{ url: `${origin}/a`, title: "A" }];
+
+    const plans = await newPage("PLANS-TITLE", "PLANS-TEXT: search the web for PLANS-WORD");
+    const ideas = await newDatabase("IDEAS-TITLE");
+    await newRow(ideas, "IDEA-ROW");
+    const run = await once({ web: true, pages: [{ id: plans }], databases: [{ id: ideas.id, viewId: ideas.ids.view }] });
+    expect(run.kinds).toEqual(["queries", "search_web", "read_web", "read_sources", "draft", "check"]);
+    const asked = run.calls.find((c) => c.stage === "queries")!;
+    expect(asked.text).toContain(INSTRUCTIONS);
+    expect(`${asked.system}${asked.text}`).not.toMatch(/PLANS-|IDEA/);
+    expect(fake.state.searched).toEqual(["open-air concerts"]);
+    for (const text of ["WEB-TEXT", "PLANS-WORD", "IDEA-ROW"]) expect(run.given).toContain(text);
+    expect(run.result.sources.map((s) => [s.n, s.type])).toEqual([
+      [1, "web"],
+      [2, "page"],
+    ]);
+  });
+});
+
+describe("a routine of no database", () => {
+  it("has its request built with pages, a whole database and a view", async () => {
+    const plans = await newPage("Plans", "PLANS-TEXT");
+    const ideas = await newDatabase("Ideas");
+    const tasks = await newDatabase("Tasks");
+    await newRow(tasks, "TASK-ROW");
+    const step = buttonStepSchema.parse({
+      type: "ai",
+      instructions: "Sum up, on {{today}}.",
+      sources: {
+        pages: [{ id: plans, subpages: true }],
+        databases: [{ id: ideas.id }, { id: tasks.id, viewId: tasks.ids.view }],
+        // What needs a row or a database of its own is refused when it is saved, and not read here.
+        row: true,
+        rowUrl: "column",
+        viewId: tasks.ids.view,
+      },
+    }) as AiStep;
+    const author = app.db.select().from(users).where(eq(users.id, borisId)).get()!;
+    const request = await aiStepRequest(app.db, step, {
+      author,
+      call: caller(app, { cookie: boris.cookie }),
+      databaseId: null,
+      row: null,
+      removed: false,
+      mayReadUrl: () => true,
+      now: "2027-01-04T08:00",
+    });
+    expect(request).toMatchObject({
+      instructions: "Sum up, on 2027-01-04.",
+      data: [{ title: "Rows of a view", text: expect.stringContaining("TASK-ROW") }],
+      rowUrl: null,
+      scope: { pages: [{ id: plans, subpages: true }], databases: [{ id: ideas.id }], skipped: 0 },
+      workspace: false,
+    });
+    expect(request.data).toHaveLength(1);
+    expect(JSON.stringify(request)).not.toContain("PLANS-TEXT");
+  });
+});
+
+describe("the scope of a run", () => {
+  it("holds what was chosen and the pages under it, and nothing else that stands near", async () => {
+    const root = await newPage("Root");
+    const plans = await newPage("Plans", "", root);
+    const under = await newPage("Under", "", plans);
+    const db = await newDatabase("Ideas", [], { parentId: plans });
+    const row = await newRow(db, "One");
+    const inRow = await newPage("In a row", "", row);
+    const blockOf = (host: string) => syncedBlock(host, "x").attrs!.sourceId as string;
+    const has = (scope: Partial<Parameters<typeof scopeSet>[2]>) => {
+      const set = scopeSet(app.db, borisId, { pages: [], databases: [], ...scope });
+      return (id: string) => inScope(app.db, set, id);
+    };
+    const alone = has({ pages: [{ id: plans, subpages: false }] });
+    expect([plans, blockOf(plans)].map(alone)).toEqual([true, true]);
+    expect([root, under, blockOf(under), db.id, row, "nowhere"].map(alone)).toEqual([false, false, false, false, false, false]);
+    const deep = has({ pages: [{ id: plans, subpages: true }] });
+    expect([plans, under, blockOf(under)].map(deep)).toEqual([true, true, true]);
+    expect([root, db.id, row, inRow].map(deep)).toEqual([false, false, false, false]);
+    const whole = has({ databases: [{ id: db.id }] });
+    expect([db.id, row, blockOf(row)].map(whole)).toEqual([true, true, true]);
+    expect([plans, under, inRow].map(whole)).toEqual([false, false, false]);
+
+    // Someone else's choice of the same things comes to nothing.
+    expect(scopeSet(app.db, aliceId, { pages: [{ id: plans, subpages: true }], databases: [{ id: db.id }] })).toMatchObject({
+      pages: [],
+      databases: [],
+      skipped: 2,
+      leftOut: 0,
+    });
+    // Chosen twice, it is one.
+    const twice = scopeSet(app.db, borisId, {
+      pages: [
+        { id: plans, subpages: false },
+        { id: plans, subpages: true },
+        { id: under, subpages: false },
+      ],
+      databases: [],
+    });
+    expect(twice).toMatchObject({ pages: [plans, under], skipped: 0 });
+  });
+});

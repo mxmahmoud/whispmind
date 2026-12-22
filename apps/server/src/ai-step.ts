@@ -23,8 +23,10 @@ import {
   type ViewConfig,
 } from "@whispmind/shared";
 import { canFill, type FillColumn } from "./ai-changes.js";
+import { readRows } from "./ai-databases.js";
 import { scopeOfSources } from "./ai-recipes.js";
 import { createSanitizer, endsInTag, type SanitizeScope } from "./ai-sanitize.js";
+import { inScope, isSource, scopeSet } from "./ai-scope.js";
 import { webDomain } from "./ai-web.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { canReadAs, collectPeople, enrichRows, listProperties } from "./databases.js";
@@ -89,6 +91,9 @@ export function fillColumns(properties: readonly DatabaseProperty[], values: Rec
  * allow it; never by a guest, nor by a script or an agent (a run costs requests and reads what its author can read).
  * What it reads and writes to must be the author's to read and to edit. A null `databaseId`: an automation of no
  * database, which has no row, and so no column of one to check.
+ *
+ * A chosen page or database that can't be read gets one answer, whatever the reason: whether it exists, is in the trash
+ * or belongs to someone else isn't told apart.
  */
 export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: string | null, steps: readonly ButtonStep[]) {
   if (!usesAi(steps)) return;
@@ -107,6 +112,10 @@ export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: stri
     const view = db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, sources.viewId)).get();
     if (!view || !getPageRole(db, user.id, view.databaseId)) throw new HttpError(400, "bad_step", t("automation.aiView"));
   }
+  const readable =
+    (sources.pages ?? []).every((p) => isSource(db, user.id, p.id, "page")) &&
+    (sources.databases ?? []).every((d) => isSource(db, user.id, d.id, "database") && (!d.viewId || isViewOf(db, d.viewId, d.id)));
+  if (!readable) throw new HttpError(400, "unknown_source", t("error.routineSource"));
   if (output.kind === "rows") {
     const { page } = requirePageRole(db, user.id, output.databaseId, "editor");
     if (page.kind !== "database") throw notFound();
@@ -117,7 +126,13 @@ export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: stri
 /** An AI step that reads the row that set the automation off, which a schedule doesn't have. */
 export const aiReadsRow = (step: ButtonStep) => step.type === "ai" && (step.sources.row || !!step.sources.rowUrl);
 
-/** An AI step as someone who can't edit the database sees it: that there is one. */
+const isViewOf = (db: Db, viewId: string, databaseId: string) =>
+  db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, viewId)).get()?.databaseId === databaseId;
+
+/**
+ * An AI step as someone who can't edit the database sees it: that there is one. Written out rather than taken from the
+ * step, so that whatever a step holds is hidden until it is listed here: the pages and databases chosen, too, are none.
+ */
 export const HIDDEN_AI_STEP: AiStep = {
   type: "ai",
   instructions: "",
@@ -184,23 +199,61 @@ function rowData(db: Db, author: UserRow, databaseId: string, row: DatabaseRow, 
 /** Calls the API as the author (buttons.ts, caller). */
 export type AuthorCall = <T>(method: "GET" | "POST" | "PATCH", url: string, body?: unknown) => Promise<T>;
 
-/** The first rows of a view, as its author sees them there: one line each, with the columns the view shows. */
-async function viewData(db: Db, call: AuthorCall, viewId: string): Promise<string> {
-  const view = db.select({ databaseId: databaseViews.databaseId, config: databaseViews.config }).from(databaseViews).where(eq(databaseViews.id, viewId)).get();
-  if (!view) throw new HttpError(400, "bad_step", t("automation.aiView"));
-  const read = await call<{ rows: DatabaseRow[]; total: number } & CellNames>("POST", `/databases/${view.databaseId}/query`, { viewId, limit: VIEW_ROWS });
-  const names: CellNames = { properties: read.properties, people: read.people ?? {}, related: read.related ?? {}, rollupTargets: read.rollupTargets ?? {} };
-  const hidden = new Set(((view.config as ViewConfig | null)?.columns ?? []).filter((c) => c.hidden).map((c) => c.propertyId));
-  const columns = read.properties.filter((p) => p.type === "title" || !hidden.has(p.id));
+/** The first rows of a view, as its author has the API filter and sort them. */
+const queryView = (call: AuthorCall, databaseId: string, viewId: string) =>
+  call<{ rows: DatabaseRow[]; total: number } & CellNames>("POST", `/databases/${databaseId}/query`, { viewId, limit: VIEW_ROWS });
+
+/** Rows as text, one line each with the columns the view shows, as many as fit, and whether that is all of them. */
+function viewText(rows: readonly DatabaseRow[], total: number, names: CellNames, config: unknown, room: number): { text: string; whole: boolean } {
+  const hidden = new Set(((config as ViewConfig | null)?.columns ?? []).filter((c) => c.hidden).map((c) => c.propertyId));
+  const columns = names.properties.filter((p) => p.type === "title" || !hidden.has(p.id));
   let text = "";
   let given = 0;
-  for (const row of read.rows) {
+  for (const row of rows) {
     const line = `- ${cellLines(row, columns, names).join("; ").replace(/\s+/g, " ").slice(0, 2_000)}\n`;
-    if (text.length + line.length > VIEW_CHARS) break;
+    if (text.length + line.length > room) break;
     text += line;
     given++;
   }
-  return given < read.total ? `${text}(${read.total - given} more rows aren't given.)` : text;
+  return given < total ? { text: `${text}(${total - given} more rows aren't given.)`, whole: false } : { text, whole: true };
+}
+
+/** The first rows of a view, as its author sees them there. */
+async function viewData(db: Db, call: AuthorCall, viewId: string): Promise<string> {
+  const view = db.select({ databaseId: databaseViews.databaseId, config: databaseViews.config }).from(databaseViews).where(eq(databaseViews.id, viewId)).get();
+  if (!view) throw new HttpError(400, "bad_step", t("automation.aiView"));
+  const read = await queryView(call, view.databaseId, viewId);
+  const names: CellNames = { properties: read.properties, people: read.people ?? {}, related: read.related ?? {}, rollupTargets: read.rollupTargets ?? {} };
+  return viewText(read.rows, read.total, names, view.config, VIEW_CHARS).text;
+}
+
+/** Answers of the API that say that something is gone, or was never the author's to read. */
+const LOST = [400, 403, 404];
+
+/**
+ * The first rows of a view chosen as a source, its share of the text at most. The view says which rows and columns, and
+ * their values are read again within the run's scope (`only`): what a relation, a rollup or a formula takes from a
+ * database outside of it is left out, the view's own database included, whose other rows the view doesn't show. Null when
+ * the author can't read it any more: such a source is skipped, and doesn't fail the run.
+ */
+async function chosenViewData(
+  db: Db,
+  input: AiStepInput,
+  chosen: { id: string; viewId: string },
+  only: (pageId: string) => boolean,
+  room: number,
+): Promise<{ text: string; whole: boolean } | null> {
+  if (!isSource(db, input.author.id, chosen.id, "database") || !isViewOf(db, chosen.viewId, chosen.id)) return null;
+  const read = await queryView(input.call, chosen.id, chosen.viewId).catch((err: unknown) => {
+    if (err instanceof HttpError && LOST.includes(err.statusCode)) return null;
+    throw err;
+  });
+  const view = read && db.select({ config: databaseViews.config }).from(databaseViews).where(eq(databaseViews.id, chosen.viewId)).get();
+  if (!view) return null;
+  const ids = read.rows.map((row) => row.id);
+  const { rows, names, left, untold } = readRows(db, input.author.id, chosen.id, listProperties(db, chosen.id), ids, undefined, only);
+  const properties = names.properties.filter((p) => !left.includes(p.id) && !untold.includes(p.id));
+  return viewText(rows, read.total, { ...names, properties }, view.config, room);
 }
 
 /** What an AI step's run works from. */
@@ -222,10 +275,25 @@ export interface AiStepInput {
 export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): Promise<Record<string, unknown>> {
   const { sources, output } = step;
   const { row } = input;
-  const data: { title: string; text: string }[] = [];
+  const data: { title: string; text: string; chosen?: "whole" | "part" }[] = [];
   if (sources.row && row && input.databaseId) data.push({ title: "The row that set the automation off", text: rowData(db, input.author, input.databaseId, row, input.removed) });
-  if (sources.viewId) data.push({ title: "Rows of a view", text: await viewData(db, input.call, sources.viewId) });
-  const address = sources.rowUrl && row ? row.values[sources.rowUrl] : null;
+  if (sources.viewId && input.databaseId) data.push({ title: "Rows of a view", text: await viewData(db, input.call, sources.viewId) });
+  // The chosen pages and databases go as ids: the run reads them itself. Only a view needs its author to be asked for.
+  const scope = {
+    pages: sources.pages ?? [],
+    databases: (sources.databases ?? []).filter((d) => !d.viewId).map(({ id }) => ({ id })),
+    skipped: 0,
+  };
+  const views = (sources.databases ?? []).flatMap(({ id, viewId }) => (viewId ? [{ id, viewId }] : []));
+  if (views.length) {
+    const set = scopeSet(db, input.author.id, scope);
+    for (const view of views) {
+      const read = await chosenViewData(db, input, view, (id) => inScope(db, set, id), Math.floor(VIEW_CHARS / views.length));
+      if (read) data.push({ title: "Rows of a view", text: read.text, chosen: read.whole ? "whole" : "part" });
+      else scope.skipped++;
+    }
+  }
+  const address = sources.rowUrl && row && input.databaseId ? row.values[sources.rowUrl] : null;
   const rowUrl = typeof address === "string" && address.trim() && address.length <= 2048 && input.mayReadUrl() ? address.trim() : null;
   const given: Record<(typeof AI_INSTRUCTION_VARIABLES)[number], string> = { today: input.now.slice(0, 10), now: input.now };
   let asked: Record<string, unknown> = output;
@@ -239,6 +307,7 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
     instructions: fillTemplate(step.instructions, given),
     data,
     rowUrl,
+    scope,
     workspace: sources.workspace,
     web: sources.web,
     domains: sources.domains,
