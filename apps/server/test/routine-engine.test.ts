@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { and, asc, eq } from "drizzle-orm";
 import { AI_RUN_LIMITS, NOTIFY_PER_HOUR, ROUTINE_LIMITS, type AutomationRunOutcome, type ChangeOrigin, type DatabaseProperty } from "@whispmind/shared";
 import type { AiProvider } from "../src/ai-types.js";
-import { AUTOMATION_HEADER, rowSnapshot } from "../src/automations.js";
+import { AUTOMATION_HEADER, LOOP_RUNS, rowSnapshot } from "../src/automations.js";
 import { aiRuns, automationNotices, automationRuns, automations, pageMentions, users } from "../src/db/schema.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { countTold } from "../src/notifications.js";
@@ -282,6 +282,85 @@ describe("changes by a calendar sync", () => {
     expect(asked.map((r) => (r.input as { request: { rowUrl: unknown } }).request.rowUrl)).toEqual(["https://example.org/mine", null]);
     expect(lines(id)[0]!.rowId).toBe(byHand);
   });
+
+  const readsLink = (more: Partial<typeof automations.$inferInsert> = {}) => routine({ steps: [ask(reads({ row: true, rowUrl: col.Link }))], ...more });
+  /** The links the AI runs of a routine were given to read, in turn. */
+  const linksGiven = (id: string) =>
+    app.db
+      .select()
+      .from(aiRuns)
+      .where(eq(aiRuns.originId, id))
+      .orderBy(asc(aiRuns.createdAt), asc(aiRuns.id))
+      .all()
+      .map((r) => (r.input as { request: { rowUrl: unknown } }).request.rowUrl);
+  const again = async (id: string, line: { id: string; rowId: string | null }) => {
+    expect(await app.automations.runAgain(stored(id), line)).not.toBeNull();
+    await settle();
+    return linksGiven(id).at(-1);
+  };
+
+  it("have it read neither by a run left by the last stop, nor by one that is run again", async () => {
+    const row = await synced("Dentist");
+    const id = readsLink();
+    // Where the change of a run in the queue came from is known to nobody after a restart.
+    app.db.insert(automationRuns).values({ id: "left", automationId: id, rowId: row, status: "queued" }).run();
+    await app.automations.tick(at(4));
+    await settle();
+    expect(lines(id)).toMatchObject([{ id: "left", status: "ok" }]);
+    expect(linksGiven(id)).toEqual([null]);
+    expect(await again(id, lines(id)[0]!)).toBeNull();
+
+    await synced("Meeting");
+    await settle();
+    expect(await again(id, lines(id).at(-1)!)).toBeNull();
+    expect(linksGiven(id)).toEqual([null, null, null, null]);
+  });
+
+  it("don't keep a run that is run again from the link its first run was given, as long as it is that one", async () => {
+    const id = readsLink();
+    const row = await addRow("Mine", { [col.Link!]: "https://example.org/mine" });
+    const [first] = lines(id);
+    expect(await again(id, first!)).toBe("https://example.org/mine");
+    await setCells(row, { [col.Link!]: "https://calendar.example.org/entry" });
+    expect(await again(id, first!)).toBeNull();
+  });
+
+  it("don't count for a date that comes: its row's link is read, whoever wrote it", async () => {
+    const day = (await alex.post(`/api/databases/${tasks}/properties`, { name: "Due", type: "date", config: {} })).json().property.id as string;
+    const row = await synced("Dentist");
+    await setCells(row, { [day]: { start: "2027-01-04", end: null } });
+    const id = readsLink({ trigger: { type: "date_reached", propertyId: day }, timeZone: "UTC" });
+    await app.automations.tick(at(4, "09:00"));
+    await settle();
+    expect(linksGiven(id)).toEqual(["https://calendar.example.org/entry"]);
+    // Once the routine waits for changes instead, that run's row is one of unknown origin like any other.
+    change(id, { trigger: { type: "row_added" } });
+    app.db.insert(automationRuns).values({ id: "left", automationId: id, rowId: row, key: `${row}:2027-01-05`, status: "queued" }).run();
+    expect(await again(id, { id: "left", rowId: row })).toBeNull();
+  });
+
+  it("have it read by no run of a person's change that still waits its turn", async () => {
+    const [first, second] = [await addRow("Bins"), await addRow("Glass")];
+    const id = readsLink({ trigger: { type: "row_changed", propertyIds: [] } });
+    limits.automationCoolDownMs = 1000;
+    await setCells(first, { [col.Link!]: "https://example.org/first" });
+    await setCells(second, { [col.Link!]: "https://example.org/second" });
+    const statuses = () => lines(id).map((l) => l.status);
+    expect(statuses()).toEqual(["ok", "queued"]);
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/api/databases/${tasks}/rows/${second}`,
+      headers: { [ACT_AS_HEADER]: alexId, [INTERNAL_HEADER]: INTERNAL_SECRET, ...originHeader("integration", "calendar"), "content-type": "application/json" },
+      payload: JSON.stringify({ values: { [col.Link!]: "https://calendar.example.org/entry" } }),
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    // It has a turn already, which reads the row as it is by then.
+    await vi.waitFor(async () => {
+      await settle();
+      expect(statuses()).toEqual(["ok", "ok"]);
+    }, 10_000);
+    expect(linksGiven(id)).toEqual(["https://example.org/first", null]);
+  }, 20_000);
 });
 
 describe("the trigger \"only by hand\"", () => {
@@ -693,9 +772,77 @@ describe("how much a routine may run", () => {
     const row = await addRow("Bins");
     for (let i = 0; i < 5; i++) await setCells(row, { [col.Note!]: `${i}` });
     expect(lines(id)).toEqual([]);
-    expect(stored(id).runCounts).toMatchObject({ day: [expect.any(Number), 0], hour: [expect.any(Number), 0] });
+    expect(stored(id).runCounts).toBeNull();
     await setCells(row, { [col.Status!]: "done" });
     expect(stored(id).runCounts).toMatchObject({ day: [expect.any(Number), 1], hour: [expect.any(Number), 1] });
+    // Nor does one say that a limit held it back.
+    const now = Date.now();
+    change(id, { runCounts: { day: [now, runsPerHour], hour: [now, runsPerHour] } });
+    await setCells(row, { [col.Status!]: "open" });
+    expect(states(id)).toEqual(["ok"]);
+    await setCells(row, { [col.Status!]: "done" });
+    expect(states(id)).toEqual(["ok", "skipped: hourly_limit"]);
+  });
+
+  const isDone = () => ({ type: "row", filter: { mode: "and", children: [{ propertyId: col.Status, operator: "is", value: "done" }] } });
+  /** That many tasks, of which only the last one is done. */
+  const manyRows = async (n: number, values: Record<string, unknown> = {}) => {
+    const rows: string[] = [];
+    for (let i = 1; i <= n; i++) rows.push(await addRow(`Task ${i}`, { ...values, [col.Status!]: i === n ? "done" : "open" }));
+    return rows;
+  };
+
+  it("runs for the one row that meets the conditions among many removed at once", async () => {
+    const rows = await manyRows(runsPerHour + 10);
+    const some = routine({ trigger: { type: "row_removed" }, conditions: [isDone()], steps: [addsIdea("Gone: {{row.title}}")] });
+    const all = routine({ trigger: { type: "row_removed" }, steps: [{ type: "append_page", pageId: ideas, content: "{{row.none}}" }] });
+    expect((await alex.post(`/api/databases/${tasks}/rows/delete`, { ids: rows })).statusCode).toBe(200);
+    await settle();
+    expect(lines(some)).toMatchObject([{ status: "ok", rowId: rows.at(-1) }]);
+    expect(await titlesOf(ideas)).toEqual([`Gone: Task ${rows.length}`]);
+    expect(stored(some).runCounts).toMatchObject({ day: [expect.any(Number), 1], hour: [expect.any(Number), 1] });
+    // One without conditions stops at the limit all the same, and says so once.
+    expect(lines(all).filter((l) => l.status === "ok")).toHaveLength(runsPerHour);
+    expect(lines(all).filter((l) => l.status !== "ok")).toMatchObject([{ status: "skipped", error: "hourly_limit", rowId: rows[runsPerHour] }]);
+    expect(stored(all).runCounts).toMatchObject({ day: [expect.any(Number), runsPerHour], hour: [expect.any(Number), runsPerHour] });
+  }, 60_000);
+
+  it("reads the conditions when a run's turn comes, after what the routines before it changed", async () => {
+    routine({ steps: [{ type: "update_row", values: { [col.Status!]: "Done" } }] });
+    const next = routine({ conditions: [isDone()], steps: [addsIdea()] });
+    const row = await addRow("Bins");
+    expect(lines(next)).toMatchObject([{ status: "ok", rowId: row }]);
+    expect(stored(next).runCounts).toMatchObject({ hour: [expect.any(Number), 1] });
+  });
+
+  it("counts neither the dates that don't meet the conditions, nor what the loop guard or the budget stops", async () => {
+    const day = (await alex.post(`/api/databases/${tasks}/properties`, { name: "Due", type: "date", config: {} })).json().property.id as string;
+    const rows = await manyRows(5, { [day]: { start: "2027-01-04", end: null } });
+    const now = Date.now();
+    const dated = routine({
+      trigger: { type: "date_reached", propertyId: day },
+      timeZone: "UTC",
+      conditions: [isDone()],
+      steps: [addsIdea("{{row.title}}")],
+      runCounts: { day: [now, runsPerDay - 1] },
+    });
+    await app.automations.tick(at(4, "09:00"));
+    expect(states(dated).sort()).toEqual(["ok", ...Array(4).fill("skipped: conditions")]);
+    expect(lines(dated).find((l) => l.status === "ok")!.rowId).toBe(rows.at(-1));
+    expect(stored(dated).runCounts).toEqual({ day: [now, runsPerDay] });
+
+    const loops = routine({ trigger: { type: "row_changed", propertyIds: [] }, steps: [setsNote("again")] });
+    for (let i = 0; i < LOOP_RUNS + 3; i++) await setCells(rows[0]!, { [col.Note!]: `${i}` });
+    expect(states(loops).filter((s) => s === "skipped: loop_guard")).toHaveLength(3);
+    expect(stored(loops).runCounts).toMatchObject({ hour: [expect.any(Number), LOOP_RUNS] });
+
+    const asks = personal({ steps: [ask(), tell({ title: "{{ai.text}}" })] });
+    fake.state.budget = { limit: 5, used: 5 };
+    expect(await run(asks)).toMatchObject({ status: "skipped", error: "budget" });
+    expect(stored(asks).runCounts).toBeNull();
+    fake.state.budget = { limit: 5, used: 0 };
+    expect(await run(asks)).toMatchObject({ status: "ok" });
+    expect(stored(asks).runCounts).toMatchObject({ day: [expect.any(Number), 1] });
   });
 
   it("holds back dates and schedules too, once for all of them, and only those that didn't run yet", async () => {
@@ -819,6 +966,22 @@ describe("what the owner hears of runs that don't work", () => {
     for (let i = 0; i < 5; i++) await run(failing);
     expect(stored(failing)).toMatchObject({ enabled: false });
     expect(await feed(eve.client)).toHaveLength(1);
+  });
+
+  it("offers them to take over only a routine that others than its owner may change", async () => {
+    const [sam, eve] = [await person("Sam"), await person("Eve")];
+    await alex.put(`/api/workspaces/${home}/members`, { userId: sam.id, role: "viewer" });
+    await share(tasks, eve.id, "full");
+    const advice = async (access: { edit: "owner" | "editors"; ask: boolean }) => {
+      const id = routine({ createdBy: sam.id, trigger: { type: "manual" }, steps: [addsIdea()], access });
+      for (let i = 0; i < 5; i++) await run(id);
+      expect(stored(id)).toMatchObject({ enabled: false });
+      return (await feed(eve.client))[0]!.excerpt;
+    };
+    expect(await advice({ edit: "editors", ask: false })).toContain("save it yourself to take it over, or delete it");
+    const alone = await advice({ edit: "owner", ask: false });
+    expect(alone).toContain("delete it, and set it up again");
+    expect(alone).not.toContain("take it over");
   });
 
   it("counts for the hour of those told that a routine was paused, as any notice", async () => {

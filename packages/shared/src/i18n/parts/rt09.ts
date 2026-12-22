@@ -12,6 +12,7 @@ const en = {
   "routine.look.weather_unavailable": "Its last runs were skipped because there was no weather forecast: ask an administrator whether the weather is still turned on.",
   "routine.look.provider_unavailable": "Its last runs were skipped because the AI service was not available: ask an administrator to check its settings.",
   "routine.look.owner": "The person it runs as can no longer run it: save it yourself to take it over, or delete it.",
+  "routine.look.ownerOnly": "The person it runs as can no longer run it, and nobody else can change it: delete it, and set it up again if you still need it.",
 } as const;
 
 export const rt09 = {
@@ -30,6 +31,8 @@ export const rt09 = {
     "routine.look.provider_unavailable":
       "Die letzten Ausführungen wurden übersprungen, weil der KI-Dienst nicht erreichbar war: Bitte die Administration, seine Einstellungen zu prüfen.",
     "routine.look.owner": "Die Person, als die sie läuft, kann sie nicht mehr ausführen: Speichere sie selbst, um sie zu übernehmen, oder lösche sie.",
+    "routine.look.ownerOnly":
+      "Die Person, als die sie läuft, kann sie nicht mehr ausführen, und niemand sonst kann sie ändern: Lösche sie und richte sie neu ein, falls du sie noch brauchst.",
   },
   fr: {
     "routine.result.rows": { one: "{count} nouvelle ligne dans {place}", other: "{count} nouvelles lignes dans {place}" },
@@ -45,6 +48,8 @@ export const rt09 = {
     "routine.look.provider_unavailable":
       "Ses dernières exécutions ont été ignorées car le service d'IA n'était pas disponible : demandez à un administrateur de vérifier ses réglages.",
     "routine.look.owner": "La personne au nom de laquelle elle s'exécute ne peut plus l'exécuter : enregistrez-la vous-même pour la reprendre, ou supprimez-la.",
+    "routine.look.ownerOnly":
+      "La personne au nom de laquelle elle s'exécute ne peut plus l'exécuter, et personne d'autre ne peut la modifier : supprimez-la, puis recréez-la si vous en avez encore besoin.",
   },
   es: {
     "routine.result.rows": { one: "{count} fila nueva en {place}", other: "{count} filas nuevas en {place}" },
@@ -60,6 +65,8 @@ export const rt09 = {
     "routine.look.provider_unavailable":
       "Sus últimas ejecuciones se omitieron porque el servicio de IA no estaba disponible: pide a un administrador que revise su configuración.",
     "routine.look.owner": "La persona en cuyo nombre se ejecuta ya no puede ejecutarla: guárdala tú para hacerte cargo de ella o elimínala.",
+    "routine.look.ownerOnly":
+      "La persona en cuyo nombre se ejecuta ya no puede ejecutarla y nadie más puede cambiarla: elimínala y vuelve a crearla si todavía la necesitas.",
   },
   it: {
     "routine.result.rows": { one: "{count} nuova riga in {place}", other: "{count} nuove righe in {place}" },
@@ -75,5 +82,7 @@ export const rt09 = {
     "routine.look.provider_unavailable":
       "Le ultime esecuzioni sono state saltate perché il servizio di IA non era disponibile: chiedi a un amministratore di controllarne le impostazioni.",
     "routine.look.owner": "La persona per conto della quale viene eseguita non può più eseguirla: salvala tu per prenderla in carico o eliminala.",
+    "routine.look.ownerOnly":
+      "La persona per conto della quale viene eseguita non può più eseguirla e nessun altro può modificarla: eliminala e ricreala se ti serve ancora.",
   },
 } satisfies Part<typeof en>;
