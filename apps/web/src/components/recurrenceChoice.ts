@@ -1,4 +1,4 @@
-import type { RecurrenceRule } from "@whispmind/shared";
+import { intlLocale, t, type RecurrenceRule } from "@whispmind/shared";
 
 /*
  * "Quarterly" and "yearly" are not frequencies of their own: a rule that repeats every 3 or every 12 months is stored
@@ -74,4 +74,30 @@ export function choicePatch(choice: FrequencyChoice, rule: Fields, was = frequen
 export function startPatch(rule: Fields, startDate: string, choice = frequencyChoice(rule)): Partial<Fields> {
   const day = choice === "yearly" ? dayOfMonth(startDate) : null;
   return day ? { startDate, monthDay: day } : { startDate };
+}
+
+/** Weekday names, 0 = Sunday, in the interface language. */
+export function weekdayName(day: number, width: "long" | "short") {
+  // 2023-01-01 was a Sunday.
+  return new Date(Date.UTC(2023, 0, 1 + day)).toLocaleDateString(intlLocale(), { weekday: width, timeZone: "UTC" });
+}
+
+/** "Every week on Monday and Thursday at 08:00", "Every year on 15 March at 08:00". */
+export function recurrenceText(rule: RecurrenceRule): string {
+  const choice = frequencyChoice(rule);
+  const every = t(`recurrence.every.${choice === "quarterly" || choice === "yearly" ? choice : rule.frequency}`, { count: rule.interval });
+  if (rule.frequency === "daily") return t("recurrence.summary.daily", { every, time: rule.time });
+  if (choice === "yearly") {
+    // The month is the one of the start date. A short month has its last day; for February that is the 28th or the 29th.
+    const month = monthOf(rule.startDate) ?? 1;
+    if (month === 2 && rule.monthDay >= 29) return t("recurrence.summary.yearlyLastFebruary", { every, time: rule.time });
+    // 2023 is not a leap year, so no day is read as one that exists only in some years.
+    const day = Math.min(rule.monthDay, new Date(Date.UTC(2023, month, 0)).getUTCDate());
+    const date = new Date(Date.UTC(2023, month - 1, day)).toLocaleDateString(intlLocale(), { day: "numeric", month: "long", timeZone: "UTC" });
+    return t("recurrence.summary.yearly", { every, date, time: rule.time });
+  }
+  if (rule.frequency === "monthly") return t("recurrence.summary.monthly", { every, day: rule.monthDay, time: rule.time });
+  // Monday first.
+  const days = [...rule.weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => weekdayName(d, "long"));
+  return t("recurrence.summary.weekly", { every, days: new Intl.ListFormat(intlLocale(), { type: "conjunction" }).format(days), time: rule.time });
 }
