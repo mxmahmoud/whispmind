@@ -26,6 +26,7 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  */
 import { randomBytes } from "node:crypto";
 import { atLeast, hasRelationIdentityFilters, renamedFilename, type ButtonStep } from "@whispmind/shared";
+import { withoutTokenScope } from "./api-tokens.js";
 import { relationTargetRole, typeChangeRefusal } from "./column-rules.js";
 import { getPageRole } from "./permissions.js";
 import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
@@ -487,6 +488,10 @@ function pushedButton(config: Record<string, unknown>, stored: unknown): Record<
  *   whose database they can't open.
  * Neither the lock nor the trash counts for that database: a relation made before its database was locked or removed comes
  * after that news, as pages go first.
+ *
+ * It is the person's role that counts, also for a database in a space that the token they push with doesn't cover: the desktop
+ * app has a token of its own for each space linked by itself, and would lose every relation from one into another. The column
+ * holds only the database's id. Reading its rows, or linking them through the API, still takes a token that covers them.
  */
 function refusedColumn(db: Db, pusher: string, column: SyncColumn, stored: Pick<SyncColumn, "type" | "config"> | undefined): boolean {
   if (stored && typeChangeRefusal(stored.type, column.type)) return true;
@@ -499,7 +504,8 @@ function refusedColumn(db: Db, pusher: string, column: SyncColumn, stored: Pick<
   // One that isn't there is refused like one they can't open: the answer tells nobody which of the two it is.
   if (typeof target !== "string") return true;
   const kind = db.select({ kind: pages.kind }).from(pages).where(eq(pages.id, target)).get()?.kind;
-  return kind !== "database" || !atLeast(getPageRole(db, pusher, target, { includeTrashed: true }), relationTargetRole(!!twin));
+  const role = withoutTokenScope(() => getPageRole(db, pusher, target, { includeTrashed: true }));
+  return kind !== "database" || !atLeast(role, relationTargetRole(!!twin));
 }
 
 /** Merges the incoming fields and cells into the page as it is here. Returns the fields to write, or null if nothing changes. */

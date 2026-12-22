@@ -39,8 +39,8 @@ afterEach(async () => {
   await local.close();
 });
 
-/** Links a server space as the user would: consent page on the server, back to the app with a code. */
-async function link(workspaceId: string) {
+/** Links server spaces as the user would: consent page on the server, back to the app with a code. */
+async function link(...workspaceIds: string[]) {
   const start = await onLocal.post("/api/desktop/sync/link", { serverUrl });
   expect(start.statusCode, start.body).toBe(200);
   const url = new URL(start.json().authorizeUrl);
@@ -50,7 +50,7 @@ async function link(workspaceId: string) {
     redirectUri: url.searchParams.get("redirect_uri"),
     codeChallenge: url.searchParams.get("code_challenge"),
     state: url.searchParams.get("state"),
-    workspaceIds: [workspaceId],
+    workspaceIds,
     readOnly: false,
   });
   expect(consent.statusCode, consent.body).toBe(200);
@@ -261,6 +261,90 @@ describe("desktop app: linking a space of a server", () => {
     const there = (await threads(onServer, page)).find((t) => t.id === crepes.id)!;
     expect(there.resolvedAt).not.toBeNull();
     expect(there.comments[1]).toMatchObject({ authorId: serverMe, body: `Oui, avec <@${serverMe}>` });
+  });
+
+  describe("a relation from one linked space into another", () => {
+    type Column = { id: string; name: string; type: string; config: { databaseId?: string; twinPropertyId?: string | null } };
+    let projects: string;
+    let people: string;
+    const makeSpace = async (name: string) => (await onServer.post("/api/workspaces", { name })).json().workspace.id as string;
+    const makeDatabase = async (c: Client, workspaceId: string, title: string) => {
+      const res = await c.post("/api/databases", { workspaceId, parentId: null, title });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().database.id as string;
+    };
+    const relate = async (database: string, databaseId: string, twoWay: boolean) => {
+      const res = await onLocal.post(`/api/databases/${database}/properties`, { name: "Link", type: "relation", config: { databaseId }, twoWay });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().property as Column;
+    };
+    const there = async (database: string, column: string) =>
+      ((await onServer.get(`/api/databases/${database}`)).json().database.properties as Column[]).find((p) => p.id === column);
+    /** One round for each of these spaces, one after the other. */
+    const rounds = async (...spaces: string[]) => {
+      for (const ws of spaces) {
+        const links = (await onLocal.post(`/api/desktop/sync/${ws}/now`)).json().links as { workspaceId: string; lastError: string | null }[];
+        expect(links.find((l) => l.workspaceId === ws)!.lastError).toBeNull();
+      }
+    };
+    const waiting = async () => ((await onLocal.get("/api/desktop/sync")).json().links as { pending: number }[]).reduce((n, l) => n + l.pending, 0);
+
+    beforeEach(async () => {
+      projects = await makeSpace("Projects");
+      people = await makeSpace("People");
+    });
+
+    it("reaches the server when each space was linked on its own", async () => {
+      const tasks = await makeDatabase(onServer, projects, "Tasks");
+      const contacts = await makeDatabase(onServer, people, "Contacts");
+      await link(projects);
+      await link(people);
+      const oneWay = await relate(tasks, contacts, false);
+      const twoWay = await relate(tasks, contacts, true);
+      await rounds(projects, people);
+      expect(await there(tasks, oneWay.id)).toMatchObject({ type: "relation", config: { databaseId: contacts } });
+      expect(await there(tasks, twoWay.id)).toMatchObject({ config: { databaseId: contacts, twinPropertyId: twoWay.config.twinPropertyId } });
+      expect(await there(contacts, twoWay.config.twinPropertyId!)).toMatchObject({ config: { databaseId: tasks, twinPropertyId: twoWay.id } });
+      expect(await waiting()).toBe(0);
+    });
+
+    it("reaches the server when it was sent before the database it leads to", async () => {
+      const tasks = await makeDatabase(onServer, projects, "Tasks");
+      await link(projects, people);
+      const contacts = await makeDatabase(onLocal, people, "Contacts");
+      const oneWay = await relate(tasks, contacts, false);
+      const twoWay = await relate(tasks, contacts, true);
+      await rounds(projects);
+      expect(await there(tasks, oneWay.id)).toBeUndefined();
+      await rounds(people);
+      // The relations wait for the next round of their space again, which comes by itself.
+      expect(await waiting()).toBe(2);
+      await rounds(projects);
+      expect(await there(tasks, oneWay.id)).toMatchObject({ name: "Link", type: "relation", config: { databaseId: contacts } });
+      expect(await there(tasks, twoWay.id)).toMatchObject({ config: { databaseId: contacts, twinPropertyId: twoWay.config.twinPropertyId } });
+      expect(await there(contacts, twoWay.config.twinPropertyId!)).toMatchObject({ config: { databaseId: tasks, twinPropertyId: twoWay.id } });
+      expect(await waiting()).toBe(0);
+
+      // Only once: a later change of the database sends nothing but itself.
+      expect((await onLocal.patch(`/api/pages/${contacts}`, { title: "Address book" })).statusCode).toBe(200);
+      await rounds(people);
+      expect(await waiting()).toBe(0);
+    });
+
+    it("reaches the server when both databases are new, whatever the order of the spaces", async () => {
+      await link(projects);
+      await link(people);
+      const tasks = await makeDatabase(onLocal, projects, "Tasks");
+      const contacts = await makeDatabase(onLocal, people, "Contacts");
+      const forth = await relate(tasks, contacts, true);
+      const back = await relate(contacts, tasks, false);
+      // As the app does it: all spaces at once, then again what still waits.
+      for (let i = 0; i < 2; i++) await Promise.all([rounds(projects), rounds(people)]);
+      expect(await there(tasks, forth.id)).toMatchObject({ config: { databaseId: contacts, twinPropertyId: forth.config.twinPropertyId } });
+      expect(await there(contacts, forth.config.twinPropertyId!)).toMatchObject({ config: { databaseId: tasks, twinPropertyId: forth.id } });
+      expect(await there(contacts, back.id)).toMatchObject({ config: { databaseId: tasks } });
+      expect(await waiting()).toBe(0);
+    });
   });
 
   it("says when the address isn't a Whispmind server", async () => {

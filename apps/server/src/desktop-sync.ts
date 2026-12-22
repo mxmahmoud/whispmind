@@ -7,12 +7,12 @@
  * pull what changed on the server, push what changed here.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Collab } from "./collab.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db/index.js";
 import { hasRelationIdentityFilters, isLocale, t as translate } from "@whispmind/shared";
-import { databaseViews, syncChanges, syncLinks, users, workspaceMembers, workspaces } from "./db/schema.js";
+import { databaseProperties, databaseViews, pages, syncChanges, syncLinks, users, workspaceMembers, workspaces } from "./db/schema.js";
 import { validateIdentitySyncView } from "./relation-identity-sync.js";
 import { HttpError } from "./http.js";
 import { withLocale } from "./i18n.js";
@@ -81,20 +81,47 @@ export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config
 
   const tokenOf = (link: typeof syncLinks.$inferSelect) => decryptSecret(key, link.accessToken) ?? "";
 
-  /** Whether the server has an attachment's file: a change of it in this space came from there, or was sent already. */
-  const onServer = (workspaceId: string, id: string, pushedSeq: number) =>
+  /** Whether the server has a page or an attachment's file: a change of it in this space came from there, or was sent already. */
+  const onServer = (entity: "page" | "attachment", workspaceId: string, id: string, pushedSeq: number) =>
     !!db
       .select({ seq: syncChanges.seq })
       .from(syncChanges)
       .where(
         and(
           eq(syncChanges.workspaceId, workspaceId),
-          eq(syncChanges.entity, "attachment"),
+          eq(syncChanges.entity, entity),
           eq(syncChanges.entityId, id),
           or(eq(syncChanges.origin, SERVER), lte(syncChanges.seq, pushedSeq)),
         ),
       )
       .get();
+
+  /**
+   * The relations that a push may have come too late for: they lead to a database that the server has only since this push, and
+   * weren't part of it. The server leaves out a relation into a database that it doesn't have, and the spaces are synced side by
+   * side, so one from another space may have been sent before.
+   */
+  function relationsToSendAgain(link: typeof syncLinks.$inferSelect, pushed: SyncChange[]): { id: string; workspaceId: string }[] {
+    const arrived = pushed.flatMap((c) =>
+      c.entity === "page" && !c.deleted && c.data.kind === "database" && !onServer("page", link.workspaceId, c.id, link.pushedSeq) ? [c.id] : [],
+    );
+    if (!arrived.length) return [];
+    const along = new Set(pushed.flatMap((c) => (c.entity === "property" ? [c.id] : [])));
+    return db
+      .select({ id: databaseProperties.id, workspaceId: pages.workspaceId })
+      .from(databaseProperties)
+      .innerJoin(pages, eq(pages.id, databaseProperties.databaseId))
+      .innerJoin(syncLinks, eq(syncLinks.workspaceId, pages.workspaceId))
+      .where(
+        and(
+          eq(databaseProperties.type, "relation"),
+          eq(syncLinks.serverUrl, link.serverUrl),
+          inArray(sql<string>`json_extract(${databaseProperties.config}, '$.databaseId')`, arrived),
+        ),
+      )
+      .all()
+      .filter((r) => !along.has(r.id));
+  }
 
   async function call(url: string, init: RequestInit = {}): Promise<Response> {
     try {
@@ -204,7 +231,7 @@ export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config
         // Files go first: the server adds an attachment only once it has its file. A file it has already (it came
         // from there, or went there in an earlier round) is not sent again when it is renamed.
         for (const c of changes) {
-          if (c.entity !== "attachment" || c.deleted || onServer(workspaceId, c.id, link.pushedSeq)) continue;
+          if (c.entity !== "attachment" || c.deleted || onServer("attachment", workspaceId, c.id, link.pushedSeq)) continue;
           const data = await fileStore(config.dataDir).read(c.id);
           if (!data) continue;
           const r = await request(link, `/api/sync/${workspaceId}/attachments/${c.id}`, {
@@ -218,7 +245,12 @@ export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config
           const r = await api(link, `/api/sync/${workspaceId}/push`, { method: "POST", body: JSON.stringify({ peer: link.peerId, changes, ...(relationIdentityFilters ? { relationIdentityFilters: true } : {}) }) });
           link = r.link;
         }
-        db.update(syncLinks).set({ pushedSeq: mine.seq }).where(eq(syncLinks.workspaceId, workspaceId)).run();
+        // Recorded as changed once more, with the time they have: a relation that the server took already changes nothing there.
+        const again = relationsToSendAgain(link, changes);
+        db.transaction((tx) => {
+          for (const r of again) tx.insert(syncChanges).values({ entity: "property", entityId: r.id, workspaceId: r.workspaceId, at: Date.now() }).run();
+          tx.update(syncLinks).set({ pushedSeq: mine.seq }).where(eq(syncLinks.workspaceId, workspaceId)).run();
+        });
         link = { ...link, pushedSeq: mine.seq };
         if (!mine.more) break;
       }

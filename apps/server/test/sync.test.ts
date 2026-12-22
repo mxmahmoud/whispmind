@@ -369,6 +369,35 @@ describe("sync between a server and the desktop app", () => {
       expect(await push("own-relation", "relation", { databaseId: tickets })).toBe(1);
     });
 
+    it("are measured by what the person can open, not by the spaces of the token they push with", async () => {
+      const bearer = (await alice.post("/api/tokens", { name: "Computer", workspaceIds: [ws], readOnly: false, expiresInDays: null })).json().token as string;
+      const byToken = (method: "GET" | "POST" | "PATCH", url: string, payload?: object) =>
+        server.inject({ method, url, payload, headers: { authorization: `Bearer ${bearer}` } });
+      const send = async (config: Config) => {
+        const at = ++clock;
+        const data = { id: "by-token", databaseId: tickets, name: "Customer", type: "relation", config, position: 5, createdAt: at, syncClock: at };
+        const res = await byToken("POST", `/api/sync/${ws}/push`, { peer: "alice-peer-1", changes: [{ entity: "property", id: "by-token", data }] });
+        expect(res.statusCode, res.body).toBe(200);
+        return res.json().applied as number;
+      };
+      const twoWay = { databaseId: customers, twinPropertyId: "column-there" };
+      expect(await send(twoWay)).toBe(0);
+      await shareCustomers("viewer");
+      expect(await send(twoWay)).toBe(0);
+      await shareCustomers("editor");
+      expect(await send(twoWay)).toBe(1);
+      expect(await columnOf("by-token")).toMatchObject({ type: "relation", config: twoWay });
+
+      // The token itself reaches no further than before: it reads nothing of that database, and links none of its rows.
+      const customer = (await onServer.post(`/api/databases/${customers}/rows`, { title: "Harbour Ltd" })).json().row.id as string;
+      const ticket = (await onServer.post(`/api/databases/${tickets}/rows`, { title: "Broken lamp" })).json().row.id as string;
+      expect((await byToken("GET", `/api/databases/${customers}`)).statusCode).toBe(404);
+      expect((await byToken("PATCH", `/api/databases/${tickets}/rows/${ticket}`, { values: { "by-token": [customer] } })).statusCode).toBe(404);
+      expect((await onServer.patch(`/api/databases/${tickets}/rows/${ticket}`, { values: { "by-token": [customer] } })).statusCode).toBe(200);
+      expect((await byToken("GET", `/api/databases/${tickets}`)).body).not.toContain("Harbour Ltd");
+      expect((await alice.get(`/api/databases/${tickets}`)).body).toContain("Harbour Ltd");
+    });
+
     it("are no two-way relation into a database they can only read", async () => {
       await shareCustomers("viewer");
       const twoWay = { databaseId: customers, twinPropertyId: "column-there" };
