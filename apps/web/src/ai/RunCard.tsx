@@ -144,7 +144,7 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
                   <span className={mark === "pending" || mark === "skipped" ? "text-neutral-500" : ""}>{t(aiStepKey(step.kind))}</span>
                   <span className="sr-only">: {t(`ai.card.state.${mark}`)}</span>
                   {mark === "skipped" && (
-                    <span aria-hidden="true" className="ml-1 text-xs text-neutral-400">
+                    <span aria-hidden="true" className="ml-1 text-xs text-neutral-500 dark:text-neutral-400">
                       {t("ai.card.state.skipped")}
                     </span>
                   )}
