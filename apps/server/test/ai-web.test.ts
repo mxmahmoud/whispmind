@@ -81,6 +81,13 @@ describe("addresses and domains", () => {
     expect(webDomain("ftp://example.org")).toBeNull();
     expect(webDomain("not a domain")).toBeNull();
     expect(webDomain("")).toBeNull();
+    // Parts of a text, and signs an address takes in a host but a name can't have.
+    for (const bad of ["domain", "domain!!", "a..example.org", "example.org!", "exa$mple.org", "8", "8.8", `${"a".repeat(64)}.example.org`]) expect(webDomain(bad), bad).toBeNull();
+    // Still fine: the server itself, a name with a "_", and all the domains with one ending.
+    expect(webDomain("localhost")).toBe("localhost");
+    expect(webDomain("my_shop.example.org")).toBe("my_shop.example.org");
+    expect(webDomain("*.example")).toBe("example");
+    expect(webDomain("http://203.0.113.7/news")).toBe("203.0.113.7");
   });
 
   it("refuse denied domains and their subdomains, and keep to the allowed ones", () => {

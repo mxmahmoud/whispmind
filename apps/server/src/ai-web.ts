@@ -149,12 +149,18 @@ export function webAddress(raw: string): URL | null {
   return url;
 }
 
+/** A part of a host's name between two dots, as addresses spell it ("bücher" is "xn--bcher-kva"). Some names hold a "_". */
+const HOST_LABEL = /^[a-z0-9_-]{1,63}$/;
+
 /**
  * A domain of a list as administrators or authors type it ("Example.org", "*.example.org", "https://example.org/news",
- * "bücher.example"), as addresses spell it; null when it isn't one.
+ * "bücher.example", "203.0.113.7"), as addresses spell it; null when it isn't one. A single word isn't, as it is more
+ * likely a part of a text than a domain, but all the domains with one ending can be named ("*.example").
  */
 export function webDomain(entry: string): string | null {
-  let text = entry.trim().toLowerCase().replace(/^\*?\./, "");
+  const typed = entry.trim().toLowerCase();
+  let text = typed.replace(/^\*?\./, "");
+  const ending = text !== typed;
   if (!text || text.length > MAX_ADDRESS) return null;
   // An IPv6 address typed without the brackets an address needs ("2001:db8::1"); a zone ("%eth0") is never part of one.
   if (net.isIPv6(text)) text = `[${text.replace(/%.*$/, "")}]`;
@@ -164,7 +170,13 @@ export function webDomain(entry: string): string | null {
   try {
     const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//.test(text) ? text : `http://${text}`);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    return hostOf(url) || null;
+    const host = hostOf(url);
+    if (net.isIPv6(host) || host === "localhost") return host;
+    // A number alone ("8") is read as an address too: only one typed in full is meant.
+    if (net.isIPv4(host)) return text.includes(host) ? host : null;
+    const labels = host.split(".");
+    // An address takes more signs in a host than a name can have ("domain!!").
+    return (labels.length > 1 || ending) && labels.every((label) => HOST_LABEL.test(label)) ? host : null;
   } catch {
     return null;
   }
