@@ -447,7 +447,7 @@ async function tickets() {
   write(row, "ROW-TEXT", syncedBlock(row, "OWN-BLOCK", syncedBlock(elsewhere, "OUTSIDE-BLOCK within")), syncedBlock(elsewhere, "OUTSIDE-BLOCK"));
   // The app shows Alice nothing of the customers.
   expect((await alice.get(`/api/databases/${db.id}`)).body).not.toMatch(HIS);
-  return { db, row };
+  return { db, row, earlier, customers };
 }
 
 describe("the row that set a routine off", () => {
@@ -550,27 +550,27 @@ describe("the row that set a routine off", () => {
   });
 });
 
+/** What a step is given of the rows, built as the engine does. */
+async function given(db: Made, sources: Sources, more: { staysWithOwner?: boolean } = {}, row: string | null = null) {
+  const step = buttonStepSchema.parse({ type: "ai", instructions: INSTRUCTIONS, sources }) as AiStep;
+  const request = await aiStepRequest(app.db, step, {
+    author: app.db.select().from(users).where(eq(users.id, borisId)).get()!,
+    call: caller(app, { cookie: boris.cookie }),
+    databaseId: db.id,
+    row: row ? removedRow(app.db, db.id, row)! : null,
+    removed: false,
+    mayReadUrl: () => false,
+    now: "2027-01-04T08:00",
+    ...more,
+  });
+  return { texts: (request.data as { text: string }[]).map((d) => d.text), leftOut: (request.scope as { leftOut?: number }).leftOut };
+}
+
 describe("the rows of the view a routine names by itself", () => {
   /** By whatever column they come, Alice's own among them. */
   const LED_TO = ["Customer: CUSTOMER-NAME", "Phones: CUSTOMER-PHONE", "Said: CUSTOMER-PHONE", "Customers before: CUSTOMER-PHONE"];
   /** What everyone reads of the rows, a relation between them and what comes by it included. */
   const ROWS = OURS.slice(0, 3);
-
-  /** What a step is given of the rows, built as the engine does. */
-  async function given(db: Made, sources: Sources, more: { staysWithOwner?: boolean } = {}, row: string | null = null) {
-    const step = buttonStepSchema.parse({ type: "ai", instructions: INSTRUCTIONS, sources }) as AiStep;
-    const request = await aiStepRequest(app.db, step, {
-      author: app.db.select().from(users).where(eq(users.id, borisId)).get()!,
-      call: caller(app, { cookie: boris.cookie }),
-      databaseId: db.id,
-      row: row ? removedRow(app.db, db.id, row)! : null,
-      removed: false,
-      mayReadUrl: () => false,
-      now: "2027-01-04T08:00",
-      ...more,
-    });
-    return { texts: (request.data as { text: string }[]).map((d) => d.text), leftOut: (request.scope as { leftOut?: number }).leftOut };
-  }
 
   it("are given without what only its owner may read, when others read the result", async () => {
     const { db, row } = await tickets();
@@ -679,6 +679,144 @@ describe("the rows of the view a routine names by itself", () => {
       await expect(given(mine, { viewId: hers.ids.view }, { staysWithOwner })).rejects.toMatchObject({ statusCode: 404 });
       await expect(given(mine, { viewId: "nowhere" }, { staysWithOwner })).rejects.toMatchObject({ statusCode: 400 });
     }
+  });
+});
+
+describe("which rows of a view are given", () => {
+  /** A view named by itself, and the same one chosen as a source. */
+  const ways = (db: Made): Sources[] => [{ viewId: db.ids.view }, { databases: [{ id: db.id, viewId: db.ids.view }] }];
+  /** The titles of the rows in a text, in their order. */
+  const titles = (text: string | undefined) => [...(text ?? "").matchAll(/^- [^:\n]+: ([^;\n]*)/gm)].map((m) => m[1]);
+  /** Alice sets the view up: an editor of the tickets may. */
+  async function show(db: Made, config: Record<string, unknown>) {
+    const res = await alice.patch(`/api/databases/${db.id}/views/${db.ids.view}`, { config: { filters: [], simpleFilters: [], filterGroup: null, sorts: [], ...config } });
+    expect(res.statusCode, res.body).toBe(200);
+  }
+
+  /** What Alice adds to find out the phone number: a row for each guess at a letter, and a column that says which are right. */
+  async function guesses() {
+    const made = await tickets();
+    const { db, row } = made;
+    await newColumn(db, "Place", "number", {}, alice);
+    await newColumn(db, "Letter", "text", {}, alice);
+    const expression = 'if(prop("Before").map(current.prop("Said")).join("").slice(prop("Place"), prop("Place") + 1) == prop("Letter"), "YES", "NO")';
+    await newColumn(db, "Hit", "formula", { expression }, alice);
+    for (const [Place, Letter] of [[0, "B"], [0, "C"], [1, "T"], [1, "U"]]) await newRow(db, `GUESS ${Place}${Letter}`, { Place, Letter, Before: [row] }, alice);
+    return made;
+  }
+  const RIGHT = ["GUESS 0C", "GUESS 1U"];
+  const guessed = (text: string | undefined) => titles(text).filter((title) => title!.startsWith("GUESS"));
+
+  it("is never told by a value that only its owner may read, when others read the result", async () => {
+    const { db, row } = await guesses();
+    await show(db, { filters: [{ propertyId: db.ids.Hit, operator: "contains", value: "YES" }] });
+    for (const sources of ways(db)) {
+      // The owner alone learns the result: as they see the view.
+      expect(guessed((await given(db, sources, { staysWithOwner: true })).texts[0])).toEqual(RIGHT);
+      const { texts } = await given(db, sources);
+      expect(texts).toEqual([expect.stringContaining("rows aren't given")]);
+      expect(texts[0]).not.toContain("GUESS");
+    }
+    // It is counted, as what is left out of the rows is.
+    expect((await given(db, { viewId: db.ids.view })).leftOut).toBe(1);
+
+    const steps = [
+      { type: "ai", instructions: INSTRUCTIONS, sources: { viewId: db.ids.view } },
+      { type: "update_row", values: { [db.ids.Summary!]: "{{ai.text}}" } },
+    ];
+    const saved = await boris.post(`/api/databases/${db.id}/automations`, { name: "Digest", enabled: true, trigger: { type: "row_changed", propertyIds: [] }, steps });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect((await alice.patch(`/api/databases/${db.id}/rows/${row}`, { values: { [db.ids.Note!]: "Changed" } })).statusCode).toBe(200);
+    await settle();
+    expect(fake.calls.map((c) => c.stage)).toEqual(["draft", "review"]);
+    expect(JSON.stringify(fake.calls)).not.toContain("GUESS");
+  });
+
+  it("is in the order that others see, whatever the view sorts by", async () => {
+    const { db } = await guesses();
+    for (const direction of ["asc", "desc"]) {
+      await show(db, { sorts: [{ propertyId: db.ids.Hit, direction }] });
+      for (const sources of ways(db)) {
+        const own = guessed((await given(db, sources, { staysWithOwner: true })).texts[0]);
+        expect(direction === "asc" ? own.slice(2) : own.slice(0, 2)).toEqual(RIGHT);
+        expect(guessed((await given(db, sources)).texts[0])).toEqual(["GUESS 0B", "GUESS 0C", "GUESS 1T", "GUESS 1U"]);
+      }
+    }
+    // The next column to sort by counts all the same.
+    await show(db, { sorts: [{ propertyId: db.ids.Hit, direction: "asc" }, { propertyId: db.ids.Letter, direction: "desc" }] });
+    for (const sources of ways(db)) expect(guessed((await given(db, sources)).texts[0])).toEqual(["GUESS 1U", "GUESS 1T", "GUESS 0C", "GUESS 0B"]);
+  });
+
+  it("is none when the view filters by what comes from another database, rather than rows that it leaves out", async () => {
+    const { db, customers } = await tickets();
+    const customer = app.db.select({ id: pages.id }).from(pages).where(eq(pages.parentId, customers.id)).get()!.id;
+    // Each would let every row through once the column says nothing.
+    const blind = [
+      { filters: [{ propertyId: db.ids.Customer, operator: "is_empty" }] },
+      { simpleFilters: [{ propertyId: db.ids.Phones, operator: "not_contains", value: "PHONE" }] },
+      { simpleFilters: [{ propertyId: db.ids.Said, operator: "is_empty" }] },
+      { filters: [{ propertyId: db.ids["Customers before"], operator: "is_not", value: "CUSTOMER-PHONE" }] },
+      { filters: [{ propertyId: db.ids.Customer, operator: "not_contains_id", value: customer }] },
+      {
+        filterGroup: {
+          mode: "or",
+          children: [
+            { propertyId: db.ids.Note, operator: "is", value: "None" },
+            { mode: "and", children: [{ propertyId: db.ids.Said, operator: "not_contains", value: "PHONE" }] },
+          ],
+        },
+      },
+    ];
+    for (const config of blind) {
+      // By Boris: Alice can't name a customer.
+      const set = await boris.patch(`/api/databases/${db.id}/views/${db.ids.view}`, { config: { filters: [], simpleFilters: [], filterGroup: null, ...config } });
+      expect(set.statusCode, set.body).toBe(200);
+      for (const sources of ways(db)) {
+        const { texts } = await given(db, sources);
+        expect(texts, JSON.stringify(config)).toEqual([expect.stringContaining("rows aren't given")]);
+        expect(texts[0]).not.toContain("TICKET");
+      }
+    }
+    // Once the customers are chosen too, their values are there to filter by.
+    await show(db, { filters: [{ propertyId: db.ids.Phones, operator: "contains", value: "PHONE" }] });
+    const both = await given(db, { databases: [{ id: db.id, viewId: db.ids.view }, { id: customers.id }] });
+    expect(titles(both.texts[0])).toEqual(["TICKET-BEFORE", "Ticket"]);
+    expect(both.texts[0]).toContain("Phones: CUSTOMER-PHONE");
+  });
+
+  it("is told by the values of the view's own database, relations between its rows included", async () => {
+    const { db, earlier } = await tickets();
+    await newColumn(db, "Loud", "formula", { expression: 'upper(prop("Notes before").join(""))' }, alice);
+    const within = [
+      { filters: [{ propertyId: db.ids["Notes before"], operator: "contains", value: "note-before" }] },
+      { filters: [{ propertyId: db.ids.Before, operator: "contains_id", value: earlier }] },
+      { simpleFilters: [{ propertyId: db.ids.Before, operator: "is_not_empty" }, { propertyId: db.ids.Customer, operator: "contains", value: "" }] },
+      { filters: [{ propertyId: db.ids.Loud, operator: "contains", value: "NOTE" }] },
+    ];
+    for (const config of within) {
+      await show(db, config);
+      for (const sources of ways(db)) {
+        const { texts } = await given(db, sources);
+        expect(titles(texts[0]), JSON.stringify(config)).toEqual(["Ticket"]);
+        expect(texts[0]).not.toMatch(HIS);
+      }
+    }
+    // A chosen view is told by the relation, but doesn't give the other row.
+    expect((await given(db, ways(db)[1]!)).texts[0]).not.toMatch(/Before:|NOTE-BEFORE/);
+  });
+
+  it("lose nothing of what comes from the view's own database, however many rows it has", async () => {
+    const { db } = await tickets();
+    const { workspaceId } = app.db.select().from(pages).where(eq(pages.id, db.id)).get()!;
+    const more = Array.from({ length: 2_001 }, (_, i) => ({ id: randomUUID(), workspaceId, parentId: db.id, kind: "row" as const, title: `More ${i}`, position: 1_000_000 + i, createdBy: borisId }));
+    app.db.transaction((tx) => {
+      for (let i = 0; i < more.length; i += 500) tx.insert(pages).values(more.slice(i, i + 500)).run();
+    });
+    const { texts, leftOut } = await given(db, { viewId: db.ids.view });
+    for (const text of OURS.slice(0, 3)) expect(texts[0]).toContain(text);
+    expect(texts[0]).toContain("(1803 more rows aren't given.)");
+    expect(texts[0]).not.toMatch(HIS);
+    expect(leftOut).toBe(4);
   });
 });
 

@@ -510,15 +510,16 @@ describe("rights", () => {
 });
 
 describe("an automation that changes under its AI step", () => {
-  /** An automation whose AI step reads a view, which takes a moment. */
-  async function reading() {
+  /** An automation whose AI step reads a view, and what it does with the result: writes it into the row, unless told otherwise. */
+  async function reading(then?: Record<string, unknown>) {
     const { id, ids } = await newDatabase("Ideas", [["Summary", "text"]]);
-    const auto = await automation(id, [step({ sources: { row: true, viewId: ids.view } }), { type: "update_row", values: { [ids.Summary!]: "{{ai.text}}" } }]);
+    const auto = await automation(id, [step({ sources: { row: true, viewId: ids.view } }), then ?? { type: "update_row", values: { [ids.Summary!]: "{{ai.text}}" } }]);
     return { id, ids, auto };
   }
 
   it("asks the AI nothing when it was turned off, changed or deleted while the step gathered what to read", async () => {
-    const { id, ids, auto } = await reading();
+    // A view that is read for its author alone is asked of the API, which takes a moment.
+    const { id, ids, auto } = await reading({ type: "notify", to: [{ kind: "runner" }], title: "Ideas", body: "{{ai.text}}" });
     const url = `/api/automations/${auto.id}`;
     const inject = app.inject.bind(app);
     let meanwhile: (() => Promise<unknown>) | null = null;
