@@ -2,27 +2,32 @@ import type { Part } from "./types.js";
 
 const en = {
   "routine.remind.enabled": "Reminder on",
-  "routine.remind.help": "Tells people before the date in {column} arrives. It is a routine: you can also change it under Routines.",
+  "routine.remind.help": "Tells people before the date in {column}. The reminder is also listed under Routines.",
+  "routine.remind.timeHelp": "A date without a time counts at this time of day.",
 } as const;
 
 const de = {
   "routine.remind.enabled": "Erinnerung aktiv",
-  "routine.remind.help": "Benachrichtigt Personen vor dem Datum in {column}. Die Erinnerung ist eine Routine: Du kannst sie auch unter Routinen ändern.",
+  "routine.remind.help": "Benachrichtigt Personen vor dem Datum in {column}. Die Erinnerung steht auch unter Routinen.",
+  "routine.remind.timeHelp": "Ein Datum ohne Uhrzeit zählt zu dieser Uhrzeit.",
 };
 
 const fr = {
   "routine.remind.enabled": "Rappel activé",
-  "routine.remind.help": "Prévient des personnes avant l'arrivée de la date de la colonne {column}. C'est une routine : vous pouvez aussi la modifier dans Routines.",
+  "routine.remind.help": "Prévient des personnes avant la date de la colonne {column}. Le rappel figure aussi dans Routines.",
+  "routine.remind.timeHelp": "Une date sans heure compte à cette heure.",
 };
 
 const es = {
   "routine.remind.enabled": "Recordatorio activado",
-  "routine.remind.help": "Avisa a las personas antes de que llegue la fecha de {column}. Es una rutina: también puedes cambiarla en Rutinas.",
+  "routine.remind.help": "Avisa a las personas antes de la fecha de {column}. El recordatorio también está en Rutinas.",
+  "routine.remind.timeHelp": "Una fecha sin hora cuenta a esta hora.",
 };
 
 const it = {
   "routine.remind.enabled": "Promemoria attivo",
-  "routine.remind.help": "Avvisa le persone prima che arrivi la data di {column}. È una routine: puoi cambiarla anche in Routine.",
+  "routine.remind.help": "Avvisa le persone prima della data di {column}. Il promemoria è anche in Routine.",
+  "routine.remind.timeHelp": "Una data senza orario conta a quest'ora.",
 };
 
 export const rt16 = { en, de, fr, es, it } satisfies Part<typeof en>;

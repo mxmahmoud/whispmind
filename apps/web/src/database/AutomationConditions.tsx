@@ -17,6 +17,7 @@ import {
   type WeatherPlace,
 } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
+import { HINT, LABEL } from "../buttons/StepParts";
 import { Select } from "../components/ui";
 import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, type SaveTree } from "./Filters";
 import {
@@ -66,12 +67,14 @@ export function ConditionsEditor({
   // Without a database there are no columns a condition could miss: the check only looks at the weather's place.
   const problem = shown.length ? conditionsProblem(shown, data ?? ({ properties: [] } as unknown as DatabaseData)) : null;
   const replace = (i: number, next: AutomationCondition) => onChange(shown.map((c, j) => (j === i ? next : c)));
-  const button = "flex items-center gap-1 rounded px-2 py-1 text-sm text-neutral-600 hover:bg-neutral-100 disabled:opacity-50 dark:text-neutral-300 dark:hover:bg-neutral-800";
+  const button = "flex items-center gap-1 rounded px-2 py-1 text-sm text-neutral-600 max-md:min-h-11 hover:bg-neutral-100 disabled:opacity-50 dark:text-neutral-300 dark:hover:bg-neutral-800";
 
   return (
     <section className="space-y-2" data-automation-conditions>
-      <h3 className="text-sm font-semibold">{t("automation.only")}</h3>
-      <p className="text-xs text-neutral-500">{t(shown.length ? "automation.onlyHelp" : "automation.onlyNone")}</p>
+      <div>
+        <h3 className={LABEL}>{t("automation.only")}</h3>
+        <p className={HINT}>{t(shown.length ? "automation.onlyHelp" : "automation.onlyNone")}</p>
+      </div>
       {shown.map((c, i) =>
         c.type === "row" && data ? (
           <RowConditionEditor key={i} data={data} condition={c} onChange={(next) => replace(i, next)} onRemove={() => onChange(shown.filter((_, j) => j !== i))} />
@@ -82,11 +85,12 @@ export function ConditionsEditor({
         ),
       )}
       {problem && (
-        <p role="note" className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300" data-condition-problem>
-          <TriangleAlert size={12} aria-hidden /> {t(problem)}
+        <p role="note" className="flex items-start gap-1 text-xs text-amber-700 dark:text-amber-300" data-condition-problem>
+          <TriangleAlert size={12} aria-hidden className="mt-0.5 shrink-0" /> {t(problem)}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-1">
+      {/* The words of the buttons, not their edges, stand under the fields. */}
+      <div className="-mx-2 flex flex-wrap items-center gap-1">
         {hasRow && (
           <button type="button" className={button} disabled={!fresh || !canAddCondition(shown)} onClick={() => fresh && onChange([...shown, fresh])} data-add-row-condition>
             <Plus size={14} /> {t("automation.addRowCondition")}
@@ -97,7 +101,7 @@ export function ConditionsEditor({
             <CloudSun size={14} /> {t("automation.addWeatherCondition")}
           </button>
         )}
-        {!canAddCondition(shown) && <span className="text-xs text-neutral-500">{t("automation.conditionsFull", { count: AUTOMATION_CONDITIONS_MAX })}</span>}
+        {!canAddCondition(shown) && <span className={`px-2 ${HINT}`}>{t("automation.conditionsFull", { count: AUTOMATION_CONDITIONS_MAX })}</span>}
       </div>
     </section>
   );
@@ -107,7 +111,7 @@ function ConditionFrame({ label, onRemove, children, name }: { label: string; on
   return (
     <div role="group" aria-label={label} className="space-y-1.5 rounded border border-neutral-200 p-2 dark:border-neutral-700" data-automation-condition={name}>
       <div className="flex items-center gap-1.5">
-        <span className="text-xs font-medium text-neutral-500">{label}</span>
+        <span className={HINT}>{label}</span>
         <button
           type="button"
           className="ml-auto rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-neutral-800"
@@ -144,7 +148,7 @@ function RowConditionEditor({ data, condition, onChange, onRemove }: { data: Dat
           </div>
         </div>
       </IdentityOperatorsContext.Provider>
-      <p className="text-xs text-neutral-500">{t("automation.conditionRowHelp")}</p>
+      <p className={HINT}>{t("automation.conditionRowHelp")}</p>
     </ConditionFrame>
   );
 }
@@ -203,7 +207,7 @@ export function WeatherConditionEditor({
           </label>
         )}
       </div>
-      <p className="text-xs text-neutral-500">{t(off ? "widget.weatherOff" : "automation.weather.help")}</p>
+      <p className={HINT}>{t(off ? "widget.weatherOff" : "automation.weather.help")}</p>
     </ConditionFrame>
   );
 }

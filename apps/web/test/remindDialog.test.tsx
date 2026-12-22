@@ -28,7 +28,8 @@ vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", na
 vi.mock("../src/lib/confirm", () => ({ askConfirm: async (message: string) => (server.questions.push(message), true), showAlert: async () => {} }));
 
 import { RemindPreset } from "../src/database/RemindPreset";
-import { propsOf, type FakeNode } from "./fakeDom";
+import { LABEL } from "../src/buttons/StepParts";
+import { FakeNode, propsOf } from "./fakeDom";
 import { doc, does, draw, settled, setup, teardown } from "./routineStandIn";
 
 const column = { id: "date", name: "Date", type: "date", config: {} } as unknown as DatabaseProperty;
@@ -58,9 +59,9 @@ const one = (selector: string, under: FakeNode = doc.body) => {
 };
 const button = (label: string) => doc.body.querySelectorAll("button").find((b) => b.textContent === label)!;
 const classes = (node: FakeNode) => (node.getAttribute("class") ?? "").split(" ");
-const open = async (list: Automation[] = []) => {
+const open = async (list: Automation[] = [], database = data) => {
   server.list = list;
-  await draw(<RemindPreset data={data} column={column} onClose={close} />, "/");
+  await draw(<RemindPreset data={database} column={column} onClose={close} />, "/");
   await settled();
 };
 /** The fake page submits no form by itself: what Enter or Save would do. */
@@ -94,6 +95,52 @@ describe("the dialog of a reminder before a date", () => {
     // Like the other dialogs, Save has no icon.
     expect(button(t("common.save")).children).toHaveLength(0);
     expect(propsOf(button(t("common.save"))).type).toBe("submit");
+  });
+
+  it("has the button that removes it in the same row, on a phone as a bin that keeps its name", async () => {
+    await open([reminder]);
+    expect(classes(one("[data-remind-actions]"))).not.toContain("flex-wrap");
+    const bin = button(t("remind.remove"));
+    expect(bin.children.map((n) => n.nodeName)).toEqual(["svg", "SPAN"]);
+    expect(classes(bin.children[0]!)).toContain("md:hidden");
+    // Hidden from the eye alone.
+    expect(classes(bin.children[1]!)).toEqual(["max-md:sr-only"]);
+    await teardown();
+    setup();
+    await open();
+    expect(button(t("remind.remove"))).toBeUndefined();
+  });
+
+  it("names its fields above them, all in one style, and gives those side by side one height", async () => {
+    const who = { id: "who", name: "Who", type: "person", config: {} } as unknown as DatabaseProperty;
+    const people = [{ type: "notify", to: [{ kind: "people", propertyId: "who", fallback: "runner" }], title: "Soon" }] as Automation["steps"];
+    await open([{ ...reminder, steps: people }], { ...data, properties: [...data.properties, who] });
+    const names = one("[data-remind-body]").all().filter((n) => n.getAttribute("class") === LABEL).map((n) => n.textContent);
+    expect(names).toEqual((["button.notifyTarget", "button.notifyColumnEmpty", "automation.offset", "automation.time", "automation.only"] as const).map((key) => t(key)));
+    const fields = one("[data-remind-body]").all().filter((n) => ["SELECT", "INPUT"].includes(n.nodeName));
+    expect(fields).toHaveLength(5);
+    for (const f of fields) expect(classes(f)).toEqual(expect.arrayContaining(["h-11", "md:h-9"]));
+  });
+
+  it("keeps the field being filled in in sight when the keyboard takes its room", async () => {
+    await open();
+    const body = one("[data-remind-body]");
+    const time = one("[data-remind-when]").all().find((n) => propsOf(n).name === "time")!;
+    const box = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top });
+    Object.assign(FakeNode.prototype, {
+      getBoundingClientRect(this: FakeNode) {
+        return this === body ? box(115, 392) : this === time.closest("label") ? box(380 - body.scrollTop, 442 - body.scrollTop) : box(0, 0);
+      },
+    });
+    const resized = () => does(() => void window.dispatchEvent(new Event("resize")));
+    // Nothing is being filled in: nothing moves.
+    await resized();
+    expect(body.scrollTop).toBe(0);
+    time.focus();
+    await resized();
+    expect(body.scrollTop).toBe(50);
+    await resized();
+    expect(body.scrollTop).toBe(50);
   });
 
   it("turns the reminder on and off with a switch that has a name, not with a checkbox", async () => {

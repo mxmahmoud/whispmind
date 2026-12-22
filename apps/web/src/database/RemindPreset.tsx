@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Trash2 } from "lucide-react";
 import {
   DATE_OFFSET_UNITS,
   DATE_TRIGGER_TIME,
@@ -14,16 +15,19 @@ import { api } from "../lib/api";
 import { useSession } from "../lib/session";
 import { askConfirm, showAlert } from "../lib/confirm";
 import { Button, CancelButton, Modal, Select } from "../components/ui";
+import { GROUND, HINT, LABEL, showInBody, TOUCH } from "../buttons/StepParts";
 import { Switch } from "../routines/Switch";
 import { ConditionsEditor } from "./AutomationConditions";
 import { OFFSET_CHOICES, choiceOffset, clampOffset, conditionsFor, conditionsProblem, offsetChoice, offsetMax, takesOver, validTime } from "./automationForm";
 import { automationsKey, peopleColumns, remindBody, remindForm, reminderOf, withWho, type RemindForm } from "./remindPreset";
 
-const small = "rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
+/** One height for all, lists and texts, so that fields side by side stand on one line. On a phone they fill it. */
+const field = "h-11 max-w-full max-md:grow md:h-9";
+const input = `rounded-md border border-neutral-300 bg-white px-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900 ${field}`;
 
 /**
  * "Remind before…" on a date column. Makes one normal automation, "when the date arrives, tell these people", or
- * shows the one made before so it can be changed or removed. It is listed under Automations like any other.
+ * shows the one made before so it can be changed or removed. It is listed under Routines like any other.
  */
 export function RemindPreset({ data, column, onClose }: { data: DatabaseData; column: DatabaseProperty; onClose: () => void }) {
   const { user } = useSession();
@@ -37,7 +41,7 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
       {list.isSuccess ? (
         <ReminderForm data={data} column={column} existing={reminderOf(list.data, column, user?.id)} onClose={onClose} closeRef={closeRef} />
       ) : (
-        <p className="text-sm text-neutral-500">{list.isError ? (list.error instanceof Error ? list.error.message : String(list.error)) : t("common.loading")}</p>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">{list.isError ? (list.error instanceof Error ? list.error.message : String(list.error)) : t("common.loading")}</p>
       )}
     </Modal>
   );
@@ -64,6 +68,19 @@ function ReminderForm({
   const people = peopleColumns(data.properties);
   const trigger: DateTrigger = { type: "date_reached", propertyId: column.id, ...(form.offset ? { offset: form.offset } : {}) };
   const set = (patch: Partial<RemindForm>) => setForm((f) => ({ ...f, ...patch }));
+
+  // A phone's keyboard opens after the field has the focus and takes its room from the fields, which scroll nothing by
+  // themselves: the field being filled in is brought back into sight, with its name.
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const screen = window.visualViewport ?? window;
+    const keepInSight = () => {
+      const at = document.activeElement;
+      if (at && body.current?.contains(at)) showInBody(at.closest("label") ?? at, body.current);
+    };
+    screen.addEventListener("resize", keepInSight);
+    return () => screen.removeEventListener("resize", keepInSight);
+  }, []);
 
   const finish = async (work: () => Promise<unknown>) => {
     setSaving(true);
@@ -96,7 +113,7 @@ function ReminderForm({
     // Never taller than what the dialog leaves of the window: the fields scroll, and Save stays in sight. The height is
     // what is left under the dialog's place (10vh), its padding, its title and the margin below it.
     <form
-      className="-mx-1 flex max-h-[calc(100dvh-10vh-6.5rem)] flex-col"
+      className="-mx-3 flex max-h-[calc(100dvh-10vh-6.5rem)] flex-col"
       data-remind-form
       onSubmit={(e) => {
         e.preventDefault();
@@ -104,37 +121,44 @@ function ReminderForm({
       }}
     >
       {/* The side padding keeps the focus rings from being cut at the edge of what scrolls. */}
-      <div className="min-h-0 space-y-5 overflow-y-auto overscroll-contain px-1 py-0.5" data-remind-body>
-        <p className="text-sm text-neutral-500">{t("routine.remind.help", { column: column.name })}</p>
+      <div ref={body} className={`min-h-0 space-y-4 overflow-y-auto overscroll-contain px-3 py-0.5 ${TOUCH} ${GROUND}`} data-remind-body>
+        <p className={HINT}>{t("routine.remind.help", { column: column.name })}</p>
 
         <section className="space-y-2" data-remind-who>
-          <h3 className="text-sm font-semibold">{t("button.notifyTarget")}</h3>
-          <div className="flex flex-wrap items-center gap-2">
-            <Select className="py-2" value={form.who.kind} aria-label={t("button.notifyTarget")} onChange={(e) => setForm(withWho(form, e.target.value as "runner" | "people", data.properties))}>
-              <option value="runner">{t("button.notifyRunner")}</option>
-              {people.length > 0 && <option value="people">{t("button.notifyPeople")}</option>}
-            </Select>
-            {form.who.kind === "people" && (
+          <div>
+            <span className={LABEL}>{t("button.notifyTarget")}</span>
+            <div className="flex flex-wrap gap-2">
               <Select
-                className="py-2"
-                value={form.who.propertyId}
-                aria-label={t("automation.column")}
-                onChange={(e) => form.who.kind === "people" && set({ who: { ...form.who, propertyId: e.target.value } })}
+                className={field}
+                value={form.who.kind}
+                aria-label={t("button.notifyTarget")}
+                onChange={(e) => setForm(withWho(form, e.target.value as "runner" | "people", data.properties))}
               >
-                {people.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+                <option value="runner">{t("button.notifyRunner")}</option>
+                {people.length > 0 && <option value="people">{t("button.notifyPeople")}</option>}
               </Select>
-            )}
+              {form.who.kind === "people" && (
+                <Select
+                  className={field}
+                  value={form.who.propertyId}
+                  aria-label={t("automation.column")}
+                  onChange={(e) => form.who.kind === "people" && set({ who: { ...form.who, propertyId: e.target.value } })}
+                >
+                  {people.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </div>
           </div>
           {form.who.kind === "people" && (
-            <label className="flex flex-wrap items-center gap-2 text-xs text-neutral-600 dark:text-neutral-400">
-              {t("button.notifyColumnEmpty")}
+            <label className="block">
+              <span className={LABEL}>{t("button.notifyColumnEmpty")}</span>
               <Select
+                className={`${field} max-md:w-full`}
                 value={form.who.fallback}
-                aria-label={t("button.notifyColumnEmpty")}
                 onChange={(e) => form.who.kind === "people" && set({ who: { ...form.who, fallback: e.target.value as "runner" | "none" } })}
               >
                 <option value="none">{t("button.notifyFallbackNone")}</option>
@@ -144,13 +168,12 @@ function ReminderForm({
           )}
         </section>
 
-        <section className="space-y-1" data-remind-when>
-          <h3 className="text-sm font-semibold">{t("automation.trigger")}</h3>
-          <div className="flex flex-wrap items-end gap-3 text-sm">
-            <label>
-              <span className="mb-1 block font-medium">{t("automation.offset")}</span>
+        <section role="group" aria-label={t("automation.trigger")} className="space-y-1" data-remind-when>
+          <div className="flex flex-wrap items-end gap-x-3 gap-y-2 text-sm">
+            <label className="flex max-w-full flex-col max-md:grow">
+              <span className={LABEL}>{t("automation.offset")}</span>
               <Select
-                className="py-2"
+                className={field}
                 value={customOffset ? "custom" : offsetChoice(form.offset)}
                 onChange={(e) => {
                   const choice = e.target.value as (typeof OFFSET_CHOICES)[number];
@@ -166,10 +189,10 @@ function ReminderForm({
               </Select>
             </label>
             {customOffset && form.offset && (
-              <span className="flex items-center gap-2" data-remind-offset>
+              <span className="flex max-w-full items-center gap-2 max-md:grow" data-remind-offset>
                 <input
                   type="number"
-                  className={`${small} w-24`}
+                  className={`${input} w-20`}
                   min={1}
                   max={offsetMax(form.offset.unit)}
                   value={form.offset.n}
@@ -177,7 +200,7 @@ function ReminderForm({
                   onChange={(e) => set({ offset: clampOffset(e.target.valueAsNumber, form.offset!.unit) })}
                 />
                 <Select
-                  className="py-1.5"
+                  className={field}
                   value={form.offset.unit}
                   aria-label={t("automation.offset.unit")}
                   onChange={(e) => set({ offset: clampOffset(form.offset!.n, e.target.value as (typeof DATE_OFFSET_UNITS)[number]) })}
@@ -191,38 +214,38 @@ function ReminderForm({
                 <span className="text-neutral-500">{t("automation.offset.before")}</span>
               </span>
             )}
-            <label>
-              <span className="mb-1 block font-medium">{t("automation.time")}</span>
+            <label className="flex flex-col max-md:grow">
+              <span className={LABEL}>{t("automation.time")}</span>
               <input
                 type="time"
-                className={small}
+                className={input}
                 name="time"
                 value={form.time ?? DATE_TRIGGER_TIME}
                 onChange={(e) => set({ time: validTime(e.target.value) ? e.target.value : undefined })}
               />
             </label>
           </div>
-          <p className="text-xs text-neutral-500">{t("automation.dateHelp")}</p>
+          <p className={HINT}>{t("routine.remind.timeHelp")}</p>
         </section>
 
         <ConditionsEditor data={data} trigger={trigger} conditions={form.conditions} onChange={(conditions) => set({ conditions })} />
 
-        <label className="flex w-fit cursor-pointer items-center gap-1 text-sm">
+        {/* The switch is drawn a little inside its button: moved by that, it stands under the fields. */}
+        <label className="-ml-1 flex w-fit cursor-pointer items-center gap-1 text-sm">
           <Switch checked={form.enabled} onChange={(enabled) => set({ enabled })} label={t("routine.remind.enabled")} />
           {t("routine.remind.enabled")}
         </label>
-        {takesOver(existing, user) && <p className="text-xs text-neutral-500">{`${t("automation.runsAs", { name: existing!.createdByName })} ${t("automation.runsAsChange")}`}</p>}
+        {takesOver(existing, user) && <p className={HINT}>{`${t("automation.runsAs", { name: existing!.createdByName })} ${t("automation.runsAsChange")}`}</p>}
       </div>
 
-      <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-neutral-200 px-1 pt-3 max-md:[&_button]:min-h-11 dark:border-neutral-800" data-remind-actions>
-        <span>
-          {existing && (
-            <Button type="button" variant="danger" disabled={saving} onClick={() => void remove()} data-remind-remove>
-              {t("remind.remove")}
-            </Button>
-          )}
-        </span>
-        {/* At the right end also where the row is too narrow for all three and this pair wraps below Remove. */}
+      <div className="mx-2 mt-3 flex shrink-0 items-center gap-2 border-t border-neutral-200 px-1 pt-3 max-md:[&_button]:min-h-11 dark:border-neutral-800" data-remind-actions>
+        {existing && (
+          // On a phone a bin: in words it leaves no room beside it for the other two in most languages.
+          <Button type="button" variant="danger" className="-ml-3 max-md:w-11" disabled={saving} onClick={() => void remove()} data-remind-remove>
+            <Trash2 size={18} aria-hidden className="shrink-0 md:hidden" />
+            <span className="max-md:sr-only">{t("remind.remove")}</span>
+          </Button>
+        )}
         <span className="ml-auto flex gap-2">
           <CancelButton onClose={onClose} />
           <Button type="submit" disabled={saving}>
