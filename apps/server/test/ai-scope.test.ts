@@ -515,6 +515,25 @@ describe("the row that set a routine off", () => {
     expect((await given({ removed: true, staysWithOwner: true })).text).toContain("Phones: CUSTOMER-PHONE");
   });
 
+  it("is given as its owner reads it by a routine that tells only its owner", async () => {
+    const { db } = await tickets();
+    const customer = app.db.select().from(pages).where(eq(pages.title, "CUSTOMER-NAME")).get()!.id;
+    const tells = (to: unknown[]) => [
+      { type: "ai", instructions: INSTRUCTIONS, sources: { row: true } },
+      { type: "notify", to, title: "Digest", body: to.length > 1 ? "" : "{{ai.text}}" },
+    ];
+    const given = async (steps: unknown[]) => {
+      const saved = await boris.post(`/api/databases/${db.id}/automations`, { name: "Digest", enabled: true, trigger: { type: "row_added" }, steps });
+      expect(saved.statusCode, saved.body).toBe(200);
+      await newRow(db, "Now", { Customer: [customer] });
+      await settle();
+      await boris.delete(`/api/automations/${saved.json().automation.id}`);
+      return fake.calls.at(-1)!.text;
+    };
+    expect(await given(tells([{ kind: "runner" }]))).toContain("Phones: CUSTOMER-PHONE");
+    expect(await given(tells([{ kind: "runner" }, { kind: "users", userIds: [aliceId] }]))).not.toMatch(HIS);
+  });
+
   it("has nothing left out where it leads nowhere else", async () => {
     const db = await newDatabase("Plain", [["Note", "text"]]);
     const steps = [

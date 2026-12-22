@@ -32,6 +32,7 @@ import {
   NOTIFY_PER_HOUR,
   PEOPLE_TYPES,
   readConditions,
+  resultStaysWithOwner,
   ROUTINE_LIMITS,
   routineFormOf,
   t,
@@ -934,6 +935,7 @@ export function createAutomations(app: FastifyInstance) {
       databaseId,
       row,
       removed: !!opts.removed,
+      staysWithOwner: resultStaysWithOwner(steps),
       // Never an address that somebody typed in a public form, or that a sync brought from elsewhere. A row keeps no trace of
       // where its values came from (someone may add a copy of an answer): while a form fills in the column, no address in it
       // is read.
