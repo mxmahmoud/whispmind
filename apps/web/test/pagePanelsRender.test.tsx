@@ -14,6 +14,16 @@ describe("the round buttons of plugins", () => {
     expect(out).toContain('data-page-panel="chat"');
   });
 
+  it("leave the corner to the page's comments, whose Send is there, and are raised for a peek only", () => {
+    const out = renderToStaticMarkup(<PagePanels all={all} host={host} pages={[host]} touch={false} />).replaceAll("&amp;", "&");
+    const layer = /<div data-peek-keep="[^"]*" class="([^"]*)"/.exec(out)![1]!.split(" ");
+    expect(layer).toContain("[body:has([data-comments-panel])_&]:hidden");
+    expect(layer).toContain("[body:has([data-row-peek])_&]:z-40");
+    // Under the backdrop of the sidebar on a phone, and under any panel (z-40), when no row is peeked.
+    expect(layer).toContain("z-30");
+    expect(layer).not.toContain("z-40");
+  });
+
   it("show nothing where no panel applies", () => {
     expect(renderToStaticMarkup(<PagePanels all={all} host={null} pages={[]} touch={false} />)).toBe("");
   });

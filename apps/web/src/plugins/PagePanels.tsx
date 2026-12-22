@@ -20,6 +20,12 @@ const BOX: Record<PanelSizeState["size"], string> = {
   full: "inset-0 h-dvh pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:inset-6 md:h-auto md:rounded-xl md:border md:pt-0 md:pb-0",
 };
 
+// The layer of the buttons and the panel: above a row opened in a peek, but never above the page's comments, which open
+// in the same corner. The comments take the buttons' place, and come in front of a panel that was open before them. The
+// buttons are only raised for a peek: otherwise they stay under the backdrop of the sidebar on a phone.
+const BUTTONS_LAYER = "z-30 [body:has([data-row-peek])_&]:z-40 [body:has([data-comments-panel])_&]:hidden";
+const PANEL_LAYER = "z-40 [body:has([data-comments-panel])_&]:z-30";
+
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
@@ -27,7 +33,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), texta
  * the open one shows beside the page: a column on wide screens, a sheet over the page on phones. Panels that are
  * `resizable` can grow wider, or fill the window (then it is a dialog, which keeps the focus to itself).
  *
- * They sit above a row opened in a peek (same layer, later in the page) and are marked `data-peek-keep`, so a click on
+ * They sit above a row opened in a peek (its layer, later in the page) and are marked `data-peek-keep`, so a click on
  * them or in the panel does not close the peek. A panel that is about one page stays open when a row is opened over
  * that page; it closes when the page it was opened beside is gone.
  */
@@ -110,7 +116,7 @@ export function PagePanels({ all, host, pages, touch }: { all: Panels; host: Hos
   return (
     <>
       {!current && !hidden && (
-        <div data-peek-keep className="fixed right-5 bottom-5 z-40 flex flex-col gap-2 pb-[env(safe-area-inset-bottom)] print:hidden">
+        <div data-peek-keep className={`fixed right-5 bottom-5 flex flex-col gap-2 pb-[env(safe-area-inset-bottom)] print:hidden ${BUTTONS_LAYER}`}>
           {panels.map(({ id, panel }) => {
             const news = panel.badge?.() ?? false;
             const label = news ? t("panel.news", { label: panel.label }) : panel.label;
@@ -163,7 +169,7 @@ export function PagePanels({ all, host, pages, touch }: { all: Panels; host: Hos
             }}
             data-panel-size={size.size}
             data-peek-keep
-            className={`nt-dialog fixed z-40 flex flex-col overflow-hidden border-neutral-200 bg-white shadow-2xl outline-none dark:border-neutral-700 dark:bg-neutral-900 print:hidden ${BOX[size.size]}`}
+            className={`nt-dialog fixed flex flex-col overflow-hidden border-neutral-200 bg-white shadow-2xl outline-none dark:border-neutral-700 dark:bg-neutral-900 print:hidden ${full ? "z-40" : PANEL_LAYER} ${BOX[size.size]}`}
           >
             <div className="flex items-center gap-1 border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-800">
               <span className="text-lg">{current.panel.icon}</span>
