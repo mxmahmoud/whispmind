@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import type { ProseMirrorNode } from "../src/collab.js";
+import { checkContent, parseInline, parseMarkdown, type MarkdownInOptions } from "../src/markdown-in.js";
+
+/** How deep the blocks of a document are, and all of its text, read without recursion. */
+function read(doc: ProseMirrorNode) {
+  let depth = 0;
+  let text = "";
+  let nodes = 0;
+  const stack: [ProseMirrorNode, number][] = [[doc, 0]];
+  while (stack.length) {
+    const [node, level] = stack.pop()!;
+    nodes++;
+    depth = Math.max(depth, level);
+    text += node.text ?? "";
+    for (let i = (node.content?.length ?? 0) - 1; i >= 0; i--) stack.push([node.content![i]!, level + 1]);
+  }
+  return { depth, text, nodes };
+}
+const imported: MarkdownInOptions = {};
+
+describe("Markdown made to stop the server", () => {
+  it("is read in a time in proportion to its length", () => {
+    const n = 200_000;
+    const hostile: [name: string, text: string, options?: MarkdownInOptions][] = [
+      ["spaces in a heading", `# a${" ".repeat(n)}x`],
+      ["spaces after a code fence", `\`\`\`${" ".repeat(n)}x y`],
+      ["spaces in a line that goes on", `a${" ".repeat(n)}x\nb`],
+      ["spaces under a table's first row", `|a|\n${" ".repeat(n)}x`],
+      ["brackets nothing closes", "[".repeat(n)],
+      ["brackets closed at the end", `${"[".repeat(n)}](x`],
+      ["links whose address never ends", "[a](b".repeat(n / 5)],
+      ["bold nothing closes", "**a ".repeat(n / 4)],
+      ["italics nothing closes", "*a ".repeat(n / 3)],
+      ["marks within words", `${"a_*".repeat(n / 3)}x_`],
+      ["strikethrough nothing closes", "~~a ".repeat(n / 4)],
+      ["marks within marks", `${"*_".repeat(n / 4)}x${"_*".repeat(n / 4)}`],
+      ["quotes within quotes", `${"> ".repeat(n / 2)}x`],
+      ["links to pages nothing closes", "[[a".repeat(n / 3), imported],
+      ["links to pages that show nothing", `${"[[a".repeat(n / 3)}|]]`, imported],
+      ["addresses in <…> that never end", "[a](<b".repeat(n / 6), imported],
+      ["titles that never end", '[a](b "'.repeat(n / 7), imported],
+      ["highlights nothing closes", "==a ".repeat(n / 4), imported],
+      ["toggles within toggles", "<details>\n".repeat(n / 10), imported],
+    ];
+    for (const [name, text, options] of hostile) {
+      const at = performance.now();
+      expect(read(parseMarkdown(text, options)).depth, name).toBeLessThan(50);
+      // Many times what it takes; trying each sign up to the end of the text takes from many seconds to days.
+      expect(performance.now() - at, name).toBeLessThan(5_000);
+    }
+  });
+
+  it("doesn't make millions of cells out of a wide first row and many short ones", () => {
+    const table = `${"|a".repeat(5_000)}|\n|---|\n${"||\n".repeat(5_000)}`;
+    expect(read(parseMarkdown(table)).nodes).toBeLessThan(100_000);
+    // An ordinary one is filled up.
+    const small = parseMarkdown("| a | b | c |\n|---|---|---|\n| 1 |\n| 1 | 2 | 3 | 4 |").content![0]!;
+    expect(small.content!.map((row) => row.content!.map((cell) => read(cell).text))).toEqual([
+      ["a", "b", "c"],
+      ["1", "", ""],
+      ["1", "2", "3"],
+    ]);
+  });
+});
+
+describe("quotes, lists, toggles and marks within others", () => {
+  const nested = (n: number, open: (i: number) => string, close: (i: number) => string = () => "") =>
+    `${Array.from({ length: n }, (_, i) => open(i)).join("")}end${Array.from({ length: n }, (_, i) => close(i)).join("")}`;
+
+  it("keep their text, and become text themselves when they are too deep", () => {
+    const quotes = parseMarkdown(nested(500, () => "> "));
+    expect(read(quotes)).toMatchObject({ text: "end" });
+    const lists = parseMarkdown(nested(500, (i) => `${" ".repeat(i)}- item${i}\n`));
+    const { text } = read(lists);
+    for (const i of [0, 19, 20, 499]) expect(text).toContain(`item${i}`);
+    const toggles = parseMarkdown(nested(500, (i) => `<details>\n<summary>T${i}.</summary>\n\n`, () => "\n</details>"), imported);
+    for (const i of [0, 19, 20, 499]) expect(read(toggles).text).toContain(`T${i}.`);
+    expect(read(toggles).text).toContain("end");
+    const marks = parseMarkdown(nested(500, (i) => "*_"[i % 2]!, (i) => "_*"[i % 2]!));
+    expect(read(marks).text).toContain("end");
+    // What the API takes as content, whatever they were made from.
+    for (const doc of [quotes, lists, toggles, marks]) expect(() => checkContent(doc, "someone")).not.toThrow();
+  });
+
+  it("are read as deep as people write them", () => {
+    const quote = (levels: number, inner: ProseMirrorNode): ProseMirrorNode => (levels ? { type: "blockquote", content: [quote(levels - 1, inner)] } : inner);
+    expect(parseMarkdown("> ".repeat(6) + "deep").content).toEqual([quote(6, { type: "paragraph", content: [{ type: "text", text: "deep" }] })]);
+    const list = parseMarkdown(Array.from({ length: 10 }, (_, i) => `${"  ".repeat(i)}- ${i}`).join("\n"));
+    expect(read(list).depth).toBe(2 * 10 + 2);
+    expect(parseInline("**a *b ~~c [d](https://example.org/)~~ e* f**")).toMatchObject([
+      { text: "a ", marks: [{ type: "bold" }] },
+      { text: "b ", marks: [{ type: "bold" }, { type: "italic" }] },
+      { text: "c ", marks: [{ type: "bold" }, { type: "italic" }, { type: "strike" }] },
+      { text: "d", marks: [{ type: "bold" }, { type: "italic" }, { type: "strike" }, { type: "link", attrs: { href: "https://example.org/" } }] },
+      { text: " e", marks: [{ type: "bold" }, { type: "italic" }] },
+      { text: " f", marks: [{ type: "bold" }] },
+    ]);
+  });
+});
+
+it("reads headings, code fences and line breaks as before", () => {
+  const texts = (markdown: string) => parseMarkdown(markdown).content!.map((b) => [b.type, read(b).text]);
+  expect(texts("## Title ##")).toEqual([["heading", "Title"]]);
+  expect(texts("# Title #  ")).toEqual([["heading", "Title"]]);
+  expect(texts("# a  #  b")).toEqual([["heading", "a  #  b"]]);
+  expect(texts("# #")).toEqual([["heading", ""]]);
+  expect(parseMarkdown("  ```  ts  \nx\n```").content).toEqual([{ type: "codeBlock", attrs: { language: "ts" }, content: [{ type: "text", text: "x" }] }]);
+  const types = (markdown: string) => parseMarkdown(markdown).content![0]!.content!.map((n) => n.text ?? n.type);
+  expect(types("one  \ntwo")).toEqual(["one", "hardBreak", "two"]);
+  expect(types("one\\\ntwo")).toEqual(["one", "hardBreak", "two"]);
+  expect(types("one \ntwo")).toEqual(["one two"]);
+});
+
+it("reads links as written: an address in <…>, a title, brackets in the label", () => {
+  const link = (markdown: string, options?: MarkdownInOptions) => {
+    const [node] = parseInline(markdown, [], options);
+    return [node?.text, (node?.marks as { attrs?: { href?: string } }[] | undefined)?.[0]?.attrs?.href];
+  };
+  expect(link("[a](https://example.org/x)")).toEqual(["a", "https://example.org/x"]);
+  expect(link("[[a](https://example.org/x)")).toEqual(["[a", "https://example.org/x"]);
+  expect(link('[a](https://example.org/x "Title")')).toEqual(['[a](https://example.org/x "Title")', undefined]);
+  expect(link('[a](https://example.org/x "Title")', imported)).toEqual(["a", "https://example.org/x"]);
+  expect(link('[a](<https://example.org/x y> "Title")', imported)[0]).toContain("[a](");
+  expect(link("[a](<https://example.org/x y>)", imported)).toEqual(["a", "https://example.org/x y"]);
+  expect(link("[a\\]b](https://example.org/x)", imported)).toEqual(["a]b", "https://example.org/x"]);
+});
