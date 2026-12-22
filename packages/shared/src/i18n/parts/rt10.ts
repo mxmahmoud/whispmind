@@ -100,7 +100,7 @@ export const rt10 = {
     "routine.what.onlyTodayNow": "Hier gehen nur {{today}} und {{now}}",
     "routine.step.addValue": "Wert hinzufügen",
     "routine.step.opens": "Wird danach geöffnet",
-    "routine.step.toldHint": "Nur wer die Seite oder Zeile öffnen kann, und nie über eigene Änderungen.",
+    "routine.step.toldHint": "Nur wer die Seite oder Zeile öffnen kann, und nie bei eigenen Änderungen.",
     "routine.step.noRow": "Das braucht eine Zeile, und diese Routine hat keine.",
     "routine.step.webhooksOff": "Webhooks sind auf diesem Server ausgeschaltet: Dieser Schritt schlägt fehl.",
   },

@@ -90,7 +90,7 @@ export const rt11 = {
     "routine.told.quiet": "Leise",
     "routine.told.quietHint": "Nur in der App. Kein Push, keine E-Mail.",
     "routine.told.failures": "Bei einem Fehler wirst du immer benachrichtigt.",
-    "routine.told.settings": "Einstellen, wie du benachrichtigt wirst",
+    "routine.told.settings": "Wie du benachrichtigt wirst: deine Benachrichtigungseinstellungen",
     "routine.rights.runner": "Nur du schaltest sie ein und führst sie aus.",
     "routine.rights.runnerOther": "Nur {name} schaltet sie ein und führt sie aus.",
     "routine.rights.who": "Wer sie ändern darf",
