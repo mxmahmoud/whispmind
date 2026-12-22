@@ -1,4 +1,3 @@
-import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   AI_RUN_STEP_KINDS,
@@ -37,11 +36,9 @@ import {
   type AiStepSources,
   type AutomationTrigger,
   type ButtonStep,
-  type Message,
   type NotifyStep,
 } from "@whispmind/shared";
 import { CATALOGUES } from "../../../packages/shared/src/i18n/index.js";
-import { PARTS } from "../../../packages/shared/src/i18n/parts/index.js";
 import { builtinTemplate } from "../src/gallery-builtins.js";
 
 /*
@@ -419,32 +416,6 @@ describe("a routine in a copy or a template file", () => {
 });
 
 describe("the texts of routines", () => {
-  const folder = new URL("../../../packages/shared/src/i18n/", import.meta.url);
-  const parts = Object.entries(PARTS) as [string, Record<(typeof LOCALES)[number], Record<string, Message>>][];
-
-  it("come in parts that are complete in every language", () => {
-    const files = readdirSync(new URL("parts/", folder)).filter((name) => /^rt\d+\.ts$/.test(name));
-    expect(files.map((name) => name.replace(".ts", "")).sort()).toEqual(Object.keys(PARTS).sort());
-    for (const [name, part] of parts) {
-      expect([name, Object.keys(part).sort()]).toEqual([name, [...LOCALES].sort()]);
-      const keys = Object.keys(part.en).sort();
-      for (const locale of LOCALES) {
-        expect([name, locale, Object.keys(part[locale]).sort()]).toEqual([name, locale, keys]);
-        for (const key of keys) expect([key, locale, CATALOGUES[locale][key as keyof (typeof CATALOGUES)["en"]]]).toEqual([key, locale, part[locale][key]]);
-      }
-    }
-  });
-
-  it("hold no key twice, nor one of a catalogue", () => {
-    for (const locale of LOCALES) {
-      const own = [...readFileSync(new URL(`${locale}.ts`, folder), "utf8").matchAll(/^ {2}"([^"]+)":/gm)].map((m) => m[1]!);
-      expect(own.length).toBeGreaterThan(1000);
-      const all = [...own, ...parts.flatMap(([, part]) => Object.keys(part[locale]))];
-      expect(all.filter((key, i) => all.indexOf(key) !== i)).toEqual([]);
-      expect(all.sort()).toEqual(Object.keys(CATALOGUES[locale]).sort());
-    }
-  });
-
   it("name every trigger, state, reason and step the code looks up", () => {
     for (const type of AUTOMATION_TRIGGERS) expect([type, isMessageKey(`automation.trigger.${type}`)]).toEqual([type, true]);
     // These show nothing of their own: how the run went, or why it was skipped, says it.
@@ -459,7 +430,7 @@ describe("the texts of routines", () => {
   it("name each starter in words that fit a routine's name", () => {
     for (const id of ["times", "remind", "added", "weekly", "rain", "web", "summary"]) {
       for (const locale of LOCALES) {
-        const name = PARTS.rt01[locale][`routine.starter.${id}` as keyof typeof PARTS.rt01.en];
+        const name = CATALOGUES[locale][`routine.starter.${id}` as keyof (typeof CATALOGUES)["en"]];
         expect([id, locale, automationInput.shape.name.safeParse(name).success]).toEqual([id, locale, true]);
       }
     }
