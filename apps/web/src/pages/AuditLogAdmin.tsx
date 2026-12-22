@@ -17,6 +17,7 @@ import {
   type PageRole,
   type WorkspaceRole,
 } from "@whispmind/shared";
+import { useDatabaseList } from "../database/hooks";
 import { api } from "../lib/api";
 import { pageRoleLabel, workspaceRoleLabel } from "../lib/labels";
 import { Button, ErrorText, Select } from "../components/ui";
@@ -73,13 +74,21 @@ function said(prefix: "method" | "via" | "reason", value: unknown): string {
 
 const day = (iso: string) => dateTimeFormat({ dateStyle: "medium" }).format(new Date(iso));
 
-/** The small facts of a line, in words: roles, the person shared with, the settings changed… */
-export function auditDetails(e: AuditEvent): string[] {
+/**
+ * The small facts of a line, in words: roles, the person shared with, the settings changed… `databases`: the titles, by
+ * id, of those the reader can open; undefined until they are known.
+ */
+export function auditDetails(e: AuditEvent, databases?: ReadonlyMap<string, string>): string[] {
   const d = e.details ?? {};
   const out: string[] = [];
   if (d.method) out.push(said("method", d.method));
   if (d.via) out.push(said("via", d.via));
   if (d.reason) out.push(said("reason", d.reason));
+  // Whose automation it is. The log is about every space; the pages of a space stay with its members.
+  if (d.database && databases) {
+    const title = databases.get(String(d.database));
+    out.push(title === undefined ? t("audit.detail.databaseUnknown") : t("audit.detail.database", { value: title || t("common.untitled") }));
+  }
   // How an AI run ended, unless it is done, and the requests it made to the model.
   if (e.action === "ai.run_finished" && d.error) out.push(t(aiRunErrorKey(String(d.error))));
   if (e.action === "ai.run_finished" && typeof d.calls === "number") out.push(t("audit.detail.modelCalls", { count: d.calls }));
@@ -115,6 +124,12 @@ export function auditDetails(e: AuditEvent): string[] {
   return out;
 }
 
+/** What a line calls its target when the target has no name. */
+export function unnamedTarget(type: string): string {
+  if (type === "page" || type === "form") return t("common.untitled");
+  return type === "automation" ? t("audit.unnamedAutomation") : "—";
+}
+
 /** What the line is about: a page (a link while it exists), a person, a space, a part of the settings. */
 function Target({ e }: { e: AuditEvent }) {
   const target = e.target;
@@ -125,7 +140,7 @@ function Target({ e }: { e: AuditEvent }) {
     const text = t(key, { id: id ?? "" });
     return <span>{text === key ? target.label : text}</span>;
   }
-  const label = target.label || (target.type === "page" || target.type === "form" ? t("common.untitled") : "—");
+  const label = target.label || unnamedTarget(target.type);
   const linkable = (target.type === "page" || target.type === "form") && target.id && e.action !== "page.deleted";
   return linkable ? (
     <Link
@@ -149,11 +164,11 @@ function Actor({ e }: { e: AuditEvent }) {
   return <span className="italic">{e.details?.via === "scim" ? t("audit.directory") : t("audit.noActor")}</span>;
 }
 
-function Line({ e }: { e: AuditEvent }) {
+function Line({ e, databases }: { e: AuditEvent; databases?: ReadonlyMap<string, string> }) {
   const category = auditCategoryOf(e.action);
   const Icon = category ? ICONS[category] : Settings;
   const failed = e.action === "auth.login_failed";
-  const details = auditDetails(e);
+  const details = auditDetails(e, databases);
   const when = new Date(e.createdAt);
   return (
     <li className="flex gap-3 px-3 py-2.5" data-audit-event={e.action}>
@@ -220,6 +235,8 @@ export function AuditLogAdmin() {
     getNextPageParam: (last) => last.next ?? undefined,
   });
   const events = useMemo(() => log.data?.pages.flatMap((p) => p.events) ?? [], [log.data]);
+  const list = useDatabaseList(events.some((e) => e.details?.database));
+  const databases = useMemo(() => list.data && new Map(list.data.map((d) => [d.id, d.title])), [list.data]);
   const filtered = Object.values(filters).some(Boolean);
 
   async function setRetention(days: number) {
@@ -352,7 +369,7 @@ export function AuditLogAdmin() {
           data-audit-list
         >
           {events.map((e) => (
-            <Line key={e.id} e={e} />
+            <Line key={e.id} e={e} databases={databases} />
           ))}
         </ul>
       )}

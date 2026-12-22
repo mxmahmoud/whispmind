@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { t, type AuditEvent } from "@whispmind/shared";
-import { auditDetails } from "../src/pages/AuditLogAdmin";
+import { auditDetails, unnamedTarget } from "../src/pages/AuditLogAdmin";
 
 // The shared UI components read the page's branding tag when they load; there is no page here.
 vi.hoisted(() => {
@@ -42,5 +42,29 @@ describe("the details of an AI run in the activity log", () => {
     ]);
     // A tool a newer server knows.
     expect(auditDetails(line("ai.proposal_applied", { tool: "unheard_of" }))).toEqual([t("ai.changes.tool.other")]);
+  });
+});
+
+describe("an automation in the activity log", () => {
+  const titles = new Map([
+    ["db1", "Payments"],
+    ["db2", ""],
+  ]);
+  const said = (database: string, databases?: ReadonlyMap<string, string>) => auditDetails(line("automation.created", { database, via: "template" }), databases);
+
+  it("says which database it belongs to, once the titles are known", () => {
+    expect(said("db1", titles)).toEqual([t("audit.via.template"), t("audit.detail.database", { value: "Payments" })]);
+    expect(said("db2", titles)[1]).toBe(t("audit.detail.database", { value: t("common.untitled") }));
+    expect(said("db1")).toEqual([t("audit.via.template")]);
+  });
+
+  it("doesn't name a database the reader can't open, nor show its id", () => {
+    expect(said("db3", titles)[1]).toBe(t("audit.detail.databaseUnknown"));
+  });
+
+  it("is said to have no name when it has none", () => {
+    expect(unnamedTarget("automation")).toBe(t("audit.unnamedAutomation"));
+    expect(unnamedTarget("page")).toBe(t("common.untitled"));
+    expect(unnamedTarget("user")).toBe("—");
   });
 });
