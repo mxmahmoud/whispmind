@@ -130,7 +130,8 @@ function convert(nodes: Node[], marks: Mark[], o: HtmlInOptions): ProseMirrorNod
       continue;
     }
     if (!(node instanceof HTMLElement)) continue;
-    out.push(...element(node, marks, o));
+    // One at a time: a call takes only so many arguments, and an element may hold more.
+    for (const n of element(node, marks, o)) out.push(n);
   }
   return out;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProseMirrorNode } from "../src/collab.js";
-import { checkContent, parseInline, parseMarkdown, type MarkdownInOptions } from "../src/markdown-in.js";
+import { checkContent, parseInline, parseMarkdown, splitFrontMatter, type MarkdownInOptions } from "../src/markdown-in.js";
 
 /** How deep the blocks of a document are, and all of its text, read without recursion. */
 function read(doc: ProseMirrorNode) {
@@ -42,6 +42,13 @@ describe("Markdown made to stop the server", () => {
       ["titles that never end", '[a](b "'.repeat(n / 7), imported],
       ["highlights nothing closes", "==a ".repeat(n / 4), imported],
       ["toggles within toggles", "<details>\n".repeat(n / 10), imported],
+      // A line separator (U+2028) is in a line, not the end of one: "." doesn't take it, and "$" doesn't match before it.
+      ["spaces after a list's sign", `- ${" ".repeat(n)}a\u2028b`],
+      ["spaces after a list's number", `1. ${" ".repeat(n)}a\u2029b`],
+      ["spaces under a list item", `- a\n  - ${" ".repeat(n)}a\u2028b`],
+      ["spaces after a heading's sign", `# ${" ".repeat(n)}a\u2028b`],
+      ["spaces after a callout's type", `> [!note] ${" ".repeat(n)}a\u2028b`, imported],
+      ["spaces in a toggle's title", `<details>\n<summary>${" ".repeat(n)}a\u2028b</summary>${" ".repeat(n)}x`, imported],
     ];
     for (const [name, text, options] of hostile) {
       const at = performance.now();
@@ -49,6 +56,41 @@ describe("Markdown made to stop the server", () => {
       // Many times what it takes; trying each sign up to the end of the text takes from many seconds to days.
       expect(performance.now() - at, name).toBeLessThan(5_000);
     }
+  });
+
+  it("is read as front matter in such a time too", () => {
+    const n = 200_000;
+    const hostile: [name: string, lines: string][] = [
+      ["spaces after a key", `a${" ".repeat(n)}b`],
+      ["spaces after a quoted key", `"a"${" ".repeat(n)}b`],
+      ["spaces before a value", `a: ${" ".repeat(n)}b\u2028c`],
+      ["spaces in a value", `a: b${" ".repeat(n)}c`],
+      ["signs of comments", `a: b${" #".repeat(n / 2)}\u2028c`],
+      ["spaces before a list's item", `a:\n - ${" ".repeat(n)}b\u2028c`],
+      ["many items", `a:\n${"- b\n".repeat(n)}`],
+    ];
+    for (const [name, lines] of hostile) {
+      const at = performance.now();
+      expect(splitFrontMatter(`---\n${lines}\n---\nend`).body, name).toBe("end");
+      expect(performance.now() - at, name).toBeLessThan(5_000);
+    }
+  });
+
+  it("may hold more than a call takes arguments", () => {
+    const n = 150_000;
+    const wide = "`a`b".repeat(n);
+    const marks: [text: string, options?: MarkdownInOptions][] = [
+      [`**${wide}**`],
+      [`*${wide}*`],
+      [`~~${wide}~~`],
+      [`[${wide}](https://example.org/)`],
+      [`==${wide}==`, imported],
+      [`<u>${wide}</u>`, imported],
+      [`[${wide}](nowhere.md)`, imported],
+    ];
+    for (const [text, options] of marks) expect(parseInline(text, [], options), text.slice(0, 5)).toHaveLength(2 * n);
+    // Nor does a pattern run out of memory on a line that is almost a divider.
+    expect(read(parseMarkdown(`${"-".repeat(3_000_000)}x`)).text).toHaveLength(3_000_001);
   });
 
   it("doesn't make millions of cells out of a wide first row and many short ones", () => {
@@ -110,6 +152,33 @@ it("reads headings, code fences and line breaks as before", () => {
   expect(types("one  \ntwo")).toEqual(["one", "hardBreak", "two"]);
   expect(types("one\\\ntwo")).toEqual(["one", "hardBreak", "two"]);
   expect(types("one \ntwo")).toEqual(["one two"]);
+  const blocks = (markdown: string) => parseMarkdown(markdown).content!.map((b) => b.type);
+  expect(blocks("---\n* * *\n  _ _  __ ")).toEqual(["horizontalRule", "horizontalRule", "horizontalRule"]);
+  expect(blocks("--\n\n__ -\n\n- - x\n\n***x")).toEqual(["paragraph", "paragraph", "bulletList", "paragraph"]);
+});
+
+it("keeps a line separator (U+2028) in the text of its line", () => {
+  const types = (markdown: string, options?: MarkdownInOptions) => {
+    const [block] = parseMarkdown(markdown, options).content!;
+    return [block!.type, read(block!).text];
+  };
+  expect(types("- a\u2028b")).toEqual(["bulletList", "a\u2028b"]);
+  expect(types("- [x] a\u2028b")).toEqual(["taskList", "a\u2028b"]);
+  expect(types("# a\u2028b")).toEqual(["heading", "a\u2028b"]);
+  expect(types("> [!note] a\u2028b", imported)).toEqual(["callout", "a\u2028b"]);
+  expect(types("<details>\n<summary>a\u2028b</summary>\n</details>", imported)).toEqual(["details", "a\u2028b"]);
+});
+
+it("reads front matter: keys, comments, quotes and lists", () => {
+  const data = (...lines: string[]) => splitFrontMatter(`---\n${lines.join("\n")}\n---\n`).data;
+  expect(data("title : A: b", 'other  :   "x # y"', "note: one # two # three", "color: #fff", "# only a comment")).toEqual({
+    title: "A: b",
+    other: '"x',
+    note: "one",
+    color: "#fff",
+  });
+  expect(data('"a: b" : c', '"d":e', "f:g", "h:")).toEqual({ "a: b": "c", h: [] });
+  expect(data("tags:", "  - a", "- 'b'", "", "  -   c ", "x: [d, 'e' ]", "- f")).toEqual({ tags: ["a", "b", "c"], x: ["d", "e"] });
 });
 
 it("reads links as written: an address in <…>, a title, brackets in the label", () => {

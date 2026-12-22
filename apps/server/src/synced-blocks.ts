@@ -127,7 +127,7 @@ export function inlineSyncedBlocks(db: Db, node: ProseMirrorNode, canRead: (id: 
       continue;
     }
     const inner = inlineSyncedBlocks(db, (row.json as ProseMirrorNode | null) ?? { type: "doc", content: [] }, canRead, [...seen, id]);
-    content.push(...(inner.content ?? []));
+    for (const block of inner.content ?? []) content.push(block);
   }
   return { ...node, content };
 }

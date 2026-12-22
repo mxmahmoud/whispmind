@@ -645,7 +645,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
     const resolve = (target: string, wiki: boolean): { node?: ImportNode; file?: SourceFile } | null => {
       let t = target.trim();
       if (!wiki) {
-        t = t.replace(/[?#].*$/, "");
+        t = withoutQuery(t);
         try {
           t = decodeURIComponent(t);
         } catch {
@@ -693,7 +693,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
           return saveFile(n.pageId!, path.basename(hit.file.path), mimeOf(hit.file.path), null, hit.file.disk, hit.file.path);
         }
         // A link to a page of the import is the caller's; anything else is a link to a file that isn't there.
-        if (!hit?.node && (wiki || /\.\w{1,6}$/.test(target.replace(/[?#].*$/, "")))) note("linkMissing", { where: from, item: target.slice(0, 300) });
+        if (!hit?.node && (wiki || /\.\w{1,6}$/.test(withoutQuery(target)))) note("linkMissing", { where: from, item: target.slice(0, 300) });
         return null;
       },
     };
@@ -771,6 +771,9 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
   }
   for (const f of allFiles) if (!used.has(f.path) && !byPath.get(key(f.path))?.node) note("fileUnused", { where: f.path });
 }
+
+/** The target of a link without its "?…" and "#…". */
+const withoutQuery = (target: string): string => target.split(/[?#]/, 1)[0]!;
 
 /** What a line says when it is a first-level heading ("# Title"), else nothing. */
 const firstHeading = (line: string): string => headingText(/^\s*#\s+([\s\S]*)$/.exec(line)?.[1] ?? "");

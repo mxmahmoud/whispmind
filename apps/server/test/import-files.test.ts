@@ -233,6 +233,13 @@ describe("import from files", () => {
     expect(live().some((p) => p.title === "a")).toBe(true);
   });
 
+  it("doesn't hold up the server on a link made of the signs its address is cut at", async () => {
+    const at = performance.now();
+    await runImport([{ name: "Slow.md", data: `[a](<${"#".repeat(300_000)}\u2028b>) and [b](<Plan.md#x\u2028y>)` }]);
+    expect(performance.now() - at).toBeLessThan(5_000);
+    expect(JSON.stringify(contentOf(byTitle("Slow").id))).toContain("and b");
+  });
+
   it("is refused to people who can't add pages to the space", async () => {
     const shared = (await boris.post("/api/workspaces", { name: "Équipe" })).json().workspace.id;
     const lea = await inviteUser(app, boris, { name: "Léa", email: "lea@example.com", password: "motdepasse-lea" });
@@ -276,6 +283,11 @@ describe("converters", () => {
     expect(table!.content![0]!.content![0]!.type).toBe("tableHeader");
     expect(list!.content![0]!.content!.map((n) => n.type)).toEqual(["paragraph", "bulletList"]);
     expect(columns).toMatchObject({ type: "columns", content: [{ type: "column" }, { type: "column" }] });
+  });
+
+  it("reads an HTML element that holds more than a call takes arguments", () => {
+    const { doc } = parseHtml(`<p><b>${"a<br>".repeat(75_000)}</b></p>`);
+    expect(find(doc, "hardBreak").length).toBeGreaterThan(74_000);
   });
 
   it("names pages after their files and keeps paths inside the archive", () => {

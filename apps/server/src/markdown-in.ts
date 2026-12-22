@@ -164,7 +164,6 @@ export function parseInline(src: string, marks: Mark[] = [], options?: MarkdownI
 }
 
 function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirrorNode[] {
-  const parseInline = (s: string, m: Mark[]) => inlineNodes(s, m, o, depth + 1);
   /** Signs inside so many others are text. */
   const nests = depth < MAX_MARK_NESTING;
   const marked = markReader();
@@ -175,6 +174,10 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
   const flush = () => {
     if (plain) out.push(text(plain, marks));
     plain = "";
+  };
+  /** Adds what a mark or a link holds. One node at a time: a call takes only so many arguments, and a text may hold more. */
+  const add = (inner: string, innerMarks: Mark[]) => {
+    for (const node of inlineNodes(inner, innerMarks, o, depth + 1)) out.push(node);
   };
   let i = 0;
   while (i < src.length) {
@@ -211,11 +214,11 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
     } else if (o.extended && nests && rest.startsWith("==") && (m = marked(rest, "=="))) {
       // Highlighted text: in yellow once the editor has the highlight mark; until then, the text alone.
       flush();
-      out.push(...parseInline(m[1]!, MARKS.has("highlight") ? [...marks, { type: "highlight", attrs: { color: "yellow" } }] : marks));
+      add(m[1]!, MARKS.has("highlight") ? [...marks, { type: "highlight", attrs: { color: "yellow" } }] : marks);
       i += m[0].length;
     } else if (o.extended && nests && /^<u>/i.test(rest) && (m = marked(rest, "<u>"))) {
       flush();
-      out.push(...parseInline(m[1]!, [...marks, { type: "underline" }]));
+      add(m[1]!, [...marks, { type: "underline" }]);
       i += m[0].length;
     } else if (o.extended && (m = rest.match(/^<br\s*\/?>/i))) {
       flush();
@@ -225,27 +228,27 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
       flush();
       const href = o.extended ? linkTarget(link.target) : link.target;
       const { label } = link;
-      if (SAFE_URL.test(href)) out.push(...parseInline(label, [...marks, linkMark(href)]));
+      if (SAFE_URL.test(href)) add(label, [...marks, linkMark(href)]);
       else {
         // A link to another file of the import.
         const page = o.links?.page(href, false);
         const file = page ? null : o.links?.file(href, false);
         if (page) out.push({ type: "pageLink", attrs: { pageId: page.id, title: page.title } });
-        else if (file) out.push(...parseInline(label || file.name, [...marks, linkMark(file.url)]));
-        else if (label) out.push(...parseInline(label, marks));
+        else if (file) add(label || file.name, [...marks, linkMark(file.url)]);
+        else if (label) add(label, marks);
       }
       i = link.end;
     } else if (nests && ((rest.startsWith("**") && (m = marked(rest, "**"))) || (rest.startsWith("__") && (m = marked(rest, "__"))))) {
       flush();
-      out.push(...parseInline(m![1]!, [...marks, { type: "bold" }]));
+      add(m![1]!, [...marks, { type: "bold" }]);
       i += m![0].length;
     } else if (nests && rest.startsWith("~~") && (m = marked(rest, "~~"))) {
       flush();
-      out.push(...parseInline(m[1]!, [...marks, { type: "strike" }]));
+      add(m[1]!, [...marks, { type: "strike" }]);
       i += m[0].length;
     } else if (nests && (rest[0] === "*" || (rest[0] === "_" && !/\w/.test(src[i - 1] ?? ""))) && (m = marked(rest, rest[0] as "*" | "_"))) {
       flush();
-      out.push(...parseInline(m[1]!, [...marks, { type: "italic" }]));
+      add(m[1]!, [...marks, { type: "italic" }]);
       i += m[0].length;
     } else if (rest.startsWith("\n")) {
       flush();
@@ -278,7 +281,14 @@ function withoutLast(text: string, sign: string): string {
  */
 export const headingText = (text: string): string => withoutLast(text.trimEnd(), "#").trimEnd();
 
-const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+/**
+ * The end of a line is [\s\S]*, not ".*": "." takes every character but the line and paragraph separators (U+2028, U+2029),
+ * which can stand in a line here. "\s+(.*)$" fails at one of them, for each of the spaces before it.
+ */
+const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+([\s\S]*)$/;
+
+/** A line of three or more of the same sign ("---", "* * *"). One pattern that repeats the sign runs out of memory on a long one. */
+const isDivider = (line: string): boolean => /^\s*[-*_]/.test(line) && /^(?:-{3,}|\*{3,}|_{3,})$/.test(line.replace(/\s+/g, ""));
 
 /** An image's width, alignment, caption and crop, as the editor keeps them: invalid values are dropped. */
 function imageLayout(attrs: Record<string, unknown>) {
@@ -363,7 +373,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
       const content = parseInline(headingText(m[2]!));
       out.push({ type: "heading", attrs: { level: Math.min(3, m[1]!.length) }, ...(content.length ? { content } : {}) });
       i++;
-    } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+    } else if (isDivider(line)) {
       out.push({ type: "horizontalRule" });
       i++;
     } else if ((m = line.match(/^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/)) && SAFE_URL.test(m[2]!)) {
@@ -388,7 +398,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
       }
       const inner = lines.slice(i + 1, end);
       const summaryAt = inner.findIndex((l) => l.trim());
-      const summary = summaryAt >= 0 ? inner[summaryAt]!.match(/^\s*<summary>(.*)<\/summary>\s*$/i) : null;
+      const summary = summaryAt >= 0 ? inner[summaryAt]!.match(/^\s*<summary>([\s\S]*)<\/summary>\s*$/i) : null;
       const content = inside(summary ? inner.slice(summaryAt + 1) : inner);
       const title = summary ? parseInline(summary[1]!) : [];
       out.push({
@@ -408,7 +418,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
         if (quoted.length) out.push(paragraph_(quoted.join("\n")));
         continue;
       }
-      const callout = o.extended ? body[0]!.match(/^\s*\[!(\w+)\][+-]?\s*(.*)$/) : null;
+      const callout = o.extended ? body[0]!.match(/^\s*\[!(\w+)\][+-]?\s*([\s\S]*)$/) : null;
       const emoji = o.extended && !callout ? body[0]!.match(LEADING_EMOJI) : null;
       if (callout) {
         // > [!warning] Title, then its text.
@@ -614,22 +624,24 @@ export function splitFrontMatter(markdown: string): { data: Record<string, strin
     if (/^'.*'$/.test(s)) return s.slice(1, -1).replace(/''/g, "'");
     return s;
   };
-  let listKey: string | null = null;
+  /** The list whose items the next lines may hold. */
+  let list: string[] | null = null;
   for (const line of m[1]!.split(/\r?\n/)) {
-    const item = /^\s+-\s+(.*)$/.exec(line) ?? (listKey ? /^-\s+(.*)$/.exec(line) : null);
-    if (item && listKey) {
-      const list = data[listKey];
-      data[listKey] = [...(Array.isArray(list) ? list : []), unquote(item[1]!)];
+    const item = /^\s+-\s+([\s\S]*)$/.exec(line) ?? (list ? /^-\s+([\s\S]*)$/.exec(line) : null);
+    if (item && list) {
+      list.push(unquote(item[1]!));
       continue;
     }
-    const kv = /^("(?:[^"\\]|\\.)*"|[^:#\s][^:]*?)\s*:(?:\s+(.*))?$/.exec(line);
+    // The spaces before the ":" go with the key, and are taken off it below: looking for them apart takes the square of them.
+    const kv = /^("(?:[^"\\]|\\.)*"\s*|[^:#\s][^:]*):(?:\s+([\s\S]*))?$/.exec(line);
     if (!kv) continue;
     const key = unquote(kv[1]!);
-    const value = (kv[2] ?? "").replace(/\s+#.*$/, "").trim();
-    listKey = null;
+    const written = kv[2] ?? "";
+    const comment = written.search(/\s#/);
+    const value = (comment < 0 ? written : written.slice(0, comment)).trim();
+    list = null;
     if (!value) {
-      listKey = key;
-      data[key] = [];
+      data[key] = list = [];
     } else if (/^\[.*\]$/.test(value)) {
       data[key] = value
         .slice(1, -1)
