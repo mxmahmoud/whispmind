@@ -19,8 +19,14 @@ const LANGUAGES = ["en", "fr", "de", "es", "it"];
 const SHARE = 0.3;
 /** What a word counts once a section found before is about it: the next one is for another part of the question. */
 const AGAIN = 0.5;
-/** A word of a section's keyword line counts this many times more than one of its text. */
+/** A word of a section's keyword line counts this many times more than one of its text, and one of its title this many times. */
 const NAMED = 3;
+const TITLED = 1.5;
+/**
+ * How much the number of a section's keywords tells: a word among a few is what the section is about ("weather" in the
+ * one on weather conditions), the same word in a long list is one thing of many (the weather widget of the home page).
+ */
+const FOCUS = 0.3;
 /** The share of a question's words that the keywords of the help must hold for it to be about the app. */
 const ABOUT = 0.33;
 
@@ -46,6 +52,9 @@ const PAGES = "pages-and-the-sidebar";
 const FINDING = new Set(words("find trouver retrouver finde finden encontrar encuentro trovare trovo").map(stem));
 /** Words for "how" that are something else in another language (the French "comment"): left out when they start a question. */
 const OPENING = new Set(["comment", "come"].map(stem));
+
+/** What parts a question: the end of a sentence or a clause, and "and" and "or" in the five languages. */
+const PARTS = /[.,;:!?¿¡…()\n]+|(?<![\p{L}\p{N}])(?:and|or|et|ou|und|oder|sowie|y|o|u|e|ed|od)(?![\p{L}\p{N}])/iu;
 
 /**
  * Ways of asking what the app can do or how, in the five languages, in a sentence as `spoken` gives it. Some only at its
@@ -155,21 +164,27 @@ const slug = (title) =>
 /**
  * The help, ready to be searched: `features` (the list sent with every request) and `search(question, { language })`,
  * the sections that answer it, best first: [{ id, title, text, clear }], the title in that language. At most MAX_SECTIONS
- * and MAX_HELP characters; one for each part of a question that has several. A section is found only when a word of the
- * question is in its keyword line, in any form of it (its title holds words such as "page" or "notes", which so many
- * questions do); its title and text then rank it. A question about the app whose only word is "page" gets the section
- * about pages. `clear` tells the sections that are surely about the question, from those a word led to by chance
- * ("table" in "Summarise the budget table").
+ * and MAX_HELP characters; of a question with several parts ("on weekdays or in bad weather, and can it…"), the one that
+ * fits each part best comes before any other. A section is found only when a word of the question is in its keyword line,
+ * in any form of it (its title holds words such as "page" or "notes", which so many questions do); its titles and text
+ * then rank it. A question about the app whose only word is "page" gets the section about pages. `clear` tells the
+ * sections that are surely about the question, from those a word led to by chance ("table" in "Summarise the budget
+ * table").
  */
 export function createHelp({ features, sections }) {
   const index = sections.map((s) => {
     const named = new Set(searchTerms(s.keywords.replace(/\|/g, " . ")).map(stem));
-    const list = words(`${s.title}\n${s.text}`).map(stem);
+    const titled = new Set(searchTerms(Object.values(s.titles).join(" . ")).map(stem));
+    // Without its small words: the English "such" is no "suchen".
+    const telling = new Set(searchTerms(s.text));
+    const list = words(s.text).filter((w) => telling.has(w)).map(stem);
     const counted = new Map();
     for (const w of list) counted.set(w, (counted.get(w) ?? 0) + 1);
-    return { section: s, named, counted, length: list.length };
+    return { section: s, named, titled, counted, length: list.length };
   });
-  const average = index.reduce((sum, s) => sum + s.length, 0) / (index.length || 1) || 1;
+  const mean = (of) => index.reduce((sum, s) => sum + of(s), 0) / (index.length || 1) || 1;
+  const average = mean((s) => s.length);
+  const keywords = mean((s) => s.named.size);
 
   function search(question, { max = MAX_SECTIONS, language = "en" } = {}) {
     const text = String(question ?? "");
@@ -199,33 +214,54 @@ export function createHelp({ features, sections }) {
     );
     const left = index
       .map((s, i) => {
+        const focus = 1 / (1 - FOCUS + FOCUS * (s.named.size / keywords));
         const worth = new Map(
           terms.map((t) => {
             const w = weight.get(t);
             const f = s.counted.get(t) ?? 0;
-            return [t, NAMED * w * like[i].get(t) + (w * f * 2.2) / (f + 1.2 * (0.25 + 0.75 * (s.length / average)))];
+            const names = NAMED * focus * like[i].get(t) + TITLED * likeness(t, s.titled);
+            return [t, w * (names + (f * 2.2) / (f + 1.2 * (0.25 + 0.75 * (s.length / average))))];
           }),
         );
         return { section: s.section, named: terms.filter((t) => like[i].get(t) > 0), sure: terms.filter((t) => like[i].get(t) === 1), worth };
       })
       .filter((s) => s.named.length);
 
-    // The best one, then the one that adds most to it, and so on: a word a section is already about counts for less.
     const chosen = [];
     const covered = new Set();
-    let least = 0;
     let length = 0;
-    while (left.length && chosen.length < max) {
-      const gain = (s) => terms.reduce((n, t) => n + s.worth.get(t) * (covered.has(t) ? AGAIN : 1), 0);
-      const ranked = left.map((s) => ({ s, gain: gain(s) })).sort((a, b) => b.gain - a.gain);
-      const { s, gain: added } = ranked[0];
-      if (!chosen.length) least = added * SHARE;
-      if (added < least || added <= 0) break;
+    const choose = (s) => {
       left.splice(left.indexOf(s), 1);
-      if (chosen.length && length + s.section.text.length > MAX_HELP) continue;
+      if (chosen.length && length + s.section.text.length > MAX_HELP) return;
       length += s.section.text.length;
       for (const t of s.named) covered.add(t);
       chosen.push(s);
+    };
+    // What a section is worth for these words: one that a section chosen before is about counts for less.
+    const gain = (s, of = terms) => of.reduce((n, t) => n + s.worth.get(t) * (covered.has(t) ? AGAIN : 1), 0);
+    const best = (list, of) => list.map((s) => ({ s, gain: gain(s, of) })).sort((a, b) => b.gain - a.gain || gain(b.s) - gain(a.s))[0];
+
+    // First the best one, and for each part of the question the one that fits it best, whatever the others hold: a part
+    // said in many words must not hide one said in a single word. A part that no word leads anywhere, only a piece of a
+    // compound, has none of its own.
+    const firsts = new Set();
+    const top = best(left);
+    if (top) firsts.add(top.s);
+    for (const part of text.split(PARTS)) {
+      const own = new Set(searchTerms(part).map(stem));
+      const fits = best(
+        left.filter((s) => s.sure.some((t) => own.has(t))),
+        terms.filter((t) => own.has(t)),
+      );
+      if (fits) firsts.add(fits.s);
+    }
+    const least = (top?.gain ?? 0) * SHARE;
+    for (const s of [...firsts].sort((a, b) => gain(b) - gain(a)).slice(0, max)) choose(s);
+    // Then the one that adds most to them, and so on.
+    while (left.length && chosen.length < max) {
+      const next = best(left);
+      if (next.gain < least || next.gain <= 0) break;
+      choose(next.s);
     }
 
     const said = spoken(text);

@@ -681,6 +681,7 @@ describe("AI assistant: help about the app itself", () => {
 
   it("finds a section for each part of a question, whatever form its words take", () => {
     const help = createHelp(parseHelp(fs.readFileSync(HELP_FILE, "utf8")));
+    const steps = ["schedules-weekdays-and-times", "weather-conditions", "work-in-steps-web-search-and-suggested-changes"];
     const table: [question: string, sections: string[]][] = [
       ["How do I add a reminder?", ["reminders"]],
       ["How do I create a page?", ["pages-and-the-sidebar"]],
@@ -750,14 +751,38 @@ describe("AI assistant: help about the app itself", () => {
       ["Come condivido una pagina con un ospite?", ["sharing-spaces-guests-and-groups"]],
       ["Come seguo un calendario con un indirizzo .ics?", ["calendars"]],
       ["Come ripristino una versione precedente della cronologia?", ["page-history"]],
+      // Several parts: a section for each, also when one part is said in a single word and another in many.
+      ["Können Automationen an bestimmten Wochentagen oder bei bestimmtem Wetter laufen, und kann die KI dabei im Web suchen?", steps],
+      ["Can automations run on certain weekdays or in certain weather, and can the AI search the web while doing so?", steps],
+      ["Les automatisations peuvent-elles s'exécuter certains jours de la semaine ou selon la météo, et l'IA peut-elle chercher sur le web ?", steps],
+      ["¿Pueden las automatizaciones ejecutarse en ciertos días de la semana o con cierto clima, y puede la IA buscar en la web?", steps],
+      ["Le automazioni possono partire in certi giorni della settimana o con un certo meteo, e l'IA può cercare sul web?", steps],
+      ["Can an automation run on Monday, Wednesday and Friday on a weekly schedule, and only when it rains?", ["schedules-weekdays-and-times", "weather-conditions"]],
+      ["Kann eine Automation montags, mittwochs und freitags nach Zeitplan laufen, und kann sie bei Regen aussetzen?", ["schedules-weekdays-and-times", "weather-conditions"]],
+      ["Can I put a weather widget on my home page, and can an automation wait for dry weather?", ["home-page-widgets-and-dashboards", "weather-conditions"]],
+      ["How do I invite a guest, give a group access to a space with a role, and what is the trash for?", ["sharing-spaces-guests-and-groups", "pages-and-the-sidebar"]],
+      ["How do I add a column to a database, filter by it and calculate a sum?", ["databases", "views-filters-and-sorting", "formulas-relations-and-rollups"]],
+      ["Wie lade ich Gäste ein und wie schalte ich die Zwei-Faktor-Anmeldung ein?", ["sharing-spaces-guests-and-groups", "your-account-security-and-appearance"]],
+      ["Wie stelle ich eine Erinnerung ein, und bekomme ich sie auch per E-Mail aufs Handy?", ["reminders", "notifications-and-e-mail", "phone-offline-and-desktop"]],
+      ["Wie suche ich nach einer Seite und wie sehe ich alte Versionen?", ["search-and-the-command-palette", "page-history"]],
+      ["Comment créer un bouton, une formule et un filtre ?", ["buttons", "formulas-relations-and-rollups", "views-filters-and-sorting"]],
+      ["Comment suivre un agenda .ics et recevoir un rappel avant chaque rendez-vous ?", ["calendars", "reminders"]],
+      ["¿Cómo añado un widget a mi página de inicio y cómo cambio el tema a oscuro?", ["home-page-widgets-and-dashboards", "your-account-security-and-appearance"]],
+      ["¿Puede un botón añadir una fila y puede una automatización preguntar a la IA?", ["buttons", "the-ai-step-of-automations"]],
+      ["Come ripristino una pagina dal cestino, e come vedo una versione precedente?", ["pages-and-the-sidebar", "page-history"]],
+      ["Come collego un calendario Google e come imposto un promemoria per gli appuntamenti?", ["calendars", "reminders"]],
     ];
-    expect(table.length).toBeGreaterThanOrEqual(40);
+    expect(table.length).toBeGreaterThanOrEqual(85);
     for (const [question, sections] of table) {
       const found = help.search(question) as { id: string; clear: boolean }[];
       // Each of them near the top, and one of them named under the answer.
       expect(found.slice(0, sections.length + 2).map((s) => s.id), question).toEqual(expect.arrayContaining(sections));
       expect(found.slice(0, 2).some((s) => s.clear && sections.includes(s.id)), question).toBe(true);
     }
+    // The three parts of that question come first, before a section about widgets, which has the weather among others.
+    const best = help.search("Können Automationen an bestimmten Wochentagen oder bei bestimmtem Wetter laufen, und kann die KI dabei im Web suchen?");
+    expect(best.slice(0, 3).map((s: { id: string }) => s.id).sort()).toEqual([...steps].sort());
+    expect(best.map((s: { id: string }) => s.id)).not.toContain("home-page-widgets-and-dashboards");
     // A question that says nothing but "page" gets that section alone, which tells how to make one.
     const [section, ...others] = help.search("Wie erstelle ich eine neue Seite?", { language: "de" });
     expect(section).toMatchObject({ title: "Seiten und Seitenleiste", text: expect.stringContaining('"New page"') });
@@ -778,8 +803,36 @@ describe("AI assistant: help about the app itself", () => {
       "Comment s'appelle le couvreur ?",
       "¿Qué facturas quedan por pagar?",
       "Quali fatture sono ancora da pagare?",
+      "Which tasks are due on Friday, and who is responsible for the invoice?",
+      "Zeig mir die Aufgaben und Termine für Montag",
+      "Quels paiements sont en retard et qui est responsable ?",
     ])
       expect(help.search(question).filter((s: { clear: boolean }) => s.clear), question).toEqual([]);
+  });
+
+  it("prefers the section that is about a word to one that names it among others, and hides no part of a question", () => {
+    const section = (title: string, titles: string, keywords: string, text: string) => `## ${title}\n\nTitles: ${titles}\nKeywords: ${keywords}\n\n${text}\n`;
+    const listed = "clock, chart, quote, habit, weather, tile";
+    const help = createHelp(
+      parseHelp(
+        [
+          "# Help\n\nAn app.\n",
+          section("Widgets", "Widgets | Widgets | Widgets | Widget", `${listed} | horloge, météo | Uhr, Wetter, Zitat, Kachel | reloj, clima | orologio, meteo`, "- Widgets, such as a clock."),
+          section("Weather conditions", "Conditions météo | Wetterbedingungen | Condiciones del clima | Condizioni meteo", "weather | météo | Wetter | clima | meteo", "- Only if it is dry."),
+          section("Schedules", "Horaires | Zeitpläne | Horarios | Orari", "monday, friday, weekly | lundi | Montag, Freitag, Zeitplan | lunes | lunedì", "- Runs on a weekday."),
+          section("Search", "Recherche | Suche | Búsqueda | Ricerca", "search | chercher | suchen | buscar | cercare", "- Finds pages."),
+        ].join("\n"),
+      ),
+    );
+    const found = (question: string) => help.search(question).map((s: { id: string }) => s.id);
+    // The English "such" in the text on widgets is no "suchen".
+    for (const question of ["Wie kann ich das Wetter suchen?", "Comment chercher la météo ?", "How do I search the weather?"])
+      expect(found(question).slice(0, 2).sort(), question).toEqual(["search", "weather-conditions"]);
+    // A part in one word, beside one in many: each with a section, and the best one first.
+    expect(found("Kann es montags und freitags nach Zeitplan laufen, am Montag wie am Freitag, oder nur bei gutem Wetter?")).toEqual([
+      "schedules",
+      "weather-conditions",
+    ]);
   });
 
   it("tells the forms of a word together, and the parts of a compound", () => {
