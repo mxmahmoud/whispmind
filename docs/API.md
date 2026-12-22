@@ -352,10 +352,11 @@ for renaming a file (`PATCH /api/attachments/:id` with `{ "filename" }`, for the
 
 ## Automations
 
-"When something happens to a row, on a schedule, or by hand: run steps." The app calls them **routines**. Steps are the
-same as buttons' (see the `ButtonStep` type in `packages/shared/src/buttons.ts`), without "open". An automation belongs to
-a database, or to one person alone (a *personal* one, whose `databaseId` is `null`). It runs as its owner, the person who
-last saved it, and what it changes doesn't set off other automations.
+"When something happens to a row, on a schedule, or by hand: run steps." The app calls them **routines**, and
+[ROUTINES.md](ROUTINES.md) is their guide. Steps are the same as buttons' (see the `ButtonStep` type in
+`packages/shared/src/buttons.ts`), without "open". An automation belongs to a database, or to one person alone (a
+*personal* one, whose `databaseId` is `null`). It runs as its owner, the person who last saved it, and what it changes
+doesn't set off other automations.
 
 An automation saved with a token still runs as you, with all your rights. Its steps may therefore only name
 databases, pages and templates in the token's spaces, and only calculate (`{{calc.<view>…}}`) over views of databases in
@@ -521,7 +522,7 @@ the link in the row (`rowUrl`), as where that came from isn't known; for `date_r
   "startDate", "endDate": null or a day }`: at set times, with the fields of [recurring templates](#recurring-templates).
 - `{ "type": "manual" }`: never by itself, only when its owner runs it.
 
-Other fields of an automation (see [BUTTONS.md](BUTTONS.md#automations) for what they do):
+Other fields of an automation (see [ROUTINES.md](ROUTINES.md) and [BUTTONS.md](BUTTONS.md#routines) for what they do):
 
 - `trigger.from` (`row_added`, `property_changed`, `row_changed`, `row_removed`): any of `person`, `form`, `integration`,
   `agent`, `schedule`. Left out means all. Changes made with a token count as `agent`, and those made by a plugin (such as a
