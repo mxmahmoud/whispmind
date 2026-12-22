@@ -3142,7 +3142,7 @@ export const fr: Messages = {
   "routine.where.rows": "Dans une base de données, en nouvelles lignes",
   "routine.where.title": "Où va le résultat",
   "routine.where.visible": "Quiconque peut ouvrir cette page voit le résultat.",
-  "routine.where.visibleDatabase": "Quiconque ouvre cette base de données voit le résultat.",
+  "routine.where.visibleDatabase": "Quiconque peut ouvrir cette base voit le résultat.",
   "row.properties": "Propriétés",
   "rowMenu.created": "Créée le {date}",
   "rowMenu.createdBy": "Créée par {name}, le {date}",
