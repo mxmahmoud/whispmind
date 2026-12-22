@@ -37,7 +37,7 @@ const field =
  * Whether the server has the weather turned on (an administrator's choice): without it no weather condition can be added.
  * Undefined until the server has said.
  */
-function useWeatherOn(): boolean | undefined {
+export function useWeatherOn(): boolean | undefined {
   const policy = useQuery({
     queryKey: ["webhook-policy"],
     queryFn: () => api<{ weather?: boolean }>("/buttons/webhook-policy"),
@@ -46,24 +46,25 @@ function useWeatherOn(): boolean | undefined {
   return policy.data?.weather;
 }
 
-/** "Only if": up to five conditions that must all hold before the steps run. */
+/** "Only if": up to five conditions that must all hold before the steps run. Without a database only the weather. */
 export function ConditionsEditor({
   data,
   trigger,
   conditions,
   onChange,
 }: {
-  data: DatabaseData;
+  data: DatabaseData | null;
   trigger: AutomationTrigger;
   conditions: AutomationCondition[];
   onChange: (conditions: AutomationCondition[]) => void;
 }) {
   const weatherOn = useWeatherOn();
-  // A schedule has no row to test.
-  const hasRow = trigger.type !== "schedule";
+  // A schedule has no row to test, and neither has a routine without a database.
+  const hasRow = !!data && trigger.type !== "schedule";
   const fresh = hasRow ? newRowCondition(data) : null;
-  const shown = conditionsFor(trigger, conditions);
-  const problem = shown.length ? conditionsProblem(shown, data) : null;
+  const shown = conditionsFor(trigger, conditions).filter((c) => !!data || c.type !== "row");
+  // Without a database there are no columns a condition could miss: the check only looks at the weather's place.
+  const problem = shown.length ? conditionsProblem(shown, data ?? ({ properties: [] } as unknown as DatabaseData)) : null;
   const replace = (i: number, next: AutomationCondition) => onChange(shown.map((c, j) => (j === i ? next : c)));
   const button = "flex items-center gap-1 rounded px-2 py-1 text-sm text-neutral-600 hover:bg-neutral-100 disabled:opacity-50 dark:text-neutral-300 dark:hover:bg-neutral-800";
 
@@ -72,10 +73,12 @@ export function ConditionsEditor({
       <h3 className="text-sm font-semibold">{t("automation.only")}</h3>
       <p className="text-xs text-neutral-500">{t(shown.length ? "automation.onlyHelp" : "automation.onlyNone")}</p>
       {shown.map((c, i) =>
-        c.type === "row" ? (
+        c.type === "row" && data ? (
           <RowConditionEditor key={i} data={data} condition={c} onChange={(next) => replace(i, next)} onRemove={() => onChange(shown.filter((_, j) => j !== i))} />
         ) : (
-          <WeatherConditionEditor key={i} condition={c} off={weatherOn === false} onChange={(next) => replace(i, next)} onRemove={() => onChange(shown.filter((_, j) => j !== i))} />
+          c.type === "weather" && (
+            <WeatherConditionEditor key={i} condition={c} off={weatherOn === false} onChange={(next) => replace(i, next)} onRemove={() => onChange(shown.filter((_, j) => j !== i))} />
+          )
         ),
       )}
       {problem && (
@@ -152,7 +155,7 @@ const dayLabel = (day: number) => (day === 0 ? t("automation.weather.today") : d
  * The forecast at a place, for a day: it holds when the weather is as asked. `off`: the weather was turned off on this
  * server since the condition was added.
  */
-function WeatherConditionEditor({
+export function WeatherConditionEditor({
   condition,
   off,
   onChange,
@@ -206,7 +209,7 @@ function WeatherConditionEditor({
 }
 
 /** The place whose forecast counts: found by name through the server (which asks the weather service, never the browser). */
-function PlacePicker({ place, onPick }: { place: WeatherCondition["place"]; onPick: (place: WeatherCondition["place"]) => void }) {
+export function PlacePicker({ place, onPick }: { place: WeatherCondition["place"]; onPick: (place: WeatherCondition["place"]) => void }) {
   const [editing, setEditing] = useState(!place.name);
   const [text, setText] = useState("");
   // The search waits for a pause in typing: places are rate limited.
