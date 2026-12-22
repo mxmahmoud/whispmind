@@ -764,6 +764,10 @@
         {
           "value": "brave",
           "label": "Brave Search"
+        },
+        {
+          "value": "deepseek",
+          "label": "DeepSeek Search"
         }
       ]
     },
@@ -778,11 +782,11 @@
       },
       "type": "text",
       "help": {
-        "en": "SearXNG: its address (https://search.example.org). It must be allowed to answer in JSON: “json” in the list search.formats of its settings.yml. Not used for Brave Search.",
-        "fr": "SearXNG : son adresse (https://search.example.org). Il doit pouvoir répondre en JSON : « json » dans la liste search.formats de son settings.yml. Inutile pour Brave Search.",
-        "de": "SearXNG: seine Adresse (https://search.example.org). Er muss in JSON antworten dürfen: „json“ in der Liste search.formats seiner settings.yml. Für Brave Search nicht nötig.",
-        "es": "SearXNG: su dirección (https://search.example.org). Debe poder responder en JSON: «json» en la lista search.formats de su settings.yml. No hace falta para Brave Search.",
-        "it": "SearXNG: il suo indirizzo (https://search.example.org). Deve poter rispondere in JSON: «json» nell'elenco search.formats del suo settings.yml. Non serve per Brave Search."
+        "en": "SearXNG: its address (https://search.example.org). It must be allowed to answer in JSON: “json” in the list search.formats of its settings.yml. Not used for the other services.",
+        "fr": "SearXNG : son adresse (https://search.example.org). Il doit pouvoir répondre en JSON : « json » dans la liste search.formats de son settings.yml. Inutile pour les autres services.",
+        "de": "SearXNG: seine Adresse (https://search.example.org). Er muss in JSON antworten dürfen: „json“ in der Liste search.formats seiner settings.yml. Für die anderen Dienste nicht nötig.",
+        "es": "SearXNG: su dirección (https://search.example.org). Debe poder responder en JSON: «json» en la lista search.formats de su settings.yml. No hace falta para los demás servicios.",
+        "it": "SearXNG: il suo indirizzo (https://search.example.org). Deve poter rispondere in JSON: «json» nell'elenco search.formats del suo settings.yml. Non serve per gli altri servizi."
       }
     },
     {
@@ -816,11 +820,11 @@
       "type": "password",
       "tiedTo": ["webService", "webAddress"],
       "help": {
-        "en": "Brave Search: the key of your account there. SearXNG: empty, unless its address asks for a key (sent as a bearer token). Kept encrypted on the server and never shown again. Changing the service or the address of the web search deletes it.",
-        "fr": "Brave Search : la clé de votre compte. SearXNG : vide, sauf si son adresse demande une clé (envoyée comme jeton « Bearer »). Gardée chiffrée sur le serveur et jamais réaffichée. Changer de service ou d'adresse de la recherche sur le web l'efface.",
-        "de": "Brave Search: der Schlüssel deines Kontos dort. SearXNG: leer, außer seine Adresse verlangt einen Schlüssel (als Bearer-Token gesendet). Verschlüsselt auf dem Server gespeichert und nie wieder angezeigt. Wird gelöscht, wenn du den Dienst oder die Adresse der Websuche änderst.",
-        "es": "Brave Search: la clave de su cuenta. SearXNG: vacío, salvo que su dirección pida una clave (se envía como token «Bearer»). Se guarda cifrada en el servidor y no se vuelve a mostrar. Cambiar el servicio o la dirección de la búsqueda en la web la borra.",
-        "it": "Brave Search: la chiave del proprio account. SearXNG: vuoto, a meno che il suo indirizzo non chieda una chiave (inviata come token «Bearer»). Conservata cifrata sul server e mai più mostrata. Cambiare il servizio o l'indirizzo della ricerca sul web la cancella."
+        "en": "Brave Search: the key of your account there. DeepSeek Search: empty if the assistant's model is at api.deepseek.com, whose key is then used; else the key of your account there. SearXNG: empty, unless its address asks for a key (sent as a bearer token). Kept encrypted on the server and never shown again. Changing the service or the address of the web search deletes it.",
+        "fr": "Brave Search : la clé de votre compte. DeepSeek Search : vide si le modèle de l'assistant est sur api.deepseek.com, dont la clé sert alors ; sinon, la clé de votre compte. SearXNG : vide, sauf si son adresse demande une clé (envoyée comme jeton « Bearer »). Gardée chiffrée sur le serveur et jamais réaffichée. Changer de service ou d'adresse de la recherche sur le web l'efface.",
+        "de": "Brave Search: der Schlüssel deines Kontos dort. DeepSeek Search: leer, wenn das Modell des Assistenten bei api.deepseek.com liegt, dann wird dessen Schlüssel verwendet; sonst der Schlüssel deines Kontos dort. SearXNG: leer, außer seine Adresse verlangt einen Schlüssel (als Bearer-Token gesendet). Verschlüsselt auf dem Server gespeichert und nie wieder angezeigt. Wird gelöscht, wenn du den Dienst oder die Adresse der Websuche änderst.",
+        "es": "Brave Search: la clave de su cuenta. DeepSeek Search: vacío si el modelo del asistente está en api.deepseek.com, cuya clave se usa entonces; si no, la clave de su cuenta. SearXNG: vacío, salvo que su dirección pida una clave (se envía como token «Bearer»). Se guarda cifrada en el servidor y no se vuelve a mostrar. Cambiar el servicio o la dirección de la búsqueda en la web la borra.",
+        "it": "Brave Search: la chiave del proprio account. DeepSeek Search: vuoto se il modello dell'assistente è su api.deepseek.com, la cui chiave viene allora usata; altrimenti, la chiave del proprio account. SearXNG: vuoto, a meno che il suo indirizzo non chieda una chiave (inviata come token «Bearer»). Conservata cifrata sul server e mai più mostrata. Cambiare il servizio o l'indirizzo della ricerca sul web la cancella."
       }
     },
     {

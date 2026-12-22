@@ -386,7 +386,7 @@ Keywords: conversation, conversations, chat, chats, effort, thinking, thorough, 
 ## Work in steps, web search and suggested changes
 
 Titles: Travailler par étapes, recherche web et changements proposés | In Schritten arbeiten, Websuche und Änderungsvorschläge | Trabajar por pasos, búsqueda web y cambios sugeridos | Lavorare a passaggi, ricerca web e modifiche suggerite
-Keywords: assistant, AI, steps, step by step, web, web search, internet, online, research, suggest, suggests, suggested, suggestion, suggestions, proposal, searxng, brave | assistant, IA, étapes, étape par étape, web, recherche web, chercher sur le web, internet, en ligne, proposer, propose, proposition, propositions, suggestion, suggestions | Assistent, KI, Schritt, Schritte, Schritten, schrittweise, Web, Websuche, im Web suchen, Internet, Internetsuche, online, Recherche, recherchieren, vorschlagen, Vorschlag, Vorschläge, Änderungsvorschläge | asistente, IA, pasos, paso a paso, web, búsqueda web, buscar en la web, internet, en línea, investigar, sugerir, sugiere, sugerencia, sugerencias, propuesta | assistente, IA, passaggi, passo per passo, web, ricerca web, cercare sul web, internet, online, suggerire, suggerisce, suggerimento, suggerimenti, proposta
+Keywords: assistant, AI, steps, step by step, web, web search, internet, online, research, suggest, suggests, suggested, suggestion, suggestions, proposal, searxng, brave, deepseek | assistant, IA, étapes, étape par étape, web, recherche web, chercher sur le web, internet, en ligne, proposer, propose, proposition, propositions, suggestion, suggestions | Assistent, KI, Schritt, Schritte, Schritten, schrittweise, Web, Websuche, im Web suchen, Internet, Internetsuche, online, Recherche, recherchieren, vorschlagen, Vorschlag, Vorschläge, Änderungsvorschläge | asistente, IA, pasos, paso a paso, web, búsqueda web, buscar en la web, internet, en línea, investigar, sugerir, sugiere, sugerencia, sugerencias, propuesta | assistente, IA, passaggi, passo per passo, web, ricerca web, cercare sul web, internet, online, suggerire, suggerisce, suggerimento, suggerimenti, proposta
 
 - "Work in steps" (above the question, or "Work this out in steps" under an answer) is for longer tasks: the assistant
   plans, searches your pages, databases and the help, drafts, reviews and corrects. A card first shows its steps and what
@@ -398,7 +398,7 @@ Keywords: assistant, AI, steps, step by step, web, web search, internet, online,
   would change, and is made only when you click "Apply".
 - My account › "AI activity" lists your own runs, to stop or delete them.
 - An administrator allows runs, the web and AI in automations in Administration › AI; all are off at first. The search
-  service (SearXNG or Brave Search) is set in Administration › Plugins › AI assistant. Conversations have to be kept.
+  service (SearXNG, Brave Search or DeepSeek Search) is set in Administration › Plugins › AI assistant. Conversations have to be kept.
 
 ## API, MCP and plugins
 

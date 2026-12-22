@@ -515,7 +515,7 @@ export function activate(whispmind) {
   const help = s.appHelp !== false ? loadHelp(undefined, (m) => whispmind.log.warn(m)) : null;
 
   // The search service of AI runs, when the administrator chose one (the core decides who may use it, and when).
-  const web = createSearch(s, whispmind.net);
+  const web = createSearch(s, whispmind.net, { base, apiKey });
   if (web?.problem) whispmind.log.warn(`web search: ${web.problem}`);
   const canSearch = !!web && !web.problem;
 

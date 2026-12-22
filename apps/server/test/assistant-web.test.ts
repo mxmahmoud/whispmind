@@ -10,9 +10,9 @@ import { users } from "../src/db/schema.js";
 import { isPrivateAddress, outboundRequest, type OutboundOptions } from "../src/net.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 // @ts-expect-error plain JavaScript plugin
-import { BRAVE_URL, createSearch, SEARCH_BYTES } from "../plugins/assistant/web.js";
+import { BRAVE_URL, createSearch, DEEPSEEK_URL, SEARCH_BYTES } from "../plugins/assistant/web.js";
 
-/** The web search of AI runs: the two kinds of service, against stand-ins; what may be reached; where the key goes. */
+/** The web search of AI runs: the kinds of service, against stand-ins; what may be reached; where the key goes. */
 
 const KEY = "search-key-0123456789abcdef";
 const MODEL_KEY = "sk-test-0123456789abcdef";
@@ -375,6 +375,108 @@ describe("web search: Brave Search", () => {
     };
     const service = createSearch({ webService: "brave", webKey: KEY }, { request, isPrivateAddress });
     expect(await refusal(service.search(wanted()))).toMatchObject({ kind: "timeout" });
+  });
+});
+
+/** DeepSeek Search with the stand-in in its place: every request must have been meant for DeepSeek. */
+function deepseek(settings: Record<string, unknown> = {}, model: { base: string; apiKey: string } | null = { base: "https://api.deepseek.com/v1", apiKey: MODEL_KEY }) {
+  const request = (target: string | URL, opts: OutboundOptions = {}) => {
+    const url = new URL(target);
+    expect(url.href).toBe(DEEPSEEK_URL);
+    expect(opts.allowPrivate).toBe(false);
+    return outboundRequest(`${base}${url.pathname}`, { ...opts, allowPrivate: true });
+  };
+  return createSearch({ webService: "deepseek", ...settings }, { request, isPrivateAddress }, model);
+}
+
+describe("web search: DeepSeek Search", () => {
+  it("is sent the words and the number wanted, and gives what is written for a model to read", async () => {
+    expect(DEEPSEEK_URL).toBe("https://api.deepseek.com/v1/tools/search");
+    const result = { rerank_score: 2.4, content: "", site_name: null, site_icon: null, date: null, authority: -1 };
+    reply = json({
+      results: [
+        { ...result, url: "https://garden.example/shows", title: "Garden shows", snippet: "In May.", summary: "In May &amp; June, at the lake." },
+        { ...result, url: "https://other.example/", title: "Other", snippet: "Short.", summary: "" },
+        { ...result, url: "javascript:alert(1)", title: "No address", snippet: "", summary: "" },
+        null,
+      ],
+    });
+    const service = deepseek({ webAddress: "https://search.example.org", webAllowPrivate: true });
+    expect(service).toMatchObject({ service: "deepseek", host: "api.deepseek.com", problem: null });
+    expect(await service.search(wanted())).toEqual({
+      results: [
+        { url: "https://garden.example/shows", title: "Garden shows", snippet: "In May & June, at the lake." },
+        { url: "https://other.example/", title: "Other", snippet: "Short." },
+      ],
+    });
+    expect(received).toHaveLength(1);
+    expect(received[0]).toMatchObject({ path: "/v1/tools/search", query: {} });
+    expect(JSON.parse(received[0]!.body)).toEqual({ query: "garden show dates", count: 5 });
+    expect(received[0]!.headers).toMatchObject({ "content-type": "application/json", accept: "application/json" });
+
+    reply = json({ results: [] });
+    expect(await service.search(wanted({ max: 50 }))).toEqual({ results: [] });
+    expect(JSON.parse(received[1]!.body)).toMatchObject({ count: 20 });
+    reply = json({ answer: 42 });
+    expect(await refusal(service.search(wanted()))).toMatchObject({ kind: "refused" });
+    expect(service.reason).toEqual({ code: "bad_answer" });
+  });
+
+  it("uses the model's key only when the model is at DeepSeek, and its own first", async () => {
+    reply = json({ results: [] });
+    const sent = async (service: ReturnType<typeof deepseek>) => {
+      received = [];
+      await service.search(wanted());
+      return received[0]!.headers.authorization;
+    };
+    expect(await sent(deepseek())).toBe(`Bearer ${MODEL_KEY}`);
+    expect(await sent(deepseek({}, { base: "https://api.deepseek.com/anthropic", apiKey: MODEL_KEY }))).toBe(`Bearer ${MODEL_KEY}`);
+    expect(await sent(deepseek({ webKey: ` ${KEY} ` }))).toBe(`Bearer ${KEY}`);
+
+    received = [];
+    const others = ["https://api.openai.com/v1", "http://api.deepseek.com/v1", "https://api.deepseek.com.example.org/v1", "https://api.deepseek.com:8443/v1", "", "nowhere"];
+    for (const model of [...others.map((at) => ({ base: at, apiKey: MODEL_KEY })), { base: "https://api.deepseek.com", apiKey: "" }, null]) {
+      const service = deepseek({}, model);
+      expect(service, model?.base).toMatchObject({ problem: "the search service has no key", reason: { code: "no_key" } });
+      expect(await refusal(service.search(wanted()))).toMatchObject({ kind: "refused" });
+    }
+    expect(received).toHaveLength(0);
+    // The other services never get it.
+    const elsewhere = createSearch({ webService: "brave" }, { request: outboundRequest, isPrivateAddress }, { base: "https://api.deepseek.com/v1", apiKey: MODEL_KEY });
+    expect(elsewhere).toMatchObject({ problem: "the search service has no key" });
+  });
+
+  it("is ready without a key of its own, which nobody is shown", async () => {
+    const service = await enable({ address: "https://api.deepseek.com/v1", webService: "deepseek" });
+    expect(service.search).toBeTypeOf("function");
+    expect((await info()).web).toEqual({ service: "deepseek", host: "api.deepseek.com", ready: true, error: null, reason: null });
+    expect(JSON.stringify([service.info(), await info(), (await boris.get("/api/admin/plugins")).json()])).not.toContain(MODEL_KEY);
+    // The model elsewhere: its key stays there.
+    expect((await enable({ address: `${base}/v1`, apiKey: MODEL_KEY })).search).toBeUndefined();
+    expect((await info()).web).toMatchObject({ service: "deepseek", ready: false, reason: { code: "no_key" } });
+  });
+
+  it("tells a wrong key, an empty account and too many searches at once apart", async () => {
+    const error = (status: number, headers: Record<string, string> = {}) =>
+      json({ error: { message: `about ${MODEL_KEY}`, type: "error", param: null, code: "error" } }, status, headers);
+    const service = deepseek();
+    const cases: [http.RequestListener, object, string][] = [
+      [error(400), { kind: "refused" }, "refused"],
+      [error(401), { kind: "key" }, "key"],
+      [error(402), { kind: "quota_exhausted" }, "quota"],
+      [error(408), { kind: "timeout" }, "timeout"],
+      [error(429), { kind: "rate_limited", retryAfterMs: 1000 }, "rate_limited"],
+      [error(429, { "retry-after": "3" }), { kind: "rate_limited", retryAfterMs: 3000 }, "rate_limited"],
+      [error(500), { kind: "down" }, "unavailable"],
+      [error(504), { kind: "down" }, "unavailable"],
+    ];
+    for (const [i, [answer, expected, code]] of cases.entries()) {
+      reply = answer;
+      const said = await refusal(service.search(wanted()));
+      expect(said, `case ${i}`).toMatchObject(expected);
+      expect(said.all).not.toContain(MODEL_KEY);
+      expect(service.reason, `case ${i}`).toMatchObject({ code });
+    }
   });
 });
 
