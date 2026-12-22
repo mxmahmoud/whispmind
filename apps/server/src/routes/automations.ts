@@ -24,6 +24,8 @@ import {
   usesAi,
   type AutomationAccess,
   type AutomationCondition,
+  type AutomationHold,
+  type AutomationRun,
   type AutomationTrigger,
   type ButtonStep,
   type PageRole,
@@ -34,8 +36,9 @@ import { automationRuns, automations, databaseViews } from "../db/schema.js";
 import { forbidden, HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { listProperties } from "../databases.js";
-import { accessOf, auditPlace, CONDITION_REFUSED_TYPES, SHOWN_RUNS, toAutomation, triggerOf } from "../automations.js";
+import { accessOf, auditPlace, canTry, CONDITION_REFUSED_TYPES, SHOWN_RUNS, toAutomation, triggerOf } from "../automations.js";
 import { hasNoRow, knownNames, listRoutines, reducedView, rightsOf, routineDetail, shownTo, type Standing } from "../routine-list.js";
+import { dismissHold, listHolds } from "../routine-holds.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { aiReadsRow, checkAiAuthor, checkAiStep } from "../ai-step.js";
 import { guestForbidden, isGuest } from "../guests.js";
@@ -109,6 +112,9 @@ function requireMember(req: FastifyRequest): UserRow {
 }
 
 const listQuery = z.object({ database: z.string().min(1).max(64).optional(), cursor: z.string().max(1000).optional() });
+
+/** `seen`: that of the preview they looked at (AutomationHold). */
+const applyInput = z.strictObject({ seen: z.string().min(1).max(200) });
 
 /** The runs asked for with ?runs=: 5 by default, up to the 20 kept. */
 const runsAsked = (runs: string | undefined) => (Number.isInteger(Number(runs)) && Number(runs) > 0 ? Number(runs) : SHOWN_RUNS);
@@ -459,8 +465,11 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     // Taken over: the line says whose it was.
     const ranAs = current.createdBy === user.id ? {} : { ranAs: current.createdBy };
     if (keys.length) audit(db, req, { action: "automation.changed", target: automationTarget(row!), details: { ...auditPlace(current), keys, ...ranAs } });
-    // What its AI step still works on answers the automation as it was.
-    if (keys.some((key) => ["trigger", "steps", "runsAs"].includes(key)) || (current.enabled && !row!.enabled)) app.automations.abandon(current.id);
+    // What its AI step still works on answers the automation as it was, and so does a result that waits for an OK: the one
+    // looked at must be the one that is applied, by the person it ran as.
+    const changed = keys.some((key) => ["trigger", "steps", "runsAs"].includes(key));
+    if (changed || (current.enabled && !row!.enabled)) app.automations.abandon(current.id);
+    if (changed || keys.includes("access")) app.automations.dismissHolds(current.id);
     return { automation: toAutomation(db, row!, user.id) };
   });
 
@@ -515,7 +524,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
 
   // "Run now": an automation without a row runs once at once, as the person it runs as, which only they may ask. It may be
   // off, and its schedule is unchanged. "Run again" (`runId`): the same for one of its runs that failed or was skipped,
-  // whatever the trigger, on that run's row. Not open to API tokens (api-tokens.ts).
+  // whatever the trigger, on that run's row. "Try it once" (`trial`): one run that changes nothing by itself (canTry), on the
+  // row named or one picked for it. Not open to API tokens (api-tokens.ts).
   app.post<{ Params: { id: string } }>(
     "/automations/:id/run",
     { config: { rateLimit: { max: 6, timeWindow: "1 minute", keyGenerator: importCaller } } },
@@ -524,20 +534,27 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       const found = own(user, req.params.id, "pause");
       const current = found.row;
       ownerOnly(user, found, "not_author");
-      const { runId, trial } = parseBody(runAutomationInput, req.body ?? {});
-      // A trial must change nothing by itself: never a run like any other.
-      if (trial) throw new HttpError(400, "no_trial", t("error.routine.no_trial"));
+      const { runId, trial, rowId } = parseBody(runAutomationInput, req.body ?? {});
+      const line = runId
+        ? db
+            .select({ id: automationRuns.id, rowId: automationRuns.rowId, status: automationRuns.status, outcome: automationRuns.outcome })
+            .from(automationRuns)
+            .where(and(eq(automationRuns.id, runId), eq(automationRuns.automationId, current.id)))
+            .get()
+        : null;
+      if (runId && !line) throw notFound();
+      // A trial must change nothing by itself, also one that is done again: never a run like any other in its place.
+      if ((trial || line?.outcome?.trial) && !canTry(current)) throw new HttpError(400, "no_trial", t("error.routine.no_trial"));
       let run: string | null;
-      if (runId) {
-        const line = db
-          .select()
-          .from(automationRuns)
-          .where(and(eq(automationRuns.id, runId), eq(automationRuns.automationId, current.id)))
-          .get();
-        if (!line) throw notFound();
+      if (line) {
         if (line.status !== "error" && line.status !== "skipped") throw new HttpError(400, "not_failed", t("automation.runAgainState"));
-        run = await app.automations.runAgain(current, line);
+        // Asked for as a trial, it is one, whatever the first was.
+        run = await app.automations.runAgain(current, trial ? { ...line, outcome: { ...line.outcome, trial } } : line);
         if (!run) throw new HttpError(400, "row_gone", t("automation.runAgainRow"));
+      } else if (trial) {
+        const tried = await app.automations.tryOut(current, rowId);
+        if (!tried) throw new HttpError(400, "no_row", t("error.routine.no_row"));
+        run = tried.id;
       } else {
         if (!hasNoRow(triggerOf(current))) throw new HttpError(400, "not_scheduled", t("error.routine.not_scheduled"));
         run = await app.automations.runNow(current);
@@ -546,6 +563,42 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       return { automation: toAutomation(db, row ?? current, user.id), run: run ? { id: run } : null };
     },
   );
+
+  // --- Results that wait for an OK -------------------------------------------------------------------------------------------
+
+  /**
+   * An automation whose results this person decides on: the one it runs as, signed in to the app. Neither an API token, nor a
+   * guest, nor a plugin acting for them; and for anyone else, whatever their role, it doesn't exist here.
+   */
+  function ofOwner(req: FastifyRequest, id: string, need?: keyof RoutineRights): AutomationRow {
+    const user = requireMember(req);
+    const { row } = own(user, id, need);
+    if (row.createdBy !== user.id) throw notFound();
+    return row;
+  }
+
+  app.get<{ Params: { id: string } }>("/automations/:id/holds", async (req, reply): Promise<{ holds: AutomationHold[] }> => {
+    const row = ofOwner(req, req.params.id);
+    // Like an AI run and what it suggests, a result stays out of the browser's copies for offline use.
+    reply.header("cache-control", "private, no-store");
+    return { holds: listHolds(db, row, row.createdBy, app.config.appUrl) };
+  });
+
+  // The steps that are left run now, as they would have by themselves: only for an owner who may still run it.
+  app.post<{ Params: { id: string; runId: string } }>("/automations/:id/runs/:runId/apply", async (req): Promise<{ run: AutomationRun }> => {
+    const row = ofOwner(req, req.params.id, "turnOn");
+    const { seen } = parseBody(applyInput, req.body);
+    const run = await app.automations.applyHold(row, req.params.runId, seen);
+    audit(db, req, { action: "ai.proposal_applied", target: automationTarget(row), details: { ...auditPlace(row), run: req.params.runId } });
+    if (!run) throw notFound();
+    return { run };
+  });
+
+  app.post<{ Params: { id: string; runId: string } }>("/automations/:id/runs/:runId/dismiss", async (req) => {
+    const row = ofOwner(req, req.params.id);
+    dismissHold(db, row.id, req.params.runId);
+    return { ok: true };
+  });
 
   app.delete<{ Params: { id: string } }>("/automations/:id", async (req) => {
     const { row: current } = own(requireUser(req), req.params.id, "delete");

@@ -478,7 +478,8 @@ export type AutomationHoldPreview =
   | { kind: "rows"; databaseId: string; titles: string[] }
   /** At most 4,000 characters. */
   | { kind: "text"; to: "append" | "page" | "message"; pageId: string | null; text: string }
-  | { kind: "fields"; names: string[] };
+  /** `values`: what each of them holds, in the same order, at most 200 characters each. */
+  | { kind: "fields"; names: string[]; values?: string[] };
 
 /** One of GET /api/automations/:id/holds. Applying it sends `seen` back: refused when the routine changed since. */
 export interface AutomationHold {

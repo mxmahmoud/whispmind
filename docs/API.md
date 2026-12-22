@@ -372,7 +372,8 @@ them: anything else is answered with 404.
 - A personal automation doesn't exist for anyone else (404), administrators and your own tokens included. One of a
   database is listed for everyone who can read the database, and doesn't exist for the others: 404 never tells which.
 - **Saving someone else's automation takes it over**: from then on it runs as you, `access.edit` is `"owner"`, and the
-  rules below are checked against you. Runs that wait for its AI step end. Pausing never changes whose it is.
+  rules below are checked against you. Runs that wait for its AI step end, and results that wait for an OK are dismissed.
+  Pausing never changes whose it is.
 - To change it, turn it on or run it, its owner must still be able to edit its database. If not, they may only pause and
   delete it.
 - Someone who may not change an automation gets the **reduced view** of it: its `name`, `enabled`, `pausedReason` and
@@ -396,7 +397,10 @@ them: anything else is answered with 404.
 | `GET /api/automations/:id` (native session) | One automation: `{ "automation", "can", "reduced", "nextRunAt", "refs" }`, with `?runs=` as above. For its owner, and for whoever can read its database. |
 | `PUT /api/automations/:id` | Replaces it (same body). `enabled`, `access`, `conditions` and `timeZone` stay as they are when left out. Saving it with `"enabled": true` clears `pausedReason`. 404 for people who may not change it. |
 | `POST /api/automations/:id/enabled` | `{ "enabled": false }` pauses it. `{ "enabled": true }` turns it on, for its owner only (409 `not_owner`): that clears `pausedReason` and checks it as saving does (see the saving rules below). |
-| `POST /api/automations/:id/run` (native session) | Runs it once, now, for its owner only (403 `not_author`, administrators included), even while it is off. Its trigger must be `schedule` or `manual` (400 `not_scheduled`), and a schedule is not changed. Answers `{ "automation", "run": { "id" } }` when the run is done, or after 2 seconds; the run is then in the run log as `queued`, `running` or `waiting`. `run` is `null` when nothing was started. With `{ "runId" }`, does one of its failed or skipped runs again, whatever the trigger, on that run's row and under an id of its own: 400 `not_failed` for any other run, 400 `row_gone` when the row can't be used any more, 404 for an unknown run. `{ "trial": true }` is refused (400 `no_trial`). 6 a minute. |
+| `POST /api/automations/:id/run` (native session) | Runs it once, now, for its owner only (403 `not_author`, administrators included), even while it is off. Its trigger must be `schedule` or `manual` (400 `not_scheduled`), and a schedule is not changed. Answers `{ "automation", "run": { "id" } }` when the run is done, or after 2 seconds; the run is then in the run log as `queued`, `running` or `waiting`. `run` is `null` when nothing was started. A run whose result has to wait for your OK ends as `held`. With `{ "runId" }`, does one of its failed or skipped runs again, whatever the trigger, on that run's row and under an id of its own: 400 `not_failed` for any other run, 400 `row_gone` when the row can't be used any more, 404 for an unknown run. With `{ "trial": true }`, and `"rowId"` if you like, [tries it](#results-that-wait-and-trials) without changing anything: 400 `no_trial` for one that can't be tried, 400 `no_row` when there is no such row, or none at all. 6 a minute. |
+| `GET /api/automations/:id/holds` (native session) | The results that wait for your OK, the latest first: `{ "holds" }`. For its owner only: 404 for anyone else, whatever their role. |
+| `POST /api/automations/:id/runs/:runId/apply` (native session) | `{ "seen" }`, from the hold you looked at. Applies the result: runs the steps after the AI step. For its owner only (404 for anyone else, and for an owner who can't edit its database any more). Answers `{ "run" }` once they are done; its `status` is `error` when a step failed. 409 `changed` when the automation was saved since, 409 `decided` when the result was applied or dismissed already, 410 `expired` after 14 days, 404 for a run without such a result. |
+| `POST /api/automations/:id/runs/:runId/dismiss` (native session) | Dismisses the result: nothing of it is done. For its owner only (404). Answers `{ "ok": true }`; 409 `decided` when it no longer waits, 404 for a run without such a result. |
 | `DELETE /api/automations/:id` | Deletes it, with its run log. Answers `{ "ok": true }`. |
 
 `can` says what you may do with it: `{ "edit", "pause", "turnOn", "run", "delete" }`. `refs` gives names to the ids an
@@ -413,7 +417,8 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
 `rowTitle` and:
 
 - `status`: `queued` while it waits its turn, `running` while its steps run, `waiting` while its AI step works, then `ok`,
-  `error` or `skipped`. `held`: the result of its AI step waits for the owner's OK.
+  `error` or `skipped`. `held`: the result of its AI step waits for the owner's OK. The run becomes `ok` or `error` when it is
+  applied, and `skipped` when it is not.
 - `reason`, for a skipped run:
 
   | `reason` | Why |
@@ -426,20 +431,65 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   | `provider_unavailable` | The AI service can't be used. |
   | `budget` | The AI requests or runs of the day are used up. |
   | `no_web` | Its AI step was to add rows from the web but could read no web page. |
-  | `changed` | The automation was changed or turned off while its AI step worked. |
+  | `changed` | The automation was changed or turned off while its AI step worked, or changed while a trial waited its turn. |
   | `loop_guard` | It already ran six times on the row in the past hour. |
   | `daily_limit`, `hourly_limit` | It reached its own limit of runs: 200 in 24 hours and, for a trigger about rows, 60 in an hour. |
-  | `holds_full` | Too many of its results were waiting for an OK. |
-  | `dismissed`, `expired` | Its result waited for an OK, and was dismissed or not applied in time. |
+  | `holds_full` | 20 of its results were waiting for an OK already. No AI run was started. |
+  | `dismissed`, `expired` | Its result waited for an OK, and was dismissed or not applied within 14 days. |
 
 - `error` (null when it went well) and `note` (null except for a run that went well but differently, for example people not
   notified because of the hourly limit).
 - `durationMs` (null for runs from before it was recorded, and for runs a restart cut off).
 - `outcome`: what it did, in counts and codes only, or null: `rows` added, `pages` created, `appended` (pages added to),
-  `updated` (rows changed), `told` and `untold` (people), `unread` (chosen sources that couldn't be read), `trial`, and `hold`
-  (`{ "proposed", "until", "why", "state" }`) for a result that waited. A count that is left out was not recorded.
+  `updated` (rows changed), `told` and `untold` (people), `unread` (chosen sources that couldn't be read), `trial` (`true` for a
+  trial), and `hold` for a result that waits or did: `{ "proposed", "until", "why", "state" }`, with the number of rows it
+  would add (1 for anything else), the last moment to apply it, why it waits (`ask`, `trial` or `instructions`) and `open`,
+  `applied`, `dismissed` or `expired`. A count that is left out was not recorded.
 
-`pausedReason` is `errors` after five failed runs in a row, else `null`.
+`pausedReason` is `errors` after five failed runs in a row, else `null`. A result that waits counts neither as a failure nor as
+a run that went well.
+
+### Results that wait, and trials
+
+A run stops after its AI step, and keeps the result until its owner decides, when
+
+- the automation asks first (`access.ask`);
+- the run is a trial; or
+- the AI step reads more than its own row, its result goes further than to the owner, and the review of the result found text
+  addressed to an AI in what was read. `why` is then `instructions`, also for one that asks first and for a trial.
+
+Until then no step after the AI step runs: nothing is written and nobody is told, except the owner, who gets a notice that
+leads to the history and says nothing of the result. The result is never sent with an automation, its runs or a list, not
+even to the owner. Everyone who sees the run sees that it is `held`, with its `outcome`. Only
+`GET /api/automations/:id/holds` shows it, to the owner signed in to the app: tokens, guests and plugins reach neither this
+route nor the two that decide. A hold is
+
+`{ "runId", "at", "until", "trial", "why", "preview", "seen" }`, where `preview` is plain text and one of
+
+- `{ "kind": "rows", "databaseId", "titles" }`: the rows it would add, at most 10 titles of 200 characters;
+- `{ "kind": "text", "to": "append" | "page" | "message", "pageId", "text" }`: a text of at most 4000 characters, and the page
+  it would be added to, or the page or database a new one would be made in. A cell of the row counts as the row's page.
+  `message`, with a `pageId` of `null`, is a text that no step writes into a page or a row;
+- `{ "kind": "fields", "names", "values" }`: named values, of at most 200 characters each.
+
+An applied result does what the run would have done: `{{today}}`, `{{now}}` and the forecast are those of the run, not those of
+the day it is applied, and other people are told then. It sets off no other automation, and the activity log keeps who applied
+it (`ai.proposal_applied`, with the run's id). A result can be applied once, for 14 days. It is dismissed when the trigger, the
+steps, `access` or the owner change, but not when the automation is only renamed or turned off; after any save, `seen` has to be
+fetched again. At most 20 results of an automation wait at once.
+
+A **trial** (`POST /api/automations/:id/run` with `{ "trial": true }`) runs once, whether the automation is on, off or paused:
+
+- One whose only step is `notify` sends that message to you alone, whomever the step names.
+- One whose steps are a task in words ends as `held`: an `ai` step that gives a text or rows, then at most one `append_page` or
+  `create_page` step that writes exactly that text (`{{ai.text}}`), then at most one `notify` step. If you apply the result, it
+  is written, and still only you are told.
+- Any other steps, and the trigger `row_removed`, are refused (400 `no_trial`).
+
+A trial of an automation about rows takes the row given as `rowId`, a row of its database, or picks one: for `date_reached` the
+row whose date comes next, otherwise (and when no date is to come) the row changed last. It checks the conditions and counts
+towards the limits like any other run. It doesn't open the link in the row (`rowUrl`), as where that came from isn't known; for
+`date_reached` it does, as every run of that trigger. "Run again" (`runId`) of a trial is a trial.
 
 ### Triggers and other fields
 
@@ -472,8 +522,9 @@ Other fields of an automation (see [BUTTONS.md](BUTTONS.md#automations) for what
   refused with 400 `weather_off` while the weather is off.
 - `timeZone`: an IANA time zone or `null` (400 `bad_time_zone` if unknown).
 - `access`: `{ "edit": "owner" | "editors", "ask": true | false }`. `edit` says who may change it: its owner alone, or
-  whoever can edit its database. `ask` makes the result of its AI step wait for the owner's OK. An automation that never had
-  one counts as `{ "edit": "editors", "ask": false }`.
+  whoever can edit its database. `ask` makes the result of its AI step
+  [wait for the owner's OK](#results-that-wait-and-trials). An automation that never had one counts as
+  `{ "edit": "editors", "ask": false }`.
 
 `PUT /api/automations/:id` keeps what is left out: `conditions: []` removes the conditions; `timeZone: null` removes the
 automation's own time zone. `conditions: null` is refused (400). `access.ask` is kept too, except that it goes off when no

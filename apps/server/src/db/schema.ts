@@ -1078,7 +1078,8 @@ export const automationRuns = sqliteTable(
     // What it did, in counts and codes only: never a title, a name or a value.
     outcome: text("outcome", { mode: "json" }).$type<AutomationRunOutcome>(),
     // The result of its AI step while it waits for the owner's OK, else null. It is the owner's alone: lists never read it.
-    held: text("held", { mode: "json" }).$type<{ ai: unknown; at: string }>(),
+    // `at`: when the run was set off; `vars`: what its conditions gave the steps then, such as the forecast.
+    held: text("held", { mode: "json" }).$type<{ ai: unknown; at: string; vars?: Record<string, string> }>(),
     createdAt: createdAt(),
   },
   (t) => [index("automation_runs_idx").on(t.automationId, t.createdAt), uniqueIndex("automation_runs_key_unique").on(t.automationId, t.key)],

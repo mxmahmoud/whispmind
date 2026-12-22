@@ -1,0 +1,250 @@
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import {
+  buttonStepSchema,
+  mustCheck,
+  namesAiResult,
+  ROUTINE_LIMITS,
+  t,
+  type AiStep,
+  type AiTaskResult,
+  type AutomationHold,
+  type AutomationHoldPreview,
+  type AutomationRunOutcome,
+  type AutomationSkipReason,
+  type ButtonStep,
+} from "@whispmind/shared";
+import { z } from "zod";
+import { aiOutcome, aiVariables, plainText, type AiOutcome } from "./ai-step.js";
+import { listProperties } from "./databases.js";
+import type { Db } from "./db/index.js";
+import { automationRuns, type automations } from "./db/schema.js";
+import { HttpError, notFound } from "./http.js";
+
+/**
+ * Results of a routine's AI step that wait for the owner's OK. The run's line in the log is `held` and keeps the result
+ * (`held`), which nobody but the owner is shown, and only by listHolds: what everyone else who may see the line learns is that
+ * something waits, and how much (`outcome.hold`). It is decided once. Applying it runs the steps that are left (automations.ts,
+ * applyHold); otherwise it is dismissed, by the owner or because the routine changed, or runs out after ROUTINE_LIMITS.holdDays.
+ * The result is gone from the line as soon as it no longer waits.
+ */
+
+type AutomationRow = typeof automations.$inferSelect;
+type RunLine = typeof automationRuns.$inferSelect;
+type Hold = NonNullable<AutomationRunOutcome["hold"]>;
+
+const DAY = 24 * 3600_000;
+/** What a preview shows at most: rows, characters of a title or a value, characters of a text. */
+const PREVIEW_ROWS = 10;
+const PREVIEW_LINE = 200;
+const PREVIEW_TEXT = 4_000;
+
+/** How a run asks: as its routine says (`access.ask`), or because it is a trial. */
+export interface Asks {
+  ask: boolean;
+  trial: boolean;
+}
+
+/** Whether a run may end up waiting: one that asks, and one whose result is held when the review finds instructions. */
+export const mayHold = (steps: readonly ButtonStep[], { ask, trial }: Asks) => ask || trial || mustCheck(steps);
+
+/**
+ * Why a result waits, or null when its steps run at once. That something the run read holds instructions for an AI comes
+ * before the other reasons: it is what the owner has to know when they look at the result.
+ */
+export function whyHeld(steps: readonly ButtonStep[], { ask, trial }: Asks, result: AiTaskResult): Hold["why"] | null {
+  const warned = result.notices.includes("instructions_in_sources");
+  if (!ask && !trial && !(warned && mustCheck(steps))) return null;
+  return warned ? "instructions" : trial ? "trial" : "ask";
+}
+
+/** Whether as many results of a routine wait as may, those included that its runs at work may still bring. */
+export function holdsFull(db: Db, automationId: string): boolean {
+  const open = db
+    .select({ n: count() })
+    .from(automationRuns)
+    .where(and(eq(automationRuns.automationId, automationId), inArray(automationRuns.status, ["held", "waiting"])))
+    .get();
+  return (open?.n ?? 0) >= ROUTINE_LIMITS.openHolds;
+}
+
+/**
+ * Keeps the result of a run under way until its owner decides. `at`: when the run was set off, which is the day its steps
+ * write when it is applied; `vars`: what the conditions gave them (the forecast), which can't be read again later. False when
+ * the line is gone.
+ */
+export function holdResult(
+  db: Db,
+  lineId: string,
+  steps: readonly ButtonStep[],
+  { ai, at, vars, why, trial, ms }: { ai: AiOutcome; at: Date; vars: Record<string, string>; why: Hold["why"]; trial: boolean; ms: number },
+): boolean {
+  const { output, unread } = ai.result;
+  const asked = (steps[0] as AiStep).output;
+  // No more rows than the step may add.
+  const proposed = output.kind === "rows" ? Math.min(output.rows.length, asked.kind === "rows" ? asked.max : Infinity) : 1;
+  const until = new Date(Date.now() + ROUTINE_LIMITS.holdDays * DAY).toISOString();
+  return !!db
+    .update(automationRuns)
+    .set({
+      status: "held",
+      error: null,
+      durationMs: ms,
+      held: { ai: ai.result, at: at.toISOString(), ...(Object.keys(vars).length ? { vars } : {}) },
+      outcome: { ...(unread ? { unread } : {}), ...(trial ? { trial } : {}), hold: { proposed, until, why, state: "open" } },
+    })
+    .where(and(eq(automationRuns.id, lineId), eq(automationRuns.status, "running")))
+    .run().changes;
+}
+
+// --- Decided -----------------------------------------------------------------------------------------------------------------
+
+const decided = () => new HttpError(409, "decided", t("error.routine.decided"));
+
+/** The outcome of a line whose hold is no longer open. */
+const withState = (outcome: AutomationRunOutcome | null, state: Hold["state"]): AutomationRunOutcome | null =>
+  outcome?.hold ? { ...outcome, hold: { ...outcome.hold, state } } : outcome;
+
+/** When a result can't be applied any more. */
+const endOf = (line: Pick<RunLine, "outcome" | "createdAt">) =>
+  Date.parse(line.outcome?.hold?.until ?? "") || line.createdAt.getTime() + ROUTINE_LIMITS.holdDays * DAY;
+
+/** What `seen` stands for: this result, of the routine as it was last saved. */
+const seenOf = (a: Pick<AutomationRow, "updatedAt">, runId: string) => `${runId}:${a.updatedAt?.getTime() ?? 0}`;
+
+/** Ends a hold without applying it. False when it was decided meanwhile. */
+function close(db: Db, line: Pick<RunLine, "id" | "outcome">, reason: Extract<AutomationSkipReason, "dismissed" | "expired">): boolean {
+  return !!db
+    .update(automationRuns)
+    .set({ status: "skipped", error: reason, held: null, outcome: withState(line.outcome, reason) })
+    .where(and(eq(automationRuns.id, line.id), eq(automationRuns.status, "held")))
+    .run().changes;
+}
+
+const openLines = (db: Db, automationId?: string) =>
+  db
+    .select({ id: automationRuns.id, outcome: automationRuns.outcome, createdAt: automationRuns.createdAt })
+    .from(automationRuns)
+    .where(and(eq(automationRuns.status, "held"), automationId === undefined ? undefined : eq(automationRuns.automationId, automationId)))
+    .all();
+
+/** Ends the holds that waited too long: of one routine, or of all. */
+export function expireHolds(db: Db, automationId?: string) {
+  const now = Date.now();
+  for (const line of openLines(db, automationId)) if (endOf(line) <= now) close(db, line, "expired");
+}
+
+/** Ends all open holds of a routine, which is no longer the one they are results of. */
+export function dismissHolds(db: Db, automationId: string) {
+  for (const line of openLines(db, automationId)) close(db, line, "dismissed");
+}
+
+/** A line of a routine whose result waits, or did. Any other doesn't exist here. */
+function lineOf(db: Db, automationId: string, runId: string): RunLine & { outcome: AutomationRunOutcome & { hold: Hold } } {
+  const line = db
+    .select()
+    .from(automationRuns)
+    .where(and(eq(automationRuns.id, runId), eq(automationRuns.automationId, automationId)))
+    .get();
+  if (!line?.outcome?.hold) throw notFound();
+  return line as ReturnType<typeof lineOf>;
+}
+
+/** Ends one hold, as its owner asked. Nothing of the result is used. */
+export function dismissHold(db: Db, automationId: string, runId: string) {
+  if (!close(db, lineOf(db, automationId, runId), "dismissed")) throw decided();
+}
+
+/** A result taken to be applied, with its line, which is under way from now on. */
+export interface TakenHold {
+  line: RunLine;
+  ai: unknown;
+  at: Date;
+  vars: Record<string, string>;
+}
+
+/**
+ * Takes a result to apply it: once, whatever comes at the same time, and only the one the owner looked at (`seen`, of the
+ * preview), of the routine as it still is. From here on the line no longer holds it: should the server stop now, the run is
+ * cut off like any other, and not applied a second time.
+ */
+export function takeHold(db: Db, a: AutomationRow, runId: string, seen: string): TakenHold {
+  // One whose time is up says so, also when nobody noticed yet.
+  expireHolds(db, a.id);
+  const line = lineOf(db, a.id, runId);
+  if (seen !== seenOf(a, line.id)) throw new HttpError(409, "changed", t("error.routine.changed"));
+  if (line.outcome.hold.state === "expired") throw new HttpError(410, "expired", t("error.routine.expired"));
+  if (!line.held) throw decided();
+  const { ai, at, vars = {} } = line.held;
+  const outcome = withState(line.outcome, "applied");
+  const taken = db
+    .update(automationRuns)
+    .set({ status: "running", held: null, outcome })
+    .where(and(eq(automationRuns.id, line.id), eq(automationRuns.status, "held")))
+    .run();
+  if (!taken.changes) throw decided();
+  return { line: { ...line, status: "running", held: null, outcome }, ai, at: new Date(at), vars };
+}
+
+// --- Looked at ---------------------------------------------------------------------------------------------------------------
+
+const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const oneLine = (text: string) => cut(text.replace(/\s+/g, " ").trim(), PREVIEW_LINE);
+
+/**
+ * Where the first step that takes the AI's text puts it. A cell of the row counts as text added to the row, and a new row as
+ * a page made in its database; what is only told, or sent to an address, has no place.
+ */
+function placeOf(steps: readonly ButtonStep[], here: string | null): Pick<Extract<AutomationHoldPreview, { kind: "text" }>, "to" | "pageId"> {
+  for (const step of steps.slice(1)) {
+    if (!namesAiResult(JSON.stringify(step))) continue;
+    if (step.type === "append_page") return { to: "append", pageId: step.pageId ?? here };
+    if (step.type === "update_row") return { to: "append", pageId: here };
+    if (step.type === "create_page") return { to: "page", pageId: step.parentId ?? here };
+    if (step.type === "add_row") return { to: "page", pageId: step.databaseId };
+  }
+  return { to: "message", pageId: null };
+}
+
+/** What the owner is shown of a result, as plain text: the model wrote it, maybe after reading what somebody else did. */
+function previewOf(db: Db, steps: readonly ButtonStep[], here: string | null, ai: AiOutcome): AutomationHoldPreview {
+  const { output } = ai.result;
+  const asked = steps[0]?.type === "ai" ? steps[0].output : null;
+  if (output.kind === "rows") {
+    const databaseId = asked?.kind === "rows" ? asked.databaseId : "";
+    // A row is named by its title, or by its first text where the author sets the title.
+    const columns = listProperties(db, databaseId).filter((p) => p.type === "title" || p.type === "text" || p.type === "url");
+    const named = [...columns.filter((p) => p.type === "title"), ...columns.filter((p) => p.type !== "title")];
+    const titles = output.rows.slice(0, Math.min(PREVIEW_ROWS, asked?.kind === "rows" ? asked.max : PREVIEW_ROWS)).map((row) => {
+      const texts = named.flatMap((p) => (typeof row[p.id] === "string" ? oneLine(row[p.id] as string) || [] : []));
+      return texts[0] ?? t("common.untitled");
+    });
+    return { kind: "rows", databaseId, titles };
+  }
+  const vars = aiVariables(ai);
+  if (output.kind === "fields") {
+    const names = Object.keys(output.fields);
+    return { kind: "fields", names, values: names.map((name) => oneLine(plainText(vars[`ai.field.${name}`] ?? ""))) };
+  }
+  return { kind: "text", ...placeOf(steps, here), text: cut(plainText(vars["ai.text"] ?? ""), PREVIEW_TEXT) };
+}
+
+/** The results of a routine that wait, the latest first, for the person it runs as. Nobody else is shown any. */
+export function listHolds(db: Db, a: AutomationRow, userId: string, appUrl: string): AutomationHold[] {
+  if (a.createdBy !== userId) return [];
+  expireHolds(db, a.id);
+  const steps = z.array(buttonStepSchema).safeParse(a.steps).data ?? [];
+  return db
+    .select()
+    .from(automationRuns)
+    .where(and(eq(automationRuns.automationId, a.id), eq(automationRuns.status, "held")))
+    .orderBy(desc(automationRuns.createdAt), desc(sql`rowid`))
+    .all()
+    .flatMap((line) => {
+      const { outcome, held } = line;
+      const ai = aiOutcome(held?.ai, appUrl);
+      if (!outcome?.hold || !held || !ai) return [];
+      const { until, why } = outcome.hold;
+      const preview = previewOf(db, steps, line.rowId ?? a.databaseId, ai);
+      return [{ runId: line.id, at: held.at, until, trial: outcome.trial === true, why, preview, seen: seenOf(a, line.id) }];
+    });
+}
