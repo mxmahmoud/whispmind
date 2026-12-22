@@ -349,6 +349,16 @@ export function caller(app: FastifyInstance, auth: Record<string, string>): Call
   };
 }
 
+/**
+ * An address of the API with ids in it, each as one part of the path whatever it holds. A step's ids are any text that whoever
+ * edits the page or the column wrote, and the call is made as the person who runs the steps: "../pages/<id>/content?" in place
+ * of an id would reach another route in their name. Dots alone still would when encoded, and are no id.
+ */
+function address(parts: TemplateStringsArray, ...ids: string[]): string {
+  if (ids.some((id) => id === "." || id === "..")) throw notFound();
+  return String.raw({ raw: parts }, ...ids.map(encodeURIComponent));
+}
+
 /** Runs a button's steps in order, as the user; stops at the first step that fails, saying which. */
 export async function runButton(app: FastifyInstance, runner: Runner, ctx: ButtonContext, input: RunButtonInput): Promise<RunButtonResult> {
   const { user, anonymous } = runner;
@@ -531,7 +541,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       if (!parsed) throw new HttpError(400, "bad_calculation", t("button.calcBad", { name }));
       const view = db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, parsed.viewId)).get();
       if (!view) throw new HttpError(404, "not_found", t("button.calcMissing", { name }));
-      const { calc } = await call<{ calc: CalcResult | null }>("POST", `/databases/${view.databaseId}/query`, {
+      const { calc } = await call<{ calc: CalcResult | null }>("POST", address`/databases/${view.databaseId}/query`, {
         viewId: parsed.viewId,
         calc: { propertyId: parsed.propertyId, fn: parsed.fn },
       });
@@ -541,9 +551,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
 
   /** `byModel`: whether a model wrote the row's title. */
   const addRow = async (databaseId: string, values: Record<string, unknown>, byModel: boolean, content = "") => {
+    // Said as for a database that is gone, before anything is called.
+    if (getPageMeta(db, databaseId)?.kind !== "database") throw notFound();
     // The day of the click, or in the automation's time zone: the columns' default dates count from it.
     const today = input.now.slice(0, 10);
-    const { row } = await call<{ row: { id: string; title: string } }>("POST", `/databases/${databaseId}/rows`, {
+    const { row } = await call<{ row: { id: string; title: string } }>("POST", address`/databases/${databaseId}/rows`, {
       values,
       ...(content.trim() ? { markdown: content } : {}),
       ...(isCalendarDay(today) ? { today } : {}),
@@ -592,7 +604,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       case "update_row": {
         if (!ctx.row) throw new HttpError(400, "no_row", t("button.noRow"));
         const values = cells(ctx.row.databaseId, step.values);
-        await call("PATCH", `/databases/${ctx.row.databaseId}/rows/${ctx.row.id}`, { values });
+        await call("PATCH", address`/databases/${ctx.row.databaseId}/rows/${ctx.row.id}`, { values });
         // Texts that came out empty leave their cells as they are.
         if (Object.keys(values).length) done.updated.add(ctx.row.id);
         loadRow();
@@ -608,9 +620,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         const { page: made } = await call<{ page: { id: string; title: string } }>("POST", "/pages", { workspaceId: parent.workspaceId, parentId, title });
         done.pages.push({ id: made.id, named: !byModel });
         done.place = made.id;
-        if (step.templateId) await call("POST", `/pages/${made.id}/apply-template`, { templateId: step.templateId });
+        if (step.templateId) await call("POST", address`/pages/${made.id}/apply-template`, { templateId: step.templateId });
         const content = step.content ? markdown(step.content) : "";
-        if (content.trim()) await call("POST", `/pages/${made.id}/content`, { markdown: content });
+        if (content.trim()) await call("POST", address`/pages/${made.id}/content`, { markdown: content });
         const final = db.select({ title: pages.title }).from(pages).where(eq(pages.id, made.id)).get();
         created(made.id, final?.title ?? title, byModel);
         if (step.open) result.open = `/page/${made.id}`;
@@ -745,7 +757,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         const content = markdown(step.content);
         if (!content.trim()) return;
         // As the runner, who must be able to edit the page: the current page or row when none is chosen.
-        await call("POST", `/pages/${encodeURIComponent(target)}/content`, { markdown: content });
+        await call("POST", address`/pages/${target}/content`, { markdown: content });
         done.appended.add(target);
         done.place = target;
         return;
