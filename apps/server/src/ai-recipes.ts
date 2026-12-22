@@ -181,7 +181,10 @@ const taskRequest = z.object({
         .max(AI_STEP_DATABASES_MAX)
         .default([]),
       skipped: z.number().int().min(0).max(AI_STEP_DATABASES_MAX).default(0),
-      /** How much of the row that set the automation off isn't in `data`, since its other readers can't read it (ai-step.ts). */
+      /**
+       * How much isn't in `data` of the row that set the automation off (columns and blocks), and of the views that it reads
+       * (columns): what comes from a place that others may not read, or that its author didn't choose (ai-step.ts).
+       */
       leftOut: z.number().int().min(0).optional(),
     })
     .default({ pages: [], databases: [], skipped: 0 }),
@@ -1797,7 +1800,7 @@ async function chooseQueries(ctx: AiStepContext): Promise<AiStepResult> {
   const req = taskOf(ctx.run.input);
   if (!webOn(ctx, req.web)) return { output: { queries: [], notices: ["web_off"] }, skipped: true };
   const system =
-    `You choose what to search the web for, to carry out the instructions of an automation in ${APP}. You don't carry them out. ${JSON_ONLY}\n` +
+    `You choose what to search the web for, to carry out the instructions of a routine in ${APP}. You don't carry them out. ${JSON_ONLY}\n` +
     `{"queries":["…"]}\n- queries: 1 to 3 searches, the most useful first, each at most ${WEB_GATHER.queryChars} characters, in the language the pages to find are ` +
     "likely written in. They leave this server: put no name of a person and nothing private in them.";
   const read = await askObject(ctx, { system, user: `Today's date: ${today()}.\n\nThe instructions:\n${req.instructions}` }, queriesSchema);
@@ -1840,7 +1843,7 @@ function taskJob(ctx: AiStepContext): Job {
     revisions: 1,
     checked: req.depth === "checked",
     searched: req.workspace || req.web || hasScope(req),
-    role: `You carry out the instructions of an automation in ${APP}.`,
+    role: `You carry out the instructions of a routine in ${APP}.`,
   };
   if (output.kind === "text") return { ...base, rules: TEXT_RULES(languageOf(ctx)) };
   const unknown = "Use null for what the material doesn't tell: never guess a value.";

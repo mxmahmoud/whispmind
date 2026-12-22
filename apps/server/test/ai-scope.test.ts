@@ -820,6 +820,44 @@ describe("which rows of a view are given", () => {
   });
 });
 
+describe("the columns left out of a chosen view", () => {
+  const viewOf = (db: Made) => ({ id: db.id, viewId: db.ids.view });
+  const chosen = (db: Made): Sources => ({ databases: [viewOf(db)] });
+
+  it("are counted for the owner, as those of a view that the routine names by itself", async () => {
+    const { db, customers } = await tickets();
+    // The four that lead to the customers, and two that lead to other rows of the tickets, which the view doesn't show.
+    for (const staysWithOwner of [false, true]) expect((await given(db, chosen(db), { staysWithOwner })).leftOut).toBe(6);
+    // With the tickets chosen whole, the four; with the customers too, none.
+    const whole = { databases: [viewOf(db), { id: db.id }] };
+    expect((await given(db, whole)).leftOut).toBe(4);
+    expect((await given(db, { databases: [...whole.databases, { id: customers.id }] })).leftOut).toBeUndefined();
+    // Beside the same view named by itself.
+    expect((await given(db, { ...chosen(db), viewId: db.ids.view })).leftOut).toBe(10);
+
+    const { run } = await routine(chosen(db));
+    const { read, result, everything } = await run();
+    expect(read).toEqual({ sources: [], skipped: 0, leftOut: 6, inPart: 0 });
+    expect(result.notices).toEqual([]);
+    expect(everything).not.toMatch(HIS);
+
+    // One that filters by such a column gives no rows, and counts that column.
+    const config = { filters: [{ propertyId: db.ids.Phones, operator: "contains", value: "PHONE" }] };
+    expect((await boris.patch(`/api/databases/${db.id}/views/${db.ids.view}`, { config })).statusCode).toBe(200);
+    expect((await given(db, chosen(db))).leftOut).toBe(1);
+  });
+
+  it("are none where nothing leads elsewhere, also when the relation leads to the database itself but is empty", async () => {
+    const db = await newDatabase("Plain", [["Note", "text"]]);
+    await newRow(db, "Alone", { Note: "PLAIN-NOTE" });
+    expect((await given(db, chosen(db))).leftOut).toBeUndefined();
+    await newColumn(db, "Before", "relation", { databaseId: db.id });
+    expect((await given(db, chosen(db))).leftOut).toBeUndefined();
+    await newRow(db, "Next", { Before: [app.db.select().from(pages).where(eq(pages.title, "Alone")).get()!.id] });
+    expect((await given(db, chosen(db))).leftOut).toBe(1);
+  });
+});
+
 describe("pages under a chosen page", () => {
   it("are those that are there when the run reads", async () => {
     const plans = await newPage("Plans", "PLANS-TEXT");

@@ -341,10 +341,12 @@ async function viewRows(db: Db, input: AiStepInput, { id, viewId }: { id: string
   const rows = matching.slice(0, VIEW_ROWS);
   const given = only(id) ? { rows, names: all.names } : readAs(db, properties, rows, within);
   const shown = shownColumns(properties, view.config);
+  // A chosen view doesn't lead to the other rows of its own database either.
+  const loses = only(id) ? leadsElsewhere(properties, id) : properties.some((p) => p.type === "relation");
   return {
     ...viewText(given.rows, matching.length, given.names, shown, room),
     // As the author reads the same rows.
-    leftOut: () => (leadsElsewhere(properties, id) ? columnsLost(shown, readAs(db, properties, rows.map((row) => stored.get(row.id)!), readable), given) : 0),
+    leftOut: () => (loses ? columnsLost(shown, readAs(db, properties, rows.map((row) => stored.get(row.id)!), readable), given) : 0),
   };
 }
 
@@ -404,25 +406,27 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
   const { row } = input;
   const data: { title: string; text: string; chosen?: "whole" | "part" }[] = [];
   const own = sources.row && row && input.databaseId ? rowData(db, input, input.databaseId, row) : null;
-  if (own) data.push({ title: "The row that set the automation off", text: own.text });
+  if (own) data.push({ title: "The row that set the routine off", text: own.text });
   const view = sources.viewId && input.databaseId ? await viewData(db, input, sources.viewId) : null;
   if (view) data.push({ title: "Rows of a view", text: view.text });
-  const leftOut = (own?.leftOut ?? 0) + (view?.leftOut() ?? 0);
+  // Told with what the run didn't read of the chosen sources: a count, for its owner alone.
+  let leftOut = (own?.leftOut ?? 0) + (view?.leftOut() ?? 0);
   // The chosen pages and databases go as ids: the run reads them itself. Only a view needs its author to be asked for.
   const scope = {
     pages: sources.pages ?? [],
     databases: (sources.databases ?? []).filter((d) => !d.viewId).map(({ id }) => ({ id })),
     skipped: 0,
-    // Told with what the run didn't read of the chosen sources: a count, for its owner alone.
-    ...(leftOut ? { leftOut } : {}),
   };
   const views = (sources.databases ?? []).flatMap(({ id, viewId }) => (viewId ? [{ id, viewId }] : []));
   if (views.length) {
     const set = scopeSet(db, input.author.id, scope);
     for (const view of views) {
       const read = await chosenViewData(db, input, view, (id) => inScope(db, set, id), Math.floor(VIEW_CHARS / views.length));
-      if (read) data.push({ title: "Rows of a view", text: read.text, chosen: read.whole ? "whole" : "part" });
-      else scope.skipped++;
+      if (read) {
+        data.push({ title: "Rows of a view", text: read.text, chosen: read.whole ? "whole" : "part" });
+        // `chosen` speaks of the rows only: a view can be given whole, without all of its columns.
+        leftOut += read.leftOut();
+      } else scope.skipped++;
     }
   }
   const address = sources.rowUrl && row && input.databaseId ? row.values[sources.rowUrl] : null;
@@ -439,7 +443,7 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
     instructions: fillTemplate(step.instructions, given),
     data,
     rowUrl,
-    scope,
+    scope: { ...scope, ...(leftOut ? { leftOut } : {}) },
     workspace: sources.workspace,
     web: sources.web,
     domains: sources.domains,

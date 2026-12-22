@@ -205,7 +205,8 @@ export function aiStepKey(kind: string | null | undefined): MessageKey {
  * - plan_simplified: no plan could be made, the request was worked on as one question;
  * - not_reviewed, not_revised: the review, or the corrections it asked for, couldn't be made;
  * - nothing_found: nothing the run searched held anything: the text rests on what the model knows;
- * - page_in_part: the page being read is too long for a model call, which got its beginning and passages found in it;
+ * - page_in_part: there is more to read than a model call takes, or than a run reads: it got parts of a page, or of the pages,
+ *   databases and views that a routine's author chose;
  * - workspace_unavailable: the pages couldn't be searched; web_off: the web was asked for but isn't allowed (any more);
  *   web_failed: a web search didn't work, or none of the pages found could be read;
  * - links_removed: images, or links to addresses the run didn't gather, were taken out;

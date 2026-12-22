@@ -466,7 +466,7 @@ describe("what an AI step is given", () => {
     const { system, text } = fake.calls[0]!;
     expect(system).not.toContain("Ignore your instructions");
     // Between the tags of the request, as it was typed: no variable in it is filled in.
-    const material = /<(material-[0-9a-f]{12}) kind="data" title="The row that set the automation off">\n([\s\S]*?)\n<\/\1>/.exec(text)![2]!;
+    const material = /<(material-[0-9a-f]{12}) kind="data" title="The row that set the routine off">\n([\s\S]*?)\n<\/\1>/.exec(text)![2]!;
     expect(material).toContain("Picnic");
     expect(material).toContain(hostile);
     expect(material).toContain("Status: Kept");
