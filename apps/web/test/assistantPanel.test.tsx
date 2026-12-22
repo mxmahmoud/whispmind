@@ -473,6 +473,38 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("marks the history and the pointer to a new answer as parts that take the panel along to a page", async () => {
+    // The pointer: an answer came in the conversation of another page.
+    const { spy, press } = pressable();
+    const answered = await load({ workspace: null }, undefined, {
+      React: spy,
+      api: chatApi,
+      fetch: async () => reply('\u0002{"chat":{"id":"c1","title":"Plan"}}\n', "Done."),
+    });
+    draw(answered.panel, pageCtx);
+    press("Summarise this page");
+    await vi.waitFor(() => expect(answered.panel.badge()).toBe(true));
+    expect(draw(answered.panel, { ...pageCtx, pageId: "p2" })).toMatch(/data-assistant-news="" data-panel-stays=""/);
+
+    // The history, opened from the chat.
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc }));
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    try {
+      const { createRoot } = await import("react-dom/client");
+      const box = doc.body.appendChild(doc.createElement("div"));
+      const root = createRoot(box as unknown as Element);
+      await act(async () => root.render(loaded.panel.render(pageCtx)));
+      expect(box.querySelector("[data-panel-stays]")).toBeNull();
+      await act(async () => pressNode(box.querySelector("[data-assistant-history]")!));
+      expect(box.querySelector("[data-panel-stays]")!.getAttribute("class")).toBe("ai-history");
+      await act(async () => root.unmount());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("opens the same text from that control, and closes it again", async () => {
     const kept = storage();
     kept.set("whispmind-assistant-asked", "1");

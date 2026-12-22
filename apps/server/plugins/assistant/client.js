@@ -2023,7 +2023,7 @@ export async function activate(whispmind) {
     const group = (title, list) => list.length > 0 && h("section", { key: title, className: "ai-hgroup" }, h("h3", { className: "ai-hhead" }, title), h("ul", { className: "ai-hlist" }, list.map(row)));
     return h(
       "div",
-      { ref: root, className: "ai-history", role: "region", "aria-label": T.historyTitle },
+      { ref: root, className: "ai-history", role: "region", "aria-label": T.historyTitle, "data-panel-stays": "" },
       h(
         "div",
         { className: "ai-bar" },
@@ -2598,7 +2598,7 @@ export async function activate(whispmind) {
       news &&
         h(
           "div",
-          { className: "ai-notice ai-hint", role: "status", "data-assistant-news": "" },
+          { className: "ai-notice ai-hint", role: "status", "data-assistant-news": "", "data-panel-stays": "" },
           h("span", { className: "ai-news" }, fill(T.newsIn, { title: news.title || T.untitled })),
           h(
             "button",
