@@ -111,12 +111,12 @@ const endOf = (line: Pick<RunLine, "outcome" | "createdAt">) =>
 /** What `seen` stands for: this result, of the routine as it was last saved. */
 const seenOf = (a: Pick<AutomationRow, "updatedAt">, runId: string) => `${runId}:${a.updatedAt?.getTime() ?? 0}`;
 
-/** Ends a hold without applying it. False when it was decided meanwhile. */
-function close(db: Db, line: Pick<RunLine, "id" | "outcome">, reason: Extract<AutomationSkipReason, "dismissed" | "expired">): boolean {
+/** Ends a hold without applying it: one that waits, or one `taken` whose turn is still to come. False when it was decided. */
+function close(db: Db, line: Pick<RunLine, "id" | "outcome">, reason: Extract<AutomationSkipReason, "dismissed" | "expired">, taken = false): boolean {
   return !!db
     .update(automationRuns)
     .set({ status: "skipped", error: reason, held: null, outcome: withState(line.outcome, reason) })
-    .where(and(eq(automationRuns.id, line.id), eq(automationRuns.status, "held")))
+    .where(and(eq(automationRuns.id, line.id), eq(automationRuns.status, taken ? "running" : "held")))
     .run().changes;
 }
 
@@ -184,6 +184,9 @@ export function takeHold(db: Db, a: AutomationRow, runId: string, seen: string):
   if (!taken.changes) throw decided();
   return { line: { ...line, status: "running", held: null, outcome }, ai, at: new Date(at), vars };
 }
+
+/** Ends a result taken to be applied, whose routine became another one before its turn: like those that still waited then. */
+export const dismissTaken = (db: Db, { line }: TakenHold) => close(db, line, "dismissed", true);
 
 // --- Looked at ---------------------------------------------------------------------------------------------------------------
 

@@ -107,6 +107,7 @@ const appends = (content = "{{ai.text}}") => ({ type: "append_page", pageId: sum
 const tell = (to: unknown[] = [{ kind: "runner" }], more: Record<string, unknown> = {}) => ({ type: "notify", to, title: "{{result}}", ...more });
 const everyone = () => [{ kind: "runner" }, { kind: "users", userIds: [leaId] }];
 const suggests = (...names: string[]) => JSON.stringify({ rows: names.map((Name) => ({ Name })) });
+const rain = { type: "weather", place: { name: "Lisbon", latitude: 38.72, longitude: -9.14 }, day: 0, is: "rain" };
 
 type Body = Record<string, unknown>;
 /** A routine of Alex's in the database, on and only by hand, which asks first unless told otherwise. */
@@ -158,6 +159,26 @@ function waits(id: string, values: Partial<typeof automationRuns.$inferInsert> =
     .values({ id: line, automationId: id, status: "held", outcome: { hold }, held: { ai, at: new Date().toISOString() }, ...values })
     .run();
   return line;
+}
+
+/** Keeps the runs that call out waiting behind one whose forecast doesn't come, until that is let go. */
+async function busy(): Promise<() => void> {
+  let letGo!: () => void;
+  const late = new Promise<void>((resolve) => (letGo = resolve));
+  vi.spyOn(app.weather, "forecast").mockImplementation(async () => {
+    await late;
+    throw new Error("No forecast.");
+  });
+  const id = await made([tell(undefined, { title: "News" })], { conditions: [rain], access: { edit: "owner", ask: false } });
+  await app.automations.runNow(stored(id), 0);
+  return letGo;
+}
+/** Applies a result whose turn doesn't come yet, and gives the answer to come once it is taken. */
+async function applying(id: string, hold: AutomationHold) {
+  const answer = apply(id, hold);
+  for (let i = 0; i < 200 && lineOf(hold.runId).status === "held"; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(lineOf(hold.runId)).toMatchObject({ status: "running", held: null });
+  return { answer };
 }
 
 describe("a routine that asks first", () => {
@@ -233,7 +254,6 @@ describe("a routine that asks first", () => {
       days: [{ date: "2027-01-04", weatherCode: 61, max, min: 3 }],
     });
     const asked = vi.spyOn(app.weather, "forecast").mockResolvedValue(forecast(9));
-    const rain = { type: "weather", place: { name: "Lisbon", latitude: 38.72, longitude: -9.14 }, day: 0, is: "rain" };
     fake.state.replies = ["## Plan\n\n**Bring** an umbrella, see [this](https://example.org/x)."];
     const id = await made([ask(), appends("{{today}}, {{weather.max}} °C: {{ai.text}}")], { conditions: [rain], timeZone: "UTC" });
     const day = new Date().toISOString().slice(0, 10);
@@ -253,6 +273,21 @@ describe("a routine that asks first", () => {
     expect(text).toContain(`${day}, 9 °C: `);
     expect(text).toContain("umbrella");
     expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds each row once when results that propose the same ones are applied at the same time", async () => {
+    fake.state.replies = [suggests("One", "Two", "Three")];
+    const id = await made([intoIdeas()]);
+    await run(id);
+    await run(id);
+    const holds = await holdsOf(id);
+    expect(holds).toHaveLength(2);
+    const answers = await Promise.all(holds.map((hold) => apply(id, hold)));
+    expect(answers.map((res) => res.json().run)).toMatchObject([
+      { status: "ok", outcome: { rows: 3 } },
+      { status: "ok", error: null, note: expect.stringContaining("3"), outcome: { hold: { state: "applied" } } },
+    ]);
+    expect((await titlesOf(ideas)).sort()).toEqual(["One", "Three", "Two"]);
   });
 
   it("shows the owner what waits, whatever its kind, cut to what fits a preview", async () => {
@@ -322,6 +357,79 @@ describe("a routine that asks first", () => {
     expect(await cell()).toBeNull();
     expect((await apply(id, hold!)).json().run).toMatchObject({ status: "ok", rowId: row, rowTitle: "Dentist", outcome: { updated: 1 } });
     expect(await cell()).toBe("Summed up.");
+  });
+});
+
+describe("a result that is applied", () => {
+  const rename = (id: string) => alex.put(`/api/automations/${id}`, body([ask(), appends()], { name: "Renamed" }));
+
+  it("takes its turn among the runs that call out, and is taken from the first moment on", async () => {
+    const id = await made([ask(), appends()]);
+    await run(id);
+    const [hold] = await holdsOf(id);
+    const letGo = await busy();
+    const { answer } = await applying(id, hold!);
+    expect(await holdsOf(id)).toEqual([]);
+    expect(code(await dismiss(id, hold!.runId))).toEqual([409, "decided"]);
+    // A new name changes nothing of what its owner agreed to.
+    expect((await rename(id)).statusCode).toBe(200);
+    expect(code(await apply(id, { ...hold!, seen: `${hold!.runId}:${stored(id).updatedAt!.getTime()}` }))).toEqual([409, "decided"]);
+    expect(await textOf(summary)).toBe("");
+    letGo();
+    expect((await answer).json().run).toMatchObject({ status: "ok", outcome: { appended: 1, hold: { state: "applied" } } });
+    expect(await textOf(summary)).toBe("Summed up.");
+  });
+
+  it("is dismissed when the routine becomes another one before its turn", async () => {
+    const id = await made([ask(), appends()]);
+    await run(id);
+    const [hold] = await holdsOf(id);
+    const letGo = await busy();
+    const { answer } = await applying(id, hold!);
+    expect((await alex.put(`/api/automations/${id}`, body([ask(), appends("New: {{ai.text}}")]))).statusCode).toBe(200);
+    letGo();
+    expect(code(await answer)).toEqual([409, "changed"]);
+    expect(lineOf(hold!.runId)).toMatchObject({ status: "skipped", error: "dismissed", outcome: { hold: { state: "dismissed" } } });
+    expect(await textOf(summary)).toBe("");
+    expect(app.db.select().from(auditEvents).where(eq(auditEvents.action, "ai.proposal_applied")).all()).toEqual([]);
+  });
+
+  it("is cut off like any other run when the server stops before its turn", async () => {
+    const id = await made([ask(), appends()]);
+    await run(id);
+    const [hold] = await holdsOf(id);
+    const letGo = await busy();
+    const { answer } = await applying(id, hold!);
+    const stopping = app.automations.stop();
+    letGo();
+    await stopping;
+    expect(lineOf(hold!.runId)).toMatchObject({ status: "error", error: expect.stringContaining("server stopped"), durationMs: null });
+    expect((await answer).json().run).toMatchObject({ status: "error", outcome: { hold: { state: "applied" } } });
+    expect(await textOf(summary)).toBe("");
+  });
+
+  it("writes nothing about a row that went to the trash while it waited, unless it is about removed rows", async () => {
+    const steps = [ask({ sources: { row: true } }), appends("{{row.title}}: {{ai.text}}")];
+    const added = await made(steps, { trigger: { type: "row_added" } });
+    const removed = await made(steps, { trigger: { type: "row_removed" }, enabled: false, access: { edit: "owner", ask: false } });
+    const row = (await alex.post(`/api/databases/${tasks}/rows`, { title: "Dentist", values: {} })).json().row.id as string;
+    await settle();
+    await alex.delete(`/api/pages/${row}`);
+    waits(removed, { rowId: row });
+    const [[about], [gone]] = [await holdsOf(added), await holdsOf(removed)];
+    const told = (await feed(alex)).length;
+    expect((await apply(added, about!)).json().run).toMatchObject({
+      status: "error",
+      error: "The row of this run no longer exists.",
+      outcome: { hold: { state: "applied" } },
+    });
+    await settle();
+    expect(await textOf(summary)).toBe("");
+    // Whoever removed the row, the routine did nothing wrong: no failure of it is counted, or told.
+    expect(lineOf(about!.runId).durationMs).toBeNull();
+    expect(await feed(alex)).toHaveLength(told);
+    expect((await apply(removed, gone!)).json().run).toMatchObject({ status: "ok", outcome: { appended: 1 } });
+    expect(await textOf(summary)).toBe("Dentist: Earlier.");
   });
 });
 

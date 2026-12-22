@@ -399,7 +399,7 @@ them: anything else is answered with 404.
 | `POST /api/automations/:id/enabled` | `{ "enabled": false }` pauses it. `{ "enabled": true }` turns it on, for its owner only (409 `not_owner`): that clears `pausedReason` and checks it as saving does (see the saving rules below). |
 | `POST /api/automations/:id/run` (native session) | Runs it once, now, for its owner only (403 `not_author`, administrators included), even while it is off. Its trigger must be `schedule` or `manual` (400 `not_scheduled`), and a schedule is not changed. Answers `{ "automation", "run": { "id" } }` when the run is done, or after 2 seconds; the run is then in the run log as `queued`, `running` or `waiting`. `run` is `null` when nothing was started. A run whose result has to wait for your OK ends as `held`. With `{ "runId" }`, does one of its failed or skipped runs again, whatever the trigger, on that run's row and under an id of its own: 400 `not_failed` for any other run, 400 `row_gone` when the row can't be used any more, 404 for an unknown run. With `{ "trial": true }`, and `"rowId"` if you like, [tries it](#results-that-wait-and-trials) without changing anything: 400 `no_trial` for one that can't be tried, 400 `no_row` when there is no such row, or none at all. 6 a minute. |
 | `GET /api/automations/:id/holds` (native session) | The results that wait for your OK, the latest first: `{ "holds" }`. For its owner only: 404 for anyone else, whatever their role. |
-| `POST /api/automations/:id/runs/:runId/apply` (native session) | `{ "seen" }`, from the hold you looked at. Applies the result: runs the steps after the AI step. For its owner only (404 for anyone else, and for an owner who can't edit its database any more). Answers `{ "run" }` once they are done; its `status` is `error` when a step failed. 409 `changed` when the automation was saved since, 409 `decided` when the result was applied or dismissed already, 410 `expired` after 14 days, 404 for a run without such a result. |
+| `POST /api/automations/:id/runs/:runId/apply` (native session) | `{ "seen" }`, from the hold you looked at. Applies the result: runs the steps after the AI step, in turn with the other runs that use AI or call out. For its owner only (404 for anyone else, and for an owner who can't edit its database any more). Answers `{ "run" }` once they are done; its `status` is `error` when a step failed, or when the row the run was about is gone. 409 `changed` when the automation was saved since, or became another one before its turn came, 409 `decided` when the result was applied or dismissed already, 410 `expired` after 14 days, 404 for a run without such a result. |
 | `POST /api/automations/:id/runs/:runId/dismiss` (native session) | Dismisses the result: nothing of it is done. For its owner only (404). Answers `{ "ok": true }`; 409 `decided` when it no longer waits, 404 for a run without such a result. |
 | `DELETE /api/automations/:id` | Deletes it, with its run log. Answers `{ "ok": true }`. |
 
@@ -432,7 +432,7 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   | `budget` | The AI requests or runs of the day are used up. |
   | `no_web` | Its AI step was to add rows from the web but could read no web page. |
   | `changed` | The automation was changed or turned off while its AI step worked, or changed while a trial waited its turn. |
-  | `loop_guard` | It already ran six times on the row in the past hour. |
+  | `loop_guard` | It already ran six times on the row in the past hour, not counting trials. |
   | `daily_limit`, `hourly_limit` | It reached its own limit of runs: 200 in 24 hours and, for a trigger about rows, 60 in an hour. |
   | `holds_full` | 20 of its results were waiting for an OK already. No AI run was started. |
   | `dismissed`, `expired` | Its result waited for an OK, and was dismissed or not applied within 14 days. |
@@ -488,8 +488,9 @@ A **trial** (`POST /api/automations/:id/run` with `{ "trial": true }`) runs once
 
 A trial of an automation about rows takes the row given as `rowId`, a row of its database, or picks one: for `date_reached` the
 row whose date comes next, otherwise (and when no date is to come) the row changed last. It checks the conditions and counts
-towards the limits like any other run. It doesn't open the link in the row (`rowUrl`), as where that came from isn't known; for
-`date_reached` it does, as every run of that trigger. "Run again" (`runId`) of a trial is a trial.
+towards the limits of 24 hours and an hour like any other run, but not towards the six runs an hour on one row. It doesn't open
+the link in the row (`rowUrl`), as where that came from isn't known; for `date_reached` it does, as every run of that trigger.
+"Run again" (`runId`) of a trial is a trial.
 
 ### Triggers and other fields
 

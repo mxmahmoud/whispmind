@@ -5,7 +5,7 @@ import { asc, eq } from "drizzle-orm";
 import { AI_RUN_LIMITS, ROUTINE_LIMITS, type AutomationHold, type DatabaseProperty } from "@whispmind/shared";
 import { createAiRuns } from "../src/ai-runs.js";
 import { AiProviderError, type AiProvider } from "../src/ai-types.js";
-import { canTry, createAutomations } from "../src/automations.js";
+import { canTry, createAutomations, LOOP_RUNS } from "../src/automations.js";
 import { automationRuns, automations, pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -432,6 +432,49 @@ describe("a trial among other runs", () => {
         .map((l) => l.status)
         .sort(),
     ).toEqual(["ok", "queued", "queued"]);
+  });
+
+  it("is no loop, however often a row is tried, and takes no run of the row away", async () => {
+    const day = await addRow("Dentist");
+    const id = await made([tell([runner], "Soon: {{row.title}}")], { trigger: { type: "row_changed", propertyIds: [] }, enabled: true });
+    for (let i = 0; i <= LOOP_RUNS; i++) expect(await triedAgain(id), `trial ${i + 1}`).toMatchObject({ status: "ok", rowId: day });
+    for (let i = 0; i <= LOOP_RUNS; i++) {
+      await lea.patch(`/api/databases/${tasks}/rows/${day}`, { values: { [col.Note!]: `At ${i}` } });
+      await settle();
+    }
+    const real = lines(id).filter((line) => !line.outcome?.trial);
+    expect(real.map((line) => line.error ?? line.status).sort()).toEqual(["loop_guard", ...Array<string>(LOOP_RUNS).fill("ok")]);
+    // Nor do they keep anybody from trying it.
+    expect(await triedAgain(id)).toMatchObject({ status: "ok", rowId: day });
+  });
+
+  it("says that it is one when a limit holds it back, so that it is one too when it is run again", async () => {
+    const day = await addRow("Dentist");
+    const id = await made([tell([people(leaId)], "Soon: {{row.title}}")], { trigger: { type: "row_added" } });
+    const counted = (runCounts: (typeof automations.$inferInsert)["runCounts"]) =>
+      app.db.update(automations).set({ runCounts }).where(eq(automations.id, id)).run();
+    for (const [name, most, reason] of [
+      ["day", ROUTINE_LIMITS.runsPerDay, "daily_limit"],
+      ["hour", ROUTINE_LIMITS.runsPerHour, "hourly_limit"],
+    ] as const) {
+      counted({ [name]: [Date.now() - 1000, most] });
+      const line = await tried(id);
+      expect(line).toMatchObject({ status: "skipped", error: reason, key: null, rowId: day, outcome: { trial: true } });
+      // Once the window is over.
+      counted(null);
+      const again = await alex.post(`/api/automations/${id}/run`, { runId: line.id });
+      await settle();
+      expect(lineOf(again.json().run.id), again.body).toMatchObject({ status: "ok", outcome: { told: 1, trial: true } });
+    }
+    // The same for one that finds the limit reached when its turn comes.
+    counted({ day: [Date.now() - 1000, ROUTINE_LIMITS.runsPerDay - 1] });
+    const both = await Promise.all([1, 2].map(() => app.automations.tryOut(row(id), undefined)));
+    await settle();
+    expect(both.map((run) => lineOf(run!.id!))).toMatchObject([
+      { status: "ok", outcome: { trial: true } },
+      { status: "skipped", error: "daily_limit", key: null, outcome: { trial: true } },
+    ]);
+    expect(await feed(lea)).toEqual([]);
   });
 
   it("counts like any other run, and is held back by the same limits", async () => {
