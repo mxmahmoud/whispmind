@@ -298,6 +298,18 @@ describe("what the form does", () => {
     expect(bodyOf({ ...task, kind: "message", access: { edit: "owner", ask: true } }).access).toEqual({ edit: "owner", ask: false });
   });
 
+  it("turns Ask me first on when another result or another reader of it makes it required", () => {
+    const task = newForm(ALEX, ALL);
+    const everything = { ...task, task: { ...task.task, sources: { ...task.task.sources, workspace: true } } };
+    expect(withResult(everything, { to: "append", pageId: "pg1" }).access.ask).toBe(true);
+    const told = withTold(everything, { type: "notify", to: [{ kind: "users", userIds: ["u2"] }], title: "", body: "{{ai.text}}" });
+    expect(told.access.ask).toBe(true);
+    // Where it was required before and is turned off all the same, nothing turns it on again.
+    const placed = { ...withResult(everything, { to: "append", pageId: "pg1" }), access: { edit: "owner" as const, ask: false } };
+    expect(withResult(placed, { to: "append", pageId: "pg2" }).access.ask).toBe(false);
+    expect(withResult(task, { to: "append", pageId: "pg1" }).access.ask).toBe(false);
+  });
+
   it("edits the sources of fixed steps that begin with an AI step", () => {
     const steps = withKind(newForm(ALEX, ALL), "steps");
     const changed = withSources(steps, { ...NO_AI_SOURCES, web: true });
@@ -352,6 +364,36 @@ describe("what is left to do", () => {
     expect(steps([{ type: "update_row", values: {} }])).toEqual(["what:stepFits"]);
     // What an AI step reads of a row is left out without one, so it is not held against the routine.
     expect(steps([ai({ sources: { ...NO_AI_SOURCES, row: true } })])).toEqual([]);
+  });
+
+  const written: RoutineForm = { ...base, task: { ...base.task, instructions: "x" } };
+  const fixed = (list: ButtonStep[], over: Partial<RoutineForm> = {}): RoutineForm => ({ ...written, kind: "steps", steps: list, ...over });
+
+  it("asks who is told while people chosen by name are none", () => {
+    const form = fixed([notify({ to: [{ kind: "users", userIds: [] }] })]);
+    expect(automationSaveInput.safeParse({ ...bodyOf(form), name: "A routine" }).success).toBe(false);
+    expect(keys(form)).toEqual(["what:person"]);
+    // One missing thing, one line.
+    expect(keys(fixed([notify({ to: [] })]))).toEqual(["what:person"]);
+  });
+
+  it("asks where a new page goes in a routine of no database, which has no current page", () => {
+    const page: ButtonStep = { type: "create_page", parentId: null, templateId: null, title: "", open: false };
+    expect(keys(fixed([page]))).toEqual(["what:page"]);
+    expect(keys(fixed([{ ...page, parentId: "pg1" }]))).toEqual([]);
+    expect(keys(fixed([page], { databaseId: "db1" }))).toEqual([]);
+    // Until the database is chosen, only that is asked for.
+    expect(keys(fixed([page], { when: { type: "row_added" } }))).toEqual(["when:database"]);
+  });
+
+  it("does not call an AI step finished that gives a value without a name", () => {
+    const form = fixed([ai({ output: { kind: "fields", fields: [{ name: "", type: "text", hint: "" }] } })]);
+    expect(automationSaveInput.safeParse({ ...bodyOf(form), name: "A routine" }).success).toBe(false);
+    expect(keys(form)).toEqual(["what:step"]);
+  });
+
+  it("does not call steps finished whose AI step is not the first", () => {
+    expect(keys(fixed([notify(), ai()]))).toEqual(["what:step"]);
   });
 });
 

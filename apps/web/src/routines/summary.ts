@@ -3,7 +3,6 @@ import {
   intlLocale,
   isRowTrigger,
   t,
-  usesAi,
   type AiStepSources,
   type AutomationCondition,
   type AutomationRun,
@@ -30,7 +29,7 @@ import {
   originsOf,
   runStateKey,
 } from "../database/automationForm";
-import { leftToDo, sourcesOf, toldOf, type RoutineForm, type SectionId } from "./form";
+import { asksFirst, leftToDo, sourcesOf, toldOf, type RoutineForm, type SectionId } from "./form";
 import { needsDatabase, whenChoiceLabel, whenChoiceOf } from "./when";
 
 /*
@@ -252,7 +251,7 @@ function whatText(form: RoutineForm, refs: RoutineRefs, { properties }: SummaryO
 /** The sentences after the colon: whether it asks first, and who hears of a task. */
 function toldText(form: RoutineForm, { properties }: SummaryOptions): string[] {
   if (form.kind !== "task" && form.kind !== "steps") return [];
-  const ask = form.access.ask && (form.kind === "task" || usesAi(form.steps)) && form.when.type !== "row_removed";
+  const ask = asksFirst(form);
   const told = form.kind === "task" ? form.task.told : null;
   const parts = ask ? [t("routine.sentence.asks")] : [];
   // Who asks first tells its owner anyway, so that alone is not said twice.

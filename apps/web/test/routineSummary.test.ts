@@ -162,7 +162,7 @@ describe("the sentence", () => {
     const lost = task({ sources: NO_AI_SOURCES, result: { to: "append", pageId: "3f9c-secret" }, told: null }, { when: schedule({}) });
     expect(say(lost)).toBe("Every Thursday at 08:00: writes at the end of a page you can't open.");
     setLocaleResolver(() => "de");
-    expect(say(lost, true)).toBe("Jeden Donnerstag um 08:00: schreibt ans Ende von einer Seite, die du nicht öffnen kannst.");
+    expect(say(lost, true)).toBe("Jeden Donnerstag um 08:00: schreibt ans Ende von einer für dich gesperrten Seite.");
   });
 
   it("never shows the weather place, the instruction, an address or an id", () => {
@@ -197,6 +197,26 @@ describe("the sentence", () => {
     expect(say(task({ told: { type: "notify", to: [runner], title: "", quiet: true } }, { when: schedule({}) }), true)).toBe(
       "Jeden Donnerstag um 08:00: schreibt eine Nachricht. Benachrichtigt dich leise.",
     );
+  });
+
+  it("says that it asks first whenever that is what gets saved", () => {
+    const everything = { ...NO_AI_SOURCES, workspace: true };
+    const rows: RoutineForm["task"]["result"] = { to: "rows", databaseId: "ideas", max: 5, values: {} };
+    // Stored before "Ask me first" existed, or with it turned off before the result had a place.
+    const off = { edit: "owner" as const, ask: false };
+    const forms: [RoutineForm, boolean][] = [
+      [task({ sources: everything, result: rows }, { when: schedule({}), access: off }), true],
+      [task({ sources: everything }, { when: schedule({}), access: off }), false],
+      [{ ...base(), kind: "steps", access: off, steps: [{ type: "ai", instructions: "x", sources: everything, depth: "quick", output: { kind: "text" } }, { type: "append_page", pageId: "summary", content: "{{ai.text}}" }] }, true],
+      [{ ...base(), kind: "steps", access: { edit: "owner", ask: true }, steps: [{ type: "notify", to: [runner], title: "x" }] }, false],
+      [task({ sources: everything, result: rows }, { databaseId: "tasks", when: { type: "row_removed" }, access: off }), false],
+    ];
+    for (const [form, asks] of forms) {
+      expect(bodyOf(form).access?.ask).toBe(asks);
+      expect(say(form).includes("Asks you first.")).toBe(asks);
+    }
+    setLocaleResolver(() => "de");
+    expect(say(forms[0]![0], true)).toBe("Jeden Donnerstag um 08:00: liest alle für dich lesbaren Inhalte und fügt bis zu 5 Zeilen zu „Ideen“ hinzu. Fragt dich vorher.");
   });
 
   it("names a column's people in the form each sentence needs", () => {

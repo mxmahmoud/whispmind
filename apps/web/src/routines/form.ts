@@ -19,6 +19,7 @@ import {
   type TaskForm,
   type TaskResult,
 } from "@whispmind/shared";
+import { aiStepFormProblem } from "../buttons/aiStepForm";
 import {
   automationBody,
   browserTimeZone,
@@ -166,6 +167,15 @@ export function stepsOf(form: RoutineForm): ButtonStep[] {
 /** The title a new page gets when none was stored: the routine's name and the day. */
 export const pageTitle = (name: string) => `${name.trim()} {{today}}`.trim();
 
+/**
+ * Whether a run will wait for the owner's OK: as chosen, and always where askRequired says so. The server refuses "ask
+ * first" without an AI step or for a removed row. What is saved and what the sentence says both rest on this answer.
+ */
+export function asksFirst(form: RoutineForm): boolean {
+  const steps = stepsOf(form);
+  return usesAi(steps) && form.when.type !== "row_removed" && (form.access.ask || askRequired(steps));
+}
+
 /** What is sent to save the form. */
 export function bodyOf(form: RoutineForm): AutomationSaveInput {
   const { result } = form.task;
@@ -181,14 +191,11 @@ export function bodyOf(form: RoutineForm): AutomationSaveInput {
     timeZone: form.timeZone,
     steps: stepsOf(named),
   });
-  // The server refuses "ask first" without an AI step or for a removed row, and refuses to go without it where the
-  // result of reading everything leaves its owner.
-  const ask = usesAi(body.steps) && form.when.type !== "row_removed" && (form.access.ask || askRequired(body.steps));
   return {
     ...body,
     // Kept as it is, a schedule's too: the server prefers it to the one in the trigger.
     timeZone: form.timeZone,
-    ...(form.owned && !form.guest ? { access: { ...form.access, ask } } : {}),
+    ...(form.owned && !form.guest ? { access: { ...form.access, ask: asksFirst(form) } } : {}),
   };
 }
 
@@ -206,6 +213,11 @@ export function withKind(form: RoutineForm, kind: RoutineFormKind): RoutineForm 
   return kind === "message" ? { ...form, kind, message: form.steps[0] as NotifyStep } : { ...form, kind, task: taskOf(form.steps)! };
 }
 
+/** A change that makes "Ask me first" required turns it on, so that it stays on if the requirement goes again. */
+function turnedOn(before: RoutineForm, after: RoutineForm): RoutineForm {
+  return askRequired(stepsOf(after)) && !askRequired(stepsOf(before)) ? { ...after, access: { ...after.access, ask: true } } : after;
+}
+
 /**
  * Where the result goes. The model's text is only for the owner, so "only into the message" tells nobody else; with a
  * place the others can open, the notice says what the run did.
@@ -219,7 +231,7 @@ export function withResult(form: RoutineForm, result: TaskResult): RoutineForm {
     told = { ...told, body: RESULT };
   }
   const placed = result.to === "page" && !result.title && form.id !== null ? { ...result, title: pageTitle(form.name) } : result;
-  return { ...form, task: { ...form.task, result: placed, told } };
+  return turnedOn(form, { ...form, task: { ...form.task, result: placed, told } });
 }
 
 /** Who is told: the message itself, or the notice after a task. Fixed steps say it in their own steps. */
@@ -228,7 +240,7 @@ export const toldOf = (form: RoutineForm): NotifyStep | null => (form.kind === "
 /** A message cannot go without its step; a task without one tells only when it fails. */
 export function withTold(form: RoutineForm, told: NotifyStep | null): RoutineForm {
   if (form.kind === "message") return told ? { ...form, message: told } : form;
-  return form.kind === "task" ? { ...form, task: { ...form.task, told } } : form;
+  return form.kind === "task" ? turnedOn(form, { ...form, task: { ...form.task, told } }) : form;
 }
 
 /** What the run may read: of a task, or of fixed steps that begin with an AI step. */
@@ -263,16 +275,24 @@ const STEP_PROBLEMS: Partial<Record<MessageKey, MessageKey>> = {
   "button.notifyNoPeopleColumn": "routine.left.column",
 };
 
-function stepsLeft(form: RoutineForm): MessageKey[] {
+/** `personal`: a routine of no database, so there is no current page to put a new one under. */
+function stepsLeft(form: RoutineForm, personal: boolean): MessageKey[] {
   if (!form.steps.length) return ["routine.left.step"];
   const left: MessageKey[] = [];
   for (const step of form.steps) {
     // Asked one step at a time, so that each missing thing counts; the trigger's own column is listed with "When".
     const problem = incompleteProblem({ type: "row_added" }, [step]);
     if (problem) left.push(STEP_PROBLEMS[problem] ?? "routine.left.step");
+    // A person target can also name nobody: "people chosen by name" before anyone is chosen.
+    else if (step.type === "notify" && nobody(step)) left.push("routine.left.person");
+    if (step.type === "create_page" && !step.parentId && personal) left.push("routine.left.page");
     if (step.type === "ai" && !step.instructions?.trim()) left.push("routine.left.instructions");
     if (step.type === "ai" && step.output?.kind === "rows" && !step.output.databaseId) left.push("routine.left.database");
   }
+  // What else the AI step can be refused for: a value without a name or with another's, a variable in its
+  // instructions, not being the first step. No instruction and no database are listed above.
+  const ai = aiStepFormProblem(form.steps);
+  if (ai && ai !== "automation.aiEmpty" && ai !== "automation.aiNoDatabase") left.push("routine.left.step");
   // Without the parts of an AI step that are not sent without a row.
   const sent = automationBody({ name: "", enabled: false, trigger: form.when, conditions: [], timeZone: null, steps: form.steps }).steps;
   if (triggerStepsProblem(form.when, sent)) left.push("routine.left.stepFits");
@@ -313,7 +333,8 @@ export function leftToDo(form: RoutineForm, ctx: { database?: Pick<DatabaseData,
     if (result.to === "rows" && !result.databaseId) add("result", "routine.left.database");
     if ((result.to === "append" && !result.pageId) || (result.to === "page" && !result.parentId)) add("result", "routine.left.page");
   } else {
-    for (const key of stepsLeft(form)) add("what", key);
+    // Until a database is chosen for a trigger that needs one, it is not yet known to be a personal routine.
+    for (const key of stepsLeft(form, !form.databaseId && !needsDatabase(choice))) add("what", key);
   }
 
   const told = toldOf(form);
