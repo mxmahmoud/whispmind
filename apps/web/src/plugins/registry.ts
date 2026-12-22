@@ -9,6 +9,7 @@ import { Button, Modal } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 import { aiUi } from "../ai";
 import { askConfirm, askText, showAlert } from "../lib/confirm";
+import { copyText } from "../lib/browser";
 import type { UploadedFile } from "../editor/upload";
 
 /** What a plugin block's component receives. */
@@ -147,7 +148,10 @@ export interface ClientPluginApi {
   id: string;
   /** The app's React: plugins must use this one, not bundle their own. */
   React: typeof React;
-  /** Calls one of the plugin's server routes: api("/preview?url=…"). */
+  /**
+   * Calls one of the plugin's server routes: api("/preview?url=…"). Rejects with an error that has the server's
+   * `message`, `status`, `code` and, when the route gave some, `details`.
+   */
   api: <T = unknown>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>;
   /**
    * Calls one of the plugin's server routes and hands over the answer as it arrives (for a route that returns
@@ -192,6 +196,11 @@ export interface ClientPluginApi {
      * never shows (it answers null at once). Resolves with the text typed, or null when cancelled.
      */
     prompt: (message: string, options?: { placeholder?: string; initial?: string; type?: "text" | "url"; confirmLabel?: string }) => Promise<string | null>;
+    /**
+     * Copies a text to the clipboard, also where the browser has no navigator.clipboard (a server opened at a plain
+     * http address). Resolves false when the browser refused: say so. Call it from the click itself.
+     */
+    copyText: (text: string) => Promise<boolean>;
     /**
      * Draws text written in Markdown (an answer, a note) as the app's own elements: headings, lists, tables, quotes,
      * code with a copy button, bold, italics, links. Nothing in the text can run: HTML is shown as text, an image is
@@ -273,7 +282,7 @@ async function pluginFetch(pluginId: string, path: string, init: { method?: stri
   }
   if (!res.ok) {
     const data = res.headers.get("content-type")?.includes("application/json") ? await res.json().catch(() => null) : null;
-    throw new ApiError(res.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: res.status }));
+    throw new ApiError(res.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: res.status }), data?.details);
   }
   return res;
 }
@@ -310,7 +319,7 @@ async function loadClient(p: ClientPluginInfo) {
     registerFileSource: (source) => {
       sources.set(p.id, source);
     },
-    ui: { Modal, Button, showDialog, confirm: askConfirm, alert: showAlert, prompt: askText, Markdown, ai: aiUi },
+    ui: { Modal, Button, showDialog, confirm: askConfirm, alert: showAlert, prompt: askText, copyText, Markdown, ai: aiUi },
   };
   try {
     const mod = await import(/* @vite-ignore */ p.clientUrl!);

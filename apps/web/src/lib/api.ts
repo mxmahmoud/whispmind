@@ -6,6 +6,8 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /** More about the refusal than its message, when the server says more (`details` of its answer). */
+    public details?: unknown,
   ) {
     super(message);
   }
@@ -111,7 +113,7 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
   if (res.status === 304 && init.etag) return { data: null, etag: init.etag, fromOffline, nativeGeneration: nativeGeneration() };
   const data = res.headers.get("content-type")?.includes("application/json") ? await res.json() : null;
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: res.status }));
+    throw new ApiError(res.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: res.status }), data?.details);
   }
   return { data: data as T, etag: res.headers.get("etag"), fromOffline, nativeGeneration: res.status === 200 ? nativeGeneration() : null };
 }

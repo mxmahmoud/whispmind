@@ -21,6 +21,8 @@ export async function copyText(text: string): Promise<boolean> {
   } catch {
     // Falls back to the old way below.
   }
+  // The text field below takes the focus: a control gets it back, or the keyboard would leave its dialog or panel.
+  const focused = document.activeElement;
   const area = document.createElement("textarea");
   area.value = text;
   area.setAttribute("readonly", "");
@@ -34,5 +36,6 @@ export async function copyText(text: string): Promise<boolean> {
     return false;
   } finally {
     area.remove();
+    if (focused instanceof HTMLElement && !focused.isContentEditable) focused.focus({ preventScroll: true });
   }
 }
