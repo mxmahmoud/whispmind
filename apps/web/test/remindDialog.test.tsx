@@ -1,4 +1,5 @@
 import { act } from "react";
+import { useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocaleResolver, t, type Automation, type DatabaseData, type DatabaseProperty } from "@whispmind/shared";
 
@@ -284,6 +285,13 @@ describe("a reminder that is a routine already", () => {
     expect(server.questions).toEqual([]);
   });
 
+  it("is called untitled where it has no name, as everywhere else", async () => {
+    await open([{ ...reminder, name: "" }]);
+    expect(link().textContent).toContain("Routine “Untitled routine”");
+    await does(() => propsOf(button(t("remind.remove"))).onClick());
+    expect(server.questions).toEqual(["Remove the routine “Untitled routine”?"]);
+  });
+
   it("asks before the way there drops what was changed", async () => {
     await open([own]);
     await does(() => propsOf(one("[role='switch']")).onClick());
@@ -425,5 +433,65 @@ describe("leaving the reminder dialog", () => {
     expect(closing()).toBe(false);
     await anotherTime();
     expect(closing()).toBe(true);
+  });
+});
+
+/** The dialog on its database page, in an app that goes elsewhere by itself: the search, the shortcut to today's note. */
+async function openInApp() {
+  let navigate: ReturnType<typeof useNavigate>;
+  function App() {
+    navigate = useNavigate();
+    return null;
+  }
+  history.entries = [{ state: { idx: 0 }, href: "http://app/page/db1" }];
+  server.list = [reminder];
+  await draw(
+    <>
+      <RemindPreset data={data} column={column} onClose={close} />
+      <App />
+    </>,
+    "/page/db1",
+  );
+  await settled();
+  return (to: string, replace = false) => does(() => void navigate(to, { replace }));
+}
+
+describe.each([
+  ["a new page", false],
+  ["another page in place of this one", true],
+])("the app going to %s from under the reminder dialog", (_, replace) => {
+  it("goes at once when nothing was changed, and leaves no entry of the dialog behind", async () => {
+    const go = await openInApp();
+    expect(history.index).toBe(1);
+    await go("/page/other", replace);
+    expect(server.questions).toEqual([]);
+    expect(address()).toBe("/page/other");
+    expect(history.index).toBe(0);
+  });
+
+  it("asks before it drops what was typed", async () => {
+    const go = await openInApp();
+    await anotherTime();
+    server.answers.push(false);
+    await go("/page/other", replace);
+    expect(server.questions).toEqual([t("common.discardChanges")]);
+    expect(address()).toBe("/page/db1");
+    expect(history.index).toBe(1);
+    expect(propsOf(timeField()).value).toBe("07:30");
+    await go("/page/other", replace);
+    expect(server.questions).toHaveLength(2);
+    expect(address()).toBe("/page/other");
+    expect(history.index).toBe(0);
+  });
+});
+
+describe("the app changing what the database page shows under the reminder dialog", () => {
+  it("asks nothing and keeps what was typed", async () => {
+    const go = await openInApp();
+    await anotherTime();
+    await go("/page/db1?row=r1");
+    expect(server.questions).toEqual([]);
+    expect(address()).toBe("/page/db1?row=r1");
+    expect(propsOf(timeField()).value).toBe("07:30");
   });
 });

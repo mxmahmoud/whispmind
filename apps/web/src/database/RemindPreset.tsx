@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, type ContextType } from "react";
 import { flushSync } from "react-dom";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, UNSAFE_NavigationContext as NavigationContext } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2, Zap } from "lucide-react";
 import {
@@ -31,10 +31,14 @@ const input = `rounded-md border border-neutral-300 bg-white px-2 text-sm outlin
 /** Marks the entry the dialog adds to the browser's history. */
 const MARK = "ntRemind";
 
+/** What the router changes the address with. */
+type Navigator = ContextType<typeof NavigationContext>["navigator"];
+
 /**
  * The ways out of the dialog, as the overlay of a routine has them (routines/Overlay.tsx): with something changed it
- * asks first, and the browser's Back closes the dialog and leaves the database page where it is. `close` closes the
- * dialog with its animation; `leave` takes its entry out of the history, and then calls what comes next.
+ * asks first, also before the app goes to another page, and the browser's Back closes the dialog and leaves the database
+ * page where it is. `close` closes the dialog with its animation; `leave` takes its entry out of the history, and then
+ * calls what comes next.
  */
 function useWaysOut(changed: () => boolean, close: () => void) {
   const latest = useRef({ changed, close });
@@ -44,7 +48,7 @@ function useWaysOut(changed: () => boolean, close: () => void) {
     let below: Record<string, unknown> | null = null;
     /** The browser is on its way back, sent by `leave`. */
     let going = false;
-    /** The person has agreed to go further than this dialog. */
+    /** The person is leaving, or has agreed to go further than this dialog: nothing more is asked. */
     let free = false;
     let asking = false;
     let gone = false;
@@ -80,14 +84,18 @@ function useWaysOut(changed: () => boolean, close: () => void) {
     };
     const leave = (then: () => void) => {
       if (going) return;
-      if (!onTop()) return then();
+      const done = () => {
+        free = true;
+        then();
+      };
+      if (!onTop()) return done();
       going = true;
       let timer: ReturnType<typeof setTimeout> | undefined = undefined;
       const left = () => {
         clearTimeout(timer);
         window.removeEventListener("popstate", left);
         going = false;
-        then();
+        done();
       };
       window.addEventListener("popstate", left);
       // Should the browser not say that it went back, leaving must still happen.
@@ -108,6 +116,28 @@ function useWaysOut(changed: () => boolean, close: () => void) {
     return {
       ask,
       leave,
+      /**
+       * The router has no way to hold a change of address back outside its data routers, so what it changes it with is
+       * held: a link, the search opened with Ctrl+K and the shortcut to today's note all go this way. What stays on the
+       * page passes.
+       */
+      hold(navigator: Navigator) {
+        const { push, replace } = navigator;
+        const held =
+          (change: typeof push): typeof push =>
+          (to, state, opts) => {
+            const next = typeof to === "string" ? to : (to.pathname ?? "");
+            if (free || new URL(next, address).pathname === new URL(address).pathname) return change(to, state, opts);
+            // The dialog's entry goes first, so that Back leads from the new page to this one in one step.
+            ask(() => leave(() => change(to, state, opts)));
+          };
+        navigator.push = held(push);
+        navigator.replace = held(replace);
+        return () => {
+          navigator.push = push;
+          navigator.replace = replace;
+        };
+      },
       mount() {
         if (!window.history?.pushState) return undefined;
         clearTimeout(release);
@@ -134,6 +164,8 @@ function useWaysOut(changed: () => boolean, close: () => void) {
     };
   });
   useEffect(() => ways.mount(), [ways]);
+  const navigator = useContext(NavigationContext).navigator;
+  useEffect(() => ways.hold(navigator), [ways, navigator]);
   return ways;
 }
 
@@ -158,7 +190,6 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
     queryKey: automationsKey(data.id),
     queryFn: async () => (await api<{ automations: Automation[] }>(`/databases/${data.id}/automations`)).automations,
   });
-  const navigate = useNavigate();
   const closeRef = useRef<(() => void) | null>(null);
   /** Whether the form holds something that is not saved, noted by the form as it is drawn. */
   const changed = useRef(false);
@@ -169,7 +200,6 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
     },
     () => closeRef.current?.(),
   );
-  const openRoutine = (id: string) => ways.ask(() => ways.leave(() => navigate(`/routines/${id}`)));
   return (
     <Modal title={t("remind.title")} onClose={() => ways.leave(onClose)} closeRef={closeRef} guard={ways.ask}>
       {list.isSuccess ? (
@@ -180,7 +210,6 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
           onClose={onClose}
           closeRef={closeRef}
           changed={changed}
-          onOpen={openRoutine}
         />
       ) : (
         <p className="text-sm text-neutral-500 dark:text-neutral-400">{list.isError ? (list.error instanceof Error ? list.error.message : String(list.error)) : t("common.loading")}</p>
@@ -196,7 +225,6 @@ function ReminderForm({
   onClose,
   closeRef,
   changed,
-  onOpen,
 }: {
   data: DatabaseData;
   column: DatabaseProperty;
@@ -204,8 +232,6 @@ function ReminderForm({
   onClose: () => void;
   closeRef: React.MutableRefObject<(() => void) | null>;
   changed: React.MutableRefObject<boolean>;
-  /** Opens the routine where everything about it can be changed. */
-  onOpen: (id: string) => void;
 }) {
   const qc = useQueryClient();
   const { user } = useSession();
@@ -215,6 +241,8 @@ function ReminderForm({
   const [customOffset, setCustomOffset] = useState(() => offsetChoice(form.offset) === "custom");
   const [saving, setSaving] = useState(false);
   const people = peopleColumns(data.properties);
+  // A routine written by hand may have no name: it is called here what the list of routines calls it.
+  const routineName = existing?.name || t("routine.list.untitled");
   const trigger: DateTrigger = { type: "date_reached", propertyId: column.id, ...(form.offset ? { offset: form.offset } : {}) };
   const set = (patch: Partial<RemindForm>) => setForm((f) => ({ ...f, ...patch }));
 
@@ -255,7 +283,7 @@ function ReminderForm({
 
   const remove = async () => {
     // The whole routine goes, also one written by hand with a name and a text of its own: the question names it.
-    if (!existing || !(await askConfirm(t("remind.confirmRemove", { name: existing.name }), { danger: true, confirmLabel: t("remind.confirmRemoveButton") }))) return;
+    if (!existing || !(await askConfirm(t("remind.confirmRemove", { name: routineName }), { danger: true, confirmLabel: t("remind.confirmRemoveButton") }))) return;
     await finish(() => api(`/automations/${existing.id}`, { method: "DELETE" }));
   };
 
@@ -277,18 +305,12 @@ function ReminderForm({
           // of the introduction, which a routine that is there does without.
           <Link
             to={`/routines/${existing.id}`}
-            onClick={(e) => {
-              // In a new tab nothing is left behind.
-              if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-              e.preventDefault();
-              onOpen(existing.id);
-            }}
             className="flex items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 max-md:-mt-0.5 max-md:mb-1.5 max-md:min-h-11"
             data-remind-routine
           >
             <Zap size={14} aria-hidden className="shrink-0 text-neutral-500 dark:text-neutral-400" />
             {/* Two lines fit the height of the row on a phone: the name is how somebody knows which routine this is. */}
-            <span className="line-clamp-2 min-w-0 leading-tight [overflow-wrap:anywhere]">{t("remind.routine", { name: existing.name })}</span>
+            <span className="line-clamp-2 min-w-0 leading-tight [overflow-wrap:anywhere]">{t("remind.routine", { name: routineName })}</span>
             <span className="ml-auto shrink-0 font-medium text-blue-600 dark:text-blue-400">{t("common.open")}</span>
           </Link>
         ) : (
