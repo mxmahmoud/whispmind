@@ -598,6 +598,8 @@ function migrateStorage() {
 const KNOWN_EFFORTS = ["default", "fast", "thorough", "max"];
 /** How long after a stop a question may find its conversation still busy (the server keeps the stopped answer first), ms. */
 const SETTLE = 8000;
+/** The app's event after a run was looked at (which the watch of the runs reads again on). */
+const AI_SEEN = "whispmind:ai-seen";
 /** How often a conversation another tab, or an earlier visit, is writing an answer in is looked at again, ms. */
 const WATCH_EVERY = 3000;
 
@@ -866,6 +868,13 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     void api(`/chats/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
   }
 
+  /** Whether the server no longer has the conversation for this person; false when that can't be told. */
+  const isGone = (id) =>
+    api(`/chats/${encodeURIComponent(id)}`).then(
+      () => false,
+      (e) => e?.code === "not_found",
+    );
+
   /**
    * Starts work in steps on a question, with what the person agreed to (`choice`), in the session's conversation, made
    * first when it is new: the server keeps the question and the run's id, which the chat shows as the run's card.
@@ -893,6 +902,13 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       return true;
     } catch (e) {
       if (created) discard(S);
+      // A conversation and runs turned off are both answered "not found": read the conversation to tell which.
+      else if (failureKind(e) === "gone" && (await isGone(S.chatId))) {
+        S.chatId = null;
+        S.title = "";
+        S.messages = [];
+        e.chatGone = true;
+      }
       if (failureKind(e) === "full") S.full = true;
       throw e;
     } finally {
@@ -1506,7 +1522,7 @@ export async function activate(whispmind) {
   /** How the next question is answered, and how deep work in steps goes: kept while the app is open. */
   let answerMode = "direct";
   let runDepth = "standard";
-  /** What was agreed for the conversations whose consent isn't asked again (chat id → { proposals }). */
+  /** What was agreed for the conversations whose consent isn't asked again (chat id → { depth, proposals, effort }). */
   const agreed = new Map();
   let offers = 0;
 
@@ -1544,6 +1560,10 @@ export async function activate(whispmind) {
     },
   });
   const useEngine = () => React.useSyncExternalStore(engine.subscribe, engine.version, engine.version);
+  /** Conversations went, and their runs with them, which no live event tells of. */
+  const runsDeleted = () => {
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(AI_SEEN));
+  };
 
   const setScope = (next) => {
     scope = next;
@@ -1670,6 +1690,7 @@ export async function activate(whispmind) {
         await whispmind.api(`/chats/${encodeURIComponent(c.id)}`, { method: "DELETE" });
         inList((list) => list.filter((x) => x.id !== c.id));
         engine.forget(new Set([c.id]));
+        runsDeleted();
       } catch (e) {
         await problem(e);
       }
@@ -1680,6 +1701,7 @@ export async function activate(whispmind) {
         await whispmind.api("/chats", { method: "DELETE" });
         inList(() => []);
         engine.forget(null);
+        runsDeleted();
       } catch (e) {
         await problem(e);
       }
@@ -1796,12 +1818,14 @@ export async function activate(whispmind) {
     const askInSteps = (question) => {
       const q = question.trim();
       if (!q || blocked) return;
-      if (ai.needsConsent(ai.consentMemory.has(S.chatId), false)) return openOffer(q);
-      const choice = { depth, web: false, proposals: !!agreed.get(S.chatId)?.proposals && canEdit, effort: S.effort };
+      const kept = agreed.get(S.chatId);
+      // Agreed for one depth: another one, chosen since in another conversation, is asked about.
+      if (kept?.depth !== depth || ai.needsConsent(ai.consentMemory.has(S.chatId), false)) return openOffer(q);
+      const choice = { depth, web: false, proposals: kept.proposals && canEdit, effort: kept.effort };
       startSteps(q, choice).catch((e) => {
         const notice = noticeOf(e);
-        // "gone" here may be AI runs turned off meanwhile: the conversation stays.
-        S.notice = notice.kind === "gone" ? { ...notice, kind: "error" } : notice;
+        // "gone" with the conversation still there: AI runs were turned off meanwhile.
+        S.notice = notice.kind === "gone" && !e?.chatGone ? { ...notice, kind: "error" } : notice;
         engine.touch();
       });
     };
@@ -1897,7 +1921,11 @@ export async function activate(whispmind) {
               "aria-label": T.effortLabel,
               title: T.effortLabel,
               value: S.effort,
-              onChange: (e) => void engine.setEffort(S, e.target.value),
+              onChange: (e) => {
+                // Work in steps at another effort is asked about again.
+                if (S.chatId) ai?.consentMemory.forget(S.chatId);
+                void engine.setEffort(S, e.target.value);
+              },
             },
             efforts.map((e) => h("option", { key: e, value: e }, EFFORT_NAMES[e])),
           ),
@@ -1989,7 +2017,7 @@ export async function activate(whispmind) {
                   await startSteps(S.offer.question, choice);
                   if (dontAskAgain) {
                     ai.consentMemory.remember(S.chatId);
-                    agreed.set(S.chatId, { proposals: choice.proposals });
+                    agreed.set(S.chatId, { depth: choice.depth, proposals: choice.proposals, effort: choice.effort });
                   }
                   closeOffer();
                 },
@@ -2152,10 +2180,39 @@ export async function activate(whispmind) {
 
   // Runs go on while the chat is closed, and across visits.
   if (ai && info?.available) {
-    ai.watchRuns((now) => {
-      activity = now;
+    let said = { working: false, unseen: false };
+    let looks = 0;
+    let timer;
+    // The app counts every run not looked at, also one of a conversation that is hidden (its page in the trash or no
+    // longer shared) or can't be opened (questions on everything turned off), whose dot would never go: the
+    // conversations are asked for a new answer the person can get to.
+    const look = async () => {
+      const turn = ++looks;
+      let { working, unseen } = said;
+      if (unseen) {
+        try {
+          const { chats } = await whispmind.api("/chats");
+          unseen = chats.some((c) => c.run === "unseen" && (c.scope === "page" || !!info?.workspace));
+        } catch {
+          // Not reachable: as the app says.
+        }
+      }
+      // A later look has the newer answer.
+      if (turn !== looks) return;
+      activity = { working, unseen };
       panelHandle?.refresh();
+    };
+    ai.watchRuns((now) => {
+      said = now;
+      void look();
     });
+    // Looking at a run, or deleting one, may leave only runs that don't count, which the app tells nothing new of.
+    if (typeof window !== "undefined") {
+      window.addEventListener(AI_SEEN, () => {
+        clearTimeout(timer);
+        if (said.unseen) timer = setTimeout(() => void look(), 200);
+      });
+    }
   }
 
   const entry = (id, icon) => ({

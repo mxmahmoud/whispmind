@@ -33,8 +33,8 @@ const info = {
   workspace: { pages: 12, meaning: false, ready: true },
 };
 
-/** Loads the plugin against what the app offers it; returns the panel it registered. */
-async function load(over: Record<string, unknown> = {}, ai?: unknown) {
+/** Loads the plugin against what the app offers it (`app` over that); returns the panel it registered. */
+async function load(over: Record<string, unknown> = {}, ai?: unknown, app: Record<string, unknown> = {}) {
   const { activate } = (await import(/* @vite-ignore */ CLIENT)) as { activate: (w: unknown) => Promise<void> };
   let panel: any = null;
   let menu: any = null;
@@ -49,6 +49,7 @@ async function load(over: Record<string, unknown> = {}, ai?: unknown) {
     registerPagePanel: (p: unknown) => ((panel = p), { refresh: () => {} }),
     registerSelectionMenu: (m: unknown) => (menu = m),
     ui: { Markdown, confirm: async () => true, alert: async () => {}, prompt: async () => null, ...(ai ? { ai } : {}) },
+    ...app,
   });
   return { panel, menu };
 }
@@ -124,7 +125,7 @@ describe("the assistant's chat panel", () => {
     expect(draw(loaded.panel, pageCtx)).not.toContain("Thinking effort: selection menu");
   });
 
-  it("offers work in steps where the app says it may be started, and shows a dot while a run works or is unseen", async () => {
+  it("offers work in steps where the app says it may be started, and shows a dot while a run works", async () => {
     let watched = (_: { working: boolean; unseen: boolean }) => {};
     let offered = true;
     const stub = (name: string) => () => React.createElement("div", { "data-stub": name });
@@ -145,8 +146,6 @@ describe("the assistant's chat panel", () => {
     expect(panel.badge()).toBe(false);
     watched({ working: true, unseen: false });
     expect(panel.badge()).toBe(true);
-    watched({ working: false, unseen: true });
-    expect(panel.badge()).toBe(true);
     watched({ working: false, unseen: false });
     expect(panel.badge()).toBe(false);
 
@@ -159,6 +158,99 @@ describe("the assistant's chat panel", () => {
     expect(draw(unkept.panel, pageCtx)).not.toContain('data-stub="mode"');
     // An app without these pieces only answers directly.
     expect(draw(loaded.panel, pageCtx)).not.toContain("data-stub");
+  });
+
+  it("shows a dot for a new answer only where its conversation can be opened", async () => {
+    let watched = (_: { working: boolean; unseen: boolean }) => {};
+    let chats: { id: string; scope: string; run?: string }[] = [];
+    let asked = 0;
+    const events = new EventTarget();
+    vi.stubGlobal("window", events);
+    try {
+      const ai = { watchRuns: (listener: typeof watched) => ((watched = listener), () => {}) };
+      const api = async (path: string) => (path === "/info" ? { ...info, workspace: null } : (asked++, { chats, keep: true }));
+      const { panel } = await load({}, ai, { api });
+      // A run not looked at whose conversation is hidden, then one about everything, which is turned off.
+      for (const hidden of [[], [{ id: "c2", scope: "all", run: "unseen" }]]) {
+        chats = hidden;
+        const before = asked;
+        watched({ working: false, unseen: true });
+        await vi.waitFor(() => expect(asked).toBe(before + 1));
+        expect(panel.badge()).toBe(false);
+      }
+      chats = [{ id: "c1", scope: "page", run: "unseen" }];
+      watched({ working: false, unseen: true });
+      await vi.waitFor(() => expect(panel.badge()).toBe(true));
+      // Looked at, or deleted, while a hidden one still counts for the app: it tells nothing new, the event does.
+      chats = [];
+      events.dispatchEvent(new Event("whispmind:ai-seen"));
+      await vi.waitFor(() => expect(panel.badge()).toBe(false));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("starts the next run at the depth and effort agreed with \"don't ask again\", and asks again after another effort", async () => {
+    // What was drawn last of each kind, to press what a person would press.
+    const drawn: Record<string, any> = {};
+    const spy = {
+      ...React,
+      createElement: (type: any, props: any, ...children: any[]) => {
+        const kind = typeof type === "string" ? (props?.className === "ai-chip" || type === "select" ? type : null) : type.kind;
+        if (kind && !(kind === "button" && drawn.button)) drawn[kind] = props;
+        return React.createElement(type, props, ...children);
+      },
+    };
+    const stub = (kind: string) => Object.assign(() => null, { kind });
+    const remembered = new Set<string>();
+    const ai = {
+      useAiInfo: () => ({ data: {} }),
+      runAvailability: () => ({ offered: true, blocked: null }),
+      looksComplex: () => false,
+      watchRuns: () => () => {},
+      consentMemory: { has: (id: string) => remembered.has(id), remember: (id: string) => void remembered.add(id), forget: (id: string) => void remembered.delete(id) },
+      needsConsent: (dontAsk: boolean) => !dontAsk,
+      RunMode: stub("mode"),
+      RunOffer: stub("offer"),
+      RunCard: stub("card"),
+      StepsButton: stub("steps"),
+    };
+    const sent: Record<string, unknown>[] = [];
+    const api = async (path: string, init?: { method?: string; body?: Record<string, unknown> }) => {
+      if (path === "/info") return info;
+      if (path === "/chats" && init?.method === "POST") return { chat: { id: "c1", title: "" } };
+      if (path === "/runs") {
+        sent.push(init!.body!);
+        return { chat: { id: "c1", title: "Plan" }, runId: `run-${sent.length}`, messages: [] };
+      }
+      return { chat: { id: "c1", title: "Plan" }, chats: [], keep: true };
+    };
+    const { panel } = await load({}, ai, { api, React: spy });
+    draw(panel, pageCtx);
+    drawn.mode.onChange({ mode: "steps", depth: "standard" });
+    delete drawn.button;
+    draw(panel, pageCtx);
+    // The first suggestion of an empty chat: it sends its words the way the composer says.
+    const suggestion = drawn.button.onClick;
+    suggestion();
+    expect(sent).toEqual([]);
+    draw(panel, pageCtx);
+    await drawn.offer.onStart({ depth: "standard", web: false, proposals: false, effort: "fast", dontAskAgain: true });
+    expect(sent).toHaveLength(1);
+
+    suggestion();
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ depth: "standard", effort: "fast", web: false });
+
+    // Another effort in the conversation's menu: the card again, not a run.
+    await new Promise((r) => setTimeout(r, 0));
+    draw(panel, pageCtx);
+    drawn.select.onChange({ target: { value: "thorough" } });
+    delete drawn.offer;
+    suggestion();
+    draw(panel, pageCtx);
+    expect(drawn.offer).toBeTruthy();
+    expect(sent).toHaveLength(2);
   });
 
   it("does not let a question be sent before the service is set up, and says that conversations are not saved", async () => {

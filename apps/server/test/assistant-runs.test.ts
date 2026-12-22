@@ -330,6 +330,32 @@ describe("AI assistant: work in steps, in the browser", () => {
     expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/chats/c1" });
   });
 
+  it("starts again when the conversation is gone, and keeps one that is there when only the runs are off", async () => {
+    let gone = false;
+    const { engine } = engineWith((path, init) => {
+      if (path === "/chats" && init?.method === "POST") return { chat: { id: "c1", title: "" } };
+      if (path === "/runs") {
+        if (gone || S.messages.length) throw refusal("not_found", "Not found.");
+        return { chat: { id: "c1", title: "Plan the garden" }, runId: "run-1", messages };
+      }
+      if (path === "/chats/c1" && gone) throw refusal("not_found", "Not found.");
+      return { chat: { id: "c1" }, messages };
+    });
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.startRun(S, "Plan the garden", CHOICE);
+
+    // Runs turned off: "not found" too, but the conversation is there.
+    const off = await engine.startRun(S, "Plan the year", CHOICE).catch((e: unknown) => e);
+    expect(off).not.toHaveProperty("chatGone");
+    expect(S).toMatchObject({ chatId: "c1", title: "Plan the garden" });
+    expect(S.messages).toHaveLength(2);
+
+    // Deleted in another window: the session starts again, so that the next question can be asked.
+    gone = true;
+    await expect(engine.startRun(S, "Plan the year", CHOICE)).rejects.toMatchObject({ code: "not_found", chatGone: true });
+    expect(S).toMatchObject({ chatId: null, title: "", messages: [], starting: false });
+  });
+
   it("starts nothing where conversations aren't kept", async () => {
     const { engine, calls } = engineWith(() => ({}), { chats: { keep: false } });
     expect(await engine.startRun(engine.session("all", "all", null), "Plan", CHOICE)).toBe(false);
