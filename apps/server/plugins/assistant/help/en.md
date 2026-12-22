@@ -190,6 +190,8 @@ Keywords: automation, automations, automate, automatic, automatically, notified,
 - Each automation lists its last runs, their duration and errors. A time missed while the server was off still runs
   once, within a day.
 - Nobody is notified of their own change. A person gets at most 30 notices an hour from buttons and automations.
+- With AI runs and AI in automations allowed, an automation can start with one "Ask the AI" step: it follows your
+  instructions on the row, a view, pages or the web, and gives a text, values or new rows to the steps after it.
 - AI agents connected through MCP can manage automations too, without webhook or notify steps.
 
 ## Templates
@@ -261,17 +263,22 @@ Keywords: calendar, calendars, google, caldav, ics, ical, webcal, sync, synchron
 
 ## The AI assistant
 
-Keywords: ai, assistant, conversation, conversations, model, claude, gpt, ollama, chatbot | ia, assistant, conversation, conversations, modèle | KI, Assistent, Unterhaltung, Unterhaltungen, Modell | ia, asistente, conversación, conversaciones, modelo | ia, assistente, conversazione, conversazioni
+Keywords: ai, assistant, conversation, conversations, model, claude, gpt, ollama, chatbot, research, web | ia, assistant, conversation, conversations, modèle, recherche, étapes | KI, Assistent, Unterhaltung, Unterhaltungen, Modell, Recherche, Schritten | ia, asistente, conversación, conversaciones, modelo, investigar, pasos | ia, assistente, conversazione, conversazioni, ricerca, passaggi
 
 - When an administrator turns it on, select text and open "✨ AI" to summarise, translate, improve or continue it, or
   ask about it; the answer goes into the page only with a click.
 - The round ✨ button opens a chat about the open page, or, with "Everything", about all the pages you can read, citing
   the pages it answers from. Conversations are kept for their author until deleted, when the administrator keeps them.
 - A conversation can be made faster or more thorough (Fast, Thorough, Maximum) when the service allows it.
-- The assistant only answers: it changes nothing by itself, and nothing goes to the model without a click. Pages you
-  can't read are never used for you.
+- "Work in steps" (above the question, or "Work this out in steps" under an answer) is for longer tasks, once an
+  administrator allows AI runs and conversations are kept. A card first shows the steps and what may be read; you choose
+  Standard or Thorough. It runs on the server, also with the app closed, and a dot on the ✨ button tells of the answer.
+- Such a run can search the web when allowed (never for guests), and suggest changes to pages and rows: each is made
+  only when you apply it.
+- In a chat the assistant changes nothing by itself, and nothing goes to the model without a click, or an automation
+  someone set up. Pages you can't read are never used for you.
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the limits per day,
-  and whether guests may use it.
+  and whether guests may use it. AI runs and their web search are off until turned on.
 
 ## API, MCP and plugins
 
