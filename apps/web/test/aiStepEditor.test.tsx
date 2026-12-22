@@ -108,3 +108,40 @@ describe("the editor of an AI step", () => {
     expect(moves).toEqual([true, true]);
   });
 });
+
+describe("the AI step where what it reads is set elsewhere", () => {
+  it("draws no source control, and still wraps the other parts as before", () => {
+    const step = newAiStep(true);
+    const client = new QueryClient();
+    client.setQueryData(["ai-info"], info());
+    client.setQueryData(["database", "db1"], database);
+    const draw = (hideSources: boolean) => {
+      let wrapped = 0;
+      const html = renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <AiStepEditor
+            step={step}
+            onChange={() => {}}
+            databaseId="db1"
+            rowDb={database}
+            hasRow
+            databases={[]}
+            instructions={<textarea data-instructions />}
+            plain={(children) => (wrapped++, <div data-plain>{children}</div>)}
+            columnValues={() => null}
+            hideSources={hideSources}
+          />
+        </QueryClientProvider>,
+      );
+      return { html, wrapped };
+    };
+    const hidden = draw(true);
+    for (const part of ["data-ai-sources", "Due soon"]) expect(hidden.html).not.toContain(part);
+    for (const key of ["automation.aiRow", "automation.aiWorkspace", "automation.aiWeb"] as const) expect(hidden.html).not.toContain(shown(key));
+    expect(hidden.html).toContain("data-instructions");
+    expect(hidden.html).toContain("data-ai-output");
+    // The part with the result is still wrapped.
+    expect(hidden.wrapped).toBe(draw(false).wrapped - 1);
+    expect(hidden.wrapped).toBeGreaterThan(0);
+  });
+});
