@@ -434,6 +434,45 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("warns that a conversation will not be saved also while the note is folded", async () => {
+    storage();
+    try {
+      const { spy, press } = pressable();
+      const unkept = { ...info, chats: { ...info.chats, keep: false } };
+      const { panel } = await load({}, undefined, {
+        React: spy,
+        api: async (path: string) => (path === "/info" ? unkept : { chats: [], keep: false }),
+        fetch: async () => reply("Done."),
+      });
+      const lost = "This conversation is not saved: it is lost when the app is closed.";
+      // Nothing to lose yet.
+      expect(draw(panel, pageCtx)).not.toContain(lost);
+
+      press("Summarise this page");
+      const after = draw(panel, pageCtx);
+      expect(after).toContain("data-assistant-about");
+      expect(after).not.toContain("is sent to Anthropic");
+      expect(after).toContain(`data-assistant-warning=""><span>${lost}</span>`);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says what failed also while the note is folded", async () => {
+    storage().set("whispmind-assistant-asked", "1");
+    try {
+      const web = { service: "searx", host: "search.example.org", ready: true, error: "HTTP 503", reason: null };
+      const { panel } = await load({ web, workspace: { pages: 12, meaning: true, ready: true, error: "no model" } });
+      const html = draw(panel, databaseCtx);
+      expect(html).not.toContain("sent to Anthropic");
+      expect(html).toMatch(/data-assistant-warning=""><span>Search by meaning: no model [^<]*search\.example\.org[^<]*HTTP 503/);
+      // Search by meaning is about questions on everything only.
+      expect(draw(panel, pageCtx)).not.toContain("Search by meaning");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("opens the same text from that control, and closes it again", async () => {
     const kept = storage();
     kept.set("whispmind-assistant-asked", "1");

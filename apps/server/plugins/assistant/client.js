@@ -2240,17 +2240,24 @@ export async function activate(whispmind) {
       ? T.notConfigured
       : about === "all"
         ? fill(info.local ? T.askSentLocal : T.askSent, { name: info.provider, host: info.host, model: info.model }) +
-          (ws ? ` ${fill(!ws.meaning ? T.indexWords : ws.ready ? T.indexMeaning : T.indexing, { n: ws.pages.toLocaleString(whispmind.locale) })}` : "") +
-          (ws?.error ? ` ${fill(T.indexError, { error: ws.error })}` : "")
+          (ws ? ` ${fill(!ws.meaning ? T.indexWords : ws.ready ? T.indexMeaning : T.indexing, { n: ws.pages.toLocaleString(whispmind.locale) })}` : "")
         : fill(info.local ? T.chatSentLocal : T.chatSent, { name: info.provider, host: info.host, model: info.model }) +
           ((ctx.text?.() ?? "").length > MAX_PAGE ? ` ${fill(T.chatCut, { max: MAX_PAGE.toLocaleString(whispmind.locale) })}` : "");
     const note =
       where +
       (info?.configured && info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "") +
-      (info?.configured && info.thinking ? ` ${fill(T.effortNote, { level })}` : "") +
-      // The search service of AI runs can't be used, or failed: told to administrators, who alone get it.
-      (info?.configured && info.web?.error ? ` ${searchNote(info.web)}` : "") +
-      (info?.configured && !info.chats?.keep && !S.chatId && S.messages.length ? ` ${T.notKept}` : "");
+      (info?.configured && info.thinking ? ` ${fill(T.effortNote, { level })}` : "");
+    // What failed, or will be lost, is said without being asked for: none of it folds away with the note.
+    const warnings = info?.configured
+      ? [
+          about === "all" && ws?.error ? fill(T.indexError, { error: ws.error }) : "",
+          // The search service of AI runs can't be used, or failed: told to administrators, who alone get it.
+          info.web?.error ? searchNote(info.web) : "",
+          !info.chats?.keep && !S.chatId && S.messages.length ? T.notKept : "",
+        ]
+          .filter(Boolean)
+          .join(" ")
+      : "";
 
     // Shown in full until a first question; what keeps the chat from working is always said.
     const folded = asked && !!info?.configured;
@@ -2516,6 +2523,7 @@ export async function activate(whispmind) {
             : h("button", { type: "submit", className: "ai-btn ai-primary", disabled: !draft.trim() || blocked }, T.send),
         ),
         (!folded || noteOpen) && h("div", { className: "ai-note", id: noteId }, h("span", null, note)),
+        warnings && h("div", { className: "ai-note", "data-assistant-warning": "" }, h("span", null, warnings)),
       ),
     );
   }
