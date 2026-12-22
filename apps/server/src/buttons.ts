@@ -42,7 +42,8 @@ import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { originHeader } from "./origin.js";
 import { outboundRequest, PrivateAddressError, type OutboundResponse } from "./net.js";
 import { getInstanceSettings } from "./settings.js";
-import { addNotification } from "./notifications.js";
+import { addNotification, countTold, toldLately } from "./notifications.js";
+import { addRoutineNotice } from "./routine-notices.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { addAiRows } from "./ai-rows.js";
 import { aiAddress, aiMarkdown, aiUrlCell, aiVariables, holdsAi, noticeVariables, type AiOutcome } from "./ai-step.js";
@@ -88,7 +89,8 @@ export function publicFormFills(app: FastifyInstance, databaseId: string, proper
 /** Where a button was clicked: its page (or row), and the row when there is one. */
 export interface ButtonContext {
   config: ButtonConfig;
-  pageId: string;
+  /** Null for the steps of a personal routine, which has no page: `routine` says which one it is. */
+  pageId: string | null;
   /**
    * The row, if any. `removed`: a row gone to the trash, as it was just before (automations.ts, rowRemoved). Its values
    * are read from there, since the row itself no longer is; {{= }} formulas can't read it, and steps can't change it.
@@ -109,6 +111,11 @@ export interface ButtonContext {
   vars?: Record<string, string>;
   /** What the automation's AI step worked out, for that step and those after it. Its run ended before the steps start. */
   ai?: AiOutcome;
+  /**
+   * The automation these are the steps of, and its run's line in the log: they name the notices of a notify step that has
+   * no page to tell about (routine-notices.ts).
+   */
+  routine?: { automationId: string; runId: string };
 }
 
 /** A notice key from an id: on one line and not too long (see notifications.ts). */
@@ -267,31 +274,6 @@ export function checkNotifyColumns(properties: readonly DatabaseProperty[], step
   }
 }
 
-const HOUR = 3600_000;
-/**
- * When steps told each person something over the past hour, per server (by its database: routes get their own Fastify
- * instance), to hold back more than NOTIFY_PER_HOUR. Kept in memory: a restart forgets it.
- */
-const toldAt = new WeakMap<Db, Map<string, number[]>>();
-
-/** The times this person was told something by a step in the past hour (the older ones are forgotten). */
-function toldLately(app: FastifyInstance, userId: string, now: number): number[] {
-  let byUser = toldAt.get(app.db);
-  if (!byUser) toldAt.set(app.db, (byUser = new Map()));
-  const recent = (byUser.get(userId) ?? []).filter((at) => now - at < HOUR);
-  if (recent.length) byUser.set(userId, recent);
-  else byUser.delete(userId);
-  return recent;
-}
-
-/** Counts a notice a step gave this person. */
-function countTold(app: FastifyInstance, userId: string, now: number) {
-  const byUser = toldAt.get(app.db)!;
-  byUser.set(userId, [...(byUser.get(userId) ?? []), now]);
-  // Forgets those told nothing for an hour, so the map stays as small as the number of people told lately.
-  if (byUser.size > 1000) for (const [id, times] of byUser) if (!times.some((at) => now - at < HOUR)) byUser.delete(id);
-}
-
 /** Calls the API as the runner, with the same checks as their own requests. */
 export function caller(app: FastifyInstance, auth: Record<string, string>): Call {
   return async (method, url, body) => {
@@ -325,7 +307,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     "user.email": anonymous ? "" : user.email,
     me: anonymous ? "" : user.id,
   };
-  const page = getPageMeta(db, ctx.pageId);
+  const page = ctx.pageId === null ? undefined : getPageMeta(db, ctx.pageId);
   if (page) Object.assign(vars, { "page.id": page.id, "page.title": page.title, "page.url": `${base}/page/${page.id}` });
   const form: Record<string, string> = {};
   for (const field of config.form?.fields ?? []) {
@@ -428,10 +410,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   /**
    * {{calc.<view>.<column>.<function>}}: the calculation, over the view's filtered rows, as the runner reads them
    * (the same answer as the table's column calculation); empty when the view has no rows. A view that is gone, or a
-   * calculation the column cannot make, fails the step before it writes anything. Not for someone without an account.
+   * calculation the column cannot make, fails the step before it writes anything. Not for someone without an account, nor
+   * for a personal routine, which has no database whose views it could name: there they are empty.
    */
   const calculations = async (step: ButtonStep) => {
-    if (anonymous) return;
+    if (anonymous || ctx.pageId === null) return;
     for (const name of calcVariables(JSON.stringify(step))) {
       if (name in vars) continue;
       const parsed = parseCalcVariable(name);
@@ -458,7 +441,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     return row;
   };
 
-  const run = async (step: ButtonStep) => {
+  const run = async (step: ButtonStep, index: number) => {
     await calculations(step);
     switch (step.type) {
       case "ai": {
@@ -498,6 +481,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       }
       case "create_page": {
         const parentId = step.parentId ?? ctx.pageId;
+        if (parentId === null) throw new HttpError(400, "no_page", t("routine.notice.noParent"));
         const parent = getPageMeta(db, parentId);
         if (!parent) throw notFound();
         const title = fill(step.title).trim().slice(0, 500);
@@ -579,7 +563,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         }
         // Nobody is told about what they did themselves.
         if (ctx.actor) recipients.delete(ctx.actor);
-        const list = [...recipients];
+        // Without a page, a notice has nothing its reader's rights could be checked against: only the runner gets one.
+        const list = [...recipients].filter((id) => ctx.pageId !== null || id === user.id);
         if (list.length > NOTIFY_RECIPIENTS_MAX) note(t("button.notifyCapped", { count: list.length - NOTIFY_RECIPIENTS_MAX, max: NOTIFY_RECIPIENTS_MAX }));
         const title = fillNotice(step.title);
         const body = step.body ? fillNotice(step.body) : "";
@@ -589,7 +574,17 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             held++;
             continue;
           }
-          // Each is told only if they may read the page (checked there), in the feed, on their devices and by e-mail.
+          const quiet = step.quiet === true;
+          if (ctx.pageId === null) {
+            // The notice of a routine that has no page, counted there. A run tells once for each of its notify steps.
+            if (ctx.routine) {
+              const { automationId, runId } = ctx.routine;
+              await addRoutineNotice(app, { automationId, userId, key: `step${index}:${runId}`, kind: "automation", title, body, quiet });
+            }
+            continue;
+          }
+          // Each is told only if they may read the page (checked there), in the feed and, unless the step is quiet, on
+          // their devices and by e-mail.
           const told = await addNotification(app, {
             userId,
             pageId: ctx.pageId,
@@ -598,6 +593,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             title,
             body,
             actorId: ctx.actor ?? user.id,
+            quiet,
           });
           if (told) countTold(app, userId, Date.now());
         }
@@ -605,10 +601,12 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         return;
       }
       case "append_page": {
+        const target = step.pageId ?? ctx.pageId;
+        if (target === null) throw new HttpError(400, "no_page", t("routine.notice.noTarget"));
         const content = markdown(step.content);
         if (!content.trim()) return;
         // As the runner, who must be able to edit the page: the current page or row when none is chosen.
-        await call("POST", `/pages/${encodeURIComponent(step.pageId ?? ctx.pageId)}/content`, { markdown: content });
+        await call("POST", `/pages/${encodeURIComponent(target)}/content`, { markdown: content });
         return;
       }
     }
@@ -617,7 +615,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   for (const [i, step] of config.steps.entries()) {
     if (anonymous && !PUBLIC_STEPS.includes(step.type)) continue;
     try {
-      await run(step);
+      await run(step, i);
     } catch (err) {
       // Someone without an account is not told which row already holds a value declared unique.
       if (anonymous && err instanceof HttpError && err.code === "unique_violation") {

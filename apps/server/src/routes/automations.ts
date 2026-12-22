@@ -20,7 +20,8 @@ import { automationRuns, automations } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { listProperties } from "../databases.js";
-import { CONDITION_REFUSED_TYPES, SHOWN_RUNS, toAutomation } from "../automations.js";
+import { currentTokenScope } from "../api-tokens.js";
+import { auditPlace, CONDITION_REFUSED_TYPES, SHOWN_RUNS, toAutomation } from "../automations.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { aiReadsRow, checkAiStep, HIDDEN_AI_STEP } from "../ai-step.js";
 import { getInstanceSettings } from "../settings.js";
@@ -75,9 +76,14 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     return page;
   }
 
+  /** The columns a trigger, a condition or a step may name: those of the database, and none for a personal routine. */
+  const columnsOf = (databaseId: string | null) => (databaseId ? listProperties(db, databaseId) : []);
+
   /** The trigger's column must exist, with the right type; the time zone must be one the server knows. */
-  function checkTrigger(databaseId: string, input: Input) {
+  function checkTrigger(databaseId: string | null, input: Input) {
     if (input.timeZone && !isTimeZone(input.timeZone)) throw new HttpError(400, "bad_time_zone", t("recurrence.badTimeZone"));
+    // The other triggers are about the rows of a database.
+    if (!databaseId && input.trigger.type !== "schedule") throw new HttpError(400, "bad_trigger", t("automation.badTrigger"));
     if (input.trigger.type === "row_added") return;
     if (input.trigger.type === "row_removed") {
       // The row is in the trash: its values as they were can be read (automations.ts, rowRemoved), it can't be changed
@@ -95,7 +101,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       if (input.steps.some(needsRow)) throw new HttpError(400, "bad_step", t("automation.scheduleNoRow"));
       return;
     }
-    const prop = listProperties(db, databaseId).find((p) => p.id === (input.trigger as { propertyId: string }).propertyId);
+    const prop = columnsOf(databaseId).find((p) => p.id === (input.trigger as { propertyId: string }).propertyId);
     if (!prop || (input.trigger.type === "date_reached" && prop.type !== "date")) throw new HttpError(400, "bad_trigger", t("automation.badTrigger"));
   }
 
@@ -103,11 +109,11 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
    * Row conditions name columns of the database that hold their value, with an operator and a value that fit them, and
    * need a row (not on a schedule). Weather conditions need the weather turned on.
    */
-  function checkConditions(databaseId: string, input: Input) {
+  function checkConditions(databaseId: string | null, input: Input) {
     const conditions = input.conditions ?? [];
     if (conditions.some((c) => c.type === "row") && input.trigger.type === "schedule")
       throw new HttpError(400, "bad_condition", t("automation.conditionNoRow"));
-    const properties = listProperties(db, databaseId);
+    const properties = columnsOf(databaseId);
     for (const c of conditions) {
       if (c.type === "weather") {
         if (!getInstanceSettings(db).weather) throw new HttpError(400, "weather_off", t("widget.weatherOff"));
@@ -122,9 +128,9 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
   }
 
   /** What the steps need of the database, and who may set them up. */
-  function checkSteps(req: FastifyRequest, user: UserRow, databaseId: string, steps: readonly ButtonStep[]) {
+  function checkSteps(req: FastifyRequest, user: UserRow, databaseId: string | null, steps: readonly ButtonStep[]) {
     checkNotifySteps(req, user, steps);
-    checkNotifyColumns(listProperties(db, databaseId), steps);
+    checkNotifyColumns(columnsOf(databaseId), steps);
     checkAiStep(req, user, databaseId, steps);
   }
 
@@ -192,10 +198,15 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     return { automation: toAutomation(db, row, user.id) };
   });
 
+  /**
+   * An automation this person may change: one of a database they can edit, or their own personal routine, which doesn't
+   * exist for anyone else. A token works inside the spaces it was given, and a personal routine is in none.
+   */
   function own(userId: string, id: string) {
     const row = db.select().from(automations).where(eq(automations.id, id)).get();
     if (!row) throw notFound();
-    requireDatabase(userId, row.databaseId);
+    if (row.databaseId) requireDatabase(userId, row.databaseId);
+    else if (row.createdBy !== userId || currentTokenScope()) throw notFound();
     return row;
   }
 
@@ -238,7 +249,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       .returning()
       .get();
     const keys = changedKeys(settings(current), settings(row!));
-    if (keys.length) audit(db, req, { action: "automation.changed", target: automationTarget(row!), details: { database: current.databaseId, keys } });
+    if (keys.length) audit(db, req, { action: "automation.changed", target: automationTarget(row!), details: { ...auditPlace(current), keys } });
     // What its AI step still works on answers the automation as it was.
     if (keys.some((key) => ["trigger", "steps", "runsAs"].includes(key)) || (current.enabled && !row!.enabled)) app.automations.abandon(current.id);
     return { automation: toAutomation(db, row!, user.id) };
@@ -270,7 +281,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       audit(db, req, {
         action: enabled ? "automation.enabled" : "automation.disabled",
         target: automationTarget(row!),
-        details: { database: current.databaseId },
+        details: auditPlace(current),
       });
     if (current.enabled && !enabled) app.automations.abandon(current.id);
     return { automation: toAutomation(db, row!, user.id) };
@@ -312,7 +323,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     db.delete(automations).where(eq(automations.id, current.id)).run();
     // With the AI runs of its AI step: those not over are stopped.
     app.aiRuns.forget("automation", current.id);
-    audit(db, req, { action: "automation.deleted", target: automationTarget(current), details: { database: current.databaseId } });
+    audit(db, req, { action: "automation.deleted", target: automationTarget(current), details: auditPlace(current) });
     return { ok: true };
   });
 };

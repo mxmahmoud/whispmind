@@ -305,7 +305,7 @@ describe("automation queue", () => {
       conditions: [rain],
       steps: [{ type: "add_row", databaseId: "nowhere", values: {} }],
     });
-    type Notice = { kind: string; pageId: string; title: string | null; excerpt: string; read: boolean };
+    type Notice = { kind: string; pageId: string | null; link: string | null; title: string | null; excerpt: string; read: boolean };
     const told = async () => ((await boris.get("/api/comments/notifications")).json().notifications as Notice[]).filter((n) => n.kind === "system");
     const fail = async (title: string) => {
       await addRow(title);
@@ -320,7 +320,7 @@ describe("automation queue", () => {
     const first = await addRow("Un");
     await settle();
     expect(await told()).toMatchObject([
-      { pageId: db, title: "L'automatisation « Relances » a échoué", excerpt: expect.stringContaining(`Après ${PAUSE_AFTER} échecs d'affilée`), read: false },
+      { pageId: null, link: `/routines/${failing}?tab=history`, title: "L'automatisation « Relances » a échoué", excerpt: expect.stringContaining(`Après ${PAUSE_AFTER} échecs d'affilée`), read: false },
     ]);
     await fail("Deux");
     await skip("Sans prévision");
@@ -355,8 +355,8 @@ describe("automation queue", () => {
           .all();
       expect(logged().at(-1)).toEqual({ action: "automation.paused", actorId: null, targetType: "automation", targetId: failing, details: { database: db } });
 
-      // Turned on again, it counts from zero: the next failure tells the author again (the same entry, unread), and
-      // doesn't pause it.
+      // Turned on again, it counts from zero: the next failure tells the author again (an entry of its own, unread),
+      // and doesn't pause it.
       expect((await boris.post(`/api/automations/${failing}/enabled`, { enabled: true })).json().automation).toMatchObject({
         enabled: true,
         pausedReason: null,
@@ -369,6 +369,7 @@ describe("automation queue", () => {
       expect((await told()).map((n) => [n.title, n.read])).toEqual([
         ["L'automatisation « Relances » a échoué", false],
         ["L'automatisation « Relances » a été mise en pause", true],
+        ["L'automatisation « Relances » a échoué", true],
       ]);
 
       // Saved turned on in the automation window, a paused automation is no longer marked as paused either.

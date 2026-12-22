@@ -86,12 +86,15 @@ function rollupReads(config: PropertyConfig): unknown[] {
   return [config.relationPropertyId, config.targetPropertyId, config.rollupDateProperty, ...leaves.map((f) => f.propertyId)];
 }
 
-/** An automation as saved, read as a template file holds it; null when what is saved can't be read any more. */
+/**
+ * An automation as saved, read as a template file holds it; null when what is saved can't be read any more, and for a
+ * personal routine, which belongs to no database and so to no template.
+ */
 function fileAutomation(a: typeof automations.$inferSelect): TemplateFileAutomation | null {
   const trigger = automationTriggerSchema.safeParse(a.trigger);
   const steps = z.array(buttonStepSchema).min(1).max(20).safeParse(a.steps);
   const conditions = readConditions(a.conditions);
-  if (!trigger.success || !steps.success || !conditions) return null;
+  if (!a.databaseId || !trigger.success || !steps.success || !conditions) return null;
   return {
     id: a.id,
     databaseId: a.databaseId,
@@ -261,7 +264,7 @@ export async function templateToFile(
   const carried: TemplateFileAutomation[] = [];
   for (const row of saved) {
     const read = fileAutomation(row);
-    const a = read && (editor.get(row.databaseId) ? portableAutomation(read) : readerAutomation(read));
+    const a = read && (editor.get(read.databaseId) ? portableAutomation(read) : readerAutomation(read));
     if (a && !templateAutomationProblem(file, a)) carried.push(a);
   }
   if (carried.length) file.automations = carried.slice(0, TEMPLATE_AUTOMATIONS_MAX);

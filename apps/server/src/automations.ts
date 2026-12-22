@@ -10,6 +10,7 @@ import {
   AUTOMATION_PAUSED_REASONS,
   AUTOMATION_RUN_STATUSES,
   AUTOMATION_SKIP_REASONS,
+  automationAccessSchema,
   automationTriggerSchema,
   buttonStepSchema,
   dateRunKey,
@@ -34,6 +35,7 @@ import {
   zonedMinute,
   type AiStep,
   type Automation,
+  type AutomationAccess,
   type AutomationPausedReason,
   type AutomationRunStatus,
   type AutomationSkipReason,
@@ -67,7 +69,7 @@ import { withoutTokenScope } from "./api-tokens.js";
 import { INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { changedByPerson, type Origin } from "./origin.js";
 import { getInstanceSettings } from "./settings.js";
-import { addNotification } from "./notifications.js";
+import { addRoutineNotice } from "./routine-notices.js";
 import { audit, automationTarget } from "./audit.js";
 import type { UserRow } from "./users.js";
 
@@ -145,6 +147,26 @@ export const CONDITION_REFUSED_TYPES: readonly PropertyType[] = ["formula", "rol
 /** How many of the latest runs the app shows; the API may ask for up to the number kept. */
 export const SHOWN_RUNS = 5;
 
+/**
+ * Who may change an automation, and whether its results wait for an OK. Saved values that can't be read count as the
+ * strictest: its owner alone, and nothing without their OK.
+ */
+export function accessOf(a: Pick<AutomationRow, "access">): AutomationAccess {
+  if (a.access === null || a.access === undefined) return LEGACY_ACCESS;
+  const access = automationAccessSchema.safeParse(a.access);
+  return access.success ? access.data : { edit: "owner", ask: true };
+}
+
+/** Where an automation belongs, for the activity log: its database's id, or that it is somebody's own. */
+export const auditPlace = (a: Pick<AutomationRow, "databaseId">): { database: string } | { personal: true } =>
+  a.databaseId ? { database: a.databaseId } : { personal: true };
+
+/**
+ * What stands for a trigger that can't be read (a later version wrote it, say). It is no trigger of this version, so that
+ * an app that sends it back is refused instead of saving another one in its place.
+ */
+const UNREADABLE_TRIGGER = { type: "unreadable" } as unknown as AutomationTrigger;
+
 const STATUSES = new Set<string>(AUTOMATION_RUN_STATUSES);
 const REASONS = new Set<string>(AUTOMATION_SKIP_REASONS);
 
@@ -153,10 +175,24 @@ function runStatus(r: { status: string | null; error: string | null }): Automati
   return r.status && STATUSES.has(r.status) ? (r.status as AutomationRunStatus) : r.error ? "error" : "ok";
 }
 
-/** An automation with its latest runs, as `viewerId` sees it: the AI runs of its AI step are named to their owner only. */
+/**
+ * An automation with its latest runs, as `viewerId` sees it: the AI runs of its AI step are named to their owner only. A
+ * result that waits for an OK is not read here, only that it does (`outcome`). One whose trigger can't be read is off,
+ * whatever is saved, as it never runs.
+ */
 export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimit = SHOWN_RUNS): Automation {
+  const trigger = automationTriggerSchema.safeParse(a.trigger);
+  const steps = Array.isArray(a.steps) ? (a.steps as unknown[]) : [];
   const runs = db
-    .select()
+    .select({
+      id: automationRuns.id,
+      rowId: automationRuns.rowId,
+      error: automationRuns.error,
+      durationMs: automationRuns.durationMs,
+      status: automationRuns.status,
+      outcome: automationRuns.outcome,
+      createdAt: automationRuns.createdAt,
+    })
     .from(automationRuns)
     .where(eq(automationRuns.automationId, a.id))
     .orderBy(desc(automationRuns.createdAt))
@@ -195,13 +231,14 @@ export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimi
     id: a.id,
     databaseId: a.databaseId,
     name: a.name,
-    enabled: a.enabled,
+    enabled: a.enabled && trigger.success,
     pausedReason: (AUTOMATION_PAUSED_REASONS as readonly string[]).includes(a.pausedReason ?? "") ? (a.pausedReason as AutomationPausedReason) : null,
-    trigger: automationTriggerSchema.parse(a.trigger),
+    trigger: trigger.success ? trigger.data : UNREADABLE_TRIGGER,
     conditions: readConditions(a.conditions) ?? [],
     timeZone: a.timeZone ?? null,
-    steps: z.array(buttonStepSchema).parse(a.steps),
-    access: LEGACY_ACCESS,
+    // A step that can't be read is left out: it fails the run, which says so.
+    steps: steps.flatMap((step) => buttonStepSchema.safeParse(step).data ?? []),
+    access: accessOf(a),
     createdBy: a.createdBy,
     createdByName: author?.name ?? "?",
     runs: runs.map((r) => {
@@ -219,7 +256,7 @@ export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimi
         reason: status === "skipped" ? (r.error && REASONS.has(r.error) ? (r.error as AutomationSkipReason) : "nothing") : null,
         status,
         durationMs: r.durationMs,
-        outcome: null,
+        outcome: r.outcome ?? null,
       };
     }),
   };
@@ -432,7 +469,7 @@ export function createAutomations(app: FastifyInstance) {
     // Saved conditions that can't be read any more never hold.
     if (!conditions) return { skip: "conditions" };
     const rows = conditions.filter((c): c is RowCondition => c.type === "row");
-    if (rows.length && (!rowId || !rowMatches(a.databaseId, rowId, rows, author.id, zone, at, removed))) return { skip: "conditions" };
+    if (rows.length && (!rowId || !a.databaseId || !rowMatches(a.databaseId, rowId, rows, author.id, zone, at, removed))) return { skip: "conditions" };
     let vars: Record<string, string> | null = null;
     for (const c of conditions) {
       if (c.type !== "weather") continue;
@@ -523,13 +560,23 @@ export function createAutomations(app: FastifyInstance) {
     await run(a, job.rowId, job.lineId, job.opts);
   }
 
-  /** The person an automation runs as, who must still have an account and be able to edit its database. */
+  /**
+   * The person an automation runs as, who must still have an account and be able to edit its database. Without a database,
+   * they must be a member: a guest has no routines of their own.
+   */
   function authorOf(a: AutomationRow): UserRow {
     const author = db.select().from(users).where(eq(users.id, a.createdBy)).get();
     if (!author || author.disabled) throw new Error("The person who set up this automation no longer has an account.");
+    if (!a.databaseId) {
+      if (isGuest(author)) throw new Error(tIn(localeOf(author), "routine.notice.guestOwner"));
+      return author;
+    }
     if (!atLeast(getPageRole(db, author.id, a.databaseId), "editor")) throw new Error(`${author.name} can no longer edit this database.`);
     return author;
   }
+
+  /** Whether this version knows the automation's trigger. One it can't read is shown as off (toAutomation) and never runs. */
+  const readable = (a: AutomationRow) => automationTriggerSchema.safeParse(a.trigger).success;
 
   const zoneOf = (a: AutomationRow) => {
     const trigger = automationTriggerSchema.safeParse(a.trigger);
@@ -557,11 +604,12 @@ export function createAutomations(app: FastifyInstance) {
     a: AutomationRow,
     author: UserRow,
     rowId: string | null,
+    lineId: string,
     opts: RunOptions & { at: Date },
     vars: Record<string, string>,
     ai?: AiOutcome,
   ): Promise<string | null> {
-    // A removed row is in the trash: its notices lead to the database.
+    // A removed row is in the trash: its notices lead to the database. A personal routine has neither.
     const pageId = rowId && !opts.removed ? rowId : a.databaseId;
     const result = await runButton(
       app,
@@ -569,15 +617,16 @@ export function createAutomations(app: FastifyInstance) {
       {
         config: { label: a.name, color: "default", steps: stepsOf(a), form: null },
         pageId,
-        row: rowId ? { databaseId: a.databaseId, id: rowId, ...(opts.removed ? { removed: opts.removed } : {}) } : null,
+        row: rowId && a.databaseId ? { databaseId: a.databaseId, id: rowId, ...(opts.removed ? { removed: opts.removed } : {}) } : null,
         // Notices about removed rows all lead to the database: named by the row too, each keeps its own entry in
         // the feed instead of replacing the one about the row removed before.
         source: opts.removed && rowId ? `automation:${a.id}:${rowId}` : `automation:${a.id}`,
         actor: opts.actor ?? null,
+        routine: { automationId: a.id, runId: lineId },
         vars,
         ...(ai ? { ai } : {}),
       },
-      { source: { kind: "block", pageId, blockId: "" }, form: {}, now: zonedMinute(opts.at, zoneOf(a)) },
+      { source: { kind: "block", pageId: pageId ?? "", blockId: "" }, form: {}, now: zonedMinute(opts.at, zoneOf(a)) },
     );
     return result.notes?.join(" ") || null;
   }
@@ -602,7 +651,7 @@ export function createAutomations(app: FastifyInstance) {
       .run();
     // Not when its line went with the automation, deleted meanwhile.
     if (!logged.changes) return;
-    if (status !== "skipped" && counts) afterRun(a, error);
+    if (status !== "skipped" && counts) afterRun(a, lineId, error);
     prune(a.id);
   }
 
@@ -612,6 +661,8 @@ export function createAutomations(app: FastifyInstance) {
     let note: string | null = null;
     let reason: AutomationSkipReason | null = null;
     const started = Date.now();
+    // Queued by a version that could read its trigger, or run again by hand: nothing runs.
+    if (!readable(a)) return end(a, lineId, 0, { reason: "nothing" });
     try {
       const author = authorOf(a);
       const zone = zoneOf(a);
@@ -635,7 +686,7 @@ export function createAutomations(app: FastifyInstance) {
           if (!reason) return;
         } else {
           db.update(automationRuns).set({ status: "running" }).where(eq(automationRuns.id, lineId)).run();
-          note = await act(a, author, rowId, { ...opts, at }, verdict.vars);
+          note = await act(a, author, rowId, lineId, { ...opts, at }, verdict.vars);
         }
       }
     } catch (err) {
@@ -660,6 +711,9 @@ export function createAutomations(app: FastifyInstance) {
   const asked = new Map<string, { opts: RunOptions; vars: Record<string, string> }>();
   // Runs whose AI run has to wait a moment, since the automation started one just before: queued in the log.
   const held = new Map<string, { automationId: string; rowId: string | null; removed: boolean; timer: NodeJS.Timeout }>();
+  /** Whether a run that waits this way will read this row too, as it is then: another run on it needs no turn of its own. */
+  const sharesTurn = (turn: { automationId: string; rowId: string | null; removed: boolean }, automationId: string, rowId: string | null) =>
+    turn.automationId === automationId && turn.rowId === rowId && !turn.removed;
 
   /**
    * Starts the AI run of an automation's first step, with its author's rights and budget. The run is "waiting" from
@@ -680,21 +734,22 @@ export function createAutomations(app: FastifyInstance) {
     if (isGuest(author)) throw guestForbidden();
     if (!aiStepsAllowed(db)) return "ai_off";
     const step = steps[0] as AiStep;
+    const { databaseId } = a;
     let row: DatabaseRow | null = opts.removed ?? null;
-    if (rowId && !row) {
-      const page = getRowPage(db, a.databaseId, rowId);
+    if (databaseId && rowId && !row) {
+      const page = getRowPage(db, databaseId, rowId);
       if (!page) return "nothing";
-      row = toRow(page, listProperties(db, a.databaseId));
+      row = toRow(page, listProperties(db, databaseId));
     }
     const request = await aiStepRequest(db, step, {
       author,
       call: caller(app, runnerOf(author).headers),
-      databaseId: a.databaseId,
+      databaseId,
       row,
       removed: !!opts.removed,
       // Never an address that somebody typed in a public form. A row keeps no trace of where its values came from (someone
       // may add a copy of an answer): while a form fills in the column, no address in it is read.
-      mayReadUrl: () => opts.origin !== "form" && !publicFormFills(app, a.databaseId, step.sources.rowUrl!),
+      mayReadUrl: () => databaseId !== null && opts.origin !== "form" && !publicFormFills(app, databaseId, step.sources.rowUrl!),
       now: zonedMinute(opts.at, zoneOf(a)),
     });
     // Changed, turned off, taken over or deleted while the row and the view were read: `abandon` ends only the runs that
@@ -734,7 +789,7 @@ export function createAutomations(app: FastifyInstance) {
   function hold(a: AutomationRow, rowId: string | null, lineId: string, opts: RunOptions, wait: number): AutomationSkipReason | null {
     const line = db.select({ key: automationRuns.key }).from(automationRuns).where(eq(automationRuns.id, lineId)).get();
     if (!line) return null;
-    if (!line.key && [...held.values()].some((h) => h.automationId === a.id && h.rowId === rowId && !h.removed)) {
+    if (!line.key && [...held.values()].some((turn) => sharesTurn(turn, a.id, rowId))) {
       db.delete(automationRuns).where(eq(automationRuns.id, lineId)).run();
       return null;
     }
@@ -781,14 +836,14 @@ export function createAutomations(app: FastifyInstance) {
     asked.delete(job.lineId);
     const a = db.select().from(automations).where(eq(automations.id, job.automationId)).get();
     if (!taken.changes || !a) return;
-    const { opts, rowId } = job;
+    const { opts, rowId, lineId } = job;
     let error: string | null = null;
     let note: string | null = null;
     let reason: AutomationSkipReason | null = null;
     try {
       const author = authorOf(a);
       // Turned off or taken over meanwhile (see abandon, which ends those it can at once).
-      if ((!a.enabled && !opts.manual) || author.id !== run.userId) reason = "changed";
+      if ((!a.enabled && !opts.manual) || author.id !== run.userId || !readable(a)) reason = "changed";
       else if (isGuest(author)) throw guestForbidden();
       else if (lacksWeb(stepsOf(a)[0], run.result)) reason = "no_web";
       else {
@@ -798,7 +853,7 @@ export function createAutomations(app: FastifyInstance) {
           if (!ai) throw new Error(t("ai.runError.delivery_failed"));
           // The conditions held when it was set off: after a restart, they are read again for the forecast's variables only.
           const verdict: Verdict = known ? { skip: null, vars: known.vars } : await checkConditions(a, rowId, author, zoneOf(a), at, opts.removed);
-          return act(a, author, rowId, { ...opts, at }, verdict.skip === null ? verdict.vars : {}, ai);
+          return act(a, author, rowId, lineId, { ...opts, at }, verdict.skip === null ? verdict.vars : {}, ai);
         });
       }
     } catch (err) {
@@ -907,8 +962,9 @@ export function createAutomations(app: FastifyInstance) {
    * Counts a run that went well or failed (a skip counts for nothing: no work to do, no forecast, too busy, the loop
    * guard). The first failure after a good run tells the author; the PAUSE_AFTER-th in a row pauses the automation,
    * tells them and goes into the activity log. Counting starts again after each pause, and after each change to it.
+   * `lineId`: the run's line.
    */
-  function afterRun(a: AutomationRow, error: string | null) {
+  function afterRun(a: AutomationRow, lineId: string, error: string | null) {
     const since = a.updatedAt?.getTime() ?? 0;
     const known = failures.get(a.id);
     // In a row so far, this run included. After a start, the log tells, but for failures before a pause they caused (the
@@ -924,7 +980,7 @@ export function createAutomations(app: FastifyInstance) {
     if (n === 1)
       tellAuthor(
         a,
-        "automation-failed",
+        `failed:${lineId}`,
         (l) => (a.name ? tIn(l, "automation.notice.failed", { name: a.name }) : tIn(l, "automation.notice.failedUnnamed")),
         (l) => tIn(l, "automation.notice.failedBody", { error, count: PAUSE_AFTER }),
       );
@@ -941,12 +997,12 @@ export function createAutomations(app: FastifyInstance) {
       .get();
     if (!paused) return;
     app.log.warn({ automation: a.id }, "An automation failed too many times in a row and was paused");
-    audit(db, null, { action: "automation.paused", actor: null, target: automationTarget(paused), details: { database: paused.databaseId } });
+    audit(db, null, { action: "automation.paused", actor: null, target: automationTarget(paused), details: auditPlace(paused) });
     tellAuthor(
       paused,
-      "auto-paused",
+      `paused:${paused.id}`,
       (l) => (paused.name ? tIn(l, "automation.notice.paused", { name: paused.name }) : tIn(l, "automation.notice.pausedUnnamed")),
-      (l) => tIn(l, "automation.notice.pausedBody", { error, count: PAUSE_AFTER }),
+      (l) => tIn(l, paused.databaseId ? "automation.notice.pausedBody" : "routine.notice.pausedBody", { error, count: PAUSE_AFTER }),
     );
   }
 
@@ -967,10 +1023,13 @@ export function createAutomations(app: FastifyInstance) {
   /** What a run a stop cut off says. */
   const interrupted = (automationId: string) => inAuthorsLanguage(automationId, "automation.runInterrupted");
 
-  /** Tells an automation's author something about it, in their feed (and by push and e-mail), in their language. */
-  function tellAuthor(a: AutomationRow, source: string, title: (locale: Locale) => string, body: (locale: Locale) => string) {
+  /**
+   * Tells an automation's author something about it, in their feed (and by push and e-mail), in their language. The entry
+   * opens the automation's history, whether or not it has a database. `key`: "<what>:<id of the run or the automation>".
+   */
+  function tellAuthor(a: AutomationRow, key: string, title: (locale: Locale) => string, body: (locale: Locale) => string) {
     track(
-      addNotification(app, { userId: a.createdBy, pageId: a.databaseId, key: `${source}:${a.id}`, kind: "system", title, body }).catch((err) =>
+      addRoutineNotice(app, { automationId: a.id, userId: a.createdBy, key, kind: "system", title, body }).catch((err) =>
         app.log.warn({ err, automation: a.id }, "Couldn't tell the author of an automation"),
       ),
     );
@@ -1183,22 +1242,33 @@ export function createAutomations(app: FastifyInstance) {
   /** Reports one row moved to the trash, as rowsRemoved does. */
   const rowRemoved = (removal: RowRemoval, wait = 2000) => rowsRemoved([removal], wait);
 
-  /** "Run now": a scheduled automation's steps, once, without a key (the schedule's own runs are unchanged), even while off. */
-  async function runNow(a: AutomationRow, wait = 2000) {
-    await waitFor([setOff(a, null, { manual: true })], wait);
+  /**
+   * Sets off a run by hand (even while the automation is off) and gives the id of its line in the log. That is another
+   * run's when it was left to one of the same row that waits its turn already (hold), and null when there is no line,
+   * the automation having been deleted meanwhile.
+   */
+  async function byHand(a: AutomationRow, rowId: string | null, opts: RunOptions, wait: number): Promise<string | null> {
+    const id = randomUUID();
+    await waitFor([setOff(a, rowId, { ...opts, manual: true }, id)], wait);
+    if (db.select({ id: automationRuns.id }).from(automationRuns).where(eq(automationRuns.id, id)).get()) return id;
+    return [...held].find(([, turn]) => sharesTurn(turn, a.id, rowId))?.[0] ?? null;
   }
 
+  /** "Run now": a scheduled automation's steps, once, without a key (the schedule's own runs are unchanged). See byHand. */
+  const runNow = (a: AutomationRow, wait = 2000): Promise<string | null> => byHand(a, null, {}, wait);
+
   /**
-   * "Run again": does a run of an automation that failed or was skipped once more, on the same row, as a run of its own
-   * (even while the automation is off). False when its row is gone.
+   * "Run again": does a run of an automation that failed or was skipped once more, on the same row, as a run of its own.
+   * Null when its row is gone, and nothing was set off. See byHand.
    */
-  async function runAgain(a: AutomationRow, line: Pick<RunLine, "rowId">, wait = 2000): Promise<boolean> {
+  async function runAgain(a: AutomationRow, line: Pick<RunLine, "rowId">, wait = 2000): Promise<string | null> {
     const { rowId } = line;
+    if (!rowId) return byHand(a, null, {}, wait);
+    if (!a.databaseId) return null;
     const trigger = automationTriggerSchema.safeParse(a.trigger);
-    const removed = rowId && trigger.success && trigger.data.type === "row_removed" ? rowAsItWas(a.databaseId, rowId) : null;
-    if (rowId && !removed && !getRowPage(db, a.databaseId, rowId)) return false;
-    await waitFor([setOff(a, rowId, { manual: true, ...(removed ? { removed } : {}) })], wait);
-    return true;
+    const removed = trigger.success && trigger.data.type === "row_removed" ? rowAsItWas(a.databaseId, rowId) : null;
+    if (!removed && !getRowPage(db, a.databaseId, rowId)) return null;
+    return byHand(a, rowId, removed ? { removed } : {}, wait);
   }
 
   /** A row as it is now, in the trash or not: what a removed row's run reads when it runs after a restart. */
@@ -1273,7 +1343,7 @@ export function createAutomations(app: FastifyInstance) {
     if (line.key) return { at: line.createdAt };
     if (!line.rowId) return { manual: true };
     const trigger = automationTriggerSchema.safeParse(a.trigger);
-    if (!trigger.success || trigger.data.type !== "row_removed") return { quiet: true };
+    if (!a.databaseId || !trigger.success || trigger.data.type !== "row_removed") return { quiet: true };
     const removed = rowAsItWas(a.databaseId, line.rowId);
     return removed ? { quiet: true, removed } : null;
   }
@@ -1376,8 +1446,10 @@ export function createAutomations(app: FastifyInstance) {
         if (claimed instanceof Promise) runs.push(claimed);
         continue;
       }
-      if (tr.type !== "date_reached") continue;
-      const properties = listProperties(db, a.databaseId);
+      // A date is a row's: a personal routine has none.
+      const { databaseId } = a;
+      if (tr.type !== "date_reached" || !databaseId) continue;
+      const properties = listProperties(db, databaseId);
       if (!properties.some((p) => p.id === tr.propertyId && p.type === "date")) {
         scans.delete(a.id);
         continue;
@@ -1386,7 +1458,7 @@ export function createAutomations(app: FastifyInstance) {
       const rows = db
         .select({ n: count(), newest: sql<number | null>`max(${pages.updatedAt})` })
         .from(pages)
-        .where(liveRows(a.databaseId))
+        .where(liveRows(databaseId))
         .get();
       const sig = JSON.stringify([rows?.n ?? 0, rows?.newest ?? null, a.createdAt.getTime(), a.updatedAt?.getTime() ?? null, zone, tr]);
       const memo = scans.get(a.id);
@@ -1398,7 +1470,7 @@ export function createAutomations(app: FastifyInstance) {
       // Reading a start in a time zone costs more than comparing its day: only starts near the window are read.
       const near = dateTriggerWindow(tr, now);
       let until = t + SCAN_MAX;
-      for (const page of listRowPages(db, a.databaseId)) {
+      for (const page of listRowPages(db, databaseId)) {
         const value = toRow(page, properties).values[tr.propertyId] as { start?: string } | null;
         if (!value?.start) continue;
         const day = value.start.slice(0, 10);

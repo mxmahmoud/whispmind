@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { eq } from "drizzle-orm";
+import { asc, eq, like } from "drizzle-orm";
 import { dateRunKey, dateTriggerTimes, dateTriggerWindow, dayIn, zonedInstant, type ChangeOrigin, type WeatherForecast } from "@whispmind/shared";
 import { removedRow } from "../src/automations.js";
-import { automationRuns, automations, pages } from "../src/db/schema.js";
+import { aiRuns, auditEvents, automationNotices, automationRuns, automations, pages, users } from "../src/db/schema.js";
+import { HttpError } from "../src/http.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -748,5 +750,277 @@ describe("automation triggers, conditions and time zones", () => {
     expect(into.json().error).toBe("bad_step");
     const elsewhere = await automation({ trigger: { type: "row_removed" }, steps: [{ type: "append_page", pageId: db, content: "{{row.title}}" }] });
     expect(elsewhere.statusCode, elsewhere.body).toBe(200);
+  });
+});
+
+describe("routines without a database", () => {
+  let alex: Client;
+  let alexId: string;
+  let ideas: string;
+  let title: string;
+
+  beforeEach(async () => {
+    alex = await inviteUser(app, boris, { name: "Alex", email: "alex@example.com", password: "a-long-password", locale: "en" });
+    alexId = await alex.id();
+    const made = (await alex.post("/api/databases", { workspaceId: await alex.personalWorkspace(), parentId: null, title: "Ideas" })).json().database;
+    ideas = made.id;
+    title = (made.properties as { id: string; type: string }[]).find((p) => p.type === "title")!.id;
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const daily = { type: "schedule", frequency: "daily", interval: 1, weekdays: [], monthDay: 1, time: "08:00", timeZone: "UTC", startDate: "2027-01-04", endDate: null };
+  /** The day after its first one, at this time: what the minute check is told. */
+  const at = (day: number, hhmm = "08:00") => new Date(`2027-01-0${day}T${hhmm}:00Z`);
+  /** A routine of Alex's, as it is stored: made before its schedule begins. */
+  function personal(values: Partial<typeof automations.$inferInsert> = {}): string {
+    const id = randomUUID();
+    app.db.insert(automations).values({ id, databaseId: null, name: "Morning", trigger: daily, steps: [], createdBy: alexId, createdAt: new Date(0), ...values }).run();
+    return id;
+  }
+  const addsIdea = (text: string) => ({ type: "add_row", databaseId: ideas, values: { [title]: text } });
+  const titles = async () => ((await alex.get(`/api/databases/${ideas}`)).json().database.rows as { title: string }[]).map((r) => r.title);
+  const stored = (id: string) => app.db.select().from(automations).where(eq(automations.id, id)).get()!;
+  const lines = (id: string) => app.db.select().from(automationRuns).where(eq(automationRuns.automationId, id)).orderBy(asc(automationRuns.createdAt)).all();
+  type Entry = { kind: string; pageId: string | null; link: string | null; pageTitle: string; title: string; excerpt: string };
+  const feed = async (c: Client) => (await c.get("/api/comments/notifications")).json().notifications as Entry[];
+  const inFeed = (id: string) => app.db.select().from(automationNotices).where(eq(automationNotices.automationId, id)).all();
+
+  it("runs one on its schedule, once per time, into a database its owner can edit", async () => {
+    const id = personal({ steps: [addsIdea("{{today}} {{now}}{{row.title}}")] });
+    await app.automations.tick(at(4, "07:59"));
+    expect(lines(id)).toEqual([]);
+    await app.automations.tick(at(4));
+    await app.automations.tick(at(4, "08:01"));
+    expect(await titles()).toEqual(["2027-01-04 2027-01-04T08:00"]);
+    expect(lines(id)).toMatchObject([{ status: "ok", rowId: null, key: "schedule:2027-01-04T08:00:00.000Z", error: null }]);
+    await app.automations.tick(at(5, "08:01"));
+    expect(await titles()).toHaveLength(2);
+    // It tells nobody by itself, and no database lists it.
+    expect(await feed(alex)).toEqual([]);
+    expect((await alex.get(`/api/databases/${ideas}/automations`)).json().automations).toEqual([]);
+
+    // Its owner's rights are read when it runs: a database that isn't theirs any more fails the step.
+    app.db.update(automations).set({ steps: [{ type: "add_row", databaseId: db, values: {} }] }).where(eq(automations.id, id)).run();
+    await app.automations.tick(at(6, "08:02"));
+    expect(lines(id).at(-1)).toMatchObject({ status: "error", error: expect.stringMatching(/^Step 1/) });
+  });
+
+  it("goes on with a run that a stop left in the queue", async () => {
+    const id = personal({ steps: [addsIdea("Queued")] });
+    app.db.insert(automationRuns).values({ id: "left", automationId: id, rowId: null, key: "schedule:2027-01-04T08:00:00.000Z", status: "queued", createdAt: at(4) }).run();
+    app.db.insert(automationRuns).values({ id: "by-hand", automationId: id, rowId: null, status: "queued", createdAt: at(4) }).run();
+    app.db.insert(automationRuns).values({ id: "cut", automationId: id, rowId: null, status: "running", createdAt: at(4) }).run();
+    await app.automations.tick(at(4, "08:01"));
+    expect(await titles()).toEqual(["Queued", "Queued"]);
+    expect(Object.fromEntries(lines(id).map((l) => [l.id, l.status]))).toEqual({ left: "ok", "by-hand": "ok", cut: "error" });
+  });
+
+  it("fails while its owner is disabled or a guest, which is told in the feed and opens the routine", async () => {
+    const id = personal({ steps: [addsIdea("Never")] });
+    app.db.update(users).set({ disabled: true }).where(eq(users.id, alexId)).run();
+    await app.automations.tick(at(4));
+    expect(lines(id)).toMatchObject([{ status: "error", error: expect.stringContaining("no longer has an account") }]);
+    expect(inFeed(id)).toEqual([]);
+
+    app.db.update(users).set({ disabled: false, role: "guest" }).where(eq(users.id, alexId)).run();
+    // Counted from here, as after a good run.
+    app.db.update(automations).set({ updatedAt: new Date() }).where(eq(automations.id, id)).run();
+    const failed = await app.automations.runNow(stored(id));
+    await settle();
+    expect(lines(id).find((l) => l.id === failed)).toMatchObject({ status: "error", error: "Guests can't have routines of their own." });
+    expect(inFeed(id)).toMatchObject([{ userId: alexId, key: `failed:${failed}`, kind: "system" }]);
+    expect(await feed(alex)).toMatchObject([
+      { kind: "system", pageId: null, link: `/routines/${id}?tab=history`, pageTitle: "Morning", title: "Automation “Morning” failed", excerpt: expect.stringContaining("Guests can't have routines") },
+    ]);
+
+    // After five in a row it is paused, says so without naming a database, and the log says it is somebody's own.
+    for (let i = 0; i < 4; i++) await app.automations.runNow(stored(id));
+    await settle();
+    expect(stored(id)).toMatchObject({ enabled: false, pausedReason: "errors" });
+    const paused = (await feed(alex)).find((n) => n.title.includes("paused"))!;
+    expect(paused).toMatchObject({ kind: "system", pageId: null, link: `/routines/${id}?tab=history` });
+    expect(paused.excerpt).toContain("failed 5 times in a row");
+    expect(paused.excerpt).not.toContain("database");
+    expect(inFeed(id).map((n) => n.key).sort()).toEqual([`failed:${failed}`, `paused:${id}`]);
+    const logged = app.db.select().from(auditEvents).where(like(auditEvents.action, "automation.%")).all();
+    expect(logged).toMatchObject([{ action: "automation.paused", targetId: id, details: { personal: true } }]);
+    expect(await titles()).toEqual([]);
+    expect(await feed(boris)).toEqual([]);
+  });
+
+  it("still tells about a page when a database's routine has one, and its owner of its failures in the feed", async () => {
+    const res = await automation({ name: "Relance", enabled: true, trigger: { type: "row_added" }, steps: [{ type: "notify", to: [{ kind: "users", userIds: [alexId] }, { kind: "runner" }], title: "Ajoutée : {{row.title}}" }] });
+    const id = res.json().automation.id as string;
+    await boris.put(`/api/pages/${db}/shares`, { userId: alexId, role: "viewer" });
+    // By a script: the author of the change is told nothing of it otherwise.
+    const token = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [ws], readOnly: false, expiresInDays: null })).json().token as string;
+    const added = await new Client(app).post(`/api/databases/${db}/rows`, { title: "EDF", values: {} }, { authorization: `Bearer ${token}` });
+    const row = added.json().row.id as string;
+    await settle();
+    for (const c of [alex, boris]) expect(await feed(c)).toMatchObject([{ kind: "automation", pageId: row, title: "Ajoutée : EDF" }]);
+    expect(inFeed(id)).toEqual([]);
+
+    app.db.update(automations).set({ steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] }).where(eq(automations.id, id)).run();
+    await addRow("Eau");
+    await settle();
+    expect((await feed(boris))[0]).toMatchObject({ kind: "system", pageId: null, link: `/routines/${id}?tab=history`, pageTitle: "Relance", title: "L'automatisation « Relance » a échoué" });
+    expect(await feed(alex)).toHaveLength(1);
+  });
+
+  it("lists a routine whose trigger it doesn't know as off, and never runs it", async () => {
+    const good = (await automation({ name: "Bonne", trigger: { type: "row_added" }, steps: [{ type: "update_row", values: { [note]: "vue" } }] })).json().automation.id;
+    const odd = (await automation({ name: "Autre", trigger: { type: "row_added" }, steps: [{ type: "update_row", values: { [note]: "jamais" } }] })).json().automation.id;
+    app.db.update(automations).set({ trigger: { type: "full_moon", at: 3 }, access: { edit: "someone" } }).where(eq(automations.id, odd)).run();
+    app.db.update(automations).set({ access: { edit: "owner", ask: false }, runCounts: { day: [1, 2] } }).where(eq(automations.id, good)).run();
+    const line = { id: "past", automationId: odd, rowId: null, status: "error", error: "x", outcome: { rows: 2 }, held: { ai: { text: "Not for the list" }, at: "2027-01-04" } };
+    app.db.insert(automationRuns).values(line).run();
+    const row = await addRow("EDF");
+    await settle();
+    await app.automations.tick(new Date());
+    expect((await values(row))[note]).toBe("vue");
+
+    const res = await boris.get(`/api/databases/${db}/automations`);
+    expect(res.statusCode, res.body).toBe(200);
+    const list = res.json().automations;
+    expect(list).toMatchObject([
+      { id: good, enabled: true, trigger: { type: "row_added" }, access: { edit: "owner", ask: false }, runs: [{ status: "ok", outcome: null }] },
+      // What can't be read of who may change it lets nobody but the owner in.
+      { id: odd, enabled: false, trigger: { type: "unreadable" }, access: { edit: "owner", ask: true }, runs: [{ id: "past", status: "error", outcome: { rows: 2 } }] },
+    ]);
+    // Neither how often it ran nor a result that waits is anything the list says.
+    expect(res.body).not.toMatch(/runCounts|held|Not for the list/);
+
+    // By hand, a past run of it runs nothing either, and sending the trigger back is refused.
+    expect((await boris.post(`/api/automations/${odd}/run`, { runId: "past" })).statusCode).toBe(200);
+    expect(lines(odd).at(-1)).toMatchObject({ status: "skipped", error: "nothing" });
+    expect((await boris.put(`/api/automations/${odd}`, { name: "Autre", trigger: list[1].trigger, steps: list[1].steps })).statusCode).toBe(400);
+    expect(stored(odd).trigger).toEqual({ type: "full_moon", at: 3 });
+  });
+
+  it("tells its owner of rain at a place, only when it is forecast", async () => {
+    expect((await boris.put("/api/admin/settings", { weather: true })).statusCode).toBe(200);
+    const day = (weatherCode: number) => ({ date: "2027-01-04", weatherCode, max: 9.6, min: 3.4 });
+    const forecast = (weatherCode: number): WeatherForecast => ({ current: { temperature: 4, apparentTemperature: 2, weatherCode, windSpeed: 10 }, days: [day(weatherCode)] });
+    const asked = vi.spyOn(app.weather, "forecast").mockResolvedValue(forecast(61));
+    const id = personal({
+      name: "Umbrella",
+      conditions: [{ type: "weather", place: { name: "Lyon", latitude: 45.76, longitude: 4.84 }, day: 0, is: "rain" }],
+      steps: [{ type: "notify", to: [{ kind: "runner" }], title: "{{weather.summary}} in {{weather.place}}", body: "{{weather.min}} to {{weather.max}} °C" }],
+    });
+    await app.automations.tick(at(4));
+    expect(asked).toHaveBeenCalledWith(45.76, 4.84);
+    expect(await feed(alex)).toMatchObject([{ kind: "automation", pageId: null, link: `/routines/${id}?tab=history`, pageTitle: "Umbrella", title: "Rain in Lyon", excerpt: "3 to 10 °C" }]);
+
+    // Dry the next day, and no answer the day after: skipped, which is no failure, and nothing is sent.
+    asked.mockResolvedValue(forecast(0));
+    await app.automations.tick(at(5, "08:01"));
+    asked.mockRejectedValue(new Error("offline"));
+    await app.automations.tick(at(6, "08:02"));
+    await settle();
+    expect(lines(id).map((l) => [l.status, l.error])).toEqual([
+      ["ok", null],
+      ["skipped", "conditions"],
+      ["skipped", "weather_unavailable"],
+    ]);
+    expect(await feed(alex)).toHaveLength(1);
+    // A condition about a row never holds where there is none.
+    const odd = personal({ conditions: [{ type: "row", filter: { mode: "and", children: [{ propertyId: note, operator: "is_empty" }] } }], steps: [addsIdea("Never")] });
+    await app.automations.tick(at(4));
+    expect(lines(odd)).toMatchObject([{ status: "skipped", error: "conditions" }]);
+  });
+
+  it("gives the id of the line of a run by hand, and none when there is nothing to run", async () => {
+    const id = personal({ enabled: false, steps: [addsIdea("By hand")] });
+    const first = await app.automations.runNow(stored(id));
+    expect(lines(id)).toMatchObject([{ id: first, status: "ok" }]);
+    const again = await app.automations.runAgain(stored(id), { rowId: null });
+    expect(again).not.toBe(first);
+    expect(lines(id).map((l) => l.id).sort()).toEqual([first, again].sort());
+    expect(await titles()).toEqual(["By hand", "By hand"]);
+    // A run that finds its condition unmet has a line all the same.
+    app.db.update(automations).set({ conditions: "unreadable" }).where(eq(automations.id, id)).run();
+    const skipped = await app.automations.runNow(stored(id));
+    expect(lines(id).find((l) => l.id === skipped)).toMatchObject({ status: "skipped", error: "conditions" });
+    // There is no row without a database.
+    expect(await app.automations.runAgain(stored(id), { rowId: "row" })).toBeNull();
+
+    const onRow = (await automation({ trigger: { type: "row_added" }, steps: [{ type: "update_row", values: { [note]: "vue" } }] })).json().automation.id;
+    const row = await addRow("EDF");
+    await settle();
+    const [ran] = lines(onRow);
+    const more = await app.automations.runAgain(stored(onRow), ran!);
+    expect(lines(onRow).find((l) => l.id === more)).toMatchObject({ rowId: row, status: "ok" });
+    await boris.delete(`/api/pages/${row}`);
+    const count = lines(onRow).length;
+    expect(await app.automations.runAgain(stored(onRow), ran!)).toBeNull();
+    expect(lines(onRow)).toHaveLength(count);
+  });
+
+  it("asks an AI step with nothing of a row or a database, and joins a run by hand to the one that waits its turn", async () => {
+    expect((await boris.put("/api/admin/settings", { aiRuns: true, aiAutomations: true })).statusCode).toBe(200);
+    const sources = { row: true, rowUrl: "p", viewId: null, workspace: false, web: false, domains: [] };
+    const steps = [{ type: "ai", instructions: "Write a line for {{today}}.", sources, depth: "quick", output: { kind: "text" } }, { type: "notify", to: [{ kind: "runner" }], title: "{{ai.text}}" }];
+    const id = personal({ steps });
+    const start = vi.spyOn(app.aiRuns, "start").mockResolvedValue({} as never);
+    const first = await app.automations.runNow(stored(id));
+    expect(lines(id)).toMatchObject([{ id: first, status: "waiting", rowId: null }]);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start.mock.calls[0]![0]).toBe(alexId);
+    expect(start.mock.calls[0]![1]).toMatchObject({ origin: "automation", originId: id, originKey: first, request: { data: [], rowUrl: null } });
+
+    // The service wants a moment between two runs: the next one waits its turn, and one more by hand is that same run.
+    start.mockRejectedValue(new HttpError(429, "ai_run_limit", "Later", { limit: "cool_down", retryAfter: 60 }));
+    const second = await app.automations.runNow(stored(id));
+    expect(lines(id).find((l) => l.id === second)).toMatchObject({ status: "queued" });
+    expect(await app.automations.runNow(stored(id))).toBe(second);
+    expect(lines(id)).toHaveLength(2);
+  });
+
+  it("is changed, turned off, run and deleted by its owner in the app, and does not exist for anyone else", async () => {
+    const id = personal({ steps: [addsIdea("Mine")] });
+    const body = { name: "Evening", trigger: daily, steps: [addsIdea("Mine too")] };
+    const spaces = [await alex.personalWorkspace()];
+    const token = (await alex.post("/api/tokens", { name: "Script", workspaceIds: spaces, readOnly: false, expiresInDays: null })).json().token as string;
+    expect(token).toBeTruthy();
+    const script = { authorization: `Bearer ${token}` };
+    for (const [who, client, headers] of [["an administrator", boris, {}], ["a token", new Client(app), script]] as const) {
+      expect((await client.request("PUT", `/api/automations/${id}`, body, headers)).statusCode, who).toBe(404);
+      expect((await client.request("POST", `/api/automations/${id}/enabled`, { enabled: false }, headers)).statusCode, who).toBe(404);
+      expect((await client.request("DELETE", `/api/automations/${id}`, undefined, headers)).statusCode, who).toBe(404);
+    }
+    expect((await boris.post(`/api/automations/${id}/run`, {})).statusCode).toBe(404);
+    expect(stored(id)).toMatchObject({ name: "Morning", enabled: true, createdBy: alexId });
+
+    const saved = await alex.put(`/api/automations/${id}`, body);
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(saved.json().automation).toMatchObject({ databaseId: null, name: "Evening", access: { edit: "editors", ask: false } });
+    // Nothing about rows, which it doesn't have.
+    for (const change of [{ trigger: { type: "row_added" } }, { trigger: { type: "date_reached", propertyId: echeance } }, { steps: [{ type: "update_row", values: {} }] }])
+      expect((await alex.put(`/api/automations/${id}`, { ...body, ...change })).statusCode).toBe(400);
+    expect((await alex.post(`/api/automations/${id}/run`, {})).statusCode).toBe(200);
+    await settle();
+    expect(await titles()).toEqual(["Mine too"]);
+    expect((await alex.post(`/api/automations/${id}/enabled`, { enabled: false })).json().automation.enabled).toBe(false);
+    expect((await alex.delete(`/api/automations/${id}`)).statusCode).toBe(200);
+    expect(app.db.select().from(automations).where(eq(automations.id, id)).get()).toBeUndefined();
+    const logged = app.db.select().from(auditEvents).where(like(auditEvents.action, "automation.%")).orderBy(asc(auditEvents.createdAt), asc(auditEvents.id)).all();
+    expect(logged.map((e) => [e.action, e.details])).toEqual([
+      ["automation.changed", { personal: true, keys: expect.arrayContaining(["name", "steps"]) }],
+      ["automation.disabled", { personal: true }],
+      ["automation.deleted", { personal: true }],
+    ]);
+  });
+
+  it("names its AI runs to its owner, with no page to open", async () => {
+    const mine = personal();
+    const theirs = personal({ name: "Not Alex's", createdBy: await boris.id() });
+    const run = (originId: string, key: string) =>
+      app.db.insert(aiRuns).values({ id: key, userId: alexId, origin: "automation", originId, originKey: key, recipe: "task", input: {}, status: "done" }).run();
+    run(mine, "r1");
+    run(theirs, "r2");
+    const res = await alex.get("/api/ai/runs");
+    expect(res.statusCode, res.body).toBe(200);
+    const list = res.json().runs as { id: string; title: string | null; pageId: string | null }[];
+    expect(Object.fromEntries(list.map((r) => [r.id, [r.title, r.pageId]]))).toEqual({ r1: ["Morning", null], r2: [null, null] });
   });
 });

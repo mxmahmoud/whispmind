@@ -723,7 +723,7 @@ describe("automations in templates", () => {
     expect(shared.automations).toBe(2);
     expect((await use(alice, { id: shared.id })).state).toEqual({ Tell: false, Weekly: false });
     const target = await alice.createPage(ws, "");
-    const template = (await use(alice)).made[0]!.databaseId;
+    const template = (await use(alice)).made[0]!.databaseId!;
     const templatePage = page(template).parentId!;
     await alice.patch(`/api/pages/${templatePage}`, { template: true });
     expect((await token.post(`/api/pages/${target}/apply-template`, { templateId: templatePage })).statusCode).toBe(200);
@@ -1120,14 +1120,14 @@ describe("the planning hub", () => {
     const refused = await enable(token, tell.id);
     expect(refused.statusCode).toBe(403);
     expect(refused.json().error).toBe("notify_token");
-    expect(automationsOf([tell.databaseId]).find((a) => a.id === tell.id)!.enabled).toBe(false);
+    expect(automationsOf([tell.databaseId!]).find((a) => a.id === tell.id)!.enabled).toBe(false);
     // One that tells nobody may be turned on with it.
     expect((await enable(token, stamp.id)).statusCode).toBe(200);
     // Alice may, in the app; the token may pause it again, not turn it back on.
     expect((await enable(alice, tell.id)).statusCode).toBe(200);
     expect((await enable(token, tell.id, false)).statusCode).toBe(200);
     expect((await enable(token, tell.id)).statusCode).toBe(403);
-    expect(automationsOf([tell.databaseId]).find((a) => a.id === tell.id)!.enabled).toBe(false);
+    expect(automationsOf([tell.databaseId!]).find((a) => a.id === tell.id)!.enabled).toBe(false);
   });
 
   it("has its automations that notify people turned on by a member, never by a guest", async () => {
@@ -1145,7 +1145,7 @@ describe("the planning hub", () => {
     expect((await enable(gina, stamp.id)).statusCode).toBe(200);
     // Boris, a member who may edit it, may.
     expect((await enable(boris, tell.id)).statusCode).toBe(200);
-    expect(automationsOf([tell.databaseId]).find((a) => a.id === tell.id)!.enabled).toBe(true);
+    expect(automationsOf([tell.databaseId!]).find((a) => a.id === tell.id)!.enabled).toBe(true);
   });
 
   it("ships two automations that ask the AI, switched off: a summary of the tasks due soon, and events nearby", () => {

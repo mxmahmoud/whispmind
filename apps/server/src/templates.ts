@@ -196,7 +196,10 @@ export async function copyTreeCounted(
 
   // The automations that come along, read before anything is written (see above).
   const carried = (databases.length ? db.select().from(automations).where(inArray(automations.databaseId, databases)).orderBy(asc(automations.createdAt)).all() : [])
-    .map((a) => {
+    .map(({ databaseId, ...saved }) => {
+      // Never one without a database: they were looked up by theirs.
+      if (!databaseId) return null;
+      const a = { ...saved, databaseId };
       const trigger = automationTriggerSchema.safeParse(a.trigger);
       const steps = z.array(buttonStepSchema).min(1).safeParse(a.steps);
       const conditions = readConditions(a.conditions);
