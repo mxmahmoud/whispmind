@@ -24,7 +24,8 @@ import { AI_INFO_KEY } from "../ai/hooks";
 import { formatElapsed } from "../ai/runState";
 
 const settingsKey = ["admin", "settings"];
-const serviceKey = ["admin", "ai", "service"];
+/** What the assistant plugin says of itself. It changes with the plugin, so a change of plugins reads it again. */
+export const AI_SERVICE_KEY = ["admin", "ai", "service"] as const;
 const runsKey = ["admin", "ai", "runs"];
 
 /** How often the list of runs is read while one is under way, and otherwise (only their owners get live events). */
@@ -108,11 +109,36 @@ function showAssistantSettings(e: MouseEvent) {
   row?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-const assistantLink = (
-  <a href="#plugins" onClick={showAssistantSettings} className="text-blue-600 hover:underline" data-ai-plugin-link>
-    {t("ai.admin.pluginLink")}
-  </a>
-);
+function AssistantLink() {
+  return (
+    <a href="#plugins" onClick={showAssistantSettings} className="text-blue-600 hover:underline" data-ai-plugin-link>
+      {t("ai.admin.pluginLink")}
+    </a>
+  );
+}
+
+/** What is saved on its own: each switch, the domain lists and the limits. */
+export type SavePart = (typeof AI_SWITCHES)[number]["key"] | "lists" | "limits";
+/** How the last save went: `error` is null when it was saved. */
+export type SaveOutcome = { part: SavePart; error: unknown } | null;
+
+/** The outcome of a save, beside what was saved: the section is too long to tell it in one place. */
+export function SaveResult({ outcome, part }: { outcome: SaveOutcome; part: SavePart }) {
+  if (outcome?.part !== part) return null;
+  return (
+    <div className="mt-1" data-ai-save={part}>
+      {outcome.error ? (
+        <div role="alert">
+          <ErrorText error={outcome.error} />
+        </div>
+      ) : (
+        <p className="flex items-center gap-1 text-sm text-green-600" role="status">
+          <Check size={14} /> {t("common.saved")}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** The search service beside the web switch: chosen in the plugin, shown here with what is wrong with it. */
 function SearchStatus({ web }: { web: AssistantService["web"] }) {
@@ -134,7 +160,7 @@ export function AiAdmin() {
   const settings = useQuery({ queryKey: settingsKey, queryFn: async () => (await api<{ settings: InstanceSettings }>("/admin/settings")).settings });
   // null: the plugin is off (its routes answer 404).
   const service = useQuery({
-    queryKey: serviceKey,
+    queryKey: AI_SERVICE_KEY,
     queryFn: () =>
       api<AssistantService>("/plugins/assistant/info").catch((e) => {
         if (e instanceof ApiError && e.status === 404) return null;
@@ -142,45 +168,46 @@ export function AiAdmin() {
       }),
     refetchOnMount: "always",
   });
-  const [error, setError] = useState<unknown>(null);
-  const [saved, setSaved] = useState(false);
+  const [outcome, setOutcome] = useState<SaveOutcome>(null);
   const [limits, setLimits] = useState<LimitDraft>({});
   const [lists, setLists] = useState<ListDraft>({});
   const s = settings.data;
   if (!s) return null;
 
   /** Saves a change; false when the server refused it (the error is shown). Settings left out keep their value. */
-  async function save(patch: Partial<InstanceSettings>): Promise<boolean> {
-    setError(null);
-    setSaved(false);
+  async function save(part: SavePart, patch: Partial<InstanceSettings>): Promise<boolean> {
+    setOutcome(null);
     try {
       const res = await api<{ settings: InstanceSettings }>("/admin/settings", { method: "PUT", body: patch });
       qc.setQueryData(settingsKey, res.settings);
       await Promise.all([qc.invalidateQueries({ queryKey: AI_INFO_KEY }), qc.invalidateQueries({ queryKey: runsKey })]);
-      setSaved(true);
+      setOutcome({ part, error: null });
       return true;
-    } catch (e) {
-      setError(e);
+    } catch (error) {
+      setOutcome({ part, error });
       return false;
     }
   }
 
+  /** Something typed since: "Saved" no longer holds. An error stays until the next save. */
+  const unmarkSaved = () => setOutcome((o) => (o?.error ? o : null));
+
   const toggle = (key: (typeof AI_SWITCHES)[number]["key"], on: boolean) => {
     // The web turned on takes the domains typed and not saved yet along, so that they hold from the first moment.
     const typed = key === "aiWeb" && on ? listPatch(lists) : {};
-    void save({ ...typed, [key]: on }).then((ok) => ok && key === "aiWeb" && on && setLists({}));
+    void save(key, { ...typed, [key]: on }).then((ok) => ok && key === "aiWeb" && on && setLists({}));
   };
 
   const saveLists = (e: FormEvent) => {
     e.preventDefault();
-    void save(listPatch(lists)).then((ok) => ok && setLists({}));
+    void save("lists", listPatch(lists)).then((ok) => ok && setLists({}));
   };
 
   const saveLimits = (e: FormEvent) => {
     e.preventDefault();
     const patch = limitPatch(limits);
     if (!Object.keys(patch).length) return setLimits({});
-    void save(patch).then((ok) => ok && setLimits({}));
+    void save("limits", patch).then((ok) => ok && setLimits({}));
   };
 
   const missing = service.data === null || service.data?.configured === false;
@@ -194,7 +221,10 @@ export function AiAdmin() {
     <section data-ai-admin>
       <h2 className="mb-1 text-lg font-semibold">{t("ai.admin.title")}</h2>
       <p className="mb-1 text-sm text-neutral-500">{t("ai.admin.intro")}</p>
-      <p className="mb-4 text-sm">{assistantLink}</p>
+      <p className="mb-4 text-sm">
+        <AssistantLink />
+      </p>
+      <ErrorText error={service.error} />
       {missing && (
         <p className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-ai-no-service>
           {t("ai.admin.pluginOff")}
@@ -221,6 +251,9 @@ export function AiAdmin() {
                 </span>
               </label>
               {key === "aiWeb" && <SearchStatus web={service.data?.web} />}
+              <div className="ml-6">
+                <SaveResult outcome={outcome} part={key} />
+              </div>
             </div>
           );
         })}
@@ -240,7 +273,7 @@ export function AiAdmin() {
                 placeholder="example.org"
                 value={lists[key] ?? s[key].join("\n")}
                 onChange={(e) => {
-                  setSaved(false);
+                  unmarkSaved();
                   setLists((x) => ({ ...x, [key]: e.target.value }));
                 }}
                 data-ai-setting={key}
@@ -251,6 +284,7 @@ export function AiAdmin() {
         <Button type="submit" className="mt-1" disabled={!Object.keys(lists).length}>
           {t("common.save")}
         </Button>
+        <SaveResult outcome={outcome} part="lists" />
       </form>
 
       <form className="mt-6 text-sm" onSubmit={saveLimits}>
@@ -270,7 +304,7 @@ export function AiAdmin() {
                   required
                   value={limits[field.key] ?? String(s[field.key])}
                   onChange={(e) => {
-                    setSaved(false);
+                    unmarkSaved();
                     setLimits((x) => ({ ...x, [field.key]: e.target.value }));
                   }}
                   data-ai-setting={field.key}
@@ -283,14 +317,8 @@ export function AiAdmin() {
         <Button type="submit" className="mt-3" disabled={!Object.keys(limits).length}>
           {t("common.save")}
         </Button>
+        <SaveResult outcome={outcome} part="limits" />
       </form>
-
-      {saved && (
-        <p className="mt-2 flex items-center gap-1 text-sm text-green-600" role="status">
-          <Check size={14} /> {t("common.saved")}
-        </p>
-      )}
-      <ErrorText error={error ?? service.error} />
 
       {/* With runs off the routes of runs answer 404. */}
       {s.aiRuns && <AiAdminRuns />}

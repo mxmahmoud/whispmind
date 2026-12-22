@@ -1,12 +1,13 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { ChevronRight, CircleAlert, CircleCheck, FolderOpen, PackagePlus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { changedTies, t, type AdminPluginInfo, type PluginSetting } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { pickFiles } from "../editor/upload";
 import { Button, ErrorText, Rich } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
-import { showAdminSection } from "../admin/AiAdmin";
+import { AI_SERVICE_KEY, showAdminSection } from "../admin/AiAdmin";
+import { AI_INFO_KEY } from "../ai/hooks";
 
 interface AdminPluginList {
   plugins: AdminPluginInfo[];
@@ -35,6 +36,14 @@ function matches(p: AdminPluginInfo, query: string) {
 }
 
 /**
+ * Reads again, after plugins changed, what shows them or what they offer: the list here, the plugins the pages load,
+ * and what the assistant says of itself (to Administration › AI, and to whatever offers AI runs).
+ */
+export function refreshPluginData(qc: QueryClient) {
+  return Promise.all([["admin", "plugins"], ["plugins"], AI_SERVICE_KEY, AI_INFO_KEY].map((queryKey) => qc.invalidateQueries({ queryKey })));
+}
+
+/**
  * Administration section: turn plugins on or off and fill in their settings. The setup assistant shows some of them
  * only (`only`) or all but some (`except`).
  */
@@ -46,7 +55,7 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
     queryFn: () => api<AdminPluginList>("/admin/plugins"),
   });
   // Pages load the blocks and code of plugins: they need the new list.
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["admin", "plugins"] }), qc.invalidateQueries({ queryKey: ["plugins"] })]);
+  const refresh = () => refreshPluginData(qc);
   const update = useMutation({
     mutationFn: ({ id, ...body }: { id: string; enabled?: boolean; values?: Values }) => api(`/admin/plugins/${id}`, { method: "PATCH", body }),
     onSettled: refresh,

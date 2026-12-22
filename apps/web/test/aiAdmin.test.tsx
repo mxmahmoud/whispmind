@@ -2,7 +2,7 @@ import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_INSTANCE_SETTINGS, instanceSettingsInput, type AiAdminRun, type AiRunSummary } from "@whispmind/shared";
+import { DEFAULT_INSTANCE_SETTINGS, instanceSettingsInput, setLocaleResolver, type AiAdminRun, type AiRunSummary } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load.
 vi.hoisted(() => {
@@ -11,8 +11,10 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 
-import { AI_LIMIT_FIELDS, AI_SWITCHES, AI_WEB_LISTS, AiAdmin, limitBounds, limitPatch, listPatch } from "../src/admin/AiAdmin";
+import { AI_LIMIT_FIELDS, AI_SERVICE_KEY, AI_SWITCHES, AI_WEB_LISTS, AiAdmin, limitBounds, limitPatch, listPatch, SaveResult } from "../src/admin/AiAdmin";
 import { AiActivity, canStopRun, runProblemText, runStatusText } from "../src/ai/AiActivity";
+import { AI_INFO_KEY } from "../src/ai/hooks";
+import { refreshPluginData } from "../src/pages/PluginsAdmin";
 
 function render<P extends object>(node: FunctionComponent<P>, props: P, data: [readonly unknown[], unknown][] = []) {
   const client = new QueryClient();
@@ -59,7 +61,7 @@ const adminRun = (over: Partial<AiAdminRun>): AiAdminRun => ({
 
 const adminData = (aiRuns: boolean, service: unknown, runs: AiAdminRun[] = []): [readonly unknown[], unknown][] => [
   [["admin", "settings"], { ...DEFAULT_INSTANCE_SETTINGS, aiRuns }],
-  [["admin", "ai", "service"], service],
+  [AI_SERVICE_KEY, service],
   [["admin", "ai", "runs"], runs],
 ];
 
@@ -103,6 +105,31 @@ describe("Administration › AI", () => {
     expect(html).toContain("search.example.org: no address");
     // The plugin's page is where the service and the model are chosen.
     expect(html).toContain("data-ai-plugin-link");
+  });
+
+  it("reads the assistant's state again after a change of plugins", async () => {
+    const client = new QueryClient();
+    const keys = [AI_SERVICE_KEY, AI_INFO_KEY, ["admin", "plugins"], ["plugins"]];
+    for (const key of keys) client.setQueryData(key, null);
+    await refreshPluginData(client);
+    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated, key.join(" ")).toBe(true);
+  });
+
+  it("words the link to the plugin in the language of the moment", () => {
+    setLocaleResolver(() => "de");
+    try {
+      expect(render(AiAdmin, {}, adminData(true, { configured: true }))).toContain("Einstellungen des Plugins");
+    } finally {
+      setLocaleResolver(() => "en");
+    }
+  });
+
+  it("tells how a save went beside what was saved only", () => {
+    const failed = { part: "aiWeb" as const, error: new Error("Not a domain") };
+    expect(render(SaveResult, { outcome: failed, part: "aiWeb" })).toContain("Not a domain");
+    expect(render(SaveResult, { outcome: failed, part: "limits" })).toBe("");
+    expect(render(SaveResult, { outcome: { part: "lists", error: null }, part: "lists" })).toContain("Saved");
+    expect(render(SaveResult, { outcome: null, part: "lists" })).toBe("");
   });
 
   it("lists everyone's runs only while runs are on, with a stop for those that can be stopped", () => {
