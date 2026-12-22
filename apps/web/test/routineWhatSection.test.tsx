@@ -55,7 +55,7 @@ describe("the three choices", () => {
     standIn.ai = false;
     await create();
     expect(radio("task")!.hasAttribute("disabled")).toBe(true);
-    expect(section("what").textContent).toContain(t("automation.aiOff"));
+    expect(section("what").textContent).toContain(t("routine.what.aiOff"));
     expect(radio("steps")!.hasAttribute("disabled")).toBe(false);
   });
 

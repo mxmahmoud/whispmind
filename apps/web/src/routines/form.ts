@@ -265,6 +265,33 @@ export function withSources(form: RoutineForm, sources: AiStepSources): RoutineF
   return { ...form, access, steps: form.steps.map((s, i) => (i === 0 && s.type === "ai" ? { ...s, sources } : s)) };
 }
 
+/**
+ * The form of an unsaved routine without the database picked for it, and without what only that database could give:
+ * a condition on its rows, the reading of the row or of one of its views, and editing by its editors.
+ */
+export function withoutDatabase(form: RoutineForm): RoutineForm {
+  const next: RoutineForm = {
+    ...form,
+    databaseId: null,
+    conditions: form.conditions.filter((c) => c.type !== "row"),
+    access: { ...form.access, edit: "owner" },
+  };
+  const sources = sourcesOf(next);
+  return sources ? withSources(next, { ...sources, row: false, rowUrl: null, viewId: null }) : next;
+}
+
+/**
+ * What was typed while a save was on its way, kept on top of what the save made of the routine: its id, whose it is,
+ * and the title a new page got with its first save. `sent` is the form that was saved.
+ */
+export function keptAfterSave(typed: RoutineForm, saved: RoutineForm, sent: RoutineForm): RoutineForm {
+  const next: RoutineForm = { ...typed, id: saved.id, databaseId: saved.databaseId, owned: saved.owned };
+  const { result } = next.task;
+  if (sent.id === null && next.kind === "task" && result.to === "page" && !result.title.trim() && saved.task.result.to === "page")
+    return { ...next, task: { ...next.task, result: { ...result, title: saved.task.result.title } } };
+  return next;
+}
+
 /* ---------- What is still missing ---------- */
 
 const readsNothing = (s: AiStepSources) => !s.workspace && !s.web && !s.row && !s.rowUrl && !s.viewId && !s.pages?.length && !s.databases?.length;

@@ -14,8 +14,9 @@ vi.mock("../src/lib/confirm", () => ({ askConfirm: (message: string) => standIn.
 import { ApiError } from "../src/lib/api";
 import { secondLine } from "../src/routines/listText";
 import { RoutineEditor } from "../src/routines/RoutineEditor";
+import { propsOf } from "./fakeDom";
 import {
-  address, all, automation, button, choose, chosen, click, doc, draw, one, openRows, radio, rows, section, setup, standIn, status, store, summary, teardown, toggleRow, type, value,
+  address, all, automation, button, choose, chosen, click, does, doc, draw, history, key, one, openRows, radio, rows, section, setup, standIn, status, store, summary, teardown, toggleRow, type, value,
 } from "./routineStandIn";
 
 const close = vi.fn();
@@ -42,6 +43,14 @@ const menu = async (entry: "run-now" | "delete") => {
   await click(one(`[data-routine-${entry}]`));
 };
 const theSwitch = () => one("[role='switch']");
+const shownName = () => propsOf(name()).value;
+const alertIn = (row: string) => one("[role='alert']", section(row))?.textContent;
+/** Holds back the server's answer to the next save; the function given back lets it come. */
+const holdSave = () => {
+  let answer = () => {};
+  standIn.held = new Promise<void>((done) => (answer = done));
+  return () => does(answer);
+};
 const body = () => standIn.calls.filter((c) => c.method !== "GET").at(-1)!.body;
 /** Writes a message's title, through the row. */
 const writeTitle = async (text: string) => {
@@ -145,6 +154,74 @@ describe("saving", () => {
     await save();
     expect(body()).toMatchObject({ enabled: false, steps: [{ type: "add_row", databaseId: "db1" }] });
     expect(body()).not.toHaveProperty("access");
+  });
+
+  it("says at its row what is blank, not what the schema calls it", async () => {
+    await create();
+    await type(name(), "Plants");
+    await save();
+    expect(standIn.sent("POST")).toHaveLength(1);
+    expect(openRows()).toEqual(["what"]);
+    expect(alertIn("what")).toBe(t("routine.left.instructions"));
+    expect(all("[role='alert']", one("[data-overlay-actions]"))).toHaveLength(0);
+    await teardown();
+    setup();
+    await create({ starter: "rain" });
+    await save();
+    expect(openRows()).toEqual(["when"]);
+    expect(alertIn("when")).toBe(t("routine.left.place"));
+  });
+
+  it("keeps what is typed while the first save is on its way, still to be saved", async () => {
+    standIn.ai = false;
+    await create();
+    await type(name(), "One");
+    await writeTitle("Water the plants");
+    const answer = holdSave();
+    await save();
+    await type(name(), "One and two");
+    await answer();
+    expect(one("[data-routine-editor]").getAttribute("data-routine-editor")).toBe("made");
+    expect(shownName()).toBe("One and two");
+    standIn.answers.push(false);
+    await click(one("[data-routine-cancel]"));
+    expect(standIn.questions).toEqual([t("common.discardChanges")]);
+    standIn.held = null;
+    await save();
+    expect(standIn.sent("PUT")[0]).toMatchObject({ path: "/automations/made", body: { name: "One and two" } });
+  });
+
+  it("does not close over what is typed while a change is on its way", async () => {
+    await open(automation());
+    await type(name(), "Plants");
+    const answer = holdSave();
+    await save();
+    await type(name(), "Plants and herbs");
+    await answer();
+    expect(standIn.sent("PUT")[0]!.body).toMatchObject({ name: "Plants" });
+    expect(close).not.toHaveBeenCalled();
+    expect(shownName()).toBe("Plants and herbs");
+  });
+
+  it("shows an end day before the start where both days are", async () => {
+    await open(automation());
+    await type(name(), "Plants");
+    standIn.refusal = new ApiError(400, "bad_trigger", t("automation.badEndDate"));
+    await save();
+    expect(openRows()).toEqual(["more"]);
+    expect(alertIn("more")).toBe(t("automation.badEndDate"));
+  });
+
+  it("turns a routine that gets a time on only when it tells nobody but its owner", async () => {
+    for (const [to, on] of [[{ kind: "runner" }, true], [{ kind: "users", userIds: ["u2"] }, false]] as const) {
+      await open(automation({ trigger: { type: "manual" }, enabled: true, steps: [{ type: "notify", to: [to as { kind: "runner" }], title: "Water" }] }));
+      await toggleRow("when");
+      await choose(radio("times"));
+      await save();
+      expect(body().enabled).toBe(on);
+      await teardown();
+      setup();
+    }
   });
 
   it("shows a refusal at its row and keeps what was typed", async () => {
@@ -279,11 +356,101 @@ describe("leaving", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  const ways: [string, () => Promise<unknown>][] = [
+    ["Escape", () => key("Escape")],
+    ["the browser's Back", () => does(() => history.back())],
+    [
+      "a press beside the dialog",
+      () => {
+        const backdrop = one("[data-routine-editor]").parentNode!;
+        const target = { clientWidth: 1280 };
+        return does(() => propsOf(backdrop).onMouseDown({ target, currentTarget: target, clientX: 1 }));
+      },
+    ],
+    ["the back arrow", () => click(one("[data-overlay-back]"))],
+  ];
+
+  it.each(ways)("asks in the same way on %s", async (_way, leave) => {
+    const back = vi.fn();
+    store(automation());
+    await draw(<RoutineEditor id="r1" onClose={close} onBack={back} />, "/routines/r1");
+    await type(name(), "Other");
+    standIn.answers.push(false);
+    await leave();
+    expect(standIn.questions).toEqual([t("common.discardChanges")]);
+    expect(close.mock.calls.length + back.mock.calls.length).toBe(0);
+    expect(shownName()).toBe("Other");
+    await leave();
+    expect(standIn.questions).toHaveLength(2);
+    expect(close.mock.calls.length + back.mock.calls.length).toBe(1);
+  });
+
   it("does not ask when nothing was changed", async () => {
     await open(automation());
     await click(one("[data-routine-cancel]"));
     expect(standIn.questions).toEqual([]);
     expect(close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("more options", () => {
+  const field = (selector: string) => one(selector, section("more"));
+
+  it("of a schedule has every N, both days and the time zone", async () => {
+    await open(automation());
+    await toggleRow("more");
+    await type(all("input", section("more")).find((i) => propsOf(i).name === "interval"), "3");
+    await type(all("input", section("more")).find((i) => propsOf(i).name === "endDate"), "2031-12-31");
+    await type(field("[data-routine-zone]"), "");
+    await type(field("[data-routine-zone]"), "UTC");
+    await save();
+    expect(body()).toMatchObject({ trigger: { interval: 3, endDate: "2031-12-31", timeZone: "UTC" }, timeZone: "UTC" });
+  });
+
+  it("does not offer a forecast where it would become the choice under When", async () => {
+    const daily = { ...(automation().trigger as Extract<AutomationTrigger, { type: "schedule" }>), frequency: "daily" as const };
+    await open(automation({ trigger: daily }));
+    await toggleRow("more");
+    expect(all("[data-add-weather-condition]", section("more"))).toHaveLength(0);
+    await teardown();
+    setup();
+    // Of a weekly one it stays a condition of this row.
+    await open(automation());
+    await toggleRow("more");
+    await click(field("[data-add-weather-condition]"));
+    expect(all("[data-automation-condition='weather']", section("more"))).toHaveLength(1);
+    await toggleRow("when");
+    expect(chosen()).toEqual(["times"]);
+  });
+
+  it("of a change of a row says whose changes count", async () => {
+    await open(automation({ databaseId: "db1", trigger: { type: "row_added" }, timeZone: null }));
+    await toggleRow("more");
+    const before = all("[data-origin]", section("more"));
+    const off = before.find((b) => b.getAttribute("aria-pressed") === "false") ?? before.at(-1)!;
+    const origin = off.getAttribute("data-origin")!;
+    const was = off.getAttribute("aria-pressed") === "true";
+    await click(off);
+    await save();
+    expect((body().trigger.from as string[]).includes(origin)).toBe(!was);
+  });
+
+  it("of a task has its websites and what every new row gets", async () => {
+    const steps: Automation["steps"] = [
+      {
+        type: "ai",
+        instructions: "Find news",
+        sources: { row: false, rowUrl: null, viewId: null, workspace: false, web: true, domains: [] },
+        depth: "quick",
+        output: { kind: "rows", databaseId: "db1", max: 5, values: {} },
+      },
+    ];
+    await open(automation({ databaseId: "db1", steps, access: { edit: "owner", ask: true } }));
+    await toggleRow("more");
+    await type(field("[data-routine-domains]"), "example.org");
+    await type(all("input", section("more")).find((i) => i.getAttribute("aria-label") === "Date"), "{{today}}");
+    await save();
+    expect(body().steps[0]).toMatchObject({ sources: { domains: ["example.org"] }, output: { values: { date: "{{today}}" } } });
   });
 });
 

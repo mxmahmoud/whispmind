@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { Info } from "lucide-react";
 import {
   DATE_OFFSET_UNITS,
   DATE_TRIGGER_TIME,
@@ -16,6 +17,7 @@ import { Select } from "../../components/ui";
 import { WeatherConditionEditor } from "../../database/AutomationConditions";
 import { TargetValue } from "../../database/Automations";
 import { clampOffset, localDate, namedPeople, offsetMax, validTime, watchable } from "../../database/automationForm";
+import { useIsMobile } from "../../lib/mobile";
 import { useUserDirectory } from "../../lib/queries";
 import { isUnreadable, type RoutineForm } from "../form";
 import { PlaceField } from "../PlaceField";
@@ -99,6 +101,48 @@ export function When(props: SectionProps) {
       ))}
       {personal && <p className={hint}>{t("routine.when.noDatabaseLater")}</p>}
     </div>
+  );
+}
+
+/**
+ * Help to the field or fields given: a line under them where one line holds it, and behind a button beside them on a
+ * phone, where it would take two.
+ */
+function Help({ text, children }: { text: MessageKey; children: ReactNode }) {
+  const phone = useIsMobile();
+  const [shown, setShown] = useState(false);
+  const id = useId();
+  const line = (
+    <p id={id} className={hint}>
+      {t(text)}
+    </p>
+  );
+  if (!phone)
+    return (
+      <>
+        {children}
+        {line}
+      </>
+    );
+  return (
+    <>
+      <div className="flex items-start gap-1">
+        <div className="min-w-0 flex-1">{children}</div>
+        <button
+          type="button"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-neutral-500 outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60"
+          aria-label={t("routine.when.help")}
+          title={t("routine.when.help")}
+          aria-expanded={shown}
+          aria-controls={shown ? id : undefined}
+          onClick={() => setShown(!shown)}
+          data-routine-help
+        >
+          <Info size={16} aria-hidden />
+        </button>
+      </div>
+      {shown && line}
+    </>
   );
 }
 
@@ -219,56 +263,57 @@ function BeforeDate(props: SectionProps) {
           ))}
         </Select>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          className="max-md:min-h-11"
-          aria-label={t("automation.offset")}
-          value={custom ? "custom" : dateOffsetChoice(offset)}
-          onChange={(e) => {
-            const next = e.target.value as DateOffsetChoice;
-            setCustom(next === "custom");
-            set(withDateTrigger(form, { offset: dateChoiceOffset(next, offset) }));
-          }}
-        >
-          {DATE_OFFSET_CHOICES.map((choice) => (
-            <option key={choice} value={choice}>
-              {offsetLabel(choice)}
-            </option>
-          ))}
-        </Select>
-        {custom && offset && (
-          <>
-            <input
-              type="number"
-              className={`${input} w-20`}
-              min={1}
-              max={offsetMax(offset.unit)}
-              value={offset.n}
-              aria-label={t("automation.offset")}
-              onChange={(e) => set(withDateTrigger(form, { offset: clampOffset(e.target.valueAsNumber, offset.unit) }))}
-            />
-            <Select
-              className="max-md:min-h-11"
-              value={offset.unit}
-              aria-label={t("automation.offset.unit")}
-              onChange={(e) => set(withDateTrigger(form, { offset: clampOffset(offset.n, e.target.value as DateOffsetUnit) }))}
-            >
-              {DATE_OFFSET_UNITS.map((unit) => (
-                <option key={unit} value={unit}>
-                  {t(`automation.offsetUnit.${unit}` as MessageKey, { count: offset.n })}
-                </option>
-              ))}
-            </Select>
-            <span className="text-sm text-neutral-500">{t("automation.offset.before")}</span>
-          </>
-        )}
-        <TimeField
-          label={t("automation.time")}
-          value={trigger.time ?? DATE_TRIGGER_TIME}
-          onChange={(time) => set(withDateTrigger(form, { time: validTime(time) ? time : undefined }))}
-        />
-      </div>
-      <p className={hint}>{t("routine.when.dateHint")}</p>
+      <Help text="routine.when.dateHint">
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            className="max-md:min-h-11"
+            aria-label={t("automation.offset")}
+            value={custom ? "custom" : dateOffsetChoice(offset)}
+            onChange={(e) => {
+              const next = e.target.value as DateOffsetChoice;
+              setCustom(next === "custom");
+              set(withDateTrigger(form, { offset: dateChoiceOffset(next, offset) }));
+            }}
+          >
+            {DATE_OFFSET_CHOICES.map((choice) => (
+              <option key={choice} value={choice}>
+                {offsetLabel(choice)}
+              </option>
+            ))}
+          </Select>
+          {custom && offset && (
+            <>
+              <input
+                type="number"
+                className={`${input} w-20`}
+                min={1}
+                max={offsetMax(offset.unit)}
+                value={offset.n}
+                aria-label={t("automation.offset")}
+                onChange={(e) => set(withDateTrigger(form, { offset: clampOffset(e.target.valueAsNumber, offset.unit) }))}
+              />
+              <Select
+                className="max-md:min-h-11"
+                value={offset.unit}
+                aria-label={t("automation.offset.unit")}
+                onChange={(e) => set(withDateTrigger(form, { offset: clampOffset(offset.n, e.target.value as DateOffsetUnit) }))}
+              >
+                {DATE_OFFSET_UNITS.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {t(`automation.offsetUnit.${unit}` as MessageKey, { count: offset.n })}
+                  </option>
+                ))}
+              </Select>
+              <span className="text-sm text-neutral-500">{t("automation.offset.before")}</span>
+            </>
+          )}
+          <TimeField
+            label={t("automation.time")}
+            value={trigger.time ?? DATE_TRIGGER_TIME}
+            onChange={(time) => set(withDateTrigger(form, { time: validTime(time) ? time : undefined }))}
+          />
+        </div>
+      </Help>
     </>
   );
 }
@@ -292,8 +337,9 @@ function Changes(props: SectionProps) {
   const prop = trigger.type === "property_changed" ? properties.find((p) => p.id === trigger.propertyId) : undefined;
   return (
     <>
-      <DatabaseLine {...props} />
-      <p className={hint}>{t("routine.when.calendarHint")}</p>
+      <Help text="routine.when.calendarHint">
+        <DatabaseLine {...props} />
+      </Help>
       <Select
         className="w-full max-md:min-h-11"
         aria-label={t("automation.trigger")}

@@ -54,6 +54,8 @@ function Conditions({ form, set, ctx }: SectionProps) {
   const others = form.conditions.filter((c) => c !== forecast);
   // A row can only be tested once its columns are known: without them the editor would drop such a condition.
   if (form.databaseId && !ctx.database) return null;
+  // Every day, one forecast is the weather choice of "When": added here it would move there, so it is chosen there.
+  if (!forecast && when.type === "schedule" && when.frequency === "daily" && when.interval === 1) return null;
   const data = hasRow(when) ? ctx.database : null;
   if (!data && !ctx.offers.weather && !conditionsFor(when, others).length) return null;
   const change = (next: AutomationCondition[]) =>

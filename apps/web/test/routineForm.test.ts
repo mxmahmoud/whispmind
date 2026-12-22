@@ -14,6 +14,7 @@ import {
   bodyOf,
   canUseKind,
   formOf,
+  keptAfterSave,
   leftToDo,
   newForm,
   rowsFor,
@@ -21,6 +22,7 @@ import {
   stepsOf,
   toldOf,
   withKind,
+  withoutDatabase,
   withResult,
   withSources,
   withTold,
@@ -413,5 +415,28 @@ describe("the rows drawn", () => {
     expect(rows({ ...withKind(personal, "message"), databaseId: "db1" })).toBe("when what told permissions more");
     expect(rows({ ...personal, databaseId: "db1" })).toBe("when what read result told permissions more");
     expect(rows(newForm(GUEST, NONE, { databaseId: "db1" }))).toBe("when what permissions more");
+  });
+});
+
+describe("an unsaved routine without its database again", () => {
+  it("keeps no condition, reading or right that needs one", () => {
+    const form: RoutineForm = {
+      ...newForm(ALEX, ALL, { databaseId: "db1" }),
+      conditions: [rain, notDone],
+      access: { edit: "editors", ask: true },
+    };
+    const read = withSources(form, { ...NO_AI_SOURCES, domains: [], row: true, rowUrl: "p_url", viewId: "v1", web: true });
+    const without = withoutDatabase(read);
+    expect(without).toMatchObject({ databaseId: null, conditions: [rain], access: { edit: "owner", ask: true } });
+    expect(sourcesOf(without)).toMatchObject({ row: false, rowUrl: null, viewId: null, web: true });
+  });
+});
+
+describe("what was typed while a save was on its way", () => {
+  it("stays, with the id of the routine and the title its new page got", () => {
+    const sent: RoutineForm = withResult({ ...newForm(ALEX, ALL), name: "Week" }, { to: "page", parentId: "p1", title: "" });
+    const saved: RoutineForm = { ...withResult(sent, { to: "page", parentId: "p1", title: "Week {{today}}" }), id: "made" };
+    const kept = keptAfterSave({ ...sent, name: "Week and month" }, saved, sent);
+    expect(kept).toMatchObject({ id: "made", name: "Week and month", task: { result: { title: "Week {{today}}" } } });
   });
 });

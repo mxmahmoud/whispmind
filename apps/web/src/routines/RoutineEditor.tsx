@@ -11,7 +11,21 @@ import { useUserDirectory } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { routineErrorText, useDeleteRoutine, useRoutine, useRoutineEnabled, useRunRoutine, useSaveRoutine } from "./api";
 import { EditorHeader, type EditorTab } from "./EditorHeader";
-import { bodyOf, formOf, hasUnreadable, isUnreadable, leftToDo, newForm, rowsFor, stepsOf, type RoutineForm, type SectionId } from "./form";
+import {
+  bodyOf,
+  formOf,
+  hasUnreadable,
+  isUnreadable,
+  keptAfterSave,
+  leftToDo,
+  newForm,
+  rowsFor,
+  stepsOf,
+  withoutDatabase,
+  type LeftItem,
+  type RoutineForm,
+  type SectionId,
+} from "./form";
 import { History } from "./History";
 import { useOffers } from "./offers";
 import { Overlay, useOverlayClose, type OverlayHandle } from "./Overlay";
@@ -83,6 +97,8 @@ function refusalSection(code: string, form: RoutineForm, first: SectionId | unde
     case "ai_text_to_others":
       return form.kind === "steps" ? "what" : "told";
     case "bad_trigger":
+      // Of a schedule it is the end day before the start day, and both days are under "More options".
+      return form.when.type === "schedule" ? "more" : "when";
     case "no_weekday":
       return "when";
     case "bad_time_zone":
@@ -96,6 +112,17 @@ function refusalSection(code: string, form: RoutineForm, first: SectionId | unde
     default:
       return null;
   }
+}
+
+/** Listed as left to do, and yet a routine can be saved like that. */
+const STORABLE: ReadonlySet<LeftItem["key"]> = new Set(["routine.left.read", "routine.left.message"]);
+
+/**
+ * The blank a save was refused for. The schema answers one with a message of its own, which names a field as the
+ * request has it: what is left to do says the same in words, and knows the row.
+ */
+function refusedBlank(code: string, form: RoutineForm, left: LeftItem[]): LeftItem | undefined {
+  return code === "invalid_input" && !hasUnreadable(form) ? left.find((item) => !STORABLE.has(item.key)) : undefined;
 }
 
 /** The pages and databases the form names, to be named in turn. */
@@ -153,7 +180,11 @@ function Leave({ label, onClose }: { label: string; onClose: () => void }) {
   );
 }
 
-const nameField = "h-10 w-full min-w-0 rounded-md border px-3 text-sm font-medium outline-none focus:border-neutral-500 bg-white dark:bg-neutral-900";
+/** On a phone every control of an open row is large enough to tap, those of the shared editors in it too. */
+const TOUCH =
+  "max-md:[&_button]:min-h-11 max-md:[&_select]:min-h-11 max-md:[&_input:not([type=checkbox]):not([type=radio])]:min-h-11 max-md:[&_label:has([type=checkbox])]:min-h-11 max-md:[&_button[aria-label]]:inline-flex max-md:[&_button[aria-label]]:min-w-11 max-md:[&_button[aria-label]]:items-center max-md:[&_button[aria-label]]:justify-center";
+
+const nameField = "h-10 max-md:h-11 w-full min-w-0 rounded-md border px-3 text-sm font-medium outline-none focus:border-neutral-500 bg-white dark:bg-neutral-900";
 
 /**
  * One routine, opened over the list: its name, the sentence that says what it does, and one row for each thing to set,
@@ -196,6 +227,10 @@ export function RoutineEditor({
   const reduced = !!detail?.reduced;
 
   const [draft, setDraft] = useState<Draft | null>(null);
+  // For a save to see what was typed while it was on its way.
+  const latest = useRef(draft);
+  latest.current = draft;
+  const edits = useRef(0);
   const [open, setOpen] = useState<SectionId | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [justSaved, setJustSaved] = useState(false);
@@ -264,7 +299,16 @@ export function RoutineEditor({
 
   const set = (patch: Partial<RoutineForm>) => {
     setRefusal(null);
-    setDraft((d) => d && { ...d, form: { ...d.form, ...patch } });
+    edits.current++;
+    setDraft((d) => {
+      if (!d) return d;
+      let next = { ...d.form, ...patch };
+      // A database picked here for a routine that isn't saved yet goes again with the choice that asked for it: a
+      // wrong pick can be undone, and a routine of none is not listed for the people of one.
+      if (patch.when && !next.id && !databaseId && next.databaseId && !needsDatabase(whenChoiceOf(next.when, next.conditions)))
+        next = withoutDatabase(next);
+      return { ...d, form: next };
+    });
   };
 
   /** Opens the row a message belongs to; a row that isn't drawn has its message at the action row. */
@@ -272,47 +316,55 @@ export function RoutineEditor({
     const code = error instanceof ApiError ? error.code : "";
     if (code === "not_owner") return void showAlert(takeover());
     const rows = rowsFor(of);
-    let section = refusalSection(code, of, leftToDo(of, { database })[0]?.section);
+    const left = leftToDo(of, { database });
+    const blank = refusedBlank(code, of, left);
+    let section = blank ? blank.section : refusalSection(code, of, left[0]?.section);
     if (section && !rows.includes(section)) section = rows.includes("what") ? "what" : null;
-    setRefusal({ section, text: routineErrorText(error) });
+    setRefusal({ section, text: blank ? t(blank.key) : routineErrorText(error) });
     if (section) {
       setTab("settings");
       setOpen(section);
     }
   }
 
-  /** Writes the form. `turnOn`: the switch asked for it. Resolves to whether it was saved. */
-  async function write(turnOn = false): Promise<boolean> {
-    if (!draft || !user || save.isPending) return false;
+  /**
+   * Writes the form. `turnOn`: the switch asked for it. Resolves to null when nothing was saved, and else says whether
+   * something was typed meanwhile, which is then still to be saved.
+   */
+  async function write(turnOn = false): Promise<{ typed: boolean } | null> {
+    if (!draft || !user || save.isPending) return null;
     const { form } = draft;
-    if (automation && takesOver(automation, user) && !(await askConfirm(takeover(), { confirmLabel: t("common.save") }))) return false;
+    if (automation && takesOver(automation, user) && !(await askConfirm(takeover(), { confirmLabel: t("common.save") }))) return null;
     const next = { ...form, enabled: turnOn || enabledOnSave(form, automation, leftToDo(form, { database }).length > 0) };
     setRefusal(null);
+    const before = edits.current;
     let stored: Automation;
     try {
       stored = await save.mutateAsync({ id: form.id, databaseId: form.databaseId, body: bodyOf(next) });
     } catch (error) {
       refuse(error, form);
-      return false;
+      return null;
     }
     const read = formOf(stored, user);
     // Fixed steps stay fixed steps on screen, also where they now have the shape of a short form.
     const after: RoutineForm = form.kind === "steps" ? { ...read, kind: "steps", steps: stored.steps } : read;
+    const typed = edits.current !== before && !!latest.current && written(latest.current.form) !== written(form);
     setSaved(stored);
-    setDraft({ form: after, base: after });
+    setDraft((d) => ({ form: typed && d ? keptAfterSave(d.form, after, form) : after, base: after }));
     if (!form.id) {
       setCreated(stored.id);
       setJustSaved(true);
       // On the routines' own page the address becomes the routine's; in a database's dialog there is none.
       if (atHome && !onBack) handle.current?.navigate(() => navigate(`/routines/${stored.id}`, { replace: true }));
     }
-    return true;
+    return { typed };
   }
 
   async function submit() {
-    // The first save stays, to be tried and turned on; a later one is done.
+    // The first save stays, to be tried and turned on; a later one is done, unless there is more to save by now.
     const first = !draft?.form.id;
-    if ((await write()) && !first) handle.current?.close(onBack);
+    const done = await write();
+    if (done && !done.typed && !first) handle.current?.close(onBack);
   }
 
   async function switchTo(on: boolean) {
@@ -505,7 +557,9 @@ export function RoutineEditor({
                     {refused}
                   </p>
                 )}
-                <Fields form={shownForm!} set={set} ctx={ctx} />
+                <div className={TOUCH}>
+                  <Fields form={shownForm!} set={set} ctx={ctx} />
+                </div>
               </SectionRow>
             );
           })

@@ -37,7 +37,8 @@ export function What(props: SectionProps) {
   const group = useId();
   const info = useQuery({ ...aiInfoQuery, enabled: !form.guest });
   if (form.guest) return <Steps {...props} />;
-  const noAi = ctx.offers.ai ? null : t(aiStepWarning(info.data) ?? "automation.aiOff");
+  // In words short enough for one line on a phone.
+  const noAi = ctx.offers.ai ? null : t(aiStepWarning(info.data) === "automation.aiNoService" ? "routine.what.aiNoService" : "routine.what.aiOff");
 
   return (
     <div role="radiogroup" aria-label={t("routine.editor.section.what")}>

@@ -13,7 +13,7 @@ vi.mock("../src/lib/confirm", () => ({ askConfirm: (message: string) => standIn.
 import { propsOf } from "./fakeDom";
 import { RoutineEditor } from "../src/routines/RoutineEditor";
 import {
-  all, automation, choose, chosen, click, draw, one, radio, radios, section, settled, setup, standIn, store, teardown, toggleRow, type,
+  all, automation, choose, chosen, click, draw, one, radio, radios, rows, section, settled, setup, standIn, store, teardown, toggleRow, type,
 } from "./routineStandIn";
 
 beforeEach(() => {
@@ -101,6 +101,10 @@ describe("the five choices", () => {
     await create();
     await choose(radio("weather"));
     expect(chosen()).toEqual(["weather"]);
+    await type(control(t("automation.weather.place")), "Harb");
+    await settled(400);
+    await settled();
+    await click(all("button", section("when")).find((b) => b.textContent.startsWith("Harbour")));
     const body = await save();
     expect(body.trigger).toMatchObject({ type: "schedule", frequency: "daily" });
     expect(body.conditions).toMatchObject([{ type: "weather" }]);
@@ -121,6 +125,58 @@ describe("the five choices", () => {
     await open({});
     expect(radios(section("when")).map((r) => !!propsOf(r).disabled)).toEqual([false, true, true, false, false]);
     expect(section("when").textContent).toContain(t("routine.when.noDatabaseLater"));
+  });
+});
+
+describe("help on a phone", () => {
+  it("waits behind a button, for the calendar and for a date", async () => {
+    for (const [choice, key] of [["change", "routine.when.calendarHint"], ["date", "routine.when.dateHint"]] as const) {
+      setup({ small: true });
+      await create("db1");
+      await choose(radio(choice));
+      expect(section("when").textContent).not.toContain(t(key));
+      await click(one("[data-routine-help]"));
+      expect(section("when").textContent).toContain(t(key));
+      await teardown();
+    }
+    setup();
+  });
+
+  it("is a line of its own where there is room", async () => {
+    await create("db1");
+    await choose(radio("change"));
+    expect(section("when").textContent).toContain(t("routine.when.calendarHint"));
+    expect(all("[data-routine-help]")).toHaveLength(0);
+  });
+});
+
+describe("a database picked for a new routine", () => {
+  const pick = async () => {
+    await choose(radio("change"));
+    await click(one("[data-place-open]"));
+    await settled(200);
+    await click(one("[data-source-result='db1']"));
+    await settled();
+  };
+
+  it("goes again with the choice that asked for it", async () => {
+    await create();
+    await pick();
+    expect(rows()).toContain("permissions");
+    await choose(radio("times"));
+    expect(rows()).not.toContain("permissions");
+    // And it can be picked anew: a wrong one is not there to stay.
+    await choose(radio("change"));
+    expect(all("[data-routine-database]")).toHaveLength(0);
+    await choose(radio("manual"));
+    await save();
+    expect(standIn.sent("POST")[0]!.path).toBe("/automations");
+  });
+
+  it("stays when the routine was opened from the database", async () => {
+    await create("db1");
+    await choose(radio("manual"));
+    expect(rows()).toContain("permissions");
   });
 });
 

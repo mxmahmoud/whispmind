@@ -2,7 +2,7 @@ import { act, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { vi } from "vitest";
-import type { AiInfo, Automation, DatabaseData, PublicUser, RoutineDetail, RoutineRights } from "@whispmind/shared";
+import { automationSaveInput, type AiInfo, type Automation, type DatabaseData, type PublicUser, type RoutineDetail, type RoutineRights } from "@whispmind/shared";
 import { ApiError } from "../src/lib/api";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
 
@@ -44,6 +44,8 @@ export const standIn = {
   calls: [] as Call[],
   /** The next write is refused with this. */
   refusal: null as ApiError | null,
+  /** While set, a save is answered only once it is resolved: the request is on its way. */
+  held: null as Promise<void> | null,
   /** The answers to the questions asked, in order; "yes" when none is left. */
   answers: [] as boolean[],
   questions: [] as string[],
@@ -73,6 +75,7 @@ export const standIn = {
     if (route === `/databases/${DATABASE.id}`) return { database: DATABASE };
     if (route === "/users") return { users: [] };
     if (route === "/pages/templates") return { pages: [] };
+    if (route === "/weather/places") return { places: [{ name: "Harbour", region: "Coast", latitude: 1, longitude: 2 }] };
     if (route === "/search") return { results: [{ id: DATABASE.id, title: DATABASE.title, icon: null, kind: "database", path: [] }] };
 
     if (method !== "GET" && standIn.refusal) {
@@ -81,7 +84,14 @@ export const standIn = {
       throw refusal;
     }
     const [, id, action] = /^\/automations(?:\/([^/]+))?(?:\/(\w+))?$/.exec(route) ?? [];
-    if (method === "POST" && (route === "/automations" || /^\/databases\/[^/]+\/automations$/.test(route))) {
+    const create = method === "POST" && (route === "/automations" || /^\/databases\/[^/]+\/automations$/.test(route));
+    if (create || (method === "PUT" && !action)) {
+      // The real routes read a save through the schema first, and answer a blank in their own words.
+      const issue = automationSaveInput.safeParse(init.body).error?.issues[0];
+      if (issue) throw new ApiError(400, "invalid_input", `${issue.path.join(".")}: ${issue.message}`);
+      await standIn.held;
+    }
+    if (create) {
       const created = automation({ ...init.body, id: "made", databaseId: route === "/automations" ? null : route.split("/")[2]! });
       standIn.routines.set(created.id, created);
       return { automation: created };
@@ -174,7 +184,7 @@ export function setup({ small = false }: { small?: boolean } = {}) {
   doc = new FakeDocument();
   history = new FakeHistory();
   phone = small;
-  Object.assign(standIn, { user: { id: "u1", name: "Alex", role: "member" }, ai: true, weather: true, refusal: null });
+  Object.assign(standIn, { user: { id: "u1", name: "Alex", role: "member" }, ai: true, weather: true, refusal: null, held: null });
   standIn.routines.clear();
   standIn.detail.clear();
   standIn.calls.length = 0;
@@ -247,6 +257,9 @@ export const one = (selector: string, within: FakeNode = doc.body) => all(select
 export const address = () => one("[data-address]").getAttribute("data-address");
 
 export const click = (node: FakeNode | undefined) => does(() => press(node));
+
+/** A key pressed on the page, as the dialog listens for it. */
+export const key = (name: string) => does(() => void window.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: name })));
 
 /** Types into a field, or chooses in a list. */
 export const type = (node: FakeNode | undefined, value: string) =>
