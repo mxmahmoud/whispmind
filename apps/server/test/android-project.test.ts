@@ -196,6 +196,18 @@ describe("the script that changes the generated Android project", () => {
   });
 });
 
+// An XML file without its comments, each cut out from its start to its end, until none is left. One without an end
+// fails the test: it would hide the rest of the file.
+function withoutComments(xml: string) {
+  let text = xml;
+  for (let start = text.indexOf("<!--"); start !== -1; start = text.indexOf("<!--")) {
+    const end = text.indexOf("-->", start + 4);
+    expect(end, "the end of a comment").toBeGreaterThan(start);
+    text = text.slice(0, start) + text.slice(end + 3);
+  }
+  return text;
+}
+
 describe("the files of the Android app", () => {
   it("has an activity for this app", () => {
     const identifier: string = JSON.parse(read("apps/desktop/src-tauri/tauri.android.conf.json")).identifier;
@@ -217,7 +229,7 @@ describe("the files of the Android app", () => {
   });
 
   it("allows plain HTTP and trusts added authorities, and sets nothing else", () => {
-    const tags = [...settings().replace(/<!--.*?-->/gs, "").matchAll(/<(?![/?])([^>]*?)\s*\/?>/g)].map((m) => m[1]);
+    const tags = [...withoutComments(settings()).matchAll(/<(?![/?])([^>]*?)\s*\/?>/g)].map((m) => m[1]);
     expect(tags).toEqual([
       "network-security-config",
       'base-config cleartextTrafficPermitted="true"',
