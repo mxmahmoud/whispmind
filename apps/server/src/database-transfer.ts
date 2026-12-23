@@ -612,9 +612,9 @@ const MAX_OUTSTANDING = 20;
 const hashSecret = (secret: string) => createHash("sha256").update(secret).digest("hex");
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** The request address with a download secret hidden, for logs. */
+/** The request address with a download secret hidden, for logs: wherever the path stands in it, as redactRequestUrl does. */
 export function redactDownloadUrl(url: string): string {
-  return url.replace(/^(\/api\/downloads\/)[^/?#]*/, "$1[redacted]");
+  return url.replace(/(\/api\/downloads\/)[^/?#]*/g, "$1[redacted]");
 }
 
 export function purgeDownloadTickets(db: Db) {

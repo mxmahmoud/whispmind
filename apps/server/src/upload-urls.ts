@@ -21,9 +21,12 @@ const issueInput = z.object({ expiresInSeconds: z.number().int().min(30).max(MAX
 
 const hashSecret = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
-/** The request address with an upload secret hidden, for logs. */
+/**
+ * The request address with an upload secret hidden, for logs. Wherever the path stands in it: a request that names a full
+ * address, or has something else in front of the path, is refused and logged, and its secret goes on working.
+ */
 export function redactRequestUrl(url: string): string {
-  return url.replace(/^(\/api\/uploads\/)[^/?#]*/, "$1[redacted]");
+  return url.replace(/(\/api\/uploads\/)[^/?#]*/g, "$1[redacted]");
 }
 
 export function purgeUploadTickets(db: Db) {

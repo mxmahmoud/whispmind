@@ -1,9 +1,14 @@
 import { createHash } from "node:crypto";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
+import { buildApp } from "../src/app.js";
 import { attachments, uploadTickets } from "../src/db/schema.js";
 import { loadConfig } from "../src/config.js";
+import { redactDownloadUrl } from "../src/database-transfer.js";
+import { openDb } from "../src/db/index.js";
 import { redactRequestUrl } from "../src/upload-urls.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -150,5 +155,57 @@ describe("single-use upload URLs", () => {
   it("keeps the secret out of request logs", () => {
     expect(redactRequestUrl("/api/uploads/abcDEF_123-xyz?x=1")).toBe("/api/uploads/[redacted]?x=1");
     expect(redactRequestUrl("/api/pages/abc/attachments")).toBe("/api/pages/abc/attachments");
+  });
+
+  it("keeps it out with an address in front of the path too", () => {
+    expect(redactRequestUrl("http://notes.example.com:3000/api/uploads/abcDEF_123-xyz?x=1")).toBe("http://notes.example.com:3000/api/uploads/[redacted]?x=1");
+    expect(redactRequestUrl("HTTPS://notes.example.com/api/uploads/abcDEF_123-xyz")).toBe("HTTPS://notes.example.com/api/uploads/[redacted]");
+    // A base address that ends in a slash, or a path in front that a proxy didn't take off.
+    expect(redactRequestUrl("//api/uploads/abcDEF_123-xyz")).toBe("//api/uploads/[redacted]");
+    expect(redactRequestUrl("/notes/api/uploads/abcDEF_123-xyz#x")).toBe("/notes/api/uploads/[redacted]#x");
+    expect(redactRequestUrl("http://notes.example.com/api/pages/abc/attachments")).toBe("http://notes.example.com/api/pages/abc/attachments");
+
+    expect(redactDownloadUrl("/api/downloads/abcDEF_123-xyz?x=1")).toBe("/api/downloads/[redacted]?x=1");
+    expect(redactDownloadUrl("http://notes.example.com:3000/api/downloads/abcDEF_123-xyz?x=1")).toBe("http://notes.example.com:3000/api/downloads/[redacted]?x=1");
+    expect(redactDownloadUrl("//api/downloads/abcDEF_123-xyz")).toBe("//api/downloads/[redacted]");
+    expect(redactDownloadUrl("http://notes.example.com/api/databases/abc/export")).toBe("http://notes.example.com/api/databases/abc/export");
+  });
+
+  it("writes neither secret in the log's line of a request it refuses", async () => {
+    const logged = await buildApp({ db: openDb(":memory:"), config: app.config, logger: true });
+    try {
+      // The log as the server writes it, kept here instead of going to the standard output.
+      const lines: string[] = [];
+      const stream = Object.getOwnPropertySymbols(logged.log).find((s) => s.description === "pino.stream")!;
+      (logged.log as unknown as Record<symbol, unknown>)[stream] = { write: (line: string) => void lines.push(line) };
+      await logged.listen({ port: 0, host: "127.0.0.1" });
+      const origin = `http://127.0.0.1:${(logged.server.address() as AddressInfo).port}`;
+      const owner = await setupAdmin(logged);
+      const space = await owner.personalWorkspace();
+      const up = (await issue(owner, await owner.createPage(space, "Cards"))).json().url as string;
+      const database = (await owner.post("/api/databases", { workspaceId: space, parentId: null, title: "Ideas" })).json().database.id as string;
+      const down = (await owner.post(`/api/databases/${database}/export-urls`)).json().url as string;
+
+      /** Sends a request whose first line names the full address, as app.inject can't. */
+      const refused = (method: string, path: string) =>
+        new Promise<number>((resolve, reject) => {
+          const req = http.request(origin, { method, path: `${origin}${path}`, agent: false }, (res) => void res.resume().on("end", () => resolve(res.statusCode!)));
+          req.on("error", reject);
+          req.end();
+        });
+      for (const [method, address] of [
+        ["POST", up],
+        ["GET", down],
+      ] as const) {
+        const { pathname } = new URL(address);
+        const secret = pathname.split("/").at(-1)!;
+        expect(await refused(method, pathname)).toBe(400);
+        const line = lines.find((l) => l.includes(`"url":"${origin}${pathname.slice(0, -secret.length)}`));
+        expect(line, lines.join("")).toContain("/[redacted]\"");
+        expect(lines.join("")).not.toContain(secret);
+      }
+    } finally {
+      await logged.close();
+    }
   });
 });
