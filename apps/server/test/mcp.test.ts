@@ -121,6 +121,15 @@ describe("MCP server", () => {
       );
   });
 
+  it("says with the routine tools what a limited token is refused", async () => {
+    const client = await connect(await token([personal], false));
+    const { tools } = await client.listTools();
+    for (const name of ["create_database_automation", "update_database_automation"])
+      expect(tools.find((t) => t.name === name)!.description!.toLowerCase(), name).toContain(
+        "steps may only name databases, pages and templates your token reaches, and no formula or calculation in them may take a value over a relation from outside its spaces",
+      );
+  });
+
   it("creates native column groups and places all supported dashboard blocks without replacing content", async () => {
     const client = await connect(await token([personal], false));
     const invoke = async (name: string, args: Record<string, unknown>) => {
