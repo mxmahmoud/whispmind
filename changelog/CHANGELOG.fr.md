@@ -192,16 +192,16 @@ choisissez pas d'effort (voir « Modifications »).
   webhook doivent envoyer `"enabled": true` pour qu'elle s'exécute aussitôt. Un `PUT` sans `enabled` la laisse comme
   elle était.
 - Une routine dont l'étape d'IA lit des pages ou des bases de données choisies, une vue ou tout ce que vous pouvez lire
-  est maintenant toujours vérifiée, sauf si son résultat ne va qu'à son propriétaire : l'IA relit le brouillon et le
-  corrige. Cela demande deux à quatre appels au modèle au lieu d'un, et plus de temps. Quand la relecture trouve dans ce
-  qui a été lu un texte adressé à une IA, ou ne peut pas se faire, le résultat attend l'accord du propriétaire. Une
-  routine qui ne lit que sa propre ligne ou le web n'est pas vérifiée : activez « Me demander d'abord » pour voir son
-  résultat avant que quoi que ce soit ne soit écrit.
-- Ce que l'IA a écrit n'est envoyé qu'au propriétaire de la routine. Une étape qui l'envoie à d'autres prévient
-  maintenant le propriétaire à leur place, et ne peut plus être enregistrée ainsi : écrivez vous-même le texte des
-  autres, ou utilisez `{{result}}`. Il ne peut pas non plus servir de titre à une nouvelle page.
-- Un avis d'une routine qui contient ce que l'IA a écrit parvient maintenant au propriétaire de la routine aussi quand
-  c'est sa propre modification qui l'a déclenchée.
+  est toujours vérifiée, sauf si son résultat ne va qu'à son propriétaire : l'IA relit le brouillon et le corrige. Cela
+  demande deux à quatre appels au modèle au lieu d'un, et plus de temps. Quand la relecture trouve dans ce qui a été lu
+  un texte adressé à une IA, ou ne peut pas se faire, le résultat attend l'accord du propriétaire. Une routine qui ne
+  lit que sa propre ligne ou le web n'est pas vérifiée : activez « Me demander d'abord » pour voir son résultat avant
+  que quoi que ce soit ne soit écrit.
+- Ce que l'IA a écrit n'est envoyé qu'au propriétaire de la routine. Une étape qui l'envoie à d'autres prévient le
+  propriétaire à leur place, et ne peut plus être enregistrée ainsi : écrivez vous-même le texte des autres, ou utilisez
+  `{{result}}`. Il ne peut pas non plus servir de titre à une nouvelle page.
+- Un avis d'une routine qui contient ce que l'IA a écrit parvient au propriétaire de la routine aussi quand c'est sa
+  propre modification qui l'a déclenchée.
 - Quand d'autres peuvent voir son résultat, une étape d'IA qui travaille sur sa propre ligne ou sur une vue d'une base
   de données ne reçoit plus les titres et les valeurs d'autres bases de données, ni les blocs synchronisés créés sur
   d'autres pages. Ces valeurs ne décident pas non plus des lignes d'une vue qu'elle reçoit, ni de leur ordre : une vue
@@ -216,12 +216,17 @@ choisissez pas d'effort (voir « Modifications »).
   entrée. Une personne peut avoir 100 routines, reprises comprises ; qui en a davantage, par des copies par exemple, ne
   peut plus en activer d'autre.
 - Le message d'une routine sans ligne mène à la page ou à la base où elle a écrit, et seules les personnes qui peuvent
-  l'ouvrir le reçoivent. Avant, il menait à la base de données de la routine.
+  l'ouvrir le reçoivent.
 - Le résultat d'une formule dans le texte d'une étape est inséré tel quel : une variable écrite dans une cellule n'est
   plus remplacée.
-- Un bouton ou une routine dont une étape a besoin d'une valeur d'une base de données que certaines des personnes qui
-  peuvent ouvrir son emplacement ne peuvent pas ouvrir échoue désormais avant que cette étape n'écrive quoi que ce soit,
-  et dit seulement à la personne au nom de qui l'étape s'exécute quelle base de données partager.
+- `parseDate()` d'un texte écrit comme une date avec un mois au-delà de 12, un jour au-delà de 31 ou une heure
+  impossible, et `fromTimestamp()` d'un nombre qui n'est pas un instant, donnent une erreur au lieu d'une valeur vide.
+- Un bouton ou une routine dont une étape prend une valeur d'une autre base de données échoue désormais, avant que cette
+  étape n'écrive quoi que ce soit, sauf si toutes les personnes qui peuvent ouvrir son emplacement peuvent aussi ouvrir
+  cette base ; pour une étape qui écrit ou qui prévient d'autres personnes, il en va de même pour toutes celles qui
+  peuvent ouvrir l'endroit où elle écrit ou la ligne sur laquelle elle s'exécute. Seule la personne au nom de qui elle
+  s'exécute apprend quelle base de données partager. Les étapes qui ne font que prévenir cette personne ne sont pas
+  concernées.
 - Les messages disant qu'une routine a échoué ou a été mise en pause ouvrent son historique, et comptent dans les 30
   notifications qu'une personne reçoit par heure.
 - `POST /api/automations/:id/run` renvoie aussi l'exécution lancée dans `run` (`{ "id" }`, ou `null`).
@@ -258,6 +263,8 @@ choisissez pas d'effort (voir « Modifications »).
 - Renommer une colonne met aussi à jour les étapes des routines et des colonnes de boutons de la base qui la nomment,
   dans `prop()` et dans `{{row.<column name>}}`, y compris quand le changement de nom arrive par la synchronisation de
   l'application de bureau (docs/BUTTONS.md).
+- Les lignes et les sous-pages ajoutées dans l'application de bureau sous un élément déplacé entre-temps sur le serveur
+  vers un autre espace lié suivent désormais dans cet espace, avec leurs fichiers et leurs commentaires.
 - Les exécutions des routines sont gardées 400 jours au plus. Dans l'API, elles ont `id`, `aiRunId`, `reason` et `note`,
   et leur `status` peut aussi être `queued`, `running`, `waiting` ou `held`. `PUT /api/automations/:id` garde les
   conditions et le fuseau horaire qu'une requête omet.
@@ -315,8 +322,9 @@ choisissez pas d'effort (voir « Modifications »).
 - Dans l'éditeur des boutons et des routines, une colonne formule ou agrégation est maintenant proposée comme une valeur
   calculée par une formule. Avant, sa valeur était toujours vide.
 - Une étape qui crée une page ne laisse plus de page vide quand une formule de son contenu échoue.
-- Une formule dont la date est hors limites n'empêche plus d'ouvrir toute la base de données ; l'erreur reste dans sa
-  cellule.
+- Une formule dont la date est hors limites n'empêche plus d'ouvrir toute la base de données et n'affiche plus
+  `NaN-NaN-NaN`, même pour une date sans heure : l'erreur reste dans sa cellule, et une étape qui a besoin de la valeur
+  échoue.
 - Une fenêtre plus haute que l'écran défile, pour que ses derniers boutons soient accessibles, et une fenêtre ouverte
   depuis le menu d'une colonne couvre tout l'écran.
 - Un petit menu qui grandit après son ouverture ne sort plus de la fenêtre, et les réglages d'un bloc Lignes d'une base
@@ -332,33 +340,47 @@ choisissez pas d'effort (voir « Modifications »).
   quand l'horloge du serveur est corrigée.
 - Dans le HTML importé, un texte que Word marque en gras seulement pour les écritures de droite à gauche n'est plus en
   gras.
+- La synchronisation de l'application de bureau ne peut plus supprimer la colonne du titre d'une base de données ni lui
+  en ajouter une deuxième.
+- Les pages que la synchronisation de l'application de bureau supprime définitivement, ou par elle une application avec
+  un jeton d'API, figurent dans le journal d'activité.
+- La recherche (Ctrl+K) s'ouvre par-dessus une fenêtre ouverte, comme « Capture rapide », au lieu de derrière elle, et
+  Échap ferme d'abord la recherche.
 
 ### Security
 
 - Les étapes d'un bouton ou d'un formulaire public pouvaient être écrites de façon à atteindre une autre partie de
   l'application, au nom de la personne qui avait appuyé sur le bouton ou créé le formulaire. Ce n'est plus possible. Les
   versions précédentes sont concernées.
-- La copie d'une page ou d'une base de données, et un fichier de modèle, ne contiennent plus de routines que la personne
-  qui les fait ne peut pas modifier. Ils montraient à cette personne les instructions, les destinataires et les adresses
-  de ces routines.
-- Un jeton d'API ne peut plus enregistrer ni activer une automatisation qui calcule sur une vue d'une base de données
-  hors des espaces du jeton.
+- Un jeton d'API ne peut plus enregistrer ni activer une routine qui calcule sur une vue d'une base de données hors des
+  espaces du jeton, ou dont une formule ou un calcul tire par une relation une valeur d'une telle base.
 - Les formules (`{{= ...}}`) et les calculs (`{{calc…}}`) des étapes des boutons et des routines n'utilisent plus les
   valeurs d'une autre base de données que si toutes les personnes qui peuvent ouvrir l'emplacement du bouton ou de la
-  routine peuvent aussi ouvrir cette base, sauf quand les étapes ne font que prévenir la personne au nom de qui elles
-  s'exécutent. Dans les versions précédentes, quelqu'un qui pouvait modifier une base partagée pouvait faire écrire par
-  une telle étape des valeurs d'une base privée à un endroit où il pouvait les lire.
-- Une étape d'IA n'ouvre plus une adresse web que la synchronisation d'un calendrier ou un autre service connecté vient
-  de mettre dans une ligne, ni une adresse dont on ne sait pas qui l'a mise là.
-- Activer une automatisation avec un jeton d'API est vérifié comme l'enregistrer : ses étapes doivent rester dans les
-  espaces du jeton.
+  routine peuvent aussi ouvrir cette base et, pour une étape qui écrit ou qui prévient d'autres personnes, aussi toutes
+  celles qui peuvent ouvrir l'endroit où elle écrit ou la ligne sur laquelle elle s'exécute. Les étapes qui ne font que
+  prévenir la personne au nom de qui elles s'exécutent ne sont pas concernées. Dans les versions précédentes, quelqu'un
+  qui pouvait modifier une base partagée pouvait faire écrire par une telle étape des valeurs d'une base privée à un
+  endroit où il pouvait les lire.
+- Activer une routine avec un jeton d'API est vérifié comme l'enregistrer : ses étapes doivent rester dans les espaces
+  du jeton.
 - Un envoi de la synchronisation de l'application de bureau ne peut plus déplacer une colonne ou une vue d'une autre
   base, peut-être dans un autre espace, vers la base qu'il nomme.
-- Un envoi de la synchronisation de l'application de bureau ne peut plus créer une colonne que l'application elle-même
-  refuserait à la personne qui l'envoie : une relation vers une base qu'elle ne peut pas ouvrir, une relation à double
-  sens vers une base qu'elle ne peut pas modifier, une autre base pour une relation existante, ou une formule, une
-  relation, une agrégation ou un bouton à la place d'une autre colonne. Dans les versions précédentes, les éditeurs d'un
-  espace pouvaient le faire.
+- Un envoi de la synchronisation de l'application de bureau ne peut plus créer une colonne de ces façons, que
+  l'application refuse à la personne qui l'envoie : une relation vers une base qu'elle ne peut pas ouvrir, une relation
+  à double sens vers une base qu'elle ne peut pas modifier, une autre base pour une relation existante, ou une formule,
+  une relation, une agrégation ou un bouton à la place d'une autre colonne. Dans les versions précédentes, les éditeurs
+  d'un espace pouvaient le faire.
+- Un envoi de la synchronisation de l'application de bureau ne peut plus placer une page ou une ligne sous une page ou
+  une base de données d'un autre espace. Dans les versions précédentes, quelqu'un pouvait ainsi ajouter une ligne à une
+  base d'un espace dont il n'est pas membre, lire ses colonnes et déclencher ses routines.
+- Une relation à double sens envoyée par la synchronisation de l'application de bureau ne peut plus servir à modifier
+  des lignes ou des colonnes d'une base de données qui n'a rien à voir avec elle, quand une ligne est dupliquée, créée à
+  partir d'un modèle ou modifiée, ou quand la colonne est supprimée.
+- Une cellule de forme incorrecte envoyée par la synchronisation de l'application de bureau ne peut plus empêcher tout
+  le monde d'ouvrir, de trier ou d'exporter en CSV ou en JSON une base de données ; une telle cellule est lue comme
+  vide.
+- Les pages que la synchronisation de l'application de bureau ajoute ou met à la corbeille sont attribuées à la personne
+  qui synchronise, quel que soit le nom que donne l'ordinateur.
 - Un texte Markdown (un import, la réponse d'un formulaire public, la réponse d'un modèle) ne peut plus faire tomber ni
   bloquer le serveur avec une imbrication très profonde, de longues suites d'espaces ou de très larges tableaux. Les
   citations, les listes et les blocs repliables sont lus jusqu'à 20 niveaux de profondeur, et le gras, l'italique et les

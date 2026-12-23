@@ -186,16 +186,16 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   zunächst aus, wenn die Anfrage nichts zu `enabled` sagt. Skripte, die eine mit einem Webhook anlegen, müssen
   `"enabled": true` senden, damit sie gleich läuft. Ein `PUT` ohne `enabled` lässt es, wie es war.
 - Eine Routine, deren KI-Schritt ausgewählte Seiten oder Datenbanken, eine Ansicht oder alles liest, was du lesen
-  kannst, wird jetzt immer geprüft, außer wenn ihr Ergebnis nur an ihren Besitzer geht: Die KI sieht den Entwurf durch
-  und korrigiert ihn. Das braucht zwei bis vier Modellaufrufe statt einem und dauert länger. Findet die Prüfung im
-  Gelesenen Text, der sich an eine KI richtet, oder ist sie nicht möglich, wartet das Ergebnis auf das OK des Besitzers.
-  Eine Routine, die nur ihre eigene Zeile oder das Web liest, wird nicht geprüft: Schalte „Mich vorher fragen“ ein, um
-  ihr Ergebnis anzusehen, bevor etwas geschrieben wird.
+  kannst, wird immer geprüft, außer wenn ihr Ergebnis nur an ihren Besitzer geht: Die KI sieht den Entwurf durch und
+  korrigiert ihn. Das braucht zwei bis vier Modellaufrufe statt einem und dauert länger. Findet die Prüfung im Gelesenen
+  Text, der sich an eine KI richtet, oder ist sie nicht möglich, wartet das Ergebnis auf das OK des Besitzers. Eine
+  Routine, die nur ihre eigene Zeile oder das Web liest, wird nicht geprüft: Schalte „Mich vorher fragen“ ein, um ihr
+  Ergebnis anzusehen, bevor etwas geschrieben wird.
 - Was die KI geschrieben hat, wird nur dem Besitzer der Routine gesendet. Ein Schritt, der es an andere sendet,
-  benachrichtigt jetzt stattdessen den Besitzer und lässt sich so nicht mehr speichern: Schreib den Text für die anderen
+  benachrichtigt stattdessen den Besitzer und lässt sich so nicht mehr speichern: Schreib den Text für die anderen
   selbst oder nimm `{{result}}`. Auch Titel einer neuen Seite kann es nicht sein.
-- Eine Benachrichtigung einer Routine, die enthält, was die KI geschrieben hat, erreicht den Besitzer der Routine jetzt
-  auch dann, wenn seine eigene Änderung die Routine ausgelöst hat.
+- Eine Benachrichtigung einer Routine, die enthält, was die KI geschrieben hat, erreicht den Besitzer der Routine auch
+  dann, wenn seine eigene Änderung die Routine ausgelöst hat.
 - Können andere das Ergebnis sehen, bekommt ein KI-Schritt, der mit seiner eigenen Zeile oder mit einer Ansicht einer
   Datenbank arbeitet, keine Titel und Werte aus anderen Datenbanken mehr und keine synchronisierten Blöcke anderer
   Seiten. Solche Werte bestimmen auch nicht, welche Zeilen einer Ansicht er bekommt und in welcher Reihenfolge: Eine
@@ -210,12 +210,17 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   laufen. Eine Person kann 100 Routinen haben, übernommene eingerechnet; wer mehr hat, etwa durch Kopien, kann keine
   weitere einschalten.
 - Die Nachricht einer Routine ohne Zeile führt zu der Seite oder Datenbank, in die sie geschrieben hat, und nur wer
-  diese öffnen kann, bekommt sie. Vorher führte sie zur eigenen Datenbank der Routine.
+  diese öffnen kann, bekommt sie.
 - Das Ergebnis einer Formel im Text eines Schritts wird eingesetzt, wie es ist: Eine Variable, die in einer Zelle steht,
   wird nicht mehr ausgefüllt.
-- Eine Schaltfläche oder Routine, deren Schritt einen Wert aus einer Datenbank braucht, die nicht alle öffnen können,
-  die den Ort der Schaltfläche oder Routine öffnen können, scheitert jetzt, bevor dieser Schritt etwas schreibt, und
-  sagt nur der Person, in deren Namen er läuft, welche Datenbank freizugeben ist.
+- `parseDate()` mit einem Text, der wie ein Datum geschrieben ist, aber einen Monat über 12, einen Tag über 31 oder eine
+  unmögliche Uhrzeit hat, und `fromTimestamp()` mit einer Zahl, die kein Zeitpunkt ist, ergeben einen Fehler statt eines
+  leeren Werts.
+- Ein Button oder eine Routine, deren Schritt einen Wert aus einer anderen Datenbank nimmt, scheitert jetzt, bevor
+  dieser Schritt etwas schreibt, wenn nicht alle, die den Ort des Buttons oder der Routine öffnen können, auch diese
+  Datenbank öffnen können; bei einem Schritt, der schreibt oder andere benachrichtigt, müssen das auch alle können, die
+  öffnen können, wohin er schreibt, oder die Zeile, für die er läuft. Nur die Person, in deren Namen er läuft, erfährt,
+  welche Datenbank freizugeben ist. Schritte, die nur diese Person benachrichtigen, sind nicht betroffen.
 - Mitteilungen, dass eine Routine fehlgeschlagen ist oder pausiert wurde, öffnen ihren Verlauf und zählen zu den 30
   Benachrichtigungen, die eine Person pro Stunde bekommt.
 - `POST /api/automations/:id/run` antwortet auch mit dem gestarteten Lauf in `run` (`{ "id" }` oder `null`).
@@ -251,6 +256,8 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
 - Das Umbenennen einer Spalte aktualisiert auch die Schritte der Routinen und Button-Spalten der Datenbank, die sie
   nennen, in `prop()` und in `{{row.<column name>}}`, auch wenn die Umbenennung über die Desktop-Synchronisierung kommt
   (docs/BUTTONS.md).
+- Zeilen und Unterseiten, die in der Desktop-App unter etwas angelegt wurden, das auf dem Server inzwischen in einen
+  anderen verknüpften Bereich verschoben wurde, gehen jetzt mit in diesen Bereich, mit ihren Dateien und Kommentaren.
 - Läufe von Routinen werden höchstens 400 Tage aufbewahrt. Die Läufe in der API haben `id`, `aiRunId`, `reason` und
   `note`, und ihr `status` kann auch `queued`, `running`, `waiting` oder `held` sein. `PUT /api/automations/:id` behält
   die Bedingungen und die Zeitzone, die eine Anfrage weglässt.
@@ -304,11 +311,12 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
 - Das Aktivitätsprotokoll nennt bei einer Datei, die Whispmind von selbst gelöscht hat, „Automatisch“ statt „Unbekannte
   Person“.
 - Im Editor von Buttons und Routinen lassen sich Variablen mit der Tastatur einfügen.
-- Im Editor von Schaltflächen und Routinen wird eine Formel- oder Rollup-Spalte jetzt als Wert angeboten, den eine
-  Formel berechnet. Bisher kam ihr Wert immer leer heraus.
+- Im Editor von Buttons und Routinen wird eine Formel- oder Rollup-Spalte jetzt als Wert angeboten, den eine Formel
+  berechnet. Bisher kam ihr Wert immer leer heraus.
 - Ein Schritt, der eine Seite erstellt, lässt keine leere Seite mehr zurück, wenn eine Formel in ihrem Inhalt scheitert.
 - Eine Formel, deren Datum außerhalb des möglichen Bereichs liegt, verhindert nicht mehr, dass sich die ganze Datenbank
-  öffnen lässt; der Fehler steht in seiner Zelle.
+  öffnen lässt, und zeigt nicht mehr `NaN-NaN-NaN`, auch nicht bei einem Datum ohne Uhrzeit: Der Fehler steht in ihrer
+  Zelle, und ein Schritt, der den Wert braucht, scheitert.
 - Ein Dialog, der höher als das Fenster ist, lässt sich scrollen, sodass seine letzten Schaltflächen erreichbar sind,
   und einer, der aus dem Menü einer Spalte geöffnet wird, deckt das ganze Fenster ab.
 - Ein kleines Menü, das nach dem Öffnen wächst, ragt nicht mehr aus dem Fenster, und die Einstellungen eines Blocks
@@ -323,32 +331,46 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   Servers gestellt wird.
 - In importiertem HTML ist Text, den Word nur für von rechts nach links geschriebene Schriften als fett kennzeichnet,
   nicht mehr fett.
+- Eine Übertragung der Desktop-Synchronisierung kann die Titelspalte einer Datenbank nicht mehr löschen und keine zweite
+  hinzufügen.
+- Seiten, die die Synchronisierung der Desktop-App endgültig löscht, oder über sie eine App mit API-Token, stehen im
+  Aktivitätsprotokoll.
+- Die Suche (Strg+K) öffnet sich über einem offenen Dialog, etwa „Schnellnotiz“, statt dahinter, und Escape schließt
+  zuerst die Suche.
 
 ### Security
 
 - Die Schritte eines Buttons oder eines öffentlichen Formulars konnten so geschrieben werden, dass sie einen anderen
   Teil der App erreichten, im Namen der Person, die den Button gedrückt oder das Formular angelegt hatte. Das geht nicht
   mehr. Frühere Versionen sind betroffen.
-- Eine Kopie einer Seite oder Datenbank und eine Vorlagendatei enthalten keine Routinen mehr, die die Person, die sie
-  erstellt, nicht ändern darf. Sie zeigten dieser Person die Anweisungen, Empfänger und Adressen dieser Routinen.
-- Ein API-Token kann keine Automation mehr speichern oder einschalten, die über eine Ansicht einer Datenbank außerhalb
-  der Bereiche des Tokens rechnet.
-- Formeln (`{{= ...}}`) und Berechnungen (`{{calc…}}`) in den Schritten von Schaltflächen und Routinen verwenden Werte
-  aus einer anderen Datenbank nur noch, wenn alle, die den Ort der Schaltfläche oder Routine öffnen können, auch diese
-  Datenbank öffnen können, außer wenn die Schritte nur die Person benachrichtigen, in deren Namen sie laufen. In
-  früheren Versionen konnte jemand, der eine geteilte Datenbank bearbeiten durfte, einen solchen Schritt Werte aus einer
-  privaten Datenbank dorthin schreiben lassen, wo er sie lesen konnte.
-- Ein KI-Schritt öffnet keine Webadresse mehr, die eine Kalender-Synchronisierung oder ein anderer verbundener Dienst
-  gerade in eine Zeile geschrieben hat, und keine, bei der nicht bekannt ist, wer sie eingetragen hat.
-- Das Einschalten einer Automation mit einem API-Token wird geprüft wie das Speichern: Ihre Schritte müssen in den
+- Ein API-Token kann keine Routine mehr speichern oder einschalten, die über eine Ansicht einer Datenbank außerhalb der
+  Bereiche des Tokens rechnet oder deren Formel oder Berechnung über eine Relation einen Wert aus einer solchen
+  Datenbank nimmt.
+- Formeln (`{{= ...}}`) und Berechnungen (`{{calc…}}`) in den Schritten von Buttons und Routinen verwenden Werte aus
+  einer anderen Datenbank nur noch, wenn alle, die den Ort des Buttons oder der Routine öffnen können, auch diese
+  Datenbank öffnen können, und bei einem Schritt, der schreibt oder andere benachrichtigt, auch alle, die öffnen können,
+  wohin er schreibt, oder die Zeile, für die er läuft. Schritte, die nur die Person benachrichtigen, in deren Namen sie
+  laufen, sind nicht betroffen. In früheren Versionen konnte jemand, der eine geteilte Datenbank bearbeiten durfte,
+  einen solchen Schritt Werte aus einer privaten Datenbank dorthin schreiben lassen, wo er sie lesen konnte.
+- Das Einschalten einer Routine mit einem API-Token wird geprüft wie das Speichern: Ihre Schritte müssen in den
   Bereichen des Tokens bleiben.
 - Eine Übertragung der Desktop-Synchronisierung kann keine Spalte oder Ansicht einer anderen Datenbank, womöglich aus
   einem anderen Bereich, mehr in die Datenbank verschieben, die sie nennt.
-- Eine Übertragung der Desktop-Synchronisierung kann keine Spalte mehr einrichten, die die App selbst der übertragenden
-  Person verweigern würde: eine Relation in eine Datenbank, die sie nicht öffnen kann, eine beidseitige Relation in
-  eine, die sie nicht bearbeiten kann, eine andere Datenbank für eine vorhandene Relation oder eine Formel, Relation,
-  ein Rollup oder eine Schaltfläche anstelle einer anderen Spalte. In früheren Versionen konnten das Bearbeiter eines
-  Bereichs.
+- Auf folgende Arten, die die App der übertragenden Person verweigert, kann eine Übertragung der
+  Desktop-Synchronisierung keine Spalte mehr einrichten: eine Relation in eine Datenbank, die sie nicht öffnen kann,
+  eine beidseitige Relation in eine, die sie nicht bearbeiten kann, eine andere Datenbank für eine vorhandene Relation
+  oder eine Formel, Relation, ein Rollup oder eine Button-Spalte anstelle einer anderen Spalte. In früheren Versionen
+  konnten das Bearbeiter eines Bereichs.
+- Eine Übertragung der Desktop-Synchronisierung kann keine Seite oder Zeile mehr unter eine Seite oder Datenbank eines
+  anderen Bereichs legen. In früheren Versionen konnte so jemand eine Zeile in die Datenbank eines Bereichs einfügen, in
+  dem er nicht ist, ihre Spalten lesen und ihre Routinen auslösen.
+- Eine beidseitige Relation, die eine Desktop-Synchronisierung sendet, kann nicht mehr dazu dienen, Zeilen oder Spalten
+  einer Datenbank zu ändern, die mit ihr nichts zu tun hat, wenn eine Zeile dupliziert, aus einer Vorlage angelegt oder
+  geändert wird oder wenn die Spalte gelöscht wird.
+- Eine Zelle in falscher Form, die eine Desktop-Synchronisierung sendet, kann nicht mehr verhindern, dass sich eine
+  Datenbank für alle öffnen, sortieren oder als CSV oder JSON exportieren lässt; eine solche Zelle gilt als leer.
+- Seiten, die eine Desktop-Synchronisierung anlegt oder in den Papierkorb legt, werden der Person zugeschrieben, die
+  synchronisiert, egal wen der Computer nennt.
 - Markdown-Text (ein Import, die Antwort eines öffentlichen Formulars, die Antwort eines Modells) kann den Server nicht
   mehr mit sehr tiefer Verschachtelung, langen Reihen von Leerzeichen oder sehr breiten Tabellen abstürzen lassen oder
   aufhalten. Zitate, Listen und Aufklapplisten werden bis zu 20 Ebenen tief gelesen, Fett, Kursiv und andere

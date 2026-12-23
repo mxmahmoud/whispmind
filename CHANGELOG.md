@@ -170,15 +170,15 @@ Changed).
 - API: a new automation that asks the AI, tells anyone but its owner or calls a webhook starts turned off when the
   request doesn't say `enabled`. Scripts that create one with a webhook have to send `"enabled": true` for it to run at
   once. A `PUT` that leaves `enabled` out keeps it as it was.
-- A routine whose AI step reads chosen pages or databases, a view or everything you can read is now always checked,
-  unless its result goes to its owner alone: the AI reviews the draft and corrects it. That takes two to four model
-  calls instead of one, and longer. When the review finds text addressed to an AI in what was read, or can't be made,
-  the result waits for the owner's OK. A routine that reads only its own row or the web is not checked: turn on "Ask me
+- A routine whose AI step reads chosen pages or databases, a view or everything you can read is always checked, unless
+  its result goes to its owner alone: the AI reviews the draft and corrects it. That takes two to four model calls
+  instead of one, and longer. When the review finds text addressed to an AI in what was read, or can't be made, the
+  result waits for the owner's OK. A routine that reads only its own row or the web is not checked: turn on "Ask me
   first" to look at its result before anything is written.
-- What the AI wrote is sent to the routine's owner only. A step that sends it to other people now tells the owner
-  instead, and can't be saved again like that: write the others' text yourself, or use `{{result}}`. It can't be the
-  title of a new page either.
-- A notice of a routine that holds what the AI wrote now also reaches the routine's owner when their own change set the
+- What the AI wrote is sent to the routine's owner only. A step that sends it to other people tells the owner instead,
+  and can't be saved again like that: write the others' text yourself, or use `{{result}}`. It can't be the title of a
+  new page either.
+- A notice of a routine that holds what the AI wrote also reaches the routine's owner when their own change set the
   routine off.
 - When others can see its result, an AI step that works on its own row or on a view of a database is no longer given
   titles and values from other databases, nor synced blocks made on other pages. Such values don't decide either which
@@ -193,10 +193,14 @@ Changed).
   first sync of a large calendar no longer runs it for every entry. A person can have 100 routines, those taken over
   included; whoever has more, from copies for example, can't turn another one on.
 - The message of a routine without a row leads to the page or database it wrote to, and only people who can open that
-  get it. Before, it led to the routine's own database.
+  get it.
 - The result of a formula in a step's text is put in as it is: a variable written in a cell is no longer filled in.
-- A button or routine whose step needs a value from a database that not everyone who can open its place can open now
-  fails before that step writes anything, and tells only the person it runs as which database to share.
+- `parseDate()` of a text written like a date with a month above 12, a day above 31 or an impossible time, and
+  `fromTimestamp()` of a number that is no moment, give an error instead of an empty value.
+- A button or routine whose step takes a value from another database now fails, before that step writes anything, unless
+  everyone who can open its place can open that database too; for a step that writes or tells others, so must everyone
+  who can open what it writes to or the row it runs on. Only the person it runs as is told which database to share.
+  Steps that only notify that person are not affected.
 - Notices that a routine failed or was paused open its history, and count towards the 30 notices a person gets in an
   hour.
 - `POST /api/automations/:id/run` also answers the `run` it started (`{ "id" }`, or `null`).
@@ -227,6 +231,8 @@ Changed).
   its id. Those of 6.1.0 hold the name until they are saved again.
 - Renaming a column also updates the steps of the database's routines and button columns that name it, in `prop()`
   and in `{{row.<column name>}}`, also when the rename comes through the desktop sync (docs/BUTTONS.md).
+- Rows and subpages added in the desktop app below something that was meanwhile moved to another linked space on the
+  server now go along to that space, with their files and comments.
 - Runs of routines are kept for 400 days at most. The runs in the API have `id`, `aiRunId`, `reason` and `note`, and
   their `status` can also be `queued`, `running`, `waiting` or `held`. `PUT /api/automations/:id` keeps the conditions
   and the time zone a request leaves out.
@@ -278,8 +284,8 @@ Changed).
 - In the editor of buttons and routines, a formula or rollup column is now offered as a value that a formula works out.
   Before, its value always came out empty.
 - A step that creates a page no longer leaves an empty page behind when a formula in its content fails.
-- A formula whose date is out of range no longer keeps the whole database from opening; the error stands in its own
-  cell.
+- A formula whose date is out of range no longer keeps the whole database from opening or shows `NaN-NaN-NaN`, also for
+  a date without a time: the error stands in its own cell, and a step that needs the value fails.
 - A dialog taller than the window scrolls, so that its last buttons can be reached, and one opened from a column's menu
   covers the whole window.
 - A small menu that grows after it opened no longer runs out of the window, and the settings of a Database rows block
@@ -293,28 +299,37 @@ Changed).
 - An image import keeps to its time limit, and the list of changes made with API tokens to its order, when the server's
   clock is corrected.
 - In imported HTML, text that Word marks as bold only for scripts written from right to left is no longer bold.
+- A desktop sync push can no longer delete a database's title column or give a database a second one.
+- Pages deleted for good by the desktop app's sync, or through it by an app with an API token, are listed in the
+  activity log.
+- The search (Ctrl+K) opens over an open dialog, such as quick capture, instead of behind it, and Escape closes the
+  search first.
 
 ### Security
 
 - The steps of a button or a public form could be written so that they reached another part of the app, in the name of
   the person who pressed the button or made the form. They no longer can. Earlier versions are affected.
-- A copy of a page or a database, and a template file, no longer hold routines that the person making them may not
-  change. They showed that person the instructions, recipients and addresses of those routines.
-- An API token can no longer save or turn on an automation that calculates over a view of a database outside the token's
-  spaces.
+- An API token can no longer save or turn on a routine that calculates over a view of a database outside the token's
+  spaces, or whose formula or calculation takes a value over a relation from such a database.
 - Formulas (`{{= ...}}`) and calculations (`{{calc…}}`) in the steps of buttons and routines now use values from another
-  database only when everyone who can open the button's or routine's place can open that database too, except where the
-  steps only notify the person they run as. In earlier versions, somebody who could edit a shared database could have
-  such a step write values from a private one where they could read them.
-- An AI step no longer opens a web address that a calendar sync or another connected service has just put into a row,
-  nor one when it isn't known who put it there.
-- Turning an automation on with an API token is checked like saving it: its steps must stay within the token's spaces.
+  database only when everyone who can open the button's or routine's place can open that database too and, for a step
+  that writes or tells others, also everyone who can open what it writes to or the row it runs on. Steps that only
+  notify the person they run as are not affected. In earlier versions, somebody who could edit a shared database could
+  have such a step write values from a private one where they could read them.
+- Turning a routine on with an API token is checked like saving it: its steps must stay within the token's spaces.
 - A desktop sync push can no longer move a column or a view of another database, possibly in another space, into the
   database it names.
-- A desktop sync push can no longer set up a column that the app itself would refuse to the person who pushes: a
+- A desktop sync push can no longer set up a column in these ways, which the app refuses to the person who pushes: a
   relation into a database they can't open, a two-way relation into one they can't edit, another database for an
   existing relation, or a formula, relation, rollup or button in place of another column. Editors of a space could do
   this in earlier versions.
+- A desktop sync push can no longer put a page or a row under a page or database of another space. In earlier versions,
+  somebody could so add a row to a database of a space they are not in, read its columns and set off its routines.
+- A two-way relation sent by a desktop sync can no longer be used to change rows or columns of a database that has
+  nothing to do with it, when a row is duplicated, made from a template or changed, or when the column is deleted.
+- A cell of the wrong shape sent by a desktop sync can no longer keep everybody from opening, sorting or exporting a
+  database as CSV or JSON; such a cell reads as empty.
+- Pages that a desktop sync adds or moves to the trash are credited to the person who syncs, whoever the computer names.
 - Markdown text (an import, a public form's answer, a model's answer) can no longer crash or hold up the server with
   very deep nesting, long runs of spaces, or very wide tables. Quotes, lists and toggles are read up to 20 levels deep,
   and bold, italics and other marks up to 10; what is deeper stays as text.
