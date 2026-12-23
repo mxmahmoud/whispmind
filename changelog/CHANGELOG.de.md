@@ -457,6 +457,11 @@ verbunden oder verknüpft werden.
   hinterlassen hat, lassen sich über eine Suche oder über „Alle Seiten“ öffnen, aus ihm heraus verschieben und löschen.
   Eine Seite, über der mehr als 1.000 andere stehen, öffnet sich erst, wenn eine von diesen weiter nach oben verschoben
   wird.
+- Eine Datei, die auf einem Computer hinzugefügt und von der Desktop-Synchronisierung gesendet wird, gehört bis zur
+  Ankunft auf ihrer Seite der Person, die sie sendet, und dem Bereich, an den sie gesendet wird. In früheren Versionen
+  konnte jemand, der die Seite lesen konnte, die Datei auf dem Weg zum Server durch eine andere ersetzen, die dann alle
+  im Bereich bekamen; eine angekommene Datei ließ sich nicht mehr ändern. Eine Datei, die ein Computer gesendet hat,
+  ohne die Synchronisierung abzuschließen, wird nach 7 Tagen vom Server gelöscht.
 
 ## [6.1.0] - 2026-12-19
 

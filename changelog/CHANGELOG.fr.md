@@ -465,6 +465,11 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   demi-minute ou plus. Les pages qu'une version précédente a laissées en cercle peuvent être ouvertes depuis une
   recherche ou depuis « Toutes les pages », sorties du cercle et supprimées. Une page qui en a plus de 1 000 au-dessus
   d'elle ne s'ouvre que lorsque l'une d'entre elles est déplacée plus haut.
+- Un fichier ajouté sur un ordinateur et envoyé par la synchronisation de l'application de bureau appartient, jusqu'à
+  son arrivée sur sa page, à la personne qui l'envoie et à l'espace auquel elle l'envoie. Dans les versions précédentes,
+  quelqu'un qui pouvait lire la page pouvait remplacer le fichier en route vers le serveur, et tout l'espace en recevait
+  alors un autre ; un fichier arrivé ne pouvait plus être changé. Un fichier qu'un ordinateur a envoyé sans terminer la
+  synchronisation est supprimé du serveur au bout de 7 jours.
 
 ## [6.1.0] - 2026-12-19
 

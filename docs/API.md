@@ -319,6 +319,8 @@ Use `contains_id` and `not_contains_id` only on a relation property, with one li
 
 Native single-space sync of relation-identity views (GET /api/sync/:workspaceId/changes and POST /api/sync/:workspaceId/push; attachment bytes use PUT /api/sync/:workspaceId/attachments/:id) requires explicit peer support (`relationIdentityFilters=1` on pull, echoed as `true`, and `relationIdentityFilters: true` on push). The source, linked host (when applicable) and target must be authorized within the replicated space. An incompatible or unavailable identity view rejects its affected batch without advancing the cursor or transmitting a redacted canonical view. Legacy-only batches keep their existing contract. This can block a replica until the reference is repaired or the peer upgraded; it does not retroactively revoke previously downloaded offline data.
 
+A file sent with `PUT /api/sync/:workspaceId/attachments/:id` waits for the push that adds its attachment: the next one by the same person to the same space, with any token of theirs that covers it. A push takes no file that somebody else sent, or that its own person sent to another space; without a file, the attachment is left out (the answer stays 200 and `applied` doesn't count it) and can be pushed again once the file is there. A file that no push takes is removed after 7 days. The answer to the upload is the same whether or not an attachment with that id exists, and one that exists keeps its file. An id in a push that isn't well-formed text is refused with the whole push (`400 invalid_input`).
+
 ### File property readback
 
 `POST /api/databases/:id/query` accepts optional `includeFileProperties: true`.

@@ -447,6 +447,11 @@ actividad tienen que conectarse o vincularse de nuevo.
   respondiera a nadie durante medio minuto o más. Las páginas que una versión anterior dejó en un círculo se pueden
   abrir desde una búsqueda o desde «Todas las páginas», sacar de él y eliminar. Una página con más de 1000 páginas por
   encima no se abre hasta que una de ellas se mueve más arriba.
+- Un archivo añadido en un ordenador y enviado por la sincronización de escritorio pertenece, hasta que llega a su
+  página, a la persona que lo envía y al espacio al que lo envía. En versiones anteriores, alguien que podía leer la
+  página podía sustituir el archivo de camino al servidor, y todo el espacio recibía entonces otro; un archivo que ya
+  había llegado no se podía cambiar. Un archivo que un ordenador envió sin terminar la sincronización se elimina del
+  servidor a los 7 días.
 
 ## [6.1.0] - 2026-12-19
 

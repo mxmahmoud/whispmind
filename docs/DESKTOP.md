@@ -89,6 +89,12 @@ them (`PUT /api/sync/:space/attachments/:id`) and downloaded from `/api/attachme
 keeps the name given last, and is not sent again for it. A push can only add, change or delete the pusher's own
 comments.
 
+Until that push, an uploaded file belongs to the person and the space that sent it (`apps/server/src/files-ahead.ts`): a
+push takes only the files its own person sent to its space, and what others send under the same id changes nothing. The
+file waits under a name of its own, `ahead-…`, beside the attached files (in `uploads/` or the bucket) and is left out of
+backups. One that no push took is removed after 7 days, so a computer that falls asleep between the upload and the push
+can still finish.
+
 On a server, a push never adds or changes a button column's steps that notify people, as an API token can't. A pushed
 notify step that the server's column has, unchanged, is kept where the push puts it. One that differs, because it was
 changed or added on the computer, gives way to the server's own next notify step in that place, or is left out when

@@ -400,6 +400,10 @@ for 90 days have to be connected or linked again.
   keep the server from answering anybody for half a minute or longer. Pages that an earlier version left in a circle can
   be opened from a search or from "All pages", moved out of it and deleted. A page with more than 1,000 others above it
   doesn't open until one of those is moved up.
+- A file added on a computer and sent by the desktop sync belongs, until it has arrived on its page, to the person who
+  sends it and the space they send it to. In earlier versions, somebody who could read the page could replace the file
+  on its way to the server, so that everybody in the space got another one; a file that had arrived could not be
+  changed. A file that a computer sent without finishing the sync is deleted from the server after 7 days.
 
 ## [6.1.0] - 2026-12-19
 
