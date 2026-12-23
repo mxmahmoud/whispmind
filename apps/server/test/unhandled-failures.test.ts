@@ -6,7 +6,8 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { createDesktopSync } from "../src/desktop-sync.js";
 import type { Db } from "../src/db/index.js";
-import { attachments, pages, pushSubscriptions, reminders, syncLinks } from "../src/db/schema.js";
+import { startCleanUps } from "../src/clean-ups.js";
+import { attachments, auditEvents, databaseViews, downloadTickets, pages, pushSubscriptions, reminders, sessions, syncLinks, uploadTickets } from "../src/db/schema.js";
 import { createExtractor } from "../src/extract.js";
 import { fileStore } from "../src/files.js";
 import { createNotifier } from "../src/reminders.js";
@@ -235,6 +236,49 @@ describe("a timer whose work fails", () => {
       await until(() => expect(send).toHaveBeenCalledTimes(1));
     } finally {
       notifier.stop();
+    }
+  });
+
+  it("that clears away what has run out is logged and leaves out none of the others, and the next hour clears that too", async () => {
+    const userId = await robin.id();
+    const page = await robin.createPage(ws, "Ideas");
+    const database = (await robin.post("/api/databases", { workspaceId: ws, parentId: null, title: "Tasks" })).json().database.id as string;
+    const over = new Date("2020-01-01");
+    const tables = { sessions, database_views: databaseViews, audit_events: auditEvents, upload_tickets: uploadTickets, download_tickets: downloadTickets };
+    const counts = () => Object.fromEntries(Object.entries(tables).map(([name, table]) => [name, app.db.select().from(table).all().length]));
+    /** Something in each table whose time is over. */
+    const fill = () => {
+      const ticket = () => ({ id: randomUUID(), secretHash: randomUUID(), userId, expiresAt: over });
+      app.db.insert(sessions).values({ tokenHash: randomUUID(), userId, expiresAt: over }).run();
+      app.db.insert(databaseViews).values({ id: randomUUID(), databaseId: database, name: "Linked", ownerPageId: page, ownerBlockId: "block", orphanedAt: over.getTime() }).run();
+      app.db.insert(auditEvents).values({ id: randomUUID(), action: "auth.login", createdAt: over }).run();
+      app.db.insert(uploadTickets).values({ ...ticket(), pageId: page, maxBytes: 1 }).run();
+      app.db.insert(downloadTickets).values({ ...ticket(), databaseId: database }).run();
+    };
+    const kept = counts();
+    fill();
+    holdIntervals();
+    const warn = vi.fn();
+    const timer = startCleanUps(app.db, { warn });
+    try {
+      // Once at the start, then every hour.
+      expect(counts()).toEqual(kept);
+      for (const broken of Object.keys(tables)) {
+        fill();
+        warn.mockClear();
+        app.db.$client.exec(`CREATE TEMP TRIGGER broken BEFORE DELETE ON main.${broken} BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`);
+        await vi.advanceTimersByTimeAsync(3_600_000);
+        await expectStillServing();
+        expect(counts(), broken).toEqual({ ...kept, [broken]: kept[broken]! + 1 });
+        expect(warn).toHaveBeenCalledTimes(1);
+
+        app.db.$client.exec("DROP TRIGGER broken");
+        await vi.advanceTimersByTimeAsync(3_600_000);
+        expect(counts(), broken).toEqual(kept);
+        expect(warn).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      clearInterval(timer);
     }
   });
 

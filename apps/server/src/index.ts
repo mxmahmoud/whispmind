@@ -1,14 +1,10 @@
 import path from "node:path";
 import { buildApp } from "./app.js";
-import { purgeExpiredSessions } from "./auth/sessions.js";
-import { purgeOldAuditEvents } from "./audit.js";
 import { cleanOrphanFiles } from "./attachments.js";
 import { SWEEP_FIRST_DELAY, SWEEP_INTERVAL, sweepUnusedAttachments } from "./attachment-uses.js";
 import { fileStore } from "./files.js";
 import { clearFilesAhead } from "./files-ahead.js";
-import { purgeUploadTickets } from "./upload-urls.js";
-import { purgeDownloadTickets } from "./database-transfer.js";
-import { purgeOrphanViews } from "./databases.js";
+import { startCleanUps } from "./clean-ups.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db/index.js";
 
@@ -30,12 +26,8 @@ try {
 }
 if (files.kind === "s3") app.log.info(`Attached files are kept in ${files.describe()}`);
 
-purgeExpiredSessions(db);
+startCleanUps(db, app.log);
 void cleanOrphanFiles(db, config.dataDir).catch((err) => app.log.warn({ err }, "Couldn't remove orphan files"));
-purgeOrphanViews(db);
-purgeOldAuditEvents(db);
-purgeUploadTickets(db);
-purgeDownloadTickets(db);
 // Files nothing shows any more (deleted blocks, emptied cells): noted at each pass, deleted after 7 days, unless an
 // administrator turned it off (Administration › Security). In the same pass, always, files that a computer sent ahead of
 // a sync push that never came.
@@ -49,16 +41,6 @@ const sweepFiles = () => {
 };
 setTimeout(sweepFiles, SWEEP_FIRST_DELAY).unref();
 setInterval(sweepFiles, SWEEP_INTERVAL).unref();
-setInterval(
-  () => {
-    purgeExpiredSessions(db);
-    purgeOrphanViews(db);
-    purgeOldAuditEvents(db);
-    purgeUploadTickets(db);
-    purgeDownloadTickets(db);
-  },
-  60 * 60 * 1000,
-).unref();
 
 let stopping = false;
 const shutdown = async () => {
