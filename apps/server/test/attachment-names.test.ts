@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,6 +9,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { attachments, pages } from "../src/db/schema.js";
 import type { ServerPluginApi } from "../src/plugins.js";
 import { cutFileName, plainFileName, renamedFilename } from "@whispmind/shared";
+import yauzl from "yauzl";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 
 // The names of uploaded files: control characters and the marks that reorder text ("inv\u202egnp.exe" reads as
@@ -245,5 +247,80 @@ describe("the name of an export", () => {
     // An emoji that fits stays.
     app.db.update(pages).set({ title: `${"a".repeat(78)}🎉 plans` }).where(eq(pages.id, page)).run();
     expect(headerName(await boris.get(`/api/pages/${page}/export`))).toBe(`${"a".repeat(78)}🎉.zip`);
+  });
+
+  /** The names of all files in a zip. */
+  const namesIn = (res: LightMyRequestResponse) =>
+    new Promise<string[]>((resolve, reject) => {
+      expect(res.statusCode, res.body.slice(0, 200)).toBe(200);
+      yauzl.fromBuffer(res.rawPayload, { lazyEntries: false }, (err, zip) => {
+        if (err) return reject(err);
+        const names: string[] = [];
+        zip.on("entry", (entry: yauzl.Entry) => names.push(entry.fileName));
+        zip.on("end", () => resolve(names));
+        zip.on("error", reject);
+      });
+    });
+
+  // One mark of each kind, and a control character that isn't one of the first 32.
+  const MARKS = "\u202e\u200f\u2066\u061c\u0085";
+
+  it("holds no mark that reorders text, for the export itself, its pages and its files", async () => {
+    const space = (await boris.post("/api/workspaces", { name: `Te${MARKS}am` })).json().workspace.id as string;
+    const page = await boris.createPage(space, `Id${MARKS}eas`);
+    // The same name once the marks are gone: told apart like any two of the same name.
+    await boris.createPage(space, "Below", page);
+    await boris.createPage(space, `Be${MARKS}low`, page);
+    const database = (await boris.post("/api/databases", { workspaceId: space, parentId: page, title: `Ta${MARKS}sks` })).json().database.id as string;
+    // A name kept from before uploads were cleaned, and one that a computer's sync brought: that one is stored as it was sent.
+    const [old, synced] = [randomUUID(), randomUUID()];
+    app.db.insert(attachments).values({ id: old, pageId: page, filename: `inv${MARKS}gnp.exe`, mimeType: "text/plain", size: 1 }).run();
+    const put = await boris.request("PUT", `/api/sync/${space}/attachments/${synced}`, Buffer.from("x"), { "content-type": "application/octet-stream" });
+    expect(put.statusCode, put.body).toBe(200);
+    const data = { id: synced, pageId: page, filename: `syn${MARKS}gnp.exe`, mimeType: "text/plain", size: 1, createdBy: null, createdAt: Date.now(), syncClock: 0 };
+    const pushed = await boris.post(`/api/sync/${space}/push`, { peer: "computer-0001", changes: [{ entity: "attachment", id: synced, data }] });
+    expect(pushed.json().applied, pushed.body).toBe(1);
+    expect(storedName(synced)).toBe(`syn${MARKS}gnp.exe`);
+
+    const zips = [await boris.get(`/api/pages/${page}/export`), await boris.get(`/api/workspaces/${space}/export`)];
+    for (const zip of zips) {
+      const names = (await namesIn(zip)).map((name) => name.replace(/^[^/]*\/([0-9a-f]{8}-)/, "$1")).sort();
+      expect(names).toEqual(
+        [`${old.slice(0, 8)}-invgnp.exe`, `${synced.slice(0, 8)}-syngnp.exe`, "Ideas.md", "Ideas/Below.md", "Ideas/Below (2).md", "Ideas/Tasks.csv", "Ideas/Tasks.json"].sort(),
+      );
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    expect(zips.map(headerName)).toEqual(["Ideas.zip", `Team ${day}.zip`]);
+    for (const [format, name] of [["csv", "Tasks.csv"], ["json", "Tasks.json"], ["whispmind", `Tasks ${day}.zip`]] as const)
+      expect(headerName(await boris.get(`/api/databases/${database}/export?format=${format}`))).toBe(name);
+    const address = await boris.post(`/api/databases/${database}/export-urls`);
+    expect(address.json().filename).toBe(`Tasks ${day}.zip`);
+  });
+
+  it("keeps words apart, and is a name also when nothing is left of the title", async () => {
+    const nameOf = async (title: string) => {
+      app.db.update(pages).set({ title }).where(eq(pages.id, pageId)).run();
+      return headerName(await boris.get(`/api/pages/${pageId}/export`));
+    };
+    expect(await nameOf("One\ttwo\u2028three \u202e four/five.")).toBe("One two three four five.zip");
+    expect(await nameOf(`${MARKS}..`)).toBe(await nameOf(""));
+  });
+
+  it("keeps the ending of a file whose long name is cut, not that of a title", async () => {
+    const long = "n".repeat(90);
+    // The name as it is stored, and in the zip: up to 80 code units, an emoji whole or not at all.
+    const cases = [
+      [`${long}.pdf`, `${"n".repeat(76)}.pdf`],
+      [`${"n".repeat(75)}🎉🎉.pdf`, `${"n".repeat(75)}.pdf`],
+      [`${"n".repeat(76)}.pdf`, `${"n".repeat(76)}.pdf`],
+      [`${long}.not an ending`, "n".repeat(80)],
+      [long, "n".repeat(80)],
+    ] as const;
+    const files = cases.map(([filename, name]) => ({ id: randomUUID(), filename, name }));
+    for (const { id, filename } of files) app.db.insert(attachments).values({ id, pageId, filename, mimeType: "text/plain", size: 1 }).run();
+    app.db.update(pages).set({ title: `${long}.pdf` }).where(eq(pages.id, pageId)).run();
+    const res = await boris.get(`/api/pages/${pageId}/export`);
+    expect((await namesIn(res)).map((name) => name.replace(/^.*\//, "")).sort()).toEqual([`${"n".repeat(80)}.md`, ...files.map((f) => `${f.id.slice(0, 8)}-${f.name}`)].sort());
+    expect(headerName(res)).toBe(`${"n".repeat(80)}.zip`);
   });
 });

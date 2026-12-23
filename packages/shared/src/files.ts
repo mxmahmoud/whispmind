@@ -7,7 +7,8 @@ import { z } from "zod";
 // code units (an emoji cut in two), which no address or header can hold.
 const UNSAFE_CHARS = /[\p{Cc}\p{Cs}\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
 
-const withoutUnsafe = (name: string) => name.replace(UNSAFE_CHARS, "").trim();
+/** A name without these characters and marks, nor spaces around it: possibly nothing. For a file name of its own, plainFileName. */
+export const withoutUnsafe = (name: string) => name.replace(UNSAFE_CHARS, "").trim();
 
 /** Whether only dots are left of a name once cleaned: "." and ".." are folders, not files. */
 export function isOnlyDots(name: string): boolean {

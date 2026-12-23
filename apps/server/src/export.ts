@@ -8,6 +8,7 @@ import {
   cellText,
   cutFileName,
   uniqueIdText,
+  withoutUnsafe,
   type CellValue,
   type DatabaseData,
   type DatabaseProperty,
@@ -139,15 +140,21 @@ export function databaseJson(data: DatabaseData, viewId?: string) {
 
 // --- Markdown export of pages -----------------------------------------------------------------
 
-/** A file or folder name that works on Windows, macOS and Linux. */
-export function safeName(title: string, fallback = t("common.untitled")): string {
-  const name = title
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
+const NAME_MAX = 80;
+
+/**
+ * A file or folder name that works on Windows, macOS and Linux, and shows as it is: without the marks that reorder text, which
+ * titles can hold, and names of files that came with a sync or an import. The name of a file (`file`) keeps its ending when it
+ * is cut, or the file would no longer open as what it is.
+ */
+export function safeName(title: string, fallback = t("common.untitled"), { file = false } = {}): string {
+  const name = withoutUnsafe(title.replace(/[\\/:*?"<>|\s\u0000-\u001f]/g, " "))
+    .replace(/ +/g, " ")
     .replace(/[. ]+$/, "");
+  if (name.length <= NAME_MAX) return name || fallback;
+  const ending = (file && /\.[A-Za-z0-9]{1,10}$/.exec(name)?.[0]) || "";
   // Half an emoji at the end would make the download's header fail.
-  return cutFileName(name, 80) || fallback;
+  return cutFileName(name, NAME_MAX - ending.length) + ending;
 }
 
 /**
@@ -191,7 +198,7 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
 
   const ids = [...paths.keys()];
   const files = ids.length ? db.select().from(attachments).where(inArray(attachments.pageId, ids)).all() : [];
-  const filePaths = new Map(files.map((f) => [f.id, `${t("export.filesFolder")}/${f.id.slice(0, 8)}-${safeName(f.filename, t("export.file"))}`]));
+  const filePaths = new Map(files.map((f) => [f.id, `${t("export.filesFolder")}/${f.id.slice(0, 8)}-${safeName(f.filename, t("export.file"), { file: true })}`]));
   const content = new Map(
     (ids.length ? db.select({ id: pages.id, json: pages.contentJson, props: pages.props }).from(pages).where(inArray(pages.id, ids)).all() : []).map((r) => [
       r.id,
