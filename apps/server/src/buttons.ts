@@ -40,6 +40,7 @@ import {
   type Locale,
   type RunButtonInput,
   type RunButtonResult,
+  type ViewConfig,
 } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { databaseForms, databaseViews, pages, publicForms, users } from "./db/schema.js";
@@ -376,6 +377,12 @@ function address(parts: TemplateStringsArray, ...ids: string[]): string {
   return String.raw({ raw: parts }, ...ids.map(encodeURIComponent));
 }
 
+/** The columns that decide which rows a view gives to a calculation: those of its conditions. */
+export const conditionColumns = (config: ViewConfig): string[] => {
+  const naming = allViewFilters(config).filter((f) => isRelationIdentityOperator(f.operator));
+  return [...conditionsOf(config), ...naming].map((f) => f.propertyId);
+};
+
 /** Runs a button's steps in order, as the user; stops at the first step that fails, saying which. */
 export async function runButton(app: FastifyInstance, runner: Runner, ctx: ButtonContext, input: RunButtonInput): Promise<RunButtonResult> {
   const { user, anonymous } = runner;
@@ -597,8 +604,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     const prop = column === null ? null : findProperty(properties, column);
     if (prop === undefined) throw new HttpError(400, "unknown_property", t("error.unknownColumnName", { name: column! }));
     if (!(CALC_FUNCTIONS as readonly string[]).includes(fn)) throw badCalculation();
-    const naming = allViewFilters(view.config).filter((f) => isRelationIdentityOperator(f.operator));
-    const goesBy = [...conditionsOf(view.config), ...naming].map((f) => f.propertyId);
+    const goesBy = conditionColumns(view.config);
     return workOut(
       (within) => within.ofCalculation(databaseId, prop ? [prop.id, ...goesBy] : goesBy),
       (may) => {

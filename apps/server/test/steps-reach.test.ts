@@ -762,6 +762,92 @@ describe("a public link on a page above", () => {
   });
 });
 
+describe("a token limited to one space", () => {
+  /** Team, which the token covers, with Tickets in it; Customers is in Alex's own space. */
+  async function limited() {
+    const team = (await alex.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    const made = await tickets({ shared: false, workspaceId: team });
+    const bearer = async (...workspaceIds: string[]) =>
+      ({ authorization: `Bearer ${(await alex.post("/api/tokens", { name: "Script", workspaceIds, readOnly: false, expiresInDays: null })).json().token}` });
+    const token = await bearer(team);
+    const script = (method: string, url: string, body?: unknown, auth = token) => new Client(app).request(method, url, body, auth);
+    expect((await script("GET", `/api/databases/${made.db.id}`)).statusCode).toBe(200);
+    expect((await script("GET", `/api/databases/${made.customers.id}`)).statusCode).toBe(404);
+    return { ...made, script, both: await bearer(team, await alex.personalWorkspace()) };
+  }
+  const body = (steps: unknown[], more: Record<string, unknown> = {}) => ({ name: "Sum up", trigger: onChange, steps, ...more });
+  const byToken = async (script: Awaited<ReturnType<typeof limited>>["script"], db: Made, row: string, name: string) =>
+    (await script("GET", `/api/databases/${db.id}/rows/${row}`)).json().row.values[db.col[name]!] ?? null;
+
+  it("sets up no routine that takes a value from another space", async () => {
+    const { db, script, both } = await limited();
+    const url = `/api/databases/${db.id}/automations`;
+    await newColumn(db, "Far", "formula", { expression: 'prop("Phones") + "!"' });
+    const filtered = (await alex.post(`/api/databases/${db.id}/views`, { name: "Theirs", type: "table" })).json().view.id as string;
+    expect(
+      (await alex.patch(`/api/databases/${db.id}/views/${filtered}`, { config: { filters: [{ propertyId: db.col.Phones, operator: "contains", value: "CUSTOMER" }] } })).statusCode,
+    ).toBe(200);
+    const calc = (view: string, column: string) => `{{calc.${view}.${column}}}`;
+    const outside = [VALUE, '{{= prop("Customer")}}', '{{= prop("Phones")}}', '{{= prop("Far")}}', '{{= if(false, prop("Credits"), 1)}}', calc(db.view, `${db.col.Credits}.sum`), calc(filtered, "count_all")];
+    const inside = ['{{= prop("Note")}}', '{{= prop("Info") + prop("Before").map(current.prop("Note")).join()}}', "{{= today()}}", "{{row.Customer}}", calc(db.view, `${db.col.Amount}.sum`), calc(db.view, "count_all")];
+    const kept = (await script("POST", url, body([setSummary(db, "Seen")]))).json().automation.id as string;
+    for (const text of outside) {
+      const steps = [setSummary(db, "Seen"), append(null, `Now: ${text}`)];
+      for (const res of [await script("POST", url, body(steps)), await script("PUT", `/api/automations/${kept}`, body(steps))]) {
+        expect([res.statusCode, res.json().error], text).toEqual([404, "not_found"]);
+        expect(res.body).not.toMatch(HIDDEN);
+      }
+      // One saved in the app, off, isn't turned on with it.
+      const off = await alex.post(url, body(steps, { enabled: false }));
+      expect(off.statusCode, off.body).toBe(200);
+      const { id } = off.json().automation as { id: string };
+      expect((await script("POST", `/api/automations/${id}/enabled`, { enabled: true })).statusCode, text).toBe(404);
+      expect((await script("POST", `/api/automations/${id}/enabled`, { enabled: true }, both)).statusCode, text).toBe(200);
+      expect((await script("DELETE", `/api/automations/${id}`)).statusCode).toBe(200);
+    }
+    for (const text of inside) expect((await script("POST", url, body([append(null, text)]))).statusCode, text).toBe(200);
+    expect((await script("POST", url, body([append(null, VALUE)]), both)).statusCode).toBe(200);
+  });
+  const VALUE = `{{= ${TO_PHONE}}}`;
+
+  it("presses no button", async () => {
+    const { db, row, script } = await limited();
+    const propertyId = await buttonIn(db, [setSummary(db, VALUE)], alex);
+    const res = await script("POST", "/api/buttons/run", { now: "2026-11-02T08:30", source: { kind: "column", databaseId: db.id, rowId: row, propertyId } });
+    expect([res.statusCode, res.json().error]).toEqual([403, "token_not_allowed"]);
+    expect(await cell(alex, db, row, "Summary")).toBeNull();
+  });
+
+  // What the check when saving can't see: columns and buttons are changed later, and the steps run with their person's rights.
+  it("can still change a column that a routine reads, and then reads what its person can open", async () => {
+    const { db, row, script } = await limited();
+    const url = `/api/databases/${db.id}/automations`;
+    const steps = [setSummary(db, '{{= prop("Info")}}')];
+    for (const save of [() => alex.post(url, body(steps)), () => script("POST", url, body(steps))]) {
+      const saved = await save();
+      expect(saved.statusCode, saved.body).toBe(200);
+      const info = `/api/databases/${db.id}/properties/${db.col.Info}`;
+      expect((await script("PATCH", info, { config: { expression: TO_PHONE } })).statusCode).toBe(200);
+      // The column itself shows it nothing.
+      expect(JSON.stringify(await byToken(script, db, row, "Info"))).not.toMatch(HIDDEN);
+      expect((await script("PATCH", `/api/databases/${db.id}/rows/${row}`, { values: cellsOf(db, { Amount: Math.random() }) })).statusCode).toBe(200);
+      await settle();
+      expect(await byToken(script, db, row, "Summary")).toBe(PHONE);
+      await alex.delete(`/api/automations/${saved.json().automation.id}`);
+      expect((await script("PATCH", info, { config: { expression: 'prop("Note")' } })).statusCode).toBe(200);
+      await change(alex, db, row, { Summary: "before" });
+    }
+  });
+
+  it("can still set up a button, which takes from everywhere once its person presses it", async () => {
+    const { db, row, script } = await limited();
+    const made = await script("POST", `/api/databases/${db.id}/properties`, { name: "Go", type: "button", config: { button: { label: "Go", steps: [setSummary(db, VALUE)] } } });
+    expect(made.statusCode, made.body).toBe(200);
+    expect((await press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId: made.json().property.id })).statusCode).toBe(200);
+    expect(await byToken(script, db, row, "Summary")).toBe(PHONE);
+  });
+});
+
 describe("a date that no calendar holds", () => {
   it("is the error of its cell, and fails the step that writes it", async () => {
     const { db, row } = await tickets();

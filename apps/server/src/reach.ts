@@ -102,6 +102,21 @@ export function columnsOutside(db: Db, databaseId: string, within: CanRead, read
   return new Set([...columns.keys()].filter((id) => behind([id]).some(({ p }) => leading.has(p.id))));
 }
 
+/**
+ * The databases that values are read from over relations, straight or by way of others: those of formulas on a row of a
+ * database, and of columns of it. Told by how the columns are set up now, whoever can open them.
+ */
+export function databasesBehind(db: Db, databaseId: string, { formulas = [], ids = [] }: { formulas?: readonly string[]; ids?: readonly string[] }): ReadonlySet<string> {
+  const propertiesOf = remember((id: string) => listProperties(db, id));
+  const behind = (may: MayFollow) => {
+    const columns = columnsFrom(propertiesOf, databaseId, may);
+    return columns.behind([...ids, ...formulas.flatMap((expression) => columns.inFormula(expression, databaseId))]);
+  };
+  // Most values come from the row's own cells: then no other database's columns are read.
+  if (behind(() => false).every(({ beyond }) => !beyond)) return new Set();
+  return new Set(behind(() => true).flatMap(({ p }) => (p.type === "relation" && p.config.databaseId) || []));
+}
+
 // --- What the steps of a button or an automation may take from ------------------------------------------------------------------
 
 /** The error of a step that needs a value from where not everyone may read who can read what it writes. */
