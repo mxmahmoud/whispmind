@@ -420,7 +420,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     // A removed or replaced cover's file stays among the page's files (DELETE /attachments/:id deletes it). Once nothing shows
     // it any more, the sweep of unused files deletes it 7 days later, unless an administrator turned it off (attachment-uses.ts).
     // Open editors of the page reconnect, and open it read-only (or editable again).
-    if (input.locked !== undefined && input.locked !== current.locked) app.collab.closeConnections(page.id);
+    if (input.locked !== undefined && input.locked !== current.locked) app.collab.closePage(page.id);
     // A template's dates remind nobody; they come back when it is a page again.
     if (input.template !== undefined) {
       syncReminders(db, page.id, db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, page.id)).get()?.json as ProseMirrorNode | null);

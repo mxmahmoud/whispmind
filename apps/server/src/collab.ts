@@ -19,6 +19,9 @@ import { HttpError } from "./http.js";
 /** Name of the Y.XmlFragment holding the page body (TipTap's default). */
 export const CONTENT_FIELD = "default";
 
+/** What editors sent as their token before they said whom they were opened for: tabs older than the update still do. */
+const ANY_PERSON = "session";
+
 interface CollabContext {
   userId: string;
   /** Hash of the token of the session the socket was opened with. */
@@ -166,9 +169,9 @@ export function createCollab(db: Db) {
    * Closes the sockets concerned. Their clients connect again within a second or two and are checked again: whoever
    * lost their access or their sign-in is cut off, the others go on.
    */
-  const end = (concerned: (opened: OpenSocket) => boolean) => {
+  const end = (concerned: (opened: OpenSocket, socket: WebSocketLike) => boolean) => {
     for (const [socket, opened] of sockets) {
-      if (opened.ended || !concerned(opened)) continue;
+      if (opened.ended || !concerned(opened, socket)) continue;
       opened.ended = true;
       socket.close(4000, "revalidate");
     }
@@ -184,12 +187,15 @@ export function createCollab(db: Db) {
     maxDebounce: 10000,
     quiet: true,
 
-    async onAuthenticate({ context, documentName, connectionConfig }) {
+    async onAuthenticate({ context, documentName, connectionConfig, token }) {
       // A socket outlives the check made when it opened: it opens no further page once its session has ended.
       if (!liveUser(db, context.session)) {
         end((opened) => opened.session === context.session);
         throw new Error("signed out");
       }
+      // The cookie is the browser's, the editor is one person's: a tab left open must not go on under the sign-in of whoever
+      // uses the browser next. The token is no secret and gives no right, it only says whom the editor was opened for.
+      if (token !== context.userId && token !== ANY_PERSON) throw new Error("opened for another person");
       const role = getPageRole(db, context.userId, documentName);
       if (!atLeast(role, "viewer")) throw new Error("forbidden");
       // Viewers and commenters receive updates but cannot send any; nor can anyone while the page is locked.
@@ -253,6 +259,11 @@ export function createCollab(db: Db) {
     closeUsers(userIds: Iterable<string>) {
       const ids = new Set(userIds);
       if (ids.size) end((opened) => ids.has(opened.userId));
+    },
+    /** Drops the sockets that have this page open: it was locked or unlocked, and is opened again read-only, or editable. */
+    closePage(pageId: string) {
+      const open = new Set(hocuspocus.documents.get(pageId)?.getConnections().map((connection) => connection.webSocket));
+      end((_, socket) => open.has(socket));
     },
     /** Drops the sockets opened with this session, which has ended. */
     closeSession(session: string) {
