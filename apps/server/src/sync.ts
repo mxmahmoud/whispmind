@@ -19,8 +19,8 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  *   add, change or delete its own comments;
  * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton), nor sets up
  *   a column in the ways that refusedColumn names;
- * - no page is put below itself: a parent from which the way up leads back to the page is left out, whichever side it comes from
- *   (see findCircles);
+ * - no page is put below itself: a parent from which the way up leads back to the page is left out, whichever side it comes from. A
+ *   new page is then stored at the top of the space (see findCircles);
  * - on a server, a pushed page stays in the space it is pushed to: with a parent in another space, the page or the move is left
  *   out (see placeOf). A parent that isn't there yet may come with a later push. Until then its id belongs to the space whose
  *   pages name it: no other space can come to wait for it (see mayWaitFor), and a page with that id is added to another space only
@@ -834,10 +834,10 @@ export async function applyChanges(
       const known = places.get(parentId);
       if (known) return known;
       // A page that the push brings but may not add is as if it didn't come.
-      const parent = isTaken(parentId) || circling.has(parentId) ? undefined : pushedPages.get(parentId);
+      const parent = isTaken(parentId) ? undefined : pushedPages.get(parentId);
       if (!parent) return mayWaitFor(parentId) ? "missing" : "elsewhere";
-      // Until its own parents have answered: pages that are each other's parents lead nowhere.
-      places.set(parentId, "elsewhere");
+      // Until its own parents have answered: new pages that are each other's parents go to the top of the space (see findCircles).
+      places.set(parentId, "here");
       const place = placeOf(parent.parentId) === "elsewhere" ? "elsewhere" : "here";
       places.set(parentId, place);
       return place;
@@ -849,10 +849,10 @@ export async function applyChanges(
      * each other, one of them on a computer that is offline.
      *
      * Of the pages whose changes close a circle, those that are stored already keep their place: all of them, so that the order of the
-     * changes makes no difference. The new pages among them are then taken as they come. Left out, they would be lost with all they
-     * hold, as nothing sends them again. Only where every such page is new are they left out themselves. Of a circle that comes in
-     * several pushes the last part is left out, and what was stored before stays. Pages that keep their old place may close another
-     * circle with it: it is looked at again until none is left.
+     * changes makes no difference. The new pages among them are then taken as they come. Where every such page is new, as when the
+     * circle comes in several pushes and this one closes it, they are stored at the top of the space. A new page is never left out for
+     * a circle: it would be lost with all it holds, as nothing sends it again. Pages that keep their old place may close another circle
+     * with it: it is looked at again until none is left.
      */
     const circling = new Set<string>();
     const findCircles = (followed: ReadonlySet<string>) => {
@@ -883,7 +883,6 @@ export async function applyChanges(
       };
       for (let more = true; more; ) {
         more = false;
-        places.clear();
         const moved = new Set([...pushedPages].filter(([id, to]) => moves(id, to)).map(([id]) => id));
         const up = new Map([...pushedPages].map(([id, to]) => [id, joinOf(moved.has(id) ? to.parentId : (storedPages.get(id)?.parentId ?? null))]));
         const cameFrom = new Map<string, string>();
@@ -904,7 +903,6 @@ export async function applyChanges(
           if (movedOnIt.length) more = true;
         }
       }
-      places.clear();
     };
 
     asPeer(db, peer, () =>
@@ -1025,12 +1023,18 @@ export async function applyChanges(
             // For a page that comes more than once.
             const place = pushedPages.get(p.id)!;
             if (p.parentId !== place.parentId) p = { ...p, parentId: place.parentId, fieldClock: { ...p.fieldClock, parentId: place.at } };
-            if (circling.has(p.id) || (opts.pusher && p.parentId !== (row?.parentId ?? null) && placeOf(p.parentId) === "elsewhere")) {
-              // A computer that gets the changes of a server keeps a new page, at the top of the space: it is on the server, and isn't sent again.
-              if (!row && opts.pusher) continue;
+            // A new page of a circle goes to the top of the space. A server decides that for every computer, also the one that sent the
+            // page: with a time later than the one it came with, and with a line in the changes that isn't the peer's (below). On a
+            // computer that gets the changes of a server it has no time: the next place that the server sends is taken.
+            const toTheTop = !row && circling.has(p.id);
+            if (toTheTop) {
+              const at = opts.pusher ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), place.at + 1)) : 0;
+              p = { ...p, parentId: null, fieldClock: { ...p.fieldClock, parentId: at } };
+            } else if (circling.has(p.id) || (opts.pusher && p.parentId !== (row?.parentId ?? null) && placeOf(p.parentId) === "elsewhere")) {
+              if (!row) continue;
               // The move is left out. Its time isn't kept: the same move, sent again once the parent is in this space or no longer below
               // the page, is taken.
-              p = { ...p, parentId: row?.parentId ?? null, fieldClock: { ...p.fieldClock, parentId: 0 } };
+              p = { ...p, parentId: row.parentId, fieldClock: { ...p.fieldClock, parentId: 0 } };
             }
             if (!row) {
               tx.insert(pages)
@@ -1062,6 +1066,7 @@ export async function applyChanges(
                   syncClock: Math.max(0, ...Object.values(p.fieldClock)),
                 })
                 .run();
+              if (toTheTop && opts.pusher) tx.insert(syncChanges).values({ entity: "page", entityId: p.id, workspaceId, at: Date.now() }).run();
               if (p.content) contentToMerge.push({ id: p.id, update: new Uint8Array(Buffer.from(p.content, "base64")) });
               pagesAdded.push(p.id);
               applied++;

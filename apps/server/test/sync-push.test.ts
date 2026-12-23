@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import yauzl from "yauzl";
 import { attachments, commentThreads, comments, databaseProperties, pages, syncChanges } from "../src/db/schema.js";
-import { letGoOfOthers } from "../src/sync.js";
+import { changesSince, letGoOfOthers } from "../src/sync.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { fakeS3Env, startFakeS3 } from "./s3-fake.js";
 
@@ -212,11 +212,12 @@ describe("a pushed page", () => {
     for (let i = 0; i < length; i++) expect(stored(`children-first-${i}`)!.parentId).toBe(i ? `children-first-${i - 1}` : notes);
     expect(childrenFirst.count).toBeLessThan(2 * inOrder.count);
 
-    // Below a page of another space, or in a circle: all of it is left out, as quickly.
+    // Below a page of another space all of it is left out, and in a circle all of it goes to the top, as quickly.
     const elsewhere = await cost(chain("elsewhere", plans).reverse());
     const circle = await cost(chain("circle", `circle-${length - 1}`));
-    expect([elsewhere.applied, circle.applied]).toEqual([0, 0]);
+    expect([elsewhere.applied, circle.applied]).toEqual([0, length]);
     expect(Math.max(elsewhere.count, circle.count)).toBeLessThan(2 * inOrder.count);
+    for (let i = 0; i < length; i++) expect(stored(`circle-${i}`)!.parentId).toBeNull();
     // Below a page that isn't there yet: all of it is stored, as quickly.
     const early = await cost(chain("early", "later").reverse());
     expect(early.applied).toBe(length);
@@ -667,24 +668,39 @@ describe("a page whose pushed parent would lead back to it", () => {
       return at === id;
     });
   };
+  /** What a computer that asks for the changes of the space is given: all of them, or those that it didn't make itself. */
+  const everythingFor = (peer: string | null = null, since = 0) => changesSince(app.db, own, since, peer, 1000) as { seq: number; changes: { id: string; data: any }[] };
   beforeEach(() => {
     send = bySession(robin);
   });
 
-  it("isn't stored while a page of an earlier push waits for it, and comes once it has another place", async () => {
+  it("is stored at the top of the space when it is new and a page of an earlier push waits for it", async () => {
     const pairs = Array.from({ length: 10 }, (_, i) => [`first-${i}`, `second-${i}`] as const);
     // Ten pages, each below one that isn't there yet: they wait. Then those, each below the page that waits for it.
     expect(await push(send, ...pairs.map(([first, second]) => to(first, second)))).toBe(10);
-    const before = everythingIn(own);
-    expect(await push(send, ...pairs.map(([first, second]) => to(second, first)))).toBe(0);
-    expect(everythingIn(own)).toEqual(before);
-    // What such a push puts below them waits too, as it does when it is sent by itself.
-    expect(await push(send, to("second-0", "first-0"), to("along", "second-0"))).toBe(1);
-    expect([stored("second-0"), parentOf("along")]).toEqual([undefined, "second-0"]);
-    // With a place that doesn't lead back they are taken, and what waited is below them.
-    expect(await push(send, ...pairs.map(([, second]) => to(second, null)))).toBe(10);
+    const places = pairs.map(([first, second]) => to(second, first));
+    const since = everythingFor().seq;
+    expect(await push(send, ...places, to("along", "second-0"))).toBe(11);
     for (const [first, second] of pairs) expect([parentOf(first), parentOf(second)]).toEqual([second, null]);
+    expect(parentOf("along")).toBe("second-0");
     expect(inCircles()).toEqual([]);
+    // Every computer of the space hears of that place, also the one that sent another: with a time later than the one it sent. Of
+    // what was stored as it came, that one hears nothing.
+    const sent = new Map(places.map((change) => [change.id, change.data.fieldClock.parentId]));
+    const back = everythingFor("computer-0001", since).changes;
+    expect(back.map((c) => c.id).sort()).toEqual([...sent.keys()].sort());
+    for (const c of back) {
+      expect(c).toMatchObject({ entity: "page", data: { parentId: null } });
+      expect(c.data.fieldClock.parentId, c.id).toBeGreaterThan(sent.get(c.id)!);
+    }
+    expect(everythingFor("computer-0002", since).changes.map((c) => c.id).sort()).toEqual([...sent.keys(), "along"].sort());
+    // Sent once more as it was, nothing changes, and a later move is taken.
+    const before = everythingIn(own);
+    expect(await push(send, ...places)).toBe(0);
+    expect(everythingIn(own)).toEqual(before);
+    const notes = await robin.createPage(own, "Notes");
+    expect(await push(send, to("second-0", notes))).toBe(1);
+    expect([parentOf("second-0"), parentOf("first-0")]).toEqual([notes, "second-0"]);
   });
 
   it("isn't moved there: it keeps its place, the time of that and its other changes, and goes there once the way is free", async () => {
@@ -723,10 +739,10 @@ describe("a page whose pushed parent would lead back to it", () => {
       expect(await push(send, ...round.map(([id, parent]) => to(named(id), named(parent))))).toBe(2);
       expect([a, b, `new-${i}`, `below-${i}`].map(parentOf)).toEqual([null, null, b, a]);
     }
-    // Of new pages alone nothing is taken, nor what hangs below them.
-    for (const round of orders([["one", "two"], ["two", "three"], ["three", "one"], ["under", "one"]] as const)) {
-      expect(await push(send, ...round.map(([id, parent]) => to(id, parent)))).toBe(0);
-      expect(["one", "two", "three", "under"].map(stored)).toEqual([undefined, undefined, undefined, undefined]);
+    // New pages alone are all at the top, and what hangs below them stays there.
+    for (const [i, round] of orders([["one", "two"], ["two", "three"], ["three", "one"], ["under", "one"]] as const).entries()) {
+      expect(await push(send, ...round.map(([id, parent]) => to(`${id}-${i}`, `${parent}-${i}`)))).toBe(4);
+      expect(["one", "two", "three", "under"].map((id) => parentOf(`${id}-${i}`))).toEqual([null, null, null, `one-${i}`]);
     }
   });
 
@@ -758,6 +774,17 @@ describe("a page whose pushed parent would lead back to it", () => {
     expect(inCircles()).toEqual([]);
   });
 
+  it("is still left out when it is new and something else keeps it out: an id that others wait for, or a parent elsewhere", async () => {
+    const plans = await admin.createPage(office, "Plans");
+    expect(await pushTo(office, bySession(admin), pageChange("waits", "awaited", {}, office))).toBe(1);
+    const before = [everythingIn(own), everythingIn(office)];
+    for (const round of orders([["awaited", "below"], ["below", "beside"], ["beside", "awaited"]] as const))
+      expect(await push(send, ...round.map(([id, parent]) => to(id, parent)))).toBe(0);
+    for (const round of orders([["one", "two"], ["two", plans], [plans, "one"]] as const))
+      expect(await push(send, ...round.map(([id, parent]) => to(id, parent)))).toBe(0);
+    expect([everythingIn(own), everythingIn(office)]).toEqual(before);
+  });
+
   it("is told by where every page stands once the whole push is stored", async () => {
     const plans = await admin.createPage(office, "Plans");
     const swap = async (titles: [string, string], changes: (under: string, over: string) => object[]) => {
@@ -785,8 +812,8 @@ describe("a page whose pushed parent would lead back to it", () => {
 
   it("isn't stored by a page that is its own parent, or that comes twice in a push", async () => {
     const [a, b] = (await make("A", "B")) as [string, string];
-    expect(await push(send, to(a, a), to("own", "own"))).toBe(0);
-    expect([parentOf(a), stored("own")]).toEqual([null, undefined]);
+    expect(await push(send, to(a, a), to("own", "own"))).toBe(1);
+    expect([parentOf(a), parentOf("own")]).toEqual([null, null]);
     // The later of its two moves counts, wherever it stands in the push. The app sends each page once.
     const [toB, toTop] = [to(a, b), to(a, null)];
     await push(send, toTop, to(b, a), toB);
@@ -846,7 +873,7 @@ describe("a page whose pushed parent would lead back to it", () => {
       const rows = app.db.select({ id: pages.id, parentId: pages.parentId }).from(pages).where(eq(pages.workspaceId, spaces[space]!)).all();
       return Object.fromEntries(rows.filter((r) => r.id.includes("-page-")).map((r) => [r.id.slice(2), r.parentId?.slice(2) ?? null]));
     };
-    let [left, honest] = [0, 0];
+    let [left, honest, top] = [0, 0, 0];
     for (let round = 0; round < 90; round++) {
       const before = placesIn(0) as Record<string, string | null>;
       const moves = Array.from({ length: 1 + random(4) }, () => ({ name: names[random(7)]!, parent: random(5) ? names[random(7)]! : null }));
@@ -856,6 +883,7 @@ describe("a page whose pushed parent would lead back to it", () => {
           const change = pageChange(inSpace(space, name), parent && inSpace(space, parent), {}, spaces[space]!);
           return { ...change, data: { ...change.data, title: name, fieldClock: { parentId: at[i]!, title: at[i]! } } };
         });
+      const since = everythingFor().seq;
       await pushTo(spaces[0], send, ...changes(0));
       await pushTo(spaces[1], send, ...changes(1).sort(() => random(3) - 1));
       expect(inCircles(), JSON.stringify({ round, before, moves })).toEqual([]);
@@ -870,14 +898,12 @@ describe("a page whose pushed parent would lead back to it", () => {
         while (to && !met.has(to)) to = (met.add(to), wanted[to]);
         return !!to;
       });
-      // A new page is left out only where the way up from it has no end even with every other page where it is now.
-      for (const name of new Set(moves.map((move) => move.name))) {
-        if (name in after) continue;
-        const met = new Set<string>();
-        let to: string | null | undefined = name;
-        while (to && !met.has(to)) to = (met.add(to), to in after ? after[to] : wanted[to]);
-        expect(to, JSON.stringify({ name, round, before, moves, after })).toBeTruthy();
-      }
+      // No new page is left out: it is where the push puts it or at the top, and in that case the computer that sent it hears of it.
+      const added = Object.keys(wanted).filter((name) => !(name in before));
+      for (const name of added) expect([wanted[name], null], JSON.stringify({ name, round, before, moves })).toContain(after[name]);
+      const elsewhere = added.filter((name) => after[name] !== wanted[name]);
+      expect(everythingFor("computer-0001", since).changes.map((c) => c.id).sort()).toEqual(elsewhere.map((name) => inSpace(0, name)).sort());
+      top += elsewhere.length;
       if (leadsBack) left++;
       else {
         honest++;
@@ -886,7 +912,7 @@ describe("a page whose pushed parent would lead back to it", () => {
       // Now and then everything starts anew, or little would still move.
       if (round % 10 === 9) for (const space of [0, 1]) await pushTo(spaces[space]!, send, ...names.map((name) => gone("page", inSpace(space, name))));
     }
-    expect(Math.min(left, honest)).toBeGreaterThan(10);
+    expect(Math.min(left, honest, top)).toBeGreaterThan(10);
   });
 });
 
