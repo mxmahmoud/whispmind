@@ -1987,7 +1987,7 @@ export const de: Catalogue = {
   "formula.help.not": "not(a)",
   "formula.help.now": "now(): jetzt",
   "formula.help.or": "or(a, b, …), oder a or b",
-  "formula.help.parseDate": 'parseDate("2026-03-15") oder parseDate("15.03.2026")',
+  "formula.help.parseDate": 'parseDate("2026-03-15") oder parseDate("15/03/2026")',
   "formula.help.pow": "pow(x, y), oder x ^ y",
   "formula.help.replace": "replace(Text, Suche, Ersatz): erstes Vorkommen",
   "formula.help.replaceAll": "replaceAll(Text, Suche, Ersatz)",
