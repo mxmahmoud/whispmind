@@ -9,12 +9,16 @@ import { settle } from "./settle";
  * On a phone what can be pressed in the opened AI run is as high as a finger, its texts staying as small as they are.
  * Nothing inside the text of its answer (Markdown.tsx) is: a link, a source's number or Copy over some code would tear
  * its lines apart. "Show steps" takes no more room than before; it lies over the edge of the line above it, which is
- * pressed too. A source that is the first of its list lies over the end of the heading.
+ * pressed too. A source that is the first of its list lies over the end of the heading. "Details" of a step takes no more
+ * room either: it lies over the name of its step, which is pressed too, and the edge of the next one.
  */
 const TOUCH = [
   "max-md:[&_button:enabled:not(.wm-markdown_*)]:min-h-11",
   "max-md:[&_button[aria-controls]]:relative max-md:[&_button[aria-controls]]:-my-1.5",
   "max-md:[&_p+ul:not(.wm-markdown_*):has(>:first-child_button:enabled)]:-mt-3",
+  "max-md:[&_[data-step-state]_summary]:relative",
+  "max-md:[&_[data-step-state]_summary]:-mt-5.5 max-md:[&_[data-step-state]_summary]:pt-5.5",
+  "max-md:[&_[data-step-state]_summary]:-mb-1.5 max-md:[&_[data-step-state]_summary]:pb-1.5",
 ].join(" ");
 
 /**

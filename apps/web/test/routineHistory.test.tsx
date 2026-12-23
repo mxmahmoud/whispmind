@@ -158,6 +158,11 @@ describe("the runs", () => {
     const rules = opened.getAttribute("class")!.split(" ").filter((c) => /^max-md:.*(min-h-11|-mt-3)$/.test(c));
     expect(rules).toHaveLength(2);
     for (const rule of rules) expect(rule).toContain(":not(.wm-markdown_*)");
+    // "Details" of a step: 16 px of text with 22 above and 6 under it, which take no room of their own and lie over the
+    // names of the steps there.
+    const details = opened.getAttribute("class")!.split(" ").filter((c) => c.includes("summary"));
+    expect(details.map((c) => c.slice(c.lastIndexOf(":") + 1)).sort()).toEqual(["-mb-1.5", "-mt-5.5", "pb-1.5", "pt-5.5", "relative"]);
+    for (const rule of details) expect(rule).toMatch(/^max-md:\[&_\[data-step-state\]_summary\]:/);
   });
 
   it("bring an AI run that opens past the end of the list into sight, with its line", async () => {
@@ -213,6 +218,10 @@ describe("the runs", () => {
     await history([run("a"), run("b")], {}, "/routines/r1?tab=history&run=b");
     expect(line("b").getAttribute("class")).toContain("bg-blue-50");
     expect(line("a").getAttribute("class")).not.toContain("bg-blue-50");
+    // The usual grey is too weak on that blue, also in the AI run opened there, which has greys of its own.
+    const stronger = "[&_.text-neutral-500]:text-neutral-600";
+    expect(line("b").getAttribute("class")!.split(" ")).toContain(stronger);
+    expect(line("a").getAttribute("class")).not.toContain(stronger);
     expect((one("[data-overlay-body]") as unknown as { scrollTop: number }).scrollTop).toBe(392);
     delete (FakeNode.prototype as unknown as { scrollTop?: number }).scrollTop;
   });

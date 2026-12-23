@@ -12,6 +12,9 @@ import { outcomeText } from "./summary";
 
 const NO_REFS: RoutineRefs = { pages: {}, views: {}, people: {} };
 
+/** The run that was asked for. On its blue the usual grey is too weak, also in the AI run opened there. */
+const MARKED = "rounded-md bg-blue-50 [&_.text-neutral-500]:text-neutral-600 dark:bg-blue-950/40 dark:[&_.text-neutral-500]:text-neutral-400";
+
 /** The counts that say a run did part of its work before it failed. */
 const DONE = ["rows", "pages", "appended", "updated", "told"] as const;
 
@@ -178,13 +181,11 @@ export function History({
             // Why it failed may name what it read or wrote: for the person it runs as.
             const why = mine && !reduced ? (run.error ?? run.note) : null;
             const marked = run.id === target;
-            // On the blue of the marked line the usual grey is too weak.
-            const grey = marked ? "text-neutral-600 dark:text-neutral-400" : "text-neutral-500 dark:text-neutral-400";
             return (
               <li
                 key={run.id}
                 ref={place(`run:${run.id}`)}
-                className={`-mx-3 px-3 py-2 ${marked ? "rounded-md bg-blue-50 dark:bg-blue-950/40" : ""}`}
+                className={`-mx-3 px-3 py-2 ${marked ? MARKED : ""}`}
                 data-routine-run={run.id}
                 data-run-status={run.status}
               >
@@ -213,7 +214,7 @@ export function History({
                   below={
                     <>
                       {live && (run.id === trial || run.outcome?.trial) && (
-                        <p role="status" className={`text-xs ${grey}`}>
+                        <p role="status" className="text-xs text-neutral-500 dark:text-neutral-400">
                           {t("routine.trial.note")} {t("routine.trial.working")}
                         </p>
                       )}
@@ -221,7 +222,7 @@ export function History({
                     </>
                   }
                 >
-                  <p className={`truncate text-xs ${grey}`}>{whenText(run)}</p>
+                  <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{whenText(run)}</p>
                   <p className={`text-sm break-words ${run.status === "error" ? "text-red-600 dark:text-red-400" : ""}`}>
                     {live && <Loader2 size={12} className="mr-1 inline animate-spin motion-reduce:animate-none" aria-hidden />}
                     {runText(run)}
