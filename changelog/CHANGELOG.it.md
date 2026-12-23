@@ -113,9 +113,9 @@ attività vanno collegati di nuovo.
   strumenti e nell'API dei widget dei cruscotti).
 - In una tabella, le frecce vanno di cella in cella, con Ctrl o Cmd fino al bordo della tabella, e Inizio e Fine alla
   prima e all'ultima cella della riga. Invio o F2 modifica una cella; poi Invio salva ed Esc ripristina il valore di
-  prima. Ciò che scrivi su una cella ne sostituisce il valore, anche il titolo di una riga, e una volta salvato non si
-  può annullare; su una cella di selezione, selezione multipla o stato, cerca tra le sue opzioni. Spazio o Invio spunta
-  una casella e preme un pulsante (docs/DATABASES.md).
+  prima. Ciò che scrivi su una cella di titolo, testo, numero, valuta, percentuale, link, e-mail o telefono ne
+  sostituisce il valore, e una volta salvato non si può annullare; su una cella di selezione, selezione multipla o
+  stato, cerca tra le sue opzioni. Spazio o Invio spunta una casella e preme un pulsante (docs/DATABASES.md).
 - Un campo di ricerca, dietro la lente nella barra sopra un database, filtra le righe della vista mentre scrivi, in
   aggiunta ai suoi filtri e ordinamenti e in ogni layout. Cerca nel titolo, nelle colonne di testo, link, e-mail e
   telefono e nei nomi delle opzioni scelte, anche nelle colonne che la vista nasconde; ogni parola deve essere trovata,
@@ -260,9 +260,9 @@ attività vanno collegati di nuovo.
   fa, e una riga per ogni cosa da impostare, una sola aperta alla volta. Una riga dice che cosa manca, un salvataggio
   rifiutato apre la riga di cui si tratta, e uscire con modifiche non salvate chiede prima, anche tramite un link o con
   il tasto Indietro del browser. Nelle routine di un database, Indietro, Esc e Annulla tornano all'elenco.
-- Sui telefoni, gli strumenti di un database diversi da Filtra e Ordina sono dietro «Altro» e non escono più dallo
-  schermo, le scorciatoie della barra laterale formano una griglia con i loro nomi, e i pulsanti delle domande dell'app,
-  per esempio prima di eliminare qualcosa, sono abbastanza grandi da toccare.
+- Sui telefoni, gli strumenti di un database diversi dalla ricerca, da Filtra e da Ordina sono dietro «Altro» e non
+  escono più dallo schermo, le scorciatoie della barra laterale formano una griglia con i loro nomi, e i pulsanti delle
+  domande dell'app, per esempio prima di eliminare qualcosa, sono abbastanza grandi da toccare.
 - Assistente IA sui telefoni: la chat riempie lo schermo, i suoi pulsanti sono più grandi, e aprire una pagina dalla
   chat la chiude perché la pagina si veda. In ogni schermata, la nota su cosa viene inviato e dove si ripiega dietro un
   pulsante dopo la tua prima domanda; gli avvertimenti restano in vista.

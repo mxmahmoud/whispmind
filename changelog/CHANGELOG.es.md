@@ -112,9 +112,9 @@ actividad tienen que conectarse o vincularse de nuevo.
   en las herramientas y la API de los widgets de panel).
 - En una tabla, las flechas van de celda en celda, con Ctrl o Cmd hasta el borde de la tabla, e Inicio y Fin a la
   primera y la última celda de la fila. Intro o F2 edita una celda; después, Intro guarda y Escape devuelve el valor
-  anterior. Lo que escribes sobre una celda sustituye su valor, también el título de una fila, y una vez guardado no se
-  puede deshacer; sobre una celda de selección, selección múltiple o estado, busca entre sus opciones. Espacio o Intro
-  marca una casilla y pulsa un botón (docs/DATABASES.md).
+  anterior. Lo que escribes sobre una celda de título, texto, número, moneda, porcentaje, enlace, correo o teléfono
+  sustituye su valor, y una vez guardado no se puede deshacer; sobre una celda de selección, selección múltiple o
+  estado, busca entre sus opciones. Espacio o Intro marca una casilla y pulsa un botón (docs/DATABASES.md).
 - Un cuadro de búsqueda, tras la lupa de la barra que hay sobre una base de datos, filtra las filas de la vista mientras
   escribes, además de sus filtros y ordenaciones y en todas las presentaciones. Busca en el título, en las columnas de
   texto, enlace, correo y teléfono y en los nombres de las opciones elegidas, también en las columnas que la vista
@@ -259,9 +259,9 @@ actividad tienen que conectarse o vincularse de nuevo.
   hace, y una fila por cada cosa que ajustar, con solo una abierta a la vez. Una fila dice lo que falta, un guardado
   rechazado abre la fila de la que se trata, y salir con cambios sin guardar pregunta antes, también mediante un enlace
   o con el botón Atrás del navegador. En las rutinas de una base de datos, Atrás, Escape y Cancelar vuelven a la lista.
-- En el teléfono, las herramientas de una base de datos que no son Filtrar y Ordenar están detrás de «Más» y ya no se
-  salen de la pantalla, los accesos directos de la barra lateral forman una cuadrícula con sus nombres, y los botones de
-  las preguntas de la aplicación, antes de eliminar algo por ejemplo, son lo bastante grandes para tocarlos.
+- En el teléfono, las herramientas de una base de datos que no son la búsqueda, Filtrar y Ordenar están detrás de «Más»
+  y ya no se salen de la pantalla, los accesos directos de la barra lateral forman una cuadrícula con sus nombres, y los
+  botones de las preguntas de la aplicación, antes de eliminar algo por ejemplo, son lo bastante grandes para tocarlos.
 - Asistente de IA en el teléfono: el chat llena la pantalla, sus botones son más grandes, y al abrir una página desde él
   se cierra para que se vea la página. En todas las pantallas, la nota sobre qué se envía y adónde se pliega detrás de
   un botón después de tu primera pregunta; las advertencias siguen a la vista.

@@ -107,9 +107,9 @@ for 90 days have to be connected or linked again.
   tools and API).
 - In a table, the arrow keys go from cell to cell, with Ctrl or Cmd to the edge of the table, and Home and End to the
   first and last cell of the row. Enter or F2 edits a cell; Enter then saves, and Escape gives the old value back.
-  Typing on a cell replaces its value, the title of a row included, and once saved that can't be undone; on a select,
-  multi-select or status cell, typing searches its options. Space or Enter ticks a checkbox and presses a button
-  (docs/DATABASES.md).
+  Typing on a title, text, number, currency, percent, link, e-mail or phone cell replaces its value, and once saved
+  that can't be undone; on a select, multi-select or status cell, typing searches its options. Space or Enter ticks a
+  checkbox and presses a button (docs/DATABASES.md).
 - A search box, behind the magnifier in the bar above a database, filters the rows of the view as you type, on top of
   its filters and sorts and in every layout. It looks in the title, in text, link, e-mail and phone columns and in the
   names of the chosen options, also in columns the view hides; every word must be found, whatever its capitals or
@@ -238,9 +238,9 @@ for 90 days have to be connected or linked again.
   row for each thing to set, one of them open at a time. A row says what is missing, a refused save opens the row it is
   about, and leaving with unsaved changes asks first, also by a link or the browser's Back. In a database's routines,
   Back, Escape and Cancel return to the list.
-- On phones, a database's tools other than Filter and Sort are behind "More" and no longer scroll out of sight, the
-  sidebar's shortcuts show as a grid with their names, and the buttons of the app's questions, before something is
-  deleted for example, are large enough to tap.
+- On phones, a database's tools other than the search, Filter and Sort are behind "More" and no longer scroll out of
+  sight, the sidebar's shortcuts show as a grid with their names, and the buttons of the app's questions, before
+  something is deleted for example, are large enough to tap.
 - AI assistant on phones: the chat fills the screen, its buttons are larger, and opening a page from it closes it so
   that the page can be seen. On every screen, the note on what is sent where folds away behind a button after your first
   question; warnings stay in sight.

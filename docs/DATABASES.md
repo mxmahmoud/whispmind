@@ -176,11 +176,11 @@ a cell that can be edited opens its editor: Escape closes it and stays on the ce
   are reached: *Show more* brings the next ones.
 - **Enter** or **F2** edits the cell. Enter saves, **Escape** gives the old value back, and either way the cell keeps
   the focus, so that the arrow keys go on from there. Leaving the field with Tab or a click saves too.
-- **Typing a character** on a cell replaces its value with what is typed (title, text, number, link, e-mail, phone), or
-  opens the options of a select, multi-select or status cell with that search. In a select or status cell, Enter then
-  takes the highlighted option and goes back to the cell. To type with an input method, or to start with an accent that
-  takes two keys or a character that takes Option on a Mac, press Enter first. Once saved, a replaced value can't be
-  undone.
+- **Typing a character** on a cell replaces its value with what is typed (title, text, number, currency, percent, link,
+  e-mail, phone), or opens the options of a select, multi-select or status cell with that search. In a select or status
+  cell, Enter then takes the highlighted option and goes back to the cell. To type with an input method, or to start
+  with an accent that takes two keys or a character that takes Option on a Mac, press Enter first. Once saved, a
+  replaced value can't be undone.
 - **Space** or **Enter** ticks a checkbox cell and presses a button cell, once per press.
 - Cells that can't be edited (formulas, rollups, the columns of creation and last edit, IDs, any cell of a table one may
   only read or of a public page) are reached the same way. Typing and Enter leave them alone.

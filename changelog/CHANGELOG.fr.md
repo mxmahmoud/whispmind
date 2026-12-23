@@ -116,9 +116,10 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   dans les outils et l'API des widgets de tableau de bord).
 - Dans un tableau, les flèches vont de cellule en cellule, avec Ctrl ou Cmd jusqu'au bord du tableau, et Début et Fin
   vont à la première et à la dernière cellule de la ligne. Entrée ou F2 modifie une cellule ; Entrée enregistre ensuite,
-  et Échap rend l'ancienne valeur. Ce que vous tapez sur une cellule remplace sa valeur, titre de la ligne compris, et
-  cela ne s'annule plus une fois enregistré ; sur une cellule de sélection, de sélection multiple ou de statut, la
-  frappe cherche parmi ses options. Espace ou Entrée coche une case et appuie sur un bouton (docs/DATABASES.md).
+  et Échap rend l'ancienne valeur. Ce que vous tapez sur une cellule titre, texte, nombre, devise, pourcentage, lien,
+  e-mail ou téléphone remplace sa valeur, et cela ne s'annule plus une fois enregistré ; sur une cellule de sélection,
+  de sélection multiple ou de statut, la frappe cherche parmi ses options. Espace ou Entrée coche une case et appuie sur
+  un bouton (docs/DATABASES.md).
 - Un champ de recherche, derrière la loupe de la barre au-dessus d'une base de données, filtre les lignes de la vue à
   mesure que vous tapez, en plus de ses filtres et de ses tris et dans toutes les présentations. Il cherche dans le
   titre, dans les colonnes texte, lien, e-mail et téléphone et dans le nom des options choisies, même dans les colonnes
@@ -271,9 +272,9 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   refusé ouvre la ligne concernée, et quitter avec des changements non enregistrés demande d'abord, aussi par un lien ou
   par le bouton Retour du navigateur. Dans les routines d'une base de données, Retour, Échap et Annuler reviennent à la
   liste.
-- Sur téléphone, les outils d'une base de données autres que Filtrer et Trier sont derrière « Plus » et ne défilent plus
-  hors de l'écran, les raccourcis de la barre latérale forment une grille avec leurs noms, et les boutons des questions
-  de l'application, avant une suppression par exemple, sont assez grands pour être touchés.
+- Sur téléphone, les outils d'une base de données autres que la recherche, Filtrer et Trier sont derrière « Plus » et ne
+  défilent plus hors de l'écran, les raccourcis de la barre latérale forment une grille avec leurs noms, et les boutons
+  des questions de l'application, avant une suppression par exemple, sont assez grands pour être touchés.
 - Assistant IA sur téléphone : le chat remplit l'écran, ses boutons sont plus grands, et ouvrir une page depuis le chat
   le ferme pour que la page soit visible. Sur tous les écrans, la note sur ce qui est envoyé et où se replie derrière un
   bouton après votre première question ; les avertissements restent visibles.

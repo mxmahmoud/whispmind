@@ -115,10 +115,10 @@ verbunden oder verknüpft werden.
   Werkzeugen und der API für Dashboard-Widgets).
 - In einer Tabelle gehen die Pfeiltasten von Zelle zu Zelle, mit Strg oder Cmd bis an den Rand der Tabelle, und Pos1 und
   Ende zur ersten und letzten Zelle der Zeile. Enter oder F2 bearbeitet eine Zelle; Enter speichert dann, und Escape
-  bringt den alten Wert zurück. Was du auf einer Zelle tippst, ersetzt ihren Wert, auch den Titel einer Zeile, und nach
-  dem Speichern lässt sich das nicht rückgängig machen; auf einer Zelle vom Typ Auswahl, Mehrfachauswahl oder Status
-  sucht es in ihren Optionen. Leertaste oder Enter hakt ein Kontrollkästchen an und drückt einen Button
-  (docs/DATABASES.md).
+  bringt den alten Wert zurück. Was du auf einer Zelle vom Typ Titel, Text, Zahl, Währung, Prozent, Link, E-Mail oder
+  Telefon tippst, ersetzt ihren Wert, und nach dem Speichern lässt sich das nicht rückgängig machen; auf einer Zelle vom
+  Typ Auswahl, Mehrfachauswahl oder Status sucht es in ihren Optionen. Leertaste oder Enter hakt ein Kontrollkästchen an
+  und drückt einen Button (docs/DATABASES.md).
 - Ein Suchfeld hinter der Lupe in der Leiste über einer Datenbank filtert die Zeilen der Ansicht, während du tippst,
   zusätzlich zu ihren Filtern und Sortierungen und in jeder Darstellung. Es sucht im Titel, in Text-, Link-, E-Mail- und
   Telefonspalten und in den Namen der gewählten Optionen, auch in Spalten, die die Ansicht ausblendet; jedes Wort muss
@@ -264,8 +264,8 @@ verbunden oder verknüpft werden.
   abgelehntes Speichern öffnet die Zeile, um die es geht, und das Verlassen mit ungespeicherten Änderungen fragt vorher
   nach, auch über einen Link oder „Zurück“ im Browser. In den Routinen einer Datenbank führen „Zurück“, Escape und
   „Abbrechen“ zur Liste.
-- Auf Smartphones liegen die Werkzeuge einer Datenbank außer Filter und Sortieren hinter „Mehr“ und verschwinden nicht
-  mehr seitlich aus dem Bild, die Kurzbefehle der Seitenleiste erscheinen als Raster mit ihren Namen, und die
+- Auf Smartphones liegen die Werkzeuge einer Datenbank außer Suche, Filter und Sortieren hinter „Mehr“ und verschwinden
+  nicht mehr seitlich aus dem Bild, die Kurzbefehle der Seitenleiste erscheinen als Raster mit ihren Namen, und die
   Schaltflächen der Rückfragen der App, etwa vor dem Löschen, sind groß genug zum Antippen.
 - KI-Assistent auf Smartphones: Der Chat füllt den Bildschirm, seine Schaltflächen sind größer, und wenn du von dort
   eine Seite öffnest, schließt er sich, damit sie zu sehen ist. Auf jedem Bildschirm klappt der Hinweis, was wohin
