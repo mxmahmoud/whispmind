@@ -865,7 +865,7 @@ describe("routines without a database", () => {
     app.db.update(automations).set({ steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] }).where(eq(automations.id, id)).run();
     await addRow("Eau");
     await settle();
-    expect((await feed(boris))[0]).toMatchObject({ kind: "system", pageId: null, link: `/routines/${id}?tab=history`, pageTitle: "Relance", title: "La routine « Relance » a échoué" });
+    expect((await feed(boris))[0]).toMatchObject({ kind: "system", pageId: null, link: `/routines/${id}?tab=history`, pageTitle: "Relance", title: "La routine «\u00a0Relance\u00a0» a échoué" });
     expect(await feed(alex)).toHaveLength(1);
   });
 

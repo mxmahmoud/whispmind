@@ -56,7 +56,11 @@ export interface Notice {
   quiet?: boolean;
 }
 
-const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim();
+/**
+ * A title on one line. A no-break space stays one, also in the place of the white space around it: French puts one inside
+ * its guillemets, and a title must not break there.
+ */
+const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f\s]+/g, (run) => /[\u00a0\u202f]/.exec(run)?.[0] ?? " ").trim();
 const paragraphs = (s: string) =>
   s
     .replace(/\r\n?/g, "\n")

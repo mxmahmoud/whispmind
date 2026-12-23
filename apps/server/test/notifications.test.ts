@@ -163,6 +163,20 @@ describe("notices in the notification feed", () => {
       await expect(addNotification(app, { userId: aliceId, pageId: page, key, kind: "automation", title: "Bad" })).rejects.toThrow();
   });
 
+  it("keeps a no-break space in a title, so that a French name stays inside its guillemets", async () => {
+    const french = "La routine «\u00a0Relances\u00a0» a échoué\u202f:";
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a1", kind: "automation", title: french });
+    expect((await feed(alice))[0]!.title).toBe(french);
+    // Line breaks, tabs, control characters and runs of spaces are folded as before, one with a no-break space into that.
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a2", kind: "automation", title: " \u00a0Two\n\t lines  «  \u00a0 x \u202f\n»\u0007end\u00a0 " });
+    expect((await feed(alice))[0]!.title).toBe("Two lines «\u00a0x\u202f» end");
+    // Cut to the title's length all the same.
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a3", kind: "automation", title: "«\u00a0mot\u00a0» ".repeat(100) });
+    const long = (await feed(alice))[0]!.title as string;
+    expect(long).toHaveLength(NOTICE_TITLE_MAX);
+    expect(long.startsWith("«\u00a0mot\u00a0» «\u00a0mot\u00a0»")).toBe(true);
+  });
+
   it("drops read notices older than 90 days and keeps at most 500 per person, never mentions", async () => {
     const day = 24 * 3600_000;
     const now = Date.now();

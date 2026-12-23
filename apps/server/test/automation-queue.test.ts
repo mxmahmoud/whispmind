@@ -320,7 +320,7 @@ describe("automation queue", () => {
     const first = await addRow("Un");
     await settle();
     expect(await told()).toMatchObject([
-      { pageId: null, link: `/routines/${failing}?tab=history`, title: "La routine « Relances » a échoué", excerpt: expect.stringContaining(`Après ${PAUSE_AFTER} échecs d'affilée`), read: false },
+      { pageId: null, link: `/routines/${failing}?tab=history`, title: "La routine «\u00a0Relances\u00a0» a échoué", excerpt: expect.stringContaining(`Après ${PAUSE_AFTER} échecs d'affilée`), read: false },
     ]);
     await fail("Deux");
     await skip("Sans prévision");
@@ -338,7 +338,7 @@ describe("automation queue", () => {
       await engine.rowChanged(change(first), 0);
       await engine.idle();
       expect(await listed(failing)).toMatchObject({ enabled: false, pausedReason: "errors" });
-      expect((await told()).map((n) => n.title)).toEqual(["La routine « Relances » a été mise en pause", "La routine « Relances » a échoué"]);
+      expect((await told()).map((n) => n.title)).toEqual(["La routine «\u00a0Relances\u00a0» a été mise en pause", "La routine «\u00a0Relances\u00a0» a échoué"]);
       expect((await told())[0]!.excerpt).toContain(`Elle a échoué ${PAUSE_AFTER} fois d'affilée`);
       const logged = () =>
         app.db
@@ -367,9 +367,9 @@ describe("automation queue", () => {
       await engine.idle();
       expect(await listed(failing)).toMatchObject({ enabled: true, pausedReason: null });
       expect((await told()).map((n) => [n.title, n.read])).toEqual([
-        ["La routine « Relances » a échoué", false],
-        ["La routine « Relances » a été mise en pause", true],
-        ["La routine « Relances » a échoué", true],
+        ["La routine «\u00a0Relances\u00a0» a échoué", false],
+        ["La routine «\u00a0Relances\u00a0» a été mise en pause", true],
+        ["La routine «\u00a0Relances\u00a0» a échoué", true],
       ]);
 
       // Saved turned on in the automation window, a paused automation is no longer marked as paused either.
