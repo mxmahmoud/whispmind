@@ -456,14 +456,15 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   bundles Git et notes locales. Dans les versions précédentes, ceux du dossier source du serveur, comme la base de
   données qu'y laisse le mode de développement, étaient même copiés dans l'image finale : si vous avez partagé une telle
   image, remplacez-la et changez les secrets qu'elle contenait. Les images publiées ne les ont jamais contenus.
-- Un envoi de la synchronisation de l'application de bureau ne peut plus placer une page sous elle-même, et une
-  recherche ne bloque plus le serveur quand des pages sont enregistrées ainsi ou imbriquées à une profondeur extrême.
-  Dans les versions précédentes, des pages pouvaient se retrouver en cercle, chacune sous l'autre, par exemple quand
-  deux personnes déplaçaient deux pages l'une sous l'autre alors que l'une d'elles était hors ligne : elles
-  disparaissaient de la barre latérale, et une recherche qui en trouvait beaucoup pouvait empêcher le serveur de
-  répondre à qui que ce soit pendant une demi-minute ou plus. Les pages qu'une version précédente a laissées en cercle
-  peuvent être ouvertes depuis une recherche ou depuis « Toutes les pages », sorties du cercle et supprimées. Une page
-  qui en a plus de 1 000 au-dessus d'elle ne s'ouvre que lorsque l'une d'entre elles est déplacée plus haut.
+- Un envoi de la synchronisation de l'application de bureau ne peut plus placer une page sous elle-même, et ni une
+  recherche ni une liste comme la corbeille ne bloque plus le serveur quand des pages sont enregistrées ainsi ou
+  imbriquées à une profondeur extrême. Dans les versions précédentes, des pages pouvaient se retrouver en cercle,
+  chacune sous l'autre, par exemple quand deux personnes déplaçaient deux pages l'une sous l'autre alors que l'une
+  d'elles était hors ligne : elles disparaissaient de la barre latérale, et, avec beaucoup de pages de ce genre, une
+  recherche, la corbeille ou la liste des modèles pouvait empêcher le serveur de répondre à qui que ce soit pendant une
+  demi-minute ou plus. Les pages qu'une version précédente a laissées en cercle peuvent être ouvertes depuis une
+  recherche ou depuis « Toutes les pages », sorties du cercle et supprimées. Une page qui en a plus de 1 000 au-dessus
+  d'elle ne s'ouvre que lorsque l'une d'entre elles est déplacée plus haut.
 
 ## [6.1.0] - 2026-12-19
 

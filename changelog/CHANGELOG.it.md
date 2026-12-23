@@ -443,14 +443,14 @@ attività vanno collegati di nuovo.
   note locali. Nelle versioni precedenti quelli della cartella sorgente del server, come il database che la modalità di
   sviluppo vi lascia, venivano copiati persino nell'immagine finale: se hai condiviso un'immagine così, sostituiscila e
   cambia i segreti che conteneva. Le immagini pubblicate non li hanno mai contenuti.
-- Un invio della sincronizzazione desktop non può più mettere una pagina sotto se stessa, e una ricerca non blocca più
-  il server quando ci sono pagine salvate così o annidate a una profondità estrema. Nelle versioni precedenti alcune
-  pagine potevano finire in un cerchio, ognuna sotto l'altra, per esempio quando due persone spostavano due pagine l'una
-  sotto l'altra mentre una di loro era offline: sparivano dalla barra laterale, e una ricerca che ne trovava molte
-  poteva impedire al server di rispondere a chiunque per mezzo minuto o più. Le pagine che una versione precedente ha
-  lasciato in un cerchio si possono aprire da una ricerca o da «Tutte le pagine», spostare fuori dal cerchio ed
-  eliminare. Una pagina che ne ha più di 1000 sopra di sé non si apre finché una di queste non viene spostata più in
-  alto.
+- Un invio della sincronizzazione desktop non può più mettere una pagina sotto se stessa, e né una ricerca né un elenco
+  come il cestino bloccano più il server quando ci sono pagine salvate così o annidate a una profondità estrema. Nelle
+  versioni precedenti alcune pagine potevano finire in un cerchio, ognuna sotto l'altra, per esempio quando due persone
+  spostavano due pagine l'una sotto l'altra mentre una di loro era offline: sparivano dalla barra laterale, e, con molte
+  pagine così, una ricerca, il cestino o l'elenco dei modelli poteva impedire al server di rispondere a chiunque per
+  mezzo minuto o più. Le pagine che una versione precedente ha lasciato in un cerchio si possono aprire da una ricerca o
+  da «Tutte le pagine», spostare fuori dal cerchio ed eliminare. Una pagina che ne ha più di 1000 sopra di sé non si
+  apre finché una di queste non viene spostata più in alto.
 
 ## [6.1.0] - 2026-12-19
 

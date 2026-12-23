@@ -393,12 +393,13 @@ for 90 days have to be connected or linked again.
   earlier versions, those in the server's source folder, such as the database that development mode leaves there, were
   even copied into the finished image: if you shared such an image, replace it and change the secrets it held. The
   published images never held them.
-- A desktop sync push can no longer put a page below itself, and a search no longer holds up the server when pages are
-  stored that way or nested extremely deep. In earlier versions, pages could end up in a circle, each below the other,
-  for example when two people moved two pages below each other while one of them was offline: they vanished from the
-  sidebar, and a search that found many of them could keep the server from answering anybody for half a minute or
-  longer. Pages that an earlier version left in a circle can be opened from a search or from "All pages", moved out of
-  it and deleted. A page with more than 1,000 others above it doesn't open until one of those is moved up.
+- A desktop sync push can no longer put a page below itself, and a search or a list such as the trash no longer holds up
+  the server when pages are stored that way or nested extremely deep. In earlier versions, pages could end up in a
+  circle, each below the other, for example when two people moved two pages below each other while one of them was
+  offline: they vanished from the sidebar, and a search, the trash or the list of templates could, with many such pages,
+  keep the server from answering anybody for half a minute or longer. Pages that an earlier version left in a circle can
+  be opened from a search or from "All pages", moved out of it and deleted. A page with more than 1,000 others above it
+  doesn't open until one of those is moved up.
 
 ## [6.1.0] - 2026-12-19
 

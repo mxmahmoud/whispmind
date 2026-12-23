@@ -448,14 +448,15 @@ verbunden oder verknüpft werden.
   Notizen. In früheren Versionen wurden die aus dem Quellordner des Servers, etwa die Datenbank, die der
   Entwicklungsmodus dort anlegt, sogar in das fertige Image kopiert: Hast du ein solches Image weitergegeben, ersetze es
   und ändere die Geheimnisse, die es enthielt. Die veröffentlichten Images enthielten sie nie.
-- Eine Übertragung der Desktop-Synchronisierung kann keine Seite mehr unter sich selbst ablegen, und eine Suche hält den
-  Server nicht mehr auf, wenn Seiten so gespeichert oder extrem tief verschachtelt sind. In früheren Versionen konnten
-  Seiten in einen Kreis geraten, jede unter der anderen, etwa wenn zwei Personen zwei Seiten jeweils unter die andere
-  verschoben, während eine von ihnen offline war: Sie verschwanden aus der Seitenleiste, und eine Suche, die viele davon
-  fand, konnte den Server eine halbe Minute oder länger daran hindern, irgendwem zu antworten. Seiten, die eine frühere
-  Version in einem Kreis hinterlassen hat, lassen sich über eine Suche oder über „Alle Seiten“ öffnen, aus ihm heraus
-  verschieben und löschen. Eine Seite, über der mehr als 1.000 andere stehen, öffnet sich erst, wenn eine von diesen
-  weiter nach oben verschoben wird.
+- Eine Übertragung der Desktop-Synchronisierung kann keine Seite mehr unter sich selbst ablegen, und weder eine Suche
+  noch eine Liste wie der Papierkorb hält den Server noch auf, wenn Seiten so gespeichert oder extrem tief verschachtelt
+  sind. In früheren Versionen konnten Seiten in einen Kreis geraten, jede unter der anderen, etwa wenn zwei Personen
+  zwei Seiten jeweils unter die andere verschoben, während eine von ihnen offline war: Sie verschwanden aus der
+  Seitenleiste, und eine Suche, der Papierkorb oder die Liste der Vorlagen konnte bei vielen solchen Seiten den Server
+  eine halbe Minute oder länger daran hindern, irgendwem zu antworten. Seiten, die eine frühere Version in einem Kreis
+  hinterlassen hat, lassen sich über eine Suche oder über „Alle Seiten“ öffnen, aus ihm heraus verschieben und löschen.
+  Eine Seite, über der mehr als 1.000 andere stehen, öffnet sich erst, wenn eine von diesen weiter nach oben verschoben
+  wird.
 
 ## [6.1.0] - 2026-12-19
 
