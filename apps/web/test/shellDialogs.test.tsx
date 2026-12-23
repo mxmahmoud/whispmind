@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocaleResolver, type WhatsNew } from "@whispmind/shared";
+import { setLocaleResolver, t, type WhatsNew } from "@whispmind/shared";
 
 vi.hoisted(() => {
   // The shared UI components read the page as they load.
@@ -18,7 +18,7 @@ const server = vi.hoisted(() => ({
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
   api: async (path: string, init: { method?: string } = {}) => {
-    if (init.method) return void server.posts.push(path);
+    if (init.method) return void server.posts.push(path), path === "/inbox" ? { page: { id: "note", parentId: "inbox" } } : undefined;
     if (path === "/whats-new") return server.whatsNew;
     return path === "/search/saved" ? { searches: [] } : { databases: [] };
   },
@@ -65,7 +65,7 @@ vi.mock("../src/components/UpdateNotice", () => ({ useUpdateStatus: () => ({}) }
 vi.mock("../src/components/SyncStatus", () => ({ SyncStatus: () => null }));
 
 import { AppShell } from "../src/components/AppShell";
-import { FakeNode, press } from "./fakeDom";
+import { FakeNode, press, propsOf } from "./fakeDom";
 import { doc, does, draw, settled, setup, teardown } from "./routineStandIn";
 
 /** What the fake page can't do by itself: look for the menus' class. */
@@ -149,6 +149,24 @@ describe("quick capture asked for while the search is open", () => {
     await settled();
     expect(palette()).not.toBeNull();
     expect(capture()).toBeNull();
+  });
+});
+
+describe("a note added with quick capture", () => {
+  it("is confirmed in words that are never cut off: where they don't fit beside the buttons, they go above them", async () => {
+    await openShell();
+    await captureShortcut();
+    await does(() => propsOf(box()).onChange({ target: { value: "Water the plants" } }));
+    await does(() => propsOf(doc.body.querySelector("[data-quick-capture]")!).onSubmit({ preventDefault: () => {} }));
+    await settled();
+    const added = doc.body.querySelector("[data-capture-added]")!;
+    const has = (node: FakeNode, name: string) => (node.getAttribute("class") ?? "").split(" ").includes(name);
+    expect(added.textContent.includes(t("inbox.added"))).toBe(true);
+    expect(added.all().filter((n) => has(n, "truncate"))).toHaveLength(0);
+    const line = added.parentNode!.parentNode!;
+    expect(has(line, "flex-wrap")).toBe(true);
+    // The buttons keep to the right, on a line of their own too.
+    expect(has(line.children.at(-1)!, "ml-auto")).toBe(true);
   });
 });
 
