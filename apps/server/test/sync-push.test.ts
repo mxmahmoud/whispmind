@@ -466,3 +466,34 @@ describe("a pushed cell of the wrong shape", () => {
     });
   }
 });
+
+describe("the title column", () => {
+  const titles = (database: string) => columnsOf(database).filter((c) => c.type === "title").map((c) => c.id);
+
+  it("isn't deleted by a push, unless its database goes too", async () => {
+    const database = await makeDatabase(robin, own, "Ideas");
+    const [title] = titles(database);
+    const other = columnsOf(database).find((c) => c.type !== "title")!.id;
+    const send = bySession(robin);
+    expect(await push(send, gone("property", title!), gone("property", other))).toBe(1);
+    expect(columnsOf(database).map((c) => c.id)).toEqual([title]);
+    // With its database, in either order, and once that is gone already.
+    expect(await push(send, gone("page", database), gone("property", title!))).toBe(2);
+    expect([stored(database), columnOf(title!)]).toEqual([undefined, undefined]);
+    expect(await push(send, gone("property", title!))).toBe(0);
+  });
+
+  it("isn't joined by a second one, and comes with a new database", async () => {
+    const database = await makeDatabase(robin, own, "Ideas");
+    const [title] = titles(database);
+    const send = bySession(robin);
+    expect(await push(send, columnChange("title-2", database, "title"), columnChange("words", database, "text"))).toBe(1);
+    expect(titles(database)).toEqual([title]);
+    expect(columnOf("words")).toBeDefined();
+    // Its own title column it can rename.
+    expect(await push(send, columnChange(title!, database, "title", {}, "Idea"))).toBe(1);
+    expect(columnOf(title!)!.name).toBe("Idea");
+    expect(await push(send, columnChange("new-title", "new-database", "title", {}, "Name"), pageChange("new-database", null, { kind: "database" }), columnChange("late", "new-database", "title"))).toBe(2);
+    expect(titles("new-database")).toEqual(["new-title"]);
+  });
+});

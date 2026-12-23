@@ -487,7 +487,8 @@ function pushedButton(config: Record<string, unknown>, stored: unknown): Record<
  * Whether a pushed column is left out, for what the app's own column routes would refuse the person who pushes it (not all that
  * they refuse: a locked database, plugin columns, columns that must stay unique and the settings of rollups and formulas aren't
  * looked at):
- * - a stored column doesn't become the title, or one that needs settings of its own, nor the other way round;
+ * - a stored column doesn't become the title, or one that needs settings of its own, nor the other way round; a database that
+ *   has a title column gets no second one;
  * - a relation leads to a database they can read, one they can edit when it is two-way (a value written here is then written
  *   there too), and it stays with that database. Only what is new is asked about: others go on changing the rest of a relation
  *   whose database they can't open;
@@ -503,6 +504,12 @@ function pushedButton(config: Record<string, unknown>, stored: unknown): Record<
  */
 function refusedColumn(db: Db, pusher: string, column: SyncColumn, stored: Pick<SyncColumn, "type" | "config"> | undefined): boolean {
   if (stored && typeChangeRefusal(stored.type, column.type)) return true;
+  if (!stored && column.type === "title")
+    return !!db
+      .select({ id: databaseProperties.id })
+      .from(databaseProperties)
+      .where(and(eq(databaseProperties.databaseId, column.databaseId), eq(databaseProperties.type, "title")))
+      .get();
   if (column.type !== "relation") return false;
   const named = (config: Record<string, unknown> | undefined, key: "databaseId" | "twinPropertyId") => config?.[key] || null;
   const [target, twin] = [named(column.config, "databaseId"), named(column.config, "twinPropertyId")];
@@ -958,8 +965,10 @@ export async function applyChanges(
             applied++;
           } else {
             const table = c.entity === "property" ? databaseProperties : databaseViews;
-            const row = tx.select({ ws: pages.workspaceId }).from(table).innerJoin(pages, eq(pages.id, table.databaseId)).where(eq(table.id, c.id)).get();
+            const row = tx.select({ ws: pages.workspaceId, databaseId: table.databaseId, type: table.type }).from(table).innerJoin(pages, eq(pages.id, table.databaseId)).where(eq(table.id, c.id)).get();
             if (row?.ws !== workspaceId) continue;
+            // As in the app, a database keeps its title column for as long as it is there itself.
+            if (opts.pusher && c.entity === "property" && row.type === "title" && !deletions.some((d) => d.entity === "page" && d.id === row.databaseId)) continue;
             tx.delete(table).where(eq(table.id, c.id)).run();
             applied++;
           }
