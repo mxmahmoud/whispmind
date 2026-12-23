@@ -19,8 +19,11 @@ export interface GridKey {
 
 const GRID_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"];
 
-/** Whether a key moves between cells. With Alt it is the browser's (Alt and an arrow go through its history). */
-export const isGridKey = (e: GridKey) => GRID_KEYS.includes(e.key) && !e.altKey;
+/**
+ * Whether a key moves between cells. With Alt it is the browser's (Alt and an arrow go through its history), and with
+ * Shift too: it extends a selection of text, to copy part of a cell.
+ */
+export const isGridKey = (e: GridKey) => GRID_KEYS.includes(e.key) && !e.altKey && !e.shiftKey;
 
 /** The cell a key moves to, in a grid of `rows` rows of `cols` cells; null when it moves nowhere. */
 export function gridMove(pos: GridPos, size: { rows: number; cols: number }, e: GridKey): GridPos | null {

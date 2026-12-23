@@ -45,6 +45,14 @@ describe("moving through a grid of three rows and four columns", () => {
     }
   });
 
+  it.each(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"])("leaves %s with Shift to the browser, which selects text with it", (key) => {
+    for (const held of [{}, { ctrlKey: true }, { metaKey: true }]) {
+      expect(isGridKey({ key, shiftKey: true, ...held })).toBe(false);
+      expect(gridMove({ row: 1, col: 1 }, { rows: 3, cols: 4 }, { key, shiftKey: true, ...held })).toBeNull();
+      expect(isGridKey({ key, shiftKey: false, ...held })).toBe(true);
+    }
+  });
+
   it("goes nowhere in an empty grid", () => {
     expect(gridMove({ row: 0, col: 0 }, { rows: 0, cols: 4 }, { key: "ArrowDown", ctrlKey: true })).toBeNull();
     expect(gridMove({ row: 0, col: 0 }, { rows: 3, cols: 0 }, { key: "End" })).toBeNull();
@@ -152,6 +160,7 @@ describe("the cell a key leads to on the page", () => {
     expect(go(second.cells[2]!, "ArrowRight")).toBeNull();
     for (const key of ["Tab", "Enter", " ", "a"]) expect(go(first.cells[0]!, key), key).toBeUndefined();
     expect(go(first.cells[1]!, "ArrowLeft", { altKey: true })).toBeUndefined();
+    expect(go(first.cells[1]!, "ArrowRight", { shiftKey: true })).toBeUndefined();
   });
 
   it("is not asked for in a cell's field, on a link in a cell or on a control of a plugin", () => {
