@@ -424,7 +424,11 @@ function asPeer<T>(db: Db, peer: string, fn: () => T): T {
   }
 }
 
-const date = (ms: number | null) => (ms === null ? null : new Date(ms));
+/** Whether a number is a time that a date can hold. A push written by hand may send a larger one. */
+const isTime = (ms: number) => !Number.isNaN(new Date(ms).getTime());
+/** A time that came with a change. One that no date can hold counts as missing, or the whole push would fail: it becomes now. */
+const time = (ms: number) => (isTime(ms) ? new Date(ms) : new Date());
+const date = (ms: number | null) => (ms === null ? null : time(ms));
 
 /** A user id kept only if that account exists here (the author of a page made elsewhere may not). */
 function knownUser(db: Db, id: string | null): string | null {
@@ -776,7 +780,7 @@ export async function applyChanges(
                 mimeType: a.mimeType,
                 size: a.size,
                 createdBy: knownUser(db, a.createdBy),
-                createdAt: new Date(a.createdAt),
+                createdAt: time(a.createdAt),
                 syncClock: a.syncClock ?? 0,
               })
               .onConflictDoNothing()
@@ -799,7 +803,7 @@ export async function applyChanges(
             };
             if (!row)
               tx.insert(commentThreads)
-                .values({ id: th.id, pageId: th.pageId, createdAt: new Date(th.createdAt), ...values })
+                .values({ id: th.id, pageId: th.pageId, createdAt: time(th.createdAt), ...values })
                 .run();
             else if (th.syncClock > row.syncClock) tx.update(commentThreads).set(values).where(eq(commentThreads.id, th.id)).run();
             else continue;
@@ -820,7 +824,7 @@ export async function applyChanges(
                   authorId: cm.authorId,
                   body: cm.body,
                   editedAt: date(cm.editedAt),
-                  createdAt: new Date(cm.createdAt),
+                  createdAt: time(cm.createdAt),
                   syncClock: cm.syncClock,
                 })
                 .run();
@@ -866,7 +870,7 @@ export async function applyChanges(
                   position: p.position,
                   // On a server, what is added or deleted is the pusher's doing, whoever the computer names.
                   createdBy: opts.pusher ?? knownUser(db, p.createdBy),
-                  createdAt: new Date(p.createdAt),
+                  createdAt: time(p.createdAt),
                   deletedAt: date(p.deletedAt),
                   deletedBy: opts.pusher ? (p.deletedAt === null ? null : opts.pusher) : knownUser(db, p.deletedBy),
                   props: p.props,
@@ -885,6 +889,8 @@ export async function applyChanges(
               applied++;
               continue;
             }
+            // A time of removal that no date can hold counts as missing: the page stays in the trash, or out of it, as it is here.
+            if (p.deletedAt !== null && !isTime(p.deletedAt)) p = { ...p, deletedAt: ms(row.deletedAt) };
             const merged = mergePage(toSyncPage(row), p);
             if (merged) {
               const f = merged.fields;
@@ -947,7 +953,7 @@ export async function applyChanges(
             if (!owner) continue;
             if (!row) {
               tx.insert(table)
-                .values({ id: col.id, createdAt: new Date(col.createdAt), ...values, ...owner })
+                .values({ id: col.id, createdAt: time(col.createdAt), ...values, ...owner })
                 .run();
               applied++;
             } else if (col.syncClock > row.syncClock) {

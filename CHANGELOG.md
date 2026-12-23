@@ -299,8 +299,9 @@ Changed).
 - A desktop sync push can no longer delete a database's title column or give a database a second one.
 - Pages deleted for good by the desktop app's sync, or through it by an app with an API token, are listed in the
   activity log.
-- Changing a row no longer fails when a date cell that came through the desktop sync holds something that is no date, in
-  a database where moving a row also moves the rows it blocks.
+- Changing a row no longer fails when a date cell or a list of blocked rows that came through the desktop sync holds
+  something else, in a database where moving a row also moves the rows it blocks. A text in place of the date no longer
+  makes the dates of those rows unreadable.
 - The search (Ctrl+K) opens over an open dialog, such as quick capture, instead of behind it, and Escape closes the
   search first.
 - In the search, the Enter or Escape that ends or cancels a word typed with an input method (Japanese, Chinese, Korean)

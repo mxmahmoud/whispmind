@@ -332,9 +332,10 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   hinzufügen.
 - Seiten, die die Synchronisierung der Desktop-App endgültig löscht, oder über sie eine App mit API-Token, stehen im
   Aktivitätsprotokoll.
-- Das Ändern einer Zeile scheitert nicht mehr, wenn in einer Datumszelle, die über die Desktop-Synchronisierung kam,
-  etwas steht, das kein Datum ist, in einer Datenbank, in der das Verschieben einer Zeile auch die Zeilen verschiebt,
-  die sie blockiert.
+- Das Ändern einer Zeile scheitert nicht mehr, wenn in einer Datumszelle oder einer Liste blockierter Zeilen, die über
+  die Desktop-Synchronisierung kam, etwas anderes steht, in einer Datenbank, in der das Verschieben einer Zeile auch die
+  Zeilen verschiebt, die sie blockiert. Ein Text anstelle des Datums macht die Datumsangaben dieser Zeilen nicht mehr
+  unlesbar.
 - Die Suche (Strg+K) öffnet sich über einem offenen Dialog, etwa „Schnellnotiz“, statt dahinter, und Escape schließt
   zuerst die Suche.
 - In der Suche öffnet die Eingabe- oder Escape-Taste, die ein mit einer Eingabemethode (Japanisch, Chinesisch,

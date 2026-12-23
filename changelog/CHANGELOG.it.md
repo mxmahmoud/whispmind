@@ -331,8 +331,9 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
 - La sincronizzazione desktop non può più eliminare la colonna del titolo di un database né aggiungerne una seconda.
 - Le pagine che la sincronizzazione desktop elimina definitivamente, o tramite essa un'app con un token API, compaiono
   nel registro delle attività.
-- La modifica di una riga non fallisce più quando una cella di data arrivata con la sincronizzazione desktop contiene
-  qualcosa che non è una data, in un database in cui spostare una riga sposta anche le righe che blocca.
+- La modifica di una riga non fallisce più quando una cella di data o un elenco di righe bloccate arrivati con la
+  sincronizzazione desktop contengono altro, in un database in cui spostare una riga sposta anche le righe che blocca.
+  Un testo al posto della data non rende più illeggibili le date di quelle righe.
 - La ricerca (Ctrl+K) si apre sopra una finestra di dialogo aperta, come «Nota rapida», invece che dietro, ed Esc chiude
   prima la ricerca.
 - Nella ricerca, il tasto Invio o Esc che conclude o annulla una parola scritta con un metodo di immissione (giapponese,

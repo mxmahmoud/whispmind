@@ -22,7 +22,7 @@ import { attachments, databaseProperties, databaseUniqueConstraints, databaseVie
 import type { Db } from "./db/index.js";
 import { audit } from "./audit.js";
 import { canReadAs, type CanRead, isFile, isText, listOf, listProperties, listRowPages, listUniqueConstraints, listViews } from "./databases.js";
-import { fileStore } from "./files.js";
+import { fileStore, isFileId } from "./files.js";
 import { attachmentHeader, HttpError, notFound, parseBody, requireUser } from "./http.js";
 import { nextPosition } from "./pages.js";
 import { CAN_CREATE_ROOT_PAGES, requirePageRole, requireWorkspaceRole } from "./permissions.js";
@@ -101,8 +101,12 @@ type BundleRow = z.infer<typeof rowSchema>;
 
 // --- Export --------------------------------------------------------------------------------------
 
-/** The SHA-256 of a stored file, or null when it is missing. */
+/**
+ * The SHA-256 of a stored file, or null when it is missing. A cell that a desktop sync pushed may name any text as a file: one
+ * that is no file id is missing too, and the store isn't asked, as a bucket's throws for it.
+ */
 async function fileHash(app: FastifyInstance, id: string): Promise<string | null> {
+  if (!isFileId(id)) return null;
   const opened = await fileStore(app.config.dataDir).open(id);
   if (!opened) return null;
   const hash = createHash("sha256");

@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import yauzl from "yauzl";
-import { databaseProperties, pages } from "../src/db/schema.js";
+import { attachments, commentThreads, comments, databaseProperties, pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
+import { fakeS3Env, startFakeS3 } from "./s3-fake.js";
 
 // What a push to a server (POST /api/sync/:space/push) leaves alone: everything outside the space it goes to, whatever the
 // changes name. Robin pushes into a space of their own; "Office" is a space of the administrator, with a database of customers.
@@ -72,14 +73,15 @@ async function pushTo(space: string, send: Send, ...changes: object[]): Promise<
 }
 const push = (send: Send, ...changes: object[]) => pushTo(own, send, ...changes);
 
-beforeEach(async () => {
+const start = async (env: Record<string, string> = {}) => {
   clock = Date.now() + 60_000;
-  app = await makeApp();
+  app = await makeApp(undefined, env);
   admin = await setupAdmin(app);
   robin = await inviteUser(app, admin, { name: "Robin", email: "robin@example.com", password: "robin-password", locale: "en" });
   own = await robin.personalWorkspace();
   office = (await admin.post("/api/workspaces", { name: "Office" })).json().workspace.id;
-});
+};
+beforeEach(() => start());
 const join = async (role: string) => expect((await admin.put(`/api/workspaces/${office}/members`, { userId: await robin.id(), role })).statusCode).toBe(200);
 
 describe("a pushed page", () => {
@@ -593,20 +595,28 @@ describe("a pushed cell of the wrong shape", () => {
 });
 
 describe("a pushed cell of the wrong shape, where the stored cells are read", () => {
-  it("is no date for the rows that move along with the ones they wait for", async () => {
+  const day = (start: string, end: string | null = null) => ({ start, end });
+  /** A database where moving a row also moves the rows it blocks. */
+  const makeTasks = async () => {
     const tasks = await makeDatabase(robin, own, "Tasks");
     const when = (await makeColumn(robin, tasks, "When", "date")).id;
     expect((await robin.put(`/api/databases/${tasks}/structure`, { dependencies: true })).statusCode).toBe(200);
     const blocks = columnsOf(tasks).find((c) => c.config.role === "blocks")!;
     expect((await robin.patch(`/api/databases/${tasks}/properties/${blocks.id}`, { config: { ...blocks.config, shiftDependents: true } })).statusCode).toBe(200);
-    const day = (start: string, end: string | null = null) => ({ start, end });
+    return { tasks, when, blocks };
+  };
+
+  it("is no date for the rows that move along with the ones they wait for", async () => {
+    const { tasks, when, blocks } = await makeTasks();
     const second = await makeRow(robin, tasks, "Second", { [when]: day("2026-05-10", "2026-05-12") });
     const first = await makeRow(robin, tasks, "First", { [when]: day("2026-05-01"), [blocks.id]: [second] });
     const change = async (body: object) => {
       const res = await robin.patch(`/api/databases/${tasks}/rows/${first}`, body);
       expect(res.statusCode, res.body).toBe(200);
     };
-    const wrongDates = [{ start: 5 }, { start: 5, end: null }, { start: "2026-05-01", end: 5 }, { start: { a: 1 } }, { start: null, end: "2026-05-01" }, [day("2026-05-01")], 5, "text"];
+    const wrongDates: unknown[] = [{ start: 5 }, { start: 5, end: null }, { start: "2026-05-01", end: 5 }, { start: { a: 1 } }, { start: null, end: "2026-05-01" }, [day("2026-05-01")], 5, "text"];
+    // Texts that are no day of the calendar.
+    wrongDates.push(day("someday"), day("2026-05-01", "someday"), day("someday", "2026-05-01"), day("2026-13-45"), day(""));
     for (const wrong of wrongDates) {
       // In the row that is changed: any change of it goes through, and moves nothing.
       expect(await push(bySession(robin), pageChange(first, tasks, { kind: "row", props: { [when]: wrong } }))).toBe(1);
@@ -624,7 +634,21 @@ describe("a pushed cell of the wrong shape, where the stored cells are read", ()
     expect(cells(second)[when]).toEqual(day("2026-05-12", "2026-05-14"));
   });
 
-  /** The rows of an exported zip, by title, and the files that it names. */
+  it("leaves out what names no row where a row moves the rows it blocks", async () => {
+    const { tasks, when, blocks } = await makeTasks();
+    const third = await makeRow(robin, tasks, "Third", { [when]: day("2026-05-20") });
+    const second = await makeRow(robin, tasks, "Second", { [when]: day("2026-05-10"), [blocks.id]: [third] });
+    const first = await makeRow(robin, tasks, "First", { [when]: day("2026-05-01"), [blocks.id]: [second] });
+    const wrong = [{ a: 1 }, null, 5, true, ["x"]];
+    // In the row that is moved, and in one that moves along.
+    for (const [row, id] of [[first, second], [second, third]] as const)
+      expect(await push(bySession(robin), pageChange(row, tasks, { kind: "row", props: { [blocks.id]: [...wrong, id] } }))).toBe(1);
+    const res = await robin.patch(`/api/databases/${tasks}/rows/${first}`, { values: { [when]: day("2026-05-03") } });
+    expect(res.statusCode, res.body).toBe(200);
+    expect([first, second, third].map((row) => cells(row)[when])).toEqual([day("2026-05-03"), day("2026-05-12"), day("2026-05-22")]);
+  });
+
+  /** The rows of an exported zip, by title, and the files that it names, with the SHA-256 it gives them. */
   const unzip = async (bytes: Buffer) => {
     const entries = await new Promise<Record<string, string>>((resolve, reject) =>
       yauzl.fromBuffer(bytes, { lazyEntries: true }, (err, zip) => {
@@ -646,8 +670,12 @@ describe("a pushed cell of the wrong shape, where the stored cells are read", ()
       }),
     );
     const rows = entries["rows.jsonl"]!.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { title: string; values: Config });
-    const files = JSON.parse(entries["database.json"]!).files as { attachmentId: string; name: string }[];
-    return { cells: Object.fromEntries(rows.map((r) => [r.title, r.values])), files: files.map((f) => [f.attachmentId, f.name]) };
+    const files = JSON.parse(entries["database.json"]!).files as { attachmentId: string; name: string; sha256: string | null }[];
+    return {
+      cells: Object.fromEntries(rows.map((r) => [r.title, r.values])),
+      files: files.map((f) => [f.attachmentId, f.name]),
+      hashes: files.map((f) => f.sha256),
+    };
   };
 
   for (const type of ["file", "relation"] as const)
@@ -673,6 +701,78 @@ describe("a pushed cell of the wrong shape, where the stored cells are read", ()
         }
       }
     });
+
+  it("names a file that isn't there where its id is no file id, also with the files in a bucket", async () => {
+    const s3 = await startFakeS3();
+    try {
+      await start(fakeS3Env(s3));
+      const database = await makeDatabase(robin, own, "Ideas");
+      const column = (await makeColumn(robin, database, "Column", "file")).id;
+      const row = await makeRow(robin, database, "A row");
+      const plan = { id: randomUUID(), name: "plan.pdf" };
+      s3.objects.set(plan.id, { data: Buffer.from("a plan"), type: "application/pdf", modified: new Date() });
+      const wrong = ["no file", "../up", "", "a".repeat(65)].map((id) => ({ id, name: "none.pdf" }));
+      expect(await push(bySession(robin), pageChange(row, database, { kind: "row", title: "A row", props: { [column]: [...wrong, plan] } }))).toBe(1);
+      const asked = s3.requests.length;
+      const res = await robin.get(`/api/databases/${database}/export?format=whispmind`);
+      expect(res.statusCode, res.body.slice(0, 200)).toBe(200);
+      // As for a file that is gone: no SHA-256. The bucket is asked for the real one only.
+      expect((await unzip(res.rawPayload)).hashes).toEqual([null, null, null, null, createHash("sha256").update("a plan").digest("hex")]);
+      expect(s3.requests.slice(asked).map((r) => r.path.split("/").at(-1))).toEqual([plan.id]);
+    } finally {
+      await s3.close();
+    }
+  });
+});
+
+describe("a pushed time that no date can hold", () => {
+  const TOO_LARGE = 9_000_000_000_000_000;
+  const isNow = (at: Date | null | undefined) => Math.abs((at?.getTime() ?? NaN) - Date.now()) < 60_000;
+
+  it("becomes the time of the server, and the rest of the push is stored", async () => {
+    const file = randomUUID();
+    const sent = await robin.request("PUT", `/api/sync/${own}/attachments/${file}`, Buffer.from("a plan"), { "content-type": "application/octet-stream" });
+    expect(sent.statusCode, sent.body).toBe(200);
+    const me = await robin.id();
+    const at = { createdAt: TOO_LARGE, syncClock: 1 };
+    const column = columnChange("words", "ideas", "text");
+    const applied = await push(
+      bySession(robin),
+      pageChange("before", null),
+      pageChange("ideas", null, { kind: "database", createdAt: TOO_LARGE }),
+      { ...column, data: { ...column.data, createdAt: TOO_LARGE } },
+      { entity: "attachment", id: file, data: { id: file, pageId: "before", filename: "plan.pdf", mimeType: "application/pdf", size: 6, createdBy: me, ...at } },
+      { entity: "thread", id: "thread", data: { id: "thread", pageId: "before", anchorStart: null, anchorEnd: null, quote: "", resolvedAt: TOO_LARGE, resolvedBy: me, ...at } },
+      { entity: "comment", id: "comment", data: { id: "comment", threadId: "thread", authorId: me, body: "Seen", editedAt: TOO_LARGE, ...at } },
+      pageChange("after", null),
+    );
+    expect(applied).toBe(7);
+    expect(stored("after")).toMatchObject({ title: "Pushed after" });
+    const thread = app.db.select().from(commentThreads).where(eq(commentThreads.id, "thread")).get()!;
+    const comment = app.db.select().from(comments).where(eq(comments.id, "comment")).get()!;
+    const attachment = app.db.select().from(attachments).where(eq(attachments.id, file)).get()!;
+    const times = { page: stored("ideas")!.createdAt, column: columnOf("words")!.createdAt, file: attachment.createdAt, thread: thread.createdAt, resolved: thread.resolvedAt, comment: comment.createdAt, edited: comment.editedAt };
+    for (const [what, time] of Object.entries(times)) expect(isNow(time), `${what}: ${time}`).toBe(true);
+    // What reads them answers, and a page keeps the time it has when it is sent again.
+    expect((await robin.get("/api/databases/ideas")).statusCode).toBe(200);
+    expect((await robin.get(`/api/sync/${own}/changes?peer=another-0001`)).statusCode).toBe(200);
+    expect(await push(bySession(robin), pageChange("ideas", null, { kind: "database", title: "Ideas", createdAt: TOO_LARGE }))).toBe(1);
+    expect(stored("ideas")).toMatchObject({ title: "Ideas", createdAt: times.page });
+  });
+
+  it("neither puts a page that is there in the trash nor takes it out", async () => {
+    const [here, trashed] = [await robin.createPage(own, "Here"), await robin.createPage(own, "Trashed")];
+    const me = await robin.id();
+    const since = new Date(Date.now() - 86_400_000);
+    app.db.update(pages).set({ deletedAt: since, deletedBy: me }).where(eq(pages.id, trashed)).run();
+    const removed = { deletedAt: TOO_LARGE, deletedBy: me };
+    expect(await push(bySession(robin), pageChange(here, null, removed), pageChange(trashed, null, removed), pageChange("new", null, removed))).toBe(3);
+    expect(stored(here)).toMatchObject({ title: `Pushed ${here}`, deletedAt: null, deletedBy: null });
+    expect(stored(trashed)).toMatchObject({ title: `Pushed ${trashed}`, deletedAt: since, deletedBy: me });
+    // One that is new comes as the computer has it: in the trash, from now on.
+    expect(isNow(stored("new")!.deletedAt)).toBe(true);
+    expect(stored("new")!.deletedBy).toBe(me);
+  });
 });
 
 describe("the title column", () => {

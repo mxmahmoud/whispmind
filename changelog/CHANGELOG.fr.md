@@ -341,8 +341,9 @@ choisissez pas d'effort (voir « Modifications »).
   en ajouter une deuxième.
 - Les pages que la synchronisation de l'application de bureau supprime définitivement, ou par elle une application avec
   un jeton d'API, figurent dans le journal d'activité.
-- La modification d'une ligne n'échoue plus quand une cellule de date arrivée par la synchronisation de l'application de
-  bureau contient autre chose qu'une date, dans une base où déplacer une ligne déplace aussi celles qu'elle bloque.
+- La modification d'une ligne n'échoue plus quand une cellule de date ou une liste de lignes bloquées arrivée par la
+  synchronisation de l'application de bureau contient autre chose, dans une base où déplacer une ligne déplace aussi
+  celles qu'elle bloque. Un texte à la place de la date ne rend plus illisibles les dates de ces lignes.
 - La recherche (Ctrl+K) s'ouvre par-dessus une fenêtre ouverte, comme « Capture rapide », au lieu de derrière elle, et
   Échap ferme d'abord la recherche.
 - Dans la recherche, la touche Entrée ou Échap qui termine ou annule un mot saisi avec une méthode de saisie (japonais,

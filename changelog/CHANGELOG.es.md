@@ -327,8 +327,9 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
   segunda.
 - Las páginas que la sincronización de escritorio elimina definitivamente, o mediante ella una aplicación con un token
   de API, aparecen en el registro de actividad.
-- Cambiar una fila ya no falla cuando una celda de fecha llegada por la sincronización de escritorio contiene algo que
-  no es una fecha, en una base de datos en la que mover una fila mueve también las filas que bloquea.
+- Cambiar una fila ya no falla cuando una celda de fecha o una lista de filas bloqueadas llegada por la sincronización
+  de escritorio contiene otra cosa, en una base de datos en la que mover una fila mueve también las filas que bloquea.
+  Un texto en lugar de la fecha ya no deja ilegibles las fechas de esas filas.
 - La búsqueda (Ctrl+K) se abre por encima de un cuadro de diálogo abierto, como «Captura rápida», en lugar de detrás, y
   Escape cierra primero la búsqueda.
 - En la búsqueda, la tecla Intro o Escape que termina o cancela una palabra escrita con un método de entrada (japonés,
