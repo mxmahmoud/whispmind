@@ -3,7 +3,7 @@ import type { PublicSiteInfo, PublicSiteView } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, publicLinks } from "./db/schema.js";
 import { getBranding } from "./branding.js";
-import { isTrashed, getChain } from "./permissions.js";
+import { isTrashed, getChain, linkReaches } from "./permissions.js";
 import { isExpired } from "./public-access.js";
 import { getInstanceSettings } from "./settings.js";
 
@@ -90,11 +90,10 @@ export function previewTags(db: Db, link: Link, origin: string, pageId: string |
   const siteTitle = (site && link.siteTitle) || root.title || "";
   const open = !link.passwordHash && !isExpired(link);
   let title = siteTitle;
-  if (open && pageId && pageId !== link.pageId) {
-    const page = db.select({ title: pages.title, parentId: pages.parentId }).from(pages).where(eq(pages.id, pageId)).get();
-    // Only pages below the link's page; the client checks the rest of the scope.
-    const inside = page && getChain(db, pageId).some((c) => c.id === link.pageId);
-    if (inside && page.title) title = `${page.title} · ${siteTitle}`;
+  // Only a page that the public routes give with this link: of any other, not even its title is said.
+  if (open && pageId && pageId !== link.pageId && linkReaches(db, link, pageId)) {
+    const page = db.select({ title: pages.title }).from(pages).where(eq(pages.id, pageId)).get();
+    if (page?.title) title = `${page.title} · ${siteTitle}`;
   }
   if (!title) return null;
   const tags = [`<meta property="og:title" content="${escapeHtml(title)}" />`, `<meta property="og:type" content="website" />`];

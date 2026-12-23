@@ -6,7 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { normalizeSiteDomain } from "@whispmind/shared";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
-import { pages } from "../src/db/schema.js";
+import { pages, publicLinks } from "../src/db/schema.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -199,6 +199,79 @@ describe("mini-sites", () => {
   it("are changed only by people with full access to the page", async () => {
     const { home } = await publishedDocs();
     expect((await anon.put(`/api/pages/${home}/public-link/site`, { enabled: true })).statusCode).toBe(401);
+  });
+});
+
+describe("the page that a public link opens", () => {
+  /** A published page with a subpage, one in the trash, and two databases with a row each: one the page shows, one it doesn't. */
+  async function published(includeSubpages: boolean) {
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Published");
+    const subpage = await boris.createPage(ws, "SECRET-SUBPAGE", root);
+    const trashed = await boris.createPage(ws, "SECRET-TRASHED", root);
+    expect((await boris.delete(`/api/pages/${trashed}`)).statusCode).toBe(200);
+    const database = async (title: string) => {
+      const { id } = (await boris.post("/api/databases", { workspaceId: ws, parentId: root, title })).json().database as { id: string };
+      return [id, (await boris.post(`/api/databases/${id}/rows`, { title: `${title}-ROW`, values: {} })).json().row.id as string] as const;
+    };
+    const [shown, shownRow] = await database("SECRET-SHOWN");
+    const [hidden, hiddenRow] = await database("SECRET-HIDDEN");
+    const content = { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: shown } }] };
+    expect((await boris.put(`/api/pages/${root}/content`, { content })).statusCode).toBe(200);
+    const outside = await boris.createPage(ws, "SECRET-OUTSIDE");
+    const { token } = (await boris.put(`/api/pages/${root}/public-link`, { includeSubpages })).json().link as { token: string };
+    return { root, token, ids: { subpage, trashed, shown, shownRow, hidden, hiddenRow, outside } };
+  }
+  const open = async (token: string, id: string) => (await anon.get(`/p/${token}/${id}`)).body;
+  /** What it says of each: the title it names beside the link's own, or null when the answer holds none of them. */
+  async function named({ token, ids }: Awaited<ReturnType<typeof published>>) {
+    const unknown = await open(token, "00000000-0000-4000-8000-000000000000");
+    expect(unknown).toContain("<title>Published</title>");
+    const said: Record<string, string | null> = {};
+    for (const [name, id] of Object.entries(ids)) {
+      const html = await open(token, id);
+      const title = /<title>(.*) · Published<\/title>/.exec(html)?.[1] ?? null;
+      if (title) expect(html).toContain(`<meta property="og:title" content="${title} · Published" />`);
+      // Nothing tells that there is such a page.
+      else expect(html, name).toBe(unknown);
+      // The same pages as the public route gives.
+      expect((await anon.get(`/api/public/${token}/pages/${id}`)).statusCode, name).toBe(title ? 200 : 404);
+      said[name] = title;
+    }
+    return said;
+  }
+
+  it("names no page that a link on one page alone doesn't give: no subpage, none in the trash, no row of a database it doesn't show", async () => {
+    expect(await named(await published(false))).toEqual({
+      subpage: null,
+      trashed: null,
+      shown: "SECRET-SHOWN",
+      shownRow: "SECRET-SHOWN-ROW",
+      hidden: null,
+      hiddenRow: null,
+      outside: null,
+    });
+  });
+
+  it("names the pages below a link with subpages, but for those in the trash", async () => {
+    expect(await named(await published(true))).toEqual({
+      subpage: "SECRET-SUBPAGE",
+      trashed: null,
+      shown: "SECRET-SHOWN",
+      shownRow: "SECRET-SHOWN-ROW",
+      hidden: "SECRET-HIDDEN",
+      hiddenRow: "SECRET-HIDDEN-ROW",
+      outside: null,
+    });
+  });
+
+  it("names only its own page behind a password or past its end", async () => {
+    const { root, token, ids } = await published(true);
+    expect((await boris.put(`/api/pages/${root}/public-link`, { password: "sésame-1234" })).statusCode).toBe(200);
+    for (const id of Object.values(ids)) expect(await open(token, id)).not.toContain("SECRET");
+    expect(await open(token, ids.subpage)).toContain("<title>Published</title>");
+    app.db.update(publicLinks).set({ passwordHash: null, expiresAt: new Date(Date.now() - 1000) }).where(eq(publicLinks.pageId, root)).run();
+    for (const id of Object.values(ids)) expect(await open(token, id)).not.toContain("SECRET");
   });
 });
 
