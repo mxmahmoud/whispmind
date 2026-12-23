@@ -3100,7 +3100,7 @@ export const fr: Messages = {
   "routine.step.noRow": "Il faut une ligne, et cette routine n'en a pas.",
   "routine.step.opens": "L'ouvre ensuite",
   "routine.step.quiet": "Discrètement : uniquement dans la liste des notifications",
-  "routine.step.toldHint": "Il faut pouvoir ouvrir la page ou la ligne, jamais pour sa propre modification ; vous recevez toujours le texte de l'IA.",
+  "routine.step.toldHint": "Seulement ceux qui peuvent ouvrir la page ou la ligne, jamais pour leur propre modification. Vous recevez quand même le texte de l'IA.",
   "routine.step.webhooksOff": "Les webhooks sont désactivés sur ce serveur : cette étape échoue.",
   "routine.told.changed": "Seulement si quelque chose a été ajouté",
   "routine.told.failures": "Vous recevez toujours une notification quand elle échoue.",
