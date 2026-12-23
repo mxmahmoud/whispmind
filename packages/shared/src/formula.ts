@@ -731,9 +731,9 @@ const BUILTINS: Record<string, Omit<FunctionSpec, "help">> = {
     run: (a) => {
       const s = toText(a[0]!).trim();
       const fr = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
-      const iso = fr ? `${fr[3]}-${fr[2]!.padStart(2, "0")}-${fr[1]!.padStart(2, "0")}` : s;
-      // A text that isn't written as a date is none; one that is, and that no calendar holds, is an error.
-      return makeDate(iso) ?? (/^[+-]?\d{4,}-\d{2}-\d{2}(T|$)/.test(iso) ? calendarDate(new Date(Number.NaN), false) : null);
+      // Empty, never an error, when no date can be read from the text: anybody may have typed it, and a formula can fall back
+      // on something else.
+      return makeDate(fr ? `${fr[3]}-${fr[2]!.padStart(2, "0")}-${fr[1]!.padStart(2, "0")}` : s);
     },
   },
 

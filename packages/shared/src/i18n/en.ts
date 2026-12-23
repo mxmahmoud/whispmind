@@ -1972,7 +1972,7 @@ export const en = {
   "formula.help.not": "not(a)",
   "formula.help.now": "now(): now",
   "formula.help.or": "or(a, b, …), or a or b",
-  "formula.help.parseDate": 'parseDate("2026-03-15") or parseDate("03/15/2026")',
+  "formula.help.parseDate": 'parseDate("2026-03-15") or parseDate("15/03/2026")',
   "formula.help.pow": "pow(x, y), or x ^ y",
   "formula.help.replace": "replace(text, search, replacement): first occurrence",
   "formula.help.replaceAll": "replaceAll(text, search, replacement)",
