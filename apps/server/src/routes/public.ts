@@ -153,7 +153,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { token: string } }>("/:token", async (req, reply) => {
     const link = resolve(req, reply);
     const root = getPageMeta(db, link.pageId)!;
-    const subpages = link.includeSubpages ? listDescendants(db, root.id).filter(inTree).map(toSummary) : [];
+    const subpages = link.includeSubpages ? listDescendants(db, root.id, { space: root.workspaceId }).filter(inTree).map(toSummary) : [];
     return { root: { ...toSummary(root), parentId: null }, pages: subpages, site: siteView(db, link, root.title) };
   });
 

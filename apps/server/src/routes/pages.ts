@@ -200,7 +200,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       if (inCircle(chain) ? below.has(pageId) : chain.slice(1).some((c) => grantedIds.has(c.id))) continue;
       const root = getPageMeta(db, pageId)!;
       result.push({ ...toSummary(root), parentId: null, shared: true });
-      for (const d of listDescendants(db, pageId)) {
+      for (const d of listDescendants(db, pageId, { space: root.workspaceId })) {
         below.add(d.id);
         if (inTree(d)) result.push({ ...toSummary(d), shared: false });
       }
@@ -453,10 +453,11 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       if (isSyncedSpace(db, from) || isSyncedSpace(db, to)) throw new HttpError(409, "space_move_synced", t("error.moveSpaceSynced"));
     }
     if (input.parentId) {
-      const { page: parent, chain } = requirePageRole(db, user.id, input.parentId, "editor");
+      const { page: parent } = requirePageRole(db, user.id, input.parentId, "editor");
       if (parent.workspaceId !== to) throw notFound();
       if (parent.kind === "database") throw new HttpError(400, "database_parent", t("error.moveIntoDatabase"));
-      if (chain.some((c) => c.id === page.id)) {
+      // Also by way of a page of another space, or further up than is looked: no circle is stored.
+      if (getChain(db, parent.id, { beyondSpace: true }).some((c) => c.id === page.id || c.cut)) {
         throw new HttpError(400, "cycle", t("error.moveCycle"));
       }
     } else if (!crossing) {

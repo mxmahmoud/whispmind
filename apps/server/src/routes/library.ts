@@ -21,8 +21,9 @@ export function readablePages(db: Db, userId: string, opts: { rows?: boolean } =
   for (const pageId of sharedPageIdsOf(db, userId)) {
     if (byId.has(pageId) || isTrashed(getChain(db, pageId))) continue;
     const root = getPageMeta(db, pageId);
-    if (root && keep(root)) byId.set(root.id, root);
-    for (const d of listDescendants(db, pageId).filter(keep)) byId.set(d.id, d);
+    if (!root) continue;
+    if (keep(root)) byId.set(root.id, root);
+    for (const d of listDescendants(db, pageId, { space: root.workspaceId }).filter(keep)) byId.set(d.id, d);
   }
   const home = homePageOf(db, userId);
   if (home) byId.delete(home);
@@ -136,11 +137,11 @@ export const libraryRoutes: FastifyPluginAsync = async (app) => {
     );
     const pathOf = (p: PageMeta) => {
       const path: string[] = [];
-      // Each page once, also where pages are stored in a circle.
+      // Each page once, also where pages are stored in a circle, and none of another space (see permissions.ts).
       const met = new Set([p.id]);
       for (
         let parent = p.parentId ? byId.get(p.parentId) : undefined;
-        parent && path.length < 50 && !met.has(parent.id);
+        parent && parent.workspaceId === p.workspaceId && path.length < 50 && !met.has(parent.id);
         parent = parent.parentId ? byId.get(parent.parentId) : undefined
       ) {
         met.add(parent.id);

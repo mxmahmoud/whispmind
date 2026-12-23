@@ -48,7 +48,7 @@ and plugins.
 
 `apps/server/src/permissions.ts` is the single place that decides. The role someone has on a page is the best of
 their role in the page's space and of any share on the page or one of its ancestors (shares are inherited),
-given to them or to one of their groups. Pages
+given to them or to one of their groups. The way up from a page ends at the border of its space. Pages
 in the trash are invisible. Every route that touches a page goes through it, and so do the websocket, public
 links, search results and exports. The tests in `apps/server/test/permissions.test.ts` and `security.test.ts`
 cover it.

@@ -162,9 +162,12 @@ export function letGoOfOtherSpaces(tx: DbLike, page: { id: string | readonly str
   }
 }
 
-/** All live descendants of a page (not including the page itself). */
-export function listDescendants(db: Db, pageId: string, opts: { includeTrashed?: boolean } = {}): PageMeta[] {
-  const ids = idsBelow(db, pageId);
+/**
+ * All live descendants of a page (not including the page itself). With `space`, the page's own, those that whoever may open the page
+ * may open too: a share or a public link ends at the border of the space (see permissions.ts).
+ */
+export function listDescendants(db: Db, pageId: string, opts: { includeTrashed?: boolean; space?: string } = {}): PageMeta[] {
+  const ids = idsBelow(db, pageId, { space: opts.space });
   if (ids.length === 0) return [];
   const rows = db
     .select(pageMeta)

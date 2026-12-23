@@ -16,6 +16,9 @@ import { isExpired } from "./public-access.js";
  *  - any share granted to the user or to one of their groups on the page or on one of its ancestors (shares are
  *    inherited).
  * A page in the trash (itself or through an ancestor) is invisible unless explicitly asked for.
+ *
+ * Ancestors are pages of the same space: the way up from a page ends at the border of its own (see wayUp). Up to 6.1.0 a sync push
+ * could leave a page below one of another space, whose people have no say in it: neither their shares nor their trash reach it.
  */
 
 export interface ChainEntry {
@@ -37,13 +40,15 @@ export interface ChainEntry {
 export const MAX_PAGES_ABOVE = 1000;
 
 /**
- * Goes up from a page, as far as MAX_PAGES_ABOVE. Pages stored in a circle, as up to 6.1.0 a sync push could leave them, are each there
- * once: the way ends before it would come to a page a second time.
+ * Goes up from a page, as far as MAX_PAGES_ABOVE and as long as the pages are of its own space; with `beyondSpace`, through other
+ * spaces too. Pages stored in a circle, as up to 6.1.0 a sync push could leave them, are each there once: the way ends before it would
+ * come to a page a second time.
  */
-function wayUp(pageId: string, read: (id: string) => ChainEntry | undefined): ChainEntry[] {
+function wayUp(pageId: string, read: (id: string) => ChainEntry | undefined, beyondSpace = false): ChainEntry[] {
   const chain = new Map<string, ChainEntry>();
   let page = read(pageId);
-  while (page && !chain.has(page.id)) {
+  const space = page?.workspaceId;
+  while (page && !chain.has(page.id) && (beyondSpace || page.workspaceId === space)) {
     if (chain.size > MAX_PAGES_ABOVE) {
       const entries = [...chain.values()];
       return [...entries.slice(0, -1), { ...entries.at(-1)!, cut: true }];
@@ -54,8 +59,11 @@ function wayUp(pageId: string, read: (id: string) => ChainEntry | undefined): Ch
   return [...chain.values()];
 }
 
-/** The page followed by its ancestors, up to the root (see wayUp for where it ends otherwise). Empty if the page does not exist. */
-export function getChain(db: Db, pageId: string): ChainEntry[] {
+/**
+ * The page followed by its ancestors, up to the root (see wayUp for where it ends otherwise). Empty if the page does not exist.
+ * `beyondSpace` is only for the question whether a page would come to be below itself: it says nothing of who may see what.
+ */
+export function getChain(db: Db, pageId: string, opts: { beyondSpace?: boolean } = {}): ChainEntry[] {
   // UNION takes each id once, so that a circle ends; one more than wayUp keeps, for it to see that the chain goes on.
   const found = db.all<ChainEntry>(sql`
     WITH RECURSIVE above(id) AS (
@@ -68,7 +76,7 @@ export function getChain(db: Db, pageId: string): ChainEntry[] {
     FROM above CROSS JOIN pages p ON p.id = above.id
   `);
   const byId = new Map(found.map((page) => [page.id, page]));
-  return wayUp(pageId, (id) => byId.get(id));
+  return wayUp(pageId, (id) => byId.get(id), opts.beyondSpace);
 }
 
 /** Whether a page is below itself: the way up from it leads back to it. */

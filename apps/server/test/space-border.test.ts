@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { pages, syncChanges } from "../src/db/schema.js";
+import { groupMembers, groups, pageGroupPermissions, pages, syncChanges } from "../src/db/schema.js";
 import { undoFileImport } from "../src/import-files.js";
+import { getChain, getPageRole, isTrashed, linkReaches, pageReader, readersOf } from "../src/permissions.js";
 import { changesSince } from "../src/sync.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -77,10 +78,115 @@ beforeEach(async () => {
   hang(theirRow, tasks);
 });
 
-describe("a page of another space below one", () => {
-  /** What is put in the trash as an earlier version did it, with everything below it. */
-  const trashed = () => app.db.update(pages).set({ deletedAt: new Date(), deletedBy: null }).where(eq(pages.id, plans)).run();
+/** What is put in the trash as an earlier version did it, with everything below it. */
+const trashed = () => app.db.update(pages).set({ deletedAt: new Date(), deletedBy: null }).where(eq(pages.id, plans)).run();
 
+describe("the way up from a page of another space", () => {
+  let pat: Client;
+  beforeEach(async () => {
+    pat = await inviteUser(app, admin, { name: "Pat", email: "pat@example.com", password: "pat-password", locale: "en" });
+  });
+  const titles = (list: { title: string }[]) => list.map((p) => p.title).sort();
+  const others = () => [theirs, deeper, theirRow];
+
+  it.each(["by itself", "with a group"])("doesn't lead to a share of a page above it, given %s", async (how) => {
+    const id = await pat.id();
+    if (how === "by itself") expect((await robin.put(`/api/pages/${plans}/shares`, { userId: id, role: "full" })).statusCode).toBe(200);
+    else {
+      app.db.insert(groups).values({ id: "crew", name: "Crew" }).run();
+      app.db.insert(groupMembers).values({ groupId: "crew", userId: id }).run();
+      app.db.insert(pageGroupPermissions).values({ pageId: plans, groupId: "crew", role: "full" }).run();
+    }
+    for (const mine of [plans, sub, tasks, task]) expect(await status(pat, mine)).toBe(200);
+    const before = everythingIn(team);
+    for (const other of others()) {
+      expect(await status(pat, other)).toBe(404);
+      expect((await pat.patch(`/api/pages/${other}`, { title: "Taken" })).statusCode).toBe(404);
+      expect((await pat.post(`/api/pages/${other}/move`, { parentId: null })).statusCode).toBe(404);
+      expect((await pat.delete(`/api/pages/${other}`)).statusCode).toBe(404);
+      expect((await pat.delete(`/api/pages/${other}/permanent`)).statusCode).toBe(404);
+      expect([getPageRole(app.db, id, other), pageReader(app.db, id).role(other)]).toEqual([null, null]);
+      expect([...readersOf(app.db, other).accounts]).not.toContain(id);
+    }
+    expect(everythingIn(team)).toEqual(before);
+    // Nor is it named in a list of theirs.
+    expect(titles((await pat.get("/api/pages/shared")).json().pages)).toEqual(["Plans", "Subpage", "Tasks"]);
+    expect(titles((await pat.get("/api/pages/all")).json().pages)).toEqual(["Plans", "Subpage", "Tasks"]);
+    for (const word of ["Theirs", "Deeper", "Their row"]) expect((await pat.get(`/api/search?q=${encodeURIComponent(word)}`)).json().results).toEqual([]);
+    // A share of the page itself counts, and for what is below it in its space.
+    expect((await admin.put(`/api/pages/${theirs}/shares`, { userId: id, role: "editor" })).statusCode).toBe(200);
+    for (const other of [theirs, deeper]) expect([getPageRole(app.db, id, other), pageReader(app.db, id).role(other)]).toEqual(["editor", "editor"]);
+  });
+
+  it("doesn't lead to a public link of a page above it", async () => {
+    const made = await robin.put(`/api/pages/${plans}/public-link`, { includeSubpages: true });
+    expect(made.statusCode, made.body).toBe(200);
+    const { token } = made.json().link as { token: string };
+    const visitor = new Client(app);
+    expect(titles((await visitor.get(`/api/public/${token}`)).json().pages)).toEqual(["Subpage", "Tasks"]);
+    expect((await visitor.get(`/api/public/${token}/pages/${sub}`)).statusCode).toBe(200);
+    for (const other of others()) {
+      expect((await visitor.get(`/api/public/${token}/pages/${other}`)).statusCode).toBe(404);
+      expect([linkReaches(app.db, { pageId: plans, includeSubpages: true }, other), readersOf(app.db, other).link]).toEqual([false, false]);
+    }
+  });
+
+  it("leaves the people of its space the role they have there", async () => {
+    const id = await pat.id();
+    expect((await admin.put(`/api/workspaces/${team}/members`, { userId: id, role: "viewer" })).statusCode).toBe(200);
+    expect((await robin.put(`/api/pages/${plans}/shares`, { userId: id, role: "full" })).statusCode).toBe(200);
+    for (const other of others()) {
+      expect([getPageRole(app.db, id, other), pageReader(app.db, id).role(other)]).toEqual(["viewer", "viewer"]);
+      expect((await pat.delete(`/api/pages/${other}`)).statusCode).toBe(404);
+      expect((await admin.get(`/api/pages/${other}`)).json().page.role).toBe("full");
+    }
+  });
+
+  it("doesn't lead into the trash of the other space", async () => {
+    trashed();
+    const id = await admin.id();
+    for (const other of others()) {
+      expect(isTrashed(getChain(app.db, other))).toBe(false);
+      expect([await status(admin, other), pageReader(app.db, id).role(other)]).toEqual([200, "full"]);
+    }
+    for (const mine of [plans, sub, task]) expect(await status(robin, mine)).toBe(404);
+    // Its own trash is as ever.
+    expect((await admin.delete(`/api/pages/${theirs}`)).statusCode).toBe(200);
+    expect([await status(admin, theirs), await status(admin, deeper)]).toEqual([404, 404]);
+  });
+
+  it("ends at the border, also for somebody of both spaces", async () => {
+    expect((await robin.put(`/api/workspaces/${office}/members`, { userId: await admin.id(), role: "editor" })).statusCode).toBe(200);
+    const path = async (id: string) => titles((await admin.get(`/api/pages/${id}`)).json().page.breadcrumb);
+    expect([await path(theirs), await path(deeper), await path(theirRow), await path(sub)]).toEqual([[], ["Theirs"], [], ["Plans"]]);
+    const all = (await admin.get("/api/pages/all")).json().pages as { id: string; path: string[] }[];
+    expect([theirs, deeper, sub].map((id) => all.find((p) => p.id === id)!.path)).toEqual([[], ["Theirs"], ["Plans"]]);
+    const found = (await admin.get("/api/search?q=Deeper")).json().results as { id: string; path: string[] }[];
+    expect(found.find((r) => r.id === deeper)!.path).toEqual(["Theirs"]);
+  });
+
+  it("doesn't lead to the lock of a page above it", async () => {
+    for (const id of [plans, sub, tasks]) expect((await robin.patch(`/api/pages/${id}`, { locked: true })).statusCode).toBe(200);
+    for (const other of others()) expect((await admin.patch(`/api/pages/${other}`, { title: "Written" })).statusCode).toBe(200);
+  });
+
+  it("doesn't show the words of a synced block to the readers of the page it was left in", async () => {
+    app.db.insert(pages).values({ id: "their-block", workspaceId: team, parentId: sub, kind: "block", contentText: "Persimmon harvest" }).run();
+    app.db.insert(pages).values({ id: "own-block", workspaceId: office, parentId: sub, kind: "block", contentText: "Quince harvest" }).run();
+    const search = async (c: Client, word: string) => ((await c.get(`/api/search?q=${word}`)).json().results as { id: string }[]).map((r) => r.id);
+    expect([await search(robin, "Quince"), await search(robin, "Persimmon")]).toEqual([[sub], []]);
+  });
+
+  it("is still looked at whole where a move would put a page below itself", async () => {
+    const beyond = await robin.createPage(office, "Beyond");
+    hang(beyond, deeper);
+    const refused = await robin.post(`/api/pages/${plans}/move`, { parentId: beyond });
+    expect([refused.statusCode, refused.json().error]).toEqual([400, "cycle"]);
+    expect(place(plans)).toEqual([office, null]);
+  });
+});
+
+describe("a page of another space below one", () => {
   it("that is moved to another space stays in its own, at the top", async () => {
     const own = await robin.personalWorkspace();
     const before = everythingIn(team);
@@ -118,7 +224,6 @@ describe("a page of another space below one", () => {
 
   it("that is restored comes out of the trash where an earlier version put it, in its own space", async () => {
     trashed();
-    expect(await status(admin, theirs)).toBe(404);
     const before = everythingIn(team);
     expect((await robin.post(`/api/pages/${plans}/restore`)).statusCode).toBe(200);
     onlyLetGo(before, theirs, theirRow);

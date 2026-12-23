@@ -165,9 +165,10 @@ its old type under the new name, while the cells that were converted keep their 
 both sides before and after changing a column's type.
 
 Rows that somebody put into a database of another space through the sync of an earlier version stay there. They show in
-that database, but whoever has no role in the space the rows belong to, and no share that covers the database, can't
-open or remove them in the app. When the database is moved to another space than theirs, put in the trash, restored or
-deleted for good, they stay in their own space and are in no database any more; a search finds them.
+that database, but only somebody with a role in the space the rows belong to, or with a share of the row itself, can
+open or remove them in the app: a share or a public link of the database, or of a page above it, doesn't reach them.
+When the database is moved to another space than theirs, put in the trash, restored or deleted for good, in the app or
+by a sync, they stay in their own space and are in no database any more; a search finds them.
 
 [Routines](ROUTINES.md) are not synced, and a row that arrives through the sync sets off none that wait for a change. A
 column renamed on either side is renamed in the steps of the other side's routines and button columns when the change

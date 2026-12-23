@@ -196,6 +196,8 @@ export const searchRoutes: FastifyPluginAsync = async (app) => {
       // Words found in a synced block lead to the page where it lives.
       const host = found.kind === "block" && found.parentId ? db.select().from(pages).where(eq(pages.id, found.parentId)).get() : null;
       if (found.kind === "block" && (!host || host.kind === "block")) continue;
+      // Whoever reads that page reads the block, unless it is of another space.
+      if (host && !atLeast(reader.role(found.id), "viewer")) continue;
       const r: Row = host ? { ...found, id: host.id, title: host.title, icon: host.icon, kind: host.kind, titleSnippet: undefined } : found;
       const key = r.fileId ?? r.id;
       if (seen.has(key)) continue;
