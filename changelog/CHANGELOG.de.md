@@ -183,8 +183,8 @@ verbunden oder verknüpft werden.
   Anmeldeseite und aus der Befehlspalette. Bei ungespeicherten Änderungen, etwa in einer Routine, wird vorher
   nachgefragt (docs/DESKTOP.md).
 - Android-App: Ein Server, dessen HTTPS-Zertifikat von deiner eigenen Zertifizierungsstelle stammt, lässt sich
-  hinzufügen, und die App vertraut den Zertifizierungsstellen, die auf dem Gerät hinzugefügt wurden. Kann sie ein
-  Zertifikat nicht selbst bestätigen, warnt sie dich und speichert den Server erst beim zweiten Drücken; die Webansicht
+  hinzufügen, und die App vertraut den Zertifizierungsstellen, die auf dem Gerät hinzugefügt wurden. Kennt ihre
+  eigene Prüfung die Stelle nicht, warnt sie dich und speichert den Server erst beim zweiten Drücken; die Webansicht
   von Android prüft das Zertifikat bei jedem Öffnen des Servers. Was es bedeutet, solchen Stellen zu vertrauen, steht in
   docs/DESKTOP.md.
 - MCP: `create_database_automation` und `update_database_automation` nehmen die Auslöser für entfernte Zeilen, für

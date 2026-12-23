@@ -1,8 +1,10 @@
 //! Checks that an address typed by the user is a Whispmind server before it is saved.
 
+use std::error::Error;
 use std::future::Future;
 use std::time::Duration;
 
+use rustls::CertificateError;
 use serde::{Deserialize, Serialize};
 
 /// Why a server can't be used. The launcher turns `code` into a sentence in the user's language.
@@ -28,7 +30,7 @@ pub struct ProbeOk {
     /// http:// to a machine that isn't this one: passwords would travel unencrypted.
     pub insecure: bool,
     /// The app's own list of authorities doesn't confirm the server's certificate. Android's web view, which knows
-    /// those of the device, decides each time the server is opened.
+    /// those of the device, decides each time the server is opened. Whether Whispmind answers there isn't known.
     pub unverified: bool,
 }
 
@@ -70,11 +72,17 @@ pub fn origin_string(u: &url::Url) -> String {
     u.origin().ascii_serialization()
 }
 
-/// Whether an answer counts only when the server's certificate is one the app trusts.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Certificate {
-    Checked,
-    Unchecked,
+/// Why asking a server failed.
+struct Failure {
+    error: ProbeError,
+    /// The server's certificate comes from an authority this app doesn't know.
+    unknown_issuer: bool,
+}
+
+impl From<ProbeError> for Failure {
+    fn from(error: ProbeError) -> Self {
+        Self { error, unknown_issuer: false }
+    }
 }
 
 /// Without a scheme, https is tried first, then http (a server on the local network often has no certificate).
@@ -83,41 +91,60 @@ pub async fn probe(input: &str) -> Result<ProbeOk, ProbeError> {
     probe_with(input, cfg!(target_os = "android"), probe_url).await
 }
 
-/// `probe`, with the way to `ask` a server. `ask_again`: after a certificate error, ask once more without checking it.
-async fn probe_with<F, A>(input: &str, ask_again: bool, ask: F) -> Result<ProbeOk, ProbeError>
+/// `probe`, with the way to `ask` a server. `device_decides`: the device may know authorities this app doesn't, those
+/// its owner added among them, and its web view checks every page with them. A server whose certificate comes from an
+/// authority the app doesn't know is then left to the web view, without knowing whether Whispmind answers there.
+async fn probe_with<F, A>(input: &str, device_decides: bool, ask: F) -> Result<ProbeOk, ProbeError>
 where
-    F: Fn(url::Url, Certificate) -> A,
-    A: Future<Output = Result<ProbeOk, ProbeError>>,
+    F: Fn(url::Url) -> A,
+    A: Future<Output = Result<ProbeOk, Failure>>,
 {
     let base = normalize_url(input)?;
-    let first = match ask(base.clone(), Certificate::Checked).await {
+    let first = match ask(base.clone()).await {
         Ok(ok) => return Ok(ok),
-        Err(e) => e,
+        Err(failure) => failure,
     };
-    if ask_again && first.code == "tls" && base.scheme() == "https" {
-        if let Ok(ok) = ask(base, Certificate::Unchecked).await {
-            return Ok(ok);
-        }
+    if device_decides && first.unknown_issuer && base.scheme() == "https" {
+        // Not tried over http: a server that has a certificate must not end up saved without encryption.
+        return Ok(ProbeOk { url: origin_string(&base), version: None, insecure: false, unverified: true });
     }
-    if !input.contains("://") && matches!(first.code, "unreachable" | "tls") {
+    if !input.contains("://") && matches!(first.error.code, "unreachable" | "tls") {
         let http = normalize_url(&format!("http://{}", input.trim()))?;
-        return ask(http, Certificate::Checked).await.map_err(|_| first);
+        return ask(http).await.map_err(|_| first.error);
     }
-    Err(first)
+    Err(first.error)
 }
 
-async fn probe_url(base: url::Url, certificate: Certificate) -> Result<ProbeOk, ProbeError> {
-    let health = base.join("/api/health").map_err(|e| ProbeError::new("invalid_url", e.to_string()))?;
-    let mut client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
-        .user_agent(concat!("Whispmind-Desktop/", env!("WHISPMIND_DESKTOP_VERSION")));
-    if certificate == Certificate::Unchecked {
-        // Only to learn that Whispmind answers here, so that a server with a certificate of one's own authority can be
-        // added on Android. Nothing secret is sent, no redirect is followed and nothing of the answer is kept: every
-        // page is loaded by the web view, which checks the certificate with Android's authorities.
-        client = client.danger_accept_invalid_certs(true).redirect(reqwest::redirect::Policy::none());
+/// Whether a request failed because the server's certificate comes from an authority this app doesn't know. With any
+/// other fault (expired, another name, a bad signature) the device's web view would refuse the certificate too.
+fn unknown_issuer(error: &(dyn Error + 'static)) -> bool {
+    let mut next = Some(error);
+    while let Some(e) = next {
+        if let Some(tls) = e.downcast_ref::<rustls::Error>() {
+            return match tls {
+                rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer) => true,
+                // A certificate that signed itself and is marked as an authority, without which Android doesn't
+                // install it. The TLS library has no variant for it: it passes on the error of the library below.
+                rustls::Error::InvalidCertificate(CertificateError::Other(below)) => format!("{:?}", below.0) == "CaUsedAsEndEntity",
+                _ => false,
+            };
+        }
+        // The source of an io::Error is not the error it holds, but that one's source.
+        next = match e.downcast_ref::<std::io::Error>() {
+            Some(io) => io.get_ref().map(|held| held as _),
+            None => e.source(),
+        };
     }
-    let client = client.build().map_err(|e| ProbeError::new("unreachable", e.to_string()))?;
+    false
+}
+
+async fn probe_url(base: url::Url) -> Result<ProbeOk, Failure> {
+    let health = base.join("/api/health").map_err(|e| ProbeError::new("invalid_url", e.to_string()))?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .user_agent(concat!("Whispmind-Desktop/", env!("WHISPMIND_DESKTOP_VERSION")))
+        .build()
+        .map_err(|e| ProbeError::new("unreachable", e.to_string()))?;
     let res = client.get(health.clone()).send().await.map_err(|e| {
         let text = format!("{e:?}");
         let code = if e.is_timeout() {
@@ -127,19 +154,16 @@ async fn probe_url(base: url::Url, certificate: Certificate) -> Result<ProbeOk, 
         } else {
             "unreachable"
         };
-        ProbeError::new(code, e.to_string())
+        Failure { error: ProbeError::new(code, e.to_string()), unknown_issuer: unknown_issuer(&e) }
     })?;
     if !res.status().is_success() {
-        return Err(ProbeError::new("not_whispmind", format!("HTTP {}", res.status().as_u16())));
+        return Err(ProbeError::new("not_whispmind", format!("HTTP {}", res.status().as_u16())).into());
     }
     // A redirect to another address (http → https, a new domain) is followed: keep where it led.
     let landed = res.url().clone();
     let body: Health = res.json().await.map_err(|_| ProbeError::new("not_whispmind", None))?;
     if !body.ok {
-        return Err(ProbeError::new("not_whispmind", None));
-    }
-    if certificate == Certificate::Unchecked {
-        return Ok(ProbeOk { url: origin_string(&base), version: None, insecure: false, unverified: true });
+        return Err(ProbeError::new("not_whispmind", None).into());
     }
     let insecure = landed.scheme() == "http" && !is_local(&landed);
     Ok(ProbeOk { url: origin_string(&landed), version: body.version, insecure, unverified: false })
@@ -148,6 +172,8 @@ async fn probe_url(base: url::Url, certificate: Certificate) -> Result<ProbeOk, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
 
     #[test]
     fn normalizes_addresses() {
@@ -217,98 +243,261 @@ mod tests {
         assert_eq!(e.code, "unreachable");
     }
 
-    fn found(url: &str) -> Result<ProbeOk, ProbeError> {
+    fn found(url: &str) -> Result<ProbeOk, Failure> {
         Ok(ProbeOk { url: url.into(), version: None, insecure: false, unverified: false })
     }
 
-    fn failed(code: &'static str) -> Result<ProbeOk, ProbeError> {
-        Err(ProbeError::new(code, None))
+    fn failed(code: &'static str) -> Result<ProbeOk, Failure> {
+        Err(ProbeError::new(code, None).into())
+    }
+
+    fn from_an_unknown_issuer() -> Result<ProbeOk, Failure> {
+        Err(Failure { error: ProbeError::new("tls", None), unknown_issuer: true })
     }
 
     /// Runs `probe_with` on servers that give `answers` in turn. Returns what came out, and what was asked.
-    async fn asked(
-        input: &str,
-        ask_again: bool,
-        answers: Vec<Result<ProbeOk, ProbeError>>,
-    ) -> (Result<ProbeOk, ProbeError>, Vec<(String, Certificate)>) {
+    async fn asked(input: &str, android: bool, answers: Vec<Result<ProbeOk, Failure>>) -> (Result<ProbeOk, &'static str>, Vec<String>) {
         let calls = std::cell::RefCell::new(Vec::new());
         let answers = std::cell::RefCell::new(answers.into_iter());
-        let result = probe_with(input, ask_again, |url, certificate| {
-            calls.borrow_mut().push((origin_string(&url), certificate));
+        let result = probe_with(input, android, |url| {
+            calls.borrow_mut().push(origin_string(&url));
             let answer = answers.borrow_mut().next().expect("asked more often than expected");
             async move { answer }
         })
         .await;
-        (result, calls.into_inner())
+        (result.map_err(|e| e.code), calls.into_inner())
+    }
+
+    fn unverified(url: &str) -> ProbeOk {
+        ProbeOk { url: url.into(), version: None, insecure: false, unverified: true }
     }
 
     const HTTPS: &str = "https://notes.example.org";
     const HTTP: &str = "http://notes.example.org";
 
     #[tokio::test]
-    async fn asks_again_without_checking_only_on_android_and_only_after_a_certificate_error() {
-        let (result, calls) = asked(HTTPS, false, vec![failed("tls")]).await;
-        assert_eq!(result, failed("tls"));
-        assert_eq!(calls, [(HTTPS.into(), Certificate::Checked)]);
-        for code in ["timeout", "unreachable", "not_whispmind"] {
-            let (result, calls) = asked(HTTPS, true, vec![failed(code)]).await;
-            assert_eq!(result, failed(code));
-            assert_eq!(calls, [(HTTPS.into(), Certificate::Checked)]);
+    async fn an_unknown_issuer_is_left_to_the_web_view_on_android_only() {
+        let (result, calls) = asked("https://notes.example.org/some/page", true, vec![from_an_unknown_issuer()]).await;
+        assert_eq!(result, Ok(unverified(HTTPS)));
+        assert_eq!(calls, [HTTPS]);
+        let (result, calls) = asked(HTTPS, false, vec![from_an_unknown_issuer()]).await;
+        assert_eq!(result, Err("tls"));
+        assert_eq!(calls, [HTTPS]);
+    }
+
+    #[tokio::test]
+    async fn an_unknown_issuer_is_not_asked_over_http_on_android() {
+        let (result, calls) = asked("notes.example.org", true, vec![from_an_unknown_issuer()]).await;
+        assert_eq!(result, Ok(unverified(HTTPS)));
+        assert_eq!(calls, [HTTPS]);
+        // A computer has no web view to leave it to: there http comes next, as after any certificate error.
+        let (result, calls) = asked("notes.example.org", false, vec![from_an_unknown_issuer(), found(HTTP)]).await;
+        assert_eq!(result.unwrap().url, HTTP);
+        assert_eq!(calls, [HTTPS, HTTP]);
+    }
+
+    #[tokio::test]
+    async fn any_other_error_is_never_unverified() {
+        for android in [false, true] {
+            // "tls": an expired certificate, one for another name, a broken handshake.
+            for code in ["tls", "timeout", "unreachable", "not_whispmind"] {
+                let (result, calls) = asked(HTTPS, android, vec![failed(code)]).await;
+                assert_eq!(result, Err(code));
+                assert_eq!(calls, [HTTPS]);
+            }
         }
-        let (result, calls) = asked(HTTPS, true, vec![found(HTTPS)]).await;
-        assert_eq!(result, found(HTTPS));
-        assert_eq!(calls, [(HTTPS.into(), Certificate::Checked)]);
     }
 
     #[tokio::test]
-    async fn a_certificate_the_app_cannot_confirm_is_marked() {
-        let marked = Ok(ProbeOk { url: HTTPS.into(), version: None, insecure: false, unverified: true });
-        let (result, calls) = asked(HTTPS, true, vec![failed("tls"), marked.clone()]).await;
-        assert_eq!(result, marked);
-        assert_eq!(calls, [(HTTPS.into(), Certificate::Checked), (HTTPS.into(), Certificate::Unchecked)]);
+    async fn without_a_scheme_http_comes_after_an_error_of_https() {
+        for android in [false, true] {
+            for code in ["unreachable", "tls"] {
+                let (result, calls) = asked("notes.example.org", android, vec![failed(code), found(HTTP)]).await;
+                assert_eq!(result.unwrap().url, HTTP);
+                assert_eq!(calls, [HTTPS, HTTP]);
+                let (result, _) = asked("notes.example.org", android, vec![failed(code), failed("not_whispmind")]).await;
+                assert_eq!(result, Err(code));
+            }
+            for code in ["timeout", "not_whispmind"] {
+                let (result, calls) = asked("notes.example.org", android, vec![failed(code)]).await;
+                assert_eq!(result, Err(code));
+                assert_eq!(calls, [HTTPS]);
+            }
+        }
     }
 
     #[tokio::test]
-    async fn the_first_error_stays_when_the_second_question_fails_too() {
-        let (result, calls) = asked(HTTPS, true, vec![failed("tls"), failed("not_whispmind")]).await;
-        assert_eq!(result, failed("tls"));
-        assert_eq!(calls.len(), 2);
-    }
-
-    #[tokio::test]
-    async fn https_is_tried_unchecked_before_http() {
-        let (result, calls) = asked("notes.example.org", true, vec![failed("tls"), failed("not_whispmind"), found(HTTP)]).await;
-        assert_eq!(result, found(HTTP));
-        assert_eq!(
-            calls,
-            [(HTTPS.into(), Certificate::Checked), (HTTPS.into(), Certificate::Unchecked), (HTTP.into(), Certificate::Checked)]
-        );
-    }
-
-    #[tokio::test]
-    async fn an_http_address_is_never_asked_unchecked() {
+    async fn an_http_address_is_never_unverified() {
         // Plain HTTP can still end in a certificate error, where it leads on to HTTPS.
-        let (result, calls) = asked(HTTP, true, vec![failed("tls")]).await;
-        assert_eq!(result, failed("tls"));
-        assert_eq!(calls, [(HTTP.into(), Certificate::Checked)]);
+        let (result, calls) = asked(HTTP, true, vec![from_an_unknown_issuer()]).await;
+        assert_eq!(result, Err("tls"));
+        assert_eq!(calls, [HTTP]);
     }
 
     #[tokio::test]
-    async fn keeps_nothing_of_an_unchecked_answer_but_that_it_came() {
-        let port = serve(r#"{"ok":true,"version":"3.4.0"}"#).await;
-        let url = format!("http://127.0.0.1:{port}");
-        let ok = probe_url(normalize_url(&url).unwrap(), Certificate::Unchecked).await.unwrap();
-        assert_eq!(ok, ProbeOk { url, version: None, insecure: false, unverified: true });
-    }
-
-    #[tokio::test]
-    async fn follows_no_redirect_unchecked() {
+    async fn keeps_the_address_a_redirect_leads_to() {
         let there = serve(r#"{"ok":true}"#).await;
         let location: &'static str = format!("location: http://127.0.0.1:{there}/api/health\r\n").leak();
         let port = serve_with("302 Found", location, "").await;
-        let base = normalize_url(&format!("http://127.0.0.1:{port}")).unwrap();
-        assert_eq!(probe_url(base.clone(), Certificate::Unchecked).await.unwrap_err().code, "not_whispmind");
-        // Checked, a redirect is followed, and the address it led to is kept.
-        assert_eq!(probe_url(base, Certificate::Checked).await.unwrap().url, format!("http://127.0.0.1:{there}"));
+        assert_eq!(probe(&format!("http://127.0.0.1:{port}")).await.unwrap().url, format!("http://127.0.0.1:{there}"));
+    }
+
+    #[test]
+    fn tells_an_unknown_issuer_from_every_other_error() {
+        use rustls::pki_types::{ServerName, UnixTime};
+        use rustls::{AlertDescription, OtherError};
+        use std::io;
+        // As it arrives: the TLS library's error, held by one or more io::Errors.
+        let told = |e: rustls::Error| {
+            let held = io::Error::new(io::ErrorKind::InvalidData, e.clone());
+            let results = [unknown_issuer(&e), unknown_issuer(&held), unknown_issuer(&io::Error::other(held))];
+            assert_eq!(results, [results[0]; 3], "{e:?}");
+            results[0]
+        };
+        let day = |n: u64| UnixTime::since_unix_epoch(Duration::from_secs(n * 86_400));
+        let expected = ServerName::try_from("notes.example.org").unwrap();
+        assert!(told(CertificateError::UnknownIssuer.into()));
+        for other in [
+            CertificateError::Expired,
+            CertificateError::ExpiredContext { time: day(2), not_after: day(1) },
+            CertificateError::NotValidYet,
+            CertificateError::NotValidYetContext { time: day(1), not_before: day(2) },
+            CertificateError::NotValidForName,
+            CertificateError::NotValidForNameContext { expected, presented: vec!["UnknownIssuer".into()] },
+            CertificateError::BadSignature,
+            CertificateError::BadEncoding,
+            CertificateError::Revoked,
+            CertificateError::InvalidPurpose,
+            CertificateError::Other(OtherError(Arc::new(io::Error::other("UnknownIssuer CaUsedAsEndEntity")))),
+        ] {
+            assert!(!told(other.clone().into()), "{other:?}");
+        }
+        assert!(!told(rustls::Error::AlertReceived(AlertDescription::UnknownCA)));
+        assert!(!told(rustls::Error::General("UnknownIssuer".into())));
+        assert!(!unknown_issuer(&io::Error::other("UnknownIssuer")));
+        assert!(!unknown_issuer(&io::Error::from(io::ErrorKind::ConnectionRefused)));
+    }
+
+    /// One element of a certificate: its kind, its length and what it holds.
+    fn der(kind: u8, parts: &[&[u8]]) -> Vec<u8> {
+        let held = parts.concat();
+        let length = match held.len() {
+            n @ ..0x80 => vec![n as u8],
+            n @ ..0x100 => vec![0x81, n as u8],
+            n => vec![0x82, (n >> 8) as u8, n as u8],
+        };
+        [&[kind], length.as_slice(), held.as_slice()].concat()
+    }
+
+    /// A certificate for 127.0.0.1 that no authority issued, valid until the end of the year `until` (two digits).
+    /// `authority`: marked as one, as the usual command for a certificate that signs itself does. Its key and its
+    /// signature are empty: the check ends before it needs them.
+    fn certificate(until: u8, authority: bool) -> Vec<u8> {
+        const SEQUENCE: u8 = 0x30;
+        let object = |id: &[u8]| der(0x06, &[id]);
+        let signed_with = der(SEQUENCE, &[&object(&[0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 2])]);
+        let key_kind = der(SEQUENCE, &[&object(&[0x2a, 0x86, 0x48, 0xce, 0x3d, 2, 1]), &object(&[0x2a, 0x86, 0x48, 0xce, 0x3d, 3, 1, 7])]);
+        let empty = der(0x03, &[&[0; 66]]);
+        let nobody = der(SEQUENCE, &[]);
+        let valid = der(SEQUENCE, &[&der(0x17, &[b"200101000000Z"]), &der(0x17, &[format!("{until}1231235959Z").as_bytes()])]);
+        let address = der(SEQUENCE, &[&der(0x87, &[&[127, 0, 0, 1]])]);
+        let mut extensions = der(SEQUENCE, &[&object(&[0x55, 0x1d, 17]), &der(0x04, &[&address])]);
+        if authority {
+            let yes = der(0x01, &[&[0xff]]);
+            extensions.extend(der(SEQUENCE, &[&object(&[0x55, 0x1d, 19]), &yes, &der(0x04, &[&der(SEQUENCE, &[&yes])])]));
+        }
+        let content = der(
+            SEQUENCE,
+            &[
+                &der(0xa0, &[&der(0x02, &[&[2]])]),
+                &der(0x02, &[&[1]]),
+                &signed_with,
+                &nobody,
+                &valid,
+                &nobody,
+                &der(SEQUENCE, &[&key_kind, &empty]),
+                &der(0xa3, &[&der(SEQUENCE, &[&extensions])]),
+            ],
+        );
+        der(SEQUENCE, &[&content, &signed_with, &empty])
+    }
+
+    /// Stands in for the key of such a certificate: only a client that checks nothing would accept what it signs.
+    #[derive(Debug)]
+    struct NoKey;
+
+    impl rustls::sign::SigningKey for NoKey {
+        fn choose_scheme(&self, _: &[rustls::SignatureScheme]) -> Option<Box<dyn rustls::sign::Signer>> {
+            Some(Box::new(NoKey))
+        }
+        fn algorithm(&self) -> rustls::SignatureAlgorithm {
+            rustls::SignatureAlgorithm::ECDSA
+        }
+    }
+
+    impl rustls::sign::Signer for NoKey {
+        fn sign(&self, _: &[u8]) -> Result<Vec<u8>, rustls::Error> {
+            Ok(vec![0; 64])
+        }
+        fn scheme(&self) -> rustls::SignatureScheme {
+            rustls::SignatureScheme::ECDSA_NISTP256_SHA256
+        }
+    }
+
+    /// A Whispmind server over TLS with this certificate. Returns its port, and how often somebody connected.
+    fn serve_tls(certificate: Vec<u8>) -> (u16, Arc<AtomicUsize>) {
+        use std::io::{Read, Write};
+        let key = rustls::sign::CertifiedKey::new(vec![certificate.into()], Arc::new(NoKey));
+        // The one reqwest uses. Deprecated only because it has no post-quantum algorithms.
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let config = rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(key)));
+        let config = Arc::new(config);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let connected = Arc::new(AtomicUsize::new(0));
+        let count = connected.clone();
+        std::thread::spawn(move || {
+            for sock in listener.incoming() {
+                count.fetch_add(1, Ordering::SeqCst);
+                let mut tls = rustls::StreamOwned::new(rustls::ServerConnection::new(config.clone()).unwrap(), sock.unwrap());
+                // Only a client that does not check the certificate gets an answer.
+                if tls.read(&mut [0; 2048]).is_ok() {
+                    let _ = tls.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{\"ok\":true}");
+                }
+            }
+        });
+        (port, connected)
+    }
+
+    #[tokio::test]
+    async fn a_server_with_a_certificate_of_ones_own_is_asked_once() {
+        for authority in [false, true] {
+            let (port, connected) = serve_tls(certificate(49, authority));
+            let url = format!("https://127.0.0.1:{port}");
+            for typed in [url.clone(), format!("127.0.0.1:{port}")] {
+                connected.store(0, Ordering::SeqCst);
+                assert_eq!(probe_with(&typed, true, probe_url).await.unwrap(), unverified(&url));
+                assert_eq!(connected.load(Ordering::SeqCst), 1, "{typed}");
+            }
+            assert_eq!(probe_with(&url, false, probe_url).await.unwrap_err().code, "tls");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_expired_certificate_is_refused_whoever_issued_it() {
+        for authority in [false, true] {
+            let (port, connected) = serve_tls(certificate(21, authority));
+            for android in [false, true] {
+                connected.store(0, Ordering::SeqCst);
+                let e = probe_with(&format!("https://127.0.0.1:{port}"), android, probe_url).await.unwrap_err();
+                assert_eq!(e.code, "tls");
+                assert_eq!(connected.load(Ordering::SeqCst), 1);
+            }
+        }
     }
 }

@@ -167,7 +167,7 @@ for 90 days have to be connected or linked again.
 - Android app: "Switch server" leads back to the list of servers, from the sidebar, from under the card of the sign-in
   page and from the command palette. With unsaved changes, in a routine for example, it asks first (docs/DESKTOP.md).
 - Android app: a server whose HTTPS certificate comes from a certificate authority of your own can be added, and the app
-  trusts the authorities added on the device. When it can't confirm a certificate itself, it warns you and saves the
+  trusts the authorities added on the device. When its own check doesn't know the authority, it warns you and saves the
   server only on a second press; Android's web view checks the certificate each time the server is opened.
   docs/DESKTOP.md says what trusting such authorities means.
 - MCP: `create_database_automation` and `update_database_automation` take the triggers for removed rows, for rows that

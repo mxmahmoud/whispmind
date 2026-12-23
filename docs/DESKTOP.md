@@ -347,11 +347,12 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   added to the device opens in the app. Install the authority's certificate (not the server's) as a CA certificate in
   Android's settings first.
   - How an address is checked: the app compares certificates with a list of authorities it ships, and can't read
-    Android's. When it can't confirm a certificate, it asks the server once more without checking it, only to learn
-    that Whispmind answers there: it sends no password, follows no redirect and keeps nothing of the answer. It then
-    warns, and saves the address only on a second press. An address typed without `https://` is asked over plain HTTP
-    only when HTTPS did not work at all, and one typed with `https://` never. For a server that also answers on HTTPS
-    but is to be opened over plain HTTP, type `http://`.
+    Android's. It never asks a server without checking its certificate, so when it doesn't know the authority, it
+    can't tell whether Whispmind answers there: it warns, and saves the address only on a second press. Any other
+    fault it finds (an expired certificate, one of a known authority for another name) is an error, as on a computer.
+    An address typed without `https://` is asked over plain HTTP only when HTTPS did not work, but not after this
+    warning, and one typed with `https://` never. For a server that also answers on HTTPS but is to be opened over
+    plain HTTP, type `http://`.
   - Who decides: Android's web view loads every page and checks the certificate each time. There is no "accept
     anyway": with a certificate it doesn't trust (an authority that isn't installed, another name, an expired one)
     nothing opens, and the app stays on "Connecting to…".

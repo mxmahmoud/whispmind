@@ -181,7 +181,7 @@ attività vanno collegati di nuovo.
   accesso e dalla tavolozza dei comandi. Se ci sono modifiche non salvate, per esempio in una routine, prima chiede
   conferma (docs/DESKTOP.md).
 - App Android: si può aggiungere un server il cui certificato HTTPS proviene dalla tua autorità di certificazione, e
-  l'app si fida delle autorità aggiunte sul dispositivo. Quando non può confermare da sé un certificato, ti avvisa e
+  l'app si fida delle autorità aggiunte sul dispositivo. Quando il suo controllo non conosce l'autorità, ti avvisa e
   salva il server solo alla seconda pressione; la vista web di Android verifica il certificato a ogni apertura del
   server. docs/DESKTOP.md dice che cosa comporta fidarsi di queste autorità.
 - MCP: `create_database_automation` e `update_database_automation` accettano gli attivatori per le righe rimosse, per le

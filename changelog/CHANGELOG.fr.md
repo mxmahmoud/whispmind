@@ -186,8 +186,8 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   de la page de connexion et depuis la palette de commandes. S'il y a des changements non enregistrés, dans une routine
   par exemple, une confirmation est demandée avant (docs/DESKTOP.md).
 - Application Android : un serveur dont le certificat HTTPS vient de votre propre autorité de certification peut être
-  ajouté, et l'application fait confiance aux autorités ajoutées sur l'appareil. Quand elle ne peut pas confirmer
-  elle-même un certificat, elle vous avertit et n'enregistre le serveur qu'au deuxième appui ; la vue web d'Android
+  ajouté, et l'application fait confiance aux autorités ajoutées sur l'appareil. Quand son propre contrôle ne
+  connaît pas l'autorité, elle vous avertit et n'enregistre le serveur qu'au deuxième appui ; la vue web d'Android
   vérifie le certificat à chaque ouverture du serveur. docs/DESKTOP.md dit ce qu'implique la confiance accordée à ces
   autorités.
 - MCP : `create_database_automation` et `update_database_automation` acceptent les déclencheurs pour les lignes

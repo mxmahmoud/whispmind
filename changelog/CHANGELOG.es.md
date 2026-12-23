@@ -180,8 +180,8 @@ actividad tienen que conectarse o vincularse de nuevo.
   tarjeta de la página de inicio de sesión y desde la paleta de comandos. Si hay cambios sin guardar, por ejemplo en una
   rutina, pregunta antes (docs/DESKTOP.md).
 - Aplicación Android: se puede añadir un servidor cuyo certificado HTTPS procede de tu propia autoridad de
-  certificación, y la aplicación confía en las autoridades añadidas en el dispositivo. Cuando no puede confirmar un
-  certificado por sí misma, te avisa y solo guarda el servidor al pulsar por segunda vez; la vista web de Android
+  certificación, y la aplicación confía en las autoridades añadidas en el dispositivo. Cuando su propia comprobación no
+  conoce la autoridad, te avisa y solo guarda el servidor al pulsar por segunda vez; la vista web de Android
   comprueba el certificado cada vez que se abre el servidor. docs/DESKTOP.md dice qué supone confiar en esas
   autoridades.
 - MCP: `create_database_automation` y `update_database_automation` aceptan los disparadores para filas quitadas, para
