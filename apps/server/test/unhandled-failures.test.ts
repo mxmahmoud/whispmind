@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
 import type http from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { attachments, pages } from "../src/db/schema.js";
+import { fileStore } from "../src/files.js";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 import { fakeS3Env, startFakeS3, type FakeS3 } from "./s3-fake.js";
 
@@ -55,6 +57,15 @@ function putFiles(pageId: string, count: number) {
   });
 }
 
+/** From now on the bucket sends the start of a file and closes the connection. */
+function breakFilesOff() {
+  s3.getOverride = (_key: string, res: http.ServerResponse) => {
+    res.writeHead(200, { "content-type": "text/plain", "content-length": "1000" });
+    res.write("the first part", () => res.destroy());
+    return true;
+  };
+}
+
 describe("an export while the bucket can't be reached", () => {
   it("of a database that names several files answers with an error", async () => {
     const database = (await robin.post("/api/databases", { workspaceId: ws, parentId: null, title: "Ideas" })).json().database.id as string;
@@ -86,12 +97,21 @@ describe("an export while the bucket can't be reached", () => {
   it("of a page breaks off when a file stops half-way", async () => {
     const page = await robin.createPage(ws, "Ideas");
     putFiles(page, 2);
-    s3.getOverride = (_key: string, res: http.ServerResponse) => {
-      res.writeHead(200, { "content-type": "text/plain", "content-length": "1000" });
-      res.write("the first part", () => res.destroy());
-      return true;
-    };
+    breakFilesOff();
     await expect(robin.get(`/api/pages/${page}/export`)).rejects.toThrow();
+    await expectStillServing();
+  });
+});
+
+describe("a file of a bucket brought to the disk", () => {
+  it("fails on its own when it stops half-way", async () => {
+    const [file] = putFiles(await robin.createPage(ws, "Ideas"), 1);
+    const store = fileStore(app.config.dataDir);
+    expect(await store.withLocalFile(file!.id, (local) => fs.promises.readFile(local, "utf8"))).toBe("file 0");
+    expect(await store.withLocalFile(randomUUID(), async () => "never read")).toBeNull();
+    breakFilesOff();
+    // The connection may close before or after the file on the disk is ready for what comes: tried often enough to see both.
+    for (let i = 0; i < 50; i++) await expect(store.withLocalFile(file!.id, async () => "never read")).rejects.toThrow();
     await expectStillServing();
   });
 });

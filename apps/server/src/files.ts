@@ -329,11 +329,12 @@ export class S3Store implements FileStore {
     for await (const o of this.client.list()) if (isFileId(o.key)) yield { id: o.key, modified: o.modified };
   }
   async withLocalFile<T>(id: string, fn: (file: string) => Promise<T>) {
-    const opened = await this.open(id);
-    if (!opened) return null;
     const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "whispmind-file-"));
     const file = path.join(dir, safeId(id));
     try {
+      // Opened last, and read at once: a connection that broke while nothing read the file yet would stop the server.
+      const opened = await this.open(id);
+      if (!opened) return null;
       await pipeline(opened.stream, fs.createWriteStream(file));
       return await fn(file);
     } finally {
