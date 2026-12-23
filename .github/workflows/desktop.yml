@@ -184,8 +184,9 @@ jobs:
 
   # The Android app: the same app without the local server (Android has no Node to run it), which connects to
   # Whispmind servers. One .apk for x86_64 and arm64 processors. The Android project (src-tauri/gen/android) is
-  # generated here by Tauri rather than kept in the repository. No secret here: the .apk comes out unsigned, and
-  # android-sign signs it.
+  # generated here by Tauri rather than kept in the repository, and changed by a script that first checks what it
+  # replaces (scripts/prepare-android-project.sh). No secret here: the .apk comes out unsigned, and android-sign
+  # signs it.
   android:
     name: Android app
     needs: check
@@ -228,17 +229,17 @@ jobs:
           GRADLE_VERSION: 9.9.2
           GRADLE_SHA256: 971fcd7150ca4ba04852c0b2ca0d2d0ab9468e14b03473eab19528809914c76b
           GRADLE_WRAPPER_SHA256: 497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7
+          # The MainActivity.kt that `tauri android init` generates for this app, which ours replaces. It changes with
+          # Tauri's template: the step then stops and prints the new file. Set the new hash only after reading that
+          # file, and carry over into android/MainActivity.kt what it needs.
+          ANDROID_ACTIVITY_SHA256: 1c825f733592149d4963f463c0ba2e0f08290ba763a27fdc91fd8bf937516a5e
         run: |
           pnpm tauri android init --ci
           pnpm tauri icon src-tauri/icons/icon.png
-          # Android refuses plain HTTP in release builds unless the app allows it. Whispmind servers on a home
-          # network are often reached that way (http://192.168.1.20:3000), which the desktop app allows, and
-          # Android can only list the allowed addresses when the app is built, while people type their own: so the
-          # app allows plain HTTP, and the launcher warns before saving a server outside the device without HTTPS.
-          # grep stops the build if Tauri's template no longer has this line, rather than leave HTTP off unseen.
-          gradle=src-tauri/gen/android/app/build.gradle.kts
-          grep -q 'manifestPlaceholders\["usesCleartextTraffic"\] = "false"' "$gradle"
-          sed -i 's/manifestPlaceholders\["usesCleartextTraffic"\] = "false"/manifestPlaceholders["usesCleartextTraffic"] = "true"/' "$gradle"
+          # Our activity (room for the system bars), our network settings (plain HTTP, and certificate authorities
+          # added on the device) and the permission for the local network. The script checks everything it replaces
+          # before it writes, and stops the build when Tauri's template changed.
+          bash scripts/prepare-android-project.sh src-tauri/gen/android
           # The Gradle wrapper downloads Gradle itself: it gets the distribution's checksum, so that another or
           # altered download stops the build, and the wrapper JAR is checked too. A template that names another
           # Gradle or ships another JAR stops the build as well, until the checksums above are checked and set
@@ -254,6 +255,8 @@ jobs:
             exit 1
           fi
       - run: pnpm tauri android build --apk --target aarch64 --target x86_64
+      # The build works on the same project: it must not have written the replaced files again.
+      - run: bash scripts/prepare-android-project.sh --verify src-tauri/gen/android
       - name: Name the .apk
         run: |
           shopt -s nullglob
