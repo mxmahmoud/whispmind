@@ -48,6 +48,7 @@ import { newOption } from "./OptionPicker";
 import { calcFormatProp, calcShort, formatCalc } from "./format";
 import { useActiveView, useDatabase, useDatabaseActions, useViewSlice } from "./hooks";
 import { ViewBar } from "./ViewBar";
+import { searchPhase, searchView, useKnownRows, useSearchSelection, useViewSearching, ViewSearchContext } from "./viewSearch";
 import { BoardView } from "./BoardView";
 import { RowCards } from "./RowCards";
 import { CalcSummary } from "./CalcSummary";
@@ -70,6 +71,7 @@ import { GridNavContext, gridTarget } from "./gridNav";
 
 const DEFAULT_WIDTH = 180;
 const TITLE_WIDTH = 260;
+const NO_FOLDS: ReadonlySet<string> = new Set();
 
 /** Table view of a database the user is signed in to. */
 export function DatabaseTable({ id, compact, owner }: { id: string; compact?: boolean; owner?: ViewOwner | null }) {
@@ -103,21 +105,49 @@ export function DatabaseViews(props: ViewProps) {
   const me = useSession().user?.id ?? null;
   const ctx: ViewContext = useMemo(() => ({ ...data, me }), [data, me]);
   const online = useOnline();
+  // The words of the view bar's search box. Kept here only: nothing is saved in the view, and another view tab keeps them.
+  const [query, setQuery] = useState("");
+  const searching = !!query.trim();
   // A linked view may get only its first rows from the server, already filtered and sorted (see useViewSlice).
-  const { slice, waiting, whole, request } = useViewSlice(data, view);
-  const rows = useMemo(() => slice ? data.rows : !online && hasRelationIdentityFilters(view?.config)
+  // A search looks at every row.
+  const { slice, waiting, whole, request } = useViewSlice(data, view, searching);
+  const viewRows = useMemo(() => slice ? data.rows : !online && hasRelationIdentityFilters(view?.config)
     ? null : applyViewOrUnavailable(ctx, view?.config ?? {}), [slice, data.rows, ctx, view?.config, online]);
+  // `data.slice`, not `slice`: right after a change of view, the first rows of the view before are still here.
+  const phase = searchPhase(searching, !!data.slice, online);
+  const known = useKnownRows(data, searching);
+  const found = useMemo(
+    () => (phase === "ready" && viewRows ? searchView(viewRows, data.properties, query, known, me) : null),
+    [phase, viewRows, data.properties, query, known, me],
+  );
+  const rows = found ? found.rows : viewRows;
   const requestRef = useRef(request);
   requestRef.current = request;
   const total = slice?.total ?? (whole ? rows?.length : undefined);
   const grouped = !!slice?.groups;
-  const remote = useMemo(() => (total !== undefined ? { total, grouped, request: (n: number) => requestRef.current(n) } : null), [total, grouped]);
+  // Not while searching: "Show more" would ask the server for the view's first rows again, searched or not.
+  const remote = useMemo(
+    () => (total !== undefined && !searching ? { total, grouped, request: (n: number) => requestRef.current(n) } : null),
+    [total, grouped, searching],
+  );
   const valid = (f: ViewFilter) => !isRelationIdentityOperator(f.operator) ||
     (isRelationIdentityValue(f.value) && data.relationIdentityTargets?.[f.propertyId]?.includes(f.value));
   const removable = allViewFilters(view?.config ?? {}).some(f => !valid(f));
   const content = (
     <div>
-      {view && <ViewBar data={data} view={view} onSelect={select} actions={actions} editable={viewsEditable} rowsEditable={editable} structureEditable={structure} />}
+      {view && (
+        <ViewBar
+          data={data}
+          view={view}
+          onSelect={select}
+          actions={actions}
+          editable={viewsEditable}
+          rowsEditable={editable}
+          structureEditable={structure}
+          search={query}
+          onSearch={setQuery}
+        />
+      )}
       {(view?.importState === "degraded" || view?.importState === "locally_modified") && (
         <div role="alert" data-import-view-warning className="py-2 text-sm text-amber-700 dark:text-amber-300">
           {t(view.importState === "degraded" ? "view.importDegraded" : "view.importLocallyModified")}
@@ -128,7 +158,19 @@ export function DatabaseViews(props: ViewProps) {
           )}
         </div>
       )}
-      {waiting ? (
+      {/* Says what a calendar on another month doesn't show. The paper holds only the rows found, so it says it too: the
+          print styles leave out what has the role of a status, which `print:block!` undoes here. */}
+      {found && (
+        <p role="status" aria-live="polite" data-view-search-status className="px-1 pt-2 text-sm break-words text-neutral-500 dark:text-neutral-400 print:block!">
+          {found.matches === 0 ? t("view.searchEmpty", { query: query.trim() }) : t("view.searchCount", { count: found.matches, query: query.trim() })}
+        </p>
+      )}
+      {phase === "offline" ? (
+        // Only the first rows are here: showing what matches among them would pass for the whole answer.
+        <div role="status" data-view-search-offline className="py-4 text-sm text-neutral-500 dark:text-neutral-400">
+          {t("offline.unavailable")}
+        </div>
+      ) : waiting || phase === "loading" ? (
         <SkeletonLines count={5} className="py-4" />
       ) : rows === null ? (
         <div role="alert" data-relation-filter-unavailable className="py-4 text-sm text-neutral-500">
@@ -166,7 +208,11 @@ export function DatabaseViews(props: ViewProps) {
     </div>
   );
   // Always the same tree, so that the rows shown are kept when the answer stops being a slice ("Show all").
-  return <RowSliceContext.Provider value={remote}><RowFormatProvider rows={rows} view={view} ctx={ctx}>{content}</RowFormatProvider></RowSliceContext.Provider>;
+  return (
+    <ViewSearchContext.Provider value={searching}>
+      <RowSliceContext.Provider value={remote}><RowFormatProvider rows={rows} view={view} ctx={ctx}>{content}</RowFormatProvider></RowSliceContext.Provider>
+    </ViewSearchContext.Provider>
+  );
 }
 
 /** Hides a column in every view of the database that still shows it. */
@@ -207,11 +253,13 @@ export function TableView({
 }: ViewProps & { view: DatabaseViewInfo | undefined; ctx: ViewContext; rows: DatabaseRow[] }) {
   const editable = !!actions && (data.role === "editor" || data.role === "full");
   const structure = editable && !data.locked;
+  // Rows found by a search are all in sight: no group is collapsed and no parent folded meanwhile, and none can be.
+  const searching = useViewSearching();
   const openRow = useOpenRow();
   const groupProp = data.properties.find((p) => p.id === view?.config.groupBy && canGroupBy(p.type));
   // Empty groups are left out of tables (boards show them, to drop cards in).
   const groups = useMemo(() => (groupProp ? groupRows(groupProp, rows, ctx).filter((g) => g.rows.length) : null), [groupProp, rows, ctx]);
-  const collapsed = new Set(view?.config.collapsedGroups ?? []);
+  const collapsed = new Set(searching ? [] : (view?.config.collapsedGroups ?? []));
   const formats = useRowFormats();
   // Rows in a group: all of them, or as counted by the server when it sent only the first ones.
   const sizeOf = (g: RowGroup) => data.slice?.groups?.[g.key]?.count ?? g.rows.length;
@@ -219,7 +267,7 @@ export function TableView({
   // Thousands of rows: only the first ones are put on the page, the next ones come while scrolling.
   const { limit, more, paging } = useShownRows(`${data.id}|${view?.id}|${groupProp?.id}`, ROWS_BATCH, rowLimitOf(view));
   const toggleGroup = (key: string) => {
-    if (!view || !actions || !structure) return;
+    if (!view || !actions || !structure || searching) return;
     const next = collapsed.has(key) ? [...collapsed].filter((k) => k !== key) : [...collapsed, key];
     actions.updateView.mutate({ viewId: view.id, config: { collapsedGroups: next } });
   };
@@ -262,8 +310,11 @@ export function TableView({
   const groupOf = useMemo(() => new Map((groups ?? []).flatMap((g) => g.rows.map((r) => [r.id, g.key] as const))), [groups]);
   // Sub-items: rows under their parent (grouped tables stay flat, a row being in one group only).
   const sub = subItemProps(data.properties);
-  const [folded, toggleFold] = useFoldedRows(data.id);
+  const [storedFolds, toggleFold] = useFoldedRows(data.id);
+  const folded = searching ? NO_FOLDS : storedFolds;
   const tree = useMemo(() => (sub && !groups ? nestRows(rows, data.rows, sub.parent.id, folded) : null), [sub, groups, rows, data.rows, folded]);
+  // What a menu or "Delete" acts on is what can be seen.
+  useSearchSelection(searching, selected, setSelected, rows, tree);
 
   /** The rows a menu acts on: the selection when the row is part of it, else the row alone. */
   const menuRows = (rowId: string) => (selected.has(rowId) && selected.size > 1 ? data.rows.filter((r) => selected.has(r.id)) : data.rows.filter((r) => r.id === rowId));
@@ -365,7 +416,8 @@ export function TableView({
             aria-label={open ? t("subItems.collapse") : t("subItems.expand")}
             aria-expanded={open}
             onClick={() => toggleFold(node.row.id)}
-            className="flex h-5 w-5 items-center justify-center rounded text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+            disabled={searching}
+            className="flex h-5 w-5 items-center justify-center rounded text-neutral-400 enabled:hover:bg-neutral-100 enabled:hover:text-neutral-700 dark:enabled:hover:bg-neutral-800 dark:enabled:hover:text-neutral-200"
           >
             {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </button>
@@ -681,7 +733,7 @@ export function TableView({
                       aria-label={open ? t("table.collapseGroup") : t("table.expandGroup")}
                       aria-expanded={open}
                       onClick={() => toggleGroup(g.key)}
-                      disabled={!actions}
+                      disabled={!actions || searching}
                       className="sticky left-1 flex items-center gap-1.5 rounded px-1 py-0.5 enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800"
                     >
                       {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}

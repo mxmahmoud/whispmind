@@ -1,9 +1,9 @@
-import { act } from "react";
+import { act, useState, type ComponentProps } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t, type DatabaseData, type DatabaseViewInfo, type ViewConfig, type ViewType } from "@whispmind/shared";
-import { FakeDocument, FakeNode, press } from "./fakeDom";
+import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
 
 // A database's view bar drawn for real into a page that is just enough for React, on a phone and on a wider screen.
 
@@ -47,6 +47,7 @@ Object.assign(FakeNode.prototype, {
     anchored.push(this);
     return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
   },
+  scrollIntoView() {},
 });
 
 const properties = [
@@ -74,6 +75,21 @@ const viewOf = (type: ViewType, config: Partial<ViewConfig> = {}) => ({ id: "v1"
 
 const actions = { updateView: { mutate: () => {} }, refresh: async () => {} } as never;
 
+/** The bar with its search box, whose words are held outside it, as a database holds them. */
+function Searched({ search = "", onSearch, ...bar }: ComponentProps<typeof ViewBar>) {
+  const [words, setWords] = useState(search);
+  return (
+    <ViewBar
+      {...bar}
+      search={words}
+      onSearch={(query) => {
+        onSearch?.(query);
+        setWords(query);
+      }}
+    />
+  );
+}
+
 let root: { render: (node: React.ReactNode) => void; unmount: () => void } | null = null;
 beforeEach(() => {
   screen.phone = true;
@@ -99,17 +115,40 @@ async function draw({
   data = database(),
   editable = true,
   rowsEditable = true,
-}: { type?: ViewType; config?: Partial<ViewConfig>; data?: DatabaseData; editable?: boolean; rowsEditable?: boolean } = {}) {
+  search,
+  onSearch,
+  actions: given = actions,
+}: {
+  type?: ViewType;
+  config?: Partial<ViewConfig>;
+  data?: DatabaseData;
+  editable?: boolean;
+  rowsEditable?: boolean;
+  search?: string;
+  /** Draws the bar with its search box. */
+  onSearch?: (query: string) => void;
+  actions?: ComponentProps<typeof ViewBar>["actions"] | null;
+} = {}) {
   const { createRoot } = await import("react-dom/client");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   const view = viewOf(type, config);
+  const Bar = onSearch ? Searched : ViewBar;
   const box = doc.page.body.appendChild(doc.page.createElement("div"));
   root = createRoot(box as unknown as Element);
   await act(async () =>
     root!.render(
       <QueryClientProvider client={client}>
         <MemoryRouter>
-          <ViewBar data={{ ...data, views: [view] }} view={view} onSelect={() => {}} actions={actions} editable={editable} rowsEditable={rowsEditable} />
+          <Bar
+            data={{ ...data, views: given ? [view] : [view, { ...view, id: "v2" }] }}
+            view={view}
+            onSelect={() => {}}
+            actions={given ?? undefined}
+            editable={editable}
+            rowsEditable={rowsEditable}
+            search={search}
+            onSearch={onSearch}
+          />
         </MemoryRouter>
       </QueryClientProvider>,
     ),
@@ -124,6 +163,7 @@ async function draw({
   };
   const strip = () => one("[data-view-tools]")!;
   const more = () => strip().children.at(-1)!;
+  const field = () => one("[data-view-search]")?.querySelectorAll("input")[0];
   return {
     strip,
     more,
@@ -138,6 +178,20 @@ async function draw({
     row: (kind: string) => one(`[data-view-tool='${kind}']`),
     openMore: () => click(more()),
     popovers: () => all(".nt-pop"),
+    magnifier: () => one("[data-view-search-button]"),
+    box: () => one("[data-view-search]"),
+    field,
+    cross: () => one("[data-view-search-clear]"),
+    type: (value: string) => act(async () => propsOf(field()).onChange({ target: { value } })),
+    /** What the field does when the focus comes (onFocus) or goes (onBlur). */
+    feel: (what: "onFocus" | "onBlur") => act(async () => propsOf(field())[what]({ currentTarget: field() })),
+    /** Presses a key in the field; tells what became of it. */
+    key: async (key: string, native: { isComposing: boolean; keyCode: number } = { isComposing: false, keyCode: 0 }) => {
+      const at = field()!;
+      const event = { key, nativeEvent: native, currentTarget: at, target: at, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      await act(async () => propsOf(at).onKeyDown(event));
+      return { prevented: event.preventDefault.mock.calls.length > 0, stopped: event.stopPropagation.mock.calls.length > 0 };
+    },
     dialogs: () => all("[role='dialog']"),
   };
 }
@@ -319,5 +373,217 @@ describe("a database's tools on a wider screen", () => {
     await bar.click(button);
     expect(bar.popovers()[0]!.textContent).toContain(t("view.shownProperties"));
     expect(anchored.at(-1)).toBe(button);
+  });
+});
+
+/** A page whose box can be brought to the top, a field that can lose the focus, and the part of the screen in sight. */
+function phoneScreen() {
+  const toTop = vi.fn();
+  const left = vi.fn();
+  const inSight = new EventTarget();
+  Object.assign(window, { visualViewport: inSight });
+  Object.assign(FakeNode.prototype, {
+    scrollIntoView(this: FakeNode, options: unknown) {
+      toTop(this, options);
+    },
+    blur(this: FakeNode) {
+      left(this);
+    },
+  });
+  return { toTop, left, keyboardComes: () => act(async () => void inSight.dispatchEvent(new Event("resize"))) };
+}
+
+describe("the search box of a view on a phone", () => {
+  it("puts the magnifier first in the strip, 44 px, and keeps Filter, Sort and More", async () => {
+    const bar = await draw({ onSearch: () => {} });
+    expect(bar.buttons()).toEqual(["", t("view.filter"), t("view.sort"), t("view.more")]);
+    const first = bar.strip().children[0]!;
+    expect(first.hasAttribute("data-view-search-button")).toBe(true);
+    expect(first.getAttribute("aria-label")).toBe(t("view.search"));
+    expect(first.getAttribute("aria-expanded")).toBe("false");
+    expect(classes(first)).toEqual(expect.arrayContaining(["min-h-11", "min-w-11"]));
+    expect(classes(bar.strip())).not.toContain("overflow-x-auto");
+    for (const button of bar.strip().children) expect(classes(button)).toContain("min-h-11");
+    expect(bar.box()).toBeUndefined();
+  });
+
+  it("opens the field in a row of its own, outside the strip, with the focus in it", async () => {
+    const bar = await draw({ onSearch: () => {} });
+    await bar.click(bar.magnifier());
+    expect(bar.strip().children).toHaveLength(4);
+    expect(bar.strip().contains(bar.box()!)).toBe(false);
+    expect(classes(bar.box())).toContain("w-full");
+    expect(bar.box()!.getAttribute("role")).toBe("search");
+    expect(doc.page.activeElement).toBe(bar.field());
+    expect(classes(bar.field())).toContain("min-h-11");
+    expect(classes(bar.cross())).toEqual(expect.arrayContaining(["min-h-11", "min-w-11"]));
+    expect(bar.magnifier()!.getAttribute("aria-expanded")).toBe("true");
+    expect(classes(bar.magnifier())).toContain(BLUE);
+  });
+
+  it("puts the focus in the field again when the magnifier is pressed while the box is open", async () => {
+    const bar = await draw({ onSearch: () => {}, search: "plan" });
+    expect(propsOf(bar.field()).value).toBe("plan");
+    bar.more().focus();
+    await bar.click(bar.magnifier());
+    expect(doc.page.activeElement).toBe(bar.field());
+  });
+
+  it("calls onSearch with what is typed", async () => {
+    const onSearch = vi.fn();
+    const bar = await draw({ onSearch });
+    await bar.click(bar.magnifier());
+    await bar.type("Garden ");
+    expect(onSearch.mock.calls).toEqual([["Garden "]]);
+  });
+
+  it("Escape empties, closes, is not passed on, and gives the focus back to the magnifier", async () => {
+    const onSearch = vi.fn();
+    const bar = await draw({ onSearch });
+    await bar.click(bar.magnifier());
+    await bar.type("plan");
+    expect(await bar.key("Escape")).toEqual({ prevented: true, stopped: true });
+    expect(onSearch).toHaveBeenLastCalledWith("");
+    expect(bar.box()).toBeUndefined();
+    expect(doc.page.activeElement).toBe(bar.magnifier());
+  });
+
+  it("leaves Escape and Enter to an input method that is composing", async () => {
+    const { left } = phoneScreen();
+    const onSearch = vi.fn();
+    const bar = await draw({ onSearch });
+    await bar.click(bar.magnifier());
+    await bar.type("にわ");
+    for (const native of [{ isComposing: true, keyCode: 0 }, { isComposing: false, keyCode: 229 }])
+      for (const key of ["Escape", "Enter"]) expect(await bar.key(key, native)).toEqual({ prevented: false, stopped: false });
+    expect(onSearch).toHaveBeenCalledTimes(1);
+    expect(left).not.toHaveBeenCalled();
+    expect(bar.box()).toBeDefined();
+  });
+
+  it("the cross empties and closes", async () => {
+    const onSearch = vi.fn();
+    const bar = await draw({ onSearch, search: "plan" });
+    expect(bar.cross()!.getAttribute("aria-label")).toBe(t("view.searchClear"));
+    await bar.click(bar.cross());
+    expect(onSearch.mock.calls).toEqual([[""]]);
+    expect(bar.box()).toBeUndefined();
+    expect(doc.page.activeElement).toBe(bar.magnifier());
+  });
+
+  it("brings the whole bar back in sight when it closes, below the app's own bar", async () => {
+    const { toTop } = phoneScreen();
+    const bar = await draw({ onSearch: () => {}, search: "plan" });
+    await bar.click(bar.cross());
+    const whole = bar.strip().parentNode!;
+    expect(whole.contains(bar.one("[role='tablist']")!)).toBe(true);
+    expect(toTop.mock.calls).toEqual([[whole, { block: "nearest" }]]);
+    expect(classes(whole)).toContain("max-md:scroll-mt-[60px]");
+  });
+
+  it("stays open while it holds words, closes when left empty", async () => {
+    const bar = await draw({ onSearch: () => {} });
+    await bar.click(bar.magnifier());
+    await bar.type("plan");
+    await bar.feel("onBlur");
+    expect(bar.box()).toBeDefined();
+    await bar.type("");
+    expect(bar.box()).toBeDefined();
+    bar.more().focus();
+    await bar.feel("onBlur");
+    expect(bar.box()).toBeUndefined();
+    // Left for another control: the focus stays there.
+    expect(doc.page.activeElement).toBe(bar.more());
+  });
+
+  it("brings the box to the top when it takes the focus, and once more when the keyboard is up", async () => {
+    const { toTop, keyboardComes } = phoneScreen();
+    const bar = await draw({ onSearch: () => {} });
+    await bar.click(bar.magnifier());
+    await bar.feel("onFocus");
+    expect(toTop.mock.calls).toEqual([[bar.box(), { block: "start" }]]);
+    // The app's own bar stays at the top of the screen.
+    expect(classes(bar.box())).toContain("scroll-mt-[60px]");
+    await keyboardComes();
+    expect(toTop).toHaveBeenCalledTimes(2);
+    await keyboardComes();
+    expect(toTop).toHaveBeenCalledTimes(2);
+
+    // Left before the keyboard came: nothing moves any more.
+    await bar.type("plan");
+    await bar.feel("onBlur");
+    await bar.feel("onFocus");
+    await bar.feel("onBlur");
+    toTop.mockClear();
+    await keyboardComes();
+    expect(toTop).not.toHaveBeenCalled();
+  });
+
+  it("puts the keyboard away with its Search key and keeps the words", async () => {
+    const { left } = phoneScreen();
+    const onSearch = vi.fn();
+    const bar = await draw({ onSearch, search: "plan" });
+    expect(propsOf(bar.field()).enterKeyHint).toBe("search");
+    await bar.key("Enter");
+    expect(left.mock.calls).toEqual([[bar.field()]]);
+    expect(onSearch).not.toHaveBeenCalled();
+    expect(bar.box()).toBeDefined();
+  });
+
+  it("a viewer gets the magnifier too", async () => {
+    const bar = await draw({ data: database({ role: "viewer" }), editable: false, rowsEditable: false, onSearch: () => {} });
+    expect(bar.buttons()).toEqual(["", ""]);
+    expect(bar.magnifier()).toBe(bar.strip().children[0]);
+  });
+
+  it("draws nothing of the search without actions", async () => {
+    const bar = await draw({ actions: null, onSearch: () => {}, search: "plan", editable: false, rowsEditable: false });
+    expect(bar.all("[role='tab']")).toHaveLength(2);
+    expect(bar.magnifier()).toBeUndefined();
+    expect(bar.box()).toBeUndefined();
+  });
+});
+
+describe("the search box of a view on a wider screen", () => {
+  beforeEach(() => {
+    screen.phone = false;
+  });
+
+  it("puts the field in the strip in place of the magnifier, without phone sizes", async () => {
+    const bar = await draw({ onSearch: () => {} });
+    expect(bar.strip().children[0]).toBe(bar.magnifier());
+    expect(classes(bar.magnifier())).not.toContain("min-h-11");
+    await bar.click(bar.magnifier());
+    expect(bar.magnifier()).toBeUndefined();
+    expect(bar.strip().children[0]).toBe(bar.box());
+    expect(bar.strip().children).toHaveLength(10);
+    expect(doc.page.activeElement).toBe(bar.field());
+    expect(classes(bar.field())).not.toContain("min-h-11");
+    // The cross comes with the first letter.
+    expect(bar.cross()).toBeUndefined();
+    await bar.type("plan");
+    expect(classes(bar.cross())).not.toContain("min-h-11");
+  });
+
+  it("Escape and the cross give the focus to the magnifier, drawn again", async () => {
+    const bar = await draw({ onSearch: () => {} });
+    for (const close of [() => bar.key("Escape"), () => bar.click(bar.cross())]) {
+      await bar.click(bar.magnifier());
+      await bar.type("plan");
+      await close();
+      expect(bar.box()).toBeUndefined();
+      expect(bar.magnifier()).toBeDefined();
+      expect(doc.page.activeElement).toBe(bar.magnifier());
+    }
+  });
+
+  it("scrolls nothing and leaves Enter alone", async () => {
+    const { toTop, left } = phoneScreen();
+    const bar = await draw({ onSearch: () => {}, search: "plan" });
+    await bar.feel("onFocus");
+    await bar.key("Enter");
+    await bar.key("Escape");
+    expect(toTop).not.toHaveBeenCalled();
+    expect(left).not.toHaveBeenCalled();
   });
 });

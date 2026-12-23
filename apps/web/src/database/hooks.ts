@@ -346,8 +346,10 @@ const MAX_SLICE = 500;
 /**
  * The slice of a linked view's rows the server sent for `view`, if any, and how to ask for another one: `request(n)`
  * for its first n rows (Infinity: every row). Asking again refreshes the view; its rows stay until the answer comes.
+ * With `everyRow` (a search looks at all of them), a slice is never enough: every row is asked for right away, and
+ * still is after a change of view.
  */
-export function useViewSlice(data: DatabaseData, view: DatabaseViewInfo | undefined) {
+export function useViewSlice(data: DatabaseData, view: DatabaseViewInfo | undefined, everyRow = false) {
   const qc = useQueryClient();
   const owner = data.linked;
   const slice = data.slice && data.slice.viewId === view?.id ? data.slice : undefined;
@@ -362,9 +364,15 @@ export function useViewSlice(data: DatabaseData, view: DatabaseViewInfo | undefi
   };
   // Another view: its own rows, right away if those shown are a slice of the previous one (else at the next refresh).
   useEffect(() => {
-    if (view) ask({ view: view.id, shown: undefined, all: false }, stale);
+    if (view) ask({ view: view.id, shown: undefined, all: everyRow }, stale);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner?.pageId, owner?.blockId, view?.id, stale]);
+  // A slice is there, of this view or of the one before. The rows stay whole once `everyRow` is over, as after "Show all".
+  const cut = everyRow && !!data.slice;
+  useEffect(() => {
+    if (cut) ask({ all: true }, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cut]);
   return {
     slice,
     /** The answer is a slice of another view: wait for the rows of this one. */

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   ArrowUpDown,
   ChevronLeft,
@@ -16,6 +16,7 @@ import {
   Palette,
   Plus,
   Rows3,
+  Search,
   Settings2,
   SquareKanban,
   Table2,
@@ -64,7 +65,7 @@ import { hideInAllViews, orderedColumns } from "./DatabaseTable";
 import { boardGroupProp } from "./BoardView";
 import type { useDatabaseActions } from "./hooks";
 import { api } from "../lib/api";
-import { askConfirm, showAlert } from "../lib/confirm";
+import { askConfirm, forInputMethod, showAlert } from "../lib/confirm";
 import { useIsMobile } from "../lib/mobile";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
@@ -125,6 +126,8 @@ export function ViewBar({
   editable,
   rowsEditable = editable,
   structureEditable = editable,
+  search = "",
+  onSearch,
 }: {
   data: DatabaseData;
   view: DatabaseViewInfo;
@@ -136,12 +139,36 @@ export function ViewBar({
   rowsEditable?: boolean;
   /** The columns themselves can be added, changed and deleted (not when the database is locked). */
   structureEditable?: boolean;
+  /** The words in the search box, which filter the rows shown. */
+  search?: string;
+  /** Absent: no search box. */
+  onSearch?: (query: string) => void;
 }) {
   const [menu, setMenu] = useState<{ kind: PopoverKind; anchor: HTMLElement } | null>(null);
   const close = () => setMenu(null);
   const [automations, setAutomations] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const phone = useIsMobile();
+  // The search box stays open while it holds words, wherever the focus is.
+  const [searchOpened, setSearchOpened] = useState(false);
+  const searchOpen = searchOpened || !!search;
+  const bar = useRef<HTMLDivElement>(null);
+  const magnifier = useRef<HTMLButtonElement>(null);
+  const searchField = useRef<HTMLInputElement>(null);
+  const backToMagnifier = useRef(false);
+  const closeSearch = () => {
+    backToMagnifier.current = true;
+    onSearch?.("");
+    setSearchOpened(false);
+  };
+  // The field had the focus and is gone. On a wide screen the magnifier is only drawn again now.
+  useEffect(() => {
+    if (searchOpen || !backToMagnifier.current) return;
+    backToMagnifier.current = false;
+    magnifier.current?.focus();
+    // A phone had the box at the top of its screen (see SearchBox), and the bar out of sight above it.
+    if (phone) bar.current?.scrollIntoView({ block: "nearest" });
+  }, [searchOpen, phone]);
   const config = view.config;
   const save = (patch: Partial<ViewConfig>) => actions?.updateView.mutate({ viewId: view.id, config: patch });
   // The chip whose popover is open, for the view it belongs to.
@@ -188,6 +215,10 @@ export function ViewBar({
   const strip = folded ? tools.filter((tool) => tool.onPhone) : tools;
   const rows = folded ? tools.filter((tool) => !tool.onPhone) : [];
   const moreItem = phone ? `${menuItem} min-h-11` : menuItem;
+  // In the strip, in place of the magnifier. A phone's strip has no room for it: there it is a row under the bar.
+  const searchBox = onSearch && searchOpen && (
+    <SearchBox field={searchField} phone={phone} query={search} onChange={onSearch} onClose={closeSearch} onLeave={() => !search && setSearchOpened(false)} />
+  );
 
   // Only one tab row when there is a single view and nothing to configure.
   if (!actions && data.views.length < 2) return null;
@@ -195,7 +226,7 @@ export function ViewBar({
   return (
     // The tabs, and from a small screen up the tools, each scroll inside their own strip: the page never gets wider
     // than the screen.
-    <div className="flex min-w-0 flex-wrap items-center gap-1 border-b border-neutral-200 pb-1 text-sm dark:border-neutral-800">
+    <div ref={bar} className="flex min-w-0 flex-wrap items-center gap-1 border-b border-neutral-200 pb-1 text-sm max-md:scroll-mt-[60px] dark:border-neutral-800">
       <div
         role="tablist"
         aria-label={t("view.tabs")}
@@ -241,6 +272,25 @@ export function ViewBar({
           data-print-hide
           data-view-tools
         >
+          {onSearch && (phone || !searchOpen) && (
+            <button
+              ref={magnifier}
+              type="button"
+              className={toolClass(searchOpen)}
+              onClick={() => {
+                setSearchOpened(true);
+                // Open already, on a phone. A box that opens takes the focus itself.
+                searchField.current?.focus();
+              }}
+              aria-label={t("view.search")}
+              aria-expanded={searchOpen}
+              title={t("view.search")}
+              data-view-search-button
+            >
+              <Search size={16} className="shrink-0" />
+            </button>
+          )}
+          {!phone && searchBox}
           {strip.map((tool) => (
             <button key={tool.kind} className={toolClass(tool.on)} onClick={(e) => tool.open(e.currentTarget)} {...(tool.marker && { [tool.marker]: true })}>
               <ToolFace tool={tool} />
@@ -359,6 +409,7 @@ export function ViewBar({
           }}
         />
       )}
+      {actions && phone && searchBox}
       {actions && (simpleFilters.length > 0 || advancedFilters.length > 0) && (
         <FilterBar data={data} config={config} editable={editable} onChange={save} focus={filterFocus} setFocus={setFilterFocus} />
       )}
@@ -505,6 +556,90 @@ export function ViewBar({
             </label>
           )}
         </PropertiesMenu>
+      )}
+    </div>
+  );
+}
+
+/** The search box of the view bar. Its words filter the rows as they are typed; Escape or the cross empties and closes it. */
+function SearchBox({
+  field,
+  phone,
+  query,
+  onChange,
+  onClose,
+  onLeave,
+}: {
+  field: RefObject<HTMLInputElement | null>;
+  phone: boolean;
+  query: string;
+  onChange: (query: string) => void;
+  onClose: () => void;
+  onLeave: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [typing, setTyping] = useState(false);
+  // The keyboard of a phone takes half the screen: the box goes to the top, so that the rows found are seen above the
+  // keys. Once more when the keyboard is up, because the page may be too short to scroll that far before.
+  useEffect(() => {
+    if (!phone || !typing) return;
+    const toTop = () => box.current?.scrollIntoView({ block: "start" });
+    toTop();
+    const screen = window.visualViewport;
+    screen?.addEventListener("resize", toTop, { once: true });
+    return () => screen?.removeEventListener("resize", toTop);
+  }, [phone, typing]);
+  return (
+    <div
+      ref={box}
+      role="search"
+      data-view-search
+      data-print-hide
+      className={`flex items-center gap-1 rounded text-neutral-500 ring-1 ring-neutral-200 ring-inset focus-within:ring-neutral-400 dark:text-neutral-400 dark:ring-neutral-700 dark:focus-within:ring-neutral-500 ${
+        // Under the page's own bar, which stays at the top of a phone's screen (52 px).
+        phone ? "w-full scroll-mt-[60px] pl-2" : "shrink-0 px-1.5 py-1"
+      }`}
+    >
+      <Search size={16} className={`shrink-0 ${query ? inUse : ""}`} />
+      <input
+        ref={field}
+        autoFocus
+        type="search"
+        enterKeyHint="search"
+        maxLength={200}
+        value={query}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (forInputMethod(e.nativeEvent)) return;
+          if (e.key === "Escape") {
+            // Kept from the side panel and the dialogs, which an Escape closes too.
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          } else if (e.key === "Enter" && phone) e.currentTarget.blur();
+        }}
+        onFocus={() => setTyping(true)}
+        onBlur={() => {
+          setTyping(false);
+          onLeave();
+        }}
+        placeholder={t("view.searchPlaceholder")}
+        aria-label={t("view.search")}
+        className={`min-w-0 bg-transparent text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100 dark:placeholder:text-neutral-500 [&::-webkit-search-cancel-button]:hidden ${phone ? "min-h-11 flex-1" : "w-48"}`}
+      />
+      {(phone || query) && (
+        <button
+          type="button"
+          // The field keeps the focus until the click: left empty, it would close and take the cross away under the finger.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onClose}
+          aria-label={t("view.searchClear")}
+          title={t("view.searchClear")}
+          data-view-search-clear
+          className={`flex shrink-0 items-center justify-center rounded hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 ${phone ? "min-h-11 min-w-11" : "h-5 w-5"}`}
+        >
+          <X size={phone ? 16 : 14} />
+        </button>
       )}
     </div>
   );
