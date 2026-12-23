@@ -629,6 +629,11 @@ describe("the steps after an AI step", () => {
     expect(await run([collect({ title: '{{= prop("Phones")}}' }), append(list, "Added:\n{{ai.text}}")])).toBe(`Step 2: ${cant("List")} ${ONLY_YOU}`);
     expect(await words()).toContainEqual([PHONE, null]);
     expect(await textOf(lee, list)).toBe("");
+    for (const variable of ["{{\nai.text}}", "{{ai.text\t}}", "{{\n\tcreated.title}}"]) {
+      const steps = [collect({ title: '{{= prop("Phones")}}' }), append(list, `Added:\n${variable}`)];
+      expect(await run(steps), JSON.stringify(variable)).toBe(`Step 2: ${cant("List")} ${ONLY_YOU}`);
+    }
+    expect(await textOf(lee, list)).toBe("");
     await share(ideas.id, leeId);
     const before = await words();
     expect(await run([collect({ From: '{{= prop("Phones")}}' })])).toBe(`Step 1: ${cant("Ideas")} ${ONLY_YOU}`);
@@ -906,6 +911,62 @@ describe("where a step writes", () => {
     expect(await textOf(kim, own.list)).not.toMatch(HIDDEN);
   });
 
+  // White space around the name of a variable is no part of it (fillTemplate), a line break or a tab as little as a space.
+  const spelled = (name: string) => [`{{${name}}}`, `{{\n${name}}}`, `{{\r\n\t${name}}}`, `{{${name}\t}}`, `{{ ${name}\n}}`];
+
+  it("counts however the braces of a variable are written, with a line break or a tab in them too", async () => {
+    const { db, row } = await tickets({ shared: false });
+    const own = await kimsOwn();
+    const board = await alex.createPage(await alex.personalWorkspace(), "Board");
+    const sum = `calc.${db.view}.${db.col.Credits}.sum`;
+    const titled = { type: "create_page", parentId: board, title: VALUE, content: "", open: false };
+    const ways: [first: unknown, name: string][] = [
+      [append(board, `{{${sum}}}`), sum],
+      [titled, "created.title"],
+    ];
+    for (const [first, name] of ways) {
+      for (const variable of spelled(name)) {
+        const steps = [first, append(own.list, `Got ${variable}`)];
+        const answer = await press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId: await buttonIn(db, steps, alex) });
+        expect([answer.statusCode, answer.json().error, answer.json().message], JSON.stringify(variable)).toEqual([403, "beyond_readers", `Step 2: ${cant("List")}`]);
+      }
+    }
+    // The same of a routine: by hand and without a row, or about one.
+    for (const variable of spelled(sum)) {
+      const id = await routine(db, [append(board, `{{${sum}}}`), append(own.list, `Got ${variable}`)], manual);
+      expect(await byHand(id), JSON.stringify(variable)).toMatchObject({ status: "error", error: `Step 2: ${cant("List")} ${ONLY_YOU}` });
+    }
+    for (const variable of spelled("created.title")) {
+      const id = await routine(db, [titled, append(own.list, `Got ${variable}`)]);
+      await change(alex, db, row, { Amount: Math.random() });
+      await settle();
+      expect(await lastRun(id), JSON.stringify(variable)).toMatchObject({ status: "error", error: `Step 2: ${cant("List")} ${ONLY_YOU}` });
+      await alex.delete(`/api/automations/${id}`);
+    }
+    await untouched(own);
+  });
+
+  it("leaves a variable with white space in its braces alone where its value may be written", async () => {
+    const { db, row } = await tickets({ shared: false });
+    const board = await alex.createPage(await alex.personalWorkspace(), "Board");
+    const go = async (steps: unknown[]) => press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId: await buttonIn(db, steps, alex) });
+    const sum = `calc.${db.view}.${db.col.Credits}.sum`;
+    for (const variable of [`{{  ${sum}  }}`, ...spelled(sum)]) {
+      const page = await alex.createPage(await alex.personalWorkspace(), "Sums");
+      expect((await go([append(page, `Sum: ${variable}`)])).statusCode, JSON.stringify(variable)).toBe(200);
+      expect(await textOf(alex, page), JSON.stringify(variable)).toBe(`Sum: ${CREDIT}`);
+    }
+    const titled = { type: "create_page", parentId: board, title: VALUE, content: "", open: false };
+    for (const variable of ["{{  created.title  }}", ...spelled("created.title")]) {
+      const page = await alex.createPage(await alex.personalWorkspace(), "Titles");
+      expect((await go([titled, append(page, `Made ${variable}`)])).statusCode, JSON.stringify(variable)).toBe(200);
+      expect(await textOf(alex, page), JSON.stringify(variable)).toBe(`Made ${PHONE}`);
+    }
+    // Braces that belong to no variable are text, wherever the next ones stand.
+    const stray = await alex.createPage(await alex.personalWorkspace(), "Stray");
+    expect((await go([{ type: "create_page", parentId: stray, title: "Open {{calc.", content: "closed }} here", open: false }])).statusCode).toBe(200);
+  });
+
   it("takes what a cell holds as it is stored, also when a step before it wrote it there", async () => {
     const { db, row } = await tickets({ shared: false });
     const own = await kimsOwn();
@@ -1116,6 +1177,19 @@ describe("a token limited to one space", () => {
     expect((await script("POST", url, body([append(null, VALUE)]), both)).statusCode).toBe(200);
   });
   const VALUE = `{{= ${TO_PHONE}}}`;
+
+  it("sets up none either whose calculation stands after a line break or before a tab in its braces", async () => {
+    const { db, script } = await limited();
+    const url = `/api/databases/${db.id}/automations`;
+    const kept = (await script("POST", url, body([setSummary(db, "Seen")]))).json().automation.id as string;
+    const spelled = (column: string) => [`{{\ncalc.${db.view}.${column}}}`, `{{\tcalc.${db.view}.${column}}}`, `{{calc.${db.view}.${column}\t}}`, `{{ calc.${db.view}.${column} }}`];
+    for (const text of spelled(`${db.col.Credits}.sum`)) {
+      const steps = [append(null, `Now: ${text}`)];
+      for (const res of [await script("POST", url, body(steps)), await script("PUT", `/api/automations/${kept}`, body(steps))])
+        expect([res.statusCode, res.json().error], JSON.stringify(text)).toEqual([404, "not_found"]);
+    }
+    for (const text of spelled(`${db.col.Amount}.sum`)) expect((await script("POST", url, body([append(null, text)]))).statusCode, JSON.stringify(text)).toBe(200);
+  });
 
   it("presses no button", async () => {
     const { db, row, script } = await limited();

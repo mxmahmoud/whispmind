@@ -29,6 +29,7 @@ import {
   uniqueIdText,
   type CellValue,
   t,
+  textsOf,
   tIn,
   type ButtonConfig,
   type ChangeOrigin,
@@ -588,13 +589,13 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   /** Whether a step's text holds what a model wrote. */
   const holdsModelText = (text: string | undefined) => namesAiResult(text) || (titledByModel && holdsVariable(text ?? "", CREATED_TITLE));
   /**
-   * The titles of what a step made, by the variable that a later step passes them on with, each as the author's text it was
-   * worked out from: its computed values are asked about again for where that later step writes.
+   * The titles of what a step made, by the variable that a later step passes them on with, each as the author's texts it was
+   * worked out from: their computed values are asked about again for where that later step writes.
    */
-  const titleTexts = new Map<string, string>();
-  const passedOnIn = (text: string) => [...titleTexts].flatMap(([name, title]) => (holdsVariable(text, name) ? [title] : [])).join(" ");
+  const titleTexts = new Map<string, string[]>();
+  const passedOnIn = (texts: readonly string[]) => [...titleTexts].flatMap(([name, titles]) => (texts.some((text) => holdsVariable(text, name)) ? titles : []));
   /** A title may pass on another one itself. */
-  const keepTitleText = (name: string, text = "") => titleTexts.set(name, `${text} ${passedOnIn(text)}`);
+  const keepTitleText = (name: string, text = "") => titleTexts.set(name, [text, ...passedOnIn([text])]);
   const created = (id: string, title: string, byModel: boolean) => {
     titledByModel = byModel;
     result.created.push({ id, title });
@@ -672,9 +673,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
    *
    * Each is worked out once for all steps, and may be written by one of them only where others wouldn't learn too much.
    */
-  const calculations = (text: string) => {
+  const calculations = (texts: readonly string[]) => {
     if (anonymous || ctx.pageId === null) return;
-    for (const name of new Set(calcVariables(text))) {
+    for (const name of new Set(texts.flatMap(calcVariables))) {
       const parsed = parseCalcVariable(name);
       if (!parsed) throw new HttpError(400, "bad_calculation", t("button.calcBad", { name }));
       const view = db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, parsed.viewId)).get();
@@ -703,10 +704,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
 
   const run = async (step: ButtonStep, index: number) => {
     others = readWhere(step, index);
-    const text = JSON.stringify(step);
-    const titles = passedOnIn(text);
-    calculations(`${text} ${titles}`);
-    if (ctx.row && !anonymous) for (const [, expression] of titles.matchAll(FORMULA_TEMPLATE)) reach?.ofFormula(ctx.row.databaseId, expression!, others);
+    const texts = textsOf(step);
+    const titles = passedOnIn(texts);
+    calculations([...texts, ...titles]);
+    if (ctx.row && !anonymous)
+      for (const title of titles) for (const [, expression] of title.matchAll(FORMULA_TEMPLATE)) reach?.ofFormula(ctx.row.databaseId, expression!, others);
     switch (step.type) {
       case "ai": {
         const { ai } = ctx;

@@ -7,6 +7,7 @@ import {
   nextScheduledRun,
   parseCalcVariable,
   t,
+  textsOf,
   type Automation,
   type AutomationRunOutcome,
   type AutomationTrigger,
@@ -209,7 +210,7 @@ function idsIn(a: Automation) {
       if (output.kind === "rows") add(pages, output.databaseId);
     }
   }
-  for (const name of calcVariables(JSON.stringify(a.steps))) add(views, parseCalcVariable(name)?.viewId);
+  for (const name of textsOf(a.steps).flatMap(calcVariables)) add(views, parseCalcVariable(name)?.viewId);
   return { pages, views, people };
 }
 

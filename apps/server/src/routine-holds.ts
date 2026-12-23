@@ -5,6 +5,7 @@ import {
   namesAiResult,
   ROUTINE_LIMITS,
   t,
+  textsOf,
   type AiStep,
   type AutomationHold,
   type AutomationHoldPreview,
@@ -223,7 +224,7 @@ const variablesIn = (value: unknown): string[] =>
  */
 function placeOf(steps: readonly ButtonStep[], here: string | null): Pick<Extract<AutomationHoldPreview, { kind: "text" }>, "to" | "pageId"> {
   for (const step of steps.slice(1)) {
-    if (!namesAiResult(JSON.stringify(step))) continue;
+    if (!textsOf(step).some(namesAiResult)) continue;
     if (step.type === "append_page") return { to: "append", pageId: step.pageId ?? here };
     if (step.type === "update_row") return { to: "append", pageId: here };
     if (step.type === "create_page") return { to: "page", pageId: step.parentId ?? here };

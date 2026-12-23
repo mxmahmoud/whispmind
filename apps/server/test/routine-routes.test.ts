@@ -638,6 +638,11 @@ describe("one routine", () => {
     expect(JSON.stringify(hers)).not.toContain("Diary");
   });
 
+  it("names the view of a calculation whose name stands after a line break in its braces", async () => {
+    const { id } = await made(inDatabase({ steps: [adds(`{{\ncalc.${view}.count_all}}`)] }));
+    expect(((await alex.get(`/api/automations/${id}`)).json() as RoutineDetail).refs.views).toEqual({ [view]: { name: expect.any(String), databaseId: db } });
+  });
+
   it("gives as many runs as asked for, up to those kept", async () => {
     const id = stored();
     for (let i = 0; i < 22; i++) app.db.insert(automationRuns).values({ id: `run-${i}`, automationId: id, status: "ok", createdAt: new Date(1_000 * i) }).run();

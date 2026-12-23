@@ -315,6 +315,10 @@ describe("a routine that asks first", () => {
     const page = (await holdsOf(long))[0]!.preview as Extract<AutomationHold["preview"], { kind: "text" }>;
     expect(page).toMatchObject({ to: "page", pageId: plans });
     expect(page.text).toBe(words);
+    // Said also when the variable stands after a line break in its braces.
+    const broken = await made([ask(), { type: "create_page", parentId: plans, title: "Summary {{today}}", content: "{{\nai.text}}" }]);
+    await run(broken);
+    expect((await holdsOf(broken))[0]!.preview).toMatchObject({ kind: "text", to: "page", pageId: plans });
 
     fake.state.replies = ["For you."];
     const message = await made([ask(), tell(undefined, { title: "News", body: "{{ai.text}}" })]);

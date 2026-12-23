@@ -285,6 +285,13 @@ export function calcVariables(text: string): string[] {
   return [...text.matchAll(/\{\{([^{}]+)\}\}/g)].map((m) => m[1]!.trim()).filter((name) => /^calc\./i.test(name));
 }
 
+/**
+ * Every text of these steps, wherever it stands in them. Variables are looked for in each of them and never in the steps as
+ * JSON, where a line break or a tab in the braces is a backslash and a letter: fillTemplate would fill in what wasn't seen.
+ */
+export const textsOf = (value: unknown): string[] =>
+  typeof value === "string" ? [value] : value !== null && typeof value === "object" ? Object.values(value).flatMap(textsOf) : [];
+
 /** {{= formula}} in a step's text: computed on the row the step runs for (its columns read with prop("…")). */
 export const FORMULA_TEMPLATE = /\{\{\s*=([^{}]*?)\}\}/g;
 

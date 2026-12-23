@@ -22,6 +22,7 @@ import {
   scopeOf,
   startsOff,
   t,
+  textsOf,
   usesAi,
   type AutomationAccess,
   type AutomationCondition,
@@ -95,10 +96,6 @@ const needsDatabase = (s: ButtonStep) => needsRow(s) || (s.type === "create_page
 /** A step that leaves something at a place others may open, which {{result}} then tells about. */
 const writesSomewhere = (s: ButtonStep) =>
   s.type === "add_row" || s.type === "update_row" || s.type === "create_page" || s.type === "append_page" || (s.type === "ai" && s.output.kind === "rows");
-
-/** Every text of these steps, wherever it stands in them. */
-const textsOf = (value: unknown): string[] =>
-  typeof value === "string" ? [value] : value !== null && typeof value === "object" ? Object.values(value).flatMap(textsOf) : [];
 
 const NAMES_RESULT = new RegExp(`\\{\\{\\s*${RESULT_VARIABLE}\\s*\\}\\}`, "i");
 
@@ -246,10 +243,11 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       if (step.type === "append_page") targets.push(step.pageId);
       if (step.type === "ai" && step.output.kind === "rows") targets.push(step.output.databaseId);
     }
+    const texts = textsOf(steps);
     // Found as the run finds them (buttons.ts). One that is no calculation, or whose view is gone, reads nothing: the run fails
     // and says which it was, as before.
     const calcs = new Map<string, Set<string>>();
-    for (const name of calcVariables(JSON.stringify(steps))) {
+    for (const name of texts.flatMap(calcVariables)) {
       const calc = parseCalcVariable(name);
       if (calc) calcs.set(calc.viewId, (calcs.get(calc.viewId) ?? new Set()).add(calc.propertyId ?? ""));
     }
@@ -262,7 +260,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       targets.push(of, ...databasesBehind(db, of, { ids: [...over, ...conditionColumns(view.config)] }));
     }
     // A personal routine has no row, and so no columns to read.
-    const formulas = databaseId ? textsOf(steps).flatMap((text) => [...text.matchAll(FORMULA_TEMPLATE)].map((m) => m[1]!)) : [];
+    const formulas = databaseId ? texts.flatMap((text) => [...text.matchAll(FORMULA_TEMPLATE)].map((m) => m[1]!)) : [];
     if (formulas.length) targets.push(...databasesBehind(db, databaseId!, { formulas: [...new Set(formulas)] }));
     for (const id of targets) if (id && !getPageRole(db, userId, id)) throw notFound();
   }
