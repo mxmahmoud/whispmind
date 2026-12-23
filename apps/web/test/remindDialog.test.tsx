@@ -555,8 +555,143 @@ function hold() {
     done = resolve;
     refuse = reject;
   });
-  return { answer: () => does(() => done()), refuse: (message: string) => does(() => refuse(new Error(message))) };
+  return {
+    answer: () => does(() => done()),
+    refuse: (message: string) => does(() => refuse(new Error(message))),
+    // The same with a clock that is held.
+    answerNow: () => does0(() => done()),
+    refuseNow: (message: string) => does0(() => refuse(new Error(message))),
+  };
 }
+/** As `does`, under a clock that is held: what follows at once is let happen. */
+async function does0(fn: () => void) {
+  await act(async () => fn());
+  await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+}
+
+/** Moves the clock, and lets the app do what it does in between. */
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+/** Save, with the request on its way; from here on the clock only moves when `pass` moves it. */
+async function saveAndStall() {
+  await open([reminder]);
+  await anotherTime();
+  const request = hold();
+  vi.useFakeTimers();
+  await act(async () => propsOf(one("[data-remind-form]")).onSubmit({ preventDefault: () => {} }));
+  await pass(0);
+  expect(server.writes).toHaveLength(1);
+  return request;
+}
+const cancel = () => button(t("common.cancel"));
+const escape = () => act(async () => void window.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" })));
+
+describe("a reminder save that gets no answer", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("holds the ways out for ten seconds, and Cancel looks as unusable as Save", async () => {
+    await saveAndStall();
+    expect(propsOf(cancel()).disabled).toBe(true);
+    await pass(9_900);
+    await escape();
+    await does0(() => history.back());
+    expect(server.questions).toEqual([]);
+    expect(close).not.toHaveBeenCalled();
+    expect(propsOf(cancel()).disabled).toBe(true);
+  });
+
+  it("asks before it leaves once ten seconds have passed", async () => {
+    await saveAndStall();
+    await pass(10_000);
+    expect(propsOf(cancel()).disabled).toBeFalsy();
+    // The request is still on its way: nothing is sent twice.
+    expect(propsOf(button(t("common.save"))).disabled).toBe(true);
+    server.answers.push(false);
+    await does0(() => press(cancel()));
+    expect(server.questions).toEqual([t("common.discardChanges")]);
+    expect(close).not.toHaveBeenCalled();
+    await does0(() => press(cancel()));
+    await pass(1_500);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
+  });
+
+  it("closes as before when the answer comes after three seconds", async () => {
+    const request = await saveAndStall();
+    await pass(3_000);
+    await request.answerNow();
+    await pass(1_500);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(server.questions).toEqual([]);
+    expect(history.index).toBe(0);
+  });
+
+  it("shows why it failed with the form as it was, and counts anew for the next Save", async () => {
+    const request = await saveAndStall();
+    await pass(3_000);
+    await request.refuseNow("Not allowed");
+    await pass(0);
+    expect(server.alerts).toEqual(["Not allowed"]);
+    expect(propsOf(timeField()).value).toBe("07:30");
+    expect(propsOf(cancel()).disabled).toBeFalsy();
+    hold();
+    await act(async () => propsOf(one("[data-remind-form]")).onSubmit({ preventDefault: () => {} }));
+    // Ten seconds after the first Save, seven after the second.
+    await pass(7_000);
+    expect(propsOf(cancel()).disabled).toBe(true);
+    await pass(3_000);
+    expect(propsOf(cancel()).disabled).toBeFalsy();
+  });
+
+  it("leaves no clock running once the dialog is gone", async () => {
+    let show: (shown: boolean) => void = () => {};
+    function Page() {
+      const [shown, set] = useState(true);
+      show = set;
+      return shown ? <RemindPreset data={data} column={column} onClose={close} /> : null;
+    }
+    server.list = [reminder];
+    await draw(<Page />, "/");
+    await settled();
+    await anotherTime();
+    hold();
+    vi.useFakeTimers();
+    await act(async () => propsOf(one("[data-remind-form]")).onSubmit({ preventDefault: () => {} }));
+    await act(async () => show(false));
+    await pass(100);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("closes no dialog opened since, when an answer comes to one that was left by a link", async () => {
+    let show: (shown: boolean) => void = () => {};
+    let go: ReturnType<typeof useNavigate>;
+    function Page() {
+      go = useNavigate();
+      const [shown, set] = useState(true);
+      show = set;
+      return shown ? <RemindPreset data={data} column={column} onClose={() => set(false)} /> : null;
+    }
+    server.list = [reminder];
+    await draw(<Page />, "/");
+    await settled();
+    await anotherTime();
+    const request = hold();
+    vi.useFakeTimers();
+    await act(async () => propsOf(one("[data-remind-form]")).onSubmit({ preventDefault: () => {} }));
+    await pass(10_000);
+    // Discarded for another page, which takes the dialog with it; later the dialog is opened again.
+    await does0(() => void go("/page/other"));
+    await pass(1_500);
+    expect(address()).toBe("/page/other");
+    await act(async () => show(false));
+    await pass(10);
+    await act(async () => show(true));
+    await pass(100);
+    await request.answerNow();
+    await pass(1_500);
+    expect(doc.body.querySelector("[data-remind-form]")).not.toBeNull();
+    expect(history.index).toBe(1);
+  });
+});
 
 describe("leaving while a reminder is being saved", () => {
   it.each(WAYS)("neither asks nor leaves, and closes once the save is through: %s", async (_, leave) => {

@@ -103,10 +103,10 @@ export function useModalClose(fallback: () => void) {
 }
 
 /** A Cancel button that closes the surrounding Modal with its animation. */
-export function CancelButton({ onClose, label = t("common.cancel") }: { onClose: () => void; label?: string }) {
+export function CancelButton({ onClose, label = t("common.cancel"), disabled }: { onClose: () => void; label?: string; disabled?: boolean }) {
   const close = useModalClose(onClose);
   return (
-    <Button type="button" variant="ghost" onClick={close}>
+    <Button type="button" variant="ghost" onClick={close} disabled={disabled}>
       {label}
     </Button>
   );

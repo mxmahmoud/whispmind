@@ -31,13 +31,16 @@ const input = `rounded-md border border-neutral-300 bg-white px-2 text-sm outlin
 /** Marks the entry the dialog adds to the browser's history. */
 const MARK = "ntRemind";
 
+/** How long a save or a removal holds the ways out of the dialog: a request may never be answered. */
+const HOLD_MS = 10_000;
+
 /** What the router changes the address with. */
 type Navigator = ContextType<typeof NavigationContext>["navigator"];
 
 /**
  * The ways out of the dialog, as the overlay of a routine has them (routines/Overlay.tsx): with something changed it
  * asks first, also before the app goes to another page, and the browser's Back closes the dialog and leaves the database
- * page where it is. While `busy`, a save or a removal is on its way: nothing can be discarded any more, so the ways out
+ * page where it is. While `busy`, a save or a removal has just been sent: nothing can be discarded, so the ways out
  * neither ask nor leave. `close` closes the dialog with its animation; `leave` takes its entry out of the history, and
  * then calls what comes next.
  */
@@ -202,7 +205,7 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
   const closeRef = useRef<(() => void) | null>(null);
   /** Whether the form holds something that is not saved, noted by the form as it is drawn. */
   const changed = useRef(false);
-  /** Whether a save or a removal is on its way, noted by the form. */
+  /** Whether a save or a removal holds the ways out, noted by the form. */
   const saving = useRef(false);
   const ways = useWaysOut(
     () => {
@@ -255,6 +258,21 @@ function ReminderForm({
   changed.current = remindChanged(initial, form);
   const [customOffset, setCustomOffset] = useState(() => offsetChoice(form.offset) === "custom");
   const [saving, setSaving] = useState(false);
+  /** Set while a request holds the ways out; Cancel looks as unusable as Save then. */
+  const [holding, setHolding] = useState(false);
+  const release = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      clearTimeout(release.current);
+    };
+  }, []);
+  const hold = (on: boolean) => {
+    busy.current = on;
+    setHolding(on);
+  };
   const people = peopleColumns(data.properties);
   // A routine written by hand may have no name: it is called here what the list of routines calls it.
   const routineName = existing?.name || t("routine.list.untitled");
@@ -276,19 +294,23 @@ function ReminderForm({
 
   const finish = async (work: () => Promise<unknown>) => {
     setSaving(true);
-    busy.current = true;
+    hold(true);
+    // A request without an answer must not keep the person here: after a while the ways out ask again.
+    release.current = setTimeout(() => hold(false), HOLD_MS);
     let done = false;
     try {
       await work();
       await qc.invalidateQueries({ queryKey: automationsKey(data.id) });
-      closeRef.current?.();
+      // Left meanwhile: its close would now shut a dialog opened since.
+      if (!gone.current) closeRef.current?.();
       done = true;
     } catch (e) {
       void showAlert(e instanceof Error ? e.message : String(e));
     } finally {
+      clearTimeout(release.current);
       setSaving(false);
       // Once through, the dialog is fading out: there is still nothing to ask about.
-      busy.current = done;
+      hold(done);
     }
   };
 
@@ -460,7 +482,7 @@ function ReminderForm({
           </Button>
         )}
         <span className="ml-auto flex gap-2">
-          <CancelButton onClose={onClose} />
+          <CancelButton onClose={onClose} disabled={holding} />
           <Button type="submit" disabled={saving}>
             {t("common.save")}
           </Button>
