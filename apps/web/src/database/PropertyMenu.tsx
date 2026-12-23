@@ -46,6 +46,7 @@ import { ButtonEditor } from "../buttons/ButtonEditor";
 import { newOption, statusGroupLabel } from "./OptionPicker";
 import { canDropOn, canMove, moveOption, moveOptionTo, OPTION_DRAG_TYPE } from "./optionOrder";
 import { askConfirm } from "../lib/confirm";
+import { menuField } from "../lib/mobile";
 import { visibilityLabel } from "./propertyVisibility";
 import { Cell } from "./Cell";
 import { RemindPreset } from "./RemindPreset";
@@ -93,7 +94,7 @@ export function PropertyMenu({
   return (
     <div className="space-y-2 p-1">
       <input
-        autoFocus
+        ref={menuField}
         aria-label={t("property.name")}
         value={name}
         onChange={(e) => setName(e.target.value)}

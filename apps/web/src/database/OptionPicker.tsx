@@ -5,6 +5,7 @@ import { OPTION_CLASSES } from "./format";
 import { t } from "@whispmind/shared";
 import { randomId } from "../lib/browser";
 import { forInputMethod } from "../lib/focus";
+import { menuField } from "../lib/mobile";
 import { caretToEnd } from "./gridNav";
 import { usePopoverSide } from "./Popover";
 import { canDropOn, landsAfter, moveOptionTo, OPTION_DRAG_TYPE, pinnedFirst, startIndex } from "./optionOrder";
@@ -86,8 +87,10 @@ export function OptionPicker({
 
   const fieldRef = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
-    // Opened by a typed character: the next one goes after it.
-    if (initialQuery && fieldRef.current) caretToEnd(fieldRef.current);
+    if (!initialQuery || !fieldRef.current) return menuField(fieldRef.current);
+    // Opened by a typed character: the next one goes into the field too, after it.
+    fieldRef.current.focus();
+    caretToEnd(fieldRef.current);
   }, [initialQuery]);
   const isOpen = useRef(true);
   useEffect(() => {
@@ -162,7 +165,6 @@ export function OptionPicker({
     <div className={above ? "flex flex-col-reverse" : undefined}>
       <input
         ref={fieldRef}
-        autoFocus
         value={query}
         onChange={(e) => {
           const text = e.target.value;

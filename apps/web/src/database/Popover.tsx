@@ -148,7 +148,9 @@ export function Popover({
     <div
       ref={ref}
       style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width }}
-      className="nt-pop fixed z-50 max-h-[calc(100dvh-16px)] overflow-y-auto rounded-lg border border-neutral-200 bg-white p-1 text-sm shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+      // Can hold the focus when the field of a menu does not take it (see menuField).
+      tabIndex={-1}
+      className="nt-pop fixed z-50 max-h-[calc(100dvh-16px)] overflow-y-auto rounded-lg border border-neutral-200 bg-white p-1 text-sm shadow-xl outline-none dark:border-neutral-700 dark:bg-neutral-900"
     >
       <SideContext.Provider value={hugging ? (pos?.side ?? "below") : "below"}>{children}</SideContext.Provider>
     </div>,

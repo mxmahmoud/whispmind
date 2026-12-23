@@ -44,6 +44,7 @@ import { Cell, type CellProps } from "../src/database/Cell";
 import { TableView } from "../src/database/DatabaseTable";
 import { RowFormatProvider } from "../src/database/formatting";
 import { GridNavContext } from "../src/database/gridNav";
+import { notePress } from "../src/lib/mobile";
 
 const plain = { matches: FakeNode.prototype.matches, focus: FakeNode.prototype.focus, setSelectionRange: FakeNode.prototype.setSelectionRange };
 /** Where the caret was put: the text of the field, and the place. */
@@ -58,6 +59,8 @@ beforeEach(() => {
   sent.length = 0;
   carets = [];
   plugin.Cell = undefined;
+  // As the app notes it (watchPresses): the menus opened here are opened with a key.
+  notePress({ type: "keydown" });
   // What the fake page lacks of a browser: the type of a field, the fields whose caret can't be set, elements that can't
   // take the focus, and the one that loses it being told.
   Object.defineProperty(FakeNode.prototype, "type", {

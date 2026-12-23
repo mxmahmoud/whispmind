@@ -22,7 +22,6 @@ import {
 } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { sendOrQueue } from "../lib/offline";
-import { keepEditorUnfocused } from "../lib/mobile";
 import { pageTitle } from "../lib/tree";
 import { CalendarGrid, moveDate, placeRow, type CalendarEntry, type CalendarMode } from "./Calendar";
 import { colorLabel, OPTION_CLASSES } from "./format";
@@ -130,7 +129,7 @@ export function CalendarBlockView({ node, updateAttributes, editor, extension }:
     "flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200";
 
   return (
-    <NodeViewWrapper className="calendar-block my-4" contentEditable={false} data-drag-handle="" data-calendar-block="" onMouseDown={keepEditorUnfocused}>
+    <NodeViewWrapper className="calendar-block my-4" contentEditable={false} data-drag-handle="" data-calendar-block="">
       {sources.length > 0 && (
         <div className="mb-1 flex flex-wrap items-center gap-1.5 text-xs">
           {loaded.map(({ source, data }) => {

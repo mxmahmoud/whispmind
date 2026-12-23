@@ -12,6 +12,7 @@ vi.hoisted(() => {
 });
 
 import { OptionPicker } from "../src/database/OptionPicker";
+import { notePress } from "../src/lib/mobile";
 
 const option = (id: string, name: string, group?: SelectOption["group"]): SelectOption => ({ id, name, color: "gray", ...(group ? { group } : {}) });
 const TAGS = [option("a", "Garden"), option("b", "House"), option("c", "Household"), option("d", "Travel")];
@@ -31,6 +32,8 @@ beforeEach(() => {
   changes = [];
   closed = 0;
   carets = [];
+  // As the app notes it (watchPresses): the menu is opened with a key.
+  notePress({ type: "keydown" });
   Object.defineProperty(FakeNode.prototype, "type", {
     configurable: true,
     get(this: FakeNode) {

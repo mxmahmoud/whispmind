@@ -5,6 +5,7 @@ import { PropertyIcon } from "./icons";
 import { typeLabel } from "./format";
 import { useDatabaseList, type useDatabaseActions } from "./hooks";
 import { usePluginPropertyTypes } from "../plugins/registry";
+import { menuField } from "../lib/mobile";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
 
@@ -154,7 +155,7 @@ function RelationSetup({ data, onCreate }: { data: DatabaseData; onCreate: (data
     <div>
       <div className="px-2 py-1 text-xs text-neutral-500">{t("relation.which")}</div>
       <input
-        autoFocus
+        ref={menuField}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t("relation.search")}

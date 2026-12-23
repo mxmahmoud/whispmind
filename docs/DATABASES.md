@@ -49,6 +49,10 @@ when a row is added, rows added every week or collected from the web by the AI. 
 On a phone, the bar shows the magnifier, **Filter**, **Sort** and **More**. Every other tool (grouping, formatting,
 properties, templates, routines, the form) is in the list that **More** opens, above the exports and imports.
 
+On a touch screen, a menu that is a list to pick from (**Filter**, the options of a select cell, the rows of a relation,
+the menu of a row, of a view or of a property) opens without the keyboard, so that the list stays in sight: tap its
+field to search or to rename. Opened with a key, a mouse or a trackpad, the field is ready to type into.
+
 ## Searching a view
 
 The **magnifier** in the bar above a database opens a search box: the rows of the current view are filtered as you type,

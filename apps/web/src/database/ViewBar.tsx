@@ -66,7 +66,7 @@ import { boardGroupProp } from "./BoardView";
 import type { useDatabaseActions } from "./hooks";
 import { api } from "../lib/api";
 import { askConfirm, forInputMethod, showAlert } from "../lib/confirm";
-import { useIsMobile } from "../lib/mobile";
+import { menuField, useIsMobile } from "../lib/mobile";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
 
@@ -799,7 +799,7 @@ function ViewMenu({
   return (
     <div>
       <input
-        autoFocus
+        ref={menuField}
         aria-label={t("view.name")}
         value={name}
         onChange={(e) => setName(e.target.value)}

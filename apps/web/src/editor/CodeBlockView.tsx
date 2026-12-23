@@ -4,6 +4,7 @@ import { Check, ChevronDown, Copy, Pencil, WrapText } from "lucide-react";
 import { t } from "@whispmind/shared";
 import { Popover } from "../database/Popover";
 import { copyText } from "../lib/browser";
+import { menuField } from "../lib/mobile";
 import { CODE_LANGUAGES, MERMAID, PLAIN_TEXT, isMermaid, languageLabel, resolveLanguage } from "./codeLanguages";
 import { MermaidPreview } from "./MermaidPreview";
 
@@ -197,7 +198,7 @@ function LanguageMenu({
         }}
       >
         <input
-          autoFocus
+          ref={menuField}
           value={query}
           onChange={(e) => (setQuery(e.target.value), setActive(0))}
           placeholder={t("codeBlock.searchLanguage")}

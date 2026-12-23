@@ -8,7 +8,7 @@ import { atLeast, type DatabaseData, type ViewOwner } from "@whispmind/shared";
 import { api, isOfflineError } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
-import { keepEditorUnfocused } from "../lib/mobile";
+import { focusOnOpen } from "../lib/mobile";
 import { DatabaseTable, DatabaseViews } from "./DatabaseTable";
 import { dbKey, useDatabase, useDatabaseList } from "./hooks";
 import { t } from "@whispmind/shared";
@@ -63,7 +63,7 @@ export function DatabaseBlockView({ node, extension, editor, updateAttributes }:
  */
 function InnerDrags({ children }: { children: ReactNode }) {
   return (
-    <div onDragStart={(e) => e.stopPropagation()} onMouseDown={keepEditorUnfocused}>
+    <div onDragStart={(e) => e.stopPropagation()}>
       {children}
     </div>
   );
@@ -166,7 +166,7 @@ function LinkedViewSetup({ editable, onPick }: { editable: boolean; onPick: (id:
         <Link2 size={14} className="text-neutral-400" /> {t("linkedView.choose")}
       </div>
       <input
-        autoFocus
+        autoFocus={focusOnOpen()}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t("linkedView.search")}

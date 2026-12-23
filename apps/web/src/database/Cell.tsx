@@ -32,6 +32,7 @@ import { linkHref, phoneHref, t, uniqueIdText } from "@whispmind/shared";
 import { pageIcon } from "../lib/icons";
 import { showAlert } from "../lib/confirm";
 import { forInputMethod } from "../lib/focus";
+import { menuField } from "../lib/mobile";
 import { caretToEnd, GridNavContext, typesIntoCell } from "./gridNav";
 
 export interface CellProps {
@@ -646,7 +647,7 @@ function RelationPicker({ prop, value, onChange }: CellProps) {
   return (
     <div className={above ? "flex flex-col-reverse" : undefined}>
       <input
-        autoFocus
+        ref={menuField}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t("cell.searchIn", { title: pageTitle(target.data?.title ?? "") })}
