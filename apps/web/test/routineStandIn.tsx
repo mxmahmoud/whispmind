@@ -46,6 +46,8 @@ export const standIn = {
   refusal: null as ApiError | null,
   /** While set, a save is answered only once it is resolved: the request is on its way. */
   held: null as Promise<void> | null,
+  /** The next new routine is stored, under the id it was sent with, and the answer is lost on its way. */
+  lost: false,
   /** The answers to the questions asked, in order; "yes" when none is left. */
   answers: [] as boolean[],
   questions: [] as string[],
@@ -92,8 +94,15 @@ export const standIn = {
       await standIn.held;
     }
     if (create) {
-      const created = automation({ ...init.body, id: "made", databaseId: route === "/automations" ? null : route.split("/")[2]! });
+      // Sent again under the same id: what is there already is answered as it is.
+      const before = standIn.routines.get(init.body.id);
+      if (before) return { automation: before };
+      const created = automation({ ...init.body, id: standIn.lost ? init.body.id : "made", databaseId: route === "/automations" ? null : route.split("/")[2]! });
       standIn.routines.set(created.id, created);
+      if (standIn.lost) {
+        standIn.lost = false;
+        throw new ApiError(0, "offline", "You're offline");
+      }
       return { automation: created };
     }
     const stored = id ? standIn.routines.get(id) : undefined;
@@ -186,7 +195,7 @@ export function setup({ small = false }: { small?: boolean } = {}) {
   doc = new FakeDocument();
   history = new FakeHistory();
   phone = small;
-  Object.assign(standIn, { user: { id: "u1", name: "Alex", role: "member" }, ai: true, weather: true, refusal: null, held: null });
+  Object.assign(standIn, { user: { id: "u1", name: "Alex", role: "member" }, ai: true, weather: true, refusal: null, held: null, lost: false });
   standIn.routines.clear();
   standIn.detail.clear();
   standIn.calls.length = 0;

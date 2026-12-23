@@ -11,6 +11,7 @@ import {
 } from "@whispmind/shared";
 import { hasLiveRun } from "../database/automationForm";
 import { api, ApiError } from "../lib/api";
+import { randomId } from "../lib/browser";
 
 /*
  * The requests of one routine: reading it, saving, switching, running and deleting it, and the results that wait for an
@@ -44,20 +45,63 @@ export function useRoutine(id: string | null) {
   });
 }
 
+/**
+ * Whether a write was refused, and so changed nothing. After any other failure that isn't known: no answer came, or the
+ * server failed over it.
+ */
+export const isRefusal = (error: unknown): error is ApiError => error instanceof ApiError && error.status >= 400 && error.status < 500;
+
+/**
+ * A new automation under the id it is made with. The same one is sent with every try: the person's next one after an answer
+ * that was lost, and the one a browser makes by itself when a connection closes. The server makes it once.
+ */
+export interface NewAutomation {
+  id: string;
+  /** Sent before, and what became of it isn't known. */
+  unsure?: boolean;
+}
+
+/** The same whatever the order of the keys, and whether what is left out is there as undefined. */
+const plain = (value: unknown) =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+  );
+
+/** Whether a stored automation is as `body` asks for it. */
+const isAsSent = (stored: Automation, body: AutomationSaveInput) =>
+  Object.entries(body).every(([key, value]) => value === undefined || plain(value) === plain(stored[key as keyof Automation]));
+
+/** Makes an automation of a database, or (null) one of the person's own. */
+export async function makeAutomation(made: NewAutomation, databaseId: string | null, body: AutomationSaveInput, signal?: AbortSignal): Promise<Automation> {
+  try {
+    const path = databaseId ? `/databases/${databaseId}/automations` : "/automations";
+    const { automation } = await api<{ automation: Automation }>(path, { method: "POST", body: { ...body, id: made.id }, signal });
+    // Made by an earlier try, it is as that one said: the server changes nothing for being asked again.
+    if (!made.unsure || !automation || isAsSent(automation, body)) return automation;
+    signal?.throwIfAborted();
+    return (await api<{ automation: Automation }>(`/automations/${made.id}`, { method: "PUT", body, signal })).automation;
+  } catch (error) {
+    if (!isRefusal(error)) made.unsure = true;
+    // Somebody else's by now, or never this one: the next try is for another.
+    else if (error.code === "id_taken") Object.assign(made, { id: randomId(), unsure: false });
+    throw error;
+  }
+}
+
 export interface SaveRoutine {
   /** Null for a new one, which goes to its database, or to the person's own routines. */
   id: string | null;
   databaseId: string | null;
   body: AutomationSaveInput;
+  /** Of a new one, for every try the same. */
+  made: NewAutomation;
 }
 
 export function useSaveRoutine() {
   const queries = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, databaseId, body }: SaveRoutine) => {
-      const path = id ? `/automations/${id}` : databaseId ? `/databases/${databaseId}/automations` : "/automations";
-      return (await api<{ automation: Automation }>(path, { method: id ? "PUT" : "POST", body })).automation;
-    },
+    mutationFn: async ({ id, databaseId, body, made }: SaveRoutine) =>
+      id ? (await api<{ automation: Automation }>(`/automations/${id}`, { method: "PUT", body })).automation : makeAutomation(made, databaseId, body),
     onSuccess: (automation) => refresh(queries, automation.id),
   });
 }

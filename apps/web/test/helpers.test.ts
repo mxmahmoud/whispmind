@@ -91,6 +91,40 @@ describe("native conditional response provenance", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it("says when an answer is the offline copy, and takes one that breaks off on its way for none", async () => {
+    const json = { "content-type": "application/json" };
+    const brokenOff = new ReadableStream({ start: (stream) => (stream.enqueue(new TextEncoder().encode('{"auto')), stream.error(new TypeError("network error"))) });
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response('{"value":6}', { headers: { ...json, "x-whispmind-offline": "1" } }))
+      .mockResolvedValueOnce(new Response('{"value":7}', { headers: json }))
+      .mockResolvedValueOnce(new Response(brokenOff, { headers: json }))
+      .mockResolvedValueOnce(new Response("{auto", { headers: json }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const onCopy = vi.fn();
+      expect(await api("/x", { onCopy })).toEqual({ value: 6 });
+      expect(onCopy).toHaveBeenCalledTimes(1);
+      expect(await api("/x", { onCopy })).toEqual({ value: 7 });
+      expect(onCopy).toHaveBeenCalledTimes(1);
+      expect(isOfflineError(await api("/x", { method: "POST", body: {} }).catch((e: unknown) => e))).toBe(true);
+      // This one came whole: trying again would only bring the same.
+      expect(await api("/x").catch((e: unknown) => e)).toBeInstanceOf(SyntaxError);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("doesn't take the server for away because a request was cancelled", async () => {
+    const fetch = vi.fn((_url: string, { signal }: { signal: AbortSignal }) => new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason))));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const before = getConnectivityGeneration();
+      const request = new AbortController();
+      const answer = api("/x", { signal: request.signal }).catch((e: unknown) => e);
+      request.abort();
+      expect(isOfflineError(await answer)).toBe(true);
+      expect(getConnectivityGeneration()).toBe(before);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("recognises the offline copy's mark under its current name and its name before the rename", () => {
     expect(fromOfflineCopy(new Headers({ "x-whispmind-offline": "1" }))).toBe(true);
     expect(fromOfflineCopy(new Headers({ "x-nootion-offline": "1" }))).toBe(true);

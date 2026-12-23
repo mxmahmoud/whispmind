@@ -156,6 +156,48 @@ describe("saving", () => {
     expect(body()).not.toHaveProperty("access");
   });
 
+  it("makes one routine when the answer to the first save was lost, as it was asked for last", async () => {
+    standIn.ai = false;
+    await create();
+    await type(name(), "Plants");
+    await writeTitle("Water the plants");
+    standIn.lost = true;
+    await save();
+    expect(one("[role='alert']", one("[data-overlay-actions]")).textContent).toBe("You're offline");
+    expect(address()).toBe("/routines/new");
+    await type(name(), "Garden");
+    await save();
+    const [first, second] = standIn.sent("POST");
+    expect(first!.body.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(second!.body.id).toBe(first!.body.id);
+    expect(standIn.sent("PUT")).toMatchObject([{ path: `/automations/${first!.body.id}`, body: { name: "Garden" } }]);
+    expect([...standIn.routines.values()].map((r) => r.name)).toEqual(["Garden"]);
+    expect(address()).toBe(`/routines/${first!.body.id}`);
+    expect(shownName()).toBe("Garden");
+  });
+
+  it("sends the same id again after a refusal, and nothing more when it was not stored", async () => {
+    standIn.ai = false;
+    await create();
+    await writeTitle("Water the plants");
+    for (const refusal of [new ApiError(0, "offline", "You're offline"), new ApiError(409, "too_many", "Too many")]) {
+      standIn.refusal = refusal;
+      await save();
+    }
+    await save();
+    expect(standIn.calls.filter((c) => c.method !== "GET").map((c) => c.method)).toEqual(["POST", "POST", "POST"]);
+    expect(new Set(standIn.sent("POST").map((c) => c.body.id)).size).toBe(1);
+    // Another new routine has an id of its own.
+    const before = standIn.sent("POST")[0]!.body.id;
+    await teardown();
+    setup();
+    standIn.ai = false;
+    await create();
+    await writeTitle("Water the plants");
+    await save();
+    expect(body().id).not.toBe(before);
+  });
+
   it("says at its row what is blank, not what the schema calls it", async () => {
     await create();
     await type(name(), "Plants");

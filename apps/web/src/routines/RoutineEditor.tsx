@@ -8,11 +8,12 @@ import { Button } from "../components/ui";
 import { canRunNow, hasRow, liveRun, takesOver } from "../database/automationForm";
 import { useDatabaseList } from "../database/hooks";
 import { api, ApiError } from "../lib/api";
+import { randomId } from "../lib/browser";
 import { askConfirm, showAlert } from "../lib/confirm";
 import { useIsMobile } from "../lib/mobile";
 import { useUserDirectory } from "../lib/queries";
 import { useSession } from "../lib/session";
-import { routineErrorText, useDeleteRoutine, useRoutine, useRoutineEnabled, useRunRoutine, useSaveRoutine } from "./api";
+import { routineErrorText, useDeleteRoutine, useRoutine, useRoutineEnabled, useRunRoutine, useSaveRoutine, type NewAutomation } from "./api";
 import { EditorHeader, type EditorTab } from "./EditorHeader";
 import {
   bodyOf,
@@ -275,6 +276,8 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
   const latest = useRef(draft);
   latest.current = draft;
   const edits = useRef(0);
+  /** What a new routine is made as, by the database it goes to: a save that got no answer is sent again as the same one. */
+  const makes = useRef(new Map<string | null, NewAutomation>());
   const [open, setOpen] = useState<SectionId | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [justSaved, setJustSaved] = useState(false);
@@ -411,7 +414,9 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     const before = edits.current;
     let stored: Automation;
     try {
-      stored = await save.mutateAsync({ id: form.id, databaseId: form.databaseId, body: bodyOf(next) });
+      const made = makes.current.get(form.databaseId) ?? { id: randomId() };
+      makes.current.set(form.databaseId, made);
+      stored = await save.mutateAsync({ id: form.id, databaseId: form.databaseId, body: bodyOf(next), made });
     } catch (error) {
       refuse(error, form);
       return null;
