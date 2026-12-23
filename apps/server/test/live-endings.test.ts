@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import type { ServerResponse } from "node:http";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import WebSocket from "ws";
 import * as Y from "yjs";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
-import { sessions } from "../src/db/schema.js";
+import * as collab from "../src/collab.js";
+import { pages, sessions } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { startFakeOidc, type FakeOidc } from "./oidc-fake.js";
 
@@ -295,6 +296,38 @@ describe("an open editor when access changes", { timeout: 40_000 }, () => {
     ok(await boris.post(`/api/pages/${page}/move`, { parentId: parent }));
     write(owner.doc, "Back in the project");
     await receives(other, "Back in the project");
+  });
+
+  it("a move whose links can't be rewritten still ends the editors of those who lost the page", async () => {
+    const space = await makeSpace();
+    ok(await boris.put(`/api/workspaces/${space}/members`, { userId: await eve.id(), role: "editor" }));
+    const parent = await boris.createPage(space, "Project");
+    const page = await boris.createPage(space, "Ideas", parent);
+    await share(parent, aliceId);
+    const owner = await edit(boris, page);
+    const other = await edit(alice, page);
+    const member = await edit(eve, page);
+    const place = () => app.db.select({ parentId: pages.parentId, workspaceId: pages.workspaceId }).from(pages).where(eq(pages.id, page)).get();
+
+    // The page has moved by the time its link is taken out of the page it was under, and that fails.
+    const unlink = vi.spyOn(collab, "unlinkChildPage").mockRejectedValue(new Error("The link stays"));
+    try {
+      expect((await boris.post(`/api/pages/${page}/move`, { parentId: null })).statusCode).toBe(500);
+      expect(place()).toEqual({ parentId: null, workspaceId: space });
+      await receives(member, await expectCutOff(other, owner));
+      expect(member.stillOpen()).toBe(true);
+
+      // To another space: everybody's editors, as whoever was in the old one may have lost it.
+      ok(await boris.post(`/api/pages/${page}/move`, { parentId: parent }));
+      const personal = await boris.personalWorkspace();
+      expect((await boris.post(`/api/pages/${page}/move`, { workspaceId: personal, parentId: null })).statusCode).toBe(500);
+      expect(place()).toEqual({ parentId: null, workspaceId: personal });
+      await expect.poll(member.stillOpen, SOON).toBe(false);
+      await expect.poll(member.turnedAway, SOON).toBe(true);
+      expect(unlink).toHaveBeenCalledTimes(2);
+    } finally {
+      unlink.mockRestore();
+    }
   });
 
   it("lowering or removing a page share closes that person's editors only", async () => {
