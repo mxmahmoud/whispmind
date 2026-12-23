@@ -59,8 +59,12 @@ export const server = {
   locked: false,
   /** Turned away on the live connection, whatever the requests answer (a proxy that passes a wrong address on, say). */
   turnsAway: null as "socket" | "document" | null,
+  /** The live connection takes no changes, whatever the requests answer. */
+  opensReadOnly: false,
   /** Answers of requests wait for this. */
   held: null as Promise<void> | null,
+  /** The next requests to these addresses are answered with 503, so many times each. */
+  fails: {} as Record<string, number>,
   /** The service worker answers from its copies. */
   copies: false,
   /** A proxy in front of the server answers with a page of its own. */
@@ -69,6 +73,8 @@ export const server = {
   open: new Set<Open>(),
   /** The requests, and the changes that came over live connections, in order. */
   requests: [] as string[],
+  /** When each of the requests came. */
+  times: [] as number[],
   changes: [] as { person: string; at: number }[],
   /** The words the editors came with. */
   tokens: [] as string[],
@@ -111,9 +117,14 @@ async function fakeFetch(url: string, init: { signal?: AbortSignal } = {}) {
   const asked = url.replace(/^\/api/, "");
   const path = asked.replace("?visit=false", "");
   server.requests.push(asked);
+  server.times.push(Date.now());
   const gone = new Promise<never>((_, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
   await Promise.race([server.held ?? new Promise((r) => setTimeout(r, 5)), gone]);
   if (!server.reachable) throw new TypeError("Failed to fetch");
+  if (server.fails[asked]) {
+    server.fails[asked]!--;
+    return new Response(JSON.stringify({ error: "internal", message: "Something went wrong" }), { status: 503, headers: { "content-type": "application/json" } });
+  }
   return answer(path);
 }
 
@@ -161,7 +172,7 @@ class FakeSocket extends EventTarget {
       read.uint();
       const token = read.text();
       server.tokens.push(token);
-      const readOnly = server.locked || !atLeast(server.role, "editor");
+      const readOnly = server.opensReadOnly || server.locked || !atLeast(server.role, "editor");
       if (!server.role || server.turnsAway === "document" || (token !== open.person && token !== "session")) return reply(AUTH, 1, ...text("permission-denied"));
       open.documents.set(name, { readOnly });
       return reply(AUTH, 2, ...text(readOnly ? "readonly" : "read-write"));
@@ -330,9 +341,9 @@ export const reload = vi.fn();
 export function setup() {
   vi.useFakeTimers();
   doc = new FakeDocument();
-  Object.assign(server, { signedIn: "alex", reachable: true, role: "editor", locked: false, turnsAway: null, held: null, copies: false, proxyPage: false, doc: new Y.Doc() });
+  Object.assign(server, { signedIn: "alex", reachable: true, role: "editor", locked: false, turnsAway: null, opensReadOnly: false, held: null, fails: {}, copies: false, proxyPage: false, doc: new Y.Doc() });
   server.open.clear();
-  for (const list of [server.requests, server.changes, server.tokens]) list.length = 0;
+  for (const list of [server.requests, server.times, server.changes, server.tokens]) list.length = 0;
   LocalCopy.stores.clear();
   LocalCopy.marks.clear();
   LocalCopy.opened.clear();
@@ -345,7 +356,7 @@ export function setup() {
   const timers = Object.fromEntries((["setTimeout", "clearTimeout", "setInterval", "clearInterval"] as const).map((name) => [name, (...args: unknown[]) => (globalThis[name] as (...args: unknown[]) => unknown)(...args)]));
   vi.stubGlobal("document", doc);
   vi.stubGlobal("location", place);
-  vi.stubGlobal("navigator", { onLine: true, platform: "", maxTouchPoints: 0 });
+  vi.stubGlobal("navigator", { onLine: true, platform: "", userAgent: "", maxTouchPoints: 0 });
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
   vi.stubGlobal("indexedDB", {});
   vi.stubGlobal("HTMLElement", class {});
@@ -396,21 +407,25 @@ export async function watch(ms: number): Promise<string[]> {
 
 /** Draws the app: signed in it shows `children`, else the sign-in page, as App.tsx does. */
 export async function draw(children: ReactNode) {
-  const { createRoot } = await import("react-dom/client");
-  const { SessionProvider, useSession } = await import("../src/lib/session");
+  const { useSession } = await import("../src/lib/session");
   function App() {
     const { user, loading } = useSession();
     return loading ? <p>{t("common.loading")}</p> : user ? children : <p>The sign-in page</p>;
   }
+  await drawApp(<App />);
+}
+
+/** Draws `app` with a session around it, at an address of the app. */
+export async function drawApp(app: ReactNode, at = "/") {
+  const { createRoot } = await import("react-dom/client");
+  const { SessionProvider } = await import("../src/lib/session");
   root = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);
   queries = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: "always" } } });
   await act(async () =>
     root!.render(
       <QueryClientProvider client={queries}>
-        <MemoryRouter>
-          <SessionProvider>
-            <App />
-          </SessionProvider>
+        <MemoryRouter initialEntries={[at]}>
+          <SessionProvider>{app}</SessionProvider>
         </MemoryRouter>
       </QueryClientProvider>,
     ),
