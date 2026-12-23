@@ -5,11 +5,13 @@ import WebSocket from "ws";
 import * as Y from "yjs";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { pages } from "../src/db/schema.js";
+import { changesSince, type SyncPage } from "../src/sync.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 /*
  * An open editor belongs to one person, and to a page that can be locked. The editor says whom it was opened for, and a
- * page is not opened on it under somebody else's sign-in; after a lock and after an unlock it is back within three seconds.
+ * page is not opened on it under somebody else's sign-in; after a lock and after an unlock it is back within three seconds,
+ * also when these come from a computer, by the desktop sync.
  */
 
 let app: FastifyInstance;
@@ -185,5 +187,58 @@ describe("an open editor when the page is locked and unlocked", { timeout: 40_00
     } finally {
       socket.close = close;
     }
+  });
+});
+
+describe("an open editor when a sync push changes the page", { timeout: 40_000 }, () => {
+  /** Pushes the page as a computer has it, with these fields changed there at this time. */
+  async function push(fields: Partial<SyncPage>, at: number) {
+    const space = await boris.personalWorkspace();
+    const mine = changesSince(app.db, space, 0, null, 1000).changes.find((c) => c.entity === "page" && c.id === page);
+    if (mine?.entity !== "page" || mine.deleted) throw new Error("not there");
+    const fieldClock = Object.fromEntries(Object.keys(fields).map((field) => [field, at]));
+    const res = await boris.post(`/api/sync/${space}/push`, { peer: "computer-0001", changes: [{ entity: "page", id: page, data: { ...mine.data, ...fields, fieldClock } }] });
+    expect(res.statusCode, res.body).toBe(200);
+    return app.db.select({ title: pages.title, locked: pages.locked }).from(pages).where(eq(pages.id, page)).get();
+  }
+  /** Until the editor has the page open again, with this right. */
+  const back = ({ provider }: ReturnType<typeof open>, scope: "readonly" | "read-write") =>
+    expect.poll(() => provider.isSynced && provider.isAuthenticated && provider.authorizedScope === scope, SOON).toBe(true);
+
+  it("is closed when that locks or unlocks it, and comes back read-only or editable", async () => {
+    const other = await boris.createPage(await boris.personalWorkspace(), "Appointments");
+    const here = open(alice, aliceId);
+    const elsewhere = open(boris, borisId, other);
+    await expect.poll(() => here.provider.isSynced && elsewhere.provider.isSynced, SOON).toBe(true);
+    write(here.doc, "Before the lock");
+    const now = Date.now();
+
+    expect(await push({ locked: true }, now + 1000)).toMatchObject({ locked: true });
+    await expect.poll(() => here.codes, SOON).toEqual([4000]);
+    await back(here, "readonly");
+    write(here.doc, "While it is locked");
+    await wait(2500);
+    expect(stored().text).toContain("Before the lock");
+    expect(stored().text).not.toContain("While it is locked");
+
+    expect(await push({ locked: false }, now + 2000)).toMatchObject({ locked: false });
+    await expect.poll(() => here.codes, SOON).toEqual([4000, 4000]);
+    await back(here, "read-write");
+    expect(elsewhere.codes).toEqual([]);
+  });
+
+  it("stays open when that leaves the lock as it is", async () => {
+    const here = open(alice, aliceId);
+    await expect.poll(() => here.provider.isSynced, SOON).toBe(true);
+    const now = Date.now();
+    expect(await push({ title: "Ideas for the garden" }, now + 1000)).toEqual({ title: "Ideas for the garden", locked: false });
+    // Unlocked there as well, and locked before it was unlocked here.
+    expect(await push({ locked: false }, now + 2000)).toMatchObject({ locked: false });
+    expect(await push({ locked: true }, now + 1000)).toMatchObject({ locked: false });
+    // By a computer that says nothing of the lock.
+    expect(await push({ locked: undefined }, now + 3000)).toMatchObject({ locked: false });
+    await wait(500);
+    expect(here.codes).toEqual([]);
+    expect(here.provider.isSynced).toBe(true);
   });
 });

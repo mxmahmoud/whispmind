@@ -728,6 +728,8 @@ export async function applyChanges(
   const pagesAdded: string[] = [];
   /** Stored pages that a push puts in the trash or restores. */
   const trashChanged: string[] = [];
+  /** Stored pages that these changes lock or unlock. */
+  const lockChanged: string[] = [];
 
   if (opts.users && !opts.pusher) await addPeople(db, opts.users);
   // Files first, outside the transaction: an attachment is added only once its file is here.
@@ -1155,6 +1157,7 @@ export async function applyChanges(
               if ("propertiesDisplay" in f) set.propertiesDisplay = (f.propertiesDisplay as PropertiesDisplay | null | undefined) ?? null;
               tx.update(pages).set(set).where(eq(pages.id, p.id)).run();
               if ("deletedAt" in f) trashChanged.push(p.id);
+              if (set.locked !== undefined && set.locked !== row.locked) lockChanged.push(p.id);
               applied++;
             }
             if (p.content && mergeContent(row.contentState, p.content)) {
@@ -1276,6 +1279,8 @@ export async function applyChanges(
         }
       }),
     );
+    // As where the app does the same (routes/pages.ts), and before anything is waited for: an open editor could write on to a locked page.
+    for (const id of lockChanged) collab?.closePage(id);
   } finally {
     release();
     await ahead?.done();
