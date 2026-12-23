@@ -208,7 +208,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       for (const workspaceId of toDelete) {
         // Pages of other spaces that an earlier version left below theirs stay, at the top of their own space.
         const own = tx.select({ id: pages.id }).from(pages).where(eq(pages.workspaceId, workspaceId)).all();
-        letGoOfOtherSpaces(tx, { id: own.map((p) => p.id), workspaceId });
+        letGoOfOtherSpaces(tx, { id: own.map((p) => p.id), workspaceId }, { forGood: true });
       }
       if (toDelete.length) tx.delete(workspaces).where(inArray(workspaces.id, toDelete)).run();
       // Sessions, memberships and shares go with the account; what it wrote in shared spaces stays.

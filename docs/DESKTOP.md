@@ -122,7 +122,11 @@ When a page or a database is moved to another space on the server, the app follo
 added right below it on the computer meanwhile (rows, subpages, their files and comments) is not taken by the server: it
 stays on that computer, and the app shows no message. Later changes of it are left out too. With both spaces linked, the
 computer shows such a row in its database in the new space, and such a subpage at the top of its old space. With the
-other space not linked, the subpage shows at the top of its space, and the row is found only by search.
+other space not linked, the subpage shows at the top of its space, and the row is found only by search. A row shown in
+its database that way stays in it when the database is put in the trash on that computer, and is there again when it is
+restored; so does a synced block added to the page. When the database or the page is then deleted for good on that
+computer, they are not deleted with it: they go to the top of their old space, where the server takes them and the row is
+found by search.
 
 What was added further down, such as the rows of a new database on the moved page, is left out as well when it comes in
 the same push as what it hangs on. What comes in a later push, because there were more than 100 changes or because it
@@ -167,10 +171,9 @@ both sides before and after changing a column's type.
 Rows that somebody put into a database of another space through the sync of an earlier version belong to their own space
 alone. On a server, that database doesn't show or count them, whoever reads it, and its copies and exports don't hold
 them. Somebody with a role in the space the rows belong to, or with a share of the row itself, finds them with a search
-and can open or remove them; the export of that space holds their pages. Their cells are kept but not shown, and are
-there again when the database is moved into the space of the rows. When the database is moved to another space than
-theirs, put in the trash, restored or deleted for good, in the app or by a sync, they stay in their own space and are in
-no database any more.
+and can open or remove them; the export of that space holds their pages. Their cells are kept but not shown. When the
+database is moved to another space, theirs included, put in the trash, restored or deleted for good, in the app or by a
+sync, they stay in their own space and are in no database any more.
 
 [Routines](ROUTINES.md) are not synced, and a row that arrives through the sync sets off none that wait for a change. A
 column renamed on either side is renamed in the steps of the other side's routines and button columns when the change

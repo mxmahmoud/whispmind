@@ -55,7 +55,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
       }
       const removed = db.transaction((tx) => {
         const batch = tx.select({ id: pages.id }).from(pages).where(eq(pages.workspaceId, workspaceId)).limit(DELETE_BATCH).all().map((p) => p.id);
-        letGoOfOtherSpaces(tx, { id: batch, workspaceId });
+        letGoOfOtherSpaces(tx, { id: batch, workspaceId }, { forGood: true });
         return tx.delete(pages).where(inArray(pages.id, batch)).run().changes;
       });
       deleted += removed;

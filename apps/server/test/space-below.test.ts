@@ -494,16 +494,17 @@ describe("what hangs in another space", () => {
     expect(everythingIn(office)).toEqual(before);
   });
 
-  it("is a row of the database again once that is moved into its space", async () => {
+  it("is no row of the database either once that is moved into its space", async () => {
     ok(await admin.put(`/api/workspaces/${team}/members`, { userId: robinId, role: "editor" }));
     const seen = ok(await robin.get(`/api/databases/${tasks}`));
     ok(await robin.post(`/api/pages/${plans}/move`, { workspaceId: team, parentId: null }));
-    // A browser that has the database already is told of it.
     const now = await robin.request("GET", `/api/databases/${tasks}`, undefined, { "if-none-match": seen.headers.etag as string });
-    expect(titles(ok(now).json().database.rows)).toEqual(["Paint the fence", "Their row"]);
+    expect(titles(ok(now).json().database.rows)).toEqual(["Paint the fence"]);
+    // Its cells are stored as they were.
+    expect(stored(theirRow)).toMatchObject({ workspaceId: team, parentId: null, props: { [amount]: 1234.5, [due]: { start: "2027-02-02" } } });
   });
 
-  it("has a number of the database to itself then, as that isn't given to another row meanwhile", async () => {
+  it("keeps a number of the database to itself, as that isn't given to another row while it is left there", async () => {
     ok(await admin.put(`/api/workspaces/${team}/members`, { userId: robinId, role: "editor" }));
     const number = await makeColumn(robin, tasks, "Number", "unique_id");
     setCells(theirRow, { [number]: 2 });
@@ -512,7 +513,8 @@ describe("what hangs in another space", () => {
     expect(everythingIn(team)).toEqual(before);
     ok(await robin.post(`/api/pages/${plans}/move`, { workspaceId: team, parentId: null }));
     const numbers = Object.fromEntries((await database(robin)).rows.map((row) => [row.id, row.values[number]]));
-    expect(numbers).toEqual({ [task]: 1, [theirRow]: 2, [mow]: 3 });
+    expect(numbers).toEqual({ [task]: 1, [mow]: 3 });
+    expect(stored(theirRow)!.props![number]).toBe(2);
   });
 
   it("can't be set to repeat when it is a row template, as no row could be made from it; what was set before can be removed", async () => {

@@ -467,7 +467,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const ids = crossing ? subtreeIds(db, page) : [];
     db.transaction((tx) => {
       if (crossing) {
-        letGoOfOtherSpaces(tx, page, to);
+        // Those of the space it goes to as well, before all of them are in one space.
+        letGoOfOtherSpaces(tx, page);
         moveSubtreeToSpace(tx, ids, from, to);
       }
       tx.update(pages).set({ parentId: input.parentId }).where(eq(pages.id, page.id)).run();
@@ -541,7 +542,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (!page.deletedAt) throw new HttpError(400, "not_trashed", t("error.trashFirst"));
     const ids = subtreeIds(db, page);
     db.transaction((tx) => {
-      letGoOfOtherSpaces(tx, page);
+      letGoOfOtherSpaces(tx, page, { forGood: true });
       // One value for all of them: a statement takes no more than 32,766.
       tx.delete(pages).where(sql`${pages.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`).run();
     });

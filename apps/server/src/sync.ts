@@ -1210,10 +1210,11 @@ export async function applyChanges(
         if (opts.pusher && pagesAdded.length) letGoOfOthers(tx, workspaceId, peer, pagesAdded, mayPush);
         if (opts.pusher) {
           // As where the app does the same (routes/pages.ts), and for every other space, also one that the pusher may not push into: it
-          // only cuts what leads from one space into another. Before the deletions, whose pages lead to those below them until then.
+          // only cuts what leads from one space into another. Before the deletions, whose pages lead to those below them until then; with
+          // these also of the rows and synced blocks that a computer keeps where they are as long as there is something to show them.
           const deleted = deletions.filter((c) => c.entity === "page" && pageIn(tx, c.id)).map((c) => c.id);
-          const ids = [...trashChanged, ...deleted];
-          if (ids.length) asOwnChange(tx, peer, () => letGoOfOtherSpaces(tx, { id: ids, workspaceId }));
+          if (trashChanged.length) asOwnChange(tx, peer, () => letGoOfOtherSpaces(tx, { id: trashChanged, workspaceId }));
+          if (deleted.length) asOwnChange(tx, peer, () => letGoOfOtherSpaces(tx, { id: deleted, workspaceId }, { forGood: true }));
         }
         for (const c of deletions) {
           if (c.entity === "attachment") {

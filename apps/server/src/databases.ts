@@ -1104,8 +1104,8 @@ export function convertColumn(rowValues: CellValue[], from: DatabaseProperty, to
 /**
  * Numbers the rows of a database's ID columns that have no number yet, after the highest one given so far
  * (rows in the trash count, so a number is never given twice), in the rows' order. Returns how many were numbered.
- * A row that an earlier version left in it from another space gets none, but counts too: it is a row of the database again
- * once that is moved into its space.
+ * A row that an earlier version left in it from another space gets none, but counts too: the number it holds isn't given
+ * to a second one.
  */
 export function assignUniqueIds(db: DbLike, databaseId: string): number {
   const props = listProperties(db, databaseId).filter((p) => p.type === "unique_id");
