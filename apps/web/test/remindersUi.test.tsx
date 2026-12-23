@@ -103,6 +103,17 @@ describe("a reminder in the list", () => {
     expect(line(item(reminder({ text: "" })))).not.toContain("Weekly plan");
   });
 
+  it("gives each of its buttons a finger's room on a phone, under the text and beside it", () => {
+    const html = item(reminder());
+    const buttons = [...html.matchAll(/<button [^>]*class="([^"]*)"/g)].map((m) => m[1]!.split(" "));
+    // Later, Done, Edit, Delete.
+    expect(buttons).toHaveLength(4);
+    for (const classes of buttons) expect(classes).toEqual(expect.arrayContaining(["max-md:min-h-11", "max-md:min-w-11"]));
+    // What the buttons grew by is taken from the margins around them, so that they don't push each other or the text.
+    const row = /<span class="([^"]*)"><button/.exec(html)![1]!.split(" ");
+    expect(row).toEqual(expect.arrayContaining(["gap-x-1", "max-sm:-mb-2", "sm:max-md:-my-1"]));
+  });
+
   it("says that Later opens a menu, and whether it is open", () => {
     expect(item(reminder())).toMatch(/aria-haspopup="menu" aria-expanded="false" data-reminder-later="r1"/);
     expect(item(reminder(), true)).toMatch(/aria-expanded="true" data-reminder-later="r1"/);

@@ -17,6 +17,9 @@ const formatWhen = (iso: string) => new Date(iso).toLocaleString(intlLocale(), {
 /** The grey of the small lines and headings: in the dark the lighter one, as the other can't be read well there. */
 const GREY = "text-neutral-500 dark:text-neutral-400";
 
+/** A reminder's button on a phone: as large as a finger, around the same small icon. */
+const FINGER = "max-md:min-h-11 max-md:min-w-11";
+
 /** What a feed entry stands for as a reminder: the notice's heading, else the start of its text. */
 export const entryText = (n: Pick<CommentNotification, "title" | "excerpt">) => (n.title || n.excerpt).replace(/\s+/g, " ").trim().slice(0, REMINDER_TEXT_MAX);
 
@@ -220,10 +223,13 @@ export function ReminderItem({
           {(!custom || (r.text && r.text !== pageTitle(r.pageTitle))) && ` · ${r.pageIcon ?? "📄"} ${pageTitle(r.pageTitle)}`}
         </span>
       </Link>
-      <span className="flex w-full shrink-0 justify-end gap-x-1 sm:w-auto sm:gap-x-3">
+      {/* On a phone the buttons are taller than their line was: they take that from the space under it, or, beside the
+          text, above and under it, so that a reminder grows as little as it can and nothing lies over its text. */}
+      <span className="flex w-full shrink-0 justify-end gap-x-1 max-sm:-mb-2 sm:w-auto sm:gap-x-3 sm:max-md:-my-1">
         {r.due && (
           <Button
             variant="ghost"
+            className={FINGER}
             onClick={(e) => onLater(e.currentTarget)}
             title={t("reminders.later")}
             aria-haspopup="menu"
@@ -233,15 +239,15 @@ export function ReminderItem({
             <Clock size={14} /> <span className="hidden sm:inline">{t("reminders.later")}</span>
           </Button>
         )}
-        <Button variant="ghost" onClick={onDone} title={t("reminders.done")}>
+        <Button variant="ghost" className={FINGER} onClick={onDone} title={t("reminders.done")}>
           <Check size={14} /> <span className="hidden sm:inline">{t("reminders.done")}</span>
         </Button>
         {custom && (
           <>
-            <Button variant="ghost" onClick={onEdit} title={t("reminders.edit")} aria-label={t("reminders.edit")}>
+            <Button variant="ghost" className={FINGER} onClick={onEdit} title={t("reminders.edit")} aria-label={t("reminders.edit")}>
               <Pencil size={14} />
             </Button>
-            <Button variant="ghost" onClick={onDelete} title={t("common.delete")} aria-label={t("common.delete")}>
+            <Button variant="ghost" className={FINGER} onClick={onDelete} title={t("common.delete")} aria-label={t("common.delete")}>
               <Trash2 size={14} />
             </Button>
           </>
