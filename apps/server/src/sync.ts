@@ -19,10 +19,10 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton), nor sets up
  *   a column in the ways that refusedColumn names;
  * - on a server, a pushed page stays in the space it is pushed to: with a parent in another space, the page or the move is left
- *   out (see placeOf). A parent that isn't there yet may come with a later push. Its id belongs to the spaces of the pages that
- *   name it: each of them may receive it, another space only from somebody who may push into all of them (see isTaken). Once it
- *   is there, the pages of other spaces that name it are let go of (see letGoOfOthers). Who pushes a page or its deletion is who
- *   made or deleted it, and what is deleted for good is reported, for the activity log.
+ *   out (see placeOf). A parent that isn't there yet may come with a later push. Until then its id belongs to the space whose
+ *   pages name it: no other space can come to wait for it (see mayWaitFor), and a page with that id is added to another space only
+ *   by somebody who may push into the one that waits (see isTaken), whose pages are then let go of (see letGoOfOthers). Who
+ *   pushes a page or its deletion is who made or deleted it, and what is deleted for good is reported, for the activity log.
  *
  * People are sent along with the changes that name them (`users`): the desktop app creates a disabled account for
  * each one it doesn't know, so that comments keep their author.
@@ -662,20 +662,18 @@ function pushRights(db: Db, pusher: string): (space: string) => boolean {
  * the one it had, so that every computer of that space takes it. Only a page that already has the latest time there is, which
  * no computer gives by itself, keeps its parent on the computers.
  *
- * `added` says of each new page whether pages of its own space named it before the push. Then it is the page they waited for, and
- * the pages of every other space are let go of. If not, only pages of spaces where the person who pushes could have made the
- * change with a push of their own (`mayPush`): an id that others wait for isn't given to such a page in the first place (see
- * isTaken), but this doesn't rest on that.
+ * It changes only pages of spaces where the person who pushes could have made the change with a push of their own (`mayPush`).
+ * An id that others wait for isn't given to a page in the first place (see isTaken), but this doesn't rest on that.
  *
- * Exported for the tests, which ask it about pages that no push gets here with.
+ * Exported for the tests: a push doesn't get here with pages of a space that its person may not change.
  */
-export function letGoOfOthers(tx: DbLike, workspaceId: string, peer: string, added: ReadonlyMap<string, boolean>, mayPush: (space: string) => boolean): void {
+export function letGoOfOthers(tx: DbLike, workspaceId: string, peer: string, added: string[], mayPush: (space: string) => boolean): void {
   const others = tx
-    .select({ id: pages.id, parentId: pages.parentId, space: pages.workspaceId, fieldClock: pages.fieldClock })
+    .select({ id: pages.id, space: pages.workspaceId, fieldClock: pages.fieldClock })
     .from(pages)
-    .where(and(sql`${pages.parentId} IN (SELECT value FROM json_each(${JSON.stringify([...added.keys()])}))`, ne(pages.workspaceId, workspaceId)))
+    .where(and(sql`${pages.parentId} IN (SELECT value FROM json_each(${JSON.stringify(added)}))`, ne(pages.workspaceId, workspaceId)))
     .all()
-    .filter((p) => added.get(p.parentId!) || mayPush(p.space));
+    .filter((p) => mayPush(p.space));
   if (!others.length) return;
   const applying = (value: string | null) => tx.update(syncState).set({ value }).where(eq(syncState.key, "applying")).run();
   applying(null);
@@ -707,8 +705,7 @@ export async function applyChanges(
   const contentToMerge: { id: string; update: Uint8Array }[] = [];
   const filesToRemove: string[] = [];
   const pagesDeleted: { id: string; title: string }[] = [];
-  /** The pages that this push adds, each with whether pages of the space waited for it. */
-  const pagesAdded = new Map<string, boolean>();
+  const pagesAdded: string[] = [];
 
   if (opts.users && !opts.pusher) await addPeople(db, opts.users);
   // Files first, outside the transaction: an attachment is added only once its file is here.
@@ -756,30 +753,37 @@ export async function applyChanges(
       `);
       for (const { id, space } of found) waiting.set(id, (waiting.get(id) ?? new Set<string>()).add(space));
     };
-    const spaceWaitsFor = (id: string): boolean => !!waiting.get(id)?.has(workspaceId);
     /**
-     * Whether an id that no page has yet is kept from this push: another space waits for it, the pusher may not push there, and
-     * the space pushed to doesn't wait for it itself. Whoever may read the other space sees the id. A page with it here would
-     * take the place of the one that is waited for, which could then never arrive, and the pages there would be let go of. So the
-     * pusher can neither use it here nor make this space wait for it too.
+     * Whether an id that no page has yet can't be given to a page of this push: pages of another space wait for it, and the
+     * pusher may not push there. Whoever may read that space sees the id. A page with it here would take the place of the one that
+     * is waited for, which could then never arrive. Somebody who may push into every other space that waits can add the page here;
+     * the pages there are then let go of (see letGoOfOthers).
      *
-     * The space that waits for an id may always receive it, and add to what waits there: a page of another space that names the
-     * id as well must not keep it out. That gives a stranger no way in: a push makes a space wait for an id that another one waits
-     * for only when its person may push into both (asked then, and not again when the page comes).
-     *
-     * Who named it first isn't asked: others learn an id from the pages that name it. Somebody who knew it before, from a page
-     * deleted for good, may be first; then the pages of the other space are left out, as with any parent in another space, and
-     * none is changed.
+     * That this space waits for the id as well makes no difference. A push makes no second space wait (see mayWaitFor), but an
+     * earlier version did, and it could leave a page below one of another space, which may be deleted since.
      */
-    const isTaken = (id: string): boolean => !spaceWaitsFor(id) && [...(waiting.get(id) ?? [])].some((space) => !mayPush(space));
+    const isTaken = (id: string): boolean => [...(waiting.get(id) ?? [])].some((space) => space !== workspaceId && !mayPush(space));
+    /**
+     * Whether pages of this push may wait for an id that no page has and that the push doesn't bring either: not when pages of
+     * another space wait for it and none of this one does yet, whoever pushes. If this space came to wait too, only somebody who
+     * may push into both could still add the page to the other one (see isTaken), and not every editor of it.
+     *
+     * So an id belongs to the space that names it first. Others learn it from the pages that name it. Somebody who knew it before,
+     * from a page deleted for good, may be first; then the pages of the other space are left out, as with any parent in another
+     * space, and none is changed.
+     */
+    const mayWaitFor = (id: string): boolean => {
+      const spaces = waiting.get(id);
+      return !spaces || spaces.has(workspaceId);
+    };
     /**
      * Whether a push may put a page under `parentId`: "here" for a page of the space, or one that this push adds to it;
-     * "elsewhere" for one of another space, maybe one that the pusher isn't in, for an id that is kept for such a space (see
-     * isTaken), or under a page that is left out for that. What is stored counts first: a push that calls a page of another
-     * space its own changes nothing about where that is.
-     * "missing" for a page that isn't there: the computer sends a number of changes at a time, in the order they were made, so
-     * a page may come in an earlier push than its parent. It is taken with the parent it names, whatever its kind: nothing of
-     * it is sent again. Should that parent come into being in another space, see letGoOfOthers.
+     * "elsewhere" for one of another space, maybe one that the pusher isn't in, for one that isn't there and that another space
+     * waits for (see mayWaitFor), or under a page that is left out for that. What is stored counts first: a push that calls a page
+     * of another space its own changes nothing about where that is.
+     * "missing" for any other page that isn't there: the computer sends a number of changes at a time, in the order they were
+     * made, so a page may come in an earlier push than its parent. It is taken with the parent it names, whatever its kind:
+     * nothing of it is sent again. Should that parent come into being in another space, see letGoOfOthers.
      *
      * The answer for a pushed page is kept for the pages below it, or a long chain sent children first would be walked again
      * for each of them. It stays right for the whole push: it follows from what was stored before, and from the push itself.
@@ -792,9 +796,9 @@ export async function applyChanges(
       if (stored) return stored.ws === workspaceId ? "here" : "elsewhere";
       const known = places.get(parentId);
       if (known) return known;
-      if (isTaken(parentId)) return "elsewhere";
-      const parent = pushedPages.get(parentId);
-      if (!parent) return "missing";
+      // A page that the push brings but may not add is as if it didn't come.
+      const parent = isTaken(parentId) ? undefined : pushedPages.get(parentId);
+      if (!parent) return mayWaitFor(parentId) ? "missing" : "elsewhere";
       // Until its own parents have answered: pages that are each other's parents lead nowhere.
       places.set(parentId, "elsewhere");
       const place = placeOf(tx, parent.parentId) === "elsewhere" ? "elsewhere" : "here";
@@ -951,7 +955,7 @@ export async function applyChanges(
                 })
                 .run();
               if (p.content) contentToMerge.push({ id: p.id, update: new Uint8Array(Buffer.from(p.content, "base64")) });
-              pagesAdded.set(p.id, spaceWaitsFor(p.id));
+              pagesAdded.push(p.id);
               applied++;
               continue;
             }
@@ -1031,7 +1035,7 @@ export async function applyChanges(
             }
           }
         }
-        if (opts.pusher && pagesAdded.size) letGoOfOthers(tx, workspaceId, peer, pagesAdded, mayPush);
+        if (opts.pusher && pagesAdded.length) letGoOfOthers(tx, workspaceId, peer, pagesAdded, mayPush);
         for (const c of deletions) {
           if (c.entity === "attachment") {
             const row = tx.select({ pageId: attachments.pageId }).from(attachments).where(eq(attachments.id, c.id)).get();
