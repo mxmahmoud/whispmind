@@ -448,14 +448,21 @@ attività vanno collegati di nuovo.
   versioni precedenti alcune pagine potevano finire in un cerchio, ognuna sotto l'altra, per esempio quando due persone
   spostavano due pagine l'una sotto l'altra mentre una di loro era offline: sparivano dalla barra laterale, e, con molte
   pagine così, una ricerca, il cestino o l'elenco dei modelli poteva impedire al server di rispondere a chiunque per
-  mezzo minuto o più. Le pagine che una versione precedente ha lasciato in un cerchio si possono aprire da una ricerca o
-  da «Tutte le pagine», spostare fuori dal cerchio ed eliminare. Una pagina che ne ha più di 1000 sopra di sé non si
-  apre finché una di queste non viene spostata più in alto.
+  mezzo minuto o più. Una nuova pagina il cui posto chiuderebbe un cerchio simile viene ora salvata in cima al suo
+  spazio. Le pagine che una versione precedente ha lasciato in un cerchio si possono aprire da una ricerca o da «Tutte
+  le pagine», spostare fuori dal cerchio ed eliminare. Una pagina che ne ha più di 1000 sopra di sé non si apre finché
+  una di queste non viene spostata più in alto.
 - Chi può solo leggere una pagina non può più mettere un altro file al posto di uno che vi sta arrivando da un computer
   con la sincronizzazione desktop. Nelle versioni precedenti poteva farlo finché la sincronizzazione non era finita, e
   tutto lo spazio riceveva allora l'altro file. Chi può modificare lo spazio può ancora farlo, così come può cambiarne
   le pagine, ma non più una volta inviato il file. Se una sincronizzazione resta incompleta, questa protezione finisce
   dopo 7 giorni e i file già inviati vengono eliminati dal server.
+- Una pagina spostata in un altro spazio, messa nel cestino, ripristinata o eliminata definitivamente non porta più con
+  sé le pagine di un altro spazio che si trovano sotto di essa. Nelle versioni precedenti un invio della
+  sincronizzazione desktop poteva lasciare una pagina di uno spazio sotto una pagina di un altro, e qualcuno senza alcun
+  ruolo nello spazio di quella pagina poteva allora spostarla altrove, metterla nel cestino o eliminarla definitivamente
+  insieme a una pagina propria. Ora resta nel proprio spazio, senza una pagina sopra di sé: una pagina compare in cima a
+  quello spazio, e una riga si trova con una ricerca.
 
 ## [6.1.0] - 2026-12-19
 

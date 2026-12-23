@@ -60,12 +60,13 @@ Requests made with an API token can't set up anything that notifies people:
   Only a person and a token that may push into the space that waits can add a page with that id to another space; the
   pages that waited then lose that parent. A page is never stored below itself: where the parents that a push names
   would lead from a page back to it, by way of the pages that are there and those the push brings, the pages the server
-  has stay where they are, and the new ones between them are stored. New pages are left out only when the push moves no
-  page that the server has on that way. A page with more than 1,000 others above it is stored, but can't be read until
-  one of those is moved up. Some column changes that the app refuses to that person, such as a relation into a database
-  they can't open, are left out too. The answer stays 200 and `applied` counts only what changed. A push goes by the
-  person's own role on the database a relation leads to, not by the token's spaces. See
-  [Sync](DESKTOP.md#sync).
+  has stay where they are, and the new ones between them are stored. When the push moves no page that the server has on
+  that way, the new ones on it are stored at the top of the space, without a parent, and the next
+  `GET /api/sync/:space/changes` says so to every computer, also to the one that pushed them. A page with more than
+  1,000 others above it is stored, but can't be read until one of those is moved up. Some column changes that the app
+  refuses to that person, such as a relation into a database they can't open, are left out too. The answer stays 200 and
+  `applied` counts only what changed. A push goes by the person's own role on the database a relation leads to, not by
+  the token's spaces. See [Sync](DESKTOP.md#sync).
 
 ## Requests and errors
 

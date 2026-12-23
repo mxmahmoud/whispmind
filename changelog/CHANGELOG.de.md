@@ -453,7 +453,8 @@ verbunden oder verknüpft werden.
   sind. In früheren Versionen konnten Seiten in einen Kreis geraten, jede unter der anderen, etwa wenn zwei Personen
   zwei Seiten jeweils unter die andere verschoben, während eine von ihnen offline war: Sie verschwanden aus der
   Seitenleiste, und eine Suche, der Papierkorb oder die Liste der Vorlagen konnte bei vielen solchen Seiten den Server
-  eine halbe Minute oder länger daran hindern, irgendwem zu antworten. Seiten, die eine frühere Version in einem Kreis
+  eine halbe Minute oder länger daran hindern, irgendwem zu antworten. Eine neue Seite, deren Platz einen solchen Kreis
+  schließen würde, wird jetzt oben in ihrem Bereich gespeichert. Seiten, die eine frühere Version in einem Kreis
   hinterlassen hat, lassen sich über eine Suche oder über „Alle Seiten“ öffnen, aus ihm heraus verschieben und löschen.
   Eine Seite, über der mehr als 1.000 andere stehen, öffnet sich erst, wenn eine von diesen weiter nach oben verschoben
   wird.
@@ -463,6 +464,12 @@ verbunden oder verknüpft werden.
   weiterhin, denn er kann auch dessen Seiten ändern, aber nicht mehr, sobald die Datei gesendet ist. Bleibt eine
   Synchronisierung unvollendet, endet dieser Schutz nach 7 Tagen, und die Dateien, die sie schon gesendet hatte, werden
   vom Server gelöscht.
+- Eine Seite, die in einen anderen Bereich verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig
+  gelöscht wird, nimmt keine Seiten eines anderen Bereichs mehr mit, die unter ihr hängen. In früheren Versionen konnte
+  eine Übertragung der Desktop-Synchronisierung eine Seite des einen Bereichs unter einer Seite eines anderen
+  hinterlassen, und jemand ohne jede Rolle im Bereich dieser Seite konnte sie dann zusammen mit einer eigenen Seite
+  wegverschieben, in den Papierkorb legen oder endgültig löschen. Jetzt bleibt sie in ihrem eigenen Bereich, ohne eine
+  Seite über sich: Eine Seite steht oben in diesem Bereich, und eine Zeile findet sich über eine Suche.
 
 ## [6.1.0] - 2026-12-19
 

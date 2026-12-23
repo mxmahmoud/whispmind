@@ -462,15 +462,22 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   chacune sous l'autre, par exemple quand deux personnes déplaçaient deux pages l'une sous l'autre alors que l'une
   d'elles était hors ligne : elles disparaissaient de la barre latérale, et, avec beaucoup de pages de ce genre, une
   recherche, la corbeille ou la liste des modèles pouvait empêcher le serveur de répondre à qui que ce soit pendant une
-  demi-minute ou plus. Les pages qu'une version précédente a laissées en cercle peuvent être ouvertes depuis une
-  recherche ou depuis « Toutes les pages », sorties du cercle et supprimées. Une page qui en a plus de 1 000 au-dessus
-  d'elle ne s'ouvre que lorsque l'une d'entre elles est déplacée plus haut.
+  demi-minute ou plus. Une nouvelle page dont la place fermerait un tel cercle est désormais enregistrée à la racine de
+  son espace. Les pages qu'une version précédente a laissées en cercle peuvent être ouvertes depuis une recherche ou
+  depuis « Toutes les pages », sorties du cercle et supprimées. Une page qui en a plus de 1 000 au-dessus d'elle ne
+  s'ouvre que lorsque l'une d'entre elles est déplacée plus haut.
 - Une personne qui peut seulement lire une page ne peut plus mettre un autre fichier à la place de celui qui est en
   route vers cette page depuis un ordinateur, avec la synchronisation de l'application de bureau. Dans les versions
   précédentes, c'était possible jusqu'à la fin de la synchronisation, et tout l'espace recevait alors l'autre fichier.
   Une personne qui peut modifier l'espace le peut encore, puisqu'elle peut aussi en changer les pages, mais plus une
   fois le fichier envoyé. Si une synchronisation reste inachevée, cette protection prend fin au bout de 7 jours et les
   fichiers déjà envoyés sont supprimés du serveur.
+- Une page déplacée vers un autre espace, mise à la corbeille, restaurée ou supprimée définitivement n'emporte plus avec
+  elle les pages d'un autre espace qui se trouvent sous elle. Dans les versions précédentes, un envoi de la
+  synchronisation de l'application de bureau pouvait laisser une page d'un espace sous une page d'un autre, et quelqu'un
+  sans aucun rôle dans l'espace de cette page pouvait alors la déplacer ailleurs, la mettre à la corbeille ou la
+  supprimer définitivement en même temps qu'une de ses propres pages. Désormais, elle reste dans son propre espace, sans
+  page au-dessus d'elle : une page apparaît à la racine de cet espace, et une ligne se retrouve par une recherche.
 
 ## [6.1.0] - 2026-12-19
 
