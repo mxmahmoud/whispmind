@@ -452,6 +452,39 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
    */
   const reach: Reach | null = place === null || (stays && !ctx.routine) ? null : reachOf(db, user, { place, page: ctx.pageId ?? place, mayTell: !!ctx.routine });
   /**
+   * What a notice leads to. A button's: its page or row. A routine's: the row it is about (its database, once the row is
+   * removed), else what its steps wrote to, else its database; a personal routine that wrote nothing has no page to tell about.
+   */
+  const noticeAbout = () => (ctx.routine && !ctx.row ? (done.place ?? ctx.pageId) : ctx.pageId);
+  /**
+   * The pages besides the place whose readers learn what a step works out: the row the steps run on, which may be shared or
+   * published by itself, and what it writes to. What an address is called with, or a notice says to the runner alone, is
+   * written nowhere that others read.
+   */
+  const readWhere = (step: ButtonStep, index: number): string[] => {
+    const row = ctx.row && !ctx.row.removed ? ctx.row.id : null;
+    const where = (target: string | null) => [row, target].filter((id): id is string => id !== null);
+    switch (step.type) {
+      case "update_row":
+        return where(null);
+      case "add_row":
+        return where(step.databaseId);
+      case "ai":
+        return step.output.kind === "rows" ? where(step.output.databaseId) : [];
+      case "create_page":
+        return where(step.parentId ?? ctx.pageId);
+      case "append_page":
+        return where(step.pageId ?? ctx.pageId);
+      case "notify":
+        // Of a trial, which tells only its owner, whom the step as it was saved tells.
+        return staysWithRunner([ctx.saved?.[index] ?? step]) ? [] : where(noticeAbout());
+      default:
+        return [];
+    }
+  };
+  /** Those of the step being run. */
+  let others: string[] = [];
+  /**
    * Works out a value with the rights that `ask` gives, or with all those of the runner (null).
    *
    * How a routine's run went is shown to everyone who can open its database, also when its steps tell only its owner, and
@@ -484,7 +517,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     if (anonymous) return "";
     const row = ctx.row ?? null;
     return workOut(
-      (within) => (row ? within.ofFormula(row.databaseId, expression) : null),
+      (within) => (row ? within.ofFormula(row.databaseId, expression, others) : null),
       (canRead) => {
         try {
           return formulaText(evaluateExpression(db, expression, row, canRead ?? canReadAs(db, user.id)));
@@ -554,6 +587,14 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   let titledByModel = false;
   /** Whether a step's text holds what a model wrote. */
   const holdsModelText = (text: string | undefined) => namesAiResult(text) || (titledByModel && holdsVariable(text ?? "", CREATED_TITLE));
+  /**
+   * The titles of what a step made, by the variable that a later step passes them on with, each as the author's text it was
+   * worked out from: its computed values are asked about again for where that later step writes.
+   */
+  const titleTexts = new Map<string, string>();
+  const passedOnIn = (text: string) => [...titleTexts].flatMap(([name, title]) => (holdsVariable(text, name) ? [title] : [])).join(" ");
+  /** A title may pass on another one itself. */
+  const keepTitleText = (name: string, text = "") => titleTexts.set(name, `${text} ${passedOnIn(text)}`);
   const created = (id: string, title: string, byModel: boolean) => {
     titledByModel = byModel;
     result.created.push({ id, title });
@@ -594,9 +635,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
 
   /**
    * One calculation over the rows that a view keeps, as the query route answers it to the runner; when others learn of it, only
-   * from what they may open as well.
+   * from what they may open as well. `known`: what it gave for a step before this one, which wrote elsewhere.
    */
-  const calculation = (databaseId: string, viewId: string, { column, fn }: { column: string | null; fn: string }): string => {
+  const calculation = (databaseId: string, viewId: string, { column, fn }: { column: string | null; fn: string }, known?: string): string => {
     if (!getPageRole(db, user.id, databaseId)) throw notFound();
     const view = findView(db, databaseId, viewId);
     if (!view) throw notFound();
@@ -606,8 +647,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     if (!(CALC_FUNCTIONS as readonly string[]).includes(fn)) throw badCalculation();
     const goesBy = conditionColumns(view.config);
     return workOut(
-      (within) => within.ofCalculation(databaseId, prop ? [prop.id, ...goesBy] : goesBy),
+      (within) => within.ofCalculation(databaseId, prop ? [prop.id, ...goesBy] : goesBy, others),
       (may) => {
+        if (known !== undefined) return known;
         const { rows, rollupTargets } = matchingRows(db, {
           databaseId,
           properties,
@@ -627,18 +669,19 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
    * (the same answer as the table's column calculation); empty when the view has no rows. A view that is gone, or a
    * calculation the column cannot make, fails the step before it writes anything. Not for someone without an account, nor
    * for a personal routine, which has no database whose views it could name: there they are empty.
+   *
+   * Each is worked out once for all steps, and may be written by one of them only where others wouldn't learn too much.
    */
-  const calculations = (step: ButtonStep) => {
+  const calculations = (text: string) => {
     if (anonymous || ctx.pageId === null) return;
-    for (const name of calcVariables(JSON.stringify(step))) {
-      if (name in vars) continue;
+    for (const name of new Set(calcVariables(text))) {
       const parsed = parseCalcVariable(name);
       if (!parsed) throw new HttpError(400, "bad_calculation", t("button.calcBad", { name }));
       const view = db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, parsed.viewId)).get();
       if (!view) throw new HttpError(404, "not_found", t("button.calcMissing", { name }));
       // In the runner's language, whoever set the steps off: a condition may compare texts that are worked out.
       const locale = isLocale(user.locale) ? user.locale : DEFAULT_LOCALE;
-      vars[name] = withLocale(locale, () => calculation(view.databaseId, parsed.viewId, { column: parsed.propertyId, fn: parsed.fn }));
+      vars[name] = withLocale(locale, () => calculation(view.databaseId, parsed.viewId, { column: parsed.propertyId, fn: parsed.fn }, vars[name]));
     }
   };
 
@@ -659,7 +702,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   };
 
   const run = async (step: ButtonStep, index: number) => {
-    calculations(step);
+    others = readWhere(step, index);
+    const text = JSON.stringify(step);
+    const titles = passedOnIn(text);
+    calculations(`${text} ${titles}`);
+    if (ctx.row && !anonymous) for (const [, expression] of titles.matchAll(FORMULA_TEMPLATE)) reach?.ofFormula(ctx.row.databaseId, expression!, others);
     switch (step.type) {
       case "ai": {
         const { ai } = ctx;
@@ -677,6 +724,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             add: (values) => addRow(databaseId, values, true),
           });
           if (added.length) done.place = databaseId;
+          // The author's own title, where they wrote one, is every row's.
+          const title = step.output.values[listProperties(db, databaseId).find((p) => p.type === "title")?.id ?? ""];
+          for (const name of added.length ? [CREATED_TITLE, "ai.text"] : []) keepTitleText(name, title);
           Object.assign(vars, aiVariables(ai), {
             "ai.count": String(added.length),
             "ai.text": sanitizeText(added.flatMap((row) => (row.title ? [`- ${row.title}`] : [])).join("\n"), ai.scope),
@@ -690,6 +740,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         const title = listProperties(db, step.databaseId).find((p) => p.type === "title");
         const byModel = !!title && holdsModelText(step.values[title.id]);
         const row = await addRow(step.databaseId, cells(step.databaseId, step.values), byModel, step.content ? markdown(step.content) : "");
+        keepTitleText(CREATED_TITLE, title && step.values[title.id]);
         done.place = row.id;
         if (step.open) result.open = `/page/${row.id}`;
         return;
@@ -719,6 +770,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         if (content.trim()) await call("POST", address`/pages/${made.id}/content`, { markdown: content });
         const final = db.select({ title: pages.title }).from(pages).where(eq(pages.id, made.id)).get();
         created(made.id, final?.title ?? title, byModel);
+        keepTitleText(CREATED_TITLE, step.title);
         if (step.open) result.open = `/page/${made.id}`;
         return;
       }
@@ -793,10 +845,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         // Nobody is told about what they did themselves. What the AI wrote is not that: after the owner's own change it still
         // reaches them, who would find it in the routine's history only.
         if (ctx.actor && !(holdsAiText && ctx.actor === user.id)) recipients.delete(ctx.actor);
-        // What the notice leads to. A button's: its page or row. A routine's: the row it is about (its database, once the row is
-        // removed), else what its steps wrote to, else its database; a personal routine that wrote nothing has no page to
-        // tell about.
-        const about = ctx.routine && !ctx.row ? (done.place ?? ctx.pageId) : ctx.pageId;
+        const about = noticeAbout();
         const saysResult = texts.some((text) => holdsVariable(text, RESULT_VARIABLE));
         // A title that a model wrote is the runner's alone too. The others are told what was made in its place, unless the
         // step says that anyway.

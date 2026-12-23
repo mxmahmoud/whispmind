@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { AI_RUN_LIMITS, staysWithRunner, type AutomationRun, type ButtonStep, type DatabaseProperty } from "@whispmind/shared";
+import { AI_RUN_LIMITS, FORMULA_TEMPLATE, staysWithRunner, type AutomationRun, type ButtonStep, type DatabaseProperty } from "@whispmind/shared";
 import type { AiProvider } from "../src/ai-types.js";
 import { evaluateExpression, listProperties } from "../src/databases.js";
-import { pages, publicLinks, users } from "../src/db/schema.js";
+import { automations, databaseProperties, pages, publicLinks, users } from "../src/db/schema.js";
 import { readersOf } from "../src/permissions.js";
 import { matchingRows } from "../src/query-rows.js";
-import { reachOf } from "../src/reach.js";
+import { databasesBehind, reachOf } from "../src/reach.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 /**
@@ -606,6 +606,34 @@ describe("the steps after an AI step", () => {
     expect(await lastRun(own)).toMatchObject({ status: "ok" });
     expect(JSON.stringify(await noticesOf(alex))).toContain(`Summed up. ${PHONE}`);
   });
+
+  it("count the readers of the database that it adds rows to, also for the titles that a later step names", async () => {
+    expect((await admin.put("/api/admin/settings", { aiRuns: true, aiAutomations: true })).statusCode).toBe(200);
+    app.aiRuns.provide({ ...provider, complete: async () => ({ text: JSON.stringify({ rows: [{ Word: "one" }] }), ended: "ok" }) });
+    const { db, row } = await tickets({ shared: false });
+    const ideas = await newDatabase("Ideas", [["Word", "text"], ["From", "text"]]);
+    const list = await alex.createPage(await alex.personalWorkspace(), "List");
+    await share(list, leeId);
+    const collect = (values: Record<string, unknown>) => ({ type: "ai", instructions: "Collect.", sources: { row: true }, output: { kind: "rows", databaseId: ideas.id, max: 1, values: cellsOf(ideas, values) } });
+    const run = async (steps: unknown[]) => {
+      const id = await routine(db, steps);
+      await change(alex, db, row, { Amount: Math.random() });
+      await settle();
+      const { error } = (await lastRun(id))!;
+      await alex.delete(`/api/automations/${id}`);
+      return error;
+    };
+    const words = async () => (await rowsOf(alex, ideas.id)).map((r) => [r.title, r.values[ideas.col.From!] ?? null]);
+    expect(await run([collect({ From: '{{= prop("Phones")}}' })])).toBeNull();
+    expect(await words()).toEqual([["", PHONE]]);
+    expect(await run([collect({ title: '{{= prop("Phones")}}' }), append(list, "Added:\n{{ai.text}}")])).toBe(`Step 2: ${cant("List")} ${ONLY_YOU}`);
+    expect(await words()).toContainEqual([PHONE, null]);
+    expect(await textOf(lee, list)).toBe("");
+    await share(ideas.id, leeId);
+    const before = await words();
+    expect(await run([collect({ From: '{{= prop("Phones")}}' })])).toBe(`Step 1: ${cant("Ideas")} ${ONLY_YOU}`);
+    expect(await words()).toEqual(before);
+  });
 });
 
 describe("a button", () => {
@@ -686,7 +714,286 @@ describe("a button", () => {
   });
 });
 
+const cant = (from: string, to = "Customers") => `Not everyone who can open “${from}” can open “${to}”, so this step can't use values from it. Share “${to}” with them first.`;
 const linked = (from: string, to = "Customers") => `“${from}” can be opened with a public link, so this step can't use values from “${to}”. Turn the link off first.`;
+const rowsOf = async (client: Client, id: string) => (await client.get(`/api/databases/${id}`)).json().database.rows as { id: string; title: string; values: Record<string, unknown> }[];
+const under = (id: string) => app.db.select().from(pages).where(eq(pages.parentId, id)).all();
+
+describe("where a step writes", () => {
+  /** What Kim has for herself and lets Alex write in: a database, and a page with a list of its own. */
+  async function kimsOwn() {
+    const inbox = await newDatabase("Inbox", [["Word", "text"]], kim);
+    const list = await kim.createPage(await kim.personalWorkspace(), "List");
+    const alexId = await alex.id();
+    for (const id of [inbox.id, list]) await share(id, alexId, "editor", kim);
+    return { inbox, list };
+  }
+  type Own = Awaited<ReturnType<typeof kimsOwn>>;
+  /** A step of each kind that writes there, with the title of where it does. */
+  const writing = ({ inbox, list }: Own, value: string): [step: unknown, where: string][] => [
+    [{ type: "add_row", databaseId: inbox.id, values: { [inbox.col.title!]: value } }, "Inbox"],
+    [{ type: "add_row", databaseId: inbox.id, values: { [inbox.col.title!]: "New" }, content: value }, "Inbox"],
+    [append(list, value), "List"],
+    [{ type: "create_page", parentId: list, title: value, content: "", open: false }, "List"],
+    [{ type: "create_page", parentId: list, title: "New", content: value, open: false }, "List"],
+  ];
+  const untouched = async ({ inbox, list }: Own) => {
+    expect(await rowsOf(kim, inbox.id)).toEqual([]);
+    expect(await textOf(kim, list)).toBe("");
+    expect(under(list)).toEqual([]);
+  };
+  const VALUE = `{{= ${TO_PHONE}}}`;
+
+  it("counts for a button in a copy that whoever set it up can't open", async () => {
+    const { db, customers } = await tickets();
+    const own = await kimsOwn();
+    const steps = writing(own, VALUE);
+    for (const [step] of steps) await buttonIn(db, [step]);
+    const made = await alex.post(`/api/pages/${db.id}/duplicate`);
+    expect(made.statusCode, made.body).toBe(200);
+    const copy = made.json().page.id as string;
+    for (const id of [copy, customers.id]) expect((await kim.get(`/api/databases/${id}`)).statusCode).toBe(404);
+    const row = (await rowsOf(alex, copy)).find((r) => r.title === "Ticket")!.id;
+    const buttons = listProperties(app.db, copy).filter((p) => p.type === "button");
+    expect(buttons).toHaveLength(steps.length);
+    const go = (i: number) => press(alex, { kind: "column", databaseId: copy, rowId: row, propertyId: buttons[i]!.id });
+    for (const [i, [step, where]] of steps.entries()) {
+      const answer = await go(i);
+      expect(answer.statusCode, JSON.stringify(step)).toBe(403);
+      expect(answer.json().message).toBe(`Step 1: ${cant(where)}`);
+    }
+    await untouched(own);
+    await share(customers.id, kimId);
+    for (const i of steps.keys()) expect((await go(i)).statusCode).toBe(200);
+    expect((await rowsOf(kim, own.inbox.id)).map((r) => r.title).sort()).toEqual([PHONE, "New"]);
+    expect(await textOf(kim, own.list)).toContain(PHONE);
+  });
+
+  it("counts for a button after whoever set it up has left the space", async () => {
+    const team = (await alex.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    await alex.put(`/api/workspaces/${team}/members`, { userId: kimId, role: "editor" });
+    const { db, row } = await tickets({ shared: false, workspaceId: team });
+    const own = await kimsOwn();
+    const byCalc = `{{calc.${db.view}.${db.col.Credits}.sum}}`;
+    const steps = [...writing(own, VALUE), ...writing(own, byCalc)];
+    const buttons: string[] = [];
+    for (const [step] of steps) buttons.push(await buttonIn(db, [step]));
+    const go = (propertyId: string) => press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId });
+    expect((await go(buttons[0]!)).json().message).toBe(`Step 1: ${SHARE}`);
+    expect((await kim.delete(`/api/workspaces/${team}/members/${kimId}`)).statusCode).toBe(200);
+    expect((await kim.get(`/api/databases/${db.id}`)).statusCode).toBe(404);
+    for (const [i, [step, where]] of steps.entries()) {
+      const answer = await go(buttons[i]!);
+      expect(answer.statusCode, JSON.stringify(step)).toBe(403);
+      expect(answer.json().message).toBe(`Step 1: ${cant(where)}`);
+    }
+    await untouched(own);
+  });
+
+  it("counts for a routine whose formula somebody changed before they lost access", async () => {
+    const { db, row } = await tickets();
+    const own = await kimsOwn();
+    const ids: [id: string, where: string][] = [];
+    for (const [step, where] of writing(own, '{{= prop("Info")}}').slice(0, 4)) ids.push([await routine(db, [step]), where]);
+    await setFormula(kim, db, "Info", TO_PHONE);
+    expect((await alex.delete(`/api/pages/${db.id}/shares/${kimId}`)).statusCode).toBe(200);
+    expect((await kim.get(`/api/databases/${db.id}`)).statusCode).toBe(404);
+    await change(alex, db, row, { Amount: 1 });
+    await settle();
+    for (const [id, where] of ids) expect(await lastRun(id)).toMatchObject({ status: "error", error: `Step 1: ${cant(where)} ${ONLY_YOU}` });
+    await untouched(own);
+    // What the row holds itself goes where the steps say, as {{row.…}} does.
+    await setFormula(alex, db, "Info", 'prop("Note")');
+    await change(alex, db, row, { Amount: 2 });
+    await settle();
+    for (const [id] of ids) expect(await lastRun(id)).toMatchObject({ status: "ok" });
+    expect(await textOf(kim, own.list)).toMatch(/^NOTE\n/);
+  });
+
+  it("counts the row the steps run on, published or shared by itself", async () => {
+    const { db, row } = await tickets({ shared: false });
+    const button = { kind: "column", databaseId: db.id, rowId: row, propertyId: await buttonIn(db, [setSummary(db, VALUE)], alex) };
+    const id = await routine(db, [setSummary(db, '{{= prop("Phones")}}')]);
+    const set = async (amount: number) => {
+      await change(alex, db, row, { Amount: amount });
+      await settle();
+      return lastRun(id);
+    };
+    expect((await press(alex, button)).statusCode).toBe(200);
+    expect(await set(1)).toMatchObject({ status: "ok" });
+    await alex.patch(`/api/databases/${db.id}/rows/${row}`, { values: cellsOf(db, { Summary: "before" }) });
+    await settle();
+
+    await publish(row);
+    expect((await press(alex, button)).json().message).toBe(`Step 1: ${linked("Ticket")}`);
+    expect(await set(2)).toMatchObject({ status: "error", error: `Step 1: ${linked("Ticket")} ${ONLY_YOU}` });
+    expect((await alex.delete(`/api/pages/${row}/public-link`)).statusCode).toBe(200);
+    // Lee opens this row, and neither database.
+    await share(row, leeId);
+    await alex.patch(`/api/databases/${db.id}/rows/${row}`, { values: cellsOf(db, { Summary: "before" }) });
+    await settle();
+    expect((await press(alex, button)).json().message).toBe(`Step 1: ${cant("Ticket")}`);
+    expect(await set(3)).toMatchObject({ status: "error", error: `Step 1: ${cant("Ticket")} ${ONLY_YOU}` });
+    expect(await cell(alex, db, row, "Summary")).toBe("before");
+    // The other row isn't open to anybody else, and other rows of the database are no other database.
+    const other = (await rowsOf(alex, db.id)).find((r) => r.title === "Earlier")!.id;
+    expect((await press(alex, { ...button, rowId: other })).statusCode).toBe(200);
+    const own = await buttonIn(db, [setSummary(db, '{{= prop("Before").map(current.prop("Note")).join(", ")}}')], alex);
+    expect((await press(alex, { ...button, propertyId: own })).statusCode).toBe(200);
+    expect(await cell(alex, db, row, "Summary")).toBe("NOTE-BEFORE");
+  });
+
+  it("counts what a notice to others is about", async () => {
+    const { db, row } = await tickets({ shared: false });
+    await newColumn(db, "Who", "person");
+    await share(row, leeId);
+    await change(alex, db, row, { Who: [leeId] });
+    const toWho = tell([{ kind: "people", propertyId: db.col.Who, fallback: "none" }], "Digest", '{{= prop("Phones")}}');
+    const id = await routine(db, [toWho]);
+    await change(alex, db, row, { Amount: 1 });
+    await settle();
+    expect(await lastRun(id)).toMatchObject({ status: "error", error: `Step 1: ${cant("Ticket")} ${ONLY_YOU}` });
+    const button = { kind: "column", databaseId: db.id, rowId: row, propertyId: await buttonIn(db, [toWho], alex) };
+    expect((await press(alex, button)).json().message).toBe(`Step 1: ${cant("Ticket")}`);
+    expect((await lee.get("/api/comments/notifications")).body).not.toMatch(HIDDEN);
+    await alex.delete(`/api/automations/${id}`);
+
+    // Without a row, it is about what the steps before it wrote to: here a page that Lee opens.
+    const page = await alex.createPage(await alex.personalWorkspace(), "Report");
+    await share(page, leeId);
+    const count = `{{calc.${db.view}.${db.col.Credits}.sum}}`;
+    const weekly = await routine(db, [append(page, "Done."), tell([{ kind: "users", userIds: [leeId] }], "Digest", count)], manual);
+    expect(await byHand(weekly)).toMatchObject({ status: "error", error: `Step 2: ${cant("Report")} ${ONLY_YOU}` });
+    expect((await lee.get("/api/comments/notifications")).body).not.toMatch(HIDDEN);
+    expect(await textOf(lee, page)).toBe("Done.");
+  });
+
+  it("is judged step by step: those before a refused one have been done, those after it are not", async () => {
+    const { db, row } = await tickets({ shared: false });
+    const own = await kimsOwn();
+    const id = await routine(db, [setSummary(db, '{{= prop("Phones")}}'), append(own.list, '{{= prop("Phones")}}'), setSummary(db, "after")]);
+    await change(alex, db, row, { Amount: 1 });
+    await settle();
+    expect(await lastRun(id)).toMatchObject({ status: "error", error: `Step 2: ${cant("List")} ${ONLY_YOU}`, outcome: { updated: 1 } });
+    expect(await cell(alex, db, row, "Summary")).toBe(PHONE);
+    await untouched(own);
+    await alex.delete(`/api/automations/${id}`);
+    // A calculation is worked out once for all steps, and asked about for each.
+    const sum = `{{calc.${db.view}.${db.col.Credits}.sum}}`;
+    const twice = await buttonIn(db, [setSummary(db, sum), append(own.list, sum)], alex);
+    expect((await press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId: twice })).json().message).toBe(`Step 2: ${cant("List")}`);
+    expect(await cell(alex, db, row, "Summary")).toBe(String(CREDIT));
+    await untouched(own);
+  });
+
+  it("counts for a title that a later step passes on", async () => {
+    const { db, row } = await tickets({ shared: false });
+    const own = await kimsOwn();
+    const board = await alex.createPage(await alex.personalWorkspace(), "Board");
+    const go = async (steps: unknown[]) => press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId: await buttonIn(db, steps, alex) });
+    const titled = (title: string) => ({ type: "create_page", parentId: board, title, content: "", open: false });
+    const added = { type: "add_row", databaseId: db.id, values: { [db.col.title!]: `Sum {{calc.${db.view}.${db.col.Credits}.sum}}` } };
+    for (const first of [titled(VALUE), added]) {
+      expect((await go([first, append(own.list, "Made {{ Created.title }}")])).json().message).toBe(`Step 2: ${cant("List")}`);
+      // By way of another title too.
+      expect((await go([first, titled("On {{created.title}}"), append(own.list, "{{created.title}}")])).json().message).toBe(`Step 3: ${cant("List")}`);
+    }
+    await untouched(own);
+    // Where it was made is no secret, and a title of its own words neither.
+    expect((await go([titled(VALUE), append(own.list, "{{created.url}}")])).statusCode).toBe(200);
+    expect((await go([titled(VALUE), titled("Plain"), append(own.list, "{{created.title}}")])).statusCode).toBe(200);
+    expect(await textOf(kim, own.list)).toContain("Plain");
+    expect(await textOf(kim, own.list)).not.toMatch(HIDDEN);
+  });
+
+  it("takes what a cell holds as it is stored, also when a step before it wrote it there", async () => {
+    const { db, row } = await tickets({ shared: false });
+    const own = await kimsOwn();
+    const propertyId = await buttonIn(db, [setSummary(db, VALUE), append(own.list, "{{row.Summary}}")], alex);
+    expect((await press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId })).statusCode).toBe(200);
+    expect(await textOf(kim, own.list)).toBe(PHONE);
+  });
+
+  it("holds for a value that comes back through the place", async () => {
+    const { db, row } = await tickets({ shared: false });
+    const { inbox, list } = await kimsOwn();
+    // Alex links Kim's database with his: she sees neither the rows nor what is worked out from them.
+    await newColumn(inbox, "Tickets", "relation", { databaseId: db.id });
+    await newColumn(inbox, "Owed", "formula", { expression: 'prop("Tickets").map(current.prop("Credits")).sum()' });
+    await newColumn(inbox, "Amounts", "formula", { expression: 'prop("Tickets").map(current.prop("Amount")).sum()' });
+    await newRow(inbox, "Linked", { Tickets: [row] });
+    const go = async (name: string) =>
+      press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId: await buttonIn(db, [append(list, `{{calc.${inbox.view}.${inbox.col[name]}.sum}}`)], alex) });
+    expect((await go("Owed")).json().message).toBe(`Step 1: ${cant("List")}`);
+    expect(await textOf(kim, list)).toBe("");
+    // The place's own cells are what its steps may write.
+    expect((await go("Amounts")).statusCode).toBe(200);
+    expect(await textOf(kim, list)).toBe("21");
+  });
+
+  it("leaves a step alone that writes where everyone can open what it takes from, or where the steps belong", async () => {
+    const { db, row, customers } = await tickets({ shared: false });
+    const report = await newDatabase("Reports", [["Word", "text"]]);
+    await share(report.id, leeId);
+    await share(customers.id, leeId);
+    const add = (to: Made) => ({ type: "add_row", databaseId: to.id, values: { [to.col.title!]: '{{= prop("Phones")}}' }, content: `{{calc.${db.view}.${db.col.Credits}.sum}}` });
+    const go = async (steps: unknown[]) => press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId: await buttonIn(db, steps, alex) });
+    expect((await go([add(report), add(db), append(null, VALUE), { type: "create_page", parentId: null, title: "Digest", content: VALUE, open: false }])).statusCode).toBe(200);
+    expect((await rowsOf(lee, report.id)).map((r) => r.title)).toEqual([PHONE]);
+    // Into a database what is worked out from its own rows, whoever has a link to it.
+    await publish(customers.id);
+    const back = { type: "add_row", databaseId: customers.id, values: { [customers.col.title!]: '{{= prop("Phones")}}' } };
+    expect((await go([back])).statusCode).toBe(200);
+  });
+
+  it("says nothing about a place that whoever runs the steps can't open", async () => {
+    const { db, row } = await tickets({ shared: false });
+    const secret = await newDatabase("Kim's secret", [], kim);
+    const propertyId = await buttonIn(db, [{ type: "add_row", databaseId: secret.id, values: { [secret.col.title!]: VALUE } }], alex);
+    const answer = await press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId });
+    const plain = await buttonIn(db, [{ type: "add_row", databaseId: secret.id, values: { [secret.col.title!]: "Word" } }], alex);
+    const same = await press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId: plain });
+    expect([answer.statusCode, answer.json().message]).toEqual([same.statusCode, same.json().message]);
+    expect(answer.statusCode).toBe(404);
+  });
+
+  it("changes nothing for a notice to oneself, an opened address or a webhook", async () => {
+    const { db, row } = await tickets({ shared: false });
+    await publish(row);
+    const go = async (steps: unknown[]) => press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId: await buttonIn(db, steps, alex) });
+    const opened = await go([{ type: "open", url: `https://example.com/?q=${VALUE}` }]);
+    expect(opened.json().open).toContain(PHONE);
+    // Not refused: there is no network here.
+    expect((await go([{ type: "webhook", url: "https://hooks.example.com/", body: VALUE }])).json().error).toBe("webhook_failed");
+    // Beside a step that writes, too, a notice to the owner alone is theirs.
+    const id = await routine(db, [setSummary(db, "Seen"), tell([runner], "Digest", '{{= prop("Phones")}}')]);
+    await change(alex, db, row, { Amount: 1 });
+    await settle();
+    expect(await lastRun(id)).toMatchObject({ status: "ok" });
+  });
+
+  it("stops no step of the ready-made templates: none takes from another database", async () => {
+    const space = await alex.personalWorkspace();
+    const all = (await alex.get("/api/gallery")).json().templates as { id: string }[];
+    const builtin = all.filter(({ id }) => id.startsWith("builtin:"));
+    expect(builtin.length).toBeGreaterThan(5);
+    for (const { id } of builtin) expect((await alex.post("/api/gallery/use", { id, workspaceId: space })).statusCode, id).toBe(200);
+    const steps: [databaseId: string, step: unknown][] = [
+      ...app.db.select().from(automations).all().flatMap((a) => (a.steps as unknown[]).map((step): [string, unknown] => [a.databaseId!, step])),
+      ...app.db.select().from(databaseProperties).all().flatMap((p) => ((p.config as { button?: { steps: unknown[] } }).button?.steps ?? []).map((step): [string, unknown] => [p.databaseId, step])),
+    ];
+    let formulas = 0;
+    for (const [databaseId, step] of steps) {
+      const text = JSON.stringify(step);
+      expect(text).not.toMatch(/\{\{\s*calc\./i);
+      for (const [, expression] of text.matchAll(FORMULA_TEMPLATE)) {
+        formulas++;
+        expect([...databasesBehind(app.db, databaseId, { formulas: [JSON.parse(`"${expression}"`) as string] })], expression).toEqual([]);
+      }
+    }
+    expect(formulas).toBeGreaterThan(0);
+  });
+});
 
 describe("a public link on a page above", () => {
   /** A page, a database under it that takes from another one, and a button and a routine there. */

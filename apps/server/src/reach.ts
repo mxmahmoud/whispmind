@@ -3,7 +3,7 @@ import { DEFAULT_LOCALE, filterGroupLeaves, formulaReferences, isFilterGroup, is
 import { canReadAs, listProperties, type CanRead } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { pages } from "./db/schema.js";
-import { HttpError } from "./http.js";
+import { HttpError, notFound } from "./http.js";
 import { getPageMeta } from "./pages.js";
 import { readersOf, type PageReaders } from "./permissions.js";
 import { relatedReferences } from "./property-guard.js";
@@ -122,22 +122,24 @@ export function databasesBehind(db: Db, databaseId: string, { formulas = [], ids
 /** The error of a step that needs a value from where not everyone may read who can read what it writes. */
 export const BEYOND_READERS = "beyond_readers";
 
+/** `also`: the pages besides the place that the value is written to or shown on, whose readers count like the place's. */
 export interface Reach {
   /** The rights to work out a formula with, on a row of this database; throws when it needs more than it may take. */
-  ofFormula(databaseId: string, expression: string): CanRead;
+  ofFormula(databaseId: string, expression: string, also?: readonly string[]): CanRead;
   /**
    * The same for a calculation over the rows of a database that the runner can open. `ids`: the columns it goes by, its own
    * and those of the conditions. `columns`: all of the database that have to be worked out for it. These rights throw where
    * others say no, which would leave a cell empty.
    */
-  ofCalculation(databaseId: string, ids: readonly string[]): { canRead: CanRead; columns: ReadonlySet<string> };
+  ofCalculation(databaseId: string, ids: readonly string[], also?: readonly string[]): { canRead: CanRead; columns: ReadonlySet<string> };
 }
 
 /**
  * What the computed values of steps may take from when others than the `runner` learn of them. They are worked out with the
  * runner's rights, and whoever may edit a column or a view that they name decides what they read. So a database is taken from
  * only when the runner can read it, and everyone who can open the database it is reached from can open it too: link by link,
- * from the `place` the steps belong to on.
+ * from the `place` the steps belong to on. Everyone who can open a page that the value is written to (`also`) must be able to
+ * open each of these databases too. The place's own cells are its steps' to give, wherever they write.
  *
  * `page`: where the runner is, which they can open; a place they can't open isn't named to them. `mayTell`: whether steps that
  * only tell the runner are a way out.
@@ -152,9 +154,13 @@ export function reachOf(db: Db, runner: UserRow, { place, page, mayTell }: { pla
    * link to the database isn't known to all.
    */
   const everyone = remember((from) => remember((to) => !readers(from).link && [...readers(from).accounts].every((id) => readers(to).accounts.has(id))));
-  const allOpen = (from: string, to: string): boolean => to === from || to === place || everyone(from)(to);
+  /** The first of these pages that keeps a database out, as not everyone who can open the page can open it. */
+  const keptOutBy = (from: readonly string[], to: string): string | undefined =>
+    to === place ? undefined : from.find((page) => page !== to && !everyone(page)(to));
 
-  const refusal = (from: string, to: string) => {
+  const refusal = (from: string, to: string, also: readonly string[]) => {
+    // Where the step can't write anyway, for the runner who can't open it: said as the writing itself would.
+    if (from !== place && also.includes(from) && !readable(from)) return notFound();
     const locale = isLocale(runner.locale) ? runner.locale : DEFAULT_LOCALE;
     // Short enough for the notice that says why a routine failed.
     const titleOf = (id: string) => (getPageMeta(db, id)?.title || tIn(locale, "common.untitled")).replace(/^(.{79}).{2,}$/su, "$1…");
@@ -165,16 +171,16 @@ export function reachOf(db: Db, runner: UserRow, { place, page, mayTell }: { pla
 
   /**
    * What a value is worked out from that starts at the columns `start` gives of `home`; throws when it needs a database that the
-   * runner can read and the rule keeps out. `as`: the page whose readers count for what `home` leads to.
+   * runner can read and the rule keeps out. `source`: the pages whose readers count for what a database leads to.
    */
-  const take = (home: string, as: string, start: (columns: Columns) => string[]) => {
+  const take = (home: string, source: (id: string) => string[], also: readonly string[], start: (columns: Columns) => string[]) => {
     const propertiesOf = remember((id: string) => listProperties(db, id));
     // Most values come from the row's own cells: then nobody's rights have to be looked up.
     const own = columnsFrom(propertiesOf, home, () => false);
     const plain = own.behind(start(own));
     if (plain.every(({ beyond }) => !beyond)) return { behind: plain, taken: () => false };
 
-    const source = (id: string) => (id === home ? as : id);
+    const keeps = (from: string, to: string) => keptOutBy(source(from), to);
     const leads = remember((id: string) =>
       [...new Set(propertiesOf(id).flatMap((p) => (p.type === "relation" && p.config.databaseId) || []))].filter((target) => readable(target)),
     );
@@ -182,7 +188,7 @@ export function reachOf(db: Db, runner: UserRow, { place, page, mayTell }: { pla
     const dropped = new Map<string, string>();
     const reachedNow = (without?: string) => {
       const reached = new Set([home]);
-      for (const from of reached) for (const to of leads(from)) if (to !== without && !dropped.has(to) && allOpen(source(from), to)) reached.add(to);
+      for (const from of reached) for (const to of leads(from)) if (to !== without && !dropped.has(to) && !keeps(from, to)) reached.add(to);
       return reached;
     };
     let reached = reachedNow();
@@ -192,33 +198,37 @@ export function reachOf(db: Db, runner: UserRow, { place, page, mayTell }: { pla
      */
     const doubtful = () => {
       for (const from of reached)
-        for (const to of leads(from))
-          if (reached.has(to) && !dropped.has(to) && !allOpen(source(from), to) && (to === home ? from === home : reachedNow(to).has(from))) return { from, to };
+        for (const to of leads(from)) {
+          const by = reached.has(to) && !dropped.has(to) ? keeps(from, to) : undefined;
+          if (by && (to === home ? from === home : reachedNow(to).has(from))) return { by, to };
+        }
       return null;
     };
     for (let found = doubtful(); found; found = doubtful()) {
-      dropped.set(found.to, source(found.from));
+      dropped.set(found.to, found.by);
       reached = reachedNow();
     }
 
     const taken = (id: string) => reached.has(id) && !dropped.has(id);
-    const columns = columnsFrom(propertiesOf, home, (to, from) => taken(to) && allOpen(source(from), to));
+    const columns = columnsFrom(propertiesOf, home, (to, from) => taken(to) && !keeps(from, to));
     const behind = columns.behind(start(columns));
     for (const { beyond, home: from } of behind) {
-      if (beyond && readable(beyond)) throw refusal(allOpen(source(from), beyond) ? dropped.get(beyond)! : source(from), beyond);
+      if (beyond && readable(beyond)) throw refusal(keeps(from, beyond) ?? dropped.get(beyond)!, beyond, also);
     }
     return { behind, taken };
   };
 
   return {
-    ofFormula(databaseId, expression) {
-      const { taken } = take(databaseId, place, (columns) => columns.inFormula(expression, databaseId));
+    ofFormula(databaseId, expression, also = []) {
+      const source = (id: string) => (id === databaseId ? [place, ...also] : [id, place, ...also]);
+      const { taken } = take(databaseId, source, also, (columns) => columns.inFormula(expression, databaseId));
       // What the runner can't read themselves fails as it is worked out, like the same formula in a column.
       return (id) => taken(id) && readable(id);
     },
-    ofCalculation(databaseId, ids) {
-      if (!allOpen(place, databaseId)) throw refusal(place, databaseId);
-      const { behind, taken } = take(databaseId, databaseId, () => [...ids]);
+    ofCalculation(databaseId, ids, also = []) {
+      const by = keptOutBy([place, ...also], databaseId);
+      if (by) throw refusal(by, databaseId, also);
+      const { behind, taken } = take(databaseId, (id) => [id, place, ...also], also, () => [...ids]);
       // The runner can't read it: they aren't told what it is.
       const lost = behind.find(({ beyond }) => beyond);
       if (lost) throw new HttpError(400, "bad_calculation", t("formula.error.columnInError", { name: lost.p.name }));
