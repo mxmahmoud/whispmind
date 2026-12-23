@@ -49,3 +49,50 @@ describe("the buttons of a question", () => {
     expect(all("[data-app-dialog]")).toHaveLength(0);
   });
 });
+
+describe("a question that is taken back", () => {
+  const shown = () => all("[data-app-dialog]").map((d) => d.getAttribute("data-app-dialog"));
+
+  it("goes away unanswered, which is a no", async () => {
+    const settledElsewhere = new AbortController();
+    let answer: Promise<boolean> | undefined;
+    await does(() => void (answer = askConfirm("Discard your unsaved changes?", { signal: settledElsewhere.signal })));
+    expect(shown()).toEqual(["confirm"]);
+    await does(() => settledElsewhere.abort());
+    expect(shown()).toEqual([]);
+    expect(await answer).toBe(false);
+    // Nor is it asked when there is nothing to ask any more; the next question is, as ever.
+    await does(() => void (answer = askConfirm("Discard your unsaved changes?", { signal: settledElsewhere.signal })));
+    expect(shown()).toEqual([]);
+    expect(await answer).toBe(false);
+    await does(() => void (answer = askConfirm("Delete this routine?")));
+    await click(all("button", one("[data-app-dialog]"))[1]);
+    expect(await answer).toBe(true);
+    await settled(200);
+    expect(shown()).toEqual([]);
+  });
+
+  it("does so too while it waits behind a message, which stays", async () => {
+    const settledElsewhere = new AbortController();
+    let answer: Promise<boolean> | undefined;
+    await does(() => void showAlert("That did not work."));
+    await does(() => void (answer = askConfirm("Discard your unsaved changes?", { signal: settledElsewhere.signal })));
+    await does(() => settledElsewhere.abort());
+    expect(await answer).toBe(false);
+    expect(shown()).toEqual(["alert"]);
+    await click(all("button", one("[data-app-dialog]"))[0]);
+    await settled(200);
+    expect(shown()).toEqual([]);
+  });
+
+  it("keeps the answer it was given before", async () => {
+    const settledElsewhere = new AbortController();
+    let answer: Promise<boolean> | undefined;
+    await does(() => void (answer = askConfirm("Delete this routine?", { signal: settledElsewhere.signal })));
+    await click(all("button", one("[data-app-dialog]"))[1]);
+    await does(() => settledElsewhere.abort());
+    expect(await answer).toBe(true);
+    await settled(200);
+    expect(shown()).toEqual([]);
+  });
+});

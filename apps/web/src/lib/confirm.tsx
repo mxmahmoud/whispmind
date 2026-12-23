@@ -19,9 +19,11 @@ import { focusToRestore, forInputMethod } from "./focus";
  * Unlike window.confirm(), the answer comes later: what the caller does with the event that asked (preventDefault)
  * is done before asking. Asked while another question is on screen or waiting (a shortcut pressed again), it answers
  * false at once. Asked while an alert is on screen, it opens once the alert is closed.
+ *
+ * `signal` takes the question back when there is nothing left to ask: it goes away and answers false.
  */
-export function askConfirm(message: string, options: { confirmLabel?: string; danger?: boolean } = {}): Promise<boolean> {
-  return ask({ kind: "confirm", ...options }, message, false, (ok) => ok);
+export function askConfirm(message: string, options: { confirmLabel?: string; danger?: boolean; signal?: AbortSignal } = {}): Promise<boolean> {
+  return ask({ kind: "confirm", ...options }, message, false, (ok) => ok, options?.signal);
 }
 
 /**
@@ -101,23 +103,34 @@ interface Entry extends QueuedDialog {
 /** The dialog on screen first, then those waiting their turn. */
 const queue: Entry[] = [];
 
-function ask<T>(spec: DialogSpec, message: string, refused: T, answerOf: (ok: boolean, text: string) => T): Promise<T> {
+function ask<T>(spec: DialogSpec, message: string, refused: T, answerOf: (ok: boolean, text: string) => T, signal?: AbortSignal): Promise<T> {
   // A dialog whose host was taken off the page unanswered doesn't hold the others back.
   if (queue[0]?.host && !queue[0].host.isConnected) queue[0].drop?.();
   // Plugins may pass anything: it is shown as text.
   const text = String(message);
   const question = spec.kind !== "alert";
   const place = placeDialog(queue, { question, message: text });
-  if (place === "refuse") return Promise.resolve(refused);
+  if (place === "refuse" || signal?.aborted) return Promise.resolve(refused);
   return new Promise((resolve) => {
     const caller = (ok: boolean, value: string) => resolve(answerOf(ok, value));
     if (place !== "queue") {
       queue[place]!.callers.push(caller);
       return;
     }
-    queue.push({ spec, question, message: text, answered: false, callers: [caller] });
-    if (queue.length === 1) show(queue[0]!);
+    const entry: Entry = { spec, question, message: text, answered: false, callers: [caller] };
+    queue.push(entry);
+    signal?.addEventListener("abort", () => takeBack(entry), { once: true });
+    if (queue.length === 1) show(entry);
   });
+}
+
+/** Takes a dialog away unanswered, from the screen or from among those waiting. One already answered goes by itself. */
+function takeBack(entry: Entry) {
+  if (entry.answered) return;
+  if (entry.drop) return entry.drop();
+  entry.answered = true;
+  queue.splice(queue.indexOf(entry), 1);
+  for (const caller of entry.callers) caller(false, "");
 }
 
 /** Puts a dialog on screen, in a root of its own above everything; the next one follows once it has gone. */
