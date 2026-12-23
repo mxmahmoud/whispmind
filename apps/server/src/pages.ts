@@ -142,11 +142,12 @@ export function idsBelow(db: Db, pageId: string, opts: { live?: boolean; space?:
  * computer of that space takes it.
  *
  * `to`: the space that the page is moved to. The pages of that one stay below it, as all of them are in one space then.
+ * With several ids, all that is below them is gone through once.
  */
-export function letGoOfOtherSpaces(tx: DbLike, page: { id: string; workspaceId: string }, to = page.workspaceId): void {
+export function letGoOfOtherSpaces(tx: DbLike, page: { id: string | readonly string[]; workspaceId: string }, to = page.workspaceId): void {
   const others = tx.all<{ id: string }>(sql`
     WITH RECURSIVE sub(id, other) AS (
-      SELECT ${page.id}, 0
+      SELECT value, 0 FROM json_each(${JSON.stringify([page.id].flat())})
       UNION
       SELECT p.id, p.workspace_id <> ${page.workspaceId} FROM sub CROSS JOIN pages p ON p.parent_id = sub.id WHERE NOT sub.other
     )

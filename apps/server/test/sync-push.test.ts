@@ -425,18 +425,18 @@ describe("pages below an id that isn't there yet", () => {
       for (const p of parked) expect(stored(p), p).toMatchObject({ workspaceId: own, parentId: "late" });
     });
 
-    it("don't get it either when both wait only since it was deleted for good, with a page of the other space below it", async () => {
+    it("don't come to wait for one that a push deletes for good: the page of the other space below it is let go of", async () => {
       const plans = await admin.createPage(office, "Plans");
       const child = await admin.createPage(office, "Of this year", plans);
       app.db.insert(pages).values({ id: "left-below", workspaceId: own, parentId: plans, title: "Of the crew" }).run();
-      const [crew] = both();
       expect(await pushTo(office, bySession(admin), gone("page", plans))).toBe(1);
-      expect(everythingIn(own)).toEqual(crew);
-      expect([stored(child)!.parentId, stored("left-below")!.parentId]).toEqual([plans, plans]);
+      expect([stored(child)!.parentId, stored("left-below")!.parentId]).toEqual([plans, null]);
+      // So only its own space still waits for it, and gets it.
       const before = both();
       expect(await push(bySession(robin), pageChange(plans, null))).toBe(0);
-      expect(await pushTo(office, bySession(admin), pageChange(plans, null, {}, office))).toBe(0);
       expect(both()).toEqual(before);
+      expect(await pushTo(office, bySession(admin), pageChange(plans, null, {}, office))).toBe(1);
+      expect(everythingIn(own)).toEqual(before[0]);
     });
   });
 });

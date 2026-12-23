@@ -25,7 +25,10 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  *   out (see placeOf). A parent that isn't there yet may come with a later push. Until then its id belongs to the space whose
  *   pages name it: no other space can come to wait for it (see mayWaitFor), and a page with that id is added to another space only
  *   by somebody who may push into the one that waits (see isTaken), whose pages are then let go of (see letGoOfOthers). Who
- *   pushes a page or its deletion is who made or deleted it, and what is deleted for good is reported, for the activity log.
+ *   pushes a page or its deletion is who made or deleted it, and what is deleted for good is reported, for the activity log;
+ * - on a server, no push changes a page of a space that its person may not push into, with one exception: when it puts a page in
+ *   the trash, restores it or deletes it for good, pages of other spaces that an earlier version left below that page lose their
+ *   parent, whoever pushes (see letGoOfOtherSpaces in pages.ts). They would go along with it otherwise.
  *
  * People are sent along with the changes that name them (`users`): the desktop app creates a disabled account for
  * each one it doesn't know, so that comments keep their author.
@@ -36,7 +39,7 @@ import { randomBytes } from "node:crypto";
 import { atLeast, hasRelationIdentityFilters, renamedFilename, type ButtonStep, type PageRole } from "@whispmind/shared";
 import { withoutTokenScope } from "./api-tokens.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "./column-rules.js";
-import { inTree } from "./pages.js";
+import { inTree, letGoOfOtherSpaces } from "./pages.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, getWorkspaceRole } from "./permissions.js";
 import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
 import * as Y from "yjs";
@@ -682,14 +685,21 @@ export function letGoOfOthers(tx: DbLike, workspaceId: string, peer: string, add
     .all()
     .filter((p) => mayPush(p.space));
   if (!others.length) return;
+  asOwnChange(tx, peer, () => {
+    for (const p of others) {
+      const at = Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), (p.fieldClock?.parentId ?? 0) + 1));
+      tx.update(pages).set({ parentId: null }).where(eq(pages.id, p.id)).run();
+      // The trigger gave it the time of this server, which the clock of a computer may be ahead of.
+      tx.update(pages).set({ fieldClock: { ...p.fieldClock, parentId: at } }).where(eq(pages.id, p.id)).run();
+    }
+  });
+}
+
+/** While a push of `peer` is applied: what `fn` changes is recorded as changed here, so that every computer hears of it. */
+function asOwnChange(tx: DbLike, peer: string, fn: () => void): void {
   const applying = (value: string | null) => tx.update(syncState).set({ value }).where(eq(syncState.key, "applying")).run();
   applying(null);
-  for (const p of others) {
-    const at = Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), (p.fieldClock?.parentId ?? 0) + 1));
-    tx.update(pages).set({ parentId: null }).where(eq(pages.id, p.id)).run();
-    // The trigger gave it the time of this server, which the clock of a computer may be ahead of.
-    tx.update(pages).set({ fieldClock: { ...p.fieldClock, parentId: at } }).where(eq(pages.id, p.id)).run();
-  }
+  fn();
   applying(peer);
 }
 
@@ -713,6 +723,8 @@ export async function applyChanges(
   const filesToRemove: string[] = [];
   const pagesDeleted: { id: string; title: string }[] = [];
   const pagesAdded: string[] = [];
+  /** Stored pages that a push puts in the trash or restores. */
+  const trashChanged: string[] = [];
 
   if (opts.users && !opts.pusher) await addPeople(db, opts.users);
   // Files first, outside the transaction: an attachment is added only once its file is here.
@@ -1102,6 +1114,7 @@ export async function applyChanges(
               if ("font" in f) set.font = (f.font as string | null | undefined) ?? null;
               if ("propertiesDisplay" in f) set.propertiesDisplay = (f.propertiesDisplay as PropertiesDisplay | null | undefined) ?? null;
               tx.update(pages).set(set).where(eq(pages.id, p.id)).run();
+              if ("deletedAt" in f) trashChanged.push(p.id);
               applied++;
             }
             if (p.content && mergeContent(row.contentState, p.content)) {
@@ -1155,6 +1168,13 @@ export async function applyChanges(
         // In the same go as the pages, before anybody can read in them of files that are still to come.
         if (opts.pusher) noteNamedFiles(tx, { space: workspaceId, person: opts.pusher }, upserts.flatMap((c) => (c.entity === "page" && !c.deleted ? [c.data] : [])));
         if (opts.pusher && pagesAdded.length) letGoOfOthers(tx, workspaceId, peer, pagesAdded, mayPush);
+        if (opts.pusher) {
+          // As where the app does the same (routes/pages.ts), and for every other space, also one that the pusher may not push into: it
+          // only cuts what leads from one space into another. Before the deletions, whose pages lead to those below them until then.
+          const deleted = deletions.filter((c) => c.entity === "page" && pageIn(tx, c.id)).map((c) => c.id);
+          const ids = [...trashChanged, ...deleted];
+          if (ids.length) asOwnChange(tx, peer, () => letGoOfOtherSpaces(tx, { id: ids, workspaceId }));
+        }
         for (const c of deletions) {
           if (c.entity === "attachment") {
             const row = tx.select({ pageId: attachments.pageId }).from(attachments).where(eq(attachments.id, c.id)).get();

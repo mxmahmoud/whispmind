@@ -166,6 +166,70 @@ describe("a page of another space below one", () => {
     for (const id of [theirs, deeper, theirRow]) expect(await status(admin, id)).toBe(200);
   });
 
+  describe.each([
+    { who: "by somebody who has no role in its space", role: null },
+    { who: "by an editor of both", role: "editor" },
+  ])("that a sync push, $who,", ({ role }) => {
+    beforeEach(async () => {
+      if (role) expect((await admin.put(`/api/workspaces/${team}/members`, { userId: await robin.id(), role })).statusCode).toBe(200);
+    });
+    /** Whether Robin opens the pages of the team. */
+    const seen = role ? 200 : 404;
+    /** Sent by Robin's computer as it sends a page whose place in the trash or in the tree changed. */
+    const push = async (...changes: object[]) => {
+      const res = await robin.post(`/api/sync/${office}/push`, { peer: "computer-0002", changes });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().applied as number;
+    };
+    let at = Date.now() + 7_200_000;
+    const change = (id: string, fields: Partial<{ deletedAt: number | null; parentId: string | null }>) => {
+      const mine = changesSince(app.db, office, 0, null, 1000).changes.find((c) => c.id === id)!;
+      if (mine.deleted) throw new Error("not there");
+      const time = ++at;
+      return { entity: "page", id, data: { ...mine.data, ...fields, fieldClock: Object.fromEntries(Object.keys(fields).map((f) => [f, time])) } };
+    };
+    const gone = (id: string) => ({ entity: "page", id, deleted: true });
+    /** What Robin's computer is told of its own space afterwards: nothing, as all of it was its own doing. */
+    const told = (since: number) => changesSince(app.db, office, since, "computer-0002").changes;
+
+    it("puts in the trash doesn't go there", async () => {
+      const before = everythingIn(team);
+      const { seq } = everythingIn(office);
+      expect(await push(change(plans, { deletedAt: Date.now() }))).toBe(1);
+      onlyLetGo(before, theirs, theirRow);
+      expect(told(seq)).toEqual([]);
+      for (const id of [plans, sub, task]) expect(await status(robin, id)).toBe(404);
+      for (const id of [theirs, deeper, theirRow]) expect([await status(admin, id), await status(robin, id)]).toEqual([200, seen]);
+    });
+
+    it("restores comes out of the trash where an earlier version put it, in its own space", async () => {
+      trashed();
+      const before = everythingIn(team);
+      expect(await push(change(plans, { deletedAt: null }))).toBe(1);
+      onlyLetGo(before, theirs, theirRow);
+      for (const id of [plans, sub, task]) expect(await status(robin, id)).toBe(200);
+      for (const id of [theirs, deeper, theirRow]) expect([await status(admin, id), await status(robin, id)]).toEqual([200, seen]);
+    });
+
+    it("deletes for good stays, whichever of the pages above it is named first", async () => {
+      const before = everythingIn(team);
+      // In two pushes, as the app sends a hundred at a time: the page at the top of the others first.
+      expect(await push(gone(plans))).toBe(1);
+      onlyLetGo(before, theirs, theirRow);
+      expect(await push(gone(sub), gone(tasks), gone(task))).toBeGreaterThan(0);
+      expect([plans, sub, tasks].map(stored)).toEqual([undefined, undefined, undefined]);
+      onlyLetGo(before, theirs, theirRow);
+      for (const id of [theirs, deeper, theirRow]) expect(await status(admin, id)).toBe(200);
+    });
+
+    it("moves to another place of its space isn't written to", async () => {
+      const beside = await robin.createPage(office, "Beside");
+      const before = everythingIn(team);
+      expect(await push(change(plans, { parentId: beside }))).toBe(1);
+      expect(everythingIn(team)).toEqual(before);
+    });
+  });
+
   it("isn't written to when the page only changes its place in its own space", async () => {
     const before = everythingIn(team);
     const beside = await robin.createPage(office, "Beside");
