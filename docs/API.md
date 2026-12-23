@@ -53,11 +53,12 @@ Requests made with an API token can't set up anything that notifies people:
   pushed notify step that differs from the server's is replaced by the server's own, in its place, or left out. Notify
   steps the push no longer has are removed. A push never moves a column or a view to another database, nor a page out of
   its space: a new page whose parent is in another space is left out, and of a page the server has, only such a move is
-  left out. A page may be pushed before its parent and is stored with the `parentId` it names; when a push adds a page
-  under an id that pages of other spaces name as their parent, they lose that parent. Some column changes that the app
-  refuses to that person, such as a relation into a database they can't open, are left out too. The answer stays 200 and
-  `applied` counts only what changed. A push goes by the person's own role on the database a relation leads to, not by
-  the token's spaces. See [Sync](DESKTOP.md#sync).
+  left out. A page may be pushed before its parent and is stored with the `parentId` it names. While no page has that id,
+  a push to another space can use it only if the person and the token may push into the space of the pages that name it;
+  when it adds a page under it, they lose that parent. Some column changes that the app refuses to that person, such as a
+  relation into a database they can't open, are left out too. The answer stays 200 and `applied` counts only what
+  changed. A push goes by the person's own role on the database a relation leads to, not by the token's spaces. See
+  [Sync](DESKTOP.md#sync).
 
 ## Requests and errors
 

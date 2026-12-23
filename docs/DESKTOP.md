@@ -94,27 +94,34 @@ there is none. So a notify step changed on the computer keeps the server's versi
 the computer until it is set up in the web app. A notify step removed on the computer is removed on the server.
 
 A pushed page stays in the space it is pushed to. With a parent in another space, a new page is left out, and so is
-everything pushed with it below it; of a page the server already has, only the move is left out and its other changes are
-taken. The app sends 100 changes at a time, in the order they were made, so a page can come before its parent. A page,
-database, row or synced block whose parent isn't on the server yet is stored with the parent it names and takes its
-place when that parent arrives. Until then a page or a database shows at the top of the space, and a row shows in no
-database. Should a push to another space add a page under the id that such a one names as its parent, it is let go of:
-it stays in its own space without a parent, and the computers of that space take the change. What a push adds or puts in
-the trash is credited to the person who pushes, whoever the computer names, so the pages of a space sent for the first
-time all name that person as their author.
+everything pushed with it below it; of a page the server already has, only the move is left out and its other changes
+are taken. The app sends 100 changes at a time, in the order they were made, so a page can come before its parent. A
+page, database, row or synced block whose parent isn't on the server yet is stored with the parent it names and takes
+its place when that parent arrives. Until then a page or a database shows at the top of the space, and a row shows in no
+database. Such an id can't be used in another space by somebody who may not edit the space of the pages that name it, or
+who pushes with a token that doesn't cover that space: neither for a page nor as the parent of one. When somebody who
+may adds a page under it to another space, the pages that name it are let go of: they stay in their own space without a
+parent, and the computers of that space take the change. What a push adds or puts in the trash is credited to the person
+who pushes, whoever the computer names, so the pages of a space sent for the first time all name that person as their
+author.
 
 When a page or a database is moved to another space on the server, the app follows if both spaces are linked. What was
-added below it on the computer meanwhile (rows, subpages, their files and comments) is not taken by the server: it stays
-on that computer, and the app shows no message. Later changes of it are left out too. With both spaces linked, the
+added right below it on the computer meanwhile (rows, subpages, their files and comments) is not taken by the server: it
+stays on that computer, and the app shows no message. Later changes of it are left out too. With both spaces linked, the
 computer shows such a row in its database in the new space, and such a subpage at the top of its old space. With the
 other space not linked, the subpage shows at the top of its space, and the row is found only by search.
 
+What was added further down, such as the rows of a new database on the moved page, is left out as well when it comes in
+the same push as what it hangs on. What comes in a later push, because there were more than 100 changes or because it
+was changed by itself afterwards, is stored like anything whose parent isn't on the server yet: a page shows at the top
+of the space there, a row is found only by search, until the page or database above it is moved to a place in its own
+space and arrives.
+
 To get it to the server, add it again in the new place. With both spaces linked, duplicating the row on the computer
-sends the copy. A subpage can be moved to a place in its own space, which sends that page alone; a duplicate made after
-the move takes the pages below it along. A page further down that is changed by itself later is taken, and shows at the
-top of the space on the server until the page above it is moved into the space. The server decides all of this, so it is
-the same for older versions of the app. Changes made offline to a page that was moved to another space meanwhile don't
-reach the server.
+sends the copy. A subpage can be moved to a place in its own space, which sends that page alone, and a database without
+its columns, its views and the rows that were left out with it; a duplicate made after the move takes everything below
+it along. The server decides all of this, so it is the same for older versions of the app. Changes made offline to a
+page that was moved to another space meanwhile don't reach the server.
 
 Nor does a push set up columns in these ways, which the app refuses to the person who pushes:
 
@@ -145,7 +152,8 @@ its old type under the new name, while the cells that were converted keep their 
 both sides before and after changing a column's type.
 
 Rows that somebody put into a database of another space through the sync of an earlier version stay there. They show in
-that database, but the people of its space can't open or remove them in the app.
+that database, but whoever has no role in the space the rows belong to, and no share that covers the database, can't
+open or remove them in the app.
 
 [Routines](ROUTINES.md) are not synced, and a row that arrives through the sync sets off none that wait for a change. A
 column renamed on either side is renamed in the steps of the other side's routines and button columns when the change
