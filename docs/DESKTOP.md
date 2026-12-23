@@ -368,12 +368,33 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   `tauri android init`, with the app's icon. What differs from the desktop build is in
   [tauri.android.conf.json](../apps/desktop/src-tauri/tauri.android.conf.json) (identifier `app.whispmind.android`,
   no local server, no Node) and behind `#[cfg(desktop)]` in the Rust code. Pull requests that change the app run
-  clippy for Android too, so that a change breaking that build shows there.
+  clippy for Android too, so that a change breaking that build shows there. In the generated project, the workflow
+  then changes three things, through
+  [prepare-android-project.sh](../apps/desktop/scripts/prepare-android-project.sh): the app's activity
+  ([MainActivity.kt](../apps/desktop/android/MainActivity.kt)), its network settings
+  ([network_security_config.xml](../apps/desktop/android/network_security_config.xml)) and one more permission, the
+  one for the local network. The script checks each place before it replaces anything, and the build stops with a
+  message when Tauri's template changed.
 - Gradle, run by `tauri android build`, is the version Tauri's project template names, checked against the
   checksums Gradle publishes, as is the template's wrapper JAR: the workflow stops if the template names another
   version or ships another JAR, until its checksums are set in the workflow. Gradle then downloads the Android build tools and libraries from Google's and Maven Central's
   repositories, in the versions the template names: they have no lockfile in this repository
   ([SUPPLY-CHAIN.md](project/SUPPLY-CHAIN.md#android-app-gradle)).
+- **The whole screen.** Android draws the app behind the status bar, the navigation bar and the camera cutout. The app
+  gives the page the space between them, and the space above the keyboard while it is open. The strips behind the
+  bars take the system's light or dark colour, not the theme chosen in Whispmind.
+- **Local network.** From Android 17 on, the app reaches a server on the home network only with the permission to
+  access nearby devices. It asks for it at start; after a refusal, allow it in Android's settings for the app. On
+  Android 16 and earlier nothing is asked. A server at home needs the permission also when it is opened by a name
+  (`https://notes.example.org`) that leads to an address in the home network. A server on the internet doesn't need
+  it, and refusing is fine then.
+- **Network settings.** One file allows plain HTTP for every address, as described above, and makes the app trust the
+  certificate authorities that the device's owner added, besides the system's (what that means: "Certificates of your
+  own authority", above).
+- **Checks of the build.** The workflow stops when the runner's newest NDK is older than r28, the first that prepares
+  native libraries for devices with 16 KB memory pages. The finished .apk is checked before it is kept: its package,
+  Android levels, permissions, network settings, processors, and the alignment of its libraries.
+  [check-android-apk.sh](../apps/desktop/scripts/check-android-apk.sh) does this, and also runs on a downloaded file.
 
 ### Signing the Android app
 
@@ -398,11 +419,13 @@ and says so in its log, rather than sign it with a key made for the run.
 The `android` job builds the .apk without any secret; the `android-sign` job, in the `release` environment, gets the
 key, runs no code of the project or its dependencies, and signs the .apk with `zipalign` and `apksigner` from the
 runner's Android SDK, then checks the signature. `apksigner verify --print-certs` in its log shows the key's
-fingerprint, the same for every release.
+fingerprint, the same for every release. `zipalign` aligns the .apk for 16 KB memory pages, and checks the signed
+file for it again.
 
-To build the Android app on a computer: Android Studio (the SDK and the NDK, with `ANDROID_HOME` and `NDK_HOME` set),
-then `pnpm --filter @whispmind/desktop tauri android init` once and
-`pnpm --filter @whispmind/desktop tauri android build --apk`.
+To build the Android app on a computer: Android Studio (the SDK and the NDK, r28 or later, with `ANDROID_HOME` and
+`NDK_HOME` set), then `pnpm --filter @whispmind/desktop tauri android init` once; in `apps/desktop`, also once (a
+second run stops), `bash scripts/prepare-android-project.sh src-tauri/gen/android` with `ANDROID_ACTIVITY_SHA256` set
+to the value in `.github/workflows/desktop.yml`; then `pnpm --filter @whispmind/desktop tauri android build --apk`.
 
 ## What comes next
 
