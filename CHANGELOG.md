@@ -401,6 +401,17 @@ for 90 days have to be connected or linked again.
 - After a page is locked or unlocked, the people who have it open are back within a second or two. Before, an open
   editor could stay without a connection for up to half a minute, and what was typed after the unlock was stored and
   seen by others only then.
+- The folders in an export can be unpacked on Windows also when a page's title is long: a name that is cut no longer
+  ends with a dot or a space. Before, the subpages in such a folder could be left out, or unpacking stopped there.
+- When a space is being emptied or deleted and this stops half-way, the pages that are already gone are closed for
+  everybody who has them open. Before, such a page stayed open and looked saved, though nothing typed in it was kept.
+  Rows deleted together in a table and the pages of an undone import are now closed in the same way.
+- What was typed in a page is saved also when the person who typed last deletes their account right after. Before, the
+  last words of everybody in the page could be missing if nobody went on typing. A date that was to remind somebody
+  whose account is gone no longer keeps new versions out of the page's history, nor makes changes through the API fail.
+- When a page can't be saved, for example because the server's disk is full for a moment, the server tries again by
+  itself, and for up to ten more minutes once everybody has closed the page. Before, the text was missing from the page
+  if nobody typed again, and only its history had it.
 
 ### Security
 

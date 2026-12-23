@@ -90,8 +90,10 @@ changes (`GET /api/events`). Both are opened with the session cookie only, never
 person and the session that opened it. A page's role is read when the page is opened on the socket, so the server closes
 sockets when access may have ended, and they are checked again when they come back: one person's when a share, a group,
 a membership or their account changes (`collab.closeUsers`), everybody's when the routes of pages and spaces make pages
-go (trash, deletion, a space deleted or emptied, a page moved to another space), and those that have a page open when it
-is locked or unlocked (`collab.closePage`). A sign-in that ends (sign-out, a new password, an account disabled, guests
+go (trash, deletion, a space deleted or emptied, a page moved to another space), those that have a page open when it is
+locked or unlocked (`collab.closePage`), and those that have a page open that went to the trash with rows deleted
+together or an undone import (`collab.closeTree`). A deletion that breaks off half-way does so too for the pages that
+are gone: its route sets `req.pagesGone` as soon as there are any. A sign-in that ends (sign-out, a new password, an account disabled, guests
 turned off, a session that ran out) ends its editors and its event streams (`live-sessions.ts`, which also looks every
 minute for sessions that no longer sign anyone in). From the moment a socket is being closed, nothing it sends is passed
 on. A new route that takes access or a sign-in away has to do the same; `live-endings.test.ts` covers it.
@@ -122,6 +124,10 @@ A page's content is a Yjs document, stored as a blob in the `pages` table (`cont
 Hocuspocus on a websocket: each editor sends its changes, they are merged without conflict and saved. On every
 save the server also keeps the content as ProseMirror JSON (for exports, public pages, the API's Markdown) and as
 plain text (for search, SQLite FTS5). Those two are derived: only the Yjs document is the truth.
+
+A save that failed, on a full disk for example, is tried again after 5, 15 and 60 seconds, then every minute, and when
+the last editor closes. A page nobody has open any more stays in the server's memory until a save has worked, for ten
+minutes at most; then the log names it. `saved-text.test.ts` covers this.
 
 Anything on the server that writes into a page (the API's Markdown, the MCP server, buttons, the import through an API)
 goes through `writeContent` in `collab.ts`, so that people with the page open see the change arrive like anyone

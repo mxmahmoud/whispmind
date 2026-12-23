@@ -444,6 +444,20 @@ attività vanno collegati di nuovo.
 - Dopo il blocco o lo sblocco di una pagina, chi l'ha aperta è di nuovo connesso entro uno o due secondi. Prima un
   editor aperto poteva restare senza connessione fino a mezzo minuto, e ciò che si scriveva dopo lo sblocco veniva
   salvato e arrivava agli altri solo allora.
+- Le cartelle di un'esportazione si possono estrarre su Windows anche quando il titolo di una pagina è lungo: un nome
+  tagliato non finisce più con un punto o uno spazio. Prima le sottopagine di una cartella simile potevano mancare,
+  oppure l'estrazione si fermava lì.
+- Quando uno spazio viene svuotato o eliminato e l'operazione si interrompe a metà, le pagine già eliminate vengono
+  chiuse a tutti quelli che le hanno aperte. Prima una pagina simile restava aperta e sembrava salvata, anche se nulla
+  di ciò che vi si scriveva veniva conservato. Anche le righe eliminate insieme in una tabella e le pagine di
+  un'importazione annullata vengono ora chiuse allo stesso modo.
+- Ciò che è stato scritto in una pagina viene salvato anche quando l'ultima persona che ha scritto elimina il proprio
+  account subito dopo. Prima potevano mancare le ultime parole di tutti nella pagina se nessuno continuava a scrivere.
+  Una data con un promemoria per una persona il cui account non esiste più non impedisce più alla pagina di avere nuove
+  versioni nella cronologia, né fa fallire le modifiche tramite l'API.
+- Quando una pagina non può essere salvata, per esempio perché il disco del server è pieno per un momento, il server
+  riprova da solo, e per altri dieci minuti al massimo dopo che tutti hanno chiuso la pagina. Prima il testo mancava
+  dalla pagina se nessuno scriveva di nuovo, e si trovava solo nella sua cronologia.
 
 ### Security
 

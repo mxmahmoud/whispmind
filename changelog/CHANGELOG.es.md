@@ -442,6 +442,20 @@ actividad tienen que conectarse o vincularse de nuevo.
 - Tras bloquear o desbloquear una página, quienes la tienen abierta vuelven a estar conectados en uno o dos segundos.
   Antes, un editor abierto podía quedarse sin conexión hasta medio minuto, y lo escrito tras el desbloqueo solo se
   guardaba y llegaba a los demás entonces.
+- Las carpetas de una exportación se pueden descomprimir en Windows también cuando el título de una página es largo: un
+  nombre cortado ya no termina en un punto ni en un espacio. Antes podían faltar las subpáginas de una carpeta así, o la
+  descompresión se detenía ahí.
+- Cuando se vacía o se elimina un espacio y la operación se interrumpe a medias, las páginas ya eliminadas se cierran
+  para todos los que las tienen abiertas. Antes, una página así seguía abierta y parecía guardada, aunque no se
+  conservaba nada de lo que se escribía en ella. Las filas eliminadas juntas en una tabla y las páginas de una
+  importación deshecha se cierran ahora del mismo modo.
+- Lo escrito en una página se guarda también cuando la última persona que escribió elimina su cuenta justo después.
+  Antes podían faltar las últimas palabras de todos en la página si nadie seguía escribiendo. Una fecha con recordatorio
+  para alguien cuya cuenta ya no existe ya no impide que la página tenga versiones nuevas en su historial, ni hace
+  fallar los cambios mediante la API.
+- Cuando una página no se puede guardar, por ejemplo porque el disco del servidor está lleno por un momento, el servidor
+  lo intenta de nuevo por sí solo, y hasta diez minutos más después de que todos la hayan cerrado. Antes, el texto
+  faltaba en la página si nadie volvía a escribir, y solo estaba en su historial.
 
 ### Security
 

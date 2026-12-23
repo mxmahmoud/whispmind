@@ -450,6 +450,20 @@ verbunden oder verknüpft werden.
 - Nach dem Sperren oder Entsperren einer Seite sind alle, die sie offen haben, nach ein bis zwei Sekunden wieder
   verbunden. Vorher konnte ein offener Editor bis zu einer halben Minute ohne Verbindung bleiben, und was nach dem
   Entsperren getippt wurde, war erst dann gespeichert und für andere zu sehen.
+- Die Ordner eines Exports lassen sich unter Windows auch dann entpacken, wenn der Titel einer Seite lang ist: Ein
+  gekürzter Name endet nicht mehr mit einem Punkt oder einem Leerzeichen. Bisher konnten die Unterseiten in einem
+  solchen Ordner fehlen, oder das Entpacken brach dort ab.
+- Bricht das Leeren oder Löschen eines Bereichs auf halbem Weg ab, werden die schon gelöschten Seiten bei allen
+  geschlossen, die sie offen haben. Bisher blieb eine solche Seite offen und sah gespeichert aus, obwohl nichts behalten
+  wurde, was darin getippt wurde. Auch Zeilen, die zusammen aus einer Tabelle gelöscht werden, und die Seiten eines
+  rückgängig gemachten Imports werden jetzt so geschlossen.
+- Was in einer Seite getippt wurde, wird auch dann gespeichert, wenn die Person, die zuletzt getippt hat, gleich danach
+  ihr Konto löscht. Bisher konnten die letzten Worte aller auf der Seite fehlen, wenn niemand weitertippte. Ein Datum,
+  das jemanden erinnern sollte, dessen Konto es nicht mehr gibt, verhindert keine neuen Versionen im Seitenverlauf mehr
+  und lässt Änderungen über die API nicht mehr scheitern.
+- Kann eine Seite nicht gespeichert werden, etwa weil die Festplatte des Servers kurz voll ist, versucht es der Server
+  von selbst erneut, und noch bis zu zehn Minuten lang, nachdem alle die Seite geschlossen haben. Bisher fehlte der Text
+  auf der Seite, wenn niemand weitertippte, und stand nur im Seitenverlauf.
 
 ### Security
 

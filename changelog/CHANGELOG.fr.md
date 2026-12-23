@@ -461,6 +461,20 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
 - Après le verrouillage ou le déverrouillage d'une page, les personnes qui l'ont ouverte sont reconnectées en une ou
   deux secondes. Avant, un éditeur ouvert pouvait rester sans connexion jusqu'à une demi-minute, et ce qui était tapé
   après le déverrouillage n'était enregistré et visible pour les autres qu'à ce moment-là.
+- Les dossiers d'un export peuvent être décompressés sur Windows même quand le titre d'une page est long : un nom coupé
+  ne se termine plus par un point ou une espace. Avant, les sous-pages d'un tel dossier pouvaient manquer, ou la
+  décompression s'arrêtait là.
+- Quand un espace est vidé ou supprimé et que l'opération s'interrompt à mi-chemin, les pages déjà supprimées sont
+  fermées chez toutes les personnes qui les ont ouvertes. Avant, une telle page restait ouverte et semblait enregistrée,
+  alors que rien de ce qui y était tapé n'était conservé. Les lignes supprimées ensemble dans un tableau et les pages
+  d'un import annulé sont maintenant fermées de la même façon.
+- Ce qui a été tapé dans une page est enregistré même si la dernière personne à avoir tapé supprime son compte juste
+  après. Avant, les derniers mots de tout le monde dans la page pouvaient manquer si personne ne continuait à taper. Une
+  date avec un rappel pour une personne dont le compte n'existe plus n'empêche plus la page d'avoir de nouvelles
+  versions dans son historique et ne fait plus échouer les modifications par l'API.
+- Quand une page ne peut pas être enregistrée, par exemple parce que le disque du serveur est plein pendant un moment,
+  le serveur réessaie de lui-même, et pendant dix minutes de plus au maximum une fois que tout le monde a fermé la page.
+  Avant, le texte manquait dans la page si personne ne tapait à nouveau, et seul son historique l'avait.
 
 ### Security
 
