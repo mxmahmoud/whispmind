@@ -1,7 +1,7 @@
-import { useContext, useEffect, useId, useRef, useState, type ContextType } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ContextType } from "react";
 import { flushSync } from "react-dom";
 import { Link, UNSAFE_NavigationContext as NavigationContext } from "react-router-dom";
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2, Zap } from "lucide-react";
 import {
   DATE_OFFSET_UNITS,
@@ -13,17 +13,21 @@ import {
   type DateTrigger,
   type MessageKey,
 } from "@whispmind/shared";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
+import { randomId } from "../lib/browser";
 import { useSession } from "../lib/session";
 import { askConfirm, showAlert } from "../lib/confirm";
-import { focusIsLost } from "../lib/dialogFocus";
+import { focusIsLost, noteControl } from "../lib/dialogFocus";
 import { keepPage } from "../lib/leaving";
 import { Button, CancelButton, Modal, Select } from "../components/ui";
 import { GROUND, HINT, LABEL, showInBody, TOUCH } from "../buttons/StepParts";
+import { isRefusal, makeAutomation } from "../routines/api";
+import { useVisibleViewport } from "../routines/Overlay";
 import { Switch } from "../routines/Switch";
 import { ConditionsEditor } from "./AutomationConditions";
 import { OFFSET_CHOICES, choiceOffset, clampOffset, conditionsFor, conditionsProblem, offsetChoice, offsetMax, takesOver, validTime } from "./automationForm";
 import { automationsKey, peopleColumns, remindBody, remindChanged, remindForm, reminderOf, withWho, type RemindForm } from "./remindPreset";
+import { GIVE_UP_MS, placeOf, readList, send, type Place } from "./remindWrites";
 
 /** One height for all, lists and texts, so that fields side by side stand on one line. On a phone they fill it. */
 const field = "h-11 max-w-full max-md:grow md:h-9";
@@ -35,34 +39,19 @@ const MARK = "ntRemind";
 /** How long a save or a removal holds the ways out of the dialog: a request may never be answered. */
 const HOLD_MS = 10_000;
 
-/** A save or a removal that was sent. */
-interface Write {
-  /** Settles with the server's answer. */
-  answered: Promise<void>;
-  /** Raised once the server has done it: nothing is unsaved from then on. */
-  stored: AbortSignal;
-}
+/** How long the list may take while it isn't known what is stored, before it is asked for anew. */
+const READ_MS = 20_000;
+/** When it is asked for again after an answer that doesn't tell: the server is away, or this is the offline copy. */
+const AGAIN_MS = 3_000;
 
 /**
- * The writes without an answer yet, by database and column. They are kept beside the app's query client, not in the
- * dialog, which may be left while one is on its way and opened again: another one sent meanwhile could make a second
- * reminder, or be overwritten by the first, should that be the last to arrive.
+ * What keeps the fields and Save off: a write of this dialog, one sent before it was opened, or that it isn't known what
+ * became of the last one. "ready" when nothing does.
  */
-const unanswered = new WeakMap<QueryClient, Map<string, Write>>();
+type Phase = "ready" | "sending" | "earlier" | "unsure";
 
-/** Sends a write, unless one is on its way to the same place. */
-function send(client: QueryClient, place: string, work: () => Promise<unknown>): Write | null {
-  const writes = unanswered.get(client) ?? new Map<string, Write>();
-  unanswered.set(client, writes);
-  if (writes.has(place)) return null;
-  const stored = new AbortController();
-  const answered = work()
-    .finally(() => writes.delete(place))
-    .then(() => stored.abort());
-  const write = { answered, stored: stored.signal };
-  writes.set(place, write);
-  return write;
-}
+/** What the dialog says of it. */
+const SAID: Record<Phase, MessageKey | null> = { ready: null, sending: "editor.saving", earlier: "remind.earlier", unsure: "remind.checking" };
 
 /** What the router changes the address with. */
 type Navigator = ContextType<typeof NavigationContext>["navigator"];
@@ -71,12 +60,13 @@ type Navigator = ContextType<typeof NavigationContext>["navigator"];
  * The ways out of the dialog, as the overlay of a routine has them (routines/Overlay.tsx): with something changed it
  * asks first, also before the app goes to another page, and the browser's Back closes the dialog and leaves the database
  * page where it is. While `busy`, a save or a removal has just been sent: nothing can be discarded, so the ways out
- * neither ask nor leave. `stored` tells of the write on its way, if there is one. `close` closes the dialog with its
- * animation; `leave` takes its entry out of the history, and then calls what comes next.
+ * neither ask nor leave. `stored` tells of the write on its way, if there is one. `stay` is called once the person has
+ * chosen to. `close` closes the dialog with its animation; `leave` takes its entry out of the history, and then calls what
+ * comes next.
  */
-function useWaysOut(changed: () => boolean, busy: () => boolean, stored: () => AbortSignal | undefined, close: () => void) {
-  const latest = useRef({ changed, busy, stored, close });
-  latest.current = { changed, busy, stored, close };
+function useWaysOut(changed: () => boolean, busy: () => boolean, stored: () => AbortSignal | undefined, stay: () => void, close: () => void) {
+  const latest = useRef({ changed, busy, stored, stay, close });
+  latest.current = { changed, busy, stored, stay, close };
   const [ways] = useState(() => {
     let address = "";
     let below: Record<string, unknown> | null = null;
@@ -130,7 +120,10 @@ function useWaysOut(changed: () => boolean, busy: () => boolean, stored: () => A
         stored?.removeEventListener("abort", saved);
         // Taken off the page by something else while the question was up: only the way to another page is left to go.
         if (gone) return yes || elsewhere() ? goOn() : undefined;
-        if (!yes) return keep();
+        if (!yes) {
+          keep();
+          return latest.current.stay();
+        }
         if (elsewhere()) return follow();
         go();
       });
@@ -246,6 +239,44 @@ function passOnTyping() {
 }
 
 /**
+ * Keeps the focus in the dialog while its controls go off and come back, or are drawn anew: `park` before they do, `note`
+ * before the form goes, `settle` once it may have a place again. The dialog itself holds it meanwhile. `ready`: whether the
+ * fields can be used; `made` counts how often the form was taken anew from what is stored.
+ */
+function useFocusKept(dialogOf: () => HTMLElement | null, ready: boolean, made: number) {
+  const latest = useRef({ dialogOf, ready, made });
+  latest.current = { dialogOf, ready, made };
+  const [kept] = useState(() => {
+    /** What had the focus, and which form it was in. */
+    let had: { find: () => HTMLElement | null; made: number } | null = null;
+    const note = () => {
+      const dialog = latest.current.dialogOf();
+      const find = dialog && noteControl(dialog);
+      if (find) had = { find, made: latest.current.made };
+    };
+    return {
+      note,
+      park() {
+        note();
+        latest.current.dialogOf()?.focus({ preventScroll: true });
+      },
+      settle() {
+        const { ready, made } = latest.current;
+        const dialog = latest.current.dialogOf();
+        // The person, or a question, has it somewhere.
+        if (!dialog || (!focusIsLost() && document.activeElement !== dialog)) return;
+        const to = had?.find();
+        if (to && !to.hasAttribute("disabled") && !to.closest("fieldset")?.hasAttribute("disabled")) to.focus({ preventScroll: true });
+        // What had it is gone: Save is next, or in another form the start.
+        else if (ready && (had || focusIsLost())) dialog.querySelector<HTMLElement>(had?.made === made ? "[data-remind-save]" : "input, select, textarea")?.focus({ preventScroll: true });
+        if (focusIsLost()) dialog.focus({ preventScroll: true });
+      },
+    };
+  });
+  return kept;
+}
+
+/**
  * "Remind before…" on a date column. Makes one normal automation, "when the date arrives, tell these people", or
  * shows the one made before, by its name, so it can be changed or removed. It is listed under Routines like any other.
  */
@@ -254,9 +285,10 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
   const qc = useQueryClient();
   // Each opening reads a list of its own: one still being read for a dialog that was left holds what was there before.
   const opening = useId();
+  const place = placeOf(qc, data.id, column.id);
   const list = useQuery({
     queryKey: [...automationsKey(data.id), opening],
-    queryFn: async () => (await api<{ automations: Automation[] }>(`/databases/${data.id}/automations`)).automations,
+    queryFn: ({ signal }) => readList(place, data.id, signal),
     // Nothing is kept once the dialog is closed. The form is taken from the first list it is drawn with, and Save writes it
     // back: a list from before would undo what was changed on the routine's page in between.
     gcTime: 0,
@@ -272,49 +304,88 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
     left.current = false;
     return () => void (left.current = true);
   }, []);
-  const place = `${data.id}/${column.id}`;
-  /** A write sent before this dialog was opened. Until it is answered, and the list read after it, nothing can be changed. */
-  const [earlier, setEarlier] = useState(() => unanswered.get(qc)?.get(place));
-  /** Whether a write of this dialog is on its way. It outlives the form, as `left` does. */
-  const [sending, setSending] = useState(false);
-  /** Counts how often the form was made anew from what an earlier write has stored. */
+  /** It outlives the form, as `left` does. */
+  const [phase, setPhase] = useState<Phase>(() => (place.write ? "earlier" : place.unread ? "unsure" : "ready"));
+  /** Counts how often what is stored was learned anew. */
   const [made, setMade] = useState(0);
+
+  // A write may never be answered. It is given up here, not where it was sent: that dialog may be gone.
   useEffect(() => {
-    if (!earlier) return undefined;
+    const { write } = place;
+    if (!write) return undefined;
+    // At most the whole time, should the clock have been set back.
+    const timer = setTimeout(write.giveUp, Math.min(GIVE_UP_MS, write.sentAt + GIVE_UP_MS - Date.now()));
+    return () => clearTimeout(timer);
+  }, [phase, place]);
+
+  useEffect(() => {
+    if (phase !== "earlier") return undefined;
     let closed = false;
+    // Also after a refusal: this dialog may have read its list before.
+    const ended = () => void (closed || setPhase("unsure"));
+    void (place.write?.answered ?? Promise.resolve()).then(ended, ended);
+    return () => void (closed = true);
+  }, [phase, place]);
+
+  // Until it is known what is stored, the list is asked for: a new reminder may be there although its answer was lost.
+  useEffect(() => {
+    if (phase !== "unsure") return undefined;
     const queryKey = [...automationsKey(data.id), opening];
-    const listed = () => reminderOf(qc.getQueryData<Automation[]>(queryKey), { id: column.id }, user?.id);
-    // Also after a refusal: an answer lost on its way back looks the same.
-    const readAgain = async () => {
-      if (closed) return;
-      const before = listed();
-      // A reading that began before the write was stored may not show it: it is begun anew.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    /** The latest try; 0 once the dialog is gone. */
+    let latest = 0;
+    const learn = async () => {
+      const one = ++latest;
+      timer = setTimeout(learn, READ_MS);
+      // A reading that began before the write ended may not show it: it is begun anew.
       await qc.cancelQueries({ queryKey });
       await qc.invalidateQueries({ queryKey });
-      if (closed) return;
-      if (listed() !== before) setMade((n) => n + 1);
-      setEarlier(undefined);
+      if (one !== latest) return;
+      clearTimeout(timer);
+      // Refused, the list says so in the place of the form.
+      if (place.unread && !isRefusal(qc.getQueryState(queryKey)?.error)) {
+        timer = setTimeout(learn, AGAIN_MS);
+        return;
+      }
+      setMade((n) => n + 1);
+      setPhase("ready");
     };
-    void earlier.answered.then(readAgain, readAgain);
-    return () => void (closed = true);
-  }, [earlier, qc, data.id, column.id, opening, user?.id]);
+    void learn();
+    return () => {
+      latest = 0;
+      clearTimeout(timer);
+    };
+  }, [phase, place, qc, data.id, opening]);
+
+  const status = useRef<HTMLParagraphElement>(null);
+  const saving = phase !== "ready";
+  // While it isn't known what is stored, a list that can't be read takes nothing away: what was typed stays on screen.
+  const shown = list.isSuccess || (phase === "unsure" && !!list.data);
+  const focus = useFocusKept(() => status.current?.closest<HTMLElement>("[role='dialog']") ?? null, shown && !saving, made);
+  useEffect(() => focus.settle(), [focus, shown, saving, made]);
+  // Filled in a moment later: a screen reader says what changes in a status, not what it is drawn with.
+  const [said, setSaid] = useState<MessageKey | null>(null);
+  useEffect(() => setSaid(SAID[phase]), [phase]);
+
   const ways = useWaysOut(
     () => {
       if (!changed.current) passOnTyping();
       return changed.current;
     },
     () => busy.current,
-    () => unanswered.get(qc)?.get(place)?.stored,
+    () => place.write?.stored,
+    focus.settle,
     () => closeRef.current?.(),
   );
   return (
     <Modal title={t("remind.title")} onClose={() => ways.closed(onClose)} closeRef={closeRef} guard={ways.ask}>
-      {list.isSuccess ? (
+      {shown ? (
         <ReminderForm
-          key={made}
           place={place}
-          saving={sending || !!earlier}
-          setSending={setSending}
+          saving={saving}
+          setPhase={setPhase}
+          made={made}
+          focus={focus}
           data={data}
           column={column}
           existing={reminderOf(list.data, column, user?.id)}
@@ -325,8 +396,15 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
           left={left}
         />
       ) : (
-        <p className="text-sm text-neutral-500 dark:text-neutral-400">{list.isError ? (list.error instanceof Error ? list.error.message : String(list.error)) : t("common.loading")}</p>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">
+          {list.isError && phase !== "unsure" ? (list.error instanceof Error ? list.error.message : String(list.error)) : t("common.loading")}
+        </p>
       )}
+      {/* Not in the form, which is marked busy: screen readers keep to themselves what changes in there. Under the buttons,
+          and partly in the dialog's margin, it moves nothing as it comes and goes. */}
+      <p ref={status} role="status" className="text-right text-xs text-neutral-500 dark:text-neutral-400">
+        {said && <span className="-mb-3 block pt-2">{t(said)}</span>}
+      </p>
     </Modal>
   );
 }
@@ -334,7 +412,9 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
 function ReminderForm({
   place,
   saving,
-  setSending,
+  setPhase,
+  made,
+  focus,
   data,
   column,
   existing,
@@ -345,10 +425,13 @@ function ReminderForm({
   left,
 }: {
   /** Where its writes go: one at a time is sent there. */
-  place: string;
-  /** Whether a write is on its way, from this form or an earlier one: nothing can be changed or sent. */
+  place: Place;
+  /** Nothing can be changed or sent: a write is on its way, from here or an earlier dialog, or what became of it isn't known. */
   saving: boolean;
-  setSending: (on: boolean) => void;
+  setPhase: (phase: Phase) => void;
+  /** Counts how often what is stored was learned anew. */
+  made: number;
+  focus: ReturnType<typeof useFocusKept>;
   data: DatabaseData;
   column: DatabaseProperty;
   existing: Automation | null;
@@ -360,12 +443,25 @@ function ReminderForm({
 }) {
   const qc = useQueryClient();
   const { user } = useSession();
-  const [initial] = useState<RemindForm>(() => remindForm(existing, data.properties));
-  const [form, setForm] = useState(initial);
+  const [form, setForm] = useState<RemindForm>(() => remindForm(existing, data.properties));
+  /** What is stored, as the form was made from it: `form` is compared with it. */
+  const [base, setBase] = useState({ made, form, was: !!existing });
+  const [customOffset, setCustomOffset] = useState(() => offsetChoice(form.offset) === "custom");
+  /** Counts how often the fields were filled anew. */
+  const [filled, setFilled] = useState(0);
+  if (base.made !== made) {
+    // Learned anew: what was typed here stays, now over what is stored, unless it was meant for a reminder that is gone.
+    const stored = remindForm(existing, data.properties);
+    setBase({ made, form: stored, was: !!existing });
+    if (!remindChanged(base.form, form) || (base.was && !existing)) {
+      setForm(stored);
+      setCustomOffset(offsetChoice(stored.offset) === "custom");
+      setFilled(filled + 1);
+    }
+  }
   /** Whether the server has what this form sent: nothing is unsaved from then on, whatever becomes of the rest. */
   const stored = useRef(false);
-  changed.current = !stored.current && remindChanged(initial, form);
-  const [customOffset, setCustomOffset] = useState(() => offsetChoice(form.offset) === "custom");
+  changed.current = !stored.current && remindChanged(base.form, form);
   /** Set while a request holds the ways out; Cancel looks as unusable as Save then. */
   const [holding, setHolding] = useState(false);
   const release = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -379,6 +475,8 @@ function ReminderForm({
       busy.current = false;
     };
   }, [busy]);
+  // Before the form is taken off the page, as while its list can't be read.
+  useLayoutEffect(() => focus.note, [focus]);
   const hold = (on: boolean) => {
     if (gone.current) return;
     busy.current = on;
@@ -393,22 +491,25 @@ function ReminderForm({
   // A phone's keyboard opens after the field has the focus and takes its room from the fields, which scroll nothing by
   // themselves: the field being filled in is brought back into sight, with its name.
   const body = useRef<HTMLDivElement>(null);
+  const [keepInSight] = useState(() => () => {
+    const at = document.activeElement;
+    if (at && body.current?.contains(at)) showInBody(at.closest("label") ?? at, body.current);
+  });
   useEffect(() => {
     const screen = window.visualViewport ?? window;
-    const keepInSight = () => {
-      const at = document.activeElement;
-      if (at && body.current?.contains(at)) showInBody(at.closest("label") ?? at, body.current);
-    };
     screen.addEventListener("resize", keepInSight);
     return () => screen.removeEventListener("resize", keepInSight);
-  }, []);
+  }, [keepInSight]);
+  const height = useVisibleViewport()?.height;
+  // Once the form has the height that is left.
+  useLayoutEffect(keepInSight, [keepInSight, height]);
 
-  const finish = async (work: () => Promise<unknown>) => {
-    const write = saving ? null : send(qc, place, work);
+  const finish = async (work: (signal: AbortSignal) => Promise<unknown>) => {
+    const write = saving ? null : send(place, work);
     if (!write) return;
     // The field in use loses the focus as the fields are turned off: it gets it back should the write fail.
-    const at = document.activeElement as HTMLElement | null;
-    setSending(true);
+    focus.park();
+    setPhase("sending");
     hold(true);
     // A request without an answer must not keep the person here: after a while the ways out ask again.
     release.current = setTimeout(() => hold(false), HOLD_MS);
@@ -422,12 +523,12 @@ function ReminderForm({
       if (!left.current) closeRef.current?.();
       done = true;
     } catch (e) {
-      const lost = focusIsLost();
-      void showAlert(e instanceof Error ? e.message : String(e)).then(() => lost && at?.focus({ preventScroll: true }));
+      // Without an answer it may be stored or not. One that isn't there any more was removed elsewhere.
+      setPhase(isRefusal(e) && e.status !== 404 ? "ready" : "unsure");
+      void showAlert(e instanceof Error ? e.message : String(e)).then(focus.settle);
     } finally {
       clearTimeout(release.current);
       // Once through, the dialog is fading out: there is still nothing to change or to ask about.
-      setSending(done);
       hold(done);
     }
   };
@@ -438,20 +539,31 @@ function ReminderForm({
     // Saving makes the person saving the one it runs as, with their access.
     if (takesOver(existing, user) && !(await askConfirm(t("automation.confirmTakeOver", { name: existing!.createdByName })))) return;
     const body = remindBody(form, column, data, existing);
-    await finish(() => api(existing ? `/automations/${existing.id}` : `/databases/${data.id}/automations`, { method: existing ? "PUT" : "POST", body }));
+    await finish((signal) =>
+      existing ? api(`/automations/${existing.id}`, { method: "PUT", body, signal }) : makeAutomation((place.next ??= { id: randomId() }), data.id, body, signal),
+    );
   };
 
   const remove = async () => {
     // The whole routine goes, also one written by hand with a name and a text of its own: the question names it.
     if (!existing || !(await askConfirm(t("remind.confirmRemove", { name: routineName }), { danger: true, confirmLabel: t("remind.confirmRemoveButton") }))) return;
-    await finish(() => api(`/automations/${existing.id}`, { method: "DELETE" }));
+    await finish((signal) =>
+      api(`/automations/${existing.id}`, { method: "DELETE", signal }).catch((e) => {
+        // Gone already: a browser sends the request again by itself when the connection closes before the answer.
+        if (!(e instanceof ApiError && e.status === 404)) throw e;
+      }),
+    );
   };
 
   return (
     // Never taller than what the dialog leaves of the window: the fields scroll, and Save stays in sight. The height is
-    // what is left under the dialog's place (10vh), its padding, its title and the margin below it.
+    // what is left under the dialog's place (10vh), its padding, its title and the margin below it, of the part of the
+    // window that a phone's keyboard leaves where the browser says so. A phone held sideways leaves too little: one field
+    // and Save have room.
     <form
       className="-mx-3 flex max-h-[calc(100dvh-10vh-6.5rem)] flex-col"
+      style={height ? { maxHeight: `max(12rem, calc(${height}px - 10vh - 6.5rem))` } : undefined}
+      aria-busy={saving || undefined}
       data-remind-form
       onSubmit={(e) => {
         e.preventDefault();
@@ -478,7 +590,7 @@ function ReminderForm({
         )}
 
         {/* What is typed while a write is on its way would be gone with the dialog: the fields wait, as Save does. */}
-        <fieldset disabled={saving} className="min-w-0 space-y-4 disabled:[&_:disabled]:opacity-50">
+        <fieldset key={filled} disabled={saving} className="min-w-0 space-y-4 disabled:[&_:disabled]:opacity-50">
           <section className="space-y-2" data-remind-who>
             <div>
               <span className={LABEL}>{t("button.notifyTarget")}</span>
@@ -604,7 +716,7 @@ function ReminderForm({
         )}
         <span className="ml-auto flex gap-2">
           <CancelButton onClose={onClose} disabled={holding} />
-          <Button type="submit" disabled={saving}>
+          <Button type="submit" disabled={saving} data-remind-save>
             {t("common.save")}
           </Button>
         </span>

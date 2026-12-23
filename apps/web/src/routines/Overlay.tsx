@@ -228,7 +228,7 @@ function followViewport(onChange: () => void) {
  * The part of the window that is visible above the on-screen keyboard. `dvh` follows the browser's bars but not the
  * keyboard on every phone browser. Undefined where the browser doesn't say.
  */
-function useVisibleViewport() {
+export function useVisibleViewport() {
   const size = useSyncExternalStore(followViewport, readViewport);
   if (!size) return undefined;
   const [height, top] = size.split(" ").map(Number) as [number, number];

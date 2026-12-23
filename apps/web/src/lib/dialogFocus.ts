@@ -22,6 +22,23 @@ const waysBack = new WeakMap<Element, () => void>();
 /** Whether nothing has the focus any more: what had it was taken off the page. */
 export const focusIsLost = () => !document.activeElement || document.activeElement === document.body;
 
+/** What a control is called: by its label, its name or, for a button or a link, its words. */
+const nameOf = (el: HTMLElement) =>
+  el.getAttribute("aria-label") || (el as HTMLInputElement).name || (el.matches("a, button") ? el.textContent : el.closest("label")?.querySelector("span")?.textContent);
+
+/**
+ * Notes which control of a dialog has the focus, and finds it again: that very one, or the one that stands for it once
+ * the dialog was drawn anew. Null while no control has it.
+ */
+export function noteControl(dialog: HTMLElement): (() => HTMLElement | null) | null {
+  const at = document.activeElement as HTMLElement | null;
+  if (!at || at === dialog || !dialog.contains(at)) return null;
+  const called = nameOf(at);
+  const alike = () => [...dialog.querySelectorAll<HTMLElement>("a, button, input, select, textarea")].filter((el) => el.nodeName === at.nodeName && nameOf(el) === called);
+  const place = alike().indexOf(at);
+  return () => (at.isConnected ? at : (alike()[place] ?? null));
+}
+
 /** Notes what a popover was opened from: a dialog opened from its menu, which then goes away, gives the focus back there. */
 export function openedFrom(layer: Element, anchor: HTMLElement): void {
   waysBack.set(layer, () => anchor.focus({ preventScroll: true }));
