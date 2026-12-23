@@ -282,6 +282,42 @@ describe("a timer whose work fails", () => {
     }
   });
 
+  it("that tells open tabs what changed is logged, and the next change tells them that too", async () => {
+    const userId = await robin.id();
+    const team = (await robin.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    await settle();
+    const warn = vi.spyOn(app.log, "warn").mockImplementation(() => {});
+    const got: unknown[] = [];
+    const end = vi.fn();
+    const res = { write: (chunk: string) => void got.push(JSON.parse(chunk.replace(/^data: /, ""))), end };
+    app.liveEvents.connect(userId, res as unknown as http.ServerResponse);
+
+    // Whom a change concerns is read once the burst it came in is over.
+    const sqlite = app.db.$client;
+    const prepare = sqlite.prepare.bind(sqlite);
+    let failures = 1;
+    vi.spyOn(sqlite, "prepare").mockImplementation(((source: string) => {
+      if (failures > 0 && source.includes("FROM effective_workspace_members")) {
+        failures--;
+        throw new Error("disk I/O error");
+      }
+      return prepare(source);
+    }) as typeof sqlite.prepare);
+    // Written directly: a request reads the same table.
+    const addPage = (workspaceId: string) => app.db.insert(pages).values({ id: randomUUID(), workspaceId, title: "Ideas", position: 0 }).run();
+    addPage(team);
+    await until(() => expect(failures).toBe(0));
+    await expectStillServing();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(got).toEqual([]);
+
+    addPage(ws);
+    await until(() => expect(got).toHaveLength(2));
+    expect(got).toEqual(expect.arrayContaining([team, ws].map((workspaceId) => ({ type: "pages", workspaceId }))));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(end).not.toHaveBeenCalled();
+  });
+
   /** A space linked with a server that doesn't answer, and the sync of the desktop app over a database that can break. */
   async function linkedSpace() {
     app.db

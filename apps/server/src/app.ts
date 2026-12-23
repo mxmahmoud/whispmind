@@ -303,7 +303,7 @@ export async function buildApp(opts: {
   app.decorate("backups", backupRunner);
   app.addHook("onClose", async () => backupRunner.stop());
   // Tells open tabs when the page tree changes.
-  const liveEvents = createLiveEvents(opts.db);
+  const liveEvents = createLiveEvents(opts.db, app.log);
   app.decorate("liveEvents", liveEvents);
   app.addHook("preClose", async () => liveEvents.stop());
   // Ends what is open with a sign-in that ended. A session that runs out does so without a request: looked up every minute.

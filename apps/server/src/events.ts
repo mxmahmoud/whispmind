@@ -33,7 +33,7 @@ interface Stream {
  * Tells the people concerned when the page tree changes. The changes are caught by triggers of the database itself,
  * so every way of changing pages (the interface, the API, agents, buttons, automations, imports) is covered.
  */
-export function createLiveEvents(db: Db) {
+export function createLiveEvents(db: Db, log: { warn: (o: unknown, msg: string) => void }) {
   const sqlite = db.$client;
   const clients = new Map<string, Set<Stream>>();
   const changedSpaces = new Set<string>();
@@ -44,32 +44,34 @@ export function createLiveEvents(db: Db) {
 
   const flush = () => {
     timer = null;
-    const spaces = [...changedSpaces];
-    const renamed = [...renamedSpaces];
-    const lockedPages = [...changedPages];
-    changedSpaces.clear();
-    renamedSpaces.clear();
-    changedPages.clear();
-    if (!clients.size) return changedUsers.clear();
+    try {
+      if (clients.size) tell();
+      for (const told of [changedSpaces, changedUsers, renamedSpaces, changedPages]) told.clear();
+    } catch (err) {
+      // Nothing waits for the timer: an error thrown in it would end the server, as when the disk fails for a moment. What
+      // wasn't told is kept, and told with the next change; an open tab that hears of the same change twice only asks twice.
+      log.warn({ err }, "Couldn't tell open tabs what changed");
+    }
+  };
+
+  function tell() {
     const audience = sqlite.prepare(
       `SELECT user_id AS userId FROM effective_workspace_members WHERE workspace_id = ?
        UNION SELECT pp.user_id FROM effective_page_permissions pp JOIN pages p ON p.id = pp.page_id WHERE p.workspace_id = ?`,
     );
     const members = sqlite.prepare("SELECT DISTINCT user_id AS userId FROM effective_workspace_members WHERE workspace_id = ?");
-    for (const id of renamed) for (const { userId } of members.all(id) as { userId: string }[]) changedUsers.add(userId);
-    const users = [...changedUsers];
-    changedUsers.clear();
-    for (const workspaceId of spaces) {
+    for (const id of renamedSpaces) for (const { userId } of members.all(id) as { userId: string }[]) changedUsers.add(userId);
+    for (const workspaceId of changedSpaces) {
       for (const { userId } of audience.all(workspaceId, workspaceId) as { userId: string }[]) send(userId, { type: "pages", workspaceId });
     }
-    for (const userId of users) send(userId, { type: "access" });
+    for (const userId of changedUsers) send(userId, { type: "access" });
     const spaceOf = sqlite.prepare("SELECT workspace_id AS workspaceId FROM pages WHERE id = ?");
-    for (const pageId of lockedPages) {
+    for (const pageId of changedPages) {
       const row = spaceOf.get(pageId) as { workspaceId: string } | undefined;
       if (!row) continue;
       for (const { userId } of audience.all(row.workspaceId, row.workspaceId) as { userId: string }[]) send(userId, { type: "page", pageId });
     }
-  };
+  }
 
   const changed = (kind: string, id: string | null) => {
     if (!id) return null;
