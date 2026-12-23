@@ -835,7 +835,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
             const props = { ...(r.props ?? {}) } as Record<string, CellValue>;
             const v = props[prop.id];
             if (v == null) continue;
-            const next = isSingleOption(prop.type) ? (kept.has(v as string) ? v : null) : (v as string[]).filter((x) => kept.has(x));
+            const next = isSingleOption(prop.type) ? (kept.has(v as string) ? v : null) : Array.isArray(v) ? (v as string[]).filter((x) => kept.has(x)) : null;
             if (JSON.stringify(next) === JSON.stringify(v)) continue;
             if (next === null || (Array.isArray(next) && next.length === 0)) delete props[prop.id];
             else props[prop.id] = next;

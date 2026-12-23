@@ -36,6 +36,8 @@ import {
   type RelatedRow,
   type RollupValue,
   type CellValue,
+  type DateValue,
+  type FileValue,
   type DatabaseData,
   type DatabaseProperty,
   type UniqueConstraint,
@@ -202,6 +204,13 @@ export function listRowPages(db: DbLike, databaseId: string): RowPage[] {
     .sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime());
 }
 
+// The shapes that every reader of rows relies on. A sync push stores cells as they come: a date or a list that is none reads as
+// empty, and what doesn't belong in a list is left out of it.
+const isText = (v: unknown) => typeof v === "string";
+const isFile = (v: unknown) => !!v && typeof v === "object" && isText((v as FileValue).id) && isText((v as FileValue).name);
+const isDate = (v: unknown) => !!v && typeof v === "object" && isText((v as DateValue).start) && ((v as DateValue).end == null || isText((v as DateValue).end));
+const listOf = (cell: unknown, fits: (v: unknown) => boolean) => (Array.isArray(cell) ? ((cell.every(fits) ? cell : cell.filter(fits)) as string[] | FileValue[]) : null);
+
 export function toRow(r: RowPage, properties: DatabaseProperty[]): DatabaseRow {
   const stored = (r.props ?? {}) as Record<string, CellValue>;
   const values: Record<string, CellValue> = {};
@@ -225,6 +234,15 @@ export function toRow(r: RowPage, properties: DatabaseProperty[]): DatabaseRow {
         values[p.id] = by ? [by] : [];
         break;
       }
+      case "person":
+      case "multi_select":
+      case "relation":
+      case "file":
+        values[p.id] = listOf(stored[p.id], p.type === "file" ? isFile : isText);
+        break;
+      case "date":
+        values[p.id] = isDate(stored[p.id]) ? stored[p.id]! : null;
+        break;
       default:
         values[p.id] = stored[p.id] ?? null;
     }
@@ -1137,7 +1155,7 @@ export function syncTwin(db: DbLike, prop: DatabaseProperty, rowId: string, befo
   const { databaseId, twinPropertyId: twin } = prop.config;
   if (!databaseId || !twin) return;
   // A pushed cell may hold anything: what is no list links nothing.
-  const [was, is] = [before, after].map((cell) => (Array.isArray(cell) ? cell.filter((id) => typeof id === "string") : [])) as [string[], string[]];
+  const [was, is] = [before, after].map((cell) => (Array.isArray(cell) ? cell.filter(isText) : [])) as [string[], string[]];
   const added = is.filter((id) => !was.includes(id));
   const removed = was.filter((id) => !is.includes(id));
   if (!added.length && !removed.length) return;

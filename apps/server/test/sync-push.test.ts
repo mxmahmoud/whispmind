@@ -408,3 +408,61 @@ describe("the other side of a two-way relation", () => {
     expect(stored(customer)).toEqual(before);
   });
 });
+
+describe("a pushed cell of the wrong shape", () => {
+  it("leaves the rest of its list readable", async () => {
+    const database = await makeDatabase(robin, own, "Ideas");
+    const people = (await makeColumn(robin, database, "People", "person")).id;
+    const row = await makeRow(robin, database, "A row");
+    const me = await robin.id();
+    await push(bySession(robin), pageChange(row, database, { kind: "row", props: { [people]: [5, me, null] } }));
+    const opened = (await robin.get(`/api/databases/${database}`)).json();
+    expect(opened.database.rows[0].values[people]).toEqual([me]);
+  });
+
+  for (const type of ["person", "multi_select", "relation", "file", "date"]) {
+    it(`reads as empty in a ${type} column, and everything still answers`, async () => {
+      const database = await makeDatabase(robin, own, "Ideas");
+      const kinds = [{ id: "kind-1", name: "Big", color: "red" }, { id: "kind-2", name: "Loyal", color: "blue" }];
+      const config = type === "relation" ? { databaseId: database } : type === "multi_select" ? { options: kinds } : {};
+      const column = (await makeColumn(robin, database, "Column", type, config)).id;
+      // Another database reads it through a relation, a rollup and a formula.
+      const reader = await makeDatabase(robin, own, "Reader");
+      const link = (await makeColumn(robin, reader, "Link", "relation", { databaseId: database })).id;
+      const rollup = (await makeColumn(robin, reader, "Rollup", "rollup", { relationPropertyId: link, ...(type === "relation" ? {} : { targetPropertyId: column, rollupFunction: "show_original" }) })).id;
+      await makeColumn(robin, database, "Formula", "formula", { expression: 'format(prop("Column"))' });
+      const row = await makeRow(robin, database, "A row");
+      await makeRow(robin, reader, "Reads it", { [link]: [row] });
+      for (const wrong of [5, true, { a: 1 }, "text", [5], [true], [null], [{ a: 1 }], [["x"]]]) {
+        const what = JSON.stringify(wrong);
+        expect(await push(bySession(robin), pageChange(row, database, { kind: "row", props: { [column]: wrong } })), what).toBe(1);
+        const opened = await robin.get(`/api/databases/${database}`);
+        expect(opened.statusCode, `${what} ${opened.body}`).toBe(200);
+        expect(opened.json().database.rows[0].values[column] ?? [], what).toEqual([]);
+        const filtered = { filters: [{ propertyId: column, operator: "is_not_empty" }] };
+        const answers = [
+          await robin.get(`/api/databases/${database}/rows/${row}?includeFileProperties=true`),
+          await robin.post(`/api/databases/${database}/query`, {}),
+          await robin.post(`/api/databases/${database}/query`, filtered),
+          await robin.post(`/api/databases/${database}/query`, { sorts: [{ propertyId: column, direction: "asc" }] }),
+          await robin.get(`/api/databases/${database}/export?format=csv`),
+          await robin.get(`/api/databases/${database}/export?format=json`),
+          await robin.get(`/api/databases/${reader}`),
+          await robin.post(`/api/databases/${reader}/query`, {}),
+          await robin.get(`/api/databases/${reader}/export?format=csv`),
+        ];
+        for (const a of answers) expect(a.statusCode, `${what} ${a.body}`).toBe(200);
+        expect(answers[6]!.json().database.rows[0].values[rollup] ?? null, what).toBeNull();
+      }
+      // An option can be taken from the column whatever the cells hold, and the cell can be filled again.
+      if (type === "multi_select") {
+        await push(bySession(robin), pageChange(row, database, { kind: "row", props: { [column]: 5 } }));
+        expect((await robin.patch(`/api/databases/${database}/properties/${column}`, { config: { options: [kinds[0]] } })).statusCode).toBe(200);
+      }
+      const value = { person: [await robin.id()], relation: [row], multi_select: ["kind-1"], date: { start: "2026-05-01", end: null } }[type] ?? null;
+      const res = await robin.patch(`/api/databases/${database}/rows/${row}`, { values: { [column]: value } });
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json().row.values[column] ?? null).toEqual(value);
+    });
+  }
+});
