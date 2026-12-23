@@ -101,10 +101,11 @@ computer names, so the pages of a space sent for the first time all name that pe
 
 When a page or a database is moved to another space on the server, the app follows if both spaces are linked, and what
 was made on the computer below it meanwhile goes along: rows and subpages, with their files and comments. If the other
-space isn't linked, they stay on the computer: move a subpage to a place in its own space to send it (its files,
-comments and pages below it follow only as they change); a row has to be added again on the server. An app older than
-this version leaves such rows and subpages on the computer even with both spaces linked: duplicate a row there to send
-it. Changes made offline to a page that was moved to another space meanwhile don't reach the server.
+space isn't linked, they stay on the computer: move a subpage to a place in its own space to send it. That sends the
+page alone: pages below it follow when they are next changed, while files and comments added before, and rows, have to
+be added again on the server. An app older than this version leaves such rows and subpages on the computer even with
+both spaces linked: duplicate a row there to send it. Changes made offline to a page that was moved to another space
+meanwhile don't reach the server.
 
 Nor does a push set up columns in these ways, which the app refuses to the person who pushes:
 
