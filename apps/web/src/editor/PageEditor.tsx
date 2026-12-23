@@ -3,11 +3,8 @@ import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/r
 import { BubbleMenu } from "@tiptap/react/menus";
 import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
-import { HocuspocusProvider } from "@hocuspocus/provider";
-import * as Y from "yjs";
-import { IndexeddbPersistence } from "y-indexeddb";
-import { PAGE_DB_PREFIX } from "../lib/offline";
 import { useOnline } from "../lib/api";
+import { connectionText, useLiveDocument, type LiveDocument } from "../lib/liveDocument";
 import { NodeSelection } from "@tiptap/pm/state";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -58,10 +55,6 @@ export function colorFor(id: string): string {
   return COLORS[h % COLORS.length];
 }
 
-function collabUrl(): string {
-  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/collab`;
-}
-
 interface Peer {
   clientId: number;
   name: string;
@@ -71,7 +64,8 @@ interface Peer {
 /**
  * Collaborative editor of a page body. Creates one Yjs document and connection per page.
  * The document is also kept in the browser (IndexedDB): the page opens and can be edited offline,
- * and the changes merge with everyone else's when the connection comes back.
+ * and the changes merge with everyone else's when the connection comes back. When the server ends the connection, the
+ * page is read again, so that it shows what the person may still do (lib/liveDocument.ts).
  */
 /** `onEmpty` hears whether the page has no content yet (to offer templates). */
 export function PageEditor({
@@ -85,22 +79,15 @@ export function PageEditor({
   onEmpty?: (empty: boolean) => void;
   comments?: EditorComments;
 }) {
-  const [collab, setCollab] = useState<{ doc: Y.Doc; provider: HocuspocusProvider; local: IndexeddbPersistence } | null>(null);
+  const live = useLiveDocument(page.id, {
+    queryKey: keys.page(page.id),
+    read: async (ask) => (await ask<{ page: PageDetail }>(`/pages/${page.id}`)).page,
+    canEdit,
+  });
   const plugins = usePlugins();
-  useEffect(() => {
-    const doc = new Y.Doc();
-    const local = new IndexeddbPersistence(PAGE_DB_PREFIX + page.id, doc);
-    const provider = new HocuspocusProvider({ url: collabUrl(), name: page.id, document: doc, token: "session" });
-    setCollab({ doc, provider, local });
-    return () => {
-      provider.destroy();
-      void local.destroy();
-      doc.destroy();
-    };
-  }, [page.id]);
   // The editor's schema needs the plugins' blocks: without them, their blocks would be dropped from the page.
   if (plugins.isError) return <p className="text-sm text-red-600">{t("editor.pluginsFailed")}</p>;
-  if (!collab || !plugins.data) return null;
+  if (!live || !plugins.data) return null;
   return (
     <CollabEditor
       key={page.id}
@@ -108,9 +95,7 @@ export function PageEditor({
       canEdit={canEdit}
       onEmpty={onEmpty}
       comments={comments}
-      doc={collab.doc}
-      provider={collab.provider}
-      local={collab.local}
+      live={live}
       plugins={plugins.data}
     />
   );
@@ -121,18 +106,14 @@ function CollabEditor({
   canEdit,
   onEmpty,
   comments,
-  doc,
-  provider,
-  local,
+  live: { doc, provider, local, connection, kept },
   plugins,
 }: {
   page: PageDetail;
   canEdit: boolean;
   onEmpty?: (empty: boolean) => void;
   comments?: EditorComments;
-  doc: Y.Doc;
-  provider: HocuspocusProvider;
-  local: IndexeddbPersistence;
+  live: LiveDocument;
   plugins: ClientPluginInfo[];
 }) {
   const { user } = useSession();
@@ -148,7 +129,6 @@ function CollabEditor({
   useGroups(!!user && user.role !== "guest");
   const refreshPages = useRefreshPages();
   const [synced, setSynced] = useState(provider.isSynced);
-  const [connected, setConnected] = useState(true);
   const [unsynced, setUnsynced] = useState(0);
   // "Saving…" only when it takes a while (a slow connection): a save is usually too quick to read.
   const [slowSave, setSlowSave] = useState(false);
@@ -158,6 +138,16 @@ function CollabEditor({
     const timer = window.setTimeout(() => setSlowSave(true), 1500);
     return () => window.clearTimeout(timer);
   }, [saving]);
+  // Read-only, the server takes none of the changes it is sent, not even those it has already (this device's copy, when it
+  // is read after the connection opened). Asked once to compare all of it, it says whether something is missing.
+  const [notTaken, setNotTaken] = useState(false);
+  const refusing = slowSave && !canEdit && connection === "open";
+  useEffect(() => {
+    if (!refusing) return setNotTaken(false);
+    provider.forceSync();
+    const timer = window.setTimeout(() => setNotTaken(true), 1000);
+    return () => window.clearTimeout(timer);
+  }, [refusing, provider]);
   // Shown in the page's top bar: "Saved", then "Edited at 14:32".
   const wasSaving = useRef(false);
   useEffect(() => {
@@ -183,17 +173,14 @@ function CollabEditor({
 
   useEffect(() => {
     const onSynced = () => setSynced(true);
-    const onStatus = ({ status }: { status: string }) => setConnected(status === "connected");
     const onAwareness = ({ states }: { states: { clientId: number; user?: { name: string; color: string } }[] }) =>
       setPeers(states.filter((s) => s.clientId !== doc.clientID && s.user).map((s) => ({ clientId: s.clientId, name: s.user!.name, color: s.user!.color })));
     const onUnsynced = ({ number }: { number: number }) => setUnsynced(number);
     provider.on("synced", onSynced);
-    provider.on("status", onStatus);
     provider.on("unsyncedChanges", onUnsynced);
     provider.on("awarenessChange", onAwareness);
     return () => {
       provider.off("synced", onSynced);
-      provider.off("status", onStatus);
       provider.off("unsyncedChanges", onUnsynced);
       provider.off("awarenessChange", onAwareness);
     };
@@ -277,7 +264,8 @@ function CollabEditor({
   const online = useOnline();
   const editable = canEdit && (online || synced || hasLocal !== false);
   // Nothing to show yet (the server hasn't answered, and this device doesn't have the page): its lines to come.
-  const waiting = !synced && hasLocal !== true && connected;
+  const waiting = !synced && hasLocal !== true && connection !== "down";
+  const status = connectionText({ connection, synced, hasLocal, kept, canEdit, slowSave, notTaken });
   useEffect(() => {
     editor?.setEditable(editable);
   }, [editor, editable]);
@@ -327,15 +315,11 @@ function CollabEditor({
             {p.name.slice(0, 1).toUpperCase()}
           </span>
         ))}
-        {!connected ? (
-          <span className="text-amber-600" title={hasLocal || synced ? t("editor.offlineHelp") : undefined}>
-            {hasLocal || synced ? t("editor.offline") : t("editor.offlineNotSaved")}
+        {status && (
+          <span className={status.warning ? "text-amber-600" : undefined} title={status.help}>
+            {status.text}
           </span>
-        ) : !synced ? (
-          <span>{t("common.loading")}</span>
-        ) : slowSave ? (
-          <span>{t("editor.saving")}</span>
-        ) : null}
+        )}
       </div>
       {/* On touch screens, formatting is in the bar above the keyboard, away from the system's selection menu. */}
       {editor && canEdit && !touch && (
