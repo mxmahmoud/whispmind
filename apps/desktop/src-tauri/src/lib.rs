@@ -146,7 +146,13 @@ fn launcher_url<R: tauri::Runtime>(app: &AppHandle<R>) -> Url {
 }
 
 fn is_launcher(app: &AppHandle, url: &Url) -> bool {
-    url.origin() == launcher_url(app).origin()
+    same_place(url, &launcher_url(app))
+}
+
+/// Same scheme, host and port. Not `Url::origin`: that of a `tauri://` address (macOS and Linux) equals no other, not
+/// even its own.
+fn same_place(a: &Url, b: &Url) -> bool {
+    a.scheme() == b.scheme() && a.host_str() == b.host_str() && a.port_or_known_default() == b.port_or_known_default()
 }
 
 fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
@@ -244,6 +250,21 @@ mod tests {
             invoke_key: INVOKE_KEY.into(),
         };
         get_ipc_response(window, request).expect_err("an empty address is never accepted")
+    }
+
+    #[test]
+    fn the_launcher_is_told_from_a_server_on_every_system() {
+        let same = |a: &str, b: &str| same_place(&a.parse().unwrap(), &b.parse().unwrap());
+        // macOS and Linux.
+        assert!(same("tauri://localhost/", "tauri://localhost/index.html?choose=1"));
+        assert!(!same("tauri://localhost/", "https://notes.example.org/"));
+        // Windows and Android.
+        let launcher = "http://tauri.localhost/";
+        assert!(same(launcher, launcher));
+        assert!(same(launcher, "http://tauri.localhost/index.html?choose=1"));
+        assert!(!same(launcher, "https://notes.example.org/"));
+        assert!(!same(launcher, "http://tauri.localhost:8080/"));
+        assert!(!same(launcher, "https://tauri.localhost/"));
     }
 
     /// The app's real capabilities (build.rs, capabilities/default.json): only the launcher calls the commands.
