@@ -491,7 +491,8 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   propre espace : seul un rôle dans celui-ci, ou un partage ou un lien public de la page elle-même, permet de l'ouvrir.
   Quand la page au-dessus est déplacée vers un autre espace, mise à la corbeille, restaurée ou supprimée définitivement,
   elle reste dans son espace, sans page au-dessus d'elle : une page apparaît à la racine de cet espace, et une ligne se
-  retrouve par une recherche.
+  retrouve par une recherche. Une ligne redevient une ligne de sa base de données dès que celle-ci est déplacée dans
+  l'espace de la ligne.
 
 ## [6.1.0] - 2026-12-19
 

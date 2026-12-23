@@ -473,7 +473,8 @@ attività vanno collegati di nuovo.
   spazio: la aprono soltanto un ruolo in quello spazio, oppure una condivisione o un link pubblico della pagina stessa.
   Quando la pagina sopra di essa viene spostata in un altro spazio, messa nel cestino, ripristinata o eliminata
   definitivamente, resta nel suo spazio, senza una pagina sopra di sé: una pagina compare in cima a quello spazio, e una
-  riga si trova con una ricerca.
+  riga si trova con una ricerca. Una riga torna a essere una riga del suo database quando il database viene spostato
+  nello spazio della riga.
 
 ## [6.1.0] - 2026-12-19
 

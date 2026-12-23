@@ -7,7 +7,7 @@ import { idsBelow } from "./pages.js";
  * Moving a page to another space: the page and all its subpages (database rows, templates and trashed subpages
  * included) change space together, since a page's space is always its root's (see permissions.ts). Pages of other
  * spaces that an earlier version left below them don't, nor do they stay below them when they are of the space the page
- * goes to (see letGoOfOtherSpaces in pages.ts, which is called first).
+ * goes to; only the rows and synced blocks of that space do (see letGoOfOtherSpaces in pages.ts, which is called first).
  *
  * Everything else is keyed by page id and follows on its own: content and history, attachments and their files,
  * comments, shares, public link, favorites, backlinks and mentions, reminders, database columns and views.

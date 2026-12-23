@@ -89,20 +89,19 @@ describe("a page that is moved into the space of a page left below it", () => {
   const OPEN = [200, 200];
 
   it("doesn't take that one along: its share and its public link still don't reach it", async () => {
-    expect(await opens(sub, theirs, deeper, theirRow)).toEqual([OPEN, CLOSED, CLOSED, CLOSED]);
+    expect(await opens(sub, theirs, deeper)).toEqual([OPEN, CLOSED, CLOSED]);
     const since = [lastChange(team), lastChange(club)];
     const moved = ok(await robin.post(`/api/pages/${plans}/move`, { workspaceId: team, parentId: null }));
     // The page, its subpage, its database and the row of that: those that changed space.
     expect(moved.json().moved).toBe(4);
     expect([plans, sub, tasks, task].map(place)).toEqual([[team, null], [team, plans], [team, plans], [team, tasks]]);
-    expect(await opens(sub, theirs, deeper, theirRow)).toEqual([OPEN, CLOSED, CLOSED, CLOSED]);
+    expect(await opens(sub, theirs, deeper)).toEqual([OPEN, CLOSED, CLOSED]);
     expect(ok(await visitor.get(`/api/public/${token}`)).json().pages.map((p: Listed) => p.id).sort()).toEqual([sub, tasks].sort());
-    expect(await titlesOfRows(pat, tasks)).toEqual(["Paint the fence"]);
 
-    // They are at the top of their own space, with what is below them, and their computers are told so.
-    expect([theirs, deeper, theirRow, clubs].map(place)).toEqual([[team, null], [team, theirs], [team, null], [club, null]]);
+    // They are at the top of their own space, with what is below them, and their computers are told so. The row stays (see below).
+    expect([theirs, deeper, theirRow, clubs].map(place)).toEqual([[team, null], [team, theirs], [team, tasks], [club, null]]);
     const told = (space: string, seq: number) => changesSince(app.db, space, seq, "computer-0001").changes.filter((c) => [theirs, deeper, theirRow, clubs].includes(c.id));
-    for (const [space, seq, ids] of [[team, since[0]!, [theirs, theirRow]], [club, since[1]!, [clubs]]] as const) {
+    for (const [space, seq, ids] of [[team, since[0]!, [theirs]], [club, since[1]!, [clubs]]] as const) {
       const changes = told(space, seq);
       expect(changes.map((c) => c.id).sort()).toEqual([...ids].sort());
       for (const change of changes) expect(change).toMatchObject({ entity: "page", data: { workspaceId: space, parentId: null } });
@@ -133,6 +132,126 @@ describe("a page that is moved into the space of a page left below it", () => {
     ok(await robin.post(`/api/pages/${theirs}/restore`));
     expect(await opens(theirs)).toEqual([CLOSED]);
     expect(await status(robin, theirs)).toBe(200);
+  });
+});
+
+describe("a row and a synced block that were left in another space", () => {
+  let pat: Client;
+  let visitor: Client;
+  let amount: string;
+  let clubRow: string;
+  beforeEach(async () => {
+    // Pat is in none of the spaces.
+    pat = await inviteUser(app, admin, { name: "Pat", email: "pat@example.com", password: "pat-password", locale: "en" });
+    visitor = new Client(app);
+    amount = ok(await robin.post(`/api/databases/${tasks}/properties`, { name: "Amount", type: "number", config: {} })).json().property.id;
+    app.db.update(pages).set({ props: { [amount]: 12.5 } }).where(eq(pages.id, theirRow)).run();
+    clubRow = await makeRow(await makeDatabase(club, null, "Members"), "Row of the club");
+    hang(clubRow, tasks);
+  });
+  /** Shares this page with Pat, and publishes it. */
+  async function publish(id: string): Promise<string> {
+    ok(await admin.put(`/api/pages/${id}/shares`, { userId: await pat.id(), role: "viewer" }));
+    return ok(await admin.put(`/api/pages/${id}/public-link`, { includeSubpages: true })).json().link.token;
+  }
+  /** What somebody finds of the row of the team in the database: in its table, in the list of its rows, and on the row's own page. */
+  const asARow = async (c: Client) => {
+    const own = await c.get(`/api/pages/${theirRow}`);
+    const cells = await c.get(`/api/databases/${tasks}/rows/${theirRow}`);
+    return {
+      table: await titlesOfRows(c, tasks),
+      list: (ok(await c.post(`/api/databases/${tasks}/query`, {})).json().rows as { title: string }[]).map((r) => r.title).sort(),
+      page: own.statusCode === 200 ? own.json().page.parentId : own.statusCode,
+      amount: cells.statusCode === 200 ? cells.json().row.values[amount] : cells.statusCode,
+    };
+  };
+  /** The same with a public link, which has no list of rows. */
+  const published = async (token: string) => {
+    const database = ok(await visitor.get(`/api/public/${token}/databases/${tasks}`)).json().database as { rows: { title: string }[] };
+    const own = await visitor.get(`/api/public/${token}/pages/${theirRow}`);
+    return { table: database.rows.map((r) => r.title).sort(), amount: own.statusCode === 200 ? own.json().page.row.values[amount] : own.statusCode };
+  };
+  const ONLY = ["Paint the fence"];
+  const BOTH = ["Paint the fence", "Their row"];
+
+  it.each([
+    { what: "the database", withPage: false, moved: 2 },
+    { what: "the page that the database is in", withPage: true, moved: 4 },
+  ])("a row is one of the database again once $what is moved into its space", async ({ withPage, moved }) => {
+    const [top, token] = [withPage ? plans : tasks, await publish(withPage ? plans : tasks)];
+    for (const c of [robin, admin]) expect(await asARow(c)).toEqual({ table: ONLY, list: ONLY, page: null, amount: 404 });
+    expect(await asARow(pat)).toEqual({ table: ONLY, list: ONLY, page: 404, amount: 404 });
+    expect(await published(token)).toEqual({ table: ONLY, amount: 404 });
+
+    const before = stored(theirRow);
+    const since = [lastChange(team), lastChange(club)];
+    // The row changes no space, and isn't counted.
+    expect(ok(await robin.post(`/api/pages/${top}/move`, { workspaceId: team, parentId: null })).json().moved).toBe(moved);
+    expect(stored(theirRow)).toEqual(before);
+    // For the people of its space, and as the other rows are for somebody the database is shared with and by its public link.
+    for (const c of [robin, admin, pat]) expect(await asARow(c)).toEqual({ table: BOTH, list: BOTH, page: tasks, amount: 12.5 });
+    expect(await published(token)).toEqual({ table: BOTH, amount: 12.5 });
+
+    // The row of a third space goes to the top of that one.
+    expect(place(clubRow)).toEqual([club, null]);
+    expect([await status(pat, clubRow), (await visitor.get(`/api/public/${token}/pages/${clubRow}`)).statusCode]).toEqual([404, 404]);
+    const told = (space: string, seq: number) => changesSince(app.db, space, seq, "computer-0001").changes.map((c) => c.id);
+    expect(told(team, since[0]!)).not.toContain(theirRow);
+    expect(told(club, since[1]!)).toContain(clubRow);
+  });
+
+  it("a row isn't one of the database once that is moved to a third space", async () => {
+    ok(await admin.post(`/api/pages/${tasks}/move`, { workspaceId: club, parentId: null }));
+    expect([theirRow, clubRow].map(place)).toEqual([[team, null], [club, tasks]]);
+    expect(await titlesOfRows(admin, tasks)).toEqual(["Paint the fence", "Row of the club"]);
+  });
+
+  it("a row in the trash stays there, and is restored into the database", async () => {
+    ok(await robin.delete(`/api/pages/${theirRow}`));
+    ok(await robin.post(`/api/pages/${tasks}/move`, { workspaceId: team, parentId: null }));
+    expect(await titlesOfRows(robin, tasks)).toEqual(ONLY);
+    ok(await robin.post(`/api/pages/${theirRow}/restore`));
+    expect(await titlesOfRows(robin, tasks)).toEqual(BOTH);
+  });
+
+  it("a synced block is one of the page again once that is moved into its space", async () => {
+    const [block, clubBlock] = [makeBlock(team, sub), makeBlock(club, sub)];
+    ok(await robin.put(`/api/pages/${block}/content`, { markdown: "Bring the tent" }));
+    ok(await robin.post(`/api/pages/${block}/comments`, { body: "Which one?" }));
+    ok(await robin.put(`/api/pages/${sub}/content`, { content: { type: "doc", content: [{ type: "syncedBlock", attrs: { sourceId: block } }] } }));
+    ok(await admin.put(`/api/pages/${plans}/shares`, { userId: await pat.id(), role: "viewer" }));
+    const words = async (c: Client) => {
+      const res = await c.get(`/api/synced-blocks/${block}`);
+      return res.statusCode === 200 ? JSON.stringify(res.json()).includes("Bring the tent") : res.statusCode;
+    };
+    const comments = async () => (ok(await robin.get(`/api/pages/${sub}/comments`)).json().threads as unknown[]).length;
+    expect([await words(robin), await words(pat), await comments()]).toEqual([true, 404, 0]);
+
+    ok(await robin.post(`/api/pages/${plans}/move`, { workspaceId: team, parentId: null }));
+    expect([block, clubBlock].map(place)).toEqual([[team, sub], [club, null]]);
+    expect([await words(robin), await words(pat), await comments()]).toEqual([true, true, 1]);
+  });
+
+  it("a page of its space below such a row stays below it; pages of any other space there are let go of", async () => {
+    const token = await publish(tasks);
+    const below = await admin.createPage(team, "Below the row", theirRow);
+    const block = makeBlock(team, below);
+    const [ofTheClub, ofTheOffice, clubBlock] = [await admin.createPage(club, "Of the club"), await admin.createPage(office, "Of the office"), makeBlock(club, below)];
+    for (const id of [ofTheClub, ofTheOffice]) hang(id, theirRow);
+    ok(await robin.post(`/api/pages/${tasks}/move`, { workspaceId: team, parentId: null }));
+    expect([below, block].map(place)).toEqual([[team, theirRow], [team, below]]);
+    expect([ofTheClub, ofTheOffice, clubBlock].map(place)).toEqual([[club, null], [office, null], [club, null]]);
+    // It is read as the pages below the other rows are.
+    const reached = async (id: string) => [await status(pat, id), (await visitor.get(`/api/public/${token}/pages/${id}`)).statusCode];
+    expect(await reached(below)).toEqual([200, 200]);
+    for (const id of [ofTheClub, ofTheOffice]) expect(await reached(id)).toEqual([404, 404]);
+  });
+
+  it("the database isn't moved below a page that such a row has below it", async () => {
+    const below = await robin.createPage(team, "Below the row", theirRow);
+    const refused = await robin.post(`/api/pages/${tasks}/move`, { workspaceId: team, parentId: below });
+    expect([refused.statusCode, refused.json().error]).toEqual([400, "cycle"]);
+    expect([tasks, theirRow, below].map(place)).toEqual([[office, plans], [team, tasks], [team, theirRow]]);
   });
 });
 
@@ -228,6 +347,32 @@ it.each([
   const wanted = [...before].map(([id, parentId]) => [id, parentId !== null && walked.has(parentId) && !walked.has(id) ? null : parentId]);
   expect(Object.fromEntries(parents())).toEqual(Object.fromEntries(wanted));
   expect(wanted.filter(([id, parentId]) => parentId !== before.get(id!)).length).toBeGreaterThan(5);
+});
+
+it("a move into a space keeps its rows and synced blocks where they are, and lets go of all else of another space", () => {
+  // One of each kind and space below pages, rows and the database of the office, and the same again below each of these.
+  type Kind = "page" | "database" | "row" | "block";
+  const added: { id: string; space: string; kind: Kind; parent: string }[] = [];
+  const add = (parent: string) =>
+    [office, team, club].flatMap((space) =>
+      (["page", "database", "row", "block"] as const).map((kind) => {
+        const { id } = app.db.insert(pages).values({ id: randomUUID(), workspaceId: space, parentId: parent, kind }).returning().get();
+        added.push({ id, space, kind, parent });
+        return id;
+      }),
+    );
+  for (const parent of [plans, tasks]) for (const id of add(parent)) add(id);
+  app.db.transaction((tx) => letGoOfOtherSpaces(tx, { id: plans, workspaceId: office }, { to: team }));
+
+  // Page by page, by the rule itself: whether one stays below the page above it, or goes to the top, and ends the way down there.
+  const reached = new Map([[plans, office], [tasks, office]]);
+  const wanted = added.map(({ id, space, kind, parent }) => {
+    const above = reached.get(parent);
+    const stays = space === above || (space === team && (kind === "row" || kind === "block"));
+    if (above && stays) reached.set(id, space);
+    return [id, !above || stays ? parent : null];
+  });
+  expect(Object.fromEntries(added.map(({ id }) => [id, stored(id).parentId]))).toEqual(Object.fromEntries(wanted));
 });
 
 describe("the list of a space's pages", () => {

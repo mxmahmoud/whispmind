@@ -200,17 +200,19 @@ describe("a page of another space below one", () => {
     for (const id of [theirs, deeper, theirRow]) expect([await status(admin, id), await status(robin, id)]).toEqual([200, 404]);
   });
 
-  it("that is moved into its own space isn't below it there either, but at the top", async () => {
+  it("that is moved into its own space isn't below it there either, but at the top; a row is in its database again", async () => {
     expect((await admin.put(`/api/workspaces/${team}/members`, { userId: await robin.id(), role: "editor" })).statusCode).toBe(200);
     const before = everythingIn(team);
     const moved = await robin.post(`/api/pages/${plans}/move`, { workspaceId: team, parentId: apart });
     expect([moved.statusCode, moved.json().moved]).toEqual([200, 4]);
     expect([plans, sub, tasks, task].map(place)).toEqual([[team, apart], [team, plans], [team, plans], [team, tasks]]);
-    // Nobody has put them there: what the moved pages are shared with and published to doesn't reach them.
-    expect([theirs, deeper, theirRow].map(place)).toEqual([[team, null], [team, theirs], [team, null]]);
+    // Nobody has put the page there: what the moved pages are shared with and published to doesn't reach it.
+    expect([theirs, deeper].map(place)).toEqual([[team, null], [team, theirs]]);
     expect(stored(deeper)).toEqual(before.pages[deeper]);
+    // Nobody could put the row back into the database.
+    expect(stored(theirRow)).toEqual(before.pages[theirRow]);
     const rows = (await admin.get(`/api/databases/${tasks}`)).json().database.rows as { id: string }[];
-    expect(rows.map((r) => r.id)).toEqual([task]);
+    expect(rows.map((r) => r.id).sort()).toEqual([task, theirRow].sort());
   });
 
   it("that is put in the trash doesn't go there", async () => {

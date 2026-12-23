@@ -469,6 +469,7 @@ actividad tienen que conectarse o vincularse de nuevo.
   únicamente la abren un rol en él, o un acceso compartido o un enlace público propios. Cuando la página de encima se
   mueve a otro espacio, se envía a la papelera, se restaura o se elimina definitivamente, se queda en su espacio, sin
   ninguna página por encima: una página aparece al principio de ese espacio, y una fila se encuentra con una búsqueda.
+  Una fila vuelve a ser una fila de su base de datos en cuanto la base de datos se mueve al espacio de la fila.
 
 ## [6.1.0] - 2026-12-19
 

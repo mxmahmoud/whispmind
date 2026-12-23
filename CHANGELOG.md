@@ -421,7 +421,7 @@ for 90 days have to be connected or linked again.
   for good together with the page above it. Now it belongs to its own space alone: only a role there, or a share or a
   public link of its own, opens it. When the page above it is moved to another space, put in the trash, restored or
   deleted for good, it stays in its space, without a page above it: a page shows at the top of that space, and a row is
-  found by a search.
+  found by a search. A row is a row of its database again once the database is moved into the row's space.
 
 ## [6.1.0] - 2026-12-19
 

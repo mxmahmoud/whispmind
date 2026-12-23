@@ -481,7 +481,8 @@ verbunden oder verknüpft werden.
   eigenen Bereich: Nur eine Rolle dort oder eine eigene Freigabe oder ein eigener öffentlicher Link öffnet sie. Wird die
   Seite darüber in einen anderen Bereich verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig
   gelöscht, bleibt sie in ihrem Bereich, ohne eine Seite über sich: Eine Seite steht oben in diesem Bereich, und eine
-  Zeile findet sich über eine Suche.
+  Zeile findet sich über eine Suche. Eine Zeile ist wieder eine Zeile ihrer Datenbank, sobald die Datenbank in den
+  Bereich der Zeile verschoben wird.
 
 ## [6.1.0] - 2026-12-19
 

@@ -459,8 +459,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const ids = crossing ? subtreeIds(db, page) : [];
     db.transaction((tx) => {
       if (crossing) {
-        // Those of the space it goes to as well, before all of them are in one space.
-        letGoOfOtherSpaces(tx, page);
+        // Pages of the space it goes to as well, before all of them are in one space; its rows and synced blocks come home.
+        letGoOfOtherSpaces(tx, page, { to });
         moveSubtreeToSpace(tx, ids, from, to);
       }
       tx.update(pages).set({ parentId: input.parentId }).where(eq(pages.id, page.id)).run();

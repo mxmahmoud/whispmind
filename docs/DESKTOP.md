@@ -172,8 +172,9 @@ Rows that somebody put into a database of another space through the sync of an e
 alone. On a server, that database doesn't show or count them, whoever reads it, and its copies and exports don't hold
 them. Somebody with a role in the space the rows belong to, or with a share of the row itself, finds them with a search
 and can open or remove them; the export of that space holds their pages. Their cells are kept but not shown. When the
-database is moved to another space, theirs included, put in the trash, restored or deleted for good, in the app or by a
-sync, they stay in their own space and are in no database any more.
+database is moved into their space, they are its rows again, with their cells, for everybody who can read it. When it is
+moved to any other space, put in the trash, restored or deleted for good, in the app or by a sync, they stay in their
+own space and are in no database any more.
 
 [Routines](ROUTINES.md) are not synced, and a row that arrives through the sync sets off none that wait for a change. A
 column renamed on either side is renamed in the steps of the other side's routines and button columns when the change
