@@ -119,6 +119,34 @@ A row opened as a page lists its properties above its content. To keep pages cle
   rows are published with all their values, hidden properties included, whatever its views show. To keep a value
   private, keep it out of published databases.
 
+## The options of a column
+
+The options of a select, multi-select or status column have one order, and it shows everywhere: in the option menu of a
+cell, as the groups of a board or a table, in the lists of filters, in charts, and when a view sorts by the column.
+
+To change it, open the settings of the column: its menu in a table, or *Properties* in the bar above any view, which is
+the way on a phone. Each option has an **up** and a **down** arrow. With a mouse, an option can also be **dragged** by
+its grip onto another one, in the settings and in the option menu of a cell, in a table or on a row's page, as long as
+nothing is typed in the menu's field.
+
+- A status option moves within its category. The button beside its name in the settings changes the category; dragging
+  never does.
+- The menu of a multi-select cell lists the chosen options first. There, an option is dragged among the chosen ones or
+  among the others.
+- The order is the same for everybody. Changing it takes the right to change the database's columns, so it is not
+  offered on a locked database, nor to someone a single row is shared with.
+- Only the order is saved: it never removes an option or empties a cell, also when somebody else added an option
+  meanwhile. That one comes after the others.
+
+The option menu of a cell can be used with the keyboard:
+
+- **Arrow Down** and **Arrow Up** move a highlight through the options and onto *Create "…"*. **Enter** picks what is
+  highlighted, and does nothing until something is typed or an arrow key is pressed.
+- Typing highlights the option of exactly that name, else the first one that contains the text. To create a name that
+  an existing option contains, choose *Create "…"*.
+- In a select or status cell, Enter on the option already chosen keeps it. A click on it empties the cell.
+- On a computer, a menu that opens above its cell has its field at the bottom, against the cell.
+
 ## Default values
 
 A column can give new rows a value of its own. Open the column's menu and set **Default value**:
