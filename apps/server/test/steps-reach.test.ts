@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { AI_RUN_LIMITS, staysWithRunner, type AutomationRun, type ButtonStep, type DatabaseProperty } from "@whispmind/shared";
 import type { AiProvider } from "../src/ai-types.js";
 import { evaluateExpression, listProperties } from "../src/databases.js";
-import { pages, users } from "../src/db/schema.js";
+import { pages, publicLinks, users } from "../src/db/schema.js";
 import { readersOf } from "../src/permissions.js";
 import { matchingRows } from "../src/query-rows.js";
 import { reachOf } from "../src/reach.js";
@@ -683,6 +683,82 @@ describe("a button", () => {
     const refusal = await press(lee, other);
     expect(refusal.statusCode).toBeGreaterThanOrEqual(400);
     expect(refusal.body).not.toContain("Tickets");
+  });
+});
+
+const linked = (from: string, to = "Customers") => `“${from}” can be opened with a public link, so this step can't use values from “${to}”. Turn the link off first.`;
+
+describe("a public link on a page above", () => {
+  /** A page, a database under it that takes from another one, and a button and a routine there. */
+  async function below() {
+    const above = await alex.createPage(await alex.personalWorkspace(), "Above");
+    const others = await newDatabase("Others", [["Word", "text"]]);
+    const db = await newDatabase("Below", [["Summary", "text"], ["Note", "text"], ["Other", "relation", { databaseId: others.id }]], alex, above);
+    const row = await newRow(db, "Row", { Other: [await newRow(others, "OTHER")] });
+    const propertyId = await buttonIn(db, [setSummary(db, '{{= prop("Other")}}')], alex);
+    const id = await routine(db, [setSummary(db, '{{= prop("Other")}}')]);
+    const link = async (settings: Record<string, unknown>, page = above) => {
+      const res = await alex.put(`/api/pages/${page}/public-link`, settings);
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().link.token as string;
+    };
+    /** What the button and the routine answer: null when both write the value. */
+    const refusal = async () => {
+      const pressed = await press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId });
+      await change(alex, db, row, { Note: randomUUID() });
+      await settle();
+      const run = await lastRun(id);
+      expect(run!.status).toBe(pressed.statusCode === 200 ? "ok" : "error");
+      if (pressed.statusCode === 200) return null;
+      expect(run!.error).toBe(`${pressed.json().message} ${ONLY_YOU}`);
+      return pressed.json().message as string;
+    };
+    /** What a visitor with the link gets of the page above and of the database. */
+    const visit = async (token: string) => {
+      const visitor = new Client(app);
+      return [(await visitor.get(`/api/public/${token}/pages/${above}`)).statusCode, (await visitor.get(`/api/public/${token}/databases/${db.id}`)).statusCode];
+    };
+    return { above, db, link, refusal, visit };
+  }
+  const PUBLISHED = `Step 1: ${linked("Below", "Others")}`;
+
+  it("doesn't count when it publishes that page alone, and the page doesn't show the database", async () => {
+    const { above, db, link, refusal, visit } = await below();
+    const token = await link({ includeSubpages: false });
+    expect(await visit(token)).toEqual([200, 404]);
+    expect(await refusal()).toBeNull();
+    // Shown in the page, the database is a part of what is published.
+    const content = { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: db.id } }] };
+    expect((await alex.put(`/api/pages/${above}/content`, { content })).statusCode).toBe(200);
+    expect(await visit(token)).toEqual([200, 200]);
+    expect(await refusal()).toBe(PUBLISHED);
+  });
+
+  it("counts when it publishes the pages under it, and so does one on the database itself", async () => {
+    const { above, db, link, refusal, visit } = await below();
+    const token = await link({ includeSubpages: false });
+    await link({ includeSubpages: true });
+    expect(await visit(token)).toEqual([200, 200]);
+    expect(await refusal()).toBe(PUBLISHED);
+    await alex.delete(`/api/pages/${above}/public-link`);
+    expect(await refusal()).toBeNull();
+    await link({ includeSubpages: false }, db.id);
+    expect(await refusal()).toBe(PUBLISHED);
+  });
+
+  it("counts with a password, and no longer once it has ended", async () => {
+    const { above, db, link, refusal, visit } = await below();
+    const token = await link({ password: "a-long-password", expiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+    expect(await visit(token)).toEqual([401, 401]);
+    expect(await refusal()).toBe(PUBLISHED);
+    const ended = { expiresAt: new Date(Date.now() - 1000) };
+    app.db.update(publicLinks).set(ended).where(eq(publicLinks.pageId, above)).run();
+    expect(await visit(token)).toEqual([410, 410]);
+    expect(await refusal()).toBeNull();
+    await link({}, db.id);
+    expect(await refusal()).toBe(PUBLISHED);
+    app.db.update(publicLinks).set(ended).where(eq(publicLinks.pageId, db.id)).run();
+    expect(await refusal()).toBeNull();
   });
 });
 
