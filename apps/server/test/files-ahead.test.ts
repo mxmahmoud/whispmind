@@ -488,7 +488,8 @@ describe.each(["folder", "bucket"] as const)("a file sent ahead of its push, kep
     expect((await read(file)).body).toBe("Kim's");
   });
 
-  it("isn't in a backup or an export, neither of which loses it", async () => {
+  // A backup of a server with a bucket holds no attached files at all, so only the folder can show that one is left out.
+  it.runIf(kind === "folder")("isn't in a backup or an export, neither of which loses it", async () => {
     const [waiting, there] = [randomUUID(), randomUUID()];
     await send(kim, team, there, "is there");
     expect(await push(kim, team, added(there, page, "there.png"))).toBe(1);
@@ -496,7 +497,7 @@ describe.each(["folder", "bucket"] as const)("a file sent ahead of its push, kep
     const backup = await admin.get("/api/admin/backup");
     expect(backup.statusCode).toBe(200);
     const stored = (await zipNames(backup.rawPayload)).filter((n) => n.startsWith("uploads/"));
-    expect(stored).toEqual(kind === "bucket" ? [] : [`uploads/${there}`]);
+    expect(stored).toEqual([`uploads/${there}`]);
     const zip = await kim.get(`/api/pages/${page}/export`);
     expect(zip.statusCode).toBe(200);
     expect((await zipNames(zip.rawPayload)).filter((n) => n.endsWith(".png"))).toHaveLength(1);

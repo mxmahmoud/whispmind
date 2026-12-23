@@ -200,7 +200,17 @@ export async function takeFilesAhead(db: Db, store: FileStore, from: Sender, ids
   return { ids: taken.map((f) => f.id), done };
 }
 
-/** Removes the files that no push came for in time (AHEAD_KEPT_MS), and the notes on whose an id is; returns how many files. */
+/**
+ * What a pass over stored files ends with when some couldn't be removed: it went through all of them, and the next one tries these
+ * again. How many, and why the first one couldn't.
+ */
+export const notAllRemoved = (failures: unknown[], of: number) =>
+  new Error(`${failures.length} of ${of} files couldn't be removed`, { cause: failures[0] });
+
+/**
+ * Removes the files that no push came for in time (AHEAD_KEPT_MS), and the notes on whose an id is; returns how many files. Fails
+ * once it is through when some couldn't be removed (notAllRemoved).
+ */
 export async function clearFilesAhead(db: Db, dataDir: string, now = Date.now()): Promise<number> {
   // Only notes are JSON in that table.
   db.run(sql`DELETE FROM sync_state WHERE CASE WHEN key LIKE ${NOTE + "%"} THEN json_extract(value, '$.at') < ${now - AHEAD_KEPT_MS} END`);
@@ -210,6 +220,7 @@ export async function clearFilesAhead(db: Db, dataDir: string, now = Date.now())
   try {
     const late: string[] = [];
     for await (const f of store.list()) if (isAheadFile(f.id) && now - f.modified.getTime() > AHEAD_KEPT_MS) late.push(f.id);
+    const failures: unknown[] = [];
     let removed = 0;
     for (const name of late) {
       const leave = await inTurn([name]);
@@ -218,10 +229,13 @@ export async function clearFilesAhead(db: Db, dataDir: string, now = Date.now())
         if (sent.has(name)) continue;
         await store.remove(name);
         removed++;
+      } catch (err) {
+        failures.push(err);
       } finally {
         leave();
       }
     }
+    if (failures.length) throw notAllRemoved(failures, late.length);
     return removed;
   } finally {
     sentMeanwhile.delete(sent);

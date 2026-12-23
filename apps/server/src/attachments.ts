@@ -15,7 +15,7 @@ import { parseMarkdown } from "./markdown-in.js";
 import { assertUnlocked, assertUnlockedId } from "./locks.js";
 import { attachmentIdFromUrl, cutFileName, plainFileName, t } from "@whispmind/shared";
 import { fileStore, isFileBusy, removeStoredFile, streamToTemp } from "./files.js";
-import { isAheadFile } from "./files-ahead.js";
+import { isAheadFile, notAllRemoved } from "./files-ahead.js";
 
 export type AttachmentRow = typeof attachments.$inferSelect;
 
@@ -257,7 +257,8 @@ export function removeDeletedFile(db: Db, dataDir: string, id: string): Promise<
  * Removes files whose attachment row is gone (deleted pages or workspaces). Runs in the background: one pass at a time,
  * and a call during a pass waits for it. Files being written are left alone (`isFileBusy`): their row comes next.
  * While a backup or an export reads the files, they are removed once it is done (removeStoredFile). Files that wait for a
- * sync push have no row yet: they go in their own time (files-ahead.ts).
+ * sync push have no row yet: they go in their own time (files-ahead.ts). Fails once it is through when some couldn't be
+ * removed (notAllRemoved).
  */
 export function cleanOrphanFiles(db: Db, dataDir: string): Promise<number> {
   cleaning ??= (async () => {
@@ -274,13 +275,19 @@ export function cleanOrphanFiles(db: Db, dataDir: string): Promise<number> {
         .all()
         .map((r) => r.id),
     );
+    const failures: unknown[] = [];
     let removed = 0;
     for (const id of ids) {
-      // Asked again for each: a sync push may have added the attachment since the rows were read.
-      if (known.has(id) || isFileBusy(id) || !isGone(db, id)) continue;
-      await removeDeletedFile(db, dataDir, id);
-      removed++;
+      try {
+        // Asked again for each: a sync push may have added the attachment since the rows were read.
+        if (known.has(id) || isFileBusy(id) || !isGone(db, id)) continue;
+        await removeDeletedFile(db, dataDir, id);
+        removed++;
+      } catch (err) {
+        failures.push(err);
+      }
     }
+    if (failures.length) throw notAllRemoved(failures, removed + failures.length);
     return removed;
   })().finally(() => {
     cleaning = null;
