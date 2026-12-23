@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { Bell, Copy, Home, Inbox, Library, ListChecks, Pin, PinOff, Plus, RefreshCw, Settings, Trash2, User, Users, Waypoints, X, Zap } from "lucide-react";
 import { t, type PageSummary } from "@whispmind/shared";
@@ -26,6 +26,7 @@ import { fetchWorkspacePages, keys, usePage, useSharedPages, useWorkspaces } fro
 import { workspaceName } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
 import { PageGlyph } from "../lib/icons";
+import { adminTarget } from "../admin/sections";
 import { Popover } from "../database/Popover";
 import { toElement, type MenuAnchor } from "./PageMenu";
 import { DRAG_TYPE, FAVORITE_TYPE } from "./PageTree";
@@ -53,10 +54,14 @@ export function useTabsSync(userId: string | undefined) {
   const location = useLocation();
   const navigate = useNavigate();
   const path = location.pathname + location.search;
+  // An address of Administration that only leads to another one (/admin#sso, from before each section had its page).
+  const admin = useMatch("/admin/:section?");
+  const leadsOn = !!admin && "redirect" in adminTarget(admin.params.section, location.hash);
   const arrived = useRef(false);
 
   useEffect(() => {
-    if (!enabled || !isTabPath(location.pathname)) return;
+    // The address it leads to comes next, and is the one to follow: no tab is opened for this one, and none moved.
+    if (!enabled || leadsOn || !isTabPath(location.pathname)) return;
     if (!arrived.current) {
       arrived.current = true;
       const s = getTabs();
@@ -74,7 +79,7 @@ export function useTabsSync(userId: string | undefined) {
       }
     }
     updateTabs((s) => follow(s, path));
-  }, [enabled, path, location.pathname, location.search, navigate]);
+  }, [enabled, leadsOn, path, location.pathname, location.search, navigate]);
 
   useEffect(() => {
     if (!enabled) return;
