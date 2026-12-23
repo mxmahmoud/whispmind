@@ -65,6 +65,8 @@ import { countLine, limitGroups, RowSliceContext, ROWS_BATCH, ShowMoreRows, useS
 import { useFoldedRows } from "./subItems";
 import { formatAttrs, RowFormatProvider, titleBadges, useRowFormats, WithBadges } from "./formatting";
 import { askConfirm } from "../lib/confirm";
+import { forInputMethod } from "../lib/focus";
+import { GridNavContext, gridTarget } from "./gridNav";
 
 const DEFAULT_WIDTH = 180;
 const TITLE_WIDTH = 260;
@@ -236,6 +238,25 @@ export function TableView({
   const [rowMenu, setRowMenu] = useState<{ rowId: string; anchor: MenuAnchor } | null>(null);
   const rowDrag = useRef<string | null>(null);
   const [dropAt, setDropAt] = useState<{ rowId: string; before: boolean } | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+
+  /** The arrow keys, Home and End on a cell go to another one. What else a key does on a cell, the cell knows (see Cell). */
+  function onGridKeyDown(e: React.KeyboardEvent) {
+    const grid = gridRef.current;
+    if (!grid || e.defaultPrevented || forInputMethod(e.nativeEvent)) return;
+    const target = e.target as HTMLElement;
+    const to = gridTarget(grid, target, e);
+    if (to !== undefined) {
+      // Also at an edge: Cmd and Arrow Left would go back in the browser's history on a Mac.
+      e.preventDefault();
+      to?.focus({ preventScroll: true });
+      to?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    } else if (e.key === " " && target.hasAttribute("data-nav-cell")) {
+      // It would scroll the page.
+      e.preventDefault();
+    }
+  }
+
   // Rows keep a manual order; a sorted view shows its own.
   const sorted = (view?.config.sorts ?? []).length > 0;
   const groupOf = useMemo(() => new Map((groups ?? []).flatMap((g) => g.rows.map((r) => [r.id, g.key] as const))), [groups]);
@@ -446,7 +467,7 @@ export function TableView({
                 )}
               </div>
               {visible.map((c) => (
-                <div key={c.prop.id} style={{ width: widthOf(c) }} className="relative shrink-0 border-r border-neutral-200 dark:border-neutral-800" {...formatAttrs(fmt?.cells[c.prop.id])}>
+                <div key={c.prop.id} style={{ width: widthOf(c) }} className="relative shrink-0 border-r border-neutral-200 dark:border-neutral-800" data-nav-col {...formatAttrs(fmt?.cells[c.prop.id])}>
                   <WithBadges badges={c.prop.type === "title" ? titleBadges(fmt, c.prop.id) : [fmt?.cells[c.prop.id]?.badge]}>
                   {c.prop.type === "title" && (row.icon || node) ? (
                     // The row's page icon, before its title (after the indent of a sub-item).
@@ -586,7 +607,8 @@ export function TableView({
       )}
       {/* The rows' + and ⋮⋮ buttons sit in the margin on the left. */}
       <div className={`thin-scroll overflow-x-auto ${actions ? "-ml-12 pl-12" : ""} ${compact ? "" : "pb-2"}`}>
-        <div role="grid" aria-label={data.title || t("common.database")} className="inline-block min-w-full align-top">
+        <GridNavContext.Provider value={true}>
+        <div ref={gridRef} role="grid" aria-label={data.title || t("common.database")} onKeyDown={onGridKeyDown} className="inline-block min-w-full align-top">
           {/* Header */}
           <div role="row" className="flex border-b border-neutral-200 text-neutral-500 dark:border-neutral-800">
             <div className={`${gutter} flex items-center justify-center`}>
@@ -698,6 +720,7 @@ export function TableView({
           {rows.length === 0 && !editable && <div className="px-3 py-2 text-neutral-400">{t("table.noRows")}</div>}
 
         </div>
+        </GridNavContext.Provider>
       </div>
       {editable && !(groups && canMoveBetweenGroups(groupProp!.type)) && (
         <button
