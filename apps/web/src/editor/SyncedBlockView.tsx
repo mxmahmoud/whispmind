@@ -21,6 +21,7 @@ import { baseExtensions } from "./extensions";
 import { createSuggestionExtension } from "./suggestion";
 import { mentionItems, slashItems, type CommandContext } from "./commands";
 import { BlockShortcuts } from "./blockActions";
+import { ReadOnlyDocument } from "./readOnlyDocument";
 import { insertFiles } from "./upload";
 import { colorFor } from "./PageEditor";
 import { copySyncedBlock, unsyncBlock, type SyncedBlockOptions } from "./syncedBlock";
@@ -264,6 +265,7 @@ function InnerEditor({
         createSuggestionExtension("slashCommands", "/", slashItems(ctx, NOT_INSIDE), t("editor.noCommand")),
         createSuggestionExtension("pageMentions", "@", mentionItems(ctx), t("editor.noPage")),
         BlockShortcuts,
+        ReadOnlyDocument,
       ],
       editorProps: {
         attributes: { class: "whispmind-content nootion-content synced-block-content", "aria-label": t("synced.name") },

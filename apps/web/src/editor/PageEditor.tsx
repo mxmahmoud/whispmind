@@ -31,6 +31,7 @@ import { BlockShortcuts } from "./blockActions";
 import { BlockSelection, BlockSelectionKeys, blockRange } from "./blockSelection";
 import { SelectionSync } from "./selectionSync";
 import { MoveToPage } from "./moveToPage";
+import { ReadOnlyDocument } from "./readOnlyDocument";
 import { BlockFlash, EditTracking, findBlockById, findTaskByRank, flashBlock } from "./blockAttrs";
 import { useIsTouch } from "../lib/mobile";
 import type { CommentThread } from "@whispmind/shared";
@@ -81,7 +82,8 @@ export function PageEditor({
 }) {
   const live = useLiveDocument(page.id, {
     queryKey: keys.page(page.id),
-    read: async (ask) => (await ask<{ page: PageDetail }>(`/pages/${page.id}`)).page,
+    // Nobody opened the page by that: it isn't a visit.
+    read: async (ask) => (await ask<{ page: PageDetail }>(`/pages/${page.id}?visit=false`)).page,
     canEdit,
   });
   const plugins = usePlugins();
@@ -106,7 +108,7 @@ function CollabEditor({
   canEdit,
   onEmpty,
   comments,
-  live: { doc, provider, local, connection, kept },
+  live: { doc, provider, local, connection, kept, notTaken },
   plugins,
 }: {
   page: PageDetail;
@@ -138,16 +140,6 @@ function CollabEditor({
     const timer = window.setTimeout(() => setSlowSave(true), 1500);
     return () => window.clearTimeout(timer);
   }, [saving]);
-  // Read-only, the server takes none of the changes it is sent, not even those it has already (this device's copy, when it
-  // is read after the connection opened). Asked once to compare all of it, it says whether something is missing.
-  const [notTaken, setNotTaken] = useState(false);
-  const refusing = slowSave && !canEdit && connection === "open";
-  useEffect(() => {
-    if (!refusing) return setNotTaken(false);
-    provider.forceSync();
-    const timer = window.setTimeout(() => setNotTaken(true), 1000);
-    return () => window.clearTimeout(timer);
-  }, [refusing, provider]);
   // Shown in the page's top bar: "Saved", then "Edited at 14:32".
   const wasSaving = useRef(false);
   useEffect(() => {
@@ -179,6 +171,8 @@ function CollabEditor({
     provider.on("synced", onSynced);
     provider.on("unsyncedChanges", onUnsynced);
     provider.on("awarenessChange", onAwareness);
+    // What happened between the drawing of the editor and now.
+    if (provider.isSynced) onSynced();
     return () => {
       provider.off("synced", onSynced);
       provider.off("unsyncedChanges", onUnsynced);
@@ -230,6 +224,7 @@ function CollabEditor({
         MoveToPage.configure({ pageId: page.id }),
         SelectionSync,
         BlockFlash,
+        ReadOnlyDocument,
         EditTracking.configure({ user: user ? { id: user.id, name: user.name } : null }),
       ],
       editorProps: {

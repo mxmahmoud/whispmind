@@ -26,13 +26,13 @@ vi.mock("../src/editor/blockActions", () => ({ BlockShortcuts: {} }));
 vi.mock("../src/editor/syncedBlock", () => ({ copySyncedBlock: () => {}, unsyncBlock: async () => {} }));
 vi.mock("../src/plugins/PanelHost", () => ({ EditorPanelSource: () => null }));
 vi.mock("../src/plugins/SelectionMenus", () => ({ PluginSelectionButtons: () => null }));
-vi.mock("../src/plugins/registry", () => ({ usePlugins: () => ({ data: [], isError: false }) }));
+vi.mock("../src/plugins/registry", async () => ({ usePlugins: (await import("./liveStandIn")).usePlugins }));
 
 import { PageEditor } from "../src/editor/PageEditor";
 import { SyncedBlockView } from "../src/editor/SyncedBlockView";
 import { useLiveEvents } from "../src/lib/live";
 import { usePage } from "../src/lib/queries";
-import { draw, FakeEditor, find, LocalCopy, pass, reload, says, server, setup, takesInput, teardown, type, watch, written } from "./liveStandIn";
+import { addsLine, draw, FakeEditor, find, leave, LocalCopy, pass, reload, says, server, setup, takesInput, teardown, type, watch, written } from "./liveStandIn";
 
 /** A page of the app as PagePage shows it: its editor, or that there is no such page. */
 function Page() {
@@ -76,7 +76,8 @@ describe("a page whose connection the server ended", () => {
     await pass(1);
     expect(type("Meanwhile")).toBe(true);
     const said = await watch(500);
-    expect(server.requests.slice(asked).sort()).toEqual(["/auth/me", "/pages/p1"]);
+    // Asking isn't a visit: the page doesn't move up among those visited lately.
+    expect(server.requests.slice(asked).sort()).toEqual(["/auth/me", "/pages/p1?visit=false"]);
     expect(server.text()).toContain("Meanwhile");
     expect(type("Afterwards")).toBe(true);
     await pass(50);
@@ -141,10 +142,34 @@ describe("a page whose connection the server ended", () => {
     expect(takesInput()).toBe(false);
     server.locked = false;
     server.end();
-    await pass(300);
+    await pass(1500);
     expect(type("After the unlock")).toBe(true);
     await pass(100);
     expect(server.text()).toContain("After the unlock");
+  });
+
+  it("asks once a second at most while many pages go one after another, and is back soon after", async () => {
+    await draw(<Page />);
+    const asked = server.requests.length;
+    server.end();
+    await pass(1);
+    type("Meanwhile");
+    const said: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      said.push(...(await watch(30)));
+      server.end();
+    }
+    expect(server.requests.slice(asked).filter((path) => path === "/auth/me").length).toBeLessThanOrEqual(3);
+    expect(said.filter((text, i) => text && text !== said[i - 1]).length).toBeLessThanOrEqual(3);
+    await pass(1500);
+    expect(server.text()).toContain("Meanwhile");
+    expect(says()).toBe("");
+    // A while later it goes on at once again.
+    await pass(2000);
+    server.end();
+    await pass(100);
+    expect(says()).toBe("");
+    expect(server.open.size).toBe(1);
   });
 
   it.each([
@@ -357,14 +382,73 @@ describe("a page that is only read", () => {
     expect(said).toEqual([""]);
   });
 
-  it("says so when this device holds changes the server never took", async () => {
+  it.each([
+    ["viewer", () => (server.role = "viewer")],
+    ["owner of a locked page", () => (server.locked = true)],
+  ])("says nothing to the %s who typed nothing, though the document holds an empty line that the server lacks", async (_, make) => {
+    make();
+    // One that an editor added before, kept in this device's copy, and one that this editor adds.
     const before = new Y.Doc();
     before.getXmlFragment("default").push([new Y.XmlElement("paragraph")]);
     LocalCopy.stores.set("nootion-page-p1", [Y.encodeStateAsUpdate(before)]);
-    server.role = "viewer";
     await draw(<Page />);
-    await pass(5000);
+    expect(await watch(3000)).toEqual([""]);
+    addsLine();
+    expect(await watch(3000)).toEqual([""]);
+    expect(server.text()).toBe("");
+    expect(LocalCopy.marks.size).toBe(0);
+  });
+
+  it("says that words are not saved also after it was loaded anew, until they are", async () => {
+    await draw(<Page />);
+    server.role = "viewer";
+    server.end();
+    await pass(1);
+    type("Too late");
+    await pass(300);
     expect(says()).toContain(NOT_SAVED);
+    for (const delay of [1, 100]) {
+      await leave();
+      // This device's copy is read before the connection has opened, or after.
+      LocalCopy.delay = delay;
+      await draw(<Page />);
+      await pass(300);
+      expect(written()).toContain("Too late");
+      expect(says()).toContain(NOT_SAVED);
+    }
+    server.role = "editor";
+    server.end();
+    await pass(1500);
+    expect(server.text()).toContain("Too late");
+    expect(says()).toBe("");
+    // Nothing of it is left for the next time the page is only read.
+    expect(LocalCopy.marks.size).toBe(0);
+  });
+
+  it("says so of words typed without a connection, when the page became read-only before it was opened again", async () => {
+    await draw(<Page />);
+    server.drop();
+    await pass(100);
+    type("On the train");
+    await pass(100);
+    await leave();
+    Object.assign(server, { reachable: true, role: "viewer" });
+    await draw(<Page />);
+    await pass(300);
+    expect(written()).toContain("On the train");
+    expect(says()).toContain(NOT_SAVED);
+  });
+
+  it("says nothing when the server had taken the last words before it ended the connection", async () => {
+    await draw(<Page />);
+    type("In time");
+    // Its word on them doesn't arrive any more.
+    server.role = "viewer";
+    server.end();
+    await pass(1500);
+    expect(server.text()).toContain("In time");
+    expect(says()).toBe("");
+    expect(LocalCopy.marks.size).toBe(0);
   });
 });
 
@@ -380,7 +464,7 @@ describe("a synced block in a page", () => {
 
     server.role = "viewer";
     server.end();
-    await pass(300);
+    await pass(1500);
     expect(takesInput()).toBe(false);
 
     server.role = null;

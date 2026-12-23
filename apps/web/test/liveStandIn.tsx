@@ -1,4 +1,4 @@
-import { act, useState, type ReactNode } from "react";
+import { act, useEffect, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
@@ -108,8 +108,9 @@ function answer(path: string): Response {
 }
 
 async function fakeFetch(url: string, init: { signal?: AbortSignal } = {}) {
-  const path = url.replace(/^\/api/, "");
-  server.requests.push(path);
+  const asked = url.replace(/^\/api/, "");
+  const path = asked.replace("?visit=false", "");
+  server.requests.push(asked);
   const gone = new Promise<never>((_, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
   await Promise.race([server.held ?? new Promise((r) => setTimeout(r, 5)), gone]);
   if (!server.reachable) throw new TypeError("Failed to fetch");
@@ -170,8 +171,8 @@ class FakeSocket extends EventTarget {
     const step = read.uint();
     const content = read.bytes();
     if (step === 0) {
-      reply(SYNC, 1, ...bytes(Y.encodeStateAsUpdate(server.doc, content)));
-      return reply(SYNC, 0, ...bytes(Y.encodeStateVector(server.doc)));
+      reply(SYNC, 0, ...bytes(Y.encodeStateVector(server.doc)));
+      return reply(SYNC, 1, ...bytes(Y.encodeStateAsUpdate(server.doc, content)));
     }
     if (document.readOnly) return reply(SYNC_STATUS, step === 1 && Y.snapshotContainsUpdate(Y.snapshot(server.doc), content) ? 1 : 0);
     const before = server.text();
@@ -186,6 +187,8 @@ class FakeSocket extends EventTarget {
 /** Stands in for y-indexeddb: a store per page, which another tab can delete, and which may not open at all. */
 export class LocalCopy {
   static stores = new Map<string, Uint8Array[]>();
+  /** What is kept beside a page's store, by the page's store and its own name. */
+  static marks = new Map<string, unknown>();
   static opened = new Set<LocalCopy>();
   /** Storage is blocked, as in some private windows. */
   static blocked = false;
@@ -217,6 +220,13 @@ export class LocalCopy {
     if (this.closed) throw new Error("InvalidStateError: The database connection is closing.");
     LocalCopy.stores.get(this.name)!.push(update);
   };
+  private async beside<T>(use: (marks: Map<string, unknown>, name: string) => T, key: string): Promise<T> {
+    if (LocalCopy.blocked || this.closed) throw new Error("InvalidStateError: The database connection is closing.");
+    return use(LocalCopy.marks, `${this.name} ${key}`);
+  }
+  get = (key: string) => this.beside((marks, name) => marks.get(name), key);
+  set = (key: string, value: unknown) => this.beside((marks, name) => void marks.set(name, value), key);
+  del = (key: string) => this.beside((marks, name) => void marks.delete(name), key);
   async destroy() {
     this.doc.off("update", this.store);
     this.closed = true;
@@ -229,6 +239,7 @@ export class LocalCopy {
       act(() => void copy.db!.dispatchEvent(new Event("versionchange")));
     }
     LocalCopy.stores.clear();
+    LocalCopy.marks.clear();
   }
   /** The disk is full: what was being written is not. */
   static full() {
@@ -279,6 +290,16 @@ export const tiptap = {
   NodeViewWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 };
 
+/** The plugins come after the page, as they do when the app starts: the editor is drawn with its connection open. */
+export function usePlugins() {
+  const [data, setData] = useState<never[]>();
+  useEffect(() => {
+    const timer = setTimeout(() => setData([]), 60);
+    return () => clearTimeout(timer);
+  }, []);
+  return { data, isError: false };
+}
+
 const editorShown = () => !!doc.body.querySelector("[data-editor-shown]");
 /** Whether a person can type into the page. */
 export const takesInput = () => editorShown() && !!FakeEditor.shown?.isEditable;
@@ -291,6 +312,10 @@ export function type(line: string): boolean {
     FakeEditor.shown!.document.getXmlFragment("default").push([p]);
   });
   return true;
+}
+/** The editor changes its document by itself: an empty line at the end. */
+export function addsLine() {
+  act(() => FakeEditor.shown!.document.getXmlFragment("default").push([new Y.XmlElement("paragraph")]));
 }
 /** What stands in the editor on the screen. */
 export const written = () => FakeEditor.shown!.document.getXmlFragment("default").toString();
@@ -309,6 +334,7 @@ export function setup() {
   server.open.clear();
   for (const list of [server.requests, server.changes, server.tokens]) list.length = 0;
   LocalCopy.stores.clear();
+  LocalCopy.marks.clear();
   LocalCopy.opened.clear();
   Object.assign(LocalCopy, { blocked: false, delay: 1 });
   Object.assign(FakeEditor, { shown: null, told: [] });
@@ -332,10 +358,15 @@ export function setup() {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 }
 
-export async function teardown() {
+/** Leaves the page. What this device and the server keep stays. */
+export async function leave() {
   await act(async () => root?.unmount());
   root = null;
   queries?.clear();
+}
+
+export async function teardown() {
+  await leave();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 }
