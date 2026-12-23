@@ -274,12 +274,15 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     onSettled: refreshColumns,
   });
 
+  /** The columns of a view, as shown now. */
+  const columnsOf = (viewId: string) => qc.getQueryData<DatabaseData>(key)?.views.find((v) => v.id === viewId)?.config.columns;
   const updateView = useMutation({
     mutationKey: viewMutationKey(id),
     mutationFn: ({ viewId, config, ...body }: { viewId: string; config?: ViewConfig; name?: string; type?: ViewType; markImportReviewed?: true }) =>
       api(`/databases/${id}/views/${viewId}`, { method: "PATCH", body: { ...body, ...(config !== undefined ? { configPatch: config } : {}) } }),
     onMutate: async ({ viewId, markImportReviewed, ...changes }) => {
       await qc.cancelQueries({ queryKey: key, exact: true });
+      const columnSave = changes.config?.columns && startOrderSave([...key, "columns", viewId], columnsOf(viewId) ?? [], changes.config.columns);
       patch(d => {
         const current = d.views.find(v => v.id === viewId);
         // Do not invent authorization evidence for a new or repaired identity predicate.
@@ -288,9 +291,18 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
         const reviewed = markImportReviewed && current?.importState ? { importState: "converted" as const } : {};
         return { ...d, views: d.views.map(v => v.id === viewId ? { ...v, ...changes, ...reviewed, config: changes.config ? mergeViewConfig(v.config, changes.config) : v.config } : v) };
       });
+      return { columnSave };
     },
-    onSuccess: () => refresh(),
-    onError: (err) => {
+    onSuccess: (_, __, { columnSave }) => {
+      columnSave?.saved();
+      return refresh();
+    },
+    onError: (err, { viewId, config }, context) => {
+      // Columns that were not saved go back at once: when the server can't be reached, reading them again fails too.
+      // Not over others that came meanwhile, nor where they were never shown (a view with an identity filter).
+      const before = context?.columnSave?.failed();
+      if (before && JSON.stringify(columnsOf(viewId)) === JSON.stringify(config?.columns))
+        patch((d) => ({ ...d, views: d.views.map((v) => (v.id === viewId ? { ...v, config: { ...v.config, columns: before } } : v)) }));
       void showAlert(err instanceof Error ? err.message : String(err));
       return refresh();
     },

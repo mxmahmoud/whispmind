@@ -74,16 +74,18 @@ export const withOptionOrder = (properties: DatabaseProperty[], propId: string, 
  * While new orders of a column are being saved: the order the server is known to have, then those under way, the oldest
  * first. For each place that shows the column on its own (the database, a row's page), as each has its own copy of it.
  */
-const underWay = new Map<string, string[][]>();
+const underWay = new Map<string, unknown[][]>();
 
 /**
  * Notes that a new order of a column is being saved, to know what to show if it is refused. `place` is the key of the
  * copy it is shown in and the column's id. `shown` is the order shown until now: the server's when no other save is
- * under way, else only what one of those asked for, which the server may never have.
+ * under way, else only what one of those asked for, which the server may never have. The columns of a view, which are
+ * saved as one list too, go the same way (`updateView` in hooks.ts).
  */
-export function startOrderSave(place: readonly unknown[], shown: string[], order: readonly string[]) {
+export function startOrderSave<T = string>(place: readonly unknown[], shown: T[], order: readonly T[]) {
   const key = JSON.stringify(place);
-  const orders = underWay.get(key) ?? [shown];
+  // One place always holds lists of the same kind.
+  const orders = (underWay.get(key) as T[][] | undefined) ?? [shown];
   const own = [...order];
   orders.push(own);
   underWay.set(key, orders);
@@ -102,7 +104,7 @@ export function startOrderSave(place: readonly unknown[], shown: string[], order
      * It was not saved. The order to show again: the last one still under way, else the server's. Nothing when a later
      * one is shown.
      */
-    failed: (): string[] | undefined => {
+    failed: (): T[] | undefined => {
       const at = orders.indexOf(own);
       if (at < 1) return undefined;
       const last = at === orders.length - 1;
