@@ -3,7 +3,7 @@ import { atLeast, ROUTINE_LIMITS } from "@whispmind/shared";
 import { isSample } from "./ai-databases.js";
 import type { Db } from "./db/index.js";
 import { pages } from "./db/schema.js";
-import { getChain, isTrashed, roleFromChain } from "./permissions.js";
+import { getChain, isTrashed, MAX_PAGES_ABOVE, roleFromChain } from "./permissions.js";
 
 /**
  * What an automation's AI step may read when its author chose pages and databases for it: those, and nothing they lead
@@ -55,7 +55,8 @@ function pagesUnder(db: Db, id: string): string[] {
   const under: string[] = [];
   const seen = new Set([id]);
   let level = [id];
-  while (level.length) {
+  // What is further down than that can't be opened (see isTrashed), and so isn't read either.
+  for (let depth = 0; level.length && depth < MAX_PAGES_ABOVE; depth++) {
     const children = new Map<string, string[]>(level.map((parent) => [parent, []]));
     for (let i = 0; i < level.length; i += 500) {
       const found = db

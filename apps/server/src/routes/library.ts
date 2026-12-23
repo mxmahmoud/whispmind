@@ -136,11 +136,14 @@ export const libraryRoutes: FastifyPluginAsync = async (app) => {
     );
     const pathOf = (p: PageMeta) => {
       const path: string[] = [];
+      // Each page once, also where pages are stored in a circle.
+      const met = new Set([p.id]);
       for (
         let parent = p.parentId ? byId.get(p.parentId) : undefined;
-        parent && path.length < 50;
+        parent && path.length < 50 && !met.has(parent.id);
         parent = parent.parentId ? byId.get(parent.parentId) : undefined
       ) {
+        met.add(parent.id);
         path.unshift(parent.title);
       }
       return path;

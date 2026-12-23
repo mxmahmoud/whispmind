@@ -39,6 +39,7 @@ import {
   getChain,
   getPageRole,
   getWorkspaceRole,
+  inCircle,
   isTrashed,
   memberWorkspaceIds,
   requirePageRole,
@@ -500,8 +501,9 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const { page, chain } = requirePageRole(db, user.id, req.params.id, "full", { includeTrashed: true });
     if (!page.deletedAt) throw new HttpError(400, "not_trashed", t("error.notInTrash"));
-    // If an ancestor is itself in the trash, the page comes back at the root of its workspace.
-    const parentTrashed = isTrashed(chain.slice(1));
+    // If an ancestor is itself in the trash, the page comes back at the root of its workspace. So does a page of a circle, which
+    // nothing in the space leads to: what was the circle is then below it.
+    const parentTrashed = isTrashed(chain.slice(1)) || inCircle(chain);
     db.transaction((tx) => {
       // A row comes back into its database only if its values still respect the database's unique constraints:
       // while it was in the trash, another row may have taken one of them.

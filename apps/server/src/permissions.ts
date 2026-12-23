@@ -26,22 +26,53 @@ export interface ChainEntry {
   title: string;
   icon: string | null;
   deletedAt: number | null;
+  /** On the last page of a chain that goes on above it: there are more than MAX_PAGES_ABOVE, and the others were not looked at. */
+  cut?: true;
 }
 
-/** The page followed by its ancestors, up to the root. Empty if the page does not exist. */
-export function getChain(db: Db, pageId: string): ChainEntry[] {
-  return db.all<ChainEntry>(sql`
-    WITH RECURSIVE chain(id, parent_id, workspace_id, kind, title, icon, deleted_at, depth) AS (
-      SELECT id, parent_id, workspace_id, kind, title, icon, deleted_at, 0 FROM pages WHERE id = ${pageId}
-      UNION ALL
-      SELECT p.id, p.parent_id, p.workspace_id, p.kind, p.title, p.icon, p.deleted_at, chain.depth + 1
-      FROM pages p JOIN chain ON p.id = chain.parent_id
-      WHERE chain.depth < 1000
-    )
-    SELECT id, parent_id AS parentId, workspace_id AS workspaceId, kind, title, icon, deleted_at AS deletedAt
-    FROM chain ORDER BY depth
-  `);
+/**
+ * How many pages above one are looked at. Nobody nests pages that deep by hand, but a sync push can store it, and every question about
+ * a page would then take as long as somebody makes the way up.
+ */
+export const MAX_PAGES_ABOVE = 1000;
+
+/**
+ * Goes up from a page, as far as MAX_PAGES_ABOVE. Pages stored in a circle, as up to 6.1.0 a sync push could leave them, are each there
+ * once: the way ends before it would come to a page a second time.
+ */
+function wayUp(pageId: string, read: (id: string) => ChainEntry | undefined): ChainEntry[] {
+  const chain = new Map<string, ChainEntry>();
+  let page = read(pageId);
+  while (page && !chain.has(page.id)) {
+    if (chain.size > MAX_PAGES_ABOVE) {
+      const entries = [...chain.values()];
+      return [...entries.slice(0, -1), { ...entries.at(-1)!, cut: true }];
+    }
+    chain.set(page.id, page);
+    page = page.parentId === null ? undefined : read(page.parentId);
+  }
+  return [...chain.values()];
 }
+
+/** The page followed by its ancestors, up to the root (see wayUp for where it ends otherwise). Empty if the page does not exist. */
+export function getChain(db: Db, pageId: string): ChainEntry[] {
+  // UNION takes each id once, so that a circle ends; one more than wayUp keeps, for it to see that the chain goes on.
+  const found = db.all<ChainEntry>(sql`
+    WITH RECURSIVE above(id) AS (
+      SELECT ${pageId}
+      UNION
+      SELECT p.parent_id FROM pages p JOIN above ON p.id = above.id WHERE p.parent_id IS NOT NULL
+      LIMIT ${MAX_PAGES_ABOVE + 2}
+    )
+    SELECT p.id, p.parent_id AS parentId, p.workspace_id AS workspaceId, p.kind, p.title, p.icon, p.deleted_at AS deletedAt
+    FROM above CROSS JOIN pages p ON p.id = above.id
+  `);
+  const byId = new Map(found.map((page) => [page.id, page]));
+  return wayUp(pageId, (id) => byId.get(id));
+}
+
+/** Whether a page is below itself: the way up from it leads back to it. */
+export const inCircle = (chain: ChainEntry[]): boolean => chain.length > 0 && chain.at(-1)!.parentId === chain[0]!.id;
 
 const WORKSPACE_RANK: Record<WorkspaceRole, number> = { viewer: 1, commenter: 2, editor: 3, owner: 4 };
 
@@ -121,8 +152,12 @@ export function roleFromChain(db: Db, userId: string, chain: ChainEntry[]): Page
   return role;
 }
 
+/**
+ * Whether a page is in the trash, itself or through an ancestor. One with more pages above it than are looked at counts as being there:
+ * whether one of the others is in the trash isn't known. It opens again once a page above it is moved up.
+ */
 export function isTrashed(chain: ChainEntry[]): boolean {
-  return chain.some((c) => c.deletedAt !== null);
+  return chain.some((c) => c.deletedAt !== null || c.cut);
 }
 
 export function getPageRole(db: Db, userId: string, pageId: string, opts: { includeTrashed?: boolean } = {}): PageRole | null {
@@ -130,6 +165,86 @@ export function getPageRole(db: Db, userId: string, pageId: string, opts: { incl
   if (chain.length === 0) return null;
   if (!opts.includeTrashed && isTrashed(chain)) return null;
   return roleFromChain(db, userId, chain);
+}
+
+/** What getChain, getPageRole and roleFromChain say, for many pages and one person. */
+export interface PageReader {
+  chain(pageId: string): ChainEntry[];
+  /** The person's role on each page of a chain, as roleFromChain gives it for that page: one pass from the top down. */
+  roles(chain: ChainEntry[]): (PageRole | null)[];
+  role(pageId: string): PageRole | null;
+}
+
+/**
+ * For an answer that asks about many pages (a search, an export): each page is read once, however many of them have it above, and so are
+ * the person's shares and their role in each space. Only for the length of that answer: it doesn't see what changes meanwhile.
+ */
+export function pageReader(db: Db, userId: string): PageReader {
+  const read = new Map<string, ChainEntry | undefined>();
+  const statement = db.$client.prepare(
+    `SELECT id, parent_id AS parentId, workspace_id AS workspaceId, kind, title, icon, deleted_at AS deletedAt FROM pages WHERE id = ?`,
+  );
+  const pageOf = (id: string) => {
+    if (!read.has(id)) read.set(id, statement.get(id) as ChainEntry | undefined);
+    return read.get(id);
+  };
+  let given: Map<string, PageRole | null> | undefined;
+  /** The best share the person has on this very page. */
+  const shareOn = (id: string): PageRole | null => {
+    if (!given) {
+      given = new Map();
+      const shares = db
+        .select({ pageId: effectivePagePermissions.pageId, role: effectivePagePermissions.role })
+        .from(effectivePagePermissions)
+        .where(eq(effectivePagePermissions.userId, userId))
+        .all();
+      for (const s of shares) given.set(s.pageId, maxRole(given.get(s.pageId) ?? null, s.role));
+    }
+    return given.get(id) ?? null;
+  };
+  const inSpace = new Map<string, PageRole | null>();
+  const roleIn = (workspaceId: string): PageRole | null => {
+    if (!inSpace.has(workspaceId)) {
+      const role = getWorkspaceRole(db, userId, workspaceId);
+      inSpace.set(workspaceId, role && WORKSPACE_ROLE_TO_PAGE_ROLE[role]);
+    }
+    return inSpace.get(workspaceId)!;
+  };
+  /** The best share on a page or above it, of the pages whose whole chain was looked at. */
+  const shared = new Map<string, PageRole | null>();
+
+  const roles = (chain: ChainEntry[]) => {
+    const last = chain.at(-1);
+    if (!last) return [];
+    // Of a cut chain the top isn't known: what comes of it is for this answer only.
+    const sharedAt = last.cut ? new Map<string, PageRole | null>() : shared;
+    let best: PageRole | null = null;
+    let below = chain;
+    const known = chain.findIndex((c) => sharedAt.has(c.id));
+    if (known >= 0) {
+      best = sharedAt.get(chain[known]!.id)!;
+      below = chain.slice(0, known);
+    } else {
+      // Each page of a circle has all the others above it.
+      const circle = chain.findIndex((c) => c.id === last.parentId);
+      if (circle >= 0) for (const c of chain.slice(circle)) best = maxRole(best, shareOn(c.id));
+    }
+    for (const c of [...below].reverse()) {
+      best = maxRole(best, shareOn(c.id));
+      sharedAt.set(c.id, best);
+    }
+    return chain.map((c) => {
+      if (!scopeAllows(c.workspaceId)) return null;
+      const role = maxRole(roleIn(c.workspaceId), sharedAt.get(c.id)!);
+      return role && currentTokenScope()?.readOnly ? "viewer" : role;
+    });
+  };
+  const chain = (pageId: string) => wayUp(pageId, pageOf);
+  const role = (pageId: string) => {
+    const up = chain(pageId);
+    return isTrashed(up) ? null : (roles(up)[0] ?? null);
+  };
+  return { chain, roles, role };
 }
 
 /** Whether a page's content shows this database. */

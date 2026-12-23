@@ -4,8 +4,8 @@ import { atLeast, dayString, nextTaskDay, parseTaskRepeat, TASKS_DONE_DAYS, type
 import type { Db } from "./db/index.js";
 import { pages, pageTasks } from "./db/schema.js";
 import { CONTENT_FIELD, prosemirrorToText, type ProseMirrorNode } from "./collab.js";
-import { getChain, groupIdsOf, isTrashed, memberWorkspaceIds, roleFromChain, sharedPageIdsOf } from "./permissions.js";
-import { scopeAllows } from "./api-tokens.js";
+import { groupIdsOf, memberWorkspaceIds, pageReader, sharedPageIdsOf } from "./permissions.js";
+import { idsBelow } from "./pages.js";
 
 export interface FoundTask {
   position: number;
@@ -180,16 +180,7 @@ function sharedPageIds(db: Db, userId: string): string[] {
   const ids = new Set<string>();
   for (const pageId of sharedPageIdsOf(db, userId)) {
     ids.add(pageId);
-    const sub = db.$client
-      .prepare(
-        `WITH RECURSIVE sub(id, depth) AS (
-           SELECT id, 0 FROM pages WHERE parent_id = ?
-           UNION ALL
-           SELECT p.id, sub.depth + 1 FROM pages p JOIN sub ON p.parent_id = sub.id WHERE sub.depth < 1000
-         ) SELECT id FROM sub`,
-      )
-      .all(pageId) as { id: string }[];
-    for (const s of sub) ids.add(s.id);
+    for (const id of idsBelow(db, pageId)) ids.add(id);
   }
   return [...ids];
 }
@@ -238,12 +229,10 @@ export function listTasks(db: Db, userId: string, filters: { workspaceId?: strin
   const done = read(and(eq(pageTasks.checked, true), gte(pageTasks.checkedAt, since)));
 
   // Who may read and edit each page, worked out once per page.
+  const reader = pageReader(db, userId);
   const roles = new Map<string, PageRole | null>();
   const roleOf = (pageId: string) => {
-    if (!roles.has(pageId)) {
-      const chain = getChain(db, pageId);
-      roles.set(pageId, chain.length && !isTrashed(chain) && scopeAllows(chain[0]!.workspaceId) ? roleFromChain(db, userId, chain) : null);
-    }
+    if (!roles.has(pageId)) roles.set(pageId, reader.role(pageId));
     return roles.get(pageId) ?? null;
   };
 

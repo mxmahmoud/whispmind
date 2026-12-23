@@ -25,7 +25,7 @@ import { attachments, pages } from "./db/schema.js";
 import { frontMatter, toMarkdown } from "./markdown.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 import { listDescendants, type PageMeta } from "./pages.js";
-import { getPageRole } from "./permissions.js";
+import { getPageRole, pageReader } from "./permissions.js";
 
 // --- Cell values ------------------------------------------------------------------------------
 
@@ -163,7 +163,8 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
   }
   // A page shared alone can sit under a page the user can't open: its subtree is cut there.
   // The content of synced blocks is written in the pages that show them, not as pages of its own.
-  const readable = new Map([...all].filter(([id, p]) => p.kind !== "block" && getPageRole(db, userId, id)));
+  const reader = pageReader(db, userId);
+  const readable = new Map([...all].filter(([id, p]) => p.kind !== "block" && reader.role(id)));
   const children = new Map<string | null, PageMeta[]>();
   const rootIds = new Set(roots.map((r) => r.id));
   for (const p of readable.values()) {

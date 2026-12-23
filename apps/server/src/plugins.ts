@@ -34,6 +34,7 @@ import { fileStore, streamToTemp } from "./files.js";
 import { HttpError, notFound, unauthorized } from "./http.js";
 import { guestPluginForbidden, isGuest } from "./guests.js";
 import { getChain, getPageRole, isTrashed, requirePageRole } from "./permissions.js";
+import { idsBelow } from "./pages.js";
 import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { cutFileName, plainFileName, t, type AiRunView } from "@whispmind/shared";
@@ -58,16 +59,7 @@ function pagesWithin(db: Db, pageId: string): string[] {
   if (typeof pageId !== "string") return [];
   const chain = getChain(db, pageId);
   if (!chain.length || isTrashed(chain)) return [];
-  const rows = db.$client
-    .prepare(
-      `WITH RECURSIVE sub(id, depth) AS (
-         SELECT id, 0 FROM pages WHERE id = ?
-         UNION ALL
-         SELECT p.id, sub.depth + 1 FROM pages p JOIN sub ON p.parent_id = sub.id WHERE p.deleted_at IS NULL AND sub.depth < 1000
-       ) SELECT id FROM sub`,
-    )
-    .all(pageId) as { id: string }[];
-  return rows.map((r) => r.id);
+  return [pageId, ...idsBelow(db, pageId, { live: true })];
 }
 
 /** Pages changed after a point, with their text, for a plugin's own index (see ServerPluginApi.content). */

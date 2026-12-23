@@ -39,19 +39,21 @@ export function toDetail(p: PageMeta, role: PageRole, breadcrumb: PageDetail["br
 export function withoutTrashed<T extends { id: string; parentId: string | null; deletedAt: Date | null }>(rows: T[]): T[] {
   const byId = new Map(rows.map((r) => [r.id, r]));
   const memo = new Map<string, boolean>();
-  const trashed = (id: string, seen = new Set<string>()): boolean => {
-    const cached = memo.get(id);
-    if (cached !== undefined) return cached;
-    const row = byId.get(id);
+  const trashed = (id: string): boolean => {
+    // Up to a page that is in the trash or known already, or to the end of the way; in a circle, that is where it would come to a
+    // page again. In a loop: pages may be nested deeper than a function can call itself.
+    const passed = new Set<string>();
     let result = false;
-    if (row) {
-      if (row.deletedAt) result = true;
-      else if (row.parentId && !seen.has(row.parentId)) {
-        seen.add(id);
-        result = trashed(row.parentId, seen);
-      }
+    let at: string | null = id;
+    while (at && !passed.has(at)) {
+      const row = byId.get(at);
+      const known = memo.get(at);
+      result = known ?? !!row?.deletedAt;
+      if (result || known === false || !row) break;
+      passed.add(at);
+      at = row.parentId;
     }
-    memo.set(id, result);
+    for (const each of passed) memo.set(each, result);
     return result;
   };
   return rows.filter((r) => !trashed(r.id));
@@ -107,20 +109,30 @@ export function listWorkspacePages(db: Db, workspaceId: string, opts: { rows?: b
   return sortPages(withoutTrashed(rows)).filter(opts.rows ? inTreeOrRow : inTree);
 }
 
-/** All live descendants of a page (not including the page itself). */
-export function listDescendants(db: Db, pageId: string, opts: { includeTrashed?: boolean } = {}): PageMeta[] {
-  const ids = db
+/**
+ * Ids of the pages below one (not the page itself), nearest first; with `live`, not those in the trash nor what is below them.
+ * UNION comes to each page once, which ends the walk where pages are stored in a circle. How deep it goes has no other limit: a page
+ * left out when the ones above it are deleted for good would lose its parent, and be out of the trash.
+ */
+export function idsBelow(db: Db, pageId: string, opts: { live?: boolean } = {}): string[] {
+  const live = opts.live ? sql`AND p.deleted_at IS NULL` : sql``;
+  return db
     .all<{ id: string }>(
       sql`
-      WITH RECURSIVE sub(id, depth) AS (
-        SELECT id, 0 FROM pages WHERE parent_id = ${pageId}
-        UNION ALL
-        SELECT p.id, sub.depth + 1 FROM pages p JOIN sub ON p.parent_id = sub.id WHERE sub.depth < 1000
+      WITH RECURSIVE sub(id) AS (
+        SELECT p.id FROM pages p WHERE p.parent_id = ${pageId} ${live}
+        UNION
+        SELECT p.id FROM pages p JOIN sub ON p.parent_id = sub.id ${live}
       )
-      SELECT id FROM sub
+      SELECT id FROM sub WHERE id <> ${pageId}
     `,
     )
     .map((r) => r.id);
+}
+
+/** All live descendants of a page (not including the page itself). */
+export function listDescendants(db: Db, pageId: string, opts: { includeTrashed?: boolean } = {}): PageMeta[] {
+  const ids = idsBelow(db, pageId);
   if (ids.length === 0) return [];
   const rows = db
     .select(pageMeta)

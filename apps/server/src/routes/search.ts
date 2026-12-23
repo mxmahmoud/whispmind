@@ -15,7 +15,7 @@ import {
   updateSavedSearchInput,
 } from "@whispmind/shared";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
-import { getChain, isTrashed, roleFromChain } from "../permissions.js";
+import { isTrashed, pageReader } from "../permissions.js";
 import { pages, savedSearches } from "../db/schema.js";
 import type { Db } from "../db/index.js";
 import { refreshCellsText } from "../search-index.js";
@@ -191,6 +191,7 @@ export const searchRoutes: FastifyPluginAsync = async (app) => {
 
     const results: SearchResult[] = [];
     const seen = new Set<string>();
+    const reader = pageReader(db, user.id);
     for (const found of merged) {
       // Words found in a synced block lead to the page where it lives.
       const host = found.kind === "block" && found.parentId ? db.select().from(pages).where(eq(pages.id, found.parentId)).get() : null;
@@ -199,10 +200,11 @@ export const searchRoutes: FastifyPluginAsync = async (app) => {
       const key = r.fileId ?? r.id;
       if (seen.has(key)) continue;
       seen.add(key);
-      const chain = getChain(db, r.id);
-      if (isTrashed(chain) || !atLeast(roleFromChain(db, user.id, chain), "viewer")) continue;
+      const chain = reader.chain(r.id);
+      const roles = isTrashed(chain) ? [] : reader.roles(chain);
+      if (!atLeast(roles[0], "viewer")) continue;
       // Where the page sits, as far as the user can see.
-      const parents = chain.slice(1).filter((c) => atLeast(roleFromChain(db, user.id, chain.slice(chain.indexOf(c))), "viewer"));
+      const parents = chain.filter((_, i) => i > 0 && atLeast(roles[i], "viewer"));
       results.push({
         id: r.id,
         title: r.title,
@@ -224,10 +226,8 @@ export const searchRoutes: FastifyPluginAsync = async (app) => {
     const rows = db.$client
       .prepare(`SELECT id, title, icon, workspace_id AS workspaceId FROM pages WHERE kind = 'database' AND deleted_at IS NULL AND template = 0 ORDER BY title COLLATE NOCASE LIMIT 2000`)
       .all() as SearchDatabase[];
-    const databases = rows.filter((d) => {
-      const chain = getChain(db, d.id);
-      return !isTrashed(chain) && atLeast(roleFromChain(db, user.id, chain), "viewer");
-    });
+    const reader = pageReader(db, user.id);
+    const databases = rows.filter((d) => atLeast(reader.role(d.id), "viewer"));
     return { databases: databases.slice(0, 500) };
   });
 
