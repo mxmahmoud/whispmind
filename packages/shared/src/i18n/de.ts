@@ -3994,7 +3994,7 @@ export const de: Catalogue = {
   "view.previewPortrait": "Hochformat",
   "view.newPage": "Neue Seite",
   "view.search": "In dieser Ansicht suchen",
-  "view.searchClear": "Suche löschen",
+  "view.searchClear": "Suche leeren",
   "view.searchCount": { one: "{count} Zeile passt zu „{query}“.", other: "{count} Zeilen passen zu „{query}“." },
   "view.searchEmpty": "Keine Zeile passt zu „{query}“.",
   "view.searchPlaceholder": "In dieser Ansicht suchen…",
