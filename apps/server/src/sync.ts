@@ -36,6 +36,7 @@ import { randomBytes } from "node:crypto";
 import { atLeast, hasRelationIdentityFilters, renamedFilename, type ButtonStep, type PageRole } from "@whispmind/shared";
 import { withoutTokenScope } from "./api-tokens.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "./column-rules.js";
+import { inTree } from "./pages.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, getWorkspaceRole } from "./permissions.js";
 import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
 import * as Y from "yjs";
@@ -749,11 +750,11 @@ export async function applyChanges(
      * The place that these changes give each page, and since when. A computer sends a page once; of several changes of one page the
      * latest counts, whatever their order, as it does for every field.
      */
-    const pushedPages = new Map<string, { parentId: string | null; at: number }>();
+    const pushedPages = new Map<string, { parentId: string | null; at: number; kind: SyncPage["kind"] }>();
     for (const c of upserts) {
       if (c.entity !== "page" || c.deleted || c.data.id !== c.id || c.data.workspaceId !== workspaceId) continue;
       const at = c.data.fieldClock.parentId ?? 0;
-      if (at > (pushedPages.get(c.id)?.at ?? -1)) pushedPages.set(c.id, { parentId: c.data.parentId, at });
+      if (at > (pushedPages.get(c.id)?.at ?? -1)) pushedPages.set(c.id, { parentId: c.data.parentId, at, kind: c.data.kind });
     }
     /** Where the pages were before anything of this was stored: the pages above, those named as their parents, and all above these. */
     const storedPages = new Map<string, { parentId: string | null; space: string; at: number }>();
@@ -850,9 +851,10 @@ export async function applyChanges(
      *
      * Of the pages whose changes close a circle, those that are stored already keep their place: all of them, so that the order of the
      * changes makes no difference. The new pages among them are then taken as they come. Where every such page is new, as when the
-     * circle comes in several pushes and this one closes it, they are stored at the top of the space. A new page is never left out for
-     * a circle: it would be lost with all it holds, as nothing sends it again. Pages that keep their old place may close another circle
-     * with it: it is looked at again until none is left.
+     * circle comes in several pushes and this one closes it, they are stored at the top of the space; a new row stays in its database
+     * if there is another new page to put there, as no one can move a row back into one. A new page is never left out for a circle: it
+     * would be lost with all it holds, as nothing sends it again. Pages that keep their old place may close another circle with it: it is
+     * looked at again until none is left.
      */
     const circling = new Set<string>();
     const findCircles = (followed: ReadonlySet<string>) => {
@@ -899,7 +901,9 @@ export async function applyChanges(
             if (moved.has(on)) movedOnIt.push(on);
           }
           const keepTheirPlace = movedOnIt.filter((id) => storedPages.has(id));
-          for (const id of keepTheirPlace.length ? keepTheirPlace : movedOnIt) circling.add(id);
+          // Rows, and the hidden pages of synced blocks, are shown only by what they belong to.
+          const canGoToTheTop = movedOnIt.filter((id) => inTree(pushedPages.get(id)!));
+          for (const id of [keepTheirPlace, canGoToTheTop, movedOnIt].find((list) => list.length) ?? []) circling.add(id);
           if (movedOnIt.length) more = true;
         }
       }

@@ -774,6 +774,27 @@ describe("a page whose pushed parent would lead back to it", () => {
     expect(inCircles()).toEqual([]);
   });
 
+  it("stays in its database when it is a row and a new page or the database can go to the top instead", async () => {
+    for (const [i, round] of orders(["row", "table", "group"] as const).entries()) {
+      // A page of an earlier push waits for the row. The row is in a new table, that is in a new page, and that below the page that waits.
+      const [waits, row, table, group] = ["waits", "row", "table", "group"].map((id) => `${id}-${i}`) as [string, string, string, string];
+      expect(await push(send, to(waits, row))).toBe(1);
+      const since = everythingFor().seq;
+      const changes = {
+        row: pageChange(row, table, { kind: "row", props: { [`amount-${i}`]: 3 } }),
+        table: pageChange(table, group, { kind: "database" }),
+        group: pageChange(group, waits),
+      };
+      expect(await push(send, ...round.map((name) => changes[name]), columnChange(`amount-${i}`, table, "number", {}, "Amount"))).toBe(4);
+      expect([group, table, row, waits].map(parentOf)).toEqual([null, null, table, row]);
+      const database = (await robin.get(`/api/databases/${table}`)).json().database;
+      expect(database.rows).toEqual([expect.objectContaining({ id: row, values: expect.objectContaining({ [`amount-${i}`]: 3 }) })]);
+      // The computer that sent them is told of the two that are elsewhere now.
+      expect(everythingFor("computer-0001", since).changes.map((c) => c.id).sort()).toEqual([group, table].sort());
+    }
+    expect(inCircles()).toEqual([]);
+  });
+
   it("is still left out when it is new and something else keeps it out: an id that others wait for, or a parent elsewhere", async () => {
     const plans = await admin.createPage(office, "Plans");
     expect(await pushTo(office, bySession(admin), pageChange("waits", "awaited", {}, office))).toBe(1);

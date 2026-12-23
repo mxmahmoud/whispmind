@@ -677,6 +677,22 @@ describe("desktop app: linking a space of a server", () => {
       for (const side of [server, local]) expect(parents(side, later)).toEqual([null]);
     }, 120_000);
 
+    it("stays in its database on both sides when it is a row, and the database is new too and goes to the top", async () => {
+      const { ws, ideas, plans } = await twoPages();
+      await moveTo(onServer, ideas, plans);
+      const group = await onLocal.createPage(ws, "Group");
+      await moveTo(onLocal, plans, group);
+      for (let i = 0; i < 110; i++) await onLocal.createPage(ws, `Page ${i}`);
+      const tasks = (await onLocal.post("/api/databases", { workspaceId: ws, parentId: ideas, title: "Tasks" })).json().database.id as string;
+      const row = (await onLocal.post(`/api/databases/${tasks}/rows`, { title: "Paint the fence", values: {} })).json().row.id as string;
+      await moveTo(onLocal, group, row);
+      for (let i = 0; i < 3; i++) await syncNow(ws);
+      for (const [side, client] of [[server, onServer], [local, onLocal]] as const) {
+        expect(parents(side, tasks, row, group, plans)).toEqual([null, tasks, row, group]);
+        expect((await client.get(`/api/databases/${tasks}`)).json().database.rows.map((r: { id: string }) => r.id)).toEqual([row]);
+      }
+    }, 120_000);
+
     it("comes to the computer at the top of the space when an earlier version of the server stored it below itself", async () => {
       const ws = await newSpace("Projects");
       const [ideas, plans] = [await onServer.createPage(ws, "Ideas"), await onServer.createPage(ws, "Plans")];
