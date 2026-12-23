@@ -81,6 +81,17 @@ Three things sit beside it:
   values. It is only added to, emptied by age (`purgeOldAuditEvents`, every hour), and read by administrators in
   `routes/audit.ts`; `audit.test.ts` covers it.
 
+Two connections stay open, and are let in once, when they open: the websocket of a page (`/collab`) and the stream of
+changes (`GET /api/events`). Both are opened with the session cookie only, never with a token, and each remembers the
+person and the session that opened it. A page's role is read when the page is opened on the socket, so the server closes
+sockets when access may have ended, and they are checked again when they come back: one person's when a share, a group, a
+membership or their account changes (`collab.closeUsers`), everybody's when the routes of pages and spaces make pages go
+(trash, deletion, a space deleted or emptied, a page moved to another space). A sign-in that ends (sign-out, a new
+password, an account disabled, guests turned off, a session that ran out) ends its editors and its event streams
+(`live-sessions.ts`, which also looks every minute for sessions that no longer sign anyone in). From the moment a socket
+is being closed, nothing it sends is passed on. A new route that takes access or a sign-in away has to do the same;
+`live-endings.test.ts` covers it.
+
 ## Page content and collaborative editing
 
 A page's content is a Yjs document, stored as a blob in the `pages` table (`content_state`). `collab.ts` runs
@@ -117,6 +128,7 @@ loses nothing.
 | Text of attached files (PDF, OCR) for search | `extract.ts` |
 | Automatic backups | `backups.ts` |
 | Old lines of the activity log, expired sessions | `audit.ts`, `auth/sessions.ts` (hourly, from `index.ts`) |
+| Editors and event streams of sessions that ended | `live-sessions.ts` (every minute) |
 | Plugins' scheduled tasks | `plugins.ts` |
 
 A button's steps run as the person who clicks it (for a public form, as the author of its link); a routine's or a
