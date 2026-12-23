@@ -1,4 +1,4 @@
-import { act, StrictMode, type ReactNode } from "react";
+import { act, StrictMode, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -288,6 +288,48 @@ describe("a text that has no room", () => {
     phone = true;
     const page = await draw(header("Reads 1 page and adds rows. Tells you and Kim.", { height: { current: 22 }, keepHeight: true }));
     expect(page.one("[data-routine-summary]").children).toHaveLength(0);
+  });
+
+  it("is judged at once by a header drawn anew over an opened row, whose owner keeps its height from the next moment on", async () => {
+    roomFor(30);
+    phone = true;
+    function Owner({ sentence }: { sentence: { text: string; short: string; left: null } }) {
+      const over = useRef(false);
+      const [, again] = useState(false);
+      useLayoutEffect(() => {
+        over.current = true;
+        again(true);
+      }, []);
+      return header(sentence.text, { sentence, height: { current: 22 }, keepHeight: over.current });
+    }
+    const seen = () => {
+      const line = page.one("[data-routine-summary]");
+      return (line.children[0] ?? line).textContent;
+    };
+    const page = await draw(<Owner sentence={{ text: "Reads 1 page and adds rows. Tells you and Kim.", short: "Adds rows. Tells Kim.", left: null }} />);
+    expect(seen()).toBe("Adds rows. Tells Kim.");
+    await page.redraw(<Owner sentence={{ text: "Reads 1 page and adds rows. Tells you and Sam.", short: "Adds rows. Tells Sam.", left: null }} />);
+    expect(seen()).toBe("Adds rows. Tells Sam.");
+  });
+
+  it("stays the short sentence while a row is open on a phone and something is changed in it, until it can be measured again", async () => {
+    roomFor(30);
+    phone = true;
+    const height = { current: 22 };
+    const seen = () => {
+      const line = page.one("[data-routine-summary]");
+      return (line.children[0] ?? line).textContent;
+    };
+    const page = await draw(header("Reads 1 page and adds rows. Tells you and Kim.", { height }));
+    expect(seen()).toBe("Adds rows. Tells Kim.");
+    const open = (text: string, short: string) => header(text, { height: { current: 22 }, keepHeight: true, sentence: { text, short, left: null } });
+    await page.redraw(open("Reads 1 page and adds rows. Tells you and Kim.", "Adds rows. Tells Kim."));
+    expect(seen()).toBe("Adds rows. Tells Kim.");
+    await page.redraw(open("Reads 1 page and adds rows. Tells you and Sam.", "Adds rows. Tells Sam."));
+    expect(seen()).toBe("Adds rows. Tells Sam.");
+    // The row is closed: what fits now is drawn whole.
+    await page.redraw(header("Adds rows. Tells Sam.", { height, sentence: { text: "Adds rows. Tells Sam.", short: "Tells Sam.", left: null } }));
+    expect(seen()).toBe("Adds rows. Tells Sam.");
   });
 });
 
