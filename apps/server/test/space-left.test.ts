@@ -456,6 +456,19 @@ describe("in the sidebar, a page left below a page of another space", () => {
     expect(await top()).toEqual(["Theirs", "Theirs (copy)", "Orders", "Notes", "Notes (copy)", "Agenda"]);
   });
 
+  it("comes before a new page, which is the last one at the top", async () => {
+    for (const title of ["Notes", "Agenda"]) hang((await list(robin, team)).find((p) => p.title === title)!.id, sub);
+    // Numbers all of them.
+    ok(await drop("Orders", "before", "Theirs"));
+    expect(await top()).toEqual(["Orders", "Theirs", "Notes", "Agenda"]);
+    await robin.createPage(team, "New");
+    await makeDatabase(team, null, "New table");
+    expect(await top()).toEqual(["Orders", "Theirs", "Notes", "Agenda", "New", "New table"]);
+    // Below a page, those of that page count.
+    const [first, second] = [await robin.createPage(team, "First", deeper), await robin.createPage(team, "Second", deeper)];
+    expect([first, second].map((id) => stored(id).position)).toEqual([0, 1]);
+  });
+
   it("can itself be dropped elsewhere, at the top and below a page", async () => {
     ok(await drop("Theirs", "after", "Notes"));
     expect(await top()).toEqual(["Orders", "Notes", "Theirs", "Agenda"]);

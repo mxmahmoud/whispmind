@@ -260,23 +260,29 @@ export function listDescendants(db: Db, pageId: string, opts: { includeTrashed?:
   return sortPages(rows.filter((r) => liveIds.has(r.id)));
 }
 
+/**
+ * The pages of a place, as a condition. At the top of a space they are those that its list shows there, as the web app counts them to say
+ * where a page is dropped: also one left below a page of another space, and no row or synced block that was let go of.
+ */
+const standsAt = ({ workspaceId, parentId }: Pick<PageMeta, "workspaceId" | "parentId">) =>
+  and(
+    eq(pages.workspaceId, workspaceId),
+    parentId ? eq(pages.parentId, parentId) : sql`(NOT ${hasOnePlace(pages.kind)} AND (${pages.parentId} IS NULL OR ${isLeftElsewhere}))`,
+  );
+
+/** The position after the last page of a place; those in the trash count, as they may come back. */
 export function nextPosition(db: Db, workspaceId: string, parentId: string | null): number {
   const row = db
     .select({ max: max(pages.position) })
     .from(pages)
-    .where(and(eq(pages.workspaceId, workspaceId), parentId ? eq(pages.parentId, parentId) : isNull(pages.parentId)))
+    .where(standsAt({ workspaceId, parentId }))
     .get();
   return (row?.max ?? -1) + 1;
 }
 
-/**
- * The live pages of a place, in order. At the top of a space they are those that its list shows there, as the web app counts them to say
- * where a page is dropped: also one left below a page of another space, and no row or synced block that was let go of.
- */
+/** The live pages of a place, in order. */
 export function siblingsAt(db: DbLike, place: Pick<PageMeta, "workspaceId" | "parentId">): PageMeta[] {
-  const atTheTop = sql`(${pages.kind} NOT IN ('row', 'block') AND (${pages.parentId} IS NULL OR ${isLeftElsewhere}))`;
-  const here = place.parentId ? eq(pages.parentId, place.parentId) : atTheTop;
-  return sortPages(db.select(pageMeta).from(pages).where(and(eq(pages.workspaceId, place.workspaceId), here, isNull(pages.deletedAt))).all());
+  return sortPages(db.select(pageMeta).from(pages).where(and(standsAt(place), isNull(pages.deletedAt))).all());
 }
 
 /** Renumbers live siblings so that `pageId` sits at `index`. */
