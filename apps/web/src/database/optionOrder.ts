@@ -76,13 +76,13 @@ export const withOptionOrder = (properties: DatabaseProperty[], propId: string, 
  */
 const underWay = new Map<string, unknown[][]>();
 
-/** The lists given to startOrderSave whose save was refused. */
-const refused = new WeakSet<readonly unknown[]>();
+/** What to do when the save of a list is refused, by the very list given to startOrderSave. */
+const whenRefused = new WeakMap<readonly unknown[], () => void>();
 /**
- * Whether the save of this list, the very one given to startOrderSave, was refused. Known at once, whereas the promise
- * of a save is only settled after the database was read again.
+ * Calls `then` the moment the save of this list, the very one given to startOrderSave, is refused. The promise of a
+ * save tells it later: it is only settled after the database was read again.
  */
-export const wasRefused = (order: readonly unknown[]) => refused.has(order);
+export const onRefused = (order: readonly unknown[], then: () => void) => void whenRefused.set(order, then);
 
 /**
  * Notes that a new order of a column is being saved, to know what to show if it is refused. `place` is the key of the
@@ -113,7 +113,7 @@ export function startOrderSave<T = string>(place: readonly unknown[], shown: T[]
      * one is shown.
      */
     failed: (): T[] | undefined => {
-      refused.add(order);
+      whenRefused.get(order)?.();
       const at = orders.indexOf(own);
       if (at < 1) return undefined;
       const last = at === orders.length - 1;

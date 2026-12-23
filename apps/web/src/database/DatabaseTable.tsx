@@ -69,7 +69,7 @@ import { askConfirm } from "../lib/confirm";
 import { forInputMethod } from "../lib/focus";
 import { GridNavContext, gridTarget, useKeptFocus } from "./gridNav";
 import { moveVisibleColumn, shiftOf, slotOffset, trackColumnDrag } from "./columnDrag";
-import { wasRefused } from "./optionOrder";
+import { onRefused } from "./optionOrder";
 
 const DEFAULT_WIDTH = 180;
 const TITLE_WIDTH = 260;
@@ -300,7 +300,7 @@ export function TableView({
   // One entry for each save, the latest last. `columns`: the view's whole list, as it is being saved. `of`: once saved,
   // the columns the order was made from; it then stands in for these alone, should the view not have been read.
   const [drops, setDrops] = useState<{ viewId: string; columns: ViewColumn[]; of?: typeof columns }[]>([]);
-  const dropped = drops.filter((d) => d.viewId === view?.id && (!d.of || d.of === columns) && !wasRefused(d.columns)).at(-1);
+  const dropped = drops.filter((d) => d.viewId === view?.id && (!d.of || d.of === columns)).at(-1);
   // Its order alone: a width or a hidden column changed since is the view's.
   const inOrder = byOrder(columns, dropped?.columns.map((c) => c.propertyId) ?? null);
   const visible = inOrder.filter((c) => !c.col.hidden);
@@ -418,7 +418,12 @@ export function TableView({
     if (view && actions && structure) actions.updateView.mutate({ viewId: view.id, config: { columns: next } });
   }
   // From the order shown: one just dropped may not be in the view yet, and a save without it would undo it.
-  const currentColumns = () => inOrder.map(({ col }) => ({ ...col, width: widths[col.propertyId] ?? col.width }));
+  const drawn = { viewId: view?.id, columns: () => inOrder.map(({ col }) => ({ ...col, width: widths[col.propertyId] ?? col.width })) };
+  // As last drawn, also for a press on a header that began before: the order it began with may have been refused since.
+  const lastDrawn = useRef(drawn);
+  lastDrawn.current = drawn;
+  // Not where another view was opened meanwhile: the columns are saved in the view the press began in.
+  const currentColumns = () => (lastDrawn.current.viewId === drawn.viewId ? lastDrawn.current : drawn).columns();
   const setColumn = (propId: string, patch: Partial<ViewColumn>) => saveColumns(currentColumns().map((c) => (c.propertyId === propId ? { ...c, ...patch } : c)));
 
   function move(fromId: string, toId: string) {
@@ -435,10 +440,14 @@ export function TableView({
   /** Puts a column in another place among those shown (the hidden ones keep their neighbours), and saves it. */
   function moveColumn(id: string, to: number) {
     if (!view || !actions || !columnsMovable) return;
-    const moved = moveVisibleColumn(currentColumns(), visible.map((c) => c.prop.id), id, to);
+    const cols = currentColumns();
+    const moved = moveVisibleColumn(cols, cols.filter((c) => !c.hidden).map((c) => c.propertyId), id, to);
     if (!moved) return;
     const mine = { viewId: view.id, columns: moved.columns };
     setDrops((all) => [...all, mine]);
+    const goBack = () => setDrops((all) => all.filter((d) => d !== mine));
+    // At once, and not only when the promise below is settled: the view is read again before that.
+    onRefused(mine.columns, goBack);
     // The message is shown by the save itself; here only the order goes back. Not through `onSuccess` and `onError` of
     // `mutate`: those are called for the latest save alone, and all of the table's share one.
     actions.updateView.mutateAsync({ viewId: view.id, config: { columns: moved.columns } }).then(
@@ -447,7 +456,7 @@ export function TableView({
         // Whatever comes of the moves before it changes nothing any more.
         setDrops((all) => all.filter((d, i) => d.viewId !== view.id || i >= all.indexOf(mine)).map((d) => (d === mine ? saved : d)));
       },
-      () => setDrops((all) => all.filter((d) => d !== mine)),
+      goBack,
     );
   }
 

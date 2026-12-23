@@ -30,6 +30,11 @@ const { screen, server } = vi.hoisted(() => {
 });
 vi.mock("../src/lib/mobile", async (original) => ({ ...(await original<object>()), useIsMobile: () => false }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
+// A menu is drawn in its place, without measuring the page.
+vi.mock("../src/database/Popover", async (original) => ({
+  ...(await original<object>()),
+  Popover: ({ children }: { children: ReactNode }) => <div className="nt-pop">{children}</div>,
+}));
 vi.mock("../src/lib/confirm", async (original) => ({ ...(await original<object>()), showAlert: async (message: string) => void server.alerts.push(message) }));
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
@@ -702,13 +707,17 @@ describe("the view read again while a new order is being saved", () => {
     await settled();
   };
   const sent = () => (server.sent as { configPatch: ViewConfig }[]).map((body) => ids(body.configPatch.columns));
-  /** Makes a column 40 pixels wider by the edge of its header. */
-  const widen = async (name: string) => {
+  /** Presses on the edge of a column's header. What it gives back pulls that 40 pixels to the right and lets go. */
+  const pressEdge = async (name: string) => {
     await act(async () => propsOf(header(name).children.at(-1)!).onPointerDown(event({ clientX: 100 })));
-    await send("pointermove", { clientX: 140 });
-    await send("pointerup", { clientX: 140 });
-    await settled();
+    return async () => {
+      await send("pointermove", { clientX: 140 });
+      await send("pointerup", { clientX: 140 });
+      await settled();
+    };
   };
+  /** Makes a column 40 pixels wider by the edge of its header. */
+  const widen = async (name: string) => (await pressEdge(name))();
 
   describe("two moves, the first one saved and read", () => {
     let second: Awaited<ReturnType<typeof saved>>;
@@ -832,6 +841,127 @@ describe("the view read again while a new order is being saved", () => {
     server.read = () => new Promise(() => {});
     await save.fail();
     expect(shown()).toBe("Title A B");
+  });
+
+  describe("refused after such a read, and not read since", () => {
+    let save: Awaited<ReturnType<typeof saved>>;
+    beforeEach(async () => {
+      server.config = { columns: SHOWN };
+      await draw(<Live />);
+      save = await dragged("A", 120);
+      await readAgain();
+      expect(cached()).toBe(STORED);
+      expect(shown()).toBe("Title H A B");
+    });
+    /** No read ends any more: what is shown and sent from here on follows from the refusal alone. */
+    const refuse = async (which = save) => {
+      server.read = () => new Promise(() => {});
+      await which.fail();
+      expect(server.alerts).toEqual(["This database is locked."]);
+    };
+
+    it("the order from before the move is shown at once", async () => {
+      await refuse();
+      expect(shown()).toBe("Title A H B");
+    });
+
+    it("a resize sends that order", async () => {
+      await refuse();
+      await widen("B");
+      expect(sent()).toEqual(["t h a b", "t a h b"]);
+      expect(shown()).toBe("Title A H B");
+    });
+
+    it("hiding a column from its menu sends that order", async () => {
+      await refuse();
+      const opener = header("H").querySelector("button")!;
+      await act(async () => propsOf(opener).onClick(event({ currentTarget: opener })));
+      const hide = doc.body.querySelectorAll("button").find((b) => b.textContent.trim() === "Hide in this view")!;
+      await act(async () => propsOf(hide).onClick(event()));
+      await settled();
+      expect(sent()).toEqual(["t h a b", "t a h b"]);
+      expect(shown()).toBe("Title A B");
+    });
+
+    it("another move starts from that order", async () => {
+      await refuse();
+      await dragged("B", -120);
+      expect(sent()).toEqual(["t h a b", "t a b h"]);
+      expect(shown()).toBe("Title A B H");
+    });
+
+    it("the order of an earlier move that is still being saved is shown", async () => {
+      const second = await dragged("B", -120);
+      expect(shown()).toBe("Title H B A");
+      await readAgain();
+      expect(shown()).toBe("Title H B A");
+      await refuse(second);
+      expect(shown()).toBe("Title H A B");
+      await widen("B");
+      expect(sent()).toEqual(["t h a b", "t h b a", "t h a b"]);
+    });
+
+    it("the order of an earlier move that is saved and read is shown", async () => {
+      const second = await dragged("B", -120);
+      await save.end();
+      expect(cached()).toBe("t h a b");
+      expect(shown()).toBe("Title H B A");
+      await refuse(second);
+      expect(shown()).toBe("Title H A B");
+    });
+  });
+
+  describe.each([
+    ["read again meanwhile", true],
+    ["not read meanwhile", false],
+  ])("a press that began before the refusal, the view %s", (_, read) => {
+    /** A move that is refused between the press and its release. */
+    const refusedDuring = async (press: () => Promise<() => Promise<unknown>>) => {
+      server.config = { columns: SHOWN };
+      await draw(<Live />);
+      const save = await dragged("A", 120);
+      if (read) await readAgain();
+      expect(shown()).toBe("Title H A B");
+      const letGo = await press();
+      server.read = () => new Promise(() => {});
+      await save.fail();
+      expect(shown()).toBe("Title A H B");
+      await letGo();
+      await settled();
+    };
+
+    it("sends the order shown when a column was made wider", async () => {
+      await refusedDuring(() => pressEdge("B"));
+      expect(sent()).toEqual(["t h a b", "t a h b"]);
+      expect((server.sent.at(-1) as { configPatch: ViewConfig }).configPatch.columns?.at(-1)).toEqual({ propertyId: "b", width: 220 });
+    });
+
+    it("starts from the order shown when a column was moved", async () => {
+      await refusedDuring(async () => {
+        await press("B");
+        await move(-120);
+        return () => release(-120);
+      });
+      expect(sent()).toEqual(["t h a b", "t a b h"]);
+      expect(shown()).toBe("Title A B H");
+    });
+  });
+
+  it("a press that ends after another view was opened changes the view it began in", async () => {
+    const two = databaseOf({ columns: COLUMNS });
+    const views = [two.views[0]!, { ...two.views[0]!, id: "v2", config: { columns: [...SHOWN].reverse() } }];
+    let open!: (index: number) => void;
+    function Tabs() {
+      const [index, setIndex] = useState(0);
+      open = setIndex;
+      return <TableView data={two} actions={{ updateView, updateCell } as never} view={views[index]} ctx={two} rows={[]} rowHref={(r) => `/page/${r.id}`} />;
+    }
+    await draw(<Tabs />);
+    const letGo = await pressEdge("B");
+    await act(async () => open(1));
+    expect(shown()).toBe("Title B H A");
+    await letGo();
+    expect(updateView.mutate.mock.calls.map(([change]) => [change.viewId, ids(change.config.columns)])).toEqual([["v1", STORED]]);
   });
 
   it("is the order of its own view only", async () => {
