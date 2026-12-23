@@ -102,7 +102,10 @@ export async function sendAttachment(
   const shown = forceDownload ? null : inlineType(a);
   const inline = !!shown;
   const contentType = shown ?? "application/octet-stream";
-  const signed = redirect ? store.signedUrl(a.id, { filename: a.filename, contentType, inline }) : null;
+  // Cleaned as it goes out too: files kept before uploads were cleaned, or brought in another way (a sync, an import, a
+  // template), can still have control characters or marks that reorder text in their stored name.
+  const name = plainFileName(a.filename);
+  const signed = redirect ? store.signedUrl(a.id, { filename: name, contentType, inline }) : null;
   if (signed) return reply.header("cache-control", "private, no-store").redirect(signed, 302);
   let part: ReturnType<typeof byteRange> = null;
   let size: number | null = null;
@@ -120,7 +123,7 @@ export async function sendAttachment(
     .header("content-type", contentType)
     .header("content-length", part ? part.end - part.start + 1 : size)
     .header("accept-ranges", "bytes")
-    .header("content-disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(a.filename)}`)
+    .header("content-disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}`)
     .header("x-content-type-options", "nosniff")
     .header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
     .header("cache-control", "private, max-age=3600");
@@ -201,7 +204,7 @@ export async function sendGalleryPreview(reply: FastifyReply, dataDir: string, a
     reply
       .header("content-type", a.mimeType)
       .header("content-length", opened.size)
-      .header("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(a.filename)}`)
+      .header("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(plainFileName(a.filename))}`)
       .header("x-content-type-options", "nosniff")
       .header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
     handedOff = true;
@@ -303,7 +306,7 @@ export async function storeAttachment(
     await fs.promises.rm(tmp.file, { force: true });
     throw tooLarge();
   }
-  const filename = (file.filename || "file").replace(/[\\/\r\n]/g, "_").slice(0, 255);
+  const filename = plainFileName((file.filename || "file").replace(/[\\/\r\n]/g, "_")).slice(0, 255);
   const mimeType = uploadedMimeType(file.mimetype, filename);
   const size = await store.putFile(id, tmp.file, mimeType);
   const row = app.db.insert(attachments).values({ id, pageId, filename, mimeType, size, createdBy: userId }).returning().get();
@@ -395,5 +398,5 @@ export function listAttachments(db: Db, pageId: string) {
     .where(eq(attachments.pageId, pageId))
     .orderBy(attachments.createdAt)
     .all()
-    .map((a) => ({ id: a.id, filename: a.filename, mimeType: a.mimeType, size: a.size, url: `/api/attachments/${a.id}`, createdAt: a.createdAt.toISOString() }));
+    .map((a) => ({ id: a.id, filename: plainFileName(a.filename), mimeType: a.mimeType, size: a.size, url: `/api/attachments/${a.id}`, createdAt: a.createdAt.toISOString() }));
 }

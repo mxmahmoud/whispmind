@@ -13,7 +13,7 @@ import { assertUnlocked, isLocked } from "../locks.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { isSyncedSpace } from "../spaces-move.js";
 import { audit } from "../audit.js";
-import { atLeast, renameAttachmentInput, renamedFilename, t } from "@whispmind/shared";
+import { atLeast, plainFileName, renameAttachmentInput, renamedFilename, t } from "@whispmind/shared";
 
 export const attachmentRoutes: FastifyPluginAsync = async (app) => {
   const db = app.db;
@@ -103,7 +103,7 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
     const a = db.select().from(attachments).where(eq(attachments.id, req.params.id)).get();
     if (!a) throw notFound();
     requirePageRole(db, user.id, a.pageId, "viewer");
-    return { attachment: { id: a.id, filename: a.filename, mimeType: a.mimeType, size: a.size, url: `/api/attachments/${a.id}` } };
+    return { attachment: { id: a.id, filename: plainFileName(a.filename), mimeType: a.mimeType, size: a.size, url: `/api/attachments/${a.id}` } };
   });
 
   /**
