@@ -5,8 +5,9 @@ import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { eq } from "drizzle-orm";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { attachments } from "../src/db/schema.js";
+import { attachments, pages } from "../src/db/schema.js";
 import type { ServerPluginApi } from "../src/plugins.js";
+import { cutFileName, plainFileName, renamedFilename } from "@whispmind/shared";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 
 // The names of uploaded files: control characters and the marks that reorder text ("inv\u202egnp.exe" reads as
@@ -119,7 +120,7 @@ describe("the name of an uploaded file", () => {
     const kept = await upload("inv\u202egnp.txt");
     expect(kept.error, kept.text).toBe(false);
     expect(await everywhere(JSON.parse(kept.text))).toEqual(all("invgnp.txt"));
-    for (const name of ["a\u0007b.txt", 'a"b.txt', "../note.txt", ".", "..", "\u202e.."]) {
+    for (const name of ["a\u0007b.txt", 'a"b.txt', "../note.txt", ".", "..", "...", "\u202e.."]) {
       const refused = await upload(name);
       expect(refused, JSON.stringify(name)).toMatchObject({ error: true, text: expect.stringContaining("Invalid attachment filename.") });
     }
@@ -147,5 +148,102 @@ describe("the name of an uploaded file", () => {
     expect(headerName(shared)).toBe("invgnp.exe");
     // The stored name is not rewritten.
     expect(storedName(id)).toBe("inv\u202egnp.exe");
+  });
+
+  it('is "file" when only dots are left of it', async () => {
+    for (const sent of ["..", "\u202e..", " \u200f. ", "\u202e..."]) {
+      const res = await restUpload(sent);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(await everywhere(res.json().attachment), JSON.stringify(sent)).toEqual(all("file"));
+    }
+    expect((await boris.patch("/api/admin/plugins/probe", { enabled: true })).statusCode).toBe(200);
+    const made = await plugin().attachments.create({ userId: await boris.id(), pageId, filename: "..", mimeType: "text/plain", data: Buffer.from("x") });
+    expect(await everywhere(made)).toEqual(all("file"));
+    // Kept before as it came: given out as "file".
+    app.db.update(attachments).set({ filename: "\u202e.." }).where(eq(attachments.id, made.id)).run();
+    expect({ listed: await listedName(made.id), download: headerName(await download(made.id)) }).toEqual({ listed: "file", download: "file" });
+    // Dots with something else are a name.
+    expect((await restUpload("..a")).json().attachment.filename).toBe("..a");
+  });
+});
+
+describe("a name too long to keep", () => {
+  // 255 code units are kept: these leave room for one more, and an emoji takes two.
+  const long = "a".repeat(254);
+
+  it("is cut before an emoji that doesn't fit, wherever the file comes from", async () => {
+    const fits = `${"a".repeat(253)}🎉`;
+    for (const [sent, kept] of [
+      [fits, fits],
+      [`${long}🎉`, long],
+      [`${long}🎉.txt`, long],
+      [`${long}é.txt`, `${long}é`],
+    ] as const) {
+      const res = await restUpload(sent);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(await everywhere(res.json().attachment)).toEqual(all(kept));
+      expect((await download(res.json().attachment.id)).statusCode).toBe(200);
+    }
+    const ticket = (await boris.post(`/api/pages/${pageId}/upload-urls`, {})).json();
+    expect(await everywhere((await urlUpload(ticket.url, `${long}🎉`)).json().attachment)).toEqual(all(long));
+    expect((await boris.patch("/api/admin/plugins/probe", { enabled: true })).statusCode).toBe(200);
+    const input = { userId: await boris.id(), pageId, filename: `${long}🎉`, mimeType: "text/plain", data: Buffer.from("x") };
+    expect(await everywhere(await plugin().attachments.create(input))).toEqual(all(long));
+  });
+
+  it("is cut the same way when a file is renamed, its extension kept", async () => {
+    const { id } = (await restUpload("a.pdf")).json().attachment;
+    const renamed = await boris.patch(`/api/attachments/${id}`, { filename: `${"b".repeat(250)}🎉 end` });
+    expect(renamed.statusCode, renamed.body).toBe(200);
+    expect(await everywhere(renamed.json().attachment)).toEqual(all(`${"b".repeat(250)}.pdf`));
+  });
+
+  it("downloads when it was cut inside an emoji before", async () => {
+    const { id } = (await restUpload("old.txt")).json().attachment;
+    for (const [bytes, name] of [
+      // As the database takes half an emoji: the character that stands for what can't be read.
+      [Buffer.from(`${long}\ud83c`), `${long}\ufffd`],
+      // The half itself, had another program written it.
+      [Buffer.concat([Buffer.from(long), Buffer.from("eda0bc", "hex")]), `${long}\ufffd\ufffd\ufffd`],
+    ] as const) {
+      app.db.$client.prepare("UPDATE attachments SET filename = CAST(? AS TEXT) WHERE id = ?").run(bytes, id);
+      const res = await download(id);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(headerName(res)).toBe(name);
+    }
+  });
+
+  it("is never left with half a character by the helpers", () => {
+    expect(cutFileName("ab🎉", 4)).toBe("ab🎉");
+    expect(cutFileName("ab🎉", 3)).toBe("ab");
+    expect(cutFileName("ab🎉c", 4)).toBe("ab🎉");
+    expect(cutFileName(`${long}🎉`)).toBe(long);
+    expect(renamedFilename("a.pdf", `${"b".repeat(250)}🎉`)).toBe(`${"b".repeat(250)}.pdf`);
+    // Half a character that came from elsewhere is dropped, a whole one stays.
+    expect(plainFileName("a\ud83c.txt")).toBe("a.txt");
+    expect(plainFileName("a\udf89🎉.txt")).toBe("a🎉.txt");
+  });
+});
+
+describe("the name of an export", () => {
+  it("is cut before an emoji that doesn't fit, instead of failing", async () => {
+    // Up to 80 code units of the title are kept.
+    const start = "a".repeat(79);
+    const page = await boris.createPage(workspace, `${start}🎉 plans`);
+    const database = (await boris.post("/api/databases", { workspaceId: workspace, parentId: null, title: `${start}🎉 plans` })).json().database.id as string;
+    const day = new Date().toISOString().slice(0, 10);
+    for (const [url, name] of [
+      [`/api/pages/${page}/export`, `${start}.zip`],
+      [`/api/databases/${database}/export?format=whispmind`, `${start} ${day}.zip`],
+      [`/api/databases/${database}/export?format=csv`, `${start}.csv`],
+      [`/api/databases/${database}/export?format=json`, `${start}.json`],
+    ] as const) {
+      const res = await boris.get(url);
+      expect(res.statusCode, `${url}: ${res.body.slice(0, 200)}`).toBe(200);
+      expect(headerName(res)).toBe(name);
+    }
+    // An emoji that fits stays.
+    app.db.update(pages).set({ title: `${"a".repeat(78)}🎉 plans` }).where(eq(pages.id, page)).run();
+    expect(headerName(await boris.get(`/api/pages/${page}/export`))).toBe(`${"a".repeat(78)}🎉.zip`);
   });
 });

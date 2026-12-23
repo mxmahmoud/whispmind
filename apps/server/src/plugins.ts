@@ -36,7 +36,7 @@ import { guestPluginForbidden, isGuest } from "./guests.js";
 import { getChain, getPageRole, isTrashed, requirePageRole } from "./permissions.js";
 import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
-import { plainFileName, t, type AiRunView } from "@whispmind/shared";
+import { cutFileName, plainFileName, t, type AiRunView } from "@whispmind/shared";
 import { unpackPluginArchive } from "./plugin-install.js";
 import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, type DatabaseText } from "./ai-databases.js";
 import { aiFence, type AiFence } from "./ai-fence.js";
@@ -1006,7 +1006,7 @@ export class PluginManager {
     const store = fileStore(this.opts.dataDir);
     const tmp = await streamToTemp(store, source, max, () => new HttpError(413, "too_large", t("error.fileTooLarge", { max: max / 1024 / 1024 })));
     const size = await store.putFile(id, tmp.file);
-    const filename = plainFileName((input.filename || "file").replace(/[\\/\r\n]/g, "_")).slice(0, 255);
+    const filename = cutFileName(plainFileName((input.filename || "file").replace(/[\\/\r\n]/g, "_")));
     const mimeType = input.mimeType.split(";")[0]!.trim().toLowerCase() || "application/octet-stream";
     this.db.insert(attachments).values({ id, pageId: input.pageId, filename, mimeType, size, createdBy: input.userId }).run();
     this.opts.onAttachment?.();

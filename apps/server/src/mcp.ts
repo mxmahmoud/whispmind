@@ -4,7 +4,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, plainFileName } from "@whispmind/shared";
+import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, isOnlyDots, plainFileName } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
 import { withCallerSignal } from "./internal.js";
 import { getInstanceSettings } from "./settings.js";
@@ -306,7 +306,7 @@ function attachmentTransfer(app: FastifyInstance, req: FastifyRequest) {
   const authorization = req.headers.authorization!;
   async function upload(pageId: string, filename: string, mimeType: AttachmentMime, data: string, insert = false) {
     const name = plainFileName(filename);
-    if (/[\x00-\x1f\x7f"\\/]/.test(filename) || name === "." || name === "..") throw new ApiError("Invalid attachment filename.");
+    if (/[\x00-\x1f\x7f"\\/]/.test(filename) || isOnlyDots(filename)) throw new ApiError("Invalid attachment filename.");
     const bytes = decodeAttachment(data, mimeType);
     if (bytes.length > app.config.maxUploadMb * 1024 * 1024) throw new ApiError("Attachment exceeds the server upload limit.");
     const boundary = "whispmind-" + randomUUID();

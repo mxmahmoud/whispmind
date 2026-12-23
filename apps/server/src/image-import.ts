@@ -2,7 +2,7 @@ import { createHash, createHmac } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { COVER_IMAGE_TYPES, type DatabaseProperty } from "@whispmind/shared";
+import { COVER_IMAGE_TYPES, cutFileName, type DatabaseProperty } from "@whispmind/shared";
 import { attachments, imageImports, pages } from "./db/schema.js";
 import { listProperties } from "./databases.js";
 import { downloadImage } from "./covers.js";
@@ -101,13 +101,11 @@ export function findFileProperty(properties: DatabaseProperty[], wanted: string)
 /** The file's name without its extension: the one given, or the address's last segment (escapes decoded when valid). */
 function baseName(item: { name?: string | undefined }, url: URL): string {
   const raw = item.name ?? decodeComponent(url.pathname.split("/").pop() ?? "");
-  return (
-    raw
-      .replace(/[\\/\r\n\0]/g, "_")
-      .replace(/\.[a-z0-9]{2,5}$/i, "")
-      .trim()
-      .slice(0, 100) || "image"
-  );
+  const name = raw
+    .replace(/[\\/\r\n\0]/g, "_")
+    .replace(/\.[a-z0-9]{2,5}$/i, "")
+    .trim();
+  return cutFileName(name, 100) || "image";
 }
 
 function failureOf(err: unknown): Outcome {
@@ -360,7 +358,7 @@ function importCall(app: FastifyInstance, req: FastifyRequest, opts: { userId: s
       } finally {
         slots.give();
       }
-      const filename = `${name}${image.ext}`.slice(0, 255);
+      const filename = cutFileName(`${name}${image.ext}`);
       await store.putBuffer(id, image.data, image.mime);
       stored = true;
       // From here to the writes nothing waits: what was checked before the download is checked again as it is now.
@@ -494,7 +492,7 @@ export async function importImages(
       place: (id, filename, fresh) => {
         if (column) {
           if (!fresh && cellFull(item.rowId, column, id)) return { ...rejected("file_cell_full"), attachmentId: id };
-          fillCell(item.rowId, column, { id, name: filename.slice(0, 255) });
+          fillCell(item.rowId, column, { id, name: cutFileName(filename) });
         }
         return { status: fresh ? "attached" : "replayed", attachmentId: id };
       },

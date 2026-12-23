@@ -67,7 +67,7 @@ import { importedViewState } from "./notion/view-diagnostics.js";
 import { HttpError } from "./http.js";
 import { getPageRole, readableChildren } from "./permissions.js";
 import type { PageMeta } from "./pages.js";
-import { currentLocale, t } from "@whispmind/shared";
+import { currentLocale, cutFileName, t } from "@whispmind/shared";
 
 export type PropertyRow = typeof databaseProperties.$inferSelect;
 
@@ -929,7 +929,7 @@ function fileEntries(db: DbLike, rowId: string | null, raw: unknown): unknown {
         .where(and(eq(attachments.pageId, rowId), inArray(attachments.id, ids))).all().map(a => [a.id, a.filename])
       : [],
   );
-  return raw.map(item => (typeof item === "string" ? { id: item, name: (names.get(item) ?? "").slice(0, 255) } : item));
+  return raw.map(item => (typeof item === "string" ? { id: item, name: cutFileName(names.get(item) ?? "") } : item));
 }
 
 /**

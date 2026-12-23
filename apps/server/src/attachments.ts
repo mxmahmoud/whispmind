@@ -13,7 +13,7 @@ import { attachmentUses } from "./attachment-uses.js";
 import { recordAgentVersion } from "./history.js";
 import { parseMarkdown } from "./markdown-in.js";
 import { assertUnlocked, assertUnlockedId } from "./locks.js";
-import { attachmentIdFromUrl, plainFileName, t } from "@whispmind/shared";
+import { attachmentIdFromUrl, cutFileName, plainFileName, t } from "@whispmind/shared";
 import { fileStore, isFileBusy, removeStoredFile, streamToTemp } from "./files.js";
 
 export type AttachmentRow = typeof attachments.$inferSelect;
@@ -306,7 +306,7 @@ export async function storeAttachment(
     await fs.promises.rm(tmp.file, { force: true });
     throw tooLarge();
   }
-  const filename = plainFileName((file.filename || "file").replace(/[\\/\r\n]/g, "_")).slice(0, 255);
+  const filename = cutFileName(plainFileName((file.filename || "file").replace(/[\\/\r\n]/g, "_")));
   const mimeType = uploadedMimeType(file.mimetype, filename);
   const size = await store.putFile(id, tmp.file, mimeType);
   const row = app.db.insert(attachments).values({ id, pageId, filename, mimeType, size, createdBy: userId }).returning().get();

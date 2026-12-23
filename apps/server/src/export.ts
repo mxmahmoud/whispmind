@@ -6,6 +6,7 @@ import {
   applyView,
   t,
   cellText,
+  cutFileName,
   uniqueIdText,
   type CellValue,
   type DatabaseData,
@@ -144,9 +145,9 @@ export function safeName(title: string, fallback = t("common.untitled")): string
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/[. ]+$/, "")
-    .slice(0, 80);
-  return name || fallback;
+    .replace(/[. ]+$/, "");
+  // Half an emoji at the end would make the download's header fail.
+  return cutFileName(name, 80) || fallback;
 }
 
 /**
