@@ -1,7 +1,8 @@
 # Databases
 
 This guide covers what goes beyond the basics of databases: opening rows in a side panel, moving cards on a board,
-routines, public forms that add rows, sub-items and dependencies, and hiding the properties of a row's page.
+routines, searching a view, public forms that add rows, sub-items and dependencies, and hiding the properties of a
+row's page.
 
 ## Opening a row in a side panel
 
@@ -29,8 +30,34 @@ moves when the system asks to reduce motion.
 **Routines** in the bar above a database lists what Whispmind does by itself for it: a reminder before a date, a message
 when a row is added, rows added every week or collected from the web by the AI. See [ROUTINES.md](ROUTINES.md).
 
-On a phone, the bar shows **Filter**, **Sort** and **More**. Every other tool (grouping, formatting, properties,
-templates, routines, the form) is in the list that **More** opens, above the exports and imports.
+On a phone, the bar shows the magnifier, **Filter**, **Sort** and **More**. Every other tool (grouping, formatting,
+properties, templates, routines, the form) is in the list that **More** opens, above the exports and imports.
+
+## Searching a view
+
+The **magnifier** in the bar above a database opens a search box: the rows of the current view are filtered as you type,
+on top of the view's filters and sorts, in every layout, on a database's page and in a database inside a page. On a
+phone, the box opens in a row of its own under the bar.
+
+- **What is read**: the row's title, the text, URL, email and phone columns, and the names of the options chosen in
+  select, multi-select and status columns. Columns the view hides are read too, so a row can match through a value the
+  view does not show. Every word must be found somewhere in the row; capitals and accents are ignored. Numbers, dates,
+  people, relations, rollups, formulas, files and IDs are not read: the app's own search (Ctrl+K or ⌘K) also finds rows
+  by their numbers, people, file names and IDs, and a filter looks at one column.
+- **What is shown**: a line under the bar says how many rows match. In a table, every group and every sub-item is opened
+  while you search (their arrows work again once the box is empty), the parents of a matching sub-item are shown in
+  grey, and the counts and calculations are those of the rows found. A board keeps the matching cards in their columns.
+  A list, a gallery and a timeline show one entry per match. A calendar shows the matches on their days: one in another
+  month is counted in the line, and seen when you go to that month.
+- **Linked views with a row limit** are searched over all their rows. These are loaded when you start typing, and nothing
+  is shown before they are there; without a connection, such a view can't be searched. "Show more" goes through the
+  matches. The rows stay loaded after the search, and the view shows them up to its limit again.
+- **While you search**: a row you add stays shown even if it doesn't match. Rows ticked in a table that the search hides
+  are no longer selected.
+- **Afterwards**: Escape or the cross empties the box and closes it. The search is not saved in the view and nobody else
+  sees it. It stays while you move between the views of the database, and is gone when the page is left or reloaded.
+- An export still holds the whole view. A printed view holds the rows found, with the line that says so.
+- Public pages have no search box.
 
 ## Public forms
 

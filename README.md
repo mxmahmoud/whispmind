@@ -253,6 +253,7 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 - Several views per database (table, board, list, gallery, calendar or timeline), each with its own filters
   (and / or, relative dates such as "the next week"), sorts, groups and visible columns. Drag and drop between board
   columns (animated, and between two cards), between calendar days to change a date, and along the timeline to move or stretch a date range.
+  A search box in the bar filters the rows of a view as you type.
 - A `/calendar` block for any page: the dated rows of several databases on one calendar, each in its colour,
   with a private iCal link to follow them in a phone or desktop calendar (Google, Apple, Outlook, Thunderbird).
 - Templates: row templates (content and default values, one used for every new row if chosen) and page templates
