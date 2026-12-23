@@ -13,7 +13,12 @@ IA (lavoro a passaggi), l'IA nelle routine e le ricerche sul web sono disattivat
 attiva. Due novità dell'assistente IA sono attive: le conversazioni vengono ora conservate sul server, e alle domande su
 Whispmind risponde una guida integrata («Conservare le conversazioni» e «Guida a Whispmind» nelle impostazioni del
 plugin). I modelli Claude possono rispondere più lentamente e costare più di prima se non scegli un impegno (vedi
-«Modificato»).
+«Modificato»). Il single sign-on legge ora l'indirizzo di una persona solo dal claim `email`: controlla prima di
+aggiornare che il tuo provider lo invii, altrimenti il primo accesso di una persona tramite il provider viene rifiutato,
+anche per gli account creati tramite SCIM o su invito. I collegamenti creati prima dell'aggiornamento restano: controlla
+quindi il registro attività se presso il tuo provider ognuno può scegliere il proprio nome di accesso (vedi
+«Sicurezza»). Le app collegate, e i computer la cui app desktop è collegata a un server, rimasti 90 giorni senza
+attività vanno collegati di nuovo.
 
 ### Added
 
@@ -275,6 +280,8 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
   tralasciate, e quelle illeggibili bloccano l'importazione.
 - Le finestre di dialogo mantengono il focus della tastiera mentre sono aperte e lo restituiscono dov'era quando si
   chiudono.
+- Condividere una pagina con una persona, cambiare i membri di uno spazio, o modificare o disattivare un account non fa
+  più riconnettere per un momento le pagine aperte di tutti, ma solo quelle delle persone interessate.
 
 ### Fixed
 
@@ -385,6 +392,51 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
   tabelle che in un file richiederebbero più di 50.000 celle vuote diventano paragrafi.
 - Gli indirizzi di una rete NAT64 locale (`64:ff9b:1::/48`) contano come locali, quindi le anteprime dei link, le
   importazioni di immagini e i webhook non possono raggiungerli, a meno che la rete locale non sia consentita.
+- La configurazione iniziale crea un solo amministratore. Nelle versioni precedenti, richieste di configurazione inviate
+  nello stesso istante potevano creare ciascuna un account amministratore: chi raggiungeva un server nuovo mentre il
+  proprietario lo configurava poteva così ottenerne uno senza che nessuno se ne accorgesse.
+- Il single sign-on prende ora l'indirizzo di una persona solo dal claim `email`, non più dai nomi di accesso come
+  `preferred_username` o `upn`. Nelle versioni precedenti, con un provider che lasciava scegliere il nome di accesso e
+  non inviava il claim `email` per quella persona, qualcuno poteva darsi come nome l'indirizzo di un'altra persona e poi
+  accedere al suo account, se non era ancora collegato e il collegamento tramite indirizzo email era attivo, usare un
+  invito inviato a quell'indirizzo oppure aggirare i domini consentiti. Gli account già collegati continuano ad
+  accedere, con o senza il claim; gli altri ne hanno bisogno al primo accesso (vedi docs/SSO.md). Un collegamento creato
+  prima dell'aggiornamento resta: se il tuo provider lascia scegliere nomi del genere, controlla nel registro attività
+  gli accessi e i nuovi account tramite SSO.
+- Un'app collegata (un assistente IA, per esempio) che per 90 giorni non fa alcuna richiesta e non rinnova il proprio
+  accesso viene scollegata e deve essere autorizzata di nuovo; per questo può essere necessario rimuoverne alcune e
+  aggiungerle di nuovo. Lo stesso vale per un computer la cui app desktop è collegata a un server: dopo 90 giorni senza
+  raggiungerlo, deve collegare di nuovo il server; nulla di ciò che è stato scritto sul computer va perso, e viene
+  inviato quando si collegano di nuovo gli stessi spazi. I token API personali non sono interessati. Nelle versioni
+  precedenti un collegamento del genere poteva essere rinnovato senza limite, anche da un vecchio backup o da un
+  computer ceduto.
+- Una pagina aperta smette di ricevere e di inviare modifiche appena finisce il diritto di farlo: quando la persona
+  viene tolta da un gruppo o il gruppo viene eliminato (anche tramite SCIM), quando la condivisione della pagina con il
+  gruppo o il posto del gruppo nello spazio viene rimosso o abbassato, quando la persona viene invitata di nuovo sulla
+  pagina con un ruolo inferiore, quando gli ospiti vengono disattivati, quando la pagina viene spostata fuori da una
+  pagina condivisa e quando finisce l'accesso (uscita, password cambiata o reimpostata o, entro un minuto, una sessione
+  scaduta). Nelle versioni precedenti la pagina poteva continuare a mostrare ciò che scrivevano gli altri, e si poteva
+  ancora modificare, finché non veniva chiusa o ricaricata. Inoltre il server non prende più nulla da una connessione
+  che sta chiudendo, che l'altra parte risponda o no.
+- Anche gli aggiornamenti in tempo reale della barra laterale finiscono con l'accesso. Nelle versioni precedenti una
+  scheda rimasta aperta dopo l'uscita, dopo un cambio di password o dopo la disattivazione del suo account continuava a
+  sapere quali spazi e quali pagine cambiavano, ma mai il loro contenuto.
+- Una richiesta la cui prima riga porta un indirizzo intero invece di un percorso (`POST http://…/api/…`) viene
+  rifiutata. Inviata direttamente al server, senza un reverse proxy davanti, una richiesta del genere aggirava le regole
+  che tengono gli ospiti fuori da parti dell'app e il controllo della provenienza di una richiesta: nelle versioni
+  precedenti un ospite poteva così creare uno spazio, elencare i gruppi e cercare persone e, dove può modificare,
+  importare file e immagini ed eliminare definitivamente file allegati. I browser e i reverse proxy come Caddy e Nginx
+  non inviano richieste di questa forma.
+- I caratteri di controllo, le interruzioni di riga e i segni che fanno leggere il nome di un file in un altro ordine
+  vengono tolti dal nome di un file caricato (nell'app, tramite l'API o un indirizzo di caricamento, il server MCP o un
+  plugin), come già avveniva quando un file viene rinominato. Nelle versioni precedenti un file poteva essere caricato,
+  e poi scaricato, con un nome che nascondeva la sua vera estensione. Un file salvato in precedenza viene scaricato, ed
+  elencato tra i file della sua pagina, con un nome che ne è privo.
+- Un'immagine Docker che costruisci tu da una cartella in cui Whispmind è stato sviluppato o eseguito non si porta più
+  dietro questi file locali della cartella: i file di nome `.env`, i file di database, cartelle `data`, bundle Git e
+  note locali. Nelle versioni precedenti quelli della cartella sorgente del server, come il database che la modalità di
+  sviluppo vi lascia, venivano copiati persino nell'immagine finale: se hai condiviso un'immagine così, sostituiscila e
+  cambia i segreti che conteneva. Le immagini pubblicate non li hanno mai contenuti.
 
 ## [6.1.0] - 2026-12-19
 

@@ -13,7 +13,12 @@ heißen jetzt Routinen, und einige Regeln für sie haben sich geändert: siehe d
 KI-Assistenten sind an: Unterhaltungen werden jetzt auf dem Server gespeichert, und Fragen zu Whispmind werden aus einer
 eingebauten Hilfe beantwortet („Unterhaltungen speichern“ und „Hilfe zu Whispmind“ in den Einstellungen des Plugins).
 Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, wenn du keinen Aufwand wählst (siehe
-„Geändert“).
+„Geändert“). Single Sign-on liest die Adresse einer Person jetzt nur noch aus dem `email`-Claim: Prüfe vor dem Update,
+ob dein Anbieter ihn sendet, sonst wird die erste Anmeldung einer Person über den Anbieter abgelehnt, auch bei Konten,
+die per SCIM oder Einladung angelegt wurden. Vor dem Update entstandene Verknüpfungen bleiben: Sieh deshalb das
+Aktivitätsprotokoll durch, wenn man bei deinem Anbieter seinen Anmeldenamen selbst wählen kann (siehe „Sicherheit“).
+Verbundene Apps und Computer, deren Desktop-App mit einem Server verknüpft ist, müssen nach 90 Tagen ohne Aktivität neu
+verbunden oder verknüpft werden.
 
 ### Added
 
@@ -275,6 +280,9 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
 - Der Import eines Datenbankexports prüft dessen Spalteneinstellungen: Unbekannte werden weggelassen, und unlesbare
   verhindern den Import.
 - Dialoge behalten den Tastaturfokus, solange sie offen sind, und geben ihn beim Schließen dorthin zurück, wo er war.
+- Wird eine Seite mit einer Person geteilt, werden die Mitglieder eines Bereichs geändert oder wird ein Konto geändert
+  oder deaktiviert, verbinden sich nicht mehr die geöffneten Seiten aller kurz neu, sondern nur noch die der betroffenen
+  Personen.
 
 ### Fixed
 
@@ -389,6 +397,51 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   Datei mehr als 50.000 leere Zellen bräuchten, werden zu Absätzen.
 - Adressen eines lokalen NAT64-Netzwerks (`64:ff9b:1::/48`) zählen als lokal, sodass Linkvorschauen, Bildimporte und
   Webhooks sie nicht erreichen, außer das lokale Netzwerk ist erlaubt.
+- Die Ersteinrichtung legt nur noch einen Administrator an. In früheren Versionen konnten gleichzeitig gesendete
+  Einrichtungsanfragen je ein Administratorkonto anlegen, sodass jemand, der einen neuen Server erreichte, während sein
+  Besitzer ihn einrichtete, unbemerkt eines bekommen konnte.
+- Single Sign-on nimmt die Adresse einer Person nur noch aus dem `email`-Claim, nicht mehr aus Anmeldenamen wie
+  `preferred_username` oder `upn`. In früheren Versionen konnte sich bei einem Anbieter, bei dem man seinen Anmeldenamen
+  selbst wählt und der für diese Anmeldung keinen `email`-Claim sendete, jemand die Adresse einer anderen Person als
+  Namen geben und sich dann an deren Konto anmelden, wenn es noch nicht verknüpft und das Verknüpfen über die
+  E-Mail-Adresse eingeschaltet war, eine an diese Adresse gesendete Einladung nutzen oder die erlaubten Domains umgehen.
+  Bereits verknüpfte Konten melden sich weiter an, mit oder ohne Claim; alle anderen brauchen ihn bei der ersten
+  Anmeldung (siehe docs/SSO.md). Eine vor dem Update entstandene Verknüpfung bleibt: Wenn man bei deinem Anbieter solche
+  Namen wählen kann, sieh im Aktivitätsprotokoll die Anmeldungen und die neuen Konten über SSO durch.
+- Eine verbundene App (zum Beispiel ein KI-Assistent), die 90 Tage lang keine Anfrage stellt und ihren Zugang nicht
+  erneuert, wird getrennt und muss erneut zugelassen werden; manche Apps müssen dafür eventuell entfernt und neu
+  hinzugefügt werden. Dasselbe gilt für einen Computer, dessen Desktop-App mit einem Server verknüpft ist: Hat sie ihn
+  90 Tage lang nicht erreicht, muss der Server neu verknüpft werden; nichts, was auf dem Computer geschrieben wurde,
+  geht verloren, und es wird gesendet, sobald dieselben Bereiche wieder verknüpft sind. Persönliche API-Tokens sind
+  nicht betroffen. In früheren Versionen ließ sich eine solche Verbindung unbegrenzt erneuern, auch aus einer alten
+  Sicherung oder von einem weitergegebenen Computer.
+- Eine geöffnete Seite empfängt und sendet keine Änderungen mehr, sobald das Recht darauf endet: wenn eine Person aus
+  einer Gruppe entfernt oder die Gruppe gelöscht wird (auch über SCIM), wenn die Freigabe der Seite für die Gruppe oder
+  der Platz der Gruppe im Bereich entfernt oder herabgestuft wird, wenn die Person erneut und mit einer niedrigeren
+  Rolle auf die Seite eingeladen wird, wenn Gäste ausgeschaltet werden, wenn die Seite unter einer geteilten Seite weg
+  verschoben wird und wenn die Anmeldung endet (Abmelden, geändertes oder zurückgesetztes Passwort oder, innerhalb einer
+  Minute, eine abgelaufene Sitzung). In früheren Versionen konnte die Seite weiter zeigen, was andere schrieben, und
+  ließ sich weiter bearbeiten, bis sie geschlossen oder neu geladen wurde. Von einer Verbindung, die der Server gerade
+  schließt, nimmt er außerdem nichts mehr an, ob die Gegenseite antwortet oder nicht.
+- Auch die Live-Aktualisierung der Seitenleiste endet mit der Anmeldung. In früheren Versionen erfuhr ein Tab, der nach
+  dem Abmelden, nach dem Ändern des Passworts oder nach dem Deaktivieren seines Kontos offen blieb, weiterhin, welche
+  Bereiche und Seiten sich änderten, jedoch nie ihren Inhalt.
+- Eine Anfrage, deren erste Zeile statt eines Pfads eine ganze Adresse trägt (`POST http://…/api/…`), wird abgelehnt.
+  Direkt an den Server gesendet, ohne Reverse-Proxy davor, kam eine solche Anfrage an den Regeln vorbei, die Gäste aus
+  Teilen der App heraushalten, und an der Prüfung, woher eine Anfrage kommt: In früheren Versionen konnte ein Gast so
+  einen Bereich anlegen, die Gruppen auflisten und Personen nachschlagen und dort, wo er bearbeiten darf, Dateien und
+  Bilder importieren und angehängte Dateien endgültig löschen. Browser und Reverse-Proxys wie Caddy und Nginx senden
+  keine Anfragen in dieser Form.
+- Steuerzeichen, Zeilenumbrüche und die Zeichen, die einen Dateinamen in anderer Reihenfolge lesen lassen, werden aus
+  dem Namen einer hochgeladenen Datei entfernt (in der App, über die API oder eine Upload-Adresse, den MCP-Server oder
+  ein Plugin), wie schon beim Umbenennen einer Datei. In früheren Versionen ließ sich eine Datei unter einem Namen
+  hochladen und wieder herunterladen, der ihre wahre Endung verbarg. Eine früher gespeicherte Datei wird unter einem
+  Namen ohne sie heruntergeladen und in der Dateiliste ihrer Seite geführt.
+- Ein Docker-Image, das du selbst aus einem Ordner baust, in dem Whispmind entwickelt oder ausgeführt wurde, nimmt diese
+  lokalen Dateien daraus nicht mehr mit: Dateien namens `.env`, Datenbankdateien, `data`-Ordner, Git-Bundles und lokale
+  Notizen. In früheren Versionen wurden die aus dem Quellordner des Servers, etwa die Datenbank, die der
+  Entwicklungsmodus dort anlegt, sogar in das fertige Image kopiert: Hast du ein solches Image weitergegeben, ersetze es
+  und ändere die Geheimnisse, die es enthielt. Die veröffentlichten Images enthielten sie nie.
 
 ## [6.1.0] - 2026-12-19
 
