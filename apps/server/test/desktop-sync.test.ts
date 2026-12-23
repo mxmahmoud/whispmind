@@ -347,6 +347,60 @@ describe("desktop app: linking a space of a server", () => {
     });
   });
 
+  describe("a page whose place changed meanwhile", () => {
+    const placeOf = async (c: Client, id: string) => {
+      const res = await c.get(`/api/pages/${id}`);
+      return res.statusCode === 200 ? { space: res.json().page.workspaceId as string, parent: res.json().page.parentId as string | null } : null;
+    };
+    const makeSpace = async (name: string) => (await onServer.post("/api/workspaces", { name })).json().workspace.id as string;
+
+    it("reaches the server with its columns and rows when its new parent comes with a later push", async () => {
+      const ws = await makeSpace("Projects");
+      await link(ws);
+      const made = await onLocal.post("/api/databases", { workspaceId: ws, parentId: null, title: "Tasks" });
+      const tasks = made.json().database.id as string;
+      const done = (await onLocal.post(`/api/databases/${tasks}/properties`, { name: "Done", type: "checkbox" })).json().property.id as string;
+      const row = (await onLocal.post(`/api/databases/${tasks}/rows`, { title: "Paint the fence", values: { [done]: true } })).json().row.id as string;
+      // More than one push takes (100 changes), then a new page, and the database moved under it.
+      for (let i = 0; i < 110; i++) await onLocal.createPage(ws, `Page ${i}`);
+      const year = await onLocal.createPage(ws, "This year");
+      expect((await onLocal.post(`/api/pages/${tasks}/move`, { parentId: year })).statusCode).toBe(200);
+      let pushes = 0;
+      const observe = (req: import("node:http").IncomingMessage) => void (req.method === "POST" && req.url === `/api/sync/${ws}/push` && pushes++);
+      server.server.on("request", observe);
+      try {
+        await syncNow(ws);
+      } finally {
+        server.server.off("request", observe);
+      }
+      expect(pushes).toBeGreaterThan(1);
+      expect(await placeOf(onServer, tasks)).toEqual({ space: ws, parent: year });
+      const there = (await onServer.get(`/api/databases/${tasks}`)).json().database;
+      expect(there.properties.map((p: { name: string }) => p.name)).toContain("Done");
+      expect(there.rows).toEqual([expect.objectContaining({ id: row, values: expect.objectContaining({ [done]: true }) })]);
+    });
+
+    it("stays on the computer when its parent was moved to another space on the server, until it is moved into its own", async () => {
+      const [projects, people] = [await makeSpace("Projects"), await makeSpace("People")];
+      const plans = await onServer.createPage(projects, "Plans");
+      await link(projects, people);
+      expect((await onServer.post(`/api/pages/${plans}/move`, { workspaceId: people, parentId: null })).statusCode).toBe(200);
+      const sub = await onLocal.createPage(projects, "Written meanwhile", plans);
+      const other = await onLocal.createPage(projects, "Another page");
+      // The new space first, as its page then moves here too.
+      for (const ws of [people, projects, people]) await syncNow(ws);
+      expect(await placeOf(onLocal, plans)).toEqual({ space: people, parent: null });
+      // The server takes the rest, and leaves out the page: it would be shown in a space that it isn't in.
+      expect(await placeOf(onServer, other)).toEqual({ space: projects, parent: null });
+      expect(await placeOf(onServer, sub)).toBeNull();
+      expect(await placeOf(onLocal, sub)).toEqual({ space: projects, parent: plans });
+
+      expect((await onLocal.post(`/api/pages/${sub}/move`, { parentId: null })).statusCode).toBe(200);
+      await syncNow(projects);
+      expect(await placeOf(onServer, sub)).toEqual({ space: projects, parent: null });
+    });
+  });
+
   it("says when the address isn't a Whispmind server", async () => {
     const res = await onLocal.post("/api/desktop/sync/link", { serverUrl: "http://127.0.0.1:9" });
     expect(res.statusCode).toBe(400);

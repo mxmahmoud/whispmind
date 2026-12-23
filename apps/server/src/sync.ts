@@ -17,7 +17,9 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * - comment threads and comments are kept whole from the side that changed them last. On a server, a push can only
  *   add, change or delete its own comments;
  * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton), nor sets up
- *   a column as the app itself would refuse it to the person who pushes (see refusedColumn).
+ *   a column as the app itself would refuse it to the person who pushes (see refusedColumn);
+ * - on a server, a pushed page stays in the space it is pushed to: with a parent elsewhere, the page or the move is left out
+ *   (see placeOf). Who pushes a page or its deletion is who made or deleted it.
  *
  * People are sent along with the changes that name them (`users`): the desktop app creates a disabled account for
  * each one it doesn't know, so that comments keep their author.
@@ -28,6 +30,7 @@ import { randomBytes } from "node:crypto";
 import { atLeast, hasRelationIdentityFilters, renamedFilename, type ButtonStep } from "@whispmind/shared";
 import { withoutTokenScope } from "./api-tokens.js";
 import { relationTargetRole, typeChangeRefusal } from "./column-rules.js";
+import { inTree } from "./pages.js";
 import { getPageRole } from "./permissions.js";
 import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
 import * as Y from "yjs";
@@ -576,7 +579,10 @@ export interface ApplyOptions {
   fetchFile?: (id: string) => Promise<Buffer | null>;
   /** The people the changes name: those unknown here get a disabled account (the desktop app only). */
   users?: SyncUser[];
-  /** Who pushed the changes, on a server: comments other than theirs are left alone, and columns are held to their rights. */
+  /**
+   * Who pushed the changes, on a server: comments other than theirs are left alone, columns are held to their rights, and pages
+   * stay in the space.
+   */
   pusher?: string;
   /** Explicit peer capability, required only for identity-filter view mutations on the server. */
   relationIdentityFilters?: boolean;
@@ -644,6 +650,24 @@ export async function applyChanges(
     const threadIn = (tx: Pick<Db, "select">, threadId: string) => {
       const t = tx.select({ pageId: commentThreads.pageId }).from(commentThreads).where(eq(commentThreads.id, threadId)).get();
       return !!t && pageIn(tx, t.pageId);
+    };
+    const pushedPages = new Map(upserts.flatMap((c) => (c.entity === "page" && !c.deleted && c.data.id === c.id && c.data.workspaceId === workspaceId ? [[c.id, c.data]] : [])));
+    /**
+     * Whether a push may put a page under `parentId`: "here" for a page of the space, or one that this push adds to it;
+     * "elsewhere" for one of another space, maybe one that the pusher isn't in, or under a page that is left out for that. What
+     * is stored counts first: a push that calls a page of another space its own changes nothing about where that is.
+     * "missing" for a page that isn't there: the computer sends a number of changes at a time, each as it is now, so a page
+     * that moved under a newer one may come before it.
+     */
+    const placeOf = (tx: Pick<Db, "select">, parentId: string | null, seen = new Set<string>()): "here" | "elsewhere" | "missing" => {
+      if (parentId === null || pageIn(tx, parentId)) return "here";
+      if (tx.select({ id: pages.id }).from(pages).where(eq(pages.id, parentId)).get()) return "elsewhere";
+      const parent = pushedPages.get(parentId);
+      if (!parent) return "missing";
+      // Pages that are each other's parents lead nowhere.
+      if (seen.has(parentId)) return "elsewhere";
+      const above = placeOf(tx, parent.parentId, seen.add(parentId));
+      return above === "missing" ? (inTree(parent) ? "here" : "elsewhere") : above;
     };
 
     asPeer(db, peer, () =>
@@ -746,7 +770,7 @@ export async function applyChanges(
             continue;
           }
           if (c.entity === "page") {
-            const p = c.data;
+            let p = c.data;
             if (p.workspaceId !== workspaceId || p.id !== c.id) continue;
             let row = tx.select().from(pages).where(eq(pages.id, p.id)).get();
             if (row && row.workspaceId !== workspaceId) {
@@ -756,6 +780,16 @@ export async function applyChanges(
                 continue;
               tx.update(pages).set({ workspaceId }).where(eq(pages.id, p.id)).run();
               row = { ...row, workspaceId };
+            }
+            if (opts.pusher && p.parentId !== (row?.parentId ?? null)) {
+              const place = placeOf(tx, p.parentId);
+              if (place !== "here") {
+                // A page or a database whose parent isn't there yet waits at the top of the space, with its content and columns:
+                // they aren't sent again. A row or a synced block shows nowhere without its own.
+                if (!row && (place === "elsewhere" || !inTree(p))) continue;
+                // The move is left out. Its time isn't kept: the same move, sent again with the parent, is then taken.
+                p = { ...p, parentId: row?.parentId ?? null, fieldClock: { ...p.fieldClock, parentId: 0 } };
+              }
             }
             if (!row) {
               tx.insert(pages)
@@ -771,10 +805,11 @@ export async function applyChanges(
                   coverPosition: p.coverPosition,
                   coverCredit: p.coverCredit ?? null,
                   position: p.position,
-                  createdBy: knownUser(db, p.createdBy),
+                  // On a server, what is added or deleted is the pusher's doing, whoever the computer names.
+                  createdBy: opts.pusher ?? knownUser(db, p.createdBy),
                   createdAt: new Date(p.createdAt),
                   deletedAt: date(p.deletedAt),
-                  deletedBy: knownUser(db, p.deletedBy),
+                  deletedBy: opts.pusher ? (p.deletedAt === null ? null : opts.pusher) : knownUser(db, p.deletedBy),
                   props: p.props,
                   template: p.template,
                   defaultTemplateId: p.defaultTemplateId,
@@ -804,7 +839,9 @@ export async function applyChanges(
               if ("coverPosition" in f) set.coverPosition = f.coverPosition as number;
               if ("position" in f) set.position = f.position as number;
               if ("deletedAt" in f) set.deletedAt = date(f.deletedAt as number | null);
-              if ("deletedBy" in f) set.deletedBy = knownUser(db, f.deletedBy as string | null);
+              if (opts.pusher) {
+                if ("deletedAt" in f) set.deletedBy = f.deletedAt === null ? null : opts.pusher;
+              } else if ("deletedBy" in f) set.deletedBy = knownUser(db, f.deletedBy as string | null);
               if ("template" in f) set.template = f.template as boolean;
               if ("defaultTemplateId" in f) set.defaultTemplateId = f.defaultTemplateId as string | null;
               if ("locked" in f) set.locked = Boolean(f.locked);
