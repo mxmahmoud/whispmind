@@ -152,8 +152,9 @@ export function OptionPicker({
       },
     };
   };
-  /** A line where the dragged option would land. */
-  const landing = (id: string) => (over !== id || !dragged ? "" : landsAfter(stored, dragged, id) ? "shadow-[inset_0_-2px_0_0_#60a5fa]" : "shadow-[inset_0_2px_0_0_#60a5fa]");
+  /** A line where the dragged option would land. Drawn over the row: the highlighted one has a background of its own. */
+  const landing = (id: string) =>
+    over === id && dragged && <span aria-hidden data-option-landing className={`pointer-events-none absolute inset-x-0 h-0.5 bg-blue-400 ${landsAfter(stored, dragged, id) ? "bottom-0" : "top-0"}`} />;
 
   const rowClass = (i: number) => `flex w-full items-center gap-2 rounded px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${i === current ? "bg-neutral-100 dark:bg-neutral-800" : ""}`;
 
@@ -201,7 +202,7 @@ export function OptionPicker({
                 {list.map((o) => {
                   const i = visible.indexOf(o);
                   return (
-                    <div key={o.id} role="presentation" className={`group/option relative rounded ${dragged === o.id ? "opacity-40" : ""} ${landing(o.id)}`} {...dropRow(o.id)}>
+                    <div key={o.id} role="presentation" className={`group/option relative ${dragged === o.id ? "opacity-40" : ""}`} {...dropRow(o.id)}>
                       {draggable && (
                         // With a mouse only: on a touch screen the column's settings have arrows.
                         <span
@@ -230,6 +231,7 @@ export function OptionPicker({
                         <OptionChip option={o} status={status} />
                         {selected.includes(o.id) && <Check size={14} />}
                       </button>
+                      {landing(o.id)}
                     </div>
                   );
                 })}

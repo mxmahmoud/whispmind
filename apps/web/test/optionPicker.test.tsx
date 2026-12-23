@@ -383,7 +383,13 @@ describe("dragging an option", () => {
     const at = rowOf(name)!.parentNode!;
     await act(async () => propsOf(at).onDrop?.(dragEvent(at)));
   };
-  const line = (name: string) => /shadow-\[inset_0_(-?)2px/.exec(rowOf(name)!.parentNode!.getAttribute("class") ?? "")?.[1];
+  const lineOf = (name: string) => rowOf(name)!.parentNode!.querySelector("[data-option-landing]");
+  const classes = (node: FakeNode) => (node.getAttribute("class") ?? "").split(" ");
+  /** Where the line of an option is drawn: "-" at its bottom, "" at its top, nothing without a line. */
+  const line = (name: string) => {
+    const drawn = lineOf(name);
+    return drawn ? (classes(drawn).includes("bottom-0") ? "-" : classes(drawn).includes("top-0") ? "" : "nowhere") : undefined;
+  };
 
   it("is offered only where the order can be changed, with several options and nothing typed", async () => {
     await open("select");
@@ -436,6 +442,31 @@ describe("dragging an option", () => {
     expect(line("House")).toBe("-");
     await act(async () => propsOf(at).onDragLeave(dragEvent(at, rowOf("Travel"))));
     expect(line("House")).toBeUndefined();
+  });
+
+  it("draws the line over the highlighted option too, whose background would cover what is under it", async () => {
+    await open("select", [], { reorders: true });
+    await key("ArrowDown");
+    await key("ArrowDown");
+    expect(highlighted()).toBe("House");
+    for (const [from, side] of [["Garden", "-"], ["Travel", ""]] as const) {
+      await start(from);
+      await over("House");
+      expect(highlighted()).toBe("House");
+      expect(line("House")).toBe(side);
+      const row = rowOf("House")!.parentNode!;
+      const drawn = lineOf("House")!;
+      // An element of its own, placed over the option's button and drawn after it; the row keeps its height.
+      expect(row.children.indexOf(drawn)).toBeGreaterThan(row.children.indexOf(rowOf("House")!));
+      expect(classes(row)).toContain("relative");
+      expect(classes(drawn)).toContain("absolute");
+      expect(row.getAttribute("class")).not.toContain("shadow");
+      // The pointer goes through it, and a screen reader is not told of it.
+      expect(classes(drawn)).toContain("pointer-events-none");
+      expect(drawn.getAttribute("aria-hidden")).toBe("true");
+      await act(async () => propsOf(gripOf(from)).onDragEnd());
+      expect(lineOf("House")).toBeNull();
+    }
   });
 
   it("does nothing on itself, or once it has ended", async () => {
