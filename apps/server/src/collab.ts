@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { atLeast, drawingText } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
-import { pages } from "./db/schema.js";
+import { pages, users } from "./db/schema.js";
 import { findSessionUserByHash, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
 import { hashToken } from "./auth/tokens.js";
 import { guestsAllowed, isGuest } from "./guests.js";
@@ -221,13 +221,17 @@ export function createCollab(db: Db) {
 
     async onStoreDocument({ document, documentName }) {
       const { state, json, text } = encodeContent(document);
+      // Whoever typed last may have deleted their account since: then nobody is named, as on the other pages they changed last.
+      // Naming them would be refused, and with it the text, that of the others too.
+      const by = lastEditors.get(documentName);
+      const account = by === undefined ? undefined : db.select({ id: users.id }).from(users).where(eq(users.id, by)).get();
       db.update(pages)
         .set({
           contentState: state,
           contentJson: json,
           contentText: text,
           updatedAt: new Date(),
-          ...(lastEditors.has(documentName) ? { updatedBy: lastEditors.get(documentName) } : {}),
+          ...(by === undefined ? {} : { updatedBy: account?.id ?? null }),
         })
         .where(eq(pages.id, documentName))
         .run();

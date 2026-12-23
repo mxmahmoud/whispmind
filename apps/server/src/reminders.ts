@@ -58,12 +58,17 @@ export function findReminders(content: ProseMirrorNode | null | undefined): Foun
 
 /**
  * Brings the reminders of a page's dates in line with its content: new dates get one, changed dates start again
- * (a "Later" ends with them), removed ones go. Pages used as templates have none. The reminders people added
- * themselves about the page are left alone.
+ * (a "Later" ends with them), removed ones go. Pages used as templates have none, nor do dates set by somebody whose
+ * account is gone: the date stays in the page. The reminders people added themselves about the page are left alone.
  */
 export function syncReminders(db: Db, pageId: string, content: ProseMirrorNode | null | undefined) {
   const page = db.select({ template: pages.template }).from(pages).where(eq(pages.id, pageId)).get();
-  const found = page && !page.template ? findReminders(content) : [];
+  const accounts = new Map<string, boolean>();
+  const hasAccount = (id: string) => {
+    if (!accounts.has(id)) accounts.set(id, !!db.select({ id: users.id }).from(users).where(eq(users.id, id)).get());
+    return accounts.get(id);
+  };
+  const found = page && !page.template ? findReminders(content).filter((f) => hasAccount(f.userId)) : [];
   const existing = new Map(
     db
       .select()
