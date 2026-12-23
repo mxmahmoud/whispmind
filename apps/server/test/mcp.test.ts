@@ -112,6 +112,15 @@ describe("MCP server", () => {
     expect((await full.listTools()).tools.map((t) => t.name).sort()).toEqual([...readTools, ...writeTools, "import_images_from_urls"].sort());
   });
 
+  it("says with the routine tools what a formula or calculation may take from another database", async () => {
+    const client = await connect(await token([personal], false));
+    const { tools } = await client.listTools();
+    for (const name of ["create_database_automation", "update_database_automation"])
+      expect(tools.find((t) => t.name === name)!.description, name).toContain(
+        "a formula or calculation takes from another database only when everyone who can open this database can open that one too; otherwise the step fails before it writes anything.",
+      );
+  });
+
   it("creates native column groups and places all supported dashboard blocks without replacing content", async () => {
     const client = await connect(await token([personal], false));
     const invoke = async (name: string, args: Record<string, unknown>) => {
