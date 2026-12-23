@@ -1,8 +1,8 @@
 # Databases
 
 This guide covers what goes beyond the basics of databases: opening rows in a side panel, moving cards on a board,
-routines, searching a view, public forms that add rows, sub-items and dependencies, and hiding the properties of a
-row's page.
+moving columns in a table, routines, searching a view, public forms that add rows, sub-items and dependencies, and
+hiding the properties of a row's page.
 
 ## Opening a row in a side panel
 
@@ -24,6 +24,22 @@ would land and the other cards glide aside to make room. Dropped, it settles in 
 outside), it glides back. When the view has no sort, a card can be dropped **between two cards**, in its column or
 another one, and keeps that place. Inside a page, only the card follows the pointer, not the whole database. Nothing
 moves when the system asks to reduce motion.
+
+## Moving columns in a table
+
+A column is moved by its header. With a mouse or a pen the whole column (header, cells and calculation) lifts after a
+few pixels and follows the pointer; the other columns slide aside to show where it will land, and once released it
+glides into its place. Near the edge of a table wider than the page, the table scrolls along. Escape puts the column
+back, and so does anything that interrupts the move, such as the window losing the focus. A plain click on the header
+still opens its menu. The title column stays first. Inside a page only the column moves, not the whole database.
+Nothing glides when the system asks to reduce motion.
+
+On a touch screen a finger over the headers scrolls the table. A column is moved there by the browser's own drag of its
+header, where the browser offers one. On a phone held upright a table shows as cards.
+
+Columns can be moved by those who can change the view: the database's editors while it is not locked and, in a linked
+view, only while the page showing it is not locked. If the server refuses the new order, the old one comes back with a
+message.
 
 ## Routines, and the tools on a phone
 
