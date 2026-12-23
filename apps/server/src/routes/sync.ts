@@ -10,7 +10,8 @@ import { HttpError, parseBody, requireUser } from "../http.js";
 import { requireWorkspaceRole } from "../permissions.js";
 import { applyChanges, changesSince, currentSeq, isAttachmentId, type SyncChange } from "../sync.js";
 
-const id = z.string().min(1).max(100);
+// Well-formed text only: half of a character written with two code units would be stored as another one, so as another id.
+const id = z.string().min(1).max(100).regex(/^\P{Surrogate}*$/u);
 const ms = z.number().int().nonnegative();
 const page = z.object({
   id,

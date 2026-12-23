@@ -1300,6 +1300,47 @@ describe("a pushed cell of the wrong shape, where the stored cells are read", ()
   });
 });
 
+describe("a pushed id", () => {
+  // Half of an emoji: the database would keep another character in its place, so the id would no longer be the one that was sent.
+  const HALF = "note-\ud83d";
+  const at = { createdAt: 1, syncClock: 1 };
+
+  it("that isn't well-formed text is refused with the whole push, wherever it stands", async () => {
+    const notes = await robin.createPage(own, "Notes");
+    const file = (id: string, pageId: string) => ({ entity: "attachment", id, data: { id, pageId, filename: "a.png", mimeType: "image/png", size: 1, createdBy: null, ...at } });
+    const thread = (id: string, pageId: string) => ({ entity: "thread", id, data: { id, pageId, anchorStart: null, anchorEnd: null, quote: "", resolvedAt: null, resolvedBy: null, ...at } });
+    const comment = (id: string, threadId: string) => ({ entity: "comment", id, data: { id, threadId, authorId: "someone", body: "Hello", editedAt: null, ...at } });
+    const wrong: Record<string, object> = {
+      page: pageChange(HALF, null),
+      "the other half": pageChange("\udcdd-note", null),
+      parent: pageChange("child", HALF),
+      "page as its data names it": { ...pageChange(HALF, null), id: "child" },
+      column: columnChange(HALF, notes, "text"),
+      "database of a column": columnChange("column", HALF, "text"),
+      file: file(HALF, notes),
+      "page of a file": file(randomUUID(), HALF),
+      thread: thread(HALF, notes),
+      "page of a thread": thread("thread", HALF),
+      comment: comment(HALF, "thread"),
+      "thread of a comment": comment("comment", HALF),
+      "deleted page": gone("page", HALF),
+    };
+    const before = everythingIn(own);
+    for (const [what, change] of Object.entries(wrong)) {
+      const res = await robin.post(`/api/sync/${own}/push`, { peer: "computer-0001", changes: [pageChange("beside", null), change] });
+      expect(res.statusCode, what).toBe(400);
+      expect(res.json().error, what).toBe("invalid_input");
+    }
+    expect(everythingIn(own)).toEqual(before);
+  });
+
+  it("with whole characters of any kind is kept as it is", async () => {
+    const ids = ["note-\u{1f4dd}", "caf\u00e9 \u6f22", randomUUID()];
+    expect(await push(bySession(robin), ...ids.map((id) => pageChange(id, null)))).toBe(ids.length);
+    for (const id of ids) expect(stored(id)?.id).toBe(id);
+  });
+});
+
 describe("a pushed time that no date can hold", () => {
   const TOO_LARGE = 9_000_000_000_000_000;
   const isNow = (at: Date | null | undefined) => Math.abs((at?.getTime() ?? NaN) - Date.now()) < 60_000;
