@@ -265,14 +265,19 @@ describe("HTML made to slow the import down", () => {
 
   /**
    * How much longer a file four times as long takes to read: about 4 when the time grows with the size, 16 when it grows
-   * with its square. The least of a few tries, as other work on the machine only ever adds time.
+   * with its square. Counted in processor time of this thread, which other work on the machine barely changes; the least of a
+   * few tries, as that work only ever adds to it.
    */
   function growth(make: (n: number) => string, n: number): number {
     const [small, large] = [make(n), make(4 * n)];
+    // This clock moves in steps of a few milliseconds: the file is read again until 50 have gone by, which leaves them no weight.
     const time = (html: string) => {
-      const from = performance.now();
-      parseHtml(html);
-      return performance.now() - from;
+      const from = process.threadCpuUsage();
+      for (let reads = 1; ; reads++) {
+        parseHtml(html);
+        const { user, system } = process.threadCpuUsage(from);
+        if (user + system >= 50_000) return (user + system) / reads;
+      }
     };
     time(small);
     let [a, b] = [Infinity, Infinity];
