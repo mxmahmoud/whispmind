@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { currentLocale, type PublicUser } from "@whispmind/shared";
 import { api, ApiError } from "./api";
@@ -9,6 +9,8 @@ let syncStarted = false;
 
 interface SessionState {
   user: PublicUser | null;
+  /** Whether somebody has been signed in since the app was loaded. */
+  wasSignedIn: boolean;
   needsSetup: boolean;
   loading: boolean;
   refresh: () => Promise<void>;
@@ -33,6 +35,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // The offline copy belongs to one account: another one's is cleared before anything uses it.
   const [claimed, setClaimed] = useState<string | null>(null);
   const userId = me.data?.id ?? null;
+  const wasSignedIn = useRef(false);
+  if (userId) wasSignedIn.current = true;
   useEffect(() => {
     if (!userId) return;
     void claimOfflineData(userId).then(() => {
@@ -48,6 +52,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   if (me.data && me.data.locale !== currentLocale()) setLocale(me.data.locale);
   const value: SessionState = {
     user: me.data ?? null,
+    wasSignedIn: wasSignedIn.current,
     needsSetup: setup.data?.needsSetup ?? false,
     loading: setup.isLoading || me.isLoading || (!!userId && claimed !== userId),
     refresh: async () => {

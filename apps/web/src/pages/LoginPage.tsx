@@ -15,10 +15,15 @@ import { startAuthentication } from "@simplewebauthn/browser";
 import { passkeyError, passkeysBlocked } from "../components/Passkeys";
 
 export function LoginPage() {
-  const { refresh } = useSession();
+  const { refresh, wasSignedIn } = useSession();
   const navigate = useNavigate();
   // After signing in, go back to the page that was asked for (e.g. a shared page link).
   const from = (useLocation().state as { from?: string } | null)?.from;
+  // The sign-in has ended, and the app came here by itself, out of a page that the person may still be typing into: the
+  // cursor stays out of the e-mail field, or the rest of it would land there, until they turn to this page. Whoever signs
+  // out or follows a link comes without `from`.
+  const [turnedHere, setTurnedHere] = useState(false);
+  const cursorWaits = wasSignedIn && !!from && !turnedHere;
   const [form, setForm] = useState({ email: "", password: "" });
   // Password accepted, the authenticator code comes next.
   const [codeStep, setCodeStep] = useState(false);
@@ -123,6 +128,7 @@ export function LoginPage() {
             className="text-neutral-500 hover:underline"
             onClick={() => {
               setCodeStep(false);
+              setTurnedHere(true);
               setError(null);
               setForm({ email: "", password: "" });
             }}
@@ -159,12 +165,14 @@ export function LoginPage() {
       {passwordForm && (
         <form onSubmit={submit} className="space-y-4">
           <Field
+            // A field takes the cursor only as it appears: it is made anew once it may.
+            key={String(cursorWaits)}
             label={t("auth.email")}
             type="email"
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             required
-            autoFocus
+            autoFocus={!cursorWaits}
             autoComplete="username"
           />
           <Field
@@ -195,7 +203,10 @@ export function LoginPage() {
           <button
             type="button"
             className="text-neutral-500 hover:underline"
-            onClick={() => setShowPassword(true)}
+            onClick={() => {
+              setShowPassword(true);
+              setTurnedHere(true);
+            }}
           >
             {t("sso.adminPassword")}
           </button>
