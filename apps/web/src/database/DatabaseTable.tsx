@@ -324,7 +324,8 @@ export function TableView({
   const rowDrag = useRef<string | null>(null);
   const [dropAt, setDropAt] = useState<{ rowId: string; before: boolean } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
-  const keptFocus = useKeptFocus(gridRef);
+  // A copy of the database changed here has no generation until the next read (see hooks.ts).
+  const keptFocus = useKeptFocus(gridRef, (data as { nativeSnapshotGeneration?: number | null }).nativeSnapshotGeneration === null);
 
   const moving = !!colDrag;
   useLayoutEffect(() => {

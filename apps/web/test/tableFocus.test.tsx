@@ -374,3 +374,101 @@ describe("a row that leaves while the focus is somewhere else", () => {
     expect(focused()).toBe("the page");
   });
 });
+
+describe("the page while the focus moves on from a row that is gone", () => {
+  const without = (id: string) => (rows: DatabaseRow[]) => rows.filter((r) => r.id !== id);
+  /** What the page was scrolled to. */
+  let scrolledTo: FakeNode[];
+  beforeEach(() => {
+    scrolledTo = [];
+    const { focus } = FakeNode.prototype;
+    Object.assign(FakeNode.prototype, {
+      // As a browser does, unless it is told not to.
+      focus(this: FakeNode, how?: FocusOptions) {
+        if (!how?.preventScroll) scrolledTo.push(this);
+        focus.call(this);
+      },
+      scrollIntoView(this: FakeNode) {
+        scrolledTo.push(this);
+      },
+    });
+  });
+  afterEach(() => {
+    delete (FakeNode.prototype as unknown as Record<string, unknown>).scrollIntoView;
+  });
+
+  it("stays where it was read to when somebody else took the row away", async () => {
+    await draw();
+    await focus(at("r1", NOTE));
+    // The last key in the table may be long ago.
+    await press(at("r1", NOTE), "ArrowDown");
+    scrolledTo = [];
+    await changedElsewhere(without("r2"));
+    expect(focused()).toEqual(["r3", NOTE, 0]);
+    expect(scrolledTo.length).toBe(0);
+  });
+
+  it("stays there too after an edit that is long saved", async () => {
+    await draw();
+    await edit(at("r2", NOTE), "Paint");
+    await changedElsewhere((rows) => rows);
+    scrolledTo = [];
+    await changedElsewhere(without("r2"));
+    expect(focused()).toEqual(["r3", NOTE, 0]);
+    expect(scrolledTo.length).toBe(0);
+  });
+
+  it("follows the person's own edit", async () => {
+    await draw({ filters: [{ propertyId: "p_title", operator: "contains", value: "Garden" }] } as Partial<ViewConfig>);
+    const field = await typeInto(at("r1", TITLE), "Shed");
+    scrolledTo = [];
+    await press(field, "Enter");
+    expect(focused()).toEqual(["r3", TITLE, 0]);
+    expect(scrolledTo.at(-1) === at("r3", TITLE)).toBe(true);
+  });
+
+  it("follows it also where the server picks the rows, which leaves the row out of its next answer", async () => {
+    await draw();
+    (server.data as DatabaseData).slice = { viewId: "v1", shown: 50, total: 3 } as DatabaseData["slice"];
+    await changedElsewhere((rows) => rows);
+    await edit(at("r1", NOTE), "Done");
+    expect(focused()).toEqual(["r1", NOTE, 0]);
+    scrolledTo = [];
+    await changedElsewhere(without("r1"));
+    expect(focused()).toEqual(["r2", NOTE, 0]);
+    expect(scrolledTo.at(-1) === at("r2", NOTE)).toBe(true);
+  });
+});
+
+describe("a cell whose column is gone while its row is still shown", () => {
+  /** Somebody else deletes the last columns, read by the next poll. */
+  const cutTo = (columns: number, change: (rows: DatabaseRow[]) => DatabaseRow[] = (rows) => rows) => {
+    const data = server.data as DatabaseData;
+    data.properties = data.properties.slice(0, columns);
+    return changedElsewhere(change);
+  };
+
+  it("leaves the focus on the last column of that row", async () => {
+    await draw();
+    await focus(at("r2", TAG));
+    await cutTo(4);
+    expect(page.activeElement === at("r2", KIND)).toBe(true);
+    // Also when more than one is gone.
+    await cutTo(2);
+    expect(page.activeElement === at("r2", NOTE)).toBe(true);
+  });
+
+  it("leaves it on the last column of the next row when the row is gone too", async () => {
+    await draw();
+    await focus(at("r2", TAG));
+    await cutTo(3, (rows) => rows.filter((r) => r.id !== "r2"));
+    expect(page.activeElement === at("r3", DONE)).toBe(true);
+  });
+
+  it("goes to the magnifier only when no row is left", async () => {
+    await draw();
+    await focus(at("r2", TAG));
+    await cutTo(4, () => []);
+    expect(focused()).toBe("the magnifier");
+  });
+});

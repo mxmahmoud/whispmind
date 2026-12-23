@@ -132,14 +132,23 @@ function heldAt(grid: HTMLElement, el: HTMLElement, keyboard: boolean): Held | n
  * Keeps the keyboard in a table when the cell that has it is taken off the page: an edit can take its row out of a
  * search or of the view's filter, or into another group. The browser then puts the focus on the page, where the table
  * hears no key. It goes to the same column of the same row if that is still shown, else of the row now at its place,
- * else of the last row; with no row left, to the search box of the view, or the button that opens it.
+ * else of the last row; to the last column if that one is gone. With no row left, it goes to the search box of the
+ * view, or the button that opens it.
+ *
+ * `changedHere`: what the table shows holds a change made in it that was not read from the server since. The page only
+ * scrolls to the new cell after such a change. Somebody else's may come at any time, also while the person has scrolled
+ * on from the cell to read further down.
  *
  * Returns what the grid must be told.
  */
-export function useKeptFocus(gridRef: RefObject<HTMLElement | null>) {
+export function useKeptFocus(gridRef: RefObject<HTMLElement | null>, changedHere: boolean) {
   const held = useRef<Held | null>(null);
+  const changedBefore = useRef(false);
 
   useLayoutEffect(() => {
+    // The first read after a change made here counts too: where the server picks the rows, only that leaves the row out.
+    const own = changedHere || changedBefore.current;
+    changedBefore.current = changedHere;
     const grid = gridRef.current;
     const was = held.current;
     if (!grid || !was) return;
@@ -155,11 +164,12 @@ export function useKeptFocus(gridRef: RefObject<HTMLElement | null>) {
     if (!was.keyboard || was.writing || (document.activeElement && document.activeElement !== document.body)) return;
     const rows = rowsOf(grid);
     const row = rows.find((r) => r.getAttribute("data-row-id") === was.rowId) ?? rows[Math.min(was.row, rows.length - 1)];
-    const cell = colsOf(row)[was.col]?.querySelector<HTMLElement>("[data-nav-cell]");
+    const cols = colsOf(row);
+    const cell = cols[Math.min(was.col, cols.length - 1)]?.querySelector<HTMLElement>("[data-nav-cell]");
     const view = grid.closest("[data-database-view]");
     const to = cell ?? view?.querySelector("[data-view-search]")?.querySelector("input") ?? view?.querySelector<HTMLElement>("[data-view-search-button]");
     to?.focus({ preventScroll: true });
-    cell?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (own) cell?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   });
 
   return {
