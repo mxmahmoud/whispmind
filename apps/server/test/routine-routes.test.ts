@@ -914,6 +914,148 @@ describe("a token limited to one space, and formulas that go by relations", () =
   });
 });
 
+describe("a routine made under an id its sender chose", () => {
+  const body = (more: Body = {}) => ({ name: "Morning", steps: [tell([runner])], ...more });
+  const all = () => app.db.select().from(automations).orderBy(asc(automations.id)).all();
+  /** Status and text of an answer, to compare byte for byte. */
+  const whole = async (sent: ReturnType<Client["post"]>) => {
+    const res = await sent;
+    return [res.statusCode, res.body];
+  };
+
+  it.each([
+    ["of a database", (more: Body, client?: Client) => inDatabase(body(more), client)],
+    ["of the person's own", (more: Body, client?: Client) => own(body(more), client)],
+  ])("is made once however often it is sent, and every answer is the same: %s", async (_, send) => {
+    const id = randomUUID();
+    const [first, second] = await Promise.all([whole(send({ id })), whole(send({ id }))]);
+    expect(first[0]).toBe(200);
+    expect(JSON.parse(first[1] as string).automation).toMatchObject({ id, name: "Morning", createdBy: alexId, runs: [] });
+    expect(second).toEqual(first);
+    expect(await whole(send({ id }))).toEqual(first);
+    expect(all()).toHaveLength(1);
+    expect(logged(id).map((line) => line.action)).toEqual(["automation.created"]);
+    // Without an id, each request makes one, as before, and its id has the form that is asked for.
+    const others = [await made(send({})), await made(send({}))];
+    expect(new Set([id, ...others.map((a) => a.id)]).size).toBe(3);
+    await alex.delete(`/api/automations/${others[0]!.id}`);
+    expect(await answer(send({ id: others[0]!.id }))).toEqual(OK);
+  });
+
+  it("is answered as it is stored, and never changed by being sent again", async () => {
+    const id = randomUUID();
+    await made(inDatabase(body({ id })));
+    // Whatever the second one asks for, also what would be refused by itself.
+    const before = all();
+    expect(await made(inDatabase(body({ id, name: "Evening", enabled: false })))).toMatchObject({ id, name: "Morning", enabled: true });
+    expect(await made(inDatabase(body({ id, trigger: { type: "date_reached", propertyId: "gone" } })))).toMatchObject({ id, name: "Morning" });
+    expect(all()).toEqual(before);
+    await alex.put(`/api/automations/${id}`, { ...body({ name: "Noon" }), trigger: { type: "row_added" } });
+    const changed = all();
+    expect(await made(inDatabase(body({ id })))).toMatchObject({ id, name: "Noon" });
+    expect(all()).toEqual(changed);
+    expect(logged(id).map((line) => line.action)).toEqual(["automation.created", "automation.changed"]);
+  });
+
+  it("is answered too when it was the last the person can have", async () => {
+    for (let i = 1; i < ROUTINE_LIMITS.perPerson; i++) stored({ name: `Routine ${i}` });
+    const id = randomUUID();
+    const first = await whole(own(body({ id })));
+    expect(first[0]).toBe(200);
+    expect(await whole(own(body({ id })))).toEqual(first);
+    expect(await answer(own(body({ id: randomUUID() })))).toEqual([409, "too_many"]);
+  });
+
+  it("refuses every other id that is taken in one way, whoever has it and wherever, and changes nothing", async () => {
+    const newDatabase = async (client: Client, workspaceId: string) => (await client.post("/api/databases", { workspaceId, parentId: null, title: "Plans" })).json().database.id as string;
+    const [mine, hers] = [await newDatabase(alex, await alex.personalWorkspace()), await newDatabase(lea, await lea.personalWorkspace())];
+    const notify = { trigger: { type: "row_added" }, steps: [tell([runner])] };
+    const taken = {
+      "somebody else's in this database": stored({ databaseId: db, createdBy: leaId, ...notify }),
+      "somebody else's here that the editors may change": stored({ databaseId: db, createdBy: leaId, access: { edit: "editors", ask: false }, ...notify }),
+      "one's own in another database": stored({ databaseId: mine, ...notify }),
+      "somebody else's in a space that can't be opened": stored({ databaseId: hers, createdBy: leaId, ...notify }),
+      "somebody else's personal one": stored({ createdBy: leaId }),
+    };
+    const before = all();
+    const answers = new Map<string, unknown>();
+    for (const [whose, id] of Object.entries(taken)) answers.set(whose, await whole(inDatabase(body({ id }))));
+    // One's own personal one, sent as one of the database, and one's own of the database, sent as a personal one.
+    answers.set("one's own personal one", await whole(inDatabase(body({ id: stored() }))));
+    answers.set("one's own of a database", await whole(own(body({ id: taken["one's own in another database"] }))));
+    answers.set("somebody else's, as a personal one", await whole(own(body({ id: taken["somebody else's personal one"] }))));
+    // A token that covers this space alone, and one of its own that lies outside.
+    const res = await alex.post("/api/tokens", { name: "Script", workspaceIds: [team], readOnly: false, expiresInDays: null });
+    const token = { authorization: `Bearer ${res.json().token}` };
+    const byToken = (id: string) => script("POST", `/api/databases/${db}/automations`, token, { ...notify, steps: [adds()], id });
+    for (const [whose, id] of Object.entries(taken)) answers.set(`${whose}, with a token`, await whole(byToken(id)));
+    const [one] = answers.values();
+    expect(one).toEqual([409, expect.any(String)]);
+    expect(JSON.parse((one as [number, string])[1])).toEqual({ error: "id_taken", message: expect.any(String) });
+    for (const [whose, refused] of answers) expect(refused, whose).toEqual(one);
+    expect(all().filter((a) => before.some((b) => b.id === a.id))).toEqual(before);
+    expect(all()).toHaveLength(before.length + 1);
+    // What the token may make, it may send again.
+    const id = randomUUID();
+    const first = await whole(byToken(id));
+    expect(first[0]).toBe(200);
+    expect(await whole(byToken(id))).toEqual(first);
+  });
+
+  it("tells who may not make one here nothing about an id", async () => {
+    await alex.put(`/api/workspaces/${team}/members`, { userId: leaId, role: "viewer" });
+    const ids = [stored({ databaseId: db }), stored({ databaseId: db, createdBy: leaId }), stored({ createdBy: leaId }), randomUUID()];
+    const before = all();
+    const answers = await Promise.all(ids.map((id) => whole(inDatabase(body({ id }), lea))));
+    expect(answers[0]![0]).toBe(404);
+    for (const refused of answers) expect(refused).toEqual(answers[0]);
+    // Nor somebody who can't open the database, nor a read-only token.
+    const sam = await inviteUser(app, admin, { name: "Sam", email: "sam@example.com", password: "a-long-password" });
+    const closed = await Promise.all(ids.map((id) => whole(inDatabase(body({ id }), sam))));
+    expect(closed[0]![0]).toBe(404);
+    for (const refused of closed) expect(refused).toEqual(closed[0]);
+    const token = await tokenOf(alex, true);
+    const read = await Promise.all(ids.map((id) => whole(script("POST", `/api/databases/${db}/automations`, token, body({ id, trigger: { type: "row_added" } })))));
+    expect(read[0]![0]).toBe(403);
+    for (const refused of read) expect(refused).toEqual(read[0]);
+    expect(all()).toEqual(before);
+  });
+
+  it("refuses the first sender too once somebody else has taken it over", async () => {
+    const id = randomUUID();
+    await made(inDatabase(body({ id, access: { edit: "editors", ask: false } })));
+    expect((await lea.put(`/api/automations/${id}`, { ...body({ name: "Hers" }), trigger: { type: "row_added" } })).statusCode).toBe(200);
+    const before = all();
+    expect(await answer(inDatabase(body({ id })))).toEqual([409, "id_taken"]);
+    expect(await made(inDatabase(body({ id }), lea))).toMatchObject({ id, name: "Hers", createdBy: leaId });
+    expect(all()).toEqual(before);
+  });
+
+  it("takes an id only in the form that the server gives them", async () => {
+    const id = randomUUID();
+    const wrong = [id.toUpperCase(), "", "new", `${id} `, `{${id}}`, id.replaceAll("-", ""), "00000000-0000-0000-0000-000000000000", "018f3c9e-5b7a-7c3d-8e2f-1a2b3c4d5e6f", null, 7, [id]];
+    for (const bad of wrong) {
+      expect(await answer(inDatabase(body({ id: bad }))), String(bad)).toEqual([400, "invalid_input"]);
+      expect(await answer(own(body({ id: bad }))), String(bad)).toEqual([400, "invalid_input"]);
+    }
+    expect(all()).toEqual([]);
+    // One that is stored is not reached by other letter cases of its id either.
+    await made(inDatabase(body({ id })));
+    expect(await answer(inDatabase(body({ id: id.toUpperCase() })))).toEqual([400, "invalid_input"]);
+    // A change goes by its address alone.
+    expect((await made(alex.put(`/api/automations/${id}`, { ...body({ id: randomUUID() }), trigger: { type: "row_added" } }))).id).toBe(id);
+    expect(all()).toHaveLength(1);
+  });
+
+  it("starts afresh under the id of one that was deleted", async () => {
+    const id = stored({ databaseId: db, createdBy: leaId, trigger: { type: "row_added" } });
+    app.db.insert(automationRuns).values({ id: "failed", automationId: id, status: "error", error: "For Lea" }).run();
+    expect(await answer(lea.delete(`/api/automations/${id}`))).toEqual(OK);
+    expect(await made(inDatabase(body({ id })))).toMatchObject({ id, name: "Morning", createdBy: alexId, runs: [] });
+    expect(lines(id)).toEqual([]);
+  });
+});
+
 describe("tokens and guests on the routes of routines", () => {
   it("answers a token that these requests aren't its to make, whoever's routine it is", async () => {
     const id = stored({ databaseId: db });

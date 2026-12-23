@@ -307,6 +307,18 @@ export const automationSaveInput = automationInput.extend({
 });
 export type AutomationSaveInput = z.input<typeof automationSaveInput>;
 
+/** What the routes that make one take. */
+export const automationCreateInput = automationSaveInput.extend({
+  /**
+   * Chosen by the sender, in the form the server gives ids itself (randomUUID): the same request sent again, by a person
+   * or a browser that got no answer, then finds what the first one made. Left out: the server chooses one.
+   */
+  id: z
+    .uuidv4()
+    .refine((id) => id === id.toLowerCase())
+    .optional(),
+});
+
 /**
  * POST /api/automations/:id/run: runs an automation without a row now, or, with `runId`, does a run that failed or was
  * skipped again, whatever set it off, on the same row.

@@ -1719,6 +1719,7 @@ export const es: Catalogue = {
   "error.routine.changed": "La rutina o su resultado ha cambiado mientras tanto. Míralo otra vez antes de aplicarlo.",
   "error.routine.decided": "Este resultado ya se aplicó o se descartó.",
   "error.routine.expired": "Este resultado esperó demasiado y ya no se puede aplicar.",
+  "error.routine.id_taken": "Este identificador ya está en uso. Inténtalo de nuevo con otro.",
   "error.routine.incomplete": "Todavía falta algo: revisa qué activa la rutina y dónde escriben o envían sus pasos, y después actívala.",
   "error.routine.manualNoRow":
     "Una rutina iniciada a mano no tiene fila: no puede cambiar ni leer ninguna, y solo se pueden comprobar condiciones del tiempo.",

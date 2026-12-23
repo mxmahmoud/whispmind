@@ -1718,6 +1718,7 @@ export const it: Catalogue = {
   "error.routine.changed": "Nel frattempo la routine o il suo risultato è cambiato. Guardalo di nuovo prima di applicarlo.",
   "error.routine.decided": "Questo risultato è già stato applicato o ignorato.",
   "error.routine.expired": "Questo risultato ha atteso troppo e non può più essere applicato.",
+  "error.routine.id_taken": "Questo identificativo è già in uso. Riprova con uno nuovo.",
   "error.routine.incomplete": "Manca ancora qualcosa: controlla che cosa avvia la routine e dove scrivono o inviano i suoi passaggi, poi attivala.",
   "error.routine.manualNoRow":
     "Una routine avviata a mano non ha una riga: non può cambiarne né leggerne, e si possono verificare solo condizioni meteo.",

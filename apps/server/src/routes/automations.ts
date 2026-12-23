@@ -3,6 +3,7 @@ import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { and, asc, eq } from "drizzle-orm";
 import {
   askRequired,
+  automationCreateInput,
   automationSaveInput,
   automationTriggerSchema,
   buttonStepSchema,
@@ -417,9 +418,25 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
 
   // --- Changing ------------------------------------------------------------------------------------------------------------
 
-  /** Adds an automation of a database, or (null) one of the person's own. */
+  /**
+   * The automation an earlier request made under this id, sent again because no answer came: this person's own, in the same
+   * database (and so the same space) or in none. Any other that has the id gets one answer, whoever's it is and wherever.
+   */
+  function madeBefore(user: UserRow, databaseId: string | null, id: string): AutomationRow | undefined {
+    const row = db.select().from(automations).where(eq(automations.id, id)).get();
+    if (row && (row.createdBy !== user.id || row.databaseId !== databaseId)) throw new HttpError(409, "id_taken", t("error.routine.id_taken"));
+    return row;
+  }
+
+  /**
+   * Adds an automation of a database, or (null) one of the person's own. From here to the end nothing waits, so of two equal
+   * requests at the same moment the second finds what the first has made.
+   */
   function create(req: FastifyRequest, user: UserRow, databaseId: string | null) {
-    const input = parseBody(automationSaveInput, req.body);
+    const { id, ...input } = parseBody(automationCreateInput, req.body);
+    // Before the rules: the first one may have been the last this person can have. What is stored is answered, never changed.
+    const before = id && madeBefore(user, databaseId, id);
+    if (before) return { automation: toAutomation(db, before, user.id) };
     checkAuthor(req, user, input.steps);
     checkAccess(req, user, null, input.access);
     checkRules(req, user, databaseId, input, { ask: !!input.access?.ask });
@@ -430,7 +447,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     const row = db
       .insert(automations)
       .values({
-        id: randomUUID(),
+        id: id ?? randomUUID(),
         databaseId,
         name: input.name,
         enabled,

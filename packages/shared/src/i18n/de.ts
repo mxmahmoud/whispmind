@@ -1720,6 +1720,7 @@ export const de: Catalogue = {
   "error.routine.changed": "Die Routine oder ihr Ergebnis hat sich inzwischen geändert. Sieh es dir noch einmal an, bevor du es übernimmst.",
   "error.routine.decided": "Dieses Ergebnis wurde schon übernommen oder verworfen.",
   "error.routine.expired": "Dieses Ergebnis hat zu lange gewartet und kann nicht mehr übernommen werden.",
+  "error.routine.id_taken": "Diese ID wird schon verwendet. Versuche es noch einmal mit einer neuen.",
   "error.routine.incomplete": "Es fehlt noch etwas: Prüfe, was die Routine auslöst und wohin ihre Schritte schreiben oder senden, und schalte sie dann ein.",
   "error.routine.manualNoRow":
     "Eine von Hand gestartete Routine hat keine Zeile: Sie kann keine ändern oder lesen, und nur Wetterbedingungen können geprüft werden.",

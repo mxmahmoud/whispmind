@@ -1707,6 +1707,7 @@ export const en = {
   "error.routine.changed": "The routine or its result has changed in the meantime. Look at it again before you apply it.",
   "error.routine.decided": "This result has already been applied or dismissed.",
   "error.routine.expired": "This result waited too long and can't be applied any more.",
+  "error.routine.id_taken": "This id is already in use. Try again with a new one.",
   "error.routine.incomplete": "Something is still missing: check what sets the routine off and where its steps write or send to, then turn it on.",
   "error.routine.manualNoRow": "A routine started by hand has no row: it can't change or read one, and only weather conditions can be checked.",
   "error.routine.needs_database":

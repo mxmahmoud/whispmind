@@ -1718,6 +1718,7 @@ export const fr: Messages = {
   "error.routine.changed": "La routine ou son résultat a changé entre-temps. Regardez-le à nouveau avant de l'appliquer.",
   "error.routine.decided": "Ce résultat a déjà été appliqué ou ignoré.",
   "error.routine.expired": "Ce résultat a attendu trop longtemps et ne peut plus être appliqué.",
+  "error.routine.id_taken": "Cet identifiant est déjà utilisé. Réessayez avec un nouveau.",
   "error.routine.incomplete":
     "Il manque encore quelque chose : vérifiez ce qui déclenche la routine et où ses étapes écrivent ou envoient, puis activez-la.",
   "error.routine.manualNoRow":
