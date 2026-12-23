@@ -53,6 +53,8 @@ describe("home page", () => {
       await boris.get(`/api/pages/${id}`);
       await new Promise((r) => setTimeout(r, 5));
     }
+    // An open page that asks what it may still do hasn't been visited by that.
+    expect((await boris.get(`/api/pages/${b}?visit=false`)).json().page).toMatchObject({ title: "B", role: "full" });
     let recent = (await boris.get("/api/recent")).json().pages;
     expect(recent.map((p: { title: string }) => p.title)).toEqual(["A", "C", "B"]);
     expect(recent[2]).toMatchObject({ cover: "gradient:ocean", coverPosition: 50 });

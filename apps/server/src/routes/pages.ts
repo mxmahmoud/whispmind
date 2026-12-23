@@ -350,7 +350,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     return { result: done.kind === "replace" ? "replaced" : "inserted" };
   });
 
-  app.get<{ Params: { id: string } }>("/:id", async (req) => {
+  app.get<{ Params: { id: string }; Querystring: { visit?: string } }>("/:id", async (req) => {
     const user = requireUser(req);
     const { page, chain, role } = requirePageRole(db, user.id, req.params.id, "viewer");
     const isMember = getWorkspaceRole(db, user.id, page.workspaceId) !== null;
@@ -375,8 +375,9 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       visibleFrom = Math.max(...chain.map((c, i) => (shared.has(c.id) ? i + 1 : 0)));
     }
     const breadcrumb = breadcrumbFor(chain, (c) => chain.indexOf(c) < visibleFrom);
-    // Scripts reading pages with a token don't fill "Recently visited".
-    if (!req.tokenScope) recordVisit(db, user.id, page.id);
+    // Scripts reading pages with a token don't fill "Recently visited", nor does an open page that only looks again at what
+    // it may do.
+    if (!req.tokenScope && req.query.visit !== "false") recordVisit(db, user.id, page.id);
     const journal = db.select({ id: users.journalPageId }).from(users).where(eq(users.id, user.id)).get()?.id === page.id;
     return { page: toDetail(page, role, breadcrumb, homePageOf(db, user.id) === page.id, journal) };
   });
