@@ -795,6 +795,71 @@ describe("a page whose pushed parent would lead back to it", () => {
     expect(inCircles()).toEqual([]);
   });
 
+  describe("stays in its database when it is a row and nothing else on the circle is new: the page that waited for it goes to the top", () => {
+    /** That page, with another one below it and the database below that, from an earlier push. */
+    const wait = async (waits: string, table: string) =>
+      expect(await push(send, to(waits, `row of ${table}`), pageChange(`above ${table}`, waits), pageChange(table, `above ${table}`, { kind: "database" }))).toBe(3);
+
+    it("in whatever order the rows and the page itself come", async () => {
+      for (const [i, round] of orders(["row", "beside", "waits", "below"] as const).entries()) {
+        const [waits, table] = [`waits-${i}`, `table-${i}`];
+        await wait(waits, table);
+        const since = everythingFor().seq;
+        const row = `row of ${table}`;
+        const changes = {
+          row: pageChange(row, table, { kind: "row" }),
+          beside: pageChange(`beside-${i}`, table, { kind: "row" }),
+          // Once more below the row, with a later time and a new title.
+          waits: pageChange(waits, row, { title: "Waited" }),
+          below: pageChange(`below-${i}`, row),
+        };
+        await push(send, ...round.map((name) => changes[name]));
+        expect([waits, `above ${table}`, table, row, `beside-${i}`, `below-${i}`].map(parentOf)).toEqual([null, waits, `above ${table}`, table, table, row]);
+        expect(stored(waits)!.title).toBe("Waited");
+        const rows = (await robin.get(`/api/databases/${table}`)).json().database.rows as { id: string }[];
+        expect(rows.map((r) => r.id).sort()).toEqual([row, `beside-${i}`].sort());
+        // Only of that page hears the computer that sent all this, with a time later than the one it sent.
+        const back = everythingFor("computer-0001", since).changes;
+        expect(back.map((c) => [c.id, c.data.parentId])).toEqual([[waits, null]]);
+        expect(back[0]!.data.fieldClock.parentId).toBeGreaterThan(changes.waits.data.fieldClock.parentId!);
+        // It is a page like any other: the next place it gets is taken.
+        expect(await push(send, to(waits, null, back[0]!.data.fieldClock.parentId + 1), pageChange(`later-${i}`, null))).toBe(2);
+      }
+      expect(inCircles()).toEqual([]);
+    });
+
+    it("also when that is a page of another space, for an editor of both; else the row is left out as any id that others wait for", async () => {
+      const plans = await admin.createPage(office, "Plans");
+      const table = await makeDatabase(robin, own, "Tasks");
+      // As an earlier version could store it: a page of the office waits for the row, and the database is below that page.
+      const hang = (id: string, parentId: string) => app.db.update(pages).set({ parentId }).where(eq(pages.id, id)).run();
+      hang(plans, "late");
+      hang(table, plans);
+      const before = everythingIn(office);
+      expect(await push(send, pageChange("late", table, { kind: "row" }))).toBe(0);
+      expect(stored("late")).toBeUndefined();
+      expect(everythingIn(office)).toEqual(before);
+      await join("editor");
+      const { seq } = changesSince(app.db, office, 0, null, 1000);
+      expect(await push(send, pageChange("late", table, { kind: "row" }))).toBe(1);
+      expect([plans, table, "late"].map(parentOf)).toEqual([null, plans, table]);
+      expect(stored(plans)!.workspaceId).toBe(office);
+      expect(changesSince(app.db, office, seq, "computer-0001").changes).toEqual([expect.objectContaining({ id: plans, data: expect.objectContaining({ parentId: null }) })]);
+      expect(inCircles()).toEqual([]);
+    });
+
+    it("and so does the hidden page of a synced block", async () => {
+      expect(await push(send, to("first", "block"), pageChange("second", "first"))).toBe(2);
+      expect(await push(send, pageChange("block", "second", { kind: "block" }))).toBe(1);
+      expect(["first", "second", "block"].map(parentOf)).toEqual([null, "first", "second"]);
+      // A row or a block that waited doesn't go there either, but the nearest page that can.
+      expect(await push(send, pageChange("hidden", "late", { kind: "block" }), pageChange("page", "hidden"), pageChange("list", "page", { kind: "database" }))).toBe(3);
+      expect(await push(send, pageChange("late", "list", { kind: "row" }))).toBe(1);
+      expect(["hidden", "page", "list", "late"].map(parentOf)).toEqual(["late", null, "page", "list"]);
+      expect(inCircles()).toEqual([]);
+    });
+  });
+
   it("is still left out when it is new and something else keeps it out: an id that others wait for, or a parent elsewhere", async () => {
     const plans = await admin.createPage(office, "Plans");
     expect(await pushTo(office, bySession(admin), pageChange("waits", "awaited", {}, office))).toBe(1);

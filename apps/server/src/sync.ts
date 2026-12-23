@@ -687,13 +687,16 @@ export function letGoOfOthers(tx: DbLike, workspaceId: string, peer: string, add
   if (!others.length) return;
   asOwnChange(tx, peer, () => {
     for (const p of others) {
-      const at = Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), (p.fieldClock?.parentId ?? 0) + 1));
+      const at = laterThan(p.fieldClock?.parentId ?? 0);
       tx.update(pages).set({ parentId: null }).where(eq(pages.id, p.id)).run();
       // The trigger gave it the time of this server, which the clock of a computer may be ahead of.
       tx.update(pages).set({ fieldClock: { ...p.fieldClock, parentId: at } }).where(eq(pages.id, p.id)).run();
     }
   });
 }
+
+/** Now, or right after these times: the clock of a computer may be ahead of this one. */
+const laterThan = (...times: number[]) => Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), ...times.map((at) => at + 1)));
 
 /** While a push of `peer` is applied: what `fn` changes is recorded as changed here, so that every computer hears of it. */
 function asOwnChange(tx: DbLike, peer: string, fn: () => void): void {
@@ -769,21 +772,21 @@ export async function applyChanges(
       if (at > (pushedPages.get(c.id)?.at ?? -1)) pushedPages.set(c.id, { parentId: c.data.parentId, at, kind: c.data.kind });
     }
     /** Where the pages were before anything of this was stored: the pages above, those named as their parents, and all above these. */
-    const storedPages = new Map<string, { parentId: string | null; space: string; at: number }>();
+    const storedPages = new Map<string, { parentId: string | null; space: string; at: number; kind: SyncPage["kind"] }>();
     const readPlaces = (tx: Pick<Db, "all">) => {
       const ids = new Set([...pushedPages].flatMap(([id, { parentId }]) => [id, parentId]));
       if (!ids.size) return;
       // One question for all of them. UNION comes to each page once, so the way up ends in a circle that is stored already.
-      const found = tx.all<{ id: string; parentId: string | null; space: string; at: number | null }>(sql`
+      const found = tx.all<{ id: string; parentId: string | null; space: string; at: number | null; kind: SyncPage["kind"] }>(sql`
         WITH RECURSIVE above(id) AS (
           SELECT value FROM json_each(${JSON.stringify([...ids].filter((id) => id !== null))})
           UNION
           SELECT p.parent_id FROM pages p JOIN above ON p.id = above.id WHERE p.parent_id IS NOT NULL
         )
-        SELECT p.id, p.parent_id AS parentId, p.workspace_id AS space, json_extract(p.field_clock, '$.parentId') AS at
+        SELECT p.id, p.parent_id AS parentId, p.workspace_id AS space, json_extract(p.field_clock, '$.parentId') AS at, p.kind
         FROM above CROSS JOIN pages p ON p.id = above.id
       `);
-      for (const { id, parentId, space, at } of found) storedPages.set(id, { parentId, space, at: at ?? 0 });
+      for (const { id, parentId, space, at, kind } of found) storedPages.set(id, { parentId, space, at: at ?? 0, kind });
     };
     const mayPush = opts.pusher ? pushRights(db, opts.pusher) : () => true;
     /**
@@ -863,12 +866,17 @@ export async function applyChanges(
      *
      * Of the pages whose changes close a circle, those that are stored already keep their place: all of them, so that the order of the
      * changes makes no difference. The new pages among them are then taken as they come. Where every such page is new, as when the
-     * circle comes in several pushes and this one closes it, they are stored at the top of the space; a new row stays in its database
-     * if there is another new page to put there, as no one can move a row back into one. A new page is never left out for a circle: it
-     * would be lost with all it holds, as nothing sends it again. Pages that keep their old place may close another circle with it: it is
-     * looked at again until none is left.
+     * circle comes in several pushes and this one closes it, they are stored at the top of the space. A new page is never left out for
+     * a circle: it would be lost with all it holds, as nothing sends it again. Pages that keep their old place may close another circle
+     * with it: it is looked at again until none is left.
+     *
+     * Two kinds don't go to the top while anything else can: a row, which only its database shows and which nobody can move back into
+     * it, and the hidden page of a synced block, which is shown nowhere by itself and has its readers from the page it was made in.
+     * If they are all that is new on the circle, the stored page that waited for one goes to the top instead (see waitedFor).
      */
     const circling = new Set<string>();
+    /** The stored pages that go to the top of their space in place of a new row. */
+    const waited = new Set<string>();
     const findCircles = (followed: ReadonlySet<string>) => {
       /** Whether a page gets the place that these changes give it, by the same rules as where it is stored below. */
       const moves = (id: string, to: { parentId: string | null; at: number }): boolean => {
@@ -895,6 +903,21 @@ export async function applyChanges(
         for (const id of passed) joins.set(id, join);
         return join;
       };
+      /**
+       * The last stored page on the way up from a new row, before that comes back to it: the one that names the row as its parent. It is
+       * of this space, or of one that the pusher may push into, or the row's id would be taken (see isTaken).
+       */
+      const waitedFor = (rows: string[]): string | null => {
+        // Always the same one, whatever the order of the changes.
+        const row = [...rows].sort()[0]!;
+        let found: string | null = null;
+        for (let at = pushedPages.get(row)!.parentId; at !== null && at !== row; ) {
+          const stored = storedPages.get(at);
+          if (stored && inTree(stored) && (stored.space === workspaceId || mayPush(stored.space))) found = at;
+          at = (stored ?? pushedPages.get(at))?.parentId ?? null;
+        }
+        return found;
+      };
       for (let more = true; more; ) {
         more = false;
         const moved = new Set([...pushedPages].filter(([id, to]) => moves(id, to)).map(([id]) => id));
@@ -913,9 +936,15 @@ export async function applyChanges(
             if (moved.has(on)) movedOnIt.push(on);
           }
           const keepTheirPlace = movedOnIt.filter((id) => storedPages.has(id));
-          // Rows, and the hidden pages of synced blocks, are shown only by what they belong to.
           const canGoToTheTop = movedOnIt.filter((id) => inTree(pushedPages.get(id)!));
-          for (const id of [keepTheirPlace, canGoToTheTop, movedOnIt].find((list) => list.length) ?? []) circling.add(id);
+          const instead = keepTheirPlace.length || canGoToTheTop.length || !movedOnIt.length ? null : waitedFor(movedOnIt);
+          if (instead !== null) {
+            waited.add(instead);
+            // Whatever these changes say of its place would lead back to the row.
+            circling.add(instead);
+            storedPages.set(instead, { ...storedPages.get(instead)!, parentId: null });
+            joins.clear();
+          } else for (const id of [keepTheirPlace, canGoToTheTop, movedOnIt].find((list) => list.length) ?? []) circling.add(id);
           if (movedOnIt.length) more = true;
         }
       }
@@ -938,6 +967,17 @@ export async function applyChanges(
         if (opts.pusher) askWhoWaits(tx);
         readPlaces(tx);
         findCircles(new Set(opts.followMoves ? tx.select({ id: syncLinks.workspaceId }).from(syncLinks).all().map((l) => l.id) : []));
+        const giveWay = () => {
+          for (const id of waited) {
+            const { fieldClock } = tx.select({ fieldClock: pages.fieldClock }).from(pages).where(eq(pages.id, id)).get()!;
+            const at = opts.pusher ? laterThan(fieldClock?.parentId ?? 0, pushedPages.get(id)?.at ?? 0) : 0;
+            tx.update(pages).set({ parentId: null }).where(eq(pages.id, id)).run();
+            tx.update(pages).set({ fieldClock: { ...fieldClock, parentId: at } }).where(eq(pages.id, id)).run();
+          }
+        };
+        // Told to every computer and with such a time, as for a new page that goes to the top (below).
+        if (waited.size && opts.pusher) asOwnChange(tx, peer, giveWay);
+        else giveWay();
         for (const c of upserts) {
           if (c.deleted) continue;
           if (c.entity === "attachment") {
@@ -1044,7 +1084,7 @@ export async function applyChanges(
             // computer that gets the changes of a server it has no time: the next place that the server sends is taken.
             const toTheTop = !row && circling.has(p.id);
             if (toTheTop) {
-              const at = opts.pusher ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), place.at + 1)) : 0;
+              const at = opts.pusher ? laterThan(place.at) : 0;
               p = { ...p, parentId: null, fieldClock: { ...p.fieldClock, parentId: at } };
             } else if (circling.has(p.id) || (opts.pusher && p.parentId !== (row?.parentId ?? null) && placeOf(p.parentId) === "elsewhere")) {
               if (!row) continue;
