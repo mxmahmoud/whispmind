@@ -1,9 +1,12 @@
-import { useState } from "react";
-import { Check, Plus } from "lucide-react";
+import { useEffect, useId, useRef, useState, type DragEvent } from "react";
+import { Check, GripVertical, Plus } from "lucide-react";
 import { OPTION_COLORS, STATUS_GROUPS, orderedOptions, statusGroupOf, type DatabaseProperty, type SelectOption, type StatusGroup } from "@whispmind/shared";
 import { OPTION_CLASSES } from "./format";
 import { t } from "@whispmind/shared";
 import { randomId } from "../lib/browser";
+import { forInputMethod } from "../lib/focus";
+import { usePopoverSide } from "./Popover";
+import { canDropOn, landsAfter, moveOptionTo, OPTION_DRAG_TYPE, pinnedFirst, startIndex } from "./optionOrder";
 
 /** An option's pill; a status shows a dot before its name, filled as the work advances. */
 export function OptionChip({ option, status }: { option: SelectOption; status?: boolean }) {
@@ -22,13 +25,20 @@ export const statusGroupLabel = (g: StatusGroup) => t(`status.group.${g}`);
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
-/** Choose (or create) one or several options of a select column. */
+/**
+ * Choose (or create) one or several options of a select column.
+ *
+ * The arrow keys walk through the options shown, and Enter picks the highlighted one. None is highlighted until
+ * something is typed or an arrow key pressed: Enter also opens the menu from its cell, and pressed once more, or held,
+ * it must not change the value.
+ */
 export function OptionPicker({
   prop,
   selected,
   multi,
   onChange,
   onCreate,
+  onReorder,
 }: {
   prop: DatabaseProperty;
   selected: string[];
@@ -36,65 +46,172 @@ export function OptionPicker({
   onChange: (ids: string[]) => void;
   /** Absent: only existing options can be picked (a locked database). */
   onCreate?: (name: string) => Promise<SelectOption>;
+  /** Present: the options can be put in another order by dragging them (with a mouse, while nothing is typed). */
+  onReorder?: (ids: string[]) => void;
 }) {
   const [query, setQuery] = useState("");
-  const options = orderedOptions(prop);
+  // The highlighted row; -1 for none.
+  const [active, setActive] = useState(-1);
+  // The choice as the menu opened: a multi-select lists it first, and keeps that order while options are ticked.
+  const [pinned] = useState(() => (multi ? selected : []));
   const status = prop.type === "status";
-  const filtered = options.filter((o) => norm(o.name).includes(norm(query)));
-  const exact = options.find((o) => norm(o.name) === norm(query));
+  const options = pinnedFirst(orderedOptions(prop), pinned);
+  const matching = (text: string) => options.filter((o) => norm(o.name).includes(norm(text)));
+  const named = (text: string) => options.find((o) => norm(o.name) === norm(text));
+  const filtered = matching(query);
+  const exact = named(query);
+  const groups = status ? STATUS_GROUPS.map((g) => ({ g, list: filtered.filter((o) => statusGroupOf(o) === g) })) : [{ g: null, list: filtered }];
+  // What the arrow keys walk through, as shown; "Create" comes last.
+  const visible = groups.flatMap(({ list }) => list);
+  const canCreate = !!query.trim() && !exact && !!onCreate;
+  const count = visible.length + (canCreate ? 1 : 0);
+  const current = Math.min(active, count - 1);
+
+  // Opened above the cell: the field goes last, against the cell, and the options above it.
+  const above = usePopoverSide() === "above";
+  const listRef = useRef<HTMLDivElement>(null);
+  const uid = useId();
+  const rowId = (i: number) => `${uid}-${i}`;
+  useEffect(() => {
+    if (current >= 0) listRef.current?.querySelector(`[data-index='${current}']`)?.scrollIntoView?.({ block: "nearest" });
+  }, [current, query]);
 
   const toggle = (id: string) => {
     if (multi) onChange(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]);
     else onChange(selected[0] === id ? [] : [id]);
   };
+  const clear = () => {
+    setQuery("");
+    setActive(-1);
+  };
+  const create = async () => {
+    const o = await onCreate!(query.trim());
+    onChange(multi ? [...selected, o.id] : [o.id]);
+    clear();
+  };
+  /** Enter on a row. */
+  const pick = (i: number) => {
+    const o = visible[i];
+    if (!o) return void create();
+    // The one option already chosen stays: only a click on it empties the cell.
+    if (multi || selected[0] !== o.id) toggle(o.id);
+    // The whole list is back, without a highlight: a second Enter must not take what is first in it. Without a search
+    // the highlight stays, to go on from there.
+    if (query) clear();
+  };
+
+  // Dragging. The places are those of the column's own order, which each part of the list shows as it is.
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const stored = prop.config.options ?? [];
+  const draggable = !!onReorder && !query && stored.length > 1;
+  const endDrag = () => {
+    setDragged(null);
+    setOver(null);
+  };
+  const dropRow = (id: string) => {
+    if (!dragged || !onReorder || !canDropOn(stored, status, dragged, id, multi ? pinned : undefined)) return {};
+    return {
+      onDragOver: (e: DragEvent) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setOver(id);
+      },
+      // Into a part of the same row: still over it.
+      onDragLeave: (e: DragEvent) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(null),
+      onDrop: (e: DragEvent) => {
+        e.preventDefault();
+        endDrag();
+        const next = moveOptionTo(stored, dragged, id);
+        if (next !== stored) onReorder(next.map((o) => o.id));
+      },
+    };
+  };
+  /** A line where the dragged option would land. */
+  const landing = (id: string) => (over !== id || !dragged ? "" : landsAfter(stored, dragged, id) ? "shadow-[inset_0_-2px_0_0_#60a5fa]" : "shadow-[inset_0_2px_0_0_#60a5fa]");
+
+  const rowClass = (i: number) => `flex w-full items-center gap-2 rounded px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${i === current ? "bg-neutral-100 dark:bg-neutral-800" : ""}`;
 
   return (
-    <div>
+    <div className={above ? "flex flex-col-reverse" : undefined}>
       <input
         autoFocus
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={async (e) => {
-          if (e.key !== "Enter" || !query.trim()) return;
-          e.preventDefault();
-          if (exact) toggle(exact.id);
-          else if (onCreate) {
-            const o = await onCreate(query.trim());
-            onChange(multi ? [...selected, o.id] : [o.id]);
-          }
-          setQuery("");
+        onChange={(e) => {
+          const text = e.target.value;
+          setQuery(text);
+          setActive(text.trim() ? startIndex(matching(text), named(text)?.id) : -1);
         }}
+        onKeyDown={(e) => {
+          if (forInputMethod(e.nativeEvent)) return;
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            if (count) setActive(e.key === "ArrowDown" ? (current + 1) % count : current > 0 ? current - 1 : count - 1);
+            e.preventDefault();
+          } else if (e.key === "Enter") {
+            // Held down, since it opened the cell or picked the last option: once is enough.
+            if (e.repeat) return e.preventDefault();
+            if (current < 0) return;
+            e.preventDefault();
+            pick(current);
+          }
+        }}
+        spellCheck={false}
+        autoCorrect="off"
+        autoCapitalize="off"
+        autoComplete="off"
+        role="combobox"
+        aria-expanded
+        aria-controls={`${uid}-list`}
+        aria-activedescendant={current >= 0 ? rowId(current) : undefined}
         placeholder={t(!onCreate ? "option.search" : multi ? "option.searchMany" : "option.searchOne")}
-        className="mb-1 w-full rounded border border-neutral-200 bg-transparent px-2 py-1.5 outline-none focus:border-neutral-400 dark:border-neutral-700"
+        className={`${above ? "mt-1" : "mb-1"} w-full rounded border border-neutral-200 bg-transparent px-2 py-1.5 outline-none focus:border-neutral-400 dark:border-neutral-700`}
       />
-      <div className="max-h-64 overflow-y-auto">
-        {(status ? STATUS_GROUPS.map((g) => ({ g, list: filtered.filter((o) => statusGroupOf(o) === g) })) : [{ g: null, list: filtered }]).map(
+      <div ref={listRef} id={`${uid}-list`} role="listbox" aria-multiselectable={multi || undefined} className="max-h-64 overflow-y-auto">
+        {groups.map(
           ({ g, list }) =>
             (!g || list.length > 0) && (
-              <div key={g ?? "all"}>
+              <div key={g ?? "all"} role={g ? "group" : "presentation"} aria-label={g ? statusGroupLabel(g) : undefined}>
                 {g && <p className="px-2 pb-0.5 pt-1.5 text-xs text-neutral-500">{statusGroupLabel(g)}</p>}
-                {list.map((o) => (
-                  <button
-                    key={o.id}
-                    onClick={() => toggle(o.id)}
-                    className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                  >
-                    <OptionChip option={o} status={status} />
-                    {selected.includes(o.id) && <Check size={14} />}
-                  </button>
-                ))}
+                {list.map((o) => {
+                  const i = visible.indexOf(o);
+                  return (
+                    <div key={o.id} role="presentation" className={`group/option relative rounded ${dragged === o.id ? "opacity-40" : ""} ${landing(o.id)}`} {...dropRow(o.id)}>
+                      {draggable && (
+                        // With a mouse only: on a touch screen the column's settings have arrows.
+                        <span
+                          draggable
+                          title={t("option.drag")}
+                          onDragStart={(e) => {
+                            e.dataTransfer.effectAllowed = "move";
+                            e.dataTransfer.setData(OPTION_DRAG_TYPE, o.id);
+                            setDragged(o.id);
+                          }}
+                          onDragEnd={endDrag}
+                          className="absolute inset-y-0 left-0 flex cursor-grab items-center text-neutral-400 opacity-0 hover:text-neutral-600 active:cursor-grabbing group-hover/option:opacity-100 touch:hidden dark:hover:text-neutral-200"
+                          data-option-grip
+                        >
+                          <GripVertical size={14} />
+                        </span>
+                      )}
+                      <button
+                        id={rowId(i)}
+                        data-index={i}
+                        role="option"
+                        aria-selected={selected.includes(o.id)}
+                        onClick={() => toggle(o.id)}
+                        className={`${rowClass(i)} justify-between ${draggable ? "pl-4 touch:pl-2" : ""}`}
+                      >
+                        <OptionChip option={o} status={status} />
+                        {selected.includes(o.id) && <Check size={14} />}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             ),
         )}
-        {query.trim() && !exact && onCreate && (
-          <button
-            onClick={async () => {
-              const o = await onCreate(query.trim());
-              onChange(multi ? [...selected, o.id] : [o.id]);
-              setQuery("");
-            }}
-            className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
-          >
+        {canCreate && (
+          <button id={rowId(visible.length)} data-index={visible.length} role="option" aria-selected={false} onClick={() => void create()} className={`${rowClass(visible.length)} text-left`}>
             <Plus size={14} /> {t("option.create", { name: query.trim() })}
           </button>
         )}

@@ -10,6 +10,7 @@ import {
   type DateValue,
   type FileValue,
   type FormulaResult,
+  type PropertyType,
   type RelatedRow,
   type RollupValue,
   type SelectOption,
@@ -24,7 +25,7 @@ import { formatCalc, formatDate, formatDateString, formatNumber, numberFormatOf,
 import { useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
 import { OptionChip, OptionPicker } from "./OptionPicker";
-import { Popover } from "./Popover";
+import { Popover, usePopoverSide } from "./Popover";
 import { ButtonAction } from "../buttons/ButtonAction";
 import { pluginCell } from "../plugins/PluginCell";
 import { linkHref, phoneHref, t, uniqueIdText } from "@whispmind/shared";
@@ -42,6 +43,8 @@ export interface CellProps {
   onChange: (value: CellValue) => void;
   /** Absent: new options can't be added (a locked database). */
   onCreateOption?: (name: string) => Promise<SelectOption>;
+  /** Present: the options can be put in order by dragging them in the cell's menu. */
+  onReorderOptions?: (ids: string[]) => void;
   /** "table": compact, one line. "panel": property list of an opened row. */
   variant?: "table" | "panel";
   /** Address of an attached file (differs on public pages). */
@@ -62,6 +65,8 @@ export interface CellProps {
 const CLIP = "inline-block max-w-full truncate align-top";
 const LINK = "text-blue-600 underline dark:text-blue-400";
 const EMPTY = <span className="text-neutral-300 dark:text-neutral-600">{t("cell.empty")}</span>;
+/** Types whose menu has a search field, kept against the cell when the menu opens above it. */
+const SEARCHED: PropertyType[] = ["select", "multi_select", "status", "relation"];
 
 /** Displays a cell and edits it in place, with an editor suited to the column type. */
 export function Cell(props: CellProps) {
@@ -124,7 +129,12 @@ export function Cell(props: CellProps) {
     >
       {editing && inline ? <InlineEditor {...props} onDone={() => setEditing(false)} /> : <Display {...props} />}
       {editing && !inline && (
-        <Popover anchor={ref.current} onClose={() => setEditing(false)} width={prop.type === "date" ? 340 : prop.type === "file" ? 300 : 260}>
+        <Popover
+          anchor={ref.current}
+          onClose={() => setEditing(false)}
+          width={prop.type === "date" ? 340 : prop.type === "file" ? 300 : 260}
+          hug={SEARCHED.includes(prop.type)}
+        >
           <PopupEditor {...props} />
         </Popover>
       )}
@@ -348,7 +358,7 @@ function InlineEditor({ prop, value, onChange, onDone }: CellProps & { onDone: (
 }
 
 function PopupEditor(props: CellProps) {
-  const { prop, value, onChange, onCreateOption } = props;
+  const { prop, value, onChange, onCreateOption, onReorderOptions } = props;
   if (prop.type === "select" || prop.type === "multi_select" || prop.type === "status") {
     const multi = prop.type === "multi_select";
     const selected = value === null || value === undefined ? [] : multi ? (value as string[]) : [value as string];
@@ -359,6 +369,7 @@ function PopupEditor(props: CellProps) {
         selected={selected}
         onChange={(ids) => onChange(multi ? (ids.length ? ids : null) : (ids[0] ?? null))}
         onCreate={onCreateOption}
+        onReorder={onReorderOptions}
       />
     );
   }
@@ -498,14 +509,16 @@ function RelationPicker({ prop, value, onChange }: CellProps) {
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase();
   const rows = (target.data?.rows ?? []).filter((r) => norm(pageTitle(r.title)).includes(norm(query)));
+  // Opened above the cell: the field goes last, against the cell, and the rows above it.
+  const above = usePopoverSide() === "above";
   return (
-    <div>
+    <div className={above ? "flex flex-col-reverse" : undefined}>
       <input
         autoFocus
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t("cell.searchIn", { title: pageTitle(target.data?.title ?? "") })}
-        className="mb-1 w-full rounded border border-neutral-200 bg-transparent px-2 py-1.5 outline-none focus:border-neutral-400 dark:border-neutral-700"
+        className={`${above ? "mt-1" : "mb-1"} w-full rounded border border-neutral-200 bg-transparent px-2 py-1.5 outline-none focus:border-neutral-400 dark:border-neutral-700`}
       />
       <div className="max-h-64 overflow-y-auto">
         {target.isError && <p className="px-2 py-1 text-neutral-500">{t("cell.relatedUnavailable")}</p>}

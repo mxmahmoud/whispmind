@@ -1,0 +1,230 @@
+import { act } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { t, type DatabaseData, type DatabaseProperty, type PropertyConfig, type SelectOption } from "@whispmind/shared";
+import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+
+// The options in a column's settings: the arrows and the grip that put them in order.
+
+vi.hoisted(() => {
+  // The shared UI components read the page as they load; the editor, reached through the button editor, too.
+  const g = globalThis as Record<string, unknown>;
+  g.document = { querySelector: () => null, documentElement: { style: {} }, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
+  g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+});
+vi.mock("../src/lib/api", async (original) => ({ ...(await original<object>()), api: async () => ({ users: [], pages: [], results: [] }) }));
+vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
+
+import { PropertyMenu } from "../src/database/PropertyMenu";
+
+const option = (id: string, name: string, group?: SelectOption["group"]): SelectOption => ({ id, name, color: "gray", ...(group ? { group } : {}) });
+const PRIORITIES = [option("low", "Low"), option("mid", "Medium"), option("high", "High")];
+const STAGES = [option("new", "New", "todo"), option("later", "Later", "todo"), option("doing", "Under way", "in_progress"), option("done", "Finished", "done")];
+
+let doc: FakeDocument;
+let root: { render: (node: React.ReactNode) => void; unmount: () => void } | null = null;
+let orders: string[][] = [];
+let configs: PropertyConfig[] = [];
+
+beforeEach(() => {
+  doc = new FakeDocument();
+  orders = [];
+  configs = [];
+  Object.assign(FakeNode.prototype, { getBoundingClientRect: () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }) });
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false }) }));
+  vi.stubGlobal("HTMLElement", FakeNode);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  vi.unstubAllGlobals();
+});
+
+async function open(type: "select" | "status" | "multi_select", options: SelectOption[], { ordered = true, config = {} }: { ordered?: boolean; config?: PropertyConfig } = {}) {
+  const { createRoot } = await import("react-dom/client");
+  const prop = { id: "p1", name: "Column", type, position: 1, config: { options, ...config } } as unknown as DatabaseProperty;
+  const data = { id: "db1", title: "Ideas", properties: [prop], views: [], rows: [], people: {} } as unknown as DatabaseData;
+  root = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);
+  await act(async () =>
+    root!.render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <PropertyMenu
+            prop={prop}
+            properties={[prop]}
+            databaseId="db1"
+            data={data}
+            onRename={() => {}}
+            onChangeType={() => {}}
+            onChangeConfig={(c) => configs.push(c)}
+            onReorderOptions={ordered ? (ids) => orders.push(ids) : undefined}
+            onDelete={() => {}}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ),
+  );
+}
+
+const all = (selector: string, within: FakeNode = doc.body) => within.querySelectorAll(selector);
+const labelled = (label: string) => all("button").find((b) => b.getAttribute("aria-label") === label);
+const up = (name: string) => labelled(t("option.moveUp", { name }))!;
+const down = (name: string) => labelled(t("option.moveDown", { name }))!;
+const rowOf = (id: string) => all(`[data-option-row='${id}']`)[0]!;
+const classes = (node: FakeNode) => (node.getAttribute("class") ?? "").split(" ");
+const click = (node: FakeNode) => act(async () => press(node));
+
+describe("the arrows of an option", () => {
+  it("are there only where the order can be changed, and for more than one option", async () => {
+    await open("select", PRIORITIES, { ordered: false });
+    expect(up("Medium")).toBeUndefined();
+    expect(all("[data-option-grip]")).toHaveLength(0);
+    await act(async () => root?.unmount());
+    await open("select", [PRIORITIES[0]!]);
+    expect(up("Low")).toBeUndefined();
+    expect(all("[data-option-grip]")).toHaveLength(0);
+    await act(async () => root?.unmount());
+    await open("select", PRIORITIES);
+    expect(up("Medium")).toBeDefined();
+    expect(down("Medium")).toBeDefined();
+    expect(all("[data-option-grip]")).toHaveLength(3);
+  });
+
+  it("send every id in the new order, and never the settings of the column", async () => {
+    await open("select", PRIORITIES);
+    await click(up("High"));
+    await click(down("Low"));
+    expect(orders).toEqual([
+      ["low", "high", "mid"],
+      ["mid", "low", "high"],
+    ]);
+    expect(configs).toEqual([]);
+  });
+
+  it("do nothing at the ends, where they keep the keyboard's focus", async () => {
+    await open("multi_select", PRIORITIES);
+    for (const end of [up("Low"), down("High")]) {
+      expect(end.getAttribute("aria-disabled")).toBe("true");
+      expect(propsOf(end).disabled).toBeUndefined();
+      await click(end);
+    }
+    expect(orders).toEqual([]);
+    for (const other of [down("Low"), up("Medium"), down("Medium"), up("High")]) expect(other.getAttribute("aria-disabled")).toBe("false");
+  });
+
+  it("move a status option within its category", async () => {
+    await open("status", STAGES);
+    expect(down("Later").getAttribute("aria-disabled")).toBe("true");
+    expect(up("Under way").getAttribute("aria-disabled")).toBe("true");
+    expect(down("Under way").getAttribute("aria-disabled")).toBe("true");
+    await click(down("Later"));
+    await click(up("Finished"));
+    expect(orders).toEqual([]);
+    await click(up("Later"));
+    expect(orders).toEqual([["later", "new", "doing", "done"]]);
+    expect(configs).toEqual([]);
+  });
+
+  it("are 44 px high and wide on a phone, on a line of their own, and submit nothing", async () => {
+    await open("select", PRIORITIES);
+    for (const arrow of [up("Medium"), down("Medium")]) {
+      expect(classes(arrow)).toEqual(expect.arrayContaining(["max-md:min-h-11", "max-md:min-w-11", "touch:min-h-11", "touch:min-w-11"]));
+      expect(propsOf(arrow).type).toBe("button");
+      expect(propsOf(arrow).title).toBe(arrow.getAttribute("aria-label"));
+      expect(classes(arrow.parentNode!)).toEqual(expect.arrayContaining(["max-md:basis-full", "max-md:order-last"]));
+    }
+    expect(classes(rowOf("mid"))).toContain("max-md:flex-wrap");
+  });
+});
+
+describe("the grip of an option", () => {
+  const event = (at: FakeNode, to: FakeNode | null = null) => {
+    const data: Record<string, string> = {};
+    const e = { currentTarget: at, relatedTarget: to, taken: false, data, dataTransfer: { effectAllowed: "", dropEffect: "", setData: (kind: string, value: string) => (data[kind] = value) } };
+    return Object.assign(e, { preventDefault: () => (e.taken = true) });
+  };
+  const start = async (id: string) => {
+    const grip = all("[data-option-grip]", rowOf(id))[0]!;
+    const e = event(grip);
+    await act(async () => propsOf(grip).onDragStart(e));
+    return e;
+  };
+  const over = async (id: string) => {
+    const e = event(rowOf(id));
+    await act(async () => propsOf(rowOf(id)).onDragOver?.(e));
+    return e.taken;
+  };
+  const drop = (id: string) => act(async () => propsOf(rowOf(id)).onDrop?.(event(rowOf(id))));
+  const marked = () => all("[data-option-row]").filter((r) => classes(r).includes("ring-blue-400")).map((r) => r.getAttribute("data-option-row"));
+
+  it("carries the option's id under a type of the app's own, and no text a field would take", async () => {
+    await open("select", PRIORITIES);
+    const e = await start("mid");
+    expect(e.data).toEqual({ "application/x-whispmind-option": "mid" });
+    // A finger uses the arrows.
+    expect(classes(all("[data-option-grip]")[0]!)).toContain("touch:hidden");
+  });
+
+  it("puts the option in the place of the one it is dropped on", async () => {
+    await open("select", PRIORITIES);
+    await start("low");
+    expect(await over("low")).toBe(false);
+    expect(await over("high")).toBe(true);
+    expect(marked()).toEqual(["high"]);
+    await drop("high");
+    expect(orders).toEqual([["mid", "high", "low"]]);
+    expect(configs).toEqual([]);
+    expect(marked()).toEqual([]);
+  });
+
+  it("marks the row only while the option is over it", async () => {
+    await open("select", PRIORITIES);
+    await start("low");
+    await over("mid");
+    // Onto the name in the same row, then onto another row.
+    await act(async () => propsOf(rowOf("mid")).onDragLeave(event(rowOf("mid"), rowOf("mid").children[0]!)));
+    expect(marked()).toEqual(["mid"]);
+    await act(async () => propsOf(rowOf("mid")).onDragLeave(event(rowOf("mid"), rowOf("high"))));
+    expect(marked()).toEqual([]);
+    await act(async () => propsOf(all("[data-option-grip]", rowOf("low"))[0]).onDragEnd());
+    expect(await over("mid")).toBe(false);
+  });
+
+  it("changes nothing on an option of another category", async () => {
+    await open("status", STAGES);
+    await start("new");
+    expect(await over("done")).toBe(false);
+    await drop("done");
+    expect(orders).toEqual([]);
+    expect(await over("later")).toBe(true);
+    await drop("later");
+    expect(orders).toEqual([["later", "new", "doing", "done"]]);
+    expect(configs).toEqual([]);
+  });
+});
+
+describe("the default value of the column", () => {
+  it.each([
+    ["select", "mid"],
+    ["multi_select", ["low", "mid"]],
+  ] as const)("stays when its menu is opened with Enter and Enter is pressed again (%s)", async (type, value) => {
+    await open(type, PRIORITIES, { config: { default: value as never } });
+    const cell = all("[role='gridcell']", all("[data-default-value]")[0]!)[0]!;
+    await act(async () => propsOf(cell).onKeyDown({ key: "Enter", preventDefault: () => {} }));
+    const menu = all(".nt-pop")[0]!;
+    const field = all("input", menu)[0]!;
+    expect(propsOf(field).placeholder).toBe(t("option.search"));
+    const enter = { key: "Enter", repeat: false, nativeEvent: { isComposing: false, keyCode: 13 }, preventDefault: () => {} };
+    await act(async () => propsOf(field).onKeyDown(enter));
+    await act(async () => propsOf(field).onKeyDown({ ...enter, repeat: true }));
+    expect(configs).toEqual([]);
+    // The order is changed above it, not here.
+    expect(all("[data-option-grip]", menu)).toHaveLength(0);
+    // A click still chooses.
+    await click(all("[role='option']", menu).find((r) => r.textContent.trim() === "High")!);
+    expect(configs).toHaveLength(1);
+  });
+});

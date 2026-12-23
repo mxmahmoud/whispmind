@@ -26,6 +26,7 @@ import { showAlert } from "../lib/confirm";
 import { Popover } from "./Popover";
 import { useSession } from "../lib/session";
 import { visibilityLabel } from "./propertyVisibility";
+import { optionIds, withOptionOrder } from "./optionOrder";
 
 interface RowData {
   properties: DatabaseProperty[];
@@ -152,12 +153,32 @@ export function RowProperties({
     onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ["database-row"] }), qc.invalidateQueries({ queryKey: ["database"] })]),
   });
 
+  const showOrder = (propId: string, order: string[]) => qc.setQueryData<RowData>(key, (d) => (d ? { ...d, properties: withOptionOrder(d.properties, propId, order) } : d));
+  const reorder = useMutation({
+    // The order of the options alone, for the same reason.
+    mutationFn: ({ propId, optionOrder }: { propId: string; optionOrder: string[] }) =>
+      api(`/databases/${databaseId}/properties/${propId}`, { method: "PATCH", body: { optionOrder } }),
+    onMutate: async ({ propId, optionOrder }) => {
+      // An answer on its way holds the order as it was.
+      await qc.cancelQueries({ queryKey: key, exact: true });
+      const before = optionIds(qc.getQueryData<RowData>(key)?.properties, propId);
+      showOrder(propId, optionOrder);
+      return before;
+    },
+    onError: (err, { propId }, before) => {
+      // Not saved: the order goes back at once, for when the row can't be read again either.
+      if (before) showOrder(propId, before);
+      void showAlert(err instanceof Error ? err.message : String(err));
+    },
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ["database-row"] }), qc.invalidateQueries({ queryKey: ["database"] })]),
+  });
+
   if (!q.data || mode === "hidden") return null;
   const { properties, row, role, propertiesEditable = false, people, related, rollupTargets } = q.data;
   // A row locked on its own keeps its cells too.
   const editable = atLeast(role, "editor") && !locked;
-  // Where a property shows is a setting of the database's column: offered to those who can change the columns (not on
-  // a locked database, nor with a share of this row alone).
+  // Where a property shows and the order of its options are settings of the database's column: offered to those who can
+  // change the columns (not on a locked database, nor with a share of this row alone).
   const columnsEditable = editable && propertiesEditable;
   const { shown, more } = splitRowProperties(
     properties.filter((p) => p.type !== "title"),
@@ -190,6 +211,7 @@ export function RowProperties({
           variant="panel"
           onChange={(value) => update.mutate({ propId: p.id, value })}
           onCreateOption={columnsEditable ? createOption(p) : undefined}
+          onReorderOptions={columnsEditable ? (optionOrder) => reorder.mutate({ propId: p.id, optionOrder }) : undefined}
         />
       </div>
     </div>

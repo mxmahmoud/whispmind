@@ -5,6 +5,7 @@ import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewCon
 import { api, apiIfChanged, getConnectivityGeneration } from "../lib/api";
 import { sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
 import { showAlert } from "../lib/confirm";
+import { optionIds, withOptionOrder } from "./optionOrder";
 
 export const dbKey = (id: string) => ["database", id] as const;
 /** View setting saves of a database, for editors that wait until none is in flight. */
@@ -236,13 +237,29 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   });
 
   const updateProperty = useMutation({
-    mutationFn: ({ propId, ...body }: { propId: string; name?: string; type?: PropertyType; config?: PropertyConfig; position?: number }) =>
+    // `optionOrder`: the ids of the column's options in their new order. Sent alone: the server puts the options it has
+    // in it, so one that somebody added meanwhile stays, with its cells.
+    mutationFn: ({ propId, ...body }: { propId: string; name?: string; type?: PropertyType; config?: PropertyConfig; optionOrder?: string[]; position?: number }) =>
       api<{ property: DatabaseProperty }>(`/databases/${id}/properties/${propId}`, { method: "PATCH", body }),
-    onMutate: ({ propId, name, config }) =>
-      patch((d) => ({ ...d, properties: d.properties.map((p) => (p.id === propId ? { ...p, ...(name ? { name } : {}), ...(config ? { config } : {}) } : p)) })),
+    onMutate: async ({ propId, name, config, optionOrder }) => {
+      // An answer on its way holds the column as it was: it must not come over this change, which the next one (another
+      // press on an arrow) starts from.
+      await qc.cancelQueries({ queryKey: key, exact: true });
+      const orderBefore = optionOrder && optionIds(qc.getQueryData<DatabaseData>(key)?.properties, propId);
+      patch((d) => {
+        const properties = d.properties.map((p) => (p.id === propId ? { ...p, ...(name ? { name } : {}), ...(config ? { config } : {}) } : p));
+        return { ...d, properties: optionOrder ? withOptionOrder(properties, propId, optionOrder) : properties };
+      });
+      return { orderBefore };
+    },
     // Type changes convert values on the server: reload everything.
     onSettled: refreshColumns,
-    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
+    onError: (err, { propId }, context) => {
+      // An order that was not saved goes back at once: when the server can't be reached, reading it again fails too.
+      const before = context?.orderBefore;
+      if (before) patch((d) => ({ ...d, properties: withOptionOrder(d.properties, propId, before) }));
+      void showAlert(err instanceof Error ? err.message : String(err));
+    },
   });
 
   const deleteProperty = useMutation({

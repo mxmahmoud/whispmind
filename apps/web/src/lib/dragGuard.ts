@@ -9,7 +9,8 @@
 
 /**
  * What the app's own drag data types start with: pages and favorites of the sidebar, a page's space, tabs, board
- * cards and calendar rows (application/x-whispmind-page, -favorite, -page-space, -tab, -card, -row).
+ * cards, calendar rows and the options of a column (application/x-whispmind-page, -favorite, -page-space, -tab, -card,
+ * -row, -option).
  */
 export const APP_DRAG_PREFIX = "application/x-whispmind-";
 

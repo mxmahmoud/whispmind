@@ -326,6 +326,7 @@ export function TableView({
     await actions!.updateProperty.mutateAsync({ propId: prop.id, config: { ...prop.config, options: [...options, o] } });
     return o;
   };
+  const reorderOptions = (prop: DatabaseProperty) => (optionOrder: string[]) => actions!.updateProperty.mutate({ propId: prop.id, optionOrder });
 
   const menuProp = menu && data.properties.find((p) => p.id === menu.propId);
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
@@ -470,6 +471,7 @@ export function TableView({
                         rowHref={(id) => rowHref({ id } as DatabaseRow)}
                         onChange={(value: CellValue) => actions?.updateCell.mutate({ rowId: row.id, propId: c.prop.id, value })}
                         onCreateOption={structure ? createOption(c.prop) : undefined}
+                        onReorderOptions={structure ? reorderOptions(c.prop) : undefined}
                       />
                       </div>
                     </div>
@@ -487,6 +489,7 @@ export function TableView({
                       rowHref={(id) => rowHref({ id } as DatabaseRow)}
                       onChange={(value: CellValue) => actions?.updateCell.mutate({ rowId: row.id, propId: c.prop.id, value })}
                       onCreateOption={structure ? createOption(c.prop) : undefined}
+                      onReorderOptions={structure ? reorderOptions(c.prop) : undefined}
                     />
                   )}
                   </WithBadges>

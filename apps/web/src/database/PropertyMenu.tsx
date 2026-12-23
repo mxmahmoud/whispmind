@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react";
-import { ArrowRightLeft, BellRing, EyeOff, Plus, Trash2, X } from "lucide-react";
+import { useMemo, useRef, useState, type DragEvent } from "react";
+import { ArrowRightLeft, BellRing, ChevronDown, ChevronUp, EyeOff, GripVertical, Plus, Trash2, X } from "lucide-react";
 import {
   buttonConfigSchema,
   emptyButtonConfig,
@@ -44,6 +44,7 @@ import { useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
 import { ButtonEditor } from "../buttons/ButtonEditor";
 import { newOption, statusGroupLabel } from "./OptionPicker";
+import { canDropOn, canMove, moveOption, moveOptionTo, OPTION_DRAG_TYPE } from "./optionOrder";
 import { askConfirm } from "../lib/confirm";
 import { visibilityLabel } from "./propertyVisibility";
 import { Cell } from "./Cell";
@@ -59,6 +60,7 @@ export function PropertyMenu({
   onRename,
   onChangeType,
   onChangeConfig,
+  onReorderOptions,
   onHide,
   onHideEverywhere,
   onDelete,
@@ -72,6 +74,8 @@ export function PropertyMenu({
   onRename: (name: string) => void;
   onChangeType: (type: PropertyType) => void;
   onChangeConfig: (config: PropertyConfig) => void;
+  /** Saves the order of the options on its own, as the list of their ids. Absent: it can't be changed here. */
+  onReorderOptions?: (ids: string[]) => void;
   onHide?: () => void;
   /** Hides the property in every view of the database. */
   onHideEverywhere?: () => void;
@@ -201,7 +205,7 @@ export function PropertyMenu({
           {t("property.includeTime")}
         </label>
       )}
-      {hasOptions(prop.type) && <OptionsEditor prop={prop} onChange={onChangeConfig} />}
+      {hasOptions(prop.type) && <OptionsEditor prop={prop} onChange={onChangeConfig} onReorder={onReorderOptions} />}
       {DEFAULT_VALUE_TYPES.includes(prop.type) && <DefaultValue prop={prop} onChange={onChangeConfig} field={field} />}
       {/* Guests can't set up steps that tell people. */}
       {prop.type === "date" && user && user.role !== "guest" && (
@@ -258,14 +262,83 @@ export function PropertyMenu({
   );
 }
 
-/** Options of a select, multi-select or status column: color, name, delete; a status's by category. */
-function OptionsEditor({ prop, onChange }: { prop: DatabaseProperty; onChange: (config: PropertyConfig) => void }) {
+/**
+ * Options of a select, multi-select or status column: color, name, order, delete; a status's by category. The order is
+ * changed with the arrows (a phone, the keyboard) or, with a mouse, by dragging an option by its grip onto another one.
+ */
+function OptionsEditor({ prop, onChange, onReorder }: { prop: DatabaseProperty; onChange: (config: PropertyConfig) => void; onReorder?: (ids: string[]) => void }) {
   const options = prop.config.options ?? [];
   const status = prop.type === "status";
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const ordered = !!onReorder && options.length > 1;
+  /** Saves another order, if it is one: the ids alone, never the options as this menu knows them. */
+  const reorder = (next: SelectOption[]) => next !== options && onReorder?.(next.map((o) => o.id));
+  const endDrag = () => {
+    setDragged(null);
+    setOver(null);
+  };
+  const dropRow = (id: string) => {
+    if (!dragged || !canDropOn(options, status, dragged, id)) return {};
+    return {
+      onDragOver: (e: DragEvent) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setOver(id);
+      },
+      // Onto a field or a button of the same row: still over it.
+      onDragLeave: (e: DragEvent) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(null),
+      onDrop: (e: DragEvent) => {
+        e.preventDefault();
+        endDrag();
+        reorder(moveOptionTo(options, dragged, id));
+      },
+    };
+  };
+  const arrow = (o: SelectOption, delta: -1 | 1) => {
+    const label = t(delta < 0 ? "option.moveUp" : "option.moveDown", { name: o.name });
+    const possible = canMove(options, status, o.id, delta);
+    return (
+      <button
+        type="button"
+        title={label}
+        aria-label={label}
+        // Not `disabled`, which would take the keyboard's focus away after the last move that was possible.
+        aria-disabled={!possible}
+        onClick={() => reorder(moveOption(options, status, o.id, delta))}
+        className={`flex shrink-0 items-center justify-center rounded text-neutral-400 max-md:min-h-11 max-md:min-w-11 touch:min-h-11 touch:min-w-11 ${
+          possible ? "hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200" : "cursor-default opacity-30"
+        }`}
+      >
+        {delta < 0 ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+      </button>
+    );
+  };
   const set = (next: SelectOption[]) => onChange({ ...prop.config, options: next });
   const patch = (id: string, change: Partial<SelectOption>) => set(options.map((x) => (x.id === id ? { ...x, ...change } : x)));
   const row = (o: SelectOption) => (
-    <div key={o.id} className="flex items-center gap-1">
+    <div
+      key={o.id}
+      className={`flex items-center gap-1 rounded max-md:flex-wrap touch:flex-wrap ${dragged === o.id ? "opacity-40" : ""} ${over === o.id ? "ring-1 ring-blue-400 ring-inset" : ""}`}
+      {...dropRow(o.id)}
+      data-option-row={o.id}
+    >
+      {ordered && (
+        <span
+          draggable
+          title={t("option.drag")}
+          onDragStart={(e) => {
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData(OPTION_DRAG_TYPE, o.id);
+            setDragged(o.id);
+          }}
+          onDragEnd={endDrag}
+          className="flex shrink-0 cursor-grab text-neutral-300 hover:text-neutral-500 active:cursor-grabbing touch:hidden dark:text-neutral-600 dark:hover:text-neutral-400"
+          data-option-grip
+        >
+          <GripVertical size={13} />
+        </span>
+      )}
       <select
         aria-label={t("option.colorOf", { name: o.name })}
         value={o.color}
@@ -303,6 +376,13 @@ function OptionsEditor({ prop, onChange }: { prop: DatabaseProperty; onChange: (
               </option>
             ))}
           </select>
+        </span>
+      )}
+      {ordered && (
+        // On a phone on a line of their own, after the rest: beside it, they would leave the name no room.
+        <span className="flex shrink-0 max-md:order-last max-md:basis-full max-md:justify-end touch:order-last touch:basis-full touch:justify-end">
+          {arrow(o, -1)}
+          {arrow(o, 1)}
         </span>
       )}
       <button
