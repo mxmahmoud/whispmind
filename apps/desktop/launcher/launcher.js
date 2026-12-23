@@ -31,12 +31,15 @@ const TEXT = {
     startingLocalSpace: "Démarrage de votre espace sur cet ordinateur…",
     slowHint: "Encore un instant…",
     chooseAnother: "Choisir un autre serveur",
+    stuckHint: "Si rien ne s'ouvre : le serveur est peut-être éteint ou injoignable, ou cet appareil ne fait pas confiance à son certificat HTTPS.",
     err_local: "L'espace local n'a pas pu démarrer. Détails dans le fichier server.log du dossier de l'application.",
     neverOpened: "jamais ouvert",
     insecure: "Ce serveur n'utilise pas HTTPS : votre mot de passe circulerait en clair sur le réseau.",
+    unverified: "Whispmind n'a pas pu confirmer le certificat HTTPS de ce serveur. S'il vient de votre propre autorité de certification, installez d'abord le certificat de cette autorité sur cet appareil : Android vérifie le certificat à chaque ouverture du serveur et n'ouvre rien à quoi il ne fait pas confiance.",
     err_invalid_url: "Cette adresse n'est pas valide. Exemple : notes.example.org",
     err_unreachable: "Impossible de joindre ce serveur. Vérifiez l'adresse et votre connexion.",
     err_timeout: "Le serveur ne répond pas (délai dépassé).",
+    localNetworkHint: "Si le serveur est sur votre réseau domestique : à partir d'Android 17, Whispmind ne l'atteint qu'une fois autorisé à accéder aux appareils à proximité (réglages d'Android, Applications, Whispmind, Autorisations).",
     err_tls: "Le certificat HTTPS de ce serveur n'est pas valide.",
     err_not_whispmind: "Un serveur répond à cette adresse, mais ce n'est pas Whispmind.",
     err_save_failed: "Le serveur répond, mais il n'a pas pu être enregistré sur cet appareil.",
@@ -69,12 +72,15 @@ const TEXT = {
     startingLocalSpace: "Starting your space on this computer…",
     slowHint: "Just a moment…",
     chooseAnother: "Choose another server",
+    stuckHint: "If nothing opens: the server may be off or out of reach, or this device does not trust its HTTPS certificate.",
     err_local: "The local space couldn't start. Details are in server.log, in the app's folder.",
     neverOpened: "never opened",
     insecure: "This server doesn't use HTTPS: your password would travel unencrypted over the network.",
+    unverified: "Whispmind could not confirm this server's HTTPS certificate. If it comes from your own certificate authority, install that authority's certificate on this device first: Android checks the certificate each time the server is opened, and opens nothing it does not trust.",
     err_invalid_url: "This address isn't valid. Example: notes.example.org",
     err_unreachable: "Can't reach this server. Check the address and your connection.",
     err_timeout: "The server isn't answering (timed out).",
+    localNetworkHint: "If the server is on your home network: from Android 17 on, Whispmind reaches it only once it may access nearby devices (Android's settings, Apps, Whispmind, Permissions).",
     err_tls: "This server's HTTPS certificate isn't valid.",
     err_not_whispmind: "Something answers at this address, but it isn't Whispmind.",
     err_save_failed: "The server answers, but it couldn't be saved on this device.",
@@ -107,12 +113,15 @@ const TEXT = {
     startingLocalSpace: "Dein Bereich auf diesem Computer wird gestartet…",
     slowHint: "Einen Moment noch…",
     chooseAnother: "Anderen Server wählen",
+    stuckHint: "Wenn sich nichts öffnet: Der Server ist vielleicht aus oder nicht erreichbar, oder dieses Gerät vertraut seinem HTTPS-Zertifikat nicht.",
     err_local: "Der lokale Bereich konnte nicht starten. Details stehen in der Datei server.log im Ordner der App.",
     neverOpened: "nie geöffnet",
     insecure: "Dieser Server verwendet kein HTTPS: Dein Passwort würde unverschlüsselt über das Netzwerk gesendet.",
+    unverified: "Whispmind konnte das HTTPS-Zertifikat dieses Servers nicht bestätigen. Stammt es von deiner eigenen Zertifizierungsstelle, installiere zuerst deren Zertifikat auf diesem Gerät: Android prüft das Zertifikat bei jedem Öffnen des Servers und öffnet nichts, dem es nicht vertraut.",
     err_invalid_url: "Diese Adresse ist ungültig. Beispiel: notes.example.org",
     err_unreachable: "Dieser Server ist nicht erreichbar. Prüfe die Adresse und deine Verbindung.",
     err_timeout: "Der Server antwortet nicht (Zeitüberschreitung).",
+    localNetworkHint: "Wenn der Server in deinem Heimnetz steht: Ab Android 17 erreicht Whispmind ihn erst, wenn es auf Geräte in der Nähe zugreifen darf (Android-Einstellungen, Apps, Whispmind, Berechtigungen).",
     err_tls: "Das HTTPS-Zertifikat dieses Servers ist ungültig.",
     err_not_whispmind: "Unter dieser Adresse antwortet ein Server, aber es ist nicht Whispmind.",
     err_save_failed: "Der Server antwortet, konnte aber nicht auf diesem Gerät gespeichert werden.",
@@ -145,12 +154,15 @@ const TEXT = {
     startingLocalSpace: "Iniciando tu espacio en este ordenador…",
     slowHint: "Un momento…",
     chooseAnother: "Elegir otro servidor",
+    stuckHint: "Si no se abre nada: puede que el servidor esté apagado o fuera de alcance, o que este dispositivo no confíe en su certificado HTTPS.",
     err_local: "El espacio local no ha podido iniciarse. Encontrarás los detalles en el archivo server.log de la carpeta de la aplicación.",
     neverOpened: "nunca abierto",
     insecure: "Este servidor no usa HTTPS: tu contraseña viajaría sin cifrar por la red.",
+    unverified: "Whispmind no ha podido confirmar el certificado HTTPS de este servidor. Si procede de tu propia autoridad de certificación, instala antes el certificado de esa autoridad en este dispositivo: Android comprueba el certificado cada vez que se abre el servidor y no abre nada en lo que no confíe.",
     err_invalid_url: "Esta dirección no es válida. Ejemplo: notes.example.org",
     err_unreachable: "No se puede contactar con este servidor. Comprueba la dirección y tu conexión.",
     err_timeout: "El servidor no responde (tiempo de espera agotado).",
+    localNetworkHint: "Si el servidor está en tu red doméstica: a partir de Android 17, Whispmind solo llega a él cuando puede acceder a los dispositivos cercanos (ajustes de Android, Aplicaciones, Whispmind, Permisos).",
     err_tls: "El certificado HTTPS de este servidor no es válido.",
     err_not_whispmind: "Algo responde en esta dirección, pero no es Whispmind.",
     err_save_failed: "El servidor responde, pero no se ha podido guardar en este dispositivo.",
@@ -183,12 +195,15 @@ const TEXT = {
     startingLocalSpace: "Avvio del tuo spazio su questo computer…",
     slowHint: "Ancora un istante…",
     chooseAnother: "Scegli un altro server",
+    stuckHint: "Se non si apre nulla: il server potrebbe essere spento o irraggiungibile, oppure questo dispositivo non si fida del suo certificato HTTPS.",
     err_local: "Lo spazio locale non si è avviato. I dettagli sono nel file server.log, nella cartella dell'applicazione.",
     neverOpened: "mai aperto",
     insecure: "Questo server non usa HTTPS: la tua password viaggerebbe in chiaro sulla rete.",
+    unverified: "Whispmind non ha potuto confermare il certificato HTTPS di questo server. Se proviene dalla tua autorità di certificazione, installa prima il certificato di quell'autorità su questo dispositivo: Android verifica il certificato a ogni apertura del server e non apre nulla di cui non si fida.",
     err_invalid_url: "Questo indirizzo non è valido. Esempio: notes.example.org",
     err_unreachable: "Impossibile raggiungere questo server. Controlla l'indirizzo e la connessione.",
     err_timeout: "Il server non risponde (tempo scaduto).",
+    localNetworkHint: "Se il server è nella tua rete di casa: da Android 17 in poi, Whispmind lo raggiunge solo quando può accedere ai dispositivi nelle vicinanze (impostazioni di Android, App, Whispmind, Autorizzazioni).",
     err_tls: "Il certificato HTTPS di questo server non è valido.",
     err_not_whispmind: "A questo indirizzo risponde qualcosa, ma non è Whispmind.",
     err_save_failed: "Il server risponde, ma non è stato possibile salvarlo su questo dispositivo.",
@@ -216,10 +231,12 @@ const connectBtn = $("connect");
 const cancelBtn = $("cancel");
 const message = $("message");
 
-/** The address the user accepted to use without HTTPS, so the second click goes through. */
-let insecureAccepted = null;
+/** The address the user was warned about (no HTTPS, or a certificate not confirmed), so the second click goes through. */
+let acceptedAnyway = null;
 /** The profile being edited, if any. */
 let editing = null;
+/** Whether the app has its own space on this computer. Android, for one, has none. */
+let localAvailable = true;
 
 function translate() {
   document.documentElement.lang = lang;
@@ -235,7 +252,9 @@ function say(text, kind = "") {
 
 function errorText(e) {
   const code = typeof e === "object" && e && "code" in e ? e.code : "unknown";
-  return TEXT[lang][`err_${code}`] ? t(`err_${code}`) : t("err_unknown");
+  const text = TEXT[lang][`err_${code}`] ? t(`err_${code}`) : t("err_unknown");
+  // From Android 17 on, a server on the home network stays silent until the app may reach it.
+  return !localAvailable && (code === "timeout" || code === "unreachable") ? `${text} ${t("localNetworkHint")}` : text;
 }
 
 const splash = $("splash");
@@ -257,7 +276,15 @@ function showSplash(text, { cancellable = false } = {}) {
       splashHint.hidden = false;
     }, 4000),
   ];
-  if (cancellable) splashTimers.push(setTimeout(() => (splashCancel.hidden = false), 8000));
+  if (!cancellable) return;
+  splashTimers.push(
+    setTimeout(() => {
+      // Android's web view shows no error of its own when it refuses a certificate: this is all that is said then.
+      splashHint.textContent = t("stuckHint");
+      splashHint.hidden = false;
+      splashCancel.hidden = false;
+    }, 8000),
+  );
 }
 
 /** Hides the loading screen and shows the picker. */
@@ -280,7 +307,7 @@ function busy(on, label) {
 
 function resetForm() {
   editing = null;
-  insecureAccepted = null;
+  acceptedAnyway = null;
   form.reset();
   $("add-title").textContent = t("addServer");
   connectBtn.textContent = t("connect");
@@ -318,7 +345,7 @@ function render(state) {
     edit.textContent = t("edit");
     edit.addEventListener("click", () => {
       editing = p;
-      insecureAccepted = null;
+      acceptedAnyway = null;
       urlInput.value = p.url;
       nameInput.value = p.name;
       $("add-title").textContent = t("editServer");
@@ -377,10 +404,10 @@ form.addEventListener("submit", async (event) => {
   busy(true, t("checking"));
   try {
     const checked = await invoke("check_server", { url });
-    if (checked.insecure && insecureAccepted !== checked.url) {
-      insecureAccepted = checked.url;
+    if ((checked.insecure || checked.unverified) && acceptedAnyway !== checked.url) {
+      acceptedAnyway = checked.url;
       busy(false);
-      say(t("insecure"), "warn");
+      say(checked.insecure ? t("insecure") : t("unverified"), "warn");
       connectBtn.textContent = t("connectAnyway");
       return;
     }
@@ -402,7 +429,7 @@ form.addEventListener("submit", async (event) => {
 });
 
 urlInput.addEventListener("input", () => {
-  insecureAccepted = null;
+  acceptedAnyway = null;
   connectBtn.textContent = editing ? t("save") : t("connect");
   if (message.className !== "") say("");
 });
@@ -436,16 +463,16 @@ async function start() {
   showSplash(t("loading"));
   const state = await invoke("launcher_state");
   lang = pickLang(state.lang);
-  // Android, for one, has no local space.
-  if (!state.localAvailable) $("tagline").dataset.t = "taglineServersOnly";
+  localAvailable = state.localAvailable;
+  if (!localAvailable) $("tagline").dataset.t = "taglineServersOnly";
   translate();
   $("version").textContent = `Whispmind ${state.version}`;
-  $("local-section").hidden = !state.localAvailable;
+  $("local-section").hidden = !localAvailable;
   // Going back from a server (the system's back button or gesture) leads here: show the list instead of reopening it.
   const back = performance.getEntriesByType("navigation")[0]?.type === "back_forward";
   const choose = back || new URLSearchParams(location.search).has("choose");
   // Reopen the last server, or the local space, at start without showing the picker.
-  if (!choose && state.last === "local" && state.localAvailable) {
+  if (!choose && state.last === "local" && localAvailable) {
     await openLocal();
     return;
   }
