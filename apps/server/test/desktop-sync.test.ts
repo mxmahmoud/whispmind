@@ -540,6 +540,65 @@ describe("desktop app: linking a space of a server", () => {
       expect(await atTheTop(onServer, m.projects)).toEqual([m.sub, m.other].sort());
     });
 
+    /** Two pages at the top of a new space, on the server and on the computer. */
+    async function twoPages() {
+      const ws = await newSpace("Projects");
+      const [ideas, plans] = [await onServer.createPage(ws, "Ideas"), await onServer.createPage(ws, "Plans")];
+      await link(ws);
+      await syncNow(ws);
+      return { ws, ideas, plans };
+    }
+    const moveTo = async (c: Client, id: string, parentId: string | null) => expect((await c.post(`/api/pages/${id}/move`, { parentId })).statusCode).toBe(200);
+    const parents = (app: FastifyInstance, ...ids: string[]) => ids.map((id) => placeIn(app, id)?.parent);
+
+    it("isn't put below itself when two people move two pages below each other: each side keeps its own move, and both pages show", async () => {
+      const { ws, ideas, plans } = await twoPages();
+      await moveTo(onServer, ideas, plans);
+      await moveTo(onLocal, plans, ideas);
+      for (let i = 0; i < 2; i++) await syncNow(ws);
+      expect(parents(server, ideas, plans)).toEqual([plans, null]);
+      expect(parents(local, ideas, plans)).toEqual([null, ideas]);
+      expect([await atTheTop(onServer, ws), await atTheTop(onLocal, ws)]).toEqual([[plans], [ideas]]);
+      // Once the way is free, a move goes from one side to the other as ever.
+      await moveTo(onServer, ideas, null);
+      await syncNow(ws);
+      await moveTo(onLocal, plans, null);
+      await moveTo(onLocal, plans, ideas);
+      await syncNow(ws);
+      for (const side of [server, local]) expect(parents(side, ideas, plans)).toEqual([null, ideas]);
+    });
+
+    it("comes to the computer at the top of the space when an earlier version of the server stored it below itself", async () => {
+      const ws = await newSpace("Projects");
+      const [ideas, plans] = [await onServer.createPage(ws, "Ideas"), await onServer.createPage(ws, "Plans")];
+      const below = await onServer.createPage(ws, "Below it", ideas);
+      server.db.update(pages).set({ parentId: plans }).where(eq(pages.id, ideas)).run();
+      server.db.update(pages).set({ parentId: ideas }).where(eq(pages.id, plans)).run();
+      await link(ws);
+      await syncNow(ws);
+      expect(parents(local, ideas, plans, below)).toEqual([null, null, ideas]);
+      // Nothing of that goes back to the server.
+      expect(parents(server, ideas, plans, below)).toEqual([plans, ideas, ideas]);
+      // Taken out of the circle there, each has its place here as soon as it is sent again.
+      await moveTo(onServer, ideas, null);
+      expect((await onServer.patch(`/api/pages/${plans}`, { title: "New plans" })).statusCode).toBe(200);
+      await syncNow(ws);
+      for (const side of [server, local]) expect(parents(side, ideas, plans, below)).toEqual([null, ideas, ideas]);
+    });
+
+    it("changes places with the page above it, in more changes than one push takes", async () => {
+      const { ws, ideas, plans } = await twoPages();
+      await moveTo(onServer, plans, ideas);
+      await syncNow(ws);
+      // The first push has this page with the place it is given last, before the server hears that the other one has left it.
+      expect((await onLocal.patch(`/api/pages/${ideas}`, { title: "Old ideas" })).statusCode).toBe(200);
+      for (let i = 0; i < 110; i++) await onLocal.createPage(ws, `Page ${i}`);
+      await moveTo(onLocal, plans, null);
+      await moveTo(onLocal, ideas, plans);
+      await syncNow(ws);
+      for (const side of [server, local]) expect(parents(side, ideas, plans)).toEqual([plans, null]);
+    });
+
     it("comes to the server in part when it is more than one push takes: what is sent later than the page above it", async () => {
       const [projects, people] = [await newSpace("Projects"), await newSpace("People")];
       const plans = await onServer.createPage(projects, "Plans");

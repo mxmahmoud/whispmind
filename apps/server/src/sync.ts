@@ -18,6 +18,8 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  *   add, change or delete its own comments;
  * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton), nor sets up
  *   a column in the ways that refusedColumn names;
+ * - no page is put below itself: a parent from which the way up leads back to the page is left out, whichever side it comes from
+ *   (see findCircles);
  * - on a server, a pushed page stays in the space it is pushed to: with a parent in another space, the page or the move is left
  *   out (see placeOf). A parent that isn't there yet may come with a later push. Until then its id belongs to the space whose
  *   pages name it: no other space can come to wait for it (see mayWaitFor), and a page with that id is added to another space only
@@ -734,7 +736,33 @@ export async function applyChanges(
       const t = tx.select({ pageId: commentThreads.pageId }).from(commentThreads).where(eq(commentThreads.id, threadId)).get();
       return !!t && pageIn(tx, t.pageId);
     };
-    const pushedPages = new Map(upserts.flatMap((c) => (c.entity === "page" && !c.deleted && c.data.id === c.id && c.data.workspaceId === workspaceId ? [[c.id, c.data]] : [])));
+    /**
+     * The place that these changes give each page, and since when. A computer sends a page once; of several changes of one page the
+     * latest counts, whatever their order, as it does for every field.
+     */
+    const pushedPages = new Map<string, { parentId: string | null; at: number }>();
+    for (const c of upserts) {
+      if (c.entity !== "page" || c.deleted || c.data.id !== c.id || c.data.workspaceId !== workspaceId) continue;
+      const at = c.data.fieldClock.parentId ?? 0;
+      if (at > (pushedPages.get(c.id)?.at ?? -1)) pushedPages.set(c.id, { parentId: c.data.parentId, at });
+    }
+    /** Where the pages were before anything of this was stored: the pages above, those named as their parents, and all above these. */
+    const storedPages = new Map<string, { parentId: string | null; space: string; at: number }>();
+    const readPlaces = (tx: Pick<Db, "all">) => {
+      const ids = new Set([...pushedPages].flatMap(([id, { parentId }]) => [id, parentId]));
+      if (!ids.size) return;
+      // One question for all of them. UNION comes to each page once, so the way up ends in a circle that is stored already.
+      const found = tx.all<{ id: string; parentId: string | null; space: string; at: number | null }>(sql`
+        WITH RECURSIVE above(id) AS (
+          SELECT value FROM json_each(${JSON.stringify([...ids].filter((id) => id !== null))})
+          UNION
+          SELECT p.parent_id FROM pages p JOIN above ON p.id = above.id WHERE p.parent_id IS NOT NULL
+        )
+        SELECT p.id, p.parent_id AS parentId, p.workspace_id AS space, json_extract(p.field_clock, '$.parentId') AS at
+        FROM above CROSS JOIN pages p ON p.id = above.id
+      `);
+      for (const { id, parentId, space, at } of found) storedPages.set(id, { parentId, space, at: at ?? 0 });
+    };
     const mayPush = opts.pusher ? pushRights(db, opts.pusher) : () => true;
     /**
      * The spaces that wait for an id that no page has yet: pages of theirs, maybe in the trash, name it as their parent (see
@@ -790,20 +818,80 @@ export async function applyChanges(
      */
     type Place = "here" | "elsewhere" | "missing";
     const places = new Map<string, Place>();
-    const placeOf = (tx: Pick<Db, "select">, parentId: string | null): Place => {
+    const placeOf = (parentId: string | null): Place => {
       if (parentId === null) return "here";
-      const stored = tx.select({ ws: pages.workspaceId }).from(pages).where(eq(pages.id, parentId)).get();
-      if (stored) return stored.ws === workspaceId ? "here" : "elsewhere";
+      const stored = storedPages.get(parentId);
+      if (stored) return stored.space === workspaceId ? "here" : "elsewhere";
       const known = places.get(parentId);
       if (known) return known;
       // A page that the push brings but may not add is as if it didn't come.
-      const parent = isTaken(parentId) ? undefined : pushedPages.get(parentId);
+      const parent = isTaken(parentId) || circling.has(parentId) ? undefined : pushedPages.get(parentId);
       if (!parent) return mayWaitFor(parentId) ? "missing" : "elsewhere";
       // Until its own parents have answered: pages that are each other's parents lead nowhere.
       places.set(parentId, "elsewhere");
-      const place = placeOf(tx, parent.parentId) === "elsewhere" ? "elsewhere" : "here";
+      const place = placeOf(parent.parentId) === "elsewhere" ? "elsewhere" : "here";
       places.set(parentId, place);
       return place;
+    };
+    /**
+     * The pages whose new parent isn't taken, since the way up from it would lead back to the page itself: through what is stored and
+     * what these changes bring, with every page where it will stand once all of them are stored. Nothing leads to such pages from the
+     * top of the space, and the way up from them has no end. It happens without anybody's fault when two people move two pages below
+     * each other, one of them on a computer that is offline.
+     *
+     * All the moves that close a circle are left out, so that the order of the changes makes no difference. Of a circle that comes in
+     * several pushes the last part is left out, and what was stored before stays. Pages that then keep their old place may close
+     * another circle with it: it is looked at again until none is left.
+     */
+    const circling = new Set<string>();
+    const findCircles = (followed: ReadonlySet<string>) => {
+      /** Whether a page gets the place that these changes give it, by the same rules as where it is stored below. */
+      const moves = (id: string, to: { parentId: string | null; at: number }): boolean => {
+        if (circling.has(id)) return false;
+        const stored = storedPages.get(id);
+        if (stored) {
+          if (stored.space !== workspaceId && !followed.has(stored.space)) return false;
+          if (to.at <= stored.at || to.parentId === stored.parentId) return false;
+        } else if (opts.pusher && isTaken(id)) return false;
+        return !opts.pusher || placeOf(to.parentId) !== "elsewhere";
+      };
+      // Only these changes move a page: on the way up through others, all that matters is the first page of theirs that it comes to.
+      const joins = new Map<string, string | null>();
+      const joinOf = (from: string | null): string | null => {
+        const passed: string[] = [];
+        let at = from;
+        while (at !== null && !pushedPages.has(at) && !joins.has(at)) {
+          // Until the way has been made: a circle that is stored already leads to none of them.
+          joins.set(at, null);
+          passed.push(at);
+          at = storedPages.get(at)?.parentId ?? null;
+        }
+        const join = at !== null && joins.has(at) ? joins.get(at)! : at;
+        for (const id of passed) joins.set(id, join);
+        return join;
+      };
+      for (let more = true; more; ) {
+        more = false;
+        places.clear();
+        const moved = new Set([...pushedPages].filter(([id, to]) => moves(id, to)).map(([id]) => id));
+        const up = new Map([...pushedPages].map(([id, to]) => [id, joinOf(moved.has(id) ? to.parentId : (storedPages.get(id)?.parentId ?? null))]));
+        const cameFrom = new Map<string, string>();
+        for (const start of pushedPages.keys()) {
+          let at: string | null = start;
+          while (at !== null && !cameFrom.has(at)) {
+            cameFrom.set(at, start);
+            at = up.get(at) ?? null;
+          }
+          // Back at a page of this same way: a circle. Once around it.
+          for (let on = at; on !== null && cameFrom.get(on) === start; on = up.get(on)!) {
+            cameFrom.set(on, "");
+            if (!moved.has(on)) continue;
+            circling.add(on);
+            more = true;
+          }
+        }
+      }
+      places.clear();
     };
 
     asPeer(db, peer, () =>
@@ -821,6 +909,8 @@ export async function applyChanges(
         }
         const identityWrites = new Set<string>();
         if (opts.pusher) askWhoWaits(tx);
+        readPlaces(tx);
+        findCircles(new Set(opts.followMoves ? tx.select({ id: syncLinks.workspaceId }).from(syncLinks).all().map((l) => l.id) : []));
         for (const c of upserts) {
           if (c.deleted) continue;
           if (c.entity === "attachment") {
@@ -919,10 +1009,15 @@ export async function applyChanges(
               row = { ...row, workspaceId };
             }
             if (opts.pusher && !row && isTaken(p.id)) continue;
-            if (opts.pusher && p.parentId !== (row?.parentId ?? null) && placeOf(tx, p.parentId) === "elsewhere") {
-              if (!row) continue;
-              // The move is left out. Its time isn't kept: the same move, sent again once the parent is in this space, is taken.
-              p = { ...p, parentId: row.parentId, fieldClock: { ...p.fieldClock, parentId: 0 } };
+            // For a page that comes more than once.
+            const place = pushedPages.get(p.id)!;
+            if (p.parentId !== place.parentId) p = { ...p, parentId: place.parentId, fieldClock: { ...p.fieldClock, parentId: place.at } };
+            if (circling.has(p.id) || (opts.pusher && p.parentId !== (row?.parentId ?? null) && placeOf(p.parentId) === "elsewhere")) {
+              // A computer that gets the changes of a server keeps a new page, at the top of the space: it is on the server, and isn't sent again.
+              if (!row && opts.pusher) continue;
+              // The move is left out. Its time isn't kept: the same move, sent again once the parent is in this space or no longer below
+              // the page, is taken.
+              p = { ...p, parentId: row?.parentId ?? null, fieldClock: { ...p.fieldClock, parentId: 0 } };
             }
             if (!row) {
               tx.insert(pages)
