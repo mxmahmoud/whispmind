@@ -82,6 +82,19 @@ export function normalizeOptions(type: PropertyType, options: SelectOption[]): S
   return STATUS_GROUPS.flatMap((g) => options.filter((o) => statusGroupOf(o) === g).map((o) => ({ ...o, group: g })));
 }
 
+/**
+ * A column's options put in the order of a list of their ids. Always exactly the stored options: an id the column
+ * doesn't have is ignored, one named twice counts at its first place, and options the list leaves out (added since it
+ * was made) come after the others, in the order they had. A status column's stay sorted by category.
+ */
+export function optionsInOrder(type: PropertyType, stored: SelectOption[], order: readonly string[]): SelectOption[] {
+  const places = new Map<string, number>();
+  for (const id of order) if (!places.has(id)) places.set(id, places.size);
+  const place = (o: SelectOption) => places.get(o.id) ?? places.size;
+  // A stable sort of what is stored, not a list built from the ids: nothing can be lost, even two options of one id.
+  return normalizeOptions(type, [...stored].sort((a, b) => place(a) - place(b)));
+}
+
 /** Text of a unique id: its number, after the column's prefix (TASK-12). */
 export function uniqueIdText(prop: Pick<DatabaseProperty, "config">, value: CellValue): string {
   if (typeof value !== "number") return "";
@@ -618,6 +631,12 @@ export const updatePropertyInput = z.object({
    * server has ("always" removes it), so a client's older copy of the other settings is never written back.
    */
   pageVisibility: propertyVisibilitySchema.optional(),
+  /**
+   * select, multi_select, status: the order of the options, as a list of their ids, changed on its own: the options the
+   * server has are put in that order (see optionsInOrder), so a client's older copy of the column never removes one, nor
+   * empties the cells that hold it. Not with `type` or `config`.
+   */
+  optionOrder: z.array(z.string().min(1).max(64)).max(500).optional(),
   position: z.number().int().min(0).optional(),
 });
 

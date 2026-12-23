@@ -40,6 +40,7 @@ import {
   hasOptions,
   isSingleOption,
   normalizeOptions,
+  optionsInOrder,
   viewOwnerSchema,
   bodyPreviewOf,
   BODY_PREVIEW_BATCH,
@@ -753,6 +754,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const properties = listProperties(db, req.params.id);
     const prop = properties.find((p) => p.id === req.params.propId);
     if (!prop) throw notFound();
+    // The order comes without a type or settings: beside other options, it would not be clear which of the two counts.
+    if (input.optionOrder && (input.type || input.config || !hasOptions(prop.type))) throw new HttpError(400, "invalid_input", t("error.invalidInput"));
     if (input.config?.button) {
       checkNotifySteps(req, user, input.config.button.steps);
       checkNotifyColumns(properties, input.config.button.steps);
@@ -842,6 +845,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
             tx.update(pages).set({ props }).where(eq(pages.id, r.id)).run();
           }
         }
+      }
+      // The order of the options: those stored now are put in it, so none is removed and no cell changes.
+      if (input.optionOrder) {
+        const stored = prop.config.options ?? [];
+        const options = optionsInOrder(prop.type, stored, input.optionOrder);
+        if (options.some((o, i) => o.id !== stored[i]!.id)) set.config = { ...prop.config, options };
       }
       // Where it shows on the rows' pages: only that setting changes, the others stay as stored.
       if (input.pageVisibility) {
