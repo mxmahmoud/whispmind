@@ -87,13 +87,25 @@ Three things sit beside it:
 Two connections stay open, and are let in once, when they open: the websocket of a page (`/collab`) and the stream of
 changes (`GET /api/events`). Both are opened with the session cookie only, never with a token, and each remembers the
 person and the session that opened it. A page's role is read when the page is opened on the socket, so the server closes
-sockets when access may have ended, and they are checked again when they come back: one person's when a share, a group, a
-membership or their account changes (`collab.closeUsers`), everybody's when the routes of pages and spaces make pages go
-(trash, deletion, a space deleted or emptied, a page moved to another space). A sign-in that ends (sign-out, a new
-password, an account disabled, guests turned off, a session that ran out) ends its editors and its event streams
-(`live-sessions.ts`, which also looks every minute for sessions that no longer sign anyone in). From the moment a socket
-is being closed, nothing it sends is passed on. A new route that takes access or a sign-in away has to do the same;
-`live-endings.test.ts` covers it.
+sockets when access may have ended, and they are checked again when they come back: one person's when a share, a group,
+a membership or their account changes (`collab.closeUsers`), everybody's when the routes of pages and spaces make pages
+go (trash, deletion, a space deleted or emptied, a page moved to another space), and those that have a page open when it
+is locked or unlocked (`collab.closePage`). A sign-in that ends (sign-out, a new password, an account disabled, guests
+turned off, a session that ran out) ends its editors and its event streams (`live-sessions.ts`, which also looks every
+minute for sessions that no longer sign anyone in). From the moment a socket is being closed, nothing it sends is passed
+on. A new route that takes access or a sign-in away has to do the same; `live-endings.test.ts` covers it.
+
+An editor belongs to the person it was opened for, the cookie to whoever uses the browser now. The editor therefore
+names that person when it opens a page (their id, in the place Hocuspocus has for a token; it is no secret and gives no
+right), and the server opens nothing on it under somebody else's sign-in. The word `session`, which tabs opened before
+the update send, is still accepted.
+
+In the browser, `lib/liveDocument.ts` follows the connection of every page and synced block. When the server ended it
+(code 4000 or 4401, or the document refused or closed alone), nothing more is sent until the app has asked who is signed
+in and what the page is to them now. It then goes on, with what was typed meanwhile, makes the editor read-only, shows
+that there is no such page, goes to the sign-in, or loads the app anew when somebody else has signed in. A connection
+lost in any other way is opened again by itself, and the page says that changes are kept on this device only while they
+are really written there. `live-person-lock.test.ts` and `pageConnection.test.tsx` cover it.
 
 ## Page content and collaborative editing
 

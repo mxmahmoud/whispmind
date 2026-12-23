@@ -363,6 +363,13 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
 - Une page ou une base de données peut maintenant être exportée même si un emoji se trouve à l'endroit où son long titre
   est coupé pour le nom du fichier, et un long nom de fichier n'est plus coupé au milieu d'un emoji, ce qui laissait un
   caractère illisible à la fin.
+- Une page ouverte signale maintenant que l'accès à cette page ou la session a pris fin, et n'accepte plus de saisie :
+  elle indique que la page est introuvable, passe en lecture seule ou mène à la connexion. Avant, elle semblait toujours
+  modifiable, avec « Enregistrement… » ou « Hors ligne » au-dessus, alors que plus rien de ce qui était tapé n'était
+  enregistré.
+- Après le verrouillage ou le déverrouillage d'une page, les personnes qui l'ont ouverte sont reconnectées en une ou
+  deux secondes. Avant, un éditeur ouvert pouvait rester sans connexion jusqu'à une demi-minute, et ce qui était tapé
+  après le déverrouillage n'était enregistré et visible pour les autres qu'à ce moment-là.
 
 ### Security
 

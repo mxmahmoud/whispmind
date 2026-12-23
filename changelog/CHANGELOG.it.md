@@ -353,6 +353,12 @@ attività vanno collegati di nuovo.
 - Una pagina o un database si può ora esportare anche se c'è un emoji nel punto in cui il suo titolo lungo viene
   tagliato per il nome del file, e un nome di file lungo non viene più tagliato a metà di un emoji, cosa che lasciava un
   carattere illeggibile alla fine.
+- Una pagina aperta mostra ora quando l'accesso alla pagina o la sessione è terminato, e non accetta più testo: dice che
+  la pagina non è stata trovata, diventa di sola lettura o porta all'accesso. Prima sembrava ancora modificabile, con
+  «Salvataggio…» o «Offline» sopra, anche se nulla di ciò che si scriveva veniva più salvato.
+- Dopo il blocco o lo sblocco di una pagina, chi l'ha aperta è di nuovo connesso entro uno o due secondi. Prima un
+  editor aperto poteva restare senza connessione fino a mezzo minuto, e ciò che si scriveva dopo lo sblocco veniva
+  salvato e arrivava agli altri solo allora.
 
 ### Security
 

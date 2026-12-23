@@ -317,6 +317,12 @@ for 90 days have to be connected or linked again.
   space or a database is exported, or when the connection breaks while it fetches a file to read its text.
 - A page or database can now be exported when an emoji stands where its long title is cut for the file name, and a long
   file name is no longer cut in the middle of an emoji, which left an unreadable character at its end.
+- An open page now tells you when access to it or the sign-in has ended, and takes no more typing: it says that the page
+  can't be found, becomes read-only, or goes to the sign-in. Before, it went on looking editable, with "Saving…" or
+  "Offline" above it, though nothing typed was stored any more.
+- After a page is locked or unlocked, the people who have it open are back within a second or two. Before, an open
+  editor could stay without a connection for up to half a minute, and what was typed after the unlock was stored and
+  seen by others only then.
 
 ### Security
 

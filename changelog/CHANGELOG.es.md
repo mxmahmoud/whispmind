@@ -349,6 +349,12 @@ actividad tienen que conectarse o vincularse de nuevo.
 - Una página o una base de datos ya puede exportarse aunque haya un emoji en el punto en que su título largo se corta
   para el nombre del archivo, y un nombre de archivo largo ya no se corta en mitad de un emoji, lo que dejaba un
   carácter ilegible al final.
+- Una página abierta muestra ahora cuándo ha terminado el acceso a ella o la sesión, y ya no admite escritura: dice que
+  no se encuentra la página, pasa a ser de solo lectura o lleva al inicio de sesión. Antes seguía pareciendo editable,
+  con «Guardando…» o «Sin conexión» encima, aunque ya no se guardaba nada de lo escrito.
+- Tras bloquear o desbloquear una página, quienes la tienen abierta vuelven a estar conectados en uno o dos segundos.
+  Antes, un editor abierto podía quedarse sin conexión hasta medio minuto, y lo escrito tras el desbloqueo solo se
+  guardaba y llegaba a los demás entonces.
 
 ### Security
 

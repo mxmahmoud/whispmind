@@ -355,6 +355,13 @@ verbunden oder verknüpft werden.
 - Eine Seite oder Datenbank lässt sich jetzt auch exportieren, wenn an der Stelle, an der ihr langer Titel für den
   Dateinamen gekürzt wird, ein Emoji steht, und ein langer Dateiname wird nicht mehr mitten in einem Emoji gekürzt, was
   an seinem Ende ein unlesbares Zeichen hinterließ.
+- Eine offene Seite zeigt jetzt, wenn der Zugriff auf sie oder die Anmeldung geendet hat, und nimmt keine Eingaben mehr
+  an: Sie meldet, dass die Seite nicht gefunden wurde, wird schreibgeschützt oder führt zur Anmeldung. Vorher sah sie
+  weiter bearbeitbar aus, mit „Wird gespeichert…“ oder „Offline“ darüber, obwohl nichts Getipptes mehr gespeichert
+  wurde.
+- Nach dem Sperren oder Entsperren einer Seite sind alle, die sie offen haben, nach ein bis zwei Sekunden wieder
+  verbunden. Vorher konnte ein offener Editor bis zu einer halben Minute ohne Verbindung bleiben, und was nach dem
+  Entsperren getippt wurde, war erst dann gespeichert und für andere zu sehen.
 
 ### Security
 
