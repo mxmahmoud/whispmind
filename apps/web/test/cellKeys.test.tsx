@@ -626,6 +626,84 @@ describe("a cell drawn by a plugin, in a table", () => {
     expect(doc.activeElement).toBe(cell());
   });
 
+  /** Draws the cell with these controls, presses Enter and says which one has the focus: its `data-at`. */
+  async function entered(controls: ReactNode) {
+    plugin.Cell = () => <span>{controls}</span>;
+    await open(rating);
+    await press(cell(), "Enter");
+    const at = doc.activeElement === cell() ? "the cell" : doc.activeElement.getAttribute("data-at");
+    await closeAll();
+    return at;
+  }
+
+  it("goes to the chosen item of a group whose others are taken out of the tab order", async () => {
+    for (const Item of ["button", "div"] as const) {
+      const items = [1, 2, 3].map((n) => <Item key={n} role="radio" data-at={`item ${n}`} tabIndex={n === 2 ? 0 : -1} />);
+      expect(await entered(items), Item).toBe("item 2");
+    }
+  });
+
+  it("goes past what is hidden, where the focus would not go", async () => {
+    expect(
+      await entered(
+        <>
+          <input type="hidden" />
+          <input data-at="name" />
+        </>,
+      ),
+    ).toBe("name");
+    expect(
+      await entered(
+        <>
+          <button hidden data-at="hidden" />
+          <button aria-hidden="true" data-at="unsaid" />
+          <span hidden>
+            <button data-at="inside hidden" />
+          </span>
+          <span aria-hidden>
+            <input data-at="inside unsaid" />
+          </span>
+          <span aria-hidden={false}>
+            <button data-at="shown" />
+          </span>
+        </>,
+      ),
+    ).toBe("shown");
+    expect(await entered(<button hidden data-at="hidden" />)).toBe("the cell");
+  });
+
+  it("goes to the first control where all are reached by script only", async () => {
+    expect(
+      await entered(
+        <>
+          <input type="hidden" tabIndex={-1} />
+          <button disabled tabIndex={0} data-at="off" />
+          <button tabIndex={-1} data-at="first" />
+          <button tabIndex={-1} data-at="second" />
+        </>,
+      ),
+    ).toBe("first");
+  });
+
+  it("takes a field to write in, and one that is later in the tab order", async () => {
+    expect(
+      await entered(
+        <>
+          <button tabIndex={-1} data-at="by script" />
+          <div contentEditable suppressContentEditableWarning tabIndex={0} data-at="field" />
+        </>,
+      ),
+    ).toBe("field");
+    expect(
+      await entered(
+        <>
+          <button tabIndex={-1} data-at="by script" />
+          <button tabIndex={2} data-at="later" />
+        </>,
+      ),
+    ).toBe("later");
+  });
+
   it("does not press that control when Enter is held down", async () => {
     await open(rating);
     await press(cell(), "Enter");

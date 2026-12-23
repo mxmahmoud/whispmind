@@ -79,6 +79,21 @@ const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-
 /** What the keyboard can be put on in a cell that a plugin draws. */
 const CONTROLS = "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href], [tabindex='0'], [contenteditable='true']";
 
+/**
+ * The control of a plugin's cell that Enter goes to: the first that Tab would stop at (in a group with one item in the
+ * tab order, that item), else the first all the same, for a component whose controls are reached by script only. Never
+ * a hidden one: the focus would not go there, and Enter would seem dead.
+ */
+const controlIn = (cell: HTMLElement) => {
+  const usable = [...cell.querySelectorAll<HTMLElement>(CONTROLS)].filter((el) => {
+    const hider = el.closest("[hidden], [aria-hidden='true']");
+    const hidden = (el.tagName === "INPUT" && el.getAttribute("type") === "hidden") || (hider && cell.contains(hider));
+    return !hidden && !el.hasAttribute("disabled");
+  });
+  // Read from the attribute: the tabIndex of a field made with contenteditable alone is -1, though Tab stops there.
+  return usable.find((el) => !(Number(el.getAttribute("tabindex")) < 0)) ?? usable[0];
+};
+
 /** Whether the focus is still in the menu that closes, or nowhere: the cell then takes it back. Else something clicked has it. */
 const focusLeftWithPopup = () => {
   const el = document.activeElement;
@@ -175,7 +190,7 @@ export function Cell(props: CellProps) {
             if (e.target === e.currentTarget) {
               if (e.repeat || (e.key !== "Enter" && e.key !== "F2")) return;
               e.preventDefault();
-              e.currentTarget.querySelector<HTMLElement>(CONTROLS)?.focus();
+              controlIn(e.currentTarget)?.focus();
               enteredPlugin.current = true;
             } else if (enteredPlugin.current && e.repeat) {
               // Still held down since then: no press of the control it went to.
