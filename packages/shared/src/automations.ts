@@ -463,6 +463,8 @@ export interface RoutineSummary {
   reduced: boolean;
   /** One of its steps asks an AI. Also said in the reduced view, which shows the types of the steps to the same people. */
   usesAi: boolean;
+  /** It runs only with a certain forecast. Said in the reduced view for the same reason: it shows the types of the conditions. */
+  usesWeather: boolean;
 }
 
 /** GET /api/automations/:id. */

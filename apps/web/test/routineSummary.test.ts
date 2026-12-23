@@ -449,6 +449,7 @@ describe("the list's second line", () => {
     can: { edit: true, pause: true, turnOn: true, run: true, delete: true },
     reduced: false,
     usesAi: false,
+    usesWeather: false,
     ...over,
   });
   const run = (status: NonNullable<RoutineSummary["lastRun"]>["status"], over: Partial<NonNullable<RoutineSummary["lastRun"]>> = {}) => ({

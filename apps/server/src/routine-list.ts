@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, sql } from "drizzle-orm";
+import { and, count, eq, inArray, sql, type SQLWrapper } from "drizzle-orm";
 import {
   atLeast,
   calcVariables,
@@ -257,10 +257,14 @@ function readCursor(cursor: string): Place {
 }
 
 /**
- * Whether a routine has an AI step, asked where it is stored: its steps can hold long texts, which a list has no use for.
- * An entry that is no object, which only a later version could have written, is no such step.
+ * Whether a stored list holds something of this type, asked where it is stored: steps can hold long texts, which a list of
+ * routines has no use for. An entry that is no object, which only a later version could have written, is of no type.
  */
-const asksAi = sql`EXISTS (SELECT 1 FROM json_each(${automations.steps}) step WHERE CASE step.type WHEN 'object' THEN json_extract(step.value, '$.type') END = 'ai')`.mapWith(Boolean);
+const holdsType = (list: SQLWrapper, type: string) =>
+  sql`EXISTS (SELECT 1 FROM json_each(${list}) part WHERE CASE part.type WHEN 'object' THEN json_extract(part.value, '$.type') END = ${type})`.mapWith(Boolean);
+/** Whether a routine has an AI step, and whether it runs only with a certain forecast. */
+const asksAi = holdsType(automations.steps, "ai");
+const asksForecast = holdsType(automations.conditions, "weather");
 
 /**
  * One page of the routines of a database, or of the person's own when `databaseId` is null: those of a database only
@@ -293,6 +297,7 @@ export function listRoutines(
       access: automations.access,
       createdBy: automations.createdBy,
       usesAi: asksAi,
+      usesWeather: asksForecast,
     })
     .from(automations)
     .where(listed)
@@ -373,6 +378,7 @@ export function listRoutines(
         can: rights,
         reduced,
         usesAi: a.usesAi,
+        usesWeather: a.usesWeather,
       };
     }),
     refs: refsFor(db, user, { pages: page.flatMap(({ a }) => a.databaseId ?? []) }),

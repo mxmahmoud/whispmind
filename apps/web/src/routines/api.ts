@@ -44,10 +44,6 @@ export function useRoutine(id: string | null) {
   });
 }
 
-/** What the app already holds of a routine that was opened before. Nothing is asked for. */
-export const useOpenedRoutine = (id: string) =>
-  useQuery({ queryKey: routineKey(id), queryFn: () => api<RoutineDetail>(`/automations/${id}?runs=${RUNS_KEPT}`), enabled: false }).data;
-
 export interface SaveRoutine {
   /** Null for a new one, which goes to its database, or to the person's own routines. */
   id: string | null;

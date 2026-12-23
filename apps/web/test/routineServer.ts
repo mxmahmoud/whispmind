@@ -39,6 +39,7 @@ const summaryOf = (a: ReturnType<typeof standIn.routines.get> & object): Routine
   can: { edit: true, pause: true, turnOn: true, run: true, delete: true },
   reduced: false,
   usesAi: usesAi(a.steps),
+  usesWeather: a.conditions.some((c) => c.type === "weather"),
 });
 
 /** Takes the requests named here; everything else goes to the stand-in of the overlay. */

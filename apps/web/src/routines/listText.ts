@@ -1,6 +1,6 @@
-import { collator, intlLocale, t, type MessageKey, type RoutineDetail, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
+import { collator, intlLocale, t, type MessageKey, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { pageTitle } from "../lib/tree";
-import { isUnreadable, needsWeather } from "./form";
+import { isUnreadable } from "./form";
 import type { ChipTone } from "./StateChip";
 import { capital, listLine } from "./summary";
 
@@ -19,13 +19,6 @@ export function rowState(r: RoutineSummary, noAi = false, noWeather = false): Ro
   if (r.trigger.type === "manual") return "manual";
   return r.enabled ? "on" : "off";
 }
-
-/**
- * Whether it waits for a forecast, as far as that is known here. The list isn't told: a routine that was opened before
- * says it itself (`opened`), another one by its last run, which was skipped because there was no forecast.
- */
-export const waitsForWeather = (r: RoutineSummary, opened?: RoutineDetail): boolean =>
-  opened?.automation ? needsWeather(opened.automation.conditions) : r.lastRun?.reason === "weather_unavailable";
 
 interface Chip {
   tone: ChipTone;

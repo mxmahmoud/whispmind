@@ -722,6 +722,7 @@ describe("the list", () => {
       can: { edit: true, pause: true, turnOn: true, run: true, delete: true },
       reduced: false,
       usesAi: false,
+      usesWeather: false,
     } satisfies RoutineSummary);
     expect(second).toMatchObject({ id: off, enabled: false, nextRunAt: null, lastRun: { id: "skipped", status: "skipped", reason: "budget", outcome: null }, holds: 0 });
     // Results wait for their owner: nobody else is told how many.
@@ -750,6 +751,40 @@ describe("the list", () => {
         ["4 of a later version", true, reduced],
       ]);
     }
+  });
+
+  it("says which wait for a forecast, also to those who may not change them, and nothing else of the conditions", async () => {
+    const forecast = { type: "weather", place: { name: "PLACE-NAME", latitude: 48.2, longitude: 16.4 }, day: 1, is: "rain" };
+    const word = (value: string) => ({ type: "row", filter: { mode: "and", children: [{ propertyId: cols.Note!, operator: "contains", value }] } });
+    const own = (values: Parameters<typeof stored>[0]) => stored({ databaseId: db, access: { edit: "owner", ask: false }, ...values });
+    own({ name: "1 waits", conditions: [word("x"), forecast] });
+    // The word alone, where it is not the type of a condition, says nothing.
+    own({ name: "2 only says so", conditions: [word("weather")], steps: [tell([runner], "weather")] });
+    own({ name: "3 empty", conditions: [] });
+    own({ name: "4 none stored", conditions: null });
+    own({ name: "5 of a later version", conditions: ["weather", null, 7, { kind: "weather" }] });
+    for (const client of [alex, lea]) {
+      const res = await client.get(`/api/automations?database=${db}`);
+      expect(res.body).not.toContain("PLACE-NAME");
+      const reduced = client === lea;
+      expect((res.json() as Page).routines.map((r) => [r.name, r.usesWeather, r.reduced])).toEqual([
+        ["1 waits", true, reduced],
+        ["2 only says so", false, reduced],
+        ["3 empty", false, reduced],
+        ["4 none stored", false, reduced],
+        ["5 of a later version", false, reduced],
+      ]);
+    }
+    // The same people read as much of the routine itself.
+    const id = (await list(`?database=${db}`, lea)).routines[0]!.id;
+    expect(((await lea.get(`/api/automations/${id}`)).json() as RoutineDetail).automation.conditions).toEqual([{ type: "row" }, { type: "weather" }]);
+
+    // One of no database, and what a save changes about it at once.
+    const mine = stored({ name: "Umbrella", conditions: [forecast] });
+    const said = async () => (await list()).routines.find((r) => r.id === mine)!.usesWeather;
+    expect(await said()).toBe(true);
+    app.db.update(automations).set({ conditions: [] }).where(eq(automations.id, mine)).run();
+    expect(await said()).toBe(false);
   });
 
   it("puts what needs a look first, then goes by name, and pages through more than a hundred", async () => {
