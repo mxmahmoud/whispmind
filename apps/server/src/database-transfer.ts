@@ -163,7 +163,13 @@ export async function exportDatabase(
       if (p.type === "relation") v = (v as string[]).filter((id) => canSee(id));
       if (p.type === "file") {
         for (const f of v as { id: string; name: string }[]) {
-          if (!hashes.has(f.id)) hashes.set(f.id, fileHash(app, f.id));
+          if (!hashes.has(f.id)) {
+            const hash = fileHash(app, f.id);
+            // All start now and are awaited one after another below: with a bucket that can't be reached the others fail
+            // while nothing awaits them yet, and a failure nothing handles stops the server. The await still sees it.
+            hash.catch(() => {});
+            hashes.set(f.id, hash);
+          }
           const stored = db.select({ filename: attachments.filename, size: attachments.size }).from(attachments).where(eq(attachments.id, f.id)).get();
           files.push({ rowId: r.id, propertyId: p.id, attachmentId: f.id, name: stored?.filename ?? f.name, size: stored?.size ?? 0, sha256: null });
         }

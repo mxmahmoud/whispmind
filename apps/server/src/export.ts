@@ -199,6 +199,9 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
   );
 
   const zip = new yazl.ZipFile();
+  // A file that can't be read when its turn comes (a bucket that can't be reached) breaks the export off, not the server.
+  const fail = (err: Error) => (zip.outputStream as Readable).destroy(err);
+  zip.on("error", fail);
   const fileOf = (p: PageMeta) => `${paths.get(p.id)}.${p.kind === "database" ? "csv" : "md"}`;
   const relative = (from: string, to: string) => path.posix.relative(path.posix.dirname(from), to);
   const databases = new Map<string, DatabaseData>();
@@ -246,7 +249,8 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
   for (const f of files) {
     zip.addReadStreamLazy(filePaths.get(f.id)!, (cb) => {
       store.open(f.id).then(
-        (opened) => cb(null, opened?.stream ?? Readable.from([])),
+        // The zip doesn't watch the files it reads: one that stops half-way breaks the export off too.
+        (opened) => cb(null, opened?.stream.on("error", fail) ?? Readable.from([])),
         (err) => cb(err, Readable.from([])),
       );
     });
