@@ -14,7 +14,7 @@ vi.mock("../src/lib/confirm", () => ({ askConfirm: (message: string) => standIn.
 import { ApiError } from "../src/lib/api";
 import { secondLine } from "../src/routines/listText";
 import { RoutineEditor } from "../src/routines/RoutineEditor";
-import { FakeNode, propsOf } from "./fakeDom";
+import { FakeNode, pressBeside, propsOf } from "./fakeDom";
 import {
   address, all, automation, button, choose, chosen, click, does, doc, draw, history, key, one, openRows, radio, radios, rows, section, setup, standIn, status, store, summary, teardown, toggleRow, type, value,
 } from "./routineStandIn";
@@ -595,14 +595,7 @@ describe("leaving", () => {
   const ways: [string, () => Promise<unknown>][] = [
     ["Escape", () => key("Escape")],
     ["the browser's Back", () => does(() => history.back())],
-    [
-      "a press beside the dialog",
-      () => {
-        const backdrop = one("[data-routine-editor]").parentNode!;
-        const target = { clientWidth: 1280 };
-        return does(() => propsOf(backdrop).onMouseDown({ target, currentTarget: target, clientX: 1 }));
-      },
-    ],
+    ["a press beside the dialog", () => does(() => void pressBeside(one("[data-routine-editor]")))],
     ["the back arrow", () => click(one("[data-overlay-back]"))],
   ];
 

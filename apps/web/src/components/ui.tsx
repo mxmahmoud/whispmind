@@ -120,6 +120,16 @@ export const pressedBeside = (e: Pick<React.MouseEvent<HTMLElement>, "target" | 
   e.target === e.currentTarget && e.clientX < e.currentTarget.clientWidth;
 
 /**
+ * Leaves a dialog by a press beside it. The focus stays where it was: the browser would take it to the page once the press
+ * is done, and with it away from a question that `leave` has asked by then.
+ */
+export function leaveBeside(e: React.MouseEvent<HTMLElement>, leave: () => void) {
+  if (!pressedBeside(e)) return;
+  e.preventDefault();
+  leave();
+}
+
+/**
  * The app's dialog. One taller than the window scrolls as a whole, in its backdrop: a menu that hangs out of it is not
  * cut off. The keyboard stays in it (see useDialogFocus).
  */
@@ -153,7 +163,7 @@ export function Modal({
       // No margin: drawn in a list with space between its entries, it would leave a strip of the window uncovered.
       className="nt-backdrop fixed inset-0 z-50 m-0 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/30 p-4 pt-[10vh]"
       data-closing={closing || undefined}
-      onMouseDown={(e) => pressedBeside(e) && leave()}
+      onMouseDown={(e) => leaveBeside(e, leave)}
     >
       <div
         ref={dialog}

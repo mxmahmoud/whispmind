@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { t } from "@whispmind/shared";
 import { Button, useClosing } from "../components/ui";
-import { focusToRestore, forInputMethod } from "./focus";
+import { noteFocus } from "./dialogFocus";
+import { forInputMethod } from "./focus";
 
 // The app's own dialogs, used instead of the browser's confirm(), alert() and prompt(): the macOS desktop app
 // (WKWebView) shows none of them. There confirm() answers false at once, alert() shows nothing and prompt() answers
@@ -135,7 +136,8 @@ function takeBack(entry: Entry) {
 
 /** Puts a dialog on screen, in a root of its own above everything; the next one follows once it has gone. */
 function show(entry: Entry) {
-  const giveFocusBack = focusToRestore();
+  // To what had it, or to the dialog it was asked from where nothing has the focus: a field that was turned off lost it.
+  const giveFocusBack = noteFocus();
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);

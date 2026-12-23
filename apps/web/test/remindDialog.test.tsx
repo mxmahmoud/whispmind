@@ -54,7 +54,7 @@ vi.mock("../src/lib/confirm", () => ({
 import { RemindPreset } from "../src/database/RemindPreset";
 import { LABEL } from "../src/buttons/StepParts";
 import { watchHistory } from "../src/lib/leaving";
-import { FakeNode, press, propsOf } from "./fakeDom";
+import { FakeNode, press, pressBeside as pressBesideOf, propsOf } from "./fakeDom";
 import { address, doc, does, draw, history, key, settled, setup, teardown } from "./routineStandIn";
 
 const column = { id: "date", name: "Date", type: "date", config: {} } as unknown as DatabaseProperty;
@@ -321,11 +321,7 @@ describe("a reminder that is a routine already", () => {
   });
 });
 
-const pressBeside = () => {
-  const backdrop = one("[role='dialog']").parentNode!;
-  const beside = { clientWidth: 100 };
-  propsOf(backdrop).onMouseDown({ target: beside, currentTarget: beside, clientX: 0 });
-};
+const pressBeside = () => void pressBesideOf(one("[role='dialog']"));
 /** The ways out of the dialog a person has. */
 const WAYS: [string, () => Promise<unknown>][] = [
   ["Cancel", () => does(() => propsOf(button(t("common.cancel"))).onClick())],

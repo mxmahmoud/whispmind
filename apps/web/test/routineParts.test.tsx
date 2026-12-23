@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "@whispmind/shared";
-import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+import { FakeDocument, FakeNode, press, pressBeside } from "./fakeDom";
 
 // The pieces the routine screens are made of, drawn for real into a page that is just enough for React, with a
 // history, a visible viewport and a server that are stand-ins.
@@ -509,9 +509,7 @@ describe("the overlay", () => {
       phone = small;
       const close = vi.fn();
       const page = await draw(frame({ onClose: close }));
-      const backdrop = page.dialog().parentNode!;
-      const at = { clientWidth: 1000 };
-      await does(() => propsOf(backdrop).onMouseDown({ target: at, currentTarget: at, clientX: 10 }));
+      await does(() => void pressBeside(page.dialog()));
       expect(close).toHaveBeenCalledTimes(times);
       await act(async () => root!.unmount());
       root = null;
@@ -694,8 +692,7 @@ describe("the overlay", () => {
   it("is closed by a press beside it, also where there is a step back", async () => {
     const [close, back] = [vi.fn(), vi.fn()];
     const page = await draw(frame({ onClose: close, onBack: back }));
-    const at = { clientWidth: 1000 };
-    await does(() => propsOf(page.dialog().parentNode!).onMouseDown({ target: at, currentTarget: at, clientX: 10 }));
+    await does(() => void pressBeside(page.dialog()));
     expect([back.mock.calls.length, close.mock.calls.length]).toEqual([0, 1]);
   });
 

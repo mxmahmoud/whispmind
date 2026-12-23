@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { UNSAFE_NavigationContext as NavigationContext } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { t } from "@whispmind/shared";
-import { pressedBeside, useClosing } from "../components/ui";
+import { leaveBeside, useClosing } from "../components/ui";
 import { useDialogFocus } from "../lib/dialogFocus";
 import { keepPage } from "../lib/leaving";
 import { useIsMobile } from "../lib/mobile";
@@ -381,7 +381,7 @@ export function Overlay({
       // The top stays where a full dialog would have it, centred: opening a row must not move the dialog under the pointer.
       style={phone ? undefined : { paddingTop: `max(2rem, calc((100dvh - ${DIALOG_MAX}px) / 2))` }}
       data-closing={closing || undefined}
-      onMouseDown={(e) => !phone && pressedBeside(e) && ask(close)}
+      onMouseDown={(e) => !phone && leaveBeside(e, () => ask(close))}
     >
       <div
         ref={dialog}
