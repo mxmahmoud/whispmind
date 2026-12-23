@@ -349,6 +349,12 @@ verbunden oder verknüpft werden.
 - In der Suche öffnet die Eingabe- oder Escape-Taste, die ein mit einer Eingabemethode (Japanisch, Chinesisch,
   Koreanisch) getipptes Wort abschließt oder verwirft, kein Ergebnis mehr und schließt auch die Suche nicht mehr.
 - Auf Englisch und Deutsch zeigt die Formelhilfe zu `parseDate()` jetzt ein Beispiel, das die Funktion lesen kann.
+- Liegen angehängte Dateien in einem Bucket, bleibt der Server nicht mehr stehen, wenn der Bucket beim Export einer
+  Seite, eines Bereichs oder einer Datenbank nicht erreichbar ist oder wenn die Verbindung abbricht, während er eine
+  Datei holt, um ihren Text zu lesen.
+- Eine Seite oder Datenbank lässt sich jetzt auch exportieren, wenn an der Stelle, an der ihr langer Titel für den
+  Dateinamen gekürzt wird, ein Emoji steht, und ein langer Dateiname wird nicht mehr mitten in einem Emoji gekürzt, was
+  an seinem Ende ein unlesbares Zeichen hinterließ.
 
 ### Security
 

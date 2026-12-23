@@ -343,6 +343,12 @@ actividad tienen que conectarse o vincularse de nuevo.
 - En la búsqueda, la tecla Intro o Escape que termina o cancela una palabra escrita con un método de entrada (japonés,
   chino, coreano) ya no abre un resultado ni cierra la búsqueda.
 - En inglés y en alemán, el ejemplo de `parseDate()` en la ayuda de las fórmulas es ahora uno que la función puede leer.
+- Con los archivos adjuntos en un bucket, el servidor ya no se detiene cuando no se puede acceder al bucket mientras se
+  exporta una página, un espacio o una base de datos, ni cuando la conexión se corta mientras obtiene un archivo para
+  leer su texto.
+- Una página o una base de datos ya puede exportarse aunque haya un emoji en el punto en que su título largo se corta
+  para el nombre del archivo, y un nombre de archivo largo ya no se corta en mitad de un emoji, lo que dejaba un
+  carácter ilegible al final.
 
 ### Security
 

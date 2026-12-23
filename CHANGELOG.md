@@ -313,6 +313,10 @@ for 90 days have to be connected or linked again.
 - In the search, the Enter or Escape that ends or cancels a word typed with an input method (Japanese, Chinese, Korean)
   no longer opens a result or closes the search.
 - In English and German, the formula help's example for `parseDate()` is now one that it can read.
+- With attached files kept in a bucket, the server no longer stops when the bucket can't be reached while a page, a
+  space or a database is exported, or when the connection breaks while it fetches a file to read its text.
+- A page or database can now be exported when an emoji stands where its long title is cut for the file name, and a long
+  file name is no longer cut in the middle of an emoji, which left an unreadable character at its end.
 
 ### Security
 

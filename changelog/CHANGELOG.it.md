@@ -347,6 +347,12 @@ attività vanno collegati di nuovo.
   cinese, coreano) non apre più un risultato né chiude la ricerca.
 - In inglese e in tedesco, l'esempio di `parseDate()` nella guida alle formule è ora uno che la funzione riesce a
   leggere.
+- Con i file allegati in un bucket, il server non si ferma più quando il bucket non è raggiungibile durante
+  l'esportazione di una pagina, di uno spazio o di un database, né quando la connessione si interrompe mentre recupera
+  un file per leggerne il testo.
+- Una pagina o un database si può ora esportare anche se c'è un emoji nel punto in cui il suo titolo lungo viene
+  tagliato per il nome del file, e un nome di file lungo non viene più tagliato a metà di un emoji, cosa che lasciava un
+  carattere illeggibile alla fine.
 
 ### Security
 

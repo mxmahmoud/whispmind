@@ -357,6 +357,12 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   chinois, coréen) n'ouvre plus de résultat et ne ferme plus la recherche.
 - En anglais et en allemand, l'exemple de `parseDate()` dans l'aide des formules est désormais un exemple que la
   fonction sait lire.
+- Quand les fichiers joints sont dans un bucket, le serveur ne s'arrête plus si le bucket est injoignable pendant
+  l'export d'une page, d'un espace ou d'une base de données, ni si la connexion se coupe pendant qu'il récupère un
+  fichier pour en lire le texte.
+- Une page ou une base de données peut maintenant être exportée même si un emoji se trouve à l'endroit où son long titre
+  est coupé pour le nom du fichier, et un long nom de fichier n'est plus coupé au milieu d'un emoji, ce qui laissait un
+  caractère illisible à la fin.
 
 ### Security
 
