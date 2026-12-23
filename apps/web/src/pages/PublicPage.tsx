@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +16,7 @@ import { CoverBanner } from "../components/PageCover";
 import { PageGlyph, pageIcon } from "../lib/icons";
 import { lockOf, PublicLock } from "./PublicLock";
 import { usePageFontFamily } from "../lib/fonts";
+import { useScrollMemory } from "../lib/scrollMemory";
 import { domainSiteToken, publicPath } from "../lib/site";
 import { SiteLayout } from "./PublicSite";
 
@@ -115,10 +116,10 @@ export function PublicPage() {
   // A single page needs no sidebar.
   if (!pages.length)
     return (
-      <main className="h-full overflow-y-auto">
+      <SinglePage>
         {body}
         {footer}
-      </main>
+      </SinglePage>
     );
   return (
     <SidebarLayout
@@ -132,6 +133,18 @@ export function PublicPage() {
       {body}
       {footer}
     </SidebarLayout>
+  );
+}
+
+/** The page of a link that lists no other: it scrolls by itself, without the frame that has the sidebar. */
+function SinglePage({ children }: { children: ReactNode }) {
+  const main = useRef<HTMLElement>(null);
+  // Rows of a published database open in here, and Back leads from them to the table.
+  useScrollMemory(main);
+  return (
+    <main ref={main} className="h-full overflow-y-auto">
+      {children}
+    </main>
   );
 }
 

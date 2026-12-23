@@ -10,6 +10,7 @@ import { askConfirm } from "../lib/confirm";
 import { AI_SERVICE_KEY } from "../admin/AiAdmin";
 import { adminPath } from "../admin/sections";
 import { AI_INFO_KEY } from "../ai/hooks";
+import { wasPutBack } from "../lib/scrollMemory";
 
 interface AdminPluginList {
   plugins: AdminPluginInfo[];
@@ -254,7 +255,7 @@ function PluginRow({
   onUninstall?: () => void;
   /** Where else this plugin is set up. */
   related?: ReactNode;
-  /** Set when the address names this plugin, anew for each visit: the row opens and the page moves to it. */
+  /** Set when the address names this plugin, to the key of the visit: the row opens and the page moves to it. */
   reveal?: string;
   onRevealed: (reveal: string) => void;
 }) {
@@ -271,7 +272,8 @@ function PluginRow({
     onRevealed(reveal);
   }, [reveal, onRevealed]);
   useEffect(() => {
-    if (moveTo) row.current?.scrollIntoView?.({ block: "start" });
+    // Back and Forward show the page where it was left: the row is open then, and the page stays there.
+    if (moveTo && !wasPutBack(moveTo)) row.current?.scrollIntoView?.({ block: "start" });
   }, [moveTo]);
   const [values, setValues] = useState<Values>({});
   const [saved, setSaved] = useState(false);

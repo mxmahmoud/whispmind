@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -87,18 +87,10 @@ export function AdminPage() {
   useEffect(() => {
     if (shown) setOpened((ids) => (ids.has(shown) ? ids : new Set(ids).add(shown)));
   }, [shown]);
-  const content = useRef<HTMLDivElement>(null);
-  // Another section starts at the top, not where the last one was scrolled to. A layout effect: a section may then move
-  // to a part of itself (the row of a plugin), in an effect of its own, which runs after this one.
-  useLayoutEffect(() => {
-    if (!shown) return;
-    const scroller = content.current?.closest("main");
-    (scroller ?? window).scrollTo({ top: 0 });
-  }, [shown]);
 
   if ("redirect" in target) return <Navigate to={target.redirect} replace />;
   return (
-    <div ref={content} className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-12">
+    <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-12">
       <h1 className="mb-6 text-2xl font-bold">{t("admin.title")}</h1>
       <UpdateBanner />
       <SetupAssistantCard />

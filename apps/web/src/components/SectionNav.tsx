@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
+import { TAKE_OVER, wasPutBack } from "../lib/scrollMemory";
 
 /** One entry of a settings page's menu: the menu on the left and the page's cards share these ids. */
 export interface NavSection {
@@ -54,18 +55,18 @@ export function useCurrentSection(content: RefObject<HTMLDivElement | null>, fir
   return [current, setCurrent] as const;
 }
 
-/** What the person does to move the page themselves: from then on, the page is left where they put it. */
-const TAKE_OVER = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
-
 /**
  * Opens the page on the section named in the address (#sso). The cards above it can grow while their data loads,
  * which would push it down: it is put back in place each time, until the person scrolls or clicks, or a few seconds pass.
+ * Coming back to the page with Back or Forward shows it where it was left instead.
  */
 export function useScrollToHash(content: RefObject<HTMLDivElement | null>, hash: string, prefix = "") {
+  const { key } = useLocation();
   useEffect(() => {
     const id = hash.slice(1);
     const box = content.current;
     if (!id || !box) return;
+    if (wasPutBack(key)) return;
     const align = () => document.getElementById(`${prefix}${id}`)?.scrollIntoView({ block: "start" });
     align();
     const observer = new ResizeObserver(align);
@@ -78,7 +79,7 @@ export function useScrollToHash(content: RefObject<HTMLDivElement | null>, hash:
     const timer = window.setTimeout(stop, 5000);
     for (const e of TAKE_OVER) window.addEventListener(e, stop, { capture: true, passive: true });
     return stop;
-  }, [content, hash, prefix]);
+  }, [content, hash, prefix, key]);
 }
 
 /**

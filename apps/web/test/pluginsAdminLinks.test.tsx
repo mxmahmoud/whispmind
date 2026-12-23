@@ -1,6 +1,6 @@
-import { act } from "react";
+import { act, useRef, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
+import { MemoryRouter, parsePath, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
@@ -28,6 +28,7 @@ vi.mock("../src/lib/api", async (original) => {
   };
 });
 
+import { useScrollMemory } from "../src/lib/scrollMemory";
 import { PluginsAdmin } from "../src/pages/PluginsAdmin";
 
 let doc: FakeDocument;
@@ -75,6 +76,16 @@ function Where() {
   return null;
 }
 
+/** The <main> that scrolls the pages in the app. */
+function Frame({ children }: { children: ReactNode }) {
+  const main = useRef<HTMLElement>(null);
+  useScrollMemory(main);
+  return <main ref={main}>{children}</main>;
+}
+
+let visits = 0;
+
+/** Draws the plugins at an address, as a visit of its own: its first entry has a key no other test has used. */
 async function draw(at: string, props: { only?: string[] } = {}) {
   const { createRoot } = await import("react-dom/client");
   const box = doc.body.appendChild(doc.createElement("div"));
@@ -83,8 +94,13 @@ async function draw(at: string, props: { only?: string[] } = {}) {
   await does(() =>
     drawn.render(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={[at]}>
-          <PluginsAdmin {...props} />
+        <MemoryRouter initialEntries={[{ ...parsePath(at), key: `visit-${++visits}` }]}>
+          <Frame>
+            <Routes>
+              <Route path="/page/ideas" element={null} />
+              <Route path="*" element={<PluginsAdmin {...props} />} />
+            </Routes>
+          </Frame>
           <Where />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -100,6 +116,7 @@ async function draw(at: string, props: { only?: string[] } = {}) {
     search: (text: string) => does(() => propsOf(search()).onChange({ target: { value: text } })),
     searched: () => propsOf(search()).value as string,
     go: (to: string) => does(() => void follow(to)),
+    back: () => does(() => void follow(-1)),
   };
 }
 
@@ -143,6 +160,20 @@ describe("the links between the plugins and Administration › AI", () => {
     expect(page.searched()).toBe("");
     expect(page.open("assistant")).toBe(true);
     expect(scrolled).toEqual(["assistant", "assistant", "assistant"]);
+  });
+
+  it("opens the assistant's row without scrolling when the page was put back", async () => {
+    const page = await draw("/page/ideas");
+    await page.go("/admin/plugins#assistant");
+    expect(scrolled).toEqual(["assistant"]);
+    await page.go("/page/ideas");
+    expect(page.row("assistant")).toBeNull();
+    await page.back();
+    expect(page.open("assistant")).toBe(true);
+    expect(scrolled).toEqual(["assistant"]);
+    // The link followed again moves to the row again.
+    await page.go("/admin/plugins#assistant");
+    expect(scrolled).toEqual(["assistant", "assistant"]);
   });
 
   it("does not open it again when a search hid it and is emptied", async () => {

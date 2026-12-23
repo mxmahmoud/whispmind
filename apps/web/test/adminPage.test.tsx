@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, useRef, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,12 +66,13 @@ vi.mock("../src/pages/SecurityAdmin", async () => ({ SecurityAdmin: await standI
 vi.mock("../src/pages/AuditLogAdmin", async () => ({ AuditLogAdmin: await standIn("activity", true) }));
 
 import { ADMIN_SECTIONS } from "../src/admin/sections";
+import { useScrollMemory } from "../src/lib/scrollMemory";
 import { AdminPage } from "../src/pages/AdminPage";
 
 let doc: FakeDocument;
 let client: QueryClient;
 let root: { unmount: () => void } | null = null;
-/** What moved the page, in order: "top" for the shell's scroller, a plugin's id for its row. */
+/** What moved the page, in order: "top" for a jump to the top of the app's scroller, a plugin's id for its row. */
 let scrolled: string[];
 const { scrollTo } = FakeNode.prototype;
 
@@ -80,8 +81,8 @@ beforeEach(() => {
   scrolled = [];
   server.asked.length = 0;
   Object.assign(FakeNode.prototype, {
-    scrollTo(this: FakeNode, to: { top?: number }) {
-      if (this.nodeName === "MAIN" && to.top === 0) scrolled.push("top");
+    scrollTo(this: FakeNode, to: ScrollToOptions) {
+      if (this.nodeName === "MAIN" && to.top === 0 && to.behavior === "instant") scrolled.push("top");
     },
     scrollIntoView(this: FakeNode) {
       scrolled.push(this.getAttribute("data-plugin") ?? this.nodeName);
@@ -120,7 +121,14 @@ function Where() {
   return null;
 }
 
-/** Draws Administration at an address, inside the <main> that scrolls it in the app. */
+/** The <main> that scrolls the pages in the app. */
+function Frame({ children }: { children: ReactNode }) {
+  const main = useRef<HTMLElement>(null);
+  useScrollMemory(main);
+  return <main ref={main}>{children}</main>;
+}
+
+/** Draws Administration at an address, inside the frame of the app. */
 async function draw(at: string) {
   const { createRoot } = await import("react-dom/client");
   const box = doc.body.appendChild(doc.createElement("div"));
@@ -130,11 +138,11 @@ async function draw(at: string) {
     drawn.render(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[at]}>
-          <main>
+          <Frame>
             <Routes>
               <Route path="/admin/:section?" element={<AdminPage />} />
             </Routes>
-          </main>
+          </Frame>
           <Where />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -233,19 +241,8 @@ describe("Administration, a page for each section", () => {
     expect(page.card("invite").textContent).toContain("http://app/invite/once");
   });
 
-  it("starts each section at the top", async () => {
-    const page = await draw("/admin/mail");
-    scrolled.length = 0;
-    await page.go("/admin/sso");
-    expect(scrolled).toEqual(["top"]);
-    // Also one that was open before.
-    await page.go("/admin/mail");
-    expect(scrolled).toEqual(["top", "top"]);
-    // The same section, with something after # only: the page stays where it is.
-    await page.go("/admin/mail#more");
-    expect(scrolled).toEqual(["top", "top"]);
-  });
-
+  // That each section starts at the top is the frame's doing (scrollMemoryHook.test.tsx). It has to come first: were it an
+  // ordinary effect, it would take the page away again from where a section has just moved it.
   it("goes to the top before a section moves to a part of itself as it is first drawn", async () => {
     const page = await draw("/admin/mail");
     scrolled.length = 0;
