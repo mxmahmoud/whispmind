@@ -334,6 +334,15 @@ export async function buildApp(opts: {
 
   const https = opts.config.appUrl.startsWith("https://");
   app.addHook("onRequest", async (req, reply) => {
+    // "GET http://host/api/… HTTP/1.1": a full address is what a client sends a forward proxy. The router would answer it
+    // by its path, but every check made by path (here, for guests and after access changes) sees the address as it was
+    // sent and would let it through. Neither browsers nor reverse proxies send it to a server like this one: refused.
+    if (!req.url.startsWith("/"))
+      throw new HttpError(
+        400,
+        "bad_request_target",
+        withRequestLocale(req, () => t("error.badRequestTarget")),
+      );
     // Decisions by path look at the path the router matches, not at how the client spelled it.
     const routed = routedPath(req.url);
     if (req.routeOptions.url === "/api/databases/:id/views/:viewId/rows/:rowId/preview") reply.header("cache-control", "private, no-store");

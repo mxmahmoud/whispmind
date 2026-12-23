@@ -67,6 +67,8 @@ The proxy must let **WebSockets** through on `/collab` (real-time collaborative 
 `/api/events` is a long-lived stream (server-sent events) that keeps the sidebar up to date when others add pages: Whispmind asks Nginx not to buffer it; other proxies may need buffering turned off for it.
 Also check its upload size limit (`client_max_body_size` in Nginx) for attached files.
 
+Whispmind expects the path of each request in its first line, which is what reverse proxies such as Caddy and Nginx send. A request line that gives a full address (`GET http://…`, the form meant for forward proxies) is answered `400 bad_request_target`.
+
 ## Installing with Docker
 
 The image is published on GitHub's registry for amd64 and arm64: `ghcr.io/mxmahmoud/whispmind`.

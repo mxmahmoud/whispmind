@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import type { FastifyPluginAsync } from "fastify";
 import { t, type FileImportJob, type FileImportStatus } from "@whispmind/shared";
+import { guestForbidden, isGuest } from "../guests.js";
 import { HttpError, notFound, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { requestLocale, withLocale } from "../i18n.js";
@@ -43,6 +44,7 @@ export const fileImportRoutes: FastifyPluginAsync = async (app) => {
   // The files come as a form: "workspaceId" and "parentId" first, then the files.
   app.post("/", async (req) => {
     const user = requireUser(req);
+    if (isGuest(user)) throw guestForbidden();
     if (!req.isMultipart()) throw new HttpError(400, "no_file", t("fileImport.error.noFiles"));
     const id = randomUUID();
     const workDir = path.join(app.config.dataDir, "tmp", `import-${id}`);

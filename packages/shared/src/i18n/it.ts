@@ -1643,6 +1643,7 @@ export const it: Catalogue = {
   "error.badCurrentPassword": "Password attuale errata.",
   "error.badDefault": "Questo valore predefinito non va bene per la colonna «{name}».",
   "error.badOrigin": "Origine della richiesta rifiutata.",
+  "error.badRequestTarget": "La riga della richiesta deve indicare un percorso, non un indirizzo completo.",
   "error.badTemplate": "Questo modello non può essere usato qui.",
   "error.pageNotEmpty": "Questa pagina ha già dei contenuti: un modello riempie solo una pagina vuota.",
   "error.badToken": "Token API sconosciuto o scaduto.",

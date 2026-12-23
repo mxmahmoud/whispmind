@@ -65,7 +65,7 @@ import { readContent, writeContent } from "../collab.js";
 import { pageBlocks } from "../dashboard-blocks.js";
 import { validateBodyPreview, validateRowLimit, validatePreviewSelection, withOptionIds } from "../view-settings.js";
 import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "../auth/sessions.js";
-import { guestsAllowed, isGuest } from "../guests.js";
+import { guestForbidden, guestsAllowed, isGuest } from "../guests.js";
 import { fileGallery, galleryPreviewManifest, selectGalleryPreview } from "../gallery-previews.js";
 import { sendGalleryPreview } from "../attachments.js";
 import { recordAgentVersion } from "../history.js";
@@ -984,6 +984,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     { config: { rateLimit: { max: 20, timeWindow: "1 minute", keyGenerator: importCaller } } },
     async (req, reply) => {
       const user = requireUser(req);
+      if (isGuest(user)) throw guestForbidden();
       if (!getInstanceSettings(db).imageImports) throw new HttpError(403, "image_imports_off", t("imageImport.off"));
       requireDatabase(db, user.id, req.params.id, "editor");
       const { items } = parseBody(imageImportInput, req.body);
@@ -1010,6 +1011,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     { config: { rateLimit: { max: 20, timeWindow: "1 minute", keyGenerator: importCaller } } },
     async (req, reply) => {
       const user = requireUser(req);
+      if (isGuest(user)) throw guestForbidden();
       const downloads = getInstanceSettings(db).imageImports;
       requireDatabase(db, user.id, req.params.id, "editor");
       const { items } = parseBody(pageCoversInput, req.body);

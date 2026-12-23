@@ -1634,6 +1634,7 @@ export const en = {
   "error.badCurrentPassword": "Wrong current password.",
   "error.badDefault": "This default value doesn't fit the column “{name}”.",
   "error.badOrigin": "Request origin refused.",
+  "error.badRequestTarget": "The request line must give a path, not a full address.",
   "error.badTemplate": "This template can't be used here.",
   "error.pageNotEmpty": "This page already has content: a template only fills an empty page.",
   "error.badToken": "Unknown or expired API token.",

@@ -1643,6 +1643,7 @@ export const fr: Messages = {
   "error.badCurrentPassword": "Mot de passe actuel incorrect.",
   "error.badDefault": "Cette valeur par défaut ne convient pas à la colonne « {name} ».",
   "error.badOrigin": "Origine de la requête refusée.",
+  "error.badRequestTarget": "La ligne de requête doit donner un chemin, pas une adresse complète.",
   "error.badTemplate": "Ce modèle ne peut pas être utilisé ici.",
   "error.pageNotEmpty": "Cette page a déjà du contenu : un modèle ne remplit qu'une page vide.",
   "error.badToken": "Jeton d'API inconnu ou expiré.",

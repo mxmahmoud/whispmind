@@ -1644,6 +1644,7 @@ export const es: Catalogue = {
   "error.badCurrentPassword": "Contraseña actual incorrecta.",
   "error.badDefault": "Este valor predeterminado no sirve para la columna «{name}».",
   "error.badOrigin": "Origen de la petición rechazado.",
+  "error.badRequestTarget": "La línea de la petición debe indicar una ruta, no una dirección completa.",
   "error.badTemplate": "Esta plantilla no se puede usar aquí.",
   "error.pageNotEmpty": "Esta página ya tiene contenido: una plantilla solo rellena una página vacía.",
   "error.badToken": "Token de API desconocido o caducado.",

@@ -77,6 +77,7 @@ token is read-only." }` (the message is in your interface language):
 | Status | `error` | Meaning |
 | --- | --- | --- |
 | 400 | `invalid_input`, `bad_content`, `unknown_property`… | The request is wrong; the message says what. |
+| 400 | `bad_request_target` | The request line gives a full address (`GET http://…`) instead of a path. |
 | 401 | `bad_token` | Unknown, revoked or expired token. |
 | 403 | `token_not_allowed` | Tokens can't make this request (see above). |
 | 403 | `token_read_only` | Writing with a read-only token. |

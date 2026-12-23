@@ -3,6 +3,7 @@ import { eq, inArray, like } from "drizzle-orm";
 import { countFileBlocks, listAttachments, removeDeletedFile, renameFileBlocks, sendAttachment, storeAttachment, type AttachmentRow } from "../attachments.js";
 import { attachmentUses, removeFileBlocks, withoutFileCells, type AttachmentUses } from "../attachment-uses.js";
 import { fromAutomation, rowSnapshot, type RowChange } from "../automations.js";
+import { guestForbidden, isGuest } from "../guests.js";
 import { changeOrigin } from "../origin.js";
 import { attachments, pages } from "../db/schema.js";
 import { CONTENT_FIELD, editContent, readContent } from "../collab.js";
@@ -68,6 +69,7 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
   // pages don't count. Kept for scripts and the MCP tool delete_attachment; the app uses DELETE /attachments/:id.
   app.delete<{ Params: { id: string; attachmentId: string } }>("/pages/:id/attachments/:attachmentId", deletionLimit, async (req) => {
     const user = requireUser(req);
+    if (isGuest(user)) throw guestForbidden();
     const { page } = requirePageRole(db, user.id, req.params.id, "editor");
     const a = db.select().from(attachments).where(eq(attachments.id, req.params.attachmentId)).get();
     if (!a || a.pageId !== page.id) throw notFound();
@@ -153,6 +155,7 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
     deletionLimit,
     async (req, reply) => {
       const user = requireUser(req);
+      if (isGuest(user)) throw guestForbidden();
       const a = db.select().from(attachments).where(eq(attachments.id, req.params.id)).get();
       if (!a) throw notFound();
       const { page: own } = requirePageRole(db, user.id, a.pageId, "editor");

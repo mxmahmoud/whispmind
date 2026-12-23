@@ -5,11 +5,13 @@ import { audit, personTarget } from "../audit.js";
 import { groupMembers, groups, users } from "../db/schema.js";
 import { HttpError, parseBody, requireAdmin, requireUser } from "../http.js";
 import { addGroupMembers, assertNameFree, createGroup, groupMemberIds, listGroupDetails, listGroups, removeGroupMembers, requireGroup } from "../groups.js";
+import { guestForbidden, isGuest } from "../guests.js";
 
-/** GET /api/groups: every group, to share a space or a page with it or mention it (guests are refused, see guests.ts). */
+/** GET /api/groups: every group, to share a space or a page with it or mention it (guests are refused, here and in guests.ts). */
 export const groupRoutes: FastifyPluginAsync = async (app) => {
   app.get("/", async (req) => {
     const user = requireUser(req);
+    if (isGuest(user)) throw guestForbidden();
     return { groups: listGroups(app.db, user.id) };
   });
 };

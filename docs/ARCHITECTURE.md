@@ -73,7 +73,9 @@ Three things sit beside it:
   request; `guests.test.ts` covers it. The same hook refuses them plugins' own routes, unless the plugin's manifest
   says `"guests": true` or the route is public (`PluginManager.guestRefusal`), and `PluginManager.handle` checks again
   when it runs the route, as the plugin may have been turned on or restarted meanwhile; `plugin-guests.test.ts`
-  covers it.
+  covers it. The routes where only that list would stand between a guest and something they must not get (making a
+  space, listing groups, looking people up, importing files, image and cover imports, deleting a file for good) refuse
+  a guest themselves as well; `request-target.test.ts` covers it.
   Their directory is limited to the people of those pages.
 - **The activity log** (`audit.ts`, table `audit_events`) is written by the routes concerned, after the change, with
   one call to `audit()`: who (name and address copied, so that a line outlives the account), the action (the list is

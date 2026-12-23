@@ -14,6 +14,7 @@ import {
 import { and, count, desc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { effectiveWorkspaceMembers, groups, pages, users, workspaceGroupMembers, workspaceMembers, workspaces } from "../db/schema.js";
 import { scopeAllows } from "../api-tokens.js";
+import { guestForbidden, isGuest } from "../guests.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getPageRole, getWorkspaceRole, requireWorkspaceRole } from "../permissions.js";
 import { listWorkspacePages, toSummary } from "../pages.js";
@@ -96,6 +97,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
 
   app.post("/", async (req) => {
     const user = requireUser(req);
+    if (isGuest(user)) throw guestForbidden();
     const input = parseBody(createWorkspaceInput, req.body);
     const id = randomUUID();
     db.transaction((tx) => {
