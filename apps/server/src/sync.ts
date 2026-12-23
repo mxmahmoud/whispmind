@@ -40,10 +40,9 @@ import { fileStore, keepFiles, removeStoredFile } from "./files.js";
 import { hashPassword } from "./auth/password.js";
 import type { Collab } from "./collab.js";
 import { editContent, encodeContent } from "./collab.js";
-import type { Db, DbLike } from "./db/index.js";
+import type { Db } from "./db/index.js";
 import { attachments, commentThreads, comments, databaseProperties, databaseViews, pages, syncChanges, syncLinks, syncState, users } from "./db/schema.js";
 import { renameStepReferences } from "./property-conversion.js";
-import { moveSubtreeToSpace } from "./spaces-move.js";
 
 /** The fields of a page kept from the side that changed them last, as named in `field_clock`. */
 export const PAGE_FIELDS = [
@@ -615,10 +614,7 @@ export interface ApplyOptions {
   onPagesDeleted?: (deleted: { id: string; title: string }[]) => void;
   /** Explicit peer capability, required only for identity-filter view mutations on the server. */
   relationIdentityFilters?: boolean;
-  /**
-   * The desktop app, applying the server's changes: pages the server moved between two synced spaces follow, with what was made
-   * here below them (see takeAlong).
-   */
+  /** The desktop app, applying the server's changes: pages the server moved between two synced spaces follow. */
   followMoves?: boolean;
 }
 
@@ -635,29 +631,6 @@ async function addPeople(db: Db, people: SyncUser[]): Promise<void> {
       .onConflictDoNothing()
       .run();
   }
-}
-
-/**
- * The desktop app, after pages arrived in a synced space, maybe from another one: what was made here below them goes along, as
- * changes of their new space, when it is still in another space of the same server. The server takes a page only where its parent
- * is, and a row can't be moved by hand. A page that the server has already, from there or sent before, stays: the server says where
- * it is.
- */
-function takeAlong(tx: DbLike, workspaceId: string, peer: string, arrived: string[]): void {
-  const leftBehind = sql`c.workspace_id <> ${workspaceId} AND EXISTS (
-    SELECT 1 FROM sync_links l JOIN sync_links h ON h.server_url = l.server_url AND h.workspace_id = ${workspaceId}
-    WHERE l.workspace_id = c.workspace_id AND NOT EXISTS (
-      SELECT 1 FROM sync_changes s
-      WHERE s.entity = 'page' AND s.entity_id = c.id AND (s.origin = ${peer} OR (s.workspace_id = c.workspace_id AND s.seq <= l.pushed_seq))))`;
-  // Parents first, as they are then recorded and sent: a push takes only so many changes, and no row without its database.
-  const made = tx.all<{ id: string; ws: string }>(sql`
-    WITH RECURSIVE made(id, ws, depth) AS (
-      SELECT c.id, c.workspace_id, 0 FROM json_each(${JSON.stringify(arrived)}) a JOIN pages c ON c.parent_id = a.value WHERE ${leftBehind}
-      UNION ALL
-      SELECT c.id, c.workspace_id, made.depth + 1 FROM made JOIN pages c ON c.parent_id = made.id WHERE ${leftBehind}
-    )
-    SELECT id, ws FROM made ORDER BY depth`);
-  for (const from of new Set(made.map((p) => p.ws))) moveSubtreeToSpace(tx, made.filter((p) => p.ws === from).map((p) => p.id), from, workspaceId);
 }
 
 /**
@@ -679,8 +652,6 @@ export async function applyChanges(
   const contentToMerge: { id: string; update: Uint8Array }[] = [];
   const filesToRemove: string[] = [];
   const pagesDeleted: { id: string; title: string }[] = [];
-  /** Pages that are new in this space here. */
-  const arrived: string[] = [];
 
   if (opts.users && !opts.pusher) await addPeople(db, opts.users);
   // Files first, outside the transaction: an attachment is added only once its file is here.
@@ -848,7 +819,6 @@ export async function applyChanges(
                 continue;
               tx.update(pages).set({ workspaceId }).where(eq(pages.id, p.id)).run();
               row = { ...row, workspaceId };
-              arrived.push(p.id);
             }
             if (opts.pusher && p.parentId !== (row?.parentId ?? null)) {
               const place = placeOf(tx, p.parentId);
@@ -891,7 +861,6 @@ export async function applyChanges(
                 })
                 .run();
               if (p.content) contentToMerge.push({ id: p.id, update: new Uint8Array(Buffer.from(p.content, "base64")) });
-              arrived.push(p.id);
               applied++;
               continue;
             }
@@ -969,7 +938,6 @@ export async function applyChanges(
             }
           }
         }
-        if (opts.followMoves && arrived.length) takeAlong(tx, workspaceId, peer, arrived);
         for (const c of deletions) {
           if (c.entity === "attachment") {
             const row = tx.select({ pageId: attachments.pageId }).from(attachments).where(eq(attachments.id, c.id)).get();

@@ -7,7 +7,7 @@
  * pull what changed on the server, push what changed here.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Collab } from "./collab.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db/index.js";
@@ -76,8 +76,6 @@ export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config
   const key = secretKey(config.appSecret, "desktop-sync");
   const pending = new Map<string, PendingLink>();
   const running = new Map<string, Promise<void>>();
-  /** The last pull of each space, done or not. */
-  const pulls = new Map<string, Promise<unknown>>();
   let timers: NodeJS.Timeout[] = [];
   const redirectUri = `${config.appUrl}/api/desktop/sync/callback`;
 
@@ -123,26 +121,6 @@ export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config
       )
       .all()
       .filter((r) => !along.has(r.id));
-  }
-
-  /**
-   * The other spaces of the same server, when a page made or changed here is below one that isn't in its space (any more): that
-   * one may have moved to another space, and what was made here below it goes along once it is there (followMoves). Sent before,
-   * it would be left out: the server takes a page only where its parent is.
-   */
-  function spacesToPullFirst(link: typeof syncLinks.$inferSelect): string[] {
-    const parted = db.get(sql`
-      SELECT 1 FROM sync_changes s JOIN pages c ON c.id = s.entity_id AND c.workspace_id = s.workspace_id
-      WHERE s.workspace_id = ${link.workspaceId} AND s.seq > ${link.pushedSeq} AND s.entity = 'page' AND s.origin IS NULL
-        AND c.parent_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pages p WHERE p.id = c.parent_id AND p.workspace_id = c.workspace_id)
-      LIMIT 1`);
-    if (!parted) return [];
-    return db
-      .select({ id: syncLinks.workspaceId })
-      .from(syncLinks)
-      .where(and(eq(syncLinks.serverUrl, link.serverUrl), ne(syncLinks.workspaceId, link.workspaceId)))
-      .all()
-      .map((l) => l.id);
   }
 
   async function call(url: string, init: RequestInit = {}): Promise<Response> {
@@ -202,65 +180,39 @@ export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config
     return { link: r.link, body: await r.res.json() };
   }
 
-  const linkOf = (workspaceId: string) => db.select().from(syncLinks).where(eq(syncLinks.workspaceId, workspaceId)).get();
-
-  /** Brings what changed in a space on the server. Returns whether the server can take filters by linked row. */
-  async function pullChanges(workspaceId: string): Promise<boolean> {
-    let link = linkOf(workspaceId);
-    if (!link) return false;
-    let relationIdentityFilters = false;
-    for (;;) {
-      const r = await api(link, `/api/sync/${workspaceId}/changes?since=${link.pulledSeq}&peer=${encodeURIComponent(link.peerId)}&relationIdentityFilters=1`);
-      link = r.link;
-      const body = r.body as { seq: number; more: boolean; changes: SyncChange[]; users?: SyncUser[]; relationIdentityFilters?: boolean };
-      relationIdentityFilters = body.relationIdentityFilters === true;
-      if (!relationIdentityFilters && body.changes.some(c => {
-        if (c.entity !== "view") return false;
-        const previous = db.select({ config: databaseViews.config }).from(databaseViews).where(eq(databaseViews.id, c.id)).get();
-        return hasRelationIdentityFilters(previous?.config) || (!c.deleted && hasRelationIdentityFilters(c.data.config));
-      })) throw new SyncError("server_refused", "Relation identity filter synchronization unavailable.");
-      // The account the space was linked with is this computer's account.
-      const me = link.remoteUserId && link.userId ? [link.remoteUserId, link.userId] : null;
-      const changes = me ? renameUser(body.changes, me[0], me[1]) : body.changes;
-      await applyChanges(db, collab, workspaceId, SERVER, changes, {
-        users: (body.users ?? []).filter((u) => u.id !== me?.[0]),
-        dataDir: config.dataDir,
-        followMoves: true,
-        fetchFile: async (id) => {
-          const f = await request(link!, `/api/attachments/${id}?download=1`);
-          link = f.link;
-          return f.res.ok ? Buffer.from(await f.res.arrayBuffer()) : null;
-        },
-      });
-      db.update(syncLinks).set({ pulledSeq: body.seq }).where(eq(syncLinks.workspaceId, workspaceId)).run();
-      link = { ...link, pulledSeq: body.seq };
-      if (!body.more) break;
-    }
-    return relationIdentityFilters;
-  }
-
-  /** The same, after the pull of this space that is under way: an older answer never comes after a newer one. */
-  function pull(workspaceId: string): Promise<boolean> {
-    const next = (pulls.get(workspaceId) ?? Promise.resolve()).then(() => pullChanges(workspaceId));
-    pulls.set(workspaceId, next.catch(() => undefined));
-    return next;
-  }
-
   /** One round for a space: pull, then push. */
   async function syncSpace(workspaceId: string): Promise<void> {
-    let link = linkOf(workspaceId);
+    let link = db.select().from(syncLinks).where(eq(syncLinks.workspaceId, workspaceId)).get();
     if (!link) return;
     try {
-      const relationIdentityFilters = await pull(workspaceId);
-      for (const other of spacesToPullFirst(link)) {
-        await pull(other).catch((err) => {
-          // Without a connection, this round waits too. What else is wrong there is told by that space's own round.
-          if (err instanceof SyncError && err.code === "unreachable") throw err;
+      let relationIdentityFilters = false;
+      for (;;) {
+        const r = await api(link, `/api/sync/${workspaceId}/changes?since=${link.pulledSeq}&peer=${encodeURIComponent(link.peerId)}&relationIdentityFilters=1`);
+        link = r.link;
+        const body = r.body as { seq: number; more: boolean; changes: SyncChange[]; users?: SyncUser[]; relationIdentityFilters?: boolean };
+        relationIdentityFilters = body.relationIdentityFilters === true;
+        if (!relationIdentityFilters && body.changes.some(c => {
+          if (c.entity !== "view") return false;
+          const previous = db.select({ config: databaseViews.config }).from(databaseViews).where(eq(databaseViews.id, c.id)).get();
+          return hasRelationIdentityFilters(previous?.config) || (!c.deleted && hasRelationIdentityFilters(c.data.config));
+        })) throw new SyncError("server_refused", "Relation identity filter synchronization unavailable.");
+        // The account the space was linked with is this computer's account.
+        const me = link.remoteUserId && link.userId ? [link.remoteUserId, link.userId] : null;
+        const changes = me ? renameUser(body.changes, me[0], me[1]) : body.changes;
+        await applyChanges(db, collab, workspaceId, SERVER, changes, {
+          users: (body.users ?? []).filter((u) => u.id !== me?.[0]),
+          dataDir: config.dataDir,
+          followMoves: true,
+          fetchFile: async (id) => {
+            const f = await request(link!, `/api/attachments/${id}?download=1`);
+            link = f.link;
+            return f.res.ok ? Buffer.from(await f.res.arrayBuffer()) : null;
+          },
         });
+        db.update(syncLinks).set({ pulledSeq: body.seq }).where(eq(syncLinks.workspaceId, workspaceId)).run();
+        link = { ...link, pulledSeq: body.seq };
+        if (!body.more) break;
       }
-      // Read again: the access may have been renewed meanwhile, or the space unlinked.
-      link = linkOf(workspaceId);
-      if (!link) return;
       for (;;) {
         const mine = changesSince(db, workspaceId, link.pushedSeq, SERVER, 100);
         const changes = link.remoteUserId && link.userId ? renameUser(mine.changes, link.userId, link.remoteUserId) : mine.changes;

@@ -380,81 +380,21 @@ describe("desktop app: linking a space of a server", () => {
       expect(there.rows).toEqual([expect.objectContaining({ id: row, values: expect.objectContaining({ [done]: true }) })]);
     });
 
-    /** Two linked spaces, with a page and a database of the first that the server moves away before the computer hears of it. */
-    async function movedMeanwhile(to: "linked" | "not linked") {
+    it("stays on the computer when its parent was moved to another space on the server, until it is moved into its own", async () => {
       const [projects, people] = [await makeSpace("Projects"), await makeSpace("People")];
       const plans = await onServer.createPage(projects, "Plans");
-      const known = await onServer.createPage(projects, "Known page");
-      const tasks = (await onServer.post("/api/databases", { workspaceId: projects, parentId: null, title: "Tasks" })).json().database.id as string;
-      const done = (await onServer.post(`/api/databases/${tasks}/properties`, { name: "Done", type: "checkbox" })).json().property.id as string;
-      await onServer.post(`/api/databases/${tasks}/rows`, { title: "Known row", values: {} });
-      await link(projects);
-      if (to === "linked") await link(people);
-      // Made on the computer, and sent before anything moved.
-      const sent = await onLocal.createPage(projects, "Sent before");
-      await syncNow(projects);
-      for (const id of [plans, tasks]) expect((await onServer.post(`/api/pages/${id}/move`, { workspaceId: people, parentId: null })).statusCode).toBe(200);
-      return { projects, people, plans, tasks, done, known, sent };
-    }
-    const titlesIn = async (c: Client, database: string) =>
-      ((await c.get(`/api/databases/${database}`)).json().database.rows as { title: string }[]).map((r) => r.title).sort();
-    const waiting = async () => ((await onLocal.get("/api/desktop/sync")).json().links as { pending: number }[]).reduce((n, l) => n + l.pending, 0);
-    const orders = [["new", "old"], ["old", "new"]] as const;
-
-    it.each(orders)("goes along to another linked space with its parent, when the %s space is synced before the %s one", async (first) => {
-      const { projects, people, plans, tasks, done } = await movedMeanwhile("linked");
-      const row = (await onLocal.post(`/api/databases/${tasks}/rows`, { title: "Added meanwhile", values: { [done]: true } })).json().row.id as string;
-      const sub = await onLocal.createPage(projects, "Written meanwhile", plans);
-      const deeper = await onLocal.createPage(projects, "Below it", sub);
-      const file = await upload(onLocal, sub, "a photo");
-      expect((await onLocal.post(`/api/pages/${deeper}/comments`, { body: "Looks good" })).statusCode).toBe(200);
-      const other = await onLocal.createPage(projects, "Another page");
-
-      for (const ws of first === "new" ? [people, projects] : [projects, people]) await syncNow(ws);
-      for (const side of [onServer, onLocal]) {
-        expect(await placeOf(side, sub)).toEqual({ space: people, parent: plans });
-        expect(await placeOf(side, deeper)).toEqual({ space: people, parent: sub });
-        expect(await placeOf(side, row)).toEqual({ space: people, parent: tasks });
-        expect(await placeOf(side, other)).toEqual({ space: projects, parent: null });
-        expect(await titlesIn(side, tasks)).toEqual(["Added meanwhile", "Known row"]);
-        expect((await side.get(`/api/databases/${tasks}/rows/${row}`)).json().row.values[done]).toBe(true);
-        expect((await side.get(`/api/attachments/${file}`)).body).toBe("a photo");
-        expect((await threads(side, deeper)).map((t) => t.comments[0].body)).toEqual(["Looks good"]);
-      }
-      expect(await waiting()).toBe(0);
-      // Later changes go to the new space.
-      expect((await onLocal.patch(`/api/databases/${tasks}/rows/${row}`, { values: { [done]: false } })).statusCode).toBe(200);
-      await syncNow(people);
-      expect((await onServer.get(`/api/databases/${tasks}/rows/${row}`)).json().row.values[done]).toBe(false);
-    });
-
-    it.each(orders)("keeps its space when the server has it there already, also with the %s space synced before the %s one", async (first) => {
-      const { projects, people, plans, known, sent } = await movedMeanwhile("linked");
-      for (const id of [known, sent]) {
-        expect((await onLocal.post(`/api/pages/${id}/move`, { parentId: plans })).statusCode).toBe(200);
-        expect((await onLocal.patch(`/api/pages/${id}`, { title: `New title of ${id}` })).statusCode).toBe(200);
-      }
-      for (const ws of first === "new" ? [people, projects] : [projects, people]) await syncNow(ws);
-      for (const id of [known, sent]) {
-        // Only the move is left out: the page would be shown in a space that it isn't in.
-        expect(await placeOf(onServer, id)).toEqual({ space: projects, parent: null });
-        expect((await onServer.get(`/api/pages/${id}`)).json().page.title).toBe(`New title of ${id}`);
-        expect((await placeOf(onLocal, id))!.space).toBe(projects);
-      }
-    });
-
-    it("stays on the computer when its parent went to a space that isn't linked, until it is moved to a place of its own space", async () => {
-      const { projects, plans, tasks } = await movedMeanwhile("not linked");
-      const row = (await onLocal.post(`/api/databases/${tasks}/rows`, { title: "Added meanwhile", values: {} })).json().row.id as string;
+      await link(projects, people);
+      expect((await onServer.post(`/api/pages/${plans}/move`, { workspaceId: people, parentId: null })).statusCode).toBe(200);
       const sub = await onLocal.createPage(projects, "Written meanwhile", plans);
       const other = await onLocal.createPage(projects, "Another page");
-      for (let i = 0; i < 2; i++) await syncNow(projects);
-      // The server takes the rest.
+      // The new space first, as its page then moves here too.
+      for (const ws of [people, projects, people]) await syncNow(ws);
+      expect(await placeOf(onLocal, plans)).toEqual({ space: people, parent: null });
+      // The server takes the rest, and leaves out the page: it would be shown in a space that it isn't in.
       expect(await placeOf(onServer, other)).toEqual({ space: projects, parent: null });
-      for (const id of [row, sub]) expect(await placeOf(onServer, id)).toBeNull();
-      expect(await titlesIn(onServer, tasks)).toEqual(["Known row"]);
-
+      expect(await placeOf(onServer, sub)).toBeNull();
       expect(await placeOf(onLocal, sub)).toEqual({ space: projects, parent: plans });
+
       expect((await onLocal.post(`/api/pages/${sub}/move`, { parentId: null })).statusCode).toBe(200);
       await syncNow(projects);
       expect(await placeOf(onServer, sub)).toEqual({ space: projects, parent: null });
