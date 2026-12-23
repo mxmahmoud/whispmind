@@ -141,6 +141,12 @@ export function databaseJson(data: DatabaseData, viewId?: string) {
 // --- Markdown export of pages -----------------------------------------------------------------
 
 const NAME_MAX = 80;
+/** Windows keeps no folder whose name ends with a dot or a space: subpages would be missing from what is unpacked there. */
+function withoutEndDots(name: string): string {
+  let end = name.length;
+  while (end > 0 && (name[end - 1] === "." || name[end - 1] === " ")) end--;
+  return name.slice(0, end);
+}
 
 /**
  * A file or folder name that works on Windows, macOS and Linux, and shows as it is: without the marks that reorder text, which
@@ -148,13 +154,13 @@ const NAME_MAX = 80;
  * is cut, or the file would no longer open as what it is.
  */
 export function safeName(title: string, fallback = t("common.untitled"), { file = false } = {}): string {
-  const name = withoutUnsafe(title.replace(/[\\/:*?"<>|\s\u0000-\u001f]/g, " "))
-    .replace(/ +/g, " ")
-    .replace(/[. ]+$/, "");
+  const name = withoutEndDots(withoutUnsafe(title.replace(/[\\/:*?"<>|\s\u0000-\u001f]/g, " ")).replace(/ +/g, " "));
   if (name.length <= NAME_MAX) return name || fallback;
   const ending = (file && /\.[A-Za-z0-9]{1,10}$/.exec(name)?.[0]) || "";
   // Half an emoji at the end would make the download's header fail.
-  return cutFileName(name, NAME_MAX - ending.length) + ending;
+  const cut = cutFileName(name, NAME_MAX - ending.length);
+  // The cut can fall right after a dot or a space.
+  return ending ? cut + ending : withoutEndDots(cut) || fallback;
 }
 
 /**

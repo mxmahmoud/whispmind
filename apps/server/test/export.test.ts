@@ -5,6 +5,7 @@ import type { FastifyInstance } from "fastify";
 import yauzl from "yauzl";
 import { eq } from "drizzle-orm";
 import { attachments, pages } from "../src/db/schema.js";
+import { safeName } from "../src/export.js";
 import { parseCsv } from "../src/import.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -200,6 +201,33 @@ describe("export", () => {
     const all = await unzip((await boris.get(`/api/workspaces/${ws}/export`)).rawPayload);
     expect(Object.keys(all)).toContain("Maison 2026/Travaux.md");
     expect((await alice.get(`/api/workspaces/${ws}/export`)).statusCode).toBe(404);
+  });
+
+  // Windows drops a dot at the end of a folder's name, and unpacking stops at a folder whose name ends with a space.
+  it("no folder of subpages has a name that ends with a dot or a space, also where a long title is cut", async () => {
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Ideas");
+    const titles = [`${"n".repeat(79)}. And more`, `${"m".repeat(79)} and more`, `${"o".repeat(76)}. . . And more`];
+    for (const title of titles) await boris.createPage(ws, "Sub", await boris.createPage(ws, title, root));
+
+    const files = Object.keys(await unzip((await boris.get(`/api/pages/${root}/export`)).rawPayload));
+    const cut = ["n".repeat(79), "m".repeat(79), "o".repeat(76)];
+    expect(files.sort()).toEqual(["Ideas.md", ...cut.flatMap((name) => [`Ideas/${name}.md`, `Ideas/${name}/Sub.md`])].sort());
+  });
+
+  it("a name cut to its length ends with neither a dot nor a space, nor half an emoji, and is never empty", () => {
+    expect(safeName(`${"n".repeat(79)}. And more`)).toBe("n".repeat(79));
+    expect(safeName(`${"n".repeat(79)} and more`)).toBe("n".repeat(79));
+    expect(safeName(". . ...", "Untitled")).toBe("Untitled");
+    // Nothing else is left once it is cut.
+    expect(safeName(`${". ".repeat(60)}end`, "Untitled")).toBe("Untitled");
+    // The cut falls inside the emoji: it goes whole, and the dot before it is the end then.
+    expect(safeName(`${"n".repeat(78)}.\u{1F600} and more`)).toBe("n".repeat(78));
+    expect(safeName(`${"n".repeat(79)}\u{1F600}. And more`)).toBe("n".repeat(79));
+    expect(safeName(`${"n".repeat(77)}\u{1F600}. And more`)).toBe(`${"n".repeat(77)}\u{1F600}`);
+    // Nothing is taken off a name that fits, nor off a file's ending.
+    expect(safeName("n".repeat(80))).toBe("n".repeat(80));
+    expect(safeName(`${"n".repeat(90)}.pdf`, "file", { file: true })).toBe(`${"n".repeat(76)}.pdf`);
   });
 
   it("full backup is for the admin only", async () => {
