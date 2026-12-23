@@ -192,8 +192,9 @@ read them; of a chosen view, what comes from a database you didn't choose is sti
 **Values in messages and steps.** A `{{= formula}}` or `{{calc…}}` in a message or a step takes from another database
 only when everyone who can open the routine's database can open that one too, and, for a step that writes or tells
 others, also everyone who can open what it writes to or the row that set it off. With a public link on one of these, it
-takes from no other database. Otherwise the run fails and tells you which database to share. Steps that only notify you
-are worked out with all that you can read. See [Values from other databases](BUTTONS.md#values-from-other-databases).
+takes from no other database. Otherwise the run fails and tells you which database to share. In a routine whose steps all
+only notify you, formulas and calculations are worked out with all that you can read. See
+[Values from other databases](BUTTONS.md#values-from-other-databases).
 
 ### Where the result goes
 

@@ -178,8 +178,8 @@ Changed).
 - What the AI wrote is sent to the routine's owner only. A step that sends it to other people tells the owner instead,
   and can't be saved again like that: write the others' text yourself, or use `{{result}}`. It can't be the title of a
   new page either.
-- A notice of a routine that holds what the AI wrote also reaches the routine's owner when their own change set the
-  routine off.
+- A routine's notice that uses the AI's answer (`{{ai.…}}`) in its title or text also reaches the routine's owner when
+  their own change set the routine off.
 - When others can see its result, an AI step that works on its own row or on a view of a database is no longer given
   titles and values from other databases, nor synced blocks made on other pages. Such values don't decide either which
   rows of a view it is given, or in which order: a view that filters by one gives no rows, and a sort by one has no
@@ -195,12 +195,11 @@ Changed).
 - The message of a routine without a row leads to the page or database it wrote to, and only people who can open that
   get it.
 - The result of a formula in a step's text is put in as it is: a variable written in a cell is no longer filled in.
-- `parseDate()` of a text written like a date with a month above 12, a day above 31 or an impossible time, and
-  `fromTimestamp()` of a number that is no moment, give an error instead of an empty value.
+- `fromTimestamp()` of a number that is no moment gives an error instead of an empty value.
 - A button or routine whose step takes a value from another database now fails, before that step writes anything, unless
   everyone who can open its place can open that database too; for a step that writes or tells others, so must everyone
-  who can open what it writes to or the row it runs on. Only the person it runs as is told which database to share.
-  Steps that only notify that person are not affected.
+  who can open what it writes to or the row it runs on. Only the person it runs as is told which database to share. A
+  routine or button whose steps all only notify that person is not affected.
 - Notices that a routine failed or was paused open its history, and count towards the 30 notices a person gets in an
   hour.
 - `POST /api/automations/:id/run` also answers the `run` it started (`{ "id" }`, or `null`).
@@ -231,8 +230,6 @@ Changed).
   its id. Those of 6.1.0 hold the name until they are saved again.
 - Renaming a column also updates the steps of the database's routines and button columns that name it, in `prop()`
   and in `{{row.<column name>}}`, also when the rename comes through the desktop sync (docs/BUTTONS.md).
-- Rows and subpages added in the desktop app below something that was meanwhile moved to another linked space on the
-  server now go along to that space, with their files and comments.
 - Runs of routines are kept for 400 days at most. The runs in the API have `id`, `aiRunId`, `reason` and `note`, and
   their `status` can also be `queued`, `running`, `waiting` or `held`. `PUT /api/automations/:id` keeps the conditions
   and the time zone a request leaves out.
@@ -302,20 +299,28 @@ Changed).
 - A desktop sync push can no longer delete a database's title column or give a database a second one.
 - Pages deleted for good by the desktop app's sync, or through it by an app with an API token, are listed in the
   activity log.
+- Changing a row no longer fails when a date cell that came through the desktop sync holds something that is no date, in
+  a database where moving a row also moves the rows it blocks.
 - The search (Ctrl+K) opens over an open dialog, such as quick capture, instead of behind it, and Escape closes the
   search first.
+- In the search, the Enter or Escape that ends or cancels a word typed with an input method (Japanese, Chinese, Korean)
+  no longer opens a result or closes the search.
+- In English and German, the formula help's example for `parseDate()` is now one that it can read.
 
 ### Security
 
 - The steps of a button or a public form could be written so that they reached another part of the app, in the name of
   the person who pressed the button or made the form. They no longer can. Earlier versions are affected.
+- The address of a public link no longer shows, in the browser tab and in the preview card, the title of a page that the
+  link doesn't include, such as a subpage of a page published alone, a page in the trash or a row of a database that
+  isn't shown. In earlier versions, somebody who knew the id of such a page could read its title that way.
 - An API token can no longer save or turn on a routine that calculates over a view of a database outside the token's
   spaces, or whose formula or calculation takes a value over a relation from such a database.
 - Formulas (`{{= ...}}`) and calculations (`{{calc…}}`) in the steps of buttons and routines now use values from another
   database only when everyone who can open the button's or routine's place can open that database too and, for a step
-  that writes or tells others, also everyone who can open what it writes to or the row it runs on. Steps that only
-  notify the person they run as are not affected. In earlier versions, somebody who could edit a shared database could
-  have such a step write values from a private one where they could read them.
+  that writes or tells others, also everyone who can open what it writes to or the row it runs on. A routine or button
+  whose steps all only notify the person it runs as is not affected. In earlier versions, somebody who could edit a
+  shared database could have such a step write values from a private one where they could read them.
 - Turning a routine on with an API token is checked like saving it: its steps must stay within the token's spaces.
 - A desktop sync push can no longer move a column or a view of another database, possibly in another space, into the
   database it names.
@@ -328,7 +333,7 @@ Changed).
 - A two-way relation sent by a desktop sync can no longer be used to change rows or columns of a database that has
   nothing to do with it, when a row is duplicated, made from a template or changed, or when the column is deleted.
 - A cell of the wrong shape sent by a desktop sync can no longer keep everybody from opening, sorting or exporting a
-  database as CSV or JSON; such a cell reads as empty.
+  database; such a cell reads as empty.
 - Pages that a desktop sync adds or moves to the trash are credited to the person who syncs, whoever the computer names.
 - Markdown text (an import, a public form's answer, a model's answer) can no longer crash or hold up the server with
   very deep nesting, long runs of spaces, or very wide tables. Quotes, lists and toggles are read up to 20 levels deep,

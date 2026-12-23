@@ -97,7 +97,9 @@ select (names separated by commas for a multi-select), `me`, a name or an email 
 ### Variables
 
 Texts may hold variables between double braces. The editor of a button lists them under the settings; in a routine, the
-button **Insert variable** at a field does.
+button **Insert variable** at a field does. White space around the name inside the braces doesn't count, be it spaces,
+tabs or line breaks: `{{ calc.… }}` is read as `{{calc.…}}`, also for the rule about
+[values from other databases](#values-from-other-databases).
 
 | Variable | Value |
 | --- | --- |

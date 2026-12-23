@@ -200,8 +200,8 @@ choisissez pas d'effort (voir « Modifications »).
 - Ce que l'IA a écrit n'est envoyé qu'au propriétaire de la routine. Une étape qui l'envoie à d'autres prévient le
   propriétaire à leur place, et ne peut plus être enregistrée ainsi : écrivez vous-même le texte des autres, ou utilisez
   `{{result}}`. Il ne peut pas non plus servir de titre à une nouvelle page.
-- Un avis d'une routine qui contient ce que l'IA a écrit parvient au propriétaire de la routine aussi quand c'est sa
-  propre modification qui l'a déclenchée.
+- Un avis de routine dont le titre ou le texte reprend la réponse de l'IA (`{{ai.…}}`) parvient au propriétaire de la
+  routine aussi quand c'est sa propre modification qui l'a déclenchée.
 - Quand d'autres peuvent voir son résultat, une étape d'IA qui travaille sur sa propre ligne ou sur une vue d'une base
   de données ne reçoit plus les titres et les valeurs d'autres bases de données, ni les blocs synchronisés créés sur
   d'autres pages. Ces valeurs ne décident pas non plus des lignes d'une vue qu'elle reçoit, ni de leur ordre : une vue
@@ -219,14 +219,13 @@ choisissez pas d'effort (voir « Modifications »).
   l'ouvrir le reçoivent.
 - Le résultat d'une formule dans le texte d'une étape est inséré tel quel : une variable écrite dans une cellule n'est
   plus remplacée.
-- `parseDate()` d'un texte écrit comme une date avec un mois au-delà de 12, un jour au-delà de 31 ou une heure
-  impossible, et `fromTimestamp()` d'un nombre qui n'est pas un instant, donnent une erreur au lieu d'une valeur vide.
+- `fromTimestamp()` d'un nombre qui n'est pas un instant donne une erreur au lieu d'une valeur vide.
 - Un bouton ou une routine dont une étape prend une valeur d'une autre base de données échoue désormais, avant que cette
   étape n'écrive quoi que ce soit, sauf si toutes les personnes qui peuvent ouvrir son emplacement peuvent aussi ouvrir
   cette base ; pour une étape qui écrit ou qui prévient d'autres personnes, il en va de même pour toutes celles qui
   peuvent ouvrir l'endroit où elle écrit ou la ligne sur laquelle elle s'exécute. Seule la personne au nom de qui elle
-  s'exécute apprend quelle base de données partager. Les étapes qui ne font que prévenir cette personne ne sont pas
-  concernées.
+  s'exécute apprend quelle base de données partager. Une routine ou un bouton dont toutes les étapes ne font que
+  prévenir cette personne n'est pas concerné.
 - Les messages disant qu'une routine a échoué ou a été mise en pause ouvrent son historique, et comptent dans les 30
   notifications qu'une personne reçoit par heure.
 - `POST /api/automations/:id/run` renvoie aussi l'exécution lancée dans `run` (`{ "id" }`, ou `null`).
@@ -263,8 +262,6 @@ choisissez pas d'effort (voir « Modifications »).
 - Renommer une colonne met aussi à jour les étapes des routines et des colonnes de boutons de la base qui la nomment,
   dans `prop()` et dans `{{row.<column name>}}`, y compris quand le changement de nom arrive par la synchronisation de
   l'application de bureau (docs/BUTTONS.md).
-- Les lignes et les sous-pages ajoutées dans l'application de bureau sous un élément déplacé entre-temps sur le serveur
-  vers un autre espace lié suivent désormais dans cet espace, avec leurs fichiers et leurs commentaires.
 - Les exécutions des routines sont gardées 400 jours au plus. Dans l'API, elles ont `id`, `aiRunId`, `reason` et `note`,
   et leur `status` peut aussi être `queued`, `running`, `waiting` ou `held`. `PUT /api/automations/:id` garde les
   conditions et le fuseau horaire qu'une requête omet.
@@ -344,23 +341,33 @@ choisissez pas d'effort (voir « Modifications »).
   en ajouter une deuxième.
 - Les pages que la synchronisation de l'application de bureau supprime définitivement, ou par elle une application avec
   un jeton d'API, figurent dans le journal d'activité.
+- La modification d'une ligne n'échoue plus quand une cellule de date arrivée par la synchronisation de l'application de
+  bureau contient autre chose qu'une date, dans une base où déplacer une ligne déplace aussi celles qu'elle bloque.
 - La recherche (Ctrl+K) s'ouvre par-dessus une fenêtre ouverte, comme « Capture rapide », au lieu de derrière elle, et
   Échap ferme d'abord la recherche.
+- Dans la recherche, la touche Entrée ou Échap qui termine ou annule un mot saisi avec une méthode de saisie (japonais,
+  chinois, coréen) n'ouvre plus de résultat et ne ferme plus la recherche.
+- En anglais et en allemand, l'exemple de `parseDate()` dans l'aide des formules est désormais un exemple que la
+  fonction sait lire.
 
 ### Security
 
 - Les étapes d'un bouton ou d'un formulaire public pouvaient être écrites de façon à atteindre une autre partie de
   l'application, au nom de la personne qui avait appuyé sur le bouton ou créé le formulaire. Ce n'est plus possible. Les
   versions précédentes sont concernées.
+- L'adresse d'un lien public ne montre plus, dans l'onglet du navigateur ni dans la carte d'aperçu, le titre d'une page
+  que le lien ne donne pas, comme une sous-page d'une page publiée seule, une page dans la corbeille ou une ligne d'une
+  base de données qui n'est pas affichée. Dans les versions précédentes, quelqu'un qui connaissait l'identifiant d'une
+  telle page pouvait ainsi lire son titre.
 - Un jeton d'API ne peut plus enregistrer ni activer une routine qui calcule sur une vue d'une base de données hors des
   espaces du jeton, ou dont une formule ou un calcul tire par une relation une valeur d'une telle base.
 - Les formules (`{{= ...}}`) et les calculs (`{{calc…}}`) des étapes des boutons et des routines n'utilisent plus les
   valeurs d'une autre base de données que si toutes les personnes qui peuvent ouvrir l'emplacement du bouton ou de la
   routine peuvent aussi ouvrir cette base et, pour une étape qui écrit ou qui prévient d'autres personnes, aussi toutes
-  celles qui peuvent ouvrir l'endroit où elle écrit ou la ligne sur laquelle elle s'exécute. Les étapes qui ne font que
-  prévenir la personne au nom de qui elles s'exécutent ne sont pas concernées. Dans les versions précédentes, quelqu'un
-  qui pouvait modifier une base partagée pouvait faire écrire par une telle étape des valeurs d'une base privée à un
-  endroit où il pouvait les lire.
+  celles qui peuvent ouvrir l'endroit où elle écrit ou la ligne sur laquelle elle s'exécute. Une routine ou un bouton
+  dont toutes les étapes ne font que prévenir la personne au nom de qui elles s'exécutent n'est pas concerné. Dans les
+  versions précédentes, quelqu'un qui pouvait modifier une base partagée pouvait faire écrire par une telle étape des
+  valeurs d'une base privée à un endroit où il pouvait les lire.
 - Activer une routine avec un jeton d'API est vérifié comme l'enregistrer : ses étapes doivent rester dans les espaces
   du jeton.
 - Un envoi de la synchronisation de l'application de bureau ne peut plus déplacer une colonne ou une vue d'une autre
@@ -377,8 +384,7 @@ choisissez pas d'effort (voir « Modifications »).
   des lignes ou des colonnes d'une base de données qui n'a rien à voir avec elle, quand une ligne est dupliquée, créée à
   partir d'un modèle ou modifiée, ou quand la colonne est supprimée.
 - Une cellule de forme incorrecte envoyée par la synchronisation de l'application de bureau ne peut plus empêcher tout
-  le monde d'ouvrir, de trier ou d'exporter en CSV ou en JSON une base de données ; une telle cellule est lue comme
-  vide.
+  le monde d'ouvrir, de trier ou d'exporter une base de données ; une telle cellule est lue comme vide.
 - Les pages que la synchronisation de l'application de bureau ajoute ou met à la corbeille sont attribuées à la personne
   qui synchronise, quel que soit le nom que donne l'ordinateur.
 - Un texte Markdown (un import, la réponse d'un formulaire public, la réponse d'un modèle) ne peut plus faire tomber ni

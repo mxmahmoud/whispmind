@@ -196,7 +196,7 @@ Keywords: button, buttons, webhook, webhooks, variable, variables | bouton, bout
   of a formula or rollup column is empty: write {{= prop("Total")}} for it. A formula or {{calc…}} takes from another
   database only when everyone who can open the place of the steps can open that database too and, for a step that writes
   or tells others, also everyone who can open what it writes to and the row it runs on; a public link on any of these
-  stops it. Steps that only notify you use all you can read.
+  stops it. A routine or button whose steps all only notify you uses all you can read.
 - Webhooks reach addresses on the internet only, unless an administrator allows the local network; administrators can
   also turn webhooks off.
 

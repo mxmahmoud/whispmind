@@ -191,8 +191,8 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
 - Lo que escribió la IA se envía solo al propietario de la rutina. Un paso que lo envía a otras personas avisa al
   propietario en su lugar, y ya no se puede guardar así: escribe tú el texto de los demás, o usa `{{result}}`. Tampoco
   puede ser el título de una página nueva.
-- Un aviso de una rutina que contiene lo que escribió la IA llega al propietario de la rutina también cuando fue su
-  propio cambio el que la disparó.
+- Un aviso de rutina cuyo título o texto usa la respuesta de la IA (`{{ai.…}}`) llega al propietario de la rutina
+  también cuando fue su propio cambio el que la disparó.
 - Cuando otros pueden ver su resultado, un paso de IA que trabaja con su propia fila o con una vista de una base de
   datos ya no recibe títulos ni valores de otras bases de datos, ni bloques sincronizados creados en otras páginas. Esos
   valores tampoco deciden qué filas de una vista recibe, ni en qué orden: una vista que filtra por uno de ellos no da
@@ -210,13 +210,12 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
   pueden abrirla.
 - El resultado de una fórmula en el texto de un paso se inserta tal cual: una variable escrita en una celda ya no se
   rellena.
-- `parseDate()` de un texto escrito como una fecha con un mes superior a 12, un día superior a 31 o una hora imposible,
-  y `fromTimestamp()` de un número que no es ningún momento, dan un error en lugar de un valor vacío.
+- `fromTimestamp()` de un número que no es ningún momento da un error en lugar de un valor vacío.
 - Un botón o una rutina cuyo paso toma un valor de otra base de datos falla ahora, antes de que ese paso escriba nada,
   salvo que todas las personas que pueden abrir su lugar puedan abrir también esa base de datos; en un paso que escribe
   o avisa a otras personas, también deben poder todas las que pueden abrir donde escribe o la fila sobre la que se
-  ejecuta. Solo a la persona en cuyo nombre se ejecuta se le dice qué base de datos compartir. Los pasos que solo avisan
-  a esa persona no se ven afectados.
+  ejecuta. Solo a la persona en cuyo nombre se ejecuta se le dice qué base de datos compartir. Una rutina o un botón en
+  el que todos los pasos solo avisan a esa persona no se ve afectado.
 - Los avisos de que una rutina ha fallado o se ha puesto en pausa abren su historial, y cuentan para los 30 avisos que
   una persona recibe por hora.
 - `POST /api/automations/:id/run` responde también con la ejecución que inició en `run` (`{ "id" }`, o `null`).
@@ -251,8 +250,6 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
 - Cambiar el nombre de una columna actualiza también los pasos de las rutinas y las columnas de botones de la base de
   datos que la nombran, en `prop()` y en `{{row.<column name>}}`, también cuando el cambio llega por la sincronización
   de escritorio (docs/BUTTONS.md).
-- Las filas y subpáginas añadidas en la aplicación de escritorio bajo algo que entretanto se movió en el servidor a otro
-  espacio vinculado van ahora también a ese espacio, con sus archivos y comentarios.
 - Las ejecuciones de las rutinas se guardan 400 días como mucho. Las de la API tienen `id`, `aiRunId`, `reason` y
   `note`, y su `status` puede ser también `queued`, `running`, `waiting` o `held`. `PUT /api/automations/:id` conserva
   las condiciones y la zona horaria que una solicitud omite.
@@ -330,22 +327,31 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
   segunda.
 - Las páginas que la sincronización de escritorio elimina definitivamente, o mediante ella una aplicación con un token
   de API, aparecen en el registro de actividad.
+- Cambiar una fila ya no falla cuando una celda de fecha llegada por la sincronización de escritorio contiene algo que
+  no es una fecha, en una base de datos en la que mover una fila mueve también las filas que bloquea.
 - La búsqueda (Ctrl+K) se abre por encima de un cuadro de diálogo abierto, como «Captura rápida», en lugar de detrás, y
   Escape cierra primero la búsqueda.
+- En la búsqueda, la tecla Intro o Escape que termina o cancela una palabra escrita con un método de entrada (japonés,
+  chino, coreano) ya no abre un resultado ni cierra la búsqueda.
+- En inglés y en alemán, el ejemplo de `parseDate()` en la ayuda de las fórmulas es ahora uno que la función puede leer.
 
 ### Security
 
 - Los pasos de un botón o de un formulario público podían escribirse de modo que llegaran a otra parte de la aplicación,
   en nombre de la persona que pulsó el botón o creó el formulario. Ya no es posible. Las versiones anteriores están
   afectadas.
+- La dirección de un enlace público ya no muestra, en la pestaña del navegador ni en la tarjeta de vista previa, el
+  título de una página que el enlace no incluye, como una subpágina de una página publicada sola, una página de la
+  papelera o una fila de una base de datos que no se muestra. En versiones anteriores, quien conocía el identificador de
+  una página así podía leer su título de este modo.
 - Un token de API ya no puede guardar ni activar una rutina que calcula sobre una vista de una base de datos fuera de
   los espacios del token, ni una cuya fórmula o cálculo toma a través de una relación un valor de una base así.
 - Las fórmulas (`{{= ...}}`) y los cálculos (`{{calc…}}`) de los pasos de botones y rutinas solo usan ya valores de otra
   base de datos cuando todas las personas que pueden abrir el lugar del botón o de la rutina pueden abrir también esa
   base de datos y, en un paso que escribe o avisa a otras personas, también todas las que pueden abrir donde escribe o
-  la fila sobre la que se ejecuta. Los pasos que solo avisan a la persona en cuyo nombre se ejecutan no se ven
-  afectados. En versiones anteriores, quien podía editar una base de datos compartida podía hacer que un paso así
-  escribiera valores de una base privada donde pudiera leerlos.
+  la fila sobre la que se ejecuta. Una rutina o un botón en el que todos los pasos solo avisan a la persona en cuyo
+  nombre se ejecutan no se ve afectado. En versiones anteriores, quien podía editar una base de datos compartida podía
+  hacer que un paso así escribiera valores de una base privada donde pudiera leerlos.
 - Activar una rutina con un token de API se comprueba como guardarla: sus pasos tienen que quedarse en los espacios del
   token.
 - Un envío de la sincronización de escritorio ya no puede mover una columna o una vista de otra base de datos, quizá de
@@ -361,7 +367,7 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
   columnas de una base de datos que no tiene nada que ver con ella, cuando se duplica, se crea desde una plantilla o se
   cambia una fila, o cuando se elimina la columna.
 - Una celda con una forma incorrecta enviada por la sincronización de escritorio ya no puede impedir a todos abrir,
-  ordenar o exportar a CSV o JSON una base de datos; esa celda se lee como vacía.
+  ordenar o exportar una base de datos; esa celda se lee como vacía.
 - Las páginas que la sincronización de escritorio añade o mueve a la papelera se atribuyen a la persona que sincroniza,
   sea quien sea el que nombre el ordenador.
 - Un texto en Markdown (una importación, la respuesta de un formulario público, la respuesta de un modelo) ya no puede

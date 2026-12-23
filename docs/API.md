@@ -51,10 +51,13 @@ Requests made with an API token can't set up anything that notifies people:
   paused. Guests get the same treatment.
 - A sync push (`POST /api/sync/:space/push`) never adds or changes a button column's `notify` steps on the server: a
   pushed notify step that differs from the server's is replaced by the server's own, in its place, or left out. Notify
-  steps the push no longer has are removed. A push never moves a column or a view to another database, nor a page out
-  of its space, and some column changes that the app refuses to that person, such as a relation into a database they
-  can't open, are left out; the answer stays 200 and `applied` counts only what changed. A push goes by the person's own
-  role on the database a relation leads to, not by the token's spaces. See [Sync](DESKTOP.md#sync).
+  steps the push no longer has are removed. A push never moves a column or a view to another database, nor a page out of
+  its space: a new page whose parent is in another space is left out, and of a page the server has, only such a move is
+  left out. A page may be pushed before its parent and is stored with the `parentId` it names; when a push adds a page
+  under an id that pages of other spaces name as their parent, they lose that parent. Some column changes that the app
+  refuses to that person, such as a relation into a database they can't open, are left out too. The answer stays 200 and
+  `applied` counts only what changed. A push goes by the person's own role on the database a relation leads to, not by
+  the token's spaces. See [Sync](DESKTOP.md#sync).
 
 ## Requests and errors
 
@@ -213,7 +216,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 - `database.json`: `format`, `exportedAt`, the database (`id`, `title`, `icon`, `description`), `properties` (id, name, type and settings, in order; formulas and rollups as definitions only), `views` (the database's own, with their settings; a view that names a particular row through a relation identity filter is left out), `uniqueConstraints`, `files` (references to files in file cells: row, property, attachment id, name, size and SHA-256, never the bytes) and `counts.rows`.
 - `rows.jsonl`: one row per line, `{ "id", "title", "icon", "position", "values" }`, with the stored cell values by property id. Relations name rows by id. Computed cells (formulas, rollups, creation and edit times and authors) are not stored: they are computed again. The text of a row's page and its cover are not part of this version.
 
-Rows and relation targets the caller cannot read are left out. Each export is audited as `export.database`.
+Rows and relation targets the caller cannot read are left out, and so is what doesn't belong in a file or relation cell, as a desktop sync push can leave it: a cell that is no list is not in the file. Each export is audited as `export.database`.
 
 `POST /api/databases/:id/export-urls` (viewer role; `{ "expiresInSeconds"?: 30 to 900, default 300 }`) answers `{ "url", "method": "GET", "filename", "expiresAt" }`. The address is single-use, expires, needs no session (the secret in it is the only credential, stored hashed and hidden from logs), and serves the export with the issuer's rights at that moment. Read-only tokens may ask for one.
 
@@ -370,6 +373,12 @@ them. Nor may a `{{= formula}}` or a calculation take a value over a relation fr
 relation or rollup column, a formula that reads one, or the conditions of the view. Anything else is answered with 404.
 The same is checked when a token saves an automation somebody else set up, which takes it over (renaming it counts),
 and when it turns one on.
+
+For this check, relations are followed only into databases that you can open, and a formula that itself follows one into
+a database you can't open is refused. The columns that a formula reads of related rows are matched by their names, so a
+column of the same name in another database that you can open and the token doesn't cover can be enough for the 404,
+although it has no part in the value. One in a database you can't open has no effect. A token for both spaces, or the
+app, saves the automation.
 
 This is checked against the columns and views as they are at that moment, and it does not stretch to what happens later.
 A routine or button runs with all of its owner's or presser's rights, not within the token's spaces. A token that may

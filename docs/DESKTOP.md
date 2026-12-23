@@ -93,19 +93,28 @@ changed or added on the computer, gives way to the server's own next notify step
 there is none. So a notify step changed on the computer keeps the server's version, and one added there stays only on
 the computer until it is set up in the web app. A notify step removed on the computer is removed on the server.
 
-A pushed page stays in the space it is pushed to. A page that a push adds or moves needs its parent in the same space,
-or in the same push; with a parent in another space, the page or the move is left out. A page or a database whose parent
-isn't on the server yet waits at the top of the space and moves under it when it arrives; a row or a synced block
-without its parent is left out. What a push adds or puts in the trash is credited to the person who pushes, whoever the
-computer names, so the pages of a space sent for the first time all name that person as their author.
+A pushed page stays in the space it is pushed to. With a parent in another space, a new page is left out, and so is
+everything pushed with it below it; of a page the server already has, only the move is left out and its other changes are
+taken. The app sends 100 changes at a time, in the order they were made, so a page can come before its parent. A page,
+database, row or synced block whose parent isn't on the server yet is stored with the parent it names and takes its
+place when that parent arrives. Until then a page or a database shows at the top of the space, and a row shows in no
+database. Should a push to another space add a page under the id that such a one names as its parent, it is let go of:
+it stays in its own space without a parent, and the computers of that space take the change. What a push adds or puts in
+the trash is credited to the person who pushes, whoever the computer names, so the pages of a space sent for the first
+time all name that person as their author.
 
-When a page or a database is moved to another space on the server, the app follows if both spaces are linked, and what
-was made on the computer below it meanwhile goes along: rows and subpages, with their files and comments. If the other
-space isn't linked, they stay on the computer: move a subpage to a place in its own space to send it. That sends the
-page alone: pages below it follow when they are next changed, while files and comments added before, and rows, have to
-be added again on the server. An app older than this version leaves such rows and subpages on the computer even with
-both spaces linked: duplicate a row there to send it. Changes made offline to a page that was moved to another space
-meanwhile don't reach the server.
+When a page or a database is moved to another space on the server, the app follows if both spaces are linked. What was
+added below it on the computer meanwhile (rows, subpages, their files and comments) is not taken by the server: it stays
+on that computer, and the app shows no message. Later changes of it are left out too. With both spaces linked, the
+computer shows such a row in its database in the new space, and such a subpage at the top of its old space. With the
+other space not linked, the subpage shows at the top of its space, and the row is found only by search.
+
+To get it to the server, add it again in the new place. With both spaces linked, duplicating the row on the computer
+sends the copy. A subpage can be moved to a place in its own space, which sends that page alone; a duplicate made after
+the move takes the pages below it along. A page further down that is changed by itself later is taken, and shows at the
+top of the space on the server until the page above it is moved into the space. The server decides all of this, so it is
+the same for older versions of the app. Changes made offline to a page that was moved to another space meanwhile don't
+reach the server.
 
 Nor does a push set up columns in these ways, which the app refuses to the person who pushes:
 
@@ -134,6 +143,9 @@ A column is kept whole from the side that changed it last, its name and its type
 one side and its name on the other between two syncs, and the type change is the earlier of the two, the column keeps
 its old type under the new name, while the cells that were converted keep their new form: they can lose their words. Sync
 both sides before and after changing a column's type.
+
+Rows that somebody put into a database of another space through the sync of an earlier version stay there. They show in
+that database, but the people of its space can't open or remove them in the app.
 
 [Routines](ROUTINES.md) are not synced, and a row that arrives through the sync sets off none that wait for a change. A
 column renamed on either side is renamed in the steps of the other side's routines and button columns when the change

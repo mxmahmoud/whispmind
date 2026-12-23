@@ -60,8 +60,8 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   die KI fragen, sind zunächst aus (docs/EDITOR.md).
 - Erinnerungen ohne Datum in einer Seite: Lege eine zu jeder Seite an, die du lesen kannst, oder zu einer neuen Notiz in
   deinem Posteingang, mit „Neue Erinnerung“ auf der Seite Benachrichtigungen, „Erinnere mich an diese Seite…“ in den
-  Menüs einer Seite und der Befehlspalette oder mit einer Zeit in der Schnellerfassung. „Später“ verschiebt jede
-  Erinnerung, um bis zu ein Jahr. Jede Person kann 500 eigene offene haben. Die Routen sind `POST`, `PATCH` und
+  Menüs einer Seite und der Befehlspalette oder mit einer Zeit in der Schnellnotiz. „Später“ verschiebt jede Erinnerung,
+  um bis zu ein Jahr. Jede Person kann 500 eigene offene haben. Die Routen sind `POST`, `PATCH` und
   `DELETE /api/reminders` und `POST /api/reminders/:id/snooze`, nicht für API-Tokens (docs/EDITOR.md, docs/API.md).
 - Wähle die Seite oder Datenbank, mit der Whispmind startet: „Als meine Startseite verwenden“ in den Menüs einer Seite
   oder in der Befehlspalette, und „Zurück zu meinem persönlichen Start“, um es rückgängig zu machen. Liegt diese Seite
@@ -194,8 +194,8 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
 - Was die KI geschrieben hat, wird nur dem Besitzer der Routine gesendet. Ein Schritt, der es an andere sendet,
   benachrichtigt stattdessen den Besitzer und lässt sich so nicht mehr speichern: Schreib den Text für die anderen
   selbst oder nimm `{{result}}`. Auch Titel einer neuen Seite kann es nicht sein.
-- Eine Benachrichtigung einer Routine, die enthält, was die KI geschrieben hat, erreicht den Besitzer der Routine auch
-  dann, wenn seine eigene Änderung die Routine ausgelöst hat.
+- Nimmt eine Benachrichtigung einer Routine die Antwort der KI (`{{ai.…}}`) in ihren Titel oder Text auf, erreicht sie
+  den Besitzer der Routine auch dann, wenn seine eigene Änderung die Routine ausgelöst hat.
 - Können andere das Ergebnis sehen, bekommt ein KI-Schritt, der mit seiner eigenen Zeile oder mit einer Ansicht einer
   Datenbank arbeitet, keine Titel und Werte aus anderen Datenbanken mehr und keine synchronisierten Blöcke anderer
   Seiten. Solche Werte bestimmen auch nicht, welche Zeilen einer Ansicht er bekommt und in welcher Reihenfolge: Eine
@@ -213,14 +213,13 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   diese öffnen kann, bekommt sie.
 - Das Ergebnis einer Formel im Text eines Schritts wird eingesetzt, wie es ist: Eine Variable, die in einer Zelle steht,
   wird nicht mehr ausgefüllt.
-- `parseDate()` mit einem Text, der wie ein Datum geschrieben ist, aber einen Monat über 12, einen Tag über 31 oder eine
-  unmögliche Uhrzeit hat, und `fromTimestamp()` mit einer Zahl, die kein Zeitpunkt ist, ergeben einen Fehler statt eines
-  leeren Werts.
+- `fromTimestamp()` mit einer Zahl, die kein Zeitpunkt ist, ergibt einen Fehler statt eines leeren Werts.
 - Ein Button oder eine Routine, deren Schritt einen Wert aus einer anderen Datenbank nimmt, scheitert jetzt, bevor
   dieser Schritt etwas schreibt, wenn nicht alle, die den Ort des Buttons oder der Routine öffnen können, auch diese
   Datenbank öffnen können; bei einem Schritt, der schreibt oder andere benachrichtigt, müssen das auch alle können, die
   öffnen können, wohin er schreibt, oder die Zeile, für die er läuft. Nur die Person, in deren Namen er läuft, erfährt,
-  welche Datenbank freizugeben ist. Schritte, die nur diese Person benachrichtigen, sind nicht betroffen.
+  welche Datenbank freizugeben ist. Eine Routine oder ein Button ist nicht betroffen, wenn alle Schritte nur diese
+  Person benachrichtigen.
 - Mitteilungen, dass eine Routine fehlgeschlagen ist oder pausiert wurde, öffnen ihren Verlauf und zählen zu den 30
   Benachrichtigungen, die eine Person pro Stunde bekommt.
 - `POST /api/automations/:id/run` antwortet auch mit dem gestarteten Lauf in `run` (`{ "id" }` oder `null`).
@@ -256,8 +255,6 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
 - Das Umbenennen einer Spalte aktualisiert auch die Schritte der Routinen und Button-Spalten der Datenbank, die sie
   nennen, in `prop()` und in `{{row.<column name>}}`, auch wenn die Umbenennung über die Desktop-Synchronisierung kommt
   (docs/BUTTONS.md).
-- Zeilen und Unterseiten, die in der Desktop-App unter etwas angelegt wurden, das auf dem Server inzwischen in einen
-  anderen verknüpften Bereich verschoben wurde, gehen jetzt mit in diesen Bereich, mit ihren Dateien und Kommentaren.
 - Läufe von Routinen werden höchstens 400 Tage aufbewahrt. Die Läufe in der API haben `id`, `aiRunId`, `reason` und
   `note`, und ihr `status` kann auch `queued`, `running`, `waiting` oder `held` sein. `PUT /api/automations/:id` behält
   die Bedingungen und die Zeitzone, die eine Anfrage weglässt.
@@ -335,23 +332,34 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   hinzufügen.
 - Seiten, die die Synchronisierung der Desktop-App endgültig löscht, oder über sie eine App mit API-Token, stehen im
   Aktivitätsprotokoll.
+- Das Ändern einer Zeile scheitert nicht mehr, wenn in einer Datumszelle, die über die Desktop-Synchronisierung kam,
+  etwas steht, das kein Datum ist, in einer Datenbank, in der das Verschieben einer Zeile auch die Zeilen verschiebt,
+  die sie blockiert.
 - Die Suche (Strg+K) öffnet sich über einem offenen Dialog, etwa „Schnellnotiz“, statt dahinter, und Escape schließt
   zuerst die Suche.
+- In der Suche öffnet die Eingabe- oder Escape-Taste, die ein mit einer Eingabemethode (Japanisch, Chinesisch,
+  Koreanisch) getipptes Wort abschließt oder verwirft, kein Ergebnis mehr und schließt auch die Suche nicht mehr.
+- Auf Englisch und Deutsch zeigt die Formelhilfe zu `parseDate()` jetzt ein Beispiel, das die Funktion lesen kann.
 
 ### Security
 
 - Die Schritte eines Buttons oder eines öffentlichen Formulars konnten so geschrieben werden, dass sie einen anderen
   Teil der App erreichten, im Namen der Person, die den Button gedrückt oder das Formular angelegt hatte. Das geht nicht
   mehr. Frühere Versionen sind betroffen.
+- Die Adresse eines öffentlichen Links zeigt im Browser-Tab und in der Vorschaukarte nicht mehr den Titel einer Seite,
+  die der Link nicht hergibt, etwa einer Unterseite einer allein veröffentlichten Seite, einer Seite im Papierkorb oder
+  einer Zeile einer Datenbank, die nicht gezeigt wird. In früheren Versionen konnte, wer die Kennung einer solchen Seite
+  kannte, so ihren Titel lesen.
 - Ein API-Token kann keine Routine mehr speichern oder einschalten, die über eine Ansicht einer Datenbank außerhalb der
   Bereiche des Tokens rechnet oder deren Formel oder Berechnung über eine Relation einen Wert aus einer solchen
   Datenbank nimmt.
 - Formeln (`{{= ...}}`) und Berechnungen (`{{calc…}}`) in den Schritten von Buttons und Routinen verwenden Werte aus
   einer anderen Datenbank nur noch, wenn alle, die den Ort des Buttons oder der Routine öffnen können, auch diese
   Datenbank öffnen können, und bei einem Schritt, der schreibt oder andere benachrichtigt, auch alle, die öffnen können,
-  wohin er schreibt, oder die Zeile, für die er läuft. Schritte, die nur die Person benachrichtigen, in deren Namen sie
-  laufen, sind nicht betroffen. In früheren Versionen konnte jemand, der eine geteilte Datenbank bearbeiten durfte,
-  einen solchen Schritt Werte aus einer privaten Datenbank dorthin schreiben lassen, wo er sie lesen konnte.
+  wohin er schreibt, oder die Zeile, für die er läuft. Eine Routine oder ein Button ist nicht betroffen, wenn alle
+  Schritte nur die Person benachrichtigen, in deren Namen sie laufen. In früheren Versionen konnte jemand, der eine
+  geteilte Datenbank bearbeiten durfte, einen solchen Schritt Werte aus einer privaten Datenbank dorthin schreiben
+  lassen, wo er sie lesen konnte.
 - Das Einschalten einer Routine mit einem API-Token wird geprüft wie das Speichern: Ihre Schritte müssen in den
   Bereichen des Tokens bleiben.
 - Eine Übertragung der Desktop-Synchronisierung kann keine Spalte oder Ansicht einer anderen Datenbank, womöglich aus
@@ -368,7 +376,7 @@ Claude-Modelle antworten unter Umständen langsamer und kosten mehr als bisher, 
   einer Datenbank zu ändern, die mit ihr nichts zu tun hat, wenn eine Zeile dupliziert, aus einer Vorlage angelegt oder
   geändert wird oder wenn die Spalte gelöscht wird.
 - Eine Zelle in falscher Form, die eine Desktop-Synchronisierung sendet, kann nicht mehr verhindern, dass sich eine
-  Datenbank für alle öffnen, sortieren oder als CSV oder JSON exportieren lässt; eine solche Zelle gilt als leer.
+  Datenbank für alle öffnen, sortieren oder exportieren lässt; eine solche Zelle gilt als leer.
 - Seiten, die eine Desktop-Synchronisierung anlegt oder in den Papierkorb legt, werden der Person zugeschrieben, die
   synchronisiert, egal wen der Computer nennt.
 - Markdown-Text (ein Import, die Antwort eines öffentlichen Formulars, die Antwort eines Modells) kann den Server nicht
