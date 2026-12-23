@@ -239,6 +239,19 @@ describe("Escape", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["isComposing", { isComposing: true, keyCode: 0 }],
+    ["keyCode 229", { isComposing: false, keyCode: 229 }],
+  ])("is left to an input method while it composes a word (%s)", (_, marks) => {
+    const { close } = open(dialogOf(new El("input")));
+    const e = { key: "Escape", ...marks, defaultPrevented: false, preventDefault: vi.fn() };
+    for (const l of listeners) l(e);
+    expect(close).not.toHaveBeenCalled();
+    expect(e.preventDefault).not.toHaveBeenCalled();
+    press("Escape");
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it("closes only the dialog on top, then the one behind it", () => {
     const outer = open(dialogOf(button()));
     const top = new El("div", {}, dialogOf(button()));

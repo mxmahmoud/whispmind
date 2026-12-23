@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { t } from "@whispmind/shared";
 import { Button, useClosing } from "../components/ui";
-import { focusToRestore } from "./focus";
+import { focusToRestore, forInputMethod } from "./focus";
 
 // The app's own dialogs, used instead of the browser's confirm(), alert() and prompt(): the macOS desktop app
 // (WKWebView) shows none of them. There confirm() answers false at once, alert() shows nothing and prompt() answers
@@ -82,12 +82,7 @@ const SETTLE_MS = 400;
 /** Whether a press at `pressedAt` on a dialog shown at `shownAt` (both from performance.now()) can answer it. */
 export const settled = (shownAt: number, pressedAt: number) => pressedAt - shownAt >= SETTLE_MS;
 
-/**
- * Whether a key is the input method's, not the dialog's: the Enter that ends a word typed in Japanese or Chinese, the
- * Escape that cancels it. WebKit (Safari, the macOS desktop app) ends the composition before that key's keydown, which
- * then says isComposing false; its keyCode 229 still tells it.
- */
-export const forInputMethod = (e: { isComposing: boolean; keyCode: number }) => e.isComposing || e.keyCode === 229;
+export { forInputMethod };
 
 type DialogSpec =
   | { kind: "confirm"; confirmLabel?: string; danger?: boolean }

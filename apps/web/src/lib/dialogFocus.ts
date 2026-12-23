@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { focusToRestore } from "./focus";
+import { focusToRestore, forInputMethod } from "./focus";
 
 // The keyboard in the dialogs of the page (Modal, the button editor, the template gallery): the focus goes in when one
 // opens, Tab stays inside, Escape closes the one on top only, and the focus goes back to what opened it. The menus and
@@ -97,6 +97,8 @@ function dialogKey(e: KeyboardEvent, dialog: HTMLElement, close: () => void): vo
   // A dialog of another kind (search, an image) deals with its own keys.
   if (over && !over.matches(".nt-pop")) return;
   if (e.key === "Tab") return keepTab(e, over ?? dialog);
+  // An Escape that drops an input method's suggestion leaves the dialog open.
+  if (forInputMethod(e)) return;
   e.preventDefault();
   close();
 }

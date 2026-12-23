@@ -15,6 +15,7 @@ import {
 import { api } from "../lib/api";
 import { useClosing } from "./ui";
 import { useDialogFocus } from "../lib/dialogFocus";
+import { forInputMethod } from "../lib/focus";
 import { PageGlyph } from "../lib/icons";
 import { useUserDirectory, useWorkspaces } from "../lib/queries";
 import { useSession } from "../lib/session";
@@ -234,6 +235,8 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
+    // Enter and the arrows choose among an input method's suggestions while a word is composed.
+    if (forInputMethod(e.nativeEvent)) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setActive((i) => Math.min(items.length - 1, i + 1));
@@ -249,8 +252,10 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
   /** From anywhere in the palette; what lies under it must not take the same key for itself. */
   function onEscape(e: React.KeyboardEvent) {
     if (e.key !== "Escape") return;
-    e.preventDefault();
+    // Also an Escape that drops an input method's suggestion goes no further.
     e.stopPropagation();
+    if (forInputMethod(e.nativeEvent)) return;
+    e.preventDefault();
     close();
   }
 
@@ -390,8 +395,9 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
               onChange={(e) => setSaveName(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
-                  e.preventDefault();
                   e.stopPropagation();
+                  if (forInputMethod(e.nativeEvent)) return;
+                  e.preventDefault();
                   setSaveName(null);
                   inputRef.current?.focus();
                 }
