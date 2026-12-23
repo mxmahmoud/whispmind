@@ -377,6 +377,12 @@ export function makeDate(iso: string, end?: string | null): FDate | null {
   return { date: d, end: end ? parse(end) : null, time: iso.length > 10 };
 }
 
+/** A date that is worked out; an error when no calendar holds it, rather than a text with NaN in it or an empty value. */
+function calendarDate(date: Date, time: boolean): FDate {
+  if (Number.isNaN(date.getTime())) throw new FormulaError(t("formula.error.failed"));
+  return { date, end: null, time };
+}
+
 const pad = (n: number) => String(n).padStart(2, "0");
 const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
@@ -528,7 +534,7 @@ function addTo(d: FDate, n: number, u: string): FDate {
   else if (u === "days") r.setDate(r.getDate() + n);
   else if (u === "hours") r.setHours(r.getHours() + n);
   else r.setMinutes(r.getMinutes() + n);
-  return { date: r, end: null, time: d.time || u === "hours" || u === "minutes" };
+  return calendarDate(r, d.time || u === "hours" || u === "minutes");
 }
 function monthsBetween(a: Date, b: Date) {
   let m = (a.getFullYear() - b.getFullYear()) * 12 + (a.getMonth() - b.getMonth());
@@ -708,7 +714,7 @@ const BUILTINS: Record<string, Omit<FunctionSpec, "help">> = {
     max: 1,
     run: (a) => {
       const d = date(a[0]!, "dateEnd()");
-      return { date: d.end ?? d.date, end: null, time: d.time };
+      return calendarDate(d.end ?? d.date, d.time);
     },
   },
   formatDate: { min: 2, max: 2, run: (a) => formatDate(date(a[0]!, "formatDate()"), toText(a[1]!)) },
@@ -725,7 +731,9 @@ const BUILTINS: Record<string, Omit<FunctionSpec, "help">> = {
     run: (a) => {
       const s = toText(a[0]!).trim();
       const fr = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
-      return makeDate(fr ? `${fr[3]}-${fr[2]!.padStart(2, "0")}-${fr[1]!.padStart(2, "0")}` : s);
+      const iso = fr ? `${fr[3]}-${fr[2]!.padStart(2, "0")}-${fr[1]!.padStart(2, "0")}` : s;
+      // A text that isn't written as a date is none; one that is, and that no calendar holds, is an error.
+      return makeDate(iso) ?? (/^[+-]?\d{4,}-\d{2}-\d{2}(T|$)/.test(iso) ? calendarDate(new Date(Number.NaN), false) : null);
     },
   },
 
@@ -837,10 +845,7 @@ const BUILTINS: Record<string, Omit<FunctionSpec, "help">> = {
   fromTimestamp: {
     min: 1,
     max: 1,
-    run: (a) => {
-      const d = new Date(num(a[0]!, "fromTimestamp()"));
-      return Number.isNaN(d.getTime()) ? null : { date: d, end: null, time: true };
-    },
+    run: (a) => calendarDate(new Date(num(a[0]!, "fromTimestamp()")), true),
   },
   dateRange: {
     min: 2,
@@ -995,5 +1000,7 @@ export function toFormulaResult(v: FValue): FormulaResult | null {
   if (Array.isArray(v)) return v.length ? { kind: "list", value: v.map(toText) } : null;
   if (isPage(v)) return v.title ? { kind: "text", value: v.title } : null;
   const d = v.date;
+  // The functions above make no such date; a plugin's may.
+  if (Number.isNaN(d.getTime())) return { kind: "error", value: t("formula.error.failed") };
   return { kind: "date", value: v.time ? d.toISOString() : isoDay(d) };
 }

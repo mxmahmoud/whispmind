@@ -54,8 +54,14 @@ interface Made {
   /** Column ids by name; "title" too. */
   col: Record<string, string>;
 }
-async function newDatabase(title: string, columns: [name: string, type: string, config?: Record<string, unknown>][] = [], client = alex, parentId: string | null = null): Promise<Made> {
-  const res = await client.post("/api/databases", { workspaceId: await client.personalWorkspace(), parentId, title });
+async function newDatabase(
+  title: string,
+  columns: [name: string, type: string, config?: Record<string, unknown>][] = [],
+  client = alex,
+  parentId: string | null = null,
+  workspaceId?: string,
+): Promise<Made> {
+  const res = await client.post("/api/databases", { workspaceId: workspaceId ?? (await client.personalWorkspace()), parentId, title });
   expect(res.statusCode, res.body).toBe(200);
   const { id, properties, views } = res.json().database as { id: string; properties: DatabaseProperty[]; views: { id: string }[] };
   const made: Made = { id, view: views[0]!.id, col: { title: properties.find((p) => p.type === "title")!.id } };
@@ -94,26 +100,30 @@ const cell = async (client: Client, db: Made, row: string, name: string) => (awa
 const textOf = async (client: Client, page: string) => (await client.get(`/api/pages/${page}/content`)).json().markdown as string;
 const noticesOf = async (client: Client) => (await client.get("/api/comments/notifications")).json().notifications as { title: string; excerpt: string }[];
 
-/** Customers with one customer, and Tickets with one ticket about it, which Kim edits. */
-async function tickets() {
+/**
+ * Customers with one customer, and Tickets with one ticket about it, which Kim edits; `shared` false: which only Alex opens.
+ * `workspaceId`: the space Tickets is in, where it isn't Alex's own.
+ */
+async function tickets({ shared = true, workspaceId }: { shared?: boolean; workspaceId?: string } = {}) {
   const customers = await newDatabase("Customers", [
     ["Phone", "text"],
     ["Credit", "number"],
   ]);
   const customer = await newRow(customers, NAME, { Phone: PHONE, Credit: CREDIT });
-  const db = await newDatabase("Tickets", [
+  const columns: Parameters<typeof newDatabase>[1] = [
     ["Note", "text"],
     ["Summary", "text"],
     ["Amount", "number"],
     ["Info", "formula", { expression: 'prop("Note")' }],
     ["Customer", "relation", { databaseId: customers.id }],
-  ]);
+  ];
+  const db = await newDatabase("Tickets", columns, alex, null, workspaceId);
   const throughCustomer = { relationPropertyId: db.col.Customer };
   await newColumn(db, "Phones", "rollup", { ...throughCustomer, targetPropertyId: customers.col.Phone, rollupFunction: "show_original" });
   await newColumn(db, "Credits", "rollup", { ...throughCustomer, targetPropertyId: customers.col.Credit, rollupFunction: "sum" });
   // A relation between the rows of the database itself.
   await newColumn(db, "Before", "relation", { databaseId: db.id });
-  await share(db.id, kimId, "editor");
+  if (shared) await share(db.id, kimId, "editor");
   expect((await kim.get(`/api/databases/${customers.id}`)).statusCode).toBe(404);
   const earlier = await newRow(db, "Earlier", { Note: "NOTE-BEFORE", Amount: 2 });
   const row = await newRow(db, "Ticket", { Note: "NOTE", Amount: 21, Customer: [customer], Before: [earlier] });
@@ -147,6 +157,13 @@ async function byHand(id: string, more: Record<string, unknown> = {}, client = a
   expect(res.statusCode, res.body).toBe(200);
   await settle();
   return lastRun(id, client);
+}
+
+const press = (client: Client, source: Record<string, unknown>) => client.post("/api/buttons/run", { now: "2026-11-02T08:30", source });
+/** A button column that Kim, or `client`, sets up in Tickets. */
+async function buttonIn(db: Made, steps: unknown[], client = kim) {
+  await newColumn(db, `Button ${randomUUID()}`, "button", { button: { label: "Go", steps } }, client);
+  return Object.values(db.col).at(-1)!;
 }
 
 const SHARE = "Not everyone who can open “Tickets” can open “Customers”, so this step can't use values from it. Share “Customers” with them first.";
@@ -592,14 +609,6 @@ describe("the steps after an AI step", () => {
 });
 
 describe("a button", () => {
-  const NOW = "2026-11-02T08:30";
-  const press = (client: Client, source: Record<string, unknown>) => client.post("/api/buttons/run", { now: NOW, source });
-  /** A button column that Kim sets up in Tickets. */
-  async function buttonIn(db: Made, steps: unknown[]) {
-    await newColumn(db, `Button ${randomUUID()}`, "button", { button: { label: "Go", steps } }, kim);
-    return Object.values(db.col).at(-1)!;
-  }
-
   it("in a column takes nothing from what not every reader of its database can open, whoever presses it", async () => {
     const { db, row, customers } = await tickets();
     const button = { kind: "column", databaseId: db.id, rowId: row, propertyId: await buttonIn(db, [setSummary(db, `{{= ${TO_PHONE}}}`)]) };
@@ -674,6 +683,21 @@ describe("a button", () => {
     const refusal = await press(lee, other);
     expect(refusal.statusCode).toBeGreaterThanOrEqual(400);
     expect(refusal.body).not.toContain("Tickets");
+  });
+});
+
+describe("a date that no calendar holds", () => {
+  it("is the error of its cell, and fails the step that writes it", async () => {
+    const { db, row } = await tickets();
+    const far = 'dateAdd(today(), 99999999, "years")';
+    await setFormula(alex, db, "Info", far);
+    const error = "The formula can't be worked out with these values.";
+    expect(await cell(kim, db, row, "Info")).toEqual({ kind: "error", value: error });
+    const id = await routine(db, [setSummary(db, `Far: {{= formatDate(${far}, "DD.MM.YYYY")}}`)]);
+    await change(kim, db, row, { Amount: 1 });
+    await settle();
+    expect(await lastRun(id)).toMatchObject({ status: "error", error: expect.stringContaining(error) });
+    expect(await cell(kim, db, row, "Summary")).toBeNull();
   });
 });
 

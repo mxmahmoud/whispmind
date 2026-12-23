@@ -44,6 +44,33 @@ describe("formulas", () => {
     expect(run('dateEnd(prop("D"))', { D: makeDate("2026-01-01", "2026-01-15") })).toEqual({ kind: "date", value: "2026-01-15" });
   });
 
+  it("say so when no calendar holds the date, with a time or without", () => {
+    const failed = "La formule ne peut pas être calculée avec ces valeurs.";
+    const far = [
+      'dateAdd(today(), 99999999, "years")',
+      'dateSubtract(prop("D"), 99999999, "months")',
+      'dateAdd(prop("D"), 10 ^ 300, "days")',
+      'dateAdd(now(), 10 ^ 300, "hours")',
+      'dateAdd(prop("D"), sqrt(0 - 1), "weeks")',
+      "fromTimestamp(10 ^ 300)",
+      'parseDate("2026-13-45")',
+      'parseDate("45/13/2026")',
+      'parseDate("2026-01-15T25:61")',
+    ];
+    for (const src of far) {
+      for (const one of [src, `formatDate(${src}, "DD.MM.YYYY")`, `${src} > now()`, `"on " + ${src}`]) {
+        expect(() => run(one, { D: makeDate("2026-01-31") }), one).toThrow(new FormulaError(failed));
+      }
+    }
+    // A cell may have been given such an end by a script.
+    expect(() => run('formatDate(dateEnd(prop("D")), "DD.MM.YYYY")', { D: makeDate("2026-01-31", "2026-13-45") })).toThrow(new FormulaError(failed));
+    // Far away, and still a date; and a text that isn't written as one is no date, as before.
+    expect(run('dateAdd(prop("D"), 7000, "years")', { D: makeDate("2026-01-31") })).toEqual({ kind: "date", value: "9026-01-31" });
+    for (const text of ["", "soon", "15 days"]) expect(run(`parseDate("${text}")`), text).toBeNull();
+    // Whatever a plugin's function gives.
+    expect(toFormulaResult({ date: new Date(Number.NaN), end: null, time: false })).toEqual({ kind: "error", value: failed });
+  });
+
   it("clear errors", () => {
     expect(() => parseFormula('prop("a" * 2')).toThrow(FormulaError);
     expect(() => parseFormula("Montant * 2")).toThrow(/prop\("Montant"\)/);
