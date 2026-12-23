@@ -604,6 +604,7 @@ export const it: Catalogue = {
   "auth.newPassword": "Password (almeno 8 caratteri)",
   "auth.password": "Password",
   "auth.passwordTooShort": "La password deve contenere almeno 8 caratteri",
+  "auth.switchServer": "Cambia server",
   "automation.addRowCondition": "Aggiungi una condizione sulla riga",
   "automation.addWeatherCondition": "Aggiungi una condizione meteo",
   "automation.aiColumn":

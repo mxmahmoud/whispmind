@@ -602,6 +602,7 @@ export const en = {
   "auth.newPassword": "Password (at least 8 characters)",
   "auth.password": "Password",
   "auth.passwordTooShort": "The password must be at least 8 characters long",
+  "auth.switchServer": "Switch server",
   "automation.addRowCondition": "Add a row condition",
   "automation.addWeatherCondition": "Add a weather condition",
   "automation.aiColumn": "The AI step needs a column it can fill in (text, number, date, choice, checkbox, address…) that you gave no value of your own.",

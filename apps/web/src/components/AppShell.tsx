@@ -10,6 +10,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   LogOut,
   Plus,
   Settings,
@@ -72,6 +73,7 @@ import { PeekProvider, RowPeek } from "./RowPeek";
 import { PanelHost } from "../plugins/PanelHost";
 import { useIsTouch } from "../lib/mobile";
 import { clearOfflineData } from "../lib/offline";
+import { switchServer } from "../lib/whispmindApp";
 import { SyncStatus } from "./SyncStatus";
 import { markNewPage } from "../lib/newPage";
 import { useLiveEvents } from "../lib/live";
@@ -143,6 +145,8 @@ export function AppShell() {
     navigate("/login", { replace: true });
   }
 
+  // In the Android app only.
+  const toServers = switchServer();
   const syncLinks = useDesktopSync().data;
   const syncError = syncLinks?.find((l) => l.lastError)?.lastError;
   useAppActions({ capture: () => setCapturing(true), dailyNote: () => void openDailyNote(), newSpace: () => setCreatingWorkspace(true), hasSync: !!syncLinks });
@@ -263,6 +267,16 @@ export function AppShell() {
               </span>
             )}
           </NavLink>
+        )}
+        {toServers && (
+          <button
+            onClick={toServers}
+            className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
+            data-switch-server
+          >
+            <ArrowLeftRight size={16} className="shrink-0" />
+            <span className="whitespace-nowrap">{t("auth.switchServer")}</span>
+          </button>
         )}
         <button
           onClick={logout}

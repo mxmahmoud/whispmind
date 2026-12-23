@@ -604,6 +604,7 @@ export const fr: Messages = {
   "auth.newPassword": "Mot de passe (8 caractères min.)",
   "auth.password": "Mot de passe",
   "auth.passwordTooShort": "Le mot de passe doit faire au moins 8 caractères",
+  "auth.switchServer": "Changer de serveur",
   "automation.addRowCondition": "Ajouter une condition sur la ligne",
   "automation.addWeatherCondition": "Ajouter une condition météo",
   "automation.aiColumn":
