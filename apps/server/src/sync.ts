@@ -685,16 +685,26 @@ export async function applyChanges(
      * is stored counts first: a push that calls a page of another space its own changes nothing about where that is.
      * "missing" for a page that isn't there: the computer sends a number of changes at a time, each as it is now, so a page
      * that moved under a newer one may come before it.
+     *
+     * The answer for a pushed page is kept for the pages below it, or a long chain sent children first would be walked again
+     * for each of them. It stays right for the whole push: it follows from what was stored before, and from the push itself.
      */
-    const placeOf = (tx: Pick<Db, "select">, parentId: string | null, seen = new Set<string>()): "here" | "elsewhere" | "missing" => {
-      if (parentId === null || pageIn(tx, parentId)) return "here";
-      if (tx.select({ id: pages.id }).from(pages).where(eq(pages.id, parentId)).get()) return "elsewhere";
+    type Place = "here" | "elsewhere" | "missing";
+    const places = new Map<string, Place>();
+    const placeOf = (tx: Pick<Db, "select">, parentId: string | null): Place => {
+      if (parentId === null) return "here";
+      const stored = tx.select({ ws: pages.workspaceId }).from(pages).where(eq(pages.id, parentId)).get();
+      if (stored) return stored.ws === workspaceId ? "here" : "elsewhere";
+      const known = places.get(parentId);
+      if (known) return known;
       const parent = pushedPages.get(parentId);
       if (!parent) return "missing";
-      // Pages that are each other's parents lead nowhere.
-      if (seen.has(parentId)) return "elsewhere";
-      const above = placeOf(tx, parent.parentId, seen.add(parentId));
-      return above === "missing" ? (inTree(parent) ? "here" : "elsewhere") : above;
+      // Until its own parents have answered: pages that are each other's parents lead nowhere.
+      places.set(parentId, "elsewhere");
+      const above = placeOf(tx, parent.parentId);
+      const place = above === "missing" ? (inTree(parent) ? "here" : "elsewhere") : above;
+      places.set(parentId, place);
+      return place;
     };
 
     asPeer(db, peer, () =>

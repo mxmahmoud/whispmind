@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { databaseProperties, pages } from "../src/db/schema.js";
@@ -160,6 +160,37 @@ describe("a pushed page", () => {
     // A row whose database is nowhere would show nowhere.
     expect(await push(send, pageChange("row-2", "nowhere", { kind: "row" }))).toBe(0);
     expect(stored("row-2")).toBeUndefined();
+  });
+
+  it("finds its place in a long chain of new pages without asking for the same parents again", async () => {
+    const plans = await admin.createPage(office, "Plans");
+    const send = bySession(robin);
+    const length = 120;
+    /** Pages each below the one before, the first one below `top`. */
+    const chain = (name: string, top: string | null) => Array.from({ length }, (_, i) => pageChange(`${name}-${i}`, i ? `${name}-${i - 1}` : top));
+    /** How many statements a push of these pages takes, and how many of them the server took. */
+    const cost = async (changes: object[]) => {
+      const statements = vi.spyOn(app.db.$client, "prepare");
+      const applied = await push(send, ...changes);
+      const count = statements.mock.calls.length;
+      statements.mockRestore();
+      return { applied, count };
+    };
+    const inOrder = await cost(chain("in-order", notes));
+    expect(inOrder.applied).toBe(length);
+    const childrenFirst = await cost(chain("children-first", notes).reverse());
+    expect(childrenFirst.applied).toBe(length);
+    for (let i = 0; i < length; i++) expect(stored(`children-first-${i}`)!.parentId).toBe(i ? `children-first-${i - 1}` : notes);
+    expect(childrenFirst.count).toBeLessThan(2 * inOrder.count);
+
+    // Below a page of another space, or in a circle: all of it is left out, as quickly.
+    const elsewhere = await cost(chain("elsewhere", plans).reverse());
+    const circle = await cost(chain("circle", `circle-${length - 1}`));
+    expect([elsewhere.applied, circle.applied]).toEqual([0, 0]);
+    expect(Math.max(elsewhere.count, circle.count)).toBeLessThan(2 * inOrder.count);
+    // Below a page that isn't there: the first one waits at the top of the space, the others below it.
+    expect((await cost(chain("early", "later").reverse())).applied).toBe(length);
+    expect([stored("early-0")!.parentId, stored(`early-${length - 1}`)!.parentId]).toEqual([null, `early-${length - 2}`]);
   });
 
   it("is credited to the person who pushes, whoever the computer names", async () => {
