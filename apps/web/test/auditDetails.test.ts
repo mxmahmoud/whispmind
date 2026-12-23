@@ -2,8 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, expect, it, vi } from "vitest";
-import { t, type AuditEvent } from "@whispmind/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setLocaleResolver, t, type AuditEvent, type MessageKey } from "@whispmind/shared";
 import { AuditLogAdmin, auditDetails, unnamedTarget } from "../src/pages/AuditLogAdmin";
 
 // The shared UI components read the page's branding tag when they load; there is no page here.
@@ -116,5 +116,29 @@ describe("a line the server wrote by itself, or about somebody's own routine", (
     expect(unnamed).not.toContain("own routine");
     // From the company directory, as before.
     expect(said({ action: "user.disabled", target: { type: "user", id: "u2", label: "Alex" }, details: { via: "scim" } })).toContain("Company directory (SCIM)");
+  });
+});
+
+describe("what was changed of a routine, in the activity log", () => {
+  const all = ["access", "conditions", "enabled", "name", "readScope", "readsAll", "runsAs", "steps", "timeZone", "trigger"];
+  const said = (keys: string[], action = "automation.changed") => auditDetails(line(action, { keys }));
+
+  afterEach(() => setLocaleResolver(() => "en"));
+
+  it.each(["en", "de", "fr", "es", "it"] as const)("is said in words, not as the fields are called: %s", (locale) => {
+    setLocaleResolver(() => locale);
+    const words = all.map((key) => t(`audit.part.${key}` as MessageKey));
+    for (const [at, word] of words.entries()) expect(word, all[at]).not.toBe(`audit.part.${all[at]}`);
+    expect(new Set(words).size).toBe(all.length);
+    expect(said(all)).toEqual([t("audit.detail.keys", { value: words.join(", ") })]);
+  });
+
+  it("reads as a sentence in English", () => {
+    expect(said(["steps", "trigger"])).toEqual(["changed: steps, when"]);
+  });
+
+  it("keeps the raw name of a field a newer server knows, and of what is changed in the settings", () => {
+    expect(said(["steps", "somethingNew"])).toEqual([t("audit.detail.keys", { value: `${t("audit.part.steps" as MessageKey)}, somethingNew` })]);
+    expect(said(["name", "steps"], "settings.changed")).toEqual([t("audit.detail.keys", { value: "name, steps" })]);
   });
 });

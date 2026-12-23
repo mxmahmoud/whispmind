@@ -66,7 +66,7 @@ function roleLabel(role: unknown): string {
 }
 
 /** A coded value ("password", "sso"…) in words, when there is a translation for it. */
-function said(prefix: "method" | "via" | "reason", value: unknown): string {
+function said(prefix: "method" | "via" | "reason" | "part", value: unknown): string {
   const key = `audit.${prefix}.${String(value)}` as MessageKey;
   const text = t(key);
   return text === key || !text ? String(value) : text;
@@ -112,7 +112,11 @@ export function auditDetails(e: AuditEvent, databases?: ReadonlyMap<string, stri
   else if (d.role && e.action !== "account.created") out.push(t("audit.detail.role", { value: roleLabel(d.role) }));
   else if (d.from && d.role) out.push(t("audit.detail.roleChange", { from: roleLabel(d.from), to: roleLabel(d.role) }));
   if (e.action === "page.guest_invited" && d.email) out.push(t("audit.detail.email", { value: String(d.email) }));
-  if (Array.isArray(d.keys) && d.keys.length) out.push(t("audit.detail.keys", { value: d.keys.join(", ") }));
+  if (Array.isArray(d.keys) && d.keys.length) {
+    // The changed parts of a routine are said in words. Settings and the like keep the names of their fields.
+    const keys = e.action === "automation.changed" ? d.keys.map((key) => said("part", key)) : d.keys;
+    out.push(t("audit.detail.keys", { value: keys.join(", ") }));
+  }
   if (d.removed) out.push(t("audit.detail.removed"));
   if (typeof d.pages === "number" && d.pages > 1) out.push(t("audit.detail.pages", { count: d.pages }));
   if (typeof d.bindings === "number") out.push(t("audit.detail.bindings", { count: d.bindings }));
