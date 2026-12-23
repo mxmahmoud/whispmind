@@ -187,12 +187,13 @@ filters by a relation, a rollup or a formula that leads into another database gi
 history counts the column as left out, or says that the source was read in part), and a sort by such a column has no
 effect. For a chosen view, choosing that database too, with all its rows, brings them back. A filter or sort by a
 relation between rows of the same database works as usual. When only you are told, the row and the view are given as you
-read them.
+read them; of a chosen view, what comes from a database you didn't choose is still left out.
 
 **Values in messages and steps.** A `{{= formula}}` or `{{calc…}}` in a message or a step takes from another database
-only when everyone who can open the routine's database can open that one too. Otherwise the run fails and tells you
-which database to share. Steps that only notify you are worked out with all that you can read. See [Values from other
-databases](BUTTONS.md#values-from-other-databases).
+only when everyone who can open the routine's database can open that one too, and, for a step that writes or tells
+others, also everyone who can open what it writes to or the row that set it off. With a public link on one of these, it
+takes from no other database. Otherwise the run fails and tells you which database to share. Steps that only notify you
+are worked out with all that you can read. See [Values from other databases](BUTTONS.md#values-from-other-databases).
 
 ### Where the result goes
 
@@ -434,7 +435,12 @@ Each routine a template or a copy brings is written in the activity log, marked 
 The rule for [values from other databases](BUTTONS.md#values-from-other-databases) decides what a step may take, not
 what happens to it afterwards:
 
-- Somebody who can read where the steps write, but neither database, reads the result there.
+- A webhook goes by the routine's database alone: whoever receives the call gets the value, whether or not they can open
+  the database it came from.
+- What a step wrote into a cell is a stored value from then on: `{{row.<column>}}`, or a formula that reads the cell, can
+  pass it on, also in the same run.
+- Steps and formulas set up by somebody who has since lost access keep running with your rights. Look through them after
+  removing somebody or duplicating a database.
 - People who are given access later read what was written before.
 - `{{row.<column>}}` of a relation gives the ids of rows, also of a database that a reader can't open.
 - How long a run took is shown to everyone who can open the database. Whoever may edit a formula that a routine uses can

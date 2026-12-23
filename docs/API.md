@@ -33,9 +33,12 @@ with OAuth (such as Claude), and what was changed with your tokens; revoke one t
 Page versions written with a token are marked with its name in the page's history. A token stops working too when it expires or when your account is disabled.
 
 A token can't change your account, other tokens, sharing or public links (a database's public form is one), delete pages
-for good (the trash keeps what it deletes), use the plugins' routes (`/api/plugins/…`, the AI assistant included), start
-or read AI runs, apply the changes they suggest, or use the administration. It can delete an attachment no page uses any
-more; that one is gone for good.
+for good on their own routes (the trash keeps what they delete), press a button (`POST /api/buttons/run` answers 403
+`token_not_allowed`), use the plugins' routes (`/api/plugins/…`, the AI assistant included), start or read AI runs,
+apply the changes they suggest, or use the administration. It can delete an attachment no page uses any more; that one
+is gone for good. The desktop app's sync push is the exception for pages: every token that may write in a space can
+delete its pages for good with `POST /api/sync/:space/push`, also pages that were never in the trash, and the activity
+log names each one.
 
 ### API tokens and steps that notify people
 
@@ -48,9 +51,10 @@ Requests made with an API token can't set up anything that notifies people:
   paused. Guests get the same treatment.
 - A sync push (`POST /api/sync/:space/push`) never adds or changes a button column's `notify` steps on the server: a
   pushed notify step that differs from the server's is replaced by the server's own, in its place, or left out. Notify
-  steps the push no longer has are removed. A push never moves a column or a view to another database, and a column
-  change that the app itself would refuse to that person, such as a relation into a database they can't open, is left
-  out. See [Sync](DESKTOP.md#sync).
+  steps the push no longer has are removed. A push never moves a column or a view to another database, nor a page out
+  of its space, and some column changes that the app refuses to that person, such as a relation into a database they
+  can't open, are left out; the answer stays 200 and `applied` counts only what changed. A push goes by the person's own
+  role on the database a relation leads to, not by the token's spaces. See [Sync](DESKTOP.md#sync).
 
 ## Requests and errors
 
@@ -311,7 +315,8 @@ file property ID, with `{ name, files }`. Each complete ordered array contains
 only `{ id, name }` pairs from the stored cell whose attachments belong to that
 row; empty cells are `[]`. Native file value validation (at most 50 entries,
 UUIDs and 255-character names) also applies. Invalid or unavailable membership
-is `null` for the entire affected cell. This opt-in projection does not replace existing native
+is `null` for the entire affected cell. A stored cell that isn't a list at all reads as empty, so it gives `[]`, and
+entries without a text `id` and `name` are left out. This opt-in projection does not replace existing native
 row values, expose upload inventory or change default REST responses.
 
 `GET /api/databases/:id/rows/:rowId` is the existing exact row read, requiring
@@ -361,7 +366,17 @@ doesn't set off other automations.
 
 An automation saved with a token still runs as you, with all your rights. Its steps may therefore only name
 databases, pages and templates in the token's spaces, and only calculate (`{{calc.<view>…}}`) over views of databases in
-them: anything else is answered with 404.
+them. Nor may a `{{= formula}}` or a calculation take a value over a relation from a database outside them: through a
+relation or rollup column, a formula that reads one, or the conditions of the view. Anything else is answered with 404.
+The same is checked when a token saves an automation somebody else set up, which takes it over (renaming it counts),
+and when it turns one on.
+
+This is checked against the columns and views as they are at that moment, and it does not stretch to what happens later.
+A routine or button runs with its owner's or presser's rights. A token that may edit a database can change a formula
+column or a view's conditions that an automation already reads, or set up a button column whose formula follows an
+existing relation into another space; a token can't press it, and it runs only when a person does in the app. Reading
+such a value back takes somebody who can open that other database. So don't give a token that may edit more than you
+would let it do through the columns of its spaces.
 
 ### Who may do what
 
@@ -411,7 +426,8 @@ automation holds, `{ "pages", "views", "people" }` by id: `{ "title", "icon", "k
 
 A line of `routines` has `id`, `name`, `databaseId`, `enabled`, `pausedReason`, `mine`, `ownerName` (`null` for someone you
 don't know), `trigger`, `nextRunAt`, `lastRun` (`id`, `at`, `status`, `reason` and `outcome`, or `null`), `holds` (results
-that wait for your OK), `can`, `reduced` and `usesAi` (one of its steps asks an AI).
+that wait for your OK), `can`, `reduced`, `usesAi` (one of its steps asks an AI) and `usesWeather` (it runs only with a
+certain weather forecast). The reduced view of a line has both too.
 
 ### Runs
 
@@ -580,7 +596,7 @@ One saved before a rule existed goes on as it is until then. The first rule that
 | 400 | `bad_step`, `bad_condition`, `weather_off` | A step or a condition that can't work with this trigger or this database: on a schedule or by hand, `update_row`, `append_page` without a `pageId`, a `people` target and the AI sources `row` and `rowUrl`; a `people` target that is no person column; an `ai` step that isn't the first step, or names a view or a column it can't read. |
 | 400 | `ai_off` | An `ai` step while AI runs or AI in routines are off. |
 | 400 | `unknown_source` | A chosen page or database of an `ai` step that you can't read, is in the trash or is a template, or a view of another database. They are not told apart. |
-| 404 | `not_found` | An `ai` step adds rows to a database you can't edit; with a token, a step names something outside its spaces, or calculates over a view it can't reach. |
+| 404 | `not_found` | An `ai` step adds rows to a database you can't edit; with a token, a step names something outside its spaces, calculates over a view it can't reach, or takes a value over a relation from outside them. |
 | 400 | `unknown_person` | A `users` target names someone who isn't in your directory. |
 | 400 | `ask_needs_ai` | `access.ask` without an `ai` step, or with the trigger `row_removed`. |
 | 400 | `ask_required` | The `ai` step reads everything you can read (`workspace`), its result goes further than to you, and `access.ask` is off. |

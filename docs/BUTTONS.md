@@ -128,28 +128,50 @@ formula is put into the text as it is: a variable written in a cell that the for
 
 A formula and a `{{calc…}}` are worked out with the rights of the person the steps run as: whoever presses the button,
 or a routine's owner. What they give is often written where others read it. So they take values from another database
-(by a relation, a rollup, a formula, or a view named in a calculation) only when that person can open it and everyone
-who can open the place the steps belong to can open it too. That place is the database of a routine or of a button
-column, or the page a button is in.
+(by a relation, a rollup, a formula, or a view named in a calculation) only when that person can open it and the others
+who learn the value can open it too:
+
+- everyone who can open the place the steps belong to: the database of a routine or of a button column, or the page a
+  button is in (for a button in a synced block, the page the block was made on, however many other pages show it);
+- everyone who can open what the step writes to: the row it changes, the database it adds rows to (also with an [AI
+  step](#ai-step)), the page it adds text to, or the page it creates a page in, and, for a notice to anyone but the
+  person the steps run as, the page or row the notice is about;
+- everyone who can open the row the steps run on, which may be shared or published by itself, for each of those steps
+  that write or notify others. A webhook and an opened address go by the place alone, and so does a notice to the person
+  the steps run as alone.
+
+How this is counted:
 
 - Everyone means every account with a role there: the members of its space, and the people and groups it or a page above
   it is shared with, guests and disabled accounts included. This holds link by link: if Tickets leads to Customers and
   Customers to Regions, everyone who can open Customers must be able to open Regions.
-- A place with a public link, on it or on a page above it, takes from no other database. A link with a password or an
-  end date counts, also once it has expired.
+- If a database can be reached from the place in several ways, all of them have to hold, also one that the value doesn't
+  use. So sharing a third database with somebody can stop a step.
+- With a public link on any of these pages, the step takes from no other database. A link on the page itself counts. A
+  link on a page above counts only where it leads to the page: when it includes subpages, or when the published page shows
+  it, as a database in its text and that database's rows. A link with a password counts, and so does one with an end date
+  until then; once it has ended, it no longer counts.
+- The place's own values may be written anywhere: its row's cells, relations between its rows and calculations over its
+  views, as long as they don't lead on into another database. A value may also be written into the database it was taken
+  from.
 - Relations between rows of one database work, except for a button in a row's page that somebody can open who can't open
   the database: there the row's own values work, those of other rows don't.
 - It goes by how the columns are set up, not by what their cells hold.
 
-When a value needs more, the step fails before it writes anything; the steps before it have been done. Only the person
-the steps run as is told why: the button says so, or the routine's history and its notice of the failure. Share the
-other database with those who can open the place (or turn the public link off), or, in a routine, let the steps only
-notify you. A trial fails where the run would.
+Each step is judged by itself. When a value needs more, the step fails before it writes anything; the steps before it
+have been done, and those after it don't run. A title that a step worked out is judged again where a later step uses it
+with `{{created.title}}` or `{{ai.text}}`. Only the person the steps run as is told why: the button says so, or the
+routine's history and its notice of the failure. Share the other database with those the message names (or turn the
+public link off), or, in a routine, let the steps only notify you. A trial fails where the run would.
 
 Steps that only notify the person they run as, also after a first AI step that gives a text, are worked out with all
 that this person can read. In such a routine, a value that not everyone who can open the database may open never makes
-the run fail: if it can't be worked out, the notice says why in its place. What stays open is listed under the [limits
-of routines](ROUTINES.md#limits).
+the run fail: if it can't be worked out, the notice says why in its place.
+
+The rule decides what a step takes, not who set it up. Steps and formulas that somebody set up keep running after that
+person has lost access, also in a copy, with the rights of whoever presses the button or owns the routine, and a webhook
+or an opened address sends values to wherever they were set up to go. Look through the steps after removing somebody or
+duplicating. What else stays open is listed under the [limits of routines](ROUTINES.md#limits).
 
 ### Renaming a column
 
@@ -282,9 +304,9 @@ A routine can hold up to five conditions, under **More options**. All of them mu
   administrator (**Administration › Security**): **Add a weather condition** shows only while it is on. Weather
   conditions already saved stay visible and can be changed after the weather is turned off; the routine is then skipped
   with "no forecast was available". A routine that is on says so: its dialog names no next run, and the list of routines
-  shows **Weather is off** once you have opened the routine or a run of it has been skipped. People who may not change
-  the routine see that it checks the weather, but not where. For a routine that runs every day, the forecast is chosen
-  under "When", as **When certain weather is forecast**.
+  shows **Weather is off**, unless something that needs a look, such as a failed run, stands there instead. People who
+  may not change the routine see that it checks the weather, but not where. For a routine that runs every day, the
+  forecast is chosen under "When", as **When certain weather is forecast**.
 
 When a row change does not meet the conditions, nothing is logged. A date, a set time or "Run now" that does not meet
 them logs a skipped run. If the forecast cannot be read, or the weather was turned off, the run is skipped too. A

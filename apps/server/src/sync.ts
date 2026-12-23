@@ -502,7 +502,9 @@ function pushedButton(config: Record<string, unknown>, stored: unknown): Record<
  *
  * It is the person's role that counts, also for a database in a space that the token they push with doesn't cover: the desktop
  * app has a token of its own for each space linked by itself, and would lose every relation from one into another. The column
- * holds only the database's id. Reading its rows, or linking them through the API, still takes a token that covers them.
+ * holds only the database's id, and reading its rows or linking them through the API still takes a token that covers them.
+ * Not a whole boundary: routines and buttons run with all the person's rights (docs/API.md, on automations saved with a
+ * token).
  */
 function refusedColumn(db: Db, pusher: string, column: SyncColumn, stored: Pick<SyncColumn, "type" | "config"> | undefined): boolean {
   if (stored && typeChangeRefusal(stored.type, column.type)) return true;

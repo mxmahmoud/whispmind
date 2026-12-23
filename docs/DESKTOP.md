@@ -93,14 +93,46 @@ changed or added on the computer, gives way to the server's own next notify step
 there is none. So a notify step changed on the computer keeps the server's version, and one added there stays only on
 the computer until it is set up in the web app. A notify step removed on the computer is removed on the server.
 
-Nor does a push set up a column that the app itself would refuse to the person who pushes. A new relation needs their
-role as a reader of the database it leads to, and as an editor when it is two-way; it is the person's own role that
-counts, also where the token of that space doesn't cover the other database's space. An existing relation keeps its
-database. A column doesn't change its type to or from relation, rollup, formula, button, plugin or the title. Such a
-change is left out and changes nothing; the rest of the push is applied, and the answer stays 200, with `applied`
-counting only what changed. The computer keeps its own version of what was left out, until that column is changed on the
-server later. A relation into a database of another synced space may be sent before that database: the app sends it
-again once the database has reached the server.
+A pushed page stays in the space it is pushed to. A page that a push adds or moves needs its parent in the same space,
+or in the same push; with a parent in another space, the page or the move is left out. A page or a database whose parent
+isn't on the server yet waits at the top of the space and moves under it when it arrives; a row or a synced block
+without its parent is left out. What a push adds or puts in the trash is credited to the person who pushes, whoever the
+computer names, so the pages of a space sent for the first time all name that person as their author.
+
+When a page or a database is moved to another space on the server, the app follows if both spaces are linked, and what
+was made on the computer below it meanwhile goes along: rows and subpages, with their files and comments. If the other
+space isn't linked, they stay on the computer: move a subpage to a place in its own space to send it (its files,
+comments and pages below it follow only as they change); a row has to be added again on the server. An app older than
+this version leaves such rows and subpages on the computer even with both spaces linked: duplicate a row there to send
+it. Changes made offline to a page that was moved to another space meanwhile don't reach the server.
+
+Nor does a push set up columns in these ways, which the app refuses to the person who pushes:
+
+- A new relation needs their role as a reader of the database it leads to, and as an editor when it is two-way. It is
+  the person's own role that counts, also where the token of that space doesn't cover the other database's space. A
+  lock on the other database, or its being in the trash, does not count here.
+- An existing relation keeps its database.
+- The other side of a two-way relation must be a relation of the database it leads to, which leads back and isn't
+  another column's. One that isn't there yet may come later; until then, links aren't mirrored. Somebody who can't edit
+  the other database can't remove the other side with a push; they can still rename or move the relation.
+- A column doesn't change its type to or from relation, rollup, formula, button, plugin or the title. A push doesn't
+  delete a database's title column, unless the database goes in the same push, and adds no second one.
+
+What is left out changes nothing; the rest of the push is applied, and the answer stays 200, with `applied` counting only
+what changed. The computer keeps its own version of what was left out, until that column is changed on the server later.
+A relation into a database of another synced space may be sent before that database: the app sends it again once the
+database has reached the server. A relation left out because the person lacked the role isn't sent again when the role
+is given: change the column once more on the computer.
+
+A push stores cells as they are sent: a person, multi-select, relation, file or date cell of the wrong shape reads as
+empty, and what doesn't belong in a list is left out of it. A token that may write in a space can also delete its pages
+for good with a push, also pages that were never in the trash, as the desktop app has to; the activity log has a "Page
+deleted for good" line for each page and row deleted this way.
+
+A column is kept whole from the side that changed it last, its name and its type together. So if its type is changed on
+one side and its name on the other between two syncs, and the type change is the earlier of the two, the column keeps
+its old type under the new name, while the cells that were converted keep their new form: they can lose their words. Sync
+both sides before and after changing a column's type.
 
 [Routines](ROUTINES.md) are not synced, and a row that arrives through the sync sets off none that wait for a change. A
 column renamed on either side is renamed in the steps of the other side's routines and button columns when the change

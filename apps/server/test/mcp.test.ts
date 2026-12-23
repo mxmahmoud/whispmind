@@ -117,7 +117,7 @@ describe("MCP server", () => {
     const { tools } = await client.listTools();
     for (const name of ["create_database_automation", "update_database_automation"])
       expect(tools.find((t) => t.name === name)!.description, name).toContain(
-        "a formula or calculation takes from another database only when everyone who can open this database can open that one too; otherwise the step fails before it writes anything.",
+        "a formula or calculation takes from another database only when everyone who can open this database, the row it runs on and the page or database the step writes to can open that one too; otherwise the step fails before it writes anything.",
       );
   });
 
