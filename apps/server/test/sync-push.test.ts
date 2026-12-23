@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { databaseProperties, pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -62,12 +63,13 @@ function columnChange(id: string, databaseId: string, type: string, config: Conf
   return { entity: "property", id, data: { id, databaseId, name, type, config, position: 9, createdAt: at, syncClock: at } };
 }
 const gone = (entity: string, id: string) => ({ entity, id, deleted: true });
-/** How many of these changes the server took. */
-async function push(send: Send, ...changes: object[]): Promise<number> {
-  const res = await send("POST", `/api/sync/${own}/push`, { peer: "computer-0001", changes });
+/** How many of these changes the server took, pushed into this space. */
+async function pushTo(space: string, send: Send, ...changes: object[]): Promise<number> {
+  const res = await send("POST", `/api/sync/${space}/push`, { peer: "computer-0001", changes });
   expect(res.statusCode, res.body).toBe(200);
   return res.json().applied;
 }
+const push = (send: Send, ...changes: object[]) => pushTo(own, send, ...changes);
 
 beforeEach(async () => {
   clock = Date.now() + 60_000;
@@ -144,22 +146,33 @@ describe("a pushed page", () => {
     expect(stored(page)!.parentId).toBe(notes);
   });
 
-  it("that comes before its new parent, in an earlier push, waits at the top of the space with all that belongs to it", async () => {
+  it("that comes before its parent, in an earlier push, is stored with the parent it names, and with all that belongs to it", async () => {
     const send = bySession(robin);
-    const title = columnChange("title-1", "database-1", "title", {}, "Name");
-    const database = pageChange("database-1", "parent-1", { kind: "database" });
+    const file = randomUUID();
+    const uploaded = await robin.request("PUT", `/api/sync/${own}/attachments/${file}`, Buffer.from("a photo"), { "content-type": "application/octet-stream" });
+    expect(uploaded.statusCode, uploaded.body).toBe(200);
+    const at = ++clock;
+    const view = { entity: "view", id: "view-1", data: { id: "view-1", databaseId: "database-1", name: "All", type: "table", config: {}, position: 0, createdAt: at, syncClock: at } };
+    const attachment = { entity: "attachment", id: file, data: { id: file, pageId: "row-1", filename: "photo.png", mimeType: "image/png", size: 7, createdBy: null, createdAt: at } };
+    const thread = { entity: "thread", id: "thread-1", data: { id: "thread-1", pageId: "page-1", anchorStart: null, anchorEnd: null, quote: "", resolvedAt: null, resolvedBy: null, createdAt: at, syncClock: at } };
+    const comment = { entity: "comment", id: "comment-1", data: { id: "comment-1", threadId: "thread-1", authorId: await robin.id(), body: "Looks good", editedAt: null, createdAt: at, syncClock: at } };
+    // The computer sends 100 changes at a time in the order of its log: any child may come before its parent. First a row alone.
+    expect(await push(send, pageChange("row-1", "database-1", { kind: "row" }))).toBe(1);
+    expect(stored("row-1")).toMatchObject({ workspaceId: own, parentId: "database-1" });
+    // Then its database, a page and a synced block, all three below a page that isn't there either, and a page moved under it.
     const moved = pageChange(notes, "parent-1");
-    // The computer sends 100 changes at a time: what moved under a page made later goes with the first ones, as it is now.
-    expect(await push(send, database, title, pageChange("row-1", "database-1", { kind: "row" }), moved)).toBe(4);
-    expect(stored("database-1")!.parentId).toBeNull();
-    expect(stored(notes)!.parentId).toBeNull();
-    // The move itself comes again, unchanged, with the page it leads to or after it.
-    expect(await push(send, database, moved, pageChange("parent-1", null))).toBe(3);
-    expect([stored("database-1")!.parentId, stored(notes)!.parentId]).toEqual(["parent-1", "parent-1"]);
-    expect((await robin.get("/api/databases/database-1")).json().database).toMatchObject({ properties: [{ id: "title-1" }], rows: [{ id: "row-1" }] });
-    // A row whose database is nowhere would show nowhere.
-    expect(await push(send, pageChange("row-2", "nowhere", { kind: "row" }))).toBe(0);
-    expect(stored("row-2")).toBeUndefined();
+    const early = [pageChange("page-1", "parent-1"), pageChange("block-1", "parent-1", { kind: "block" }), pageChange("database-1", "parent-1", { kind: "database" })];
+    expect(await push(send, ...early, moved, columnChange("title-1", "database-1", "title", {}, "Name"), view, attachment, thread, comment)).toBe(9);
+    for (const id of ["page-1", "block-1", "database-1", notes]) expect(stored(id)!.parentId, id).toBe("parent-1");
+    // The move has the time it was made at, so nothing older takes it back.
+    expect(stored(notes)!.fieldClock).toMatchObject({ parentId: moved.data.fieldClock.parentId });
+    // Nothing is sent a second time: once the parent is there, everything hangs on it.
+    expect(await push(send, pageChange("parent-1", null))).toBe(1);
+    const tree = (await robin.get(`/api/workspaces/${own}/pages`)).json().pages as { id: string; parentId: string | null }[];
+    expect(tree.filter((p) => p.parentId === "parent-1").map((p) => p.id).sort()).toEqual(["database-1", notes, "page-1"].sort());
+    expect((await robin.get("/api/databases/database-1")).json().database).toMatchObject({ properties: [{ id: "title-1" }], views: [{ id: "view-1" }], rows: [{ id: "row-1" }] });
+    expect((await robin.get(`/api/attachments/${file}`)).body).toBe("a photo");
+    expect((await robin.get("/api/pages/page-1/comments")).json().threads).toMatchObject([{ id: "thread-1", comments: [{ body: "Looks good" }] }]);
   });
 
   it("finds its place in a long chain of new pages without asking for the same parents again", async () => {
@@ -188,9 +201,11 @@ describe("a pushed page", () => {
     const circle = await cost(chain("circle", `circle-${length - 1}`));
     expect([elsewhere.applied, circle.applied]).toEqual([0, 0]);
     expect(Math.max(elsewhere.count, circle.count)).toBeLessThan(2 * inOrder.count);
-    // Below a page that isn't there: the first one waits at the top of the space, the others below it.
-    expect((await cost(chain("early", "later").reverse())).applied).toBe(length);
-    expect([stored("early-0")!.parentId, stored(`early-${length - 1}`)!.parentId]).toEqual([null, `early-${length - 2}`]);
+    // Below a page that isn't there yet: all of it is stored, as quickly.
+    const early = await cost(chain("early", "later").reverse());
+    expect(early.applied).toBe(length);
+    expect(early.count).toBeLessThan(2 * inOrder.count);
+    expect([stored("early-0")!.parentId, stored(`early-${length - 1}`)!.parentId]).toEqual(["later", `early-${length - 2}`]);
   });
 
   it("is credited to the person who pushes, whoever the computer names", async () => {
@@ -216,6 +231,84 @@ describe("a pushed page", () => {
     expect(stored(old)!.deletedBy).toBe(me);
     await push(send, pageChange(old, null, { deletedAt: null, deletedBy: null }));
     expect(stored(old)).toMatchObject({ deletedAt: null, deletedBy: null });
+  });
+});
+
+describe("pages below an id that isn't there yet", () => {
+  const parked = ["parked-row", "parked-page", "parked-block", "parked-in-trash"];
+  /** Robin stores a row, pages and a synced block of their own space below it. */
+  const park = async (send: Send, id: string) => {
+    const deletedAt = Date.now();
+    const pushed = [
+      pageChange("parked-row", id, { kind: "row", title: "Harbour row" }),
+      pageChange("parked-page", id, { title: "Harbour page" }),
+      pageChange("parked-block", id, { kind: "block" }),
+      pageChange("parked-in-trash", id, { title: "Harbour trash", deletedAt }),
+      pageChange("deeper", "parked-page", { title: "Harbour deeper" }),
+    ];
+    expect(await push(send, ...pushed)).toBe(5);
+    for (const p of parked) expect(stored(p)!.parentId, p).toBe(id);
+  };
+  const treeOf = async (c: Client, space: string) => ((await c.get(`/api/workspaces/${space}/pages`)).json().pages as { id: string; parentId: string | null }[]);
+  const found = async (c: Client, filter = "") => ((await c.get(`/api/search?q=Harbour${filter}`)).json().results as { id: string }[]).map((r) => r.id).sort();
+  const feed = async (c: Client, space: string, since = 0) => (await c.get(`/api/sync/${space}/changes?since=${since}&peer=computer-0001`)).json() as { seq: number; changes: { id: string; data: { parentId: string | null; fieldClock: Record<string, number> } }[] };
+
+  for (const both of [false, true])
+    it(`aren't drawn into another space that a page of that id is pushed to, ${both ? "by an editor of both" : "by somebody who isn't in it"}`, async () => {
+      if (both) await join("editor");
+      await park(bySession(robin), "late");
+      const times = new Map(parked.map((p) => [p, stored(p)!.fieldClock!.parentId!]));
+      const { seq } = await feed(robin, own);
+      const theirs = [pageChange("late", null, { kind: "database", title: "Harbours" }, office), columnChange("late-title", "late", "title"), pageChange("late-row", "late", { kind: "row", title: "Harbour Ltd" }, office)];
+      // The push is taken in full, with what belongs to it.
+      expect(await pushTo(office, bySession(admin), ...theirs)).toBe(3);
+      expect(stored("late")).toMatchObject({ workspaceId: office, parentId: null, kind: "database" });
+      for (const p of parked) expect(stored(p), p).toMatchObject({ workspaceId: own, parentId: null });
+      expect(stored("deeper")!.parentId).toBe("parked-page");
+
+      // Whoever may open the database finds nothing of Robin's in it, or under it, or in what a computer is sent of its space.
+      const [mine, open] = [["deeper", "parked-page", "parked-row"], both ? [admin, robin] : [admin]];
+      for (const c of open) {
+        expect((await c.get("/api/databases/late")).json().database.rows.map((r: { id: string }) => r.id)).toEqual(["late-row"]);
+        expect((await treeOf(c, office)).map((p) => p.id)).toEqual(["late"]);
+        expect(await found(c, "&databaseId=late")).toEqual(["late-row"]);
+        const sent = (await feed(c, office)).changes.map((x) => x.id);
+        for (const p of [...parked, "deeper"]) expect(sent).not.toContain(p);
+      }
+      expect(await found(admin)).toEqual(["late", "late-row"]);
+      expect(await found(robin)).toEqual([...mine, ...(both ? ["late", "late-row"] : [])].sort());
+      for (const c of [admin, robin]) expect((await c.get("/api/databases/late/rows/parked-row")).statusCode).toBe(404);
+      if (!both) for (const url of ["/api/databases/late", `/api/workspaces/${office}/pages`, `/api/sync/${office}/changes`]) expect((await robin.get(url)).statusCode, url).toBe(404);
+
+      // Robin has all of it still, and the computers of that space hear that it has no parent any more: also one that goes by the
+      // name this push was made under, and with a time that counts there, though the pages were changed ahead of the server's.
+      expect((await treeOf(robin, own)).filter((p) => mine.includes(p.id)).map((p) => [p.id, p.parentId]).sort()).toEqual([["deeper", "parked-page"], ["parked-page", null]]);
+      const after = (await feed(robin, own, seq)).changes;
+      expect(after.map((x) => x.id).sort()).toEqual([...parked].sort());
+      for (const x of after) {
+        expect(x.data.parentId).toBeNull();
+        expect(x.data.fieldClock.parentId).toBeGreaterThan(times.get(x.id)!);
+      }
+      // Sent once more, they are left where they are.
+      await push(bySession(robin), pageChange("parked-row", "late", { kind: "row" }), pageChange("parked-page", "late"));
+      expect([stored("parked-row")!.parentId, stored("parked-page")!.parentId]).toEqual([null, null]);
+    });
+
+  it("are its children when it is pushed to their own space", async () => {
+    await park(bySession(robin), "late");
+    const title = columnChange("late-title", "late", "title");
+    expect(await push(bySession(robin), pageChange("late", null, { kind: "database" }), title)).toBe(2);
+    for (const p of parked) expect(stored(p), p).toMatchObject({ workspaceId: own, parentId: "late" });
+    expect((await robin.get("/api/databases/late")).json().database.rows.map((r: { id: string }) => r.id)).toEqual(["parked-row"]);
+  });
+
+  it("are let go of when its id was a page's that was deleted for good", async () => {
+    const plans = await robin.createPage(own, "Plans");
+    expect((await robin.delete(`/api/pages/${plans}`)).statusCode).toBe(200);
+    expect((await robin.delete(`/api/pages/${plans}/permanent`)).statusCode).toBe(200);
+    await park(bySession(robin), plans);
+    expect(await pushTo(office, bySession(admin), pageChange(plans, null, {}, office))).toBe(1);
+    for (const p of parked) expect(stored(p), p).toMatchObject({ workspaceId: own, parentId: null });
   });
 });
 

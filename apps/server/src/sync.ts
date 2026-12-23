@@ -18,9 +18,10 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  *   add, change or delete its own comments;
  * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton), nor sets up
  *   a column in the ways that refusedColumn names;
- * - on a server, a pushed page stays in the space it is pushed to: with a parent elsewhere, the page or the move is left out
- *   (see placeOf). Who pushes a page or its deletion is who made or deleted it, and what is deleted for good is reported, for
- *   the activity log.
+ * - on a server, a pushed page stays in the space it is pushed to: with a parent in another space, the page or the move is left
+ *   out (see placeOf). A parent that isn't there yet may come with a later push; pages of other spaces that name it are then
+ *   let go of (see letGoOfOthers). Who pushes a page or its deletion is who made or deleted it, and what is deleted for good is
+ *   reported, for the activity log.
  *
  * People are sent along with the changes that name them (`users`): the desktop app creates a disabled account for
  * each one it doesn't know, so that comments keep their author.
@@ -31,16 +32,15 @@ import { randomBytes } from "node:crypto";
 import { atLeast, hasRelationIdentityFilters, renamedFilename, type ButtonStep, type PageRole } from "@whispmind/shared";
 import { withoutTokenScope } from "./api-tokens.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "./column-rules.js";
-import { inTree } from "./pages.js";
 import { getPageRole } from "./permissions.js";
 import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
 import * as Y from "yjs";
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { fileStore, keepFiles, removeStoredFile } from "./files.js";
 import { hashPassword } from "./auth/password.js";
 import type { Collab } from "./collab.js";
 import { editContent, encodeContent } from "./collab.js";
-import type { Db } from "./db/index.js";
+import type { Db, DbLike } from "./db/index.js";
 import { attachments, commentThreads, comments, databaseProperties, databaseViews, pages, syncChanges, syncLinks, syncState, users } from "./db/schema.js";
 import { renameStepReferences } from "./property-conversion.js";
 
@@ -634,6 +634,30 @@ async function addPeople(db: Db, people: SyncUser[]): Promise<void> {
 }
 
 /**
+ * After a push added pages to a space, under ids that the computer chose: pages of other spaces that name one of them as their
+ * parent go to the top of their own space, or they would show below a page that isn't theirs. They may name it because a parent
+ * that isn't there is taken as it is (see placeOf). It is a change made here, not the peer's: with a time of its own, later than
+ * the one it had, so that every computer of that space takes it.
+ */
+function letGoOfOthers(tx: DbLike, workspaceId: string, peer: string, added: string[]): void {
+  const others = tx
+    .select({ id: pages.id, fieldClock: pages.fieldClock })
+    .from(pages)
+    .where(and(sql`${pages.parentId} IN (SELECT value FROM json_each(${JSON.stringify(added)}))`, ne(pages.workspaceId, workspaceId)))
+    .all();
+  if (!others.length) return;
+  const applying = (value: string | null) => tx.update(syncState).set({ value }).where(eq(syncState.key, "applying")).run();
+  applying(null);
+  for (const p of others) {
+    const at = Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), (p.fieldClock?.parentId ?? 0) + 1));
+    tx.update(pages).set({ parentId: null }).where(eq(pages.id, p.id)).run();
+    // The trigger gave it the time of this server, which the clock of a computer may be ahead of.
+    tx.update(pages).set({ fieldClock: { ...p.fieldClock, parentId: at } }).where(eq(pages.id, p.id)).run();
+  }
+  applying(peer);
+}
+
+/**
  * Applies a peer's changes to a space. Pages come first (columns, views, files and comments belong to a page),
  * deletions last. Changes for another space are refused. Returns how many objects changed here.
  */
@@ -652,6 +676,7 @@ export async function applyChanges(
   const contentToMerge: { id: string; update: Uint8Array }[] = [];
   const filesToRemove: string[] = [];
   const pagesDeleted: { id: string; title: string }[] = [];
+  const pagesAdded: string[] = [];
 
   if (opts.users && !opts.pusher) await addPeople(db, opts.users);
   // Files first, outside the transaction: an attachment is added only once its file is here.
@@ -685,8 +710,9 @@ export async function applyChanges(
      * Whether a push may put a page under `parentId`: "here" for a page of the space, or one that this push adds to it;
      * "elsewhere" for one of another space, maybe one that the pusher isn't in, or under a page that is left out for that. What
      * is stored counts first: a push that calls a page of another space its own changes nothing about where that is.
-     * "missing" for a page that isn't there: the computer sends a number of changes at a time, each as it is now, so a page
-     * that moved under a newer one may come before it.
+     * "missing" for a page that isn't there: the computer sends a number of changes at a time, in the order they were made, so
+     * a page may come in an earlier push than its parent. It is taken with the parent it names, whatever its kind: nothing of
+     * it is sent again. Should that parent come into being in another space, see letGoOfOthers.
      *
      * The answer for a pushed page is kept for the pages below it, or a long chain sent children first would be walked again
      * for each of them. It stays right for the whole push: it follows from what was stored before, and from the push itself.
@@ -703,8 +729,7 @@ export async function applyChanges(
       if (!parent) return "missing";
       // Until its own parents have answered: pages that are each other's parents lead nowhere.
       places.set(parentId, "elsewhere");
-      const above = placeOf(tx, parent.parentId);
-      const place = above === "missing" ? (inTree(parent) ? "here" : "elsewhere") : above;
+      const place = placeOf(tx, parent.parentId) === "elsewhere" ? "elsewhere" : "here";
       places.set(parentId, place);
       return place;
     };
@@ -820,15 +845,10 @@ export async function applyChanges(
               tx.update(pages).set({ workspaceId }).where(eq(pages.id, p.id)).run();
               row = { ...row, workspaceId };
             }
-            if (opts.pusher && p.parentId !== (row?.parentId ?? null)) {
-              const place = placeOf(tx, p.parentId);
-              if (place !== "here") {
-                // A page or a database whose parent isn't there yet waits at the top of the space, with its content and columns:
-                // they aren't sent again. A row or a synced block shows nowhere without its own.
-                if (!row && (place === "elsewhere" || !inTree(p))) continue;
-                // The move is left out. Its time isn't kept: the same move, sent again with the parent, is then taken.
-                p = { ...p, parentId: row?.parentId ?? null, fieldClock: { ...p.fieldClock, parentId: 0 } };
-              }
+            if (opts.pusher && p.parentId !== (row?.parentId ?? null) && placeOf(tx, p.parentId) === "elsewhere") {
+              if (!row) continue;
+              // The move is left out. Its time isn't kept: the same move, sent again once the parent is in this space, is taken.
+              p = { ...p, parentId: row.parentId, fieldClock: { ...p.fieldClock, parentId: 0 } };
             }
             if (!row) {
               tx.insert(pages)
@@ -861,6 +881,7 @@ export async function applyChanges(
                 })
                 .run();
               if (p.content) contentToMerge.push({ id: p.id, update: new Uint8Array(Buffer.from(p.content, "base64")) });
+              pagesAdded.push(p.id);
               applied++;
               continue;
             }
@@ -938,6 +959,7 @@ export async function applyChanges(
             }
           }
         }
+        if (opts.pusher && pagesAdded.length) letGoOfOthers(tx, workspaceId, peer, pagesAdded);
         for (const c of deletions) {
           if (c.entity === "attachment") {
             const row = tx.select({ pageId: attachments.pageId }).from(attachments).where(eq(attachments.id, c.id)).get();
