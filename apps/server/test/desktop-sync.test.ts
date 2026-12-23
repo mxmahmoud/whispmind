@@ -568,6 +568,25 @@ describe("desktop app: linking a space of a server", () => {
       for (const side of [server, local]) expect(parents(side, ideas, plans)).toEqual([null, ideas]);
     });
 
+    it("reaches the server with all it holds when it is new, and was put between two pages that were moved on both sides", async () => {
+      const { ws, ideas, plans } = await twoPages();
+      await moveTo(onServer, ideas, plans);
+      // Offline: a new page below the one, with text and a subpage that has a comment, and the other page moved below it.
+      const group = (await onLocal.post("/api/pages", { workspaceId: ws, title: "Group", parentId: ideas, markdown: "Bring the tent" })).json().page.id as string;
+      const note = await onLocal.createPage(ws, "Note", group);
+      expect((await onLocal.post(`/api/pages/${note}/comments`, { body: "Looks good" })).statusCode).toBe(200);
+      await moveTo(onLocal, plans, group);
+      for (let i = 0; i < 3; i++) await syncNow(ws);
+      // Each side keeps the place of the page that it moved itself, and nothing is missing on either.
+      expect(parents(server, ideas, plans, group, note)).toEqual([plans, null, ideas, group]);
+      expect(parents(local, ideas, plans, group, note)).toEqual([null, group, ideas, group]);
+      for (const side of [onServer, onLocal]) {
+        expect((await side.get(`/api/pages/${group}/content`)).json().markdown).toContain("Bring the tent");
+        expect((await threads(side, note)).map((t) => t.comments[0].body)).toEqual(["Looks good"]);
+      }
+      expect([await atTheTop(onServer, ws), await atTheTop(onLocal, ws)]).toEqual([[plans], [ideas]]);
+    });
+
     it("comes to the computer at the top of the space when an earlier version of the server stored it below itself", async () => {
       const ws = await newSpace("Projects");
       const [ideas, plans] = [await onServer.createPage(ws, "Ideas"), await onServer.createPage(ws, "Plans")];

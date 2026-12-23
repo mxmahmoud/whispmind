@@ -717,11 +717,45 @@ describe("a page whose pushed parent would lead back to it", () => {
       expect(await push(send, ...round.map(([id, parent]) => to(id, parent)))).toBe(0);
       expect([a, b, c].map(parentOf)).toEqual([null, null, null]);
     }
-    // Through a new page, which is left out, and with one that only hangs below the circle.
+    // Through a new page, which is taken, and with one that only hangs below the circle.
     for (const [i, round] of orders([[a, "new"], ["new", b], [b, a], ["below", a]] as const).entries()) {
-      expect(await push(send, ...round.map(([id, parent]) => to(id === "below" ? `below-${i}` : id, parent)))).toBe(1);
-      expect([parentOf(a), parentOf(b), stored("new"), parentOf(`below-${i}`)]).toEqual([null, null, undefined, a]);
+      const named = (id: string) => (id === "new" || id === "below" ? `${id}-${i}` : id);
+      expect(await push(send, ...round.map(([id, parent]) => to(named(id), named(parent))))).toBe(2);
+      expect([a, b, `new-${i}`, `below-${i}`].map(parentOf)).toEqual([null, null, b, a]);
     }
+    // Of new pages alone nothing is taken, nor what hangs below them.
+    for (const round of orders([["one", "two"], ["two", "three"], ["three", "one"], ["under", "one"]] as const)) {
+      expect(await push(send, ...round.map(([id, parent]) => to(id, parent)))).toBe(0);
+      expect(["one", "two", "three", "under"].map(stored)).toEqual([undefined, undefined, undefined, undefined]);
+    }
+  });
+
+  it("is taken with all it holds when it is new, and a page that is there closes the circle: that one stays where it is", async () => {
+    const [ideas, plans] = (await make("Ideas", "Plans")) as [string, string];
+    expect((await robin.post(`/api/pages/${ideas}/move`, { parentId: plans })).statusCode).toBe(200);
+    const place = stored(plans)!.fieldClock!.parentId;
+    const at = ++clock;
+    const thread = { id: "thread", pageId: "notes", anchorStart: null, anchorEnd: null, quote: "", resolvedAt: null, resolvedBy: null, createdAt: at, syncClock: at };
+    const comment = { id: "comment", threadId: "thread", authorId: await robin.id(), body: "Looks good", editedAt: null, createdAt: at, syncClock: at };
+    // On the computer Ideas is still at the top. A new page below it, a new table below that, and Plans was moved below the table's row.
+    const applied = await push(
+      send,
+      to(plans, "row"),
+      pageChange("row", "table", { kind: "row", props: { amount: 3 } }),
+      columnChange("amount", "table", "number", {}, "Amount"),
+      pageChange("table", "group", { kind: "database" }),
+      pageChange("notes", "group"),
+      pageChange("group", ideas),
+      { entity: "thread", id: "thread", data: thread },
+      { entity: "comment", id: "comment", data: comment },
+    );
+    expect(applied).toBe(7);
+    expect([ideas, plans, "group", "notes", "table", "row"].map(parentOf)).toEqual([plans, null, ideas, "group", "group", "table"]);
+    expect(stored(plans)!.fieldClock!.parentId).toBe(place);
+    const database = (await robin.get("/api/databases/table")).json().database;
+    expect(database.rows).toEqual([expect.objectContaining({ id: "row", values: expect.objectContaining({ amount: 3 }) })]);
+    expect((await robin.get("/api/pages/notes/comments")).json().threads[0].comments[0].body).toBe("Looks good");
+    expect(inCircles()).toEqual([]);
   });
 
   it("is told by where every page stands once the whole push is stored", async () => {
@@ -781,8 +815,8 @@ describe("a page whose pushed parent would lead back to it", () => {
       for (let i = 0; i < 1500; i++) tx.insert(pages).values({ id: far(i), workspaceId: own, parentId: i ? far(i - 1) : null }).run();
     });
     expect(await push(send, to(far(0), far(1499)))).toBe(0);
-    expect(await push(send, to(far(0), "joint"), to("joint", far(1499)))).toBe(0);
-    expect(parentOf(far(0))).toBeNull();
+    expect(await push(send, to(far(0), "joint"), to("joint", far(1499)))).toBe(1);
+    expect([parentOf(far(0)), parentOf("joint")]).toEqual([null, far(1499)]);
     expect(inCircles()).toEqual([]);
   });
 
@@ -836,6 +870,14 @@ describe("a page whose pushed parent would lead back to it", () => {
         while (to && !met.has(to)) to = (met.add(to), wanted[to]);
         return !!to;
       });
+      // A new page is left out only where the way up from it has no end even with every other page where it is now.
+      for (const name of new Set(moves.map((move) => move.name))) {
+        if (name in after) continue;
+        const met = new Set<string>();
+        let to: string | null | undefined = name;
+        while (to && !met.has(to)) to = (met.add(to), to in after ? after[to] : wanted[to]);
+        expect(to, JSON.stringify({ name, round, before, moves, after })).toBeTruthy();
+      }
       if (leadsBack) left++;
       else {
         honest++;

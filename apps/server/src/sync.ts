@@ -839,9 +839,11 @@ export async function applyChanges(
      * top of the space, and the way up from them has no end. It happens without anybody's fault when two people move two pages below
      * each other, one of them on a computer that is offline.
      *
-     * All the moves that close a circle are left out, so that the order of the changes makes no difference. Of a circle that comes in
-     * several pushes the last part is left out, and what was stored before stays. Pages that then keep their old place may close
-     * another circle with it: it is looked at again until none is left.
+     * Of the pages whose changes close a circle, those that are stored already keep their place: all of them, so that the order of the
+     * changes makes no difference. The new pages among them are then taken as they come. Left out, they would be lost with all they
+     * hold, as nothing sends them again. Only where every such page is new are they left out themselves. Of a circle that comes in
+     * several pushes the last part is left out, and what was stored before stays. Pages that keep their old place may close another
+     * circle with it: it is looked at again until none is left.
      */
     const circling = new Set<string>();
     const findCircles = (followed: ReadonlySet<string>) => {
@@ -883,12 +885,14 @@ export async function applyChanges(
             at = up.get(at) ?? null;
           }
           // Back at a page of this same way: a circle. Once around it.
+          const movedOnIt: string[] = [];
           for (let on = at; on !== null && cameFrom.get(on) === start; on = up.get(on)!) {
             cameFrom.set(on, "");
-            if (!moved.has(on)) continue;
-            circling.add(on);
-            more = true;
+            if (moved.has(on)) movedOnIt.push(on);
           }
+          const keepTheirPlace = movedOnIt.filter((id) => storedPages.has(id));
+          for (const id of keepTheirPlace.length ? keepTheirPlace : movedOnIt) circling.add(id);
+          if (movedOnIt.length) more = true;
         }
       }
       places.clear();
