@@ -85,6 +85,14 @@ if [ ! -f "$ours/network_security_config.xml" ] || [ "$(head -n 1 "$ours/MainAct
   echo "::error::apps/desktop/android needs network_security_config.xml, and a MainActivity.kt that begins \"$package_line\"."
   exit 1
 fi
+# Linux has sha256sum; older versions of macOS have only shasum, which prints the same.
+if ! command -v sha256sum > /dev/null; then
+  if ! command -v shasum > /dev/null; then
+    echo "::error::Neither sha256sum nor shasum was found: this script needs one of them to compute a SHA-256."
+    exit 1
+  fi
+  sha256sum() { shasum -a 256; }
+fi
 
 for file in app/build.gradle.kts app/src/main/AndroidManifest.xml; do
   [ -f "$project/$file" ] || changed "expected $file, found none"

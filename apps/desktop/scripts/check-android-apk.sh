@@ -19,6 +19,15 @@ signed="${4:-}"
 if [ -n "$signed" ] && [ "$signed" != "--signed" ]; then echo "unknown option: $signed" >&2; exit 2; fi
 if [ ! -f "$apk" ]; then echo "::error::There is no .apk at $apk."; exit 1; fi
 
+# Linux has sha256sum; older versions of macOS have only shasum, which prints the same.
+if ! command -v sha256sum > /dev/null; then
+  if ! command -v shasum > /dev/null; then
+    echo "::error::Neither sha256sum nor shasum was found: this script needs one of them to compute a SHA-256."
+    exit 1
+  fi
+  sha256sum() { shasum -a 256; }
+fi
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 

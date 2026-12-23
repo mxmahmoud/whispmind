@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 const file = (name: string) => fileURLToPath(new URL(`../../../${name}`, import.meta.url));
 const read = (name: string) => fs.readFileSync(file(name), "utf8");
 const script = file("apps/desktop/scripts/prepare-android-project.sh");
+const apkScript = file("apps/desktop/scripts/check-android-apk.sh");
 const activity = () => read("apps/desktop/android/MainActivity.kt");
 const settings = () => read("apps/desktop/android/network_security_config.xml");
 const LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
@@ -70,15 +71,20 @@ const contents = (dir: string) =>
       .map((name) => [path.relative(dir, name), fs.readFileSync(name, "utf8")]),
   );
 
-function run(args: string[], hash?: string) {
-  const env: NodeJS.ProcessEnv = { ...process.env, ANDROID_ACTIVITY_SHA256: hash };
-  if (hash === undefined) delete env.ANDROID_ACTIVITY_SHA256;
+function bash(args: string[], env: NodeJS.ProcessEnv) {
   try {
-    return { code: 0, out: execFileSync("bash", [script, ...args], { env, encoding: "utf8", stdio: "pipe" }) };
+    return { code: 0, out: execFileSync("bash", args, { env, encoding: "utf8", stdio: "pipe" }) };
   } catch (e) {
     const failed = e as { status: number; stdout: string };
     return { code: failed.status, out: failed.stdout };
   }
+}
+
+// `tools`: the only folder the script finds programs in; without it, those of this machine.
+function run(args: string[], hash?: string, tools?: string) {
+  const env: NodeJS.ProcessEnv = { ...process.env, ANDROID_ACTIVITY_SHA256: hash, ...(tools ? { PATH: tools } : {}) };
+  if (hash === undefined) delete env.ANDROID_ACTIVITY_SHA256;
+  return bash([script, ...args], env);
 }
 
 describe("the script that changes the generated Android project", () => {
@@ -272,5 +278,92 @@ describe("the Android jobs of the Desktop workflow", () => {
     expect(at).toEqual([...at].sort((a, b) => a - b));
     expect(sign()).not.toContain("-p 4");
     expect(sign()).not.toContain("actions/checkout");
+  });
+});
+
+// Linux has sha256sum; older versions of macOS, where people build the app too, have only shasum.
+describe("the scripts' tool for checksums", () => {
+  const where = (name: string) => execFileSync("bash", ["-c", 'command -v "$1"', "bash", name], { encoding: "utf8" }).trim();
+  const USED = ["awk", "bash", "cat", "cmp", "cp", "cut", "dirname", "find", "grep", "head", "ls", "mkdir", "mktemp", "rm", "sed", "sort", "tr", "wc"];
+
+  // A folder with the programs the scripts use but none for checksums, and the ones given as a text of their own.
+  function toolbox(own: Record<string, string>, also: string[] = []) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-tools-"));
+    folders.push(dir);
+    for (const name of [...USED, ...also]) fs.symlinkSync(where(name), path.join(dir, name));
+    for (const [name, text] of Object.entries(own)) fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${text}`, { mode: 0o755 });
+    return dir;
+  }
+  // Knows the one way it is meant to be called.
+  const shasum = () => ({ shasum: `[ "$*" = "-a 256" ] && exec ${where("sha256sum")}\n` });
+  const missing = /^::error::[^\n]*sha256sum[^\n]*shasum[^\n]*\n$/;
+
+  it("is shasum where there is no sha256sum, for the project", () => {
+    const [expected, dir] = [project(), project()];
+    const before = run([expected], HASH, toolbox({}, ["sha256sum"]));
+    expect(before.code).toBe(0);
+    expect(run([dir], HASH, toolbox(shasum()))).toEqual(before);
+    expect(contents(dir)).toEqual(contents(expected));
+
+    const other = project({ [ACTIVITY]: generated[ACTIVITY].replace("today", "since the last update") });
+    const { code, out } = run([other], HASH, toolbox(shasum()));
+    expect(code).toBe(1);
+    expect(out).toMatch(/^::error::Tauri's Android template changed: expected a MainActivity\.kt with the SHA-256 /);
+  });
+
+  it("stops the script for the project when there is neither, and leaves the project as it was", () => {
+    const dir = project();
+    const before = contents(dir);
+    const { code, out } = run([dir], HASH, toolbox({}));
+    expect(code).toBe(1);
+    expect(out).toMatch(missing);
+    expect(contents(dir)).toEqual(before);
+    // Looking whether the changes are still there takes none.
+    expect(run([dir], HASH).code).toBe(0);
+    expect(run(["--verify", dir], undefined, toolbox({})).code).toBe(0);
+  });
+
+  // What the tools say of a good .apk, as far as the script reads it.
+  const android = {
+    aapt2: `case "$*" in
+"dump badging "*) cat << 'END'
+package: name='app.whispmind.android' versionCode='6001000'
+minSdkVersion:'24'
+targetSdkVersion:'37'
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.ACCESS_LOCAL_NETWORK'
+native-code: 'arm64-v8a' 'x86_64'
+END
+;;
+"dump xmltree --file AndroidManifest.xml "*) echo 'A: android:networkSecurityConfig(0x01010527)=@0x7f0f0002' ;;
+"dump resources "*) printf 'resource 0x7f0f0002 xml/network_security_config\\n  () (file) res/8G.xml type=XML\\n' ;;
+"dump xmltree --file res/8G.xml "*) printf 'cleartextTrafficPermitted=true\\nsrc="system"\\nsrc="user"\\n' ;;
+*) exit 1 ;;
+esac
+`,
+    zipalign: 'echo "Verification successful"\n',
+    readelf: 'echo "  LOAD 0x000000 0x000000 0x000000 0x0100 0x0100 R E 0x4000"\n',
+    unzip: `if [ "$1" = "-l" ]; then echo "2 files"; exit; fi
+for abi in arm64-v8a x86_64; do mkdir -p "$5/lib/$abi" && : > "$5/lib/$abi/libapp.so"; done
+`,
+  };
+  function check(tools: string) {
+    const apk = path.join(project(), "app.apk");
+    fs.writeFileSync(apk, "The app.\n");
+    return bash([apkScript, apk, tools, path.join(tools, "readelf")], { ...process.env, PATH: tools });
+  }
+
+  it("is shasum where there is no sha256sum, for the .apk", () => {
+    const { code, out } = check(toolbox({ ...android, ...shasum() }));
+    expect(out).toContain(`9 bytes, SHA-256 ${crypto.createHash("sha256").update("The app.\n").digest("hex")}\n`);
+    expect(out).toMatch(/\nThe \.apk is as expected\.\n$/);
+    expect(code).toBe(0);
+    expect(check(toolbox(android, ["sha256sum"]))).toEqual({ code, out });
+  });
+
+  it("stops the script for the .apk when there is neither, before it reads anything", () => {
+    const { code, out } = check(toolbox(android));
+    expect(code).toBe(1);
+    expect(out).toMatch(missing);
   });
 });
