@@ -20,7 +20,7 @@ import {
 } from "@whispmind/shared";
 import { pages, serverTemplates } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireAdmin, requireUser } from "../http.js";
-import { CAN_CREATE_ROOT_PAGES, getPageRole, requirePageRole, requireWorkspaceRole } from "../permissions.js";
+import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { nextPosition, pageMeta, sortPages, toSummary } from "../pages.js";
 import { getInstanceSettings } from "../settings.js";
 import { assertBlankPage, copyTreeCounted } from "../templates.js";
@@ -102,15 +102,17 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
   };
 
   // Template pages of the spaces, as the user can read them.
-  const spaceTemplates = (userId: string) =>
-    sortPages(
+  const spaceTemplates = (userId: string) => {
+    const reader = pageReader(db, userId);
+    return sortPages(
       db
         .select(pageMeta)
         .from(pages)
         .where(and(eq(pages.template, true), eq(pages.kind, "page"), isNull(pages.deletedAt)))
         .all()
-        .filter((p) => getPageRole(db, userId, p.id)),
+        .filter((p) => reader.role(p.id)),
     );
+  };
 
   /** The template behind a gallery id, as a file (ready-made or server ones); null for a template page. */
   const fileOf = (id: string): TemplateFile | null => {

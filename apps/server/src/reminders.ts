@@ -7,7 +7,7 @@ import { appName, atLeast, iconText, REMINDER_TEXT_MAX, tIn, type EmailKind, typ
 import type { Db } from "./db/index.js";
 import { pages, pushSubscriptions, reminders, users } from "./db/schema.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
-import { getPageRole } from "./permissions.js";
+import { getPageRole, pageReader } from "./permissions.js";
 
 interface Found {
   mentionId: string;
@@ -132,13 +132,14 @@ export function reminderOut(r: ReminderRow, page: { title: string; icon: string 
 
 /** A user's reminders still to deal with, on pages they can still open, soonest first. */
 export function listReminders(db: Db, userId: string, now = new Date()): Reminder[] {
+  const reader = pageReader(db, userId);
   return db
     .select({ r: reminders, title: pages.title, icon: pages.icon })
     .from(reminders)
     .innerJoin(pages, eq(pages.id, reminders.pageId))
     .where(and(eq(reminders.userId, userId), isNull(reminders.dismissedAt)))
     .all()
-    .filter(({ r }) => atLeast(getPageRole(db, userId, r.pageId), "viewer"))
+    .filter(({ r }) => atLeast(reader.role(r.pageId), "viewer"))
     .sort((a, b) => goesOffAt(a.r) - goesOffAt(b.r))
     .map(({ r, title, icon }) => reminderOut(r, { title, icon }, now));
 }

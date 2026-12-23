@@ -42,6 +42,7 @@ import {
   inCircle,
   isTrashed,
   memberWorkspaceIds,
+  pageReader,
   requirePageRole,
   requireWorkspaceRole,
   sharedWith,
@@ -188,18 +189,21 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .filter((g) => !memberOf.has(g.workspaceId));
     const grantedIds = new Set(grants.map((g) => g.pageId));
 
-    const roots: string[] = [];
-    for (const g of grants) {
-      const chain = getChain(db, g.pageId);
-      if (isTrashed(chain)) continue;
-      if (chain.slice(1).some((c) => grantedIds.has(c.id))) continue;
-      roots.push(g.pageId);
-    }
+    const reader = pageReader(db, user.id);
     const result: (PageSummary & { shared: boolean })[] = [];
-    for (const id of roots) {
-      const root = getPageMeta(db, id)!;
+    /** Every page below a root, those that page trees leave out too. */
+    const below = new Set<string>();
+    for (const { pageId } of grants) {
+      const chain = reader.chain(pageId);
+      if (isTrashed(chain)) continue;
+      // Shared pages of one circle are all below each other: the first of them is the root, and the others are below it.
+      if (inCircle(chain) ? below.has(pageId) : chain.slice(1).some((c) => grantedIds.has(c.id))) continue;
+      const root = getPageMeta(db, pageId)!;
       result.push({ ...toSummary(root), parentId: null, shared: true });
-      for (const d of listDescendants(db, id).filter(inTree)) result.push({ ...toSummary(d), shared: false });
+      for (const d of listDescendants(db, pageId)) {
+        below.add(d.id);
+        if (inTree(d)) result.push({ ...toSummary(d), shared: false });
+      }
     }
     return { pages: result };
   });
@@ -212,7 +216,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .from(pages)
       .where(and(eq(pages.template, true), eq(pages.kind, "page"), isNull(pages.deletedAt)))
       .all();
-    return { pages: sortPages(rows.filter((p) => getPageRole(db, user.id, p.id))).map(toSummary) };
+    const reader = pageReader(db, user.id);
+    return { pages: sortPages(rows.filter((p) => reader.role(p.id))).map(toSummary) };
   });
 
   // Fills a page with a copy of a template: its content, cover and icon, and its subpages and databases.
@@ -526,7 +531,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const { page } = requirePageRole(db, user.id, req.params.id, "full", { includeTrashed: true });
     if (!page.deletedAt) throw new HttpError(400, "not_trashed", t("error.trashFirst"));
     const ids = [page.id, ...listDescendants(db, page.id, { includeTrashed: true }).map((p) => p.id)];
-    db.delete(pages).where(inArray(pages.id, ids)).run();
+    // One value for all of them: a statement takes no more than 32,766.
+    db.delete(pages).where(sql`${pages.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`).run();
     audit(db, req, { action: "page.deleted", target: { type: "page", id: page.id, label: page.title }, details: { pages: ids.length } });
     return { ok: true };
   });

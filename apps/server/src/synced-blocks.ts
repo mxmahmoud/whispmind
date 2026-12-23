@@ -3,7 +3,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { atLeast, t, type SyncedBlockInfo, type SyncedBlockSummary } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages } from "./db/schema.js";
-import { getChain, getPageRole, isTrashed, roleFromChain } from "./permissions.js";
+import { getChain, getPageRole, isTrashed, pageReader, roleFromChain } from "./permissions.js";
 import { nextPosition } from "./pages.js";
 import { readContent, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 
@@ -48,7 +48,7 @@ function shows(node: ProseMirrorNode, id: string): boolean {
 }
 
 /** Pages (live, readable by the user) that show the synced block, most recently edited first. */
-export function syncedBlockPages(db: Db, userId: string, id: string): SyncedBlockInfo["pages"] {
+export function syncedBlockPages(db: Db, userId: string, id: string, reader = pageReader(db, userId)): SyncedBlockInfo["pages"] {
   // Page ids are unique strings: a quick text search narrows down the pages, then their content is checked.
   const candidates = db
     .select({ id: pages.id, title: pages.title, icon: pages.icon, kind: pages.kind, content: pages.contentJson })
@@ -57,7 +57,7 @@ export function syncedBlockPages(db: Db, userId: string, id: string): SyncedBloc
     .orderBy(sql`${pages.updatedAt} desc`)
     .all();
   return candidates
-    .filter((p) => p.content && shows(p.content as ProseMirrorNode, id) && atLeast(getPageRole(db, userId, p.id), "viewer"))
+    .filter((p) => p.content && shows(p.content as ProseMirrorNode, id) && atLeast(reader.role(p.id), "viewer"))
     .map((p) => ({ id: p.id, title: p.title, icon: p.icon }));
 }
 
@@ -89,18 +89,18 @@ export function listSyncedBlocks(db: Db, userId: string, query: string, limit = 
     .orderBy(sql`${pages.updatedAt} desc`)
     .limit(2000)
     .all();
+  const reader = pageReader(db, userId);
   const out: SyncedBlockSummary[] = [];
   for (const r of rows) {
-    const chain = getChain(db, r.id);
-    const host = chain[1];
-    if (!host || isTrashed(chain) || !atLeast(roleFromChain(db, userId, chain), "viewer")) continue;
+    const host = reader.chain(r.id)[1];
+    if (!host || !atLeast(reader.role(r.id), "viewer")) continue;
     const text = (r.text ?? "")
       .trim()
       .replace(/\s*\n\s*/g, " · ")
       .replace(/\s+/g, " ");
     if (q && !text.toLowerCase().includes(q) && !host.title.toLowerCase().includes(q)) continue;
     // Never used: an empty block nobody wrote in, left by a "/synced" given up at once.
-    if (!text && !syncedBlockPages(db, userId, r.id).length) continue;
+    if (!text && !syncedBlockPages(db, userId, r.id, reader).length) continue;
     out.push({ id: r.id, host: { id: host.id, title: host.title, icon: host.icon }, preview: text.slice(0, 160), updatedAt: r.updatedAt.toISOString() });
     if (out.length >= limit) break;
   }

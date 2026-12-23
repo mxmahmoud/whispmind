@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import yauzl from "yauzl";
 import { scopeSet } from "../src/ai-scope.js";
-import { groupMembers, groups, pageGroupPermissions, pagePermissions, pages } from "../src/db/schema.js";
+import { attachments, databaseProperties, groupMembers, groups, pageGroupPermissions, pagePermissions, pages, reminders } from "../src/db/schema.js";
 import { listDescendants, withoutTrashed } from "../src/pages.js";
 import { getChain, getPageRole, isTrashed, pageReader, roleFromChain } from "../src/permissions.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -112,6 +112,19 @@ describe("pages stored in a circle", () => {
     await app.plugins.rescan();
     await owner.patch("/api/admin/plugins/scope", { enabled: true });
     expect((await owner.post("/api/plugins/scope/within", { id: first })).json().ids.sort()).toEqual(all);
+  });
+
+  it("are listed as shared with somebody once, however many of them are", async () => {
+    const [aside] = nest(["Aside"]) as [string];
+    const [under] = nest(["Under"], leaf) as [string];
+    // Two of the circle, one below it that is below another shared one too, and one that has nothing to do with it.
+    for (const id of [third, under, first, leaf, aside]) await share(outsider, id);
+    const shared = (await outsider.get("/api/pages/shared")).json().pages as { id: string; shared: boolean }[];
+    expect(shared.map((p) => p.id).sort()).toEqual([...all, under, aside].sort());
+    const roots = shared.filter((p) => p.shared).map((p) => p.id);
+    expect(roots).toHaveLength(2);
+    expect(roots).toContain(aside);
+    expect([first, third]).toContain(roots.find((id) => id !== aside));
   });
 
   it("can be moved out of it, not below what is below them", async () => {
@@ -222,6 +235,101 @@ describe("a chain of 1,000 pages below one", () => {
   });
 });
 
+describe("many pages below a long chain", () => {
+  const ROWS = 600;
+  /** Pages below the last one of a chain of 300, each with what `more` gives it. */
+  let top: string;
+  const add = (more: (i: number) => Partial<typeof pages.$inferInsert> = () => ({})) => {
+    const ids = Array.from({ length: ROWS }, () => randomUUID());
+    app.db.transaction((tx) => {
+      for (const [i, id] of ids.entries()) tx.insert(pages).values({ id, workspaceId: office, parentId: top, title: `Entry ${i}`, ...more(i) }).run();
+    });
+    return ids;
+  };
+  /** What a request answers, and how often it reads from the database. */
+  async function cost(ask: () => ReturnType<Client["get"]>) {
+    const statement = Object.getPrototypeOf(app.db.$client.prepare("SELECT 1")) as { get: () => unknown; all: () => unknown };
+    const reads = [vi.spyOn(statement, "get"), vi.spyOn(statement, "all")];
+    const res = await ask();
+    const count = reads.reduce((n, spy) => n + spy.mock.calls.length, 0);
+    for (const spy of reads) spy.mockRestore();
+    return { body: res.json(), count };
+  }
+  beforeEach(() => {
+    top = nest(Array.from({ length: 300 }, (_, i) => `Link ${i}`)).at(-1)!;
+  });
+
+  it("are listed with each page above them read once: the trash, templates, databases, backlinks, synced blocks and reminders", async () => {
+    const me = await owner.id();
+    const [target] = nest(["Target"]) as [string];
+    const [trashed, templates, databases] = [add(() => ({ deletedAt: new Date() })), add(() => ({ template: true })), add(() => ({ kind: "database" }))];
+    const linking = add(() => ({ contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "pageLink", attrs: { pageId: target } }] }] } }));
+    add(() => ({ kind: "block", contentText: "Something" }));
+    app.db.transaction((tx) => {
+      for (const databaseId of databases) tx.insert(databaseProperties).values({ id: randomUUID(), databaseId, name: "Name", type: "title" }).run();
+      for (const pageId of linking)
+        tx.insert(reminders).values({ id: randomUUID(), pageId, mentionId: randomUUID(), userId: me, date: "2030-01-01", remindAt: new Date("2030-01-01") }).run();
+    });
+    const lists: [url: string, listed: (body: any) => { id?: string; pageId?: string }[], ids: string[]][] = [
+      [`/api/workspaces/${office}/trash`, (body) => body.pages, trashed],
+      ["/api/pages/templates", (body) => body.pages, templates],
+      ["/api/databases", (body) => body.databases, databases],
+      [`/api/pages/${target}/backlinks`, (body) => body.pages, linking],
+      // Read to the last one, since none has this word.
+      ["/api/synced-blocks?q=nowhere", (body) => body.blocks, []],
+      ["/api/reminders", (body) => body.reminders, linking],
+    ];
+    for (const [url, listed, ids] of lists) {
+      const { body, count } = await cost(() => owner.get(url));
+      expect(listed(body).map((entry) => entry.pageId ?? entry.id).sort(), url).toEqual([...ids].sort());
+      // The 600 pages and the 300 above them, and a few questions about the person. One by one it would be three for each page.
+      expect(count, url).toBeLessThan(1000);
+    }
+    const gallery = await cost(() => owner.get("/api/gallery"));
+    expect(JSON.stringify(gallery.body)).toContain(templates[599]!);
+    expect(gallery.count).toBeLessThan(1000);
+    // Somebody who only reads the space sees the same, but nothing to restore; somebody who isn't in it sees nothing.
+    expect((await viewer.get("/api/pages/templates")).json().pages).toHaveLength(ROWS);
+    expect((await viewer.get(`/api/workspaces/${office}/trash`)).json().pages).toEqual([]);
+    for (const [url, listed] of lists.slice(0, 3)) expect(listed((await outsider.get(url)).json()), url).toEqual([]);
+  });
+
+  it("are named as the pages that use a file, those in the trash too, with each page above them read once", async () => {
+    const file = randomUUID();
+    const [host] = nest(["Host"]) as [string];
+    app.db.insert(attachments).values({ id: file, pageId: host, filename: "photo.png", mimeType: "image/png", size: 1, createdBy: await owner.id() }).run();
+    const unused = await cost(() => owner.delete(`/api/attachments/${randomUUID()}`));
+    expect(unused.body.error).toBe("not_found");
+    const using = add((i) => ({ cover: `/api/attachments/${file}`, deletedAt: i % 2 ? new Date() : null }));
+    const { body, count } = await cost(() => owner.delete(`/api/attachments/${file}`));
+    expect(body.error).toBe("file_in_use");
+    expect((body.pages as { id: string }[]).map((p) => p.id).sort()).toEqual([...using].sort());
+    expect((body.pages as { trashed: boolean }[]).filter((p) => p.trashed)).toHaveLength(ROWS / 2);
+    expect(count).toBeLessThan(1500);
+  });
+});
+
+describe("more pages below one than a statement takes values", () => {
+  it("are deleted for good with it, and their to-dos are listed for somebody they are shared with", async () => {
+    const [root] = nest(["Root"]) as [string];
+    await share(outsider, root);
+    const task = nest(["Entry"], root)[0]!;
+    // 32,766 is the most. The index of the search is emptied: every page that goes is looked for in the whole of it.
+    app.db.$client
+      .prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 33000)
+         INSERT INTO pages (id, workspace_id, parent_id, title) SELECT 'many-' || i, ?, ?, 'Entry' FROM n`,
+      )
+      .run(office, root);
+    app.db.$client.prepare("DELETE FROM pages_fts").run();
+    const tasks = await outsider.get("/api/tasks");
+    expect([tasks.statusCode, (tasks.json().tasks as { pageId: string }[]).map((entry) => entry.pageId).sort()]).toEqual([200, [root, task].sort()]);
+    expect((await owner.delete(`/api/pages/${root}`)).statusCode).toBe(200);
+    expect((await owner.delete(`/api/pages/${root}/permanent`)).statusCode).toBe(200);
+    expect(app.db.select({ id: pages.id }).from(pages).where(eq(pages.workspaceId, office)).all()).toEqual([]);
+  });
+});
+
 describe("a page further down than the app looks up", () => {
   /** 1,000 pages above one are looked at: the page of that number is the last that can be opened. */
   const [LAST, BEYOND, FAR] = [1000, 1001, 1090];
@@ -322,6 +430,7 @@ describe("the ways up and down", () => {
         if (chain.some((p) => p.id === chain.at(-1)!.parentId)) circles++;
         expect(reader.chain(id)).toEqual(chain);
         expect(reader.role(id), id).toBe(getPageRole(app.db, user, id));
+        expect(reader.role(id, { includeTrashed: true }), id).toBe(getPageRole(app.db, user, id, { includeTrashed: true }));
         if (isTrashed(chain)) continue;
         expect(reader.roles(chain).slice(0, 12), id).toEqual(chain.slice(0, 12).map((above) => roleFromChain(app.db, user, getChain(app.db, above.id))));
       }

@@ -16,7 +16,7 @@ import { effectiveWorkspaceMembers, groups, pages, users, workspaceGroupMembers,
 import { scopeAllows } from "../api-tokens.js";
 import { guestForbidden, isGuest } from "../guests.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
-import { getPageRole, getWorkspaceRole, requireWorkspaceRole } from "../permissions.js";
+import { getWorkspaceRole, pageReader, requireWorkspaceRole } from "../permissions.js";
 import { listWorkspacePages, toSummary } from "../pages.js";
 import { t } from "@whispmind/shared";
 import { homePageOf } from "../home.js";
@@ -284,8 +284,9 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
       .where(and(eq(pages.workspaceId, req.params.id), isNotNull(pages.deletedAt)))
       .orderBy(desc(pages.deletedAt))
       .all();
+    const reader = pageReader(db, user.id);
     const pagesOut: TrashedPage[] = rows
-      .filter((p) => atLeast(getPageRole(db, user.id, p.id, { includeTrashed: true }), "full"))
+      .filter((p) => atLeast(reader.role(p.id, { includeTrashed: true }), "full"))
       .map((p) => ({ id: p.id, title: p.title, icon: p.icon, deletedAt: p.deletedAt!.toISOString() }));
     return { pages: pagesOut };
   });

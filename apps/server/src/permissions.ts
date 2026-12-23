@@ -172,12 +172,14 @@ export interface PageReader {
   chain(pageId: string): ChainEntry[];
   /** The person's role on each page of a chain, as roleFromChain gives it for that page: one pass from the top down. */
   roles(chain: ChainEntry[]): (PageRole | null)[];
-  role(pageId: string): PageRole | null;
+  /** As getPageRole gives it. */
+  role(pageId: string, opts?: { includeTrashed?: boolean }): PageRole | null;
 }
 
 /**
- * For an answer that asks about many pages (a search, an export): each page is read once, however many of them have it above, and so are
- * the person's shares and their role in each space. Only for the length of that answer: it doesn't see what changes meanwhile.
+ * For an answer that asks about many pages (a search, the trash, an export): each page is read once, however many of them have it
+ * above, and so are the person's shares and their role in each space. Only for the length of that answer: it doesn't see what changes
+ * meanwhile.
  */
 export function pageReader(db: Db, userId: string): PageReader {
   const read = new Map<string, ChainEntry | undefined>();
@@ -213,9 +215,10 @@ export function pageReader(db: Db, userId: string): PageReader {
   /** The best share on a page or above it, of the pages whose whole chain was looked at. */
   const shared = new Map<string, PageRole | null>();
 
-  const roles = (chain: ChainEntry[]) => {
+  /** The best share on each page of a chain or above it. */
+  const sharesAlong = (chain: ChainEntry[]): ReadonlyMap<string, PageRole | null> => {
     const last = chain.at(-1);
-    if (!last) return [];
+    if (!last) return shared;
     // Of a cut chain the top isn't known: what comes of it is for this answer only.
     const sharedAt = last.cut ? new Map<string, PageRole | null>() : shared;
     let best: PageRole | null = null;
@@ -233,16 +236,22 @@ export function pageReader(db: Db, userId: string): PageReader {
       best = maxRole(best, shareOn(c.id));
       sharedAt.set(c.id, best);
     }
-    return chain.map((c) => {
-      if (!scopeAllows(c.workspaceId)) return null;
-      const role = maxRole(roleIn(c.workspaceId), sharedAt.get(c.id)!);
-      return role && currentTokenScope()?.readOnly ? "viewer" : role;
-    });
+    return sharedAt;
+  };
+  const roleOn = (page: ChainEntry, share: PageRole | null): PageRole | null => {
+    if (!scopeAllows(page.workspaceId)) return null;
+    const role = maxRole(roleIn(page.workspaceId), share);
+    return role && currentTokenScope()?.readOnly ? "viewer" : role;
+  };
+  const roles = (chain: ChainEntry[]) => {
+    const shares = sharesAlong(chain);
+    return chain.map((page) => roleOn(page, shares.get(page.id)!));
   };
   const chain = (pageId: string) => wayUp(pageId, pageOf);
-  const role = (pageId: string) => {
+  const role = (pageId: string, opts: { includeTrashed?: boolean } = {}) => {
     const up = chain(pageId);
-    return isTrashed(up) ? null : (roles(up)[0] ?? null);
+    if (!up.length || (!opts.includeTrashed && isTrashed(up))) return null;
+    return roleOn(up[0]!, sharesAlong(up).get(pageId)!);
   };
   return { chain, roles, role };
 }

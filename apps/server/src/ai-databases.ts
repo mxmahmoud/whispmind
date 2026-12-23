@@ -20,7 +20,7 @@ import type { ProseMirrorNode } from "./collab.js";
 import { canReadAs, collectPeople, enrichRows, listProperties, toProperty, toRow, type CanRead } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { databaseProperties, databaseViews, pages } from "./db/schema.js";
-import { getChain, getPageRole, isTrashed, readableChildren, roleFromChain, type ChainEntry } from "./permissions.js";
+import { getChain, getPageRole, isTrashed, pageReader, readableChildren, roleFromChain, type ChainEntry } from "./permissions.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 
 /**
@@ -199,11 +199,12 @@ export function readableDatabases(db: Db, userId: string, opts: { within?: strin
     )
     .orderBy(sql`${pages.updatedAt} desc`, asc(pages.id))
     .all();
+  const reader = pageReader(db, userId);
   const mine: typeof all = [];
   for (const database of all) {
-    const chain = getChain(db, database.id);
+    const chain = reader.chain(database.id);
     if (shown && !shown.has(database.id) && !chain.some((page) => page.id === within)) continue;
-    if (isTrashed(chain) || !atLeast(roleFromChain(db, userId, chain), "viewer") || isSample(db, chain, reading)) continue;
+    if (!atLeast(reader.role(database.id), "viewer") || isSample(db, chain, reading)) continue;
     mine.push(database);
     if (mine.length >= MAX_LISTED) break;
   }

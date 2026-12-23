@@ -10,7 +10,7 @@ import { CONTENT_FIELD, editContent, readContent } from "../collab.js";
 import { importCaller } from "../image-import.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { assertUnlocked, isLocked } from "../locks.js";
-import { getPageRole, requirePageRole } from "../permissions.js";
+import { getPageRole, pageReader, requirePageRole } from "../permissions.js";
 import { isSyncedSpace } from "../spaces-move.js";
 import { audit } from "../audit.js";
 import { atLeast, plainFileName, renameAttachmentInput, renamedFilename, t } from "@whispmind/shared";
@@ -34,10 +34,12 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /** The pages among `uses` the user can see, those in the trash included (they can be restored). */
-  const shownPages = (userId: string, uses: AttachmentUses) =>
-    (uses.pageIds.size ? db.select({ id: pages.id, title: pages.title }).from(pages).where(inArray(pages.id, [...uses.pageIds])).all() : [])
-      .filter((p) => atLeast(getPageRole(db, userId, p.id, { includeTrashed: true }), "viewer"))
-      .map((p) => ({ ...p, trashed: !getPageRole(db, userId, p.id) }));
+  const shownPages = (userId: string, uses: AttachmentUses) => {
+    const reader = pageReader(db, userId);
+    return (uses.pageIds.size ? db.select({ id: pages.id, title: pages.title }).from(pages).where(inArray(pages.id, [...uses.pageIds])).all() : [])
+      .filter((p) => atLeast(reader.role(p.id, { includeTrashed: true }), "viewer"))
+      .map((p) => ({ ...p, trashed: !reader.role(p.id) }));
+  };
 
   /**
    * In the desktop app, a space kept in sync with a server leaves its files to that server: only the server sees every

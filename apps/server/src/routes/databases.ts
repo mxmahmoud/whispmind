@@ -58,7 +58,7 @@ import {
 import { and, eq, inArray, isNull, max } from "drizzle-orm";
 import { databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
-import { CAN_CREATE_ROOT_PAGES, getPageRole, requirePageRole, requireWorkspaceRole } from "../permissions.js";
+import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { getPageMeta, nextPosition } from "../pages.js";
 import { copyTree } from "../templates.js";
 import { readContent, writeContent } from "../collab.js";
@@ -414,7 +414,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   // Databases the user can link to from a relation.
   app.get<{ Querystring: { includeBulkContract?: string } }>("/", async (req, reply) => {
     const user = requireUser(req);
-    const canRead = canReadAs(db, user.id);
+    const reader = pageReader(db, user.id);
     const list: DatabaseSummary[] = db
       .select({
         id: pages.id,
@@ -425,7 +425,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       .from(pages)
       .where(and(eq(pages.kind, "database"), isNull(pages.deletedAt)))
       .all()
-      .filter((d) => canRead(d.id));
+      .filter((d) => atLeast(reader.role(d.id), "viewer"));
     if (req.query.includeBulkContract === "true") {
       reply.header("Cache-Control", "no-store");
       return { databases: list, bulkContract: app.bulkLifecycle?.contract() ?? receiptContract("closed") };

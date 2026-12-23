@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import { and, eq, gte, inArray, type SQL } from "drizzle-orm";
+import { and, eq, gte, sql, type SQL } from "drizzle-orm";
 import { atLeast, dayString, nextTaskDay, parseTaskRepeat, TASKS_DONE_DAYS, type PageRole, type TaskEntry, type TasksResponse } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, pageTasks } from "./db/schema.js";
@@ -209,7 +209,9 @@ export function listTasks(db: Db, userId: string, filters: { workspaceId?: strin
     updatedAt: pages.updatedAt,
     locked: pages.locked,
   };
-  const inReach = (ids: string[], column: typeof pages.workspaceId | typeof pages.id) => (ids.length ? inArray(column, ids) : undefined);
+  // One value for all ids: a statement takes no more than 32,766, and everything below a shared page can be more.
+  const inReach = (ids: string[], column: typeof pages.workspaceId | typeof pages.id) =>
+    ids.length ? sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))` : undefined;
   const read = (cond: SQL | undefined) => {
     const out: { task: TaskRow; title: string; icon: string | null; workspaceId: string; updatedAt: Date; locked: boolean }[] = [];
     for (const reach of [inReach(spaces, pages.workspaceId), inReach(sharedIds, pages.id)]) {
