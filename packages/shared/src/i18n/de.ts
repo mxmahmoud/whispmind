@@ -3103,7 +3103,7 @@ export const de: Catalogue = {
   "routine.step.opens": "Wird danach geöffnet",
   "routine.step.quiet": "Leise: nur in der Benachrichtigungsliste",
   "routine.step.toldHint": "Nur wer die Seite oder Zeile öffnen kann, nie bei eigenen Änderungen.",
-  "routine.step.toldHintAi": "Den Text der KI bekommst du trotzdem.",
+  "routine.step.toldHintAi": "KI-Text bekommst du trotzdem.",
   "routine.step.webhooksOff": "Webhooks sind auf diesem Server ausgeschaltet: Dieser Schritt schlägt fehl.",
   "routine.told.changed": "Nur wenn etwas hinzugefügt wurde",
   "routine.told.failures": "Bei einem Fehler wirst du immer benachrichtigt.",
