@@ -406,6 +406,30 @@ describe("what is left to do", () => {
     expect(keys(fixed([notify({ to: [] })]))).toEqual(["what:person"]);
   });
 
+  it("asks for the words of a notice in fixed steps as it does for those of a message", () => {
+    // "Set fixed steps" from scratch, before anything is written.
+    const started = withKind(base, "steps");
+    expect(started.steps).toEqual([{ type: "notify", to: [runner], title: "" }]);
+    expect(leftToDo(started)).toEqual(leftToDo(withKind(base, "message")));
+    expect(keys(started)).toEqual(["what:message"]);
+    const hook: ButtonStep = { type: "webhook", url: "https://example.org/hook" };
+    const silent = notify({ title: " " });
+    expect(keys(fixed([hook, silent]))).toEqual(["what:message"]);
+    expect(keys(fixed([silent], { databaseId: "db1" }))).toEqual(["what:message"]);
+    // Each of them, and one that tells nobody lacks its people too.
+    expect(keys(fixed([silent, { ...silent }]))).toEqual(["what:message", "what:message"]);
+    expect(keys(fixed([notify({ title: "", to: [] })]))).toEqual(["what:person", "what:message"]);
+    for (const words of [{ title: "Hello" }, { title: "", body: "Look" }]) expect(keys(fixed([notify(words)]))).toEqual([]);
+  });
+
+  it("doesn't ask for the words of a notice that is called by its row, or by what a step before it wrote", () => {
+    const silent = notify({ title: "" });
+    expect(keys(fixed([silent, { type: "update_row", values: {} }], { databaseId: "db1", when: { type: "row_added" } }))).toEqual([]);
+    const row: ButtonStep = { type: "add_row", databaseId: "db2", values: {}, open: false };
+    expect(keys(fixed([row, silent]))).toEqual([]);
+    expect(keys(fixed([silent, row]))).toEqual(["what:message"]);
+  });
+
   it("asks where a new page goes in a routine of no database, which has no current page", () => {
     const page: ButtonStep = { type: "create_page", parentId: null, templateId: null, title: "", open: false };
     expect(keys(fixed([page]))).toEqual(["what:page"]);

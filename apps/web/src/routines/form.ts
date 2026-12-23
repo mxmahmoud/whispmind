@@ -318,6 +318,11 @@ export function keptAfterSave(typed: RoutineForm, saved: RoutineForm, sent: Rout
 const nobody = (step: NotifyStep) =>
   !step.to?.length || step.to.some((t) => (t.kind === "people" && !t.propertyId) || (t.kind === "users" && !t.userIds.length));
 
+const noWords = (step: NotifyStep) => !step.title?.trim() && !step.body?.trim();
+
+/** Steps that write something: a notice without words after one of them is called by what it wrote, and leads there. */
+const writes = (step: ButtonStep) => ["add_row", "update_row", "create_page", "append_page"].includes(step.type) || (step.type === "ai" && step.output?.kind === "rows");
+
 /** The short line for each thing the old dialog's check of the steps can find. */
 const STEP_PROBLEMS: Partial<Record<MessageKey, MessageKey>> = {
   "automation.stepNoDatabase": "routine.left.database",
@@ -331,6 +336,8 @@ const STEP_PROBLEMS: Partial<Record<MessageKey, MessageKey>> = {
 function stepsLeft(form: RoutineForm, personal: boolean): MessageKey[] {
   if (!form.steps.length) return ["routine.left.step"];
   const left: MessageKey[] = [];
+  // As for a message: what a notice without words would be called by.
+  let named = hasRow(form.when);
   for (const step of form.steps) {
     if (isUnreadable(step)) {
       left.push("button.step.unreadable");
@@ -341,6 +348,8 @@ function stepsLeft(form: RoutineForm, personal: boolean): MessageKey[] {
     if (problem) left.push(STEP_PROBLEMS[problem] ?? "routine.left.step");
     // A person target can also name nobody: "people chosen by name" before anyone is chosen.
     else if (step.type === "notify" && nobody(step)) left.push("routine.left.person");
+    if (step.type === "notify" && !named && noWords(step)) left.push("routine.left.message");
+    named ||= writes(step);
     if (step.type === "create_page" && !step.parentId && personal) left.push("routine.left.page");
     if (step.type === "ai" && !step.instructions?.trim()) left.push("routine.left.instructions");
     if (step.type === "ai" && step.output?.kind === "rows" && !step.output.databaseId) left.push("routine.left.database");
@@ -385,7 +394,7 @@ export function leftToDo(form: RoutineForm, ctx: { database?: Pick<DatabaseData,
 
   if (form.kind === "message") {
     // With a row an empty title means the row's name; without one there is nothing to say.
-    if (!hasRow(trigger) && !form.message.title?.trim() && !form.message.body?.trim()) add("what", "routine.left.message");
+    if (!hasRow(trigger) && noWords(form.message)) add("what", "routine.left.message");
   } else if (form.kind === "task") {
     if (!form.task.instructions.trim()) add("what", "routine.left.instructions");
     // The server takes no other variable in instructions, and would refuse the save.
