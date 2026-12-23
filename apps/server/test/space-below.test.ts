@@ -8,7 +8,7 @@ import { scopeSet } from "../src/ai-scope.js";
 import { databasesOn, readDatabaseRows, readRowCells } from "../src/ai-databases.js";
 import { changeTargets } from "../src/ai-changes.js";
 import { currentChange } from "../src/ai-proposals.js";
-import { attachments, automationNotices, automationRuns, automations, commentThreads, comments, databaseProperties, pages, serverTemplates, syncChanges, syncLinks, users, workspaces } from "../src/db/schema.js";
+import { attachments, automationNotices, automationRuns, automations, commentThreads, comments, databaseProperties, pages, recurrences, serverTemplates, syncChanges, syncLinks, users, workspaces } from "../src/db/schema.js";
 import { fileStore } from "../src/files.js";
 import { calendarEvents } from "../src/ical.js";
 import { idsBelow, listDescendants } from "../src/pages.js";
@@ -64,6 +64,23 @@ const attach = (pageId: string, filename: string) => app.db.insert(attachments).
 const setCells = (id: string, props: Record<string, unknown>) => app.db.update(pages).set({ props }).where(eq(pages.id, id)).run();
 const database = async (c: Client, id = tasks) => ok(await c.get(`/api/databases/${id}`)).json().database as DatabaseData;
 const query = async (c: Client, id: string, body: object) => ok(await c.post(`/api/databases/${id}/query`, body)).json();
+type Graph = { nodes: { id: string; tags?: string[] }[]; links: { source: string; target: string; kind: string }[] };
+/** The tags of these rows in the graph, and the pairs of pages that a link or a relation joins. */
+const inGraph = async (c: Client, ...rows: string[]) => {
+  const graph = ok(await c.get("/api/pages/graph?rows=1")).json() as Graph;
+  return { tags: rows.map((id) => graph.nodes.find((n) => n.id === id)?.tags), joined: graph.links.filter((l) => l.kind === "link").map((l) => [l.source, l.target]) };
+};
+/** Gives the database of the office a column of tags and a relation to itself; its row and the one of the team have the tag and name each other. */
+const tagAndRelate = async () => {
+  const stage = await makeColumn(robin, tasks, "Stage", "select", { options: [{ id: "open", name: "Open", color: "blue" }] });
+  const jobs = await makeColumn(robin, tasks, "Jobs", "relation", { databaseId: tasks });
+  setCells(task, { [stage]: "open", [jobs]: [theirRow] });
+  setCells(theirRow, { [stage]: "open", [jobs]: [task] });
+  return `${stage}:open`;
+};
+/** The pages and tables in the export of the team: all it has, whether it hangs in the office or was let go of by it. */
+const EXPORT_OF_THE_TEAM = ["Orders.csv", "Their row.md", "Their template.md", "Theirs.md", "Theirs/Deeper.md"];
+const exportOf = async (c: Client, space: string) => unzip(ok(await c.get(`/api/workspaces/${space}/export`)).rawPayload);
 
 /** The files of a zip, by name. */
 function unzip(buf: Buffer): Promise<Record<string, string>> {
@@ -298,6 +315,15 @@ describe.each([
       expect(report.relations).toMatchObject({ outside: 2, missing: role ? 1 : 0 });
     });
 
+    it("has no tag of the database in the graph, nor is it joined to its rows by a relation", async () => {
+      const tag = await tagAndRelate();
+      // As it was left there, and once the database has let go of it, when its cells are stored still.
+      for (const parent of [tasks, null]) {
+        hang(theirRow, parent);
+        expect(await inGraph(robin, task, theirRow)).toEqual({ tags: [[tag], undefined], joined: [] });
+      }
+    });
+
     it("isn't in an export of the database", async () => {
       for (const address of ["export", "export?format=json"]) {
         const res = ok(await robin.get(`/api/databases/${tasks}/${address}`));
@@ -433,11 +459,20 @@ describe.each([
 
 describe("what hangs in another space", () => {
   it("is in the export of its own space, at the top", async () => {
-    const files = await unzip(ok(await admin.get(`/api/workspaces/${team}/export`)).rawPayload);
-    expect(pagesIn(files)).toEqual(["Orders.csv", "Their row.md", "Their template.md", "Theirs.md", "Theirs/Deeper.md"]);
+    const files = await exportOf(admin, team);
+    expect(pagesIn(files)).toEqual(EXPORT_OF_THE_TEAM);
     expect(files["Theirs.md"]).toContain("Persimmon harvest");
     expect(files["Their row.md"]).toContain("Persimmon jam");
     expect(JSON.stringify(files)).not.toMatch(/Amount|Paint the fence|Plans/);
+  });
+
+  it("is in that export too once the page it hung below is in the trash", async () => {
+    ok(await robin.delete(`/api/pages/${plans}`));
+    expect([theirs, theirRow, theirTemplate].map((id) => stored(id)!.parentId)).toEqual([null, null, null]);
+    expect(pagesIn(await exportOf(admin, team))).toEqual(EXPORT_OF_THE_TEAM);
+    // A row that is itself in the trash isn't.
+    ok(await admin.delete(`/api/pages/${theirRow}`));
+    expect(pagesIn(await exportOf(admin, team))).toEqual(EXPORT_OF_THE_TEAM.filter((name) => name !== "Their row.md"));
   });
 
   it("is shown to its own people without a page above it, and without the columns of the other space", async () => {
@@ -468,6 +503,34 @@ describe("what hangs in another space", () => {
     expect(titles(ok(now).json().database.rows)).toEqual(["Paint the fence", "Their row"]);
   });
 
+  it("has a number of the database to itself then, as that isn't given to another row meanwhile", async () => {
+    ok(await admin.put(`/api/workspaces/${team}/members`, { userId: robinId, role: "editor" }));
+    const number = await makeColumn(robin, tasks, "Number", "unique_id");
+    setCells(theirRow, { [number]: 2 });
+    const before = everythingIn(team);
+    const mow = await makeRow(robin, tasks, "Mow the lawn");
+    expect(everythingIn(team)).toEqual(before);
+    ok(await robin.post(`/api/pages/${plans}/move`, { workspaceId: team, parentId: null }));
+    const numbers = Object.fromEntries((await database(robin)).rows.map((row) => [row.id, row.values[number]]));
+    expect(numbers).toEqual({ [task]: 1, [theirRow]: 2, [mow]: 3 });
+  });
+
+  it("can't be set to repeat when it is a row template, as no row could be made from it; what was set before can be removed", async () => {
+    const rule = { frequency: "daily", interval: 1, weekdays: [], monthDay: 1, time: "08:00", timeZone: "UTC", startDate: "2027-01-01", parentId: null, dateProperty: null, enabled: true };
+    const address = `/api/pages/${theirTemplate}/recurrence`;
+    for (const parent of [tasks, null]) {
+      hang(theirTemplate, parent);
+      for (const dateProperty of [null, due]) {
+        const refused = await admin.put(address, { ...rule, dateProperty });
+        expect([refused.statusCode, refused.json().error]).toEqual([400, "not_a_template"]);
+      }
+      expect(app.db.select().from(recurrences).all()).toEqual([]);
+    }
+    app.db.insert(recurrences).values({ templateId: theirTemplate, rule, createdBy: await admin.id() }).run();
+    ok(await admin.delete(address));
+    expect(app.db.select().from(recurrences).all()).toEqual([]);
+  });
+
   // As before: the words of a row's cells, with the names of their columns, are kept with the row for the search, and so its own people
   // still find it by them.
   it("is still found by its cells, by the people of its own space", async () => {
@@ -494,6 +557,11 @@ describe("on a computer that keeps the spaces in sync with a server", () => {
     expect(stored(copy)).toMatchObject({ workspaceId: office, parentId: tasks, props: { [amount]: 7 } });
   });
 
+  it("such a row has the tags and relations of its database in the graph", async () => {
+    const tag = await tagAndRelate();
+    expect(await inGraph(robin, task, theirRow)).toEqual({ tags: [[tag], [tag]], joined: [expect.arrayContaining([task, theirRow])] });
+  });
+
   it("comes along with a copy and an export of the database, but a page doesn't", async () => {
     hang(deeper, theirRow);
     const { page } = ok(await robin.post(`/api/pages/${plans}/duplicate`)).json();
@@ -506,7 +574,7 @@ describe("on a computer that keeps the spaces in sync with a server", () => {
     expect(files).toContain("Plans/Tasks/Their row/Deeper.md");
     expect(files.filter((name) => name.includes("Theirs"))).toEqual([]);
     // Each is in one export only.
-    expect(pagesIn(await unzip(ok(await robin.get(`/api/workspaces/${team}/export`)).rawPayload))).toEqual(["Orders.csv", "Theirs.md"]);
+    expect(pagesIn(await exportOf(robin, team))).toEqual(["Orders.csv", "Theirs.md"]);
   });
 
   it("isn't deleted for good with the database", async () => {
@@ -523,7 +591,7 @@ describe("a space that is deleted", () => {
   beforeEach(() => {
     since = app.db.select().from(syncChanges).where(eq(syncChanges.workspaceId, team)).all().at(-1)!.seq;
   });
-  /** The pages of the team are all there, those that hung in the office at the top, and every computer of the team is told so. */
+  /** The pages of the team are all there and in its export, those that hung in the office at the top, and every computer of the team is told so. */
   const letGo = async () => {
     expect(inSpace(office)).toEqual([]);
     expect([theirs, deeper, theirRow, theirTemplate].map((id) => stored(id)?.parentId)).toEqual([null, theirs, null, null]);
@@ -531,6 +599,7 @@ describe("a space that is deleted", () => {
     expect(told.map((c) => c.id).sort()).toEqual([theirs, theirRow, theirTemplate].sort());
     for (const c of told) expect(c).toMatchObject({ entity: "page", data: { workspaceId: team, parentId: null } });
     for (const id of [theirs, deeper, theirRow]) ok(await admin.get(`/api/pages/${id}`));
+    expect(pagesIn(await exportOf(admin, team))).toEqual(EXPORT_OF_THE_TEAM);
   };
 
   it("lets go of the pages of other spaces below its pages", async () => {

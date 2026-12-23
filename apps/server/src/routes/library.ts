@@ -46,7 +46,8 @@ function linkedIds(node: ProseMirrorNode, found = new Set<string>()): Set<string
 /** The columns of the databases in the graph that matter to it: relations, and those holding tags. */
 function graphProperties(db: Db, list: PageMeta[]) {
   const databaseIds = [...new Set(list.filter((p) => p.kind === "database").map((p) => p.id))];
-  const relations = new Set<string>();
+  /** By the id of a relation column: its database, and the one it leads to. */
+  const relations = new Map<string, { from: string; to: unknown }>();
   const tags: GraphTagProperty[] = [];
   const titles = new Map(list.map((p) => [p.id, p.title]));
   for (let i = 0; i < databaseIds.length; i += 500) {
@@ -56,7 +57,7 @@ function graphProperties(db: Db, list: PageMeta[]) {
       .where(inArray(databaseProperties.databaseId, databaseIds.slice(i, i + 500)))
       .orderBy(databaseProperties.position)
       .all()) {
-      if (p.type === "relation") relations.add(p.id);
+      if (p.type === "relation") relations.set(p.id, { from: p.databaseId, to: p.config.databaseId });
       if (p.type !== "select" && p.type !== "multi_select") continue;
       const options = Array.isArray(p.config.options) ? (p.config.options as { id?: unknown; name?: unknown; color?: unknown }[]) : [];
       const valid = options.filter((o) => typeof o.id === "string" && typeof o.name === "string");
@@ -81,15 +82,19 @@ function graphProperties(db: Db, list: PageMeta[]) {
 function rowLinksAndTags(
   db: Db,
   list: PageMeta[],
-  ids: Set<string>,
+  byId: Map<string, PageMeta>,
   seen: Set<string>,
   links: PageGraph["links"],
   properties: ReturnType<typeof graphProperties>,
 ) {
   const tagsOf = new Map<string, string[]>();
   const rowIds = list.filter((p) => p.kind === "row").map((p) => p.id);
-  const tagProps = new Set(properties.tags.map((p) => p.propertyId));
+  const tagProps = new Map(properties.tags.map((p) => [p.propertyId, p.databaseId]));
   if (!rowIds.length || (!properties.relations.size && !tagProps.size)) return tagsOf;
+  // A row that an earlier version left in a database of another space is none of its rows: neither the cells it has from there count, which
+  // stay stored even once that database has let go of it, nor does a relation to that database lead to it.
+  const mayBeIn = (row: PageMeta, database: unknown) =>
+    typeof database !== "string" || byId.get(database)?.workspaceId === row.workspaceId || (row.parentId === database && !leftElsewhere(db, row.id));
   for (let i = 0; i < rowIds.length; i += 500) {
     const rows = db
       .select({ id: pages.id, props: pages.props })
@@ -97,15 +102,20 @@ function rowLinksAndTags(
       .where(inArray(pages.id, rowIds.slice(i, i + 500)))
       .all();
     for (const row of rows) {
+      const from = byId.get(row.id)!;
       for (const [propId, value] of Object.entries(row.props ?? {})) {
-        if (tagProps.has(propId)) {
+        const tagsIn = tagProps.get(propId);
+        if (tagsIn) {
+          if (!mayBeIn(from, tagsIn)) continue;
           const chosen = (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === "string");
           if (chosen.length) tagsOf.set(row.id, [...(tagsOf.get(row.id) ?? []), ...chosen.map((o) => graphTagKey(propId, o))]);
           continue;
         }
-        if (!properties.relations.has(propId) || !Array.isArray(value)) continue;
+        const relation = properties.relations.get(propId);
+        if (!relation || !Array.isArray(value) || !mayBeIn(from, relation.from)) continue;
         for (const target of value) {
-          if (typeof target !== "string" || target === row.id || !ids.has(target)) continue;
+          const to = typeof target === "string" && target !== row.id ? byId.get(target) : undefined;
+          if (!to || !mayBeIn(to, relation.to)) continue;
           if (seen.has(`${row.id} ${target}`) || seen.has(`${target} ${row.id}`)) continue;
           seen.add(`${row.id} ${target}`);
           links.push({ source: row.id, target, kind: "link" });
@@ -168,19 +178,19 @@ export const libraryRoutes: FastifyPluginAsync = async (app) => {
     // What is being typed is saved first, so that its links are there.
     await app.collab.flushPendingStores();
     const list = readablePages(db, user.id, { rows: withRows });
-    const ids = new Set(list.map((p) => p.id));
-    const spaceOf = new Map(list.map((p) => [p.id, p.workspaceId]));
+    const byId = new Map(list.map((p) => [p.id, p]));
     const links: PageGraph["links"] = [];
     const seen = new Set<string>();
     for (const p of list) {
-      if (!p.parentId || !ids.has(p.parentId)) continue;
+      const parent = p.parentId ? byId.get(p.parentId) : undefined;
+      if (!p.parentId || !parent) continue;
       // None to what an earlier version left below a page of another space.
-      if (spaceOf.get(p.parentId) !== p.workspaceId && leftElsewhere(db, p.id)) continue;
+      if (parent.workspaceId !== p.workspaceId && leftElsewhere(db, p.id)) continue;
       links.push({ source: p.parentId, target: p.id, kind: "child" });
       seen.add(`${p.parentId} ${p.id}`);
     }
     // Contents are read in batches, not all at once.
-    const all = [...ids];
+    const all = [...byId.keys()];
     for (let i = 0; i < all.length; i += 500) {
       const rows = db
         .select({ id: pages.id, content: pages.contentJson })
@@ -191,7 +201,7 @@ export const libraryRoutes: FastifyPluginAsync = async (app) => {
         if (!row.content) continue;
         for (const target of linkedIds(row.content as ProseMirrorNode)) {
           // A subpage's link in its parent is already its "child" line.
-          if (target === row.id || !ids.has(target) || seen.has(`${row.id} ${target}`)) continue;
+          if (target === row.id || !byId.has(target) || seen.has(`${row.id} ${target}`)) continue;
           seen.add(`${row.id} ${target}`);
           links.push({ source: row.id, target, kind: "link" });
         }
@@ -199,7 +209,7 @@ export const libraryRoutes: FastifyPluginAsync = async (app) => {
     }
     // The tags are offered even without rows: choosing one shows them.
     const properties = graphProperties(db, list);
-    const tagsOf = withRows ? rowLinksAndTags(db, list, ids, seen, links, properties) : new Map<string, string[]>();
+    const tagsOf = withRows ? rowLinksAndTags(db, list, byId, seen, links, properties) : new Map<string, string[]>();
     const graph: PageGraph = {
       nodes: list.map((p) => {
         const tags = tagsOf.get(p.id);

@@ -1104,21 +1104,23 @@ export function convertColumn(rowValues: CellValue[], from: DatabaseProperty, to
 /**
  * Numbers the rows of a database's ID columns that have no number yet, after the highest one given so far
  * (rows in the trash count, so a number is never given twice), in the rows' order. Returns how many were numbered.
+ * A row that an earlier version left in it from another space gets none, but counts too: it is a row of the database again
+ * once that is moved into its space.
  */
 export function assignUniqueIds(db: DbLike, databaseId: string): number {
   const props = listProperties(db, databaseId).filter((p) => p.type === "unique_id");
   if (!props.length) return 0;
   const rows = db
-    .select({ id: pages.id, props: pages.props, position: pages.position, createdAt: pages.createdAt, deletedAt: pages.deletedAt })
+    .select({ id: pages.id, props: pages.props, position: pages.position, createdAt: pages.createdAt, deletedAt: pages.deletedAt, own: sql<number>`${rowOf(databaseId)}` })
     .from(pages)
-    .where(and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, false)))
+    .where(and(eq(pages.parentId, databaseId), eq(pages.kind, "row"), eq(pages.template, false)))
     .all()
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.position - b.position);
   const changed = new Map<string, Record<string, unknown>>();
   for (const p of props) {
     let next = Math.max(0, ...rows.map((r) => (typeof r.props?.[p.id] === "number" ? (r.props[p.id] as number) : 0))) + 1;
     for (const r of rows) {
-      if (r.deletedAt || typeof r.props?.[p.id] === "number") continue;
+      if (!r.own || r.deletedAt || typeof r.props?.[p.id] === "number") continue;
       const values = changed.get(r.id) ?? { ...(r.props ?? {}) };
       values[p.id] = next++;
       changed.set(r.id, values);

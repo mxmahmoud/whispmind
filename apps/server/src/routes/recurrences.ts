@@ -36,7 +36,9 @@ export const recurrenceRoutes: FastifyPluginAsync = async (app) => {
     }
     if (template.kind === "row") {
       rule.parentId = null;
-      const prop = rule.dateProperty ? listProperties(db, template.parentId!).find((p) => p.id === rule.dateProperty) : null;
+      // Left in a database of another space, or let go of by one: it is a template of no database, and nothing could be made from it.
+      if (!template.parentId) throw new HttpError(400, "not_a_template", t("recurrence.notTemplate"));
+      const prop = rule.dateProperty ? listProperties(db, template.parentId).find((p) => p.id === rule.dateProperty) : null;
       if (rule.dateProperty && prop?.type !== "date") throw new HttpError(400, "bad_column", t("recurrence.badColumn"));
     } else {
       rule.dateProperty = null;
