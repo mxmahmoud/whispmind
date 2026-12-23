@@ -335,14 +335,59 @@ describe("pages below an id that isn't there yet", () => {
     for (const p of parked) expect(stored(p), p).toMatchObject({ workspaceId: own, parentId: null });
   });
 
-  it("are let go of only in spaces that whoever pushes may push into", async () => {
+  it("are let go of only in spaces that whoever pushes may push into, or when it came to a space that waited for it", async () => {
     await park(bySession(robin), "late");
     const crew = everythingIn(own);
     app.db.insert(pages).values({ id: "late", workspaceId: office, title: "Harbours" }).run();
     const mayPush = vi.fn((_space: string) => false);
-    letGoOfOthers(app.db, office, "computer-0001", ["late"], mayPush);
+    letGoOfOthers(app.db, office, "computer-0001", new Map([["late", false]]), mayPush);
     expect(mayPush).toHaveBeenCalledWith(own);
     expect(everythingIn(own)).toEqual(crew);
+    // Unless it is the page that its own space waited for.
+    letGoOfOthers(app.db, office, "computer-0001", new Map([["late", true]]), mayPush);
+    for (const p of parked) expect(stored(p), p).toMatchObject({ workspaceId: own, parentId: null });
+    expect(stored("deeper")!.parentId).toBe("parked-page");
+  });
+
+  for (const crewFirst of [false, true])
+    it(`don't keep it from another space whose pages wait for it too, ${crewFirst ? "though they named it first" : "and named it first"}`, async () => {
+      const theirs = [pageChange("row-1", "late", { kind: "row" }, office), pageChange("row-2", "late", { kind: "row" }, office)];
+      if (crewFirst) await park(bySession(sam), "late");
+      expect(await pushTo(office, bySession(crewFirst ? sam : admin), ...theirs)).toBe(2);
+      if (!crewFirst) await park(bySession(sam), "late");
+      const before = everythingIn(own);
+      const { seq } = await feed(robin, own);
+
+      // The administrator isn't in the crew's space. One more row still comes before the database.
+      expect((await admin.get(`/api/workspaces/${own}/pages`)).statusCode).toBe(404);
+      expect(await pushTo(office, bySession(admin), pageChange("row-3", "late", { kind: "row" }, office))).toBe(1);
+      expect(everythingIn(own)).toEqual(before);
+      expect(await pushTo(office, bySession(admin), pageChange("late", null, { kind: "database" }, office), columnChange("late-title", "late", "title"))).toBe(2);
+      expect(stored("late")).toMatchObject({ workspaceId: office, parentId: null, kind: "database" });
+      const { rows } = (await admin.get("/api/databases/late")).json().database as { rows: { id: string }[] };
+      expect(rows.map((r) => r.id).sort()).toEqual(["row-1", "row-2", "row-3"]);
+
+      // The crew's pages are at the top of their space, and nothing else of them is changed.
+      const placeless = (p: (typeof before.pages)[number]) => ({ ...p, parentId: null, fieldClock: { ...p.fieldClock, parentId: 0 }, syncClock: 0, updatedAt: null });
+      const after = everythingIn(own).pages;
+      expect(after.filter((p) => !parked.includes(p.id))).toEqual(before.pages.filter((p) => !parked.includes(p.id)));
+      expect(after.filter((p) => parked.includes(p.id)).map(placeless)).toEqual(before.pages.filter((p) => parked.includes(p.id)).map(placeless));
+      for (const p of parked) expect(stored(p)!.parentId, p).toBeNull();
+      // Its computers hear of it, with a time that counts there.
+      const told = (await feed(robin, own, seq)).changes;
+      expect(told.map((x) => x.id).sort()).toEqual([...parked].sort());
+      for (const x of told) {
+        expect(x.data.parentId).toBeNull();
+        expect(x.data.fieldClock.parentId).toBeGreaterThan(before.pages.find((p) => p.id === x.id)!.fieldClock!.parentId!);
+      }
+    });
+
+  it("don't keep it from a space whose last page that named it is moved away by the push that brings it", async () => {
+    expect(await pushTo(office, bySession(admin), pageChange("early", "late", {}, office))).toBe(1);
+    await park(bySession(sam), "late");
+    expect(await pushTo(office, bySession(admin), pageChange("early", null, {}, office), pageChange("late", null, {}, office))).toBe(2);
+    expect(stored("late")).toMatchObject({ workspaceId: office });
+    for (const p of parked) expect(stored(p), p).toMatchObject({ workspaceId: own, parentId: null });
   });
 });
 
@@ -411,6 +456,28 @@ describe("an id that pages of another space are waiting for", () => {
         expect(await push(send, pageChange("waiting-too", "late"), pageChange("late", null))).toBe(0);
         expect(stored("late")).toMatchObject({ workspaceId: office });
       });
+
+      it("by a push that brings it and a page that names it, whichever comes first, nor after such pushes", async () => {
+        const mine = await robin.createPage(own, "Mine");
+        const inTrash = { deletedAt: Date.now() };
+        const pushes = [
+          [pageChange("waiting-too", "late"), pageChange("late", null)],
+          [pageChange("late", null), pageChange("waiting-too", "late")],
+          // One after the other: none of them makes their space one that waits for it.
+          [pageChange("waiting-too", "late")],
+          [pageChange("in-trash", "late", inTrash)],
+          [pageChange("late", null)],
+          [pageChange("in-trash", "late", inTrash), pageChange("late", null, inTrash)],
+        ];
+        for (const changes of pushes) expect(await push(send, ...changes)).toBe(0);
+        // Of the page that is there, only the title is taken.
+        expect(await push(send, pageChange(mine, "late", { title: "Renamed" }), pageChange("late", null))).toBe(1);
+        expect(await push(send, pageChange("late", null), pageChange(mine, "late", { title: "Renamed again" }))).toBe(1);
+        expect(await push(send, pageChange("late", null))).toBe(0);
+        for (const id of ["late", "waiting-too", "in-trash"]) expect(stored(id), id).toBeUndefined();
+        expect(stored(mine)).toMatchObject({ parentId: null, title: "Renamed again" });
+        await restArrives();
+      });
     });
 
   it("is asked about once in a push, however many pages name it, and each space once", async () => {
@@ -425,8 +492,8 @@ describe("an id that pages of another space are waiting for", () => {
     const one = await cost(pageChange("mine-0", "late-0"));
     const many = await cost(...Array.from({ length: 30 }, (_, i) => pageChange(`mine-${i}`, `late-${i % 3}`)));
     statements.mockRestore();
-    // For each more page: whether it is there, whether its own id is taken, and whether its parent is there. Then two more ids.
-    expect(many - one).toBeLessThanOrEqual(29 * 3 + 2);
+    // For each more page: whether it is there, and whether its parent is there.
+    expect(many - one).toBeLessThanOrEqual(29 * 2);
   });
 });
 

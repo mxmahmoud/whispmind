@@ -747,12 +747,16 @@ describe("desktop app: linking a space of a server", () => {
       });
       expect([byToken.statusCode, byToken.json()]).toEqual([200, expect.objectContaining({ applied: 0 })]);
       expect(placeIn(server, tasks.id)).toBeNull();
+      // Without that token, Ana may put a page of the club below that id. It keeps nothing from the space that waits for it.
+      const below = randomUUID();
+      expect(await pushedBy(ana, club, pushedPage(below, club, tasks.id, "Waiting too"))).toBe(1);
       expect(everythingIn(ws)).toEqual(before);
 
       asked.mockImplementation(realFetch);
       await rounds(ws);
       await sameOnBothSides(ws, tasks.id, 150);
       expect(databaseBelow(copy)).toMatchObject({ id: tasks.id, rows: 150 });
+      expect(placeIn(server, below)).toEqual({ space: club, parent: null });
     }, 120_000);
 
     it("brings every row of a database that a template puts on a page", async () => {
