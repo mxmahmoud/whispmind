@@ -47,7 +47,7 @@ import {
   requireWorkspaceRole,
   sharedWith,
 } from "../permissions.js";
-import { breadcrumbFor, getPageMeta, inTree, pageMeta, listDescendants, nextPosition, placeAmongSiblings, sortPages, toDetail, toSummary } from "../pages.js";
+import { breadcrumbFor, getPageMeta, inTree, letGoOfOtherSpaces, pageMeta, listDescendants, nextPosition, placeAmongSiblings, sortPages, toDetail, toSummary } from "../pages.js";
 import { COVER_IMAGE_TYPES, t } from "@whispmind/shared";
 import { homePageOf, recordVisit } from "../home.js";
 import { assertBlankPage, copyTree } from "../templates.js";
@@ -462,9 +462,12 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     } else if (!crossing) {
       requireWorkspaceRole(db, user.id, page.workspaceId, CAN_CREATE_ROOT_PAGES);
     }
-    const ids = crossing ? subtreeIds(db, page.id) : [];
+    const ids = crossing ? subtreeIds(db, page) : [];
     db.transaction((tx) => {
-      if (crossing) moveSubtreeToSpace(tx, ids, from, to);
+      if (crossing) {
+        letGoOfOtherSpaces(tx, page, to);
+        moveSubtreeToSpace(tx, ids, from, to);
+      }
       tx.update(pages).set({ parentId: input.parentId }).where(eq(pages.id, page.id)).run();
       const moved = getPageMeta(tx, page.id)!;
       placeAmongSiblings(tx, moved, input.index);
@@ -496,7 +499,10 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const origin = changeOrigin(req);
     const database = page.kind === "row" && !fromAutomation(req) ? page.parentId : null;
     const [removed] = database ? removedRows(db, database, [page.id], origin.origin) : [];
-    db.update(pages).set({ deletedAt: new Date(), deletedBy: user.id }).where(eq(pages.id, req.params.id)).run();
+    db.transaction((tx) => {
+      letGoOfOtherSpaces(tx, page);
+      tx.update(pages).set({ deletedAt: new Date(), deletedBy: user.id }).where(eq(pages.id, req.params.id)).run();
+    });
     audit(db, req, { action: "page.trashed", target: pageTarget(page) });
     if (database && removed) await app.automations.rowRemoved({ databaseId: database, rowId: page.id, row: removed, ...origin });
     return { ok: true };
@@ -516,6 +522,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
         const stored = tx.select({ props: pages.props }).from(pages).where(eq(pages.id, page.id)).get();
         assertUnique(db, page.parentId, page.id, (stored?.props ?? {}) as Record<string, unknown>, null, (rowId) => getPageRole(db, user.id, rowId) !== null);
       }
+      letGoOfOtherSpaces(tx, page);
       tx.update(pages)
         .set({ deletedAt: null, deletedBy: null, ...(parentTrashed ? { parentId: null } : {}) })
         .where(eq(pages.id, page.id))
@@ -530,9 +537,12 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const { page } = requirePageRole(db, user.id, req.params.id, "full", { includeTrashed: true });
     if (!page.deletedAt) throw new HttpError(400, "not_trashed", t("error.trashFirst"));
-    const ids = [page.id, ...listDescendants(db, page.id, { includeTrashed: true }).map((p) => p.id)];
-    // One value for all of them: a statement takes no more than 32,766.
-    db.delete(pages).where(sql`${pages.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`).run();
+    const ids = subtreeIds(db, page);
+    db.transaction((tx) => {
+      letGoOfOtherSpaces(tx, page);
+      // One value for all of them: a statement takes no more than 32,766.
+      tx.delete(pages).where(sql`${pages.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`).run();
+    });
     audit(db, req, { action: "page.deleted", target: { type: "page", id: page.id, label: page.title }, details: { pages: ids.length } });
     return { ok: true };
   });

@@ -111,23 +111,54 @@ export function listWorkspacePages(db: Db, workspaceId: string, opts: { rows?: b
 
 /**
  * Ids of the pages below one (not the page itself), nearest first; with `live`, not those in the trash nor what is below them.
+ * With `space`, the walk ends at pages of other spaces: what is done to a page takes along only those it leads to in its own space
+ * (see letGoOfOtherSpaces).
  * UNION comes to each page once, which ends the walk where pages are stored in a circle. How deep it goes has no other limit: a page
  * left out when the ones above it are deleted for good would lose its parent, and be out of the trash.
  */
-export function idsBelow(db: Db, pageId: string, opts: { live?: boolean } = {}): string[] {
-  const live = opts.live ? sql`AND p.deleted_at IS NULL` : sql``;
+export function idsBelow(db: Db, pageId: string, opts: { live?: boolean; space?: string } = {}): string[] {
+  // The plus keeps the index of the space out of it: for every page, all pages of the space would be gone through.
+  const which = sql`${opts.live ? sql`AND p.deleted_at IS NULL` : sql``} ${opts.space ? sql`AND +p.workspace_id = ${opts.space}` : sql``}`;
   return db
     .all<{ id: string }>(
       sql`
       WITH RECURSIVE sub(id) AS (
-        SELECT p.id FROM pages p WHERE p.parent_id = ${pageId} ${live}
+        SELECT p.id FROM pages p WHERE p.parent_id = ${pageId} ${which}
         UNION
-        SELECT p.id FROM pages p JOIN sub ON p.parent_id = sub.id ${live}
+        SELECT p.id FROM pages p JOIN sub ON p.parent_id = sub.id ${which}
       )
       SELECT id FROM sub WHERE id <> ${pageId}
     `,
     )
     .map((r) => r.id);
+}
+
+/**
+ * Before a page is moved to another space, put in the trash, restored or deleted for good: the pages of other spaces that hang below it
+ * go to the top of their own space, with what is below them. Up to 6.1.0 a sync push could leave a page so. It isn't for somebody of
+ * this space to take it away from the people of the other one.
+ *
+ * As where a sync push lets go of pages (letGoOfOthers in sync.ts), the new place has a time later than the one before, so that every
+ * computer of that space takes it.
+ *
+ * `to`: the space that the page is moved to. The pages of that one stay below it, as all of them are in one space then.
+ */
+export function letGoOfOtherSpaces(tx: DbLike, page: { id: string; workspaceId: string }, to = page.workspaceId): void {
+  const others = tx.all<{ id: string }>(sql`
+    WITH RECURSIVE sub(id, other) AS (
+      SELECT ${page.id}, 0
+      UNION
+      SELECT p.id, p.workspace_id <> ${page.workspaceId} FROM sub CROSS JOIN pages p ON p.parent_id = sub.id WHERE NOT sub.other
+    )
+    SELECT p.id FROM sub CROSS JOIN pages p ON p.id = sub.id WHERE sub.other AND p.workspace_id <> ${to}
+  `);
+  for (const { id } of others) {
+    const before = tx.select({ fieldClock: pages.fieldClock }).from(pages).where(eq(pages.id, id)).get()?.fieldClock;
+    const at = Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), (before?.parentId ?? 0) + 1));
+    tx.update(pages).set({ parentId: null }).where(eq(pages.id, id)).run();
+    // The trigger gave it the time of this server, which the clock of a computer may be ahead of.
+    tx.update(pages).set({ fieldClock: { ...before, parentId: at } }).where(eq(pages.id, id)).run();
+  }
 }
 
 /** All live descendants of a page (not including the page itself). */

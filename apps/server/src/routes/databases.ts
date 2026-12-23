@@ -59,7 +59,7 @@ import { and, eq, inArray, isNull, max } from "drizzle-orm";
 import { databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
-import { getPageMeta, nextPosition } from "../pages.js";
+import { getPageMeta, letGoOfOtherSpaces, nextPosition } from "../pages.js";
 import { copyTree } from "../templates.js";
 import { readContent, writeContent } from "../collab.js";
 import { pageBlocks } from "../dashboard-blocks.js";
@@ -1381,15 +1381,18 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Params: { id: string } }>("/:id/rows/delete", async (req) => {
     const user = requireUser(req);
     const { ids } = parseBody(z.object({ ids: z.array(z.string()).min(1).max(1000) }), req.body);
-    for (const id of ids) requireRow(db, user.id, req.params.id, id, "editor");
+    const rows = ids.map((id) => requireRow(db, user.id, req.params.id, id, "editor").page);
     // The rows as they are, for automations that run when a row is removed: read before they go (an automation's own
     // removals set nothing off).
     const origin = changeOrigin(req);
     const removed = fromAutomation(req) ? [] : removedRows(db, req.params.id, ids, origin.origin);
-    db.update(pages)
-      .set({ deletedAt: new Date(), deletedBy: user.id })
-      .where(and(inArray(pages.id, ids), eq(pages.parentId, req.params.id)))
-      .run();
+    db.transaction((tx) => {
+      for (const row of rows) letGoOfOtherSpaces(tx, row);
+      tx.update(pages)
+        .set({ deletedAt: new Date(), deletedBy: user.id })
+        .where(and(inArray(pages.id, ids), eq(pages.parentId, req.params.id)))
+        .run();
+    });
     if (removed.length) await app.automations.rowsRemoved(removed.map((row) => ({ databaseId: req.params.id, rowId: row.id, row, ...origin })));
     return { ok: true };
   });

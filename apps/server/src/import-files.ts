@@ -10,7 +10,7 @@ import { attachments, databaseProperties, databaseViews, pages } from "./db/sche
 import { fileStore } from "./files.js";
 import { appendContent, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { assignUniqueIds } from "./databases.js";
-import { nextPosition } from "./pages.js";
+import { letGoOfOtherSpaces, nextPosition } from "./pages.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "./import.js";
 import { checkContent, headingText, parseMarkdown, splitFrontMatter, type ImportedFile, type MarkdownLinks } from "./markdown-in.js";
 import { htmlTree, parseHtml } from "./html-in.js";
@@ -831,7 +831,10 @@ export function undoFileImport(db: Db, job: FileImportServerJob, userId: string)
   for (const id of job.created) {
     const page = db.select({ id: pages.id, deletedAt: pages.deletedAt, workspaceId: pages.workspaceId }).from(pages).where(eq(pages.id, id)).get();
     if (!page || page.deletedAt) continue;
-    db.update(pages).set({ deletedAt: now, deletedBy: userId }).where(eq(pages.id, id)).run();
+    db.transaction((tx) => {
+      letGoOfOtherSpaces(tx, page);
+      tx.update(pages).set({ deletedAt: now, deletedBy: userId }).where(eq(pages.id, id)).run();
+    });
     count++;
   }
   job.undone = true;
