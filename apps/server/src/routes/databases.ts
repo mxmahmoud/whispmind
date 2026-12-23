@@ -1408,6 +1408,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         .where(and(inArray(pages.id, ids), eq(pages.parentId, req.params.id)))
         .run();
     });
+    // Asked for before what may fail. Only the editors concerned: calendars kept in step remove rows by themselves, at any time.
+    (req.afterReply ??= []).push(() => app.collab.closeTree(ids));
     if (removed.length) await app.automations.rowsRemoved(removed.map((row) => ({ databaseId: req.params.id, rowId: row.id, row, ...origin })));
     return { ok: true };
   });

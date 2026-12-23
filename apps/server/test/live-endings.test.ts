@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import type { ServerResponse } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import WebSocket from "ws";
 import * as Y from "yjs";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import * as collab from "../src/collab.js";
-import { pages, sessions } from "../src/db/schema.js";
+import { pages, sessions, users } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { startFakeOidc, type FakeOidc } from "./oidc-fake.js";
 
@@ -76,13 +76,14 @@ function openPage({ websocketProvider, codes }: ReturnType<typeof connect>, page
   return { doc, synced: () => provider.isSynced, turnedAway: () => refused || codes.includes(4401) };
 }
 
-/** A page open in an editor of this device, with the server's side of its connection. */
+/** A page open in an editor of this device, with the server's side of its connection and the codes it was closed with. */
 async function edit(c: Client, pageId: string) {
   const before = new Set(app.collab.sockets.keys());
-  const page = openPage(connect(c), pageId);
+  const line = connect(c);
+  const page = openPage(line, pageId);
   await expect.poll(page.synced, SOON).toBe(true);
   const socket = [...app.collab.sockets.keys()].find((s) => !before.has(s))!;
-  return { ...page, socket, stillOpen: () => app.collab.sockets.has(socket) };
+  return { ...page, socket, codes: line.codes, stillOpen: () => app.collab.sockets.has(socket) };
 }
 type Editor = Awaited<ReturnType<typeof edit>>;
 
@@ -389,6 +390,175 @@ describe("an open editor when access changes", { timeout: 40_000 }, () => {
 
     ok(await boris.delete(`/api/pages/${page}`));
     expect(fs.existsSync(file)).toBe(false);
+  });
+});
+
+/*
+ * A deletion can break off when part of it is stored: the database fails, or the person may no longer delete. The answer says
+ * that it failed, and the pages that are gone are gone.
+ */
+describe("an open editor when a deletion breaks off", { timeout: 40_000 }, () => {
+  /** What follows the change is done within a second. */
+  const AT_ONCE = { timeout: 1000, interval: 10 };
+  const run = (statement: string) => app.db.$client.exec(statement);
+  const there = (page: string) => app.db.select({ deletedAt: pages.deletedAt }).from(pages).where(eq(pages.id, page)).get();
+  /** The database refuses this change of this page or space, as it does when the disk is full, until `mended`. */
+  const refuse = (change: string, table: string, id: string) =>
+    run(`CREATE TRIGGER refused BEFORE ${change} ON ${table} WHEN old.id = '${id}' BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END`);
+  const mended = () => run("DROP TRIGGER refused");
+
+  async function expectClosed(editor: Editor) {
+    await expect.poll(editor.stillOpen, AT_ONCE).toBe(false);
+    await expect.poll(() => editor.codes, AT_ONCE).toContain(4000);
+    await expect.poll(editor.turnedAway, SOON).toBe(true);
+  }
+
+  /** A space of 35 pages, emptied ten at a time, that Eve can edit. Returns its pages in the order they go. */
+  async function fullSpace() {
+    const space = await makeSpace();
+    ok(await boris.put(`/api/workspaces/${space}/members`, { userId: await eve.id(), role: "editor" }));
+    app.db
+      .insert(pages)
+      .values(Array.from({ length: 35 }, (_, position) => ({ id: randomUUID(), workspaceId: space, title: "Ideas", position })))
+      .run();
+    const ids = app.db.select({ id: pages.id }).from(pages).where(eq(pages.workspaceId, space)).limit(100).all().map((p) => p.id);
+    return { space, ids, left: () => ids.filter(there).length };
+  }
+
+  it("the owner loses the role while the space is emptied: the editors of the pages already gone are closed", async () => {
+    const { space, ids, left } = await fullSpace();
+    ok(await boris.put(`/api/workspaces/${space}/members`, { userId: aliceId, role: "owner" }));
+    const editor = await edit(eve, ids[0]!);
+    // Another owner's change, between the first batch and the next.
+    run(`CREATE TRIGGER lowered AFTER DELETE ON pages WHEN old.id = '${ids[9]}' BEGIN
+      UPDATE workspace_members SET role = 'viewer' WHERE workspace_id = '${space}' AND user_id = '${await boris.id()}'; END`);
+    expect((await boris.delete(`/api/workspaces/${space}/content`)).statusCode).toBe(404);
+    expect(left()).toBe(25);
+    await expectClosed(editor);
+  });
+
+  for (const [what, path] of [
+    ["emptied", "/content"],
+    ["deleted", ""],
+  ] as const)
+    it(`a database error in a late batch of a space being ${what}: the same`, async () => {
+      const { space, ids, left } = await fullSpace();
+      const editor = await edit(eve, ids[0]!);
+      refuse("DELETE", "pages", ids.at(-1)!);
+      expect((await boris.delete(`/api/workspaces/${space}${path}`)).statusCode).toBe(500);
+      expect(left()).toBe(5);
+      await expectClosed(editor);
+    });
+
+  it("a space whose pages are gone but which itself can't be deleted", async () => {
+    const { space, ids, left } = await fullSpace();
+    const editor = await edit(eve, ids[0]!);
+    refuse("DELETE", "workspaces", space);
+    expect((await boris.delete(`/api/workspaces/${space}`)).statusCode).toBe(500);
+    expect(left()).toBe(0);
+    await expectClosed(editor);
+  });
+
+  it("nobody's editor is closed when nothing was deleted", async () => {
+    const { space, ids, left } = await fullSpace();
+    const editor = await edit(eve, ids[0]!);
+    for (const path of ["", "/content"]) {
+      // Refused, and failed in the first batch.
+      expect((await eve.delete(`/api/workspaces/${space}${path}`)).statusCode).toBeGreaterThanOrEqual(400);
+      refuse("DELETE", "pages", ids[3]!);
+      expect((await boris.delete(`/api/workspaces/${space}${path}`)).statusCode).toBe(500);
+      mended();
+    }
+    refuse("UPDATE", "pages", ids[0]!);
+    expect((await boris.delete(`/api/pages/${ids[0]}`)).statusCode).toBe(500);
+    await wait(300);
+    expect(left()).toBe(35);
+    expect(editor.stillOpen()).toBe(true);
+    expect(editor.codes).toEqual([]);
+  });
+
+  it("an account deleted with its space, when what follows fails", async () => {
+    // Alice's own space goes with her account; Eve has a page of it open.
+    const page = await alice.createPage(await alice.personalWorkspace(), "Ideas");
+    ok(await alice.put(`/api/pages/${page}/shares`, { userId: await eve.id(), role: "editor" }));
+    const editor = await edit(eve, page);
+    // Her picture can't be removed.
+    fs.mkdirSync(`${app.config.dataDir}/avatars/kept`, { recursive: true });
+    app.db.update(users).set({ avatar: "kept" }).where(eq(users.id, aliceId)).run();
+    expect((await alice.request("DELETE", "/api/auth/me", { password: "alice-password" })).statusCode).toBe(500);
+    expect(there(page)).toBeUndefined();
+    await expectClosed(editor);
+  });
+
+  it("a page put in the trash, when what follows fails", async () => {
+    const space = await makeSpace();
+    ok(await boris.put(`/api/workspaces/${space}/members`, { userId: await eve.id(), role: "editor" }));
+    const token = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [space], readOnly: false, expiresInDays: null })).json().token as string;
+    const page = await boris.createPage(space, "Ideas");
+    const editor = await edit(eve, page);
+    // What an app does with a token is noted for its owner before the answer goes out.
+    run("CREATE TRIGGER refused BEFORE INSERT ON agent_activity BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END");
+    const res = await app.inject({ method: "DELETE", url: `/api/pages/${page}`, headers: { authorization: `Bearer ${token}` } });
+    expect(res.statusCode).toBe(500);
+    expect(there(page)?.deletedAt).toBeTruthy();
+    await expectClosed(editor);
+  });
+
+  it("rows put in the trash together: the editors of the rows and of the pages below them, and nobody else's", async () => {
+    const space = await makeSpace();
+    ok(await boris.put(`/api/workspaces/${space}/members`, { userId: await eve.id(), role: "editor" }));
+    const database = (await boris.post("/api/databases", { workspaceId: space, title: "Plans" })).json().database.id as string;
+    const row = async () => (await boris.post(`/api/databases/${database}/rows`, { values: {} })).json().row.id as string;
+    const [first, second, stays] = [await row(), await row(), await row()];
+    const below = await boris.createPage(space, "Below", second);
+    const [ofFirst, ofBelow, ofStays] = [await edit(eve, first), await edit(eve, below), await edit(eve, stays)];
+    const failing = vi.spyOn(app.automations, "rowsRemoved").mockRejectedValue(new Error("database or disk is full"));
+    // Only rows that a routine waits for are handed over.
+    const made = await boris.post(`/api/databases/${database}/automations`, {
+      name: "Note",
+      trigger: { type: "row_removed" },
+      steps: [{ type: "notify", to: [{ kind: "runner" }], title: "Gone" }],
+    });
+    try {
+      const res = await boris.post(`/api/databases/${database}/rows/delete`, { ids: [first, second] });
+      expect([made.statusCode, res.statusCode]).toEqual([200, 500]);
+    } finally {
+      failing.mockRestore();
+    }
+    await expectClosed(ofFirst);
+    await expectClosed(ofBelow);
+    expect(ofStays.stillOpen()).toBe(true);
+    expect(ofStays.codes).toEqual([]);
+
+    // As when all goes well.
+    const again = await edit(eve, stays);
+    ok(await boris.post(`/api/databases/${database}/rows/delete`, { ids: [stays] }));
+    await expectClosed(again);
+  });
+
+  it("an import undone in part: the editors of what is in the trash, and nobody else's", async () => {
+    const space = await makeSpace();
+    ok(await boris.put(`/api/workspaces/${space}/members`, { userId: await eve.id(), role: "editor" }));
+    const form = new FormData();
+    form.append("workspaceId", space);
+    for (const name of ["One.md", "Two.md"]) form.append("files", new Blob(["Text"]), name);
+    const sent = await fetch(`http://${base}/api/import/files`, { method: "POST", headers: { cookie: boris.cookie }, body: form });
+    const { job } = (await sent.json()) as { job: { id: string } };
+    const status = async () => (await boris.get(`/api/import/files?workspaceId=${space}`)).json().job.status as string;
+    await expect.poll(status, { timeout: 20_000 }).toBe("done");
+    // In the order they were made, which is the order they go.
+    const [one, two] = app.db.select({ id: pages.id }).from(pages).where(eq(pages.workspaceId, space)).orderBy(sql`rowid`).all();
+    const [ofOne, ofTwo] = [await edit(eve, one!.id), await edit(eve, two!.id)];
+
+    refuse("UPDATE", "pages", two!.id);
+    expect((await boris.post(`/api/import/files/${job.id}/undo`)).statusCode).toBe(500);
+    expect([there(one!.id)?.deletedAt === null, there(two!.id)?.deletedAt === null]).toEqual([false, true]);
+    await expectClosed(ofOne);
+    expect(ofTwo.stillOpen()).toBe(true);
+
+    mended();
+    ok(await boris.post(`/api/import/files/${job.id}/undo`));
+    await expectClosed(ofTwo);
   });
 });
 

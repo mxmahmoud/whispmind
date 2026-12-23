@@ -58,6 +58,9 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
         letGoOfOtherSpaces(tx, { id: batch, workspaceId }, { forGood: true });
         return tx.delete(pages).where(inArray(pages.id, batch)).run().changes;
       });
+      // From the first batch on, also when a later one fails or isn't allowed any more: these pages are gone, and an editor
+      // still open on one would go on looking saved.
+      if (removed) req.pagesGone = true;
       deleted += removed;
       if (removed < DELETE_BATCH) return deleted;
       await nextTurn();

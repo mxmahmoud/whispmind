@@ -9,7 +9,7 @@ import { pages } from "./db/schema.js";
 import { findSessionUserByHash, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
 import { hashToken } from "./auth/tokens.js";
 import { guestsAllowed, isGuest } from "./guests.js";
-import { getPageRole } from "./permissions.js";
+import { getChain, getPageRole } from "./permissions.js";
 import { recordSnapshot } from "./history.js";
 import { syncReminders } from "./reminders.js";
 import { isLocked } from "./locks.js";
@@ -244,6 +244,10 @@ export function createCollab(db: Db) {
       editors.delete(documentName);
     },
   });
+  const closePages = (pageIds: string[]) => {
+    const open = new Set(pageIds.flatMap((id) => hocuspocus.documents.get(id)?.getConnections() ?? []).map((connection) => connection.webSocket));
+    end((_, socket) => open.has(socket));
+  };
   return Object.assign(hocuspocus, {
     sockets,
     storeHooks,
@@ -262,8 +266,12 @@ export function createCollab(db: Db) {
     },
     /** Drops the sockets that have this page open: it was locked or unlocked, and is opened again read-only, or editable. */
     closePage(pageId: string) {
-      const open = new Set(hocuspocus.documents.get(pageId)?.getConnections().map((connection) => connection.webSocket));
-      end((_, socket) => open.has(socket));
+      closePages([pageId]);
+    },
+    /** Drops the sockets that have one of these pages open, or a page below one of them: they went to the trash. */
+    closeTree(pageIds: Iterable<string>) {
+      const gone = new Set(pageIds);
+      closePages([...hocuspocus.documents.keys()].filter((id) => getChain(db, id).some((page) => gone.has(page.id))));
     },
     /** Drops the sockets opened with this session, which has ended. */
     closeSession(session: string) {

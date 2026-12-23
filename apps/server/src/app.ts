@@ -141,6 +141,8 @@ declare module "fastify" {
     tokenScope: TokenScope | null;
     /** What a route wants done once its answer has gone out, or can't any more: the client may be gone by then. */
     afterReply: (() => void)[] | null;
+    /** Set by a route as soon as it has made pages go: everybody's editors are closed after its answer, also if that is an error. */
+    pagesGone: boolean;
   }
 }
 
@@ -252,6 +254,7 @@ export async function buildApp(opts: {
   app.decorateRequest("user", null);
   app.decorateRequest("tokenScope", null);
   app.decorateRequest("afterReply", null);
+  app.decorateRequest("pagesGone", false);
   const tokenLimiter = rateLimiter(TOKEN_REQUESTS_PER_MINUTE);
   // Reads the text of attached files in the background, for search.
   const extractor = createExtractor(opts.db, opts.config.dataDir, app.log);
@@ -487,9 +490,9 @@ export async function buildApp(opts: {
   });
 
   // After these, everybody's live editing sessions are dropped: clients reconnect at once and go through the permission
-  // check again. Only where pages go, since anyone may have had them open (a space's new name matches too). Routes that change
-  // the access or the sign-in of people they know close the editors of these people themselves (collab.closeUsers,
-  // live-sessions.ts).
+  // check again. Only where pages go, since anyone may have had them open (a space's new name matches too). When the answer is an
+  // error, only if the route says that pages were gone by then (req.pagesGone). Routes that change the access or the sign-in of
+  // people they know close the editors of these people themselves (collab.closeUsers, live-sessions.ts).
   const CLOSES_ALL_EDITORS = [/^\/api\/pages\/[^/]+(\/permanent)?$/, /^\/api\/workspaces\/[^/]+(\/content)?$/];
   // After a deletion among these, the files nothing has any more are removed.
   const CLEANS_FILES = [
@@ -519,7 +522,7 @@ export async function buildApp(opts: {
   // The route is done, its answer isn't sent yet. onResponse comes only for an answer that was written: when the client is gone
   // by now, or goes before that, the answer is closed instead, and this is done all the same.
   app.addHook("onSend", async (req, reply, payload) => {
-    if (closesAllEditors(req, reply)) (req.afterReply ??= []).push(() => collab.revalidateAll());
+    if (req.pagesGone || closesAllEditors(req, reply)) (req.afterReply ??= []).push(() => collab.revalidateAll());
     if (!req.afterReply?.length) return payload;
     if (reply.raw.destroyed) doAfterReply(req);
     else reply.raw.once("close", () => doAfterReply(req));
