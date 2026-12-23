@@ -224,6 +224,39 @@ describe("saving", () => {
     }
   });
 
+  it("leaves a routine by hand on whose notice has no words: the server calls it by the routine's name", async () => {
+    const steps: Automation["steps"] = [
+      { type: "webhook", url: "https://example.org/hook" },
+      { type: "notify", to: [{ kind: "runner" }], title: "" },
+    ];
+    await open(automation({ trigger: { type: "manual" }, enabled: true, steps }));
+    await type(name(), "Renamed");
+    await save();
+    expect(body()).toMatchObject({ name: "Renamed", enabled: true, steps });
+  });
+
+  it("turns a routine by hand off where more than the words is missing", async () => {
+    const steps: Automation["steps"] = [
+      { type: "webhook", url: "" },
+      { type: "notify", to: [{ kind: "runner" }], title: "" },
+    ];
+    await open(automation({ trigger: { type: "manual" }, enabled: true, steps }));
+    await type(name(), "Renamed");
+    await save();
+    expect(body().enabled).toBe(false);
+  });
+
+  it("does not turn on a routine by hand that was off while its notice has no words", async () => {
+    const steps: Automation["steps"] = [
+      { type: "webhook", url: "https://example.org/hook" },
+      { type: "notify", to: [{ kind: "runner" }], title: "" },
+    ];
+    await open(automation({ trigger: { type: "manual" }, enabled: false, steps }));
+    await type(name(), "Renamed");
+    await save();
+    expect(body().enabled).toBe(false);
+  });
+
   it("shows a refusal at its row and keeps what was typed", async () => {
     standIn.ai = false;
     await create();

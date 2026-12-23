@@ -74,8 +74,14 @@ const answered = ({ trigger, steps, access }: Record<"trigger" | "steps" | "acce
 const onlyOwner = (form: RoutineForm) => form.kind === "message" && !!form.message.to?.length && form.message.to.every((to) => to.kind === "runner");
 
 /** Whether a save turns the routine on. `server`: the routine as stored; null for a new one. */
-function enabledOnSave(form: RoutineForm, server: Automation | null, left: boolean): boolean {
-  if (form.when.type === "manual") return !left;
+function enabledOnSave(form: RoutineForm, server: Automation | null, missing: LeftItem[]): boolean {
+  if (form.when.type === "manual") {
+    // One that is on by hand is not turned off for a notice without words: the server takes it, and calls it by the
+    // routine's name.
+    const works = server?.trigger.type === "manual" && server.enabled;
+    return missing.every((item) => works && item.key === "routine.left.message");
+  }
+  const left = missing.length > 0;
   // A routine that ran only by hand and gets a time or a change now starts like a new one.
   if (server && server.trigger.type !== "manual") return server.enabled;
   return !left && onlyOwner(form);
@@ -85,7 +91,7 @@ function enabledOnSave(form: RoutineForm, server: Automation | null, left: boole
  * Whether it is on after the save before a trial: as before. One that ran only by hand does not start running by
  * itself for having been tried.
  */
-function enabledAfterTrial(form: RoutineForm, server: Automation, left: boolean): boolean {
+function enabledAfterTrial(form: RoutineForm, server: Automation, left: LeftItem[]): boolean {
   if (form.when.type === "manual") return enabledOnSave(form, server, left);
   return server.trigger.type !== "manual" && server.enabled;
 }
@@ -390,7 +396,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     const dismisses = automation && waiting.length > 0 && answered({ access: automation.access, ...bodyOf(form) }) !== answered(automation);
     if (dismisses && !(await askConfirm(t("routine.hold.saveDismisses", { count: waiting.length }), { confirmLabel: t("routine.hold.saveAndDismiss") })))
       return null;
-    const unfinished = leftToDo(form, { database }).length > 0;
+    const unfinished = leftToDo(form, { database });
     const onAfter = how === "trial" && automation ? enabledAfterTrial(form, automation, unfinished) : enabledOnSave(form, automation, unfinished);
     const next = { ...form, enabled: how === "on" || onAfter };
     // A value the AI step no longer gives would be written out as it stands: the server does not look for that.
