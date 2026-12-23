@@ -103,9 +103,17 @@ the update send, is still accepted.
 In the browser, `lib/liveDocument.ts` follows the connection of every page and synced block. When the server ended it
 (code 4000 or 4401, or the document refused or closed alone), nothing more is sent until the app has asked who is signed
 in and what the page is to them now. It then goes on, with what was typed meanwhile, makes the editor read-only, shows
-that there is no such page, goes to the sign-in, or loads the app anew when somebody else has signed in. A connection
-lost in any other way is opened again by itself, and the page says that changes are kept on this device only while they
-are really written there. `live-person-lock.test.ts` and `pageConnection.test.tsx` cover it.
+that there is no such page, goes to the sign-in, or loads the app anew when somebody else has signed in. It asks at
+once, or a second later when the connection was ended a moment before: many pages going to the trash one after another
+cost one round a second, not one each. The asking (`GET /api/pages/:id?visit=false`) doesn't count as a visit. A
+connection lost in any other way is opened again by itself, and the page says that changes are kept on this device only
+while they are really written there.
+
+A read-only page can still show words the server refused, typed in the moment the right to edit ended. The page then
+says that they are not saved, also after a reload (a mark beside this device's copy of the page remembers them). It says
+so only of what the person changed. A read-only editor doesn't change the document by itself
+(`editor/readOnlyDocument.ts`), such as with the empty line it would add after a last heading.
+`live-person-lock.test.ts`, `pageConnection.test.tsx` and `readOnlyDocument.test.ts` cover all this.
 
 ## Page content and collaborative editing
 
