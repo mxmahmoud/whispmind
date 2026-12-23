@@ -314,9 +314,11 @@ whispmind.registerPropertyType("stars", {
 });
 ```
 
-The component handles clicks and typing itself (stop the click's propagation if it opens something). When the plugin
-is off, its columns stay and their cells show and edit the plain text. The **Ratings** plugin that ships with Whispmind
-is a small example: [`apps/server/plugins/rating`](../apps/server/plugins/rating).
+The component handles clicks and typing itself (stop the click's propagation if it opens something). In a table, the
+arrow keys reach the cell around it: Enter or F2 there moves the focus to the component's first control, and Escape
+pressed inside brings it back to the cell, unless the component handled that key itself (`preventDefault`). When the
+plugin is off, its columns stay and their cells show and edit the plain text. The **Ratings** plugin that ships with
+Whispmind is a small example: [`apps/server/plugins/rating`](../apps/server/plugins/rating).
 
 ### Other places to pick files from
 

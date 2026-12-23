@@ -119,6 +119,28 @@ A row opened as a page lists its properties above its content. To keep pages cle
   rows are published with all their values, hidden properties included, whatever its views show. To keep a value
   private, keep it out of published databases.
 
+## Keyboard navigation in tables
+
+A table can be worked through with the keyboard, like a spreadsheet. Reach a cell with **Tab**, or click it (a click on
+a cell that can be edited opens its editor: Escape closes it and stays on the cell). Then:
+
+- The **arrow keys** move from cell to cell, with Ctrl (Cmd on a Mac) to the edge of the table. **Home** and **End** go
+  to the first and last cell of the row, with Ctrl or Cmd to the first and last cell of the table. Only the rows shown
+  are reached: *Show more* brings the next ones.
+- **Enter** or **F2** edits the cell. Enter saves, **Escape** gives the old value back, and either way the cell keeps
+  the focus, so that the arrow keys go on from there. Leaving the field with Tab or a click saves too.
+- **Typing a character** on a cell replaces its value with what is typed (title, text, number, link, e-mail, phone), or
+  opens the options of a select, multi-select or status cell with that search. In a select or status cell, Enter then
+  takes the highlighted option and goes back to the cell. To type with an input method, or to start with an accent that
+  takes two keys or a character that takes Option on a Mac, press Enter first. Once saved, a replaced value can't be
+  undone.
+- **Space** or **Enter** ticks a checkbox cell and presses a button cell, once per press.
+- Cells that can't be edited (formulas, rollups, the columns of creation and last edit, IDs, any cell of a table one may
+  only read or of a public page) are reached the same way. Typing and Enter leave them alone.
+- **Tab** works as everywhere else: it goes on to the next button, link or cell that can be edited.
+
+On a phone-sized screen tables show as cards, without these keys.
+
 ## The options of a column
 
 The options of a select, multi-select or status column have one order, and it shows everywhere: in the option menu of a
@@ -144,7 +166,8 @@ The option menu of a cell can be used with the keyboard:
   highlighted, and does nothing until something is typed or an arrow key is pressed.
 - Typing highlights the option of exactly that name, else the first one that contains the text. To create a name that
   an existing option contains, choose *Create "…"*.
-- In a select or status cell, Enter on the option already chosen keeps it. A click on it empties the cell.
+- In a select or status cell, Enter also closes the menu, and keeps the option when it is the one already chosen. A
+  click on that one empties the cell.
 - On a computer, a menu that opens above its cell has its field at the bottom, against the cell.
 
 ## Default values
