@@ -1,7 +1,7 @@
-import { useContext, useEffect, useRef, useState, type ContextType } from "react";
+import { useContext, useEffect, useId, useRef, useState, type ContextType } from "react";
 import { flushSync } from "react-dom";
 import { Link, UNSAFE_NavigationContext as NavigationContext } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Trash2, Zap } from "lucide-react";
 import {
   DATE_OFFSET_UNITS,
@@ -16,6 +16,7 @@ import {
 import { api } from "../lib/api";
 import { useSession } from "../lib/session";
 import { askConfirm, showAlert } from "../lib/confirm";
+import { focusIsLost } from "../lib/dialogFocus";
 import { keepPage } from "../lib/leaving";
 import { Button, CancelButton, Modal, Select } from "../components/ui";
 import { GROUND, HINT, LABEL, showInBody, TOUCH } from "../buttons/StepParts";
@@ -34,6 +35,35 @@ const MARK = "ntRemind";
 /** How long a save or a removal holds the ways out of the dialog: a request may never be answered. */
 const HOLD_MS = 10_000;
 
+/** A save or a removal that was sent. */
+interface Write {
+  /** Settles with the server's answer. */
+  answered: Promise<void>;
+  /** Raised once the server has done it: nothing is unsaved from then on. */
+  stored: AbortSignal;
+}
+
+/**
+ * The writes without an answer yet, by database and column. They are kept beside the app's query client, not in the
+ * dialog, which may be left while one is on its way and opened again: another one sent meanwhile could make a second
+ * reminder, or be overwritten by the first, should that be the last to arrive.
+ */
+const unanswered = new WeakMap<QueryClient, Map<string, Write>>();
+
+/** Sends a write, unless one is on its way to the same place. */
+function send(client: QueryClient, place: string, work: () => Promise<unknown>): Write | null {
+  const writes = unanswered.get(client) ?? new Map<string, Write>();
+  unanswered.set(client, writes);
+  if (writes.has(place)) return null;
+  const stored = new AbortController();
+  const answered = work()
+    .finally(() => writes.delete(place))
+    .then(() => stored.abort());
+  const write = { answered, stored: stored.signal };
+  writes.set(place, write);
+  return write;
+}
+
 /** What the router changes the address with. */
 type Navigator = ContextType<typeof NavigationContext>["navigator"];
 
@@ -41,12 +71,12 @@ type Navigator = ContextType<typeof NavigationContext>["navigator"];
  * The ways out of the dialog, as the overlay of a routine has them (routines/Overlay.tsx): with something changed it
  * asks first, also before the app goes to another page, and the browser's Back closes the dialog and leaves the database
  * page where it is. While `busy`, a save or a removal has just been sent: nothing can be discarded, so the ways out
- * neither ask nor leave. `close` closes the dialog with its animation; `leave` takes its entry out of the history, and
- * then calls what comes next.
+ * neither ask nor leave. `stored` tells of the write on its way, if there is one. `close` closes the dialog with its
+ * animation; `leave` takes its entry out of the history, and then calls what comes next.
  */
-function useWaysOut(changed: () => boolean, busy: () => boolean, close: () => void) {
-  const latest = useRef({ changed, busy, close });
-  latest.current = { changed, busy, close };
+function useWaysOut(changed: () => boolean, busy: () => boolean, stored: () => AbortSignal | undefined, close: () => void) {
+  const latest = useRef({ changed, busy, stored, close });
+  latest.current = { changed, busy, stored, close };
   const [ways] = useState(() => {
     let address = "";
     let below: Record<string, unknown> | null = null;
@@ -55,6 +85,8 @@ function useWaysOut(changed: () => boolean, busy: () => boolean, close: () => vo
     /** The person is leaving, or has agreed to go further than this dialog: nothing more is asked. */
     let free = false;
     let asking = false;
+    /** Where the app goes once the dialog is closed, when it closes by itself under the question. */
+    let onward: (() => void) | undefined;
     let gone = false;
     let release: ReturnType<typeof setTimeout> | undefined;
     const onTop = () => !!window.history.state?.[MARK];
@@ -70,20 +102,37 @@ function useWaysOut(changed: () => boolean, busy: () => boolean, close: () => vo
       }
       take();
     };
-    /** Calls `go` once the person may leave: at once when nothing was changed. */
-    const ask = (go: () => void) => {
+    /** The browser has gone elsewhere already: the app follows it. */
+    const follow = () => {
+      free = true;
+      window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+    };
+    /**
+     * Calls `go` once the person may leave: at once when nothing was changed. `next` is the page `go` leads to, if any.
+     * A save may go through under the question: nothing is unsaved any more, so the question goes away with the dialog,
+     * and the person gets where they were going.
+     */
+    const ask = (go: () => void, next?: () => void) => {
       if (asking || latest.current.busy()) return;
       if (!latest.current.changed()) return go();
       asking = true;
-      void askConfirm(t("common.discardChanges"), { confirmLabel: t("common.discard"), danger: true }).then((yes) => {
+      const goOn = () => (elsewhere() ? follow() : next?.());
+      const stored = latest.current.stored();
+      const saved = () => {
+        onward = goOn;
+        latest.current.close();
+      };
+      stored?.addEventListener("abort", saved);
+      void askConfirm(t("common.discardChanges"), { confirmLabel: t("common.discard"), danger: true, signal: stored }).then((yes) => {
         asking = false;
-        // Taken away while the question was on screen: there is nothing left to leave.
-        if (gone) return;
+        // Saved meanwhile: the dialog is closing by itself.
+        if (stored?.aborted) return;
+        stored?.removeEventListener("abort", saved);
+        // Taken off the page by something else while the question was up: only the way to another page is left to go.
+        if (gone) return yes || elsewhere() ? goOn() : undefined;
         if (!yes) return keep();
-        if (!elsewhere()) return go();
-        // The browser has gone elsewhere already: the app follows it.
-        free = true;
-        window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+        if (elsewhere()) return follow();
+        go();
       });
     };
     const leave = (then: () => void) => {
@@ -122,9 +171,16 @@ function useWaysOut(changed: () => boolean, busy: () => boolean, close: () => vo
       ask(() => {});
       return true;
     };
+    /** Asks before the app goes to another page, and takes the dialog's entry out before it does. */
+    const askFor = (next: () => void) => ask(() => leave(next), next);
     return {
       ask,
-      leave,
+      /** The dialog has closed: its entry goes, then the dialog. */
+      closed: (then: () => void) =>
+        leave(() => {
+          then();
+          onward?.();
+        }),
       /**
        * The router has no way to hold a change of address back outside its data routers, so what it changes it with is
        * held: a link, the search opened with Ctrl+K and the shortcut to today's note all go this way. What stays on the
@@ -138,7 +194,7 @@ function useWaysOut(changed: () => boolean, busy: () => boolean, close: () => vo
             const next = typeof to === "string" ? to : (to.pathname ?? "");
             if (free || new URL(next, address).pathname === new URL(address).pathname) return change(to, state, opts);
             // The dialog's entry goes first, so that Back leads from the new page to this one in one step.
-            ask(() => leave(() => change(to, state, opts)));
+            askFor(() => change(to, state, opts));
           };
         navigator.push = held(push);
         navigator.replace = held(replace);
@@ -156,7 +212,7 @@ function useWaysOut(changed: () => boolean, busy: () => boolean, close: () => vo
           below = window.history.state;
         }
         take();
-        const stop = keepPage({ link: (_href, go) => ask(() => leave(go)), moved });
+        const stop = keepPage({ link: (_href, go) => askFor(go), moved });
         // Reloading or closing the tab: only the browser can ask then.
         const hold = (e: Event) => latest.current.changed() && e.preventDefault();
         window.addEventListener("beforeunload", hold);
@@ -195,8 +251,11 @@ function passOnTyping() {
  */
 export function RemindPreset({ data, column, onClose }: { data: DatabaseData; column: DatabaseProperty; onClose: () => void }) {
   const { user } = useSession();
+  const qc = useQueryClient();
+  // Each opening reads a list of its own: one still being read for a dialog that was left holds what was there before.
+  const opening = useId();
   const list = useQuery({
-    queryKey: automationsKey(data.id),
+    queryKey: [...automationsKey(data.id), opening],
     queryFn: async () => (await api<{ automations: Automation[] }>(`/databases/${data.id}/automations`)).automations,
     // Nothing is kept once the dialog is closed. The form is taken from the first list it is drawn with, and Save writes it
     // back: a list from before would undo what was changed on the routine's page in between.
@@ -206,32 +265,63 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
   /** Whether the form holds something that is not saved, noted by the form as it is drawn. */
   const changed = useRef(false);
   /** Whether a save or a removal holds the ways out, noted by the form. */
-  const saving = useRef(false);
+  const busy = useRef(false);
   /** Whether the person has left the dialog. The form alone goes too, while the list can't be read. */
   const left = useRef(false);
   useEffect(() => {
     left.current = false;
     return () => void (left.current = true);
   }, []);
+  const place = `${data.id}/${column.id}`;
+  /** A write sent before this dialog was opened. Until it is answered, and the list read after it, nothing can be changed. */
+  const [earlier, setEarlier] = useState(() => unanswered.get(qc)?.get(place));
+  /** Whether a write of this dialog is on its way. It outlives the form, as `left` does. */
+  const [sending, setSending] = useState(false);
+  /** Counts how often the form was made anew from what an earlier write has stored. */
+  const [made, setMade] = useState(0);
+  useEffect(() => {
+    if (!earlier) return undefined;
+    let closed = false;
+    const queryKey = [...automationsKey(data.id), opening];
+    const listed = () => reminderOf(qc.getQueryData<Automation[]>(queryKey), { id: column.id }, user?.id);
+    // Also after a refusal: an answer lost on its way back looks the same.
+    const readAgain = async () => {
+      if (closed) return;
+      const before = listed();
+      // A reading that began before the write was stored may not show it: it is begun anew.
+      await qc.cancelQueries({ queryKey });
+      await qc.invalidateQueries({ queryKey });
+      if (closed) return;
+      if (listed() !== before) setMade((n) => n + 1);
+      setEarlier(undefined);
+    };
+    void earlier.answered.then(readAgain, readAgain);
+    return () => void (closed = true);
+  }, [earlier, qc, data.id, column.id, opening, user?.id]);
   const ways = useWaysOut(
     () => {
       if (!changed.current) passOnTyping();
       return changed.current;
     },
-    () => saving.current,
+    () => busy.current,
+    () => unanswered.get(qc)?.get(place)?.stored,
     () => closeRef.current?.(),
   );
   return (
-    <Modal title={t("remind.title")} onClose={() => ways.leave(onClose)} closeRef={closeRef} guard={ways.ask}>
+    <Modal title={t("remind.title")} onClose={() => ways.closed(onClose)} closeRef={closeRef} guard={ways.ask}>
       {list.isSuccess ? (
         <ReminderForm
+          key={made}
+          place={place}
+          saving={sending || !!earlier}
+          setSending={setSending}
           data={data}
           column={column}
           existing={reminderOf(list.data, column, user?.id)}
           onClose={onClose}
           closeRef={closeRef}
           changed={changed}
-          busy={saving}
+          busy={busy}
           left={left}
         />
       ) : (
@@ -242,6 +332,9 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
 }
 
 function ReminderForm({
+  place,
+  saving,
+  setSending,
   data,
   column,
   existing,
@@ -251,6 +344,11 @@ function ReminderForm({
   busy,
   left,
 }: {
+  /** Where its writes go: one at a time is sent there. */
+  place: string;
+  /** Whether a write is on its way, from this form or an earlier one: nothing can be changed or sent. */
+  saving: boolean;
+  setSending: (on: boolean) => void;
   data: DatabaseData;
   column: DatabaseProperty;
   existing: Automation | null;
@@ -264,9 +362,10 @@ function ReminderForm({
   const { user } = useSession();
   const [initial] = useState<RemindForm>(() => remindForm(existing, data.properties));
   const [form, setForm] = useState(initial);
-  changed.current = remindChanged(initial, form);
+  /** Whether the server has what this form sent: nothing is unsaved from then on, whatever becomes of the rest. */
+  const stored = useRef(false);
+  changed.current = !stored.current && remindChanged(initial, form);
   const [customOffset, setCustomOffset] = useState(() => offsetChoice(form.offset) === "custom");
-  const [saving, setSaving] = useState(false);
   /** Set while a request holds the ways out; Cancel looks as unusable as Save then. */
   const [holding, setHolding] = useState(false);
   const release = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -305,23 +404,30 @@ function ReminderForm({
   }, []);
 
   const finish = async (work: () => Promise<unknown>) => {
-    setSaving(true);
+    const write = saving ? null : send(qc, place, work);
+    if (!write) return;
+    // The field in use loses the focus as the fields are turned off: it gets it back should the write fail.
+    const at = document.activeElement as HTMLElement | null;
+    setSending(true);
     hold(true);
     // A request without an answer must not keep the person here: after a while the ways out ask again.
     release.current = setTimeout(() => hold(false), HOLD_MS);
     let done = false;
     try {
-      await work();
+      await write.answered;
+      stored.current = true;
+      changed.current = false;
       await qc.invalidateQueries({ queryKey: automationsKey(data.id) });
       // Left meanwhile: its close would now shut a dialog opened since.
       if (!left.current) closeRef.current?.();
       done = true;
     } catch (e) {
-      void showAlert(e instanceof Error ? e.message : String(e));
+      const lost = focusIsLost();
+      void showAlert(e instanceof Error ? e.message : String(e)).then(() => lost && at?.focus({ preventScroll: true }));
     } finally {
       clearTimeout(release.current);
-      setSaving(false);
-      // Once through, the dialog is fading out: there is still nothing to ask about.
+      // Once through, the dialog is fading out: there is still nothing to change or to ask about.
+      setSending(done);
       hold(done);
     }
   };
@@ -371,118 +477,121 @@ function ReminderForm({
           <p className={HINT}>{t("routine.remind.help", { column: column.name })}</p>
         )}
 
-        <section className="space-y-2" data-remind-who>
-          <div>
-            <span className={LABEL}>{t("button.notifyTarget")}</span>
-            <div className="flex flex-wrap gap-2">
-              <Select
-                className={field}
-                value={form.who.kind}
-                aria-label={t("button.notifyTarget")}
-                onChange={(e) => setForm(withWho(form, e.target.value as "runner" | "people", data.properties))}
-              >
-                <option value="runner">{t("button.notifyRunner")}</option>
-                {people.length > 0 && <option value="people">{t("button.notifyPeople")}</option>}
-              </Select>
-              {form.who.kind === "people" && (
+        {/* What is typed while a write is on its way would be gone with the dialog: the fields wait, as Save does. */}
+        <fieldset disabled={saving} className="min-w-0 space-y-4 disabled:[&_:disabled]:opacity-50">
+          <section className="space-y-2" data-remind-who>
+            <div>
+              <span className={LABEL}>{t("button.notifyTarget")}</span>
+              <div className="flex flex-wrap gap-2">
                 <Select
                   className={field}
-                  value={form.who.propertyId}
-                  aria-label={t("automation.column")}
-                  onChange={(e) => form.who.kind === "people" && set({ who: { ...form.who, propertyId: e.target.value } })}
+                  value={form.who.kind}
+                  aria-label={t("button.notifyTarget")}
+                  onChange={(e) => setForm(withWho(form, e.target.value as "runner" | "people", data.properties))}
                 >
-                  {people.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
+                  <option value="runner">{t("button.notifyRunner")}</option>
+                  {people.length > 0 && <option value="people">{t("button.notifyPeople")}</option>}
                 </Select>
-              )}
+                {form.who.kind === "people" && (
+                  <Select
+                    className={field}
+                    value={form.who.propertyId}
+                    aria-label={t("automation.column")}
+                    onChange={(e) => form.who.kind === "people" && set({ who: { ...form.who, propertyId: e.target.value } })}
+                  >
+                    {people.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </div>
             </div>
-          </div>
-          {form.who.kind === "people" && (
-            <label className="block">
-              <span className={LABEL}>{t("button.notifyColumnEmpty")}</span>
-              <Select
-                className={`${field} max-md:w-full`}
-                value={form.who.fallback}
-                onChange={(e) => form.who.kind === "people" && set({ who: { ...form.who, fallback: e.target.value as "runner" | "none" } })}
-              >
-                <option value="none">{t("button.notifyFallbackNone")}</option>
-                <option value="runner">{t("button.notifyFallbackRunner")}</option>
-              </Select>
-            </label>
-          )}
-        </section>
+            {form.who.kind === "people" && (
+              <label className="block">
+                <span className={LABEL}>{t("button.notifyColumnEmpty")}</span>
+                <Select
+                  className={`${field} max-md:w-full`}
+                  value={form.who.fallback}
+                  onChange={(e) => form.who.kind === "people" && set({ who: { ...form.who, fallback: e.target.value as "runner" | "none" } })}
+                >
+                  <option value="none">{t("button.notifyFallbackNone")}</option>
+                  <option value="runner">{t("button.notifyFallbackRunner")}</option>
+                </Select>
+              </label>
+            )}
+          </section>
 
-        <section role="group" aria-label={t("automation.trigger")} className="space-y-1" data-remind-when>
-          <div className="flex flex-wrap items-end gap-x-3 gap-y-2 text-sm">
-            <label className="flex max-w-full flex-col max-md:grow">
-              <span className={LABEL}>{t("automation.offset")}</span>
-              <Select
-                className={field}
-                value={customOffset ? "custom" : offsetChoice(form.offset)}
-                onChange={(e) => {
-                  const choice = e.target.value as (typeof OFFSET_CHOICES)[number];
-                  setCustomOffset(choice === "custom");
-                  set({ offset: choiceOffset(choice, form.offset) });
-                }}
-              >
-                {OFFSET_CHOICES.map((choice) => (
-                  <option key={choice} value={choice}>
-                    {t(`automation.offset.${choice}` as MessageKey)}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            {customOffset && form.offset && (
-              <span className="flex max-w-full items-center gap-2 max-md:grow" data-remind-offset>
-                <input
-                  type="number"
-                  className={`${input} w-20`}
-                  min={1}
-                  max={offsetMax(form.offset.unit)}
-                  value={form.offset.n}
-                  aria-label={t("automation.offset")}
-                  onChange={(e) => set({ offset: clampOffset(e.target.valueAsNumber, form.offset!.unit) })}
-                />
+          <section role="group" aria-label={t("automation.trigger")} className="space-y-1" data-remind-when>
+            <div className="flex flex-wrap items-end gap-x-3 gap-y-2 text-sm">
+              <label className="flex max-w-full flex-col max-md:grow">
+                <span className={LABEL}>{t("automation.offset")}</span>
                 <Select
                   className={field}
-                  value={form.offset.unit}
-                  aria-label={t("automation.offset.unit")}
-                  onChange={(e) => set({ offset: clampOffset(form.offset!.n, e.target.value as (typeof DATE_OFFSET_UNITS)[number]) })}
+                  value={customOffset ? "custom" : offsetChoice(form.offset)}
+                  onChange={(e) => {
+                    const choice = e.target.value as (typeof OFFSET_CHOICES)[number];
+                    setCustomOffset(choice === "custom");
+                    set({ offset: choiceOffset(choice, form.offset) });
+                  }}
                 >
-                  {DATE_OFFSET_UNITS.map((unit) => (
-                    <option key={unit} value={unit}>
-                      {t(`automation.offsetUnit.${unit}` as MessageKey, { count: form.offset!.n })}
+                  {OFFSET_CHOICES.map((choice) => (
+                    <option key={choice} value={choice}>
+                      {t(`automation.offset.${choice}` as MessageKey)}
                     </option>
                   ))}
                 </Select>
-                <span className="text-neutral-500">{t("automation.offset.before")}</span>
-              </span>
-            )}
-            <label className="flex flex-col max-md:grow">
-              <span className={LABEL}>{t("automation.time")}</span>
-              <input
-                type="time"
-                className={input}
-                name="time"
-                value={form.time ?? DATE_TRIGGER_TIME}
-                onChange={(e) => set({ time: validTime(e.target.value) ? e.target.value : undefined })}
-              />
-            </label>
-          </div>
-          <p className={HINT}>{t("routine.remind.timeHelp")}</p>
-        </section>
+              </label>
+              {customOffset && form.offset && (
+                <span className="flex max-w-full items-center gap-2 max-md:grow" data-remind-offset>
+                  <input
+                    type="number"
+                    className={`${input} w-20`}
+                    min={1}
+                    max={offsetMax(form.offset.unit)}
+                    value={form.offset.n}
+                    aria-label={t("automation.offset")}
+                    onChange={(e) => set({ offset: clampOffset(e.target.valueAsNumber, form.offset!.unit) })}
+                  />
+                  <Select
+                    className={field}
+                    value={form.offset.unit}
+                    aria-label={t("automation.offset.unit")}
+                    onChange={(e) => set({ offset: clampOffset(form.offset!.n, e.target.value as (typeof DATE_OFFSET_UNITS)[number]) })}
+                  >
+                    {DATE_OFFSET_UNITS.map((unit) => (
+                      <option key={unit} value={unit}>
+                        {t(`automation.offsetUnit.${unit}` as MessageKey, { count: form.offset!.n })}
+                      </option>
+                    ))}
+                  </Select>
+                  <span className="text-neutral-500">{t("automation.offset.before")}</span>
+                </span>
+              )}
+              <label className="flex flex-col max-md:grow">
+                <span className={LABEL}>{t("automation.time")}</span>
+                <input
+                  type="time"
+                  className={input}
+                  name="time"
+                  value={form.time ?? DATE_TRIGGER_TIME}
+                  onChange={(e) => set({ time: validTime(e.target.value) ? e.target.value : undefined })}
+                />
+              </label>
+            </div>
+            <p className={HINT}>{t("routine.remind.timeHelp")}</p>
+          </section>
 
-        <ConditionsEditor data={data} trigger={trigger} conditions={form.conditions} onChange={(conditions) => set({ conditions })} />
+          <ConditionsEditor data={data} trigger={trigger} conditions={form.conditions} onChange={(conditions) => set({ conditions })} />
 
-        {/* The switch is drawn a little inside its button: moved by that, it stands under the fields. */}
-        <label className="-ml-1 flex w-fit cursor-pointer items-center gap-1 text-sm">
-          <Switch checked={form.enabled} onChange={(enabled) => set({ enabled })} label={t("routine.remind.enabled")} />
-          {t("routine.remind.enabled")}
-        </label>
-        {takesOver(existing, user) && <p className={HINT}>{`${t("automation.runsAs", { name: existing!.createdByName })} ${t("automation.runsAsChange")}`}</p>}
+          {/* The switch is drawn a little inside its button: moved by that, it stands under the fields. */}
+          <label className="-ml-1 flex w-fit cursor-pointer items-center gap-1 text-sm">
+            <Switch checked={form.enabled} onChange={(enabled) => set({ enabled })} label={t("routine.remind.enabled")} />
+            {t("routine.remind.enabled")}
+          </label>
+          {takesOver(existing, user) && <p className={HINT}>{`${t("automation.runsAs", { name: existing!.createdByName })} ${t("automation.runsAsChange")}`}</p>}
+        </fieldset>
       </div>
 
       <div className="mx-2 mt-3 flex shrink-0 items-center gap-2 border-t border-neutral-200 px-1 pt-3 max-md:[&_button]:min-h-11 dark:border-neutral-800" data-remind-actions>
