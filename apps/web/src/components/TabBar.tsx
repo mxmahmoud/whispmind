@@ -9,11 +9,14 @@ import {
   follow,
   getTabs,
   insertNear,
+  isTabPath,
   move,
   open,
   othersOf,
+  placeOf,
   rightOf,
   setTabsUser,
+  stepsTo,
   togglePin,
   updateTabs,
   useTabs,
@@ -28,10 +31,6 @@ import { toElement, type MenuAnchor } from "./PageMenu";
 import { DRAG_TYPE, FAVORITE_TYPE } from "./PageTree";
 
 const TAB_TYPE = "application/x-whispmind-tab";
-
-/** The places of the app a tab can show (not the setup assistant, public links or the API). */
-const TAB_PATH = /^\/(page\/[^/]+|workspace\/[^/]+|trash|pages|graph|reminders|tasks|capture|account|sync|admin)?\/?$/;
-export const isTabPath = (pathname: string) => TAB_PATH.test(pathname);
 
 const here = () => location.pathname + location.search;
 
@@ -159,8 +158,8 @@ function usePlace(path: string, pages: Map<string, PageSummary>): { title: strin
     "/sync": [t("sync.title"), <RefreshCw size={14} key="i" />],
     "/admin": [t("admin.title"), <Settings size={14} key="i" />],
   };
-  // A routine that is open is still the place "Routines".
-  const [title, glyph] = places[pathname.replace(/^(\/routines)\/.*/, "$1").replace(/(.)\/$/, "$1")] ?? [pathname, null];
+  // A section of Administration is still "Administration", and a routine that is open still "Routines".
+  const [title, glyph] = places[placeOf(pathname).replace(/(.)\/$/, "$1")] ?? [pathname, null];
   return { title, icon: icon(glyph) };
 }
 
@@ -184,7 +183,10 @@ export function TabBar() {
       const s = getTabs();
       const tab = s.tabs.find((x) => x.id === s.active);
       const target = tab?.path ?? "/";
-      if (target !== here()) navigate(target);
+      const from = here();
+      if (target === from) return;
+      // Not the step the app is at already: the list of routines would be twice in the history.
+      for (const step of stepsTo(target)) if (step !== from) navigate(step);
     },
     [navigate],
   );
